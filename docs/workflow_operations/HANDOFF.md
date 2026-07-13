@@ -11,9 +11,9 @@ lives in `docs/archive_legacy/live_doc_full_snapshots_20260628/HANDOFF_full.md`.
 - scheme: `Taption`
 - bundle id: `com.taption.app`
 - canonical branch: `main`
-- current source checkpoint: `01.02.17 (249)`; TestFlight distribution commit is confirmed with `git log -1`
+- current source version stamp: `01.02.17 (249)`; product code checkpoint `fb5a9c39a`, with later docs-only commits possible
 - latest installed iPad/iPhone checkpoint: `01.02.15 (247)`; install/launch proof only
-- next changed iPad/iPhone physical install: `01.02.17 (249)`
+- next changed iPad/iPhone physical install: `01.02.18 (250)` or later; the existing `01.02.17 (249)` TestFlight artifact predates the current source batch
 - latest TestFlight checkpoint: `01.02.17 (249)` / `VALID` / `INTERNAL_ONLY`, delivery UUID `47843da0-8727-4c3a-9bb0-428b4bc1ed3f`
 - latest release tag: `v01.00.19`
 - active execution queue: `docs/planning_queue/ACTION_ITEMS.md`
@@ -29,6 +29,15 @@ evidence surfaces.
 
 2026-07-13:
 
+- Current source fixes the logged background Auto Caption GPU-permission
+  failure by loading WhisperKit with CPU + Neural Engine compute, publishes
+  cut-aligned subtitle timing with each progressively resolved clip boundary,
+  limits subtitle editing to triangle-through-maximum zoom, restores normal
+  layout/ESC behavior for external keyboards, closes the empty-document
+  keyboard-hide focus loop, and adds adaptive editor presentation/cache
+  pressure policies. Focused tests and the combined generic build pass; all
+  physical Home/lock, keyboard, large-project and oldest-device gates remain
+  open.
 - `01.02.17 (249)` iPhone+iPad archive/export/upload completed. App Store
   Connect reports `VALID` / `INTERNAL_ONLY`, delivery UUID
   `47843da0-8727-4c3a-9bb0-428b4bc1ed3f`. Distribution does not close physical
@@ -44,10 +53,9 @@ evidence surfaces.
   are `42/42 PASS` and iPad Canvas UI smoke is `1/1 PASS`. Final LoRA Python,
   package and iPad Swift parity gates pass at hash `c32ba64257a9dc46...`.
   Physical `248` install/visual proof remains open.
-- Product code is landed at `f187b2442`
-  (`feat: improve caption alignment and large-project editing`); subsequent
-  docs-only handoff commits are also pushed to `main`, so verify the exact HEAD
-  with `git log -1`. The worktree was clean before this docs-only handoff update.
+- Current product code is landed at `fb5a9c39a`
+  (`feat: stabilize analysis and editor interaction policies`). Documentation
+  commits may follow it; always verify the exact HEAD with `git log -1`.
 - `01.02.15 (247)` is installed and launched on the connected iPad and iPhone
   `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`. Generic build, focused connected-iPad
   tests `13/13`, popup host-source guard `1/1`, and cut reconciliation simulator

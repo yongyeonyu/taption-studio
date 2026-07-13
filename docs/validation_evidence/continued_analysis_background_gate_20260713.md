@@ -2,34 +2,29 @@
 
 ## Result
 
-- Build/device: Taption `01.01.88 (220)`, iPad Pro 12.9-inch (6th generation), iPadOS 26.5.
-- `BGContinuedProcessingTaskRequest` handler registration: PASS (`registered=true`).
-- Submission and system start: PASS (`route=continued_processing`, `status=running`).
-- Actual AVFoundation cut-analysis continuation during eight seconds on Home: FAIL/open.
-- Background GPU entitlement/signing: BLOCKED by the current provisioning profile.
+- Latest runtime artifact: iCloud `TaptionLogs-20260713-124940.txt.gz`, iPadOS 26.5 build `01.02.17 (249)`.
+- `BGContinuedProcessingTaskRequest` registration, submission and system start: PASS.
+- User-visible failure root cause: Auto Caption's Whisper mel model submitted GPU work after Home and Core ML returned `kIOGPUCommandBufferCallbackErrorBackgroundExecutionNotPermitted` at `2026-07-13T03:23:48.208Z`.
+- Clip Analysis is independent: the later scan completed `317` splits with status `ok`.
+- Current source fix: every WhisperKit stage uses CPU + Neural Engine from model construction onward; no stage requests GPU.
+- Source proof: focused compute-policy/start-log tests `2/2 PASS`; generic iOS build PASS.
+- Final Home/lock/app-switch completion proof: OPEN until the candidate is installed on a physical iPad or iPhone.
 
-## Runtime evidence
+## Causal evidence
 
-Session `4CEC576F-FA64-404B-84BB-9ACAE481A061`:
+- The failing session registered, submitted and started continued processing before recognition failed, rejecting scheduler registration as the cause.
+- The failure appeared immediately after the scene entered the background and names GPU background permission explicitly.
+- Switching compute only after background entry would be too late for an already-running Core ML window. `WhisperKitRecognitionComputeMode.continuedAnalysisSafe` therefore fixes mel, audio encoder and text decoder to `.cpuAndNeuralEngine` when the model is created.
+- The shipping provisioning profile does not include Background GPU Access. This no longer blocks correctness; it remains an optional future acceleration capability.
 
-- `15:58:44.050Z` `clip_analysis_scan_started`, 180-second real media, 5,400 frames.
-- `15:58:44.052Z` unique handler registered with wildcard permit, `registered=true`.
-- `15:58:44.052Z` request submitted; `15:58:44.092Z` system task started.
-- `15:58:46.333Z` scene entered `background` at progress approximately `0.565`.
-- Sixteen progress records followed, ending at `0.583689` at `15:58:46.553Z`.
-- No more progress occurred before the scene returned `active` at `15:58:54.789Z`.
-- A detached top-level cut worker produced the same stop, rejecting inherited MainActor execution as the primary cause.
+## Artifacts
 
-Artifacts:
-
-- `ios/Reports/XCResult/continued-analysis-background-detached-220.xcresult`
-- `ios/Reports/Logs/continued-analysis-background-detached-ui-220.log`
-- `ios/Reports/Logs/continued-analysis-gpu-generic-220.log` (expected provisioning failure)
-
-## Signing evidence
-
-Adding the official `com.apple.developer.background-tasks.continued-processing.gpu` entitlement caused the generic device build to fail because `iOS Team Provisioning Profile: com.taption.app` does not include Background GPU Access. The entitlement was removed so the repository remains buildable and shippable.
+- iCloud: `TaptionLogs-20260713-124940.txt.gz`
+- Focused result: `ios/Reports/XCResult/background-auto-caption-compute-current.xcresult`
+- Focused log: `ios/Reports/Logs/background-auto-caption-compute-focused-tests-current.log`
+- Generic build: `ios/Reports/Logs/background-auto-caption-compute-generic-build.log`
+- Historical cut-continuation reference: `ios/Reports/XCResult/continued-analysis-background-detached-220.xcresult`
 
 ## Acceptance boundary
 
-Do not call this feature complete until the App ID and provisioning profile expose Background GPU Access, the request conditionally asks for `.gpu` on a supported device, and Auto Caption, VAD, and cut analysis each show progress throughout Home/lock/app-switch intervals and complete after reactivation. User force-quit remains outside the iOS guarantee.
+Install the bumped candidate and run combined Auto Caption + Clip Analysis through Home, lock and app switching. Close the gate only when both components continue reporting progress, finish without a GPU-permission error and retain the expected subtitle/cut results after foreground recovery. User force-quit remains outside the iOS guarantee.

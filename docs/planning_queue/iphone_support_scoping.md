@@ -1,5 +1,11 @@
 # iPhone support — scoping map
 
+> Status: superseded on `2026-07-13`. Release now targets iPad + iPhone and the
+> approved product contract keeps shared algorithms/UX with device-specific
+> layouts. Current remaining device proof belongs only in
+> `docs/planning_queue/ACTION_ITEMS.md`; the material below is retained as the
+> historical pre-implementation scoping record.
+
 Read-only scoping for `ipad-portrait-refinement-and-iphone-support`. Goal: let
 implementation be split into conflict-free sub-lanes across 크직원1/2/3 without
 colliding on owned or Dex-zone files. **No source was edited to produce this.**

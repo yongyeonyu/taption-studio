@@ -3,7 +3,11 @@
 ## Current verification snapshot
 
 - date: `2026-07-13`
-- validated candidate: `01.02.17 (249)` for TestFlight distribution; source/simulator behavior is `01.02.16 (248)`, physical install remains `01.02.15 (247)`, and behavior baseline remains `01.02.14 (246)`
+- current source version stamp: `01.02.17 (249)`; the existing TestFlight
+  artifact with that version predates this source batch, so the next install
+  must be `01.02.18 (250)` or later. Physical install remains `01.02.15 (247)`
+  and the retained physical behavior baseline remains `01.02.14 (246)`.
+- current product-code checkpoint: `fb5a9c39a`
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
 - connected iPhone: `C44AF739-127D-572D-AD83-417C7E879045`
 - installed apps: iPad and iPhone `01.02.15 (247)`
@@ -11,6 +15,148 @@
 - completed baseline:
   `docs/validation_evidence/current_candidate_proof_v01.01.65.md`
 - live queue: `docs/planning_queue/ACTION_ITEMS.md`
+
+### Current source — background Auto Caption GPU-permission failure
+
+- Artifact: iCloud `TaptionLogs-20260713-124940.txt.gz`, generated
+  `2026-07-13T03:49:40.527Z` from iPadOS 26.5 build `01.02.17 (249)`.
+- At `2026-07-13T03:23:48.208Z`, continued-processing was active but Whisper
+  Core ML failed with
+  `kIOGPUCommandBufferCallbackErrorBackgroundExecutionNotPermitted`; the logged
+  policy showed mel `cpu_and_gpu`. Task registration/submission/start had
+  succeeded, disproving the scheduler-registration hypothesis.
+- Current fix loads WhisperKit with the continued-analysis-safe policy for
+  the whole session: mel, audio encoder and text decoder are CPU + Neural
+  Engine, with `whisper_compute_uses_gpu=false` and no Background GPU capability
+  requirement.
+- Focused start-log/policy tests: `2/2 PASS`, failures `0`; generic iOS build
+  PASS. Current-session Home/lock physical proof remains OPEN because the iPad
+  and iPhone are unavailable.
+
+### Current source — adaptive editor presentation quality
+
+- Hardware high/medium/low tiers now resolve explicit editor presentation
+  budgets for render-window work scale, timeline LOD, decorative effects,
+  shadows and waveform detail. Fair thermal/warning memory pressure steps down
+  one tier; serious/critical thermal, Low Power Mode or critical memory pressure
+  selects the low tier and recovers when the transient signal clears.
+- Existing 720p/540p preview proxy evidence retains original selected media,
+  NLE source, metadata and export truth. The old post-STT software 30-fps cap was
+  removed; app policy preserves the device display maximum at every tier.
+- Focused governor/device/render-clock suites: `35/35 PASS`, failures `0`,
+  skipped `0`; generic iOS build PASS. Evidence:
+  `docs/validation_evidence/optimize_adaptive_presentation_20260713.md`.
+- Current-session physical visual/performance proof is not claimed because the
+  iPad and iPhone are unavailable. The oldest-supported iPad Instruments gate
+  remains OPEN.
+
+### Current source — media scheduling and cache pressure
+
+- Source audit found no editor-thumbnail production owner. Waveform and cut
+  decode are asynchronous/cancellable; compatibility conversion stays in async
+  service/transcoder owners; scrub uses tolerant/coalesced seek and release uses
+  exact seek.
+- Sequential cut decode now checks cancellation and yields every 120 samples.
+  Memory-warning/critical governor shedding clears waveform, combined
+  waveform/VAD and speech-region memory memoizers while bounded/versioned disk
+  caches remain intact.
+- Focused media/governor/seek/cache suites: `74/74 PASS`, failures `0`, skipped
+  `0`. Evidence:
+  `docs/validation_evidence/optimize_media_scheduling_20260713.md`.
+- No new current-session physical performance claim is made; retained 4K media
+  memory evidence remains the profile source.
+
+### Current source audit — array and cache disposition
+
+- The editable document retains Swift Array source truth; a type-only blanket
+  `ContiguousArray`/struct-of-arrays/SIMD rewrite was rejected without measured
+  benefit. Production hot paths already use sorted reserved block arrays,
+  upper-bound visible-window culling, ID dictionaries and O(1) viewport frame-X
+  projection.
+- Retained block/layout/text/waveform/ruler/static-surface caches reuse unchanged
+  tick inputs and invalidate by precise generation/signature. Visible/page
+  dictionaries evict inactive keys; waveform/VAD memory and disk caches are
+  bounded and pressure-aware.
+- Focused interval/culling/cache suites: `94/94 PASS`, failures `0`, skipped `0`.
+  Evidence:
+  `docs/validation_evidence/optimize_array_cache_disposition_20260713.md`.
+- Current combined source generic iOS build: PASS; log:
+  `ios/Reports/Logs/optimize-execution-final-generic-build.log`.
+
+### Current source — progressive cut/subtitle live alignment
+
+- Every resolved precision cut now routes through
+  `applyProgressiveClipAnalysisBoundary`: a new boundary splits the lightweight
+  NLE clip and publishes any cut-aligned subtitle timing immediately.
+- When a matching clip boundary already exists, the duplicate-safe path re-runs
+  subtitle edge alignment against the current subtitle snapshot. This closes
+  the ordering case where a cut exists before Auto Caption/current subtitles.
+- Focused simulator tests for new-split and existing-boundary runtime
+  document/display parity plus detector callback wiring: `3/3 PASS`, failures
+  `0`. The attempted broad suite was
+  rejected as runner-selection noise after it selected `518` tests and produced
+  cascading test-host crashes; it is not counted as feature evidence.
+- Generic iOS build: PASS. Current-session large-project physical behavior proof
+  remains OPEN because no iPad/iPhone is connected.
+
+### Current source — triangle-to-maximum timeline editing range
+
+- Owner contract: subtitle editing is enabled only from the triangle preset
+  (default 8 visible seconds) through maximum zoom. Wider zoom and fit-to-view
+  are read-only overview surfaces.
+- Below the threshold, per-segment edit bodies, boundary handles and the track
+  hit-test overlay are not materialized; static composited overview surfaces
+  remain visible. Crossing below the threshold cancels text focus and local
+  gesture previews without a document commit.
+- `TimelineZoomStateTests` PASS; adjacent
+  `TimelineRenderSurfaceStaticCacheTests` PASS.
+- Focused UI transition test PASS on iPhone 16 and iPad Air 11-inch (M4)
+  simulators: read-only -> triangle editing -> fit-to-view read-only.
+- Generic iOS build PASS. Physical-device behavior and performance comparison
+  are not claimed by this simulator proof.
+
+### Current source — external keyboard normal-layout and ESC hotfix
+
+- Artifact source: iCloud
+  `TaptionLogs-20260713-121903.txt.gz`, generated at
+  `2026-07-13T03:19:03.483Z` from iPad build `01.02.17 (249)`.
+- Root cause confirmed: physical key events arrived while
+  `hardware_keyboard_present=false`; the app retained a synthetic `320pt`
+  software-keyboard height, selected `landscape_keyboard_editing`, and logged
+  ESC `pressed` without an editing-to-normal transition.
+- Current fix treats actual UIKit physical key presses as a fallback
+  hardware-keyboard connection signal, keeps effective keyboard layout height
+  at 0, and makes ESC explicitly dismiss the editing session and focus owner.
+- Focused `SubtitleMultilineTextInputViewTests`,
+  `GlobalKeyboardShortcutResponderTests`, `EditorUIModeTests`, and
+  `KeyboardNavigationOverlayPolicyTests`: `80/80 PASS`, failures `0`.
+- Generic iOS build and `git diff --check`: PASS. Simulator
+  `typeKey(.escape)` was rejected as behavior proof because it does not enter
+  the physical iPad press route; connected-keyboard install/retest remains
+  OPEN.
+
+### Current source — empty-subtitle keyboard-hide hotfix
+
+- Artifact source: the same current iCloud package
+  `TaptionLogs-20260713-121903.txt.gz`, iPad `01.02.17 (249)` around
+  `2026-07-13T03:18:57Z`–`03:18:59Z`.
+- Root cause confirmed: UIKit emitted `hidden_or_collapsed`, and active/focused
+  text-input registrations were false, but `timeline_subtitle_count=0` still
+  had one computed full-duration editor gap. The gap editing ID remained under
+  keyboard retention, so `recent_timeline_focus_grace` scheduled focus again
+  after every hide event.
+- Current fix gives the empty document timeline an early explicit-hide
+  path before pending-focus/recent-focus preservation. It clears retention and
+  deferred focus, sets keyboard height to 0, exits editing and records
+  `empty_timeline_editing_dismissed`.
+- Focused `KeyboardNavigationOverlayPolicyTests` plus
+  `EditorTextInputNavigationControllerTests`: `97/97 PASS`, failures `0`.
+  Generic iOS build and `git diff --check`: PASS. Connected devices are
+  unavailable; current-session physical iPad behavior proof remains OPEN. A
+  supplemental empty-SRT simulator attempt was discarded because its synthetic
+  gap never opened a software keyboard and therefore did not reproduce the
+  stale-real-subtitle-ID state from the device log; it is not counted as a
+  product failure or behavior pass.
 
 ### Current 01.02.17 TestFlight distribution
 
@@ -51,8 +197,8 @@
 ### Retained 01.02.15 install delta
 
 - `docs/optimize.md` completed entries removed after source/Git/evidence audit;
-  remaining oldest-device, adaptive-quality, render-surface, media-scheduling
-  and touch/Pencil gates stay open.
+  remaining oldest-device, conditional render-surface and touch/Pencil gates
+  stay open.
 - `git diff --check`: PASS.
 - `Scripts/validate_version.sh`: `Version OK: 01.02.15`.
 - generic iOS build: PASS,
@@ -60,7 +206,8 @@
 - connected iPad build/install/launch and installed metadata: `01.02.15 (247)`
   PASS.
 - connected iPhone build/install/launch and installed metadata: `01.02.15 (247)`
-  PASS. This internal development install does not approve public iPhone support.
+  PASS. This historical install did not itself approve public iPhone support;
+  public iPhone scope was subsequently enabled in the `01.02.16 (248)` source.
 - No new focused behavior test or visual proof is claimed for this docs-only
   product delta; `01.02.14 (246)` remains the behavior source below.
 
@@ -150,18 +297,19 @@
   failed runner output is not counted as product completion.
 - the historical `01.02.04 (236)` codec-inspection proof does not replace the
   full `01.01.65 (197)` behavior baseline. After the current `01.02.15 (247)`
-  physical installs, the next changed iPad/iPhone install is `01.02.17 (249)`.
+  physical installs, the next changed iPad/iPhone install is `01.02.18 (250)`
+  or later.
 
 ### Proof boundaries still open
 
 - manual same-direction two-finger `ui_touch` latency;
-- current-session software-keyboard owner repro;
-- real iPad-connected external-keyboard matrix;
+- physical empty-document software-keyboard hide regression proof;
+- real iPad-connected external-keyboard ESC/layout and shortcut matrix;
 - owner tactile/visual feel checks;
 - real boundary-crossing overwrite popup and full large-project cut-analysis
   global-canvas/performance proof;
 - oldest-supported-iPad Instruments A/B from `docs/optimize.md`;
-- low-end iPhone plus public Release approval;
+- low-end iPhone release-quality proof;
 - model/license/account/legal gates in `ACTION_ITEMS.md`;
 - FCPXML external-app validation, explicitly deferred by the owner.
 

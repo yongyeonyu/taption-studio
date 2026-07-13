@@ -8,7 +8,8 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 
 - canonical branch: `main`
 - current source candidate: `01.02.17 (249)`
-- current candidate implementation: each resolved precision cut is split into the NLE timeline immediately; conflicting short captions are merged before cut-edge alignment, and expensive composition rebuild/undo registration is batched once at scan completion
+- current product-code checkpoint: `fb5a9c39a`
+- current candidate implementation: each resolved precision cut is split into the NLE timeline and its cut-aligned subtitle timing is published immediately; conflicting short captions are merged before cut-edge alignment, and expensive composition rebuild/undo registration is batched once at scan completion
 - latest device-validated candidate: `01.02.14 (246)` install/launch and focused cut-snap/packaging/popup-state tests PASS; real boundary-crossing popup plus full large-project clip-analysis visual/performance proof remain open
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
 - installed apps: iPad and iPhone `01.02.15 (247)`; install/launch only, not behavior closure
@@ -21,7 +22,8 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   snapshots and workflow failures `0`; this does not replace the full
   `01.01.65 (197)` behavior baseline.
 - current candidate WebRTC APM proof: focused physical tests `3/3 PASS`; real 180.05-second media processed in `1,804 ms` with `177` speech ranges and APM detector provenance. Visual/runtime evidence is in `docs/validation_evidence/webrtc_apm_vad_noise_suppression_20260712.md`.
-- next iPad/iPhone physical install: `01.02.17 (249)`; TestFlight is VALID.
+- next iPad/iPhone physical install: `01.02.18 (250)` or later; the existing
+  `01.02.17 (249)` TestFlight build predates the current source batch.
 - paid-upfront public release, no ads
 - public v1 device scope: iPad + iPhone; algorithms and UX scenarios are
   shared, with device-specific layout only
@@ -53,7 +55,7 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   plus overlay/no-overlap UI `42/42 PASS`; iPad Canvas UI smoke `1/1 PASS`
   after classifying one simulator
   runner Busy preflight as runner noise and rerunning cleanly.
-- OPEN: reconnect iPhone/iPad, install/launch Release `01.02.17 (249)`, verify
+- OPEN: reconnect iPhone/iPad, install/launch Release `01.02.18 (250)` or later, verify
   installed metadata, capture the phone hamburger/Canvas/X/three-row layout,
   and execute one saved-project round trip from the live app.
 - AI Subtitle Studio parity remains OPEN until its current dirty benchmark
@@ -98,6 +100,15 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   confirm global-canvas/timeline/editor movement stays synchronized, generated
   SRT overlap count is zero, and composition rebuild starts once at completion.
 - Final Cut validation is intentionally deferred by owner direction.
+- 2026-07-13 owner interaction-range contract implemented in the current source
+  candidate: subtitle timeline editing is enabled only from the triangle
+  visible-duration preset (default 8 seconds) through maximum zoom. Wider zoom
+  levels and fit-to-view keep the static overview surfaces but materialize no
+  per-segment edit bodies, boundary handles or track hit-test overlay. Crossing
+  below the threshold cancels local previews and text focus without committing
+  a document mutation. Pure zoom-policy and adjacent static-render-cache tests,
+  plus generic iOS build, pass. Focused iPhone 16 and iPad Air 11-inch (M4)
+  simulator UI tests both confirm read-only -> triangle editing -> read-only.
 
 #### Next implementation — visible-window local preview, single release commit
 
@@ -116,9 +127,17 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
      exactly once.
   4. Gesture cancellation discards the preview with zero document mutation.
 - Clip Analysis contract: confirmed cut records remain incrementally durable and
-  completed clips remain visible immediately. Only visible-window presentation
-  updates synchronously; offscreen derived layout and player composition are
-  coalesced into bounded batches or the completion commit.
+  completed clips remain visible immediately. Every resolved boundary also
+  publishes cut-aligned subtitle timing in the same main-actor callback. If the
+  clip was already split before the current subtitle snapshot, the callback
+  re-runs exact-cut subtitle alignment instead of treating the duplicate split
+  as finished. Only visible-window presentation updates synchronously;
+  offscreen derived layout and player composition are coalesced into bounded
+  batches or the completion commit.
+- Current source proof for progressive clip/subtitle publication: iPad Air
+  11-inch (M4) simulator focused runtime/source tests `3/3 PASS` and generic iOS
+  build PASS. Current-session representative large-project physical proof stays
+  OPEN because no iPad/iPhone is connected.
 - Data-structure policy: prefer contiguous arrays, binary search over ordered
   frame ranges, ID dictionaries and retained viewport caches. Use Accelerate /
   SIMD only for measured numeric kernels; do not blanket-vectorize SwiftUI or
@@ -137,8 +156,8 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   - popup/overwrite/merge behavior and snap priority remain unchanged;
   - current large-project comparison records preview p50/p95, main-thread time,
     static-surface rebuild count and composition rebuild count.
-- Device gate: current iPad is `01.02.15 (247)`. Any changed install must be
-  `01.02.16 (248)` or later. Real finger popup and full large-project scan
+- Device gate: current iPad is `01.02.15 (247)`. The next changed install must
+  be `01.02.18 (250)` or later. Real finger popup and full large-project scan
   remain required; simulator evidence cannot close them.
 
 ### Manual same-direction two-finger touch latency
@@ -151,10 +170,18 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 
 ### Keyboard owner repro
 
-- Reproduce the reported unwanted/stuck software keyboard workflow once on the
-  current build and retain the current-session log.
-- Classify focus owner, retention state, pending hide, keyboard height and
-  `text_focus` phases before changing source.
+- 2026-07-13 iCloud log `TaptionLogs-20260713-121903.txt.gz` reproduces the
+  no-subtitle/no-silence-row keyboard-hide loop on iPad `01.02.17 (249)`.
+  UIKit did report `hidden_or_collapsed`, but `timeline_subtitle_count=0`
+  coexisted with one synthetic full-duration editor gap and a stale editing
+  target. `recent_timeline_focus_grace` repeatedly re-armed focus while active
+  and focused text-input registrations were both false.
+- Current source treats zero document-backed timeline rows as an explicit
+  hide boundary before focus retention, clears deferred focus/retention and
+  exits editing. Focused keyboard policy/controller tests `97/97 PASS`; generic
+  iOS build PASS. OPEN: install a bumped candidate and confirm one real iPad
+  software-keyboard hide produces `empty_timeline_editing_dismissed`, keyboard
+  height 0 and editing -> normal without a refocus loop.
 
 ### Real external keyboard matrix
 
@@ -176,6 +203,16 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   Up/Down, Escape, Enter/Shift+Enter and text cursor/transfer routes.
 - Prove inline subtitle edit retains focus without software-keyboard layout
   lift; also run a no-hardware control.
+- 2026-07-13 iCloud log `TaptionLogs-20260713-121903.txt.gz` confirmed the
+  reported regression: physical key events arrived while
+  `hardware_keyboard_present=false`; the app synthesized `320pt` keyboard
+  height, selected `landscape_keyboard_editing`, and ESC logged `pressed` but
+  retained the editing session. Current source promotes real `UIPress`
+  activity to hardware-keyboard presence, forces effective layout height 0,
+  and routes ESC through explicit editing dismissal. Focused policy/responder/
+  text-input tests `80/80 PASS` and generic iOS build PASS; a real connected
+  keyboard rerun remains the behavior gate because simulator `typeKey(.escape)`
+  does not exercise the physical iPad press route.
 
 ### Owner visual feel batch
 
@@ -200,6 +237,9 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   (`CPU +1.452pp`, main-thread `+0.332pp`, SwiftUI updates `+8,660`). Keep the
   final gate open until an iPad (7th generation, `iPad7,11` or `iPad7,12`) runs
   the same A/B plus retained scrub signpost and manual open/playback review.
+  The independent adaptive presentation policy is implemented and retained in
+  `docs/validation_evidence/optimize_adaptive_presentation_20260713.md`; it does
+  not substitute for this oldest-device measurement gate.
 
 ## Priority 2 — external/legal/account gates
 
@@ -215,21 +255,30 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   correctly made signing fail because the current `com.taption.app`
   provisioning profile lacks Background GPU Access. The unshippable entitlement
   was removed.
-- Owner/account gate: enable Background GPU Access for the App ID/profile, then
-  request `.gpu` only on supported devices and re-run Auto Caption, VAD and cut
-  analysis through Home, lock and app switching. Keep force-quit explicitly
-  unsupported.
+- 2026-07-13 iCloud build `01.02.17 (249)` evidence narrowed the user-visible
+  failure: continued-processing registration and start succeeded, but Auto
+  Caption's Whisper mel model requested GPU after Home and Core ML returned
+  `kIOGPUCommandBufferCallbackErrorBackgroundExecutionNotPermitted`. This is
+  independent of the clip-analysis detector result.
+- Current source removes GPU from the shipping WhisperKit compute
+  graph: mel, audio encoder and text decoder all use CPU + Neural Engine from
+  model load onward. The policy cannot switch only after background entry
+  because a Core ML window may already be executing. Focused policy/start-log
+  tests `2/2 PASS`; generic iOS build PASS.
+- Background GPU Access is now an optional future acceleration gate rather than
+  a correctness dependency. Completion proof remains OPEN: install the new
+  build and re-run combined Auto Caption + Clip Analysis through Home, lock and
+  app switching. Keep force-quit explicitly unsupported.
 
-### iPhone public Release enablement
+### iPhone low-end release-quality gate
 
-- Current iPhone 14 Pro functional proof is complete, but public v1 remains
-  iPad-only.
-- The only connected phone is the already-proven iPhone 14 Pro; it does not
-  satisfy the required low-end-device gate.
-- Requires owner approval plus a connected low-end supported iPhone proof for
-  memory, Recognition, playback, thermal behavior and touch targets.
-- Only in that enablement batch add `CADisableMinimumFrameDurationOnPhone` and
-  re-run the full phone device matrix; do not change the Release target earlier.
+- Public v1 device scope is iPad + iPhone, and the Release target already
+  includes both families with shared algorithms/UX and separate layouts.
+- Current iPhone 14 Pro functional proof is complete, but it does not substitute
+  for a low-end supported iPhone memory, Recognition, playback, thermal and
+  touch-target run.
+- Keep this as a release-quality gate only; do not disable the existing iPhone
+  target or fork its algorithm/project contract.
 
 ### Medium model artifact and lifecycle gate — technical gate closed
 

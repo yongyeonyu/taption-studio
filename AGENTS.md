@@ -38,7 +38,7 @@
   - 외부 키보드는 편집·단축키 입력만 추가하며 연결 여부로 일반 모드 UI나 지원 방향을 바꾸지 않는다.
   - 자막 경계 핸들이 이전/다음 자막을 침범하면 경계 드래그 자체가 즉시 덮어쓰기를 적용한다. 경계 덮어쓰기에 선택 팝업을 끼우지 않으며, 길게 누르기 기반 병합/삭제 메뉴는 별도 동작으로 유지한다.
   - 영상만 불러온 상태에서 Save하면 영상 시작 `0`부터 영상 끝까지 이어지는 빈 자막 1개를 생성해 프로젝트 파일에 저장하고 현재 편집기에도 선택된 자막으로 반영한다.
-  - 사용자 시작 `자동 자막` / VAD / `영상 분석`은 iPadOS 26 continued-processing route를 등록한다. CPU route 등록·시작은 실기기에서 확인됐지만 AVFoundation 컷 디코드는 백그라운드 직후 정지했으며, `Background GPU Access` capability가 현재 provisioning profile에 없어 완료 게이트는 열려 있다. iPadOS 18~25는 유한 background task만 지원하고 앱 전환기 강제 종료 뒤 실행은 보장하지 않는다.
+  - 사용자 시작 `자동 자막` / VAD / `영상 분석`은 iPadOS 26 continued-processing route를 등록한다. `01.02.17 (249)` iCloud 로그의 Auto Caption 실패는 백그라운드 mel GPU 제출 권한 부족으로 확정되어, current source는 WhisperKit의 mel/audio encoder/text decoder를 모델 로드부터 CPU + Neural Engine으로 고정한다. `Background GPU Access`는 향후 선택적 가속 게이트이며 정확성 의존성이 아니다. AVFoundation 컷 디코드와 결합 분석의 Home/lock 완료 실기기 proof는 계속 OPEN이다. iPadOS 18~25는 유한 background task만 지원하고 앱 전환기 강제 종료 뒤 실행은 보장하지 않는다.
   - 첫 공개 릴리즈는 paid-upfront / no-ads 앱으로 본다. public v1에는 banner,
     interstitial, rewarded ad, public Remove Ads upsell을 넣지 않는다.
   - 데스크탑과 같은 기능은 먼저 데스크탑 동작을 확인
@@ -54,7 +54,7 @@
   - scheme: `Taption`
   - bundle id: `com.taption.app`
   - current source version: `01.02.17 (249)`
-  - current product-code checkpoint: iPhone Release, FCPXML assets project support and final LoRA pin are at the latest `main`; confirm the exact repository checkpoint with `git log -1`
+  - current product-code checkpoint: `fb5a9c39a` (`feat: stabilize analysis and editor interaction policies`); later docs-only commits may follow, so confirm exact repository HEAD with `git log -1`
   - latest TestFlight checkpoint: `01.02.17` / build `249` (`VALID` / `INTERNAL_ONLY`)
   - delivery UUID: `47843da0-8727-4c3a-9bb0-428b4bc1ed3f`
   - archive: `ios/Reports/Archives/Taption-01.02.17-249.xcarchive`
@@ -62,9 +62,15 @@
   - upload log: `ios/Reports/Logs/testflight-upload-01.02.17-249.log`
   - latest release note: `docs/release_notes/RELEASE_v01.02.17.md`
   - latest installed checkpoint: `01.02.15 (247)` on the connected iPad and iPhone; this docs/optimization-worklist cleanup build passed generic/device builds and install/launch, while behavior truth remains the `01.02.14 (246)` focused proof and the real boundary-crossing popup/full large-project analysis gates remain open; exact Git checkpoint는 `git log -1`로 확인
-  - next iPad/iPhone physical install: `01.02.17 (249)`; TestFlight delivery is VALID, while physical install/launch/behavior proof remains separate
-  - current cut-analysis contract: each resolved precision boundary is applied to the lightweight NLE timeline immediately so completed clips appear before the full scan finishes; expensive composition rebuild and undo registration are batched once at completion.
+  - next iPad/iPhone physical install: `01.02.18 (250)` 이상; existing `01.02.17 (249)` TestFlight delivery predates the current source batch, while physical install/launch/behavior proof remains separate
+  - current cut-analysis contract: each resolved precision boundary is applied to the lightweight NLE timeline immediately so completed clips appear before the full scan finishes. The same callback publishes cut-aligned subtitle timing immediately, including when the clip boundary already existed before the current subtitle snapshot; expensive composition rebuild and undo registration are batched once at completion.
   - next performance implementation is NOT started: interactive drag/move/resize should use a visible-window local preview overlay, keep the full subtitle document immutable during the gesture, and perform one global reconciliation/commit on release. Cancellation discards the overlay without a document mutation.
+  - current timeline interaction range: the triangle preset (default 8 visible seconds) is the minimum editable zoom. Triangle-to-maximum zoom enables editing; wider zoom and fit-to-view are read-only overview surfaces and must not materialize per-segment editing bodies or boundary handles.
+  - current external-keyboard hotfix: actual physical `UIPress` activity is a fallback hardware-keyboard connection signal when `GCKeyboard` misses the device. Hardware-keyboard text editing keeps the normal layout with effective keyboard height 0, and ESC exits editing instead of preserving keyboard retention. Current-session physical keyboard behavior proof remains required after install.
+  - current empty-subtitle keyboard-hide hotfix: when `timelineSubtitles` is empty, the full-duration synthetic editor gap is not a document-backed editing target. Software keyboard hide clears pending focus/retention and exits editing before recent-focus preservation can re-arm the keyboard. Current-session physical software-keyboard behavior proof remains required after install.
+  - current adaptive presentation policy: hardware tier plus thermal, Low Power Mode and memory pressure reduce editor-only render-window work, timeline LOD, decorative effects, shadows, waveform detail and preview resolution before frame rate. The post-STT software 30-fps cap is removed; original media/project/export truth and the device display maximum remain unchanged. Focused policy/device/render-clock tests are `35/35 PASS`; oldest-supported-iPad performance proof remains OPEN.
+  - current media scheduling policy: scrub uses tolerant completion-coalesced seeks and release uses exact seek; cut decode runs at adaptive detached priority, checks cancellation and yields every 120 samples; memory pressure purges waveform/VAD memory memoizers while bounded versioned disk caches remain. Editor thumbnail generation is not a current product surface.
+  - current array/cache disposition: keep Swift Array as editable contiguous source truth; use sorted reserved block snapshots, binary visible-window culling, ID dictionaries, retained generation-keyed caches and O(1) affine frame-X projection in hot paths. Do not perform blanket `ContiguousArray`, struct-of-arrays or SIMD rewrites without a measured kernel benefit.
   - long-running analysis must not keep all truth only in volatile preview state: resolved cut records remain incrementally durable, while offscreen derived layout/cache/composition work is deferred to a bounded batch or completion.
   - TestFlight `VALID`와 iPad install/launch는 배포/실행 증거일 뿐 behavior proof가 아니다.
   - 최신 behavior truth는 `docs/planning_queue/ACTION_ITEMS.md`, `docs/quality_validation/test_result.md`,
