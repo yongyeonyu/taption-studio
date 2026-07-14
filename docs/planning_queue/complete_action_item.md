@@ -15,6 +15,39 @@
 
 ## 2026-07-14
 
+### `01.02.31 (263)` post-C116 waveform owner, P2/P3 and LoRA candidate handoff
+
+- Profile-driven app-log correlation named the P1 residual owner as root-editor
+  SwiftUI invalidation fan-out caused by partial/final waveform snapshot
+  replacement. Core ML/loader priority was excluded because changing extraction
+  to utility did not improve p95, apply bodies were only `0.02...0.12 ms`, and
+  subtitle fan-out was absent during the blank-state prewarm window.
+- Commit `f723c682b` moves waveform peaks/cache/load-state into one leaf observable
+  store and atomically publishes each snapshot only to `WaveformPanelView`.
+  Existing visible-range LOD, off-main cache preparation and 120Hz policy remain.
+- Connected-iPad 30-minute/1,000-subtitle P1 proof: heartbeat p95/max improved
+  `58.21/97.13 -> 45.24/74.77 ms`, failures `[]`. Dense-playback post-waveform
+  CPU p50/p95/max is `40.4/59.6/59.6%`, display/observer `120/120Hz`, dropped
+  frames `0`, pressure `normal`.
+- P2/P3 current-device proof: detached `clip_delete` composition total `55 ms`
+  with main-actor apply `2 ms`; cut scan starts `7...14 ms` after partial waveform
+  and does not wait for final extraction. Frame-grid/NLE tests `8 PASS`, waveform
+  leaf/partial/final/readiness tests `5 PASS` on the connected iPad.
+- Commit `7b9bc8d5d` registers AI Subtitle Studio `1.1.0` as metadata-only candidate
+  at canonical SHA `5c72cae…`; active `1.0.0 / c32ba642…` remains the runtime and
+  Help version. Candidate progress is `8/52`; ready/release/auto-replace are all
+  false. Source, batch, high-bundle and retrieval-index hashes match the handoff;
+  Swift package and Help separation tests PASS.
+- Release commit `804741d26`; generic and Release builds, Release iPad
+  install/launch/readback `01.02.31 (263)`, archive/export/upload PASS.
+  TestFlight `VALID / INTERNAL_ONLY`, delivery UUID
+  `20243e51-a8a0-4284-ae70-8e714fc83b32`.
+- Evidence:
+  `docs/validation_evidence/post_c116_waveform_owner_20260714.md`,
+  `ios/Reports/BetaDeviceTest/01.02.30-262-p1-waveform-leaf-after-30m-1000/`,
+  `ios/Reports/BetaDeviceTest/01.02.30-262-p2-composition-detached-30m-1000/`,
+  `ios/Reports/BetaDeviceTest/01.02.30-262-dense-playback-30m-1000/`.
+
 ### `01.02.29 (261)` release metadata fail-closed correction
 
 - Commit `8e0733e1c` corrected the app fallback build from stale `259` and aligned

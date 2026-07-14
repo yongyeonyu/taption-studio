@@ -3,17 +3,19 @@
 ## Current verification snapshot
 
 - date: `2026-07-14`
-- current source/device candidate: `01.02.29 (261)` with retained three-mode
-  text entry, sequential STT1/Turbo residency, static subtitle-track preparation
-  and frame-grid write-back.
-- current release-source checkpoint: `8e0733e1c`; interaction-performance
+- current source/device candidate: `01.02.31 (263)` with waveform leaf-publish
+  isolation, LoRA `1.1.0` candidate metadata, retained three-mode text entry,
+  sequential STT1/Turbo residency and frame-grid write-back.
+- current release-source checkpoint: `804741d26`; waveform-isolation checkpoint
+  `f723c682b`; LoRA candidate checkpoint `7b9bc8d5d`; interaction-performance
   checkpoint `c14da0081`; static-preparation checkpoint
   `06bc7f367`; functional STT2 handoff checkpoint `a02f26a05`
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
 - connected iPhone: `C44AF739-127D-572D-AD83-417C7E879045`
-- installed app checkpoint: `01.02.29 (261)` Release on iPad, install/launch
+- installed app checkpoint: `01.02.31 (263)` Release on iPad, install/launch
   and metadata readback PASS. iPhone remains at `01.02.23 (255)`.
-- validated candidate: `01.02.29 (261)` for Release install and the unchanged
+- validated candidate: `01.02.31 (263)` for Release install, waveform/P2/P3 and
+  LoRA active/candidate separation; the unchanged
   `01.02.28` current-iPad interaction A/B; `01.02.27 (259)` for playback A/B;
   `01.02.25 (257)` for the
   STT2/video-analysis/codec lanes;
@@ -21,11 +23,35 @@
 - next physical gate: actual external-keyboard input, direct finger/two-finger
   feel, Home/lock background completion, iPhone codec/STT2 and oldest-device
   performance proof
-- next iPad/iPhone physical install: `01.02.30 (262)` or later
-- release note: `docs/release_notes/RELEASE_v01.02.29.md`
+- next iPad/iPhone physical install: `01.02.32 (264)` or later
+- release note: `docs/release_notes/RELEASE_v01.02.31.md`
 - completed baseline:
   `docs/validation_evidence/current_candidate_proof_v01.01.65.md`
 - live queue: `docs/planning_queue/ACTION_ITEMS.md`
+
+### `01.02.31 (263)` waveform owner, P2/P3 and LoRA candidate
+
+- Existing app-log correlation named root SwiftUI waveform invalidation fan-out
+  as the post-C116 owner. Commit `f723c682b` isolates large waveform snapshots in
+  a leaf store; no new signposts were added.
+- 30-minute/1,000-subtitle current-iPad P1 heartbeat p95/max improved
+  `58.21/97.13 -> 45.24/74.77 ms`. Dense playback post-waveform CPU
+  p50/p95/max is `40.4/59.6/59.6%`, display/observer `120/120Hz`, drops `0`,
+  pressure `normal`.
+- P2 detached composition `clip_delete`: total `55 ms`, main apply `2 ms`.
+  P3 starts cut analysis from partial waveform in `7...14 ms`, not final load.
+- LoRA `1.1.0` candidate canonical SHA is `5c72cae…`, progress `8/52`; candidate
+  ready/release/auto-replace are false. Active runtime and Help remain
+  `1.0.0 / c32ba642…`. All four transferred artifact hashes match; package and
+  connected-iPad Help tests PASS.
+- Waveform/P3 connected-iPad tests `5 PASS`; NLE/frame-grid connected-iPad tests
+  `8 PASS`; generic/Release builds and Release iPad install/launch/readback PASS.
+- Archive/export/upload PASS. IPA SHA-256
+  `48300c1838c9decfb3c0fc68eabe2d32e25aad05f8998d14121b5c66bbc26ba7`;
+  App Store Connect `VALID / INTERNAL_ONLY`, delivery UUID
+  `20243e51-a8a0-4284-ae70-8e714fc83b32`.
+- Evidence: `docs/validation_evidence/post_c116_waveform_owner_20260714.md` and
+  `ios/Reports/BetaDeviceTest/01.02.30-262-*-30m-1000/`.
 
 ### `01.02.29 (261)` release-metadata alignment
 

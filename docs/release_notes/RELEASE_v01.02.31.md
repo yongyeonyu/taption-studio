@@ -30,5 +30,10 @@ App build number: `263`
 - Candidate source, truth batch, high bundle and retrieval index SHA-256 values
   match the AI handoff. Swift package parity/segregation tests PASS; active
   runtime remains release eligible and candidate remains ineligible.
+- Generic/Release builds and connected-iPad Release install/launch/readback PASS.
+  Archive/export/upload PASS; IPA SHA-256
+  `48300c1838c9decfb3c0fc68eabe2d32e25aad05f8998d14121b5c66bbc26ba7`.
+  App Store Connect is `VALID / INTERNAL_ONLY`, delivery UUID
+  `20243e51-a8a0-4284-ae70-8e714fc83b32`.
 - TestFlight remains internal-only; public App Store distribution remains on
   the existing legal/product HOLD.

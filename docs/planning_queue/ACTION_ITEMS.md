@@ -7,26 +7,27 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 ## Current truth
 
 - canonical branch: `main`
-- current source/device candidate: `01.02.29 (261)`
-- current source candidate: `01.02.29 (261)`
-- current release-source checkpoint: `8e0733e1c`; interaction-performance
+- current source/device candidate: `01.02.31 (263)`
+- current source candidate: `01.02.31 (263)`
+- current release-source checkpoint: `804741d26`; waveform-isolation checkpoint
+  `f723c682b`; LoRA candidate checkpoint `7b9bc8d5d`; interaction-performance
   checkpoint `c14da0081`; static subtitle-track
   preparation cache `06bc7f367`; frame-grid write-back completion
   `edc2360bd`; STT1-to-STT2 sequential residency fix `a02f26a05`
 - current candidate implementation: each resolved precision cut is split into the NLE timeline and its cut-aligned subtitle timing is published immediately; conflicting short captions are merged before cut-edge alignment, and expensive composition rebuild/undo registration is batched once at scan completion
-- latest device-validated candidate: `01.02.29 (261)` for current-iPad
-  Release install and the unchanged `01.02.28` 30-minute/1,000-subtitle
-  interaction automation;
+- latest device-validated candidate: `01.02.31 (263)` for current-iPad
+  waveform/P2/P3 automation, Release install and the unchanged `01.02.28`
+  30-minute/1,000-subtitle interaction automation;
   `01.02.25 (257)` remains the STT2, video-analysis and codec automation proof;
   retained `01.02.14 (246)` cut-snap/packaging/popup-state proof remains the
   large-project baseline, with real boundary-crossing popup/full visual proof
   still open
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
-- installed app checkpoint: `01.02.29 (261)` Release on the connected iPad,
+- installed app checkpoint: `01.02.31 (263)` Release on the connected iPad,
   install/launch/readback PASS (`com.taption.app`). The connected iPhone retains
   `01.02.23 (255)` until a Phone-specific physical batch requires reinstall.
-- latest TestFlight: `01.02.29 (261)` / `VALID` / `INTERNAL_ONLY`, delivery
-  UUID `0a8bfa82-4bee-4059-8898-89dffd482abd`
+- latest TestFlight: `01.02.31 (263)` / `VALID` / `INTERNAL_ONLY`, delivery
+  UUID `20243e51-a8a0-4284-ae70-8e714fc83b32`
 - current candidate Auto Caption proof: focused connected-iPad tests `29/29`
   PASS; runtime automation `11/11` assertions, recognition progress visible at
   `0.12` and advanced to `0.28`, workflow failures `0`.
@@ -62,7 +63,7 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   Home/lock background completion, iPhone codec/STT2 behavior and external
   application compatibility. TestFlight/install evidence does not close those
   behavior gates.
-- next iPad/iPhone physical install: `01.02.30 (262)` or later.
+- next iPad/iPhone physical install: `01.02.32 (264)` or later.
   Automation-only reruns of the unchanged interaction source do not increment
   version.
 - paid-upfront public release, no ads
@@ -656,42 +657,6 @@ Primary sources:
 [AVPlayerItem.preferredMaximumResolution](https://developer.apple.com/documentation/avfoundation/avplayeritem/preferredmaximumresolution) ·
 [WWDC21 Swift concurrency: Behind the scenes](https://developer.apple.com/videos/play/wwdc2021/10254/) ·
 [Apple AV1 support overview](https://bitmovin.com/blog/apple-av1-support/)
-
-### Post-C116 residual playback CPU owner — profile-driven next reducer
-
-The C106→C116 reducer chain each named the next owner; C116 (retained/raster
-static text) reached text-visible CPU p95 ~`93.5` and the completed ledger states
-the remainder "is no longer explained by static text raster misses or SwiftUI
-static text bodies" — the guess-named targets are exhausted. The next step must be
-**profile-driven**, not another guessed target.
-
-- Device-log lead (build `257` STT2 physical): main-actor heartbeat p95 `73 ms`
-  / max `116 ms` coincided with **waveform-load completion re-render**, not
-  prewarm (prewarm runtime is an actor + checksum is detached). Prime suspect for
-  the residual owner is waveform/subtitle render fan-out on the main actor during
-  load — the visible-range windowing direction (C103). Detail:
-  `docs/validation_evidence/ipad_log_perf_findings_20260714.md` (P1).
-- Instrumentation already exists (verified 2026-07-14 — do NOT re-add signposts):
-  - `PerfSignpost.WaveformPhase` intervals `loadApply` / `panelIdentity` /
-    `columnPreparation` / `canvasEncoding` (`ContentViewModel+Waveform.swift`,
-    `WaveformColumnRenderCache.swift`).
-  - Subtitle track caches `blockCollection` / `visibleLayout` / `textLayoutPass` /
-    `staticRenderSignature` (`SubtitleFrameTrackView.swift`,
-    `SubtitleFrameTrackPreparationCache.swift`).
-  - App-log main-actor attribution already present: `main_actor_apply_elapsed_ms`
-    on `waveform_loaded` and `waveform_partial_loaded`. This is the reliable
-    channel while the SwiftUI Instruments trace keeps capturing empty.
-- Next step (Dex, device): correlate the EXISTING signals — for each STT2 run,
-  align `main_actor_heartbeat` p95/max windows against `main_actor_apply_elapsed_ms`
-  and the waveform/subtitle signpost intervals during (a) media-open + STT2 prewarm
-  and (b) dense playback on the 30-min / 1,000-subtitle fixture — to name the
-  residual owner (waveform render vs subtitle fan-out vs Core ML contention).
-  Prefer app-log correlation over the flaky Instruments SwiftUI trace.
-- Then attack the named owner (likely waveform visible-range + LOD windowing /
-  off-main render-data prep), preserving `display_fps=120`.
-- Acceptance: dense-playback / text-visible CPU p95 below the ~`93.5` baseline on
-  the connected iPad with dropped frames `0` and display `120`; residual owner
-  named in evidence.
 
 ### Retained render-surface migration — only as a full SwiftUI-path replacement
 
