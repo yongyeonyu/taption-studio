@@ -1218,6 +1218,7 @@ extension ContentViewModel {
             from: packet.snapshot,
             sourceLabel: sourceLabel,
             includesRecognizingRows: publishesRecognizingRows,
+            resolvedLocaleIdentifier: packet.resolvedLocaleIdentifier,
             exactCutTimes: cutCandidates.exactFrames.map { frame in
                 FrameClockSync.time(for: frame, fps: fps)
             }
@@ -1381,6 +1382,7 @@ extension ContentViewModel {
         from snapshot: WhisperRecognitionDraftTimelineSnapshot,
         sourceLabel: String,
         includesRecognizingRows: Bool,
+        resolvedLocaleIdentifier: String,
         exactCutTimes: [TimeInterval]
     ) -> [SubtitleSegment] {
         let jobID = UUID()
@@ -1414,6 +1416,7 @@ extension ContentViewModel {
 
         return WhisperSubtitlePackagingPolicy.sanitizedDrafts(
             from: visiblePackets,
+            profile: .forLanguageTag(resolvedLocaleIdentifier),
             extendsForReadability: false,
             exactCutTimes: exactCutTimes
         )

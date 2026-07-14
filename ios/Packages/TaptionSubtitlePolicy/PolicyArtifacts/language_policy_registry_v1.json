@@ -1,0 +1,31 @@
+{
+  "schema": "aiss_taption.language_policy_registry.v1",
+  "policy_version": "01.01.00",
+  "default_policy_id": "generic_policy",
+  "symbol_policy_id": "symbol_policy",
+  "language_aliases": {
+    "ko": "kor",
+    "ko-kr": "kor",
+    "kor": "kor",
+    "korean": "kor"
+  },
+  "language_profiles": {
+    "kor": {
+      "lora_policy_id": "kor_lora",
+      "dl_policy_id": "kor_dl"
+    }
+  },
+  "profile_files": {
+    "generic_policy": "generic_policy.json",
+    "kor_dl": "kor_dl.json",
+    "kor_lora": "kor_lora.json",
+    "symbol_policy": "symbol_policy.json"
+  },
+  "extension_contract": {
+    "language_key": "ISO_639_3 lowercase",
+    "lora_policy_id": "<language>_lora",
+    "dl_policy_id": "<language>_dl",
+    "fallback": "generic_policy",
+    "unknown_language_must_not_load_language_specific_lora_or_dl": true
+  }
+}

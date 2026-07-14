@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 import TaptionSubtitlePolicy
 import Testing
@@ -68,10 +67,10 @@ import Testing
 
     @Test func generatedLibraryIdentityAndProfileValuesMatchSharedSource() {
         #expect(SubtitleLearningPolicyLibrary.isValid)
-        #expect(SubtitleLearningPolicyLibrary.libraryVersion == "1.0.0")
-        #expect(SubtitleLearningPolicyLibrary.schema == "aiss_taption.subtitle_learning_policy.v1")
-        #expect(SubtitleLearningPolicyLibrary.profileID == "korean_lora_deep_v1")
-        #expect(SubtitleLearningPolicyLibrary.sourceSHA256 == "c32ba64257a9dc46c8b46e49c7a4843084872f533aa970eb809dd4e62eb68897")
+        #expect(SubtitleLearningPolicyLibrary.libraryVersion == "01.01.00")
+        #expect(SubtitleLearningPolicyLibrary.schema == "aiss_taption.language_policy_manifest.v1")
+        #expect(SubtitleLearningPolicyLibrary.profileID == "kor_lora+kor_dl")
+        #expect(SubtitleLearningPolicyLibrary.sourceSHA256 == "a3c30b3adaacaff2d8e51d2a4b4a92c3b1182e0ecbfe4af32f5df2e9ed4dbd48")
         #expect(SubtitleLearningPolicyLibrary.learnedTargetCompactChars == 18)
         #expect(SubtitleLearningPolicyLibrary.hardMaxCompactChars == 26)
         #expect(SubtitleLearningPolicyLibrary.hardMaxDurationSec == 3.2)
@@ -89,12 +88,12 @@ import Testing
         #expect(SubtitleLearningPolicyLibrary.isReleaseEligible)
     }
 
-    @Test func bundledSourceJSONMatchesGeneratedLibraryHash() throws {
-        let url = try #require(fixtureURL(named: "korean_lora_deep_v1"))
-        let data = try Data(contentsOf: url)
-        let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    @Test func bundledLanguageRegistryMatchesGeneratedLibraryHash() throws {
+        let bundle = try LanguagePolicyBundle.bundled()
 
-        #expect(digest == SubtitleLearningPolicyLibrary.sourceSHA256)
+        #expect(bundle.manifest.bundleSHA256 == SubtitleLearningPolicyLibrary.sourceSHA256)
+        #expect(bundle.resolve(languageTag: "ko-KR").profileID == SubtitleLearningPolicyLibrary.profileID)
+        #expect(bundle.resolve(languageTag: "en-US").profileID == "generic_policy")
     }
 
     @Test func swiftGapBridgeMatchesSharedJSONFixture() throws {

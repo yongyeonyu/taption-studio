@@ -2,71 +2,84 @@ import Foundation
 
 /// Versioned deployment library exported from AI Subtitle Studio's learned
 /// subtitle policy. Taption vendors this package, so shipping builds do not
-/// depend on a desktop-repository path or runtime JSON parsing.
+/// depend on a desktop-repository path. The bundled registry verifies every
+/// vendored JSON file before language routing.
 public enum SubtitleLearningPolicyLibrary: Sendable {
-    public static let libraryVersion = "1.0.0"
-    public static let expectedSchema = "aiss_taption.subtitle_learning_policy.v1"
-    public static let expectedProfileID = "korean_lora_deep_v1"
+    private static let activeKoreanPolicy: ResolvedLanguageSubtitlePolicy = {
+        do {
+            return try LanguageSubtitlePolicyLibrary.resolve(languageTag: "ko-KR")
+        } catch {
+            preconditionFailure("Invalid bundled language policy: \(error)")
+        }
+    }()
 
-    public static let schema = "aiss_taption.subtitle_learning_policy.v1"
-    public static let profileID = "korean_lora_deep_v1"
-    /// Final source snapshot after the full-video and every independent
-    /// three-minute benchmark window passed the shared parity gate.
-    public static let sourceSHA256 = "c32ba64257a9dc46c8b46e49c7a4843084872f533aa970eb809dd4e62eb68897"
-    public static let finalSourceSHA256: String? = "c32ba64257a9dc46c8b46e49c7a4843084872f533aa970eb809dd4e62eb68897"
-    public static let learningBatchReady = true
+    private static let activeKoreanLoRA: LanguageLoRAPolicy = {
+        do {
+            let bundle = try LanguageSubtitlePolicyLibrary.bundledResult.get()
+            guard let profile = bundle.loraProfiles["kor_lora"] else {
+                preconditionFailure("Missing bundled kor_lora profile")
+            }
+            return profile
+        } catch {
+            preconditionFailure("Invalid bundled kor_lora policy: \(error)")
+        }
+    }()
 
-    public static let targetCompactCharsMin = 16
-    public static let targetCompactCharsMax = 20
-    public static let learnedTargetCompactChars = 18
-    public static let hardMaxCompactChars = 26
-    public static let hardMaxDurationMinSec: TimeInterval = 2.8
-    public static let hardMaxDurationSec: TimeInterval = 3.2
-    public static let minDurationSec: TimeInterval = 0.3
-    public static let maxCPS = 10.0
-    public static let maxDisplayLines = 1
-    public static let orphanLineMaxChars = 4
-    public static let wordGapBreakSec: TimeInterval = 0.65
+    public static let libraryVersion = LanguageSubtitlePolicyLibrary.policyVersion
+    public static let expectedSchema = "aiss_taption.language_policy_manifest.v1"
+    public static let expectedProfileID = "kor_lora+kor_dl"
 
-    public static let minimumCoverageRatio = 0.985
-    public static let maximumGapP95Sec: TimeInterval = 0.12
+    public static let schema = "aiss_taption.language_policy_manifest.v1"
+    public static let profileID = "kor_lora+kor_dl"
+    /// Hash of the complete language-policy bundle, including its registry,
+    /// Korean LoRA/DL pair, generic fallback and shared symbol policy.
+    public static let sourceSHA256 = LanguageSubtitlePolicyLibrary.bundleSHA256
+    public static let finalSourceSHA256: String? = LanguageSubtitlePolicyLibrary.bundleSHA256
+    public static let learningBatchReady = activeKoreanPolicy.learningBatchReady
 
-    public static let naturalBreakMinCompactChars = 9
-    public static let preferredLineBreakSuffixes = [",", "?", "!", "~"]
-    public static let lineBreakFallback = "target_then_hard_max"
-    public static let lineBreakPreservesSourceOrder = true
-    public static let splitPrefersNaturalBoundary = true
-    public static let splitFallback = "compact_character_limit"
-    public static let splitPreservesSourceText = true
-    public static let splitPreservesSourceOrder = true
-    public static let mergeEnabledForShortPackets = true
-    public static let mergeRequiresSameScope = true
-    public static let mergeRequiresSameSpeaker = true
-    public static let mergeMaximumGapSec: TimeInterval = 0.65
-    public static let mergeStrongTerminalSuffixes = ["?", "!", "~"]
-    public static let mergeRespectsHardMaxChars = true
-    public static let mergeRespectsHardMaxDuration = true
+    public static let targetCompactCharsMin = activeKoreanPolicy.packaging.targetCompactCharsMin
+    public static let targetCompactCharsMax = activeKoreanPolicy.packaging.targetCompactCharsMax
+    public static let learnedTargetCompactChars = (targetCompactCharsMin + targetCompactCharsMax) / 2
+    public static let hardMaxCompactChars = activeKoreanPolicy.packaging.hardMaxCompactChars
+    public static let hardMaxDurationMinSec = activeKoreanPolicy.packaging.hardMaxDurationMinSec
+    public static let hardMaxDurationSec = activeKoreanPolicy.packaging.hardMaxDurationSec
+    public static let minDurationSec = activeKoreanPolicy.packaging.minDurationSec
+    public static let maxCPS = activeKoreanPolicy.packaging.maxCPS
+    public static let maxDisplayLines = activeKoreanPolicy.packaging.maxDisplayLines
+    public static let orphanLineMaxChars = activeKoreanPolicy.packaging.orphanLineMaxChars
+    public static let wordGapBreakSec = activeKoreanPolicy.packaging.wordGapBreakSec
 
-    public static let maximumGapBridgeSec: TimeInterval = 5.0
-    public static let gapBridgeDirection = "extend_previous_end"
-    public static let gapBridgeRequiresSameScope = true
+    public static let minimumCoverageRatio = activeKoreanPolicy.selection.minimumCoverageRatio
+    public static let maximumGapP95Sec = activeKoreanPolicy.selection.maximumGapP95Sec
 
-    public static let highestTimingPriority = "cut_exact"
-    public static let timingPriorityOrder = [
-        "cut_exact",
-        "source_stt_start",
-        "source_stt_end",
-        "line_break_and_split",
-        "gap_bridge"
-    ]
-    public static let immutableCutAlignedEdges = true
-    public static let forbidsGapBridgeAcrossExactCut = true
+    public static let naturalBreakMinCompactChars = activeKoreanPolicy.lineBreak.naturalBreakMinCompactChars
+    public static let preferredLineBreakSuffixes = activeKoreanPolicy.lineBreak.preferredSuffixes
+    public static let lineBreakFallback = activeKoreanPolicy.lineBreak.fallback
+    public static let lineBreakPreservesSourceOrder = activeKoreanPolicy.lineBreak.preserveSourceOrder
+    public static let splitPrefersNaturalBoundary = activeKoreanPolicy.split.preferNaturalBoundary
+    public static let splitFallback = activeKoreanPolicy.split.fallback
+    public static let splitPreservesSourceText = activeKoreanPolicy.split.preserveSourceText
+    public static let splitPreservesSourceOrder = activeKoreanPolicy.split.preserveSourceOrder
+    public static let mergeEnabledForShortPackets = activeKoreanPolicy.merge.enabledForShortPackets
+    public static let mergeRequiresSameScope = activeKoreanPolicy.merge.requireSameScope
+    public static let mergeRequiresSameSpeaker = activeKoreanPolicy.merge.requireSameSpeaker
+    public static let mergeMaximumGapSec = activeKoreanPolicy.merge.maximumGapSec
+    public static let mergeStrongTerminalSuffixes = activeKoreanPolicy.merge.strongTerminalSuffixes
+    public static let mergeRespectsHardMaxChars = activeKoreanPolicy.merge.respectHardMaxChars
+    public static let mergeRespectsHardMaxDuration = activeKoreanPolicy.merge.respectHardMaxDuration
+
+    public static let maximumGapBridgeSec = activeKoreanPolicy.gapBridge.maximumGapSec
+    public static let gapBridgeDirection = activeKoreanPolicy.gapBridge.direction
+    public static let gapBridgeRequiresSameScope = activeKoreanPolicy.gapBridge.requireSameScope
+
+    public static let highestTimingPriority = activeKoreanPolicy.timingPriority.order.first ?? ""
+    public static let timingPriorityOrder = activeKoreanPolicy.timingPriority.order
+    public static let immutableCutAlignedEdges = activeKoreanPolicy.timingPriority.immutableCutAlignedEdges
+    public static let forbidsGapBridgeAcrossExactCut = activeKoreanPolicy.timingPriority.gapBridgeMustNotCrossCut
     public static let preservesExactCutAfterPackaging = immutableCutAlignedEdges
 
-    public static let parentheticalTextScore = "ignore"
-    public static let benchmarkPrimaryMetrics = [
-        "segment_duration", "line_break_position", "start_time", "end_time"
-    ]
+    public static let parentheticalTextScore = activeKoreanLoRA.benchmark.parentheticalTextScore
+    public static let benchmarkPrimaryMetrics = activeKoreanLoRA.benchmark.primaryMetrics
 
     public static var helpVersionLabel: String {
         "LoRA Policy v\(libraryVersion)"
@@ -118,11 +131,13 @@ public enum SubtitleLearningPolicyLibrary: Sendable {
             && forbidsGapBridgeAcrossExactCut
             && preservesExactCutAfterPackaging
             && parentheticalTextScore == "ignore"
+            && (try? LanguageSubtitlePolicyLibrary.resolve(languageTag: "ko-KR"))?.profileID
+                == profileID
     }
 
     public static var isReleaseEligible: Bool {
         isValid
-            && learningBatchReady
+            && activeKoreanPolicy.releaseEligible
             && finalSourceSHA256 == sourceSHA256
     }
 }

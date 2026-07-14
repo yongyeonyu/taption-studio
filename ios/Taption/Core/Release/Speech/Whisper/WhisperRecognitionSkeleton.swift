@@ -886,6 +886,7 @@ nonisolated struct WhisperRecognitionProgressiveSnapshotPacket: Equatable, Senda
     let vadWindowPolicy: WhisperRecognitionVADWindowPolicyID
     let plannedWindowCount: Int
     let effectiveWindowDuration: TimeInterval
+    let resolvedLocaleIdentifier: String
     let audioPreprocessingMetrics: WhisperRecognitionAudioProcessingMetrics?
     let runtimeMetrics: WhisperRecognitionProgressiveRuntimeMetrics?
 
@@ -901,6 +902,7 @@ nonisolated struct WhisperRecognitionProgressiveSnapshotPacket: Equatable, Senda
         vadWindowPolicy: WhisperRecognitionVADWindowPolicyID = .productionDefault,
         plannedWindowCount: Int = 0,
         effectiveWindowDuration: TimeInterval = 0,
+        resolvedLocaleIdentifier: String = "ko-KR",
         audioPreprocessingMetrics: WhisperRecognitionAudioProcessingMetrics? = nil,
         runtimeMetrics: WhisperRecognitionProgressiveRuntimeMetrics? = nil
     ) {
@@ -915,6 +917,7 @@ nonisolated struct WhisperRecognitionProgressiveSnapshotPacket: Equatable, Senda
         self.vadWindowPolicy = vadWindowPolicy
         self.plannedWindowCount = plannedWindowCount
         self.effectiveWindowDuration = effectiveWindowDuration
+        self.resolvedLocaleIdentifier = resolvedLocaleIdentifier
         self.audioPreprocessingMetrics = audioPreprocessingMetrics
         self.runtimeMetrics = runtimeMetrics
     }
@@ -1581,6 +1584,16 @@ nonisolated struct WhisperSubtitlePackagingProfile: Equatable, Codable, Sendable
     let maxDisplayLines: Int
     let orphanLineMaxChars: Int
     let wordGapBreakSec: TimeInterval
+    let minimumCoverageRatio: Double
+    let maximumGapP95Sec: TimeInterval
+    let naturalBreakMinCompactChars: Int
+    let preferredLineBreakSuffixes: [String]
+    let mergeMaximumGapSec: TimeInterval
+    let mergeStrongTerminalSuffixes: [String]
+    let mergeRespectsHardMaxChars: Bool
+    let mergeRespectsHardMaxDuration: Bool
+    let maximumGapBridgeSec: TimeInterval
+    let boundaryLexicon: LanguageBoundaryLexicon?
 
     /// Generated from the shared AI Subtitle Studio policy snapshot. No
     /// transcript, audio attachment, model adapter, user path or desktop-repo
@@ -1599,9 +1612,68 @@ nonisolated struct WhisperSubtitlePackagingProfile: Equatable, Codable, Sendable
             maxCPS: SubtitleLearningPolicyLibrary.maxCPS,
             maxDisplayLines: SubtitleLearningPolicyLibrary.maxDisplayLines,
             orphanLineMaxChars: SubtitleLearningPolicyLibrary.orphanLineMaxChars,
-            wordGapBreakSec: SubtitleLearningPolicyLibrary.wordGapBreakSec
+            wordGapBreakSec: SubtitleLearningPolicyLibrary.wordGapBreakSec,
+            minimumCoverageRatio: SubtitleLearningPolicyLibrary.minimumCoverageRatio,
+            maximumGapP95Sec: SubtitleLearningPolicyLibrary.maximumGapP95Sec,
+            naturalBreakMinCompactChars: SubtitleLearningPolicyLibrary.naturalBreakMinCompactChars,
+            preferredLineBreakSuffixes: SubtitleLearningPolicyLibrary.preferredLineBreakSuffixes,
+            mergeMaximumGapSec: SubtitleLearningPolicyLibrary.mergeMaximumGapSec,
+            mergeStrongTerminalSuffixes: SubtitleLearningPolicyLibrary.mergeStrongTerminalSuffixes,
+            mergeRespectsHardMaxChars: SubtitleLearningPolicyLibrary.mergeRespectsHardMaxChars,
+            mergeRespectsHardMaxDuration: SubtitleLearningPolicyLibrary.mergeRespectsHardMaxDuration,
+            maximumGapBridgeSec: SubtitleLearningPolicyLibrary.maximumGapBridgeSec,
+            boundaryLexicon: (try? LanguageSubtitlePolicyLibrary.resolve(languageTag: "ko-KR"))?
+                .boundaryLexicon
         )
     }()
+
+    static let genericInitial = WhisperSubtitlePackagingProfile(
+        targetCompactChars: 24...30,
+        hardMaxCompactChars: 39,
+        hardMaxDurationSec: 3.2,
+        minDurationSec: 0.3,
+        maxCPS: 10,
+        maxDisplayLines: 1,
+        orphanLineMaxChars: 6,
+        wordGapBreakSec: 0.65,
+        minimumCoverageRatio: 0.985,
+        maximumGapP95Sec: 0.12,
+        naturalBreakMinCompactChars: 14,
+        preferredLineBreakSuffixes: [",", "?", "!", "~"],
+        mergeMaximumGapSec: 0.65,
+        mergeStrongTerminalSuffixes: ["?", "!", "~"],
+        mergeRespectsHardMaxChars: true,
+        mergeRespectsHardMaxDuration: true,
+        maximumGapBridgeSec: 5,
+        boundaryLexicon: nil
+    )
+
+    static func forLanguageTag(_ languageTag: String?) -> WhisperSubtitlePackagingProfile {
+        guard let policy = try? LanguageSubtitlePolicyLibrary.resolve(languageTag: languageTag) else {
+            return .genericInitial
+        }
+        let packaging = policy.packaging
+        return WhisperSubtitlePackagingProfile(
+            targetCompactChars: packaging.targetCompactCharsMin...packaging.targetCompactCharsMax,
+            hardMaxCompactChars: packaging.hardMaxCompactChars,
+            hardMaxDurationSec: packaging.hardMaxDurationSec,
+            minDurationSec: packaging.minDurationSec,
+            maxCPS: packaging.maxCPS,
+            maxDisplayLines: packaging.maxDisplayLines,
+            orphanLineMaxChars: packaging.orphanLineMaxChars,
+            wordGapBreakSec: packaging.wordGapBreakSec,
+            minimumCoverageRatio: policy.selection.minimumCoverageRatio,
+            maximumGapP95Sec: policy.selection.maximumGapP95Sec,
+            naturalBreakMinCompactChars: policy.lineBreak.naturalBreakMinCompactChars,
+            preferredLineBreakSuffixes: policy.lineBreak.preferredSuffixes,
+            mergeMaximumGapSec: policy.merge.maximumGapSec,
+            mergeStrongTerminalSuffixes: policy.merge.strongTerminalSuffixes,
+            mergeRespectsHardMaxChars: policy.merge.respectHardMaxChars,
+            mergeRespectsHardMaxDuration: policy.merge.respectHardMaxDuration,
+            maximumGapBridgeSec: policy.gapBridge.maximumGapSec,
+            boundaryLexicon: policy.boundaryLexicon
+        )
+    }
 }
 
 nonisolated enum WhisperSubtitleGapBridgePolicy {
@@ -1616,11 +1688,12 @@ nonisolated enum WhisperSubtitleGapBridgePolicy {
     /// remains zero.
     static func bridgedDrafts(
         _ packets: [RecognitionDraftSubtitlePacket],
-        exactCutTimes: [TimeInterval] = []
+        exactCutTimes: [TimeInterval] = [],
+        profile: WhisperSubtitlePackagingProfile = .koreanInitial
     ) -> [RecognitionDraftSubtitlePacket] {
         guard packets.count > 1 else { return packets }
 
-        let eligibleScopes = nearContiguousScopes(in: packets)
+        let eligibleScopes = nearContiguousScopes(in: packets, profile: profile)
         guard !eligibleScopes.isEmpty else { return packets }
 
         var bridged = packets
@@ -1636,7 +1709,7 @@ nonisolated enum WhisperSubtitleGapBridgePolicy {
             }
             let gap = right.start - left.end
             guard gap > 0,
-                  gap <= SubtitleLearningPolicyLibrary.maximumGapBridgeSec else {
+                  gap <= profile.maximumGapBridgeSec else {
                 continue
             }
             let crossesExactCut = exactCutTimes.contains { cutTime in
@@ -1660,17 +1733,21 @@ nonisolated enum WhisperSubtitleGapBridgePolicy {
     }
 
     static func nearContiguousScopes(
-        in packets: [RecognitionDraftSubtitlePacket]
+        in packets: [RecognitionDraftSubtitlePacket],
+        profile: WhisperSubtitlePackagingProfile = .koreanInitial
     ) -> Set<ScopeKey> {
         let grouped = Dictionary(grouping: packets) {
             ScopeKey(jobID: $0.jobID, windowID: $0.windowID)
         }
         return Set(grouped.compactMap { scope, rows in
-            isNearContiguous(rows) ? scope : nil
+            isNearContiguous(rows, profile: profile) ? scope : nil
         })
     }
 
-    private static func isNearContiguous(_ packets: [RecognitionDraftSubtitlePacket]) -> Bool {
+    private static func isNearContiguous(
+        _ packets: [RecognitionDraftSubtitlePacket],
+        profile: WhisperSubtitlePackagingProfile
+    ) -> Bool {
         let ordered = packets.sorted { lhs, rhs in
             lhs.start == rhs.start ? lhs.sequence < rhs.sequence : lhs.start < rhs.start
         }
@@ -1704,8 +1781,8 @@ nonisolated enum WhisperSubtitleGapBridgePolicy {
             let rank = max(0, Int(ceil(Double(sortedGaps.count) * 0.95)) - 1)
             gapP95 = sortedGaps[min(rank, sortedGaps.count - 1)]
         }
-        return coverageRatio >= SubtitleLearningPolicyLibrary.minimumCoverageRatio
-            && gapP95 <= SubtitleLearningPolicyLibrary.maximumGapP95Sec
+        return coverageRatio >= profile.minimumCoverageRatio
+            && gapP95 <= profile.maximumGapP95Sec
     }
 }
 
@@ -1727,7 +1804,8 @@ nonisolated enum WhisperSubtitlePackagingPolicy {
             orderedPackets,
             profile: profile,
             nearContiguousScopes: WhisperSubtitleGapBridgePolicy.nearContiguousScopes(
-                in: orderedPackets
+                in: orderedPackets,
+                profile: profile
             ),
             exactCutTimes: exactCutTimes
         )
@@ -1772,13 +1850,13 @@ nonisolated enum WhisperSubtitlePackagingPolicy {
 
         return WhisperSubtitleGapBridgePolicy.bridgedDrafts(
             packaged,
-            exactCutTimes: exactCutTimes
+            exactCutTimes: exactCutTimes,
+            profile: profile
         )
     }
 
     private static func normalizedDisplayText(_ text: String) -> String {
-        text
-            .replacingOccurrences(of: ".", with: "")
+        LanguageSubtitleSymbolPolicy.stripSentenceFinalASCIIPeriods(text)
             .components(separatedBy: .whitespacesAndNewlines)
             .filter { !$0.isEmpty }
             .joined(separator: " ")
@@ -1853,14 +1931,14 @@ nonisolated enum WhisperSubtitlePackagingPolicy {
         guard left.jobID == right.jobID,
               left.windowID == right.windowID,
               left.speakerID == right.speakerID,
-              !hasStrongTerminalBoundary(left.text) else {
+              !hasStrongTerminalBoundary(left.text, profile: profile) else {
             return false
         }
         let gap = right.start - left.end
         let isDuplicate = left.text == right.text
         let mergeGapLimit = min(
             profile.wordGapBreakSec,
-            SubtitleLearningPolicyLibrary.mergeMaximumGapSec
+            profile.mergeMaximumGapSec
         )
         guard (gap >= 0 && gap <= mergeGapLimit)
             || (isDuplicate && right.start <= left.end) else {
@@ -1874,7 +1952,7 @@ nonisolated enum WhisperSubtitlePackagingPolicy {
         let rightCharacters = compactCharacterCount(right.text)
         let mergedCharacters = leftCharacters + rightCharacters
         let mergedDuration = max(left.end, right.end) - left.start
-        if SubtitleLearningPolicyLibrary.mergeRespectsHardMaxDuration,
+        if profile.mergeRespectsHardMaxDuration,
            mergedDuration > profile.hardMaxDurationSec {
             return false
         }
@@ -1890,13 +1968,16 @@ nonisolated enum WhisperSubtitlePackagingPolicy {
         let characterLimit = hasMicroSide
             ? profile.hardMaxCompactChars
             : profile.targetCompactChars.upperBound
-        return !SubtitleLearningPolicyLibrary.mergeRespectsHardMaxChars
+        return !profile.mergeRespectsHardMaxChars
             || mergedCharacters <= characterLimit
     }
 
-    private static func hasStrongTerminalBoundary(_ text: String) -> Bool {
+    private static func hasStrongTerminalBoundary(
+        _ text: String,
+        profile: WhisperSubtitlePackagingProfile
+    ) -> Bool {
         guard let last = text.last else { return false }
-        return SubtitleLearningPolicyLibrary.mergeStrongTerminalSuffixes.contains(String(last))
+        return profile.mergeStrongTerminalSuffixes.contains(String(last))
     }
 
     private static func compactCharacterCount(_ text: String) -> Int {
@@ -1913,7 +1994,8 @@ nonisolated enum WhisperSubtitlePackagingPolicy {
             targetRange: (profile.targetCompactChars.lowerBound * lineMultiplier)...(
                 profile.targetCompactChars.upperBound * lineMultiplier
             ),
-            hardMaximumCharacters: profile.hardMaxCompactChars * lineMultiplier
+            hardMaximumCharacters: profile.hardMaxCompactChars * lineMultiplier,
+            profile: profile
         )
     }
 
@@ -1966,7 +2048,8 @@ nonisolated enum WhisperSubtitlePackagingPolicy {
     private static func splitText(
         _ text: String,
         targetRange: ClosedRange<Int>,
-        hardMaximumCharacters: Int
+        hardMaximumCharacters: Int,
+        profile: WhisperSubtitlePackagingProfile
     ) -> [String] {
         let normalized = normalizedDisplayText(text)
         guard !normalized.isEmpty else { return [] }
@@ -1993,8 +2076,8 @@ nonisolated enum WhisperSubtitlePackagingPolicy {
             }
             let remainingCharacters = words[index...]
                 .reduce(0) { $0 + compactCharacterCount($1) }
-            if compactCharacterCount(current) >= SubtitleLearningPolicyLibrary.naturalBreakMinCompactChars,
-               hasNaturalBreakSuffix(current),
+            if compactCharacterCount(current) >= profile.naturalBreakMinCompactChars,
+               hasNaturalBreakSuffix(current, profile: profile),
                remainingCharacters > 4 {
                 chunks.append(current)
                 current = word
@@ -2016,9 +2099,35 @@ nonisolated enum WhisperSubtitlePackagingPolicy {
         return chunks
     }
 
-    private static func hasNaturalBreakSuffix(_ text: String) -> Bool {
+    private static func hasNaturalBreakSuffix(
+        _ text: String,
+        profile: WhisperSubtitlePackagingProfile
+    ) -> Bool {
+        let words = text.split(whereSeparator: \Character.isWhitespace).map(String.init)
+        if let lexicon = profile.boundaryLexicon, let lastWord = words.last {
+            let lastTwoWords = words.suffix(2).joined(separator: " ")
+            if lexicon.preferredContext.contains(where: {
+                $0.match == "last_two_eojeol" && lastTwoWords.hasSuffix($0.value)
+            }) {
+                return true
+            }
+            if lexicon.avoidAfter.contains(where: { entry in
+                entry.match == "exact"
+                    ? lastWord == entry.value
+                    : lastWord.hasSuffix(entry.value)
+            }) {
+                return false
+            }
+            if lexicon.preferredAfter.contains(where: { entry in
+                entry.match == "exact"
+                    ? lastWord == entry.value
+                    : lastWord.hasSuffix(entry.value)
+            }) {
+                return true
+            }
+        }
         guard let last = text.last else { return false }
-        return SubtitleLearningPolicyLibrary.preferredLineBreakSuffixes.contains(String(last))
+        return profile.preferredLineBreakSuffixes.contains(String(last))
     }
 
     private static func splitLongToken(_ token: String, maximumCharacters: Int) -> [String] {

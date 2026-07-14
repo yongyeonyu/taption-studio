@@ -343,6 +343,7 @@ actor WhisperKitRecognitionRuntime {
         return WhisperRecognitionTranscriptionOutput(
             sourceLabel: sourceLabel,
             draftPackets: packets,
+            resolvedLocaleIdentifier: localeIdentifier,
             realTimeFactor: timings?.realTimeFactor
         )
     }
@@ -384,6 +385,7 @@ actor WhisperKitRecognitionRuntime {
                     var progressController = WhisperRecognitionProgressController()
                     let extractor = WhisperRecognitionMediaAudioExtractor()
                     let languageCode = localeIdentifier.split(separator: "-").first.map(String.init)
+                    let packagingProfile = WhisperSubtitlePackagingProfile.forLanguageTag(localeIdentifier)
                     let clipAudioResult: WhisperRecognitionAudioExtractionResult
                     let clipAudioCacheElapsed: TimeInterval
                     let ownsClipAudioResult: Bool
@@ -488,7 +490,10 @@ actor WhisperKitRecognitionRuntime {
                                     timeOffset: item.window.timeRange.start,
                                     isStable: false
                                 )
-                                for packet in WhisperSubtitlePackagingPolicy.sanitizedDrafts(from: packets) {
+                                for packet in WhisperSubtitlePackagingPolicy.sanitizedDrafts(
+                                    from: packets,
+                                    profile: packagingProfile
+                                ) {
                                     _ = coordinator.applyDraftPacket(packet)
                                 }
                                 let snapshot = coordinator.completeWindow(item.window, jobID: jobID)
@@ -512,6 +517,7 @@ actor WhisperKitRecognitionRuntime {
                                     vadWindowPolicy: plan.vadWindowPolicy,
                                     plannedWindowCount: plan.windows.count,
                                     effectiveWindowDuration: plan.effectiveWindowDuration,
+                                    resolvedLocaleIdentifier: localeIdentifier,
                                     audioPreprocessingMetrics: recognitionAudioPreprocessingMetrics,
                                     runtimeMetrics: WhisperRecognitionProgressiveRuntimeMetrics(
                                         audioExtractionElapsed: item.extractionElapsed,
@@ -591,7 +597,10 @@ actor WhisperKitRecognitionRuntime {
                             timeOffset: window.timeRange.start,
                             isStable: false
                         )
-                        for packet in WhisperSubtitlePackagingPolicy.sanitizedDrafts(from: packets) {
+                        for packet in WhisperSubtitlePackagingPolicy.sanitizedDrafts(
+                            from: packets,
+                            profile: packagingProfile
+                        ) {
                             _ = coordinator.applyDraftPacket(packet)
                         }
                         let snapshot = coordinator.completeWindow(window, jobID: jobID)
@@ -616,6 +625,7 @@ actor WhisperKitRecognitionRuntime {
                             vadWindowPolicy: plan.vadWindowPolicy,
                             plannedWindowCount: plan.windows.count,
                             effectiveWindowDuration: plan.effectiveWindowDuration,
+                            resolvedLocaleIdentifier: localeIdentifier,
                             audioPreprocessingMetrics: recognitionAudioPreprocessingMetrics,
                             runtimeMetrics: WhisperRecognitionProgressiveRuntimeMetrics(
                                 audioExtractionElapsed: extractionElapsed,
@@ -729,6 +739,7 @@ actor WhisperKitRecognitionRuntime {
             )
             let packaged = WhisperSubtitlePackagingPolicy.sanitizedDrafts(
                 from: rawPackets,
+                profile: .forLanguageTag(localeIdentifier),
                 extendsForReadability: false
             )
             rows.append(contentsOf: packaged.map { packet in
@@ -891,11 +902,15 @@ actor WhisperKitRecognitionRuntime {
 nonisolated struct WhisperRecognitionTranscriptionOutput: Equatable, Sendable {
     let sourceLabel: String
     let draftPackets: [RecognitionDraftSubtitlePacket]
+    let resolvedLocaleIdentifier: String
     let realTimeFactor: Double?
 
     func finalizedSegments() -> [SubtitleSegment] {
         var controller = WhisperRecognitionDraftTimelineController()
-        for packet in WhisperSubtitlePackagingPolicy.sanitizedDrafts(from: draftPackets) {
+        for packet in WhisperSubtitlePackagingPolicy.sanitizedDrafts(
+            from: draftPackets,
+            profile: .forLanguageTag(resolvedLocaleIdentifier)
+        ) {
             _ = controller.applyDraftPacket(packet)
         }
         return controller.finalizedSegments(sourceLabel: sourceLabel)

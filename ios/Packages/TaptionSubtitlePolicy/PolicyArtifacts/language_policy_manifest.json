@@ -1,0 +1,23 @@
+{
+  "schema": "aiss_taption.language_policy_manifest.v1",
+  "policy_version": "01.01.00",
+  "bundle_sha256": "a3c30b3adaacaff2d8e51d2a4b4a92c3b1182e0ecbfe4af32f5df2e9ed4dbd48",
+  "files": {
+    "generic_policy.json": "bc02d8ade959020f801be09b4623a08d47d2eb60ba5f64b1ff4dc5c64fb156d9",
+    "kor_dl.json": "0465487122ac7931f389f8f26271e20696e38a5798620d336c24a169dc8771c1",
+    "kor_lora.json": "3f4044d26be6369611505aa4e3becd498011c472fb7aee44282116a035b10ded",
+    "language_policy_registry_v1.json": "9ff7bf03d92ddb2dec194b9394a7723e15bb2b05167fbec5de5dbf969608db9c",
+    "symbol_policy.json": "35bad2787a6715af32ef87d88d73c6614775e7be1d44710dceabd0886e624b14"
+  },
+  "source_checkpoint": {
+    "complete_pairs": 8,
+    "total_pairs": 52,
+    "unique_truth_rows": 2610,
+    "source_revision": "b4b58e59a0c871aeb2955548b94af30b44ff83c965966b0fa60e272ff2f6837e"
+  },
+  "promotion": {
+    "current_version_owner_confirmed": true,
+    "future_full_training_requires_new_version": true,
+    "runtime_auto_replace": false
+  }
+}

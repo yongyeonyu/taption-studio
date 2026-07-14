@@ -1,0 +1,15 @@
+{
+  "schema": "aiss_taption.subtitle_symbol_policy.v1",
+  "policy_version": "01.01.00",
+  "profile_id": "symbol_policy",
+  "language_scope": "all",
+  "sentence_final_ascii_period": {
+    "action": "remove_single_terminal_period",
+    "apply_per_line": true,
+    "preserve_decimal_periods": true,
+    "preserve_version_periods": true,
+    "preserve_url_and_email_periods": true,
+    "preserve_ellipsis": true,
+    "preserve_non_ascii_periods": true
+  }
+}

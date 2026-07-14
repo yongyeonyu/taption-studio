@@ -1,6 +1,6 @@
 {
   "schema": "aiss_taption.subtitle_gap_bridge_fixture.v1",
-  "profile_id": "korean_lora_deep_v1",
+  "profile_id": "kor_lora+kor_dl",
   "cases": [
     {
       "id": "near_contiguous_same_scope_extends_previous_end",

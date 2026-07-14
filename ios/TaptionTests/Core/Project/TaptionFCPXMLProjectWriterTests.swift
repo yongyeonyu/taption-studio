@@ -68,7 +68,7 @@ struct TaptionFCPXMLProjectWriterTests {
         let manifestText = try String(contentsOf: result.manifestURL, encoding: .utf8)
         #expect(manifestText.contains(SubtitleLearningPolicyLibrary.libraryVersion))
         #expect(manifestText.contains(SubtitleLearningPolicyLibrary.sourceSHA256))
-        #expect(manifestText.contains("c32ba64257a9dc46c8b46e49c7a4843084872f533aa970eb809dd4e62eb68897"))
+        #expect(manifestText.contains("a3c30b3adaacaff2d8e51d2a4b4a92c3b1182e0ecbfe4af32f5df2e9ed4dbd48"))
 
         // FCPXML re-parses to the clip spine + subtitle.
         let xml = try String(contentsOf: result.projectURL, encoding: .utf8)

@@ -2364,6 +2364,7 @@ extension ContentViewModel {
                     vadWindowPolicy: stt1FinalPacket.vadWindowPolicy,
                     plannedWindowCount: stt1FinalPacket.plannedWindowCount,
                     effectiveWindowDuration: stt1FinalPacket.effectiveWindowDuration,
+                    resolvedLocaleIdentifier: stt1FinalPacket.resolvedLocaleIdentifier,
                     audioPreprocessingMetrics: stt1FinalPacket.audioPreprocessingMetrics,
                     runtimeMetrics: stt1FinalPacket.runtimeMetrics
                 )

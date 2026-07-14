@@ -1,8 +1,11 @@
 {
-  "schema": "aiss_taption.subtitle_learning_policy.v1",
-  "policy_version": "1.0.0",
-  "profile_id": "korean_lora_deep_v1",
-  "learning_batch_ready": true,
+  "schema": "aiss_taption.generic_subtitle_policy.v1",
+  "policy_version": "01.01.00",
+  "profile_id": "generic_policy",
+  "language_scope": "non_korean_without_dedicated_profile",
+  "language_specific_lora_enabled": false,
+  "language_specific_dl_enabled": false,
+  "character_scale_from_korean": 1.5,
   "timing_priority": {
     "order": [
       "cut_exact",
@@ -15,15 +18,15 @@
     "gap_bridge_must_not_cross_cut": true
   },
   "packaging": {
-    "target_compact_chars_min": 16,
-    "target_compact_chars_max": 20,
-    "hard_max_compact_chars": 26,
+    "target_compact_chars_min": 24,
+    "target_compact_chars_max": 30,
+    "hard_max_compact_chars": 39,
     "hard_max_duration_min_sec": 2.8,
     "hard_max_duration_sec": 3.2,
     "min_duration_sec": 0.3,
     "max_cps": 10.0,
     "max_display_lines": 1,
-    "orphan_line_max_chars": 4,
+    "orphan_line_max_chars": 6,
     "word_gap_break_sec": 0.65
   },
   "selection": {
@@ -31,8 +34,9 @@
     "maximum_gap_p95_sec": 0.12
   },
   "line_break": {
-    "natural_break_min_compact_chars": 9,
+    "natural_break_min_compact_chars": 14,
     "preferred_suffixes": [",", "?", "!", "~"],
+    "use_language_specific_boundary_lexicon": false,
     "fallback": "target_then_hard_max",
     "preserve_source_order": true
   },
@@ -55,14 +59,5 @@
     "maximum_gap_sec": 5.0,
     "direction": "extend_previous_end",
     "require_same_scope": true
-  },
-  "benchmark": {
-    "parenthetical_text_score": "ignore",
-    "primary_metrics": [
-      "segment_duration",
-      "line_break_position",
-      "start_time",
-      "end_time"
-    ]
   }
 }

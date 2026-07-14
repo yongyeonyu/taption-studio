@@ -8,7 +8,13 @@ let package = Package(
         .library(name: "TaptionSubtitlePolicy", targets: ["TaptionSubtitlePolicy"])
     ],
     targets: [
-        .target(name: "TaptionSubtitlePolicy"),
+        .target(
+            name: "TaptionSubtitlePolicy",
+            path: ".",
+            exclude: ["Package.swift", "Tests"],
+            sources: ["Sources/TaptionSubtitlePolicy"],
+            resources: [.copy("PolicyArtifacts")]
+        ),
         .testTarget(
             name: "TaptionSubtitlePolicyTests",
             dependencies: ["TaptionSubtitlePolicy"]

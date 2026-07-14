@@ -1,5 +1,6 @@
 @preconcurrency import AVFoundation
 import Foundation
+import TaptionSubtitlePolicy
 import Testing
 import UIKit
 @testable import Taption
@@ -1796,7 +1797,7 @@ struct WhisperRecognitionSkeletonTests {
         let segments = controller.finalizedSegments(sourceLabel: "WhisperKit Small")
 
         #expect(sanitized[0].start == 0)
-        #expect(sanitized[0].end == 5.5)
+        #expect(sanitized[0].end == WhisperSubtitlePackagingProfile.koreanInitial.hardMaxDurationSec)
         #expect(sanitized[0].text == "hello")
         #expect(segments.count == 1)
         #expect(segments[0].source == "WhisperKit Small")
@@ -1846,7 +1847,7 @@ struct WhisperRecognitionSkeletonTests {
             #expect(Double(displayGlyphCount) / duration <= 10.0001)
             #expect(!packet.text.contains("\n"))
             #expect(!packet.text.contains("\r"))
-            #expect(displayGlyphCount <= 24)
+            #expect(displayGlyphCount <= WhisperSubtitlePackagingProfile.koreanInitial.hardMaxCompactChars)
         }
         for index in sanitized.indices.dropFirst() {
             #expect(sanitized[index].start >= sanitized[index - 1].end)
@@ -1892,7 +1893,7 @@ struct WhisperRecognitionSkeletonTests {
         }
     }
 
-    @Test func packagingAppliesDesktopLoRADeepProfileValues() {
+    @Test func packagingAppliesKoreanLanguageBundleProfileValues() {
         let profile = WhisperSubtitlePackagingProfile.koreanInitial
 
         #expect(profile.targetCompactChars == 16...20)
@@ -1902,25 +1903,42 @@ struct WhisperRecognitionSkeletonTests {
         #expect(profile.maxCPS == 10)
         #expect(profile.maxDisplayLines == 1)
         #expect(profile.wordGapBreakSec == 0.65)
+        #expect(profile.naturalBreakMinCompactChars == 9)
+        #expect(profile.boundaryLexicon?.preferredAfter.isEmpty == false)
     }
 
-    @Test func packagingRemovesEveryPeriodFromRecognizedText() throws {
+    @Test func packagingRemovesOnlySingleTerminalASCIIPeriods() throws {
         let packet = RecognitionDraftSubtitlePacket(
             id: UUID(),
             jobID: UUID(),
             windowID: UUID(),
             start: 0,
             end: 2,
-            text: "안녕하세요. 3.5입니다.",
+            text: "버전 1.2.3에서 3.5입니다. 말줄임... 전각。\n끝.",
             isStable: true,
             sequence: 1
         )
 
         let sanitized = WhisperSubtitlePackagingPolicy.sanitizedDrafts(from: [packet])
 
-        let only = try #require(sanitized.first)
-        #expect(only.text == "안녕하세요 35입니다")
-        #expect(sanitized.allSatisfy { !$0.text.contains(".") })
+        _ = try #require(sanitized.first)
+        #expect(sanitized.map(\.text).joined(separator: " ") == "버전 1.2.3에서 3.5입니다. 말줄임... 전각。 끝")
+    }
+
+    @Test func packagingRoutesUnsupportedLanguageToGenericWithoutKoreanLexicon() {
+        let korean = WhisperSubtitlePackagingProfile.forLanguageTag("ko-KR")
+        let generic = WhisperSubtitlePackagingProfile.forLanguageTag("en-US")
+        let unknown = WhisperSubtitlePackagingProfile.forLanguageTag("xx-ZZ")
+
+        #expect(korean.targetCompactChars == 16...20)
+        #expect(korean.hardMaxCompactChars == 26)
+        #expect(korean.boundaryLexicon != nil)
+        #expect(generic.targetCompactChars == 24...30)
+        #expect(generic.hardMaxCompactChars == 39)
+        #expect(generic.naturalBreakMinCompactChars == 14)
+        #expect(generic.orphanLineMaxChars == 6)
+        #expect(generic.boundaryLexicon == nil)
+        #expect(unknown == generic)
     }
 
     @Test func packagingMergesShortAdjacentRecognitionRowsWithoutCrossingQuestionBoundary() {

@@ -1,0 +1,49 @@
+{
+  "schema": "aiss_taption.language_dl_policy.v1",
+  "policy_version": "01.01.00",
+  "profile_id": "kor_dl",
+  "language": "kor",
+  "learning_batch_ready": true,
+  "release_eligible": true,
+  "text_mutation_allowed": false,
+  "allowed_adjustments": [
+    "subtitle_start",
+    "subtitle_end",
+    "subtitle_spacing"
+  ],
+  "timing_priority": {
+    "order": [
+      "cut_exact",
+      "source_stt_start",
+      "source_stt_end",
+      "line_break_and_split",
+      "gap_bridge"
+    ],
+    "immutable_cut_aligned_edges": true,
+    "gap_bridge_must_not_cross_cut": true
+  },
+  "selection": {
+    "minimum_coverage_ratio": 0.985,
+    "maximum_gap_p95_sec": 0.12
+  },
+  "timing": {
+    "hard_max_duration_min_sec": 2.8,
+    "hard_max_duration_sec": 3.2,
+    "min_duration_sec": 0.3,
+    "max_cps": 10.0,
+    "word_gap_break_sec": 0.65
+  },
+  "gap_bridge": {
+    "maximum_gap_sec": 5.0,
+    "direction": "extend_previous_end",
+    "require_same_scope": true
+  },
+  "source": {
+    "checkpoint_complete_pairs": 8,
+    "checkpoint_total_pairs": 52,
+    "unique_truth_rows": 2610,
+    "source_revision": "b4b58e59a0c871aeb2955548b94af30b44ff83c965966b0fa60e272ff2f6837e",
+    "freeze_reason": "owner_confirmed_current_checkpoint",
+    "future_full_training_must_increment_version": true
+  }
+}
