@@ -818,6 +818,63 @@ enum SubtitleVideoExportRenderer {
         }
     }
 
+    /// Rasterizes overlay bitmaps one cue at a time while reusing the shared render
+    /// style (font, metrics — identical for every cue at a fixed size + style) and
+    /// decoding speaker avatars ONCE for the whole export. Unlike
+    /// `makeOverlayImages`, which materializes every distinct cue up front, this
+    /// lets the burned-in compositor rasterize overlays ON DEMAND (behind its own
+    /// LRU) so at most a bounded number of overlay bitmaps are ever resident.
+    ///
+    /// Output is pixel-identical to
+    /// `makeOverlayImage(cue:width:height:settings:referenceHeight:)`. Safe to call
+    /// concurrently from the CoreImage filter handler: the render style is
+    /// immutable once built and the mutable avatar cache is guarded by a lock, so
+    /// `@unchecked Sendable` marks that the lock — not the compiler — enforces the
+    /// invariant.
+    nonisolated final class OnDemandOverlayImageRenderer: @unchecked Sendable {
+        private let width: Int
+        private let height: Int
+        private let style: RenderStyle
+        // Decode each speaker avatar once for the whole export (the same token
+        // recurs across cues); guarded by `lock` because renders may overlap.
+        private let avatarCache = ExportAvatarImageCache()
+        private let lock = NSLock()
+
+        nonisolated init(
+            width: Int,
+            height: Int,
+            settings: SubtitleStyleSettings,
+            referenceHeight: CGFloat? = nil
+        ) {
+            self.width = width
+            self.height = height
+            self.style = SubtitleVideoExportRenderer.makeRenderStyle(
+                settings: settings.normalized,
+                width: width,
+                height: height,
+                referenceHeight: referenceHeight
+            )
+        }
+
+        /// Rasterizes `cue` into an overlay bitmap, or `nil` when rendering fails.
+        /// The whole render is serialized on `lock`: the avatar cache is the only
+        /// mutable shared state (CoreText/CoreGraphics rendering otherwise uses a
+        /// fresh per-call bitmap context), so a single lock keeps it race-free.
+        nonisolated func image(for cue: SubtitleVideoExportRenderedCue) -> CGImage? {
+            lock.lock()
+            defer { lock.unlock() }
+            return try? autoreleasepool {
+                try SubtitleVideoExportRenderer.makeFrameImage(
+                    cue: cue,
+                    width: width,
+                    height: height,
+                    style: style,
+                    avatarCache: avatarCache
+                )
+            }
+        }
+    }
+
     private nonisolated static func makeRenderStyle(
         settings: SubtitleStyleSettings,
         width: Int,

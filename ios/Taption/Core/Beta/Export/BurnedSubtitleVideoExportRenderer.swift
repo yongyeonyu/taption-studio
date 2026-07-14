@@ -459,24 +459,61 @@ enum BurnedSubtitleVideoExportRenderer {
         }
     }
 
-    /// Immutable per-frame lookup for the CoreImage compositor. Holds each cue's
-    /// overlay already scaled and positioned into the render frame (CoreImage uses
-    /// a bottom-left origin) plus the cue time ranges for an O(log n) active-cue
-    /// search. Marked `@unchecked Sendable` because it is fully populated before
-    /// the filtering handler runs and is only read (never mutated) afterward.
+    /// Per-frame lookup for the CoreImage compositor. Holds each cue's render
+    /// signature + rendered content and the cue time ranges for an O(log n)
+    /// active-cue search. Overlay bitmaps are rasterized ON DEMAND the first time a
+    /// cue becomes active (via `renderer`, scaled/positioned by the constant
+    /// `placement` transform) and kept behind a small signature-keyed LRU, so at
+    /// most `capacity` overlay bitmaps are ever resident — instead of one
+    /// full-width bitmap per distinct cue, which grew to hundreds of MB / GB on
+    /// long, mostly-unique subtitle tracks.
+    ///
+    /// Marked `@unchecked Sendable` because the filtering handler may invoke it
+    /// concurrently: the time arrays and rendered cues are read-only after init,
+    /// and the mutable LRU is guarded by `lock`.
     private final class OverlayTimeline: @unchecked Sendable {
         let startTimes: [TimeInterval]
         let endTimes: [TimeInterval]
-        let overlays: [CIImage?]
         let renderSize: CGSize
         let renderRect: CGRect
 
-        nonisolated init(startTimes: [TimeInterval], endTimes: [TimeInterval], overlays: [CIImage?], renderSize: CGSize) {
+        private let signatures: [String]
+        private let renderedCues: [SubtitleVideoExportRenderedCue]
+        private let renderer: SubtitleVideoExportRenderer.OnDemandOverlayImageRenderer
+        // Constant transform that scales an overlay bitmap and positions it into the
+        // render frame's (bottom-left origin) CoreImage space. Every overlay shares
+        // the same source dimensions, so the caller computes this once.
+        private let placement: CGAffineTransform
+
+        // Signature-keyed LRU of positioned overlays. A cached value may be `nil`
+        // (a cue that failed to rasterize) so the failure is not retried every
+        // frame. `recency` keeps most-recently-used signatures at the front and the
+        // least-recently-used at the back for eviction. Both are guarded by `lock`
+        // because the filter handler can run on several frames at once.
+        private let lock = NSLock()
+        private var cache: [String: CIImage?] = [:]
+        private var recency: [String] = []
+        private let capacity: Int
+
+        nonisolated init(
+            startTimes: [TimeInterval],
+            endTimes: [TimeInterval],
+            signatures: [String],
+            renderedCues: [SubtitleVideoExportRenderedCue],
+            renderer: SubtitleVideoExportRenderer.OnDemandOverlayImageRenderer,
+            placement: CGAffineTransform,
+            renderSize: CGSize,
+            capacity: Int
+        ) {
             self.startTimes = startTimes
             self.endTimes = endTimes
-            self.overlays = overlays
+            self.signatures = signatures
+            self.renderedCues = renderedCues
+            self.renderer = renderer
+            self.placement = placement
             self.renderSize = renderSize
             self.renderRect = CGRect(origin: .zero, size: renderSize)
+            self.capacity = max(1, capacity)
         }
 
         /// Cues are sorted by start time and resolved to be non-overlapping, so the
@@ -497,7 +534,54 @@ enum BurnedSubtitleVideoExportRenderer {
                 }
             }
             guard candidate >= 0, time < endTimes[candidate] else { return nil }
-            return overlays[candidate]
+            return positionedOverlay(forCueAt: candidate)
+        }
+
+        /// Returns the positioned overlay for the cue at `index`, rasterizing it on
+        /// first use. A cache hit returns immediately; a miss rasterizes OUTSIDE
+        /// `lock` (so different cues can render in parallel) and then inserts under
+        /// the lock, reusing whatever a racing frame may have inserted first.
+        private func positionedOverlay(forCueAt index: Int) -> CIImage? {
+            let signature = signatures[index]
+            lock.lock()
+            if let cached = cache[signature] {
+                touch(signature)
+                lock.unlock()
+                return cached
+            }
+            lock.unlock()
+
+            let positioned: CIImage? = renderer.image(for: renderedCues[index]).map {
+                CIImage(cgImage: $0).transformed(by: placement)
+            }
+
+            lock.lock()
+            defer { lock.unlock() }
+            // A concurrent frame with the same signature may have won the race; if
+            // so keep its entry so identical cues stay pointer-stable.
+            if let existing = cache[signature] {
+                touch(signature)
+                return existing
+            }
+            cache[signature] = positioned
+            recency.insert(signature, at: 0)
+            evictIfNeeded()
+            return positioned
+        }
+
+        /// Promotes `signature` to most-recently-used. Caller holds `lock`.
+        private func touch(_ signature: String) {
+            guard let position = recency.firstIndex(of: signature), position != 0 else { return }
+            recency.remove(at: position)
+            recency.insert(signature, at: 0)
+        }
+
+        /// Drops least-recently-used entries until `cache` fits `capacity`.
+        /// Caller holds `lock`.
+        private func evictIfNeeded() {
+            while cache.count > capacity, let evicted = recency.popLast() {
+                cache.removeValue(forKey: evicted)
+            }
         }
     }
 
@@ -517,70 +601,69 @@ enum BurnedSubtitleVideoExportRenderer {
             settings: settings
         )
 
-        // Render each distinct subtitle overlay once (keyed by render signature)
-        // and pre-scale/position it into the render frame's CoreImage coordinate
-        // space. The per-frame handler then composites only the single active cue,
-        // so at most one overlay bitmap is touched per frame — instead of keeping a
-        // CALayer plus full-frame CGImage resident for every cue (which grew to
-        // hundreds of layers / ~GB of memory on long subtitle tracks).
+        // Rather than materializing one full-width overlay bitmap per distinct cue
+        // up front (which grew to hundreds of MB / GB of resident memory on long,
+        // mostly-unique subtitle tracks), the timeline rasterizes each overlay ON
+        // DEMAND the first time its cue becomes active and keeps only the most
+        // recent handful behind a small signature-keyed LRU. The per-frame handler
+        // still composites just the single active cue, and adjacent repeated cues
+        // still share one bitmap, so the composited output is identical — only the
+        // lifetime of each overlay bitmap changes.
         //
-        // Rasterize the bitmaps in one batch so the shared render style (font,
-        // metrics) and each speaker avatar are computed a single time for the
-        // whole set instead of once per distinct cue. The positioning and
-        // dedup-by-signature below are unchanged, so the composited output is
-        // identical — only the redundant per-cue setup work is removed.
-        let overlayImages = SubtitleVideoExportRenderer.makeOverlayImages(
-            cues: cues.map(\.renderedCue),
+        // The renderer reuses one shared render style (font, metrics) and decodes
+        // each speaker avatar once for the whole export, exactly as the previous
+        // batch rasterization did.
+        let overlayImageHeight = Int(overlayFrame.height.rounded())
+        let overlayRenderer = SubtitleVideoExportRenderer.OnDemandOverlayImageRenderer(
             width: plan.renderWidth,
-            height: Int(overlayFrame.height.rounded()),
+            height: overlayImageHeight,
             settings: settings,
             referenceHeight: CGFloat(plan.renderHeight)
         )
-        var overlayCache: [String: CIImage] = [:]
-        var positionedOverlays: [CIImage?] = []
-        positionedOverlays.reserveCapacity(cues.count)
-        for (index, cue) in cues.enumerated() {
-            let signature = cue.renderedCue.renderSignature
-            if let cached = overlayCache[signature] {
-                positionedOverlays.append(cached)
-                continue
-            }
-            guard let overlayCGImage = overlayImages[index] else {
-                positionedOverlays.append(nil)
-                continue
-            }
-            let baseImage = CIImage(cgImage: overlayCGImage)
-            let extent = baseImage.extent
-            let scaleX = extent.width > 0 ? overlayFrame.width / extent.width : 1
-            let scaleY = extent.height > 0 ? overlayFrame.height / extent.height : 1
-            // `AVMutableVideoComposition.videoComposition(with:applyingCIFiltersWithHandler:)`
-            // hands back `request.sourceImage` in the video buffer's own vertical
-            // orientation, which is inverted relative to a plain `CIImage(cgImage:)`
-            // built from our top-left-drawn overlay bitmap. Without correcting this
-            // the burned subtitle rendered upside down over an upright video
-            // (DEX-001). Flip the overlay vertically inside its own extent so it
-            // matches the source frame; the coordinate conversion only ever
-            // disagrees on the y axis, so no horizontal mirror is needed.
-            let verticalFlip = CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: 0, ty: extent.maxY + extent.minY)
-            // CoreImage y grows upward, so the overlay's bottom edge sits at
-            // renderHeight - overlayFrame.maxY (the same visual position the
-            // top-left overlayFrame described).
-            let placement = verticalFlip
-                .concatenating(CGAffineTransform(scaleX: scaleX, y: scaleY))
-                .concatenating(CGAffineTransform(
-                    translationX: overlayFrame.minX,
-                    y: renderSize.height - overlayFrame.maxY
-                ))
-            let positioned = baseImage.transformed(by: placement)
-            overlayCache[signature] = positioned
-            positionedOverlays.append(positioned)
-        }
+
+        // Every overlay shares the same source dimensions (renderWidth × the
+        // overlay-frame height), so the scale/flip/translate that positions a
+        // bitmap into the render frame's CoreImage space is a constant — computed
+        // once here and reused for every cue. `overlayExtent` mirrors the extent of
+        // a `CIImage(cgImage:)` built from that fixed-size bitmap.
+        let overlayExtent = CGRect(
+            x: 0,
+            y: 0,
+            width: CGFloat(plan.renderWidth),
+            height: CGFloat(overlayImageHeight)
+        )
+        let scaleX = overlayExtent.width > 0 ? overlayFrame.width / overlayExtent.width : 1
+        let scaleY = overlayExtent.height > 0 ? overlayFrame.height / overlayExtent.height : 1
+        // `AVMutableVideoComposition.videoComposition(with:applyingCIFiltersWithHandler:)`
+        // hands back `request.sourceImage` in the video buffer's own vertical
+        // orientation, which is inverted relative to a plain `CIImage(cgImage:)`
+        // built from our top-left-drawn overlay bitmap. Without correcting this
+        // the burned subtitle rendered upside down over an upright video
+        // (DEX-001). Flip the overlay vertically inside its own extent so it
+        // matches the source frame; the coordinate conversion only ever
+        // disagrees on the y axis, so no horizontal mirror is needed.
+        let verticalFlip = CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: 0, ty: overlayExtent.maxY + overlayExtent.minY)
+        // CoreImage y grows upward, so the overlay's bottom edge sits at
+        // renderHeight - overlayFrame.maxY (the same visual position the
+        // top-left overlayFrame described).
+        let placement = verticalFlip
+            .concatenating(CGAffineTransform(scaleX: scaleX, y: scaleY))
+            .concatenating(CGAffineTransform(
+                translationX: overlayFrame.minX,
+                y: renderSize.height - overlayFrame.maxY
+            ))
 
         let timeline = OverlayTimeline(
             startTimes: cues.map(\.timing.startTime),
             endTimes: cues.map(\.timing.endTime),
-            overlays: positionedOverlays,
-            renderSize: renderSize
+            signatures: cues.map(\.renderedCue.renderSignature),
+            renderedCues: cues.map(\.renderedCue),
+            renderer: overlayRenderer,
+            placement: placement,
+            renderSize: renderSize,
+            // Keep the most-recent distinct overlays resident; adjacent repeated
+            // cues stay deduped while memory stays O(cache) instead of O(cues).
+            capacity: 24
         )
 
         guard let composition = try? await AVMutableVideoComposition.videoComposition(
