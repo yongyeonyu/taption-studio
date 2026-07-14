@@ -1,4 +1,150 @@
-# KPD -> Dex handoff
+# Dex / KPD handoff
+
+## 2026-07-14 (Dex -> KPD 최종 인수 확인)
+
+### 1. Git / 실행 상태
+
+- 확인 시작점은 `main` / `8e9e6f854`이고, 시작 시
+  `git status --short --branch`는 `## main...origin/main`,
+  `main...origin/main`은 `0 0`, worktree는 clean이었다.
+- 이 인수 문서만 커밋·push한 뒤 다시 같은 조건을 확인한다. 별도 worktree와
+  실행 중인 `xcodebuild`, device automation, archive/upload, watcher는 없다.
+- 남아 있는 local branch ref는 아래와 같다. **전부 `main`의 ancestor로 이미
+  병합됐으며, unmerged 실험 branch는 0개다.** KPD가 branch 이름만 보고 active
+  변경으로 오인하지 않는다.
+  - `claude/editor-bugs-timeline-perf-ifkqbf`
+  - `codex/action-items-device-proof`
+  - `codex/action-items-next`
+  - `codex/clip-edge-auto-scroll`
+  - `codex/clip-strip-edge-autoscroll`
+  - `codex/first-preview-breakdown-188`
+  - `codex/interaction-signpost-186`
+  - `codex/iphone-lane`
+  - `codex/iphone-lane-proof-193`
+  - `codex/perf-memory-184`
+  - `codex/photos-project-browser-proof-195`
+  - `codex/pinch-threshold-counterfactual-190`
+  - `codex/pinch-threshold-optimization-191`
+  - `codex/project-browser-timing`
+  - `codex/remaining-action-items`
+  - `codex/restore-main-device-172`
+  - `codex/stt2-surface-closeout`
+  - `codex/subtitle-editor-list-experiment-193`
+  - `codex/two-finger-decision-trace-189`
+  - `codex/video-analysis-ground-truth`
+
+### 2. 편집 쾌적화 1~10 완료 맵
+
+| # | 상태 | 구현/잔여 owner |
+| --- | --- | --- |
+| 1. 에디터 행 viewport windowing | **완료** | `SubtitleEditorViewportIndex`와 `SubtitleEditorViewportWindowPolicy`가 revision-scoped prefix offset/ID index, O(log n) visible range, stable-ID slice, hysteresis와 settle margin을 담당한다. `SubtitleEditorPanelView`의 `ForEach`에는 이 slice만 들어간다. (`ios/Taption/UX/Release/SubtitleEditorPanelLayoutMetrics.swift`, `ios/Taption/UI/Release/SubtitleEditorPanelView.swift`) |
+| 2. 타임라인 세그먼트 windowing / hit-test | **부분** | body/handle materialization은 `SubtitleSegmentRenderWindow.visibleBlockIndexRange`의 정렬 frame interval 이진탐색과 contiguous slice로 완료됐다. 일반 탭은 `TimelineSubtitleSegmentTouchSelectionPolicy.segmentIndexForFrame` 이진탐색을 쓴다. 다만 dense overlay의 `SegmentTimelineDenseHitTestOverlayPolicy.targetIndex`는 전체 문서/뷰트리가 아니라 **visible hit-test window**만 보지만 그 안에서는 아직 선형 순회다. KPD 잔여 owner: `ios/Taption/UI/Release/SegmentTimelineChromeStyleResolver.swift:SegmentTimelineDenseHitTestOverlayPolicy.targetIndex`. |
+| 3. zoom-gated + load-on-settle | **완료(소스/focused proof)** | `SubtitleTimelineSegmentMaterializationPolicy.materializesTextAndEditBodies`는 `allowsTimelineEditing`일 때만 true이고, triangle 미만 overview는 edit body/handle 0이다. 이동 중 visible-only, settle 후 방향성 한 화면 margin을 연다. `SubtitleSegmentRenderWindowTests.overviewDoesNotMaterializeTimelineTextOrEditBodies` PASS. 단 v33 기기 A/B는 triangle~100%만 샘플링했으므로 triangle 미만의 **별도 실기기 body-count 캡처는 없다.** |
+| 4. 구조적 편집 publish 축소 | **부분** | 행/window materialization과 leaf text/caret publish는 bounded됐지만 canonical `ContentViewModel.subtitles`는 여전히 배열 publish다. 추가/삭제/분할은 `ContentViewModel+SubtitleSegmentEdit.swift`, 병합/덮어쓰기는 `ContentViewModel+SubtitleMerge.swift`, silence 편집은 `ContentViewModel+SilenceSegmentEdit.swift`에서 배열을 교체한다. 따라서 구조적 편집 1회당 전체 배열 publish 제거는 **미완료**이고, tick 중 publish 0 계약만 유지된다. KPD Phase 1의 leaf bus/window-scoped publish 오디트가 owner다. |
+| 5. cold timeline p95 8.33ms | **부분** | 정렬 중복/중복 frame 변환 제거로 p95 `13.793 -> 12.090 ms`(-12.35%)라 구조 변경은 유지하지만 예산은 미달이다. 아래 3절의 cold owner를 KPD 최우선 프로파일 후보로 넘긴다. |
+| 6. predicted-touch preview | **완료(구현/focused proof)** | `TimelineTrackpadTouchSurface`가 `UIEvent.predictedTouches`를 preview point/two-finger sample에 먼저 쓰고 실제 touch로 보정한다. 문서 commit은 실제 release 경로에만 있다. `predictedTouchLeadsPreviewButFallsBackDeterministically` PASS. 실제 손가락 touch-to-photon 체감 proof는 외부 gate다. |
+| 7. undo history diff | **부분** | `SubtitleEditHistoryDelta`가 changed contiguous splice만 저장하고 1,000행 text edit 2행, insert 1행 저장/undo/redo focused test는 PASS다. 그러나 `registerSubtitleEdit(before:)` call site가 merge/silence 등에 다수 남아 prefix/suffix O(n) 비교를 하고, caller의 `let before = subtitles`도 mutation 시 COW 전체 복사를 유발할 수 있다. 즉 **history 저장량 diff화는 완료, 모든 등록/복사 비용 O(changed)화는 미완료**다. 잔여 owner는 `ContentViewModel+SubtitleMerge.swift`, `ContentViewModel+SilenceSegmentEdit.swift`, `ContentViewModel+SubtitleEdit.swift:registerSubtitleEdit(before:)`. |
+| 8. 행 텍스트 레이아웃 메모이즈 | **완료** | `SubtitleEditorRowTextLayoutCache`가 `(text,width,font,scale,maxLines,isGap)` 키와 4,096 bounded capacity를 사용한다. exact reuse와 width/font/scale 분리 focused tests PASS. |
+| 9. 제스처 중 백그라운드 양보 | **완료** | `BackgroundAnalysisInteractionGate`에 editor scroll/기존 PerfSignpost drag/scrub source가 들어오고 cut/VAD/waveform worker가 async yield 또는 background-thread pause한다. playback은 의도적으로 제외한다. multi-source retain test PASS. (`AdaptiveResourceGovernor.swift`, `VideoCutBoundaryBackgroundDetector.swift`, `AudioSpeechRegionExtractor.swift`, `AudioWaveformExtractor.swift`) |
+| 10. 방향성 prewarm / playback next | **완료** | editor와 timeline 모두 이전 이동 방향에 `1.5/0.5` margin을 주고, timeline playback은 `playbackFollowingSubtitleID`를 pinned ID로 선-materialize한다. editor는 별도 next-ID pin 대신 방향성 settle window가 다음 행을 포함한다. |
+
+#### 구조적 편집 / zoom / hit-test 결론
+
+- 구조적 편집의 전체 배열 publish 제거는 **아직 완료되지 않았다.** gesture tick은
+  local preview라 0이지만 add/delete/merge/split/release commit은 canonical array
+  publish 1회가 남는다.
+- triangle 미만 edit body materialization 0은 정책과 focused test로 확인됐다.
+  v33 30분 실기기 A/B는 editable zoom만 측정했으므로 그 구간의 물리 카운터는
+  추가 캡처 대상이다.
+- hit-test는 주 경로가 frame interval 이진탐색이며 view-tree 전체 검색은 아니다.
+  dense overlay의 visible-window 내부 선형 탐색 한 곳은 남아 있다.
+
+### 3. cold timeline p95 잔여 owner
+
+- 기기 근거: v33 flag-on session
+  `AAD279D9-7CBB-49B5-8931-5175161D1696`, report
+  `ios/Reports/BetaDeviceTest/01.02.33-265-editor-windowing-final-30m-1000/`,
+  요약 `docs/validation_evidence/editor_viewport_windowing_20260714.md`.
+- p50/p95/max는 `11.978/12.090/12.739 ms`; 120Hz는 유지됐다. harness의
+  `interactionPerformanceTimelineCalculationSamples`는 각 iteration마다
+  `timelineCache = nil`로 만들고 **`timelineDerivedState()`만** 동기 측정한다.
+  따라서 이 12.09ms의 첫 감사 대상은 SwiftUI body나
+  `SubtitleFrameTrackBlockCollectionCache`가 아니다.
+- 현재 top owner 판단은 `ContentViewModel.timelineDerivedState()` 안의
+  full-document 파생물 생성/할당 묶음이다: `correctingQuantizationOverlaps`,
+  `SubtitleTimelineRows.rows`(1,000 source -> 2,000 timeline rows),
+  `overlappingSegmentIDs`, 두 개의 `FrameClockSegmentIndex`,
+  `SubtitleSegmentIndexSnapshot` dictionary 생성. v33은 이 경로의 중복 정렬과
+  중복 frame 변환만 제거했다.
+- 현 로그는 이 묶음을 substage별로 나누지 않으므로 위 판단은 **측정 범위로
+  좁힌 우선 가설이지 단일 함수 확정이 아니다.** KPD는 이 다섯 owner를 scoped
+  Time Profiler/순수 계산 micro benchmark의 top-N으로 먼저 순위화한 뒤 Phase 4
+  batch를 적용한다.
+
+### 4. same-binary A/B 스위치
+
+- 정확한 launch environment: `AISS_EDITOR_SUBTITLE_VIEWPORT_WINDOWING`.
+- app 해석: 값이 정확히 문자열 `"0"`일 때만 OFF, unset/`"1"`/그 외는 ON.
+  (`EditorViewportWindowingFeature.isEnabled`)
+- device script는 `${AISS_EDITOR_SUBTITLE_VIEWPORT_WINDOWING:-1}`라 unset 기본을
+  `1`로 전달하고 `0|1`만 허용한다.
+- **shipping default는 windowing ON**이다. KPD 오디트/새 automation이 이 기본값을
+  `0`으로 바꾸거나 unset을 legacy OFF로 해석하면 안 된다.
+
+### 5. renumber / export / undo 행동 주의
+
+- canonical `SubtitleSegment.index`는 delete/merge 때 survivor identity로 보존한다.
+  에디터에 보이는 행 번호와 accessibility row 번호는
+  `SubtitleEditorViewportWindowCache.displayIndex(for:)`가 현재 display-row 순서로
+  다시 계산하므로 연속이며 gap row도 포함한다. 즉 **보이는 행 번호는 persistent
+  subtitle index가 아니다.** Timeline 일부 accessibility ID/log는 아직
+  `segment.index`를 써서 삭제 후 hole이 보일 수 있으나 사용자 표시 번호는 아니다.
+- SRT cue 번호는 save/export 시 `SubtitleSegmentIndexing.exportCueIndexByID`가
+  포함 가능한 non-gap cue 순서로 1부터 다시 만든다. 2026-07-14 최종 focused
+  재실행에서 `SRTFormatterTests`, `SRTExportTests`,
+  `FinalCutProjectExportTests`, `TaptionFCPXMLProjectWriterTests`,
+  `SubtitleEditHistoryTests`가 PASS했다. 로그:
+  `ios/Reports/Logs/kpd-handoff-export-undo-focused-20260714.log`.
+- 따라서 SRT 연속 cue 및 현재 FCPXML title/time/order 회귀는 PASS다. 다만 FCPXML은
+  SRT cue-number 필드를 갖지 않으므로 “persistent index hole” 자체를 검증하는
+  별도 FCPXML assertion은 없다.
+- diff undo focused 범위: 1,000행 단일 text edit, structural insert,
+  일반 undo/redo stack, add/delete 연속 undo, NLE clip reorder와 subtitle 동시 undo.
+  **일반 subtitle merge 직후 undo/redo를 직접 호출하는 dedicated test는 없다.**
+  merge는 `canUndo`와 결과/대형 순서를, generic delta는 structural round-trip을
+  각각 증명한 상태라 KPD가 merge call site를 range-aware로 바꿀 때 이 케이스를
+  반드시 추가한다.
+
+### 6. 설치 / 배포
+
+- 연결 iPad 실조회 결과는 `com.taption.app` / **`01.02.33 (265)` Debug**다.
+  v32 baseline은 `01.02.32 (264)`였고 현재 설치본은 264가 아니다.
+- v33(265)는 archive/TestFlight upload를 하지 않았다. 최신 TestFlight는
+  `01.02.31 (263)` / `VALID` / `INTERNAL_ONLY`다.
+- 다음 physical install은 **`01.02.34 (266)` 이상**이다.
+- 주의: iPad의 265 binary는 windowing checkpoint `12b603fff`의 기기 후보이며,
+  그 뒤 source-only language-policy 커밋 `61105025f`/docs `8e9e6f854`는 재설치하지
+  않았다. 설치 version/build가 같아도 현재 HEAD 전체 behavior proof로 확대하지
+  않는다.
+
+### 7. KPD 오디트 지뢰
+
+- v33 interaction workflow의 최종 `status=failed` 1건은 functional failure가
+  아니라 cold p95 `12.090 > 8.33 ms` acceptance assertion 하나다. 다섯 zoom의
+  drag/clip/touch record는 모두 `ok`다.
+- forced-cold 수치는 매 iteration full `timelineDerivedState()` 재생성 비용이다.
+  steady playback cache-hit 비용이나 SwiftUI 렌더 비용으로 잘못 귀속하지 않는다.
+- `ContentViewModel.subtitles` 전체 publish, range 없는
+  `registerSubtitleEdit(before:)`, dense visible-overlay 선형 hit-test는 의도적으로
+  남은 인수 대상이다. “이미 windowing 완료”라는 이유로 닫지 않는다.
+- retained overlay 공존, 자막 text lazy-load, blanket SoA/SIMD/Int16은 기존 폐기
+  항목이다. profiler top-N 이전에 다시 시작하지 않는다.
+- 현재 Dex의 동시 수정 예정 파일/실행 중 백그라운드 배치/watcher는 없다.
+  연결 iPad는 available/paired, iPhone은 unavailable이며 iPad Air 11-inch (M4)
+  simulator 하나만 booted 상태다.
+- 이번 인수 focused 실행에서 flaky failure는 없었다. 현재 알려진 의도적 실패는
+  위 cold-p95 acceptance뿐이다. build warning으로 남는 세 곳의 불필요한
+  `nonisolated(unsafe)`는 기능 실패가 아니며 별도 cleanup 범위다.
 
 ## 2026-07-14 (2차 — 오너 지시: 역할 전환 예고)
 
