@@ -1,5 +1,45 @@
 # Dex / KPD handoff
 
+## 2026-07-15 (Dex cold timeline top-N + triangle-zoom device A/B)
+
+- Added DEBUG-only substage timing for every full `timelineDerivedState()` cache
+  build and extended the connected-iPad 30-minute / 1,000-subtitle / 300-clip
+  lane with the owner-requested triangle-zoom cases: subtitle boundary length,
+  whole-subtitle drag, edit-mode entry, text input, and edit-mode drag/boundary.
+  The measurements cover the model/gesture engine on the physical device; they
+  do not claim SwiftUI focus latency or real-finger touch-to-photon latency.
+- Same-instrumentation baseline `01.02.40 (272)` session
+  `CCD2F9B7-1AA3-4ADB-BE00-C6D0414C4C0F` measured cold p50/p95/max
+  `11.001/12.120/13.853 ms`. The accepted `01.02.41 (273)` session
+  `3E81EAD3-BC26-438A-8802-BEAE9C1A46C8` measured
+  `9.446/9.542/9.901 ms`, a p95 reduction of `2.578 ms` (`21.3%`).
+- The measured change removes formatted-String allocation and UUID parsing for
+  every generated silence row and reserves the final row capacity. Timeline-row
+  p95 fell `4.960 -> 2.538 ms`; focused tests preserve the historical silence
+  UUID bytes and fresh-build/D1 cache equivalence.
+- Triangle-zoom candidate p95 values were: boundary length `4.797 ms`, subtitle
+  drag `4.960 ms`, edit entry `0.035 ms`, text input `0.002 ms`, edit-mode drag
+  `4.979 ms`, and edit-mode boundary length `5.037 ms`. All six passed the
+  `8.33 ms` computation budget and left the subtitle document unchanged.
+- D1 supported timing/cancel/delete/add rebuild counts remained `0/0/0/0`; the
+  intended unsupported fallback remained `1`. Maximum refresh was `120Hz` and
+  zoom failures were `0`. This synchronous computation lane did not collect a
+  CPU/RSS series or a display-link dropped-frame counter, so no new claim is
+  made for those separate playback proof surfaces.
+- A later frame-index offset-map experiment at `01.02.42 (274)` measured cold
+  p95 `10.091 ms`, beyond the `2%` regression gate, and was removed. Final
+  `01.02.43 (275)` keeps only the accepted row optimization and instrumentation;
+  connected-iPad Debug install/launch/readback plus generic Debug/Release builds
+  PASS. The cold p95 target remains **OPEN** at `9.542 > 8.33 ms`; remaining
+  stage p95 owners are timeline rows `2.538`, timeline frame index `2.493`,
+  displayed frame index `1.265`, overlap detection `1.122`, and subtitle index
+  snapshot `1.101 ms`.
+- Final focused timeline-row/sorted-hint/playback-sync/subtitle-index/D1 cache
+  gate: `153/153 PASS`, failures `0`, skipped `0`, xcresult
+  `Test-Taption-2026.07.15_08-25-56-+0900.xcresult`.
+- Evidence:
+  `docs/validation_evidence/timeline_cold_performance_20260715.md`.
+
 ## 2026-07-15 (Dex post-integration code review hardening PASS)
 
 - Audited the merged KPD Subtitle Learning batch and retained all 14 feature

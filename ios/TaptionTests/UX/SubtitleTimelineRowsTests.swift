@@ -4,6 +4,39 @@ import Testing
 @testable import Taption
 
 struct SubtitleTimelineRowsTests {
+    @Test func silenceIDsMatchTheHistoricalFormattedUUIDContract() throws {
+        let framePairs = [
+            (0, 1),
+            (30, 60),
+            (123_456, 789_012),
+            (Int.max - 1, Int.max)
+        ]
+
+        for (startFrame, endFrame) in framePairs {
+            var hash: UInt64 = 0xcbf29ce484222325
+            for value in [UInt64(startFrame), UInt64(endFrame)] {
+                var remaining = value
+                for _ in 0..<8 {
+                    hash ^= remaining & 0xff
+                    hash &*= 0x100000001b3
+                    remaining >>= 8
+                }
+            }
+            let historicalSuffix = String(format: "%012llX", hash & 0x0000ffffffffffff)
+            let historicalID = try #require(
+                UUID(uuidString: "00000000-0000-4000-8000-\(historicalSuffix)")
+            )
+            let silence = SubtitleTimelineRows.silenceSegment(
+                startFrame: startFrame,
+                endFrame: endFrame,
+                fps: 30,
+                index: 1
+            )
+
+            #expect(silence.id == historicalID)
+        }
+    }
+
     @Test func insertsFrameBasedSilenceRowsBetweenSubtitles() {
         let rows = SubtitleTimelineRows.rows(
             for: [

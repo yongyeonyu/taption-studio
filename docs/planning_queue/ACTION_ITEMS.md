@@ -7,9 +7,9 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 ## Current truth
 
 - canonical branch: `main`
-- current source/device candidate: `01.02.38 (270)`
-- current source candidate: `01.02.38 (270)`
-- current release-source checkpoint: final `01.02.38` integration merge at Git
+- current source/device candidate: `01.02.43 (275)`
+- current source candidate: `01.02.43 (275)`
+- current release-source checkpoint: final `01.02.43` cold-timeline candidate at Git
   `HEAD`; language-policy checkpoint
   `61105025f`; editor-windowing checkpoint `12b603fff`; waveform-isolation checkpoint
   `f723c682b`; LoRA candidate checkpoint `7b9bc8d5d`; interaction-performance
@@ -17,7 +17,9 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   preparation cache `06bc7f367`; frame-grid write-back completion
   `edc2360bd`; STT1-to-STT2 sequential residency fix `a02f26a05`
 - current candidate implementation: each resolved precision cut is split into the NLE timeline and its cut-aligned subtitle timing is published immediately; conflicting short captions are merged before cut-edge alignment, and expensive composition rebuild/undo registration is batched once at scan completion
-- latest device-validated candidate: `01.02.38 (270)` for connected-iPad
+- latest device-validated candidate: `01.02.43 (275)` for connected-iPad
+  install/launch and `01.02.41 (273)` for the same-source cold-timeline/
+  triangle-zoom computation A/B; `01.02.38 (270)` retains connected-iPad
   Subtitle Learning spell/translation/grammar framework behavior and install;
   `01.02.37 (269)` retains the consolidated timeline interaction source/build
   gate while real-finger feel remains open; `01.02.33 (265)` retains the
@@ -29,7 +31,7 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   large-project baseline, with real boundary-crossing popup/full visual proof
   still open
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
-- installed app checkpoint: `01.02.38 (270)` Debug on the connected iPad,
+- installed app checkpoint: `01.02.43 (275)` Debug on the connected iPad,
   install/launch/readback PASS (`com.taption.app`). The connected iPhone retains
   `01.02.23 (255)` until a Phone-specific physical batch requires reinstall.
 - latest TestFlight: `01.02.31 (263)` / `VALID` / `INTERNAL_ONLY`, delivery
@@ -69,7 +71,7 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   Home/lock background completion, iPhone codec/STT2 behavior and external
   application compatibility. TestFlight/install evidence does not close those
   behavior gates.
-- next iPad/iPhone physical install: `01.02.39 (271)` or later.
+- next iPad/iPhone physical install: `01.02.44 (276)` or later.
   Automation-only reruns of the unchanged interaction source do not increment
   version.
 - paid-upfront public release, no ads
@@ -835,6 +837,26 @@ budget remains OPEN:**
   viewport/render-window/undo/gesture/VAD/cut/timeline-row/index regressions plus
   generic and Release builds passed.
 - Evidence: `docs/validation_evidence/editor_viewport_windowing_20260714.md`.
+
+**`01.02.43 (275)` top-N checkpoint — row optimization retained, cold budget
+remains OPEN:**
+
+- DEBUG substage profiling identified timeline-row construction as the first
+  measured owner. Direct stable-UUID bytes plus row-capacity reservation reduced
+  same-device cold p95 `12.120 -> 9.542 ms` (`21.3%`) and timeline-row p95
+  `4.960 -> 2.538 ms`; the historical synthetic-silence IDs remain identical.
+- The owner-requested triangle-zoom computation p95 values all passed `8.33 ms`:
+  subtitle length `4.797`, subtitle drag `4.960`, edit entry `0.035`, text input
+  `0.002`, edit-mode drag `4.979`, edit-mode length `5.037 ms`. SwiftUI focus and
+  real-finger touch-to-photon remain separate physical gates.
+- D1 supported edit full rebuild counts remain `0`; unsupported fallback remains
+  `1`. A frame-index offset-map experiment regressed cold p95 to `10.091 ms` and
+  was removed under the `2%` gate.
+- Remaining p95 owners: timeline rows `2.538`, timeline frame index `2.493`,
+  displayed frame index `1.265`, overlap `1.122`, index snapshot `1.101 ms`.
+  The cold target therefore remains open at `9.542 > 8.33 ms`; do not blanket-
+  rewrite these structures without a new measured top-N batch.
+- Evidence: `docs/validation_evidence/timeline_cold_performance_20260715.md`.
 
 **C. Array/matrix vectorization + numeric types (tier-3 — large batches only).**
 

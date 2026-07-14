@@ -210,6 +210,7 @@ extension ContentViewModel {
             selectedClipID: clipFixture[clipFixture.count / 2].id
         )
         var zoomFailureCount = 0
+        var triangleInteractionFailureCount = 0
 
         for scale in zoomScales {
             timelineZoomScale = scale
@@ -309,6 +310,34 @@ extension ContentViewModel {
             }
             manager.cancelBoundaryDrag()
 
+            var segmentMoveSamples: [Double] = []
+            if scale == zoomScales[0] {
+                let segmentMoveManager = SubtitleFrameTrackGestureManager()
+                segmentMoveManager.beginSegmentMove(
+                    segmentID: dragSegment.id,
+                    subtitles: sourceRows,
+                    videoState: videoState
+                )
+                segmentMoveSamples.reserveCapacity(120)
+                for sampleIndex in 0..<120 {
+                    let progress = CGFloat(sampleIndex % 40) / 39
+                    let viewportX = viewportWidth * (0.38 + progress * 0.24)
+                    let targetFrame = layout.frame(atViewportX: viewportX, totalFrames: totalFrames)
+                    let sampleStarted = ProcessInfo.processInfo.systemUptime
+                    segmentMoveManager.updateSegmentMove(
+                        segmentID: dragSegment.id,
+                        targetStartFrame: targetFrame,
+                        subtitles: sourceRows,
+                        videoState: videoState,
+                        totalFrames: totalFrames,
+                        enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
+                        magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
+                    )
+                    segmentMoveSamples.append(Self.interactionPerformanceElapsedMS(since: sampleStarted))
+                }
+                segmentMoveManager.cancelSegmentMove()
+            }
+
             var clipGhostSamples: [Double] = []
             clipGhostSamples.reserveCapacity(120)
             let selectedBlock = blocks[blocks.count / 2]
@@ -374,6 +403,95 @@ extension ContentViewModel {
                 fields: sharedFields,
                 proofLogger: proofLogger
             )
+            if scale == zoomScales[0] {
+                let triangleFields = sharedFields.merging([
+                    "measurement_lane": .string("triangle_zoom"),
+                    "proof_scope": .string("physical_device_gesture_engine_no_touch_to_photon")
+                ]) { _, new in new }
+                logInteractionPerformanceSamples(
+                    event: "interaction_performance_triangle_subtitle_length_adjustment",
+                    samplesMS: boundarySamples,
+                    fields: triangleFields,
+                    proofLogger: proofLogger
+                )
+                logInteractionPerformanceSamples(
+                    event: "interaction_performance_triangle_subtitle_drag",
+                    samplesMS: segmentMoveSamples,
+                    fields: triangleFields,
+                    proofLogger: proofLogger
+                )
+
+                let editModeResult = interactionPerformanceTriangleEditModeSamples(
+                    segment: dragSegment,
+                    sourceRows: sourceRows,
+                    layout: layout,
+                    viewportWidth: viewportWidth,
+                    totalFrames: totalFrames
+                )
+                let editModeFields = triangleFields.merging([
+                    "editing_mode_active": .bool(editModeResult.editingModeActive),
+                    "keyboard_retention_active": .bool(editModeResult.keyboardRetentionActive),
+                    "navigation_controller_publish_count": .int(editModeResult.controllerPublishCount),
+                    "synchronization_publish_count": .int(editModeResult.synchronizationPublishCount),
+                    "proof_scope": .string("physical_device_model_controller_no_swiftui_focus_or_touch_to_photon")
+                ]) { _, new in new }
+                logInteractionPerformanceSamples(
+                    event: "interaction_performance_triangle_edit_mode_entry",
+                    samplesMS: editModeResult.entrySamplesMS,
+                    fields: editModeFields,
+                    proofLogger: proofLogger
+                )
+                logInteractionPerformanceSamples(
+                    event: "interaction_performance_triangle_edit_text_input",
+                    samplesMS: editModeResult.textInputSamplesMS,
+                    fields: editModeFields,
+                    proofLogger: proofLogger
+                )
+                logInteractionPerformanceSamples(
+                    event: "interaction_performance_triangle_edit_mode_subtitle_drag",
+                    samplesMS: editModeResult.segmentMoveSamplesMS,
+                    fields: editModeFields,
+                    proofLogger: proofLogger
+                )
+                logInteractionPerformanceSamples(
+                    event: "interaction_performance_triangle_edit_mode_subtitle_length_adjustment",
+                    samplesMS: editModeResult.boundarySamplesMS,
+                    fields: editModeFields,
+                    proofLogger: proofLogger
+                )
+                let triangleSamples = [
+                    boundarySamples,
+                    segmentMoveSamples,
+                    editModeResult.entrySamplesMS,
+                    editModeResult.textInputSamplesMS,
+                    editModeResult.segmentMoveSamplesMS,
+                    editModeResult.boundarySamplesMS
+                ]
+                let trianglePassed = editModeResult.editingModeActive
+                    && triangleSamples.allSatisfy { samples in
+                        !samples.isEmpty
+                            && samples.allSatisfy { $0.isFinite && $0 >= 0 }
+                            && Self.interactionPerformancePercentile(
+                                samples.sorted(),
+                                percentile: 0.95
+                            ) <= (1_000.0 / 120.0)
+                    }
+                    && subtitles == originalSubtitles
+                if !trianglePassed {
+                    triangleInteractionFailureCount += 1
+                }
+                logBetaDeviceTestAssertion(
+                    "interaction_performance_triangle_editing",
+                    passed: trianglePassed,
+                    fields: [
+                        "editing_mode_active": .bool(editModeResult.editingModeActive),
+                        "sample_group_count": .int(triangleSamples.count),
+                        "subtitle_document_unchanged": .bool(subtitles == originalSubtitles),
+                        "frame_budget_ms": .double(1_000.0 / 120.0)
+                    ],
+                    proofLogger: proofLogger
+                )
+            }
             logInteractionPerformanceSamples(
                 event: "interaction_performance_clip_drag",
                 samplesMS: clipGhostSamples,
@@ -392,6 +510,7 @@ extension ContentViewModel {
         let assertionFailureCount = (subtitleCountPassed ? 0 : 1)
             + (refreshRatePassed ? 0 : 1)
             + zoomFailureCount
+            + triangleInteractionFailureCount
             + acceptanceFailureCount
         logBetaDeviceTestAssertion(
             "interaction_performance_acceptance",
@@ -401,6 +520,7 @@ extension ContentViewModel {
                 "keyboard_parent_publish_count": .int(keyboardResult.controllerPublishCount),
                 "post_commit_timeline_refresh_ms": .double(postCommitTimelineRefreshMS ?? -1),
                 "zoom_failure_count": .int(zoomFailureCount),
+                "triangle_interaction_failure_count": .int(triangleInteractionFailureCount),
                 "maximum_frames_per_second": .int(UIScreen.main.maximumFramesPerSecond)
             ],
             proofLogger: proofLogger
@@ -563,6 +683,150 @@ extension ContentViewModel {
         withExtendedLifetime(controllerToken) {}
         withExtendedLifetime(synchronizationToken) {}
         return (samples, controllerPublishCount, synchronizationPublishCount)
+    }
+
+    private func interactionPerformanceTriangleEditModeSamples(
+        segment: SubtitleSegment,
+        sourceRows: [SubtitleSegment],
+        layout: TimelineViewportLayout,
+        viewportWidth: CGFloat,
+        totalFrames: Int
+    ) -> (
+        entrySamplesMS: [Double],
+        textInputSamplesMS: [Double],
+        segmentMoveSamplesMS: [Double],
+        boundarySamplesMS: [Double],
+        editingModeActive: Bool,
+        keyboardRetentionActive: Bool,
+        controllerPublishCount: Int,
+        synchronizationPublishCount: Int
+    ) {
+        let controller = EditorTextInputNavigationController()
+        var controllerPublishCount = 0
+        let controllerToken = controller.objectWillChange.sink { _ in
+            controllerPublishCount += 1
+        }
+        var synchronizationPublishCount = 0
+        let synchronizationToken = controller.textSynchronizationStore.objectWillChange.sink { _ in
+            synchronizationPublishCount += 1
+        }
+
+        var entrySamples: [Double] = []
+        entrySamples.reserveCapacity(24)
+        var editingMode = EditorMode.normal(selectedID: segment.id)
+        for index in 0..<24 {
+            controller.clear()
+            let text = "\(segment.text) \(index)"
+            let started = ProcessInfo.processInfo.systemUptime
+            editingMode = .editingTimeline(
+                segmentID: segment.id,
+                selectedID: segment.id,
+                focusState: .pendingAcquisition
+            )
+            controller.prepareFastNavigationFocusAcquisition(to: segment.id)
+            controller.synchronizeTextState(
+                segmentID: segment.id,
+                text: text,
+                selectedRange: NSRange(location: (text as NSString).length, length: 0)
+            )
+            entrySamples.append(Self.interactionPerformanceElapsedMS(since: started))
+        }
+
+        var textInputSamples: [Double] = []
+        textInputSamples.reserveCapacity(120)
+        for index in 0..<120 {
+            let text = "\(segment.text) 입력 \(index)"
+            let started = ProcessInfo.processInfo.systemUptime
+            controller.synchronizeTextState(
+                segmentID: segment.id,
+                text: text,
+                selectedRange: NSRange(location: (text as NSString).length, length: 0)
+            )
+            textInputSamples.append(Self.interactionPerformanceElapsedMS(since: started))
+        }
+
+        let segmentMoveManager = SubtitleFrameTrackGestureManager()
+        segmentMoveManager.beginSegmentMove(
+            segmentID: segment.id,
+            subtitles: sourceRows,
+            videoState: videoState
+        )
+        var segmentMoveSamples: [Double] = []
+        segmentMoveSamples.reserveCapacity(120)
+        for sampleIndex in 0..<120 {
+            let progress = CGFloat(sampleIndex % 40) / 39
+            let targetFrame = layout.frame(
+                atViewportX: viewportWidth * (0.38 + progress * 0.24),
+                totalFrames: totalFrames
+            )
+            let started = ProcessInfo.processInfo.systemUptime
+            segmentMoveManager.updateSegmentMove(
+                segmentID: segment.id,
+                targetStartFrame: targetFrame,
+                subtitles: sourceRows,
+                videoState: videoState,
+                totalFrames: totalFrames,
+                enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
+                magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
+            )
+            segmentMoveSamples.append(Self.interactionPerformanceElapsedMS(since: started))
+        }
+        segmentMoveManager.cancelSegmentMove()
+
+        controller.beginBoundaryDragKeyboardPreservation(
+            segmentID: segment.id,
+            edge: SubtitleBoundaryEdge.end.rawValue,
+            behavior: SubtitleBoundaryDragBehavior.singleEdge.rawValue
+        )
+        let boundaryManager = SubtitleFrameTrackGestureManager()
+        boundaryManager.beginBoundaryDrag(
+            segmentID: segment.id,
+            edge: .end,
+            behavior: .singleEdge,
+            subtitles: sourceRows,
+            videoState: videoState
+        )
+        var boundarySamples: [Double] = []
+        boundarySamples.reserveCapacity(120)
+        for sampleIndex in 0..<120 {
+            let progress = CGFloat(sampleIndex % 40) / 39
+            let targetFrame = layout.frame(
+                atViewportX: viewportWidth * (0.38 + progress * 0.24),
+                totalFrames: totalFrames
+            )
+            let started = ProcessInfo.processInfo.systemUptime
+            boundaryManager.updateBoundaryDrag(
+                segmentID: segment.id,
+                edge: .end,
+                behavior: .singleEdge,
+                targetFrame: targetFrame,
+                subtitles: sourceRows,
+                videoState: videoState,
+                totalFrames: totalFrames,
+                speechRanges: waveformSpeechRanges,
+                cutCandidates: timelineCutBoundaryCandidates,
+                enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
+                magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
+            )
+            boundarySamples.append(Self.interactionPerformanceElapsedMS(since: started))
+        }
+        boundaryManager.cancelBoundaryDrag()
+        controller.endBoundaryDragKeyboardPreservation(segmentID: segment.id)
+
+        let result = (
+            entrySamplesMS: entrySamples,
+            textInputSamplesMS: textInputSamples,
+            segmentMoveSamplesMS: segmentMoveSamples,
+            boundarySamplesMS: boundarySamples,
+            editingModeActive: editingMode.isEditing && editingMode.editingTimelineSubtitleID == segment.id,
+            keyboardRetentionActive: controller.isKeyboardRetentionActive,
+            controllerPublishCount: controllerPublishCount,
+            synchronizationPublishCount: synchronizationPublishCount
+        )
+        controller.clear()
+        withExtendedLifetime(controllerToken) {}
+        withExtendedLifetime(synchronizationToken) {}
+        return result
     }
 
     private func interactionPerformanceZoomScales(

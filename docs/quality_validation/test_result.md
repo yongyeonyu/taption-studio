@@ -2,6 +2,33 @@
 
 ## Current verification snapshot
 
+### `01.02.43 (275)` cold timeline top-N and triangle-zoom interaction proof
+
+- Connected-iPad 1,800-second / 1,000-subtitle / 300-clip candidate reduced
+  same-instrumentation cold p50/p95/max from `11.001/12.120/13.853 ms` to
+  `9.446/9.542/9.901 ms`; p95 improved `21.3%` but remains above the `8.33 ms`
+  120-Hz cold budget, so the workflow's sole assertion failure is intentional.
+- Timeline-row p95 fell `4.960 -> 2.538 ms` after removing formatted silence-ID
+  allocation/parsing and reserving output capacity. A frame-index offset-map
+  follow-up regressed cold p95 to `10.091 ms` and is not present in final source.
+- Triangle-zoom p95: subtitle length `4.797 ms`, subtitle drag `4.960 ms`, edit
+  entry `0.035 ms`, text input `0.002 ms`, edit-mode drag `4.979 ms`, edit-mode
+  length `5.037 ms`; all six computation lanes are below `8.33 ms`. This is
+  physical-device model/gesture-engine evidence, not SwiftUI-focus or
+  real-finger touch-to-photon proof.
+- D1 supported timing/cancel/delete/add full rebuilds are `0/0/0/0`; intended
+  unsupported fallback is `1`. Maximum refresh `120Hz`, zoom failures `0`.
+  CPU/RSS series and dropped-frame counter were not collected by this
+  synchronous lane and are not inferred from earlier playback sessions.
+- Historical silence-ID parity plus timeline rows/sorted-hint/playback sync/
+  subtitle index/timeline-cache splice focused tests, version validation,
+  generic Debug/Release builds and connected-iPad `01.02.43 (275)` Debug
+  install/launch/readback PASS. Focused result: `153/153 PASS`, failures `0`,
+  skipped `0`, xcresult `Test-Taption-2026.07.15_08-25-56-+0900.xcresult`. No
+  TestFlight upload is claimed.
+- Evidence:
+  `docs/validation_evidence/timeline_cold_performance_20260715.md`.
+
 ### `01.02.38 (270)` Subtitle Learning post-integration review
 
 - All merged KPD feature work remains enabled. Review hardening added canonical

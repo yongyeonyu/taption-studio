@@ -32,6 +32,7 @@ enum SubtitleTimelineRows {
         let durationFrames = FrameClockSync.frameCount(duration: duration, fps: normalizedFPS)
 
         var displayRows: [SubtitleSegment] = []
+        displayRows.reserveCapacity(segments.count * 2 + (includeTrailing ? 1 : 0))
         var cursorFrame = 0
 
         for segment in sortedSegments {
@@ -349,16 +350,35 @@ enum SubtitleTimelineRows {
 
     private static func stableSilenceID(startFrame: Int, endFrame: Int) -> UUID {
         var hash: UInt64 = 0xcbf29ce484222325
-        for value in [UInt64(max(0, startFrame)), UInt64(max(0, endFrame))] {
-            var remaining = value
-            for _ in 0..<8 {
-                hash ^= remaining & 0xff
-                hash &*= 0x100000001b3
-                remaining >>= 8
-            }
+        var remaining = UInt64(max(0, startFrame))
+        for _ in 0..<8 {
+            hash ^= remaining & 0xff
+            hash &*= 0x100000001b3
+            remaining >>= 8
         }
-        let suffix = String(format: "%012llX", hash & 0x0000ffffffffffff)
-        return UUID(uuidString: "00000000-0000-4000-8000-\(suffix)") ?? UUID()
+        remaining = UInt64(max(0, endFrame))
+        for _ in 0..<8 {
+            hash ^= remaining & 0xff
+            hash &*= 0x100000001b3
+            remaining >>= 8
+        }
+
+        // Preserve the historical `00000000-0000-4000-8000-XXXXXXXXXXXX`
+        // identity byte-for-byte without allocating a formatted String and
+        // reparsing it for every synthetic silence row.
+        let suffix = hash & 0x0000ffffffffffff
+        return UUID(uuid: (
+            0, 0, 0, 0,
+            0, 0,
+            0x40, 0,
+            0x80, 0,
+            UInt8(truncatingIfNeeded: suffix >> 40),
+            UInt8(truncatingIfNeeded: suffix >> 32),
+            UInt8(truncatingIfNeeded: suffix >> 24),
+            UInt8(truncatingIfNeeded: suffix >> 16),
+            UInt8(truncatingIfNeeded: suffix >> 8),
+            UInt8(truncatingIfNeeded: suffix)
+        ))
     }
 }
 
