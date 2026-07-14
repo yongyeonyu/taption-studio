@@ -1,4 +1,5 @@
 import SwiftUI
+import os
 
 struct DetailedWaveformView: View {
     private static let topInset: CGFloat = 0
@@ -73,6 +74,15 @@ struct DetailedWaveformView: View {
                 )
             } ?? []
             Canvas(rendersAsynchronously: TimelineRenderPerformanceTuning.usesAsyncWaveformCanvas) { context, _ in
+                let signpost = PerfSignpost.waveformSignposter.beginAnimationInterval(
+                    PerfSignpost.WaveformPhase.canvasEncoding.signpostName
+                )
+                defer {
+                    PerfSignpost.waveformSignposter.endInterval(
+                        PerfSignpost.WaveformPhase.canvasEncoding.signpostName,
+                        signpost
+                    )
+                }
                 drawBaseline(in: drawingRect, context: context)
                 guard let layout,
                       let waveformRect else {

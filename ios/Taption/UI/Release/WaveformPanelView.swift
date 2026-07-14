@@ -1,5 +1,6 @@
 import SwiftUI
 import Combine
+import os
 
 struct WaveformPanelView: View {
     private static let timelineViewportCoordinateSpaceName = "waveform.timeline.viewport"
@@ -1256,7 +1257,14 @@ nonisolated struct WaveformPanelRenderIdentity: Hashable, Sendable {
         fpsMilliframe = Int64((cache.descriptor.fps * 1_000).rounded())
         sourcePeakCount = cache.descriptor.sourcePeakCount
         levelPeakCounts = cache.levels.map(\.peakCount)
+        let signpost = PerfSignpost.waveformSignposter.beginAnimationInterval(
+            PerfSignpost.WaveformPhase.panelIdentity.signpostName
+        )
         contentFingerprint = Self.contentFingerprint(for: cache)
+        PerfSignpost.waveformSignposter.endInterval(
+            PerfSignpost.WaveformPhase.panelIdentity.signpostName,
+            signpost
+        )
         self.timelineTotalFrames = max(1, timelineTotalFrames)
         timelineDurationMicros = Int64((max(0, timelineDuration) * 1_000_000).rounded())
         switch loadState {

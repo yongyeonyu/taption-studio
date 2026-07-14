@@ -901,15 +901,30 @@ enum WaveformSpeechRegionCombinedAsyncLoader {
         startedAt: Date
     ) -> @Sendable (WaveformPeakResult) -> Void {
         { waveform in
-            NotificationCenter.default.post(
-                name: WaveformAsyncLoadProgressNotification.name,
-                object: nil,
-                userInfo: [
-                    WaveformAsyncLoadProgressNotification.requestIDKey: request.waveformRequestID,
-                    WaveformAsyncLoadProgressNotification.waveformKey: waveform,
-                    WaveformAsyncLoadProgressNotification.elapsedMillisecondsKey: elapsedMilliseconds(since: startedAt)
-                ]
-            )
+            let requestID = request.waveformRequestID
+            let durationHint = request.durationHint
+            let fps = request.fps
+            let sourceID = request.sourceID
+            Task.detached(priority: .utility) {
+                let duration = durationHint.flatMap { $0 > 0 ? $0 : nil }
+                    ?? waveform.duration
+                let preparedCache = WaveformLowResolutionCache.build(
+                    peaks: waveform.waveform,
+                    duration: duration,
+                    fps: fps,
+                    sourceID: sourceID
+                )
+                NotificationCenter.default.post(
+                    name: WaveformAsyncLoadProgressNotification.name,
+                    object: nil,
+                    userInfo: [
+                        WaveformAsyncLoadProgressNotification.requestIDKey: requestID,
+                        WaveformAsyncLoadProgressNotification.waveformKey: waveform,
+                        WaveformAsyncLoadProgressNotification.cacheKey: preparedCache,
+                        WaveformAsyncLoadProgressNotification.elapsedMillisecondsKey: elapsedMilliseconds(since: startedAt)
+                    ]
+                )
+            }
         }
     }
 
@@ -1159,15 +1174,26 @@ enum WaveformAsyncLoader {
         startedAt: Date
     ) -> @Sendable (WaveformPeakResult) -> Void {
         { waveform in
-            NotificationCenter.default.post(
-                name: WaveformAsyncLoadProgressNotification.name,
-                object: nil,
-                userInfo: [
-                    WaveformAsyncLoadProgressNotification.requestIDKey: requestID,
-                    WaveformAsyncLoadProgressNotification.waveformKey: waveform,
-                    WaveformAsyncLoadProgressNotification.elapsedMillisecondsKey: elapsedMilliseconds(since: startedAt)
-                ]
-            )
+            Task.detached(priority: .utility) {
+                let duration = durationHint.flatMap { $0 > 0 ? $0 : nil }
+                    ?? waveform.duration
+                let preparedCache = WaveformLowResolutionCache.build(
+                    peaks: waveform.waveform,
+                    duration: duration,
+                    fps: fps,
+                    sourceID: sourceID
+                )
+                NotificationCenter.default.post(
+                    name: WaveformAsyncLoadProgressNotification.name,
+                    object: nil,
+                    userInfo: [
+                        WaveformAsyncLoadProgressNotification.requestIDKey: requestID,
+                        WaveformAsyncLoadProgressNotification.waveformKey: waveform,
+                        WaveformAsyncLoadProgressNotification.cacheKey: preparedCache,
+                        WaveformAsyncLoadProgressNotification.elapsedMillisecondsKey: elapsedMilliseconds(since: startedAt)
+                    ]
+                )
+            }
         }
     }
 

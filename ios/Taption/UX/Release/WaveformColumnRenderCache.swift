@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import os
 
 nonisolated struct WaveformColumnRenderSignature: Equatable, Hashable, Sendable {
     let sourceID: String
@@ -118,11 +119,18 @@ final class WaveformColumnRenderCache: ObservableObject {
             return lastColumns
         }
 
+        let signpost = PerfSignpost.waveformSignposter.beginAnimationInterval(
+            PerfSignpost.WaveformPhase.columnPreparation.signpostName
+        )
         let columns = cache.columns(
             width: width,
             visibleStart: visibleStart,
             visibleEnd: visibleEnd,
             maxHeight: maxHeight
+        )
+        PerfSignpost.waveformSignposter.endInterval(
+            PerfSignpost.WaveformPhase.columnPreparation.signpostName,
+            signpost
         )
         lastSignature = signature
         lastColumns = columns

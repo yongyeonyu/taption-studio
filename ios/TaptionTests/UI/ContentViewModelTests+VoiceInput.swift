@@ -311,6 +311,12 @@ extension ContentViewModelTests {
         })
         let requestID = UUID()
         let waveform = WaveformPeakResult(waveform: [0.0, 0.35, 0.7, 0.2], duration: 4)
+        let preparedCache = WaveformLowResolutionCache.build(
+            peaks: waveform.waveform,
+            duration: waveform.duration,
+            fps: 30,
+            sourceID: "off-main-prepared"
+        )
         model.waveformRequestID = requestID
         model.videoState = VideoPresentationState(
             currentTime: 0,
@@ -329,6 +335,7 @@ extension ContentViewModelTests {
             userInfo: [
                 WaveformAsyncLoadProgressNotification.requestIDKey: requestID,
                 WaveformAsyncLoadProgressNotification.waveformKey: waveform,
+                WaveformAsyncLoadProgressNotification.cacheKey: preparedCache,
                 WaveformAsyncLoadProgressNotification.elapsedMillisecondsKey: 80
             ]
         )
@@ -342,6 +349,12 @@ extension ContentViewModelTests {
         #expect(model.waveformCache.levels.count > 0)
         #expect(model.waveformLoadState.isLoading)
         #expect(progressLogs.first?["render_applied"] == .bool(true))
+        #expect(progressLogs.first?["cache_prepared_off_main"] == .bool(true))
+        guard case .double(let mainActorApplyElapsedMS)? = progressLogs.first?["main_actor_apply_elapsed_ms"] else {
+            Issue.record("missing main_actor_apply_elapsed_ms")
+            return
+        }
+        #expect(mainActorApplyElapsedMS >= 0)
         #expect(progressLogs.first?["cache_level_count"] == .int(model.waveformCache.levels.count))
     }
 

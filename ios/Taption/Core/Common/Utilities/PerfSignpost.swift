@@ -19,6 +19,7 @@ nonisolated enum PerfSignpost {
     static let subsystem = "com.taption.perf"
     static let category = "reactive_body_reeval"
     static let interactionCategory = "interaction"
+    static let waveformCategory = "waveform_render"
 
     /// The four audited hot-path boundaries from the cost audit.
     /// `logEventName` is the exact string the benchmark gate expects.
@@ -62,6 +63,22 @@ nonisolated enum PerfSignpost {
         }
     }
 
+    nonisolated enum WaveformPhase: String, CaseIterable, Sendable {
+        case loadApply = "load_apply"
+        case panelIdentity = "panel_identity"
+        case columnPreparation = "column_preparation"
+        case canvasEncoding = "canvas_encoding"
+
+        var signpostName: StaticString {
+            switch self {
+            case .loadApply: return "waveform_load_apply"
+            case .panelIdentity: return "waveform_panel_identity"
+            case .columnPreparation: return "waveform_column_preparation"
+            case .canvasEncoding: return "waveform_canvas_encoding"
+            }
+        }
+    }
+
     /// Automation-log field keys the benchmark gate reads.
     nonisolated enum Field: String, Sendable {
         case flagState = "flag_state"
@@ -98,6 +115,10 @@ nonisolated enum PerfSignpost {
     static let interactionSignposter = OSSignposter(
         subsystem: subsystem,
         category: interactionCategory
+    )
+    static let waveformSignposter = OSSignposter(
+        subsystem: subsystem,
+        category: waveformCategory
     )
 }
 

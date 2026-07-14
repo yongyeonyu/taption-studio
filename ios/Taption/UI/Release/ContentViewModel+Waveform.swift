@@ -2,6 +2,7 @@ import Foundation
 import Combine
 import AVFoundation
 import Photos
+import os
 
 struct WaveformProgressApplicationState: Equatable {
     static let maximumProgressLogCount = 4
@@ -632,6 +633,16 @@ extension ContentViewModel {
         }
 
         func applyWaveformLoadResult(_ result: WaveformAsyncLoadResult, filename: String) {
+            let applyStartedUptime = ProcessInfo.processInfo.systemUptime
+            let applySignpost = PerfSignpost.waveformSignposter.beginAnimationInterval(
+                PerfSignpost.WaveformPhase.loadApply.signpostName
+            )
+            defer {
+                PerfSignpost.waveformSignposter.endInterval(
+                    PerfSignpost.WaveformPhase.loadApply.signpostName,
+                    applySignpost
+                )
+            }
             guard waveformRequestID == result.requestID else {
                 return
             }
@@ -663,6 +674,10 @@ extension ContentViewModel {
                     peakCount: waveformPeaks.count,
                     cacheLevelCount: waveformCache.levels.count
                 )
+            let mainActorApplyElapsedMS = max(
+                0,
+                (ProcessInfo.processInfo.systemUptime - applyStartedUptime) * 1_000
+            )
             logAutomation(
                 "waveform_loaded",
                 fields: [
@@ -672,6 +687,9 @@ extension ContentViewModel {
                     "cache_level_count": .int(waveformCache.levels.count),
                     "duration": .double(waveformCache.descriptor.duration),
                     "elapsed_ms": .int(result.elapsedMilliseconds),
+                    "main_actor_apply_elapsed_ms": .double(
+                        (mainActorApplyElapsedMS * 100).rounded() / 100
+                    ),
                     "async": .bool(true),
                     "cache_hit": .bool(result.cacheHit),
                     "cache_source": .string(result.cacheSource),
@@ -696,6 +714,7 @@ extension ContentViewModel {
         func applyWaveformLoadProgress(
             requestID: UUID,
             waveform: WaveformPeakResult,
+            preparedCache: WaveformLowResolutionCache? = nil,
             elapsedMilliseconds: Int
         ) {
             guard waveformRequestID == requestID,
@@ -707,17 +726,29 @@ extension ContentViewModel {
                   ) else {
                 return
             }
+            let mainActorApplyStartedUptime = ProcessInfo.processInfo.systemUptime
             let duration = videoState.durationFrameTime > 0
                 ? videoState.durationFrameTime
                 : waveform.duration
-            let progressCache = WaveformLowResolutionCache.build(
+            let sourceID = videoState.sourceName.isEmpty
+                ? "waveform_progress"
+                : videoState.sourceName
+            let progressCache = preparedCache?.updatingDescriptor(
+                duration: duration,
+                fps: videoState.fps,
+                sourceID: sourceID
+            ) ?? WaveformLowResolutionCache.build(
                 peaks: waveform.waveform,
                 duration: duration,
                 fps: videoState.fps,
-                sourceID: videoState.sourceName.isEmpty ? "waveform_progress" : videoState.sourceName
+                sourceID: sourceID
             )
             waveformPeaks = waveform.waveform
             waveformCache = progressCache
+            let mainActorApplyElapsedMS = max(
+                0,
+                (ProcessInfo.processInfo.systemUptime - mainActorApplyStartedUptime) * 1_000
+            )
             logAutomation(
                 "waveform_partial_loaded",
                 fields: [
@@ -729,6 +760,10 @@ extension ContentViewModel {
                     "elapsed_ms": .int(max(0, elapsedMilliseconds)),
                     "state": .string(waveformLoadState.accessibilityValue),
                     "render_applied": .bool(!progressCache.isEmpty),
+                    "cache_prepared_off_main": .bool(preparedCache != nil),
+                    "main_actor_apply_elapsed_ms": .double(
+                        (mainActorApplyElapsedMS * 100).rounded() / 100
+                    ),
                     "status": .string("partial")
                 ]
             )

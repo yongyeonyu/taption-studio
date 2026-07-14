@@ -963,6 +963,9 @@ final class ContentViewModel: ObservableObject {
                 self.applyWaveformLoadProgress(
                     requestID: requestID,
                     waveform: waveform,
+                    preparedCache: userInfo[
+                        WaveformAsyncLoadProgressNotification.cacheKey
+                    ] as? WaveformLowResolutionCache,
                     elapsedMilliseconds: elapsedMilliseconds
                 )
             }
