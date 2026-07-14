@@ -551,20 +551,32 @@ struct SubtitleSegmentSliceGestureTests {
         )
     }
 
-    @Test func temporalDetentRequiresDwellAndFreshMovementBeforeDeleteStage() {
+    @Test func temporalDetentPinsAtSplitThroughDwellThenEscalatesToDeleteStage() {
         var state = PlayheadSliceTemporalDetentState()
-        #expect(state.resolve(rawOffsetY: 200, splitOffsetY: 34, now: 10) == 34)
-        #expect(state.resolve(rawOffsetY: 220, splitOffsetY: 34, now: 10.99) == 34)
-        #expect(state.resolve(rawOffsetY: 220, splitOffsetY: 34, now: 11.0) == 34)
-        #expect(state.resolve(rawOffsetY: 227, splitOffsetY: 34, now: 11.2) == 34)
-        #expect(state.resolve(rawOffsetY: 228, splitOffsetY: 34, now: 11.2) == 228)
+        // Caught at the split; even a hard first sweep stays pinned pre-dwell.
+        #expect(state.resolve(rawOffsetY: 200, splitOffsetY: 34, deleteOffsetY: 114, now: 10) == 34)
+        #expect(state.resolve(rawOffsetY: 220, splitOffsetY: 34, deleteOffsetY: 114, now: 10.49) == 34)
+        // Holding through the 0.5 s dwell escalates to the delete stage with NO
+        // extra travel required — a barely-past-split hold resolves as if the
+        // drag traveled the full 100%.
+        #expect(state.resolve(rawOffsetY: 40, splitOffsetY: 34, deleteOffsetY: 114, now: 10.5) == 114)
+        // Raw travel beyond the delete offset passes through after the dwell.
+        #expect(state.resolve(rawOffsetY: 220, splitOffsetY: 34, deleteOffsetY: 114, now: 10.6) == 220)
+        // Pulling back above the catch cancels and resets the latch.
+        #expect(state.resolve(rawOffsetY: 20, splitOffsetY: 34, deleteOffsetY: 114, now: 10.7) == 20)
+        #expect(state.resolve(rawOffsetY: 40, splitOffsetY: 34, deleteOffsetY: 114, now: 10.8) == 34)
     }
 
     @Test func temporalDetentIsSymmetricAndResetsOnReverse() {
         var state = PlayheadSliceTemporalDetentState()
-        #expect(state.resolve(rawOffsetY: -180, splitOffsetY: -30, now: 20) == -30)
-        #expect(state.resolve(rawOffsetY: -180, splitOffsetY: -30, now: 21.1) == -30)
-        #expect(state.resolve(rawOffsetY: -188, splitOffsetY: -30, now: 21.2) == -188)
-        #expect(state.resolve(rawOffsetY: 180, splitOffsetY: 30, now: 21.3) == 30)
+        #expect(state.resolve(rawOffsetY: -180, splitOffsetY: -30, deleteOffsetY: -110, now: 20) == -30)
+        #expect(state.resolve(rawOffsetY: -180, splitOffsetY: -30, deleteOffsetY: -110, now: 20.49) == -30)
+        // 0.5 s hold on the clip side escalates to the clip delete stage.
+        #expect(state.resolve(rawOffsetY: -35, splitOffsetY: -30, deleteOffsetY: -110, now: 20.5) == -110)
+        // Reversing direction re-catches at the new side's split.
+        #expect(state.resolve(rawOffsetY: 180, splitOffsetY: 30, deleteOffsetY: 110, now: 20.6) == 30)
+        // And the fresh catch obeys its own dwell before escalating.
+        #expect(state.resolve(rawOffsetY: 180, splitOffsetY: 30, deleteOffsetY: 110, now: 21.0) == 30)
+        #expect(state.resolve(rawOffsetY: 35, splitOffsetY: 30, deleteOffsetY: 110, now: 21.1) == 110)
     }
 }

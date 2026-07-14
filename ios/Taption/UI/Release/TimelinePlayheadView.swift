@@ -1154,9 +1154,16 @@ struct PlayheadInteractiveSliceOverlay: View {
                     } else {
                         splitOffsetY = ((clipTopY + clipBottomY) / 2) - gripRestingCenterY
                     }
+                    // First offset past this drag's geometric plateau
+                    // (midpoint catch + detent band), so a 0.5 s hold clears
+                    // handleDragDetentResolution's pin and lands on delete.
+                    let deleteOffsetY = rawOffsetY > 0
+                        ? splitOffsetY + SubtitleSegmentSliceGesture.playheadSliceSplitDetentBand
+                        : splitOffsetY - SubtitleSegmentSliceGesture.playheadSliceSplitDetentBand
                     temporallyResolvedSliceOffsetY = sliceTemporalDetentState.resolve(
                         rawOffsetY: rawOffsetY,
                         splitOffsetY: splitOffsetY,
+                        deleteOffsetY: deleteOffsetY,
                         now: ProcessInfo.processInfo.systemUptime
                     )
                     let detentResolution = currentDragDetentResolution

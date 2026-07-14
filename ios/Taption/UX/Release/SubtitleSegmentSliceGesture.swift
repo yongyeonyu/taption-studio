@@ -48,19 +48,28 @@ nonisolated struct PlayheadHandleDragDetentResolution: Equatable, Sendable {
 }
 
 /// Temporal latch layered on top of the geometric 50% detent. The first sweep
-/// can never cross directly into the destructive stage: it must remain caught
-/// for the dwell interval and then receive fresh movement in the same direction.
+/// can never cross directly into the destructive stage: it stays caught at the
+/// split for the dwell interval, and holding through the dwell WITHOUT lifting
+/// escalates to the destructive (100%) stage automatically — the same result as
+/// dragging the full travel (owner 2026-07-14: reduce the old 1.0 s latch to
+/// 0.5 s and make a 0.5 s hold behave exactly like the 100% move; this
+/// supersedes the earlier post-dwell fresh-movement re-engagement contract).
+/// Pulling back above the catch still cancels at any time.
 nonisolated struct PlayheadSliceTemporalDetentState: Equatable, Sendable {
-    static let dwellDuration: TimeInterval = 1.0
-    static let reengagementTravel: CGFloat = 8
+    static let dwellDuration: TimeInterval = 0.5
 
     private(set) var direction = 0
     private(set) var caughtAt: TimeInterval?
-    private(set) var postDwellBaselineTravel: CGFloat?
 
+    /// `splitOffsetY` is the catch point and `deleteOffsetY` the first offset
+    /// past the caller's own detent plateau, BOTH in the caller's offset domain
+    /// (fixed finger-travel for the two-finger surface, band geometry for the
+    /// handle drag) so the escalated value is guaranteed to clear that caller's
+    /// downstream geometric detent.
     mutating func resolve(
         rawOffsetY: CGFloat,
         splitOffsetY: CGFloat,
+        deleteOffsetY: CGFloat,
         now: TimeInterval
     ) -> CGFloat {
         let sign = rawOffsetY == 0 ? 0 : (rawOffsetY > 0 ? 1 : -1)
@@ -83,20 +92,16 @@ nonisolated struct PlayheadSliceTemporalDetentState: Equatable, Sendable {
         guard now - caughtAt >= Self.dwellDuration else {
             return splitOffsetY
         }
-        guard let baseline = postDwellBaselineTravel else {
-            postDwellBaselineTravel = rawTravel
-            return splitOffsetY
-        }
-        guard rawTravel >= baseline + Self.reengagementTravel else {
-            return splitOffsetY
-        }
-        return rawOffsetY
+        // Held through the dwell without lifting: resolve as if the drag had
+        // traveled the full 100%.
+        return sign > 0
+            ? max(rawOffsetY, deleteOffsetY)
+            : min(rawOffsetY, deleteOffsetY)
     }
 
     mutating func reset() {
         direction = 0
         caughtAt = nil
-        postDwellBaselineTravel = nil
     }
 }
 

@@ -1365,9 +1365,15 @@ final class TimelineTrackpadUIView: UIView {
         let splitOffset = rawOffset < 0
             ? -SubtitleSegmentSliceGesture.playheadSliceSplitThreshold
             : SubtitleSegmentSliceGesture.playheadSliceSplitThreshold
+        // First offset past this surface's finger-travel plateau (split + band
+        // == delete threshold), so a 0.5 s hold escalates cleanly to delete.
+        let deleteOffset = rawOffset < 0
+            ? -SubtitleSegmentSliceGesture.playheadSliceDeleteThreshold
+            : SubtitleSegmentSliceGesture.playheadSliceDeleteThreshold
         let temporallyResolvedOffset = twoFingerSliceTemporalDetentState.resolve(
             rawOffsetY: rawOffset,
             splitOffsetY: splitOffset,
+            deleteOffsetY: deleteOffset,
             now: CACurrentMediaTime()
         )
         let visualOffset = SubtitleSegmentSliceGesture.detentedActionOffsetY(
