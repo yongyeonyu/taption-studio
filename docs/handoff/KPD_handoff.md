@@ -43,8 +43,17 @@ feel뿐입니다.
      timing-only 연속 span이면 splice, 그 외(ID/순서/개수/비-timing/gap-in-span)
      는 자동 폴백. Dex 기기 검증: 경계드래그 연속 커밋 시나리오에서 커밋 직후
      timeline 접근 rebuild 소멸 A/B + 드래그/undo/재생 회귀 0.
-   - v3 잔여(미구현, full rebuild 유지): add/delete/split/merge splice.
-     cold-open 자체의 12ms는 별개(진짜 cold 1회만).
+   - **D1 v3 구현 완료** (`245d8bc89`, 시뮬 66/66 PASS, xcresult
+     `Test-Taption-2026.07.14_23-43-25`): add/delete/split/merge까지 splice
+     완성. 감지가 `subtitles.didSet` 단일 seam으로 이동 — 모든 mutation 사이트
+     (드래그/에디터/silence/merge/voice/undo·redo) 자동 커버, v2 사이트별 배선
+     제거. 순수 detector(`timelineSpliceEditScript`)가 unchanged/timingOnly/
+     replacement(폭 cap 64)/unsupported로 분류; ripple-delete·renumber형은
+     자동 full-rebuild 폴백. canonical silence 행이 낀 교체·이웃 넘는 이동까지
+     fresh rebuild와 완전 Equatable 동등 증명.
+   - Dex 기기 검증(추가): 행 추가/삭제/분할/병합 반복 시나리오에서 편집 직후
+     timeline 접근 rebuild 소멸 A/B; undo/redo·ripple-delete 옵션 경로 회귀 0.
+   - D1 종결. cold-open 1회 12ms만 별개 잔여(우선순위 낮음).
 
 ## 2026-07-14 (Dex -> KPD 최종 인수 확인)
 
