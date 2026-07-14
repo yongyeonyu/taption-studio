@@ -11,10 +11,10 @@ struct SubtitleSegmentIndexingTests {
             exportRows: [first, gap, second]
         )
 
-        #expect(snapshot.displayIndexByID[first.id] == 1)
-        #expect(snapshot.displayIndexByID[gap.id] == 2)
-        #expect(snapshot.displayIndexByID[second.id] == 3)
+        // Display index is offset + 1; the duplicate index dictionary was removed.
+        #expect(snapshot.displayOffsetByID[first.id] == 0)
         #expect(snapshot.displayOffsetByID[gap.id] == 1)
+        #expect(snapshot.displayOffsetByID[second.id] == 2)
         #expect(snapshot.exportCueIndexByID[first.id] == 1)
         #expect(snapshot.exportCueIndexByID[gap.id] == nil)
         #expect(snapshot.exportCueIndexByID[second.id] == 2)

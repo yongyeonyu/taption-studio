@@ -1,35 +1,24 @@
 import Foundation
 
 nonisolated struct SubtitleSegmentIndexSnapshot: Equatable, Sendable {
-    let displayIndexByID: [UUID: Int]
+    /// Zero-based display-row offset per ID. The 1-based display index is
+    /// `offset + 1`; the previous separate `displayIndexByID` dictionary was an
+    /// unconsumed duplicate rebuilt on every cold timeline pass and was removed.
     let displayOffsetByID: [UUID: Int]
     let exportCueIndexByID: [UUID: Int]
 
     nonisolated init(displayRows: [SubtitleSegment], exportRows: [SubtitleSegment]) {
-        var indices: [UUID: Int] = [:]
         var offsets: [UUID: Int] = [:]
-        indices.reserveCapacity(displayRows.count)
         offsets.reserveCapacity(displayRows.count)
         for (offset, segment) in displayRows.enumerated() {
-            indices[segment.id] = offset + 1
             offsets[segment.id] = offset
         }
-        displayIndexByID = indices
         displayOffsetByID = offsets
         exportCueIndexByID = SubtitleSegmentIndexing.exportCueIndexByID(for: exportRows)
     }
 }
 
 nonisolated enum SubtitleSegmentIndexing {
-    nonisolated static func displayIndexByID(for rows: [SubtitleSegment]) -> [UUID: Int] {
-        var result: [UUID: Int] = [:]
-        result.reserveCapacity(rows.count)
-        for (offset, segment) in rows.enumerated() {
-            result[segment.id] = offset + 1
-        }
-        return result
-    }
-
     nonisolated static func displayOffsetByID(for rows: [SubtitleSegment]) -> [UUID: Int] {
         var result: [UUID: Int] = [:]
         result.reserveCapacity(rows.count)
