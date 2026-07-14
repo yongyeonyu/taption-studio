@@ -45,6 +45,7 @@ struct SubtitleBoundaryDragContext: Equatable, Sendable {
     let rows: [SubtitleSegment]
     let ranges: [UUID: SubtitleBoundaryFrameRange]
     let rowIndexByID: [UUID: Int]
+    let maxEndFrame: Int
     let normalizedFPS: Double
     let totalFrames: Int
 
@@ -62,6 +63,9 @@ struct SubtitleBoundaryDragContext: Equatable, Sendable {
             rowIndexByID[row.id] = index
         }
         self.rowIndexByID = rowIndexByID
+        // Invariant for the lifetime of a drag (ranges are a fixed snapshot),
+        // so precompute once here instead of rescanning ranges every tick.
+        self.maxEndFrame = SubtitleBoundaryAdjustment.maxEndFrame(ranges)
         self.normalizedFPS = normalizedFPS
         self.totalFrames = totalFrames
     }

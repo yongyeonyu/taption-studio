@@ -18,7 +18,8 @@ extension SubtitleBoundaryAdjustment {
         let minimumFrames = max(1, FrameClockSync.frame(for: 0.1, fps: normalizedFPS, mode: .ceil))
         let rows = context?.rows ?? SubtitleTimelineRows.renumber(subtitles)
         var ranges = context?.ranges ?? frameRangesByID(from: rows, fps: normalizedFPS)
-        guard let index = rows.firstIndex(where: { $0.id == segmentID }) else {
+        guard let index = context?.rowIndexByID[segmentID]
+            ?? rows.firstIndex(where: { $0.id == segmentID }) else {
             return ResolvedFrameAdjustment(rows: rows, ranges: ranges, didAdjust: false)
         }
 
@@ -69,15 +70,17 @@ extension SubtitleBoundaryAdjustment {
         }
         let currentStartFrame = currentRange.startFrame
         let currentEndFrame = currentRange.endFrame
-        let inferredTotalFrames = maxEndFrame(ranges)
+        let inferredTotalFrames = context?.maxEndFrame ?? maxEndFrame(ranges)
         let resolvedTotalFrames = max(totalFrames, targetFrame, inferredTotalFrames)
-        let snapCandidates = snapCandidates(
-            from: rows,
-            ranges: ranges,
-            totalFrames: resolvedTotalFrames,
-            excluding: segmentID,
-            playheadFrame: playheadFrame
-        )
+        let snapCandidates = enableMagnetSnapping
+            ? snapCandidates(
+                from: rows,
+                ranges: ranges,
+                totalFrames: resolvedTotalFrames,
+                excluding: segmentID,
+                playheadFrame: playheadFrame
+            )
+            : []
         let originalRanges = ranges
         let neighborMinimumFrames = minimumFrames
 
@@ -208,7 +211,7 @@ extension SubtitleBoundaryAdjustment {
         }
 
         let durationFrames = max(1, currentRange.endFrame - currentRange.startFrame)
-        let inferredTotalFrames = maxEndFrame(ranges)
+        let inferredTotalFrames = context?.maxEndFrame ?? maxEndFrame(ranges)
         let resolvedTotalFrames = max(totalFrames, inferredTotalFrames, currentRange.endFrame)
         let requestedStartFrame = FrameClockSync.clampedFrame(targetStartFrame, totalFrames: resolvedTotalFrames)
         let requestedWholeMoveCursorFrame = SubtitleSegmentDragPreviewPolicy.wholeSegmentMoveInsertionCursorFrame(

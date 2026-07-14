@@ -332,17 +332,32 @@ extension SubtitleFrameTrackGestureManager {
         } else {
             applyBoundarySnapFeedback(displaySnapFeedback)
         }
-        let signature = [
-            behavior.rawValue,
-            String(Self.diagnosticFrameBucket(smoothedTargetFrame)),
-            String(Self.diagnosticFrameBucket(previewTargetFrame)),
-            String(singleGapAttachmentFrame ?? -1),
-            String(segmentMoveInsertionCursorFrame ?? -1),
-            "\(segmentMoveInsertionCursorRange?.startFrame ?? -1)-\(segmentMoveInsertionCursorRange?.endFrame ?? -1)",
-            displaySnapFeedback?.candidateKind ?? "",
-            String(displaySnapFeedback?.snapFrame ?? -1),
-            proposal.map { "\($0.target.rawValue)|\(AutomationLogger.idList($0.coveredSegmentIDs))" } ?? "none"
-        ].joined(separator: "|")
+        // Cheap change-detection signature: hash the same components the
+        // diagnostic line depends on instead of building a 9-part joined String
+        // (incl. UUID->String idList) every tick. A diagnostic line is still
+        // emitted only when this value changes; a rare hash collision merely
+        // suppresses a single line, which is acceptable here.
+        var signatureHasher = Hasher()
+        signatureHasher.combine(behavior.rawValue)
+        signatureHasher.combine(Self.diagnosticFrameBucket(smoothedTargetFrame))
+        signatureHasher.combine(Self.diagnosticFrameBucket(previewTargetFrame))
+        signatureHasher.combine(singleGapAttachmentFrame ?? -1)
+        signatureHasher.combine(segmentMoveInsertionCursorFrame ?? -1)
+        signatureHasher.combine(segmentMoveInsertionCursorRange?.startFrame ?? -1)
+        signatureHasher.combine(segmentMoveInsertionCursorRange?.endFrame ?? -1)
+        signatureHasher.combine(displaySnapFeedback?.candidateKind ?? "")
+        signatureHasher.combine(displaySnapFeedback?.snapFrame ?? -1)
+        if let proposal {
+            signatureHasher.combine(true)
+            signatureHasher.combine(proposal.target.rawValue)
+            signatureHasher.combine(proposal.coveredSegmentIDs.count)
+            for coveredID in proposal.coveredSegmentIDs {
+                signatureHasher.combine(coveredID)
+            }
+        } else {
+            signatureHasher.combine(false)
+        }
+        let signature = String(signatureHasher.finalize())
         if signature != lastBoundaryDragDiagnosticSignature {
             lastBoundaryDragDiagnosticSignature = signature
             var fields = baseBoundaryDragFields(
