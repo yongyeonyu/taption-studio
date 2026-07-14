@@ -5,7 +5,7 @@ import Foundation
 /// temp directory in tests). Fail-open on read: a missing or unreadable file
 /// yields an empty note rather than throwing, so a corrupt note never blocks
 /// editing.
-public struct WordCorrectionNoteStore: Sendable {
+public nonisolated struct WordCorrectionNoteStore: Sendable {
     public static let fileName = "word_correction_note.v1.json"
 
     private let fileURL: URL

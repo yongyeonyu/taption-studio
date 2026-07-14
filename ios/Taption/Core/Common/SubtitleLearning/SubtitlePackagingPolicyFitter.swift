@@ -4,7 +4,7 @@ import Foundation
 /// robust percentiles of their own distributions (P2 statistical fit — the
 /// on-device stand-in for AISS's neural distillation, producing the same policy
 /// contract). Pure and deterministic. Fail-closed: too few samples returns nil.
-public enum SubtitlePackagingPolicyFitter {
+public nonisolated enum SubtitlePackagingPolicyFitter {
     public struct Tuning: Sendable {
         public var minSamples: Int = 20
         public var targetLowPercentile: Double = 0.25

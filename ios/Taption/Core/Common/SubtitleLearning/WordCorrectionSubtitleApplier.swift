@@ -4,7 +4,7 @@ import Foundation
 /// rows and every timing/frame value are left exactly as they were, so the
 /// frame-grid seams and D1 splice contracts are untouched. Pure and
 /// deterministic.
-enum WordCorrectionSubtitleApplier {
+nonisolated enum WordCorrectionSubtitleApplier {
     struct Outcome: Equatable, Sendable {
         let segments: [SubtitleSegment]
         /// IDs of segments whose text changed.

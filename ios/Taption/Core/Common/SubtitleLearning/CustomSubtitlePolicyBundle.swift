@@ -9,6 +9,43 @@ public nonisolated enum SubtitleLearningParityContract {
     public static let current = "taption.subtitle_learning_parity.v1:686420b508d18d58bda37be6a5c1bc09c59dbc6c1f71af92b7b613f6d71d1822"
 }
 
+public nonisolated enum CustomSubtitlePolicyLanguageKey {
+    /// Custom policy files are keyed by the shipped registry's ISO 639-3
+    /// contract. Reject path components and arbitrary BCP-47 input at this
+    /// persistence boundary; callers must resolve those to ISO 639-3 first.
+    public static func normalized(_ language: String) -> String? {
+        let key = language.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard key.unicodeScalars.count == 3,
+              key.unicodeScalars.allSatisfy({ scalar in
+                  scalar.value >= 97 && scalar.value <= 122
+              }) else {
+            return nil
+        }
+        return key
+    }
+}
+
+extension FittedPackagingPolicy {
+    /// Imported policies must not be able to activate with missing, inverted,
+    /// non-finite, or otherwise degenerate packaging limits.
+    nonisolated var isStructurallyValid: Bool {
+        targetCompactCharsMin >= 1
+            && targetCompactCharsMax >= targetCompactCharsMin
+            && hardMaxCompactChars >= targetCompactCharsMax
+            && minDurationSec.isFinite
+            && minDurationSec > 0
+            && hardMaxDurationSec.isFinite
+            && hardMaxDurationSec >= minDurationSec
+            && maxCPS.isFinite
+            && maxCPS > 0
+            && maxDisplayLines >= 1
+            && orphanLineMaxChars >= 0
+            && wordGapBreakSec.isFinite
+            && wordGapBreakSec >= 0
+            && sampleCount > 0
+    }
+}
+
 /// A user-trained custom policy for one `(language, kind)`. The overlay the
 /// resolver treats as `custom_<lang>_<kind>` — but ONLY when `validated` and
 /// `enabled` (fail-closed). Import/export capable so the owner can also author
@@ -56,12 +93,35 @@ public nonisolated struct CustomSubtitlePolicyBundle: Codable, Equatable, Sendab
 
     /// Active == usable by the resolver as a custom overlay (fail-closed).
     public var isActive: Bool {
-        validated
+        hasUsablePayload
+            && validated
             && enabled
+            && coverage.isFinite
+            && (0...1).contains(coverage)
+            && sampleCount > 0
             && (
                 !SubtitleLearningPolicyCandidate.requiresPythonSwiftParity
                     || pythonSwiftParityContract == SubtitleLearningParityContract.current
             )
+    }
+
+    var hasValidIdentity: Bool {
+        CustomSubtitlePolicyLanguageKey.normalized(language) == language
+            && !version.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// Only LoRA packaging has a shipped runtime payload today. A decoded DL
+    /// placeholder remains persisted-data-compatible but cannot activate until
+    /// its real payload contract is implemented.
+    var hasUsablePayload: Bool {
+        guard hasValidIdentity else { return false }
+        switch kind {
+        case .lora:
+            guard let packaging else { return false }
+            return packaging.isStructurallyValid && packaging.sampleCount == sampleCount
+        case .dl:
+            return false
+        }
     }
 }
 
@@ -94,7 +154,19 @@ public nonisolated struct CustomLanguagePolicySet: Codable, Equatable, Sendable 
         self.useBuiltinDL = useBuiltinDL
     }
 
-    public var isSchemaValid: Bool { schemaVersion == CustomLanguagePolicySet.schema }
+    public var isSchemaValid: Bool {
+        guard schemaVersion == CustomLanguagePolicySet.schema,
+              CustomSubtitlePolicyLanguageKey.normalized(language) == language else {
+            return false
+        }
+        if let lora {
+            guard lora.language == language, lora.kind == .lora, lora.hasValidIdentity else { return false }
+        }
+        if let dl {
+            guard dl.language == language, dl.kind == .dl, dl.hasValidIdentity else { return false }
+        }
+        return true
+    }
 
     public func bundle(_ kind: SubtitlePolicyKind) -> CustomSubtitlePolicyBundle? {
         kind == .lora ? lora : dl

@@ -29,13 +29,13 @@ public nonisolated enum SubtitleLintEngine {
         if chars > policy.hardMaxCompactChars {
             findings.append(.init(kind: .tooLong, observed: Double(chars), limit: Double(policy.hardMaxCompactChars)))
         }
+        if duration + 1e-9 < policy.minDurationSec {
+            findings.append(.init(kind: .tooShortDuration, observed: duration, limit: policy.minDurationSec))
+        }
         if duration > 0 {
             let cps = Double(chars) / duration
             if cps > policy.maxCPS + 1e-9 {
                 findings.append(.init(kind: .tooFast, observed: (cps * 100).rounded() / 100, limit: policy.maxCPS))
-            }
-            if duration + 1e-9 < policy.minDurationSec {
-                findings.append(.init(kind: .tooShortDuration, observed: duration, limit: policy.minDurationSec))
             }
         }
         let lines = LearnedSubtitleStatisticsAggregator.lineCount(text)

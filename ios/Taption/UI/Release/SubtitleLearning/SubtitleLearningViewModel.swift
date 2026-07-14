@@ -8,6 +8,7 @@ import Combine
 final class SubtitleLearningViewModel: ObservableObject {
     @Published private(set) var statuses: [SubtitleLearningLanguageStatus] = []
     @Published private(set) var correctionRuleCount: Int = 0
+    @Published private(set) var trainingLanguages: Set<String> = []
     @Published var lastMessage: String?
 
     private let customStore: CustomSubtitlePolicyStore
@@ -15,6 +16,7 @@ final class SubtitleLearningViewModel: ObservableObject {
     /// Which built-in policies the shipped registry provides per language.
     private let builtinProvider: (String) -> (lora: Bool, dl: Bool)
     private let languages: [String]
+    private var observedSourceRevision: Int?
 
     init(
         directory: URL,
@@ -43,23 +45,55 @@ final class SubtitleLearningViewModel: ObservableObject {
 
     /// Trains a custom lora for `language` from the user's edited captions and
     /// persists it; the resolver picks it up once it validates.
-    func trainLora(language: String, from targetSegments: [SubtitleSegment]) {
-        do {
-            if let bundle = try CustomPolicyTrainer.trainAndStoreLora(
-                targetSegments: targetSegments,
-                language: language,
-                store: customStore
-            ) {
-                lastMessage = bundle.validated
+    func trainLora(
+        language: String,
+        from targetSegments: [SubtitleSegment],
+        expectedSourceRevision: Int
+    ) {
+        guard let key = CustomSubtitlePolicyLanguageKey.normalized(language),
+              !trainingLanguages.contains(key) else {
+            return
+        }
+        trainingLanguages.insert(key)
+        lastMessage = "Training…"
+        let timedTexts = targetSegments.learningTimedTexts
+        Task { @MainActor [weak self] in
+            let bundle = await Task.detached(priority: .utility) {
+                CustomPolicyTrainer.trainLora(
+                    from: timedTexts,
+                    language: key
+                )
+            }.value
+            guard let self else { return }
+            self.trainingLanguages.remove(key)
+            guard self.observedSourceRevision == expectedSourceRevision else {
+                self.lastMessage = "Captions changed. Train again with the current document."
+                return
+            }
+            if let bundle {
+                do {
+                    try self.customStore.store(bundle)
+                } catch {
+                    self.lastMessage = "Could not save the trained policy."
+                    self.refresh()
+                    return
+                }
+                self.lastMessage = bundle.validated
                     ? "Training complete — active (\(Int(bundle.coverage * 100))% coverage)"
                     : "Training complete — validation failed; keeping the built-in policy"
             } else {
-                lastMessage = "More caption samples are required."
+                self.lastMessage = "More caption samples are required."
             }
-        } catch {
-            lastMessage = "Could not save the trained policy."
+            self.refresh()
         }
-        refresh()
+    }
+
+    func isTraining(_ language: String) -> Bool {
+        trainingLanguages.contains(language.lowercased())
+    }
+
+    func observeSourceRevision(_ revision: Int) {
+        observedSourceRevision = revision
     }
 
     func setCustomEnabled(_ enabled: Bool, language: String, kind: SubtitlePolicyKind) {

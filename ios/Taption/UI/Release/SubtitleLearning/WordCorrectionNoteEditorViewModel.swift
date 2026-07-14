@@ -11,13 +11,14 @@ final class WordCorrectionNoteEditorViewModel: ObservableObject {
     @Published var lastMessage: String?
 
     private let store: WordCorrectionNoteStore
-    private let suggestionStore: CorrectionSuggestionStore
+    private let directory: URL
     private let language: String?
     private var note: WordCorrectionNote
+    private var suggestionRefreshTask: Task<Void, Never>?
 
     init(directory: URL, language: String? = nil) {
         self.store = WordCorrectionNoteStore(directory: directory)
-        self.suggestionStore = CorrectionSuggestionStore(directory: directory)
+        self.directory = directory
         self.language = language
         self.note = store.load()
         self.rules = note.rules
@@ -69,19 +70,17 @@ final class WordCorrectionNoteEditorViewModel: ObservableObject {
             refreshSuggestions()
             return
         }
+        let previousNote = note
         note.rules.append(rule)
-        var accumulator = suggestionStore.load()
-        accumulator.dismiss(from: rule.from, to: rule.to)
-        suggestionStore.save(accumulator)
-        persist()
-        refreshSuggestions()
+        guard persist() else {
+            note = previousNote
+            return
+        }
+        dismissSuggestionKey(rule)
     }
 
     func dismissSuggestion(_ rule: WordCorrectionRule) {
-        var accumulator = suggestionStore.load()
-        accumulator.dismiss(from: rule.from, to: rule.to)
-        suggestionStore.save(accumulator)
-        refreshSuggestions()
+        dismissSuggestionKey(rule)
     }
 
     func exportJSON() -> Data? {
@@ -99,19 +98,49 @@ final class WordCorrectionNoteEditorViewModel: ObservableObject {
         }
     }
 
-    private func persist() {
+    @discardableResult
+    private func persist() -> Bool {
         do {
             try store.save(note)
             rules = note.rules
+            return true
         } catch {
             lastMessage = "Could not save the correction note."
+            return false
         }
     }
 
     private func refreshSuggestions() {
-        suggestions = suggestionStore.load().suggestions(
-            existingNote: note,
-            language: language
-        )
+        suggestionRefreshTask?.cancel()
+        let note = note
+        let language = language
+        let directory = directory
+        suggestionRefreshTask = Task { @MainActor [weak self] in
+            let suggestions = await CorrectionSuggestionPersistence.shared.suggestions(
+                existingNote: note,
+                language: language,
+                directory: directory
+            )
+            guard !Task.isCancelled else { return }
+            self?.suggestions = suggestions
+        }
+    }
+
+    private func dismissSuggestionKey(_ rule: WordCorrectionRule) {
+        suggestionRefreshTask?.cancel()
+        let note = note
+        let language = language
+        let directory = directory
+        suggestionRefreshTask = Task { @MainActor [weak self] in
+            let suggestions = await CorrectionSuggestionPersistence.shared.dismiss(
+                from: rule.from,
+                to: rule.to,
+                existingNote: note,
+                language: language,
+                directory: directory
+            )
+            guard !Task.isCancelled else { return }
+            self?.suggestions = suggestions
+        }
     }
 }

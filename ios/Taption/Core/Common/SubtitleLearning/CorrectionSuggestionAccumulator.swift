@@ -6,17 +6,46 @@ import Foundation
 /// suggested `WordCorrectionRule`. Pure, deterministic, Codable so observation
 /// counts persist across sessions. Learns from text-only edits.
 public nonisolated struct CorrectionSuggestionAccumulator: Codable, Equatable, Sendable {
+    static let maximumObservationKeys = 4_096
+
     /// key = "from\u{1}to" → observed count.
     public private(set) var counts: [String: Int]
+    /// Explicit user rejections survive future edits and app launches.
+    public private(set) var dismissedKeys: Set<String>
 
-    public init() { counts = [:] }
+    public init() {
+        counts = [:]
+        dismissedKeys = []
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case counts
+        case dismissedKeys
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        counts = try container.decodeIfPresent([String: Int].self, forKey: .counts) ?? [:]
+        dismissedKeys = try container.decodeIfPresent(Set<String>.self, forKey: .dismissedKeys) ?? []
+        counts = counts.filter { $0.value > 0 && !dismissedKeys.contains($0.key) }
+        trimObservationKeysIfNeeded()
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(counts, forKey: .counts)
+        try container.encode(dismissedKeys, forKey: .dismissedKeys)
+    }
 
     /// Records one text edit. Word-diffs `before` vs `after`; only clean 1:1
     /// same-length substitutions are counted (insert/delete diffs are too noisy
     /// to learn from and are ignored).
     public mutating func record(before: String, after: String) {
         for (from, to) in Self.substitutions(before: before, after: after) {
-            counts[Self.key(from: from, to: to), default: 0] += 1
+            let key = Self.key(from: from, to: to)
+            guard !dismissedKeys.contains(key) else { continue }
+            counts[key, default: 0] += 1
+            trimObservationKeysIfNeeded()
         }
     }
 
@@ -50,7 +79,20 @@ public nonisolated struct CorrectionSuggestionAccumulator: Codable, Equatable, S
 
     /// Drops a substitution the user rejected, so it is not suggested again.
     public mutating func dismiss(from: String, to: String) {
-        counts[Self.key(from: from, to: to)] = nil
+        let key = Self.key(from: from, to: to)
+        counts[key] = nil
+        dismissedKeys.insert(key)
+    }
+
+    private mutating func trimObservationKeysIfNeeded() {
+        while counts.count > Self.maximumObservationKeys {
+            guard let victim = counts.min(by: { lhs, rhs in
+                lhs.value < rhs.value || (lhs.value == rhs.value && lhs.key > rhs.key)
+            })?.key else {
+                return
+            }
+            counts[victim] = nil
+        }
     }
 
     // MARK: - Word diff

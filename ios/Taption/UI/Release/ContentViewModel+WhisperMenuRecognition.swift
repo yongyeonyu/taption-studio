@@ -1823,7 +1823,7 @@ extension ContentViewModel {
                 let correctionLanguage = SubtitleLearningRuntime.languageKey(
                     for: editorInterfaceSettings.voiceInputLocaleIdentifier
                 )
-                _ = applyWordCorrections(language: correctionLanguage)
+                _ = await applyWordCorrectionsAsync(language: correctionLanguage)
             }
             let timelinePrewarmFields = prewarmWhisperPostRecognitionPlaybackTimelineCache(
                 modelID: modelID,

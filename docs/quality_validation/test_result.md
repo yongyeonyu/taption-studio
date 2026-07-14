@@ -2,6 +2,23 @@
 
 ## Current verification snapshot
 
+### `01.02.38 (270)` Subtitle Learning post-integration review
+
+- All merged KPD feature work remains enabled. Review hardening added canonical
+  ISO 639-3/path and payload validation for custom policies, permanent bounded
+  correction-suggestion persistence, off-main revision-gated training and
+  correction, stale translation rejection feedback, standalone-FCPXML marker
+  reset, minimum-duration validation and a built-in-policy recovery toggle.
+- iPad Pro 11-inch (M5) simulator combined learning/D1/index/gesture/
+  frame-grid/undo/SRT/FCPXML gate: `183/183 PASS`, failures `0`, skipped `0`.
+  xcresult: `Test-Taption-2026.07.15_04-29-04-+0900.xcresult`.
+- Generic Debug and Release builds plus `git diff --check` PASS. The final
+  Debug log contains no new Subtitle Learning/Word Correction/custom-policy
+  concurrency warnings; only retained unrelated warnings remain.
+- Source-only review: no connected-device reinstall, version bump, archive or
+  TestFlight upload is claimed. Existing `01.02.38 (270)` physical framework
+  proof remains the device truth.
+
 ### `01.02.38 (270)` Subtitle Learning / Correction Note integration
 
 - KPD's 14-commit feature branch is integrated with post-STT opt-in correction,

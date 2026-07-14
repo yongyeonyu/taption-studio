@@ -19,10 +19,14 @@ public struct SubtitleLearningLanguageStatus: Equatable, Sendable, Identifiable 
     public let resolvedLora: ResolvedPolicySource
     public let resolvedDL: ResolvedPolicySource
 
-    /// True when the user could meaningfully turn the built-in off for a kind —
-    /// only offered once an active custom of that kind exists.
-    public var canDisableBuiltinLora: Bool { customLoraActive }
-    public var canDisableBuiltinDL: Bool { customDLActive }
+    /// Once a built-in has been turned off, keep its switch visible even if the
+    /// custom is later disabled so the user always has a recovery path.
+    public var canDisableBuiltinLora: Bool {
+        builtinLoraPresent && (customLoraActive || !useBuiltinLora)
+    }
+    public var canDisableBuiltinDL: Bool {
+        builtinDLPresent && (customDLActive || !useBuiltinDL)
+    }
 }
 
 public enum SubtitleLearningStatusBuilder {

@@ -36,4 +36,15 @@ struct SubtitleLearningStatusBuilderTests {
         #expect(status.resolvedLora == .custom(language: "kor", kind: .lora))
         #expect(status.resolvedDL == .builtin(language: "kor", kind: .dl))
     }
+
+    @Test func disabledBuiltinKeepsRecoveryToggleVisibleWithoutActiveCustom() throws {
+        let store = CustomSubtitlePolicyStore(directory: tempDir())
+        _ = try store.setUseBuiltin(false, language: "kor", kind: .lora)
+        let status = SubtitleLearningStatusBuilder.status(
+            language: "kor", store: store, builtinLoraPresent: true, builtinDLPresent: false
+        )
+        #expect(!status.useBuiltinLora)
+        #expect(status.canDisableBuiltinLora)
+        #expect(status.resolvedLora == .generic)
+    }
 }

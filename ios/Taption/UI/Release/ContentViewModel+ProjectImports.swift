@@ -837,11 +837,13 @@ extension ContentViewModel {
             cutBoundaries: [],
             totalFrames: totalFrames
         )
+        // Marker state belongs to the opened project. A standalone FCPXML has
+        // no Taption sidecar and must clear markers from the previous project.
+        applyLoadedProjectMarkers(assetState?.markers ?? [])
         if let assetState {
             subtitleStyleSettings = assetState.subtitleStyle.normalized
             videoCanvasDisplaySettings = assetState.videoCanvasDisplaySettings
             waveformSpeechRanges = assetState.speechRanges
-            applyLoadedProjectMarkers(assetState.markers ?? [])
             var restoredSettings = editorInterfaceSettings
             restoredSettings.waveformVADEnabled = assetState.waveformVADEnabled
             restoredSettings.waveformVADNoiseSuppressionEnabled =

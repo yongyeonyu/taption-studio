@@ -8,6 +8,18 @@ private struct MockTranslateStage: TextEnhancementStage {
 }
 
 struct BilingualSubtitleTrackTests {
+    @Test @MainActor func staleTranslationCannotInstallAfterSubtitleEdit() {
+        let model = ContentViewModel(previewMode: false, automationLogger: { _, _ in })
+        let sourceRevision = model.subtitleSourceRevision
+        model.subtitles = [SubtitleSegment(index: 1, start: 0, end: 1, text: "new")]
+        let installed = model.installPreparedBilingualSubtitleTrack(
+            [BilingualCaption(id: UUID(), start: 0, end: 1, sourceText: "old", translatedText: "이전")],
+            sourceRevision: sourceRevision,
+            targetLanguage: "kor"
+        )
+        #expect(!installed)
+    }
+
     @Test func buildPairsSourceWithTranslationPreservingTiming() async {
         let captions = [
             SourceCaption(start: 0.0, end: 2.0, text: "Hello"),

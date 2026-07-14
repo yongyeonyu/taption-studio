@@ -35,6 +35,11 @@ struct SubtitleLintEngineTests {
         #expect(f.contains { $0.kind == .tooShortDuration })
     }
 
+    @Test func zeroDurationIsFlaggedAsTooShort() {
+        let f = SubtitleLintEngine.lint(text: "text", duration: 0, policy: policy)
+        #expect(f.contains { $0.kind == .tooShortDuration && $0.observed == 0 })
+    }
+
     @Test func tooManyLinesIsFlagged() {
         let f = SubtitleLintEngine.lint(text: "line one\nline two", duration: 2.0, policy: policy)
         #expect(f.contains { $0.kind == .tooManyLines && $0.limit == 1 })

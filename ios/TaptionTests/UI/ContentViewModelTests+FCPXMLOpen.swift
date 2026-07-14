@@ -167,12 +167,16 @@ extension ContentViewModelTests {
         try xml.write(to: fcpxmlURL, atomically: true, encoding: .utf8)
 
         let model = ContentViewModel(previewMode: false, automationLogger: { _, _ in })
+        model.timelineMarkers = TimelineMarkerStore(
+            markers: [TimelineMarker(id: "stale", frame: 4, label: "Previous project")]
+        )
         model.loadFCPXMLProject(from: fcpxmlURL)
 
         #expect(model.nleTimelineClips.count == 1)
         // No sidecar → edit status resets: first clip selected, playhead at start.
         #expect(model.selectedNLEClipID == model.nleTimelineClips.first?.id)
         #expect(model.videoState.currentFrame == 0)
+        #expect(model.timelineMarkers.isEmpty)
     }
 
     @Test func fcpxmlProjectSaveURLIsManagedFcpxml() async throws {

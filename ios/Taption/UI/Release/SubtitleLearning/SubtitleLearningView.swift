@@ -8,14 +8,17 @@ struct SubtitleLearningView: View {
     /// user taps train (injected by the host so this view stays document-free).
     private let captionsForTraining: (String) -> [SubtitleSegment]
     private let onEditCorrectionNote: () -> Void
+    private let sourceRevision: Int
 
     init(
         model: SubtitleLearningViewModel,
         captionsForTraining: @escaping (String) -> [SubtitleSegment],
+        sourceRevision: Int,
         onEditCorrectionNote: @escaping () -> Void
     ) {
         self.model = model
         self.captionsForTraining = captionsForTraining
+        self.sourceRevision = sourceRevision
         self.onEditCorrectionNote = onEditCorrectionNote
     }
 
@@ -35,6 +38,7 @@ struct SubtitleLearningView: View {
             Section("Subtitle Learning by Language") {
                 ForEach(model.statuses) { status in
                     languageRow(status)
+                        .disabled(model.isTraining(status.language))
                 }
             }
 
@@ -44,6 +48,10 @@ struct SubtitleLearningView: View {
         }
         .navigationTitle("Subtitle Learning")
         .accessibilityIdentifier("screen.subtitle_learning")
+        .onAppear { model.observeSourceRevision(sourceRevision) }
+        .onChange(of: sourceRevision) { _, revision in
+            model.observeSourceRevision(revision)
+        }
     }
 
     @ViewBuilder
@@ -53,7 +61,12 @@ struct SubtitleLearningView: View {
                 Text(status.language.uppercased()).font(.headline)
                 Spacer()
                 Button("Train") {
-                    model.trainLora(language: status.language, from: captionsForTraining(status.language))
+                    model.observeSourceRevision(sourceRevision)
+                    model.trainLora(
+                        language: status.language,
+                        from: captionsForTraining(status.language),
+                        expectedSourceRevision: sourceRevision
+                    )
                 }
                 .buttonStyle(.borderedProminent)
                 .accessibilityIdentifier("button.subtitle_learning.train.\(status.language)")

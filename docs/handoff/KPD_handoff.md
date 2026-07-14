@@ -1,5 +1,32 @@
 # Dex / KPD handoff
 
+## 2026-07-15 (Dex post-integration code review hardening PASS)
+
+- Audited the merged KPD Subtitle Learning batch and retained all 14 feature
+  commits plus their integration wiring. The review closed fail-closed holes:
+  custom policy persistence now accepts only canonical ISO 639-3 file keys,
+  validates language/kind/numeric LoRA payload invariants, and keeps the
+  payload-less DL placeholder inactive.
+- Correction suggestions now preserve explicit dismissals across later edits
+  and launches, cap observed keys at 4,096, and serialize edit recording plus
+  accept/dismiss persistence through one actor. A failed correction-note save
+  no longer consumes the suggestion.
+- Full-document correction and policy fitting run off the interaction path and
+  commit only against the source subtitle revision used for calculation.
+  Stale bilingual translation completion reports that it was declined instead
+  of claiming export readiness.
+- Standalone FCPXML open clears the previous project's markers; minimum caption
+  duration is enforced by held-out validation and the linter (including zero
+  duration); a disabled built-in policy always retains a visible recovery
+  switch.
+- Final iPad Pro 11-inch (M5) simulator learning plus adjacent D1/index/
+  gesture/frame-grid/undo/SRT/FCPXML gate: `183/183 PASS`, failures `0`, skipped
+  `0`, xcresult `Test-Taption-2026.07.15_04-29-04-+0900.xcresult`. New focused
+  regression slice was `43/43 PASS` before the combined gate.
+- `git diff --check` and generic Debug/Release builds PASS. This is a
+  source-only hardening checkpoint on `01.02.38 (270)`; no device reinstall,
+  version bump, archive or TestFlight upload is claimed.
+
 ## 2026-07-15 (Dex gate — Subtitle Learning / Correction Note integrated PASS)
 
 - Merged all 14 commits from `kpd/subtitle-correction-note` and completed the

@@ -49,7 +49,24 @@ struct CorrectionSuggestionAccumulatorTests {
         acc.record(before: "John", after: "Jon")
         acc.record(before: "John", after: "Jon")
         acc.dismiss(from: "John", to: "Jon")
+        acc.record(before: "John", after: "Jon")
+        acc.record(before: "John", after: "Jon")
         #expect(acc.suggestions(minOccurrences: 2, existingNote: WordCorrectionNote()).isEmpty)
+    }
+
+    @Test func legacyPayloadDecodesWithEmptyDismissalSet() throws {
+        let data = Data(#"{"counts":{"John\u0001Jon":2}}"#.utf8)
+        let acc = try JSONDecoder().decode(CorrectionSuggestionAccumulator.self, from: data)
+        #expect(acc.dismissedKeys.isEmpty)
+        #expect(acc.suggestions(minOccurrences: 2, existingNote: WordCorrectionNote()).count == 1)
+    }
+
+    @Test func observationKeysRemainBounded() {
+        var acc = CorrectionSuggestionAccumulator()
+        for index in 0..<(CorrectionSuggestionAccumulator.maximumObservationKeys + 32) {
+            acc.record(before: "before\(index)", after: "after\(index)")
+        }
+        #expect(acc.counts.count == CorrectionSuggestionAccumulator.maximumObservationKeys)
     }
 
     @Test func suggestionsRankByFrequency() {

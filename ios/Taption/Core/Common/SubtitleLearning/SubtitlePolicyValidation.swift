@@ -4,7 +4,7 @@ import Foundation
 /// captions — the fail-closed promotion gate. A custom policy may only go active
 /// if it explains a held-out slice of the user's ground truth within tolerance;
 /// otherwise the resolver keeps the built-in/generic. Pure and deterministic.
-public enum SubtitlePolicyValidation {
+public nonisolated enum SubtitlePolicyValidation {
     public struct Report: Equatable, Sendable {
         public let heldOutCount: Int
         public let coveredCount: Int
@@ -39,7 +39,8 @@ public enum SubtitlePolicyValidation {
         let chars = LearnedSubtitleStatisticsAggregator.compactCharCount(span.text)
         guard chars >= 1 else { return true } // empty/whitespace: not a counterexample
         let withinChars = chars >= policy.targetCompactCharsMin && chars <= policy.hardMaxCompactChars
-        let withinDuration = span.duration <= policy.hardMaxDurationSec + 1e-9
+        let withinDuration = span.duration + 1e-9 >= policy.minDurationSec
+            && span.duration <= policy.hardMaxDurationSec + 1e-9
         let cps = span.duration > 0 ? Double(chars) / span.duration : 0
         let withinCPS = cps <= policy.maxCPS + 1e-9
         return withinChars && withinDuration && withinCPS

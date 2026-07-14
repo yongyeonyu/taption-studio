@@ -149,4 +149,30 @@ actor CorrectionSuggestionPersistence {
         }
         store.save(accumulator)
     }
+
+    func suggestions(
+        existingNote: WordCorrectionNote,
+        language: String?,
+        directory: URL
+    ) -> [WordCorrectionRule] {
+        CorrectionSuggestionStore(directory: directory).load().suggestions(
+            existingNote: existingNote,
+            language: language
+        )
+    }
+
+    @discardableResult
+    func dismiss(
+        from: String,
+        to: String,
+        existingNote: WordCorrectionNote,
+        language: String?,
+        directory: URL
+    ) -> [WordCorrectionRule] {
+        let store = CorrectionSuggestionStore(directory: directory)
+        var accumulator = store.load()
+        accumulator.dismiss(from: from, to: to)
+        store.save(accumulator)
+        return accumulator.suggestions(existingNote: existingNote, language: language)
+    }
 }

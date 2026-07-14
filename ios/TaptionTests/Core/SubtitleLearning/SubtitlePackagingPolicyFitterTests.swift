@@ -73,4 +73,15 @@ struct SubtitlePackagingPolicyFitterTests {
         #expect(!report.passed)
         #expect(report.heldOutCount == 0)
     }
+
+    @Test func heldOutCaptionBelowMinimumDurationIsNotCovered() {
+        let policy = FittedPackagingPolicy(
+            targetCompactCharsMin: 1, targetCompactCharsMax: 24,
+            hardMaxCompactChars: 60, minDurationSec: 0.5,
+            hardMaxDurationSec: 5, maxCPS: 100, maxDisplayLines: 2,
+            orphanLineMaxChars: 4, wordGapBreakSec: 0.65, sampleCount: 40
+        )
+        let caption = TimedText(text: "short", start: 0, end: 0.2)
+        #expect(!SubtitlePolicyValidation.isCovered(caption, by: policy))
+    }
 }

@@ -9,7 +9,7 @@ struct SubtitleLearningHostView: View {
     let subtitleSourceRevision: Int
     let currentLanguageTag: String?
     let onApplyWordCorrections: (String?) -> Void
-    let onInstallBilingualTrack: ([BilingualCaption], Int, String) -> Void
+    let onInstallBilingualTrack: ([BilingualCaption], Int, String) -> Bool
     let onDismiss: () -> Void
 
     @StateObject private var model: SubtitleLearningViewModel
@@ -32,7 +32,7 @@ struct SubtitleLearningHostView: View {
         subtitleSourceRevision: Int,
         currentLanguageTag: String?,
         onApplyWordCorrections: @escaping (String?) -> Void,
-        onInstallBilingualTrack: @escaping ([BilingualCaption], Int, String) -> Void,
+        onInstallBilingualTrack: @escaping ([BilingualCaption], Int, String) -> Bool,
         onDismiss: @escaping () -> Void
     ) {
         self.captions = captions
@@ -60,6 +60,7 @@ struct SubtitleLearningHostView: View {
             SubtitleLearningView(
                 model: model,
                 captionsForTraining: captionsForTraining,
+                sourceRevision: subtitleSourceRevision,
                 onEditCorrectionNote: { showsCorrectionNote = true }
             )
             .safeAreaInset(edge: .bottom) {
@@ -179,10 +180,18 @@ struct SubtitleLearningHostView: View {
         let translatedCount = translated.filter {
             !$0.translatedText.isEmpty && $0.translatedText != $0.sourceText
         }.count
-        onInstallBilingualTrack(translated, request.sourceRevision, request.targetLanguage)
-        translationStatus = translatedCount > 0
-            ? "Bilingual export ready · \(translatedCount) translated captions"
-            : "Translation returned the original captions."
+        let installed = onInstallBilingualTrack(
+            translated,
+            request.sourceRevision,
+            request.targetLanguage
+        )
+        translationStatus = if installed {
+            translatedCount > 0
+                ? "Bilingual export ready · \(translatedCount) translated captions"
+                : "Translation returned the original captions."
+        } else {
+            "Captions changed. Prepare bilingual export again."
+        }
         pendingTranslation = nil
     }
 }

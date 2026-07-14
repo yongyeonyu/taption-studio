@@ -218,7 +218,7 @@ struct EditorCanvasView: View {
     let onLoadEditorInterfaceUserSettings: () -> Void
     let onSaveEditorInterfaceUserSettings: (EditorInterfaceSettings) -> Void
     let onApplyWordCorrections: (String?) -> Void
-    let onInstallBilingualSubtitleTrack: ([BilingualCaption], Int, String) -> Void
+    let onInstallBilingualSubtitleTrack: ([BilingualCaption], Int, String) -> Bool
     let onRefreshSubtitleLint: () -> Void
     let onUpdateInternalProductSurfaceMode: (ProductSurfaceMode) -> Void
     let onUpdateInternalAccessMode: (InternalAccessMode) -> Void

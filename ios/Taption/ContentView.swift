@@ -798,9 +798,11 @@ struct ContentView: View {
                 model.saveEditorInterfaceUserSettings(settings)
             },
             onApplyWordCorrections: { language in
-                _ = model.applyWordCorrections(
-                    language: SubtitleLearningRuntime.languageKey(for: language)
-                )
+                Task { @MainActor in
+                    _ = await model.applyWordCorrectionsAsync(
+                        language: SubtitleLearningRuntime.languageKey(for: language)
+                    )
+                }
             },
             onInstallBilingualSubtitleTrack: { captions, sourceRevision, targetLanguage in
                 model.installPreparedBilingualSubtitleTrack(

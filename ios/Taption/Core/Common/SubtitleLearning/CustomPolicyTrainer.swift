@@ -4,7 +4,7 @@ import Foundation
 /// validation → authored custom bundle. Fail-closed — a bundle is only marked
 /// `validated` when it explains the user's own held-out captions; an unvalidated
 /// bundle is never active in the resolver. Pure and deterministic.
-public enum CustomPolicyTrainer {
+public nonisolated enum CustomPolicyTrainer {
     /// Trains a `.lora` (packaging) custom from the user's ground-truth captions.
     /// Returns nil when the fit is ineligible (too few samples); otherwise a
     /// bundle whose `validated`/`coverage` reflect the held-out gate.

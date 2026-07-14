@@ -85,10 +85,39 @@ extension ContentViewModel {
         applyWordCorrections(note: wordCorrectionNoteStore.load(), language: language)
     }
 
+    /// Loads and evaluates a full-document correction note away from the main
+    /// actor, then installs one canonical mutation only if the source revision
+    /// still matches the snapshot used for calculation.
+    @discardableResult
+    func applyWordCorrectionsAsync(language: String? = nil) async -> Int {
+        let before = subtitles
+        let sourceRevision = subtitleSourceRevision
+        let store = wordCorrectionNoteStore
+        let outcome = await Task.detached(priority: .utility) {
+            WordCorrectionSubtitleApplier.apply(
+                store.load(),
+                to: before,
+                language: language
+            )
+        }.value
+        guard !Task.isCancelled, subtitleSourceRevision == sourceRevision else {
+            return 0
+        }
+        return installWordCorrectionOutcome(outcome, before: before, language: language)
+    }
+
     @discardableResult
     func applyWordCorrections(note: WordCorrectionNote, language: String?) -> Int {
         let before = subtitles
         let outcome = WordCorrectionSubtitleApplier.apply(note, to: before, language: language)
+        return installWordCorrectionOutcome(outcome, before: before, language: language)
+    }
+
+    private func installWordCorrectionOutcome(
+        _ outcome: WordCorrectionSubtitleApplier.Outcome,
+        before: [SubtitleSegment],
+        language: String?
+    ) -> Int {
         guard outcome.didChange else { return 0 }
         suppressCorrectionSuggestionRecording = true
         defer { suppressCorrectionSuggestionRecording = false }
@@ -256,12 +285,13 @@ extension ContentViewModel {
 
     /// Installs only a translation result derived from the current canonical
     /// subtitle revision. A stale `.translationTask` completion is discarded.
+    @discardableResult
     func installPreparedBilingualSubtitleTrack(
         _ translated: [BilingualCaption],
         sourceRevision: Int,
         targetLanguage: String
-    ) {
-        guard subtitleSourceRevision == sourceRevision else { return }
+    ) -> Bool {
+        guard subtitleSourceRevision == sourceRevision else { return false }
         preparedBilingualCaptions = translated
         preparedBilingualSourceRevision = sourceRevision
         preparedBilingualTargetLanguage = targetLanguage
@@ -280,6 +310,7 @@ extension ContentViewModel {
                 "status": .string(translatedCount > 0 ? "ok" : "identity_fallback")
             ]
         )
+        return true
     }
 
     func invalidatePreparedBilingualTrackIfNeeded() {

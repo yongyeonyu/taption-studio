@@ -49,6 +49,54 @@ struct CustomPolicyLoopTests {
         #expect(bundle.isActive == true)
     }
 
+    @Test func missingPayloadAndDLPlaceholderStayInactive() {
+        let lora = CustomSubtitlePolicyBundle(
+            language: "kor", kind: .lora, validated: true,
+            coverage: 1, sampleCount: 40
+        )
+        #expect(!lora.isActive)
+
+        var dl = CustomPolicyTrainer.trainLora(from: caps(60, 18, 2.0), language: "kor")!
+        dl.kind = .dl
+        #expect(!dl.isActive)
+    }
+
+    @Test func invalidLanguageCannotEscapeCustomDirectory() throws {
+        let dir = tempDir()
+        let store = CustomSubtitlePolicyStore(directory: dir)
+        var bundle = CustomPolicyTrainer.trainLora(from: caps(60, 18, 2.0), language: "kor")!
+        bundle.language = "../escape"
+        #expect(throws: CustomSubtitlePolicyStoreError.self) {
+            try store.store(bundle)
+        }
+        #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent("escape.json").path))
+    }
+
+    @Test func mismatchedLanguageAndKindSetFailsSchemaValidation() {
+        let bundle = CustomPolicyTrainer.trainLora(from: caps(60, 18, 2.0), language: "kor")!
+        let wrongLanguage = CustomLanguagePolicySet(language: "eng", lora: bundle)
+        #expect(!wrongLanguage.isSchemaValid)
+
+        var wrongKindBundle = bundle
+        wrongKindBundle.kind = .dl
+        let wrongKind = CustomLanguagePolicySet(language: "kor", lora: wrongKindBundle)
+        #expect(!wrongKind.isSchemaValid)
+    }
+
+    @Test func invalidNumericPayloadStaysInactive() {
+        let policy = FittedPackagingPolicy(
+            targetCompactCharsMin: 20, targetCompactCharsMax: 10,
+            hardMaxCompactChars: 5, minDurationSec: 1,
+            hardMaxDurationSec: 0.5, maxCPS: .nan, maxDisplayLines: 0,
+            orphanLineMaxChars: -1, wordGapBreakSec: -1, sampleCount: 40
+        )
+        let bundle = CustomSubtitlePolicyBundle(
+            language: "kor", kind: .lora, packaging: policy,
+            validated: true, coverage: 1, sampleCount: 40
+        )
+        #expect(!bundle.isActive)
+    }
+
     @Test func storeRoundTripsAndBuildsAvailability() throws {
         let store = CustomSubtitlePolicyStore(directory: tempDir())
         let bundle = CustomPolicyTrainer.trainLora(from: caps(60, 18, 2.0), language: "kor")!
