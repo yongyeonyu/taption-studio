@@ -205,6 +205,18 @@ phasing and guardrails: `docs/planning_queue/subtitle_learning_feature_design_20
   gated, low-end excluded); P4 import/export + owner bundle authoring; P5 menu UI.
 - Guardrails: do not modify the AISS repo; MLX is MIT (confirm before adding);
   runtime auto-replace stays owner-gated.
+- Companion A — **단어교정노트 (word correction note)**: user-maintained
+  `{from→to}` term-correction map (distinct from `boundary_lexicon`), same
+  versioned+registry+import/export+fail-closed pattern; post-STT auto-apply +
+  editor re-apply; `text`-only (frame-grid untouched); correction pairs also
+  feed the learning fit. Mostly device-free (KPD).
+- Companion B — **on-device text-enhancement harness (spell/translate)**:
+  iOS forbids CLIs/subprocesses — the "harness" is an in-app Swift service chain
+  `note → UITextChecker spell → FoundationModels grammar (opt, gated) →
+  Translation (opt)`. Translation already integrated (`HelpScreenView`
+  `TranslationSession`); extend to captions. Cloud AI deferred (opt-in only,
+  never default). AISS desktop CLIs cannot run on iPad; import their DATA only.
+- Full design incl. both companions: `subtitle_learning_feature_design_20260715.md`.
 
 ### Selective STT2 Turbo refinement — remaining phone/cold-download gate
 

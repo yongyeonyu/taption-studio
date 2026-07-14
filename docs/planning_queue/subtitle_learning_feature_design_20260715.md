@@ -121,8 +121,51 @@ identical to AISS; only the *method* is on-device.
   `BGProcessingTask`, and is capability-gated off low-end devices.
 - Every source change: per-file, tests, `build-unverified`, Dex batch gate.
 
+## Companion feature A — 단어교정노트 (word correction note)
+
+Owner 2026-07-15: add AISS's word-correction note alongside subtitle learning.
+
+- **What**: a user-maintained correction map (`{from → to}`) for terms STT
+  mis-recognizes (names, jargon, preferred spellings). Distinct from
+  `boundary_lexicon` (that is split-boundary learning, not term correction).
+- **Model**: same versioned + registry + import/export + fail-closed pattern as
+  the policy bundles. A note entry = `{scope(language|all), match(exact/prefix/
+  suffix/word), from, to, caseSensitive}`; stored user-scoped, importable
+  (owner can ship a default note; user extends). Per-language, per-note enable.
+- **Apply**: post-STT auto-apply + an editor "re-apply corrections" one-tap; pure
+  matching engine (device-free, parity-tested), applied to `text` only, never to
+  timing (frame-grid seams untouched).
+- **Synergy**: a correction pair `(heard → correct)` is a high-signal training
+  pair — the note feeds the subtitle-learning statistical fit. Shared data model.
+
+## Companion feature B — on-device text-enhancement harness (spell / translate)
+
+Owner 2026-07-15: bundle connected AI tools (spell check, translation) inside
+the iPad. **Platform reality: iOS forbids CLIs / subprocesses / external
+binaries** (sandbox + App Store) — "harness" here is an IN-APP Swift service
+chain, not external processes.
+
+- **Stages (all on-device Apple frameworks)**: subtitle text →
+  `[correction note]` → `[UITextChecker spell]` → `[Foundation Models grammar/
+  rewrite, optional, device-gated A17+/M]` → `[Translation, optional]`.
+- **Translation is ALREADY integrated** (`HelpScreenView` uses
+  `TranslationSession`/`translationTask`) — extend the same framework to
+  captions (offline after model download, free).
+- **New APIs**: `UITextChecker` (spell), `NaturalLanguage` (tokenize/lang-id),
+  `FoundationModels` (`SystemLanguageModel`, iOS 26, capability-gated).
+- **Cloud AI (OpenAI/DeepL/…)**: NOT "on-device"; network + cost + privacy +
+  review. Deferred as an explicit user opt-in only, never default.
+- **AISS-connected desktop CLIs cannot run on iPad**; replace with the iOS-
+  native stages above. Their DATA (correction rules, glossaries) imports like
+  policy bundles.
+- **Each stage is opt-in and reversible** (produces a preview/diff the user
+  accepts), applies to `text` only, and respects 120Hz/thermal (runs off the
+  interaction path).
+
 ## Ownership
 
 KPD: registry overlay, resolution model, pair alignment/extraction, statistical
-fit design, parity harness, import/export, UI scaffolding (all device-free).
-Dex: MLX on-device training, thermal/battery/device gating, install/A-B proof.
+fit design, parity harness, import/export, correction-note engine, text-
+enhancement service chain scaffolding, UI scaffolding (all device-free).
+Dex: MLX on-device training, Foundation Models device-gating, thermal/battery/
+device gating, install/A-B proof.
