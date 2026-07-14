@@ -1,5 +1,34 @@
 # Dex / KPD handoff
 
+## 2026-07-14 (Dex gate — R1/R5 + D1 device PASS, detent physical OPEN)
+
+- Dex focused gate `66/66 PASS`; `git diff --check`, generic Debug and generic
+  Release builds PASS. Final Release preflight log:
+  `ios/Reports/Logs/release-build-01.02.35-267-preflight.log`.
+- Connected iPad installed/launch metadata is `01.02.35 (267)` Debug. The prior
+  `01.02.34 (266)` install was a build checkpoint before the DEBUG-only splice
+  counter was added and is not the final behavior candidate.
+- Same 30-minute / 1,000-subtitle / 300-clip lane: forced-cold p95
+  `12.090 -> 11.212 ms` (`11.117 ms` on the immediately preceding 266 run),
+  2,000 timeline rows, maximum refresh `120Hz`, zoom failures `0`.
+- D1 device counter PASS: supported timing/cancel/delete/add mutations caused
+  full rebuild `0/0/0/0`; the intentionally unsupported reorder caused full
+  rebuild `1`. Evidence:
+  `ios/Reports/BetaDeviceTest/01.02.35-267-kpd-d1-splice-probe-30m-1000/`.
+  Simulator equivalence tests retain coverage for drag spans, split/merge,
+  silence-neighbor replacement and undo/redo call sites.
+- The workflow's only candidate-session assertion failure is the known cold
+  budget `11.212 > 8.33 ms`; splice probe status is `ok`. The generic analyzer
+  also sees an older failed 24-row preflight in the shared accumulated
+  automation log, so candidate conclusions use the session-scoped proof log
+  `beta-device-test-kpd-d1-splice-probe.jsonl`.
+- **OPEN / release hold:** actual-finger detent feel for two-finger and handle
+  paths has not been performed by a human operator. Internal replay does not
+  count. Therefore archive/TestFlight upload was not started. Required cases:
+  held 0.5s promotion, pre-0.5s hard-sweep pin, upward cancel, and synchronized
+  bean `deleteArmed`, across subtitle/clip split and delete/merge outcomes.
+
+
 ## 2026-07-14 (KPD -> Dex 검증 배치 #1 — 휴식 후 처리)
 
 KPD가 인수 §3의 cold timeline p95 잔여를 오디트하고 첫 수정 배치를 main에

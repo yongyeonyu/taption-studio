@@ -2,6 +2,21 @@
 
 ## Current verification snapshot
 
+### `01.02.35 (267)` KPD R1/R5 and D1 device gate
+
+- Connected-iPad Debug install/launch/readback PASS at `01.02.35 (267)`.
+- Dex focused splice/row/index/slice/frame-grid/undo suites `66/66 PASS`;
+  generic Debug and generic Release builds PASS.
+- Forced-cold timeline p95 improved from the v33 `12.090 ms` baseline to
+  `11.212 ms` with 1,000 subtitles / 2,000 rows; refresh stayed `120Hz` and all
+  five zoom checks passed. The cold `8.33 ms` target remains OPEN.
+- DEBUG device probe recorded supported timing/cancel/delete/add full rebuilds
+  `0/0/0/0`, and the intended unsupported fallback rebuild `1`.
+- Evidence:
+  `ios/Reports/BetaDeviceTest/01.02.35-267-kpd-d1-splice-probe-30m-1000/`.
+- Actual-finger two-finger/handle detent feel remains OPEN; no archive or
+  TestFlight upload is claimed for build `267`.
+
 - date: `2026-07-14`
 - current source/device candidate: `01.02.33 (265)` with 30-minute/1,000-subtitle
   editor/timeline viewport windowing, load-on-settle, diff undo, predicted-touch

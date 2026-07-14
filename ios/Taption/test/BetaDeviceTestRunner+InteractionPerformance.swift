@@ -85,8 +85,24 @@ extension ContentViewModel {
             proofLogger: proofLogger
         )
 
-        let keyboardResult = interactionPerformanceKeyboardSamples(iterations: 400)
         var acceptanceFailureCount = coldTimelineP95 <= (1_000.0 / 120.0) ? 0 : 1
+        let spliceProbe = interactionPerformanceTimelineSpliceProbe()
+        if !spliceProbe.passed {
+            acceptanceFailureCount += 1
+        }
+        let spliceFields: [String: AutomationLogValue] = [
+            "timing_rebuild_count": .int(spliceProbe.timingRebuildCount),
+            "cancel_rebuild_count": .int(spliceProbe.cancelRebuildCount),
+            "delete_rebuild_count": .int(spliceProbe.deleteRebuildCount),
+            "add_rebuild_count": .int(spliceProbe.addRebuildCount),
+            "unsupported_rebuild_count": .int(spliceProbe.unsupportedRebuildCount),
+            "supported_rebuild_count": .int(spliceProbe.supportedRebuildCount),
+            "status": .string(spliceProbe.passed ? "ok" : "failed")
+        ]
+        logAutomation("interaction_performance_timeline_splice_probe", fields: spliceFields)
+        proofLogger.log("interaction_performance_timeline_splice_probe", fields: spliceFields)
+
+        let keyboardResult = interactionPerformanceKeyboardSamples(iterations: 400)
         if keyboardResult.controllerPublishCount != 0 {
             acceptanceFailureCount += 1
         }
@@ -419,6 +435,57 @@ extension ContentViewModel {
             samples.append(Self.interactionPerformanceElapsedMS(since: started))
         }
         return samples
+    }
+
+    private func interactionPerformanceTimelineSpliceProbe() -> (
+        timingRebuildCount: Int,
+        cancelRebuildCount: Int,
+        deleteRebuildCount: Int,
+        addRebuildCount: Int,
+        unsupportedRebuildCount: Int,
+        supportedRebuildCount: Int,
+        passed: Bool
+    ) {
+        let original = subtitles
+        guard original.count >= 4 else { return (0, 0, 0, 0, 0, 0, false) }
+        _ = timelineDerivedState()
+
+        func rebuilds(_ mutation: () -> Void) -> Int {
+            betaDeviceTimelineFullRebuildCount = 0
+            mutation()
+            _ = timelineDerivedState()
+            return betaDeviceTimelineFullRebuildCount
+        }
+
+        let middle = original.count / 2
+        let target = subtitles[middle]
+        let fps = canvasVideoState.normalizedFPS
+        let range = FrameClockSync.segmentFrameRange(for: target, fps: fps)
+        let timingRebuildCount = rebuilds {
+            subtitles[middle] = target.updatingTiming(
+                startFrame: range.lowerBound,
+                endFrame: max(range.lowerBound + 1, range.upperBound - 1),
+                fps: fps
+            )
+        }
+        let cancelRebuildCount = rebuilds { subtitles = subtitles }
+        let removed = subtitles[middle]
+        let deleteRebuildCount = rebuilds { subtitles.remove(at: middle) }
+        let addRebuildCount = rebuilds { subtitles.insert(removed, at: middle) }
+        let unsupportedRebuildCount = rebuilds { subtitles.reverse() }
+
+        subtitles = original
+        _ = timelineDerivedState()
+        let supported = timingRebuildCount + cancelRebuildCount + deleteRebuildCount + addRebuildCount
+        return (
+            timingRebuildCount,
+            cancelRebuildCount,
+            deleteRebuildCount,
+            addRebuildCount,
+            unsupportedRebuildCount,
+            supported,
+            supported == 0 && unsupportedRebuildCount > 0
+        )
     }
 
     private func interactionPerformanceKeyboardSamples(

@@ -765,6 +765,9 @@ final class ContentViewModel: ObservableObject {
     var selectedSubtitleLoopTimeRange: ClosedRange<TimeInterval>?
     var subtitleSourceRevision = 0
     var timelineCache: TimelineCache?
+#if DEBUG
+    var betaDeviceTimelineFullRebuildCount = 0
+#endif
     var playbackTimelineCacheSnapshot: TimelineCache?
     var playheadSnapCandidateCache: PlayheadSnapCandidateCache?
     var nleSyncedClipIndex: NLEMulticlipTimelinePlanner.SyncedClipIndex?
@@ -1324,6 +1327,9 @@ final class ContentViewModel: ObservableObject {
             return cached
         }
 
+#if DEBUG
+        betaDeviceTimelineFullRebuildCount += 1
+#endif
         let cache = Self.buildTimelineCache(
             sourceSubtitles: sourceSubtitles,
             signature: signature,
