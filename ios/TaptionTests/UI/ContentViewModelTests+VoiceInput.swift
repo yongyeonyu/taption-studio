@@ -348,6 +348,7 @@ extension ContentViewModelTests {
         #expect(model.waveformCache.isEmpty == false)
         #expect(model.waveformCache.levels.count > 0)
         #expect(model.waveformLoadState.isLoading)
+        #expect(model.waveformPartialReadyUptime != nil)
         #expect(progressLogs.first?["render_applied"] == .bool(true))
         #expect(progressLogs.first?["cache_prepared_off_main"] == .bool(true))
         guard case .double(let mainActorApplyElapsedMS)? = progressLogs.first?["main_actor_apply_elapsed_ms"] else {
@@ -356,6 +357,9 @@ extension ContentViewModelTests {
         }
         #expect(mainActorApplyElapsedMS >= 0)
         #expect(progressLogs.first?["cache_level_count"] == .int(model.waveformCache.levels.count))
+
+        _ = model.beginMediaLoadSession()
+        #expect(model.waveformPartialReadyUptime == nil)
     }
 
     @Test func waveformProgressApplicationCapsNoisyPartialUpdates() async {
@@ -391,6 +395,43 @@ extension ContentViewModelTests {
         #expect(model.waveformPeaks == waveform.waveform)
         #expect(model.waveformCache.isEmpty == false)
         #expect(model.waveformLoadState.isLoading)
+    }
+
+    @Test func cutScanReadinessWaiterResumesImmediatelyWhenPartialWaveformApplies() async {
+        let model = ContentViewModel(previewMode: false)
+        let metadataRequestID = UUID()
+        let waveformRequestID = UUID()
+        model.metadataRequestID = metadataRequestID
+        model.waveformRequestID = waveformRequestID
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 10,
+            currentFrame: 0,
+            totalFrames: 300,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "partial-consumer.mp4"
+        )
+        model.waveformLoadState = .loading(requestID: waveformRequestID)
+        let waitTask = Task { @MainActor in
+            await model.waitForWaveformReadinessForCutScan(
+                requestID: metadataRequestID,
+                sourceName: "partial-consumer.mp4",
+                totalFrames: 300
+            )
+        }
+        await Task.yield()
+        #expect(model.cutBoundaryWaveformReadinessWaiter != nil)
+
+        model.applyWaveformLoadProgress(
+            requestID: waveformRequestID,
+            waveform: WaveformPeakResult(waveform: [0.1, 0.5, 0.2], duration: 10),
+            elapsedMilliseconds: 100
+        )
+        await waitTask.value
+
+        #expect(model.cutBoundaryWaveformReadinessWaiter == nil)
+        #expect(model.waveformPartialReadyUptime != nil)
     }
 
     @Test func waveformSpeechRegionDisplayProgressTicksAndCompletesVisibly() async {

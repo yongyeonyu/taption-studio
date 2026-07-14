@@ -288,6 +288,22 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(completion.contains("nleTimelineClips.count - initialClipCount"))
     }
 
+    @Test func lowResolutionCutScanStartsFromPartialWaveformReadiness() throws {
+        let source = try sourceText("Taption/UI/Release/ContentViewModel+MediaOpen.swift")
+        let waitPath = try sourceSlice(
+            in: source,
+            from: "func waitForWaveformReadinessForCutScan(",
+            to: "let result = await VideoCutBoundaryBackgroundDetector.detect("
+        )
+
+        #expect(waitPath.contains("waveformLoadState.isLoading"))
+        #expect(waitPath.contains("waveformCache.isEmpty"))
+        #expect(waitPath.contains("cutBoundaryWaveformReadinessWaiter"))
+        #expect(waitPath.contains("waveformPartialReadyUptime"))
+        #expect(waitPath.contains("\"post_partial_start_delay_ms\""))
+        #expect(waitPath.contains("\"waveform_readiness_source\""))
+    }
+
     @Test func videoCanvasMenuIsAboveKeyboardPreservingPlaybackOverlay() throws {
         let panelSource = try sourceText("Taption/UI/Release/VideoPlayerPanelView.swift")
         let overlaySource = try sourceText("Taption/UI/Release/VideoPlayerPanelOverlays.swift")

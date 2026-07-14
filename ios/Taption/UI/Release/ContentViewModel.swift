@@ -586,11 +586,19 @@ final class ContentViewModel: ObservableObject {
     var waveformSpeechRegionCombinedLoadTask: Task<WaveformSpeechRegionCombinedLoadResult, Never>?
     var deferredWaveformStartTask: Task<Void, Never>?
     var waveformProgressApplicationState = WaveformProgressApplicationState()
+    /// Monotonic time when the first drawable partial waveform became
+    /// available for the active media request. Downstream analysis uses this
+    /// to prove it starts from partial readiness rather than final extraction.
+    var waveformPartialReadyUptime: TimeInterval?
     var waveformSpeechRegionSession = WaveformSpeechRegionLoadSession()
     var waveformSpeechRegionDisplayProgressTask: Task<Void, Never>?
     var voiceScriptRecordingExportTask: Task<Void, Never>?
     var metadataLoadTask: Task<Void, Never>?
     var cutBoundaryDetectionTask: Task<Void, Never>?
+    var cutBoundaryWaveformReadinessWaiter: (
+        id: UUID,
+        continuation: CheckedContinuation<Void, Never>
+    )?
     var projectOpenLoadTask: Task<Void, Never>?
     var projectBrowserPrefetchTask: Task<Void, Never>?
     var projectBrowserPrefetchEntryID: String?

@@ -745,6 +745,49 @@ extension ContentViewModel {
             }
         }
 
+        func waitForWaveformReadinessForCutScan(
+            requestID: UUID,
+            sourceName: String,
+            totalFrames: Int
+        ) async {
+            guard metadataRequestID == requestID,
+                  videoState.sourceName == sourceName,
+                  videoState.totalFrames == totalFrames,
+                  waveformLoadState.isLoading,
+                  waveformCache.isEmpty else {
+                return
+            }
+            let waiterID = UUID()
+            await withTaskCancellationHandler {
+                await withCheckedContinuation { continuation in
+                    guard !Task.isCancelled,
+                          metadataRequestID == requestID,
+                          videoState.sourceName == sourceName,
+                          videoState.totalFrames == totalFrames,
+                          waveformLoadState.isLoading,
+                          waveformCache.isEmpty else {
+                        continuation.resume()
+                        return
+                    }
+                    resumePendingCutBoundaryWaveformReadinessWaiter()
+                    cutBoundaryWaveformReadinessWaiter = (waiterID, continuation)
+                }
+            } onCancel: {
+                Task { @MainActor [weak self] in
+                    self?.resumePendingCutBoundaryWaveformReadinessWaiter(id: waiterID)
+                }
+            }
+        }
+
+        func resumePendingCutBoundaryWaveformReadinessWaiter(id: UUID? = nil) {
+            guard let waiter = cutBoundaryWaveformReadinessWaiter,
+                  id == nil || waiter.id == id else {
+                return
+            }
+            cutBoundaryWaveformReadinessWaiter = nil
+            waiter.continuation.resume()
+        }
+
         func startBackgroundCutBoundaryDetectionIfPossible(
             asset: AVAsset?,
             requestID: UUID?,
@@ -772,47 +815,55 @@ extension ContentViewModel {
             }
 
             cutBoundaryDetectionLastStatus = "waiting_for_waveform"
+            let dependencyWaitStartedAt = ProcessInfo.processInfo.systemUptime
             cutBoundaryDetectionTask = Task(
                 priority: AdaptiveResourceGovernor.shared.currentBudget.analysisTaskPriority
             ) { [weak self] in
-                var waitedNanoseconds: UInt64 = 0
-                while !Task.isCancelled {
-                    let shouldWaitForWaveform = await MainActor.run { [weak self] in
-                        guard let self else { return false }
-                        return self.metadataRequestID == requestID
-                            && self.videoState.sourceName == sourceName
-                            && self.videoState.totalFrames == totalFrames
-                            && self.waveformLoadState.isLoading
-                            && self.waveformCache.isEmpty
-                    }
-                    guard shouldWaitForWaveform else { break }
-                    try? await Task.sleep(nanoseconds: 50_000_000)
-                    waitedNanoseconds += 50_000_000
+                guard let self else { return }
+                await self.waitForWaveformReadinessForCutScan(
+                    requestID: requestID,
+                    sourceName: sourceName,
+                    totalFrames: totalFrames
+                )
+                guard !Task.isCancelled,
+                      self.metadataRequestID == requestID,
+                      self.videoState.sourceName == sourceName,
+                      self.videoState.totalFrames == totalFrames else {
+                    return
                 }
-                guard !Task.isCancelled else { return }
-                let canStart = await MainActor.run { [weak self] in
-                    guard let self else { return false }
-                    return self.metadataRequestID == requestID
-                        && self.videoState.sourceName == sourceName
-                        && self.videoState.totalFrames == totalFrames
-                }
-                guard canStart else { return }
-                await MainActor.run { [weak self] in
-                    guard let self else { return }
-                    self.cutBoundaryDetectionLastStatus = "started"
-                    self.logAutomation(
-                        "cut_boundary_background_scan_started",
-                        fields: [
-                            "source": .string("low_resolution_prescan"),
-                            "source_name": .string(sourceName),
-                            "total_frames": .int(totalFrames),
-                            "fps": .double(fps),
-                            "duration_sec": .double(duration),
-                            "waited_for_waveform_ms": .int(Int(waitedNanoseconds / 1_000_000)),
-                            "drag_time_analysis_count": .int(0)
-                        ]
+                let scanStartUptime = ProcessInfo.processInfo.systemUptime
+                let dependencyWaitElapsedMS = max(
+                    0,
+                    Int(((scanStartUptime - dependencyWaitStartedAt) * 1_000).rounded())
+                )
+                let postPartialStartDelayMS: Int
+                if let partialReadyUptime = self.waveformPartialReadyUptime,
+                   partialReadyUptime >= dependencyWaitStartedAt {
+                    postPartialStartDelayMS = max(
+                        0,
+                        Int(((scanStartUptime - partialReadyUptime) * 1_000).rounded())
                     )
+                } else {
+                    postPartialStartDelayMS = 0
                 }
+                self.cutBoundaryDetectionLastStatus = "started"
+                self.logAutomation(
+                    "cut_boundary_background_scan_started",
+                    fields: [
+                        "source": .string("low_resolution_prescan"),
+                        "source_name": .string(sourceName),
+                        "total_frames": .int(totalFrames),
+                        "fps": .double(fps),
+                        "duration_sec": .double(duration),
+                        "waited_for_waveform_ms": .int(dependencyWaitElapsedMS),
+                        "waveform_dependency_wait_elapsed_ms": .int(dependencyWaitElapsedMS),
+                        "post_partial_start_delay_ms": .int(postPartialStartDelayMS),
+                        "waveform_readiness_source": .string(
+                            self.waveformPartialReadyUptime == nil ? "final_or_existing" : "partial"
+                        ),
+                        "drag_time_analysis_count": .int(0)
+                    ]
+                )
                 let result = await VideoCutBoundaryBackgroundDetector.detect(
                     in: asset,
                     fps: fps,
@@ -820,7 +871,6 @@ extension ContentViewModel {
                     duration: duration
                 )
                 await MainActor.run {
-                    guard let self else { return }
                     guard self.metadataRequestID == requestID,
                           self.videoState.sourceName == sourceName,
                           self.videoState.totalFrames == totalFrames
@@ -889,6 +939,7 @@ extension ContentViewModel {
             let wasClipAnalysis = cutBoundaryDetectionLastStatus == "clip_analysis_started"
                 || clipAnalysisProgress != nil
             cutBoundaryDetectionTask?.cancel()
+            resumePendingCutBoundaryWaveformReadinessWaiter()
             cutBoundaryDetectionTask = nil
             clipAnalysisProgress = nil
             cutBoundaryDetectionLastStatus = "cancelled"

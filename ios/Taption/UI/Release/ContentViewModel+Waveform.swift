@@ -667,6 +667,7 @@ extension ContentViewModel {
                 fps: videoState.fps,
                 sourceID: result.cache.descriptor.sourceID
             )
+            resumePendingCutBoundaryWaveformReadinessWaiter()
             waveformLoadState = waveformPeaks.isEmpty
                 ? .empty(requestID: result.requestID)
                 : .loaded(
@@ -745,6 +746,10 @@ extension ContentViewModel {
             )
             waveformPeaks = waveform.waveform
             waveformCache = progressCache
+            if waveformPartialReadyUptime == nil {
+                waveformPartialReadyUptime = ProcessInfo.processInfo.systemUptime
+            }
+            resumePendingCutBoundaryWaveformReadinessWaiter()
             let mainActorApplyElapsedMS = max(
                 0,
                 (ProcessInfo.processInfo.systemUptime - mainActorApplyStartedUptime) * 1_000
@@ -985,6 +990,7 @@ extension ContentViewModel {
             waveformSpeechRegionCombinedLoadTask?.cancel()
             waveformSpeechRegionCombinedLoadTask = nil
             waveformProgressApplicationState.reset()
+            waveformPartialReadyUptime = nil
             waveformSpeechRegionSession.cancel(resetRequestID: resetState)
             if cancelledSpeechRegionWork {
                 ContinuedAnalysisTaskCoordinator.shared.finish(.vad, success: false)
@@ -1001,6 +1007,7 @@ extension ContentViewModel {
             let requestID = UUID()
             waveformRequestID = requestID
             waveformProgressApplicationState.reset(for: requestID)
+            waveformPartialReadyUptime = nil
             waveformPeaks = []
             waveformCache = .empty
             waveformLoadState = .loading(requestID: requestID)
@@ -1026,6 +1033,7 @@ extension ContentViewModel {
             let waveformRequestID = UUID()
             self.waveformRequestID = waveformRequestID
             waveformProgressApplicationState.reset(for: waveformRequestID)
+            waveformPartialReadyUptime = nil
             let speechRegionRequestID: UUID? = nil
 
             let preservesProjectOpenWaveformSurface = shouldPreserveProjectOpenWaveformSurfaceForMediaLoad()
@@ -1210,6 +1218,7 @@ extension ContentViewModel {
             let waveformRequestID = UUID()
             self.waveformRequestID = waveformRequestID
             waveformProgressApplicationState.reset(for: waveformRequestID)
+            waveformPartialReadyUptime = nil
             waveformPeaks = []
             waveformCache = .empty
             waveformLoadState = .loading(requestID: waveformRequestID)
