@@ -47,12 +47,12 @@ worktree를 clean으로 남긴 뒤.** 그때부터 실행자는 KPD, 검증자�
    잔여였던 등록 O(n) 비용은 검증 결과 노이즈 미만으로 종결(audit C-2).
 6. ~~행 텍스트 레이아웃 메모이즈~~ → **Dex가 v32에서 완료**
    (`SubtitleEditorRowTextLayoutCache`).
-7. **[N2] 동일 행 undo 병합** (OSS study): 같은 세그먼트에 연속된 text-only
-   커밋을 현재 undo frame에 병합해 빠른 타이핑 중 스택 성장을 상한.
-   verify-before-edit: 현재 키스트로크당 커밋/등록 빈도 확인 후 착수.
-8. **[N3] waveform 레더 파생 최적화** (OSS study): coarser tier를 raw가 아닌
-   **finer cached tier에서 파생**(전체 O(N)) + 전역 max를 캐시에 동반 저장.
-   verify-before-edit: `WaveformLowResolutionCache.build`의 현재 파생 방식 확인.
+7. ~~[N2] 동일 행 undo 병합~~ → **verify 결과 종결**: 텍스트 커밋이 이미
+   debounce(`scheduleTextCommit`)라 등록은 타이핑 일시정지당 1회 — 성장 상한
+   기존재. 추가 병합은 undo UX granularity 변경(제품 판단)이지 perf 아님.
+8. ~~[N3] waveform 레더 파생~~ → **verify 결과 이미 구현됨**:
+   `WaveformLowResolutionCache.build`가 `maxPool(currentPeaks, 2)` 체인으로
+   coarser를 finer tier에서 파생 중. 채택할 것 없음.
 
 ## Phase 3 — OSS 패턴 채굴 연구 — **완료 (2026-07-14)**
 

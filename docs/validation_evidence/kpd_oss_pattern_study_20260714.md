@@ -94,7 +94,15 @@ as a product/visual decision, not a perf item.
 ## Disposition
 
 - N1 → merged into the D1 design inputs (audit doc `kpd_source_audit_20260714.md`).
-- N2, N3 → registered as Phase 2 candidates in `kpd_action_item.md` (both start
-  with a verify-before-edit pass).
+- N2, N3 → **closed as converged after verify-before-edit (same day)**:
+  - N2: editor text commits are already debounced (`SubtitleEditorRowView.scheduleTextCommit`
+    with `textCommitDebounceNanoseconds`; same in `SegmentTimelineBlockView`),
+    so undo records accumulate per typing pause, not per keystroke — growth is
+    already bounded. Aegisub-style same-row coalescing would change undo UX
+    granularity (one undo wiping a whole row session), a product call, not perf.
+  - N3: `WaveformLowResolutionCache.build` already derives each coarser tier
+    from the previous tier (`maxPool(currentPeaks, 2)` chained), i.e.
+    coarser-from-finer is already implemented; peaks are normalized up front so
+    the global max is computed once per build. Nothing to adopt.
 - N4 → attached to the Phase 4 tier-3 batch spec.
 - N5 → parked pending owner visual preference.

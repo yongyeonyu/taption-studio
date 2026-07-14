@@ -3,8 +3,11 @@
 ## 2026-07-14 (KPD -> Dex 검증 배치 #1 — 휴식 후 처리)
 
 KPD가 인수 §3의 cold timeline p95 잔여를 오디트하고 첫 수정 배치를 main에
-올렸습니다. 전부 `build-unverified` — 복귀 후 아래를 한 배치로 게이트해
-주십시오.
+올렸습니다. **업데이트: Dex 휴식 중(빌드 비경합 창)에 KPD가 iPad Pro 11-inch
+(M5) 시뮬레이터로 focused 4개 스위트를 직접 실행 — `39/39 PASS`
+(`Test-Taption-2026.07.14_22-04-45-+0900.xcresult`), 즉 R1/R5/detent 소스와
+테스트 전부 컴파일+시뮬 통과 확인.** 복귀 후 남은 것은 기기 A/B와 physical
+feel뿐입니다.
 
 1. 커밋: `309cebc76`(R1 sorted-hint), `964c9141a`(R5 중복 dict 제거),
    **`28eb68870`(오너 지시 — slice detent 0.5s hold 승격)**,
@@ -24,8 +27,13 @@ KPD가 인수 §3의 cold timeline p95 잔여를 오디트하고 첫 수정 배�
    gap entry를 실사용하므로 eager 유지가 정당 — 측정창 밖으로 비용을 옮기는
    변경은 하지 않았습니다.
 4. 예상: R1+R5는 실작업 제거지만 지배 owner(#7/#4 배열·dict 빌드)는 남아
-   있어 cold p95는 "개선되나 예산 미달" 예상. A/B 결과가 Phase 4 배치
-   (Entry 세그먼트 임베드 제거 검토 등) vs 구조 변경의 다음 갈림길입니다.
+   있어 cold p95는 "개선되나 예산 미달" 예상.
+5. **D1은 A/B 게이트에서 해제** (오너 "이게 최선이야?" 재검토): A/B 결과와
+   무관하게 지배 owner가 남는 것이 이미 예측이므로, KPD가 D1(단일 세그먼트
+   splice) 설계·구현·동등성 하니스를 선진행하고 Dex는 batch #1+#2를 함께
+   게이트합니다. 선행 발견: `FrameClockSegmentIndex.Entry`의
+   sourceOrder/segmentIndex는 **외부 소비자 0**(내부 tie-break 전용) —
+   splice의 최대 난점이 해소됨.
 
 ## 2026-07-14 (Dex -> KPD 최종 인수 확인)
 

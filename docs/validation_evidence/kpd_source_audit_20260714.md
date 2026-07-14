@@ -158,9 +158,16 @@ rebuild reduction (batch #1) and defines the real Phase 2 design item:
   splice result byte-equal to a fresh `timelineDerivedState()` on the same
   document (equivalence-tested); bulk paths unchanged.
   Risk: gap-row derivation and overlap-set locality must be exactly reproduced —
-  needs a strong equivalence test harness before landing. **Recommend after
-  Dex's batch #1 A/B**, since its result decides whether rebuild cost still
-  dominates.
+  needs a strong equivalence test harness before landing.
+  **De-risking findings (2026-07-14 evening):** `FrameClockSegmentIndex.Entry`'s
+  `sourceOrder`/`segmentIndex` have ZERO consumers outside FrameClockSync
+  (internal sort tie-breaks + one best-pick only), so a splice need not rebuild
+  the ID dictionary for suffix renumbering; equivalence should be asserted on
+  lookup behavior (or suffix-renumber the entries array — a cheap linear pass)
+  rather than struct-wide Equatable. Invalidation model per OSS study N1:
+  per-edit hole bounded by untouched neighbors; moves = two disjoint holes;
+  bursts debounce into one splice. **Ungated from batch #1 A/B** per owner —
+  D1 proceeds now; Dex gates both batches together.
 
 ### C-2. Undo registration O(n) — verified acceptable, deprioritized
 
