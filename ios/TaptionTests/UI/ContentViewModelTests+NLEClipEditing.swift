@@ -294,6 +294,49 @@ extension ContentViewModelTests {
         #expect(model.subtitles.map(\.text) == ["first one", "first two", "second one", "second two"])
     }
 
+    @Test func repeatedTimelineRangeDeleteAndUndoKeepsShiftedSubtitlesOnFrameGridWithoutDrift() throws {
+        let model = ContentViewModel(previewMode: false)
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "First.mov",
+            duration: 3,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Second.mov",
+            duration: 2,
+            fps: 30,
+            resolution: CGSize(width: 1280, height: 720)
+        )
+        let shiftedID = UUID()
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 0.2, end: 0.8, text: "removed"),
+            SubtitleSegment(id: shiftedID, index: 2, start: 3.201, end: 3.799, text: "shifted")
+        ]
+        let original = model.subtitles
+        var firstDeletedRange: ClosedRange<Int>?
+
+        for _ in 0..<20 {
+            model.selectedNLEClipID = "clip_0_first"
+            #expect(model.deleteFocusedNLEClipFromVideoPlayer())
+            let shifted = try #require(model.subtitles.first(where: { $0.id == shiftedID }))
+            let shiftedRange = FrameClockSync.segmentFrameRange(for: shifted, fps: 30)
+            #expect(shiftedRange == 6...24)
+            if let firstDeletedRange {
+                #expect(shiftedRange == firstDeletedRange)
+            } else {
+                firstDeletedRange = shiftedRange
+            }
+
+            #expect(model.undoSubtitleEdit())
+            #expect(model.subtitles == original)
+            #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 90])
+            #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [90, 150])
+        }
+    }
+
     @Test func videoPlayerClipDeleteExportSourceMatchesGapClosedTimeline() async throws {
         let recorder = AutomationEventRecorder()
         let firstURL = temporaryNLEVideoURL(filename: "first.mov")

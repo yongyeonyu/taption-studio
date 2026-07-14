@@ -360,11 +360,16 @@ extension ContentViewModelTests {
     @Test func updateSubtitleTimingReplacesMatchingSegmentAndClampsEnd() {
         let model = ContentViewModel(previewMode: true)
         let segmentID = model.subtitles[0].id
+        let fps = model.canvasVideoState.normalizedFPS
 
         model.updateSubtitleTiming(for: segmentID, startText: "01:02", endText: "01:01")
 
-        #expect(model.subtitles[0].start == 62)
-        #expect(model.subtitles[0].end == 62.1)
+        let updatedRange = FrameClockSync.segmentFrameRange(for: model.subtitles[0], fps: fps)
+        let expectedStartFrame = FrameClockSync.frame(for: 62, fps: fps, mode: .nearest)
+        #expect(updatedRange.lowerBound == expectedStartFrame)
+        #expect(updatedRange.upperBound == expectedStartFrame + 1)
+        #expect(model.subtitles[0].start == FrameClockSync.time(for: expectedStartFrame, fps: fps))
+        #expect(model.subtitles[0].end == FrameClockSync.time(for: expectedStartFrame + 1, fps: fps))
         #expect(model.selectedSubtitleID == segmentID)
         #expect(model.statusMessage == AppUIStrings.subtitleTimingEditedMessage)
         #expect(model.unsavedSubtitleChanges.hasTimingChange(for: segmentID))
@@ -408,18 +413,46 @@ extension ContentViewModelTests {
     @Test func addSubtitleRowAppendsNewEditableSegment() {
         let model = ContentViewModel(previewMode: true)
         let previousLast = model.subtitles.last
+        let fps = model.canvasVideoState.normalizedFPS
+        let expectedPreviousEndFrame = FrameClockSync.frame(
+            for: previousLast?.end ?? 0,
+            fps: fps,
+            mode: .nearest
+        )
+        let expectedGapFrames = max(1, FrameClockSync.frame(for: 0.1, fps: fps, mode: .nearest))
+        let expectedLengthFrames = max(1, FrameClockSync.frame(for: 1.0, fps: fps, mode: .nearest))
 
         model.addSubtitleRow()
 
+        let newRange = model.subtitles.last.map {
+            FrameClockSync.segmentFrameRange(for: $0, fps: fps)
+        }
         #expect(model.subtitles.count == SubtitleSegment.examples.count + 1)
         #expect(model.subtitles.last?.index == SubtitleSegment.examples.count + 1)
-        #expect(model.subtitles.last?.start == (previousLast?.end ?? 0) + 0.1)
-        #expect(model.subtitles.last?.end == (previousLast?.end ?? 0) + 1.1)
+        #expect(newRange?.lowerBound == expectedPreviousEndFrame + expectedGapFrames)
+        #expect(newRange?.upperBound == expectedPreviousEndFrame + expectedGapFrames + expectedLengthFrames)
         #expect(model.subtitles.last?.text == AppUIStrings.newSubtitleText)
         #expect(model.subtitles.last?.source == SubtitleSegment.manualAddRowSource)
         #expect(model.selectedSubtitleID == model.subtitles.last?.id)
         #expect(model.statusMessage == AppUIStrings.subtitleRowAddedMessage)
         #expect(model.subtitles.dropLast() == SubtitleSegment.examples)
+    }
+
+    @Test func addSubtitleRowOnEmptyTrackStartsAtZeroAndUsesFrameGrid() {
+        let model = ContentViewModel(previewMode: false)
+        model.subtitles = []
+        let fps = model.canvasVideoState.normalizedFPS
+        let expectedLengthFrames = max(1, FrameClockSync.frame(for: 1.0, fps: fps, mode: .nearest))
+
+        model.addSubtitleRow()
+
+        #expect(model.subtitles.count == 1)
+        let newRange = model.subtitles.first.map {
+            FrameClockSync.segmentFrameRange(for: $0, fps: fps)
+        }
+        #expect(newRange?.lowerBound == 0)
+        #expect(newRange?.upperBound == expectedLengthFrames)
+        #expect(model.selectedSubtitleID == model.subtitles.first?.id)
     }
 
     @Test func splitSilenceSegmentUsesRequestedSliceFrameImmediately() {
