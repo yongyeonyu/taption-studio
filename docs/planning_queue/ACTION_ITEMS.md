@@ -638,6 +638,51 @@ Primary sources:
 [WWDC21 Swift concurrency: Behind the scenes](https://developer.apple.com/videos/play/wwdc2021/10254/) ·
 [Apple AV1 support overview](https://bitmovin.com/blog/apple-av1-support/)
 
+### Post-C116 residual playback CPU owner — profile-driven next reducer
+
+The C106→C116 reducer chain each named the next owner; C116 (retained/raster
+static text) reached text-visible CPU p95 ~`93.5` and the completed ledger states
+the remainder "is no longer explained by static text raster misses or SwiftUI
+static text bodies" — the guess-named targets are exhausted. The next step must be
+**profile-driven**, not another guessed target.
+
+- Device-log lead (build `257` STT2 physical): main-actor heartbeat p95 `73 ms`
+  / max `116 ms` coincided with **waveform-load completion re-render**, not
+  prewarm (prewarm runtime is an actor + checksum is detached). Prime suspect for
+  the residual owner is waveform/subtitle render fan-out on the main actor during
+  load — the visible-range windowing direction (C103). Detail:
+  `docs/validation_evidence/ipad_log_perf_findings_20260714.md` (P1).
+- Instrumentation spec (turnkey for device profiling):
+  1. Wrap the waveform-track and subtitle-track render bodies in `os_signpost`
+     intervals; capture an Instruments trace during (a) media-open + STT2 prewarm
+     and (b) dense playback on the 30-min / 1,000-subtitle fixture.
+  2. Add main-actor attribution (elapsed + allocations) per
+     `applyWaveformLoadProgress` / `applyWaveformLoadResult` tick vs. per subtitle
+     static-prep rebuild, logged alongside `main_actor_heartbeat` samples.
+  3. Align the p95/max heartbeat windows to the signpost intervals to name the
+     residual owner (waveform render vs subtitle fan-out vs Core ML contention).
+- Then attack the named owner (likely waveform visible-range + LOD windowing /
+  off-main render-data prep), preserving `display_fps=120`.
+- Acceptance: dense-playback / text-visible CPU p95 below the ~`93.5` baseline on
+  the connected iPad with dropped frames `0` and display `120`; residual owner
+  named in evidence.
+
+### Retained render-surface migration — only as a full SwiftUI-path replacement
+
+The completed ledger names a "deeper retained CALayer/Metal surface migration" as
+the next large CPU owner after C145/C147/C148. BUT `waste_action_item.md`
+discarded `retained_tile_calayer_overlay_as_performance_fix`: retained CALayer
+tiles **coexisted with** the SwiftUI path (did not remove it), adding overhead and
+worsening CPU p95 `93.9 -> 97.8`, plus CJK / large-segment parity failures.
+
+- Therefore pursue a retained / Metal surface ONLY if it **fully replaces** the
+  SwiftUI text/waveform render for the target layer — no overlay coexistence, no
+  byte-parity goal. Otherwise prefer the fan-out/windowing reducer above
+  (higher-confidence, lower-risk).
+- Treat as exploratory: prototype on a **separate branch** and measure against the
+  discard's negative baseline before considering main.
+- Priority: after the profile-driven reducer above.
+
 ### Editing/scrub performance — viewport update windowing + precompute-once cache
 
 The app prunes off-screen render (C123–126) but still recomputes globally during
