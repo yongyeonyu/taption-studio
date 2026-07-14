@@ -16,11 +16,6 @@ struct TaptionApp: App {
     @UIApplicationDelegateAdaptor(TaptionAppDelegate.self) private var appDelegate
 
     init() {
-        #if os(iOS)
-        AudioSessionManager.activatePlaybackSession()
-        #endif
-        VideoPlaybackCodecRegistration.registerSupplementalDecodersForPlayback()
-
         // HARD RELEASE CONTRACT: admin mode must never persist across launches.
         // Keep this nil reset. Startup is always non-admin; internal channel
         // eligibility only allows secret activation after launch, never default UI.
