@@ -652,15 +652,22 @@ static text bodies" — the guess-named targets are exhausted. The next step mus
   the residual owner is waveform/subtitle render fan-out on the main actor during
   load — the visible-range windowing direction (C103). Detail:
   `docs/validation_evidence/ipad_log_perf_findings_20260714.md` (P1).
-- Instrumentation spec (turnkey for device profiling):
-  1. Wrap the waveform-track and subtitle-track render bodies in `os_signpost`
-     intervals; capture an Instruments trace during (a) media-open + STT2 prewarm
-     and (b) dense playback on the 30-min / 1,000-subtitle fixture.
-  2. Add main-actor attribution (elapsed + allocations) per
-     `applyWaveformLoadProgress` / `applyWaveformLoadResult` tick vs. per subtitle
-     static-prep rebuild, logged alongside `main_actor_heartbeat` samples.
-  3. Align the p95/max heartbeat windows to the signpost intervals to name the
-     residual owner (waveform render vs subtitle fan-out vs Core ML contention).
+- Instrumentation already exists (verified 2026-07-14 — do NOT re-add signposts):
+  - `PerfSignpost.WaveformPhase` intervals `loadApply` / `panelIdentity` /
+    `columnPreparation` / `canvasEncoding` (`ContentViewModel+Waveform.swift`,
+    `WaveformColumnRenderCache.swift`).
+  - Subtitle track caches `blockCollection` / `visibleLayout` / `textLayoutPass` /
+    `staticRenderSignature` (`SubtitleFrameTrackView.swift`,
+    `SubtitleFrameTrackPreparationCache.swift`).
+  - App-log main-actor attribution already present: `main_actor_apply_elapsed_ms`
+    on `waveform_loaded` and `waveform_partial_loaded`. This is the reliable
+    channel while the SwiftUI Instruments trace keeps capturing empty.
+- Next step (Dex, device): correlate the EXISTING signals — for each STT2 run,
+  align `main_actor_heartbeat` p95/max windows against `main_actor_apply_elapsed_ms`
+  and the waveform/subtitle signpost intervals during (a) media-open + STT2 prewarm
+  and (b) dense playback on the 30-min / 1,000-subtitle fixture — to name the
+  residual owner (waveform render vs subtitle fan-out vs Core ML contention).
+  Prefer app-log correlation over the flaky Instruments SwiftUI trace.
 - Then attack the named owner (likely waveform visible-range + LOD windowing /
   off-main render-data prep), preserving `display_fps=120`.
 - Acceptance: dense-playback / text-visible CPU p95 below the ~`93.5` baseline on
