@@ -6,7 +6,8 @@
 - current source/device candidate: `01.02.33 (265)` with 30-minute/1,000-subtitle
   editor/timeline viewport windowing, load-on-settle, diff undo, predicted-touch
   preview, gesture-time analysis yield and cold timeline redundant-pass removal.
-- current release-source checkpoint: `804741d26`; waveform-isolation checkpoint
+- current release-source checkpoint: `61105025f`; language-policy checkpoint
+  `61105025f`; editor-windowing checkpoint `12b603fff`; waveform-isolation checkpoint
   `f723c682b`; LoRA candidate checkpoint `7b9bc8d5d`; interaction-performance
   checkpoint `c14da0081`; static-preparation checkpoint
   `06bc7f367`; functional STT2 handoff checkpoint `a02f26a05`
@@ -30,6 +31,25 @@
 - completed baseline:
   `docs/validation_evidence/current_candidate_proof_v01.01.65.md`
 - live queue: `docs/planning_queue/ACTION_ITEMS.md`
+
+### Source-only language policy `01.01.00`
+
+- AI canonical manifest/registry/Korean LoRA/Korean DL/generic/symbol JSON is
+  vendored byte-for-byte. Bundle SHA-256 is
+  `a3c30b3adaacaff2d8e51d2a4b4a92c3b1182e0ecbfe4af32f5df2e9ed4dbd48`.
+- Swift routing loads `kor_lora+kor_dl` only for `ko`, `ko-KR`, `kor` and
+  `korean`; unknown/non-Korean routes to `generic_policy` without a Korean
+  lexicon. Generic character limits are 1.5x while timing/cut priority remains
+  shared. The all-language symbol policy removes only one terminal ASCII period
+  per subtitle line.
+- Python canonical byte/hash/routing parity PASS; Python tests `2/2`, Swift
+  Package tests `6/6`, focused iPad simulator app tests `25/25`, version check,
+  generic Debug and generic Release builds PASS. Implementation commit:
+  `61105025f`.
+- Help and FCPXML manifest now point to `01.01.00` and the same bundle hash.
+  No device was reinstalled for this source-only policy batch; current-session
+  Korean/non-Korean Auto Caption behavior proof remains OPEN.
+- Evidence: `docs/validation_evidence/language_policy_bundle_01_01_00_20260714.md`.
 
 ### `01.02.33 (265)` editor/timeline viewport windowing
 

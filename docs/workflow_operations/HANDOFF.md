@@ -11,10 +11,10 @@ lives in `docs/archive_legacy/live_doc_full_snapshots_20260628/HANDOFF_full.md`.
 - scheme: `Taption`
 - bundle id: `com.taption.app`
 - canonical branch: `main`
-- current source/TestFlight candidate: `01.02.23 (255)`; functional release-source checkpoint `048824e26`
-- latest installed checkpoint: `01.02.23 (255)` on iPad and iPhone; iPad launch PASS, iPhone launch blocked only by device lock
+- current source candidate: `01.02.33 (265)`; release-source checkpoint `61105025f`
+- latest installed checkpoint: `01.02.33 (265)` Debug on iPad and `01.02.23 (255)` on iPhone
 - next physical gate: unlocked iPhone launch and current-session editor/keyboard/performance/codec behavior proof; install/behavior remains separate from distribution
-- latest TestFlight checkpoint: `01.02.23 (255)` / `VALID` / `INTERNAL_ONLY`, delivery UUID `b1554aaa-d9fe-4fd0-bfad-4e37ac50f2f0`
+- latest TestFlight checkpoint: `01.02.31 (263)` / `VALID` / `INTERNAL_ONLY`, delivery UUID `20243e51-a8a0-4284-ae70-8e714fc83b32`
 - latest release tag: `v01.00.19`
 - active execution queue: `docs/planning_queue/ACTION_ITEMS.md`
 - agent workflow router: `docs/workflow_operations/AGENT_HARNESS.md`
@@ -29,6 +29,11 @@ evidence surfaces.
 
 2026-07-14:
 
+- Language policy `01.01.00` is vendored at bundle SHA-256
+  `a3c30b3adaacaff2d8e51d2a4b4a92c3b1182e0ecbfe4af32f5df2e9ed4dbd48`.
+  Korean aliases use `kor_lora+kor_dl`; unknown languages fail closed to
+  generic without Korean lexicon. Source/parity/build gates pass at
+  `61105025f`; physical Auto Caption behavior remains OPEN.
 - `01.02.23 (255)` integrates the accumulated edit-mode frame retention,
   playhead/grip restoration, 50%+dwell slice detent, live subtitle text/caret,
   external-keyboard routes, split-popup control, touch-region centering and

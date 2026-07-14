@@ -7,23 +7,25 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 ## Current truth
 
 - canonical branch: `main`
-- current source/device candidate: `01.02.31 (263)`
-- current source candidate: `01.02.31 (263)`
-- current release-source checkpoint: `804741d26`; waveform-isolation checkpoint
+- current source/device candidate: `01.02.33 (265)`
+- current source candidate: `01.02.33 (265)`
+- current release-source checkpoint: `61105025f`; language-policy checkpoint
+  `61105025f`; editor-windowing checkpoint `12b603fff`; waveform-isolation checkpoint
   `f723c682b`; LoRA candidate checkpoint `7b9bc8d5d`; interaction-performance
   checkpoint `c14da0081`; static subtitle-track
   preparation cache `06bc7f367`; frame-grid write-back completion
   `edc2360bd`; STT1-to-STT2 sequential residency fix `a02f26a05`
 - current candidate implementation: each resolved precision cut is split into the NLE timeline and its cut-aligned subtitle timing is published immediately; conflicting short captions are merged before cut-edge alignment, and expensive composition rebuild/undo registration is batched once at scan completion
-- latest device-validated candidate: `01.02.31 (263)` for current-iPad
-  waveform/P2/P3 automation, Release install and the unchanged `01.02.28`
+- latest device-validated candidate: `01.02.33 (265)` for current-iPad
+  editor/timeline viewport windowing; `01.02.31 (263)` retains waveform/P2/P3
+  automation and Release install proof plus the unchanged `01.02.28`
   30-minute/1,000-subtitle interaction automation;
   `01.02.25 (257)` remains the STT2, video-analysis and codec automation proof;
   retained `01.02.14 (246)` cut-snap/packaging/popup-state proof remains the
   large-project baseline, with real boundary-crossing popup/full visual proof
   still open
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
-- installed app checkpoint: `01.02.31 (263)` Release on the connected iPad,
+- installed app checkpoint: `01.02.33 (265)` Debug on the connected iPad,
   install/launch/readback PASS (`com.taption.app`). The connected iPhone retains
   `01.02.23 (255)` until a Phone-specific physical batch requires reinstall.
 - latest TestFlight: `01.02.31 (263)` / `VALID` / `INTERNAL_ONLY`, delivery
@@ -169,31 +171,19 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   batch closes and the same FCPXML/assets fixture plus Taption cut policy port
   passes there.
 
-### Versioned LoRA + Deep subtitle policy library
+### Language policy physical behavior proof
 
-- Implemented source candidate: vendored Swift Package
-  `Packages/TaptionSubtitlePolicy` library `1.0.0`, profile
-  `korean_lora_deep_v1`. Final synchronized source SHA-256 is
-  `c32ba64257a9dc46c8b46e49c7a4843084872f533aa970eb809dd4e62eb68897`.
-- Shared policy covers compact length, duration/CPS, natural line break,
-  split fallback, short-packet merge, near-contiguous previous-end bridge and
-  benchmark priority. `cut_exact` start/end alignment remains the highest timing
-  constraint and gap bridge/merge cannot cross it.
-- Local proof: Python snapshot/update/parity tests PASS; Swift package tests
-  PASS; Taption generic iOS build PASS; connected iPad now runs
-  `01.02.22 (254)`.
-- Focused Help and Swift fixture parity are current and PASS in the
-  `01.02.25` adjacent `138/138` batch, including profile/version/hash identity.
-- OPEN device proof: visually confirm Help shows `LoRA Policy v1.0.0` and
-  verify a real Auto Caption result preserves exact-cut edges, overlap zero and
-  the previous-end-only gap bridge contract.
-- Update gate: AI Subtitle Studio emits a newer semantic version only after its
-  learned batch and benchmark gate pass. Taption alerts only for a newer manifest
-  with valid schema/profile/hash, parity pass and retained exact-cut priority;
-  there is no watcher or automatic runtime replacement. The full-video and all
-  independent 3-minute windows are complete, `learning_batch_ready=true`, and
-  library `1.0.0` is release-eligible; no alert is needed because it is the
-  currently installed library version rather than a newer semantic version.
+- Active source is the owner-confirmed `01.01.00` language-policy bundle,
+  profile `kor_lora+kor_dl`, SHA-256
+  `a3c30b3adaacaff2d8e51d2a4b4a92c3b1182e0ecbfe4af32f5df2e9ed4dbd48`.
+  Source/parity/build implementation is complete at `61105025f`.
+- OPEN device proof: after the next requested install, visually confirm Help
+  shows `LoRA Policy v01.01.00`; run Korean and non-Korean Auto Caption samples
+  to confirm Korean boundary-lexicon isolation, generic 1.5x packaging,
+  terminal-period preservation, exact-cut immutability and zero cut-crossing
+  bridge behavior.
+- The remaining 44/52 learning inputs may create a reviewed `01.02.00`
+  candidate only. Runtime watcher/auto-replace stays prohibited.
 
 ### Selective STT2 Turbo refinement — remaining phone/cold-download gate
 
