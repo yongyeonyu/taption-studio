@@ -49,12 +49,35 @@ final class WebRTCAPMNoiseSuppressor {
     func append(_ samples: [Int16]) throws -> [Int16] {
         guard !samples.isEmpty else { return [] }
 
-        pendingSamples.append(contentsOf: samples)
-        let completeCount = (pendingSamples.count / samplesPerFrame) * samplesPerFrame
-        guard completeCount > 0 else { return [] }
+        let totalCount = pendingSamples.count + samples.count
+        let completeCount = (totalCount / samplesPerFrame) * samplesPerFrame
+        guard completeCount > 0 else {
+            pendingSamples.append(contentsOf: samples)
+            return []
+        }
 
-        var output = Array(pendingSamples.prefix(completeCount))
-        pendingSamples.removeFirst(completeCount)
+        let remainderCount = totalCount - completeCount
+        var output: [Int16]
+        if pendingSamples.isEmpty {
+            // No carry-over: reuse the input buffer (a single copy-on-write) and split off
+            // the sub-frame remainder instead of allocating a separate prefix array.
+            output = samples
+            if remainderCount > 0 {
+                pendingSamples.append(contentsOf: samples.suffix(remainderCount))
+                output.removeLast(remainderCount)
+            }
+        } else {
+            // Carry-over: stitch the retained tail onto only the consumed prefix of the new
+            // samples, avoiding a full copy of the input into pendingSamples first.
+            let consumed = completeCount - pendingSamples.count
+            output = pendingSamples
+            output.reserveCapacity(completeCount)
+            output.append(contentsOf: samples.prefix(consumed))
+            pendingSamples.removeAll(keepingCapacity: true)
+            if remainderCount > 0 {
+                pendingSamples.append(contentsOf: samples.suffix(remainderCount))
+            }
+        }
         try processCompleteFrames(&output)
         return output
     }
@@ -76,7 +99,12 @@ final class WebRTCAPMNoiseSuppressor {
         level: Level = defaultLevel
     ) throws -> [Int16] {
         let suppressor = try WebRTCAPMNoiseSuppressor(sampleRate: sampleRate, level: level)
-        return try suppressor.append(samples) + suppressor.finalize()
+        var output = try suppressor.append(samples)
+        let tail = try suppressor.finalize()
+        if !tail.isEmpty {
+            output.append(contentsOf: tail)
+        }
+        return output
     }
 
     private func processCompleteFrames(_ samples: inout [Int16]) throws {

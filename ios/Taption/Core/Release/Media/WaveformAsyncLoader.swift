@@ -508,59 +508,111 @@ private struct WaveformCachedCombinedExtractionResult: Sendable {
 
 private nonisolated enum WaveformSpeechRegionCombinedDiskCache {
     private static let folderName = "TaptionWaveformSpeechRegionCombinedCache"
-    private static let schema = "taption.waveform_speech_region_combined_disk_cache.v1"
+    // v2 switches the on-disk payload from JSON to the compact little-endian binary framing
+    // used by WaveformPeakDiskCache; bumping the schema invalidates any lingering v1 JSON files.
+    private static let schema = "taption.waveform_speech_region_combined_disk_cache.v2"
+    private static let magic = Data("TPWVAD01".utf8)
     private static let fileExtension = "tpwvad"
     private static let maximumPeakCount = WaveformPeaks.maxDisplayPoints
     private static let maximumRangeCount = 100_000
     private static let maximumStoredFiles = 12
     private static let maximumStoredBytes = 64 * 1024 * 1024
 
-    private struct Payload: Codable {
+    private struct Header: Codable {
         let schema: String
         let key: String
         let waveformDuration: TimeInterval
-        let peaks: [Float]
         let speechDuration: TimeInterval
         let detectorLabel: String
         let detectorSource: String
-        let speechRanges: [WaveformSpeechRange]
+        let peakCount: Int
+        let rangeCount: Int
     }
 
     static func load(for key: String) -> AudioWaveformSpeechExtractionResult? {
         guard let url = fileURL(for: key),
               let data = try? Data(contentsOf: url, options: .mappedIfSafe),
               data.count <= maximumStoredBytes,
-              let payload = try? JSONDecoder().decode(Payload.self, from: data),
-              payload.schema == schema,
-              payload.key == key,
-              payload.waveformDuration.isFinite,
-              payload.waveformDuration > 0,
-              payload.speechDuration.isFinite,
-              payload.speechDuration > 0,
-              !payload.peaks.isEmpty,
-              payload.peaks.count <= maximumPeakCount,
-              !payload.detectorLabel.isEmpty,
-              !payload.detectorSource.isEmpty,
-              !payload.speechRanges.isEmpty,
-              payload.speechRanges.count <= maximumRangeCount
+              data.count >= magic.count + MemoryLayout<UInt32>.size,
+              data.prefix(magic.count) == magic
         else {
             return nil
         }
 
-        let peaks = sanitizedPeaks(payload.peaks)
-        let ranges = sanitizedRanges(payload.speechRanges, duration: payload.speechDuration)
+        var offset = magic.count
+        guard let headerLength = readUInt32(from: data, offset: offset) else { return nil }
+        offset += MemoryLayout<UInt32>.size
+        let resolvedHeaderLength = Int(headerLength)
+        guard resolvedHeaderLength > 0,
+              data.count >= offset + resolvedHeaderLength
+        else {
+            return nil
+        }
+
+        let headerData = data[offset..<(offset + resolvedHeaderLength)]
+        offset += resolvedHeaderLength
+        guard let header = try? JSONDecoder().decode(Header.self, from: Data(headerData)),
+              header.schema == schema,
+              header.key == key,
+              header.waveformDuration.isFinite,
+              header.waveformDuration > 0,
+              header.speechDuration.isFinite,
+              header.speechDuration > 0,
+              !header.detectorLabel.isEmpty,
+              !header.detectorSource.isEmpty,
+              header.peakCount > 0,
+              header.peakCount <= maximumPeakCount,
+              header.rangeCount > 0,
+              header.rangeCount <= maximumRangeCount,
+              data.count >= offset
+                  + header.peakCount * MemoryLayout<UInt32>.size
+                  + header.rangeCount * 2 * MemoryLayout<UInt64>.size
+        else {
+            return nil
+        }
+
+        var rawPeaks: [Float] = []
+        rawPeaks.reserveCapacity(header.peakCount)
+        for index in 0..<header.peakCount {
+            let peakOffset = offset + index * MemoryLayout<UInt32>.size
+            guard let rawValue = readUInt32(from: data, offset: peakOffset) else {
+                return nil
+            }
+            rawPeaks.append(Float(bitPattern: rawValue))
+        }
+        offset += header.peakCount * MemoryLayout<UInt32>.size
+
+        var rawRanges: [WaveformSpeechRange] = []
+        rawRanges.reserveCapacity(header.rangeCount)
+        for index in 0..<header.rangeCount {
+            let rangeOffset = offset + index * 2 * MemoryLayout<UInt64>.size
+            guard let startBits = readUInt64(from: data, offset: rangeOffset),
+                  let endBits = readUInt64(from: data, offset: rangeOffset + MemoryLayout<UInt64>.size)
+            else {
+                return nil
+            }
+            rawRanges.append(
+                WaveformSpeechRange(
+                    start: Double(bitPattern: startBits),
+                    end: Double(bitPattern: endBits)
+                )
+            )
+        }
+
+        let peaks = sanitizedPeaks(rawPeaks)
+        let ranges = sanitizedRanges(rawRanges, duration: header.speechDuration)
         guard !peaks.isEmpty, !ranges.isEmpty else {
             return nil
         }
 
         touch(url)
         return AudioWaveformSpeechExtractionResult(
-            waveform: WaveformPeakResult(waveform: peaks, duration: payload.waveformDuration),
+            waveform: WaveformPeakResult(waveform: peaks, duration: header.waveformDuration),
             speech: AudioSpeechRegionExtractionResult(
                 speechRanges: ranges,
-                duration: payload.speechDuration,
-                detectorLabel: payload.detectorLabel,
-                detectorSource: payload.detectorSource
+                duration: header.speechDuration,
+                detectorLabel: header.detectorLabel,
+                detectorSource: header.detectorSource
             )
         )
     }
@@ -586,19 +638,39 @@ private nonisolated enum WaveformSpeechRegionCombinedDiskCache {
             return
         }
 
-        let payload = Payload(
+        let header = Header(
             schema: schema,
             key: key,
             waveformDuration: result.waveform.duration,
-            peaks: peaks,
             speechDuration: result.speech.duration,
             detectorLabel: result.speech.detectorLabel,
             detectorSource: result.speech.detectorSource,
-            speechRanges: ranges
+            peakCount: peaks.count,
+            rangeCount: ranges.count
         )
-        guard let data = try? JSONEncoder().encode(payload),
-              data.count <= maximumStoredBytes
-        else {
+        guard let headerData = try? JSONEncoder().encode(header) else {
+            return
+        }
+
+        var data = Data()
+        data.reserveCapacity(
+            magic.count
+                + MemoryLayout<UInt32>.size
+                + headerData.count
+                + peaks.count * MemoryLayout<UInt32>.size
+                + ranges.count * 2 * MemoryLayout<UInt64>.size
+        )
+        data.append(magic)
+        appendUInt32(UInt32(headerData.count), to: &data)
+        data.append(headerData)
+        for peak in peaks {
+            appendUInt32(peak.bitPattern, to: &data)
+        }
+        for range in ranges {
+            appendUInt64(range.start.bitPattern, to: &data)
+            appendUInt64(range.end.bitPattern, to: &data)
+        }
+        guard data.count <= maximumStoredBytes else {
             return
         }
 
@@ -695,6 +767,42 @@ private nonisolated enum WaveformSpeechRegionCombinedDiskCache {
                 try? FileManager.default.removeItem(at: entry.url)
             }
         }
+    }
+
+    private static func appendUInt32(_ value: UInt32, to data: inout Data) {
+        var littleEndian = value.littleEndian
+        withUnsafeBytes(of: &littleEndian) { buffer in
+            data.append(buffer.bindMemory(to: UInt8.self))
+        }
+    }
+
+    private static func appendUInt64(_ value: UInt64, to data: inout Data) {
+        var littleEndian = value.littleEndian
+        withUnsafeBytes(of: &littleEndian) { buffer in
+            data.append(buffer.bindMemory(to: UInt8.self))
+        }
+    }
+
+    private static func readUInt32(from data: Data, offset: Int) -> UInt32? {
+        guard offset >= 0, data.count >= offset + MemoryLayout<UInt32>.size else {
+            return nil
+        }
+        var rawValue: UInt32 = 0
+        _ = withUnsafeMutableBytes(of: &rawValue) { buffer in
+            data.copyBytes(to: buffer, from: offset..<(offset + MemoryLayout<UInt32>.size))
+        }
+        return UInt32(littleEndian: rawValue)
+    }
+
+    private static func readUInt64(from data: Data, offset: Int) -> UInt64? {
+        guard offset >= 0, data.count >= offset + MemoryLayout<UInt64>.size else {
+            return nil
+        }
+        var rawValue: UInt64 = 0
+        _ = withUnsafeMutableBytes(of: &rawValue) { buffer in
+            data.copyBytes(to: buffer, from: offset..<(offset + MemoryLayout<UInt64>.size))
+        }
+        return UInt64(littleEndian: rawValue)
     }
 }
 
