@@ -451,13 +451,23 @@ final class LiveVoiceSegmentSpeechTranscriber: NSObject, VoiceSegmentSpeechTrans
         let inputNode = engine.inputNode
         let format = inputNode.outputFormat(forBus: 0)
         inputNode.removeTap(onBus: 0)
+        // Coalesce the cosmetic level meter to ~25 Hz. The tap fires per audio
+        // buffer (tens of Hz), so this gate — evaluated on the audio thread with
+        // a last-emit timestamp — keeps the main-actor hop from flooding while
+        // the recognition append below stays on every buffer. Mirrors the
+        // simulated transcriber's ~10 Hz metering cadence.
+        var lastMicrophoneLevelEmit: CFAbsoluteTime = 0
         inputNode.installTap(onBus: 0, bufferSize: 1_024, format: format) { [weak self] buffer, _ in
             let gain = self?.activeMicrophoneGainDecibels ?? EditorInterfaceSettings.defaultVoiceInputMicrophoneGainDecibels
             VoiceInputMicrophoneWaveformPolicy.applyGain(to: buffer, decibels: gain)
-            let microphoneLevel = VoiceInputMicrophoneWaveformPolicy.normalizedLevel(from: buffer)
-            Task { @MainActor [weak self] in
-                guard let self, !self.isCancelled, self.eventHandler != nil else { return }
-                self.eventHandler?(.microphoneLevel(microphoneLevel))
+            let now = CFAbsoluteTimeGetCurrent()
+            if now - lastMicrophoneLevelEmit >= 0.04 {
+                lastMicrophoneLevelEmit = now
+                let microphoneLevel = VoiceInputMicrophoneWaveformPolicy.normalizedLevel(from: buffer)
+                Task { @MainActor [weak self] in
+                    guard let self, !self.isCancelled, self.eventHandler != nil else { return }
+                    self.eventHandler?(.microphoneLevel(microphoneLevel))
+                }
             }
             self?.recognitionRequest?.append(buffer)
         }

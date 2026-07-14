@@ -123,7 +123,7 @@ nonisolated final class BackgroundAnalysisInteractionGate: @unchecked Sendable {
     /// spinning or competing with the 120 Hz render path.
     func pauseBackgroundThreadUntilInteractionEnds() {
         while isInteractionActive, !Task.isCancelled {
-            Thread.sleep(forTimeInterval: 0.004)
+            Thread.sleep(forTimeInterval: 0.033)
         }
     }
 }
