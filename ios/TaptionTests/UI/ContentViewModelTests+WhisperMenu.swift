@@ -1262,6 +1262,20 @@ extension ContentViewModelTests {
         ))
     }
 
+    @Test func whisperMenuPassivePrewarmIsDisabledOnPhone() {
+        #expect(!ContentViewModel.whisperMenuPassivePrewarmIsEnabled(isPhone: true))
+        #expect(ContentViewModel.whisperMenuPassivePrewarmIsEnabled(isPhone: false))
+    }
+
+    @Test func whisperContinuedPreparationProgressIsMonotonicAndBounded() {
+        let progress = WhisperMenuContinuedPreparationStage.allCases.map(\.autoCaptionProgress)
+
+        #expect(progress == progress.sorted())
+        #expect(progress.first == 0.01)
+        #expect(progress.last == ContentViewModel.whisperMenuInitialRecognitionProgress)
+        #expect(progress.allSatisfy { $0 > 0 && $0 < 1 })
+    }
+
     @Test func whisperMenuDeleteCleansMediumRuntimeArtifacts() async throws {
         let fileManager = FileManager.default
         let menuBaseURL = ContentViewModel.whisperMenuModelBaseURL(fileManager: fileManager)

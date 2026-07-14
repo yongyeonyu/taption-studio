@@ -19,6 +19,29 @@ nonisolated private struct WhisperMenuSTT1ProgressiveResult: Sendable {
     let lastPacket: WhisperRecognitionProgressiveSnapshotPacket?
 }
 
+nonisolated enum WhisperMenuContinuedPreparationStage: CaseIterable, Sendable {
+    case modelResolved
+    case modelPreparationStarted
+    case modelPrepared
+    case audioPrepared
+    case sttStarted
+
+    var autoCaptionProgress: Double {
+        switch self {
+        case .modelResolved:
+            return 0.01
+        case .modelPreparationStarted:
+            return 0.03
+        case .modelPrepared:
+            return 0.06
+        case .audioPrepared:
+            return 0.09
+        case .sttStarted:
+            return 0.12
+        }
+    }
+}
+
 extension ContentViewModel {
     func selectWhisperRecognitionModel(_ modelID: WhisperRecognitionModelID) {
         let descriptor = WhisperRecognitionModelCatalog.descriptor(for: modelID)
@@ -817,6 +840,16 @@ extension ContentViewModel {
             logWhisperMenuModelPrewarmSkipped(modelID: modelID, reason: "model_missing", trigger: reason)
             return
         }
+        guard Self.whisperMenuPassivePrewarmIsEnabled(
+            isPhone: UIDevice.current.userInterfaceIdiom == .phone
+        ) else {
+            logWhisperMenuModelPrewarmSkipped(
+                modelID: modelID,
+                reason: "phone_recognition_owned_prepare",
+                trigger: reason
+            )
+            return
+        }
 
         let modelPath = modelURL.standardizedFileURL.path
         if whisperModelPrewarmModelID == modelID,
@@ -852,7 +885,7 @@ extension ContentViewModel {
         let runtime = whisperRecognitionRuntime
         whisperModelPrewarmModelID = modelID
         whisperModelPrewarmModelPath = modelPath
-        whisperModelPrewarmTask = Task(priority: .background) { [weak self] in
+        whisperModelPrewarmTask = Task(priority: .utility) { [weak self] in
             do {
                 let result = try await runtime.prepareSmallModel(from: modelURL)
                 try Task.checkCancellation()
@@ -923,6 +956,10 @@ extension ContentViewModel {
         return !disabledFlags.contains { environment[$0] == "1" }
     }
 
+    nonisolated static func whisperMenuPassivePrewarmIsEnabled(isPhone: Bool) -> Bool {
+        !isPhone
+    }
+
     @discardableResult
     func requestCancelWhisperMenuModelPrewarm(
         modelID: WhisperRecognitionModelID? = nil,
@@ -965,76 +1002,109 @@ extension ContentViewModel {
         modelURL: URL
     ) async throws -> WhisperKitRecognitionPreparationResult {
         let modelPath = modelURL.standardizedFileURL.path
+        ContinuedAnalysisTaskCoordinator.shared.update(
+            .autoCaption,
+            progress: WhisperMenuContinuedPreparationStage.modelPreparationStarted.autoCaptionProgress
+        )
         if whisperModelPrewarmModelID == modelID,
            whisperModelPrewarmModelPath == modelPath,
            let prewarmTask = whisperModelPrewarmTask {
-           logAutomation(
-                "whisper_menu_model_prewarm_await_started",
-                fields: [
-                    "model_id": .string(modelID.rawValue),
-                    "model_folder": .string(modelURL.lastPathComponent),
-                    "status": .string("started")
-                ]
-            )
-            let recognitionPrepareAwaitStarted = ProcessInfo.processInfo.systemUptime
-            let prewarmResult = await prewarmTask.value
-            let recognitionPrepareWaitElapsed = max(
-                0,
-                ProcessInfo.processInfo.systemUptime - recognitionPrepareAwaitStarted
-            )
-            if whisperModelPrewarmModelID == modelID,
-               whisperModelPrewarmModelPath == modelPath {
-                whisperModelPrewarmTask = nil
-                whisperModelPrewarmModelID = nil
-                whisperModelPrewarmModelPath = nil
-            }
-            if let prewarmResult {
-                let computedChecksum = await Self.whisperMenuModelArtifactChecksum(for: modelURL)
-                let installChecksum = refreshWhisperMenuModelInstallInfoAfterPrepare(
+            if UIDevice.current.userInterfaceIdiom == .phone {
+                _ = requestCancelWhisperMenuModelPrewarm(
                     modelID: modelID,
-                    modelURL: modelURL,
-                    checksum: computedChecksum
+                    reason: "recognition_owned_prepare"
                 )
-                let prepareFields: [String: AutomationLogValue] = [
-                    "model_id": .string(modelID.rawValue),
-                    "model_folder": .string(modelURL.lastPathComponent),
-                    "checksum": .string(installChecksum),
-                    "recognition_prepare_source": .string("prewarm_task"),
-                    "recognition_prepare_cache_hit": .bool(true),
-                    "recognition_prepare_wait_elapsed_sec": .double(recognitionPrepareWaitElapsed),
-                    "whisperkit_prepare_elapsed_sec": .double(prewarmResult.elapsed),
-                    "whisperkit_cache_hit": .bool(prewarmResult.cacheHit),
-                    "status": .string("ok")
-                ]
-                whisperMenuLastRecognitionPrepareProofFields = prepareFields
                 logAutomation(
-                    "whisper_menu_model_prewarm_await_completed",
+                    "whisper_menu_model_prewarm_handed_off",
                     fields: [
                         "model_id": .string(modelID.rawValue),
                         "model_folder": .string(modelURL.lastPathComponent),
+                        "recognition_prepare_source": .string("recognition_owned_prepare"),
+                        "status": .string("cancelled_without_await")
+                    ]
+                )
+            } else {
+                logAutomation(
+                    "whisper_menu_model_prewarm_await_started",
+                    fields: [
+                        "model_id": .string(modelID.rawValue),
+                        "model_folder": .string(modelURL.lastPathComponent),
+                        "status": .string("started")
+                    ]
+                )
+                let recognitionPrepareAwaitStarted = ProcessInfo.processInfo.systemUptime
+                let prewarmResult = await prewarmTask.value
+                let recognitionPrepareWaitElapsed = max(
+                    0,
+                    ProcessInfo.processInfo.systemUptime - recognitionPrepareAwaitStarted
+                )
+                if whisperModelPrewarmModelID == modelID,
+                   whisperModelPrewarmModelPath == modelPath {
+                    whisperModelPrewarmTask = nil
+                    whisperModelPrewarmModelID = nil
+                    whisperModelPrewarmModelPath = nil
+                }
+                if let prewarmResult {
+                    let computedChecksum = await Self.whisperMenuModelArtifactChecksum(for: modelURL)
+                    let installChecksum = refreshWhisperMenuModelInstallInfoAfterPrepare(
+                        modelID: modelID,
+                        modelURL: modelURL,
+                        checksum: computedChecksum
+                    )
+                    let prepareFields: [String: AutomationLogValue] = [
+                        "model_id": .string(modelID.rawValue),
+                        "model_folder": .string(modelURL.lastPathComponent),
                         "checksum": .string(installChecksum),
+                        "recognition_prepare_source": .string("prewarm_task"),
+                        "recognition_prepare_cache_hit": .bool(true),
+                        "recognition_prepare_wait_elapsed_sec": .double(recognitionPrepareWaitElapsed),
                         "whisperkit_prepare_elapsed_sec": .double(prewarmResult.elapsed),
                         "whisperkit_cache_hit": .bool(prewarmResult.cacheHit),
                         "status": .string("ok")
                     ]
-                )
+                    whisperMenuLastRecognitionPrepareProofFields = prepareFields
+                    ContinuedAnalysisTaskCoordinator.shared.update(
+                        .autoCaption,
+                        progress: WhisperMenuContinuedPreparationStage.modelPrepared.autoCaptionProgress
+                    )
+                    logAutomation(
+                        "whisper_menu_model_prewarm_await_completed",
+                        fields: [
+                            "model_id": .string(modelID.rawValue),
+                            "model_folder": .string(modelURL.lastPathComponent),
+                            "checksum": .string(installChecksum),
+                            "whisperkit_prepare_elapsed_sec": .double(prewarmResult.elapsed),
+                            "whisperkit_cache_hit": .bool(prewarmResult.cacheHit),
+                            "status": .string("ok")
+                        ]
+                    )
+                    logAutomation(
+                        "whisper_menu_model_recognition_prepare_completed",
+                        fields: prepareFields
+                    )
+                    return prewarmResult
+                }
                 logAutomation(
-                    "whisper_menu_model_recognition_prepare_completed",
-                    fields: prepareFields
+                    "whisper_menu_model_prewarm_await_fallback",
+                    fields: [
+                        "model_id": .string(modelID.rawValue),
+                        "model_folder": .string(modelURL.lastPathComponent),
+                        "status": .string("fallback")
+                    ]
                 )
-                return prewarmResult
             }
-            logAutomation(
-                "whisper_menu_model_prewarm_await_fallback",
-                fields: [
-                    "model_id": .string(modelID.rawValue),
-                    "model_folder": .string(modelURL.lastPathComponent),
-                    "status": .string("fallback")
-                ]
-            )
         }
 
         let recognitionPrepareStarted = ProcessInfo.processInfo.systemUptime
+        logAutomation(
+            "whisper_menu_model_recognition_prepare_started",
+            fields: [
+                "model_id": .string(modelID.rawValue),
+                "model_folder": .string(modelURL.lastPathComponent),
+                "recognition_prepare_source": .string("recognition_owned_prepare"),
+                "status": .string("started")
+            ]
+        )
         let result = try await whisperRecognitionRuntime.prepareSmallModel(from: modelURL)
         let recognitionPrepareWaitElapsed = max(
             0,
@@ -1058,6 +1128,10 @@ extension ContentViewModel {
             "status": .string("ok")
         ]
         whisperMenuLastRecognitionPrepareProofFields = prepareFields
+        ContinuedAnalysisTaskCoordinator.shared.update(
+            .autoCaption,
+            progress: WhisperMenuContinuedPreparationStage.modelPrepared.autoCaptionProgress
+        )
         logAutomation(
             "whisper_menu_model_recognition_prepare_completed",
             fields: prepareFields
@@ -1557,6 +1631,10 @@ extension ContentViewModel {
                 detailText: "Auto Caption running",
                 ensembleIndicators: Self.whisperMenuEnsembleIndicators(stt1: .running, stt2: stt2Status, vad: .running)
             )
+            ContinuedAnalysisTaskCoordinator.shared.update(
+                .autoCaption,
+                progress: WhisperMenuContinuedPreparationStage.modelResolved.autoCaptionProgress
+            )
 
             let preparationProgressTask = Task { @MainActor [weak self] in
                 while !Task.isCancelled {
@@ -1681,6 +1759,10 @@ extension ContentViewModel {
                 modelURL: modelURL
             )
             let sharedClipAudioLease = try await sharedClipAudioTask.value
+            ContinuedAnalysisTaskCoordinator.shared.update(
+                .autoCaption,
+                progress: WhisperMenuContinuedPreparationStage.audioPrepared.autoCaptionProgress
+            )
             defer {
                 Task { @MainActor [weak self] in
                     let release = await Self.whisperSharedClipAudioCacheStore.release(
@@ -1707,6 +1789,10 @@ extension ContentViewModel {
             )
             try Task.checkCancellation()
             preparationProgressTask.cancel()
+            ContinuedAnalysisTaskCoordinator.shared.update(
+                .autoCaption,
+                progress: WhisperMenuContinuedPreparationStage.sttStarted.autoCaptionProgress
+            )
             // Consume STT1 in a nested async scope. Returning from this helper
             // releases the stream task and its local WhisperKit reference before
             // the separate Turbo lane samples memory pressure.
