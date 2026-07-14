@@ -40,38 +40,49 @@ worktree를 clean으로 남긴 뒤.** 그때부터 실행자는 KPD, 검증자�
 
 4. Phase 1 목록의 상위 항목을 파일 단위로 수술: frame-grid seam 통일,
    publish의 leaf-store/bus 패턴 통일(P1 waveform leaf store 패턴 확장).
-5. **undo 히스토리 diff화** (Dex 추가 큐 7번을 Dex가 미착수 시 KPD가 인수):
-   `registerSubtitleEdit`의 before/after 전체 배열 스냅샷 → 역연산 diff.
-   undo/redo 계약 완전 동일 + focused test.
-6. **행 텍스트 레이아웃 메모이즈** (추가 큐 8번 미착수 시 인수):
-   (text, width, font, scale) 키 캐시, 기존 textLayoutPass 패턴 재사용.
+   → 최대 항목은 **D1**(단일 세그먼트 splice로 TimelineCache in-place 유지;
+   설계·invalidation 모델은 `kpd_source_audit_20260714.md` C-1 + N1 참조;
+   Dex batch #1 A/B 결과 게이트).
+5. ~~undo 히스토리 diff화~~ → **Dex가 v32에서 완료** (changed-range splice).
+   잔여였던 등록 O(n) 비용은 검증 결과 노이즈 미만으로 종결(audit C-2).
+6. ~~행 텍스트 레이아웃 메모이즈~~ → **Dex가 v32에서 완료**
+   (`SubtitleEditorRowTextLayoutCache`).
+7. **[N2] 동일 행 undo 병합** (OSS study): 같은 세그먼트에 연속된 text-only
+   커밋을 현재 undo frame에 병합해 빠른 타이핑 중 스택 성장을 상한.
+   verify-before-edit: 현재 키스트로크당 커밋/등록 빈도 확인 후 착수.
+8. **[N3] waveform 레더 파생 최적화** (OSS study): coarser tier를 raw가 아닌
+   **finer cached tier에서 파생**(전체 O(N)) + 전역 max를 캐시에 동반 저장.
+   verify-before-edit: `WaveformLowResolutionCache.build`의 현재 파생 방식 확인.
 
-## Phase 3 — OSS 패턴 채굴 연구 (Phase 1~2와 병행 가능, device-free)
+## Phase 3 — OSS 패턴 채굴 연구 — **완료 (2026-07-14)**
 
-7. 서브시스템 단위 대조 연구 — 통째 아키텍처 차용이 아니라 "이 문제를 그들은
-   어떻게 풀었나"만 추출:
-   - Aegisub: 수천 행 자막 그리드 가상화 (windowing 구현 대조군)
-   - Kdenlive: 타임라인 preview render-ahead (load-on-settle과 결합 후보)
-   - Olive: 렌더 그래프 캐시 무효화 전략 (revision-키 캐시 대조)
-   - mpv/FFmpeg: waveform 데시메이션 커널 (tier-3 vDSP 스펙 검증)
-   - 산출: 우리 큐에 없는 아이디어만 추려 ACTION_ITEMS 등록, 없으면 "수렴
-     확인"으로 종결 문서.
-   - **라이선스 경계: 아이디어/패턴만. GPL/LGPL 코드·구조 복사 금지**
-     (퍼미시브 코덱 컷오버로 탈출한 HOLD로 돌아가지 않는다).
+산출: `docs/validation_evidence/kpd_oss_pattern_study_20260714.md`.
+- 신규 채택: N1(무효화=range set+이웃 경계 hole — D1 설계에 병합),
+  N2/N3(위 Phase 2 등록), N4(vDSP 커널 스펙 — Phase 4 부착),
+  N5(min/max+RMS 이중 엔벨로프 — 오너 비주얼 판단으로 파킹).
+- 수렴 확인(재도출 방지용 근거 문서화): windowing, latest-wins async,
+  off-main waveform+leaf store, 프록시 정책, rendered-tile은 full-replacement
+  조건 재확인. 라이선스 경계 준수(패턴만, 코드 0).
 
 ## Phase 4 — 마이크로 최적화 배치 (측정 게이트)
 
-8. 프로파일 top-N 핫 **순수계산** 함수에 tier-3 일괄 적용: `Int32`/SoA/
+9. 프로파일 top-N 핫 **순수계산** 함수에 tier-3 일괄 적용: `Int32`/SoA/
    `ContiguousArray`/vDSP — Swift 안에서 C 수준 기계어, FFI 비용 0.
    개별이 아니라 배치로 모아 한 번의 기기 A/B로 검증.
-9. 수치 모듈 한정 컴파일러 최적화 플래그 점검 (코드 재작성 없는 일괄 이득).
-10. 언어 전환(C target 분리)은 tier-3 적용 후에도 측정이 Swift 한계를 증명한
+   [N4 커널 스펙] peak min/max는 청크 단위 wide-vector 누적 + horizontal
+   reduce, per-sample 분기 금지; vDSP엔 fused min+max가 없으므로
+   `vDSP_minv`+`vDSP_maxv` 2패스 vs 수제 단일 루프를 벤치마크로 결정.
+   추가 Phase 4 후보(검증 중 발견): `FrameClockSegmentIndex.Entry`의 full
+   segment 임베드(rebuild당 3,000 struct 복사), `lastEntry = entries.max`
+   추가 O(n) pass.
+10. 수치 모듈 한정 컴파일러 최적화 플래그 점검 (코드 재작성 없는 일괄 이득).
+11. 언어 전환(C target 분리)은 tier-3 적용 후에도 측정이 Swift 한계를 증명한
     커널 **1개 단위**로만.
 
 ## Phase 5 — 테스트/구조 (성능 아님 — 유지보수 속도)
 
-11. 모델/정책 레벨 테스트 확장 (KPD가 device-free로 작성 가능한 영역 전반).
-12. 롱파일 분할·구조 정리 (기존 long-file audit 이력의 연장).
+12. 모델/정책 레벨 테스트 확장 (KPD가 device-free로 작성 가능한 영역 전반).
+13. 롱파일 분할·구조 정리 (기존 long-file audit 이력의 연장).
 
 ## 금지 목록 (근거 문서화됨)
 
