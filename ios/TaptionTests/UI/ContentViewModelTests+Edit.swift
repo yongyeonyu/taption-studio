@@ -24,6 +24,44 @@ extension ContentViewModelTests {
         #expect(!model.unsavedSubtitleChanges.hasTimingChange(for: segmentID))
     }
 
+    @Test func textOnlyEditPatchesTimelineAndScriptCachesWithoutTimingRebuild() {
+        let model = ContentViewModel(previewMode: false)
+        let segments = (0..<12).map { index in
+            SubtitleSegment(
+                index: index + 1,
+                start: Double(index),
+                end: Double(index) + 0.8,
+                text: "Caption \(index)"
+            )
+        }
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 12,
+            currentFrame: 0,
+            totalFrames: 360,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "cache.mp4"
+        )
+        model.subtitles = segments
+        let target = segments[6]
+        let previousRevision = model.subtitleSourceRevision
+        _ = model.timelineDerivedState()
+        _ = model.scriptEditableSegments
+
+        model.updateSubtitleText(for: target.id, to: "즉시 반영")
+
+        let cache = model.timelineDerivedState()
+        #expect(model.subtitleSourceRevision == previousRevision + 1)
+        #expect(cache.signature.sourceFingerprint == model.subtitleSourceRevision)
+        #expect(cache.displayedSubtitleFrameIndex.segment(id: target.id)?.text == "즉시 반영")
+        #expect(cache.timelineSubtitleFrameIndex.segment(id: target.id)?.text == "즉시 반영")
+        #expect(cache.playbackBoundarySnapshot.activeSubtitleProjection(currentFrame: 185)?.segment.text == "즉시 반영")
+        #expect(model.scriptEditableSegments.first(where: { $0.id == target.id })?.text == "즉시 반영")
+        #expect(cache.displayedSubtitleFrameIndex.segment(id: target.id)?.start == target.start)
+        #expect(cache.displayedSubtitleFrameIndex.segment(id: target.id)?.end == target.end)
+    }
+
     @Test func successfulSRTExportClearsUnsavedSubtitleMarkers() {
         let model = ContentViewModel(previewMode: true)
         let segmentID = model.subtitles[0].id

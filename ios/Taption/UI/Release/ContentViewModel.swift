@@ -423,6 +423,56 @@ final class ContentViewModel: ObservableObject {
         let playbackBoundarySnapshot: PlaybackSubtitleSync.PlaybackBoundarySnapshot
         let subtitleIndexSnapshot: SubtitleSegmentIndexSnapshot
         let overlappingSubtitleIDs: Set<UUID>
+
+        func replacingText(
+            segmentID: UUID,
+            text: String,
+            sourceFingerprint: Int
+        ) -> TimelineCache? {
+            guard let displayedIndex = displayedSubtitleIndexByID[segmentID],
+                  displayedSubtitles.indices.contains(displayedIndex),
+                  let displayOffset = subtitleIndexSnapshot.displayOffsetByID[segmentID],
+                  editorSubtitles.indices.contains(displayOffset),
+                  timelineSubtitles.indices.contains(displayOffset),
+                  let displayedFrameIndex = displayedSubtitleFrameIndex.replacingText(
+                    segmentID: segmentID,
+                    with: text
+                  ),
+                  let timelineFrameIndex = timelineSubtitleFrameIndex.replacingText(
+                    segmentID: segmentID,
+                    with: text
+                  ),
+                  let playbackSnapshot = playbackBoundarySnapshot.replacingText(
+                    segmentID: segmentID,
+                    with: text
+                  ) else {
+                return nil
+            }
+            var displayed = displayedSubtitles
+            displayed[displayedIndex] = displayed[displayedIndex].updatingText(text)
+            var editor = editorSubtitles
+            editor[displayOffset] = editor[displayOffset].updatingText(text)
+            var timeline = timelineSubtitles
+            timeline[displayOffset] = timeline[displayOffset].updatingText(text)
+            return TimelineCache(
+                signature: TimelineCacheSignature(
+                    sourceFingerprint: sourceFingerprint,
+                    fpsMilliframe: signature.fpsMilliframe,
+                    totalFrames: signature.totalFrames
+                ),
+                displayedSubtitles: displayed,
+                displayedSubtitleIndexByID: displayedSubtitleIndexByID,
+                timelineTotalFrames: timelineTotalFrames,
+                timelineDurationFrameTime: timelineDurationFrameTime,
+                editorSubtitles: editor,
+                timelineSubtitles: timeline,
+                displayedSubtitleFrameIndex: displayedFrameIndex,
+                timelineSubtitleFrameIndex: timelineFrameIndex,
+                playbackBoundarySnapshot: playbackSnapshot,
+                subtitleIndexSnapshot: subtitleIndexSnapshot,
+                overlappingSubtitleIDs: overlappingSubtitleIDs
+            )
+        }
     }
 
     struct ScriptEditableSegmentsCache: Equatable {
@@ -1230,10 +1280,19 @@ final class ContentViewModel: ObservableObject {
         }
         let overlappingIDs = SubtitleTimelineRows.overlappingSegmentIDs(
             for: correctedSubtitles,
-            fps: normalizedFPS
+            fps: normalizedFPS,
+            alreadyCorrectedForQuantization: true
         )
 
         let timelineSubtitles = correctedSubtitles.isEmpty ? [] : rows
+        let displayedSubtitleFrameIndex = FrameClockSegmentIndex(
+            subtitles: correctedSubtitles,
+            fps: normalizedFPS
+        )
+        let timelineSubtitleFrameIndex = FrameClockSegmentIndex(
+            subtitles: timelineSubtitles,
+            fps: normalizedFPS
+        )
         let cache = TimelineCache(
             signature: signature,
             displayedSubtitles: correctedSubtitles,
@@ -1242,17 +1301,10 @@ final class ContentViewModel: ObservableObject {
             timelineDurationFrameTime: timelineDurationFrameTime,
             editorSubtitles: rows,
             timelineSubtitles: timelineSubtitles,
-            displayedSubtitleFrameIndex: FrameClockSegmentIndex(
-                subtitles: correctedSubtitles,
-                fps: normalizedFPS
-            ),
-            timelineSubtitleFrameIndex: FrameClockSegmentIndex(
-                subtitles: timelineSubtitles,
-                fps: normalizedFPS
-            ),
+            displayedSubtitleFrameIndex: displayedSubtitleFrameIndex,
+            timelineSubtitleFrameIndex: timelineSubtitleFrameIndex,
             playbackBoundarySnapshot: PlaybackSubtitleSync.PlaybackBoundarySnapshot(
-                subtitles: timelineSubtitles,
-                fps: normalizedFPS
+                frameIndex: timelineSubtitleFrameIndex
             ),
             subtitleIndexSnapshot: SubtitleSegmentIndexSnapshot(
                 displayRows: timelineSubtitles,

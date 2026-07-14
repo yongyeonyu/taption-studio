@@ -1236,6 +1236,37 @@ private final class NLEClipTrimEdgeAutoScrollSession {
     var currentFrame = 0
 }
 
+enum NLEClipStripRenderWindow {
+    static func indexRange(
+        blocks: [NLEMulticlipTimelinePlanner.ClipStripBlock],
+        totalFrames: Int,
+        layout: TimelineViewportLayout
+    ) -> ClosedRange<Int>? {
+        let frameRange = SubtitleSegmentRenderWindow.visibleFrameRangeWithViewportPadding(
+            for: layout,
+            totalFrames: totalFrames
+        )
+        return SubtitleSegmentRenderWindow.visibleBlockIndexRange(
+            count: blocks.count,
+            lowerBoundFrame: frameRange.lowerBound,
+            upperBoundFrame: frameRange.upperBound,
+            startFrameAt: { blocks[$0].timelineStartFrame },
+            endFrameAt: { blocks[$0].timelineEndFrame }
+        )
+    }
+
+    static func blocks(
+        from blocks: [NLEMulticlipTimelinePlanner.ClipStripBlock],
+        totalFrames: Int,
+        layout: TimelineViewportLayout
+    ) -> ArraySlice<NLEMulticlipTimelinePlanner.ClipStripBlock> {
+        guard let range = indexRange(blocks: blocks, totalFrames: totalFrames, layout: layout) else {
+            return blocks[blocks.startIndex..<blocks.startIndex]
+        }
+        return blocks[range]
+    }
+}
+
 struct NLEClipStripView: View {
     static let height: CGFloat = 34
     private static let selectedMinimumWidth: CGFloat = 148
@@ -1297,7 +1328,7 @@ struct NLEClipStripView: View {
                         .frame(height: 1)
                 }
 
-            ForEach(blocks) { block in
+            ForEach(visibleBlocks) { block in
                 clipButton(block)
             }
 
@@ -1324,6 +1355,14 @@ struct NLEClipStripView: View {
         .clipped()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("strip.nle_clips")
+    }
+
+    private var visibleBlocks: ArraySlice<NLEMulticlipTimelinePlanner.ClipStripBlock> {
+        NLEClipStripRenderWindow.blocks(
+            from: blocks,
+            totalFrames: totalFrames,
+            layout: layout
+        )
     }
 
     private func clipButton(_ block: NLEMulticlipTimelinePlanner.ClipStripBlock) -> some View {

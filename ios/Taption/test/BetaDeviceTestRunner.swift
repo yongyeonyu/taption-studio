@@ -415,6 +415,11 @@ extension ContentViewModel {
                 configuration: configuration,
                 proofLogger: proofLogger
             )
+        case .interactionPerformance:
+            await performInteractionPerformanceBetaDeviceTest(
+                configuration: configuration,
+                proofLogger: proofLogger
+            )
         }
     }
 

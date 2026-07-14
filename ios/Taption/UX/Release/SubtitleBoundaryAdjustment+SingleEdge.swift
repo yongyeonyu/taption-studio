@@ -41,13 +41,15 @@ extension SubtitleBoundaryAdjustment {
 
         let inferredTotalFrames = maxEndFrame(ranges)
         let resolvedTotalFrames = max(totalFrames, targetFrame, inferredTotalFrames)
-        let snapCandidates = snapCandidates(
-            from: rows,
-            ranges: ranges,
-            totalFrames: resolvedTotalFrames,
-            excluding: current.id,
-            playheadFrame: playheadFrame
-        )
+        let snapCandidates = enableMagnetSnapping
+            ? snapCandidates(
+                from: rows,
+                ranges: ranges,
+                totalFrames: resolvedTotalFrames,
+                excluding: current.id,
+                playheadFrame: playheadFrame
+            )
+            : []
         let originalRanges = ranges
         let toleranceFrames = 0
 
@@ -152,13 +154,15 @@ extension SubtitleBoundaryAdjustment {
         let currentEndFrame = currentRange.endFrame
         let inferredTotalFrames = maxEndFrame(ranges)
         let resolvedTotalFrames = max(totalFrames, targetFrame, inferredTotalFrames)
-        let snapCandidates = snapCandidates(
-            from: rows,
-            ranges: ranges,
-            totalFrames: resolvedTotalFrames,
-            excluding: current.id,
-            playheadFrame: playheadFrame
-        )
+        let snapCandidates = enableMagnetSnapping
+            ? snapCandidates(
+                from: rows,
+                ranges: ranges,
+                totalFrames: resolvedTotalFrames,
+                excluding: current.id,
+                playheadFrame: playheadFrame
+            )
+            : []
         let originalRanges = ranges
         var deletedIDs = Set<UUID>()
 

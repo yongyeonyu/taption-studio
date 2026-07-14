@@ -10,6 +10,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
     var textAlignment: NSTextAlignment = .left
     let accessibilityIdentifier: String
     @ObservedObject var keyboardNavigationController: EditorTextInputNavigationController
+    @ObservedObject private var textSynchronizationStore: EditorTextSynchronizationStore
     var keyboardNavigationMode: KeyboardNavigationOverlayMode?
     var keyboardNavigationSegmentID: UUID?
     var onReturnWithoutShift: () -> Void = {}
@@ -21,6 +22,49 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
     var isInputLocked = false
     var allowsFocusAcquisition = true
     var keepsKeyboardLocked = false
+
+    init(
+        text: Binding<String>,
+        isFocused: Binding<Bool>,
+        font: UIFont,
+        textColor: Color,
+        textAlignment: NSTextAlignment = .left,
+        accessibilityIdentifier: String,
+        keyboardNavigationController: EditorTextInputNavigationController,
+        keyboardNavigationMode: KeyboardNavigationOverlayMode? = nil,
+        keyboardNavigationSegmentID: UUID? = nil,
+        onReturnWithoutShift: @escaping () -> Void = {},
+        onMoveUp: (() -> Void)? = nil,
+        onMoveDown: (() -> Void)? = nil,
+        onEscapePressed: (() -> Void)? = nil,
+        onTabPressed: (() -> Void)? = nil,
+        onFocusRequested: (() -> Void)? = nil,
+        isInputLocked: Bool = false,
+        allowsFocusAcquisition: Bool = true,
+        keepsKeyboardLocked: Bool = false
+    ) {
+        _text = text
+        _isFocused = isFocused
+        self.font = font
+        self.textColor = textColor
+        self.textAlignment = textAlignment
+        self.accessibilityIdentifier = accessibilityIdentifier
+        self.keyboardNavigationController = keyboardNavigationController
+        _textSynchronizationStore = ObservedObject(
+            wrappedValue: keyboardNavigationController.textSynchronizationStore
+        )
+        self.keyboardNavigationMode = keyboardNavigationMode
+        self.keyboardNavigationSegmentID = keyboardNavigationSegmentID
+        self.onReturnWithoutShift = onReturnWithoutShift
+        self.onMoveUp = onMoveUp
+        self.onMoveDown = onMoveDown
+        self.onEscapePressed = onEscapePressed
+        self.onTabPressed = onTabPressed
+        self.onFocusRequested = onFocusRequested
+        self.isInputLocked = isInputLocked
+        self.allowsFocusAcquisition = allowsFocusAcquisition
+        self.keepsKeyboardLocked = keepsKeyboardLocked
+    }
 
     func makeCoordinator() -> Coordinator {
         Coordinator(parent: self)
@@ -100,7 +144,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         }
 
         let synchronizedState = keyboardNavigationSegmentID.flatMap { segmentID in
-            keyboardNavigationController.synchronizedTextState.flatMap {
+            textSynchronizationStore.state.flatMap {
                 $0.segmentID == segmentID ? $0 : nil
             }
         }

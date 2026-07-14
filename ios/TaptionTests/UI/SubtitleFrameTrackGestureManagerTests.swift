@@ -782,7 +782,8 @@ struct SubtitleFrameTrackGestureManagerTests {
         )
 
         let previewRanges = manager.boundaryDragPreviewFrameRanges ?? [:]
-        #expect(previewRanges[gap.id]?.startFrame == 90)
+        #expect(previewRanges[gap.id] == nil)
+        #expect(manager.dragPreviewSourceFrameRanges?[gap.id]?.startFrame == 90)
         #expect(previewRanges[moving.id]?.startFrame == 91)
         #expect(manager.segmentMoveSuppressesGapCandidateAttachment)
         #expect(manager.segmentMoveInsertionCursorFrame == 121)
@@ -1114,7 +1115,8 @@ struct SubtitleFrameTrackGestureManagerTests {
 
         let previewRanges = manager.boundaryDragPreviewFrameRanges ?? [:]
         #expect(previewStart == 60)
-        #expect(previewRanges[first.id]?.startFrame == 0)
+        #expect(previewRanges[first.id] == nil)
+        #expect(manager.dragPreviewSourceFrameRanges?[first.id]?.startFrame == 0)
         #expect(previewRanges[third.id]?.startFrame == 30)
         #expect(previewRanges[moving.id]?.startFrame == 60)
         #expect(manager.activeBoundarySnapFeedback?.candidateKind == "subtitle")

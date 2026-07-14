@@ -4,6 +4,41 @@ import Testing
 @testable import Taption
 
 struct NLEClipStripTimelineLayoutTests {
+    @Test func clipStripMaterializesOnlyPaddedVisibleWindow() {
+        var blocks: [NLEMulticlipTimelinePlanner.ClipStripBlock] = []
+        blocks.reserveCapacity(300)
+        for index in 0..<300 {
+            let block = NLEMulticlipTimelinePlanner.ClipStripBlock(
+                id: "clip-\(index)",
+                displayName: "Clip \(index)",
+                timelineStartFrame: index * 180,
+                timelineEndFrame: (index + 1) * 180,
+                leadingFraction: CGFloat(index) / 300,
+                widthFraction: 1 / 300,
+                isSelected: index == 150
+            )
+            blocks.append(block)
+        }
+        let layout = TimelineViewportLayout(
+            viewportWidth: 1_024,
+            contentWidth: 230_400,
+            contentOffsetX: -114_688,
+            playheadContentX: 115_200,
+            playheadScreenX: 512,
+            isPlayheadVisible: true
+        )
+
+        let rendered = NLEClipStripRenderWindow.blocks(
+            from: blocks,
+            totalFrames: 54_000,
+            layout: layout
+        )
+
+        #expect(rendered.count >= 2)
+        #expect(rendered.count < 10)
+        #expect(rendered.contains { $0.id == "clip-150" })
+    }
+
     @Test func clipStripXCoordinatesUseTimelineContentWidthInsteadOfViewportWidth() {
         let contentX = NLEClipStripTimelineLayout.contentX(
             forFrame: 600,

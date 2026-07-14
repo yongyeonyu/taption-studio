@@ -9,6 +9,21 @@ struct EditorSynchronizedTextState: Equatable {
 }
 
 @MainActor
+final class EditorTextSynchronizationStore: ObservableObject {
+    @Published private(set) var state: EditorSynchronizedTextState?
+
+    func synchronize(_ state: EditorSynchronizedTextState) {
+        guard self.state != state else { return }
+        self.state = state
+    }
+
+    func clear() {
+        guard state != nil else { return }
+        state = nil
+    }
+}
+
+@MainActor
 final class EditorTextInputNavigationController: ObservableObject {
     static let keyboardRetentionReleaseDelayNanoseconds: UInt64 = 1_350_000_000
     static let boundaryDragKeyboardPreservationReleaseDelayNanoseconds: UInt64 = 650_000_000
@@ -50,7 +65,10 @@ final class EditorTextInputNavigationController: ObservableObject {
     private(set) var pendingExplicitKeyboardHideSegmentID: UUID?
     private(set) var pendingExplicitKeyboardHideUptime: TimeInterval = 0
     @Published private(set) var isKeyboardRetentionActive = false
-    @Published private(set) var synchronizedTextState: EditorSynchronizedTextState?
+    let textSynchronizationStore = EditorTextSynchronizationStore()
+    var synchronizedTextState: EditorSynchronizedTextState? {
+        textSynchronizationStore.state
+    }
 
     var onMoveUp: (() -> Void)?
     var onMoveDown: (() -> Void)?
@@ -238,7 +256,7 @@ final class EditorTextInputNavigationController: ObservableObject {
             clearExplicitKeyboardHideRequest()
         }
         deactivateKeyboardRetentionImmediately()
-        synchronizedTextState = nil
+        textSynchronizationStore.clear()
     }
 
     func synchronizeTextState(
@@ -251,8 +269,7 @@ final class EditorTextInputNavigationController: ObservableObject {
             text: text,
             selectedRange: selectedRange
         )
-        guard synchronizedTextState != state else { return }
-        synchronizedTextState = state
+        textSynchronizationStore.synchronize(state)
     }
 
     @discardableResult

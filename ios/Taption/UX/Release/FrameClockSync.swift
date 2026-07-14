@@ -114,8 +114,53 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
         entriesByID = idMap
     }
 
+    private init(
+        entriesByLowerBound: [Entry],
+        prefixMaxUpperBound: [Int],
+        firstEntry: Entry?,
+        lastEntry: Entry?,
+        entriesByID: [UUID: Entry]
+    ) {
+        self.entriesByLowerBound = entriesByLowerBound
+        self.prefixMaxUpperBound = prefixMaxUpperBound
+        self.firstEntry = firstEntry
+        self.lastEntry = lastEntry
+        self.entriesByID = entriesByID
+    }
+
+    func replacingText(segmentID: UUID, with text: String) -> FrameClockSegmentIndex? {
+        guard let previous = entriesByID[segmentID] else { return nil }
+        let replacementSegment = previous.segment.updatingText(text)
+        let replacement = Entry(
+            id: previous.id,
+            sourceOrder: previous.sourceOrder,
+            segmentIndex: previous.segmentIndex,
+            lowerBound: previous.lowerBound,
+            upperBound: previous.upperBound,
+            segment: replacementSegment
+        )
+        guard let sortedOffset = entriesByLowerBound.firstIndex(where: { $0.id == segmentID }) else {
+            return nil
+        }
+        var sortedEntries = entriesByLowerBound
+        sortedEntries[sortedOffset] = replacement
+        var idEntries = entriesByID
+        idEntries[segmentID] = replacement
+        return FrameClockSegmentIndex(
+            entriesByLowerBound: sortedEntries,
+            prefixMaxUpperBound: prefixMaxUpperBound,
+            firstEntry: firstEntry?.id == segmentID ? replacement : firstEntry,
+            lastEntry: lastEntry?.id == segmentID ? replacement : lastEntry,
+            entriesByID: idEntries
+        )
+    }
+
     var isEmpty: Bool {
         entriesByLowerBound.isEmpty
+    }
+
+    var segmentCount: Int {
+        entriesByLowerBound.count
     }
 
     func activeSegmentID(currentFrame: Int) -> UUID? {

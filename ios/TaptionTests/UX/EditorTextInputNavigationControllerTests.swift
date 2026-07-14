@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import Testing
 import UIKit
@@ -7,6 +8,31 @@ struct EditorTextInputNavigationControllerTests {
     private static let retentionReleaseWaitNanoseconds: UInt64 = 1_700_000_000
     private static let boundaryDragReleaseWaitNanoseconds: UInt64 = 800_000_000
     private static let focusAcquisitionReleaseWaitNanoseconds: UInt64 = 1_600_000_000
+
+    @MainActor
+    @Test func synchronizedCaretPublishesOnlyToLeafStore() {
+        let controller = EditorTextInputNavigationController()
+        let segmentID = UUID()
+        var controllerPublishCount = 0
+        var leafPublishCount = 0
+        let controllerToken = controller.objectWillChange.sink { _ in
+            controllerPublishCount += 1
+        }
+        let leafToken = controller.textSynchronizationStore.objectWillChange.sink { _ in
+            leafPublishCount += 1
+        }
+
+        controller.synchronizeTextState(
+            segmentID: segmentID,
+            text: "입력",
+            selectedRange: NSRange(location: 2, length: 0)
+        )
+
+        #expect(controller.synchronizedTextState?.segmentID == segmentID)
+        #expect(controllerPublishCount == 0)
+        #expect(leafPublishCount == 1)
+        withExtendedLifetime((controllerToken, leafToken)) {}
+    }
 
     @MainActor
     @Test func subtitleEditorTransferPreservesKeyboardUntilTargetFocusArrives() async {

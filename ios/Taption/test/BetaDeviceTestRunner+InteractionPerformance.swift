@@ -1,0 +1,472 @@
+import Combine
+import CoreGraphics
+import Foundation
+import UIKit
+
+#if DEBUG
+extension ContentViewModel {
+    func performInteractionPerformanceBetaDeviceTest(
+        configuration: BetaDeviceTestConfiguration,
+        proofLogger: BetaDeviceTestFileEventLogger
+    ) async {
+        let startedUptime = ProcessInfo.processInfo.systemUptime
+        let prepared = prepareBetaDeviceTestMedia(
+            mediaURL: configuration.mediaURL,
+            duration: configuration.duration,
+            pairedSubtitleURL: configuration.pairedSubtitleURL
+        )
+        let waveformSettled = await waitForInteractionPerformanceWaveform(timeoutSeconds: 45)
+        let sourceSubtitleCount = subtitles.filter { !$0.isGap }.count
+        let subtitleCountPassed = prepared.usedPairedSubtitle && sourceSubtitleCount == 1_000
+        let refreshRatePassed = UIScreen.main.maximumFramesPerSecond >= 120
+
+        var startedFields = betaDeviceTestFields(configuration: configuration)
+        startedFields.merge([
+            "workflow": .string("interaction_performance"),
+            "fixture_duration_sec": .double(configuration.duration),
+            "subtitle_count": .int(sourceSubtitleCount),
+            "expected_subtitle_count": .int(1_000),
+            "waveform_settled": .bool(waveformSettled),
+            "maximum_frames_per_second": .int(UIScreen.main.maximumFramesPerSecond),
+            "stage": .string("started")
+        ]) { _, new in new }
+        logAutomation("beta_device_test_interaction_performance_started", fields: startedFields)
+        proofLogger.log("beta_device_test_interaction_performance_started", fields: startedFields)
+
+        logBetaDeviceTestAssertion(
+            "interaction_performance_fixture",
+            passed: subtitleCountPassed && refreshRatePassed,
+            fields: [
+                "paired_subtitle_used": .bool(prepared.usedPairedSubtitle),
+                "subtitle_count": .int(sourceSubtitleCount),
+                "duration_sec": .double(videoState.duration),
+                "maximum_frames_per_second": .int(UIScreen.main.maximumFramesPerSecond),
+                "waveform_settled": .bool(waveformSettled)
+            ],
+            proofLogger: proofLogger
+        )
+
+        guard subtitleCountPassed else {
+            var failedFields = startedFields
+            failedFields["assertion_failure_count"] = .int(1)
+            failedFields["status"] = .string("failed")
+            logAutomation("beta_device_test_completed", fields: failedFields)
+            proofLogger.log("beta_device_test_completed", fields: failedFields)
+            return
+        }
+
+        let fps = videoState.normalizedFPS
+        let totalFrames = max(videoState.totalFrames, FrameClockSync.frame(for: 1_800, fps: fps, mode: .nearest))
+        let clipFixture = interactionPerformanceClipFixture(
+            mediaURL: configuration.mediaURL,
+            totalFrames: totalFrames,
+            fps: fps,
+            clipCount: 300
+        )
+        nleTimelineClips = clipFixture
+        nleTimelinePrimaryFPS = fps
+
+        let coldTimelineSamples = interactionPerformanceTimelineCalculationSamples(iterations: 24)
+        let coldTimelineP95 = Self.interactionPerformancePercentile(
+            coldTimelineSamples.sorted(),
+            percentile: 0.95
+        )
+        logInteractionPerformanceSamples(
+            event: "interaction_performance_subtitle_calculation",
+            samplesMS: coldTimelineSamples,
+            fields: [
+                "subtitle_count": .int(sourceSubtitleCount),
+                "timeline_row_count": .int(timelineSubtitles.count),
+                "iteration_count": .int(coldTimelineSamples.count),
+                "cache_mode": .string("forced_cold_rebuild")
+            ],
+            proofLogger: proofLogger
+        )
+
+        let keyboardResult = interactionPerformanceKeyboardSamples(iterations: 400)
+        var acceptanceFailureCount = coldTimelineP95 <= 16 ? 0 : 1
+        if keyboardResult.controllerPublishCount != 0 {
+            acceptanceFailureCount += 1
+        }
+        logInteractionPerformanceSamples(
+            event: "interaction_performance_keyboard_input",
+            samplesMS: keyboardResult.samplesMS,
+            fields: [
+                "input_count": .int(keyboardResult.samplesMS.count),
+                "navigation_controller_publish_count": .int(keyboardResult.controllerPublishCount),
+                "synchronization_publish_count": .int(keyboardResult.synchronizationPublishCount),
+                "input_path": .string("synchronized_text_and_utf16_caret")
+            ],
+            proofLogger: proofLogger
+        )
+
+        var postCommitTimelineRefreshMS: Double?
+        if let editedID = subtitles.dropFirst(subtitles.count / 2).first?.id,
+           let originalText = subtitle(for: editedID)?.text {
+            let commitStart = ProcessInfo.processInfo.systemUptime
+            updateSubtitleText(for: editedID, to: originalText + " 입력반응")
+            let commitMS = Self.interactionPerformanceElapsedMS(since: commitStart)
+            logInteractionPerformanceSamples(
+                event: "interaction_performance_keyboard_model_commit",
+                samplesMS: [commitMS],
+                fields: [
+                    "subtitle_count": .int(subtitles.count),
+                    "commit_mode": .string("single_debounced_commit")
+                ],
+                proofLogger: proofLogger
+            )
+            let refreshStart = ProcessInfo.processInfo.systemUptime
+            _ = timelineDerivedState()
+            let refreshMS = Self.interactionPerformanceElapsedMS(since: refreshStart)
+            postCommitTimelineRefreshMS = refreshMS
+            if refreshMS > 1 {
+                acceptanceFailureCount += 1
+            }
+            logInteractionPerformanceSamples(
+                event: "interaction_performance_keyboard_timeline_refresh",
+                samplesMS: [refreshMS],
+                fields: [
+                    "subtitle_count": .int(subtitles.count),
+                    "refresh_mode": .string("post_text_commit")
+                ],
+                proofLogger: proofLogger
+            )
+            _ = undoSubtitleEdit()
+        }
+
+        let zoomScales = interactionPerformanceZoomScales(
+            totalDuration: max(configuration.duration, videoState.duration),
+            detailWindowDuration: editorInterfaceSettings.zoomWindowDurationSeconds,
+            stepCount: 5
+        )
+        let viewportWidth: CGFloat = 1_024
+        let sourceRows = timelineSubtitles
+        let dragSegment = subtitles[min(subtitles.count - 1, subtitles.count / 2)]
+        let dragRange = FrameClockSync.segmentFrameRange(for: dragSegment, fps: fps)
+        let originalSubtitles = subtitles
+        let blocks = NLEMulticlipTimelinePlanner.clipStripBlocks(
+            for: clipFixture,
+            totalFrames: totalFrames,
+            selectedClipID: clipFixture[clipFixture.count / 2].id
+        )
+        var zoomFailureCount = 0
+
+        for scale in zoomScales {
+            timelineZoomScale = scale
+            var viewportState = TimelineViewportState()
+            let contentWidth = TimelineZoomState(scale: scale).contentWidth(fitting: viewportWidth)
+            viewportState.centerOnFrame(
+                dragRange.upperBound,
+                totalFrames: totalFrames,
+                viewportWidth: viewportWidth,
+                contentWidth: contentWidth
+            )
+            let layout = TimelineViewportLayout.make(
+                viewportWidth: viewportWidth,
+                currentFrame: dragRange.upperBound,
+                totalFrames: totalFrames,
+                zoomState: TimelineZoomState(scale: scale),
+                viewportState: viewportState,
+                followsPlaybackCentered: false,
+                usesFixedCenterPlayhead: false
+            )
+            let visibleFrameRange = SubtitleSegmentRenderWindow.visibleFrameRangeWithViewportPadding(
+                for: layout,
+                totalFrames: totalFrames,
+                viewportPaddingCount: 1
+            )
+            let visibleClipCount = SubtitleSegmentRenderWindow.visibleBlockIndexRange(
+                count: blocks.count,
+                lowerBoundFrame: visibleFrameRange.lowerBound,
+                upperBoundFrame: visibleFrameRange.upperBound,
+                startFrameAt: { blocks[$0].timelineStartFrame },
+                endFrameAt: { blocks[$0].timelineEndFrame }
+            ).map { $0.count } ?? 0
+            let materializedClipCount = NLEClipStripRenderWindow.indexRange(
+                blocks: blocks,
+                totalFrames: totalFrames,
+                layout: layout
+            ).map(\.count) ?? 0
+
+            let manager = SubtitleFrameTrackGestureManager()
+            manager.beginBoundaryDrag(
+                segmentID: dragSegment.id,
+                edge: .end,
+                behavior: .singleEdge,
+                subtitles: sourceRows,
+                videoState: videoState
+            )
+            var boundarySamples: [Double] = []
+            boundarySamples.reserveCapacity(120)
+            for sampleIndex in 0..<120 {
+                let progress = CGFloat(sampleIndex % 40) / 39
+                let viewportX = viewportWidth * (0.38 + progress * 0.24)
+                let targetFrame = layout.frame(atViewportX: viewportX, totalFrames: totalFrames)
+                let sampleStarted = ProcessInfo.processInfo.systemUptime
+                manager.updateBoundaryDrag(
+                    segmentID: dragSegment.id,
+                    edge: .end,
+                    behavior: .singleEdge,
+                    targetFrame: targetFrame,
+                    subtitles: sourceRows,
+                    videoState: videoState,
+                    totalFrames: totalFrames,
+                    speechRanges: waveformSpeechRanges,
+                    cutCandidates: timelineCutBoundaryCandidates,
+                    enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
+                    magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
+                )
+                boundarySamples.append(Self.interactionPerformanceElapsedMS(since: sampleStarted))
+            }
+            manager.cancelBoundaryDrag()
+
+            var clipGhostSamples: [Double] = []
+            clipGhostSamples.reserveCapacity(120)
+            let selectedBlock = blocks[blocks.count / 2]
+            for sampleIndex in 0..<120 {
+                let translation = CGFloat((sampleIndex % 41) - 20) * 2
+                let sampleStarted = ProcessInfo.processInfo.systemUptime
+                _ = NLEClipBoundaryGhostPolicy.resolve(
+                    edge: .trailing,
+                    edgeFrame: selectedBlock.timelineEndFrame,
+                    translationX: translation,
+                    totalFrames: totalFrames,
+                    contentWidth: layout.contentWidth,
+                    lowerBoundFrame: selectedBlock.timelineStartFrame + 1,
+                    upperBoundFrame: min(totalFrames, selectedBlock.timelineEndFrame + 180)
+                )
+                clipGhostSamples.append(Self.interactionPerformanceElapsedMS(since: sampleStarted))
+            }
+
+            var touchSamples: [Double] = []
+            touchSamples.reserveCapacity(32)
+            for sampleIndex in 0..<32 {
+                let viewportX = viewportWidth * CGFloat(sampleIndex + 1) / 33
+                let sampleStarted = ProcessInfo.processInfo.systemUptime
+                _ = NLEDragSkimmingPolicy.frame(
+                    atViewportX: viewportX,
+                    layout: layout,
+                    totalFrames: totalFrames,
+                    surface: .globalCanvasDrag
+                )
+                touchSamples.append(Self.interactionPerformanceElapsedMS(since: sampleStarted))
+            }
+
+            let zoomPercent = Self.interactionPerformanceZoomPercent(scale: scale)
+            let zoomPassed = boundarySamples.allSatisfy { $0.isFinite && $0 >= 0 }
+                && clipGhostSamples.allSatisfy { $0.isFinite && $0 >= 0 }
+                && touchSamples.allSatisfy { $0.isFinite && $0 >= 0 }
+                && Self.interactionPerformancePercentile(boundarySamples.sorted(), percentile: 0.50) <= 8.5
+                && Self.interactionPerformancePercentile(boundarySamples.sorted(), percentile: 0.95) <= 9
+                && materializedClipCount == visibleClipCount
+                && subtitles == originalSubtitles
+            if !zoomPassed { zoomFailureCount += 1 }
+
+            let sharedFields: [String: AutomationLogValue] = [
+                "zoom_scale": .double(scale),
+                "zoom_percent": .int(zoomPercent),
+                "triangle_or_higher": .bool(scale + 0.0001 >= zoomScales[0]),
+                "visible_frame_count": .int(max(0, visibleFrameRange.upperBound - visibleFrameRange.lowerBound)),
+                "clip_count": .int(blocks.count),
+                "current_materialized_clip_count": .int(materializedClipCount),
+                "visible_clip_count": .int(visibleClipCount),
+                "subtitle_count": .int(sourceSubtitleCount),
+                "timeline_row_count": .int(sourceRows.count)
+            ]
+            logInteractionPerformanceSamples(
+                event: "interaction_performance_subtitle_boundary_drag",
+                samplesMS: boundarySamples,
+                fields: sharedFields,
+                proofLogger: proofLogger
+            )
+            logInteractionPerformanceSamples(
+                event: "interaction_performance_clip_drag",
+                samplesMS: clipGhostSamples,
+                fields: sharedFields,
+                proofLogger: proofLogger
+            )
+            logInteractionPerformanceSamples(
+                event: "interaction_performance_touch_mapping",
+                samplesMS: touchSamples,
+                fields: sharedFields,
+                proofLogger: proofLogger
+            )
+        }
+
+        timelineZoomScale = zoomScales.first ?? timelineZoomScale
+        let assertionFailureCount = (subtitleCountPassed ? 0 : 1)
+            + (refreshRatePassed ? 0 : 1)
+            + zoomFailureCount
+            + acceptanceFailureCount
+        logBetaDeviceTestAssertion(
+            "interaction_performance_acceptance",
+            passed: assertionFailureCount == 0,
+            fields: [
+                "cold_timeline_p95_ms": .double(coldTimelineP95),
+                "keyboard_parent_publish_count": .int(keyboardResult.controllerPublishCount),
+                "post_commit_timeline_refresh_ms": .double(postCommitTimelineRefreshMS ?? -1),
+                "zoom_failure_count": .int(zoomFailureCount),
+                "maximum_frames_per_second": .int(UIScreen.main.maximumFramesPerSecond)
+            ],
+            proofLogger: proofLogger
+        )
+        var completedFields = betaDeviceTestFields(configuration: configuration)
+        completedFields.merge([
+            "workflow": .string("interaction_performance"),
+            "elapsed_sec": .double(ProcessInfo.processInfo.systemUptime - startedUptime),
+            "subtitle_count": .int(sourceSubtitleCount),
+            "clip_count": .int(blocks.count),
+            "zoom_sample_count": .int(zoomScales.count),
+            "maximum_frames_per_second": .int(UIScreen.main.maximumFramesPerSecond),
+            "assertion_failure_count": .int(assertionFailureCount),
+            "status": .string(assertionFailureCount == 0 ? "ok" : "failed")
+        ]) { _, new in new }
+        logAutomation("beta_device_test_interaction_performance_completed", fields: completedFields)
+        proofLogger.log("beta_device_test_interaction_performance_completed", fields: completedFields)
+        logAutomation("beta_device_test_completed", fields: completedFields)
+        proofLogger.log("beta_device_test_completed", fields: completedFields)
+    }
+
+    private func waitForInteractionPerformanceWaveform(timeoutSeconds: TimeInterval) async -> Bool {
+        let deadline = ProcessInfo.processInfo.systemUptime + max(0, timeoutSeconds)
+        while waveformLoadState.isLoading, ProcessInfo.processInfo.systemUptime < deadline {
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+        return !waveformLoadState.isLoading
+    }
+
+    private func interactionPerformanceTimelineCalculationSamples(iterations: Int) -> [Double] {
+        var samples: [Double] = []
+        samples.reserveCapacity(max(0, iterations))
+        for _ in 0..<max(0, iterations) {
+            timelineCache = nil
+            let started = ProcessInfo.processInfo.systemUptime
+            _ = timelineDerivedState()
+            samples.append(Self.interactionPerformanceElapsedMS(since: started))
+        }
+        return samples
+    }
+
+    private func interactionPerformanceKeyboardSamples(
+        iterations: Int
+    ) -> (samplesMS: [Double], controllerPublishCount: Int, synchronizationPublishCount: Int) {
+        let controller = EditorTextInputNavigationController()
+        var controllerPublishCount = 0
+        let controllerToken = controller.objectWillChange.sink { _ in
+            controllerPublishCount += 1
+        }
+        var synchronizationPublishCount = 0
+        let synchronizationToken = controller.textSynchronizationStore.objectWillChange.sink { _ in
+            synchronizationPublishCount += 1
+        }
+        var samples: [Double] = []
+        samples.reserveCapacity(max(0, iterations))
+        let segmentID = subtitles[subtitles.count / 2].id
+        for index in 0..<max(0, iterations) {
+            let text = "입력 반응성 \(index)"
+            let started = ProcessInfo.processInfo.systemUptime
+            controller.synchronizeTextState(
+                segmentID: segmentID,
+                text: text,
+                selectedRange: NSRange(location: (text as NSString).length, length: 0)
+            )
+            samples.append(Self.interactionPerformanceElapsedMS(since: started))
+        }
+        withExtendedLifetime(controllerToken) {}
+        withExtendedLifetime(synchronizationToken) {}
+        return (samples, controllerPublishCount, synchronizationPublishCount)
+    }
+
+    private func interactionPerformanceZoomScales(
+        totalDuration: TimeInterval,
+        detailWindowDuration: TimeInterval,
+        stepCount: Int
+    ) -> [Double] {
+        let triangleScale = TimelineZoomState.timelineEditingScaleThreshold(
+            totalDuration: totalDuration,
+            detailWindowDuration: detailWindowDuration
+        )
+        let maximumScale = TimelineZoomState.maximumScale
+        let count = max(2, stepCount)
+        guard triangleScale < maximumScale else { return [maximumScale] }
+        return (0..<count).map { index in
+            let progress = Double(index) / Double(count - 1)
+            return triangleScale * pow(maximumScale / triangleScale, progress)
+        }
+    }
+
+    private func interactionPerformanceClipFixture(
+        mediaURL: URL,
+        totalFrames: Int,
+        fps: Double,
+        clipCount: Int
+    ) -> [AISSProjectMappedClip] {
+        let count = max(1, clipCount)
+        let framesPerClip = max(1, totalFrames / count)
+        return (0..<count).map { index in
+            let startFrame = index * framesPerClip
+            let endFrame = index == count - 1
+                ? totalFrames
+                : min(totalFrames, startFrame + framesPerClip)
+            return AISSProjectMappedClip(
+                id: "interaction_clip_\(index)",
+                order: index,
+                kind: .video,
+                sourceURL: mediaURL,
+                displayName: "Clip \(index + 1)",
+                timelineStartFrame: startFrame,
+                timelineEndFrame: endFrame,
+                timelineStart: FrameClockSync.time(for: startFrame, fps: fps),
+                timelineEnd: FrameClockSync.time(for: endFrame, fps: fps),
+                sourceFrameCount: max(1, endFrame - startFrame),
+                sourceDuration: FrameClockSync.time(for: max(1, endFrame - startFrame), fps: fps),
+                sourceStartFrame: startFrame,
+                sourceEndFrame: endFrame,
+                sourceMediaFrameCount: totalFrames,
+                sourceMediaDuration: FrameClockSync.time(for: totalFrames, fps: fps),
+                fps: fps,
+                sourceSize: videoState.resolution,
+                sourceInstanceID: "interaction_performance_source"
+            )
+        }
+    }
+
+    private func logInteractionPerformanceSamples(
+        event: String,
+        samplesMS: [Double],
+        fields additionalFields: [String: AutomationLogValue],
+        proofLogger: BetaDeviceTestFileEventLogger
+    ) {
+        let sorted = samplesMS.sorted()
+        var fields = additionalFields
+        fields["sample_count"] = .int(sorted.count)
+        fields["p50_ms"] = .double(Self.interactionPerformancePercentile(sorted, percentile: 0.50))
+        fields["p95_ms"] = .double(Self.interactionPerformancePercentile(sorted, percentile: 0.95))
+        fields["max_ms"] = .double(sorted.last ?? 0)
+        fields["status"] = .string(sorted.isEmpty ? "failed" : "ok")
+        logAutomation(event, fields: fields)
+        proofLogger.log(event, fields: fields)
+    }
+
+    private static func interactionPerformanceElapsedMS(since start: TimeInterval) -> Double {
+        max(0, (ProcessInfo.processInfo.systemUptime - start) * 1_000)
+    }
+
+    private static func interactionPerformancePercentile(
+        _ sorted: [Double],
+        percentile: Double
+    ) -> Double {
+        guard !sorted.isEmpty else { return 0 }
+        let rank = Int(ceil(Double(sorted.count) * min(1, max(0, percentile)))) - 1
+        return sorted[min(sorted.count - 1, max(0, rank))]
+    }
+
+    private static func interactionPerformanceZoomPercent(scale: Double) -> Int {
+        let logMin = log(TimelineZoomState.fitScale)
+        let logMax = log(TimelineZoomState.maximumScale)
+        let logCurrent = log(TimelineZoomState.clampedScale(scale))
+        let progress = logMax > logMin ? (logCurrent - logMin) / (logMax - logMin) : 0
+        return Int((progress * 100).rounded())
+    }
+}
+#endif

@@ -164,38 +164,12 @@ extension SubtitleFrameTrackGestureManager {
             enableMagnetSnapping: enableMagnetSnapping,
             magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
-        let requestedPauseSignature = boundaryDragPauseSignature(
-            segmentID: segmentID,
-            edge: edge,
-            requestedFrame: smoothedTargetFrame,
-            proposal: requestedProposal,
-            snapFeedback: SubtitleBoundarySnapFeedback.resolve(
-                from: source,
-                segmentID: segmentID,
-                edge: edge,
-                behavior: behavior,
-                requestedFrame: smoothedTargetFrame,
-                fps: videoState.normalizedFPS,
-                totalFrames: totalFrames,
-                playheadFrame: playheadFrame,
-                speechRanges: speechRanges,
-                cutCandidates: cutCandidates,
-                context: boundaryDragContext,
-                candidateCache: snapCandidateCache,
-                enableMagnetSnapping: enableMagnetSnapping,
-                magnetSnappingStrengthStep: magnetSnappingStrengthStep
-            )
-        )
-        let effectiveTargetFrame = pausedBoundaryDragTargetFrame(
-            requestedFrame: smoothedTargetFrame,
-            pauseSignature: requestedPauseSignature
-        )
-        let resolvedSnapFeedback = SubtitleBoundarySnapFeedback.resolve(
+        let requestedSnapFeedback = SubtitleBoundarySnapFeedback.resolve(
             from: source,
             segmentID: segmentID,
             edge: edge,
             behavior: behavior,
-            requestedFrame: effectiveTargetFrame,
+            requestedFrame: smoothedTargetFrame,
             fps: videoState.normalizedFPS,
             totalFrames: totalFrames,
             playheadFrame: playheadFrame,
@@ -206,6 +180,35 @@ extension SubtitleFrameTrackGestureManager {
             enableMagnetSnapping: enableMagnetSnapping,
             magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
+        let requestedPauseSignature = boundaryDragPauseSignature(
+            segmentID: segmentID,
+            edge: edge,
+            requestedFrame: smoothedTargetFrame,
+            proposal: requestedProposal,
+            snapFeedback: requestedSnapFeedback
+        )
+        let effectiveTargetFrame = pausedBoundaryDragTargetFrame(
+            requestedFrame: smoothedTargetFrame,
+            pauseSignature: requestedPauseSignature
+        )
+        let resolvedSnapFeedback = effectiveTargetFrame == smoothedTargetFrame
+            ? requestedSnapFeedback
+            : SubtitleBoundarySnapFeedback.resolve(
+                from: source,
+                segmentID: segmentID,
+                edge: edge,
+                behavior: behavior,
+                requestedFrame: effectiveTargetFrame,
+                fps: videoState.normalizedFPS,
+                totalFrames: totalFrames,
+                playheadFrame: playheadFrame,
+                speechRanges: speechRanges,
+                cutCandidates: cutCandidates,
+                context: boundaryDragContext,
+                candidateCache: snapCandidateCache,
+                enableMagnetSnapping: enableMagnetSnapping,
+                magnetSnappingStrengthStep: magnetSnappingStrengthStep
+            )
         let adjustedTargetFrame = resolvedSnapFeedback?.snapFrame ?? effectiveTargetFrame
         let singleGapLookupStarted = ProcessInfo.processInfo.systemUptime
         let singleGapAttachmentFrame = Self.singleGapAttachmentFrameIfNearOneGapClose(
@@ -222,8 +225,13 @@ extension SubtitleFrameTrackGestureManager {
         activeBoundaryDragFrame = previewTargetFrame
         // Deletion/overwrite popups are only for real overwritten subtitle
         // segments. A single silence gap close must preview as a plain snap.
-        let proposal = singleGapAttachmentFrame == nil
-            ? SubtitleSegmentMergeProposal.resolveForDrag(
+        let proposal: SubtitleSegmentMergeProposal?
+        if singleGapAttachmentFrame != nil {
+            proposal = nil
+        } else if previewTargetFrame == smoothedTargetFrame {
+            proposal = requestedProposal
+        } else {
+            proposal = SubtitleSegmentMergeProposal.resolveForDrag(
                 from: source,
                 segmentID: segmentID,
                 edge: edge,
@@ -236,7 +244,7 @@ extension SubtitleFrameTrackGestureManager {
                 enableMagnetSnapping: enableMagnetSnapping,
                 magnetSnappingStrengthStep: magnetSnappingStrengthStep
             )
-            : nil
+        }
         let adjustedFrameRangesStarted = ProcessInfo.processInfo.systemUptime
         let adjustedFrameRanges = SubtitleBoundaryAdjustment.adjustedFrameRanges(
             from: source,
@@ -248,7 +256,10 @@ extension SubtitleFrameTrackGestureManager {
             playheadFrame: playheadFrame,
             behavior: behavior,
             context: boundaryDragContext,
-            enableMagnetSnapping: enableMagnetSnapping,
+            // The preview target has already passed the session-level candidate
+            // cache above. Re-running the full 2N candidate scan here made each
+            // 1,000-subtitle drag tick miss the 120-Hz budget.
+            enableMagnetSnapping: behavior == .singleEdgeMove ? enableMagnetSnapping : false,
             magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
         recordBoundaryAdjustedFrameRanges(startedAt: adjustedFrameRangesStarted)
@@ -285,23 +296,25 @@ extension SubtitleFrameTrackGestureManager {
             applySegmentMoveInsertionCursorRange(insertionCursorPreview.range)
         }
         updateBoundaryMergePreview(proposal)
-        let displaySnapFeedback = SubtitleBoundarySnapFeedback.resolve(
-            from: source,
-            segmentID: segmentID,
-            edge: edge,
-            behavior: behavior,
-            requestedFrame: previewTargetFrame,
-            previewFrameRanges: previewFrameRanges,
-            fps: videoState.normalizedFPS,
-            totalFrames: totalFrames,
-            playheadFrame: playheadFrame,
-            speechRanges: speechRanges,
-            cutCandidates: cutCandidates,
-            context: boundaryDragContext,
-            candidateCache: snapCandidateCache,
-            enableMagnetSnapping: enableMagnetSnapping,
-            magnetSnappingStrengthStep: magnetSnappingStrengthStep
-        )
+        let displaySnapFeedback = previewTargetFrame == adjustedTargetFrame && resolvedSnapFeedback != nil
+            ? resolvedSnapFeedback
+            : SubtitleBoundarySnapFeedback.resolve(
+                from: source,
+                segmentID: segmentID,
+                edge: edge,
+                behavior: behavior,
+                requestedFrame: previewTargetFrame,
+                previewFrameRanges: previewFrameRanges,
+                fps: videoState.normalizedFPS,
+                totalFrames: totalFrames,
+                playheadFrame: playheadFrame,
+                speechRanges: speechRanges,
+                cutCandidates: cutCandidates,
+                context: boundaryDragContext,
+                candidateCache: snapCandidateCache,
+                enableMagnetSnapping: enableMagnetSnapping,
+                magnetSnappingStrengthStep: magnetSnappingStrengthStep
+            )
         if behavior == .singleEdgeMove,
            enableMagnetSnapping,
            let insertionCursorFrame = segmentMoveInsertionCursorFrame {

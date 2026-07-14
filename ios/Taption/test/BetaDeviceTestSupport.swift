@@ -28,6 +28,7 @@ enum BetaDeviceTestPlan: String {
     case previewProxy = "preview_proxy"
     case av1Route = "av1_route"
     case av1CancelCleanup = "av1_cancel_cleanup"
+    case interactionPerformance = "interaction_performance"
 }
 
 enum BetaDeviceTestRequiredInterfaceOrientation: String {

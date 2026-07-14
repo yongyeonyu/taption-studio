@@ -2,119 +2,33 @@ import Foundation
 
 enum PlaybackSubtitleSync {
     struct PlaybackBoundarySnapshot: Equatable, Sendable {
-        private let projectionsByLowerBound: [FrameClockSegmentProjection]
-        private let prefixMaxUpperBound: [Int]
-        private let firstProjection: FrameClockSegmentProjection?
-        private let lastProjection: FrameClockSegmentProjection?
+        private let frameIndex: FrameClockSegmentIndex
 
         init(subtitles: [SubtitleSegment], fps: Double) {
-            let normalizedFPS = FrameClockSync.normalizeFPS(fps)
-            var projections: [FrameClockSegmentProjection] = []
-            projections.reserveCapacity(subtitles.count)
+            frameIndex = FrameClockSegmentIndex(subtitles: subtitles, fps: fps)
+        }
 
-            for (sourceOrder, segment) in subtitles.enumerated() {
-                let range = FrameClockSync.segmentFrameRange(for: segment, fps: normalizedFPS)
-                projections.append(
-                    FrameClockSegmentProjection(
-                        id: segment.id,
-                        sourceOrder: sourceOrder,
-                        segmentIndex: segment.index,
-                        lowerBound: range.lowerBound,
-                        upperBound: range.upperBound,
-                        segment: segment
-                    )
-                )
-            }
+        init(frameIndex: FrameClockSegmentIndex) {
+            self.frameIndex = frameIndex
+        }
 
-            projectionsByLowerBound = projections.sorted { lhs, rhs in
-                if lhs.lowerBound != rhs.lowerBound {
-                    return lhs.lowerBound < rhs.lowerBound
-                }
-                if lhs.segmentIndex != rhs.segmentIndex {
-                    return lhs.segmentIndex < rhs.segmentIndex
-                }
-                return lhs.sourceOrder < rhs.sourceOrder
+        func replacingText(segmentID: UUID, with text: String) -> PlaybackBoundarySnapshot? {
+            guard let replacement = frameIndex.replacingText(segmentID: segmentID, with: text) else {
+                return nil
             }
-
-            var prefix: [Int] = []
-            prefix.reserveCapacity(projectionsByLowerBound.count)
-            var maxUpper = Int.min
-            for projection in projectionsByLowerBound {
-                maxUpper = max(maxUpper, projection.upperBound)
-                prefix.append(maxUpper)
-            }
-            prefixMaxUpperBound = prefix
-
-            firstProjection = projections.min { lhs, rhs in
-                if lhs.lowerBound != rhs.lowerBound {
-                    return lhs.lowerBound < rhs.lowerBound
-                }
-                if lhs.segmentIndex != rhs.segmentIndex {
-                    return lhs.segmentIndex < rhs.segmentIndex
-                }
-                return lhs.sourceOrder < rhs.sourceOrder
-            }
-
-            lastProjection = projections.max { lhs, rhs in
-                if lhs.upperBound != rhs.upperBound {
-                    return lhs.upperBound < rhs.upperBound
-                }
-                if lhs.segmentIndex != rhs.segmentIndex {
-                    return lhs.segmentIndex < rhs.segmentIndex
-                }
-                return lhs.sourceOrder < rhs.sourceOrder
-            }
+            return PlaybackBoundarySnapshot(frameIndex: replacement)
         }
 
         var isEmpty: Bool {
-            projectionsByLowerBound.isEmpty
+            frameIndex.isEmpty
         }
 
         var boundaryCount: Int {
-            max(0, projectionsByLowerBound.count - 1)
+            max(0, frameIndex.segmentCount - 1)
         }
 
         func activeSubtitleProjection(currentFrame: Int) -> FrameClockSegmentProjection? {
-            guard !projectionsByLowerBound.isEmpty else {
-                return nil
-            }
-
-            let normalizedCurrentFrame = max(0, currentFrame)
-            if let firstProjection, normalizedCurrentFrame < firstProjection.lowerBound {
-                return nil
-            }
-            if let lastProjection, normalizedCurrentFrame >= lastProjection.upperBound {
-                return lastProjection
-            }
-
-            var index = upperBound(forLowerBound: normalizedCurrentFrame) - 1
-            var best: FrameClockSegmentProjection?
-            while index >= 0 {
-                if prefixMaxUpperBound[index] <= normalizedCurrentFrame {
-                    break
-                }
-                let projection = projectionsByLowerBound[index]
-                if projection.contains(frame: normalizedCurrentFrame),
-                   best == nil || projection.sourceOrder < best!.sourceOrder {
-                    best = projection
-                }
-                index -= 1
-            }
-            return best
-        }
-
-        private func upperBound(forLowerBound frame: Int) -> Int {
-            var low = 0
-            var high = projectionsByLowerBound.count
-            while low < high {
-                let mid = (low + high) >> 1
-                if projectionsByLowerBound[mid].lowerBound <= frame {
-                    low = mid + 1
-                } else {
-                    high = mid
-                }
-            }
-            return low
+            frameIndex.activeSegmentProjection(currentFrame: currentFrame)
         }
     }
 

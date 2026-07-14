@@ -45,7 +45,21 @@ extension ContentViewModel {
         guard current.text != newText else { return }
 
         let before = subtitles
+        let previousTimelineCache = timelineCache
+        let previousPlaybackTimelineCache = playbackTimelineCacheSnapshot
+        let previousScriptCache = scriptEditableSegmentsCache
+        let previousSubtitleIndexCache = subtitleIndexByIDCache
+        let previousSnapCandidateCache = playheadSnapCandidateCache
         subtitles[index] = current.updatingText(newText)
+        installTextOnlyCaches(
+            segmentID: segmentID,
+            text: newText,
+            previousTimelineCache: previousTimelineCache,
+            previousPlaybackTimelineCache: previousPlaybackTimelineCache,
+            previousScriptCache: previousScriptCache,
+            previousSubtitleIndexCache: previousSubtitleIndexCache,
+            previousSnapCandidateCache: previousSnapCandidateCache
+        )
         selectedSubtitleID = segmentID
         registerSubtitleEdit(before: before)
         markWhisperProgressiveInteractiveEditActive()
@@ -62,6 +76,61 @@ extension ContentViewModel {
                 "status": .string("ok")
             ]
         )
+    }
+
+    private func installTextOnlyCaches(
+        segmentID: UUID,
+        text: String,
+        previousTimelineCache: TimelineCache?,
+        previousPlaybackTimelineCache: TimelineCache?,
+        previousScriptCache: ScriptEditableSegmentsCache?,
+        previousSubtitleIndexCache: SubtitleIndexByIDCache?,
+        previousSnapCandidateCache: PlayheadSnapCandidateCache?
+    ) {
+        if let previousTimelineCache,
+           let patched = previousTimelineCache.replacingText(
+                segmentID: segmentID,
+                text: text,
+                sourceFingerprint: subtitleSourceRevision
+           ) {
+            timelineCache = patched
+        }
+        if let previousPlaybackTimelineCache,
+           let patched = previousPlaybackTimelineCache.replacingText(
+                segmentID: segmentID,
+                text: text,
+                sourceFingerprint: subtitleSourceRevision
+           ) {
+            playbackTimelineCacheSnapshot = patched
+            playbackHasDeferredTimelineCacheInvalidation = false
+            lastPlaybackActiveSubtitleProjection = nil
+        }
+        if let previousScriptCache,
+           let index = previousScriptCache.indexByID[segmentID],
+           previousScriptCache.segments.indices.contains(index) {
+            var segments = previousScriptCache.segments
+            segments[index] = segments[index].updatingText(text)
+            scriptEditableSegmentsCache = ScriptEditableSegmentsCache(
+                signature: subtitleSourceRevision,
+                segments: segments,
+                indexByID: previousScriptCache.indexByID
+            )
+        }
+        subtitleIndexByIDCache = previousSubtitleIndexCache
+        if let previousSnapCandidateCache {
+            let previousSignature = previousSnapCandidateCache.signature
+            playheadSnapCandidateCache = PlayheadSnapCandidateCache(
+                signature: PlayheadSnapCandidateIndex.Signature(
+                    subtitleFingerprint: subtitleSourceRevision,
+                    speechRangeFingerprint: previousSignature.speechRangeFingerprint,
+                    clipBoundaryFingerprint: previousSignature.clipBoundaryFingerprint,
+                    cutCandidateFingerprint: previousSignature.cutCandidateFingerprint,
+                    fpsMilliframe: previousSignature.fpsMilliframe
+                ),
+                index: previousSnapCandidateCache.index
+            )
+            playbackHasDeferredPlayheadSnapCandidateRefresh = false
+        }
     }
 
     func updateSubtitleTiming(for segmentID: UUID, startText: String, endText: String) {

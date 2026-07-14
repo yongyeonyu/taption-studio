@@ -137,11 +137,17 @@ enum SubtitleTimelineRows {
         return corrected
     }
 
-    static func overlappingSegmentIDs(for segments: [SubtitleSegment], fps: Double? = nil) -> Set<UUID> {
+    static func overlappingSegmentIDs(
+        for segments: [SubtitleSegment],
+        fps: Double? = nil,
+        alreadyCorrectedForQuantization: Bool = false
+    ) -> Set<UUID> {
         guard segments.count > 1 else { return [] }
 
         let normalizedFPS = fps.map { FrameClockSync.normalizeFPS($0) }
-        let sourceSegments = normalizedFPS.map { correctingQuantizationOverlaps(for: segments, fps: $0) } ?? segments
+        let sourceSegments = alreadyCorrectedForQuantization
+            ? segments
+            : (normalizedFPS.map { correctingQuantizationOverlaps(for: segments, fps: $0) } ?? segments)
         let realSegments = sourceSegments.filter {
             !$0.isGap && $0.start.isFinite && $0.end.isFinite && $0.end > $0.start
         }
