@@ -1671,6 +1671,11 @@ extension ContentViewModelTests {
         #expect(rebuildEvent?.1["composition_video_segment_count"] == .int(3))
         #expect(rebuildEvent?.1["is_player_ready"] == .bool(true))
         #expect(hasNonnegativeIntegerField("composition_rebuild_elapsed_ms", in: rebuildEvent?.1 ?? [:]))
+        #expect(hasNonnegativeIntegerField("composition_build_elapsed_ms", in: rebuildEvent?.1 ?? [:]))
+        #expect(hasNonnegativeIntegerField("main_actor_apply_elapsed_ms", in: rebuildEvent?.1 ?? [:]))
+        #expect(hasNonnegativeIntegerField("player_apply_elapsed_ms", in: rebuildEvent?.1 ?? [:]))
+        #expect(hasNonnegativeIntegerField("seek_apply_elapsed_ms", in: rebuildEvent?.1 ?? [:]))
+        #expect(hasNonnegativeIntegerField("waveform_reload_schedule_elapsed_ms", in: rebuildEvent?.1 ?? [:]))
         #expect(!reopenedRecorder.events.contains { event, fields in
             event == "nle_multisource_composition_rebuild_completed" &&
                 fields["reason"] == .string("media_open")

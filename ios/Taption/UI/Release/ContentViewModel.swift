@@ -959,13 +959,14 @@ final class ContentViewModel: ObservableObject {
                   let elapsedMilliseconds = userInfo[
                     WaveformAsyncLoadProgressNotification.elapsedMillisecondsKey
                   ] as? Int else { return }
+            let preparedCache = userInfo[
+                WaveformAsyncLoadProgressNotification.cacheKey
+            ] as? WaveformLowResolutionCache
             Task { @MainActor in
                 self.applyWaveformLoadProgress(
                     requestID: requestID,
                     waveform: waveform,
-                    preparedCache: userInfo[
-                        WaveformAsyncLoadProgressNotification.cacheKey
-                    ] as? WaveformLowResolutionCache,
+                    preparedCache: preparedCache,
                     elapsedMilliseconds: elapsedMilliseconds
                 )
             }

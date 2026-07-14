@@ -21,6 +21,27 @@ private struct NLETimelineGapCleanupResult {
     let shiftedSpeechRangeCount: Int
 }
 
+/// AVFoundation's mutable composition classes are not `Sendable`, but this
+/// payload has a strict ownership handoff: the detached builder finishes all
+/// mutation before the result is consumed on MainActor, and the composition is
+/// never mutated again after that handoff.
+nonisolated private struct NLEMultisourceDetachedBuildProduct: @unchecked Sendable {
+    let composition: AVMutableComposition
+    let duration: CMTime
+    let videoTrackCount: Int
+    let videoSegmentCount: Int
+    let elapsedMilliseconds: Int
+}
+
+/// Immutable snapshot captured before leaving MainActor. AVAsset references
+/// are read-only inputs during this build and remain retained by the model.
+nonisolated private struct NLEMultisourceDetachedBuildInput: @unchecked Sendable {
+    let clips: [AISSProjectMappedClip]
+    let runtimeAssets: [String: AVAsset]
+    let runtimeSourceURLs: [String: URL]
+    let timelineFPS: Double
+}
+
 nonisolated struct ProgressiveClipAnalysisBoundaryApplicationResult: Equatable, Sendable {
     let boundaryFrame: Int
     let splitCount: Int
@@ -3439,27 +3460,60 @@ extension ContentViewModel {
                 "status": .string("started")
             ], context: projectOpenTraceContext)
         )
+        let detachedBuildInput = NLEMultisourceDetachedBuildInput(
+            clips: clips,
+            runtimeAssets: runtimeAssets,
+            runtimeSourceURLs: runtimeSourceURLs,
+            timelineFPS: timelineFPS
+        )
         nleMultisourceCompositionTask = Task { [weak self] in
             do {
-                let composition = try await NLEMultisourceCompositionBuilder.build(
-                    clips: clips,
-                    assetForClip: { clip in
-                        if let asset = runtimeAssets[clip.id] {
-                            return asset
-                        }
-                        guard let sourceURL = clip.sourceURL else {
-                            throw NLEMultisourceRuntimeAssetError.missingRuntimeAsset(clip.id)
-                        }
-                        return AVURLAsset(url: runtimeSourceURLs[clip.id] ?? sourceURL)
-                    },
-                    timelineFPS: timelineFPS
-                )
-                let duration = try await composition.load(.duration)
-                let compositionVideoTracks = try await composition.loadTracks(withMediaType: .video)
-                let compositionVideoTrackCount = compositionVideoTracks.count
-                let compositionVideoSegmentCount = compositionVideoTracks.reduce(0) { count, track in
-                    count + track.segments.count
+                // Keep every mutable-composition insertion and asset-track
+                // load on an explicit detached executor. The outer task stays
+                // MainActor-isolated for safe model ownership; cancellation is
+                // forwarded to the detached builder.
+                let detachedBuildTask = Task.detached(priority: .userInitiated) {
+                    let compositionBuildStartedAt = ProcessInfo.processInfo.systemUptime
+                    let composition = try await NLEMultisourceCompositionBuilder.build(
+                        clips: detachedBuildInput.clips,
+                        assetForClip: { clip in
+                            if let asset = detachedBuildInput.runtimeAssets[clip.id] {
+                                return asset
+                            }
+                            guard let sourceURL = clip.sourceURL else {
+                                throw NLEMultisourceRuntimeAssetError.missingRuntimeAsset(clip.id)
+                            }
+                            return AVURLAsset(
+                                url: detachedBuildInput.runtimeSourceURLs[clip.id] ?? sourceURL
+                            )
+                        },
+                        timelineFPS: detachedBuildInput.timelineFPS
+                    )
+                    let duration = try await composition.load(.duration)
+                    let compositionVideoTracks = try await composition.loadTracks(withMediaType: .video)
+                    let compositionVideoSegmentCount = compositionVideoTracks.reduce(0) { count, track in
+                        count + track.segments.count
+                    }
+                    return NLEMultisourceDetachedBuildProduct(
+                        composition: composition,
+                        duration: duration,
+                        videoTrackCount: compositionVideoTracks.count,
+                        videoSegmentCount: compositionVideoSegmentCount,
+                        elapsedMilliseconds: nleMulticlipOperationElapsedMilliseconds(
+                            since: compositionBuildStartedAt
+                        )
+                    )
                 }
+                let buildProduct = try await withTaskCancellationHandler {
+                    try await detachedBuildTask.value
+                } onCancel: {
+                    detachedBuildTask.cancel()
+                }
+                let composition = buildProduct.composition
+                let duration = buildProduct.duration
+                let compositionVideoTrackCount = buildProduct.videoTrackCount
+                let compositionVideoSegmentCount = buildProduct.videoSegmentCount
+                let compositionBuildElapsedMS = buildProduct.elapsedMilliseconds
                 await MainActor.run {
                     guard let self else { return }
                     guard self.nleMultisourceCompositionGeneration == generation else {
@@ -3486,7 +3540,12 @@ extension ContentViewModel {
                         request?.preservesExistingSpeechRanges ?? preservesExistingSpeechRanges
                     let completionProjectOpenTraceContext =
                         request?.projectOpenTraceContext ?? projectOpenTraceContext
+                    let mainActorApplyStartedAt = ProcessInfo.processInfo.systemUptime
+                    let playerApplyStartedAt = ProcessInfo.processInfo.systemUptime
                     self.prepareLoadedMediaPlayer(for: composition)
+                    let playerApplyElapsedMS = nleMulticlipOperationElapsedMilliseconds(
+                        since: playerApplyStartedAt
+                    )
                     let waveformCacheKey = compositionCacheKey
                     let exportDisplayName = self.nleMultisourceExportDisplayName(clipCount: clips.count)
                     let exportSourceID = Self.nleMultisourceExportSourceID(
@@ -3521,12 +3580,18 @@ extension ContentViewModel {
                         effectiveCompletionFrame,
                         totalFrames: completionTotalFrames
                     )
+                    let seekStartedAt = ProcessInfo.processInfo.systemUptime
                     self.seek(toFrame: clampedFrame, exact: true, clearsSelection: false)
+                    let seekElapsedMS = nleMulticlipOperationElapsedMilliseconds(since: seekStartedAt)
+                    let waveformReloadStartedAt = ProcessInfo.processInfo.systemUptime
                     self.reloadWaveformAndSpeechRegionsForNLEMultisourceComposition(
                         reason: completionReason,
                         cacheKey: waveformCacheKey,
                         assetOverride: composition,
                         preservesExistingSpeechRanges: completionPreservesExistingSpeechRanges
+                    )
+                    let waveformReloadScheduleElapsedMS = nleMulticlipOperationElapsedMilliseconds(
+                        since: waveformReloadStartedAt
                     )
                     if completionStartsPlaybackWhenReady, self.player != nil {
                         self.startPlaybackAfterNLEMultisourceRebuild(
@@ -3536,6 +3601,9 @@ extension ContentViewModel {
                     self.clearPendingNLEMultisourcePlaybackRequest(generation: generation)
                     self.clearNLEMultisourceCompositionInFlightRequest(generation: generation)
                     self.nleMultisourceCompositionTask = nil
+                    let mainActorApplyElapsedMS = nleMulticlipOperationElapsedMilliseconds(
+                        since: mainActorApplyStartedAt
+                    )
                     self.logAutomation(
                         "nle_multisource_composition_rebuild_completed",
                         fields: self.fieldsWithProjectOpenTrace([
@@ -3549,6 +3617,11 @@ extension ContentViewModel {
                             "duration_sec": .double(duration.seconds),
                             "operation_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: startedAt)),
                             "composition_rebuild_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: startedAt)),
+                            "composition_build_elapsed_ms": .int(compositionBuildElapsedMS),
+                            "main_actor_apply_elapsed_ms": .int(mainActorApplyElapsedMS),
+                            "player_apply_elapsed_ms": .int(playerApplyElapsedMS),
+                            "seek_apply_elapsed_ms": .int(seekElapsedMS),
+                            "waveform_reload_schedule_elapsed_ms": .int(waveformReloadScheduleElapsedMS),
                             "is_player_ready": .bool(self.player != nil),
                             "item_status": .string(Self.nlePlayerItemStatus(self.player?.currentItem?.status)),
                             "starts_playback_when_ready": .bool(completionStartsPlaybackWhenReady),
@@ -3849,7 +3922,7 @@ private enum NLEMultisourceRuntimeAssetError: Error {
     case missingRuntimeAsset(String)
 }
 
-func nleMulticlipOperationElapsedMilliseconds(since startedAt: TimeInterval) -> Int {
+nonisolated func nleMulticlipOperationElapsedMilliseconds(since startedAt: TimeInterval) -> Int {
     max(0, Int(((ProcessInfo.processInfo.systemUptime - startedAt) * 1_000).rounded()))
 }
 
