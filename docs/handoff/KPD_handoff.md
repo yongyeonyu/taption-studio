@@ -37,6 +37,12 @@
 - Final focused timeline-row/sorted-hint/playback-sync/subtitle-index/D1 cache
   gate: `153/153 PASS`, failures `0`, skipped `0`, xcresult
   `Test-Taption-2026.07.15_08-25-56-+0900.xcresult`.
+- Proof boundary: the `01.02.43 (275)` device install contains the accepted
+  timeline-row source but predates the final rebase over nine already-landed,
+  unrelated `main` performance commits. The exact integrated `main` passed the
+  focused gate and generic Debug/Release builds after rebase, but was not
+  reinstalled under the same version. Its next physical install is therefore
+  `01.02.44 (276)` or later.
 - Evidence:
   `docs/validation_evidence/timeline_cold_performance_20260715.md`.
 

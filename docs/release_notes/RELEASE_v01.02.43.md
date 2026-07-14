@@ -16,3 +16,7 @@ App build number: `275`
 - Triangle-zoom length adjustment, segment drag, edit entry/text input, and edit-mode drag/length adjustment all remain within the 120Hz frame budget.
 - D1 supported edit full rebuild counts remain `0`; unsupported fallback rebuild remains `1` as intended.
 - Focused timeline rows, sorted-hint, playback sync, subtitle indexing, and timeline-cache splice tests PASS.
+- The accepted-row `01.02.43` device install predates the final integration of
+  nine unrelated `main` performance commits. The exact integrated source passed
+  focused and generic Debug/Release gates but was not reinstalled under the same
+  version; the next physical install is `01.02.44 (276)` or later.

@@ -84,6 +84,11 @@ does not replace real-finger or Instruments touch-to-photon validation.
   `git diff --check` PASS.
 - `01.02.43 (275)` connected-iPad Debug install/launch/readback PASS and keeps
   the accepted row source while excluding the rejected frame-index experiment.
+- That device install predates the final rebase over nine unrelated performance
+  commits already on `main`. The exact integrated `main` passed the same focused
+  gate and generic Debug/Release builds after rebase, but was not reinstalled
+  under version `01.02.43`; the next physical install must be `01.02.44 (276)`
+  or later.
 - Baseline proof:
   `ios/Reports/BetaDeviceTest/01.02.40-272-triangle-extended-baseline-30m-1000/beta-device-test-triangle-extended-baseline.jsonl`.
 - Candidate proof:

@@ -26,6 +26,10 @@
   install/launch/readback PASS. Focused result: `153/153 PASS`, failures `0`,
   skipped `0`, xcresult `Test-Taption-2026.07.15_08-25-56-+0900.xcresult`. No
   TestFlight upload is claimed.
+- Proof boundary: the installed `01.02.43` contains the accepted row candidate
+  but predates the final rebase over nine unrelated `main` performance commits.
+  The exact integrated source passed focused and generic Debug/Release gates but
+  was not reinstalled under the same version; next install is `01.02.44 (276)`.
 - Evidence:
   `docs/validation_evidence/timeline_cold_performance_20260715.md`.
 
