@@ -19,10 +19,14 @@ enum SubtitleTimelineRows {
         duration: TimeInterval,
         fps: Double,
         includeLeading: Bool = true,
-        includeTrailing: Bool = false
+        includeTrailing: Bool = false,
+        assumeSortedByStartTime: Bool = false
     ) -> [SubtitleSegment] {
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
-        let sortedSegments = areSortedByStartTime(segments)
+        // Cold-rebuild reduction: callers that already proved start-time order
+        // (one shared check per rebuild) pass the hint so each stage skips its
+        // own O(n) re-verification. `false` preserves the legacy behavior.
+        let sortedSegments = (assumeSortedByStartTime || areSortedByStartTime(segments))
             ? segments
             : sortedSubtitleSegments(segments)
         let durationFrames = FrameClockSync.frameCount(duration: duration, fps: normalizedFPS)
@@ -88,11 +92,15 @@ enum SubtitleTimelineRows {
             }
     }
 
-    static func correctingQuantizationOverlaps(for segments: [SubtitleSegment], fps: Double) -> [SubtitleSegment] {
+    static func correctingQuantizationOverlaps(
+        for segments: [SubtitleSegment],
+        fps: Double,
+        assumeSortedByStartTime: Bool = false
+    ) -> [SubtitleSegment] {
         guard segments.count > 1 else { return segments }
 
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
-        if areSortedByStartTime(segments) {
+        if assumeSortedByStartTime || areSortedByStartTime(segments) {
             return correctingQuantizationOverlaps(
                 for: segments,
                 normalizedFPS: normalizedFPS,
@@ -151,19 +159,28 @@ enum SubtitleTimelineRows {
     static func overlappingSegmentIDs(
         for segments: [SubtitleSegment],
         fps: Double? = nil,
-        alreadyCorrectedForQuantization: Bool = false
+        alreadyCorrectedForQuantization: Bool = false,
+        assumeSortedByStartTime: Bool = false
     ) -> Set<UUID> {
         guard segments.count > 1 else { return [] }
 
         let normalizedFPS = fps.map { FrameClockSync.normalizeFPS($0) }
         let sourceSegments = alreadyCorrectedForQuantization
             ? segments
-            : (normalizedFPS.map { correctingQuantizationOverlaps(for: segments, fps: $0) } ?? segments)
+            : (normalizedFPS.map {
+                correctingQuantizationOverlaps(
+                    for: segments,
+                    fps: $0,
+                    assumeSortedByStartTime: assumeSortedByStartTime
+                )
+            } ?? segments)
         let realSegments = sourceSegments.filter {
             !$0.isGap && $0.start.isFinite && $0.end.isFinite && $0.end > $0.start
         }
         guard realSegments.count > 1 else { return [] }
-        let sortedSegments = areSortedByStartTime(realSegments)
+        // A filtered subsequence of start-time-ordered input stays ordered, so
+        // the caller's sorted hint carries through to the sweep input.
+        let sortedSegments = (assumeSortedByStartTime || areSortedByStartTime(realSegments))
             ? realSegments
             : realSegments.sorted(by: sortedSubtitleSegmentsComparator)
 
@@ -286,7 +303,10 @@ enum SubtitleTimelineRows {
         return conflicts
     }
 
-    private static func areSortedByStartTime(_ segments: [SubtitleSegment]) -> Bool {
+    /// Internal so cold-rebuild callers (`timelineDerivedState`) can verify
+    /// start-time order once and thread the result through every stage via
+    /// `assumeSortedByStartTime` instead of re-checking per stage.
+    static func areSortedByStartTime(_ segments: [SubtitleSegment]) -> Bool {
         guard segments.count > 1 else { return true }
         for index in 1..<segments.count {
             let previous = segments[index - 1]

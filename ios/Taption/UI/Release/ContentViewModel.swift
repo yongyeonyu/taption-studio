@@ -1314,10 +1314,16 @@ final class ContentViewModel: ObservableObject {
             return cached
         }
 
+        // One shared order check per cold rebuild; every downstream stage skips
+        // its own O(n) re-verification. Correction only trims segment ends, so
+        // `correctedSubtitles` preserves the source order and the same hint
+        // stays valid for rows/overlap detection below.
+        let sourceIsSortedByStartTime = SubtitleTimelineRows.areSortedByStartTime(sourceSubtitles)
         let correctedSubtitles = quantizationCorrectionFPS.map {
             SubtitleTimelineRows.correctingQuantizationOverlaps(
                 for: sourceSubtitles,
-                fps: $0
+                fps: $0,
+                assumeSortedByStartTime: sourceIsSortedByStartTime
             )
         } ?? sourceSubtitles
         var displayedSubtitleIndexByID: [UUID: Int] = [:]
@@ -1338,13 +1344,15 @@ final class ContentViewModel: ObservableObject {
                 duration: timelineDurationFrameTime,
                 fps: normalizedFPS,
                 includeLeading: true,
-                includeTrailing: true
+                includeTrailing: true,
+                assumeSortedByStartTime: sourceIsSortedByStartTime
             )
         }
         let overlappingIDs = SubtitleTimelineRows.overlappingSegmentIDs(
             for: correctedSubtitles,
             fps: normalizedFPS,
-            alreadyCorrectedForQuantization: true
+            alreadyCorrectedForQuantization: true,
+            assumeSortedByStartTime: sourceIsSortedByStartTime
         )
 
         let timelineSubtitles = correctedSubtitles.isEmpty ? [] : rows
