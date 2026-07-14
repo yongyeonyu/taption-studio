@@ -661,20 +661,25 @@ extension ContentViewModel {
                 return
             }
 
-            waveformPeaks = result.waveform.waveform
-            waveformCache = result.cache.updatingDescriptor(
+            let resolvedWaveformPeaks = result.waveform.waveform
+            let resolvedWaveformCache = result.cache.updatingDescriptor(
                 duration: videoState.durationFrameTime > 0 ? videoState.durationFrameTime : result.cache.descriptor.duration,
                 fps: videoState.fps,
                 sourceID: result.cache.descriptor.sourceID
             )
-            resumePendingCutBoundaryWaveformReadinessWaiter()
-            waveformLoadState = waveformPeaks.isEmpty
+            let resolvedWaveformLoadState: WaveformLoadState = resolvedWaveformPeaks.isEmpty
                 ? .empty(requestID: result.requestID)
                 : .loaded(
                     requestID: result.requestID,
-                    peakCount: waveformPeaks.count,
-                    cacheLevelCount: waveformCache.levels.count
+                    peakCount: resolvedWaveformPeaks.count,
+                    cacheLevelCount: resolvedWaveformCache.levels.count
                 )
+            waveformPresentationStore.replace(
+                peaks: resolvedWaveformPeaks,
+                cache: resolvedWaveformCache,
+                loadState: resolvedWaveformLoadState
+            )
+            resumePendingCutBoundaryWaveformReadinessWaiter()
             let mainActorApplyElapsedMS = max(
                 0,
                 (ProcessInfo.processInfo.systemUptime - applyStartedUptime) * 1_000
@@ -744,8 +749,11 @@ extension ContentViewModel {
                 fps: videoState.fps,
                 sourceID: sourceID
             )
-            waveformPeaks = waveform.waveform
-            waveformCache = progressCache
+            waveformPresentationStore.replace(
+                peaks: waveform.waveform,
+                cache: progressCache,
+                loadState: waveformLoadState
+            )
             if waveformPartialReadyUptime == nil {
                 waveformPartialReadyUptime = ProcessInfo.processInfo.systemUptime
             }
@@ -1008,9 +1016,11 @@ extension ContentViewModel {
             waveformRequestID = requestID
             waveformProgressApplicationState.reset(for: requestID)
             waveformPartialReadyUptime = nil
-            waveformPeaks = []
-            waveformCache = .empty
-            waveformLoadState = .loading(requestID: requestID)
+            waveformPresentationStore.replace(
+                peaks: [],
+                cache: .empty,
+                loadState: .loading(requestID: requestID)
+            )
             resetWaveformSpeechRegionDisplayProgress()
             logAutomation(
                 "nle_multisource_waveform_placeholder_started",
@@ -1039,11 +1049,11 @@ extension ContentViewModel {
             let preservesProjectOpenWaveformSurface = shouldPreserveProjectOpenWaveformSurfaceForMediaLoad()
             let priorWaveformPeakCount = waveformPeaks.count
             let priorWaveformCacheLevelCount = waveformCache.levels.count
-            if !preservesProjectOpenWaveformSurface {
-                waveformPeaks = []
-                waveformCache = .empty
-            }
-            waveformLoadState = .loading(requestID: waveformRequestID)
+            waveformPresentationStore.replace(
+                peaks: preservesProjectOpenWaveformSurface ? waveformPeaks : [],
+                cache: preservesProjectOpenWaveformSurface ? waveformCache : .empty,
+                loadState: .loading(requestID: waveformRequestID)
+            )
             if !preservesProjectOpenWaveformSurface {
                 waveformSpeechRanges = []
                 waveformSpeechRegionLoadState = .idle
@@ -1219,9 +1229,11 @@ extension ContentViewModel {
             self.waveformRequestID = waveformRequestID
             waveformProgressApplicationState.reset(for: waveformRequestID)
             waveformPartialReadyUptime = nil
-            waveformPeaks = []
-            waveformCache = .empty
-            waveformLoadState = .loading(requestID: waveformRequestID)
+            waveformPresentationStore.replace(
+                peaks: [],
+                cache: .empty,
+                loadState: .loading(requestID: waveformRequestID)
+            )
             let speechRegionRequestID: UUID? = nil
             if preservesExistingSpeechRanges {
                 waveformSpeechRanges = preservedSpeechRanges

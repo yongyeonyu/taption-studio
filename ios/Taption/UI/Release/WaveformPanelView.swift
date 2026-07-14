@@ -5,8 +5,7 @@ import os
 struct WaveformPanelView: View {
     private static let timelineViewportCoordinateSpaceName = "waveform.timeline.viewport"
     @Environment(\.appUILocalization) private var appUILocalization
-    let cache: WaveformLowResolutionCache
-    let loadState: WaveformLoadState
+    @ObservedObject var presentationStore: WaveformPresentationStore
     let speechRegionLoadState: WaveformSpeechRegionLoadState
     let speechRegionDisplayProgress: Double
     let speechRanges: [WaveformSpeechRange]
@@ -65,7 +64,17 @@ struct WaveformPanelView: View {
     // idle. Rendered as a KPD-147-style shadow; the real clip box never moves.
     @State private var clipTrimGhostPreview: NLEClipTrimGhostPreview?
 
+    private var cache: WaveformLowResolutionCache {
+        presentationStore.state.cache
+    }
+
+    private var loadState: WaveformLoadState {
+        presentationStore.state.loadState
+    }
+
     var body: some View {
+        let cache = presentationStore.state.cache
+        let loadState = presentationStore.state.loadState
         let waveformRenderIdentity = WaveformPanelRenderIdentity(
             cache: cache,
             loadState: loadState,

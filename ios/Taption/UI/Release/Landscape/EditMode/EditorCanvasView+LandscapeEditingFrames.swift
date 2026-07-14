@@ -211,8 +211,7 @@ extension EditorCanvasView {
 
             VStack(spacing: 0) {
                 WaveformPanelView(
-                    cache: waveformCache,
-                    loadState: waveformLoadState,
+                    presentationStore: waveformPresentationStore,
                     speechRegionLoadState: waveformSpeechRegionLoadState,
                     speechRegionDisplayProgress: waveformSpeechRegionDisplayProgress,
                     speechRanges: waveformSpeechRanges,

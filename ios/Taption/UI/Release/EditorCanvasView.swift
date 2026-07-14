@@ -106,8 +106,7 @@ struct EditorCanvasView: View {
     let player: AVPlayer?
     let videoState: VideoPresentationState
     let videoCanvasDisplaySettings: VideoCanvasDisplaySettings
-    let waveformCache: WaveformLowResolutionCache
-    let waveformLoadState: WaveformLoadState
+    let waveformPresentationStore: WaveformPresentationStore
     let waveformSpeechRegionLoadState: WaveformSpeechRegionLoadState
     let waveformSpeechRegionDisplayProgress: Double
     let waveformSpeechRanges: [WaveformSpeechRange]

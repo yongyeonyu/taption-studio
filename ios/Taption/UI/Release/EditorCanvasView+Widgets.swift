@@ -491,8 +491,7 @@ extension EditorCanvasView {
                 containerHeight: containerHeight
             )
             WaveformPanelView(
-                cache: waveformCache,
-                loadState: waveformLoadState,
+                presentationStore: waveformPresentationStore,
                 speechRegionLoadState: waveformSpeechRegionLoadState,
                 speechRegionDisplayProgress: waveformSpeechRegionDisplayProgress,
                 speechRanges: waveformSpeechRanges,

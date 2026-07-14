@@ -14,6 +14,47 @@ struct ContentViewModelTests {
         }
     }
 
+    @Test func waveformSnapshotPublishesOnlyToLeafStore() {
+        let model = ContentViewModel(previewMode: false)
+        let peaks: [Float] = [0, 0.5, 1, 0.5, 0]
+        let cache = WaveformLowResolutionCache.build(
+            peaks: peaks,
+            duration: 5,
+            fps: 60,
+            sourceID: "leaf-store-proof"
+        )
+        let requestID = UUID()
+        var modelPublishCount = 0
+        var leafPublishCount = 0
+        let modelToken = model.objectWillChange.sink { _ in
+            modelPublishCount += 1
+        }
+        let leafToken = model.waveformPresentationStore.objectWillChange.sink { _ in
+            leafPublishCount += 1
+        }
+
+        model.waveformPresentationStore.replace(
+            peaks: peaks,
+            cache: cache,
+            loadState: .loaded(
+                requestID: requestID,
+                peakCount: peaks.count,
+                cacheLevelCount: cache.levels.count
+            )
+        )
+
+        #expect(model.waveformPeaks == peaks)
+        #expect(model.waveformCache == cache)
+        #expect(model.waveformLoadState == .loaded(
+            requestID: requestID,
+            peakCount: peaks.count,
+            cacheLevelCount: cache.levels.count
+        ))
+        #expect(modelPublishCount == 0)
+        #expect(leafPublishCount == 1)
+        withExtendedLifetime((modelToken, leafToken)) {}
+    }
+
     func withInternalAdminMode(_ body: () -> Void) {
         let previousAdminModeOverride = AppEnvironment.adminModeOverride
         let previousResetEnabled = ContentViewModel.adminModeOverrideResetEnabledInTests

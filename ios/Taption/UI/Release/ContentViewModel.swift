@@ -5,6 +5,36 @@ import Foundation
 import SwiftUI
 import UniformTypeIdentifiers
 
+struct WaveformPresentationState: Equatable, Sendable {
+    let peaks: [Float]
+    let cache: WaveformLowResolutionCache
+    let loadState: WaveformLoadState
+}
+
+/// Leaf-owned waveform presentation state. Large partial/final peak snapshots
+/// must invalidate only the waveform panel, not the root editor model and every
+/// sibling SwiftUI surface that observes it.
+@MainActor
+final class WaveformPresentationStore: ObservableObject {
+    @Published private(set) var state: WaveformPresentationState
+
+    init(state: WaveformPresentationState) {
+        self.state = state
+    }
+
+    func replace(
+        peaks: [Float],
+        cache: WaveformLowResolutionCache,
+        loadState: WaveformLoadState
+    ) {
+        state = WaveformPresentationState(
+            peaks: peaks,
+            cache: cache,
+            loadState: loadState
+        )
+    }
+}
+
 @MainActor
 final class ContentViewModel: ObservableObject {
 
@@ -268,9 +298,37 @@ final class ContentViewModel: ObservableObject {
     }
     @Published var metadataRequestID = UUID()
     @Published var waveformRequestID = UUID()
-    @Published var waveformPeaks: [Float]
-    @Published var waveformCache: WaveformLowResolutionCache
-    @Published var waveformLoadState: WaveformLoadState
+    let waveformPresentationStore: WaveformPresentationStore
+    var waveformPeaks: [Float] {
+        get { waveformPresentationStore.state.peaks }
+        set {
+            waveformPresentationStore.replace(
+                peaks: newValue,
+                cache: waveformCache,
+                loadState: waveformLoadState
+            )
+        }
+    }
+    var waveformCache: WaveformLowResolutionCache {
+        get { waveformPresentationStore.state.cache }
+        set {
+            waveformPresentationStore.replace(
+                peaks: waveformPeaks,
+                cache: newValue,
+                loadState: waveformLoadState
+            )
+        }
+    }
+    var waveformLoadState: WaveformLoadState {
+        get { waveformPresentationStore.state.loadState }
+        set {
+            waveformPresentationStore.replace(
+                peaks: waveformPeaks,
+                cache: waveformCache,
+                loadState: newValue
+            )
+        }
+    }
     @Published var waveformSpeechRanges: [WaveformSpeechRange] {
         didSet {
             invalidatePlayheadSnapCandidateCache(defersDuringActivePlayback: true)
@@ -873,7 +931,6 @@ final class ContentViewModel: ObservableObject {
         self.savedNLETimelinePrimaryFPS = FrameClockSync.defaultFPS
         self.savedCutBoundaries = []
         self.savedVideoCanvasDisplaySettings = .default
-        self.waveformPeaks = previewMode ? Self.previewWaveformPeaks : []
         self.srtExportFilename = SRTExport.defaultFilename(for: nil)
         self.baseMonetizationState = monetizationState
         self.monetizationState = resolvedMonetizationState
@@ -912,14 +969,20 @@ final class ContentViewModel: ObservableObject {
                 sourceID: VideoPresentationState.preview.sourceName
             )
             : .empty
-        self.waveformCache = initialWaveformCache
-        self.waveformLoadState = previewMode
+        let initialWaveformLoadState: WaveformLoadState = previewMode
             ? .loaded(
                 requestID: Self.previewWaveformRequestID,
                 peakCount: Self.previewWaveformPeaks.count,
                 cacheLevelCount: initialWaveformCache.levels.count
             )
             : .idle
+        self.waveformPresentationStore = WaveformPresentationStore(
+            state: WaveformPresentationState(
+                peaks: previewMode ? Self.previewWaveformPeaks : [],
+                cache: initialWaveformCache,
+                loadState: initialWaveformLoadState
+            )
+        )
         self.waveformSpeechRanges = []
         self.timelineCutBoundaryCandidates = .empty
         self.waveformSpeechRegionLoadState = .idle
