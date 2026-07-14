@@ -28,12 +28,16 @@ feel뿐입니다.
    변경은 하지 않았습니다.
 4. 예상: R1+R5는 실작업 제거지만 지배 owner(#7/#4 배열·dict 빌드)는 남아
    있어 cold p95는 "개선되나 예산 미달" 예상.
-5. **D1은 A/B 게이트에서 해제** (오너 "이게 최선이야?" 재검토): A/B 결과와
-   무관하게 지배 owner가 남는 것이 이미 예측이므로, KPD가 D1(단일 세그먼트
-   splice) 설계·구현·동등성 하니스를 선진행하고 Dex는 batch #1+#2를 함께
-   게이트합니다. 선행 발견: `FrameClockSegmentIndex.Entry`의
-   sourceOrder/segmentIndex는 **외부 소비자 0**(내부 tie-break 전용) —
-   splice의 최대 난점이 해소됨.
+5. **D1 v1 구현 완료** (`d05655288`, 시뮬 47/47 PASS,
+   xcresult `Test-Taption-2026.07.14_22-23-24`): 단일 세그먼트 retime
+   (`updateSubtitleTiming`)이 full rebuild 대신 TimelineCache를 in-place
+   splice. 동등성 하니스 8케이스(양자화 재보정·overlap 생성·leading/trailing
+   gap 포함)가 fresh `buildTimelineCache`와 **완전 Equatable 동일성**을 증명;
+   토폴로지/순서/영상 envelope 변화는 nil 폴백(기존 rebuild 경로, 회귀 0).
+   - Dex 기기 검증: 수동 시간 편집 반복 시나리오에서 편집 직후 timeline 접근의
+     rebuild 비용 소멸 확인(A/B), 편집 정확성·undo·재생 highlight 회귀 없음.
+   - v2 잔여(미구현, full rebuild 유지): 드래그 커밋·add/delete/split/merge
+     splice 확장. cold-open 자체의 12ms는 별개(진짜 cold 1회만).
 
 ## 2026-07-14 (Dex -> KPD 최종 인수 확인)
 
