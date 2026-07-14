@@ -54,20 +54,20 @@
   - project: `ios/taption.xcodeproj`
   - scheme: `Taption`
   - bundle id: `com.taption.app`
-  - current source version: `01.02.27 (259)`
-  - current release-source checkpoint: `e184afad6`; static preparation checkpoint `06bc7f367`; STT2 lane-handoff checkpoint `a02f26a05`; later docs-only commits may follow, so confirm exact repository HEAD with `git log -1`
-  - latest TestFlight checkpoint: `01.02.27` / build `259` (`VALID` / `INTERNAL_ONLY`)
-  - delivery UUID: `103bdd08-70d5-48ee-b45a-718a1cc43b9f`
-  - archive: `ios/Reports/Archives/Taption-01.02.27-259.xcarchive`
-  - export: `ios/Reports/TestFlightExport/01.02.27-259/Taption.ipa`
-  - upload log: `ios/Reports/Logs/testflight-upload-01.02.27-259.log`
-  - latest release note: `docs/release_notes/RELEASE_v01.02.27.md`
-  - installed app checkpoint: Release `01.02.27 (259)` on the connected iPad and `01.02.23 (255)` on the connected iPhone. Install/build/upload proof remains separate from behavior truth, whose retained baseline is `01.02.14 (246)`.
-  - latest device-validated candidate: `01.02.27 (259)` for current-iPad Release install and 30-minute/1,000-subtitle playback A/B; `01.02.25 (257)` remains the STT2/video-analysis/current-iPad codec runtime proof; `01.02.14 (246)` remains the retained cut-snap/packaging/popup-state baseline while current-session boundary-crossing/full large-project proof stays open
+  - current source version: `01.02.29 (261)`
+  - current release-source checkpoint: `8e0733e1c`; interaction-performance checkpoint `c14da0081`; static preparation checkpoint `06bc7f367`; STT2 lane-handoff checkpoint `a02f26a05`; later docs-only commits may follow, so confirm exact repository HEAD with `git log -1`
+  - latest TestFlight checkpoint: `01.02.29` / build `261` (`VALID` / `INTERNAL_ONLY`)
+  - delivery UUID: `0a8bfa82-4bee-4059-8898-89dffd482abd`
+  - archive: `ios/Reports/Archives/Taption-01.02.29-261.xcarchive`
+  - export: `ios/Reports/TestFlightExport/01.02.29-261/Taption.ipa`
+  - upload log: `ios/Reports/Logs/testflight-upload-01.02.29-261.log`
+  - latest release note: `docs/release_notes/RELEASE_v01.02.29.md`
+  - installed app checkpoint: `01.02.29 (261)` Release on the connected iPad; the connected iPhone remains at `01.02.23 (255)`. Install/build/upload proof remains separate from behavior truth, whose retained baseline is `01.02.14 (246)`.
+  - latest device-validated candidate: `01.02.29 (261)` for current-iPad Release install plus the unchanged `01.02.28` 30-minute/1,000-subtitle interaction automation; `01.02.27 (259)` retains the playback CPU/RSS A/B; `01.02.25 (257)` remains the STT2/video-analysis/current-iPad codec runtime proof; `01.02.14 (246)` remains the retained cut-snap/packaging/popup-state baseline while current-session boundary-crossing/full large-project proof stays open
   - next physical gate: current-session edit gesture/external-keyboard, Home/lock background completion, iPhone STT2/codec and oldest-device performance proof
-  - next iPad/iPhone physical install after a shipping-code batch: `01.02.28 (260)` 이상
+  - next iPad/iPhone physical install: `01.02.30 (262)` 이상
   - current cut-analysis contract: each resolved precision boundary is applied to the lightweight NLE timeline immediately so completed clips appear before the full scan finishes. The same callback publishes cut-aligned subtitle timing immediately, including when the clip boundary already existed before the current subtitle snapshot; expensive composition rebuild and undo registration are batched once at completion.
-  - Optimize2 source work is implemented in the current source: boundary/segment/selection moves reuse one immutable rows/ranges/ID context, publish only changed rows and affected neighbors to the display-link preview, keep the full subtitle document immutable during the gesture, commit once on release and discard cancellation without a model/undo mutation. Snap-cache reuse, lazy diagnostics, indexed playhead targeting, equality-gated row/block/global-canvas bodies, retained static subtitle-track preparation and bounded AV1/cut-analysis transient memory are also retained. Current-iPad 30-minute/1,000-subtitle playback A/B passed with lower CPU/RSS and preserved body/drop/refresh counters; physical SwiftUI Instruments, real-finger drag p50/p95 and oldest-supported-iPad performance remain OPEN.
+  - Optimize2 source work is implemented in the current source: boundary/segment/selection moves reuse one immutable rows/ranges/ID context, publish only changed rows and affected neighbors to the display-link preview, keep the full subtitle document immutable during the gesture, commit once on release and discard cancellation without a model/undo mutation. Snap-cache reuse, lazy diagnostics, indexed playhead targeting, equality-gated row/block/global-canvas bodies, retained static subtitle-track preparation and bounded AV1/cut-analysis transient memory are also retained. Current-iPad 30-minute/1,000-subtitle playback A/B passed with lower CPU/RSS; `01.02.28` deterministic interaction automation keeps all sampled drag p95 values below the 120Hz frame budget. Physical SwiftUI Instruments, real-finger touch-to-photon and oldest-supported-iPad performance remain OPEN.
   - current STT2 proof: `01.02.25 (257)` connected-iPad selective and Full STT2 actual Turbo inference both PASS. STT1 stream/cache is released before a bounded memory-recovery gate, Turbo is released after use, and public/iPhone resource gates remain unchanged. Cold network download and iPhone selective behavior remain OPEN.
   - AI Subtitle Studio dense segment grouping is presentation-only in Taption: read-only ultra-dense static spans within 4 device pixels may aggregate, while interaction-critical IDs and the full triangle-to-maximum editing range stay individual; source text/order/timing/cut edges are never merged.
   - current timeline interaction range: the triangle preset (default 8 visible seconds) is the minimum editable zoom. Triangle-to-maximum zoom enables editing; wider zoom and fit-to-view are read-only overview surfaces and must not materialize per-segment editing bodies or boundary handles.

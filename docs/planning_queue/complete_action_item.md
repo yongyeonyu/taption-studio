@@ -15,6 +15,38 @@
 
 ## 2026-07-14
 
+### `01.02.29 (261)` release metadata fail-closed correction
+
+- Commit `8e0733e1c` corrected the app fallback build from stale `259` and aligned
+  AppVersion, Xcode project settings and the focused version test at
+  `01.02.29 (261)`.
+- Version validation, active-release snapshot audit, focused version test,
+  generic/Release builds, archive and export PASS. The performance source is
+  unchanged from `c14da0081` and retains the connected-iPad 120Hz automation
+  evidence below.
+- TestFlight `VALID / INTERNAL_ONLY`, delivery UUID
+  `0a8bfa82-4bee-4059-8898-89dffd482abd`; connected-iPad Release
+  install/launch/readback `com.taption.app` / `01.02.29 (261)` PASS.
+
+### `01.02.28 (260)` representative interaction latency and visible-window rendering
+
+- Source/release commit: `c14da0081`.
+- Completed on the connected iPad with a 30-minute HEVC/AAC fixture, exactly
+  1,000 subtitles, 300 clip blocks and five triangle-to-maximum zoom samples.
+  Clip materialization is bounded to `2...5`; 400 synchronized keyboard updates
+  produce parent editor publishes `0`; post-text-commit refresh is `0.009 ms`.
+- Final boundary-drag p50/p95 is `5.855/6.075 ms` at triangle zoom and
+  `5.255/5.917 ms` at maximum zoom. Every sampled p95 stays below the 120Hz
+  `8.33 ms` frame budget; cancel produces document mutation `0`.
+- Focused regressions `268/268 PASS`; version/diff checks, generic and Release
+  builds PASS. Automation session:
+  `F1A233B1-1D30-40CF-ADFB-8436DD92664A`.
+- Distribution/device proof: TestFlight `VALID / INTERNAL_ONLY`, delivery UUID
+  `c7d0ba5a-6cbe-4aa6-bb41-480eed7a4e8b`; connected-iPad Release
+  install/launch/readback `com.taption.app` / `01.02.28 (260)` PASS.
+- Not moved: real-finger touch-to-photon/popup feel, valid SwiftUI Instruments
+  and oldest-supported-iPad performance remain OPEN in `ACTION_ITEMS.md`.
+
 ### `01.02.27 (259)` static preparation, frame-grid and representative-scale A/B
 
 - Source commits: retained subtitle-track preparation `06bc7f367`; frame-grid

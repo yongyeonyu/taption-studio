@@ -3,26 +3,70 @@
 ## Current verification snapshot
 
 - date: `2026-07-14`
-- current source/device candidate: `01.02.27 (259)` with retained three-mode
+- current source/device candidate: `01.02.29 (261)` with retained three-mode
   text entry, sequential STT1/Turbo residency, static subtitle-track preparation
   and frame-grid write-back.
-- current release-source checkpoint: `e184afad6`; static-preparation checkpoint
+- current release-source checkpoint: `8e0733e1c`; interaction-performance
+  checkpoint `c14da0081`; static-preparation checkpoint
   `06bc7f367`; functional STT2 handoff checkpoint `a02f26a05`
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
 - connected iPhone: `C44AF739-127D-572D-AD83-417C7E879045`
-- installed app checkpoint: Release `01.02.27 (259)` on iPad, install/launch
+- installed app checkpoint: `01.02.29 (261)` Release on iPad, install/launch
   and metadata readback PASS. iPhone remains at `01.02.23 (255)`.
-- validated candidate: `01.02.27 (259)` for Release install and current-iPad
-  playback A/B; `01.02.25 (257)` for the STT2/video-analysis/codec lanes;
+- validated candidate: `01.02.29 (261)` for Release install and the unchanged
+  `01.02.28` current-iPad interaction A/B; `01.02.27 (259)` for playback A/B;
+  `01.02.25 (257)` for the
+  STT2/video-analysis/codec lanes;
   `01.02.14 (246)` remains the retained large-project cut/popup baseline
 - next physical gate: actual external-keyboard input, direct finger/two-finger
   feel, Home/lock background completion, iPhone codec/STT2 and oldest-device
   performance proof
-- next shipping-code iPad install: `01.02.28 (260)` or later
-- release note: `docs/release_notes/RELEASE_v01.02.27.md`
+- next iPad/iPhone physical install: `01.02.30 (262)` or later
+- release note: `docs/release_notes/RELEASE_v01.02.29.md`
 - completed baseline:
   `docs/validation_evidence/current_candidate_proof_v01.01.65.md`
 - live queue: `docs/planning_queue/ACTION_ITEMS.md`
+
+### `01.02.29 (261)` release-metadata alignment
+
+- The active-release audit found the app fallback build constant still at
+  `259` while Xcode, archive and installed metadata were `260`. The fallback,
+  version test and all Xcode configurations now agree on `01.02.29 (261)`.
+- Focused version test, version validation, active-release snapshot audit and
+  generic/Release builds PASS. No performance owner code changed after the
+  `01.02.28` connected-iPad interaction automation.
+- IPA SHA-256
+  `4e21b9676432cf51b174bca8ec5ba2369fc10e3cd5e1ce92e81cccee9ee9cfd3`;
+  App Store Connect `VALID / INTERNAL_ONLY`, delivery UUID
+  `0a8bfa82-4bee-4059-8898-89dffd482abd`. Connected-iPad Release
+  install/launch/readback PASS for `com.taption.app` / `01.02.29 (261)`.
+
+### `01.02.28 (260)` 30-minute/1,000-subtitle interaction proof
+
+- Connected-iPad fixture: 1,800 seconds, exactly 1,000 real SRT captions, 300
+  synthetic clip blocks and five logarithmic triangle-to-maximum zoom samples.
+  The final session `F1A233B1-1D30-40CF-ADFB-8436DD92664A` passed all fixture
+  and performance assertions at device maximum `120Hz`.
+- Clip materialization fell from all `300` blocks to the padded visible window
+  `5/3/2/2/2`; parent editor publishes during 400 synchronized keyboard updates
+  fell `400 -> 0`; post-text-commit timeline refresh was `0.009 ms`.
+- Cold timeline calculation p50/p95/max was
+  `14.478/14.760/15.060 ms`, improved from baseline p95 `17.564 ms`.
+- Boundary drag p50/p95 at triangle zoom was `5.855/6.075 ms` and at maximum
+  zoom `5.255/5.917 ms`; intermediate p95 values were `6.114/6.057/5.985 ms`.
+  Every sampled p95 stayed below the 120Hz `8.33 ms` frame budget. Cancel left
+  source text/order/timing and document state unchanged.
+- Focused regressions `268/268 PASS`; version/diff checks and generic/Release
+  builds PASS. Evidence:
+  `ios/Reports/BetaDeviceTest/01.02.28-260-interaction-performance-final2-30m-1000/`
+  and `ios/Reports/Logs/release-build-01.02.28-260.log`.
+- Archive/export/upload PASS. IPA SHA-256
+  `c13532f8e9525e60e83422a619a600fe23f01502b0f83fc59b087e3c4b3f9ff5`;
+  App Store Connect `VALID / INTERNAL_ONLY`, delivery UUID
+  `c7d0ba5a-6cbe-4aa6-bb41-480eed7a4e8b`. Connected-iPad Release
+  install/launch/readback PASS for `com.taption.app` / `01.02.28 (260)`.
+- OPEN remains real-finger touch-to-photon and popup feel, a valid SwiftUI
+  Instruments trace and the oldest-supported-iPad performance matrix.
 
 ### `01.02.27 (259)` 30-minute/1,000-subtitle performance and frame-grid proof
 

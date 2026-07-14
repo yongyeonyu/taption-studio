@@ -7,24 +7,26 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 ## Current truth
 
 - canonical branch: `main`
-- current source/device candidate: `01.02.27 (259)`
-- current source candidate: `01.02.27 (259)`
-- current release-source checkpoint: `e184afad6`; static subtitle-track
+- current source/device candidate: `01.02.29 (261)`
+- current source candidate: `01.02.29 (261)`
+- current release-source checkpoint: `8e0733e1c`; interaction-performance
+  checkpoint `c14da0081`; static subtitle-track
   preparation cache `06bc7f367`; frame-grid write-back completion
   `edc2360bd`; STT1-to-STT2 sequential residency fix `a02f26a05`
 - current candidate implementation: each resolved precision cut is split into the NLE timeline and its cut-aligned subtitle timing is published immediately; conflicting short captions are merged before cut-edge alignment, and expensive composition rebuild/undo registration is batched once at scan completion
-- latest device-validated candidate: `01.02.27 (259)` for current-iPad
-  Release install and the retained static-preparation/frame-grid source;
+- latest device-validated candidate: `01.02.29 (261)` for current-iPad
+  Release install and the unchanged `01.02.28` 30-minute/1,000-subtitle
+  interaction automation;
   `01.02.25 (257)` remains the STT2, video-analysis and codec automation proof;
   retained `01.02.14 (246)` cut-snap/packaging/popup-state proof remains the
   large-project baseline, with real boundary-crossing popup/full visual proof
   still open
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
-- installed app checkpoint: Release `01.02.27 (259)` on the connected iPad,
+- installed app checkpoint: `01.02.29 (261)` Release on the connected iPad,
   install/launch/readback PASS (`com.taption.app`). The connected iPhone retains
   `01.02.23 (255)` until a Phone-specific physical batch requires reinstall.
-- latest TestFlight: `01.02.27 (259)` / `VALID` / `INTERNAL_ONLY`, delivery
-  UUID `103bdd08-70d5-48ee-b45a-718a1cc43b9f`
+- latest TestFlight: `01.02.29 (261)` / `VALID` / `INTERNAL_ONLY`, delivery
+  UUID `0a8bfa82-4bee-4059-8898-89dffd482abd`
 - current candidate Auto Caption proof: focused connected-iPad tests `29/29`
   PASS; runtime automation `11/11` assertions, recognition progress visible at
   `0.12` and advanced to `0.28`, workflow failures `0`.
@@ -47,12 +49,22 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   body evaluations `42/42`, main-hop allocations `0/0`, dropped frames `0/0`
   and observed minimum refresh `120/120`. This closes the current-iPad app-log
   A/B only; SwiftUI Instruments and oldest-device proof remain OPEN.
+- `01.02.28` deterministic interaction automation uses the same 30-minute /
+  1,000-subtitle scale plus 300 clip blocks and five triangle-to-maximum zoom
+  samples. Clip materialization fell `300 -> 2...5`, parent keyboard publishes
+  `400 -> 0`, cold timeline p95 fell `17.564 -> 14.760 ms`, and final boundary
+  drag p95 was `6.075 ms` at triangle zoom and `5.917 ms` at maximum zoom. All
+  zoom samples stayed below the 120Hz `8.33 ms` p95 budget; cancel changed no
+  document state. This closes the deterministic connected-iPad computation
+  lane, not real-finger touch-to-photon, valid Instruments or oldest-device
+  proof.
 - next physical gate: actual-keyboard matrix, direct finger/two-finger feel,
   Home/lock background completion, iPhone codec/STT2 behavior and external
   application compatibility. TestFlight/install evidence does not close those
   behavior gates.
-- next iPad physical install after a shipping-code batch: `01.02.28 (260)` or
-  later. Automation-only reruns of `01.02.27 (259)` do not increment version.
+- next iPad/iPhone physical install: `01.02.30 (262)` or later.
+  Automation-only reruns of the unchanged interaction source do not increment
+  version.
 - paid-upfront public release, no ads
 - public v1 device scope: iPad + iPhone; algorithms and UX scenarios are
   shared, with device-specific layout only
@@ -286,9 +298,10 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   plus generic iOS build, pass. Focused iPhone 16 and iPad Air 11-inch (M4)
   simulator UI tests both confirm read-only -> triangle editing -> read-only.
 
-#### Visible-window local preview — source phase complete, physical A/B open
+#### Visible-window local preview — automated physical A/B complete, tactile gate open
 
-- Current source completes the non-device implementation phase. Boundary drag,
+- Current source and deterministic device automation complete the computation
+  phase. Boundary drag,
   whole-segment move and multi-selection move capture one immutable source
   context, keep full reconciliation ranges private to the gesture manager and
   publish only the changed row/neighbor frame ranges to the SwiftUI preview
@@ -316,8 +329,8 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   batches or the completion commit.
 - Current source proof for progressive clip/subtitle publication: iPad Air
   11-inch (M4) simulator focused runtime/source tests `3/3 PASS` and generic iOS
-  build PASS. The connected iPad runs `01.02.22 (254)`, but current-session
-  representative large-project physical behavior proof has not yet been run.
+  build PASS. Connected-iPad deterministic interaction proof now runs at
+  representative 30-minute/1,000-subtitle scale in `01.02.28 (260)`.
 - Local-preview proof: focused iPhone simulator policy/manager/model tests cover
   a 100-row document, segment move, selection move, commit and cancellation.
   The scheduled preview overlay is limited to the changed rows while the
@@ -342,9 +355,12 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   - popup/overwrite/merge behavior and snap priority remain unchanged;
   - current large-project comparison records preview p50/p95, main-thread time,
     static-surface rebuild count and composition rebuild count.
-- Device gate: current iPad is `01.02.27 (259)`. Real-finger popup and full
-  large-project scan remain required; install and simulator evidence cannot
-  close them.
+- Device automation gate complete: session
+  `F1A233B1-1D30-40CF-ADFB-8436DD92664A` passed at 120Hz with all five zoom
+  levels under the `8.33 ms` p95 budget, visible clip materialization bounded
+  to `2...5`, parent keyboard publishes `0`, and cancel document mutation `0`.
+  Real-finger popup/touch-to-photon and the full Clip Analysis visual scan remain
+  required; deterministic automation does not close those tactile/visual gates.
 
 #### Optimize2 render/index/memory source pass
 
@@ -363,10 +379,13 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   CPU and peak RSS improve. Evidence:
   `ios/Reports/Instruments/01.02.25-257-30m-1000-baseline/` and
   `ios/Reports/Instruments/01.02.26-258-30m-1000-candidate/`. The candidate
-  performance source is unchanged in `01.02.27 (259)`.
-- OPEN: real-finger drag p50/p95, a valid SwiftUI Instruments trace and the
-  oldest-supported-iPad performance matrix. These are not implied by the
-  app-log playback A/B.
+  performance source is retained in `01.02.28 (260)`.
+- Current-iPad deterministic boundary-drag computation is also complete at
+  30-minute/1,000-subtitle scale: triangle p50/p95 `5.855/6.075 ms`, maximum
+  p50/p95 `5.255/5.917 ms`, with every sampled p95 below `8.33 ms`.
+- OPEN: real-finger touch-to-photon p50/p95, a valid SwiftUI Instruments trace
+  and the oldest-supported-iPad performance matrix. These are not implied by
+  the deterministic gesture-manager automation or app-log playback A/B.
 
 ### Manual same-direction two-finger touch latency
 

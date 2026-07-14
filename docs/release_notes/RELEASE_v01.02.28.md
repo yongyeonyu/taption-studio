@@ -32,7 +32,8 @@ App build number: `260`
 - Focused regressions `268/268 PASS`; version/diff checks and generic/Release
   builds PASS. Final connected-iPad acceptance evidence is retained under
   `ios/Reports/BetaDeviceTest/01.02.28-260-interaction-performance-final2-30m-1000/`.
-- Archive/export/upload, connected-iPad Release install and delivery UUID are
-  recorded at release closeout.
+- Archive/export/upload PASS. App Store Connect is `VALID / INTERNAL_ONLY`,
+  delivery UUID `c7d0ba5a-6cbe-4aa6-bb41-480eed7a4e8b`. Connected-iPad Release
+  install/launch/readback PASS at `01.02.28 (260)`.
 - TestFlight remains internal-only; public App Store distribution remains on
   the existing legal/product HOLD.
