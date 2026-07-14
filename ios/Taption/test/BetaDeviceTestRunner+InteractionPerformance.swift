@@ -68,7 +68,8 @@ extension ContentViewModel {
         nleTimelineClips = clipFixture
         nleTimelinePrimaryFPS = fps
 
-        let coldTimelineSamples = interactionPerformanceTimelineCalculationSamples(iterations: 24)
+        let coldTimelineResult = interactionPerformanceTimelineCalculationSamples(iterations: 24)
+        let coldTimelineSamples = coldTimelineResult.samplesMS
         let coldTimelineP95 = Self.interactionPerformancePercentile(
             coldTimelineSamples.sorted(),
             percentile: 0.95
@@ -82,6 +83,11 @@ extension ContentViewModel {
                 "iteration_count": .int(coldTimelineSamples.count),
                 "cache_mode": .string("forced_cold_rebuild")
             ],
+            proofLogger: proofLogger
+        )
+        logInteractionPerformanceTimelineCacheProfiles(
+            coldTimelineResult.buildProfiles,
+            subtitleCount: sourceSubtitleCount,
             proofLogger: proofLogger
         )
 
@@ -425,16 +431,57 @@ extension ContentViewModel {
         return !waveformLoadState.isLoading
     }
 
-    private func interactionPerformanceTimelineCalculationSamples(iterations: Int) -> [Double] {
+    private func interactionPerformanceTimelineCalculationSamples(
+        iterations: Int
+    ) -> (samplesMS: [Double], buildProfiles: [TimelineCacheBuildProfile]) {
         var samples: [Double] = []
+        var profiles: [TimelineCacheBuildProfile] = []
         samples.reserveCapacity(max(0, iterations))
+        profiles.reserveCapacity(max(0, iterations))
+        betaDeviceTimelineBuildProfileRecorder = { profile in
+            profiles.append(profile)
+        }
+        defer { betaDeviceTimelineBuildProfileRecorder = nil }
         for _ in 0..<max(0, iterations) {
             timelineCache = nil
             let started = ProcessInfo.processInfo.systemUptime
             _ = timelineDerivedState()
             samples.append(Self.interactionPerformanceElapsedMS(since: started))
         }
-        return samples
+        return (samples, profiles)
+    }
+
+    private func logInteractionPerformanceTimelineCacheProfiles(
+        _ profiles: [TimelineCacheBuildProfile],
+        subtitleCount: Int,
+        proofLogger: BetaDeviceTestFileEventLogger
+    ) {
+        let stages: [(name: String, samples: [Double])] = [
+            ("profiled_total", profiles.map(\.totalMilliseconds)),
+            ("source_order_check", profiles.map(\.sourceOrderCheckMilliseconds)),
+            ("quantization_correction", profiles.map(\.quantizationCorrectionMilliseconds)),
+            ("displayed_index", profiles.map(\.displayedIndexMilliseconds)),
+            ("timeline_extent", profiles.map(\.timelineExtentMilliseconds)),
+            ("timeline_rows", profiles.map(\.timelineRowsMilliseconds)),
+            ("overlap_detection", profiles.map(\.overlapDetectionMilliseconds)),
+            ("displayed_frame_index", profiles.map(\.displayedFrameIndexMilliseconds)),
+            ("timeline_frame_index", profiles.map(\.timelineFrameIndexMilliseconds)),
+            ("subtitle_index_snapshot", profiles.map(\.subtitleIndexSnapshotMilliseconds)),
+            ("cache_assembly", profiles.map(\.cacheAssemblyMilliseconds))
+        ]
+        for stage in stages {
+            logInteractionPerformanceSamples(
+                event: "interaction_performance_timeline_cache_substage",
+                samplesMS: stage.samples,
+                fields: [
+                    "stage": .string(stage.name),
+                    "subtitle_count": .int(subtitleCount),
+                    "profile_count": .int(profiles.count),
+                    "cache_mode": .string("forced_cold_rebuild")
+                ],
+                proofLogger: proofLogger
+            )
+        }
     }
 
     private func interactionPerformanceTimelineSpliceProbe() -> (

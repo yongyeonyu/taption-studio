@@ -11,6 +11,55 @@ struct WaveformPresentationState: Equatable, Sendable {
     let loadState: WaveformLoadState
 }
 
+nonisolated struct TimelineCacheBuildProfile: Equatable, Sendable {
+    var totalMilliseconds = 0.0
+    var sourceOrderCheckMilliseconds = 0.0
+    var quantizationCorrectionMilliseconds = 0.0
+    var displayedIndexMilliseconds = 0.0
+    var timelineExtentMilliseconds = 0.0
+    var timelineRowsMilliseconds = 0.0
+    var overlapDetectionMilliseconds = 0.0
+    var displayedFrameIndexMilliseconds = 0.0
+    var timelineFrameIndexMilliseconds = 0.0
+    var subtitleIndexSnapshotMilliseconds = 0.0
+    var cacheAssemblyMilliseconds = 0.0
+}
+
+private nonisolated struct TimelineCacheBuildProfiler {
+    private let enabled: Bool
+    private let startedUptime: TimeInterval
+    private var profile = TimelineCacheBuildProfile()
+
+    init(enabled: Bool) {
+        self.enabled = enabled
+        startedUptime = enabled ? ProcessInfo.processInfo.systemUptime : 0
+    }
+
+    @inline(__always)
+    mutating func measure<Value>(
+        _ keyPath: WritableKeyPath<TimelineCacheBuildProfile, Double>,
+        _ operation: () -> Value
+    ) -> Value {
+        guard enabled else { return operation() }
+        let started = ProcessInfo.processInfo.systemUptime
+        let value = operation()
+        profile[keyPath: keyPath] = max(
+            0,
+            (ProcessInfo.processInfo.systemUptime - started) * 1_000
+        )
+        return value
+    }
+
+    mutating func finished() -> TimelineCacheBuildProfile? {
+        guard enabled else { return nil }
+        profile.totalMilliseconds = max(
+            0,
+            (ProcessInfo.processInfo.systemUptime - startedUptime) * 1_000
+        )
+        return profile
+    }
+}
+
 /// Leaf-owned waveform presentation state. Large partial/final peak snapshots
 /// must invalidate only the waveform panel, not the root editor model and every
 /// sibling SwiftUI surface that observes it.
@@ -780,6 +829,7 @@ final class ContentViewModel: ObservableObject {
     var timelineCache: TimelineCache?
 #if DEBUG
     var betaDeviceTimelineFullRebuildCount = 0
+    var betaDeviceTimelineBuildProfileRecorder: ((TimelineCacheBuildProfile) -> Void)?
 #endif
     var playbackTimelineCacheSnapshot: TimelineCache?
     var playheadSnapCandidateCache: PlayheadSnapCandidateCache?
@@ -1342,13 +1392,17 @@ final class ContentViewModel: ObservableObject {
 
 #if DEBUG
         betaDeviceTimelineFullRebuildCount += 1
+        let profileRecorder = betaDeviceTimelineBuildProfileRecorder
+#else
+        let profileRecorder: ((TimelineCacheBuildProfile) -> Void)? = nil
 #endif
         let cache = Self.buildTimelineCache(
             sourceSubtitles: sourceSubtitles,
             signature: signature,
             normalizedFPS: normalizedFPS,
             rawCanvasTotalFrames: canvasVideoState.totalFrames,
-            quantizationCorrectionFPS: quantizationCorrectionFPS
+            quantizationCorrectionFPS: quantizationCorrectionFPS,
+            profileRecorder: profileRecorder
         )
 
         timelineCache = cache
@@ -1364,35 +1418,49 @@ final class ContentViewModel: ObservableObject {
         signature: TimelineCacheSignature,
         normalizedFPS: Double,
         rawCanvasTotalFrames: Int,
-        quantizationCorrectionFPS: Double?
+        quantizationCorrectionFPS: Double?,
+        profileRecorder: ((TimelineCacheBuildProfile) -> Void)? = nil
     ) -> TimelineCache {
+        var profiler = TimelineCacheBuildProfiler(enabled: profileRecorder != nil)
         let expectedTotalFrames = max(1, rawCanvasTotalFrames)
         // One shared order check per cold rebuild; every downstream stage skips
         // its own O(n) re-verification. Correction only trims segment ends, so
         // `correctedSubtitles` preserves the source order and the same hint
         // stays valid for rows/overlap detection below.
-        let sourceIsSortedByStartTime = SubtitleTimelineRows.areSortedByStartTime(sourceSubtitles)
-        let correctedSubtitles = quantizationCorrectionFPS.map {
-            SubtitleTimelineRows.correctingQuantizationOverlaps(
-                for: sourceSubtitles,
-                fps: $0,
-                assumeSortedByStartTime: sourceIsSortedByStartTime
-            )
-        } ?? sourceSubtitles
-        var displayedSubtitleIndexByID: [UUID: Int] = [:]
-        displayedSubtitleIndexByID.reserveCapacity(correctedSubtitles.count)
-        for (index, segment) in correctedSubtitles.enumerated() {
-            displayedSubtitleIndexByID[segment.id] = index
+        let sourceIsSortedByStartTime = profiler.measure(\.sourceOrderCheckMilliseconds) {
+            SubtitleTimelineRows.areSortedByStartTime(sourceSubtitles)
         }
-        let timelineTotalFrames = max(expectedTotalFrames, FrameClockSync.maxUpperFrame(for: correctedSubtitles, fps: normalizedFPS))
-        let timelineDurationFrameTime = FrameClockSync.time(for: timelineTotalFrames, fps: normalizedFPS)
-        let rows: [SubtitleSegment]
-        if correctedSubtitles.isEmpty && rawCanvasTotalFrames == 0 {
-            // 삭제 금지: the empty editor launch state must stay visually empty.
-            // Do not synthesize a fake 00:00-00:00.xx silence row before any media/subtitle is loaded.
-            rows = []
-        } else {
-            rows = SubtitleTimelineRows.rows(
+        let correctedSubtitles = profiler.measure(\.quantizationCorrectionMilliseconds) {
+            quantizationCorrectionFPS.map {
+                SubtitleTimelineRows.correctingQuantizationOverlaps(
+                    for: sourceSubtitles,
+                    fps: $0,
+                    assumeSortedByStartTime: sourceIsSortedByStartTime
+                )
+            } ?? sourceSubtitles
+        }
+        let displayedSubtitleIndexByID: [UUID: Int] = profiler.measure(\.displayedIndexMilliseconds) {
+            var indexByID: [UUID: Int] = [:]
+            indexByID.reserveCapacity(correctedSubtitles.count)
+            for (index, segment) in correctedSubtitles.enumerated() {
+                indexByID[segment.id] = index
+            }
+            return indexByID
+        }
+        let (timelineTotalFrames, timelineDurationFrameTime) = profiler.measure(\.timelineExtentMilliseconds) {
+            let totalFrames = max(
+                expectedTotalFrames,
+                FrameClockSync.maxUpperFrame(for: correctedSubtitles, fps: normalizedFPS)
+            )
+            return (totalFrames, FrameClockSync.time(for: totalFrames, fps: normalizedFPS))
+        }
+        let rows: [SubtitleSegment] = profiler.measure(\.timelineRowsMilliseconds) {
+            if correctedSubtitles.isEmpty && rawCanvasTotalFrames == 0 {
+                // 삭제 금지: the empty editor launch state must stay visually empty.
+                // Do not synthesize a fake 00:00-00:00.xx silence row before any media/subtitle is loaded.
+                return []
+            }
+            return SubtitleTimelineRows.rows(
                 for: correctedSubtitles,
                 duration: timelineDurationFrameTime,
                 fps: normalizedFPS,
@@ -1401,41 +1469,55 @@ final class ContentViewModel: ObservableObject {
                 assumeSortedByStartTime: sourceIsSortedByStartTime
             )
         }
-        let overlappingIDs = SubtitleTimelineRows.overlappingSegmentIDs(
-            for: correctedSubtitles,
-            fps: normalizedFPS,
-            alreadyCorrectedForQuantization: true,
-            assumeSortedByStartTime: sourceIsSortedByStartTime
-        )
+        let overlappingIDs = profiler.measure(\.overlapDetectionMilliseconds) {
+            SubtitleTimelineRows.overlappingSegmentIDs(
+                for: correctedSubtitles,
+                fps: normalizedFPS,
+                alreadyCorrectedForQuantization: true,
+                assumeSortedByStartTime: sourceIsSortedByStartTime
+            )
+        }
 
         let timelineSubtitles = correctedSubtitles.isEmpty ? [] : rows
-        let displayedSubtitleFrameIndex = FrameClockSegmentIndex(
-            subtitles: correctedSubtitles,
-            fps: normalizedFPS
-        )
-        let timelineSubtitleFrameIndex = FrameClockSegmentIndex(
-            subtitles: timelineSubtitles,
-            fps: normalizedFPS
-        )
-        let cache = TimelineCache(
-            signature: signature,
-            displayedSubtitles: correctedSubtitles,
-            displayedSubtitleIndexByID: displayedSubtitleIndexByID,
-            timelineTotalFrames: timelineTotalFrames,
-            timelineDurationFrameTime: timelineDurationFrameTime,
-            editorSubtitles: rows,
-            timelineSubtitles: timelineSubtitles,
-            displayedSubtitleFrameIndex: displayedSubtitleFrameIndex,
-            timelineSubtitleFrameIndex: timelineSubtitleFrameIndex,
-            playbackBoundarySnapshot: PlaybackSubtitleSync.PlaybackBoundarySnapshot(
-                frameIndex: timelineSubtitleFrameIndex
-            ),
-            subtitleIndexSnapshot: SubtitleSegmentIndexSnapshot(
+        let displayedSubtitleFrameIndex = profiler.measure(\.displayedFrameIndexMilliseconds) {
+            FrameClockSegmentIndex(
+                subtitles: correctedSubtitles,
+                fps: normalizedFPS
+            )
+        }
+        let timelineSubtitleFrameIndex = profiler.measure(\.timelineFrameIndexMilliseconds) {
+            FrameClockSegmentIndex(
+                subtitles: timelineSubtitles,
+                fps: normalizedFPS
+            )
+        }
+        let subtitleIndexSnapshot = profiler.measure(\.subtitleIndexSnapshotMilliseconds) {
+            SubtitleSegmentIndexSnapshot(
                 displayRows: timelineSubtitles,
                 exportRows: correctedSubtitles
-            ),
-            overlappingSubtitleIDs: overlappingIDs
-        )
+            )
+        }
+        let cache = profiler.measure(\.cacheAssemblyMilliseconds) {
+            TimelineCache(
+                signature: signature,
+                displayedSubtitles: correctedSubtitles,
+                displayedSubtitleIndexByID: displayedSubtitleIndexByID,
+                timelineTotalFrames: timelineTotalFrames,
+                timelineDurationFrameTime: timelineDurationFrameTime,
+                editorSubtitles: rows,
+                timelineSubtitles: timelineSubtitles,
+                displayedSubtitleFrameIndex: displayedSubtitleFrameIndex,
+                timelineSubtitleFrameIndex: timelineSubtitleFrameIndex,
+                playbackBoundarySnapshot: PlaybackSubtitleSync.PlaybackBoundarySnapshot(
+                    frameIndex: timelineSubtitleFrameIndex
+                ),
+                subtitleIndexSnapshot: subtitleIndexSnapshot,
+                overlappingSubtitleIDs: overlappingIDs
+            )
+        }
+        if let profile = profiler.finished() {
+            profileRecorder?(profile)
+        }
         return cache
     }
 

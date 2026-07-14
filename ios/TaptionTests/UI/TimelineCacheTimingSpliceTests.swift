@@ -39,6 +39,54 @@ struct TimelineCacheTimingSpliceTests {
         )
     }
 
+    @Test func profiledColdBuildReportsEveryStageWithoutChangingCache() {
+        let subtitles = (0..<1_000).map { offset in
+            let start = Double(offset) * 1.8
+            return SubtitleSegment(
+                index: offset + 1,
+                start: start,
+                end: start + 1.2,
+                text: "Caption \(offset + 1)"
+            )
+        }
+        var recordedProfile: TimelineCacheBuildProfile?
+        let profiled = ContentViewModel.buildTimelineCache(
+            sourceSubtitles: subtitles,
+            signature: signature(fingerprint: 100),
+            normalizedFPS: fps,
+            rawCanvasTotalFrames: 54_000,
+            quantizationCorrectionFPS: fps,
+            profileRecorder: { recordedProfile = $0 }
+        )
+        let unprofiled = ContentViewModel.buildTimelineCache(
+            sourceSubtitles: subtitles,
+            signature: signature(fingerprint: 100),
+            normalizedFPS: fps,
+            rawCanvasTotalFrames: 54_000,
+            quantizationCorrectionFPS: fps
+        )
+
+        #expect(profiled == unprofiled)
+        let samples = recordedProfile.map {
+            [
+                $0.totalMilliseconds,
+                $0.sourceOrderCheckMilliseconds,
+                $0.quantizationCorrectionMilliseconds,
+                $0.displayedIndexMilliseconds,
+                $0.timelineExtentMilliseconds,
+                $0.timelineRowsMilliseconds,
+                $0.overlapDetectionMilliseconds,
+                $0.displayedFrameIndexMilliseconds,
+                $0.timelineFrameIndexMilliseconds,
+                $0.subtitleIndexSnapshotMilliseconds,
+                $0.cacheAssemblyMilliseconds
+            ]
+        }
+        #expect(samples?.count == 11)
+        #expect(samples?.allSatisfy { $0.isFinite && $0 >= 0 } == true)
+        #expect((recordedProfile?.totalMilliseconds ?? 0) > 0)
+    }
+
     private func spliceEqualsFreshRebuild(
         editedIndex: Int,
         newStart: TimeInterval,
