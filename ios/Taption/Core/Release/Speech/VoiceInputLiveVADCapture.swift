@@ -202,18 +202,20 @@ final class MockVoiceInputLiveVADCapturer: VoiceInputLiveVADCapturing {
 @MainActor
 final class LiveVoiceInputLiveVADCapturer: NSObject, VoiceInputLiveVADCapturing {
     private var audioEngine: AVAudioEngine?
-    private var recordingFile: AVAudioFile?
     private var recordingURL: URL?
     private var eventHandler: (@MainActor (VoiceInputLiveVADEvent) -> Void)?
     private var activeLocaleIdentifier: String?
     private var isStopping = false
     private var isCancelled = false
+    // Populated from the off-actor processor's finalize result; used for the
+    // final progress event and transcription. Not mutated during streaming.
     private var recordedDuration: TimeInterval = 0
-    private var lastProgressEmission: TimeInterval = 0
     private var detectedSegments: [VoiceInputVADSegment] = []
-    private var vadDetector: VoiceInputWebRTCVADStream?
-    private var vadConverter: VoiceInputPCMInt16MonoConverter?
+    private var activeDetectorLabel = VoiceInputWebRTCVADBackend.defaultDetectorLabel
     private var activeMicrophoneGainDecibels = EditorInterfaceSettings.defaultVoiceInputMicrophoneGainDecibels
+    // Owns the per-buffer pipeline (file write, PCM conversion, VAD) confined to
+    // its own serial queue so recording + DSP stay off the main actor.
+    private var processor: LiveVoiceInputLiveVADProcessor?
 
     func start(
         localeIdentifier: String?,
@@ -227,10 +229,9 @@ final class LiveVoiceInputLiveVADCapturer: NSObject, VoiceInputLiveVADCapturing 
         self.isStopping = false
         self.isCancelled = false
         self.recordedDuration = 0
-        self.lastProgressEmission = 0
         self.detectedSegments = []
-        self.vadDetector = nil
-        self.vadConverter = nil
+        self.activeDetectorLabel = VoiceInputWebRTCVADBackend.defaultDetectorLabel
+        self.processor = nil
 
         #if targetEnvironment(simulator)
         finish(with: .failed(.notSupportedInSimulator), notify: true)
@@ -260,7 +261,8 @@ final class LiveVoiceInputLiveVADCapturer: NSObject, VoiceInputLiveVADCapturing 
         audioEngine?.stop()
         audioEngine?.inputNode.removeTap(onBus: 0)
         audioEngine = nil
-        recordingFile = nil
+        processor?.cancel()
+        processor = nil
         if let recordingURL {
             try? FileManager.default.removeItem(at: recordingURL)
         }
@@ -313,38 +315,53 @@ final class LiveVoiceInputLiveVADCapturer: NSObject, VoiceInputLiveVADCapturing 
         let inputNode = engine.inputNode
         let format = inputNode.outputFormat(forBus: 0)
 
+        let converter: VoiceInputPCMInt16MonoConverter
+        let detector: VoiceInputWebRTCVADStream
         do {
             let detectorSampleRate = VoiceInputWebRTCVADBackend.preferredSampleRate(for: format.sampleRate)
-            self.vadConverter = try VoiceInputPCMInt16MonoConverter(
+            converter = try VoiceInputPCMInt16MonoConverter(
                 sourceFormat: format,
                 targetSampleRate: Double(detectorSampleRate)
             )
-            self.vadDetector = try VoiceInputWebRTCVADStream(sampleRate: detectorSampleRate)
+            detector = try VoiceInputWebRTCVADStream(sampleRate: detectorSampleRate)
         } catch {
             finish(with: .failed(.runtimeError), notify: true)
             return
         }
+        self.activeDetectorLabel = detector.detectorLabel
 
+        let recordingFile: AVAudioFile
         do {
             let recordingURL = Self.makeRecordingURL()
-            let recordingFile = try AVAudioFile(
+            recordingFile = try AVAudioFile(
                 forWriting: recordingURL,
                 settings: format.settings,
                 commonFormat: format.commonFormat,
                 interleaved: format.isInterleaved
             )
             self.recordingURL = recordingURL
-            self.recordingFile = recordingFile
         } catch {
             finish(with: .failed(.runtimeError), notify: true)
             return
         }
 
+        let processor = LiveVoiceInputLiveVADProcessor(
+            owner: self,
+            recordingFile: recordingFile,
+            converter: converter,
+            detector: detector,
+            gainDecibels: activeMicrophoneGainDecibels,
+            sampleRate: format.sampleRate
+        )
+        self.processor = processor
+
         inputNode.removeTap(onBus: 0)
-        inputNode.installTap(onBus: 0, bufferSize: 1_024, format: format) { [weak self] buffer, _ in
-            Task { @MainActor [weak self] in
-                self?.capture(buffer: buffer, format: format)
-            }
+        // The tap fires on the audio render thread ~tens of times/sec. Forward
+        // each buffer to the processor, which hops it onto its own serial queue
+        // for file write + PCM conversion + VAD. Only coalesced progress/failure
+        // events are marshalled back to the main actor from there.
+        inputNode.installTap(onBus: 0, bufferSize: 1_024, format: format) { [weak processor] buffer, _ in
+            processor?.process(buffer: buffer)
         }
 
         do {
@@ -355,57 +372,31 @@ final class LiveVoiceInputLiveVADCapturer: NSObject, VoiceInputLiveVADCapturing 
                 for: .sfSpeechRecognizerOnDevice,
                 localeIdentifier: activeLocaleIdentifier
             )
-            let detectorLabel = vadDetector?.detectorLabel ?? VoiceInputWebRTCVADBackend.defaultDetectorLabel
-            eventHandler?(.listening(detectorLabel: detectorLabel, sourceLabel: sourceLabel))
+            eventHandler?(.listening(detectorLabel: activeDetectorLabel, sourceLabel: sourceLabel))
         } catch {
             inputNode.removeTap(onBus: 0)
             finish(with: .failed(.runtimeError), notify: true)
         }
     }
 
-    private func capture(buffer: AVAudioPCMBuffer, format: AVAudioFormat) {
+    /// Coalesced streaming progress reported by the off-actor processor. Runs on
+    /// the main actor; a nil `eventHandler` (session already ended) is a no-op.
+    fileprivate func handleStreamingProgress(detectedSegmentCount: Int, elapsedTime: TimeInterval) {
         guard !isCancelled else { return }
-        VoiceInputMicrophoneWaveformPolicy.applyGain(to: buffer, decibels: activeMicrophoneGainDecibels)
-        do {
-            try recordingFile?.write(from: buffer)
-        } catch {
-            Task { @MainActor [weak self] in
-                self?.finish(with: .failed(.runtimeError), notify: true)
-            }
-            return
-        }
-
-        let bufferStart = recordedDuration
-        let bufferDuration = Double(buffer.frameLength) / format.sampleRate
-        let bufferEnd = bufferStart + bufferDuration
-        recordedDuration = bufferEnd
-
-        do {
-            let samples = try vadConverter?.convert(buffer: buffer) ?? []
-            if let segments = try vadDetector?.consume(samples: samples), !segments.isEmpty {
-                detectedSegments.append(contentsOf: segments)
-                emitProgress()
-                return
-            }
-        } catch {
-            Task { @MainActor [weak self] in
-                self?.finish(with: .failed(.runtimeError), notify: true)
-            }
-            return
-        }
-
-        if bufferEnd - lastProgressEmission >= 0.25 {
-            emitProgress()
-        }
+        eventHandler?(.progress(detectedSegmentCount: detectedSegmentCount, elapsedTime: elapsedTime))
     }
 
-    private func emitProgress() {
-        let segmentCount = detectedSegments.count
-        let elapsedTime = recordedDuration
-        lastProgressEmission = elapsedTime
+    /// A fatal per-buffer error (file write / conversion / VAD) surfaced by the
+    /// off-actor processor. Runs on the main actor.
+    fileprivate func handleProcessingFailure() {
+        guard eventHandler != nil else { return }
+        finish(with: .failed(.runtimeError), notify: true)
+    }
+
+    private func emitFinalProgress(detectedSegmentCount: Int, elapsedTime: TimeInterval) {
         let eventHandler = self.eventHandler
         Task { @MainActor in
-            eventHandler?(.progress(detectedSegmentCount: segmentCount, elapsedTime: elapsedTime))
+            eventHandler?(.progress(detectedSegmentCount: detectedSegmentCount, elapsedTime: elapsedTime))
         }
     }
 
@@ -416,15 +407,27 @@ final class LiveVoiceInputLiveVADCapturer: NSObject, VoiceInputLiveVADCapturing 
     }
 
     private func finalizeCapture() async {
+        guard let processor = self.processor else { return }
+
+        // finalizeSegments runs on the processor's serial queue, so it is
+        // ordered strictly after every streaming buffer write + VAD consume.
+        let finalized: (segments: [VoiceInputVADSegment], duration: TimeInterval)
         do {
-            if let segments = try vadDetector?.finalize(at: recordedDuration), !segments.isEmpty {
-                detectedSegments.append(contentsOf: segments)
-            }
+            finalized = try await processor.finalizeSegments()
         } catch {
             finish(with: .failed(.runtimeError), notify: true)
             return
         }
-        emitProgress()
+
+        // The session may have been cancelled while finalize drained the queue.
+        guard eventHandler != nil, !isCancelled else { return }
+
+        self.detectedSegments = finalized.segments
+        self.recordedDuration = finalized.duration
+        emitFinalProgress(
+            detectedSegmentCount: finalized.segments.count,
+            elapsedTime: finalized.duration
+        )
 
         guard !detectedSegments.isEmpty else {
             finish(with: .failed(.noSpeechDetected), notify: true)
@@ -444,7 +447,7 @@ final class LiveVoiceInputLiveVADCapturer: NSObject, VoiceInputLiveVADCapturing 
             finish(
                 with: .completed(
                     transcriptions,
-                    detectorLabel: vadDetector?.detectorLabel ?? VoiceInputWebRTCVADBackend.defaultDetectorLabel,
+                    detectorLabel: activeDetectorLabel,
                     sourceLabel: sourceLabel
                 ),
                 notify: true
@@ -533,16 +536,15 @@ final class LiveVoiceInputLiveVADCapturer: NSObject, VoiceInputLiveVADCapturing 
 
         let eventHandler = self.eventHandler
         self.eventHandler = nil
-        self.recordingFile = nil
+        self.processor?.cancel()
+        self.processor = nil
         cleanupRecordingFile()
         self.activeLocaleIdentifier = nil
         self.isStopping = false
         self.isCancelled = false
         self.recordedDuration = 0
-        self.lastProgressEmission = 0
         self.detectedSegments = []
-        self.vadDetector = nil
-        self.vadConverter = nil
+        self.activeDetectorLabel = VoiceInputWebRTCVADBackend.defaultDetectorLabel
 
         if notify {
             eventHandler?(event)
@@ -587,6 +589,140 @@ final class LiveVoiceInputLiveVADCapturer: NSObject, VoiceInputLiveVADCapturing 
         }
     }
     #endif
+}
+
+/// Owns the per-buffer capture pipeline (gain, file write, PCM conversion, VAD)
+/// for a single live session. Every buffer is processed on a private serial
+/// queue, so disk I/O and DSP stay off both the audio render thread and the main
+/// actor. All mutable state below is confined to `queue`; only small, coalesced
+/// progress/failure events hop back to the main-actor `owner`.
+private nonisolated final class LiveVoiceInputLiveVADProcessor: @unchecked Sendable {
+    private let queue = DispatchQueue(label: "com.taption.voiceInput.liveVAD.processing")
+    private let recordingFile: AVAudioFile
+    private let converter: VoiceInputPCMInt16MonoConverter
+    private let detector: VoiceInputWebRTCVADStream
+    private let gainDecibels: Double
+    private let sampleRate: Double
+    private weak var owner: LiveVoiceInputLiveVADCapturer?
+
+    // Queue-confined mutable state.
+    private var recordedDuration: TimeInterval = 0
+    private var lastProgressEmission: TimeInterval = 0
+    private var detectedSegments: [VoiceInputVADSegment] = []
+    private var isCancelled = false
+    private var didFail = false
+
+    init(
+        owner: LiveVoiceInputLiveVADCapturer,
+        recordingFile: AVAudioFile,
+        converter: VoiceInputPCMInt16MonoConverter,
+        detector: VoiceInputWebRTCVADStream,
+        gainDecibels: Double,
+        sampleRate: Double
+    ) {
+        self.owner = owner
+        self.recordingFile = recordingFile
+        self.converter = converter
+        self.detector = detector
+        self.gainDecibels = gainDecibels
+        self.sampleRate = sampleRate
+    }
+
+    /// Called from the audio render thread for every tap buffer. Hops the buffer
+    /// onto the serial queue and returns immediately.
+    func process(buffer: AVAudioPCMBuffer) {
+        queue.async { [weak self] in
+            self?.handle(buffer: buffer)
+        }
+    }
+
+    /// Stops further buffer processing. Safe to call from any thread.
+    func cancel() {
+        queue.async { [weak self] in
+            self?.isCancelled = true
+        }
+    }
+
+    /// Flushes the detector and returns the accumulated segments plus recorded
+    /// duration. Ordered strictly after every enqueued `process(buffer:)` because
+    /// it runs on the same serial queue.
+    func finalizeSegments() async throws -> (segments: [VoiceInputVADSegment], duration: TimeInterval) {
+        try await withCheckedThrowingContinuation {
+            (continuation: CheckedContinuation<(segments: [VoiceInputVADSegment], duration: TimeInterval), Error>) in
+            queue.async { [weak self] in
+                guard let self else {
+                    continuation.resume(returning: (segments: [], duration: 0))
+                    return
+                }
+                do {
+                    let finalized = try self.detector.finalize(at: self.recordedDuration)
+                    if !finalized.isEmpty {
+                        self.detectedSegments.append(contentsOf: finalized)
+                    }
+                    continuation.resume(
+                        returning: (segments: self.detectedSegments, duration: self.recordedDuration)
+                    )
+                } catch {
+                    continuation.resume(throwing: VoiceInputLiveVADFailure.runtimeError)
+                }
+            }
+        }
+    }
+
+    private func handle(buffer: AVAudioPCMBuffer) {
+        guard !isCancelled, !didFail else { return }
+        VoiceInputMicrophoneWaveformPolicy.applyGain(to: buffer, decibels: gainDecibels)
+        do {
+            try recordingFile.write(from: buffer)
+        } catch {
+            reportFailure()
+            return
+        }
+
+        let bufferStart = recordedDuration
+        let bufferDuration = Double(buffer.frameLength) / sampleRate
+        let bufferEnd = bufferStart + bufferDuration
+        recordedDuration = bufferEnd
+
+        do {
+            let samples = try converter.convert(buffer: buffer)
+            let segments = try detector.consume(samples: samples)
+            if !segments.isEmpty {
+                detectedSegments.append(contentsOf: segments)
+                emitProgress()
+                return
+            }
+        } catch {
+            reportFailure()
+            return
+        }
+
+        if bufferEnd - lastProgressEmission >= 0.25 {
+            emitProgress()
+        }
+    }
+
+    private func emitProgress() {
+        let segmentCount = detectedSegments.count
+        let elapsedTime = recordedDuration
+        lastProgressEmission = elapsedTime
+        let owner = self.owner
+        Task { @MainActor [weak owner] in
+            owner?.handleStreamingProgress(
+                detectedSegmentCount: segmentCount,
+                elapsedTime: elapsedTime
+            )
+        }
+    }
+
+    private func reportFailure() {
+        guard !didFail else { return }
+        didFail = true
+        let owner = self.owner
+        Task { @MainActor [weak owner] in
+            owner?.handleProcessingFailure()
+        }
+    }
 }
 
 enum VoiceInputLiveVADTranscriptionAssembler {
