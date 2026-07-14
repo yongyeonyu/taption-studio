@@ -36,8 +36,15 @@ feel뿐입니다.
    토폴로지/순서/영상 envelope 변화는 nil 폴백(기존 rebuild 경로, 회귀 0).
    - Dex 기기 검증: 수동 시간 편집 반복 시나리오에서 편집 직후 timeline 접근의
      rebuild 비용 소멸 확인(A/B), 편집 정확성·undo·재생 highlight 회귀 없음.
-   - v2 잔여(미구현, full rebuild 유지): 드래그 커밋·add/delete/split/merge
-     splice 확장. cold-open 자체의 12ms는 별개(진짜 cold 1회만).
+   - **D1 v2 구현 완료** (`28897131c`, 시뮬 50/50 PASS, xcresult
+     `Test-Taption-2026.07.14_23-14-01`): span 일반화 + 전 드래그 커밋 6사이트
+     (segment move/selection move/boundary adjust×2/overwrite/tab bridge)와
+     취소 3경로 배선. **드래그 취소는 fingerprint 재설치로 rebuild 0**, 커밋은
+     timing-only 연속 span이면 splice, 그 외(ID/순서/개수/비-timing/gap-in-span)
+     는 자동 폴백. Dex 기기 검증: 경계드래그 연속 커밋 시나리오에서 커밋 직후
+     timeline 접근 rebuild 소멸 A/B + 드래그/undo/재생 회귀 0.
+   - v3 잔여(미구현, full rebuild 유지): add/delete/split/merge splice.
+     cold-open 자체의 12ms는 별개(진짜 cold 1회만).
 
 ## 2026-07-14 (Dex -> KPD 최종 인수 확인)
 
