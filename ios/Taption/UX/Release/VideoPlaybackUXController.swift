@@ -30,7 +30,7 @@ final class VideoPlaybackUXController {
     private var playbackStalledObserver: NSObjectProtocol?
     private var playbackFailedObserver: NSObjectProtocol?
     private var playbackAccessLogObserver: NSObjectProtocol?
-    private let timeObserverQueue = DispatchQueue(label: "com.taption.playback.time-observer", qos: .userInteractive)
+    private let timeObserverQueue = DispatchQueue(label: "com.taption.playback.time-observer", qos: .userInitiated)
     private let timeUpdateMailbox = SingleSlotMailbox<VideoPlaybackTimeUpdateSample>()
     private var timeUpdateDisplayLink: CADisplayLink?
     private var timeUpdateDisplayLinkTargetProxy: VideoPlaybackUXControllerDisplayLinkProxy?

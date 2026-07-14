@@ -56,9 +56,20 @@ enum PlaybackRefreshClock {
     }
 
     static func observerFPS(
-        forSourceFPS _: Double?,
+        forSourceFPS sourceFPS: Double?,
         displayFPS: Int = supportedDisplayFPS()
     ) -> Int {
-        observerFPS(forDisplayFPS: displayFPS)
+        // The periodic time observer only feeds throttled model bookkeeping —
+        // the smooth playhead runs off a separate vsync clock. Honor the source
+        // FPS so a 24/30/60 fps clip does not wake this observer at the full
+        // 120/240 Hz display cadence: ~2x the source rate keeps sample timing
+        // tight while cutting wakeups on high-refresh displays. Fall back to the
+        // display cadence only when the source rate is unknown/non-positive.
+        let displayObserverFPS = observerFPS(forDisplayFPS: displayFPS)
+        guard let sourceFPS, sourceFPS > 0 else {
+            return displayObserverFPS
+        }
+        let sourceCap = max(24, Int(ceil(2.0 * sourceFPS)))
+        return min(displayObserverFPS, sourceCap)
     }
 }
