@@ -199,16 +199,7 @@ extension ContentViewModel {
         guard updated != currentSubtitle else { return }
 
         let before = subtitles
-        let previousTimelineCache = timelineCache
         subtitles[index] = updated
-        // D1 timing splice: patch the invalidated timeline cache in place for
-        // this single-segment retime instead of paying the full rebuild on the
-        // next timeline access. Fail-open — any precondition failure leaves the
-        // cache invalidated (legacy full-rebuild behavior).
-        installTimelineTimingSpliceAfterCommit(
-            before: before,
-            previousTimelineCache: previousTimelineCache
-        )
         selectedSubtitleID = segmentID
         registerSubtitleEdit(
             before: before,

@@ -324,6 +324,291 @@ extension ContentViewModel.TimelineCache {
         )
     }
 
+    /// D1 v3: splices a count-changing replacement (`add`/`delete`/`split`/
+    /// `merge`, or a reorder that prefix/suffix stripping localizes) into this
+    /// cache. `beforeRange` is the replaced region in the cached displayed
+    /// domain; `rawSubtitles` is the full POST-edit canonical array whose
+    /// prefix (< beforeRange.lowerBound) and suffix (last n-beforeRange.upperBound
+    /// elements) are byte-identical to the pre-edit canonical. Fail-open.
+    func replacingSegments(
+        beforeRange: Range<Int>,
+        rawSubtitles: [SubtitleSegment],
+        normalizedFPS: Double,
+        quantizationCorrectionFPS: Double?,
+        rawCanvasTotalFrames: Int,
+        sourceFingerprint: Int
+    ) -> ContentViewModel.TimelineCache? {
+        let fpsSignature = Int((FrameClockSync.normalizeFPS(normalizedFPS) * 1_000).rounded())
+        guard signature.fpsMilliframe == fpsSignature,
+              signature.totalFrames == max(1, rawCanvasTotalFrames) else {
+            return nil
+        }
+        let beforeCount = displayedSubtitles.count
+        let afterCount = rawSubtitles.count
+        guard beforeRange.lowerBound >= 0,
+              beforeRange.upperBound <= beforeCount,
+              afterCount > 0 else {
+            return nil
+        }
+        let suffixLength = beforeCount - beforeRange.upperBound
+        let afterEnd = afterCount - suffixLength
+        guard afterEnd >= beforeRange.lowerBound else { return nil }
+
+        // Nearest REAL neighbors outside the replaced region (canonical silence
+        // rows may sit between them and the edit).
+        var leftRealIndex: Int? = nil
+        var scan = beforeRange.lowerBound - 1
+        while scan >= 0 {
+            if !rawSubtitles[scan].isGap {
+                leftRealIndex = scan
+                break
+            }
+            scan -= 1
+        }
+        var rightRealAfterIndex: Int? = nil
+        scan = afterEnd
+        while scan < afterCount {
+            if !rawSubtitles[scan].isGap {
+                rightRealAfterIndex = scan
+                break
+            }
+            scan += 1
+        }
+
+        let windowLower = leftRealIndex ?? 0
+        let windowUpper = rightRealAfterIndex ?? (afterCount - 1)
+        guard windowUpper >= windowLower else { return nil }
+        // Prefix alignment for the touched region (prefix/suffix equality is
+        // the caller's contract; re-verify the IDs the splice depends on).
+        for position in windowLower..<beforeRange.lowerBound {
+            guard displayedSubtitles[position].id == rawSubtitles[position].id else {
+                return nil
+            }
+        }
+        // Local order across the rebuilt region and its boundaries.
+        for position in windowLower..<windowUpper {
+            guard !Self.startTimeOrderViolated(
+                earlier: rawSubtitles[position],
+                later: rawSubtitles[position + 1]
+            ) else {
+                return nil
+            }
+        }
+        if windowLower > 0 {
+            guard !Self.startTimeOrderViolated(
+                earlier: rawSubtitles[windowLower - 1],
+                later: rawSubtitles[windowLower]
+            ) else {
+                return nil
+            }
+        }
+        if windowUpper < afterCount - 1 {
+            guard !Self.startTimeOrderViolated(
+                earlier: rawSubtitles[windowUpper],
+                later: rawSubtitles[windowUpper + 1]
+            ) else {
+                return nil
+            }
+        }
+
+        // Correction window: values may change only for [windowLower, afterEnd-1]
+        // (a pair trims its PREVIOUS member; the right real's own end is governed
+        // by ITS next pair, which is untouched — keep its cached corrected value).
+        let rawWindow = Array(rawSubtitles[windowLower...windowUpper])
+        let correctedWindow = quantizationCorrectionFPS.map {
+            SubtitleTimelineRows.correctingQuantizationOverlaps(
+                for: rawWindow,
+                fps: $0,
+                assumeSortedByStartTime: true
+            )
+        } ?? rawWindow
+
+        var displayedAfter: [SubtitleSegment] = []
+        displayedAfter.reserveCapacity(afterCount)
+        displayedAfter.append(contentsOf: displayedSubtitles[0..<windowLower])
+        let correctedApplyEnd = max(afterEnd, windowLower)
+        for position in windowLower..<correctedApplyEnd {
+            displayedAfter.append(correctedWindow[position - windowLower])
+        }
+        displayedAfter.append(contentsOf: displayedSubtitles[beforeRange.upperBound..<beforeCount])
+        guard displayedAfter.count == afterCount else { return nil }
+
+        let recomputedTotalFrames = max(
+            max(1, rawCanvasTotalFrames),
+            FrameClockSync.maxUpperFrame(for: displayedAfter, fps: normalizedFPS)
+        )
+        guard recomputedTotalFrames == timelineTotalFrames else { return nil }
+
+        // Row neighborhood in the BEFORE row domain.
+        guard !timelineSubtitles.isEmpty else { return nil }
+        let anchorRowOffset: Int
+        if let leftRealIndex {
+            guard let offset = subtitleIndexSnapshot.displayOffsetByID[
+                displayedSubtitles[leftRealIndex].id
+            ] else {
+                return nil
+            }
+            anchorRowOffset = offset
+        } else {
+            anchorRowOffset = 0
+        }
+        let endRowExclusive: Int
+        if let rightRealAfterIndex {
+            let rightID = rawSubtitles[rightRealAfterIndex].id
+            guard let offset = subtitleIndexSnapshot.displayOffsetByID[rightID],
+                  offset >= anchorRowOffset else {
+                return nil
+            }
+            endRowExclusive = offset
+        } else {
+            endRowExclusive = timelineSubtitles.count
+        }
+        guard anchorRowOffset <= endRowExclusive,
+              endRowExclusive <= timelineSubtitles.count else {
+            return nil
+        }
+
+        let cursorIn: Int
+        if anchorRowOffset == 0 {
+            cursorIn = 0
+        } else if let prefixCursor = timelineSubtitleFrameIndex.maxUpperBound(
+            throughSortedOffset: anchorRowOffset - 1
+        ) {
+            cursorIn = max(0, prefixCursor)
+        } else {
+            return nil
+        }
+
+        // Rebuild the neighborhood rows over the AFTER canonical range
+        // [windowLower(with left real) ... right real), exact builder rules.
+        var cursor = cursorIn
+        var newNeighborhood: [SubtitleSegment] = []
+        let neighborhoodCanonicalEnd = rightRealAfterIndex ?? afterCount
+        for position in windowLower..<neighborhoodCanonicalEnd {
+            let segment = displayedAfter[position]
+            let startFrame = FrameClockSync.frame(for: segment.start, fps: normalizedFPS, mode: .nearest)
+            let endFrame = max(
+                startFrame + 1,
+                FrameClockSync.frame(for: segment.end, fps: normalizedFPS, mode: .nearest)
+            )
+            if startFrame > cursor {
+                newNeighborhood.append(
+                    SubtitleTimelineRows.silenceSegment(
+                        startFrame: cursor,
+                        endFrame: startFrame,
+                        fps: normalizedFPS,
+                        index: anchorRowOffset + newNeighborhood.count + 1
+                    )
+                )
+            }
+            newNeighborhood.append(segment)
+            cursor = max(cursor, endFrame)
+        }
+        if let rightRealAfterIndex {
+            let nextStartFrame = FrameClockSync.frame(
+                for: displayedAfter[rightRealAfterIndex].start,
+                fps: normalizedFPS,
+                mode: .nearest
+            )
+            if nextStartFrame > cursor {
+                newNeighborhood.append(
+                    SubtitleTimelineRows.silenceSegment(
+                        startFrame: cursor,
+                        endFrame: nextStartFrame,
+                        fps: normalizedFPS,
+                        index: anchorRowOffset + newNeighborhood.count + 1
+                    )
+                )
+            }
+        } else if cursor < timelineTotalFrames {
+            newNeighborhood.append(
+                SubtitleTimelineRows.silenceSegment(
+                    startFrame: cursor,
+                    endFrame: timelineTotalFrames,
+                    fps: normalizedFPS,
+                    index: anchorRowOffset + newNeighborhood.count + 1
+                )
+            )
+        }
+
+        var rows = timelineSubtitles
+        rows.replaceSubrange(anchorRowOffset..<endRowExclusive, with: newNeighborhood)
+        let suffixRowStart = anchorRowOffset + newNeighborhood.count
+
+        // Positional index fixup for SYNTHESIZED suffix gap rows (fresh builds
+        // assign them displayRows.count + 1). Canonical silence segments keep
+        // their persistent index — membership in the canonical set decides.
+        var canonicalIDs = Set<UUID>()
+        canonicalIDs.reserveCapacity(afterCount)
+        for segment in displayedAfter {
+            canonicalIDs.insert(segment.id)
+        }
+        if suffixRowStart < rows.count {
+            for position in suffixRowStart..<rows.count {
+                let row = rows[position]
+                guard row.isGap, !canonicalIDs.contains(row.id) else { continue }
+                if row.index != position + 1 {
+                    rows[position] = row.updatingIndex(position + 1)
+                }
+            }
+        }
+
+        // Frame indexes: prefix preserved, replaced region + shifted tail rebuilt.
+        guard let displayedFrameIndex = displayedSubtitleFrameIndex.rebuildingTail(
+            replacingOffsets: windowLower..<beforeRange.upperBound,
+            with: Array(displayedAfter[windowLower..<afterEnd]),
+            suffixSegments: displayedAfter[afterEnd...],
+            fps: normalizedFPS
+        ) else {
+            return nil
+        }
+        guard let timelineFrameIndex = timelineSubtitleFrameIndex.rebuildingTail(
+            replacingOffsets: anchorRowOffset..<endRowExclusive,
+            with: newNeighborhood,
+            suffixSegments: rows[suffixRowStart...],
+            fps: normalizedFPS
+        ) else {
+            return nil
+        }
+
+        var displayedIndexByID: [UUID: Int] = [:]
+        displayedIndexByID.reserveCapacity(afterCount)
+        for (position, segment) in displayedAfter.enumerated() {
+            displayedIndexByID[segment.id] = position
+        }
+
+        let overlappingIDs = SubtitleTimelineRows.overlappingSegmentIDs(
+            for: displayedAfter,
+            fps: normalizedFPS,
+            alreadyCorrectedForQuantization: true,
+            assumeSortedByStartTime: true
+        )
+
+        return ContentViewModel.TimelineCache(
+            signature: ContentViewModel.TimelineCacheSignature(
+                sourceFingerprint: sourceFingerprint,
+                fpsMilliframe: signature.fpsMilliframe,
+                totalFrames: signature.totalFrames
+            ),
+            displayedSubtitles: displayedAfter,
+            displayedSubtitleIndexByID: displayedIndexByID,
+            timelineTotalFrames: timelineTotalFrames,
+            timelineDurationFrameTime: timelineDurationFrameTime,
+            editorSubtitles: rows,
+            timelineSubtitles: rows,
+            displayedSubtitleFrameIndex: displayedFrameIndex,
+            timelineSubtitleFrameIndex: timelineFrameIndex,
+            playbackBoundarySnapshot: PlaybackSubtitleSync.PlaybackBoundarySnapshot(
+                frameIndex: timelineFrameIndex
+            ),
+            subtitleIndexSnapshot: SubtitleSegmentIndexSnapshot(
+                displayRows: rows,
+                exportRows: displayedAfter
+            ),
+            overlappingSubtitleIDs: overlappingIDs
+        )
+    }
+
     /// Mirrors `sortedSubtitleSegmentsComparator`'s order requirement between
     /// two adjacent raw segments (violated == the pair is out of order).
     private static func startTimeOrderViolated(
@@ -342,60 +627,117 @@ extension ContentViewModel.TimelineCache {
 
 // MARK: - Commit-side installer
 
+/// Classified difference between two canonical subtitle arrays, computed by
+/// stripping the fully-equal prefix and suffix. Pure and unit-testable.
+enum TimelineSpliceEditScript: Equatable {
+    /// Arrays are element-wise identical (only the revision advanced).
+    case unchanged
+    /// Same count and IDs; the differing middle changes segment timing only.
+    case timingOnly(span: ClosedRange<Int>)
+    /// A bounded middle region was replaced (count change, reorder, field
+    /// rewrite — add/delete/split/merge and neighbor-crossing moves).
+    case replacement(beforeRange: Range<Int>)
+    /// The edit is too wide (ripple/renumber/bulk) or otherwise out of scope.
+    case unsupported
+}
+
 extension ContentViewModel {
-    /// Attempts to keep `timelineCache` warm across a subtitles commit whose
-    /// only differences from `before` are segment timings (or nothing at all).
-    /// Self-detecting and fail-open: ID/order/count changes, non-timing field
-    /// changes, or any splice precondition failure simply leave the cache
-    /// invalidated for the legacy full rebuild. Call immediately after the
-    /// `subtitles` assignment with the cache captured BEFORE it.
+    /// Default bound on how wide a replaced middle may be before the splice
+    /// declines in favor of the full rebuild (ripple-deletes and renumber
+    /// sweeps rewrite most of the document — splicing them would just be a
+    /// worse rebuild).
+    nonisolated static let timelineSpliceMaximumReplacementWidth = 64
+
+    /// Strips the common prefix/suffix and classifies the remaining middle.
+    nonisolated static func timelineSpliceEditScript(
+        before: [SubtitleSegment],
+        after: [SubtitleSegment],
+        maximumReplacementWidth: Int = timelineSpliceMaximumReplacementWidth
+    ) -> TimelineSpliceEditScript {
+        let beforeCount = before.count
+        let afterCount = after.count
+        let sharedLimit = min(beforeCount, afterCount)
+        var prefixCount = 0
+        while prefixCount < sharedLimit, before[prefixCount] == after[prefixCount] {
+            prefixCount += 1
+        }
+        var suffixCount = 0
+        while suffixCount < sharedLimit - prefixCount,
+              before[beforeCount - 1 - suffixCount] == after[afterCount - 1 - suffixCount] {
+            suffixCount += 1
+        }
+        let beforeMiddle = prefixCount..<(beforeCount - suffixCount)
+        let afterMiddle = prefixCount..<(afterCount - suffixCount)
+        if beforeMiddle.isEmpty && afterMiddle.isEmpty {
+            return .unchanged
+        }
+        if beforeMiddle.count == afterMiddle.count {
+            var timingOnly = true
+            for offset in 0..<beforeMiddle.count {
+                let previous = before[beforeMiddle.lowerBound + offset]
+                let current = after[afterMiddle.lowerBound + offset]
+                guard current.id == previous.id,
+                      current.index == previous.index,
+                      current.text == previous.text,
+                      current.speaker == previous.speaker,
+                      current.speakerLineAssignments == previous.speakerLineAssignments,
+                      current.isGap == previous.isGap,
+                      current.source == previous.source else {
+                    timingOnly = false
+                    break
+                }
+            }
+            if timingOnly {
+                return .timingOnly(span: beforeMiddle.lowerBound...(beforeMiddle.upperBound - 1))
+            }
+        }
+        guard max(beforeMiddle.count, afterMiddle.count) <= maximumReplacementWidth else {
+            return .unsupported
+        }
+        return .replacement(beforeRange: beforeMiddle)
+    }
+
+    /// Attempts to keep `timelineCache` warm across a subtitles commit. Runs
+    /// from the `subtitles` didSet for every mutation site; self-detecting and
+    /// fail-open — unsupported edit shapes or any splice precondition failure
+    /// simply leave the cache invalidated for the legacy full rebuild.
     func installTimelineTimingSpliceAfterCommit(
         before: [SubtitleSegment],
         previousTimelineCache: TimelineCache?
     ) {
         guard let previousTimelineCache else { return }
         let after = subtitles
-        guard !after.isEmpty, after.count == before.count else { return }
+        guard !after.isEmpty else { return }
 
-        var spanLower = -1
-        var spanUpper = -1
-        for index in after.indices {
-            let current = after[index]
-            let previous = before[index]
-            if current.id != previous.id { return }
-            if current.start != previous.start || current.end != previous.end {
-                // Timing-only: every other field must be unchanged.
-                guard current.index == previous.index,
-                      current.text == previous.text,
-                      current.speaker == previous.speaker,
-                      current.speakerLineAssignments == previous.speakerLineAssignments,
-                      current.isGap == previous.isGap,
-                      current.source == previous.source else {
-                    return
-                }
-                if spanLower < 0 { spanLower = index }
-                spanUpper = index
-            } else if current != previous {
-                return
-            }
-        }
-
-        if spanLower < 0 {
+        switch Self.timelineSpliceEditScript(before: before, after: after) {
+        case .unchanged:
             // Identical content — only the source revision advanced (e.g. a
             // drag released without change). Reinstall under the new revision.
             timelineCache = previousTimelineCache.updatingSourceFingerprint(subtitleSourceRevision)
-            return
-        }
-
-        if let spliced = previousTimelineCache.replacingTimings(
-            changedSpan: spanLower...spanUpper,
-            rawSubtitles: after,
-            normalizedFPS: canvasVideoState.normalizedFPS,
-            quantizationCorrectionFPS: quantizationCorrectionFPS,
-            rawCanvasTotalFrames: canvasVideoState.totalFrames,
-            sourceFingerprint: subtitleSourceRevision
-        ) {
-            timelineCache = spliced
+        case .timingOnly(let span):
+            if let spliced = previousTimelineCache.replacingTimings(
+                changedSpan: span,
+                rawSubtitles: after,
+                normalizedFPS: canvasVideoState.normalizedFPS,
+                quantizationCorrectionFPS: quantizationCorrectionFPS,
+                rawCanvasTotalFrames: canvasVideoState.totalFrames,
+                sourceFingerprint: subtitleSourceRevision
+            ) {
+                timelineCache = spliced
+            }
+        case .replacement(let beforeRange):
+            if let spliced = previousTimelineCache.replacingSegments(
+                beforeRange: beforeRange,
+                rawSubtitles: after,
+                normalizedFPS: canvasVideoState.normalizedFPS,
+                quantizationCorrectionFPS: quantizationCorrectionFPS,
+                rawCanvasTotalFrames: canvasVideoState.totalFrames,
+                sourceFingerprint: subtitleSourceRevision
+            ) {
+                timelineCache = spliced
+            }
+        case .unsupported:
+            break
         }
     }
 }

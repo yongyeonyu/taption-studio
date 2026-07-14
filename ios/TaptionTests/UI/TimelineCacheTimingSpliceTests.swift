@@ -228,6 +228,189 @@ struct TimelineCacheTimingSpliceTests {
         #expect(reinstalled == fresh)
     }
 
+    // MARK: - v3: count-changing replacement splices
+
+    private func replacementEqualsFreshRebuild(
+        before: [SubtitleSegment],
+        after: [SubtitleSegment],
+        beforeRange: Range<Int>,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) {
+        let cache = build(before, fingerprint: 1)
+        let spliced = cache.replacingSegments(
+            beforeRange: beforeRange,
+            rawSubtitles: after,
+            normalizedFPS: fps,
+            quantizationCorrectionFPS: fps,
+            rawCanvasTotalFrames: totalFrames,
+            sourceFingerprint: 2
+        )
+        let fresh = build(after, fingerprint: 2)
+        #expect(spliced != nil, sourceLocation: sourceLocation)
+        #expect(spliced == fresh, sourceLocation: sourceLocation)
+    }
+
+    @Test func splitLikeInsertMatchesFreshRebuild() {
+        // Split B into B-left + B-right (retime + insert at the same slot).
+        let before = makeSubtitles()
+        var after = before
+        let left = after[1].updatingTiming(
+            startFrame: FrameClockSync.frame(for: 6.0, fps: fps, mode: .nearest),
+            endFrame: FrameClockSync.frame(for: 7.0, fps: fps, mode: .nearest),
+            fps: fps
+        )
+        let right = SubtitleSegment(index: 6, start: 7.0, end: 8.0, text: "B2")
+        after.replaceSubrange(1...1, with: [left, right])
+        replacementEqualsFreshRebuild(before: before, after: after, beforeRange: 1..<2)
+    }
+
+    @Test func deleteMiddleMatchesFreshRebuild() {
+        let before = makeSubtitles()
+        var after = before
+        after.remove(at: 2) // C
+        replacementEqualsFreshRebuild(before: before, after: after, beforeRange: 2..<3)
+    }
+
+    @Test func appendRowAtEndMatchesFreshRebuild() {
+        let before = makeSubtitles()
+        var after = before
+        let count = after.count
+        after.append(SubtitleSegment(index: 6, start: 30.0, end: 31.0, text: "F"))
+        replacementEqualsFreshRebuild(before: before, after: after, beforeRange: count..<count)
+    }
+
+    @Test func mergePairMatchesFreshRebuild() {
+        // Merge B+C into one segment (delete + retime + text rewrite).
+        let before = makeSubtitles()
+        var after = before
+        let merged = SubtitleSegment(index: 2, start: 6.0, end: 11.0, text: "B C")
+        after.replaceSubrange(1...2, with: [merged])
+        replacementEqualsFreshRebuild(before: before, after: after, beforeRange: 1..<3)
+    }
+
+    @Test func canonicalSilenceInMiddleMatchesFreshRebuild() {
+        // Insert a canonical silence row between B and C (SilenceSegmentEdit
+        // shape) — gaps in the replaced middle must splice, not decline.
+        let before = makeSubtitles()
+        var after = before
+        let silence = SubtitleTimelineRows.silenceSegment(
+            startFrame: FrameClockSync.frame(for: 8.0, fps: fps, mode: .nearest),
+            endFrame: FrameClockSync.frame(for: 8.0, fps: fps, mode: .nearest) + 1,
+            fps: fps,
+            index: 9
+        )
+        after[2] = after[2].updatingTiming(
+            startFrame: FrameClockSync.frame(for: 8.0, fps: fps, mode: .nearest) + 1,
+            endFrame: FrameClockSync.frame(for: 11.0, fps: fps, mode: .nearest),
+            fps: fps
+        )
+        after.insert(silence, at: 2)
+        replacementEqualsFreshRebuild(before: before, after: after, beforeRange: 2..<3)
+    }
+
+    @Test func neighborCrossingMoveMatchesFreshRebuild() {
+        // Move D to sit between B and C — v2 declined this (order violation);
+        // the v3 replacement path re-localizes it via prefix/suffix stripping.
+        let before = makeSubtitles()
+        var after = before
+        let moved = after[3].updatingTiming(
+            startFrame: FrameClockSync.frame(for: 4.5, fps: fps, mode: .nearest),
+            endFrame: FrameClockSync.frame(for: 5.5, fps: fps, mode: .nearest),
+            fps: fps
+        )
+        after.remove(at: 3)
+        after.insert(moved, at: 1)
+        replacementEqualsFreshRebuild(before: before, after: after, beforeRange: 1..<4)
+    }
+
+    @Test func envelopeChangingAppendFallsBackToFullRebuild() {
+        let before = makeSubtitles()
+        var after = before
+        let count = after.count
+        let beyond = TimeInterval(totalFrames) / fps + 3.0
+        after.append(SubtitleSegment(index: 6, start: beyond - 1.0, end: beyond, text: "F"))
+        let cache = build(before, fingerprint: 1)
+        #expect(
+            cache.replacingSegments(
+                beforeRange: count..<count,
+                rawSubtitles: after,
+                normalizedFPS: fps,
+                quantizationCorrectionFPS: fps,
+                rawCanvasTotalFrames: totalFrames,
+                sourceFingerprint: 2
+            ) == nil
+        )
+    }
+
+    // MARK: - v3: edit-script detector (pure)
+
+    @Test func editScriptClassifiesShapes() {
+        let base = makeSubtitles()
+        #expect(ContentViewModel.timelineSpliceEditScript(before: base, after: base) == .unchanged)
+
+        var retimed = base
+        retimed[2] = retimed[2].updatingTiming(startFrame: 250, endFrame: 320, fps: fps)
+        #expect(
+            ContentViewModel.timelineSpliceEditScript(before: base, after: retimed)
+                == .timingOnly(span: 2...2)
+        )
+
+        var inserted = base
+        inserted.insert(SubtitleSegment(index: 6, start: 12.0, end: 13.0, text: "X"), at: 3)
+        #expect(
+            ContentViewModel.timelineSpliceEditScript(before: base, after: inserted)
+                == .replacement(beforeRange: 3..<3)
+        )
+
+        var deleted = base
+        deleted.remove(at: 1)
+        #expect(
+            ContentViewModel.timelineSpliceEditScript(before: base, after: deleted)
+                == .replacement(beforeRange: 1..<2)
+        )
+
+        var textChanged = base
+        textChanged[0] = textChanged[0].updatingText("changed")
+        #expect(
+            ContentViewModel.timelineSpliceEditScript(before: base, after: textChanged)
+                == .replacement(beforeRange: 0..<1)
+        )
+
+        // Count-equal whole-document shifts stay timingOnly (the span splice is
+        // correct at any width); the replacement cap guards COUNT-changing
+        // rewrites like ripple-delete.
+        let shifted = base.map { segment in
+            segment.updatingTiming(
+                startFrame: FrameClockSync.frame(for: segment.start, fps: fps, mode: .nearest) + 30,
+                endFrame: FrameClockSync.frame(for: segment.end, fps: fps, mode: .nearest) + 30,
+                fps: fps
+            )
+        }
+        #expect(
+            ContentViewModel.timelineSpliceEditScript(before: base, after: shifted)
+                == .timingOnly(span: 0...4)
+        )
+
+        // Ripple-delete shape: one removed AND every survivor shifted — the
+        // middle spans the whole document with a count change, so it must
+        // decline under the width cap.
+        var rippled = Array(base.dropFirst())
+        rippled = rippled.map { segment in
+            segment.updatingTiming(
+                startFrame: max(0, FrameClockSync.frame(for: segment.start, fps: fps, mode: .nearest) - 60),
+                endFrame: max(1, FrameClockSync.frame(for: segment.end, fps: fps, mode: .nearest) - 60),
+                fps: fps
+            )
+        }
+        #expect(
+            ContentViewModel.timelineSpliceEditScript(
+                before: base,
+                after: rippled,
+                maximumReplacementWidth: 3
+            ) == .unsupported
+        )
+    }
+
     @Test func totalFramesChangingRetimeFallsBackToFullRebuild() {
         // Extending the last segment beyond the video envelope changes
         // timelineTotalFrames -> trailing topology may move; must decline.

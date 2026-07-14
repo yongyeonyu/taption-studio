@@ -261,7 +261,17 @@ final class ContentViewModel: ObservableObject {
     @Published var subtitles: [SubtitleSegment] {
         didSet {
             advanceSubtitleSourceRevision()
+            // D1: hold the cache being invalidated so the commit-side splice
+            // can keep it warm when the edit is local (timing span, bounded
+            // replacement) or content-identical. Covers every mutation site —
+            // drags, editor rows, silence, merge, voice, undo/redo — with one
+            // seam; installTimelineTimingSpliceAfterCommit is fail-open.
+            let previousTimelineCache = timelineCache
             invalidateSubtitleCaches()
+            installTimelineTimingSpliceAfterCommit(
+                before: oldValue,
+                previousTimelineCache: previousTimelineCache
+            )
         }
     }
     @Published var isImportPickerPresented = false

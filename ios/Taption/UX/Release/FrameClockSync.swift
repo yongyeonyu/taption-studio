@@ -210,6 +210,87 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
         )
     }
 
+    /// Count-changing splice (D1 v3): keeps the prefix before `replacingOffsets`
+    /// untouched and rebuilds everything from the splice point — the replaced
+    /// region from `newSegments` and the tail from `suffixSegments` (whose
+    /// positional source orders and gap index fields shift with the count
+    /// delta). Returns nil when the boundary order invariant would break.
+    func rebuildingTail(
+        replacingOffsets: Range<Int>,
+        with newSegments: [SubtitleSegment],
+        suffixSegments: ArraySlice<SubtitleSegment>,
+        fps: Double
+    ) -> FrameClockSegmentIndex? {
+        guard replacingOffsets.lowerBound >= 0,
+              replacingOffsets.upperBound <= entriesByLowerBound.count,
+              suffixSegments.count == entriesByLowerBound.count - replacingOffsets.upperBound,
+              replacingOffsets.lowerBound == 0
+                || entriesByLowerBound[replacingOffsets.lowerBound - 1].sourceOrder
+                    == replacingOffsets.lowerBound - 1 else {
+            return nil
+        }
+        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        let prefixCount = replacingOffsets.lowerBound
+        var entries = Array(entriesByLowerBound[0..<prefixCount])
+        entries.reserveCapacity(prefixCount + newSegments.count + suffixSegments.count)
+        var idEntries = entriesByID
+        for position in replacingOffsets {
+            idEntries.removeValue(forKey: entriesByLowerBound[position].id)
+        }
+        for position in (replacingOffsets.upperBound)..<entriesByLowerBound.count {
+            idEntries.removeValue(forKey: entriesByLowerBound[position].id)
+        }
+        for segment in newSegments {
+            let range = FrameClockSync.segmentFrameRange(for: segment, fps: normalizedFPS)
+            let entry = Entry(
+                id: segment.id,
+                sourceOrder: entries.count,
+                segmentIndex: segment.index,
+                lowerBound: range.lowerBound,
+                upperBound: range.upperBound,
+                segment: segment
+            )
+            entries.append(entry)
+            idEntries[segment.id] = entry
+        }
+        for segment in suffixSegments {
+            let range = FrameClockSync.segmentFrameRange(for: segment, fps: normalizedFPS)
+            let entry = Entry(
+                id: segment.id,
+                sourceOrder: entries.count,
+                segmentIndex: segment.index,
+                lowerBound: range.lowerBound,
+                upperBound: range.upperBound,
+                segment: segment
+            )
+            entries.append(entry)
+            idEntries[segment.id] = entry
+        }
+        // The rebuilt region must join the preserved prefix in order and be
+        // internally ordered, or the sorted-array invariant breaks.
+        if entries.count > 1 {
+            let checkStart = max(1, prefixCount)
+            for position in checkStart..<entries.count
+            where Self.entryOrder(entries[position], entries[position - 1]) {
+                return nil
+            }
+        }
+        var prefix = Array(prefixMaxUpperBound[0..<prefixCount])
+        prefix.reserveCapacity(entries.count)
+        var maxUpper = prefixCount > 0 ? prefix[prefixCount - 1] : Int.min
+        for position in prefixCount..<entries.count {
+            maxUpper = max(maxUpper, entries[position].upperBound)
+            prefix.append(maxUpper)
+        }
+        return FrameClockSegmentIndex(
+            entriesByLowerBound: entries,
+            prefixMaxUpperBound: prefix,
+            firstEntry: entries.first,
+            lastEntry: entries.max(by: Self.latestEndOrder),
+            entriesByID: idEntries
+        )
+    }
+
     private init(
         entriesByLowerBound: [Entry],
         prefixMaxUpperBound: [Int],
