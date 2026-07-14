@@ -1,0 +1,108 @@
+{
+  "compact_char_cases" : [
+    {
+      "expected" : 3,
+      "text" : "가나다"
+    },
+    {
+      "expected" : 3,
+      "text" : "a b\tc"
+    },
+    {
+      "expected" : 0,
+      "text" : "  "
+    },
+    {
+      "expected" : 12,
+      "text" : "Hello, world!"
+    },
+    {
+      "expected" : 5,
+      "text" : "가나 다라마"
+    }
+  ],
+  "compact_chars_spec" : "count of extended grapheme clusters that are NOT Unicode whitespace, on NFC (precomposed canonical) normalized text",
+  "fit_cases" : [
+    {
+      "captions" : [
+        {
+          "end" : 2,
+          "start" : 0,
+          "text" : "가가가가가가가가가가가가"
+        },
+        {
+          "end" : 4,
+          "start" : 2,
+          "text" : "가가가가가가가가가가가가가가"
+        },
+        {
+          "end" : 6,
+          "start" : 4,
+          "text" : "가가가가가가가가가가가가가가가"
+        },
+        {
+          "end" : 8,
+          "start" : 6,
+          "text" : "가가가가가가가가가가가가가가가가"
+        },
+        {
+          "end" : 10,
+          "start" : 8,
+          "text" : "가가가가가가가가가가가가가가가가가"
+        },
+        {
+          "end" : 12,
+          "start" : 10,
+          "text" : "가가가가가가가가가가가가가가가가가가"
+        },
+        {
+          "end" : 14,
+          "start" : 12,
+          "text" : "가가가가가가가가가가가가가가가가가가"
+        },
+        {
+          "end" : 16,
+          "start" : 14,
+          "text" : "가가가가가가가가가가가가가가가가가가가"
+        },
+        {
+          "end" : 18,
+          "start" : 16,
+          "text" : "가가가가가가가가가가가가가가가가가가가가"
+        },
+        {
+          "end" : 20,
+          "start" : 18,
+          "text" : "가가가가가가가가가가가가가가가가가가가가가가"
+        },
+        {
+          "end" : 22,
+          "start" : 20,
+          "text" : "가가가가가가가가가가가가가가가가가가가가가가가가"
+        },
+        {
+          "end" : 24,
+          "start" : 22,
+          "text" : "가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가"
+        }
+      ],
+      "expected_packaging" : {
+        "hard_max_compact_chars" : 24,
+        "hard_max_duration_sec" : 2.1,
+        "max_cps" : 12,
+        "max_display_lines" : 1,
+        "min_duration_sec" : 2,
+        "orphan_line_max_chars" : 4,
+        "sample_count" : 12,
+        "target_compact_chars_max" : 20,
+        "target_compact_chars_min" : 16,
+        "word_gap_break_sec" : 0.65
+      },
+      "name" : "twelve_varied_captions_min_samples_10",
+      "tuning" : {
+        "min_samples" : 10
+      }
+    }
+  ],
+  "schema" : "taption.subtitle_learning_parity.v1"
+}

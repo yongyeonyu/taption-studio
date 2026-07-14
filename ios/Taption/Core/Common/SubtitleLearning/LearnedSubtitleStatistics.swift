@@ -23,11 +23,12 @@ public struct LearnedSubtitleStatistics: Equatable, Sendable {
 }
 
 public enum LearnedSubtitleStatisticsAggregator {
-    /// Compact character count = non-whitespace characters (grapheme clusters).
-    /// P1 approximation of the AISS "compact chars" metric; the exact definition
-    /// is pinned by the Python/Swift parity gate before any candidate promotes.
+    /// Compact character count — the pinned parity definition: count of extended
+    /// grapheme clusters that are NOT Unicode whitespace, on NFC-normalized text.
+    /// NFC keeps composed/decomposed Hangul (and combining marks) deterministic
+    /// so the Swift and Python fits agree. See the parity fixture + spec.
     public static func compactCharCount(_ text: String) -> Int {
-        text.filter { !$0.isWhitespace }.count
+        text.precomposedStringWithCanonicalMapping.filter { !$0.isWhitespace }.count
     }
 
     public static func lineCount(_ text: String) -> Int {
