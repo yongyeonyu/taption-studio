@@ -737,15 +737,20 @@ extension ContentViewModelTests {
         #expect(model.canUndoSubtitleEdit)
     }
 
-    @Test func deleteSubtitleRowRemovesMatchingSegmentAndRenumbersRemainingRows() {
+    @Test func deleteSubtitleRowPreservesSurvivorIndicesAndExportsContiguousCueNumbers() {
         let model = ContentViewModel(previewMode: true)
         let deletedSegment = model.subtitles[1]
         let trailingSegmentID = model.subtitles[2].id
+        let expectedSurvivorIndices = model.subtitles
+            .filter { $0.id != deletedSegment.id }
+            .map(\.index)
 
         model.deleteSubtitleRow(for: deletedSegment.id)
 
         #expect(model.subtitles.count == SubtitleSegment.examples.count - 1)
-        #expect(model.subtitles.map(\.index) == Array(1...model.subtitles.count))
+        #expect(model.subtitles.map(\.index) == expectedSurvivorIndices)
+        let exportIndices = SubtitleSegmentIndexing.exportCueIndexByID(for: model.subtitles)
+        #expect(model.subtitles.compactMap { exportIndices[$0.id] } == Array(1...model.subtitles.count))
         #expect(model.subtitles.first?.id == SubtitleSegment.examples[0].id)
         #expect(model.subtitles[1].id == trailingSegmentID)
         #expect(model.statusMessage == AppUIStrings.subtitleRowDeletedMessage)
@@ -796,7 +801,7 @@ extension ContentViewModelTests {
         model.mergeSubtitleSegments(leftSegmentID: left.id, rightSegmentID: right.id)
 
         #expect(model.subtitles.count == 399)
-        #expect(model.subtitles.map(\.index) == Array(1...399))
+        #expect(model.subtitles.map(\.index) == Array(1...151) + Array(153...400))
         #expect(model.subtitles[150].id == left.id)
         #expect(model.subtitles[150].start == left.start)
         #expect(model.subtitles[150].end == right.end)
@@ -836,7 +841,7 @@ extension ContentViewModelTests {
 
         #expect(model.subtitles.count == 1)
         #expect(model.subtitles[0].id == current.id)
-        #expect(model.subtitles[0].index == 1)
+        #expect(model.subtitles[0].index == 2)
         #expect(model.subtitles[0].start == 0.0)
         #expect(model.subtitles[0].end == 2.0)
         #expect(model.subtitles[0].text == "Previous Current")
@@ -920,7 +925,7 @@ extension ContentViewModelTests {
 
         #expect(model.subtitles.count == 1)
         #expect(model.subtitles[0].id == current.id)
-        #expect(model.subtitles[0].index == 1)
+        #expect(model.subtitles[0].index == 2)
         #expect(model.subtitles[0].start == 0.0)
         #expect(model.subtitles[0].end == 2.0)
         #expect(model.subtitles[0].text == "Current")
@@ -1360,7 +1365,7 @@ extension ContentViewModelTests {
 
         #expect(model.subtitles.count == 1)
         #expect(model.subtitles[0].id == second.id)
-        #expect(model.subtitles[0].index == 1)
+        #expect(model.subtitles[0].index == 2)
         #expect(model.subtitles[0].start == 0.0)
         #expect(model.subtitles[0].end == 3.0)
         #expect(model.subtitles[0].text == "First Second Third")

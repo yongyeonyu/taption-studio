@@ -3,18 +3,20 @@
 ## Current verification snapshot
 
 - date: `2026-07-14`
-- current source/device candidate: `01.02.31 (263)` with waveform leaf-publish
-  isolation, LoRA `1.1.0` candidate metadata, retained three-mode text entry,
-  sequential STT1/Turbo residency and frame-grid write-back.
+- current source/device candidate: `01.02.33 (265)` with 30-minute/1,000-subtitle
+  editor/timeline viewport windowing, load-on-settle, diff undo, predicted-touch
+  preview, gesture-time analysis yield and cold timeline redundant-pass removal.
 - current release-source checkpoint: `804741d26`; waveform-isolation checkpoint
   `f723c682b`; LoRA candidate checkpoint `7b9bc8d5d`; interaction-performance
   checkpoint `c14da0081`; static-preparation checkpoint
   `06bc7f367`; functional STT2 handoff checkpoint `a02f26a05`
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
 - connected iPhone: `C44AF739-127D-572D-AD83-417C7E879045`
-- installed app checkpoint: `01.02.31 (263)` Release on iPad, install/launch
-  and metadata readback PASS. iPhone remains at `01.02.23 (255)`.
-- validated candidate: `01.02.31 (263)` for Release install, waveform/P2/P3 and
+- installed app checkpoint: `01.02.33 (265)` Debug on iPad, install/launch PASS.
+  iPhone remains at `01.02.23 (255)`.
+- validated candidate: `01.02.33 (265)` for editor/timeline viewport windowing
+  and cold timeline structural reduction; `01.02.31 (263)` for Release install,
+  waveform/P2/P3 and
   LoRA active/candidate separation; the unchanged
   `01.02.28` current-iPad interaction A/B; `01.02.27 (259)` for playback A/B;
   `01.02.25 (257)` for the
@@ -23,11 +25,51 @@
 - next physical gate: actual external-keyboard input, direct finger/two-finger
   feel, Home/lock background completion, iPhone codec/STT2 and oldest-device
   performance proof
-- next iPad/iPhone physical install: `01.02.32 (264)` or later
-- release note: `docs/release_notes/RELEASE_v01.02.31.md`
+- next iPad/iPhone physical install: `01.02.34 (266)` or later
+- release note: `docs/release_notes/RELEASE_v01.02.33.md`
 - completed baseline:
   `docs/validation_evidence/current_candidate_proof_v01.01.65.md`
 - live queue: `docs/planning_queue/ACTION_ITEMS.md`
+
+### `01.02.33 (265)` editor/timeline viewport windowing
+
+- Same connected iPad, same 1,800-second / 1,000-subtitle / 300-clip fixture:
+  flag-off session `687FC48D-F17A-4329-8A57-4F640CA133B7`, final flag-on session
+  `AAD279D9-7CBB-49B5-8931-5175161D1696`.
+- Editor rows materialized `2,000 -> 75` (`-96.25%`). Timeline subtitles during
+  movement fell `27/14/7/7/7 -> 11/6/3/3/3` and equaled visible counts at every
+  triangle-to-maximum zoom sample.
+- Cold timeline p50/p95/max improved
+  `13.323/13.793/15.037 -> 11.978/12.090/12.739 ms`; the structural change clears
+  the `2%` adoption gate but cold p95 remains above `8.33 ms`, so that residual is
+  OPEN for one later profiler top-N micro-optimization batch.
+- Boundary-drag p95 stayed `5.069...5.336 ms`, below the 120Hz `8.33 ms` budget;
+  device maximum refresh remained `120Hz`.
+- Focused regressions, version validation, generic iOS build, Release build and
+  connected-iPad Debug install/launch PASS. The device workflow final status is
+  expected `failed` solely because the new cold p95 assertion is not yet met.
+- Evidence:
+  `docs/validation_evidence/editor_viewport_windowing_20260714.md`.
+
+### Post-`01.02.31` source-only iPhone background Auto Caption prewarm fix
+
+- Latest iCloud artifact: `TaptionLogs-20260714-122104.txt.gz`, app
+  `01.02.23 (255)`, iPhone/iOS `26.5`.
+- `BGContinuedProcessingTask` registration/submission/start PASS, CPU + Neural
+  Engine compute policy PASS. The run stopped at progress `0.333` on
+  `whisper_menu_model_prewarm_await_started`; a new process/session launched
+  about ten minutes later without prepare, STT, VAD, expiration or cancellation
+  completion.
+- Current source disables passive Phone prewarm and routes recognition through
+  recognition-owned direct preparation. Pad cache-hit prewarm remains supported
+  at `.utility` priority. Continued-analysis progress reports five actual
+  preparation milestones before packet progress begins.
+- iPhone 17 Pro Max / iOS 26.5 simulator focused tests `6/6 PASS`; version,
+  generic iOS and Release builds PASS. Current physical iPhone is unavailable,
+  so install plus Home/lock/app-switch completion remains OPEN and does not count
+  as device behavior proof.
+- Evidence:
+  `docs/validation_evidence/iphone_background_autocaption_prewarm_20260714.md`.
 
 ### `01.02.31 (263)` waveform owner, P2/P3 and LoRA candidate
 

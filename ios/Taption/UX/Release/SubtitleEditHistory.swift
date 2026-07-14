@@ -12,11 +12,93 @@ struct SubtitleEditHistoryRestore: Equatable {
     let nleSnapshot: NLETimelineEditSnapshot?
 }
 
+/// Minimal reversible splice between two ordered subtitle documents. A normal
+/// text/timing edit stores one removed and one inserted row instead of retaining
+/// two 1,000-row arrays. Structural edits store only the changed contiguous
+/// region; unchanged prefix/suffix rows stay in the live document.
+struct SubtitleEditHistoryDelta: Equatable, Codable {
+    let prefixCount: Int
+    let removed: [SubtitleSegment]
+    let inserted: [SubtitleSegment]
+
+    static func make(
+        before: [SubtitleSegment],
+        after: [SubtitleSegment]
+    ) -> SubtitleEditHistoryDelta {
+        let commonLimit = min(before.count, after.count)
+        var prefixCount = 0
+        while prefixCount < commonLimit, before[prefixCount] == after[prefixCount] {
+            prefixCount += 1
+        }
+
+        var suffixCount = 0
+        while suffixCount < commonLimit - prefixCount,
+              before[before.count - suffixCount - 1] == after[after.count - suffixCount - 1] {
+            suffixCount += 1
+        }
+
+        return SubtitleEditHistoryDelta(
+            prefixCount: prefixCount,
+            removed: Array(before[prefixCount..<(before.count - suffixCount)]),
+            inserted: Array(after[prefixCount..<(after.count - suffixCount)])
+        )
+    }
+
+    static func make(
+        before: [SubtitleSegment],
+        after: [SubtitleSegment],
+        beforeRange: Range<Int>,
+        afterRange: Range<Int>
+    ) -> SubtitleEditHistoryDelta? {
+        guard beforeRange.lowerBound == afterRange.lowerBound,
+              beforeRange.lowerBound >= 0,
+              beforeRange.upperBound <= before.count,
+              afterRange.upperBound <= after.count else {
+            return nil
+        }
+        return SubtitleEditHistoryDelta(
+            prefixCount: beforeRange.lowerBound,
+            removed: Array(before[beforeRange]),
+            inserted: Array(after[afterRange])
+        )
+    }
+
+    var storedSubtitleCount: Int {
+        removed.count + inserted.count
+    }
+
+    func reverting(_ current: [SubtitleSegment]) -> [SubtitleSegment]? {
+        replacing(inserted, with: removed, in: current)
+    }
+
+    func applying(_ current: [SubtitleSegment]) -> [SubtitleSegment]? {
+        replacing(removed, with: inserted, in: current)
+    }
+
+    private func replacing(
+        _ expected: [SubtitleSegment],
+        with replacement: [SubtitleSegment],
+        in source: [SubtitleSegment]
+    ) -> [SubtitleSegment]? {
+        let upperBound = prefixCount + expected.count
+        guard prefixCount >= 0, upperBound <= source.count else { return nil }
+        let range = prefixCount..<upperBound
+        guard source[range].elementsEqual(expected) else { return nil }
+        var result = source
+        result.replaceSubrange(range, with: replacement)
+        return result
+    }
+}
+
+private struct SubtitleEditHistoryEntry: Equatable, Codable {
+    let delta: SubtitleEditHistoryDelta
+    let beforeNLE: NLETimelineEditSnapshot?
+    let afterNLE: NLETimelineEditSnapshot?
+}
+
 struct SubtitleEditHistory: Equatable, Codable {
-    private(set) var undoSnapshots: [[SubtitleSegment]] = []
-    private(set) var redoSnapshots: [[SubtitleSegment]] = []
-    private(set) var undoNLESnapshots: [NLETimelineEditSnapshot?] = []
-    private(set) var redoNLESnapshots: [NLETimelineEditSnapshot?] = []
+    private var undoEntries: [SubtitleEditHistoryEntry] = []
+    private var redoEntries: [SubtitleEditHistoryEntry] = []
     let limit: Int?
 
     init(limit: Int? = nil) {
@@ -28,11 +110,24 @@ struct SubtitleEditHistory: Equatable, Codable {
     }
 
     var canUndo: Bool {
-        !undoSnapshots.isEmpty
+        !undoEntries.isEmpty
     }
 
     var canRedo: Bool {
-        !redoSnapshots.isEmpty
+        !redoEntries.isEmpty
+    }
+
+    var undoCount: Int {
+        undoEntries.count
+    }
+
+    var redoCount: Int {
+        redoEntries.count
+    }
+
+    var storedSubtitleCount: Int {
+        undoEntries.reduce(0) { $0 + $1.delta.storedSubtitleCount }
+            + redoEntries.reduce(0) { $0 + $1.delta.storedSubtitleCount }
     }
 
     mutating func registerChange(
@@ -42,16 +137,29 @@ struct SubtitleEditHistory: Equatable, Codable {
         afterNLE: NLETimelineEditSnapshot? = nil
     ) {
         guard before != after || beforeNLE != afterNLE else { return }
-        undoSnapshots.append(before)
-        undoNLESnapshots.append(beforeNLE)
-        trimUndoSnapshots()
-        redoSnapshots.removeAll()
-        redoNLESnapshots.removeAll()
+        registerChange(
+            delta: SubtitleEditHistoryDelta.make(before: before, after: after),
+            beforeNLE: beforeNLE,
+            afterNLE: afterNLE
+        )
     }
 
-    mutating func undo() -> [SubtitleSegment]? {
-        _ = popUndoNLESnapshot()
-        return undoSnapshots.popLast()
+    mutating func registerChange(
+        before: [SubtitleSegment],
+        after: [SubtitleSegment],
+        beforeRange: Range<Int>,
+        afterRange: Range<Int>,
+        beforeNLE: NLETimelineEditSnapshot? = nil,
+        afterNLE: NLETimelineEditSnapshot? = nil
+    ) {
+        guard before != after || beforeNLE != afterNLE else { return }
+        let delta = SubtitleEditHistoryDelta.make(
+            before: before,
+            after: after,
+            beforeRange: beforeRange,
+            afterRange: afterRange
+        ) ?? SubtitleEditHistoryDelta.make(before: before, after: after)
+        registerChange(delta: delta, beforeNLE: beforeNLE, afterNLE: afterNLE)
     }
 
     mutating func undo(current: [SubtitleSegment]) -> [SubtitleSegment]? {
@@ -62,12 +170,17 @@ struct SubtitleEditHistory: Equatable, Codable {
         current: [SubtitleSegment],
         currentNLE: NLETimelineEditSnapshot?
     ) -> SubtitleEditHistoryRestore? {
-        guard let previous = undoSnapshots.popLast() else { return nil }
-        let previousNLE = popUndoNLESnapshot()
-        redoSnapshots.append(current)
-        redoNLESnapshots.append(previousNLE == nil ? nil : currentNLE)
-        trimRedoSnapshots()
-        return SubtitleEditHistoryRestore(subtitles: previous, nleSnapshot: previousNLE)
+        guard let entry = undoEntries.popLast() else { return nil }
+        guard let previous = entry.delta.reverting(current) else {
+            undoEntries.append(entry)
+            return nil
+        }
+        redoEntries.append(entry)
+        trimRedoEntries()
+        return SubtitleEditHistoryRestore(
+            subtitles: previous,
+            nleSnapshot: entry.beforeNLE
+        )
     }
 
     mutating func redo(current: [SubtitleSegment]) -> [SubtitleSegment]? {
@@ -78,68 +191,67 @@ struct SubtitleEditHistory: Equatable, Codable {
         current: [SubtitleSegment],
         currentNLE: NLETimelineEditSnapshot?
     ) -> SubtitleEditHistoryRestore? {
-        guard let next = redoSnapshots.popLast() else { return nil }
-        let nextNLE = popRedoNLESnapshot()
-        undoSnapshots.append(current)
-        undoNLESnapshots.append(nextNLE == nil ? nil : currentNLE)
-        trimUndoSnapshots()
-        return SubtitleEditHistoryRestore(subtitles: next, nleSnapshot: nextNLE)
+        guard let entry = redoEntries.popLast() else { return nil }
+        guard let next = entry.delta.applying(current) else {
+            redoEntries.append(entry)
+            return nil
+        }
+        undoEntries.append(entry)
+        trimUndoEntries()
+        return SubtitleEditHistoryRestore(
+            subtitles: next,
+            nleSnapshot: entry.afterNLE
+        )
     }
 
     mutating func reset() {
-        undoSnapshots.removeAll()
-        redoSnapshots.removeAll()
-        undoNLESnapshots.removeAll()
-        redoNLESnapshots.removeAll()
+        undoEntries.removeAll()
+        redoEntries.removeAll()
     }
 
-    private mutating func trimUndoSnapshots() {
-        guard let limit, undoSnapshots.count > limit else { return }
-        let excessCount = undoSnapshots.count - limit
-        undoSnapshots.removeFirst(excessCount)
-        undoNLESnapshots.removeFirst(min(excessCount, undoNLESnapshots.count))
+    private mutating func registerChange(
+        delta: SubtitleEditHistoryDelta,
+        beforeNLE: NLETimelineEditSnapshot?,
+        afterNLE: NLETimelineEditSnapshot?
+    ) {
+        undoEntries.append(
+            SubtitleEditHistoryEntry(
+                delta: delta,
+                beforeNLE: beforeNLE,
+                afterNLE: afterNLE
+            )
+        )
+        trimUndoEntries()
+        redoEntries.removeAll()
     }
 
-    private mutating func trimRedoSnapshots() {
-        guard let limit, redoSnapshots.count > limit else { return }
-        let excessCount = redoSnapshots.count - limit
-        redoSnapshots.removeFirst(excessCount)
-        redoNLESnapshots.removeFirst(min(excessCount, redoNLESnapshots.count))
+    private mutating func trimUndoEntries() {
+        guard let limit, undoEntries.count > limit else { return }
+        undoEntries.removeFirst(undoEntries.count - limit)
     }
 
-    private mutating func popUndoNLESnapshot() -> NLETimelineEditSnapshot? {
-        guard !undoNLESnapshots.isEmpty else { return nil }
-        return undoNLESnapshots.removeLast()
-    }
-
-    private mutating func popRedoNLESnapshot() -> NLETimelineEditSnapshot? {
-        guard !redoNLESnapshots.isEmpty else { return nil }
-        return redoNLESnapshots.removeLast()
+    private mutating func trimRedoEntries() {
+        guard let limit, redoEntries.count > limit else { return }
+        redoEntries.removeFirst(redoEntries.count - limit)
     }
 
     private enum CodingKeys: String, CodingKey {
-        case undoSnapshots
-        case redoSnapshots
-        case undoNLESnapshots
-        case redoNLESnapshots
+        case undoEntries
+        case redoEntries
         case limit
     }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        undoSnapshots = try container.decodeIfPresent([[SubtitleSegment]].self, forKey: .undoSnapshots) ?? []
-        redoSnapshots = try container.decodeIfPresent([[SubtitleSegment]].self, forKey: .redoSnapshots) ?? []
-        undoNLESnapshots = try container.decodeIfPresent([NLETimelineEditSnapshot?].self, forKey: .undoNLESnapshots) ?? []
-        redoNLESnapshots = try container.decodeIfPresent([NLETimelineEditSnapshot?].self, forKey: .redoNLESnapshots) ?? []
+        undoEntries = try container.decodeIfPresent([SubtitleEditHistoryEntry].self, forKey: .undoEntries) ?? []
+        redoEntries = try container.decodeIfPresent([SubtitleEditHistoryEntry].self, forKey: .redoEntries) ?? []
         limit = try container.decodeIfPresent(Int.self, forKey: .limit)
     }
 
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(undoSnapshots, forKey: .undoSnapshots)
-        try container.encode(redoSnapshots, forKey: .redoSnapshots)
-        try container.encode(undoNLESnapshots, forKey: .undoNLESnapshots)
-        try container.encode(redoNLESnapshots, forKey: .redoNLESnapshots)
+        try container.encode(undoEntries, forKey: .undoEntries)
+        try container.encode(redoEntries, forKey: .redoEntries)
         try container.encodeIfPresent(limit, forKey: .limit)
     }
 }

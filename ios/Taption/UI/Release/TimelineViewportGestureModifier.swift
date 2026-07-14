@@ -18,6 +18,7 @@ struct TimelineViewportGestureModifier: ViewModifier {
     // is still true is the cancellation signal that settles
     // `TimelineZoomState.isPinchInteractionActive`.
     @GestureState private var isPinchGestureActive = false
+    @GestureState private var isPanGestureActive = false
 
     @ViewBuilder
     func body(content: Content) -> some View {
@@ -30,8 +31,14 @@ struct TimelineViewportGestureModifier: ViewModifier {
                 .onChange(of: isPinchGestureActive) { _, active in
                     settlePinchIfCancelled(isGestureActive: active)
                 }
+                .onChange(of: isPanGestureActive) { _, active in
+                    settlePanIfCancelled(isGestureActive: active)
+                }
         } else if allowsPan {
             base.gesture(panGesture)
+                .onChange(of: isPanGestureActive) { _, active in
+                    settlePanIfCancelled(isGestureActive: active)
+                }
         } else if allowsPinch {
             base.simultaneousGesture(pinchGesture)
                 .onChange(of: isPinchGestureActive) { _, active in
@@ -49,6 +56,12 @@ struct TimelineViewportGestureModifier: ViewModifier {
         guard !isGestureActive, isPinching else { return }
         zoomState.cancelPinch()
         isPinching = false
+    }
+
+    private func settlePanIfCancelled(isGestureActive: Bool) {
+        guard !isGestureActive, hasActivePan else { return }
+        viewportState.cancelPan()
+        hasActivePan = false
     }
 
     private var pinchGesture: some Gesture {
@@ -94,6 +107,9 @@ struct TimelineViewportGestureModifier: ViewModifier {
 
     private var panGesture: some Gesture {
         DragGesture(minimumDistance: 8, coordinateSpace: .local)
+            .updating($isPanGestureActive) { _, state, _ in
+                state = true
+            }
             .onChanged { value in
                 guard abs(value.translation.width) >= abs(value.translation.height) else {
                     return

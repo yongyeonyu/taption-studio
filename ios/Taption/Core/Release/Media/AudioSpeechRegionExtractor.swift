@@ -160,7 +160,7 @@ enum AudioSpeechRegionExtractor {
                     detectorSource: fallback.detectorSource
                 )
             }
-            return try readSpeechRanges(
+            return try await readSpeechRanges(
                 from: asset,
                 track: track,
                 duration: duration,
@@ -360,7 +360,7 @@ enum AudioSpeechRegionExtractor {
         sensitivitySettings: WaveformVADSensitivitySettings,
         noiseSuppressionEnabled: Bool,
         onProgress: (@Sendable (Double) -> Void)? = nil
-    ) throws -> AudioSpeechRegionExtractionResult {
+    ) async throws -> AudioSpeechRegionExtractionResult {
         let reader = try AVAssetReader(asset: asset)
         var exceptionMessage: NSString?
         guard let output = AISSAssetReaderOutputFactory.trackOutput(
@@ -419,7 +419,12 @@ enum AudioSpeechRegionExtractor {
             startUptime: ProcessInfo.processInfo.systemUptime
         )
 
+        var processedBufferCount = 0
         while reader.status == .reading, !Task.isCancelled, let sampleBuffer = output.copyNextSampleBuffer() {
+            processedBufferCount += 1
+            if processedBufferCount.isMultiple(of: 8) {
+                await BackgroundAnalysisInteractionGate.shared.waitUntilInteractionEnds()
+            }
             try autoreleasepool {
                 let prepared = try prepareDetectorSamples(
                     from: sampleBuffer,

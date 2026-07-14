@@ -182,6 +182,34 @@ struct TimelineTrackpadGesturePolicyTests {
         #expect(fields["latency_kind"] == .string("first_preview_pan_changed"))
     }
 
+    @Test func predictedTouchLeadsPreviewButFallsBackDeterministically() {
+        let actual = CGPoint(x: 10, y: 20)
+        let coalesced = CGPoint(x: 12, y: 22)
+        let predicted = CGPoint(x: 15, y: 25)
+
+        #expect(
+            TimelineTrackpadPredictedTouchPolicy.previewPoint(
+                actual: actual,
+                coalesced: coalesced,
+                predicted: predicted
+            ) == predicted
+        )
+        #expect(
+            TimelineTrackpadPredictedTouchPolicy.previewPoint(
+                actual: actual,
+                coalesced: coalesced,
+                predicted: nil
+            ) == coalesced
+        )
+        #expect(
+            TimelineTrackpadPredictedTouchPolicy.previewPoint(
+                actual: actual,
+                coalesced: nil,
+                predicted: nil
+            ) == actual
+        )
+    }
+
     private static func doubleValue(_ value: AutomationLogValue?) -> Double? {
         guard case .double(let number) = value else { return nil }
         return number

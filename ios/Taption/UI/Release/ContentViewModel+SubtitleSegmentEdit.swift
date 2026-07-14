@@ -12,7 +12,7 @@ extension ContentViewModel {
             let before = subtitles
             let newSegment = SubtitleSegment(
                 id: segmentID,
-                index: 0,
+                index: nextSubtitlePersistentIndex(in: before),
                 start: current.start,
                 end: current.end,
                 text: newText,
@@ -20,9 +20,12 @@ extension ContentViewModel {
             )
             let insertionIndex = subtitles.firstIndex(where: { $0.start >= current.end }) ?? subtitles.count
             subtitles.insert(newSegment, at: insertionIndex)
-            subtitles = renumberSubtitleSegments(subtitles)
             selectedSubtitleID = segmentID
-            registerSubtitleEdit(before: before)
+            registerSubtitleEdit(
+                before: before,
+                beforeRange: insertionIndex..<insertionIndex,
+                afterRange: insertionIndex..<(insertionIndex + 1)
+            )
             markWhisperProgressiveInteractiveEditActive()
             statusMessage = AppUIStrings.subtitleTextEditedMessage
             logAutomation(
@@ -61,7 +64,11 @@ extension ContentViewModel {
             previousSnapCandidateCache: previousSnapCandidateCache
         )
         selectedSubtitleID = segmentID
-        registerSubtitleEdit(before: before)
+        registerSubtitleEdit(
+            before: before,
+            beforeRange: index..<(index + 1),
+            afterRange: index..<(index + 1)
+        )
         markWhisperProgressiveInteractiveEditActive()
         statusMessage = AppUIStrings.subtitleTextEditedMessage
         logAutomation(
@@ -152,7 +159,7 @@ extension ContentViewModel {
             let before = subtitles
             let newSegment = SubtitleSegment(
                 id: segmentID,
-                index: 0,
+                index: nextSubtitlePersistentIndex(in: before),
                 start: newStart,
                 end: newEnd,
                 text: "",
@@ -160,9 +167,12 @@ extension ContentViewModel {
             )
             let insertionIndex = subtitles.firstIndex(where: { $0.start >= current.end }) ?? subtitles.count
             subtitles.insert(newSegment, at: insertionIndex)
-            subtitles = renumberSubtitleSegments(subtitles)
             selectedSubtitleID = segmentID
-            registerSubtitleEdit(before: before)
+            registerSubtitleEdit(
+                before: before,
+                beforeRange: insertionIndex..<insertionIndex,
+                afterRange: insertionIndex..<(insertionIndex + 1)
+            )
             statusMessage = AppUIStrings.subtitleTimingEditedMessage
             logAutomation(
                 "subtitle_timing_edited",
@@ -191,7 +201,11 @@ extension ContentViewModel {
         let before = subtitles
         subtitles[index] = updated
         selectedSubtitleID = segmentID
-        registerSubtitleEdit(before: before)
+        registerSubtitleEdit(
+            before: before,
+            beforeRange: index..<(index + 1),
+            afterRange: index..<(index + 1)
+        )
         statusMessage = AppUIStrings.subtitleTimingEditedMessage
         logAutomation(
             "subtitle_timing_edited",
@@ -207,7 +221,7 @@ extension ContentViewModel {
 
     func addSubtitleRow() {
         let before = subtitles
-        let nextIndex = subtitles.count + 1
+        let nextIndex = nextSubtitlePersistentIndex(in: before)
         // Build the new row on the clip frame grid (preserving the prior 0.1 s
         // gap and 1.0 s default length as whole-frame counts) so the fabricated
         // timing does not persist off-grid seconds.
@@ -232,7 +246,11 @@ extension ContentViewModel {
         )
         subtitles.append(newSegment)
         selectedSubtitleID = newSegment.id
-        registerSubtitleEdit(before: before)
+        registerSubtitleEdit(
+            before: before,
+            beforeRange: before.count..<before.count,
+            afterRange: before.count..<(before.count + 1)
+        )
         statusMessage = AppUIStrings.subtitleRowAddedMessage
         logAutomation(
             "subtitle_row_added",
@@ -276,9 +294,12 @@ extension ContentViewModel {
             rippleApplied = true
         }
         subtitles.remove(at: index)
-        subtitles = renumberSubtitleSegments(subtitles)
         clearSubtitleTransientState(for: segmentID)
-        registerSubtitleEdit(before: before)
+        registerSubtitleEdit(
+            before: before,
+            beforeRange: index..<before.count,
+            afterRange: index..<subtitles.count
+        )
         statusMessage = AppUIStrings.subtitleRowDeletedMessage
         logAutomation(
             "subtitle_row_deleted",
@@ -319,7 +340,11 @@ extension ContentViewModel {
         let before = subtitles
         subtitles[index] = updated
         selectedSubtitleID = segmentID
-        registerSubtitleEdit(before: before)
+        registerSubtitleEdit(
+            before: before,
+            beforeRange: index..<(index + 1),
+            afterRange: index..<(index + 1)
+        )
         statusMessage = AppUIStrings.subtitleSpeakerAssignedMessage
         logAutomation(
             "subtitle_speaker_assigned",
@@ -361,9 +386,13 @@ extension ContentViewModel {
             delta: delta
         )
 
-        subtitles = SubtitleTimelineRows.renumber(updated)
+        subtitles = updated
         selectedSubtitleID = segmentID
-        registerSubtitleEdit(before: before)
+        registerSubtitleEdit(
+            before: before,
+            beforeRange: index..<before.count,
+            afterRange: index..<subtitles.count
+        )
         statusMessage = AppUIStrings.subtitleTimingEditedMessage
         logAutomation(
             "subtitle_duration_ripple_applied",
@@ -407,6 +436,7 @@ extension ContentViewModel {
             let totalFrames = endFrame - startFrame
             if totalFrames >= minimumFrames * 2 {
                 let splitFrame = max(startFrame + minimumFrames, min(endFrame - minimumFrames, requestedSplitFrame))
+                let nextPersistentIndex = nextSubtitlePersistentIndex()
                 let silence = SubtitleTimelineRows.silenceSegment(
                     startFrame: startFrame,
                     endFrame: splitFrame,
@@ -414,7 +444,7 @@ extension ContentViewModel {
                     index: current.index
                 )
                 let right = SubtitleSegment(
-                    index: current.index + 1,
+                    index: nextPersistentIndex,
                     start: FrameClockSync.time(for: splitFrame, fps: fps),
                     end: FrameClockSync.time(for: endFrame, fps: fps),
                     text: rawRightText,
@@ -427,9 +457,12 @@ extension ContentViewModel {
                 let before = subtitles
                 subtitles[index] = silence
                 subtitles.insert(right, at: index + 1)
-                subtitles = SubtitleTimelineRows.renumber(subtitles)
                 selectedSubtitleID = right.id
-                registerSubtitleEdit(before: before)
+                registerSubtitleEdit(
+                    before: before,
+                    beforeRange: index..<(index + 1),
+                    afterRange: index..<(index + 2)
+                )
                 statusMessage = AppUIStrings.subtitleSplitMessage
                 logAutomation(
                     "subtitle_segment_split_with_leading_silence",
@@ -453,6 +486,7 @@ extension ContentViewModel {
 
                 let leftEndFrame = startFrame + leftFrames
                 let silenceEndFrame = leftEndFrame + silenceFrames
+                let nextPersistentIndex = nextSubtitlePersistentIndex()
 
                 let left = SubtitleSegment(
                     id: current.id,
@@ -469,10 +503,10 @@ extension ContentViewModel {
                     startFrame: leftEndFrame,
                     endFrame: silenceEndFrame,
                     fps: fps,
-                    index: current.index + 1
+                    index: nextPersistentIndex
                 )
                 let right = SubtitleSegment(
-                    index: current.index + 2,
+                    index: nextPersistentIndex + 1,
                     start: FrameClockSync.time(for: silenceEndFrame, fps: fps),
                     end: FrameClockSync.time(for: endFrame, fps: fps),
                     text: AppUIStrings.newSubtitleText,
@@ -485,9 +519,12 @@ extension ContentViewModel {
                 let before = subtitles
                 subtitles[index] = left
                 subtitles.insert(contentsOf: [silence, right], at: index + 1)
-                subtitles = SubtitleTimelineRows.renumber(subtitles)
                 selectedSubtitleID = right.id
-                registerSubtitleEdit(before: before)
+                registerSubtitleEdit(
+                    before: before,
+                    beforeRange: index..<(index + 1),
+                    afterRange: index..<(index + 3)
+                )
                 statusMessage = AppUIStrings.subtitleSplitMessage
                 logAutomation(
                     "subtitle_segment_split_with_silence",
@@ -515,6 +552,7 @@ extension ContentViewModel {
         }
 
         let before = subtitles
+        let nextPersistentIndex = nextSubtitlePersistentIndex(in: before)
         let left = SubtitleSegment(
             id: current.id,
             index: current.index,
@@ -527,7 +565,7 @@ extension ContentViewModel {
             source: current.source
         )
         let right = SubtitleSegment(
-            index: current.index + 1,
+            index: nextPersistentIndex,
             start: FrameClockSync.time(for: splitFrame, fps: fps),
             end: FrameClockSync.time(for: endFrame, fps: fps),
             text: rightText,
@@ -539,9 +577,12 @@ extension ContentViewModel {
 
         subtitles[index] = left
         subtitles.insert(right, at: index + 1)
-        subtitles = SubtitleTimelineRows.renumber(subtitles)
         selectedSubtitleID = right.id
-        registerSubtitleEdit(before: before)
+        registerSubtitleEdit(
+            before: before,
+            beforeRange: index..<(index + 1),
+            afterRange: index..<(index + 2)
+        )
         statusMessage = AppUIStrings.subtitleSplitMessage
         logAutomation(
             "subtitle_segment_split",

@@ -22,18 +22,10 @@ enum SubtitleTimelineRows {
         includeTrailing: Bool = false
     ) -> [SubtitleSegment] {
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
-        let sortedSegments = sortedSubtitleSegments(segments)
-        var maxSegmentEndFrame = 0
-        for segment in sortedSegments {
-            let endFrame = FrameClockSync.frame(for: segment.end, fps: normalizedFPS, mode: .nearest)
-            if endFrame > maxSegmentEndFrame {
-                maxSegmentEndFrame = endFrame
-            }
-        }
-        let totalFrames = max(
-            FrameClockSync.frameCount(duration: duration, fps: normalizedFPS),
-            maxSegmentEndFrame
-        )
+        let sortedSegments = areSortedByStartTime(segments)
+            ? segments
+            : sortedSubtitleSegments(segments)
+        let durationFrames = FrameClockSync.frameCount(duration: duration, fps: normalizedFPS)
 
         var displayRows: [SubtitleSegment] = []
         var cursorFrame = 0
@@ -58,6 +50,7 @@ enum SubtitleTimelineRows {
             cursorFrame = max(cursorFrame, endFrame)
         }
 
+        let totalFrames = max(durationFrames, cursorFrame)
         if includeTrailing, cursorFrame < totalFrames {
             displayRows.append(
                 silenceSegment(
@@ -99,16 +92,34 @@ enum SubtitleTimelineRows {
         guard segments.count > 1 else { return segments }
 
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
-        let oneFrameDuration = 1.0 / normalizedFPS
-        let sortedOffsets = segments.enumerated().sorted { lhs, rhs in
-            sortedSubtitleSegmentsComparator(lhs.element, rhs.element)
+        if areSortedByStartTime(segments) {
+            return correctingQuantizationOverlaps(
+                for: segments,
+                normalizedFPS: normalizedFPS,
+                orderedOffsets: segments.indices
+            )
         }
+        let sortedOffsets = segments.indices.sorted { lhs, rhs in
+            sortedSubtitleSegmentsComparator(segments[lhs], segments[rhs])
+        }
+        return correctingQuantizationOverlaps(
+            for: segments,
+            normalizedFPS: normalizedFPS,
+            orderedOffsets: sortedOffsets
+        )
+    }
+
+    private static func correctingQuantizationOverlaps<Offsets: Sequence>(
+        for segments: [SubtitleSegment],
+        normalizedFPS: Double,
+        orderedOffsets: Offsets
+    ) -> [SubtitleSegment] where Offsets.Element == Int {
+        let oneFrameDuration = 1.0 / normalizedFPS
 
         var corrected = segments
         var previousOffset: Int?
 
-        for sortedOffset in sortedOffsets {
-            let currentOffset = sortedOffset.offset
+        for currentOffset in orderedOffsets {
             let current = corrected[currentOffset]
             guard !current.isGap,
                   current.start.isFinite,

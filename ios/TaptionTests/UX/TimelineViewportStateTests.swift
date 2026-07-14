@@ -38,6 +38,7 @@ struct TimelineViewportStateTests {
         )
 
         state.beginPan(resolvedContentOffsetX: resolvedOffset)
+        #expect(state.isPanInteractionActive)
         state.updatePan(
             translationX: 100,
             viewportWidth: 1_000,
@@ -46,6 +47,24 @@ struct TimelineViewportStateTests {
         )
 
         #expect(state.contentOffsetX == -2_900)
+        state.cancelPan()
+        #expect(!state.isPanInteractionActive)
+    }
+
+    @Test func completedPanClearsMaterializationMovementSignal() {
+        var state = TimelineViewportState(contentOffsetX: -500)
+        state.beginPan(resolvedContentOffsetX: state.contentOffsetX)
+        #expect(state.isPanInteractionActive)
+
+        state.endPan(
+            translationX: -100,
+            viewportWidth: 1_000,
+            contentWidth: 4_000,
+            playheadContentX: 2_000
+        )
+
+        #expect(!state.isPanInteractionActive)
+        #expect(state.contentOffsetX == -600)
     }
 
     @Test func panCanRestartFromPlaybackCenteredVisualOffset() {

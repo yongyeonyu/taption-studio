@@ -24,7 +24,7 @@ extension ContentViewModel {
         with merged: SubtitleSegment
     ) -> [SubtitleSegment] {
         guard !selectedIDs.isEmpty else {
-            return SubtitleTimelineRows.renumber(subtitles + [merged])
+            return preservingSubtitlePersistentIndices(subtitles + [merged], basedOn: subtitles)
         }
         var updated: [SubtitleSegment] = []
         updated.reserveCapacity(max(1, subtitles.count - selectedIDs.count + 1))
@@ -44,7 +44,7 @@ extension ContentViewModel {
         if !didInsertMergedSegment {
             updated.append(merged)
         }
-        return SubtitleTimelineRows.renumber(updated)
+        return preservingSubtitlePersistentIndices(updated, basedOn: subtitles)
     }
 
     func mergeSubtitleSegments(_ proposal: SubtitleSegmentMergeProposal, mergeStyle: SubtitleMergeStyle = .singleLine) {
@@ -82,7 +82,7 @@ extension ContentViewModel {
                 replacing: primary.id,
                 removing: removedSegmentIDs
             )
-            subtitles = SubtitleTimelineRows.renumber(previewRows)
+            subtitles = preservingSubtitlePersistentIndices(previewRows, basedOn: before)
         } else {
             mergeSubtitleSegments(
                 leftSegmentID: proposal.mergeSegmentIDs.left,
@@ -202,8 +202,9 @@ extension ContentViewModel {
         let removedSegmentIDs: [UUID]
         if !proposal.previewSubtitles.isEmpty,
            proposal.previewSubtitles.contains(where: { $0.id == proposal.keepSegmentID && !$0.isGap }) {
-            subtitles = SubtitleTimelineRows.renumber(
-                normalizedOverwritePreviewSubtitles(for: proposal)
+            subtitles = preservingSubtitlePersistentIndices(
+                normalizedOverwritePreviewSubtitles(for: proposal),
+                basedOn: before
             )
             removedSegmentIDs = proposal.coveredSegmentIDs.filter { $0 != proposal.keepSegmentID }
         } else {
@@ -228,9 +229,10 @@ extension ContentViewModel {
                 isGap: false,
                 source: keep.source
             )
-            subtitles = subtitles.filter { !coveredIDs.contains($0.id) && $0.id != keep.id }
-            subtitles.append(retained)
-            subtitles = SubtitleTimelineRows.renumber(subtitles)
+            subtitles = preservingSubtitlePersistentIndices(
+                subtitles.filter { !coveredIDs.contains($0.id) && $0.id != keep.id } + [retained],
+                basedOn: before
+            )
             removedSegmentIDs = Array(coveredIDs)
         }
 
@@ -271,7 +273,6 @@ extension ContentViewModel {
 
         let before = subtitles
         subtitles.removeAll { targetIDs.contains($0.id) }
-        subtitles = SubtitleTimelineRows.renumber(subtitles)
         if let selectedSubtitleID, targetIDs.contains(selectedSubtitleID) {
             self.selectedSubtitleID = nil
         }
@@ -379,9 +380,10 @@ extension ContentViewModel {
         )
 
         let selectedIDs = Set(selection.selectedSegmentIDs)
-        subtitles = subtitles.filter { !selectedIDs.contains($0.id) }
-        subtitles.append(retained)
-        subtitles = SubtitleTimelineRows.renumber(subtitles)
+        subtitles = preservingSubtitlePersistentIndices(
+            subtitles.filter { !selectedIDs.contains($0.id) } + [retained],
+            basedOn: before
+        )
 
         syncVoiceScriptRecordingState(
             replacing: anchor.id,
@@ -440,7 +442,6 @@ extension ContentViewModel {
 
         let before = subtitles
         subtitles.removeAll { selectedIDs.contains($0.id) }
-        subtitles = SubtitleTimelineRows.renumber(subtitles)
         syncVoiceScriptRecordingState(
             replacing: nil,
             removing: Array(selectedIDs)

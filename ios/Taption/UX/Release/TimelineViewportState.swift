@@ -10,12 +10,14 @@ struct TimelineViewportState: Equatable, Sendable {
     private(set) var contentOffsetX: CGFloat
     var panStartContentOffsetX: CGFloat
     var isPlaybackCenterLocked: Bool
+    private(set) var isPanInteractionActive: Bool
     private var previousNaturalPlaybackScreenX: CGFloat?
 
     init(contentOffsetX: CGFloat = 0) {
         self.contentOffsetX = contentOffsetX
         self.panStartContentOffsetX = contentOffsetX
         self.isPlaybackCenterLocked = false
+        self.isPanInteractionActive = false
         self.previousNaturalPlaybackScreenX = nil
     }
 
@@ -23,6 +25,7 @@ struct TimelineViewportState: Equatable, Sendable {
         contentOffsetX == 0
             && panStartContentOffsetX == 0
             && !isPlaybackCenterLocked
+            && !isPanInteractionActive
             && previousNaturalPlaybackScreenX == nil
     }
 
@@ -31,6 +34,7 @@ struct TimelineViewportState: Equatable, Sendable {
         let resolvedOffset = Self.clampedFinite(resolvedContentOffsetX)
         panStartContentOffsetX = resolvedOffset
         contentOffsetX = resolvedOffset
+        isPanInteractionActive = true
     }
 
     mutating func updatePan(
@@ -61,6 +65,12 @@ struct TimelineViewportState: Equatable, Sendable {
             playheadContentX: playheadContentX
         )
         panStartContentOffsetX = contentOffsetX
+        isPanInteractionActive = false
+    }
+
+    mutating func cancelPan() {
+        panStartContentOffsetX = contentOffsetX
+        isPanInteractionActive = false
     }
 
     func trackpadFocusFrame(
@@ -126,6 +136,7 @@ struct TimelineViewportState: Equatable, Sendable {
         releasePlaybackFollow()
         contentOffsetX = 0
         panStartContentOffsetX = 0
+        isPanInteractionActive = false
     }
 
     mutating func releasePlaybackFollow() {

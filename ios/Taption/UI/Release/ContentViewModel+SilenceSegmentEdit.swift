@@ -106,7 +106,7 @@ extension ContentViewModel {
         let fps = videoState.normalizedFPS
         let startFrame = FrameClockSync.frame(for: silence.start, fps: fps, mode: .nearest)
         let endFrame = FrameClockSync.frame(for: silence.end, fps: fps, mode: .nearest)
-        subtitles = renumberSubtitleSegments(updated)
+        subtitles = preservingSubtitlePersistentIndices(updated, basedOn: before)
         clearSubtitleTransientState(for: silence.id)
         registerSubtitleEdit(before: before)
         statusMessage = AppUIStrings.silenceSegmentDeletedMessage
@@ -167,7 +167,7 @@ extension ContentViewModel {
             subtitles.remove(at: existingIndex)
         }
         subtitles.append(contentsOf: [left, right])
-        subtitles = renumberSubtitleSegments(subtitles)
+        subtitles = preservingSubtitlePersistentIndices(subtitles, basedOn: before)
         registerSubtitleEdit(before: before)
         statusMessage = AppUIStrings.silenceSegmentSplitMessage
         logAutomation(
@@ -254,7 +254,7 @@ extension ContentViewModel {
         let fps = videoState.normalizedFPS
         let startFrame = FrameClockSync.frame(for: silence.start, fps: fps, mode: .nearest)
         let endFrame = FrameClockSync.frame(for: silence.end, fps: fps, mode: .nearest)
-        subtitles = renumberSubtitleSegments(updated)
+        subtitles = preservingSubtitlePersistentIndices(updated, basedOn: before)
         clearSubtitleTransientState(for: silence.id)
         registerSubtitleEdit(before: before)
         statusMessage = AppUIStrings.silenceSegmentDeletedMessage
@@ -290,7 +290,7 @@ extension ContentViewModel {
         } else {
             subtitles.append(newSegment)
         }
-        subtitles = renumberSubtitleSegments(subtitles)
+        subtitles = preservingSubtitlePersistentIndices(subtitles, basedOn: before)
         selectedSubtitleID = newSegment.id
         registerSubtitleEdit(before: before)
         statusMessage = AppUIStrings.silenceSegmentAddedMessage

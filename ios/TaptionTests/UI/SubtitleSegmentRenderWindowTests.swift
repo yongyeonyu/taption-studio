@@ -233,6 +233,71 @@ struct SubtitleSegmentRenderWindowTests {
         #expect(range == 8_500...10_000)
     }
 
+    @Test func zoomMovementDefersOneViewportPrewarmUntilSettle() {
+        let layout = TimelineViewportLayout(
+            viewportWidth: 1_000,
+            contentWidth: 10_000,
+            contentOffsetX: -4_000,
+            playheadContentX: 4_500,
+            playheadScreenX: 500,
+            isPlayheadVisible: true
+        )
+
+        let moving = SubtitleSegmentRenderWindow.materializationFrameRange(
+            for: layout,
+            totalFrames: 10_000,
+            isMovementInFlight: true
+        )
+        let settled = SubtitleSegmentRenderWindow.materializationFrameRange(
+            for: layout,
+            totalFrames: 10_000,
+            isMovementInFlight: false
+        )
+
+        #expect(moving == 4_000...5_000)
+        #expect(settled == 3_000...6_000)
+    }
+
+    @Test func overviewDoesNotMaterializeTimelineTextOrEditBodies() {
+        #expect(
+            !SubtitleTimelineSegmentMaterializationPolicy.materializesTextAndEditBodies(
+                allowsTimelineEditing: false
+            )
+        )
+        #expect(
+            SubtitleTimelineSegmentMaterializationPolicy.materializesTextAndEditBodies(
+                allowsTimelineEditing: true
+            )
+        )
+    }
+
+    @Test func settledMaterializationBiasesWarmMarginTowardLastMovementDirection() {
+        let layout = TimelineViewportLayout(
+            viewportWidth: 1_000,
+            contentWidth: 10_000,
+            contentOffsetX: -4_000,
+            playheadContentX: 4_500,
+            playheadScreenX: 500,
+            isPlayheadVisible: true
+        )
+
+        let later = SubtitleSegmentRenderWindow.materializationFrameRange(
+            for: layout,
+            totalFrames: 10_000,
+            isMovementInFlight: false,
+            lastMovementDirection: .towardLaterFrames
+        )
+        let earlier = SubtitleSegmentRenderWindow.materializationFrameRange(
+            for: layout,
+            totalFrames: 10_000,
+            isMovementInFlight: false,
+            lastMovementDirection: .towardEarlierFrames
+        )
+
+        #expect(later == 3_500...6_500)
+        #expect(earlier == 2_500...5_500)
+    }
+
     @Test func visibleBlockIndexRangeReturnsContiguousVisibleWindow() {
         let starts = [0, 101, 201, 301, 401]
         let ends = [100, 200, 300, 400, 500]

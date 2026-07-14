@@ -727,7 +727,36 @@ Acceptance:
   global-cache invalidation `0`, per-tick heap allocation `0`.
 - Scrub fps up, hitch ms/s down, CPU p95 down, device-max refresh held; no
   behavior/accessibility/edit-correctness regression.
+- Keep an optimization in the shipping path only when same-device A/B is outside
+  measurement noise (working convention: about `2%` or more) **or** it crosses the
+  applicable p95 budget line, with all focused regression tests unchanged. A smaller
+  delta is still accepted when repeated A/B proves it is outside noise.
+- A change that does not clear that gate is not discarded. Defer it to one bounded
+  **micro-optimization batch** after the structural queue is exhausted, then apply
+  tier-3 Swift/C-level techniques only to profiler top-N hot functions and measure the
+  combined batch once on the same device.
 - Ties to the accepted "visible-window local preview" and `optimize2` findings #1/#2/#3.
+
+**`01.02.33 (265)` implementation checkpoint — structural path retained, cold
+budget remains OPEN:**
+
+- The editor list now binary-searches a stable-ID viewport slice with hysteresis,
+  visible-only movement and direction-biased settle prewarm. Timeline edit bodies use
+  the same movement/settle contract; overview zoom remains read-only.
+- The 30-minute / 1,000-subtitle connected-iPad A/B reduced editor materialization
+  `2,000 -> 75` rows and movement-time timeline materialization
+  `27/14/7/7/7 -> 11/6/3/3/3`, exactly matching each visible subtitle count.
+- Cold timeline p50/p95/max improved
+  `13.323/13.793/15.037 -> 11.978/12.090/12.739 ms`
+  (`-10.09/-12.35/-15.28%`). This is outside the `2%` noise convention, so the
+  structural ordering/pass reduction is retained. The p95 still exceeds `8.33 ms`,
+  therefore the remaining top-N cold-cache owner moves to the bounded
+  micro-optimization batch instead of being claimed complete.
+- All five boundary-drag p95 samples remained within the 120Hz frame budget
+  (`5.069...5.336 ms`), maximum display refresh remained `120Hz`, and focused
+  viewport/render-window/undo/gesture/VAD/cut/timeline-row/index regressions plus
+  generic and Release builds passed.
+- Evidence: `docs/validation_evidence/editor_viewport_windowing_20260714.md`.
 
 **C. Array/matrix vectorization + numeric types (tier-3 — large batches only).**
 
@@ -847,10 +876,24 @@ Acceptance:
   model load onward. The policy cannot switch only after background entry
   because a Core ML window may already be executing. Focused policy/start-log
   tests `2/2 PASS`; generic iOS build PASS.
+- 2026-07-14 iPhone iCloud evidence from `01.02.23 (255)` proves registration,
+  submission and attachment succeeded, then progress stopped at `0.333` on
+  `whisper_menu_model_prewarm_await_started`. No prepare/STT/VAD completion or
+  expiration event followed; a new `app_launched` session appeared about ten
+  minutes later. The source owner was the recognition path indefinitely waiting
+  for a menu-created `.background`-priority prewarm task.
+- Current source disables passive model prewarm on Phone, promotes retained Pad
+  prewarm to `.utility`, and makes Phone recognition own direct preparation
+  instead of awaiting a passive task. Continued progress now advances at real
+  model-resolved, prepare-started, model-prepared, audio-prepared and STT-started
+  milestones. iPhone 26.5 simulator focused tests `6/6 PASS`; version, generic
+  and Release builds PASS. Evidence:
+  `docs/validation_evidence/iphone_background_autocaption_prewarm_20260714.md`.
 - Background GPU Access is now an optional future acceleration gate rather than
   a correctness dependency. Completion proof remains OPEN: install the new
-  build and re-run combined Auto Caption + Clip Analysis through Home, lock and
-  app switching. Keep force-quit explicitly unsupported.
+  `01.02.32 (264)` or later build on the currently unavailable iPhone and re-run
+  combined Auto Caption + Clip Analysis through Home, lock and app switching.
+  Keep force-quit explicitly unsupported.
 
 ### iPhone low-end release-quality gate
 

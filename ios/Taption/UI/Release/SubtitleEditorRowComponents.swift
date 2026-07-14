@@ -80,7 +80,7 @@ extension SubtitleEditorRowView {
                             textAlignment: SubtitleSegmentEditingPresentationPolicy.editorTextAlignment(
                                 isEditing: isEditingText
                             ),
-                            accessibilityIdentifier: "field.subtitle_segment_text.\(segment.index)",
+                            accessibilityIdentifier: "field.subtitle_segment_text.\(displayIndex)",
                             keyboardNavigationController: keyboardNavigationController,
                             keyboardNavigationMode: .subtitleEditor,
                             keyboardNavigationSegmentID: segment.id,
@@ -112,14 +112,14 @@ extension SubtitleEditorRowView {
                                     isEditing: isEditingText
                                 )
                             )
-                            .accessibilityIdentifier("field.subtitle_segment_text.\(segment.index)")
+                            .accessibilityIdentifier("field.subtitle_segment_text.\(displayIndex)")
                             .onChange(of: draftText) { _, newValue in
                                 scheduleTextCommit(for: newValue)
                             }
                     } else {
                         ZStack(alignment: .leading) {
                             subtitleEditorDisplayText
-                            .accessibilityIdentifier("label.subtitle_segment_text.\(segment.index)")
+                            .accessibilityIdentifier("label.subtitle_segment_text.\(displayIndex)")
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .contentShape(Rectangle())
                             .overlay {
@@ -157,7 +157,7 @@ extension SubtitleEditorRowView {
                     .foregroundStyle(isTimingOverlapping ? overlapAccent.opacity(0.86) : Color.white.opacity(0.62))
                     .lineLimit(1)
                     .frame(maxWidth: 120, alignment: .leading)
-                    .accessibilityIdentifier("label.subtitle_segment_edit_log.\(segment.index)")
+                    .accessibilityIdentifier("label.subtitle_segment_edit_log.\(displayIndex)")
             }
 
             Spacer(minLength: 8)
@@ -166,7 +166,7 @@ extension SubtitleEditorRowView {
                 title: AppUIStrings.silenceSegmentDeleteTitle,
                 isEnabled: selectionChromeRole == .selected || selectionChromeRole == .overlapSelected,
                 isCompact: true,
-                accessibilityID: "button.subtitle_segment_delete.\(segment.index)",
+                accessibilityID: "button.subtitle_segment_delete.\(displayIndex)",
                 action: {
                     onDeleteRow(segment.id)
                 }
@@ -185,7 +185,7 @@ extension SubtitleEditorRowView {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(AppUIStrings.selectSubtitleRowTitle)
-                .accessibilityIdentifier("button.subtitle_gap_start_select.\(segment.index)")
+                .accessibilityIdentifier("button.subtitle_gap_start_select.\(displayIndex)")
 
                 Button {
                     handleTimeTagTap()
@@ -198,7 +198,7 @@ extension SubtitleEditorRowView {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(AppUIStrings.selectSubtitleRowTitle)
-                .accessibilityIdentifier("button.subtitle_gap_end_select.\(segment.index)")
+                .accessibilityIdentifier("button.subtitle_gap_end_select.\(displayIndex)")
             }
             .overlay(timeTagPairFrameBorder)
             .frame(width: timeTagColumnWidth, alignment: .leading)
@@ -209,21 +209,21 @@ extension SubtitleEditorRowView {
                 title: AppUIStrings.splitMenuTitle,
                 isEnabled: selectionChromeRole == .selected || selectionChromeRole == .overlapSelected,
                 isCompact: true,
-                accessibilityID: "button.silence_segment_split.\(segment.index)",
+                accessibilityID: "button.silence_segment_split.\(displayIndex)",
                 action: { onSplitSilenceSegment(segment) }
             )
             OutlineButton(
                 title: silenceAddTitle,
                 isEnabled: selectionChromeRole == .selected || selectionChromeRole == .overlapSelected,
                 isCompact: true,
-                accessibilityID: "button.silence_segment_add_row.\(segment.index)",
+                accessibilityID: "button.silence_segment_add_row.\(displayIndex)",
                 action: { onAddSubtitleFromSilenceSegment(segment) }
             )
             OutlineButton(
                 title: AppUIStrings.silenceSegmentDeleteTitle,
                 isEnabled: selectionChromeRole == .selected || selectionChromeRole == .overlapSelected,
                 isCompact: true,
-                accessibilityID: "button.silence_segment_delete.\(segment.index)",
+                accessibilityID: "button.silence_segment_delete.\(displayIndex)",
                 action: { onDeleteSilenceSegment(segment) }
             )
             .padding(.trailing, 2)
@@ -240,7 +240,7 @@ extension SubtitleEditorRowView {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(AppUIStrings.selectSubtitleRowTitle)
-        .accessibilityIdentifier("button.subtitle_segment_select.\(segment.index)")
+        .accessibilityIdentifier("button.subtitle_segment_select.\(displayIndex)")
     }
 
     var speakerIconLane: some View {
@@ -267,10 +267,7 @@ extension SubtitleEditorRowView {
     }
 
     var displayedLineCount: Int {
-        SubtitleLineDisplayPolicy.displayLines(
-            for: draftText,
-            maxLines: subtitleEditorDisplayMaxLineCount
-        ).count
+        subtitleEditorTextLayout.displayLines.count
     }
 
     var subtitleEditorDisplayMaxLineCount: Int {
@@ -280,10 +277,7 @@ extension SubtitleEditorRowView {
     }
 
     var subtitleEditorDisplayText: some View {
-        let displayLines = SubtitleLineDisplayPolicy.displayLines(
-            for: draftText,
-            maxLines: subtitleEditorDisplayMaxLineCount
-        )
+        let displayLines = subtitleEditorTextLayout.displayLines
         return VStack(alignment: .leading, spacing: SubtitleEditorPanelLayoutMetrics.subtitleLineSpacing) {
             ForEach(Array(displayLines.enumerated()), id: \.offset) { _, line in
                 Text(line.isEmpty ? " " : line)
@@ -303,13 +297,18 @@ extension SubtitleEditorRowView {
     }
 
     var rowHeight: CGFloat {
-        if segment.isGap {
-            return EditorTextScaleMetrics.editorSingleLineRowHeight(for: editorInterfaceSettings)
-        }
-        return SubtitleEditorPanelLayoutMetrics.rowHeight(
-            forDisplayedLineCount: displayedLineCount,
-            settings: editorInterfaceSettings,
-            maxLineCount: subtitleEditorDisplayMaxLineCount
+        subtitleEditorTextLayout.rowHeight
+    }
+
+    var subtitleEditorTextLayout: SubtitleEditorRowTextLayout {
+        textLayoutCache.resolve(
+            text: draftText,
+            width: textLayoutWidth,
+            fontSize: EditorTextScaleMetrics.editorFontSize(for: editorInterfaceSettings),
+            displayScale: textLayoutDisplayScale,
+            maxLines: subtitleEditorDisplayMaxLineCount,
+            isGap: segment.isGap,
+            settings: editorInterfaceSettings
         )
     }
 
@@ -320,7 +319,7 @@ extension SubtitleEditorRowView {
         if isTimingOverlapping {
             return overlapAccent.opacity(0.10)
         }
-        return segment.index.isMultiple(of: 2) ? Color.clear : editorInterfaceSettings.palette.rowAlternateFill
+        return displayIndex.isMultiple(of: 2) ? Color.clear : editorInterfaceSettings.palette.rowAlternateFill
     }
 
     var rowPrimaryColor: Color {

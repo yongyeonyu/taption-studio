@@ -235,6 +235,7 @@ struct SubtitleFrameTrackBlockCollectionCacheTests {
     ) -> SubtitleFrameTrackBlockCollectionCachePayload {
         var blocks: [SegmentTimelineBlock] = []
         var blocksByID: [UUID: SegmentTimelineBlock] = [:]
+        var blockIndexByID: [UUID: Int] = [:]
         for (offset, subtitle) in subtitles.enumerated() {
             let block = SegmentTimelineBlock(
                 id: subtitle.id,
@@ -244,11 +245,13 @@ struct SubtitleFrameTrackBlockCollectionCacheTests {
             )
             blocks.append(block)
             blocksByID[subtitle.id] = block
+            blockIndexByID[subtitle.id] = offset
         }
         return SubtitleFrameTrackBlockCollectionCachePayload(
             blockCollection: SegmentTimelineBlockCollection(
                 blocks: blocks,
-                blocksByID: blocksByID
+                blocksByID: blocksByID,
+                blockIndexByID: blockIndexByID
             ),
             attachedDiamondHandleKeys: []
         )

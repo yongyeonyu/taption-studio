@@ -13,6 +13,10 @@ enum SubtitleEditorRowContextAction: Equatable, Sendable {
 
 struct SubtitleEditorRowView: View, Equatable {
     let segment: SubtitleSegment
+    let displayIndex: Int
+    let textLayoutCache: SubtitleEditorRowTextLayoutCache
+    let textLayoutWidth: CGFloat
+    let textLayoutDisplayScale: CGFloat
     let isActive: Bool
     let isSelected: Bool
     let isTimingOverlapping: Bool
@@ -51,6 +55,10 @@ struct SubtitleEditorRowView: View, Equatable {
 
     init(
         segment: SubtitleSegment,
+        displayIndex: Int,
+        textLayoutCache: SubtitleEditorRowTextLayoutCache,
+        textLayoutWidth: CGFloat,
+        textLayoutDisplayScale: CGFloat,
         isActive: Bool,
         isSelected: Bool,
         isTimingOverlapping: Bool,
@@ -80,6 +88,10 @@ struct SubtitleEditorRowView: View, Equatable {
         onContextAction: @escaping (SubtitleSegment, SubtitleEditorRowContextAction) -> Void = { _, _ in }
     ) {
         self.segment = segment
+        self.displayIndex = displayIndex
+        self.textLayoutCache = textLayoutCache
+        self.textLayoutWidth = textLayoutWidth
+        self.textLayoutDisplayScale = textLayoutDisplayScale
         self.isActive = isActive
         self.isSelected = isSelected
         self.isTimingOverlapping = isTimingOverlapping
@@ -112,6 +124,10 @@ struct SubtitleEditorRowView: View, Equatable {
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.segment == rhs.segment &&
+            lhs.displayIndex == rhs.displayIndex &&
+            lhs.textLayoutWidth == rhs.textLayoutWidth &&
+            lhs.textLayoutDisplayScale == rhs.textLayoutDisplayScale &&
+            ObjectIdentifier(lhs.textLayoutCache) == ObjectIdentifier(rhs.textLayoutCache) &&
             lhs.isActive == rhs.isActive &&
             lhs.isSelected == rhs.isSelected &&
             lhs.isTimingOverlapping == rhs.isTimingOverlapping &&
@@ -194,7 +210,7 @@ struct SubtitleEditorRowView: View, Equatable {
         }
         .padding(.leading, SubtitleEditorPanelLayoutMetrics.rowContentLeadingPadding)
         .padding(.trailing, SubtitleEditorPanelLayoutMetrics.rowContentTrailingPadding)
-        .accessibilityIdentifier("row.subtitle_segment.\(segment.index)")
+        .accessibilityIdentifier("row.subtitle_segment.\(displayIndex)")
         .accessibilityValue(
             SubtitleListAutoHighlight.rowAccessibilityValue(
                 isActive: isActive,

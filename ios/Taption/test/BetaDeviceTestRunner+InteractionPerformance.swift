@@ -19,6 +19,7 @@ extension ContentViewModel {
         let sourceSubtitleCount = subtitles.filter { !$0.isGap }.count
         let subtitleCountPassed = prepared.usedPairedSubtitle && sourceSubtitleCount == 1_000
         let refreshRatePassed = UIScreen.main.maximumFramesPerSecond >= 120
+        let viewportWindowingEnabled = EditorViewportWindowingFeature.isEnabled
 
         var startedFields = betaDeviceTestFields(configuration: configuration)
         startedFields.merge([
@@ -28,6 +29,7 @@ extension ContentViewModel {
             "expected_subtitle_count": .int(1_000),
             "waveform_settled": .bool(waveformSettled),
             "maximum_frames_per_second": .int(UIScreen.main.maximumFramesPerSecond),
+            "editor_viewport_windowing_enabled": .bool(viewportWindowingEnabled),
             "stage": .string("started")
         ]) { _, new in new }
         logAutomation("beta_device_test_interaction_performance_started", fields: startedFields)
@@ -84,7 +86,7 @@ extension ContentViewModel {
         )
 
         let keyboardResult = interactionPerformanceKeyboardSamples(iterations: 400)
-        var acceptanceFailureCount = coldTimelineP95 <= 16 ? 0 : 1
+        var acceptanceFailureCount = coldTimelineP95 <= (1_000.0 / 120.0) ? 0 : 1
         if keyboardResult.controllerPublishCount != 0 {
             acceptanceFailureCount += 1
         }
@@ -141,6 +143,42 @@ extension ContentViewModel {
         )
         let viewportWidth: CGFloat = 1_024
         let sourceRows = timelineSubtitles
+        let editorViewportIndex = SubtitleEditorViewportIndex(subtitles: sourceRows)
+        let editorViewportOffsetY = max(0, editorViewportIndex.contentHeight * 0.5 - 384)
+        var editorViewportSamplesMS: [Double] = []
+        editorViewportSamplesMS.reserveCapacity(240)
+        var editorMaterializedRange = 0..<sourceRows.count
+        for _ in 0..<240 {
+            let sampleStarted = ProcessInfo.processInfo.systemUptime
+            editorMaterializedRange = SubtitleEditorViewportWindowPolicy.resolve(
+                index: editorViewportIndex,
+                contentOffsetY: editorViewportOffsetY,
+                viewportHeight: 768,
+                previousRange: editorMaterializedRange,
+                isMovementSettled: true,
+                lastMovementDirection: .towardLaterRows,
+                isWindowingEnabled: viewportWindowingEnabled
+            )
+            editorViewportSamplesMS.append(Self.interactionPerformanceElapsedMS(since: sampleStarted))
+        }
+        let editorWindowBounded = viewportWindowingEnabled
+            ? editorMaterializedRange.count < sourceRows.count
+            : editorMaterializedRange.count == sourceRows.count
+        if !editorWindowBounded {
+            acceptanceFailureCount += 1
+        }
+        logInteractionPerformanceSamples(
+            event: "interaction_performance_editor_viewport_resolution",
+            samplesMS: editorViewportSamplesMS,
+            fields: [
+                "editor_viewport_windowing_enabled": .bool(viewportWindowingEnabled),
+                "timeline_row_count": .int(sourceRows.count),
+                "current_materialized_editor_row_count": .int(editorMaterializedRange.count),
+                "viewport_height": .double(768),
+                "window_bounded": .bool(editorWindowBounded)
+            ],
+            proofLogger: proofLogger
+        )
         let dragSegment = subtitles[min(subtitles.count - 1, subtitles.count / 2)]
         let dragRange = FrameClockSync.segmentFrameRange(for: dragSegment, fps: fps)
         let originalSubtitles = subtitles
@@ -186,6 +224,35 @@ extension ContentViewModel {
                 blocks: blocks,
                 totalFrames: totalFrames,
                 layout: layout
+            ).map(\.count) ?? 0
+            let subtitleVisibleRange = layout.visibleFrameRange(totalFrames: totalFrames)
+            let subtitleMovementRange = viewportWindowingEnabled
+                ? subtitleVisibleRange
+                : SubtitleSegmentRenderWindow.visibleFrameRangeWithViewportPadding(
+                    for: layout,
+                    totalFrames: totalFrames
+                )
+            let visibleSubtitleCount = SubtitleSegmentRenderWindow.visibleBlockIndexRange(
+                count: sourceRows.count,
+                lowerBoundFrame: subtitleVisibleRange.lowerBound,
+                upperBoundFrame: subtitleVisibleRange.upperBound,
+                startFrameAt: {
+                    FrameClockSync.segmentFrameRange(for: sourceRows[$0], fps: fps).lowerBound
+                },
+                endFrameAt: {
+                    FrameClockSync.segmentFrameRange(for: sourceRows[$0], fps: fps).upperBound
+                }
+            ).map(\.count) ?? 0
+            let materializedSubtitleCount = SubtitleSegmentRenderWindow.visibleBlockIndexRange(
+                count: sourceRows.count,
+                lowerBoundFrame: subtitleMovementRange.lowerBound,
+                upperBoundFrame: subtitleMovementRange.upperBound,
+                startFrameAt: {
+                    FrameClockSync.segmentFrameRange(for: sourceRows[$0], fps: fps).lowerBound
+                },
+                endFrameAt: {
+                    FrameClockSync.segmentFrameRange(for: sourceRows[$0], fps: fps).upperBound
+                }
             ).map(\.count) ?? 0
 
             let manager = SubtitleFrameTrackGestureManager()
@@ -256,9 +323,12 @@ extension ContentViewModel {
             let zoomPassed = boundarySamples.allSatisfy { $0.isFinite && $0 >= 0 }
                 && clipGhostSamples.allSatisfy { $0.isFinite && $0 >= 0 }
                 && touchSamples.allSatisfy { $0.isFinite && $0 >= 0 }
-                && Self.interactionPerformancePercentile(boundarySamples.sorted(), percentile: 0.50) <= 8.5
-                && Self.interactionPerformancePercentile(boundarySamples.sorted(), percentile: 0.95) <= 9
+                && Self.interactionPerformancePercentile(boundarySamples.sorted(), percentile: 0.50) <= (1_000.0 / 120.0)
+                && Self.interactionPerformancePercentile(boundarySamples.sorted(), percentile: 0.95) <= (1_000.0 / 120.0)
                 && materializedClipCount == visibleClipCount
+                && (viewportWindowingEnabled
+                    ? materializedSubtitleCount == visibleSubtitleCount
+                    : materializedSubtitleCount >= visibleSubtitleCount)
                 && subtitles == originalSubtitles
             if !zoomPassed { zoomFailureCount += 1 }
 
@@ -270,6 +340,9 @@ extension ContentViewModel {
                 "clip_count": .int(blocks.count),
                 "current_materialized_clip_count": .int(materializedClipCount),
                 "visible_clip_count": .int(visibleClipCount),
+                "current_materialized_subtitle_count": .int(materializedSubtitleCount),
+                "visible_subtitle_count": .int(visibleSubtitleCount),
+                "editor_viewport_windowing_enabled": .bool(viewportWindowingEnabled),
                 "subtitle_count": .int(sourceSubtitleCount),
                 "timeline_row_count": .int(sourceRows.count)
             ]
@@ -318,6 +391,7 @@ extension ContentViewModel {
             "clip_count": .int(blocks.count),
             "zoom_sample_count": .int(zoomScales.count),
             "maximum_frames_per_second": .int(UIScreen.main.maximumFramesPerSecond),
+            "editor_viewport_windowing_enabled": .bool(viewportWindowingEnabled),
             "assertion_failure_count": .int(assertionFailureCount),
             "status": .string(assertionFailureCount == 0 ? "ok" : "failed")
         ]) { _, new in new }

@@ -111,10 +111,10 @@ extension ContentViewModel {
             flushPendingSpeechAutoCaptionSegmentsAfterDrag(reason: "segment_move_unchanged")
             return
         }
-        subtitles = rows
+        subtitles = preservingSubtitlePersistentIndices(rows, basedOn: before)
         registerSubtitleEdit(before: before)
         statusMessage = AppUIStrings.subtitleSegmentMovedMessage
-        let moved = rows.first(where: { $0.id == segmentID })
+        let moved = subtitles.first(where: { $0.id == segmentID })
         logAutomation(
             "subtitle_segment_moved",
             fields: [
@@ -191,7 +191,7 @@ extension ContentViewModel {
             flushPendingSpeechAutoCaptionSegmentsAfterDrag(reason: "selection_move_unchanged")
             return
         }
-        subtitles = rows
+        subtitles = preservingSubtitlePersistentIndices(rows, basedOn: before)
         registerSubtitleEdit(before: before)
         statusMessage = AppUIStrings.subtitleSegmentMovedMessage
         logAutomation(
@@ -258,7 +258,7 @@ extension ContentViewModel {
             flushPendingSpeechAutoCaptionSegmentsAfterDrag(reason: "boundary_drag_unchanged")
             return
         }
-        subtitles = rows
+        subtitles = preservingSubtitlePersistentIndices(rows, basedOn: before)
         registerSubtitleEdit(before: before)
         statusMessage = AppUIStrings.segmentBoundaryAdjustedMessage
         logAutomation(
@@ -387,7 +387,7 @@ extension ContentViewModel {
         let overwrittenSegmentIDs = before
             .filter { !$0.isGap && $0.id != segmentID && !resultingRealIDs.contains($0.id) }
             .map(\.id)
-        subtitles = rows
+        subtitles = preservingSubtitlePersistentIndices(rows, basedOn: before)
         selectedSubtitleID = segmentID
         registerSubtitleEdit(before: before)
         statusMessage = AppUIStrings.segmentBoundaryAdjustedMessage
@@ -624,7 +624,7 @@ extension ContentViewModel {
             targetFrame: adjustedTargetFrame
         )
         guard rows != before else { return }
-        subtitles = rows
+        subtitles = preservingSubtitlePersistentIndices(rows, basedOn: before)
         selectedSubtitleID = segmentID
         registerSubtitleEdit(before: before)
         statusMessage = AppUIStrings.segmentBoundaryAdjustedMessage
@@ -755,7 +755,7 @@ private extension ContentViewModel {
         let before = subtitles
         guard bridge.rows != before else { return false }
 
-        subtitles = bridge.rows
+        subtitles = preservingSubtitlePersistentIndices(bridge.rows, basedOn: before)
         selectedSubtitleID = bridge.leftSegmentID
         registerSubtitleEdit(before: before)
         statusMessage = AppUIStrings.segmentBoundaryAdjustedMessage

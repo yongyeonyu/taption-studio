@@ -1,4 +1,100 @@
 import CoreGraphics
+import Combine
+import Foundation
+
+enum EditorViewportWindowingFeature {
+    /// Default-on shipping path. Device A/B can force the legacy all-row
+    /// editor / retained playback materialization with `0` in the launch env.
+    static let isEnabled = ProcessInfo.processInfo.environment[
+        "AISS_EDITOR_SUBTITLE_VIEWPORT_WINDOWING"
+    ] != "0"
+}
+
+struct SubtitleEditorRowTextLayout: Equatable {
+    let displayLines: [String]
+    let rowHeight: CGFloat
+}
+
+struct SubtitleEditorRowTextLayoutKey: Hashable {
+    let text: String
+    let widthPixels: Int
+    let fontSizeMilliPoints: Int
+    let displayScaleMilli: Int
+    let maxLines: Int
+    let isGap: Bool
+}
+
+/// Bounded row-layout memoization retained by the editor panel while viewport
+/// rows recycle. Width/font/scale are part of the key so a rotation, Dynamic
+/// Type change, or display-scale change cannot reuse stale measurements.
+final class SubtitleEditorRowTextLayoutCache: ObservableObject {
+    private let capacity: Int
+    private var storage: [SubtitleEditorRowTextLayoutKey: SubtitleEditorRowTextLayout] = [:]
+    private var insertionOrder: [SubtitleEditorRowTextLayoutKey] = []
+    private(set) var hitCount = 0
+    private(set) var missCount = 0
+
+    init(capacity: Int = 4_096) {
+        self.capacity = max(1, capacity)
+        storage.reserveCapacity(min(self.capacity, 4_096))
+        insertionOrder.reserveCapacity(min(self.capacity, 4_096))
+    }
+
+    func resolve(
+        text: String,
+        width: CGFloat,
+        fontSize: CGFloat,
+        displayScale: CGFloat,
+        maxLines: Int,
+        isGap: Bool,
+        settings: EditorInterfaceSettings
+    ) -> SubtitleEditorRowTextLayout {
+        let normalizedScale = max(1, displayScale)
+        let key = SubtitleEditorRowTextLayoutKey(
+            text: text,
+            widthPixels: Int((max(0, width) * normalizedScale).rounded()),
+            fontSizeMilliPoints: Int((max(0, fontSize) * 1_000).rounded()),
+            displayScaleMilli: Int((normalizedScale * 1_000).rounded()),
+            maxLines: max(1, maxLines),
+            isGap: isGap
+        )
+        if let cached = storage[key] {
+            hitCount += 1
+            return cached
+        }
+
+        missCount += 1
+        let displayLines = SubtitleLineDisplayPolicy.displayLines(
+            for: text,
+            maxLines: key.maxLines
+        )
+        let value = SubtitleEditorRowTextLayout(
+            displayLines: displayLines,
+            rowHeight: isGap
+                ? EditorTextScaleMetrics.editorSingleLineRowHeight(for: settings)
+                : SubtitleEditorPanelLayoutMetrics.rowHeight(
+                    forDisplayedLineCount: displayLines.count,
+                    settings: settings,
+                    maxLineCount: key.maxLines
+                )
+        )
+        storage[key] = value
+        insertionOrder.append(key)
+        trimIfNeeded()
+        return value
+    }
+
+    var entryCount: Int { storage.count }
+
+    private func trimIfNeeded() {
+        guard insertionOrder.count > capacity else { return }
+        let overflow = insertionOrder.count - capacity
+        for key in insertionOrder.prefix(overflow) {
+            storage.removeValue(forKey: key)
+        }
+        insertionOrder.removeFirst(overflow)
+    }
+}
 
 enum SubtitleEditorPanelLayoutMetrics {
     static let systemScrollbarWidth: CGFloat = 4
@@ -73,6 +169,217 @@ enum SubtitleEditorPanelLayoutMetrics {
                 maxLineCount: maxLineCount
             )
         }
+    }
+}
+
+/// Revision-scoped vertical index for the subtitle editor. The editor keeps the
+/// complete subtitle document in memory, but SwiftUI only receives the rows
+/// intersecting the viewport window. Prefix offsets make row lookup and
+/// scrollbar/follow calculations O(log n) without walking all 1,000 rows on
+/// playback or scroll ticks.
+struct SubtitleEditorViewportIndex {
+    let rowOffsets: [CGFloat]
+    let rowIndexByID: [UUID: Int]
+
+    var rowCount: Int {
+        max(0, rowOffsets.count - 1)
+    }
+
+    var contentHeight: CGFloat {
+        rowOffsets.last ?? 0
+    }
+
+    init(
+        subtitles: [SubtitleSegment],
+        settings: EditorInterfaceSettings = EditorInterfaceSettings(),
+        maxLineCount: Int = SubtitleEditorSpeakerLaneLayout.subtitleEditorDisplayMaxLineCount,
+        textLayoutCache: SubtitleEditorRowTextLayoutCache? = nil,
+        layoutWidth: CGFloat = 0,
+        displayScale: CGFloat = 1
+    ) {
+        var offsets: [CGFloat] = []
+        offsets.reserveCapacity(subtitles.count + 1)
+        offsets.append(0)
+
+        var indices: [UUID: Int] = [:]
+        indices.reserveCapacity(subtitles.count)
+        var runningHeight: CGFloat = 0
+        for (index, subtitle) in subtitles.enumerated() {
+            indices[subtitle.id] = index
+            if let textLayoutCache {
+                runningHeight += textLayoutCache.resolve(
+                    text: subtitle.text,
+                    width: layoutWidth,
+                    fontSize: EditorTextScaleMetrics.editorFontSize(for: settings),
+                    displayScale: displayScale,
+                    maxLines: maxLineCount,
+                    isGap: subtitle.isGap,
+                    settings: settings
+                ).rowHeight
+            } else {
+                runningHeight += SubtitleEditorPanelLayoutMetrics.rowHeight(
+                    for: subtitle,
+                    settings: settings,
+                    maxLineCount: maxLineCount
+                )
+            }
+            offsets.append(runningHeight)
+        }
+
+        rowOffsets = offsets
+        rowIndexByID = indices
+    }
+
+    func verticalRange(for id: UUID) -> (minY: CGFloat, maxY: CGFloat)? {
+        guard let index = rowIndexByID[id], index >= 0, index < rowCount else {
+            return nil
+        }
+        return (rowOffsets[index], rowOffsets[index + 1])
+    }
+
+    func rowID(atContentOffsetY offsetY: CGFloat, subtitles: [SubtitleSegment]) -> UUID? {
+        guard rowCount > 0, subtitles.count == rowCount else { return nil }
+        let clampedOffset = min(max(0, offsetY), max(0, contentHeight))
+        let index = firstRowWhoseBottomIsAfter(clampedOffset)
+        return subtitles[min(max(0, index), subtitles.count - 1)].id
+    }
+
+    func materializedRange(
+        contentOffsetY: CGFloat,
+        viewportHeight: CGFloat,
+        marginViewportCount: CGFloat
+    ) -> Range<Int> {
+        materializedRange(
+            contentOffsetY: contentOffsetY,
+            viewportHeight: viewportHeight,
+            precedingMarginViewportCount: marginViewportCount,
+            followingMarginViewportCount: marginViewportCount
+        )
+    }
+
+    func materializedRange(
+        contentOffsetY: CGFloat,
+        viewportHeight: CGFloat,
+        precedingMarginViewportCount: CGFloat,
+        followingMarginViewportCount: CGFloat
+    ) -> Range<Int> {
+        guard rowCount > 0 else { return 0..<0 }
+        let resolvedViewportHeight = max(1, viewportHeight)
+        let precedingMargin = max(0, precedingMarginViewportCount) * resolvedViewportHeight
+        let followingMargin = max(0, followingMarginViewportCount) * resolvedViewportHeight
+        let lowerY = max(0, contentOffsetY - precedingMargin)
+        let upperY = min(
+            contentHeight,
+            max(0, contentOffsetY) + resolvedViewportHeight + followingMargin
+        )
+        let lowerIndex = firstRowWhoseBottomIsAfter(lowerY)
+        let upperIndex = firstRowWhoseTopIsAfter(upperY)
+        let clampedLower = min(max(0, lowerIndex), rowCount - 1)
+        let clampedUpper = min(rowCount, max(clampedLower + 1, upperIndex))
+        return clampedLower..<clampedUpper
+    }
+
+    func topSpacerHeight(for range: Range<Int>) -> CGFloat {
+        guard !range.isEmpty, range.lowerBound < rowOffsets.count else { return 0 }
+        return rowOffsets[range.lowerBound]
+    }
+
+    func bottomSpacerHeight(for range: Range<Int>) -> CGFloat {
+        guard !range.isEmpty, range.upperBound < rowOffsets.count else { return 0 }
+        return max(0, contentHeight - rowOffsets[range.upperBound])
+    }
+
+    func covers(
+        _ candidate: Range<Int>,
+        with retainedRange: Range<Int>
+    ) -> Bool {
+        !candidate.isEmpty &&
+            !retainedRange.isEmpty &&
+            retainedRange.lowerBound <= candidate.lowerBound &&
+            retainedRange.upperBound >= candidate.upperBound
+    }
+
+    private func firstRowWhoseBottomIsAfter(_ y: CGFloat) -> Int {
+        var low = 0
+        var high = rowCount
+        while low < high {
+            let mid = (low + high) / 2
+            if rowOffsets[mid + 1] <= y {
+                low = mid + 1
+            } else {
+                high = mid
+            }
+        }
+        return min(max(0, low), max(0, rowCount - 1))
+    }
+
+    private func firstRowWhoseTopIsAfter(_ y: CGFloat) -> Int {
+        var low = 0
+        var high = rowCount
+        while low < high {
+            let mid = (low + high) / 2
+            if rowOffsets[mid] <= y {
+                low = mid + 1
+            } else {
+                high = mid
+            }
+        }
+        return min(max(0, low), rowCount)
+    }
+}
+
+enum SubtitleEditorViewportWindowPolicy {
+    static let settledMarginViewportCount: CGFloat = 1
+
+    enum MovementDirection: Equatable {
+        case towardEarlierRows
+        case towardLaterRows
+        case stationary
+    }
+
+    /// During movement the already-materialized retained window is recycled.
+    /// If the viewport leaves it, only the newly visible rows enter. The
+    /// one-screen prewarm is added once the reusable scroll-driver timer reports
+    /// settle, preventing off-screen row creation on every pan/playback tick.
+    static func resolve(
+        index: SubtitleEditorViewportIndex,
+        contentOffsetY: CGFloat,
+        viewportHeight: CGFloat,
+        previousRange: Range<Int>?,
+        isMovementSettled: Bool,
+        lastMovementDirection: MovementDirection = .stationary,
+        isWindowingEnabled: Bool = EditorViewportWindowingFeature.isEnabled
+    ) -> Range<Int> {
+        guard isWindowingEnabled else { return 0..<index.rowCount }
+        let visibleRange = index.materializedRange(
+            contentOffsetY: contentOffsetY,
+            viewportHeight: viewportHeight,
+            marginViewportCount: 0
+        )
+        guard !visibleRange.isEmpty else { return visibleRange }
+
+        if !isMovementSettled,
+           let previousRange,
+           index.covers(visibleRange, with: previousRange) {
+            return previousRange
+        }
+
+        guard isMovementSettled else { return visibleRange }
+        let directionalMargins: (preceding: CGFloat, following: CGFloat)
+        switch lastMovementDirection {
+        case .towardEarlierRows:
+            directionalMargins = (1.5, 0.5)
+        case .towardLaterRows:
+            directionalMargins = (0.5, 1.5)
+        case .stationary:
+            directionalMargins = (settledMarginViewportCount, settledMarginViewportCount)
+        }
+        return index.materializedRange(
+            contentOffsetY: contentOffsetY,
+            viewportHeight: viewportHeight,
+            precedingMarginViewportCount: directionalMargins.preceding,
+            followingMarginViewportCount: directionalMargins.following
+        )
     }
 }
 

@@ -72,7 +72,7 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
             idMap[segment.id] = entry
         }
 
-        entriesByLowerBound = entries.sorted { lhs, rhs in
+        let entryOrder: (Entry, Entry) -> Bool = { lhs, rhs in
             if lhs.lowerBound != rhs.lowerBound {
                 return lhs.lowerBound < rhs.lowerBound
             }
@@ -81,6 +81,14 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
             }
             return lhs.sourceOrder < rhs.sourceOrder
         }
+        var alreadyOrdered = true
+        if entries.count > 1 {
+            for index in 1..<entries.count where entryOrder(entries[index], entries[index - 1]) {
+                alreadyOrdered = false
+                break
+            }
+        }
+        entriesByLowerBound = alreadyOrdered ? entries : entries.sorted(by: entryOrder)
 
         var prefix: [Int] = []
         prefix.reserveCapacity(entriesByLowerBound.count)
@@ -91,15 +99,7 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
         }
         prefixMaxUpperBound = prefix
 
-        firstEntry = entries.min { lhs, rhs in
-            if lhs.lowerBound != rhs.lowerBound {
-                return lhs.lowerBound < rhs.lowerBound
-            }
-            if lhs.segmentIndex != rhs.segmentIndex {
-                return lhs.segmentIndex < rhs.segmentIndex
-            }
-            return lhs.sourceOrder < rhs.sourceOrder
-        }
+        firstEntry = entriesByLowerBound.first
 
         lastEntry = entries.max { lhs, rhs in
             if lhs.upperBound != rhs.upperBound {

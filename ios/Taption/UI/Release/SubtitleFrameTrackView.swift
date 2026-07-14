@@ -16,7 +16,8 @@ private final class SubtitleSegmentRetainedRenderWindowCache: ObservableObject {
         layout: TimelineViewportLayout,
         totalFrames: Int,
         retainsDuringPlayback: Bool,
-        prewarmsRetainedPlaybackWindow: Bool
+        prewarmsRetainedPlaybackWindow: Bool,
+        isMovementInFlight: Bool
     ) -> SubtitleSegmentRetainedRenderWindowResolution {
         let usesRetainedWindow = retainsDuringPlayback || prewarmsRetainedPlaybackWindow
         guard usesRetainedWindow else {
@@ -37,6 +38,15 @@ private final class SubtitleSegmentRetainedRenderWindowCache: ObservableObject {
                 isRetained: true,
                 cacheState: retainsDuringPlayback ? "hit" : "prewarm_hit",
                 cacheHit: true
+            )
+        }
+
+        if isMovementInFlight {
+            return SubtitleSegmentRetainedRenderWindowResolution(
+                frameRange: normalFrameRange,
+                isRetained: false,
+                cacheState: "movement_visible_only",
+                cacheHit: false
             )
         }
 
@@ -89,6 +99,38 @@ private final class SubtitleTimelineStaticTextSourceWindowCache: ObservableObjec
         )
         retainedWindow = nextWindow
         return nextWindow
+    }
+}
+
+/// Tracks only the last viewport center/direction. It never publishes, so a
+/// playhead or pan tick can choose a visible-only window without causing an
+/// extra SwiftUI invalidation. The last direction is reused once movement
+/// settles to bias the one-screen warm margin toward the next likely rows.
+private final class SubtitleSegmentMaterializationWindowCache: ObservableObject {
+    private var lastCenterFrame: Int?
+    private var lastDirection = SubtitleSegmentMaterializationDirection.stationary
+
+    func resolve(
+        layout: TimelineViewportLayout,
+        totalFrames: Int,
+        isMovementInFlight: Bool
+    ) -> ClosedRange<Int> {
+        let visibleRange = layout.visibleFrameRange(totalFrames: max(1, totalFrames))
+        let centerFrame = (visibleRange.lowerBound + visibleRange.upperBound) / 2
+        if let lastCenterFrame {
+            if centerFrame > lastCenterFrame {
+                lastDirection = .towardLaterFrames
+            } else if centerFrame < lastCenterFrame {
+                lastDirection = .towardEarlierFrames
+            }
+        }
+        lastCenterFrame = centerFrame
+        return SubtitleSegmentRenderWindow.materializationFrameRange(
+            for: layout,
+            totalFrames: totalFrames,
+            isMovementInFlight: isMovementInFlight,
+            lastMovementDirection: lastDirection
+        )
     }
 }
 
@@ -911,6 +953,7 @@ struct SubtitleFrameTrackView: View, Equatable {
     @State private var lastRenderPacketSampleUptime: TimeInterval = 0
     @State private var renderPacketSampleCount = 0
     @StateObject private var retainedRenderWindowCache = SubtitleSegmentRetainedRenderWindowCache()
+    @StateObject private var materializationWindowCache = SubtitleSegmentMaterializationWindowCache()
     @StateObject private var blockCollectionCache = SubtitleFrameTrackBlockCollectionCache()
     @StateObject private var visibleLayoutCache = SubtitleFrameTrackVisibleLayoutCache()
     @StateObject private var textLayoutPassCache = SubtitleFrameTrackTextLayoutPassCache()
@@ -1148,21 +1191,51 @@ struct SubtitleFrameTrackView: View, Equatable {
                 isPlaying: context.isPlaying,
                 isSelectedSubtitleLoopPlaybackActive: context.isSelectedSubtitleLoopPlaybackActive
             )
-            let normalRenderFrameRange = SubtitleSegmentRenderWindow.visibleFrameRangeWithViewportPadding(
-                for: layout,
-                totalFrames: totalFrames
-            )
+            let isSegmentMaterializationMovementInFlight = context.zoomState.wrappedValue
+                .isPinchInteractionActive
+                || context.viewportState.wrappedValue.isPanInteractionActive
+                || context.followsPlaybackCentered
+                || gestureManager.activeBoundaryDragKey != nil
+                || gestureManager.activeSegmentMoveDragKey != nil
+                || gestureManager.activeSelectionMoveDragKey != nil
+            let normalRenderFrameRange = EditorViewportWindowingFeature.isEnabled
+                ? materializationWindowCache.resolve(
+                    layout: layout,
+                    totalFrames: totalFrames,
+                    isMovementInFlight: isSegmentMaterializationMovementInFlight
+                )
+                : SubtitleSegmentRenderWindow.visibleFrameRangeWithViewportPadding(
+                    for: layout,
+                    totalFrames: totalFrames
+                )
             let retainedRenderWindow = retainedRenderWindowCache.resolve(
                 normalFrameRange: normalRenderFrameRange,
                 layout: layout,
                 totalFrames: totalFrames,
-                retainsDuringPlayback: context.followsPlaybackCentered,
-                prewarmsRetainedPlaybackWindow: SubtitleSegmentRenderWindow
-                    .prewarmsRetainedPlaybackWindow(for: layout)
+                retainsDuringPlayback: context.followsPlaybackCentered && (
+                    !EditorViewportWindowingFeature.isEnabled || !allowsTimelineEditing
+                ),
+                prewarmsRetainedPlaybackWindow: (
+                    !EditorViewportWindowingFeature.isEnabled || !allowsTimelineEditing
+                ) && SubtitleSegmentRenderWindow.prewarmsRetainedPlaybackWindow(for: layout),
+                isMovementInFlight: EditorViewportWindowingFeature.isEnabled
+                    && isSegmentMaterializationMovementInFlight
             )
             let frameGeometry = layout.frameGeometry(totalFrames: totalFrames)
+            let playbackFollowingSubtitleID: UUID? = {
+                guard context.followsPlaybackCentered,
+                      let activeSubtitleID = context.activeSubtitleID,
+                      let activeIndex = blockCollection.blockIndexByID[activeSubtitleID],
+                      blocks.indices.contains(activeIndex + 1) else {
+                    return nil
+                }
+                return blocks[activeIndex + 1].segment.id
+            }()
+            let interactionPinnedIDs = renderedBoundaryDragAdjustedSegmentIDs.union(
+                playbackFollowingSubtitleID.map { [$0] } ?? []
+            )
             let baselinePinnedIDs = pinnedSegmentIDs(
-                extraPinnedSegmentIDs: renderedBoundaryDragAdjustedSegmentIDs
+                extraPinnedSegmentIDs: interactionPinnedIDs
             )
             let pinnedIDs: Set<UUID> = {
                 guard usesLocalizedPlaybackVisualTransaction else { return baselinePinnedIDs }
@@ -1583,14 +1656,22 @@ struct SubtitleFrameTrackView: View, Equatable {
                     activationBlockCount: SegmentTimelineTextFocusLODWiring.activationBlockCount
                 )
             }()
-            let textLayoutPassCacheResolution = cachedTextLayoutPassResolution(
-                visibleLayoutRevision: visibleLayoutResolution.generation,
-                visibleBlockLayouts: visibleBlockLayouts,
-                sourceWindow: c125StaticTextSourceWindow,
-                criticalSegmentIDs: c114InteractionCriticalSegmentIDs,
-                timelineFontSize: EditorTextScaleMetrics.timelineFontSize(for: editorInterfaceSettings),
-                textFocusRenderingIDs: textFocusRenderingIDs
-            )
+            let timelineFontSize = EditorTextScaleMetrics.timelineFontSize(for: editorInterfaceSettings)
+            let textLayoutPassCacheResolution = SubtitleTimelineSegmentMaterializationPolicy
+                .materializesTextAndEditBodies(allowsTimelineEditing: allowsTimelineEditing)
+                ? cachedTextLayoutPassResolution(
+                    visibleLayoutRevision: visibleLayoutResolution.generation,
+                    visibleBlockLayouts: visibleBlockLayouts,
+                    sourceWindow: c125StaticTextSourceWindow,
+                    criticalSegmentIDs: c114InteractionCriticalSegmentIDs,
+                    timelineFontSize: timelineFontSize,
+                    textFocusRenderingIDs: textFocusRenderingIDs
+                )
+                : emptyOverviewTextLayoutPassResolution(
+                    visibleLayoutRevision: visibleLayoutResolution.generation,
+                    sourceWindow: c125StaticTextSourceWindow,
+                    timelineFontSize: timelineFontSize
+                )
             let c125StaticTextSourceResolution = textLayoutPassCacheResolution.staticTextSourceResolution
             let resolvedTextLayoutPass = textLayoutPassCacheResolution.textLayoutPass
             let textLayoutDiagnostics = resolvedTextLayoutPass.diagnostics
@@ -2910,6 +2991,24 @@ struct SubtitleFrameTrackView: View, Equatable {
                 textFocusRenderingIDs: textFocusRenderingIDs
             )
         }
+    }
+
+    private func emptyOverviewTextLayoutPassResolution(
+        visibleLayoutRevision: UInt64,
+        sourceWindow: SegmentTimelineViewportStaticTextSourceWindow,
+        timelineFontSize: CGFloat
+    ) -> SubtitleFrameTrackTextLayoutPassCacheResolution {
+        let generation = SubtitleFrameTrackCacheGeneration.textLayoutPass(
+            visibleLayoutRevision: visibleLayoutRevision,
+            sourceWindow: sourceWindow,
+            criticalSegmentIDs: [],
+            editingSubtitleID: nil,
+            timelineFontSize: timelineFontSize,
+            maxDisplayLineCount: SubtitleMultilineTextPolicy.maxExplicitLineCount,
+            aggressiveSimplificationStates: [],
+            textFocusRenderingIDs: nil
+        )
+        return textLayoutPassCache.resolveEmpty(generation: generation)
     }
 
     private func uncachedTextLayoutPassResolution(

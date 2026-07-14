@@ -438,9 +438,11 @@ extension SubtitleFrameTrackView {
 
         var blocks: [SegmentTimelineBlock] = []
         var blocksByID: [UUID: SegmentTimelineBlock] = [:]
+        var blockIndexByID: [UUID: Int] = [:]
         blocks.reserveCapacity(sortedSubtitles.count)
         blocksByID.reserveCapacity(sortedSubtitles.count)
-        for segment in sortedSubtitles {
+        blockIndexByID.reserveCapacity(sortedSubtitles.count)
+        for (index, segment) in sortedSubtitles.enumerated() {
             let overrideRange = frameRanges?[segment.id]
             let startFrame: Int
             let endFrame: Int
@@ -460,10 +462,12 @@ extension SubtitleFrameTrackView {
             )
             blocks.append(block)
             blocksByID[segment.id] = block
+            blockIndexByID[segment.id] = index
         }
         return SegmentTimelineBlockCollection(
             blocks: blocks,
-            blocksByID: blocksByID
+            blocksByID: blocksByID,
+            blockIndexByID: blockIndexByID
         )
     }
 

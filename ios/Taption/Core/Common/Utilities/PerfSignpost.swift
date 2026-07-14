@@ -135,6 +135,11 @@ final class PerformanceInteractionIntervalRecorder {
 
     func begin(_ interaction: PerfSignpost.Interaction) {
         guard activeIntervals[interaction] == nil else { return }
+        BackgroundAnalysisInteractionGate.shared.setActive(
+            true,
+            for: interaction,
+            source: "performance_interval.\(interaction.rawValue)"
+        )
         let state = PerfSignpost.interactionSignposter.beginAnimationInterval(
             interaction.signpostName
         )
@@ -154,6 +159,11 @@ final class PerformanceInteractionIntervalRecorder {
 
     func end(_ interaction: PerfSignpost.Interaction, status: String = "finished") {
         guard let active = activeIntervals.removeValue(forKey: interaction) else { return }
+        BackgroundAnalysisInteractionGate.shared.setActive(
+            false,
+            for: interaction,
+            source: "performance_interval.\(interaction.rawValue)"
+        )
         PerfSignpost.interactionSignposter.endInterval(
             interaction.signpostName,
             active.state

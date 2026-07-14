@@ -44,6 +44,18 @@ struct TimelineTrackpadTouchPoint: Identifiable, Equatable {
     let position: CGPoint
 }
 
+/// Predicted UIKit locations may lead the visual preview by roughly one display
+/// frame. They never replace the actual terminal touch used by commit/cancel.
+enum TimelineTrackpadPredictedTouchPolicy {
+    static func previewPoint(
+        actual: CGPoint,
+        coalesced: CGPoint?,
+        predicted: CGPoint?
+    ) -> CGPoint {
+        predicted ?? coalesced ?? actual
+    }
+}
+
 enum TimelineTrackpadPanDirection {
     static let fitToViewNavigationSensitivityMultiplier: CGFloat = 1.5
 
@@ -624,6 +636,7 @@ final class TimelineTrackpadUIView: UIView {
     private var didLogFirstPreviewLatency = false
     private var dragSummaryDiagnostic: TimelineTrackpadDragSummaryDiagnostic?
     private var currentMoveBeganUptime: CFTimeInterval?
+    private var projectedSingleFingerVisualPoint: CGPoint?
     private var projectedTwoFingerVisualSample: TwoFingerTouchSample?
     private var lastAutomationTwoFingerSliceReplayToken = 0
     private var didCrossTwoFingerSliceCommitThreshold = false
@@ -849,8 +862,10 @@ final class TimelineTrackpadUIView: UIView {
         for touch in touches {
             activeTouches[touch] = touch.location(in: self)
         }
+        projectedSingleFingerVisualPoint = projectedSingleFingerPoint(for: touches, event: event)
         projectedTwoFingerVisualSample = projectedTwoFingerSample(for: touches, event: event)
         defer {
+            projectedSingleFingerVisualPoint = nil
             projectedTwoFingerVisualSample = nil
         }
         refreshTouchPoints()
@@ -990,8 +1005,8 @@ final class TimelineTrackpadUIView: UIView {
             pendingTranslationX: currentPanTranslationX()
         )
         resetStartPoints()
-        lastPanTranslationX = resolvedPanTranslationX()
-        lastPanLocation = currentSingleTouchPoint() ?? lastPanLocation
+        lastPanTranslationX = resolvedPanVisualTranslationX()
+        lastPanLocation = currentSingleFingerVisualPoint() ?? lastPanLocation
         logTouchMode("pan")
         onPanBegan(lastPanLocation)
         logFirstPreviewLatencyIfNeeded(kind: "pan_initial")
@@ -1019,14 +1034,14 @@ final class TimelineTrackpadUIView: UIView {
     private func handleSingleFingerMove() {
         switch mode {
         case .pan:
-            let translation = resolvedPanTranslationX()
+            let translation = resolvedPanVisualTranslationX()
             lastPanTranslationX = translation
-            lastPanLocation = currentSingleTouchPoint() ?? lastPanLocation
+            lastPanLocation = currentSingleFingerVisualPoint() ?? lastPanLocation
             logFirstPreviewLatencyIfNeeded(kind: "pan_changed")
             onPanChanged(translation, lastPanLocation)
             recordVisualDragCallback()
         case .singleFingerPlayheadDrag:
-            guard let point = currentSingleTouchPoint() else { return }
+            guard let point = currentSingleFingerVisualPoint() else { return }
             lastPlayheadDragLocation = point
             didEmitPlayheadDragChange = true
             logFirstPreviewLatencyIfNeeded(kind: "playhead_drag_changed")
@@ -1039,10 +1054,11 @@ final class TimelineTrackpadUIView: UIView {
             }
             if forcesPlayheadMovementMode {
                 beginPlayheadDragFromSingleFingerPending(at: startPoint, emitCurrentLocation: false)
-                lastPlayheadDragLocation = point
+                let previewPoint = currentSingleFingerVisualPoint() ?? point
+                lastPlayheadDragLocation = previewPoint
                 didEmitPlayheadDragChange = true
                 logFirstPreviewLatencyIfNeeded(kind: "forced_playhead_drag_changed")
-                onPlayheadDragChanged(point)
+                onPlayheadDragChanged(previewPoint)
                 recordVisualDragCallback()
                 return
             }
@@ -1068,7 +1084,7 @@ final class TimelineTrackpadUIView: UIView {
     private func handleTwoFingerMove() {
         switch mode {
         case .pinch:
-            let sample = currentTwoFingerTouchSample()
+            let sample = projectedTwoFingerVisualSample ?? currentTwoFingerTouchSample()
             let magnification = currentPinchMagnification(distance: sample.distance)
             lastPinchMagnification = magnification
             logFirstPreviewLatencyIfNeeded(kind: "pinch_changed")
@@ -1109,6 +1125,11 @@ final class TimelineTrackpadUIView: UIView {
 
     private func finishEndedTouches(_ touches: Set<UITouch>, phase: String, event: UIEvent?) {
         let now = CACurrentMediaTime()
+        // Prediction is presentation-only. Commit/cancel always resolves from
+        // UIKit's actual terminal touch locations.
+        for touch in touches where activeTouches[touch] != nil {
+            activeTouches[touch] = touch.location(in: self)
+        }
         markMultiTouchInteractionTimestampIfNeeded(now: now)
         if handleSystemDoubleTap(touches, currentTime: now) {
             logTouchInput(phase: phase, touches: touches, event: event, flush: true)
@@ -1256,20 +1277,29 @@ final class TimelineTrackpadUIView: UIView {
     private func finishCurrentMode(endingAllActiveTouches: Bool = true) {
         switch mode {
         case .pan:
-            onPanEnded(lastPanTranslationX, currentSingleTouchPoint() ?? lastPanLocation)
+            let actualTranslation = resolvedPanTranslationX()
+            let actualLocation = currentSingleTouchPoint() ?? lastPanLocation
+            lastPanTranslationX = actualTranslation
+            lastPanLocation = actualLocation
+            onPanEnded(actualTranslation, actualLocation)
             recordModelCommitCallback()
             panTranslationCarryoverX = 0
         case .singleFingerPlayheadDrag:
             if didEmitPlayheadDragChange {
-                onPlayheadDragEnded(lastPlayheadDragLocation)
+                let actualLocation = currentSingleTouchPoint() ?? lastPlayheadDragLocation
+                lastPlayheadDragLocation = actualLocation
+                onPlayheadDragEnded(actualLocation)
                 recordModelCommitCallback()
             }
             setPlayheadMovementModeActive(false)
         case .pinch:
-            onPinchEnded(lastPinchMagnification)
+            let actualMagnification = currentPinchMagnification()
+            lastPinchMagnification = actualMagnification
+            onPinchEnded(actualMagnification)
             recordModelCommitCallback()
             setPlayheadMovementModeActive(false)
         case .twoFingerSlice:
+            twoFingerLatestCentroid = currentTwoFingerTouchSample().centroid
             let translation = CGSize(
                 width: twoFingerLatestCentroid.x - twoFingerStartCentroid.x,
                 height: twoFingerLatestCentroid.y - twoFingerStartCentroid.y
@@ -1405,6 +1435,14 @@ final class TimelineTrackpadUIView: UIView {
         currentPanTranslationX() + panTranslationCarryoverX
     }
 
+    private func resolvedPanVisualTranslationX() -> CGFloat {
+        guard let start = currentSingleTouchStartPoint(),
+              let current = currentSingleFingerVisualPoint() else {
+            return resolvedPanTranslationX()
+        }
+        return (current.x - start.x) + panTranslationCarryoverX
+    }
+
     private func currentPinchMagnification(distance: CGFloat? = nil) -> CGFloat {
         max(0.05, (distance ?? currentTouchDistance()) / max(1, pinchStartDistance))
     }
@@ -1452,8 +1490,24 @@ final class TimelineTrackpadUIView: UIView {
         )
     }
 
+    private func projectedSingleFingerPoint(for touches: Set<UITouch>, event: UIEvent?) -> CGPoint? {
+        guard activeTouches.count == 1,
+              let touch = touches.first,
+              let actualPoint = activeTouches[touch]
+        else { return nil }
+        return TimelineTrackpadPredictedTouchPolicy.previewPoint(
+            actual: actualPoint,
+            coalesced: event?.coalescedTouches(for: touch)?.last?.location(in: self),
+            predicted: event?.predictedTouches(for: touch)?.last?.location(in: self)
+        )
+    }
+
     private func currentSingleTouchPoint() -> CGPoint? {
         activeTouches.values.first
+    }
+
+    private func currentSingleFingerVisualPoint() -> CGPoint? {
+        projectedSingleFingerVisualPoint ?? currentSingleTouchPoint()
     }
 
     private func currentSingleTouchStartPoint() -> CGPoint? {
@@ -1475,7 +1529,7 @@ final class TimelineTrackpadUIView: UIView {
             points = [
                 TimelineTrackpadTouchPoint(
                     id: ObjectIdentifier(activeTouch.key).hashValue,
-                    position: activeTouch.value
+                    position: currentSingleFingerVisualPoint() ?? activeTouch.value
                 )
             ]
         } else if activeTouches.count == 2, let twoTouchPoints = twoTouchPointsForPublishing() {

@@ -6,6 +6,12 @@ struct SubtitleSegmentRenderBounds: Equatable, Sendable {
     let upperContentX: CGFloat
 }
 
+enum SubtitleSegmentMaterializationDirection: Equatable, Sendable {
+    case towardEarlierFrames
+    case towardLaterFrames
+    case stationary
+}
+
 enum SubtitleSegmentRenderWindow {
     static let playbackRetainedWindowViewportFactor: CGFloat = 8
     static let highZoomPlaybackRetainedWindowViewportFactor: CGFloat = 4
@@ -79,19 +85,69 @@ enum SubtitleSegmentRenderWindow {
         totalFrames: Int,
         viewportPaddingCount: CGFloat = 1
     ) -> ClosedRange<Int> {
+        visibleFrameRangeWithViewportPadding(
+            for: layout,
+            totalFrames: totalFrames,
+            precedingViewportPaddingCount: viewportPaddingCount,
+            followingViewportPaddingCount: viewportPaddingCount
+        )
+    }
+
+    static func visibleFrameRangeWithViewportPadding(
+        for layout: TimelineViewportLayout,
+        totalFrames: Int,
+        precedingViewportPaddingCount: CGFloat,
+        followingViewportPaddingCount: CGFloat
+    ) -> ClosedRange<Int> {
         let resolvedTotalFrames = max(1, totalFrames)
         let visibleFrameRange = layout.visibleFrameRange(totalFrames: resolvedTotalFrames)
         let viewportFrameSpan = max(1, visibleFrameRange.upperBound - visibleFrameRange.lowerBound)
-        let paddingFrames = max(0, Int(ceil(CGFloat(viewportFrameSpan) * viewportPaddingCount)))
+        let precedingPaddingFrames = max(
+            0,
+            Int(ceil(CGFloat(viewportFrameSpan) * precedingViewportPaddingCount))
+        )
+        let followingPaddingFrames = max(
+            0,
+            Int(ceil(CGFloat(viewportFrameSpan) * followingViewportPaddingCount))
+        )
         let lower = FrameClockSync.clampedFrame(
-            visibleFrameRange.lowerBound - paddingFrames,
+            visibleFrameRange.lowerBound - precedingPaddingFrames,
             totalFrames: resolvedTotalFrames
         )
         let upper = FrameClockSync.clampedFrame(
-            visibleFrameRange.upperBound + paddingFrames,
+            visibleFrameRange.upperBound + followingPaddingFrames,
             totalFrames: resolvedTotalFrames
         )
         return lower...max(lower, upper)
+    }
+
+    /// Continuous zoom navigation must not pre-materialize off-screen edit
+    /// bodies. It uses only the actual viewport; the one-screen warm margin is
+    /// restored when the zoom settles.
+    static func materializationFrameRange(
+        for layout: TimelineViewportLayout,
+        totalFrames: Int,
+        isMovementInFlight: Bool,
+        lastMovementDirection: SubtitleSegmentMaterializationDirection = .stationary
+    ) -> ClosedRange<Int> {
+        if isMovementInFlight {
+            return layout.visibleFrameRange(totalFrames: max(1, totalFrames))
+        }
+        let directionalPadding: (preceding: CGFloat, following: CGFloat)
+        switch lastMovementDirection {
+        case .towardEarlierFrames:
+            directionalPadding = (1.5, 0.5)
+        case .towardLaterFrames:
+            directionalPadding = (0.5, 1.5)
+        case .stationary:
+            directionalPadding = (1, 1)
+        }
+        return visibleFrameRangeWithViewportPadding(
+            for: layout,
+            totalFrames: totalFrames,
+            precedingViewportPaddingCount: directionalPadding.preceding,
+            followingViewportPaddingCount: directionalPadding.following
+        )
     }
 
     static func retainedPlaybackFrameRange(
@@ -207,5 +263,11 @@ enum SubtitleSegmentRenderWindow {
             }
         }
         return low
+    }
+}
+
+enum SubtitleTimelineSegmentMaterializationPolicy {
+    static func materializesTextAndEditBodies(allowsTimelineEditing: Bool) -> Bool {
+        allowsTimelineEditing
     }
 }

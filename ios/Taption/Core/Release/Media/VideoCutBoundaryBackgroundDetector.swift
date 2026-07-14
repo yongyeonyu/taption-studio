@@ -785,6 +785,7 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
                     }
                 }
                 if samples.count.isMultiple(of: 120) {
+                    await BackgroundAnalysisInteractionGate.shared.waitUntilInteractionEnds()
                     await Task.yield()
                 }
             }

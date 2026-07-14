@@ -86,6 +86,212 @@ struct SubtitleEditorPanelLayoutMetricsTests {
         )
     }
 
+    @Test func viewportIndexBoundsMaterializedRowsForThousandSubtitleDocument() {
+        let subtitles = (0..<1_000).map { index in
+            SubtitleSegment(
+                index: index + 1,
+                start: Double(index),
+                end: Double(index + 1),
+                text: "Row \(index + 1)"
+            )
+        }
+        let viewportIndex = SubtitleEditorViewportIndex(subtitles: subtitles)
+        let range = SubtitleEditorViewportWindowPolicy.resolve(
+            index: viewportIndex,
+            contentOffsetY: 15_000,
+            viewportHeight: 310,
+            previousRange: nil,
+            isMovementSettled: true
+        )
+
+        #expect(range.count <= 32)
+        #expect(range.count < subtitles.count / 10)
+        #expect(viewportIndex.topSpacerHeight(for: range) > 0)
+        #expect(viewportIndex.bottomSpacerHeight(for: range) > 0)
+        #expect(
+            viewportIndex.topSpacerHeight(for: range)
+                + subtitles[range].reduce(CGFloat.zero) {
+                    $0 + SubtitleEditorPanelLayoutMetrics.rowHeight(for: $1)
+                }
+                + viewportIndex.bottomSpacerHeight(for: range)
+                == viewportIndex.contentHeight
+        )
+    }
+
+    @Test func deviceABLegacyFlagMaterializesAllEditorRows() {
+        let subtitles = (0..<1_000).map { index in
+            SubtitleSegment(
+                index: index + 1,
+                start: Double(index),
+                end: Double(index + 1),
+                text: "Row \(index + 1)"
+            )
+        }
+        let viewportIndex = SubtitleEditorViewportIndex(subtitles: subtitles)
+        let range = SubtitleEditorViewportWindowPolicy.resolve(
+            index: viewportIndex,
+            contentOffsetY: 15_000,
+            viewportHeight: 310,
+            previousRange: nil,
+            isMovementSettled: true,
+            isWindowingEnabled: false
+        )
+
+        #expect(range == 0..<1_000)
+    }
+
+    @Test func movingViewportReusesWindowAndDefersMarginUntilSettle() {
+        let subtitles = (0..<1_000).map { index in
+            SubtitleSegment(
+                index: index + 1,
+                start: Double(index),
+                end: Double(index + 1),
+                text: "Row \(index + 1)"
+            )
+        }
+        let viewportIndex = SubtitleEditorViewportIndex(subtitles: subtitles)
+        let settled = SubtitleEditorViewportWindowPolicy.resolve(
+            index: viewportIndex,
+            contentOffsetY: 10_000,
+            viewportHeight: 310,
+            previousRange: nil,
+            isMovementSettled: true
+        )
+        let smallMove = SubtitleEditorViewportWindowPolicy.resolve(
+            index: viewportIndex,
+            contentOffsetY: 10_050,
+            viewportHeight: 310,
+            previousRange: settled,
+            isMovementSettled: false
+        )
+        #expect(smallMove == settled)
+
+        let movedOutside = SubtitleEditorViewportWindowPolicy.resolve(
+            index: viewportIndex,
+            contentOffsetY: 13_000,
+            viewportHeight: 310,
+            previousRange: settled,
+            isMovementSettled: false
+        )
+        let afterSettle = SubtitleEditorViewportWindowPolicy.resolve(
+            index: viewportIndex,
+            contentOffsetY: 13_000,
+            viewportHeight: 310,
+            previousRange: movedOutside,
+            isMovementSettled: true
+        )
+
+        #expect(movedOutside.count <= 12)
+        #expect(afterSettle.count > movedOutside.count)
+        #expect(afterSettle.lowerBound < movedOutside.lowerBound)
+        #expect(afterSettle.upperBound > movedOutside.upperBound)
+    }
+
+    @Test func viewportIndexFindsVariableHeightRowByStableID() {
+        let target = SubtitleSegment(index: 2, start: 1, end: 2, text: "Two\nlines")
+        let subtitles = [
+            SubtitleSegment(index: 1, start: 0, end: 1, text: "One"),
+            target,
+            SubtitleSegment(index: 3, start: 2, end: 3, text: "Three")
+        ]
+        let viewportIndex = SubtitleEditorViewportIndex(subtitles: subtitles)
+
+        let range = viewportIndex.verticalRange(for: target.id)
+        #expect(range?.minY == SubtitleEditorPanelLayoutMetrics.rowHeight(for: subtitles[0]))
+        #expect(
+            range?.maxY == SubtitleEditorPanelLayoutMetrics.rowHeight(for: subtitles[0])
+                + SubtitleEditorPanelLayoutMetrics.rowHeight(for: target)
+        )
+    }
+
+    @Test func settledViewportPrewarmBiasesTowardLastScrollDirection() {
+        let subtitles = (0..<1_000).map { index in
+            SubtitleSegment(
+                index: index + 1,
+                start: Double(index),
+                end: Double(index + 1),
+                text: "Row \(index + 1)"
+            )
+        }
+        let viewportIndex = SubtitleEditorViewportIndex(subtitles: subtitles)
+        let later = SubtitleEditorViewportWindowPolicy.resolve(
+            index: viewportIndex,
+            contentOffsetY: 10_000,
+            viewportHeight: 320,
+            previousRange: nil,
+            isMovementSettled: true,
+            lastMovementDirection: .towardLaterRows
+        )
+        let earlier = SubtitleEditorViewportWindowPolicy.resolve(
+            index: viewportIndex,
+            contentOffsetY: 10_000,
+            viewportHeight: 320,
+            previousRange: nil,
+            isMovementSettled: true,
+            lastMovementDirection: .towardEarlierRows
+        )
+
+        #expect(later.count == earlier.count)
+        #expect(later.lowerBound > earlier.lowerBound)
+        #expect(later.upperBound > earlier.upperBound)
+    }
+
+    @Test func rowTextLayoutCacheReusesExactTextWidthFontAndScaleKey() {
+        let cache = SubtitleEditorRowTextLayoutCache(capacity: 8)
+        let settings = EditorInterfaceSettings()
+
+        let first = cache.resolve(
+            text: "First\nSecond",
+            width: 640,
+            fontSize: 18,
+            displayScale: 2,
+            maxLines: 3,
+            isGap: false,
+            settings: settings
+        )
+        let second = cache.resolve(
+            text: "First\nSecond",
+            width: 640,
+            fontSize: 18,
+            displayScale: 2,
+            maxLines: 3,
+            isGap: false,
+            settings: settings
+        )
+
+        #expect(first == second)
+        #expect(first.displayLines == ["First", "Second"])
+        #expect(cache.entryCount == 1)
+        #expect(cache.missCount == 1)
+        #expect(cache.hitCount == 1)
+    }
+
+    @Test func rowTextLayoutCacheSeparatesWidthFontAndScaleChanges() {
+        let cache = SubtitleEditorRowTextLayoutCache(capacity: 8)
+        let settings = EditorInterfaceSettings()
+        let keys: [(CGFloat, CGFloat, CGFloat)] = [
+            (640, 18, 2),
+            (641, 18, 2),
+            (641, 19, 2),
+            (641, 19, 3)
+        ]
+        for (width, fontSize, scale) in keys {
+            _ = cache.resolve(
+                text: "Same",
+                width: width,
+                fontSize: fontSize,
+                displayScale: scale,
+                maxLines: 3,
+                isGap: false,
+                settings: settings
+            )
+        }
+
+        #expect(cache.entryCount == 4)
+        #expect(cache.missCount == 4)
+        #expect(cache.hitCount == 0)
+    }
+
     @Test func scrollbarThumbTracksClampedScrollOffset() {
         let metrics = SubtitleEditorScrollbarMetrics.resolve(
             contentHeight: 1_000,

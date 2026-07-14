@@ -6,8 +6,16 @@ nonisolated struct SubtitleSegmentIndexSnapshot: Equatable, Sendable {
     let exportCueIndexByID: [UUID: Int]
 
     nonisolated init(displayRows: [SubtitleSegment], exportRows: [SubtitleSegment]) {
-        displayIndexByID = SubtitleSegmentIndexing.displayIndexByID(for: displayRows)
-        displayOffsetByID = SubtitleSegmentIndexing.displayOffsetByID(for: displayRows)
+        var indices: [UUID: Int] = [:]
+        var offsets: [UUID: Int] = [:]
+        indices.reserveCapacity(displayRows.count)
+        offsets.reserveCapacity(displayRows.count)
+        for (offset, segment) in displayRows.enumerated() {
+            indices[segment.id] = offset + 1
+            offsets[segment.id] = offset
+        }
+        displayIndexByID = indices
+        displayOffsetByID = offsets
         exportCueIndexByID = SubtitleSegmentIndexing.exportCueIndexByID(for: exportRows)
     }
 }

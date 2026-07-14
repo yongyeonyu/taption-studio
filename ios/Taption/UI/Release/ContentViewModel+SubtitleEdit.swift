@@ -119,8 +119,8 @@ extension ContentViewModel {
                 "segment_count": .int(subtitles.count),
                 "nle_clip_count": .int(nleTimelineClips.count),
                 "restored_nle_snapshot": .bool(restore.nleSnapshot != nil),
-                "remaining_undo_count": .int(subtitleEditHistory.undoSnapshots.count),
-                "remaining_redo_count": .int(subtitleEditHistory.redoSnapshots.count),
+                "remaining_undo_count": .int(subtitleEditHistory.undoCount),
+                "remaining_redo_count": .int(subtitleEditHistory.redoCount),
                 "status": .string("ok")
             ]
         )
@@ -171,8 +171,8 @@ extension ContentViewModel {
                 "segment_count": .int(subtitles.count),
                 "nle_clip_count": .int(nleTimelineClips.count),
                 "restored_nle_snapshot": .bool(restore.nleSnapshot != nil),
-                "remaining_undo_count": .int(subtitleEditHistory.undoSnapshots.count),
-                "remaining_redo_count": .int(subtitleEditHistory.redoSnapshots.count),
+                "remaining_undo_count": .int(subtitleEditHistory.undoCount),
+                "remaining_redo_count": .int(subtitleEditHistory.redoCount),
                 "status": .string("ok")
             ]
         )
@@ -182,6 +182,24 @@ extension ContentViewModel {
     func registerSubtitleEdit(before: [SubtitleSegment]) {
         syncWhisperProgressiveProtectedRanges(afterUserEditFrom: before)
         subtitleEditHistory.registerChange(before: before, after: subtitles)
+        canUndoSubtitleEdit = subtitleEditHistory.canUndo
+        canRedoSubtitleEdit = subtitleEditHistory.canRedo
+        subtitleEditHistoryFocusTarget = nil
+        refreshSubtitleUnsavedChanges()
+    }
+
+    func registerSubtitleEdit(
+        before: [SubtitleSegment],
+        beforeRange: Range<Int>,
+        afterRange: Range<Int>
+    ) {
+        syncWhisperProgressiveProtectedRanges(afterUserEditFrom: before)
+        subtitleEditHistory.registerChange(
+            before: before,
+            after: subtitles,
+            beforeRange: beforeRange,
+            afterRange: afterRange
+        )
         canUndoSubtitleEdit = subtitleEditHistory.canUndo
         canRedoSubtitleEdit = subtitleEditHistory.canRedo
         subtitleEditHistoryFocusTarget = nil
@@ -264,6 +282,53 @@ extension ContentViewModel {
 
     func renumberSubtitleSegments(_ segments: [SubtitleSegment]) -> [SubtitleSegment] {
         SubtitleTimelineRows.renumber(segments)
+    }
+
+    /// `SubtitleSegment.index` is a persistent identity/order hint while the
+    /// document is being edited. Contiguous SRT/FCPXML numbering is produced at
+    /// save/export time; interactive insert/delete/split must not rewrite every
+    /// unchanged row merely to close an index gap.
+    func nextSubtitlePersistentIndex(in segments: [SubtitleSegment]? = nil) -> Int {
+        let source = segments ?? subtitles
+        var maximumIndex = 0
+        for segment in source where segment.index > maximumIndex {
+            maximumIndex = segment.index
+        }
+        return maximumIndex + 1
+    }
+
+    /// Keeps UUID-backed rows on their existing persistent index while accepting
+    /// a newly sorted/merged result from pure timeline policies. New UUIDs receive
+    /// monotonically increasing indices. Exporters derive contiguous cue numbers
+    /// from array order, so release-time edits no longer rewrite every survivor.
+    func preservingSubtitlePersistentIndices(
+        _ updated: [SubtitleSegment],
+        basedOn before: [SubtitleSegment]
+    ) -> [SubtitleSegment] {
+        // Sorting is a one-time release/command reconciliation. The temporary
+        // normalized indices are discarded before the document is published.
+        let ordered = SubtitleTimelineRows.renumber(updated)
+        var indexByID: [UUID: Int] = [:]
+        indexByID.reserveCapacity(before.count)
+        var nextIndex = 1
+        for segment in before {
+            indexByID[segment.id] = segment.index
+            nextIndex = max(nextIndex, segment.index + 1)
+        }
+
+        var assignedNewIndexByID: [UUID: Int] = [:]
+        assignedNewIndexByID.reserveCapacity(max(0, ordered.count - before.count))
+        return ordered.map { segment in
+            if let existing = indexByID[segment.id] {
+                return segment.index == existing ? segment : segment.updatingIndex(existing)
+            }
+            let assigned = assignedNewIndexByID[segment.id] ?? {
+                defer { nextIndex += 1 }
+                assignedNewIndexByID[segment.id] = nextIndex
+                return nextIndex
+            }()
+            return segment.index == assigned ? segment : segment.updatingIndex(assigned)
+        }
     }
 
     func clearSubtitleTransientState(for segmentID: UUID) {

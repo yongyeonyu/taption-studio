@@ -75,6 +75,59 @@ nonisolated enum BackgroundMediaWorkKind: String, Sendable {
     case burnedSubtitleExport = "burned_subtitle_export"
 }
 
+/// Shared, lock-backed gate for non-real-time analysis work. Interactive UI
+/// owners update it through the existing drag/scrub lifecycle; cut and VAD
+/// workers periodically yield without publishing or mutating document state.
+nonisolated final class BackgroundAnalysisInteractionGate: @unchecked Sendable {
+    static let shared = BackgroundAnalysisInteractionGate()
+
+    private struct InteractionSource: Hashable {
+        let interaction: PerfSignpost.Interaction
+        let source: String
+    }
+
+    private let activeInteractions = OSAllocatedUnfairLock(
+        initialState: Set<InteractionSource>()
+    )
+
+    var isInteractionActive: Bool {
+        activeInteractions.withLock { !$0.isEmpty }
+    }
+
+    func setActive(
+        _ active: Bool,
+        for interaction: PerfSignpost.Interaction,
+        source: String
+    ) {
+        guard interaction != .playback else { return }
+        let key = InteractionSource(interaction: interaction, source: source)
+        activeInteractions.withLock { interactions in
+            if active {
+                interactions.insert(key)
+            } else {
+                interactions.remove(key)
+            }
+        }
+    }
+
+    /// Async media loops use this form so no executor thread remains blocked.
+    func waitUntilInteractionEnds() async {
+        while isInteractionActive, !Task.isCancelled {
+            await Task.yield()
+            try? await Task.sleep(nanoseconds: 4_000_000)
+        }
+    }
+
+    /// Legacy AVAssetReader loops are synchronous background workers. Sleeping
+    /// here relinquishes their CPU slice until the gesture ends instead of
+    /// spinning or competing with the 120 Hz render path.
+    func pauseBackgroundThreadUntilInteractionEnds() {
+        while isInteractionActive, !Task.isCancelled {
+            Thread.sleep(forTimeInterval: 0.004)
+        }
+    }
+}
+
 nonisolated struct BackgroundMediaExecutionPlan: Sendable {
     let workKind: BackgroundMediaWorkKind
     let priority: TaskPriority

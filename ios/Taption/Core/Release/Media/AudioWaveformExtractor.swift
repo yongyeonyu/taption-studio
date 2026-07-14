@@ -560,10 +560,15 @@ enum AudioWaveformSpeechExtractor {
         var progressPublishState = WaveformProgressPublishState(
             startUptime: ProcessInfo.processInfo.systemUptime
         )
+        var processedBufferCount = 0
 
         while reader.status == .reading,
               !Task.isCancelled,
               let sampleBuffer = output.copyNextSampleBuffer() {
+            processedBufferCount += 1
+            if processedBufferCount.isMultiple(of: 8) {
+                BackgroundAnalysisInteractionGate.shared.pauseBackgroundThreadUntilInteractionEnds()
+            }
             autoreleasepool {
                 appendSampleBuffer(
                     sampleBuffer,
@@ -586,6 +591,7 @@ enum AudioWaveformSpeechExtractor {
             return emptyResult(duration: duration)
         }
 
+        BackgroundAnalysisInteractionGate.shared.pauseBackgroundThreadUntilInteractionEnds()
         let waveform = WaveformPeakResult(waveform: WaveformPeaks.normalize(peaks), duration: duration)
         let speech = speechResultForCombinedWaveform(
             fromMonoPCMInt16: detectorSamples,

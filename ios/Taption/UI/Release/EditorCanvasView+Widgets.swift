@@ -367,6 +367,7 @@ extension EditorCanvasView {
                 : subtitleEditorScrollFollowSource
             SubtitleEditorPanelView(
                 subtitles: editorPanelSubtitles,
+                subtitlesRevision: subtitleSourceRevision,
                 activeSubtitleID: activeSubtitleID,
                 selectedSubtitleID: subtitleEditorEffectiveSelectedID,
                 visibleTarget: SubtitleEditorScrollFollowPolicy.visibleTarget(

@@ -227,6 +227,24 @@ struct AdaptiveResourceGovernorTests {
         #expect(governor.currentBudget.analysisTaskPriority == .background)
     }
 
+    @Test func backgroundAnalysisGateRetainsIndependentGestureSourcesUntilAllEnd() {
+        let gate = BackgroundAnalysisInteractionGate()
+        #expect(!gate.isInteractionActive)
+
+        gate.setActive(true, for: .drag, source: "timeline_drag")
+        gate.setActive(true, for: .scrub, source: "subtitle_editor_scroll")
+        #expect(gate.isInteractionActive)
+
+        gate.setActive(false, for: .drag, source: "timeline_drag")
+        #expect(gate.isInteractionActive)
+
+        gate.setActive(false, for: .scrub, source: "subtitle_editor_scroll")
+        #expect(!gate.isInteractionActive)
+
+        gate.setActive(true, for: .playback, source: "playback")
+        #expect(!gate.isInteractionActive)
+    }
+
     @Test func cacheTrimRegistryFiresRegisteredTrimsAndHonorsUnregister() {
         final class Recorder: @unchecked Sendable {
             var levels: [AdaptiveCacheSheddingLevel] = []

@@ -82,4 +82,5 @@ struct SegmentTimelineStaticFillSurface: Identifiable, Equatable {
 struct SegmentTimelineBlockCollection {
     let blocks: [SegmentTimelineBlock]
     let blocksByID: [UUID: SegmentTimelineBlock]
+    let blockIndexByID: [UUID: Int]
 }

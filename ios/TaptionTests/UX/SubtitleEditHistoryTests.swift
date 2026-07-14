@@ -11,7 +11,7 @@ struct SubtitleEditHistoryTests {
         history.registerChange(before: before, after: after)
 
         #expect(history.canUndo == true)
-        #expect(history.undo() == before)
+        #expect(history.undo(current: after) == before)
         #expect(history.canUndo == false)
     }
 
@@ -36,7 +36,7 @@ struct SubtitleEditHistoryTests {
         history.registerChange(before: SubtitleSegment.examples, after: SubtitleSegment.examples)
 
         #expect(history.canUndo == false)
-        #expect(history.undo() == nil)
+        #expect(history.undo(current: SubtitleSegment.examples) == nil)
     }
 
     @Test func defaultHistoryKeepsFirstSnapshotAcrossManyEdits() {
@@ -50,10 +50,10 @@ struct SubtitleEditHistoryTests {
         history.registerChange(before: second, after: third)
         history.registerChange(before: third, after: fourth)
 
-        #expect(history.undo() == third)
-        #expect(history.undo() == second)
-        #expect(history.undo() == first)
-        #expect(history.undo() == nil)
+        #expect(history.undo(current: fourth) == third)
+        #expect(history.undo(current: third) == second)
+        #expect(history.undo(current: second) == first)
+        #expect(history.undo(current: first) == nil)
     }
 
     @Test func historyRespectsLimitAndKeepsNewestSnapshots() {
@@ -67,9 +67,9 @@ struct SubtitleEditHistoryTests {
         history.registerChange(before: second, after: third)
         history.registerChange(before: third, after: fourth)
 
-        #expect(history.undo() == third)
-        #expect(history.undo() == second)
-        #expect(history.undo() == nil)
+        #expect(history.undo(current: fourth) == third)
+        #expect(history.undo(current: third) == second)
+        #expect(history.undo(current: second) == nil)
     }
 
     @Test func resetClearsUndoSnapshots() {
@@ -84,6 +84,51 @@ struct SubtitleEditHistoryTests {
 
         #expect(history.canUndo == false)
         #expect(history.canRedo == false)
-        #expect(history.undo() == nil)
+        #expect(history.undo(current: before) == nil)
+    }
+
+    @Test func thousandRowTextEditStoresOnlyChangedRows() {
+        let before = (0..<1_000).map { index in
+            SubtitleSegment(
+                index: index + 1,
+                start: Double(index),
+                end: Double(index + 1),
+                text: "Row \(index + 1)"
+            )
+        }
+        var after = before
+        after[500] = after[500].updatingText("Changed")
+        var history = SubtitleEditHistory()
+
+        history.registerChange(
+            before: before,
+            after: after,
+            beforeRange: 500..<501,
+            afterRange: 500..<501
+        )
+
+        #expect(history.storedSubtitleCount == 2)
+        #expect(history.undo(current: after) == before)
+        #expect(history.redo(current: before) == after)
+    }
+
+    @Test func structuralInsertionDeltaRoundTripsWithoutFullSnapshots() {
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        let inserted = SubtitleSegment(index: 2, start: 1, end: 2, text: "Inserted")
+        let last = SubtitleSegment(index: 3, start: 2, end: 3, text: "Last")
+        let before = [first, last]
+        let after = [first, inserted, last]
+        var history = SubtitleEditHistory()
+
+        history.registerChange(
+            before: before,
+            after: after,
+            beforeRange: 1..<1,
+            afterRange: 1..<2
+        )
+
+        #expect(history.storedSubtitleCount == 1)
+        #expect(history.undo(current: after) == before)
+        #expect(history.redo(current: before) == after)
     }
 }
