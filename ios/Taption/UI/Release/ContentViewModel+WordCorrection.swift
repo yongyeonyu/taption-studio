@@ -1,0 +1,339 @@
+import Foundation
+
+// MARK: - Word correction note application (자막학습 companion A)
+//
+// New extension file (no existing file edited): exposes the manual
+// "re-apply corrections" entry point. Auto-apply after STT is a merge-time
+// integration hook in the recognition-completion path, intentionally not wired
+// here to keep the feature branch conflict-free with Dex's main.
+extension ContentViewModel {
+    /// Runs only when explicitly launched by the validation harness. This is a
+    /// one-shot, text-only framework probe and never reads or mutates a project.
+    func runSubtitleLearningDeviceProbeIfRequested() {
+        guard ProcessInfo.processInfo.environment["TAPTION_SUBTITLE_LEARNING_DEVICE_PROBE"] == "1",
+              !hasRunSubtitleLearningDeviceProbe else {
+            return
+        }
+        hasRunSubtitleLearningDeviceProbe = true
+
+        Task { @MainActor [weak self] in
+            let result = await Task.detached(priority: .utility) {
+                let spellInput = "This sentnce has a typo."
+                let grammarInput = "She don't likes this subtitle."
+                let translationInput = "안녕하세요."
+                let spellAvailability = await SpellCheckStage.availabilityDescription(for: "en")
+                let translationAvailability = await TranslateStage.availabilityDescription(
+                    sourceLanguage: "ko",
+                    targetLanguage: "en"
+                )
+                let grammarAvailability = GrammarRewriteStage.availabilityDescription()
+                let spellOutput = await SpellCheckStage().enhance(spellInput, language: "en")
+                let translationOutput = await TranslateStage(targetLanguage: "en")
+                    .enhance(translationInput, language: "ko")
+                let grammarOutput = await GrammarRewriteStage()
+                    .enhance(grammarInput, language: "en")
+                return (
+                    spellInput,
+                    spellOutput,
+                    spellAvailability,
+                    grammarInput,
+                    grammarOutput,
+                    grammarAvailability,
+                    translationInput,
+                    translationOutput,
+                    translationAvailability
+                )
+            }.value
+            guard let self else { return }
+            self.logAutomation(
+                "subtitle_learning_framework_probe",
+                fields: [
+                    "spell_input": .string(result.0),
+                    "spell_output": .string(result.1),
+                    "spell_changed": .bool(result.0 != result.1),
+                    "spell_capability": .string(result.2),
+                    "grammar_input": .string(result.3),
+                    "grammar_output": .string(result.4),
+                    "grammar_changed": .bool(result.3 != result.4),
+                    "grammar_capability": .string(result.5),
+                    "translation_input": .string(result.6),
+                    "translation_output": .string(result.7),
+                    "translation_changed": .bool(result.6 != result.7),
+                    "translation_capability": .string(result.8),
+                    "status": .string("completed")
+                ]
+            )
+        }
+    }
+
+    /// Directory that backs the user's word-correction note.
+    nonisolated static func wordCorrectionNoteDirectory() -> URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        return base.appendingPathComponent("SubtitleLearning", isDirectory: true)
+    }
+
+    var wordCorrectionNoteStore: WordCorrectionNoteStore {
+        WordCorrectionNoteStore(directory: Self.wordCorrectionNoteDirectory())
+    }
+
+    /// Applies the stored word-correction note to the current subtitles for the
+    /// given language (nil = language-agnostic rules only). Registers one undo
+    /// step and returns how many segments changed; a no-op makes no mutation.
+    @discardableResult
+    func applyWordCorrections(language: String? = nil) -> Int {
+        applyWordCorrections(note: wordCorrectionNoteStore.load(), language: language)
+    }
+
+    @discardableResult
+    func applyWordCorrections(note: WordCorrectionNote, language: String?) -> Int {
+        let before = subtitles
+        let outcome = WordCorrectionSubtitleApplier.apply(note, to: before, language: language)
+        guard outcome.didChange else { return 0 }
+        suppressCorrectionSuggestionRecording = true
+        defer { suppressCorrectionSuggestionRecording = false }
+        subtitles = outcome.segments
+        registerSubtitleEdit(before: before)
+        logAutomation(
+            "word_correction_applied",
+            fields: [
+                "changed_segment_count": .int(outcome.changedSegmentIDs.count),
+                "total_corrections": .int(outcome.totalCorrections),
+                "language": .string(language ?? "any"),
+                "status": .string("ok")
+            ]
+        )
+        return outcome.changedSegmentIDs.count
+    }
+
+    /// Feeds repeated clean text substitutions into the advisory accumulator.
+    /// It reuses D1's bounded edit-script classification and declines bulk or
+    /// timing-only publishes, so recognition/import/ripple paths never become
+    /// accidental training data.
+    func recordCorrectionSuggestionsFromLocalEdit(
+        before: [SubtitleSegment],
+        after: [SubtitleSegment]
+    ) {
+        guard !suppressCorrectionSuggestionRecording else { return }
+        guard case let .replacement(beforeRange) = Self.timelineSpliceEditScript(
+            before: before,
+            after: after
+        ) else {
+            return
+        }
+        let commonSuffixCount = before.count - beforeRange.upperBound
+        let afterUpperBound = max(beforeRange.lowerBound, after.count - commonSuffixCount)
+        let afterRange = beforeRange.lowerBound..<min(after.count, afterUpperBound)
+        let previousByID = Dictionary(
+            uniqueKeysWithValues: before[beforeRange].map { ($0.id, $0) }
+        )
+        let substitutions = after[afterRange].compactMap { current -> (before: String, after: String)? in
+            guard let previous = previousByID[current.id],
+                  !previous.isGap,
+                  !current.isGap,
+                  previous.text != current.text else {
+                return nil
+            }
+            return (previous.text, current.text)
+        }
+        guard !substitutions.isEmpty else { return }
+        let directory = Self.wordCorrectionNoteDirectory()
+        Task {
+            await CorrectionSuggestionPersistence.shared.record(
+                substitutions: substitutions,
+                directory: directory
+            )
+        }
+    }
+
+    /// Debounced editor linter. Local D1 edits lint only the changed span;
+    /// unsupported bulk publishes intentionally rebuild the lint snapshot.
+    /// The actual scan runs on a utility executor after the edit settles.
+    func scheduleSubtitleLintRefresh(
+        before: [SubtitleSegment],
+        after: [SubtitleSegment]
+    ) {
+        subtitleLintRefreshTask?.cancel()
+        let revision = subtitleSourceRevision
+        let language = SubtitleLearningRuntime.languageKey(
+            for: editorInterfaceSettings.voiceInputLocaleIdentifier
+        )
+        guard let policy = SubtitleLearningRuntime.resolvedLintPolicy(
+            for: language,
+            directory: Self.wordCorrectionNoteDirectory()
+        ) else {
+            subtitleLintFindings = [:]
+            return
+        }
+
+        let inputs: [SubtitleLintInput]
+        let affectedIDs: Set<UUID>
+        let replacesWholeSnapshot: Bool
+        switch Self.timelineSpliceEditScript(before: before, after: after) {
+        case .unchanged:
+            return
+        case .timingOnly(let span):
+            let range = span.lowerBound..<(span.upperBound + 1)
+            inputs = SubtitleLintEngine.inputs(for: after[range])
+            affectedIDs = Set(inputs.map(\.id))
+            replacesWholeSnapshot = false
+        case .replacement(let beforeRange):
+            let commonSuffixCount = before.count - beforeRange.upperBound
+            let afterUpperBound = max(beforeRange.lowerBound, after.count - commonSuffixCount)
+            let afterRange = beforeRange.lowerBound..<min(after.count, afterUpperBound)
+            inputs = SubtitleLintEngine.inputs(for: after[afterRange])
+            affectedIDs = Set(before[beforeRange].map(\.id)).union(inputs.map(\.id))
+            replacesWholeSnapshot = false
+        case .unsupported:
+            inputs = SubtitleLintEngine.inputs(for: after)
+            affectedIDs = []
+            replacesWholeSnapshot = true
+        }
+
+        subtitleLintRefreshTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 150_000_000)
+            guard !Task.isCancelled else { return }
+            let findings = await Task.detached(priority: .utility) {
+                SubtitleLintEngine.lintDocument(inputs, policy: policy)
+            }.value
+            guard !Task.isCancelled, let self, self.subtitleSourceRevision == revision else {
+                return
+            }
+            if replacesWholeSnapshot {
+                self.subtitleLintFindings = findings
+            } else {
+                var updated = self.subtitleLintFindings
+                for id in affectedIDs { updated[id] = nil }
+                for (id, value) in findings { updated[id] = value }
+                self.subtitleLintFindings = updated
+            }
+        }
+    }
+
+    func refreshSubtitleLintForCurrentDocument() {
+        scheduleSubtitleLintRefresh(before: [], after: subtitles)
+    }
+
+    func prepareBilingualSubtitleTrack(
+        targetLanguage: String,
+        sourceLanguage: String?
+    ) {
+        let target = targetLanguage.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !target.isEmpty else { return }
+        bilingualSubtitlePreparationTask?.cancel()
+        let sourceRevision = subtitleSourceRevision
+        let sources = subtitles.compactMap { segment -> SourceCaption? in
+            guard !segment.isGap else { return nil }
+            return SourceCaption(
+                id: segment.id,
+                start: segment.start,
+                end: segment.end,
+                text: segment.text
+            )
+        }
+        statusMessage = "Preparing bilingual subtitles…"
+        bilingualSubtitlePreparationTask = Task { @MainActor [weak self] in
+            let translated = await Task.detached(priority: .utility) {
+                let stage = TranslateStage(targetLanguage: target)
+                return await BilingualSubtitleTrackBuilder.build(
+                    sources,
+                    using: stage,
+                    sourceLanguage: sourceLanguage
+                )
+            }.value
+            guard !Task.isCancelled,
+                  let self,
+                  self.subtitleSourceRevision == sourceRevision else {
+                return
+            }
+            self.installPreparedBilingualSubtitleTrack(
+                translated,
+                sourceRevision: sourceRevision,
+                targetLanguage: target
+            )
+        }
+    }
+
+    /// Installs only a translation result derived from the current canonical
+    /// subtitle revision. A stale `.translationTask` completion is discarded.
+    func installPreparedBilingualSubtitleTrack(
+        _ translated: [BilingualCaption],
+        sourceRevision: Int,
+        targetLanguage: String
+    ) {
+        guard subtitleSourceRevision == sourceRevision else { return }
+        preparedBilingualCaptions = translated
+        preparedBilingualSourceRevision = sourceRevision
+        preparedBilingualTargetLanguage = targetLanguage
+        let translatedCount = translated.filter {
+            !$0.translatedText.isEmpty && $0.translatedText != $0.sourceText
+        }.count
+        statusMessage = translatedCount > 0
+            ? "Bilingual export ready · \(translatedCount) translated captions"
+            : "Translation unavailable · original captions kept"
+        logAutomation(
+            "bilingual_subtitle_track_prepared",
+            fields: [
+                "target_language": .string(targetLanguage),
+                "caption_count": .int(translated.count),
+                "translated_count": .int(translatedCount),
+                "status": .string(translatedCount > 0 ? "ok" : "identity_fallback")
+            ]
+        )
+    }
+
+    func invalidatePreparedBilingualTrackIfNeeded() {
+        guard preparedBilingualSourceRevision != nil,
+              preparedBilingualSourceRevision != subtitleSourceRevision else {
+            return
+        }
+        bilingualSubtitlePreparationTask?.cancel()
+        preparedBilingualCaptions = []
+        preparedBilingualSourceRevision = nil
+        preparedBilingualTargetLanguage = nil
+    }
+
+    func subtitlesApplyingPreparedBilingualTrack(
+        _ source: [SubtitleSegment]
+    ) -> [SubtitleSegment] {
+        guard preparedBilingualSourceRevision == subtitleSourceRevision,
+              !preparedBilingualCaptions.isEmpty else {
+            return source
+        }
+        let translationByID = Dictionary(
+            uniqueKeysWithValues: preparedBilingualCaptions.map { ($0.id, $0.translatedText) }
+        )
+        return source.map { segment in
+            guard !segment.isGap,
+                  let translation = translationByID[segment.id],
+                  !translation.isEmpty,
+                  translation != segment.text else {
+                return segment
+            }
+            return segment.updatingText("\(segment.text)\n\(translation)")
+        }
+    }
+
+    func preparedBilingualSRT(for source: [SubtitleSegment]) -> String? {
+        guard preparedBilingualSourceRevision == subtitleSourceRevision,
+              preparedBilingualCaptions.contains(where: {
+                  !$0.translatedText.isEmpty && $0.translatedText != $0.sourceText
+              }) else {
+            return nil
+        }
+        let preparedByID = Dictionary(
+            uniqueKeysWithValues: preparedBilingualCaptions.map { ($0.id, $0) }
+        )
+        let captions = source.compactMap { segment -> BilingualCaption? in
+            guard !segment.isGap, let prepared = preparedByID[segment.id] else { return nil }
+            return BilingualCaption(
+                id: segment.id,
+                start: segment.start,
+                end: segment.end,
+                sourceText: segment.text,
+                translatedText: prepared.translatedText
+            )
+        }
+        return BilingualSubtitleTrackBuilder.bilingualSRT(captions)
+    }
+}

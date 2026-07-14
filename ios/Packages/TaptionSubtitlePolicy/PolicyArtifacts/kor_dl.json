@@ -1,6 +1,6 @@
 {
   "schema": "aiss_taption.language_dl_policy.v1",
-  "policy_version": "01.01.00",
+  "policy_version": "01.02.00",
   "profile_id": "kor_dl",
   "language": "kor",
   "learning_batch_ready": true,
@@ -39,11 +39,13 @@
     "require_same_scope": true
   },
   "source": {
-    "checkpoint_complete_pairs": 8,
+    "checkpoint_complete_pairs": 52,
     "checkpoint_total_pairs": 52,
-    "unique_truth_rows": 2610,
-    "source_revision": "b4b58e59a0c871aeb2955548b94af30b44ff83c965966b0fa60e272ff2f6837e",
-    "freeze_reason": "owner_confirmed_current_checkpoint",
+    "unique_truth_rows": 30240,
+    "media_count": 194,
+    "window_count": 707,
+    "source_revision": "55cf75c11ca95f64e4f83e3cedae62af3544074e929e992dbe310d99bc1c9e3f",
+    "freeze_reason": "owner_promoted_full_52_pair_checkpoint",
     "future_full_training_must_increment_version": true
   }
 }

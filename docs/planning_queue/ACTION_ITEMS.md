@@ -7,17 +7,21 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 ## Current truth
 
 - canonical branch: `main`
-- current source/device candidate: `01.02.33 (265)`
-- current source candidate: `01.02.33 (265)`
-- current release-source checkpoint: `61105025f`; language-policy checkpoint
+- current source/device candidate: `01.02.38 (270)`
+- current source candidate: `01.02.38 (270)`
+- current release-source checkpoint: final `01.02.38` integration merge at Git
+  `HEAD`; language-policy checkpoint
   `61105025f`; editor-windowing checkpoint `12b603fff`; waveform-isolation checkpoint
   `f723c682b`; LoRA candidate checkpoint `7b9bc8d5d`; interaction-performance
   checkpoint `c14da0081`; static subtitle-track
   preparation cache `06bc7f367`; frame-grid write-back completion
   `edc2360bd`; STT1-to-STT2 sequential residency fix `a02f26a05`
 - current candidate implementation: each resolved precision cut is split into the NLE timeline and its cut-aligned subtitle timing is published immediately; conflicting short captions are merged before cut-edge alignment, and expensive composition rebuild/undo registration is batched once at scan completion
-- latest device-validated candidate: `01.02.33 (265)` for current-iPad
-  editor/timeline viewport windowing; `01.02.31 (263)` retains waveform/P2/P3
+- latest device-validated candidate: `01.02.38 (270)` for connected-iPad
+  Subtitle Learning spell/translation/grammar framework behavior and install;
+  `01.02.37 (269)` retains the consolidated timeline interaction source/build
+  gate while real-finger feel remains open; `01.02.33 (265)` retains the
+  editor/timeline viewport windowing A/B; `01.02.31 (263)` retains waveform/P2/P3
   automation and Release install proof plus the unchanged `01.02.28`
   30-minute/1,000-subtitle interaction automation;
   `01.02.25 (257)` remains the STT2, video-analysis and codec automation proof;
@@ -25,7 +29,7 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   large-project baseline, with real boundary-crossing popup/full visual proof
   still open
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
-- installed app checkpoint: `01.02.33 (265)` Debug on the connected iPad,
+- installed app checkpoint: `01.02.38 (270)` Debug on the connected iPad,
   install/launch/readback PASS (`com.taption.app`). The connected iPhone retains
   `01.02.23 (255)` until a Phone-specific physical batch requires reinstall.
 - latest TestFlight: `01.02.31 (263)` / `VALID` / `INTERNAL_ONLY`, delivery
@@ -65,7 +69,7 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   Home/lock background completion, iPhone codec/STT2 behavior and external
   application compatibility. TestFlight/install evidence does not close those
   behavior gates.
-- next iPad/iPhone physical install: `01.02.32 (264)` or later.
+- next iPad/iPhone physical install: `01.02.39 (271)` or later.
   Automation-only reruns of the unchanged interaction source do not increment
   version.
 - paid-upfront public release, no ads
@@ -76,6 +80,47 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   `docs/validation_evidence/current_candidate_proof_v01.01.65.md`
 
 ## Priority 1 — current-session device inputs
+
+### Owner-approved consolidated timeline interaction batch — 2026-07-15
+
+- Execution is approved as one coordinated batch. Preserve the shipping D1
+  timeline-cache splice/windowing path and split only narrowly owned pure
+  policies or UI components from the existing long files.
+- Gesture contract: red/green beans remain; the green bean rests at the common
+  playhead center regardless of clip/subtitle selection. Handle and two-finger
+  paths share one 0.5-second temporal detent. A 50% hold promotes to the
+  destructive delete/join edge, a pre-dwell hard sweep stays pinned, and a
+  direction reversal catches at the center for 0.5 seconds. Releasing at that
+  center is a no-op; only continuing after the dwell starts the opposite edit.
+- Clip contract: selected-clip trim arrows remain, are vertically centered and
+  perform normal leading/trailing trim or extension. A trim changes only the
+  subtitle touching that edited boundary; unrelated subtitles stay fixed and a
+  touched subtitle shorter than the minimum duration is deleted. Clip and
+  subtitle changes share one undo entry, while undo/redo preserves the current
+  playhead frame. Analysis-created clip boundaries must be joinable.
+- Presentation contract: remove the playhead pill visual, playhead cut-boundary
+  arrow pair, analysis boundary pins/markers, selected-clip green waveform and
+  yellow selection border, subtitle-track outer box and waveform outer box.
+  Keep red/green beans and hit regions. Only the clip under the playhead uses a
+  yellow waveform. Subtitle text uses the same width-based clipped filename
+  presentation as clip labels, with no fixed 45-second visibility cutoff.
+- Marker/project contract: user markers use red fill with a yellow outline;
+  keyboard `M` and ruler creation share one path. Tap edits a memo, long press
+  deletes, and memo content persists in the project asset. Persist selected
+  subtitle, playhead, zoom, viewport, subtitle-list anchor and last editing
+  target in `taption-project.json`; reopen restores the state with a nearest-
+  subtitle fallback. Do not publish/autosave on playback ticks.
+- Keyboard/UI contract: `<<` / `>>` text navigation must not physically collapse
+  and re-show the software keyboard. Explicit keyboard hide suppresses automatic
+  edit re-entry until a direct edit action. Preserve shortcut wording while
+  adding an intuitive keyboard emoji. Standardize visible text-button height
+  and font through shared metrics without shrinking the 44-point hit target.
+- Validation gate: focused gesture, keyboard, NLE trim/subtitle sync, undo/redo,
+  marker/project round-trip, render-policy and export equivalence tests; generic
+  Debug/Release builds; then connected-iPad install and physical/log proof for
+  both gesture paths, keyboard behavior, trim/undo, marker memo/reopen, 120 Hz,
+  dropped frames and RSS. Only after this gate may the next TestFlight upload
+  proceed.
 
 ### Integrated edit-mode interaction — physical proof only
 
@@ -173,17 +218,19 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 
 ### Language policy physical behavior proof
 
-- Active source is the owner-confirmed `01.01.00` language-policy bundle,
+- Active source is the owner-promoted `01.02.00` language-policy bundle,
   profile `kor_lora+kor_dl`, SHA-256
-  `a3c30b3adaacaff2d8e51d2a4b4a92c3b1182e0ecbfe4af32f5df2e9ed4dbd48`.
-  Source/parity/build implementation is complete at `61105025f`.
+  `efbcab2136e186e93e9384fbd2c1eee4a58b45d46b0c9b7a2c3f3071bd7b02ad`.
+  It is vendored byte-for-byte from AI Subtitle Studio's completed `52/52`
+  corpus (`30,240` truth rows, `194` media, `707` windows); Python parity and
+  Swift Package tests pass.
 - OPEN device proof: after the next requested install, visually confirm Help
-  shows `LoRA Policy v01.01.00`; run Korean and non-Korean Auto Caption samples
+  shows `LoRA Policy v01.02.00`; run Korean and non-Korean Auto Caption samples
   to confirm Korean boundary-lexicon isolation, generic 1.5x packaging,
   terminal-period preservation, exact-cut immutability and zero cut-crossing
   bridge behavior.
-- The remaining 44/52 learning inputs may create a reviewed `01.02.00`
-  candidate only. Runtime watcher/auto-replace stays prohibited.
+- Runtime watcher/auto-replace stays prohibited. Future owner policy updates
+  require another explicit versioned vendoring and parity review.
 
 ### 자막학습 (user subtitle-learning) menu — owner feature (design locked)
 
@@ -198,11 +245,14 @@ phasing and guardrails: `docs/planning_queue/subtitle_learning_feature_design_20
   (`<lang>_lora`/`<lang>_dl`, ISO_639_3 key = the 3-letter prefix) with a
   user-scoped custom overlay; resolution `custom_<lang>` → `builtin_<lang>` →
   `generic`, fail-closed (failing custom auto-rolls back).
-- **P1 (KPD, metadata-only, disabled flag)**: registry overlay + resolution/
-  enable-disable model + `(STT→subtitle)` pair alignment/extraction (parity-
-  tested). Must NOT collide with the in-flight built-in `kor` 52/52 candidate.
-- P2 statistical fit + parity; P3 MLX adapter (Dex device, thermal/battery/120Hz
-  gated, low-end excluded); P4 import/export + owner bundle authoring; P5 menu UI.
+- **Implemented in `01.02.38 (270)`:** registry overlay and fail-closed
+  resolution, pair extraction, statistical fit and byte-identical Python/Swift
+  parity, import/export bundle seams, menu UI, correction-note auto-apply,
+  persistent edit-derived suggestions, lint highlighting, learning guidance and
+  bilingual SRT/FCPXML.
+- **OPEN only as a separate optional batch:** P3 MLX adapter (Dex device,
+  thermal/battery/charge+idle/120Hz gated, low-end excluded). No MLX dependency
+  is present in `270`.
 - Guardrails: do not modify the AISS repo; MLX is MIT (confirm before adding);
   runtime auto-replace stays owner-gated.
 - Companion A — **단어교정노트 (word correction note)**: user-maintained
@@ -217,6 +267,11 @@ phasing and guardrails: `docs/planning_queue/subtitle_learning_feature_design_20
   `TranslationSession`); extend to captions. Cloud AI deferred (opt-in only,
   never default). AISS desktop CLIs cannot run on iPad; import their DATA only.
 - Full design incl. both companions: `subtitle_learning_feature_design_20260715.md`.
+- Validation: learning/timeline/frame-grid/undo `147/147 PASS`, navigation
+  `1/1 PASS`, generic Debug/Release PASS, and connected-iPad spell/translation/
+  grammar framework probe changed all three test strings. Physical XCUI menu
+  automation was infrastructure-blocked before assertions by Automation Mode
+  enablement timeout; direct device logs are retained separately.
 
 ### Selective STT2 Turbo refinement — remaining phone/cold-download gate
 

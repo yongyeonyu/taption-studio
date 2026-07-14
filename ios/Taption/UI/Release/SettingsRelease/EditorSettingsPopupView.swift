@@ -85,6 +85,7 @@ struct EditorSettingsPopupView: View {
     let onClearTemporaryWorkspace: () -> Void
     let onPrepareDiagnosticsLogPackage: () -> Void
     let onOpenAdPrivacyOptions: () -> Void
+    let onOpenSubtitleLearning: () -> Void
     let onDismiss: () -> Void
 
     @Environment(\.editorInterfaceSettings) var editorInterfaceSettings
@@ -413,6 +414,7 @@ struct EditorSettingsPopupView: View {
                 }
                 #endif
             }
+
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
     }

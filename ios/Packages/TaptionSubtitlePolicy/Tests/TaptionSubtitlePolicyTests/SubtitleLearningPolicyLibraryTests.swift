@@ -3,7 +3,7 @@ import Testing
 
 @Suite struct SubtitleLearningPolicyLibraryTests {
     @Test func versionedSnapshotIsValidAndKeepsExactCutFirst() {
-        #expect(SubtitleLearningPolicyLibrary.libraryVersion == "01.01.00")
+        #expect(SubtitleLearningPolicyLibrary.libraryVersion == "01.02.00")
         #expect(SubtitleLearningPolicyLibrary.isValid)
         #expect(SubtitleLearningPolicyLibrary.highestTimingPriority == "cut_exact")
         #expect(SubtitleLearningPolicyLibrary.timingPriorityOrder == [
@@ -14,26 +14,25 @@ import Testing
             "gap_bridge"
         ])
         #expect(SubtitleLearningPolicyLibrary.forbidsGapBridgeAcrossExactCut)
-        #expect(SubtitleLearningPolicyLibrary.helpVersionLabel == "LoRA Policy v01.01.00")
+        #expect(SubtitleLearningPolicyLibrary.helpVersionLabel == "LoRA Policy v01.02.00")
         #expect(SubtitleLearningPolicyLibrary.learningBatchReady)
         #expect(SubtitleLearningPolicyLibrary.isReleaseEligible)
     }
 
-    @Test func candidateMetadataStaysSeparatedFromActiveRuntime() {
-        #expect(SubtitleLearningPolicyLibrary.libraryVersion == "01.01.00")
+    @Test func completedCandidateMetadataMatchesActiveRuntimeWithoutAutoReplace() {
+        #expect(SubtitleLearningPolicyLibrary.libraryVersion == "01.02.00")
         #expect(SubtitleLearningPolicyLibrary.sourceSHA256 ==
-            "a3c30b3adaacaff2d8e51d2a4b4a92c3b1182e0ecbfe4af32f5df2e9ed4dbd48")
+            "efbcab2136e186e93e9384fbd2c1eee4a58b45d46b0c9b7a2c3f3071bd7b02ad")
         #expect(SubtitleLearningPolicyCandidate.candidateVersion == "01.02.00")
-        #expect(SubtitleLearningPolicyCandidate.candidateAvailable == false)
-        #expect(SubtitleLearningPolicyCandidate.candidateCanonicalSHA256 == nil)
+        #expect(SubtitleLearningPolicyCandidate.candidateAvailable)
+        #expect(SubtitleLearningPolicyCandidate.candidateCanonicalSHA256 == SubtitleLearningPolicyLibrary.sourceSHA256)
         #expect(SubtitleLearningPolicyCandidate.isMetadataValid)
-        #expect(SubtitleLearningPolicyCandidate.completedMediaCount == 8)
+        #expect(SubtitleLearningPolicyCandidate.completedMediaCount == 52)
         #expect(SubtitleLearningPolicyCandidate.totalTargetMediaCount == 52)
-        #expect(SubtitleLearningPolicyCandidate.pendingMediaCount == 44)
-        #expect(SubtitleLearningPolicyCandidate.progressFraction > 0.153)
-        #expect(SubtitleLearningPolicyCandidate.progressFraction < 0.155)
-        #expect(SubtitleLearningPolicyCandidate.learningBatchReady == false)
-        #expect(SubtitleLearningPolicyCandidate.releaseEligible == false)
+        #expect(SubtitleLearningPolicyCandidate.pendingMediaCount == 0)
+        #expect(SubtitleLearningPolicyCandidate.progressFraction == 1.0)
+        #expect(SubtitleLearningPolicyCandidate.learningBatchReady)
+        #expect(SubtitleLearningPolicyCandidate.releaseEligible)
         #expect(SubtitleLearningPolicyCandidate.runtimeAutoReplace == false)
         #expect(SubtitleLearningPolicyCandidate.mayReplaceActiveRuntime == false)
         #expect(SubtitleLearningPolicyCandidate.timingPriorityOrder.first == "cut_exact")
@@ -44,9 +43,9 @@ import Testing
     @Test func bundledRegistryHashAndKoreanRoutingMatchCanonicalSnapshot() throws {
         let bundle = try LanguagePolicyBundle.bundled()
 
-        #expect(bundle.manifest.policyVersion == "01.01.00")
+        #expect(bundle.manifest.policyVersion == "01.02.00")
         #expect(bundle.manifest.bundleSHA256 ==
-            "a3c30b3adaacaff2d8e51d2a4b4a92c3b1182e0ecbfe4af32f5df2e9ed4dbd48")
+            "efbcab2136e186e93e9384fbd2c1eee4a58b45d46b0c9b7a2c3f3071bd7b02ad")
         #expect(bundle.manifest.files.count == 5)
         for alias in ["ko", "ko-KR", "kor", "korean"] {
             let policy = bundle.resolve(languageTag: alias)
@@ -85,17 +84,17 @@ import Testing
     @Test func koreanBoundaryLexiconRetainsEvidenceMetrics() throws {
         let korean = try LanguageSubtitlePolicyLibrary.resolve(languageTag: "ko-KR")
         let lexicon = try #require(korean.boundaryLexicon)
-        let preferred = try #require(lexicon.preferredAfter.first { $0.value == "고요" })
-        let avoided = try #require(lexicon.avoidAfter.first { $0.value == "그리고" })
+        let preferred = try #require(lexicon.preferredAfter.first { $0.value == "자막" })
+        let avoided = try #require(lexicon.avoidAfter.first { $0.value == "할" })
         let context = try #require(lexicon.preferredContext.first { $0.value == "네 맞습니다" })
 
         #expect(preferred.match == "suffix")
-        #expect(preferred.boundaryCount == 99)
-        #expect(preferred.occurrenceCount == 102)
-        #expect(preferred.mediaCount == 8)
-        #expect(preferred.boundaryRate == 0.971)
+        #expect(preferred.boundaryCount == 35)
+        #expect(preferred.occurrenceCount == 35)
+        #expect(preferred.mediaCount == 35)
+        #expect(preferred.boundaryRate == 1.0)
         #expect(avoided.match == "exact")
-        #expect(avoided.boundaryRate == 0.006)
+        #expect(avoided.boundaryRate == 0.0)
         #expect(context.match == "last_two_eojeol")
         #expect(context.boundaryRate == 1.0)
     }

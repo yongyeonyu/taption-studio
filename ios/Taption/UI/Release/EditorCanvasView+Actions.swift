@@ -468,9 +468,12 @@ extension EditorCanvasView {
             handleTimelineUserNavigationStarted()
             onPausePlaybackForTimelineInteraction()
         }
-        if nextOffsetY != 0 {
-            recordTrackpadSliceGestureAction(for: nextOffsetY)
-        }
+        // The terminal detented offset is authoritative. Keeping every action
+        // crossed during the gesture made a return to the common center commit
+        // an earlier split/delete even though the visible beans were neutral.
+        trackpadSliceGestureActions = SubtitleSegmentSliceGesture.trackpadAction(
+            offsetY: nextOffsetY
+        ).map { [$0] } ?? []
         var fields: [String: AutomationLogValue] = [
             "offset_y": .double(Double(nextOffsetY)),
             "touch_window_kind": .string("two_finger_slice"),
@@ -534,6 +537,7 @@ extension EditorCanvasView {
     ) {
         guard timelineSliceEditTarget != target else { return }
         timelineSliceEditTarget = target
+        onTimelineSliceEditTargetChanged(target)
         var fields: [String: AutomationLogValue] = [
             "slice_edit_target": .string(target.rawValue),
             "source": .string(source)
@@ -639,34 +643,6 @@ extension EditorCanvasView {
             )
         }
         resetTrackpadSliceVisualState()
-    }
-
-    private func recordTrackpadSliceGestureAction(for offsetY: CGFloat) {
-        guard let action = SubtitleSegmentSliceGesture.trackpadAction(offsetY: offsetY) else { return }
-        appendOrUpgradeTrackpadSliceGestureAction(action)
-    }
-
-    private func appendOrUpgradeTrackpadSliceGestureAction(_ action: PlayheadSliceGestureAction) {
-        switch action {
-        case .clipBoundaryDelete:
-            if let existingIndex = trackpadSliceGestureActions.firstIndex(where: { $0.target == .clip }) {
-                trackpadSliceGestureActions[existingIndex] = .clipBoundaryDelete
-            } else {
-                trackpadSliceGestureActions.append(action)
-            }
-        case .clipSplit:
-            guard !trackpadSliceGestureActions.contains(where: { $0.target == .clip }) else { return }
-            trackpadSliceGestureActions.append(action)
-        case .subtitleDelete:
-            if let existingIndex = trackpadSliceGestureActions.firstIndex(where: { $0.target == .subtitle }) {
-                trackpadSliceGestureActions[existingIndex] = .subtitleDelete
-            } else {
-                trackpadSliceGestureActions.append(action)
-            }
-        case .subtitleSplit:
-            guard !trackpadSliceGestureActions.contains(where: { $0.target == .subtitle }) else { return }
-            trackpadSliceGestureActions.append(action)
-        }
     }
 
     @discardableResult

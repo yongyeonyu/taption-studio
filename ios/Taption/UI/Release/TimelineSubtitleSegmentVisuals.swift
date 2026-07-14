@@ -12,27 +12,16 @@ struct TimelineSubtitleSegmentTextContentView: View {
 
     var body: some View {
         let displayLines = displayLines ?? SubtitleLineDisplayPolicy.displayLines(for: text)
-        VStack(alignment: .leading, spacing: 1) {
-            if let softWrapLineLimit {
-                Text(displayLines.joined(separator: "\n"))
-                    .lineLimit(max(1, softWrapLineLimit))
-                    .truncationMode(.tail)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                ForEach(Array(displayLines.enumerated()), id: \.offset) { _, line in
-                    Text(line.isEmpty ? " " : line)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-        }
+        Text(displayLines.joined(separator: " "))
+            .lineLimit(softWrapLineLimit.map { max(1, $0) } ?? 1)
+            .truncationMode(.tail)
+            .minimumScaleFactor(0.65)
         .font(.system(size: EditorTextScaleMetrics.timelineFontSize(for: editorInterfaceSettings), weight: .medium))
         .foregroundStyle(timelineTextColor)
         .multilineTextAlignment(.leading)
         .padding(.leading, edgeInset)
         .padding(.trailing, edgeInset)
-        .padding(.vertical, 6)
+        .padding(.top, 3)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
 

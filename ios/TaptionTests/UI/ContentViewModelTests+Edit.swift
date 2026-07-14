@@ -785,6 +785,29 @@ extension ContentViewModelTests {
         #expect(model.canUndoSubtitleEdit == true)
     }
 
+    @Test func mergeSubtitleSegmentsImmediatelyUndoAndRedoRoundTripsCanonicalRows() {
+        let model = ContentViewModel(previewMode: false)
+        let left = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Hello")
+        let right = SubtitleSegment(index: 2, start: 1.0, end: 2.0, text: "world")
+        let trailing = SubtitleSegment(index: 3, start: 3.0, end: 4.0, text: "Keep")
+        let before = [left, right, trailing]
+        model.subtitles = before
+
+        model.mergeSubtitleSegments(leftSegmentID: left.id, rightSegmentID: right.id)
+        let merged = model.subtitles
+        #expect(merged.count == 2)
+        #expect(merged[0].id == left.id)
+        #expect(merged[1] == trailing)
+
+        #expect(model.undoSubtitleEdit())
+        #expect(model.subtitles == before)
+        #expect(model.canRedoSubtitleEdit)
+
+        #expect(model.redoSubtitleEdit())
+        #expect(model.subtitles == merged)
+        #expect(model.subtitles[1] == trailing)
+    }
+
     @Test func mergeSubtitleSegmentsPreservesLargeTimelineOrderAndIndices() {
         let model = ContentViewModel(previewMode: false)
         model.subtitles = (0..<400).map { offset in

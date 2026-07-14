@@ -231,6 +231,7 @@ struct ContentView: View {
             adConsentManager.refreshConsentStatusIfNeeded()
         }
         model.onAppear()
+        model.runSubtitleLearningDeviceProbeIfRequested()
         Task {
             await model.refreshWhisperSTT2DistributionAccess()
         }
@@ -442,6 +443,7 @@ struct ContentView: View {
             selectedSubtitleID: model.selectedSubtitleID,
             subtitleEditHistoryFocusTarget: model.subtitleEditHistoryFocusTarget,
             overlappingSubtitleIDs: timelineSnapshot.overlappingSubtitleIDs,
+            lintedSubtitleIDs: Set(model.subtitleLintFindings.keys),
             unsavedSubtitleChanges: model.unsavedSubtitleChanges,
             timelineTotalFrames: timelineSnapshot.timelineTotalFrames,
             timelineDuration: timelineSnapshot.timelineDurationFrameTime,
@@ -591,9 +593,17 @@ struct ContentView: View {
             waveformSpeechRanges: model.waveformSpeechRanges,
             timelineCutBoundaryCandidates: model.timelineCutBoundaryCandidates,
             timelineMarkers: model.timelineMarkers.markers,
-            onToggleTimelineMarker: { model.toggleMarkerAtPlayhead() },
             onJumpToAdjacentTimelineMarker: { forward in model.jumpToAdjacentMarker(forward: forward) },
             onAddMarkerAtFrame: { frame in model.addMarker(atFrame: frame) },
+            onCreateTimelineMarkerAtFrame: { frame in
+                model.createMarker(atFrame: frame, source: "timeline_ruler")
+            },
+            onRemoveTimelineMarker: { markerID in
+                model.removeMarker(id: markerID)
+            },
+            onUpdateTimelineMarkerMemo: { markerID, memo in
+                model.updateMarkerMemo(id: markerID, memo: memo)
+            },
             cutBoundaryEditingEnabled: TimelineRulerCutBoundaryEditingPolicy.isEnabled,
             onCutBoundaryDragEnded: { fromFrame, toFrame in
                 model.adjustCutBoundary(fromFrame: fromFrame, toFrame: toFrame)
@@ -787,6 +797,21 @@ struct ContentView: View {
             onSaveEditorInterfaceUserSettings: { settings in
                 model.saveEditorInterfaceUserSettings(settings)
             },
+            onApplyWordCorrections: { language in
+                _ = model.applyWordCorrections(
+                    language: SubtitleLearningRuntime.languageKey(for: language)
+                )
+            },
+            onInstallBilingualSubtitleTrack: { captions, sourceRevision, targetLanguage in
+                model.installPreparedBilingualSubtitleTrack(
+                    captions,
+                    sourceRevision: sourceRevision,
+                    targetLanguage: targetLanguage
+                )
+            },
+            onRefreshSubtitleLint: {
+                model.refreshSubtitleLintForCurrentDocument()
+            },
             onUpdateInternalProductSurfaceMode: { mode in
                 model.updateInternalProductSurfaceMode(mode)
             },
@@ -829,6 +854,14 @@ struct ContentView: View {
             timelineZoomScale: model.timelineZoomScale,
             onTimelineZoomScaleChanged: { scale in
                 model.timelineZoomScale = scale
+            },
+            timelineViewportContentOffsetX: model.timelineViewportContentOffsetX,
+            onTimelineViewportContentOffsetXChanged: { offsetX in
+                model.timelineViewportContentOffsetX = offsetX
+            },
+            restoredTimelineSliceEditTarget: model.persistedTimelineSliceEditTarget,
+            onTimelineSliceEditTargetChanged: { target in
+                model.persistedTimelineSliceEditTarget = target
             },
             onPlayheadSnapChanged: { snapped in
                 model.isPlayheadSnapped = snapped

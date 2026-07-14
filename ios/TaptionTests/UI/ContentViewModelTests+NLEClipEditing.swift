@@ -1401,6 +1401,37 @@ extension ContentViewModelTests {
         })
     }
 
+    @Test func clipBoundaryUndoAndRedoPreserveCurrentPlayheadFrame() throws {
+        let model = ContentViewModel(previewMode: false)
+        model.editorInterfaceSettings.enableMagnetSnapping = false
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Single.mov",
+            duration: 4,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        model.selectedNLEClipID = "clip_0_single"
+        model.videoState.currentFrame = 30
+
+        #expect(model.adjustSelectedNLEClip(
+            edge: .trailing,
+            direction: .shorten,
+            frameDelta: 30,
+            minimumFrameCount: 2
+        ))
+        #expect(model.nleTimelineClips.first?.timelineEndFrame == 90)
+
+        model.videoState.currentFrame = 45
+        #expect(model.undoSubtitleEdit())
+        #expect(model.nleTimelineClips.first?.timelineEndFrame == 120)
+        #expect(model.videoState.currentFrame == 45)
+
+        #expect(model.redoSubtitleEdit())
+        #expect(model.nleTimelineClips.first?.timelineEndFrame == 90)
+        #expect(model.videoState.currentFrame == 45)
+    }
+
     @Test func selectedNLEClipTrailingLengthenSnapsClipBoundaryToNextClipBoundary() throws {
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in

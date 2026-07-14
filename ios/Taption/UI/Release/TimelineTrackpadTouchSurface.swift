@@ -639,8 +639,8 @@ final class TimelineTrackpadUIView: UIView {
     private var projectedSingleFingerVisualPoint: CGPoint?
     private var projectedTwoFingerVisualSample: TwoFingerTouchSample?
     private var lastAutomationTwoFingerSliceReplayToken = 0
-    private var didCrossTwoFingerSliceCommitThreshold = false
     private var twoFingerSliceTemporalDetentState = PlayheadSliceTemporalDetentState()
+    private var twoFingerSliceTemporalPromotionWorkItem: DispatchWorkItem?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -654,6 +654,7 @@ final class TimelineTrackpadUIView: UIView {
 
     deinit {
         singleFingerPlayheadHoldWorkItem?.cancel()
+        twoFingerSliceTemporalPromotionWorkItem?.cancel()
     }
 
     private func configureView() {
@@ -960,7 +961,6 @@ final class TimelineTrackpadUIView: UIView {
         twoFingerLatestCentroid = twoFingerStartCentroid
         twoFingerStartTimestamp = CACurrentMediaTime()
         dragSummaryDiagnostic?.recordTwoFingerPending(at: twoFingerStartTimestamp)
-        didCrossTwoFingerSliceCommitThreshold = false
         twoFingerSliceTemporalDetentState.reset()
         resetTwoFingerSliceVisualOffset()
         lastPinchMagnification = 1
@@ -1300,22 +1300,15 @@ final class TimelineTrackpadUIView: UIView {
             setPlayheadMovementModeActive(false)
         case .twoFingerSlice:
             twoFingerLatestCentroid = currentTwoFingerTouchSample().centroid
-            let translation = CGSize(
-                width: twoFingerLatestCentroid.x - twoFingerStartCentroid.x,
-                height: twoFingerLatestCentroid.y - twoFingerStartCentroid.y
+            let finalVisualOffset = emitTwoFingerSliceVisualOffset(
+                currentCentroid: twoFingerLatestCentroid
             )
-            if didCrossTwoFingerSliceCommitThreshold || SubtitleSegmentSliceGesture.isCommittedPlayheadSlice(
-                translation: translation,
-                startY: twoFingerStartCentroid.y,
-                currentY: twoFingerLatestCentroid.y,
-                segmentTopY: twoFingerStartCentroid.y
-            ) || SubtitleSegmentSliceGesture.isCommittedPlayheadDeleteSlice(translation: translation) {
+            if SubtitleSegmentSliceGesture.trackpadAction(offsetY: finalVisualOffset) != nil {
                 TimelineTrackpadAutomationProofContext.withPhysicalUITouchCallback {
                     onTwoFingerSliceTriggered()
                 }
                 recordModelCommitCallback()
             }
-            didCrossTwoFingerSliceCommitThreshold = false
             resetTwoFingerSliceVisualOffset()
             setPlayheadMovementModeActive(false)
         case .singleFingerPending:
@@ -1353,7 +1346,8 @@ final class TimelineTrackpadUIView: UIView {
         recordModelCommitCallback()
     }
 
-    private func emitTwoFingerSliceVisualOffset(currentCentroid: CGPoint? = nil) {
+    @discardableResult
+    private func emitTwoFingerSliceVisualOffset(currentCentroid: CGPoint? = nil) -> CGFloat {
         logFirstPreviewLatencyIfNeeded(kind: "two_finger_slice_visual_offset")
         let rawOffset = TimelineTrackpadGesturePolicy.twoFingerSliceVisualOffsetY(
             startCentroid: twoFingerStartCentroid,
@@ -1379,20 +1373,39 @@ final class TimelineTrackpadUIView: UIView {
         let visualOffset = SubtitleSegmentSliceGesture.detentedActionOffsetY(
             rawOffsetY: temporallyResolvedOffset
         )
-        if SubtitleSegmentSliceGesture.trackpadAction(offsetY: visualOffset) != nil {
-            didCrossTwoFingerSliceCommitThreshold = true
-        }
+        scheduleTwoFingerSliceTemporalPromotionIfNeeded(now: CACurrentMediaTime())
         TimelineTrackpadAutomationProofContext.withPhysicalUITouchCallback {
             onTwoFingerSliceVisualOffsetChanged(visualOffset)
         }
         recordVisualDragCallback(countsAsModelCommit: false)
+        return visualOffset
     }
 
     private func resetTwoFingerSliceVisualOffset() {
+        twoFingerSliceTemporalPromotionWorkItem?.cancel()
+        twoFingerSliceTemporalPromotionWorkItem = nil
         twoFingerSliceTemporalDetentState.reset()
         TimelineTrackpadAutomationProofContext.withPhysicalUITouchCallback {
             onTwoFingerSliceVisualOffsetChanged(0)
         }
+    }
+
+    private func scheduleTwoFingerSliceTemporalPromotionIfNeeded(now: TimeInterval) {
+        twoFingerSliceTemporalPromotionWorkItem?.cancel()
+        twoFingerSliceTemporalPromotionWorkItem = nil
+        guard let remaining = twoFingerSliceTemporalDetentState.activeDwellRemaining(at: now),
+              remaining > 0 else {
+            return
+        }
+        let workItem = DispatchWorkItem { [weak self] in
+            guard let self,
+                  self.mode == .twoFingerSlice else {
+                return
+            }
+            self.emitTwoFingerSliceVisualOffset(currentCentroid: self.twoFingerLatestCentroid)
+        }
+        twoFingerSliceTemporalPromotionWorkItem = workItem
+        DispatchQueue.main.asyncAfter(deadline: .now() + remaining, execute: workItem)
     }
 
     private func scheduleSingleFingerPlayheadHoldLock() {

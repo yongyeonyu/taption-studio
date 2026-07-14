@@ -28,6 +28,16 @@ struct TaptionFCPXMLProjectWriterTests {
                                       timelineStart: atFrame(100), sourceStart: atFrame(100), duration: lengthFrames(100))
         ]
         let subtitles = [SubtitleSegment(index: 1, start: atFrame(10), end: atFrame(30), text: "cap")]
+        let markers = [
+            AISSProjectMarker(
+                id: "marker-review",
+                frame: 75,
+                time: atFrame(75),
+                fps: 30,
+                label: "Check this cut",
+                color: TimelineMarker.defaultColorHex
+            )
+        ]
         let env = TaptionEditEnvironment(
             editor: TaptionEditEnvironment.EditorState(
                 lastPlayheadFrame: 42,
@@ -53,7 +63,8 @@ struct TaptionFCPXMLProjectWriterTests {
             subtitles: subtitles,
             clips: clips,
             environment: env,
-            styleSettings: SubtitleStyleSettings()
+            styleSettings: SubtitleStyleSettings(),
+            markers: markers
         )
 
         // Canonical FCPXML and all required assets exist with the expected names.
@@ -68,7 +79,7 @@ struct TaptionFCPXMLProjectWriterTests {
         let manifestText = try String(contentsOf: result.manifestURL, encoding: .utf8)
         #expect(manifestText.contains(SubtitleLearningPolicyLibrary.libraryVersion))
         #expect(manifestText.contains(SubtitleLearningPolicyLibrary.sourceSHA256))
-        #expect(manifestText.contains("a3c30b3adaacaff2d8e51d2a4b4a92c3b1182e0ecbfe4af32f5df2e9ed4dbd48"))
+        #expect(manifestText.contains("efbcab2136e186e93e9384fbd2c1eee4a58b45d46b0c9b7a2c3f3071bd7b02ad"))
 
         // FCPXML re-parses to the clip spine + subtitle.
         let xml = try String(contentsOf: result.projectURL, encoding: .utf8)
@@ -87,6 +98,7 @@ struct TaptionFCPXMLProjectWriterTests {
         #expect(decoded.editor?.selectedNLEClipID == "fcpxml_clip_1")
         #expect(decoded.editor?.subtitleStorage == "external_srt")
         #expect(decoded.media?.mediaSource == "file")
+        #expect(state.markers == markers)
     }
 
     @Test func writesVideoOnlyProjectWithOneFullDurationBlankSubtitle() throws {

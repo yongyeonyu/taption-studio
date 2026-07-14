@@ -15,7 +15,7 @@ import Testing
     @Test func markerHasDefaultLabelAndColor() {
         let marker = TimelineMarker(id: "x", frame: 5)
         #expect(marker.label == "")
-        #expect(marker.colorHex == TimelineMarker.defaultColorHex)
+        #expect(marker.colorHex == "#FF3B30")
     }
 
     @Test func markerIsCodableRoundTrip() throws {
@@ -156,5 +156,22 @@ import Testing
         let store = TimelineMarkerStore.empty.adding(frame: 5, id: "a", totalFrames: 100)
         #expect(!store.isEmpty)
         #expect(store.count == 1)
+    }
+
+    @Test func updatingMemoPreservesMarkerIdentityFrameAndColor() {
+        let original = TimelineMarker(id: "memo", frame: 25, label: "old", colorHex: "#123456")
+        let updated = TimelineMarkerStore(markers: [original]).updatingMemo(id: "memo", memo: "new note")
+        #expect(updated.marker(withID: "memo") == TimelineMarker(
+            id: "memo",
+            frame: 25,
+            label: "new note",
+            colorHex: "#123456"
+        ))
+    }
+
+    @Test func updatingMemoBoundsPersistedText() {
+        let updated = TimelineMarkerStore(markers: [TimelineMarker(id: "memo", frame: 25)])
+            .updatingMemo(id: "memo", memo: String(repeating: "a", count: 2_100))
+        #expect(updated.marker(withID: "memo")?.label.count == 2_000)
     }
 }

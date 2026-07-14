@@ -1,0 +1,121 @@
+import SwiftUI
+
+struct TimelineMarkerMemoPopupView: View {
+    let marker: TimelineMarker
+    let onCancel: () -> Void
+    let onSave: (_ memo: String) -> Void
+
+    @Environment(\.appUILocalization) private var appUILocalization
+    @State private var memo: String
+    @FocusState private var isMemoFocused: Bool
+
+    init(
+        marker: TimelineMarker,
+        onCancel: @escaping () -> Void,
+        onSave: @escaping (_ memo: String) -> Void
+    ) {
+        self.marker = marker
+        self.onCancel = onCancel
+        self.onSave = onSave
+        _memo = State(initialValue: marker.label)
+    }
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.58)
+                .ignoresSafeArea()
+                .contentShape(Rectangle())
+                .onTapGesture(perform: onCancel)
+
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 10) {
+                    markerIcon
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(appUILocalization.text(AppUIStrings.markerMemoTitle))
+                            .font(.system(size: TaptionControlMetrics.popupTitleFontSize, weight: .bold))
+                            .foregroundStyle(Color.white)
+                        Text("Frame \(marker.frame)")
+                            .font(.system(size: 11, weight: .medium, design: .monospaced))
+                            .foregroundStyle(Color.white.opacity(0.62))
+                    }
+                }
+
+                ZStack(alignment: .topLeading) {
+                    if memo.isEmpty {
+                        Text(appUILocalization.text(AppUIStrings.markerMemoPlaceholder))
+                            .font(.system(size: 14, weight: .regular))
+                            .foregroundStyle(Color.white.opacity(0.36))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 10)
+                            .allowsHitTesting(false)
+                    }
+                    TextEditor(text: $memo)
+                        .font(.system(size: 14, weight: .regular))
+                        .foregroundStyle(Color.white)
+                        .scrollContentBackground(.hidden)
+                        .background(Color.clear)
+                        .focused($isMemoFocused)
+                        .onChange(of: memo) { _, value in
+                            guard value.count > 2_000 else { return }
+                            memo = String(value.prefix(2_000))
+                        }
+                        .accessibilityLabel(appUILocalization.text(AppUIStrings.markerMemoTitle))
+                        .accessibilityIdentifier("field.timeline_marker.memo")
+                }
+                .frame(minHeight: 112, maxHeight: 170)
+                .padding(4)
+                .background(Color.white.opacity(0.055))
+                .overlay(Rectangle().stroke(Color.white.opacity(0.16), lineWidth: 1))
+
+                HStack(spacing: 10) {
+                    Spacer(minLength: 0)
+                    Button(appUILocalization.text(AppUIStrings.markerMemoCancelTitle), action: onCancel)
+                        .buttonStyle(.plain)
+                        .font(.system(size: TaptionControlMetrics.textButtonFontSize, weight: .semibold))
+                        .foregroundStyle(Color.white.opacity(0.86))
+                        .frame(minWidth: 82, minHeight: TaptionControlMetrics.textButtonVisibleHeight)
+                        .overlay(Rectangle().stroke(Color.white.opacity(0.20), lineWidth: 1))
+                        .accessibilityIdentifier("button.timeline_marker.memo.cancel")
+
+                    Button {
+                        onSave(memo)
+                    } label: {
+                        Text(appUILocalization.text(AppUIStrings.markerMemoSaveTitle))
+                            .font(.system(size: TaptionControlMetrics.textButtonFontSize, weight: .bold))
+                            .foregroundStyle(Color.black)
+                            .frame(minWidth: 82, minHeight: TaptionControlMetrics.textButtonVisibleHeight)
+                            .background(Color.yellow)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("button.timeline_marker.memo.save")
+                }
+            }
+            .padding(16)
+            .frame(maxWidth: 420)
+            .background(Color(red: 0.035, green: 0.038, blue: 0.042))
+            .overlay(Rectangle().stroke(Color.yellow.opacity(0.72), lineWidth: 1))
+            .shadow(color: Color.black.opacity(0.52), radius: 26, x: 0, y: 16)
+            .padding(.horizontal, 20)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("popup.timeline_marker.memo")
+        .onAppear {
+            Task { @MainActor in
+                await Task.yield()
+                isMemoFocused = true
+            }
+        }
+    }
+
+    private var markerIcon: some View {
+        Image(systemName: "bookmark.fill")
+            .font(.system(size: 18, weight: .bold))
+            .foregroundStyle(Color.red)
+            .overlay {
+                Image(systemName: "bookmark")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(Color.yellow)
+            }
+            .frame(width: 30, height: 30)
+    }
+}

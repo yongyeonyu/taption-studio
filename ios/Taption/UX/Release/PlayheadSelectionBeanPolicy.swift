@@ -5,28 +5,19 @@ import Foundation
 /// circle on the slice-target band (fixed green for normal/selected states in
 /// UX-2026-05-27-07; the same circle turns purple while moving, the "보라콩").
 ///
-/// Owner redesign (2026-07-11, KPD-145 queue (c)): "초록콩 재설계(선택 세그먼트/
-/// 클립의 50% 위치+강자석 스냅+한 번 더 밀면 삭제)". Interpreted as:
-///   1. The bean RESTS at the 50% midpoint of the selected slice-edit target's
-///      band — the subtitle segment band for the subtitle edit target, the clip
-///      (waveform) band for the clip edit target — instead of appearing only
-///      mid-slice.
-///   2. Dragging the playhead handle toward the bean snaps with a strong magnet
-///      ("딱 강력 자석"): within `magnetSnapWindow` points of finger travel past
-///      the 50% point the bean holds exactly at the midpoint
-///      (`SubtitleSegmentSliceGesture.handleDragDetentResolution`).
-///   3. One further deliberate push past the magnet window ("한번 더 밀면
-///      지우는 동작") arms DELETE; releasing commits it through the existing
-///      playhead-slice delete actions (subtitle delete / clip boundary delete),
-///      keeping undo and automation logging standard.
+/// Current owner contract (2026-07-15): the bean rests at the common playhead
+/// center regardless of clip/subtitle selection. The first target midpoint is
+/// a strong 50% catch; a stationary 0.5-second hold promotes to the destructive
+/// edge. A hard sweep cannot bypass the dwell. Reversing direction catches at
+/// the common center for the same 0.5 seconds, and release there is a no-op.
 nonisolated enum PlayheadSelectionBeanPhase: String, Equatable, Sendable {
-    /// No slice drag in flight — the bean rests at the target's 50% midpoint.
+    /// No slice drag in flight — the bean rests at the common playhead center.
     case resting
     /// Drag in flight but the knob has not reached the 50% catch point yet.
     case approaching
     /// The strong magnet holds the bean at the 50% midpoint.
     case magnetSnapped = "magnet_snapped"
-    /// The drag pushed deliberately past the magnet — release deletes.
+    /// The 0.5-second catch dwell completed — release deletes/merges.
     case deleteArmed = "delete_armed"
 }
 
@@ -39,31 +30,18 @@ nonisolated struct PlayheadSelectionBeanAnchor: Equatable, Sendable {
 }
 
 nonisolated enum PlayheadSelectionBeanPolicy {
-    /// Finger travel past the 50% point that the magnet absorbs before letting
-    /// go. Same width as the two-finger split detent band so both slice
-    /// surfaces share one "딱" feel (kept in lockstep by a unit test).
+    /// Geometric catch band shared by the handle and two-finger surfaces. Time,
+    /// not extra force, controls destructive promotion.
     static let magnetSnapWindow: CGFloat = SubtitleSegmentSliceGesture.playheadSliceSplitDetentBand
 
-    /// Travel past the 50% point at which the push arms delete. Escaping the
-    /// magnet IS the deliberate second push — mirrors `detentedActionOffsetY`,
-    /// whose plateau ends exactly at the delete threshold.
+    /// Post-dwell travel represented by the resolved temporal offset.
     static let deletePushTravel: CGFloat = magnetSnapWindow
 
-    /// The bean's resting center: the 50% midpoint of the selected slice-edit
-    /// target's band.
-    static func restingCenterY(
-        editTarget: TimelineSliceEditTarget,
-        clipTopY: CGFloat,
-        clipBottomY: CGFloat,
-        subtitleTopY: CGFloat,
-        subtitleBottomY: CGFloat
-    ) -> CGFloat {
-        switch editTarget {
-        case .clip:
-            return (min(clipTopY, clipBottomY) + max(clipTopY, clipBottomY)) / 2
-        case .subtitle:
-            return (min(subtitleTopY, subtitleBottomY) + max(subtitleTopY, subtitleBottomY)) / 2
-        }
+    /// Clip/subtitle selection no longer moves the bean into a different band.
+    /// Direction alone chooses the edit while the bean starts on the common
+    /// playhead center.
+    static func restingCenterY(playheadCenterY: CGFloat) -> CGFloat {
+        playheadCenterY
     }
 
     /// Temporal 50% midpoint of the selected segment/clip, for diagnostics.

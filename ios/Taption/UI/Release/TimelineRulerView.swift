@@ -16,11 +16,12 @@ struct TimelineRulerView: View {
     let totalFrames: Int
     let layout: TimelineViewportLayout
     var retainedWindow: TimelineRulerRetainedWindow?
-    // Owner-approved commercial-NLE UX candidate: user timeline markers.
-    // Rendered as display-only pins on the ruler; navigation is via the
-    // marker jump controls (tap-to-jump deferred to avoid contending with
-    // the ruler scrub gesture).
+    // User markers are independent from analysis cut boundaries. A ruler tap
+    // creates one, a marker tap opens its memo, and a marker hold deletes it.
     var markers: [TimelineMarker] = []
+    var onMarkerAdd: (_ frame: Int) -> TimelineMarker? = { _ in nil }
+    var onMarkerTap: (_ marker: TimelineMarker) -> Void = { _ in }
+    var onMarkerDelete: (_ marker: TimelineMarker) -> Void = { _ in }
     var cutBoundaries: TimelineCutBoundaryCandidateStore = .empty
     var cutBoundaryEditingEnabled = false
     var onCutBoundaryDragEnded: (_ fromFrame: Int, _ toFrame: Int) -> Void = { _, _ in }
@@ -30,9 +31,11 @@ struct TimelineRulerView: View {
     @Environment(\.displayScale) private var displayScale
     @StateObject private var renderCache = TimelineRulerRenderDataCache()
     @State private var activeCutBoundaryDrag: TimelineRulerCutBoundaryDragState?
+    @State private var activeMarkerGesture: TimelineRulerMarkerGestureState?
 
     private static let longPressDuration: TimeInterval = 0.45
     private static let longPressMovementTolerance: CGFloat = 8
+    private static let markerHitRadius: CGFloat = 22
 
     /// x within this ruler sub-view for a marker frame, honouring both the
     /// retained content-space window and the viewport-pinned fallback.
@@ -74,6 +77,14 @@ struct TimelineRulerView: View {
             fps: fps,
             totalFrames: resolvedTotalFrames
         )
+    }
+
+    private func nearestMarker(toRulerX x: CGFloat) -> TimelineMarker? {
+        markers.min { lhs, rhs in
+            abs(markerX(frame: lhs.frame) - x) < abs(markerX(frame: rhs.frame) - x)
+        }.flatMap { marker in
+            abs(markerX(frame: marker.frame) - x) <= Self.markerHitRadius ? marker : nil
+        }
     }
 
     private func displayedCutBoundaryHandle(_ handle: TimelineRulerCutBoundaryHandle) -> TimelineRulerCutBoundaryHandle {
@@ -167,11 +178,20 @@ struct TimelineRulerView: View {
                 }
 
                 ForEach(markers) { marker in
-                    TimelineMarkerPin(color: Color(hex: marker.colorHex) ?? .orange)
+                    TimelineMarkerPin()
                         .position(x: markerX(frame: marker.frame), y: 30)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
+
+                Rectangle()
+                    .fill(Color.clear)
+                    .contentShape(Rectangle())
+                    .simultaneousGesture(markerInteractionGesture())
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Timeline ruler markers")
+                    .accessibilityHint("Tap to add a marker. Tap a marker to edit its memo. Hold a marker to delete it.")
+                    .accessibilityIdentifier("gesture.timeline_markers")
 
                 if cutBoundaryEditingEnabled {
                     // Cut-boundary handles are only rendered / hit-tested while
@@ -219,6 +239,42 @@ struct TimelineRulerView: View {
             }
             .coordinateSpace(name: TimelineBoundaryDragCoordinateSpace.name)
         }
+    }
+
+    private func markerInteractionGesture() -> some Gesture {
+        DragGesture(minimumDistance: 0, coordinateSpace: .named(TimelineBoundaryDragCoordinateSpace.name))
+            .onChanged { value in
+                guard activeMarkerGesture == nil else { return }
+                activeMarkerGesture = TimelineRulerMarkerGestureState(
+                    marker: nearestMarker(toRulerX: value.startLocation.x),
+                    startLocation: value.startLocation,
+                    startedUptime: ProcessInfo.processInfo.systemUptime
+                )
+            }
+            .onEnded { value in
+                guard let gesture = activeMarkerGesture else { return }
+                activeMarkerGesture = nil
+                let movement = hypot(
+                    value.location.x - gesture.startLocation.x,
+                    value.location.y - gesture.startLocation.y
+                )
+                guard movement <= Self.longPressMovementTolerance else { return }
+                let elapsed = ProcessInfo.processInfo.systemUptime - gesture.startedUptime
+                if elapsed >= Self.longPressDuration {
+                    if let marker = gesture.marker {
+                        onMarkerDelete(marker)
+                    }
+                    return
+                }
+                if let marker = gesture.marker {
+                    onMarkerTap(marker)
+                    return
+                }
+                let frame = cutBoundaryFrame(forRulerX: value.location.x)
+                if let marker = onMarkerAdd(frame) {
+                    onMarkerTap(marker)
+                }
+            }
     }
 
     private func cutBoundaryEditingGesture(
@@ -315,8 +371,6 @@ struct TimelineRulerView: View {
 /// Owner-approved commercial-NLE UX candidate: a downward-pointing marker pin
 /// drawn at the top of the timeline ruler.
 private struct TimelineMarkerPin: View {
-    let color: Color
-
     var body: some View {
         let quality = AdaptiveResourceGovernor.shared.currentBudget.editorPresentationQuality
         Path { path in
@@ -325,7 +379,16 @@ private struct TimelineMarkerPin: View {
             path.addLine(to: CGPoint(x: 4.5, y: 8))
             path.closeSubpath()
         }
-        .fill(color)
+        .fill(Color(red: 1.0, green: 0.23, blue: 0.19))
+        .overlay {
+            Path { path in
+                path.move(to: CGPoint(x: 0, y: 0))
+                path.addLine(to: CGPoint(x: 9, y: 0))
+                path.addLine(to: CGPoint(x: 4.5, y: 8))
+                path.closeSubpath()
+            }
+            .stroke(Color.yellow, lineWidth: 1.35)
+        }
         .frame(width: 9, height: 8)
         .shadow(
             color: quality.decorativeOverlayEffectsEnabled
@@ -336,6 +399,12 @@ private struct TimelineMarkerPin: View {
             y: quality.decorativeOverlayEffectsEnabled ? 0.5 : 0
         )
     }
+}
+
+private struct TimelineRulerMarkerGestureState {
+    let marker: TimelineMarker?
+    let startLocation: CGPoint
+    let startedUptime: TimeInterval
 }
 
 /// Internal/test-only kill switch (default OFF) that surfaces the otherwise

@@ -406,6 +406,30 @@ extension EditorSettingsPopupView {
         }
     }
 
+    var subtitleLearningRow: some View {
+        menuSettingRow(
+            title: "Subtitle Learning",
+            detail: "Train per-language caption policies, edit correction rules, and prepare bilingual exports."
+        ) {
+            Button(action: onOpenSubtitleLearning) {
+                HStack(spacing: 10) {
+                    Image(systemName: "text.badge.checkmark")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(editorInterfaceSettings.palette.accentPrimaryStroke)
+                    Text("Open")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                }
+                .padding(.horizontal, 10)
+                .frame(height: 32)
+                .background(editorInterfaceSettings.palette.subtleControlFill)
+                .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("button.settings.subtitle_learning")
+        }
+    }
+
     var waveformFloorRow: some View {
         let floorBinding = Binding<Double>(
             get: { settings.waveformFloor },
@@ -648,6 +672,7 @@ extension EditorSettingsPopupView {
     var systemCategoryContent: some View {
         VStack(alignment: .leading, spacing: Metrics.rowSpacing) {
             voiceInputLocaleRow
+            subtitleLearningRow
             temporaryStorageRow
             modelStorageRow
             diagnosticsLogExportRow

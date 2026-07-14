@@ -154,10 +154,9 @@ extension EditorCanvasView {
         direction: NLEMulticlipTimelinePlanner.ClipAdjustmentDirection,
         frameDelta: Int
     ) -> Bool {
-        if direction == .lengthen,
-           requestSelectedNLEClipMergeProposal(edge: edge, requestedFrameDelta: frameDelta) {
-            return true
-        }
+        // Boundary arrows are direct trim controls. Clip merging remains on
+        // the dedicated green-bean/long-press interaction so a normal outward
+        // trim can never be intercepted by the merge proposal popup.
         pendingNLEClipMergeProposal = nil
         return onAdjustSelectedNLEClip(edge, direction, frameDelta)
     }
@@ -852,6 +851,18 @@ extension EditorCanvasView {
     @ViewBuilder
     func popupOverlays() -> some View {
         Group {
+            if let marker = pendingTimelineMarkerMemo {
+                TimelineMarkerMemoPopupView(
+                    marker: marker,
+                    onCancel: {
+                        pendingTimelineMarkerMemo = nil
+                    },
+                    onSave: { memo in
+                        onUpdateTimelineMarkerMemo(marker.id, memo)
+                        pendingTimelineMarkerMemo = nil
+                    }
+                )
+            }
             if isEditorSettingsPopupPresented {
                 EditorSettingsPopupView(
                     settings: editorInterfaceSettings,
@@ -888,6 +899,13 @@ extension EditorCanvasView {
                         editorSettingsOpensWaveformVADAdvanced = false
                         returnsToVideoAnalysisAfterSettings = false
                         onOpenAdPrivacyOptions()
+                    },
+                    onOpenSubtitleLearning: {
+                        isEditorSettingsPopupPresented = false
+                        editorSettingsInitialCategory = .control
+                        editorSettingsOpensWaveformVADAdvanced = false
+                        returnsToVideoAnalysisAfterSettings = false
+                        isSubtitleLearningPresented = true
                     },
                     onDismiss: {
                         isEditorSettingsPopupPresented = false

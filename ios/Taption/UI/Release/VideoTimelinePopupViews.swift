@@ -397,9 +397,9 @@ struct FrameJumpActionButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 14, weight: .bold))
+            .font(.system(size: TaptionControlMetrics.textButtonFontSize, weight: .bold))
             .foregroundStyle(accented ? Color.black : Color.white.opacity(0.92))
-            .frame(width: 82, height: 36)
+            .frame(width: 82, height: TaptionControlMetrics.textButtonVisibleHeight)
             .background(accented ? Color.cyan.opacity(configuration.isPressed ? 0.72 : 0.92) : Color.white.opacity(configuration.isPressed ? 0.12 : 0.04))
             .overlay(RoundedRectangle(cornerRadius: 0).stroke(Color.white.opacity(accented ? 0.08 : 0.22), lineWidth: 1))
     }

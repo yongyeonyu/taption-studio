@@ -297,16 +297,18 @@ nonisolated enum TimelineSubtitleSegmentTouchSelectionPolicy {
 }
 
 enum TimelineSubtitleSegmentContentVisibilityPolicy {
-    static let collapsedBlockMaximumWidth: Double = 132
+    /// Text visibility follows the clip-filename contract: zoom duration is
+    /// irrelevant, and the visible segment width owns clipping/ellipsis.
+    static let minimumTextDisplayWidth: Double = 1
 
     static func shouldRenderText(
         blockDisplayWidth: Double,
         isTextEditing: Bool,
-        usesAggressivePhoneSegmentSimplification: Bool
+        usesAggressivePhoneSegmentSimplification _: Bool
     ) -> Bool {
         guard !isTextEditing else { return true }
-        guard blockDisplayWidth >= collapsedBlockMaximumWidth else { return false }
-        return !usesAggressivePhoneSegmentSimplification
+        guard blockDisplayWidth.isFinite else { return false }
+        return blockDisplayWidth >= minimumTextDisplayWidth
     }
 
     static func shouldShowCurrentSubtitlePopup(

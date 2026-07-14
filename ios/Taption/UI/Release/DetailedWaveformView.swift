@@ -9,7 +9,6 @@ struct DetailedWaveformView: View {
     let speechRanges: [WaveformSpeechRange]
     let visibleRange: ClosedRange<TimeInterval>
     let waveformDuration: TimeInterval
-    var selectedClipRange: WaveformClipHighlightRange?
     var playheadClipRange: WaveformClipHighlightRange?
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.displayScale) private var displayScale
@@ -99,7 +98,6 @@ struct DetailedWaveformView: View {
                     columns,
                     visibleStart: layout.sampleStart,
                     visibleEnd: layout.sampleEnd,
-                    selectedClipRange: selectedClipRange,
                     playheadClipRange: playheadClipRange,
                     in: waveformRect,
                     context: context
@@ -172,7 +170,6 @@ struct DetailedWaveformView: View {
         _ columns: [WaveformCacheColumn],
         visibleStart: TimeInterval,
         visibleEnd: TimeInterval,
-        selectedClipRange: WaveformClipHighlightRange?,
         playheadClipRange: WaveformClipHighlightRange?,
         in rect: CGRect,
         context: GraphicsContext
@@ -203,7 +200,6 @@ struct DetailedWaveformView: View {
                 + visibleDuration * ((Double(index) + 0.5) / Double(max(1, columns.count)))
             let color = waveformColumnColor(
                 peak: peak,
-                isSelectedClip: selectedClipRange?.contains(columnTime) == true,
                 isPlayheadClip: playheadClipRange?.contains(columnTime) == true
             )
             context.fill(Path(columnRect), with: .color(color))
@@ -212,16 +208,8 @@ struct DetailedWaveformView: View {
 
     private func waveformColumnColor(
         peak: CGFloat,
-        isSelectedClip: Bool,
         isPlayheadClip: Bool
     ) -> Color {
-        if isSelectedClip {
-            return NLEClipStripVisualStyle.selectedFill.opacity(
-                editorInterfaceSettings.whiteModeEnabled
-                    ? (0.54 + 0.24 * Double(peak))
-                    : (0.58 + 0.34 * Double(peak))
-            )
-        }
         if isPlayheadClip {
             return NLEClipStripVisualStyle.playheadFill.opacity(
                 editorInterfaceSettings.whiteModeEnabled

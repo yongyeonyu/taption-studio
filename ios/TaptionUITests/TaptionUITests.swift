@@ -14,12 +14,28 @@ final class TaptionUITests: XCTestCase {
     // host paths are absent — a missing file previously failed SILENTLY as a
     // downstream diagnostics timeout (DEX-113 trim XCUI repro).
     private var localVideoPath: String {
-        ProcessInfo.processInfo.environment["TAPTION_UI_TEST_BENCH_VIDEO"]
-            ?? "/Users/u_mo_c/Downloads/ai_subtitle_studio/.codex_work/bench/subtitle_bench_60s_1080p.mp4"
+        if let override = ProcessInfo.processInfo.environment["TAPTION_UI_TEST_BENCH_VIDEO"] {
+            return override
+        }
+        let legacy = "/Users/u_mo_c/Downloads/ai_subtitle_studio/.codex_work/bench/subtitle_bench_60s_1080p.mp4"
+        if FileManager.default.fileExists(atPath: legacy) { return legacy }
+        return repositoryFixturePath("no_audio_fallback_8s.mp4")
     }
     private var localSrtPath: String {
-        ProcessInfo.processInfo.environment["TAPTION_UI_TEST_BENCH_SRT"]
-            ?? "/Users/u_mo_c/Downloads/ai_subtitle_studio/.codex_work/bench/subtitle_bench_60s_1080p.srt"
+        if let override = ProcessInfo.processInfo.environment["TAPTION_UI_TEST_BENCH_SRT"] {
+            return override
+        }
+        let legacy = "/Users/u_mo_c/Downloads/ai_subtitle_studio/.codex_work/bench/subtitle_bench_60s_1080p.srt"
+        if FileManager.default.fileExists(atPath: legacy) { return legacy }
+        return repositoryFixturePath("no_audio_fallback_8s.srt")
+    }
+
+    private func repositoryFixturePath(_ name: String) -> String {
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Reports/Fixtures/\(name)")
+            .path
     }
     private let longScrollbarSrtPath = "/Users/u_mo_c/Documents/taption/ios/Reports/Fixtures/subtitle_editor_scrollbar_long.srt"
     private let ipadBurstReproBenchVideoPath = "/Users/u_mo_c/Downloads/ai_subtitle_studio/.codex_work/bench/subtitle_bench_60s_1080p.mp4"
@@ -2861,6 +2877,48 @@ final class TaptionUITests: XCTestCase {
         outsideCoordinate.tap()
 
         XCTAssertFalse(app.buttons["button.settings.text_size.decrease"].waitForExistence(timeout: 2), "Settings popup should dismiss when tapping outside")
+    }
+
+    @MainActor
+    func testSubtitleLearningAndCorrectionNoteAreReachableFromSettings() throws {
+        let app = usesPhysicalDeviceStagedFixture
+            ? launchAppWithStagedTrackpadFixture()
+            : launchAppWithLocalFixture()
+
+        let settingsButton = app.buttons[settingsTitle].firstMatch
+        XCTAssertTrue(settingsButton.waitForExistence(timeout: 12), "Missing Settings button")
+        settingsButton.tap()
+
+        let settingsPanel = app.descendants(matching: .any)["panel.settings"].firstMatch
+        XCTAssertTrue(settingsPanel.waitForExistence(timeout: 5), "Settings popup did not open")
+        let systemCategory = app.buttons["button.settings.category.system"].firstMatch
+        XCTAssertTrue(systemCategory.waitForExistence(timeout: 3), "Missing System settings category")
+        systemCategory.tap()
+
+        let learningButton = app.buttons["button.settings.subtitle_learning"].firstMatch
+        for _ in 0..<10 where !learningButton.isHittable {
+            settingsPanel.swipeUp()
+        }
+        XCTAssertTrue(learningButton.waitForExistence(timeout: 5), "Missing Subtitle Learning entry")
+        XCTAssertTrue(learningButton.isHittable, "Subtitle Learning entry is not reachable")
+        learningButton.tap()
+
+        let learningScreen = app.descendants(matching: .any)["screen.subtitle_learning"].firstMatch
+        XCTAssertTrue(learningScreen.waitForExistence(timeout: 8), "Subtitle Learning screen did not open")
+        XCTAssertTrue(app.buttons["button.subtitle_learning.prepare_bilingual"].waitForExistence(timeout: 3))
+
+        let correctionNote = app.buttons["button.subtitle_learning.correction_note"].firstMatch
+        XCTAssertTrue(correctionNote.waitForExistence(timeout: 3), "Missing Correction Note entry")
+        correctionNote.tap()
+
+        let noteScreen = app.descendants(matching: .any)["screen.word_correction_note"].firstMatch
+        XCTAssertTrue(noteScreen.waitForExistence(timeout: 5), "Word Correction Note screen did not open")
+        XCTAssertTrue(app.switches["toggle.word_correction.auto_apply"].waitForExistence(timeout: 3))
+
+        let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        screenshot.name = "subtitle-learning-correction-note-device"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
     }
 
     @MainActor

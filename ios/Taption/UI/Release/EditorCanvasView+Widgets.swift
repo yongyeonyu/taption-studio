@@ -378,6 +378,7 @@ extension EditorCanvasView {
                 ),
                 navigationFocusFrame: timelineNavigationFocusFrame,
                 overlappingSubtitleIDs: overlappingSubtitleIDs,
+                lintedSubtitleIDs: lintedSubtitleIDs,
                 unsavedSubtitleChanges: unsavedSubtitleChanges,
                 subtitleStyleSettings: effectiveSubtitleStyleSettings,
                 isPremiumActive: isPremiumActive,
@@ -530,6 +531,16 @@ extension EditorCanvasView {
                 },
                 nleTimelineClips: nleTimelineClips,
                 timelineMarkers: timelineMarkers,
+                onCreateTimelineMarker: onCreateTimelineMarkerAtFrame,
+                onEditTimelineMarkerMemo: { marker in
+                    pendingTimelineMarkerMemo = marker
+                },
+                onDeleteTimelineMarker: { marker in
+                    if pendingTimelineMarkerMemo?.id == marker.id {
+                        pendingTimelineMarkerMemo = nil
+                    }
+                    onRemoveTimelineMarker(marker.id)
+                },
                 cutBoundaries: timelineCutBoundaryCandidates,
                 cutBoundaryEditingEnabled: cutBoundaryEditingEnabled,
                 onCutBoundaryDragEnded: onCutBoundaryDragEnded,
@@ -923,6 +934,7 @@ extension EditorCanvasView {
                     onStopVoiceScriptAuthoring()
                     pendingSubtitleSelectionAction = nil
                     activeSubtitleSelectionMove = nil
+                    persistCurrentTimelineWorkspace()
                     onSaveSRT()
                 },
                 onExportFCPXML: { mode in
@@ -934,6 +946,7 @@ extension EditorCanvasView {
                         presentPremiumFeaturePrompt(.finalCutProjectExport)
                         return
                     }
+                    persistCurrentTimelineWorkspace()
                     onExportFCPXML(mode)
                 },
                 onExportLuma: {
@@ -979,6 +992,7 @@ extension EditorCanvasView {
                     isSubtitleStylePopupPresented = false
                     isWhisperRecognitionPopupPresented = false
                     isWaveformVADPopupPresented = false
+                    persistCurrentTimelineWorkspace()
                     onExit()
                 }
             )
@@ -1005,6 +1019,7 @@ extension EditorCanvasView {
             },
             onSave: {
                 preparePhoneMainMenuAction()
+                persistCurrentTimelineWorkspace()
                 onSaveSRT()
             },
             showsFCPXMLMenu: featureAccessSnapshot.finalCutProjectExport.isVisible,
@@ -1014,6 +1029,7 @@ extension EditorCanvasView {
                     presentPremiumFeaturePrompt(.finalCutProjectExport)
                     return
                 }
+                persistCurrentTimelineWorkspace()
                 onExportFCPXML(mode)
             },
             showsLumaMenu: featureAccessSnapshot.lumaTools.isVisible,
@@ -1078,10 +1094,17 @@ extension EditorCanvasView {
             },
             onExit: {
                 preparePhoneMainMenuAction()
+                persistCurrentTimelineWorkspace()
                 onExit()
             }
         )
         .environment(\.editorInterfaceSettings, editorInterfaceSettings)
+    }
+
+    func persistCurrentTimelineWorkspace() {
+        onTimelineZoomScaleChanged(timelineZoomState.scale)
+        onTimelineViewportContentOffsetXChanged(Double(timelineViewportState.contentOffsetX))
+        onTimelineSliceEditTargetChanged(timelineSliceEditTarget)
     }
 
     private func preparePhoneMainMenuAction() {

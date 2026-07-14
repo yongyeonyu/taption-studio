@@ -254,8 +254,12 @@ extension ContentViewModel {
         }
 
         func srtExportContent(for saveFormat: SRTSpeakerColorMode) -> String {
-            SRTExport.contents(
-                for: correctedSubtitlesForCurrentFPS(),
+            let corrected = correctedSubtitlesForCurrentFPS()
+            if saveFormat == .plain, let bilingual = preparedBilingualSRT(for: corrected) {
+                return bilingual
+            }
+            return SRTExport.contents(
+                for: subtitlesApplyingPreparedBilingualTrack(corrected),
                 speakerColorMode: saveFormat,
                 styleSettings: subtitleStyleSettings.normalized
             )
@@ -440,7 +444,7 @@ extension ContentViewModel {
 
             do {
                 let result = try AISSProjectFinalTrackSaver.saveFinalTrack(
-                    subtitles: subtitles,
+                    subtitles: subtitlesApplyingPreparedBilingualTrack(subtitles),
                     to: trackURL,
                     speakerColorMode: effectiveSRTSaveFormat,
                     styleSettings: subtitleStyleSettings.normalized,

@@ -50,12 +50,11 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(contentX == 2_000)
     }
 
-    @Test func selectedClipStyleUsesFluorescentGreen() {
-        #expect(NLEClipStripVisualStyle.selectedFillHex == "#44FF88")
+    @Test func playheadClipStyleUsesYellowWithoutSelectedGreenTint() {
         #expect(NLEClipStripVisualStyle.playheadFillHex == "#FFD84A")
     }
 
-    @Test func selectedClipBoxBorderIsYellowAndFullyOpaque() throws {
+    @Test func clipBoxesUseOnlyRegularBlueStrokeAfterSelectionBorderRemoval() throws {
         #expect(NLEClipStripVisualStyle.selectedClipBoxStroke == Color.yellow)
         #expect(NLEClipStripVisualStyle.clipBoxStroke == Color.blue)
         #expect(NLEClipStripVisualStyle.selectedClipBoxStrokeLineWidth == 1.5)
@@ -68,7 +67,8 @@ struct NLEClipStripTimelineLayoutTests {
         )
         #expect(!segmentBoxSource.contains("clipBoxStroke.opacity"))
         #expect(!segmentBoxSource.contains("selectedClipBoxStroke.opacity"))
-        #expect(segmentBoxSource.contains("lineWidth: NLEClipStripVisualStyle.selectedClipBoxStrokeLineWidth"))
+        #expect(segmentBoxSource.contains("lineWidth: clipSegmentBorderLineWidth"))
+        #expect(!segmentBoxSource.contains("NLEClipStripVisualStyle.selectedClipBoxStroke"))
     }
 
     @Test func clipTrimHandlesAreEnabledByDefaultWithDarkFlagOverride() throws {
@@ -129,7 +129,7 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(!source.contains("diamond.fill"))
     }
 
-    @Test func clipTrimDragChangedUsesStagedPreviewAndCommitsOnlyOnEnd() throws {
+    @Test func clipTrimDragChangedUsesStagedPreviewAndBoundedCommitOnlyOnEnd() throws {
         let source = try sourceText("Taption/UI/Release/VideoTimelinePanels.swift")
         let dragGestureSource = try sourceSlice(
             in: source,
@@ -143,17 +143,16 @@ struct NLEClipStripTimelineLayoutTests {
         )
         let commitSource = try sourceSlice(
             in: source,
-            from: "private func applyClipTrimCommit(",
+            from: "private func commitClipTrimDrag(",
             to: "private func resolvedClipTrimInteractionState("
         )
 
         #expect(changedSource.contains("updateClipTrimDragPreview("))
         #expect(!changedSource.contains("commitClipTrimDrag("))
-        #expect(!changedSource.contains("applyClipTrimCommit("))
         #expect(!changedSource.contains("onAdjustClip("))
         #expect(source.contains("NLEClipTrimStagedInteractionPolicy.preview("))
-        #expect(source.contains("NLEClipTrimStagedInteractionPolicy.commit("))
         #expect(dragGestureSource.contains("commitClipTrimDrag("))
+        #expect(commitSource.contains("guard let commit = resolveClipTrimGhost("))
         #expect(commitSource.contains("onAdjustClip(commit.edge, commit.direction, commit.frameDelta)"))
         #expect(changedSource.contains("updateClipTrimEdgeAutoScrollSession(dragScreenX: value.location.x)"))
         #expect(sourceOrder(
@@ -196,9 +195,8 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(waveformSource.contains("nleClipSegmentBoxes("))
         #expect(waveformSource.contains("clipSegmentBorderLineWidth = 1 / max(displayScale, 1)"))
         #expect(waveformSource.contains("NLEClipStripVisualStyle.clipBoxStroke"))
-        #expect(waveformSource.contains("NLEClipStripVisualStyle.selectedClipBoxStroke"))
         #expect(waveformSource.contains("TimelineRenderPerformanceTuning.usesAsyncWaveformCanvas"))
-        #expect(waveformSource.contains("selectedClipWaveformRange()"))
+        #expect(!waveformSource.contains("selectedClipWaveformRange()"))
         #expect(waveformSource.contains("scrubGesturePriority: .highPriority"))
         #expect(waveformSource.contains("scrubTouchExclusionRects: { layout, size in"))
         #expect(waveformSource.contains("nleClipTrimHandleScrubExclusionRects("))
@@ -210,8 +208,9 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(waveformSource.contains("onCloseSelectedNLEClipPreviousGap"))
         #expect(timelineSource.contains("let onClosePreviousGap: (String) -> Bool"))
         #expect(timelineSource.contains("onClosePreviousGap(\"nle_clip_leading_double_tap\")"))
-        #expect(timelineSource.contains("onClosePreviousGap(\"nle_clip_leading_drag_snap\")"))
-        #expect(timelineSource.contains("(selectedAvailability?.previousGapFrames ?? 0) > 0"))
+        #expect(!timelineSource.contains("nle_clip_leading_drag_snap"))
+        #expect(timelineSource.contains("guard let commit = resolveClipTrimGhost("))
+        #expect(timelineSource.contains("_ = onAdjustClip(commit.edge, commit.direction, commit.frameDelta)"))
     }
 
     @Test func waveformClipSegmentBoxesRenderAsSingleCanvasPrimitive() throws {
@@ -224,13 +223,12 @@ struct NLEClipStripTimelineLayoutTests {
 
         #expect(segmentBoxSource.contains("Canvas(rendersAsynchronously: TimelineRenderPerformanceTuning.usesAsyncWaveformCanvas)"))
         #expect(segmentBoxSource.contains("var regularFillPath = Path()"))
-        #expect(segmentBoxSource.contains("var selectedFillPath = Path()"))
         #expect(segmentBoxSource.contains("var regularStrokePath = Path()"))
-        #expect(segmentBoxSource.contains("var selectedStrokePath = Path()"))
         #expect(segmentBoxSource.contains("context.fill(regularFillPath, with: .color(Color.gray.opacity(0.055)))"))
-        #expect(segmentBoxSource.contains("context.fill(selectedFillPath, with: .color(Color.gray.opacity(0.10)))"))
         #expect(segmentBoxSource.contains("with: .color(NLEClipStripVisualStyle.clipBoxStroke)"))
-        #expect(segmentBoxSource.contains("with: .color(NLEClipStripVisualStyle.selectedClipBoxStroke)"))
+        #expect(!segmentBoxSource.contains("selectedFillPath"))
+        #expect(!segmentBoxSource.contains("selectedStrokePath"))
+        #expect(!segmentBoxSource.contains("NLEClipStripVisualStyle.selectedClipBoxStroke"))
         #expect(!segmentBoxSource.contains("Color.blue.opacity(0.5)"))
         #expect(!segmentBoxSource.contains("ForEach(blocks)"))
         #expect(!segmentBoxSource.contains("RoundedRectangle("))
@@ -489,9 +487,18 @@ struct NLEClipStripTimelineLayoutTests {
 
     @Test func waveformPanelSuppressesLegacyClipAreaPlayheadPill() throws {
         let source = try sourceText("Taption/UI/Release/WaveformPanelView.swift")
+        let playheadSource = try sourceText("Taption/UI/Release/TimelinePlayheadView.swift")
+        let viewportPlayhead = try sourceSlice(
+            in: playheadSource,
+            from: "struct TimelineViewportPlayheadView",
+            to: "struct PlayheadInteractiveSliceOverlay"
+        )
 
         #expect(source.contains("showsPlayheadMarker: false"))
         #expect(!source.contains("showsPlayheadMarker: sliceEditTarget == .clip"))
+        #expect(!viewportPlayhead.contains("RoundedRectangle("))
+        #expect(!viewportPlayhead.contains("waveformHandleVisibleWidthScale"))
+        #expect(viewportPlayhead.contains("if showsLine"))
     }
 
     @Test func globalCanvasShowsNLEClipSelectionDimming() throws {
@@ -688,7 +695,7 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(editorPopupSource.contains("nleTimelineClips: nleTimelineClips"))
     }
 
-    @Test func unifiedClipOverlayUsesWhiteLabelsGrayBoxesAndSelectedWaveformTint() throws {
+    @Test func unifiedClipOverlayUsesWhiteLabelsGrayBoxesAndPlayheadOnlyWaveformTint() throws {
         let waveformSource = try sourceText("Taption/UI/Release/WaveformPanelView.swift")
         let waveformRenderSource = try sourceText("Taption/UI/Release/DetailedWaveformView.swift")
         let timelineSource = try sourceText("Taption/UI/Release/VideoTimelinePanels.swift")
@@ -709,10 +716,8 @@ struct NLEClipStripTimelineLayoutTests {
         )
 
         #expect(waveformSource.contains("context.fill(regularFillPath, with: .color(Color.gray.opacity(0.055)))"))
-        #expect(waveformSource.contains("context.fill(selectedFillPath, with: .color(Color.gray.opacity(0.10)))"))
         #expect(waveformSource.contains(".offset(y: rulerHeight + rulerDividerHeight)"))
         #expect(waveformSource.contains("clipSegmentHeight = max(1, widgetHeight - 2)"))
-        #expect(waveformSource.contains("with: .color(NLEClipStripVisualStyle.selectedClipBoxStroke)"))
         #expect(waveformSource.contains("@StateObject private var nleClipStripBlockCache = NLEClipStripBlockCacheOwner()"))
         #expect(waveformSource.contains("let nleClipBlocks = nleClipStripBlockCache.blocks("))
         #expect(waveformSource.contains("waveformHeight: waveformPanelHeight,\n                                nleClipBlocks: nleClipBlocks"))
@@ -720,9 +725,10 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(waveformSource.contains("final class NLEClipStripBlockCacheOwner: ObservableObject"))
         #expect(waveformSource.components(separatedBy: "NLEMulticlipTimelinePlanner.clipStripBlocks(").count == 2)
         #expect(!segmentBoxSource.contains(".stroke(Color.gray.opacity"))
-        #expect(waveformSource.contains("selectedClipRange: sliceEditTarget == .clip ? selectedClipWaveformRange() : nil"))
-        #expect(waveformSource.contains("playheadClipRange: sliceEditTarget == .clip"))
-        #expect(waveformRenderSource.contains("selectedClipRange?.contains(columnTime) == true"))
+        #expect(!waveformSource.contains("selectedClipRange:"))
+        #expect(!waveformSource.contains("selectedClipWaveformRange()"))
+        #expect(waveformSource.contains("playheadClipRange: playheadClipWaveformRange("))
+        #expect(!waveformRenderSource.contains("selectedClipRange"))
         #expect(waveformRenderSource.contains("playheadClipRange?.contains(columnTime) == true"))
         #expect(waveformSource.contains("@State private var livePlaybackFrame: Int?"))
         #expect(waveformSource.contains("@State private var livePlaybackRefreshRevision"))
@@ -733,11 +739,9 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(waveformSource.contains("currentPlaybackFrameForHighlight(totalFrames: totalFrames)"))
         #expect(waveformSource.contains("private func playheadClipWaveformRange(currentFrame: Int)"))
         #expect(waveformSource.contains("NLEMulticlipTimelinePlanner.syncedClipID("))
-        #expect(waveformRenderSource.contains("NLEClipStripVisualStyle.selectedFill.opacity"))
         #expect(waveformRenderSource.contains("NLEClipStripVisualStyle.playheadFill.opacity"))
-        let selectedPriority = try #require(waveformRenderSource.range(of: "if isSelectedClip"))
-        let playheadPriority = try #require(waveformRenderSource.range(of: "if isPlayheadClip"))
-        #expect(selectedPriority.lowerBound < playheadPriority.lowerBound)
+        #expect(!waveformRenderSource.contains("isSelectedClip"))
+        #expect(waveformRenderSource.contains("if isPlayheadClip"))
         #expect(clipLabelSource.contains("Text(block.displayName)"))
         #expect(clipLabelSource.contains(".foregroundStyle(NLEClipStripVisualStyle.filenameForeground)"))
         #expect(clipLabelSource.contains(".shadow(color: Color.black.opacity(0.95), radius: 1, x: 0, y: 0)"))
@@ -785,22 +789,37 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(splitFunctionSource.contains("alignsSubtitleTiming: alignsSubtitleTiming"))
     }
 
-    @Test func twoFingerTrackpadRoutesSplitDeleteActionsInGestureOrder() throws {
+    @Test func twoFingerTrackpadCommitsOnlyTheTerminalDetentedAction() throws {
         let actionSource = try sourceText("Taption/UI/Release/EditorCanvasView+Actions.swift")
         let trackpadActionSource = try sourceSlice(
             in: actionSource,
-            from: "private func recordTrackpadSliceGestureAction",
+            from: "func updateTrackpadSliceVisualOffset(_ offsetY: CGFloat)",
             to: "func requestTrackpadTabTiming(source: String)"
         )
-        #expect(trackpadActionSource.contains("appendOrUpgradeTrackpadSliceGestureAction"))
-        #expect(trackpadActionSource.contains("trackpadSliceGestureActions.append(action)"))
-        #expect(trackpadActionSource.contains("trackpadSliceGestureActions[existingIndex] = .clipBoundaryDelete"))
-        #expect(trackpadActionSource.contains("trackpadSliceGestureActions[existingIndex] = .subtitleDelete"))
+        #expect(trackpadActionSource.contains("trackpadSliceGestureActions = SubtitleSegmentSliceGesture.trackpadAction("))
+        #expect(trackpadActionSource.contains("offsetY: nextOffsetY"))
+        #expect(trackpadActionSource.contains(".map { [$0] } ?? []"))
+        #expect(!trackpadActionSource.contains("trackpadSliceGestureActions.append(action)"))
         #expect(trackpadActionSource.contains("alignsSubtitleTiming: false"))
         #expect(trackpadActionSource.contains("requestSubtitleDelete("))
         #expect(trackpadActionSource.contains("requiresSelection: false"))
         #expect(trackpadActionSource.contains("requestSilencePlayheadAdd("))
         #expect(trackpadActionSource.contains("onDeleteSilenceSegment(silenceTarget.silenceSegment)"))
+
+        let touchSurfaceSource = try sourceText("Taption/UI/Release/TimelineTrackpadTouchSurface.swift")
+        let finishModeSource = try sourceSlice(
+            in: touchSurfaceSource,
+            from: "private func finishCurrentMode(endingAllActiveTouches: Bool = true)",
+            to: "private func finishTwoFingerTapIfNeeded()"
+        )
+        let touchReleaseSource = try sourceSlice(
+            in: String(finishModeSource),
+            from: "case .twoFingerSlice:",
+            to: "case .singleFingerPending:"
+        )
+        #expect(touchReleaseSource.contains("let finalVisualOffset = emitTwoFingerSliceVisualOffset("))
+        #expect(touchReleaseSource.contains("trackpadAction(offsetY: finalVisualOffset) != nil"))
+        #expect(!touchSurfaceSource.contains("didCrossTwoFingerSliceCommitThreshold"))
 
         let overlaySource = try sourceText("Taption/UI/Release/TimelinePlayheadView.swift")
         let overlayCommitSource = try sourceSlice(

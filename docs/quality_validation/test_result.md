@@ -2,6 +2,29 @@
 
 ## Current verification snapshot
 
+### `01.02.38 (270)` Subtitle Learning / Correction Note integration
+
+- KPD's 14-commit feature branch is integrated with post-STT opt-in correction,
+  Settings navigation, shipped policy availability, persistent edit-derived
+  suggestions, lint highlighting, learning guidance and bilingual SRT/FCPXML.
+  Custom activation is fail-closed behind validation, enablement and the pinned
+  Python/Swift parity receipt.
+- AISS remained read-only. Compact-character and fitted-policy fixtures are
+  byte-identical across Python/Swift; receipt SHA-256 is
+  `686420b508d18d58bda37be6a5c1bc09c59dbc6c1f71af92b7b613f6d71d1822`.
+- iPad Pro 11-inch (M5) simulator focused learning plus adjacent timeline/
+  frame-grid/undo suites `147/147 PASS`; Settings → Subtitle Learning →
+  Correction Note `1/1 PASS`.
+- Generic Debug/Release builds, version validation, `git diff --check` and
+  connected-iPad Debug install/launch/readback PASS at `01.02.38 (270)`.
+- Connected-iPad framework probe PASS with changed output for `UITextChecker`
+  spelling, installed Korean→English Translation and available Foundation
+  Models grammar rewriting. Evidence:
+  `ios/Reports/Automation/20260715-035156-subtitle-learning-probe-final-latest.jsonl`.
+- Physical XCUI navigation was blocked before assertions by the repeated Xcode
+  Automation Mode enablement timeout. No TestFlight upload is claimed. Optional
+  MLX P3 is deferred to its own license/resource-gated batch.
+
 ### `01.02.35 (267)` KPD R1/R5 and D1 device gate
 
 - Connected-iPad Debug install/launch/readback PASS at `01.02.35 (267)`.
@@ -47,7 +70,25 @@
   `docs/validation_evidence/current_candidate_proof_v01.01.65.md`
 - live queue: `docs/planning_queue/ACTION_ITEMS.md`
 
-### Source-only language policy `01.01.00`
+### Source-only language policy `01.02.00`
+
+- AI canonical manifest/registry/Korean LoRA/Korean DL/generic/symbol JSON is
+  vendored byte-for-byte. Bundle SHA-256 is
+  `efbcab2136e186e93e9384fbd2c1eee4a58b45d46b0c9b7a2c3f3071bd7b02ad`.
+- Promoted source is the completed `52/52` corpus: `30,240` unique truth rows,
+  `194` media, `707` windows, source revision
+  `55cf75c11ca95f64e4f83e3cedae62af3544074e929e992dbe310d99bc1c9e3f`,
+  and Korean lexicon counts `40/40/32` for preferred/avoid/context.
+- Python canonical byte/hash/routing parity PASS; Python tests `2/2 PASS`;
+  Swift Package tests `6/6 PASS`; generic iOS Debug build PASS. Help and FCPXML
+  manifest identities point to `01.02.00` and the same bundle hash. Runtime
+  auto-replace remains disabled.
+- No physical device was reinstalled for this source-only transfer. Help and
+  Korean/non-Korean Auto Caption behavior proof remain OPEN.
+- Evidence:
+  `docs/validation_evidence/language_policy_bundle_01_02_00_20260715.md`.
+
+### Prior source-only language policy `01.01.00`
 
 - AI canonical manifest/registry/Korean LoRA/Korean DL/generic/symbol JSON is
   vendored byte-for-byte. Bundle SHA-256 is

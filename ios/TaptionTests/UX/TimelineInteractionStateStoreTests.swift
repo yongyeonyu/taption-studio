@@ -95,4 +95,52 @@ final class TimelineInteractionStateStoreTests: XCTestCase {
         try? await Task.sleep(nanoseconds: 400_000_000)
         XCTAssertEqual(settledScales, [7.0], "the debounced task must not fire again after flush")
     }
+
+    func testRestoreWorkspaceAppliesZoomAndViewportTogether() {
+        let store = TimelineInteractionStateStore()
+
+        store.restoreWorkspace(zoomScale: 18, viewportContentOffsetX: -420)
+
+        XCTAssertEqual(store.zoomState.scale, 18)
+        XCTAssertEqual(store.viewportState.contentOffsetX, -420)
+        XCTAssertEqual(store.viewportState.panStartContentOffsetX, -420)
+    }
+
+    func testViewportPropagationCoalescesToLatestOffset() async {
+        let store = TimelineInteractionStateStore()
+        var settledOffsets: [Double] = []
+
+        for offset in [-20.0, -80.0, -160.0] {
+            store.scheduleViewportOffsetPropagation(
+                offsetX: CGFloat(offset),
+                publishedOffsetX: 0,
+                onSettled: { settledOffsets.append($0) }
+            )
+        }
+        XCTAssertTrue(settledOffsets.isEmpty)
+
+        try? await Task.sleep(nanoseconds: 400_000_000)
+        XCTAssertEqual(settledOffsets, [-160])
+    }
+
+    func testViewportFlushPersistsCurrentStoreOffsetOnce() async {
+        let store = TimelineInteractionStateStore()
+        var viewport = store.viewportState
+        viewport.beginPan(resolvedContentOffsetX: -240)
+        store.viewportStateBinding.wrappedValue = viewport
+        var settledOffsets: [Double] = []
+
+        store.scheduleViewportOffsetPropagation(
+            offsetX: -240,
+            publishedOffsetX: 0,
+            onSettled: { settledOffsets.append($0) }
+        )
+        store.flushViewportOffsetPropagation(
+            publishedOffsetX: 0,
+            onSettled: { settledOffsets.append($0) }
+        )
+
+        try? await Task.sleep(nanoseconds: 400_000_000)
+        XCTAssertEqual(settledOffsets, [-240])
+    }
 }

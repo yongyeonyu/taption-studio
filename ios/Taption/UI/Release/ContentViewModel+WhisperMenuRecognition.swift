@@ -1819,6 +1819,12 @@ extension ContentViewModel {
                 vadPlan: vadPlan,
                 stt1FinalPacket: lastPacket
             )
+            if SubtitleLearningPreferences.autoApplyWordCorrectionsAfterRecognition {
+                let correctionLanguage = SubtitleLearningRuntime.languageKey(
+                    for: editorInterfaceSettings.voiceInputLocaleIdentifier
+                )
+                _ = applyWordCorrections(language: correctionLanguage)
+            }
             let timelinePrewarmFields = prewarmWhisperPostRecognitionPlaybackTimelineCache(
                 modelID: modelID,
                 snapshotCount: snapshotCount

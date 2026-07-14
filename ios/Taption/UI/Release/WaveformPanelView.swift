@@ -31,6 +31,9 @@ struct WaveformPanelView: View {
     var nleTimelineClips: [AISSProjectMappedClip] = []
     // Owner-approved commercial-NLE UX candidate: user timeline markers.
     var timelineMarkers: [TimelineMarker] = []
+    var onCreateTimelineMarker: (_ frame: Int) -> TimelineMarker? = { _ in nil }
+    var onEditTimelineMarkerMemo: (_ marker: TimelineMarker) -> Void = { _ in }
+    var onDeleteTimelineMarker: (_ marker: TimelineMarker) -> Void = { _ in }
     var cutBoundaries: TimelineCutBoundaryCandidateStore = .empty
     var cutBoundaryEditingEnabled = false
     var onCutBoundaryDragEnded: (_ fromFrame: Int, _ toFrame: Int) -> Void = { _, _ in }
@@ -54,9 +57,6 @@ struct WaveformPanelView: View {
     @State private var livePlaybackFrame: Int?
     @State private var livePlaybackRefreshRevision = 0
     @State private var playbackTickScratch = PlaybackTickScratchBox()
-    // Owner 2026-07-11: playhead-line cut-boundary arrows staged interaction
-    // (armed → editingPreview → commit through the ruler-pin mutation path).
-    @State private var cutBoundaryArrowState = PlayheadCutBoundaryArrowInteractionState.inactive
     @StateObject private var nleClipStripBlockCache = NLEClipStripBlockCacheOwner()
     @StateObject private var nleClipAvailabilityCache = NLEClipAvailabilityCacheOwner()
     // Owner 2026-07-11 ("클립 경계 그림자 프리뷰"): the selected-clip trim drag's
@@ -81,7 +81,7 @@ struct WaveformPanelView: View {
             timelineTotalFrames: timelineTotalFrames,
             timelineDuration: timelineDuration
         )
-        BorderPanel(title: AppUIStrings.timelinePanelTitle, showsTitle: false) {
+        BorderPanel(title: AppUIStrings.timelinePanelTitle, showsTitle: false, drawsBorder: false) {
             GeometryReader { proxy in
                 let waveformViewportIdentity = WaveformPanelViewportRenderIdentity(
                     renderIdentity: waveformRenderIdentity,
@@ -118,16 +118,6 @@ struct WaveformPanelView: View {
                             totalFrames: totalFrames,
                             canvasSize: size,
                             widgetTopY: rulerHeight + rulerDividerHeight
-                        ) + playheadCutBoundaryArrowScrubExclusionRects(
-                            layout: layout,
-                            totalFrames: totalFrames,
-                            canvasSize: size,
-                            centerY: waveformPlayheadCenterY
-                        ) + cutBoundaryRulerScrubExclusionRects(
-                            layout: layout,
-                            totalFrames: totalFrames,
-                            canvasSize: size,
-                            rulerHeight: rulerHeight + rulerDividerHeight
                         )
                     },
                     onUserNavigationStarted: {
@@ -182,23 +172,6 @@ struct WaveformPanelView: View {
                         .allowsHitTesting(false)
                         .zIndex(2)
 
-                        // Owner 2026-07-11: cut-boundary arrows on the
-                        // playhead line whenever the (paused) playhead is at
-                        // a cut boundary. Additional affordance — the ruler
-                        // triangle pin gestures are untouched; commit reuses
-                        // the exact same onCutBoundaryDragEnded model path.
-                        if let arrowBoundaryFrame = resolvedPlayheadCutBoundaryFrame(totalFrames: totalFrames) {
-                            playheadCutBoundaryArrowOverlay(
-                                boundaryFrame: arrowBoundaryFrame,
-                                layout: layout,
-                                totalFrames: totalFrames,
-                                arrowCenterY: waveformPlayheadCenterY,
-                                waveformTopY: rulerHeight + rulerDividerHeight,
-                                waveformHeight: waveformPanelHeight
-                            )
-                            .zIndex(3)
-                        }
-
                         // Owner 2026-07-11 ("클립 선택 후 클립 경계면 조정 진행
                         // 시 클립 경계면이 그림자 처럼 미리보기"): the selected
                         // clip's trim-drag shadow. Same KPD-147 ghost visuals
@@ -234,11 +207,6 @@ struct WaveformPanelView: View {
                 identifier: "panel.timeline"
             )
         }
-        .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(editorInterfaceSettings.palette.panelBackground)
-                .frame(height: 1)
-        }
         .onReceive(playTimePublisher) { timeInfo in
             let frame = FrameClockSync.clampedFrame(
                 timeInfo.currentFrame,
@@ -268,7 +236,6 @@ struct WaveformPanelView: View {
                 livePlaybackFrame = nil
                 playbackTickScratch.reset()
             }
-            syncCutBoundaryArrowStateAfterContextChange()
         }
         .onChange(of: videoState.currentFrame) { _, newFrame in
             if !isPlaying {
@@ -279,17 +246,10 @@ struct WaveformPanelView: View {
                     totalFrames: max(timelineTotalFrames, 1)
                 )
             }
-            // Disarm the cut-boundary arrows when the playhead leaves the
-            // boundary's proximity window (tap elsewhere / scrub / seek).
-            syncCutBoundaryArrowStateAfterContextChange()
-        }
-        .onChange(of: cutBoundaries) { _, _ in
-            syncCutBoundaryArrowStateAfterContextChange()
         }
         .onChange(of: videoState.sourceName) { _, _ in
             livePlaybackFrame = nil
             playbackTickScratch.reset()
-            cutBoundaryArrowState = .inactive
             clipTrimGhostPreview = nil
         }
         .onChange(of: timelineTotalFrames) { _, _ in
@@ -341,8 +301,11 @@ struct WaveformPanelView: View {
                         frameRange: frameWindow.frameRange
                     ),
                     markers: timelineMarkers,
-                    cutBoundaries: cutBoundaries,
-                    cutBoundaryEditingEnabled: cutBoundaryEditingEnabled,
+                    onMarkerAdd: onCreateTimelineMarker,
+                    onMarkerTap: onEditTimelineMarkerMemo,
+                    onMarkerDelete: onDeleteTimelineMarker,
+                    cutBoundaries: .empty,
+                    cutBoundaryEditingEnabled: false,
                     onCutBoundaryDragEnded: onCutBoundaryDragEnded,
                     onCutBoundaryAdd: onCutBoundaryAdd,
                     onCutBoundaryDelete: onCutBoundaryDelete
@@ -361,8 +324,11 @@ struct WaveformPanelView: View {
                     totalFrames: totalFrames,
                     layout: layout,
                     markers: timelineMarkers,
-                    cutBoundaries: cutBoundaries,
-                    cutBoundaryEditingEnabled: cutBoundaryEditingEnabled,
+                    onMarkerAdd: onCreateTimelineMarker,
+                    onMarkerTap: onEditTimelineMarkerMemo,
+                    onMarkerDelete: onDeleteTimelineMarker,
+                    cutBoundaries: .empty,
+                    cutBoundaryEditingEnabled: false,
                     onCutBoundaryDragEnded: onCutBoundaryDragEnded,
                     onCutBoundaryAdd: onCutBoundaryAdd,
                     onCutBoundaryDelete: onCutBoundaryDelete
@@ -429,12 +395,9 @@ struct WaveformPanelView: View {
                         speechRanges: speechRanges,
                         visibleRange: renderWindow.timeRange,
                         waveformDuration: cache.descriptor.duration,
-                        selectedClipRange: sliceEditTarget == .clip ? selectedClipWaveformRange() : nil,
-                        playheadClipRange: sliceEditTarget == .clip
-                            ? playheadClipWaveformRange(
-                                currentFrame: currentPlaybackFrameForHighlight(totalFrames: totalFrames)
-                            )
-                            : nil
+                        playheadClipRange: playheadClipWaveformRange(
+                            currentFrame: currentPlaybackFrameForHighlight(totalFrames: totalFrames)
+                        )
                     )
                     .frame(width: renderWindow.width, height: waveformHeight)
                     .offset(x: renderWindow.startX)
@@ -444,12 +407,9 @@ struct WaveformPanelView: View {
                         speechRanges: speechRanges,
                         visibleRange: layout.visibleTimeRange(duration: timelineDuration),
                         waveformDuration: cache.descriptor.duration,
-                        selectedClipRange: sliceEditTarget == .clip ? selectedClipWaveformRange() : nil,
-                        playheadClipRange: sliceEditTarget == .clip
-                            ? playheadClipWaveformRange(
-                                currentFrame: currentPlaybackFrameForHighlight(totalFrames: totalFrames)
-                            )
-                            : nil
+                        playheadClipRange: playheadClipWaveformRange(
+                            currentFrame: currentPlaybackFrameForHighlight(totalFrames: totalFrames)
+                        )
                     )
                     .frame(width: layout.viewportWidth, height: waveformHeight)
                     .offset(x: -layout.contentOffsetX)
@@ -552,15 +512,6 @@ struct WaveformPanelView: View {
         }
     }
 
-    private func selectedClipWaveformRange() -> WaveformClipHighlightRange? {
-        guard nleTimelineClips.count > 1,
-              let selectedNLEClipID,
-              let selectedClip = nleTimelineClips.first(where: { $0.id == selectedNLEClipID }) else {
-            return nil
-        }
-        return waveformRange(for: selectedClip)
-    }
-
     private func currentPlaybackFrameForHighlight(totalFrames: Int) -> Int {
         FrameClockSync.clampedFrame(
             livePlaybackFrame ?? videoState.currentFrame,
@@ -631,131 +582,6 @@ struct WaveformPanelView: View {
             }
             return rect
         }
-    }
-
-    private func cutBoundaryRulerScrubExclusionRects(
-        layout: TimelineViewportLayout,
-        totalFrames: Int,
-        canvasSize: CGSize,
-        rulerHeight: CGFloat
-    ) -> [CGRect] {
-        guard cutBoundaryEditingEnabled, !cutBoundaries.isEmpty else { return [] }
-        guard let rect = TimelineRulerCutBoundaryHandlePolicy.rulerScrubExclusionRect(
-            rulerHeight: rulerHeight,
-            viewportSize: canvasSize
-        ) else { return [] }
-        return [rect]
-    }
-
-    // MARK: - Playhead cut-boundary arrows (owner 2026-07-11)
-
-    /// The cut boundary the arrows should attach to, or `nil` (hidden).
-    /// Visible only while paused, with cut-boundary editing enabled, and the
-    /// playhead within the magnet proximity window of a boundary.
-    private func resolvedPlayheadCutBoundaryFrame(totalFrames: Int) -> Int? {
-        guard PlayheadCutBoundaryArrowVisualPolicy.isEnabled,
-              cutBoundaryEditingEnabled,
-              !isPlaying,
-              videoState.totalFrames > 0,
-              !cutBoundaries.isEmpty else {
-            return nil
-        }
-        return PlayheadCutBoundaryArrowPolicy.nearestBoundaryFrame(
-            playheadFrame: FrameClockSync.clampedFrame(
-                videoState.currentFrame,
-                totalFrames: max(totalFrames, 1)
-            ),
-            boundaryFrames: cutBoundaries.candidates.map(\.frame),
-            fps: videoState.normalizedFPS
-        )
-    }
-
-    @ViewBuilder
-    private func playheadCutBoundaryArrowOverlay(
-        boundaryFrame: Int,
-        layout: TimelineViewportLayout,
-        totalFrames: Int,
-        arrowCenterY: CGFloat,
-        waveformTopY: CGFloat,
-        waveformHeight: CGFloat
-    ) -> some View {
-        let resolvedState = PlayheadCutBoundaryArrowPolicy.resolvedState(
-            cutBoundaryArrowState,
-            nearestBoundaryFrame: boundaryFrame
-        )
-        let playheadContentX = layout.contentX(
-            frame: FrameClockSync.clampedFrame(
-                videoState.currentFrame,
-                totalFrames: max(totalFrames, 1)
-            ),
-            totalFrames: totalFrames
-        )
-
-        if resolvedState.phase == .editingPreview,
-           let previewFrame = resolvedState.previewFrame {
-            let ghostX = layout.contentX(frame: previewFrame, totalFrames: totalFrames)
-            // Owner build-137 feedback ("그림자처럼 이동할 부분을 미리 보게"):
-            // the ORIGINAL boundary stays marked while the ghost shows the
-            // frame-quantized destination, so the drag reads from → to.
-            Rectangle()
-                .fill(Color.white.opacity(PlayheadCutBoundaryArrowMetrics.originMarkerOpacity))
-                .frame(width: 1, height: waveformHeight)
-                .position(
-                    x: layout.contentX(frame: boundaryFrame, totalFrames: totalFrames),
-                    y: waveformTopY + waveformHeight / 2
-                )
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-            // Ghost: semi-transparent yellow line spanning the waveform band
-            // at the destination; release commits the boundary there.
-            Rectangle()
-                .fill(
-                    NLEClipStripVisualStyle.selectedClipBoxStroke
-                        .opacity(PlayheadCutBoundaryArrowMetrics.ghostOpacity)
-                )
-                .frame(
-                    width: PlayheadCutBoundaryArrowMetrics.ghostLineWidth,
-                    height: waveformHeight
-                )
-                .position(x: ghostX, y: waveformTopY + waveformHeight / 2)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-            // Ghost echo of the ruler triangle pin: the real pins sit at
-            // y = 33 in ruler space = waveformTopY - 14 at default scale.
-            PlayheadCutBoundaryGhostPin()
-                .position(x: ghostX, y: max(9, waveformTopY - 14))
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-        }
-
-        PlayheadCutBoundaryArrowsView(
-            interactionState: resolvedState,
-            onToggleArm: {
-                toggleCutBoundaryArrowArm(boundaryFrame: boundaryFrame)
-            },
-            onDragPreview: { translationX in
-                // Drag auto-arms (boundaryFrame fallback): no prior tap needed.
-                cutBoundaryArrowState = PlayheadCutBoundaryArrowPolicy.preview(
-                    from: PlayheadCutBoundaryArrowPolicy.resolvedState(
-                        cutBoundaryArrowState,
-                        nearestBoundaryFrame: boundaryFrame
-                    ),
-                    boundaryFrame: boundaryFrame,
-                    translationX: translationX,
-                    totalFrames: totalFrames,
-                    contentWidth: layout.contentWidth
-                ).state
-            },
-            onDragCommit: { translationX in
-                commitCutBoundaryArrowDrag(
-                    translationX: translationX,
-                    boundaryFrame: boundaryFrame,
-                    totalFrames: totalFrames,
-                    contentWidth: layout.contentWidth
-                )
-            }
-        )
-        .position(x: playheadContentX, y: arrowCenterY)
     }
 
     // MARK: - Clip-boundary trim ghost (owner 2026-07-11)
@@ -834,92 +660,6 @@ struct WaveformPanelView: View {
             : selectedBlock.timelineEndFrame
     }
 
-    private func toggleCutBoundaryArrowArm(boundaryFrame: Int) {
-        let output = PlayheadCutBoundaryArrowPolicy.toggleArm(
-            from: PlayheadCutBoundaryArrowPolicy.resolvedState(
-                cutBoundaryArrowState,
-                nearestBoundaryFrame: boundaryFrame
-            ),
-            boundaryFrame: boundaryFrame
-        )
-        cutBoundaryArrowState = output.state
-        AutomationLogger.shared.log(
-            "playhead_cut_boundary_arrow_armed",
-            fields: [
-                "boundary_frame": .int(boundaryFrame),
-                "playhead_frame": .int(videoState.currentFrame),
-                "armed": .bool(output.state.phase == .armed),
-                "source_fps": .double(videoState.normalizedFPS)
-            ]
-        )
-    }
-
-    private func commitCutBoundaryArrowDrag(
-        translationX: CGFloat,
-        boundaryFrame: Int,
-        totalFrames: Int,
-        contentWidth: CGFloat
-    ) {
-        let output = PlayheadCutBoundaryArrowPolicy.commit(
-            from: PlayheadCutBoundaryArrowPolicy.resolvedState(
-                cutBoundaryArrowState,
-                nearestBoundaryFrame: boundaryFrame
-            ),
-            boundaryFrame: boundaryFrame,
-            translationX: translationX,
-            totalFrames: totalFrames,
-            contentWidth: contentWidth
-        )
-        cutBoundaryArrowState = output.state
-        if let commit = output.commit {
-            // Same model call as the ruler triangle pins: keeps undo/unsaved
-            // tracking and the cut_boundary_handle_drag_committed automation
-            // event consistent.
-            onCutBoundaryDragEnded(commit.fromFrame, commit.toFrame)
-        }
-    }
-
-    /// Disarm path for spec item 4: re-resolve the armed state whenever the
-    /// playhead frame, play state, or the boundary set changes. Keeps the
-    /// armed state only while the armed boundary is still the resolved
-    /// nearest boundary; everything else (seek away, tap elsewhere → seek,
-    /// playback start, boundary moved/deleted) drops back to inactive.
-    private func syncCutBoundaryArrowStateAfterContextChange() {
-        guard cutBoundaryArrowState != .inactive else { return }
-        let resolved = PlayheadCutBoundaryArrowPolicy.resolvedState(
-            cutBoundaryArrowState,
-            nearestBoundaryFrame: resolvedPlayheadCutBoundaryFrame(
-                totalFrames: max(timelineTotalFrames, 1)
-            )
-        )
-        if resolved != cutBoundaryArrowState {
-            cutBoundaryArrowState = resolved
-        }
-    }
-
-    private func playheadCutBoundaryArrowScrubExclusionRects(
-        layout: TimelineViewportLayout,
-        totalFrames: Int,
-        canvasSize: CGSize,
-        centerY: CGFloat
-    ) -> [CGRect] {
-        guard resolvedPlayheadCutBoundaryFrame(totalFrames: totalFrames) != nil else {
-            return []
-        }
-        let playheadViewportX = layout.contentX(
-            frame: FrameClockSync.clampedFrame(
-                videoState.currentFrame,
-                totalFrames: max(totalFrames, 1)
-            ),
-            totalFrames: totalFrames
-        ) + layout.contentOffsetX
-        return PlayheadCutBoundaryArrowMetrics.scrubExclusionRects(
-            playheadViewportX: playheadViewportX,
-            centerY: centerY,
-            canvasSize: canvasSize
-        )
-    }
-
     private func nleClipSegmentBoxes(
         blocks: [NLEMulticlipTimelinePlanner.ClipStripBlock],
         totalFrames: Int,
@@ -931,16 +671,8 @@ struct WaveformPanelView: View {
             let clipSegmentBorderLineWidth = 1 / max(displayScale, 1)
             let segmentY = max(0, (widgetHeight - clipSegmentHeight) / 2)
             let cornerSize = CGSize(width: 2, height: 2)
-            // At most ONE yellow stroke: with an explicit selection only the
-            // selected clip highlights; the playhead-synced highlight applies
-            // only when nothing is selected — a selected-clip drag previously
-            // showed two yellow boxes (owner 2026-07-11).
-            let playheadFrame = videoState.currentFrame
-            let hasSelectedBlock = blocks.contains { $0.isSelected }
             var regularFillPath = Path()
-            var selectedFillPath = Path()
             var regularStrokePath = Path()
-            var selectedStrokePath = Path()
 
             for block in blocks {
                 let startX = NLEClipStripTimelineLayout.contentX(
@@ -956,12 +688,7 @@ struct WaveformPanelView: View {
                     viewportWidth: layout.viewportWidth
                 )
                 let visualWidth = max(1, endX - startX)
-                let isPlayheadSynced = block.timelineStartFrame <= playheadFrame
-                    && playheadFrame < block.timelineEndFrame
-                let isHighlighted = block.isSelected || (!hasSelectedBlock && isPlayheadSynced)
-                let strokeLineWidth = isHighlighted
-                    ? NLEClipStripVisualStyle.selectedClipBoxStrokeLineWidth
-                    : clipSegmentBorderLineWidth
+                let strokeLineWidth = clipSegmentBorderLineWidth
                 let fillRect = TimelineCanvasPixelAlignmentPolicy.pixelAlignedRect(
                     CGRect(x: startX, y: segmentY, width: visualWidth, height: clipSegmentHeight),
                     displayScale: displayScale
@@ -975,35 +702,21 @@ struct WaveformPanelView: View {
                     continue
                 }
 
-                if block.isSelected {
-                    selectedFillPath.addRoundedRect(in: fillRect, cornerSize: cornerSize, style: .continuous)
-                } else {
-                    regularFillPath.addRoundedRect(in: fillRect, cornerSize: cornerSize, style: .continuous)
-                }
+                regularFillPath.addRoundedRect(in: fillRect, cornerSize: cornerSize, style: .continuous)
 
                 guard strokeRect.width > 0,
                       strokeRect.height > 0 else {
                     continue
                 }
 
-                if isHighlighted {
-                    selectedStrokePath.addRoundedRect(in: strokeRect, cornerSize: cornerSize, style: .continuous)
-                } else {
-                    regularStrokePath.addRoundedRect(in: strokeRect, cornerSize: cornerSize, style: .continuous)
-                }
+                regularStrokePath.addRoundedRect(in: strokeRect, cornerSize: cornerSize, style: .continuous)
             }
 
             context.fill(regularFillPath, with: .color(Color.gray.opacity(0.055)))
-            context.fill(selectedFillPath, with: .color(Color.gray.opacity(0.10)))
             context.stroke(
                 regularStrokePath,
                 with: .color(NLEClipStripVisualStyle.clipBoxStroke),
                 lineWidth: clipSegmentBorderLineWidth
-            )
-            context.stroke(
-                selectedStrokePath,
-                with: .color(NLEClipStripVisualStyle.selectedClipBoxStroke),
-                lineWidth: NLEClipStripVisualStyle.selectedClipBoxStrokeLineWidth
             )
         }
         .frame(width: layout.contentWidth, height: widgetHeight, alignment: .topLeading)

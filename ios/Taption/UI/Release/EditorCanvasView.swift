@@ -42,6 +42,7 @@ struct EditorCanvasView: View {
     let selectedSubtitleID: UUID?
     let subtitleEditHistoryFocusTarget: SubtitleEditHistoryFocusTarget?
     let overlappingSubtitleIDs: Set<UUID>
+    let lintedSubtitleIDs: Set<UUID>
     let unsavedSubtitleChanges: SubtitleUnsavedChangeSet
     let timelineTotalFrames: Int
     let timelineDuration: TimeInterval
@@ -113,9 +114,11 @@ struct EditorCanvasView: View {
     let timelineCutBoundaryCandidates: TimelineCutBoundaryCandidateStore
     // Owner-approved commercial-NLE UX candidate: user timeline markers.
     var timelineMarkers: [TimelineMarker] = []
-    var onToggleTimelineMarker: () -> Void = {}
     var onJumpToAdjacentTimelineMarker: (_ forward: Bool) -> Void = { _ in }
     var onAddMarkerAtFrame: (_ frame: Int) -> Void = { _ in }
+    var onCreateTimelineMarkerAtFrame: (_ frame: Int) -> TimelineMarker? = { _ in nil }
+    var onRemoveTimelineMarker: (_ markerID: String) -> Void = { _ in }
+    var onUpdateTimelineMarkerMemo: (_ markerID: String, _ memo: String) -> Void = { _, _ in }
     var cutBoundaryEditingEnabled = false
     var onCutBoundaryDragEnded: (_ fromFrame: Int, _ toFrame: Int) -> Void = { _, _ in }
     var onCutBoundaryAdd: (_ frame: Int) -> Void = { _ in }
@@ -214,6 +217,9 @@ struct EditorCanvasView: View {
     let onRefreshEditorInterfaceUserSettings: () -> Void
     let onLoadEditorInterfaceUserSettings: () -> Void
     let onSaveEditorInterfaceUserSettings: (EditorInterfaceSettings) -> Void
+    let onApplyWordCorrections: (String?) -> Void
+    let onInstallBilingualSubtitleTrack: ([BilingualCaption], Int, String) -> Void
+    let onRefreshSubtitleLint: () -> Void
     let onUpdateInternalProductSurfaceMode: (ProductSurfaceMode) -> Void
     let onUpdateInternalAccessMode: (InternalAccessMode) -> Void
     let onResetInternalBuildConfiguration: () -> Void
@@ -231,6 +237,10 @@ struct EditorCanvasView: View {
     let onTabPressed: (String) -> SubtitleSegmentMergeProposal?
     let timelineZoomScale: Double
     let onTimelineZoomScaleChanged: (Double) -> Void
+    let timelineViewportContentOffsetX: Double
+    let onTimelineViewportContentOffsetXChanged: (Double) -> Void
+    let restoredTimelineSliceEditTarget: TimelineSliceEditTarget
+    let onTimelineSliceEditTargetChanged: (TimelineSliceEditTarget) -> Void
     let onPlayheadSnapChanged: (Bool) -> Void
     let betaDeviceTestEditModeProbeRequestID: UUID?
     let betaDeviceTestEditModeProbeSegmentID: UUID?
@@ -283,8 +293,10 @@ struct EditorCanvasView: View {
     @State var activeSubtitleSelectionMove: SubtitleSegmentSelectionActionState?
     @State var pendingVideoFrameJumpDraft: VideoFrameJumpDraftState?
     @State var pendingSubtitleTimeEditDraft: SubtitleTimeEditDraftState?
+    @State var pendingTimelineMarkerMemo: TimelineMarker?
     @State var isSubtitleStylePopupPresented = false
     @State var isEditorSettingsPopupPresented = false
+    @State var isSubtitleLearningPresented = false
     @State var isWhisperRecognitionPopupPresented = false
     @State var isWaveformVADPopupPresented = false
     @State var editorSettingsInitialCategory: EditorSettingsPopupView.SettingsCategory = .control
@@ -597,6 +609,7 @@ struct EditorCanvasView: View {
             && pendingSubtitleSelectionAction == nil
             && pendingPlayheadSliceAction == nil
             && pendingNLEClipMergeProposal == nil
+            && pendingTimelineMarkerMemo == nil
             && !isSubtitleStylePopupPresented
             && !isWhisperRecognitionPopupPresented
             && srtExportAdGatePresentation == nil
@@ -957,12 +970,17 @@ struct EditorCanvasView: View {
         // zoom sync listens to the store's publisher directly. The closure
         // only schedules the store-owned debounce (no root @State writes),
         // keeping pinch ticks from re-evaluating the editor root.
-        .onReceive(timelineInteraction.zoomStateDistinctPublisher, perform: handleTimelineZoomStateTick)
-        .onChange(of: timelineZoomScale) { _, newValue in
-            if timelineInteraction.zoomState.scale != newValue {
-                timelineInteraction.zoomToScale(newValue)
-            }
-        }
+        .modifier(
+            EditorTimelineWorkspaceSynchronizationModifier(
+                timelineInteraction: timelineInteraction,
+                publishedZoomScale: timelineZoomScale,
+                publishedViewportContentOffsetX: timelineViewportContentOffsetX,
+                restoredEditTarget: restoredTimelineSliceEditTarget,
+                onZoomTick: handleTimelineZoomStateTick,
+                onViewportTick: handleTimelineViewportStateTick,
+                onEditTargetChanged: { timelineSliceEditTarget = $0 }
+            )
+        )
         .diagnosticsLogSharePresentation(
             shareItem: $diagnosticsLogPackageShareItem,
             successMessage: $diagnosticsLogExportSuccessMessage,
@@ -970,6 +988,19 @@ struct EditorCanvasView: View {
             errorMessage: $diagnosticsLogExportErrorMessage,
             isErrorPresented: $isDiagnosticsLogExportErrorPresented
         )
+        .sheet(
+            isPresented: $isSubtitleLearningPresented,
+            onDismiss: onRefreshSubtitleLint
+        ) {
+            SubtitleLearningHostView(
+                captions: timelineSubtitles,
+                subtitleSourceRevision: subtitleSourceRevision,
+                currentLanguageTag: editorInterfaceSettings.voiceInputLocaleIdentifier,
+                onApplyWordCorrections: onApplyWordCorrections,
+                onInstallBilingualTrack: onInstallBilingualSubtitleTrack,
+                onDismiss: { isSubtitleLearningPresented = false }
+            )
+        }
         .accessibilityElement(children: .contain)
         .accessibilityValue(editorAccessibilityValue)
         .accessibilityIdentifier("screen.editor")
@@ -1067,7 +1098,11 @@ struct EditorCanvasView: View {
             isSubtitleSplitPopupPresented: pendingSubtitleSplitDraft != nil,
             onAdjustSubtitleSplitCursor: adjustSubtitleSplitCursorByKeyboard,
             onConfirmSubtitleSplit: confirmPendingSubtitleSplitFromKeyboard,
-            onToggleMarker: onToggleTimelineMarker,
+            onToggleMarker: {
+                if let marker = onCreateTimelineMarkerAtFrame(videoState.currentFrame) {
+                    pendingTimelineMarkerMemo = marker
+                }
+            },
             onJumpToAdjacentMarker: onJumpToAdjacentTimelineMarker
         )
         .frame(width: 1, height: 1)
@@ -1141,7 +1176,11 @@ struct EditorCanvasView: View {
                 "hardware_keyboard_present": .bool(GCKeyboard.coalesced != nil)
             ]
         )
-        timelineInteraction.zoomToScale(timelineZoomScale)
+        timelineInteraction.restoreWorkspace(
+            zoomScale: timelineZoomScale,
+            viewportContentOffsetX: timelineViewportContentOffsetX
+        )
+        timelineSliceEditTarget = restoredTimelineSliceEditTarget
     }
 
     private func handleTimelineZoomStateTick(_ newValue: TimelineZoomState) {
@@ -1150,6 +1189,16 @@ struct EditorCanvasView: View {
             publishedScale: timelineZoomScale,
             onSettled: { scale in
                 onTimelineZoomScaleChanged(scale)
+            }
+        )
+    }
+
+    private func handleTimelineViewportStateTick(_ newValue: TimelineViewportState) {
+        timelineInteraction.scheduleViewportOffsetPropagation(
+            offsetX: newValue.contentOffsetX,
+            publishedOffsetX: timelineViewportContentOffsetX,
+            onSettled: { offsetX in
+                onTimelineViewportContentOffsetXChanged(offsetX)
             }
         )
     }
@@ -1167,6 +1216,12 @@ struct EditorCanvasView: View {
             publishedScale: timelineZoomScale,
             onSettled: { scale in
                 onTimelineZoomScaleChanged(scale)
+            }
+        )
+        timelineInteraction.flushViewportOffsetPropagation(
+            publishedOffsetX: timelineViewportContentOffsetX,
+            onSettled: { offsetX in
+                onTimelineViewportContentOffsetXChanged(offsetX)
             }
         )
     }
@@ -1282,7 +1337,7 @@ struct EditorCanvasView: View {
         let isBoundaryDragKeyboardPreservationActive =
             textInputNavigationController.isBoundaryDragKeyboardPreservationActive
         let hasPendingExplicitKeyboardHide =
-            textInputNavigationController.hasPendingExplicitKeyboardHide
+            textInputNavigationController.isExplicitKeyboardHideSuppressionActive
         let hasPendingSubtitleEditorTransfer =
             textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil
         let hasRecentKeyboardPreservingTouch =
@@ -1594,7 +1649,7 @@ struct EditorCanvasView: View {
             isKeyboardPersistenceLocked: keepsKeyboardLockedDuringTextEditing,
             hasPendingSubtitleEditorTransfer: textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil,
             isBlockingFocusAcquisitionForKeyboardHide: textInputNavigationController.isBlockingFocusAcquisitionForKeyboardHide,
-            hasPendingExplicitKeyboardHide: textInputNavigationController.hasPendingExplicitKeyboardHide,
+            hasPendingExplicitKeyboardHide: textInputNavigationController.isExplicitKeyboardHideSuppressionActive,
             hasActiveTextInputRegistration: textInputNavigationController.hasAnyActiveTextInputRegistration,
             keyboardHideBeganWithActiveTextInput: keyboardHideBeganWithActiveTextInput,
             keyboardWasVisibleDuringTextEditingSession: keyboardWasVisibleDuringTextEditingSession,
@@ -1611,7 +1666,7 @@ struct EditorCanvasView: View {
                 "should_finalize_editing": .bool(shouldFinalize),
                 "hardware_keyboard_present": .bool(GCKeyboard.coalesced != nil),
                 "has_pending_explicit_keyboard_hide": .bool(
-                    textInputNavigationController.hasPendingExplicitKeyboardHide
+                    textInputNavigationController.isExplicitKeyboardHideSuppressionActive
                 ),
                 "has_pending_subtitle_editor_transfer": .bool(
                     textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil
@@ -1735,6 +1790,35 @@ struct EditorCanvasView: View {
                 }
             }
         }
+    }
+}
+
+/// Keeps the large editor root's generic view expression bounded while the
+/// interaction owner synchronizes its debounced persistence state.
+private struct EditorTimelineWorkspaceSynchronizationModifier: ViewModifier {
+    let timelineInteraction: TimelineInteractionStateStore
+    let publishedZoomScale: Double
+    let publishedViewportContentOffsetX: Double
+    let restoredEditTarget: TimelineSliceEditTarget
+    let onZoomTick: (TimelineZoomState) -> Void
+    let onViewportTick: (TimelineViewportState) -> Void
+    let onEditTargetChanged: (TimelineSliceEditTarget) -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .onReceive(timelineInteraction.zoomStateDistinctPublisher, perform: onZoomTick)
+            .onReceive(timelineInteraction.viewportStateDistinctPublisher, perform: onViewportTick)
+            .onChange(of: publishedZoomScale) { _, newValue in
+                if timelineInteraction.zoomState.scale != newValue {
+                    timelineInteraction.zoomToScale(newValue)
+                }
+            }
+            .onChange(of: publishedViewportContentOffsetX) { _, newValue in
+                timelineInteraction.restoreViewportContentOffsetX(newValue)
+            }
+            .onChange(of: restoredEditTarget) { _, newValue in
+                onEditTargetChanged(newValue)
+            }
     }
 }
 

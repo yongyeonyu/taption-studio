@@ -20,6 +20,7 @@ struct SubtitleEditorRowView: View, Equatable {
     let isActive: Bool
     let isSelected: Bool
     let isTimingOverlapping: Bool
+    let hasLintFinding: Bool
     let hasUnsavedTimingChange: Bool
     let hasUnsavedTextChange: Bool
     let subtitleStyleSettings: SubtitleStyleSettings
@@ -62,6 +63,7 @@ struct SubtitleEditorRowView: View, Equatable {
         isActive: Bool,
         isSelected: Bool,
         isTimingOverlapping: Bool,
+        hasLintFinding: Bool,
         hasUnsavedTimingChange: Bool,
         hasUnsavedTextChange: Bool,
         subtitleStyleSettings: SubtitleStyleSettings,
@@ -95,6 +97,7 @@ struct SubtitleEditorRowView: View, Equatable {
         self.isActive = isActive
         self.isSelected = isSelected
         self.isTimingOverlapping = isTimingOverlapping
+        self.hasLintFinding = hasLintFinding
         self.hasUnsavedTimingChange = hasUnsavedTimingChange
         self.hasUnsavedTextChange = hasUnsavedTextChange
         self.subtitleStyleSettings = subtitleStyleSettings
@@ -131,6 +134,7 @@ struct SubtitleEditorRowView: View, Equatable {
             lhs.isActive == rhs.isActive &&
             lhs.isSelected == rhs.isSelected &&
             lhs.isTimingOverlapping == rhs.isTimingOverlapping &&
+            lhs.hasLintFinding == rhs.hasLintFinding &&
             lhs.hasUnsavedTimingChange == rhs.hasUnsavedTimingChange &&
             lhs.hasUnsavedTextChange == rhs.hasUnsavedTextChange &&
             lhs.subtitleStyleSettings == rhs.subtitleStyleSettings &&
@@ -206,6 +210,16 @@ struct SubtitleEditorRowView: View, Equatable {
                     )
                     .padding(.horizontal, SubtitleEditorPanelLayoutMetrics.selectionSafeHorizontalInset)
                     .padding(.vertical, SubtitleEditorPanelLayoutMetrics.selectionSafeVerticalInset)
+            }
+        }
+        .overlay(alignment: .topTrailing) {
+            if hasLintFinding && !segment.isGap {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(Color.orange)
+                    .padding(.top, 3)
+                    .padding(.trailing, 5)
+                    .accessibilityLabel("Learned subtitle style warning")
             }
         }
         .padding(.leading, SubtitleEditorPanelLayoutMetrics.rowContentLeadingPadding)

@@ -149,7 +149,7 @@ by the 36 stable `imageName`s.
 | help_clip_select_box | `AISS_PRELOAD_LOCAL_FIXTURE=1 AISS_FORCE_NLE_MULTICLIP_FIXTURE=1 AISS_FORCE_NLE_MULTICLIP_FIXTURE_FOCUS_SELECTED_MIDPOINT=1` | timelineStrip | auto |
 | help_clip_split_merge | multiclip + `AISS_FORCE_NLE_CLIP_MERGE_POPUP=1` | centerPopup | auto |
 | help_clip_delete_and_cut_analysis | multiclip | videoPreview | auto |
-| help_clip_ruler_cut_pins | multiclip + `AISS_TIMELINE_RULER_CUT_BOUNDARY_EDITING=1 AISS_PLAYHEAD_CUT_BOUNDARY_ARROWS=1` | timelineStrip | partial: pins auto; mid-drag highlight seam (`AISS_FORCE_CUT_PIN_DRAG_HIGHLIGHT`) |
+| help_clip_ruler_cut_pins | fixture; tap ruler to create a user marker | timelineStrip | manual: marker memo keyboard state |
 | help_clip_magnetic_snap | multiclip + `AISS_FORCE_SUBTITLE_SNAP_FEEDBACK=1 AISS_FORCE_SUBTITLE_SNAP_FEEDBACK_KIND=cut_boundary` | timelineStrip | auto |
 | help_speech_stt_start | fixture + `AISS_FORCE_VOICE_SPEECH_PANEL=1` | rightPanel | auto |
 | help_speech_recognition_progress | fixture + `AISS_FORCE_VOICE_SPEECH_PANEL=1` | bottomEditMenu | **follow-up**: live-progress pin seam (`AISS_FORCE_STT_PROGRESS_STATE`) |
@@ -274,10 +274,10 @@ Load `AISS_FORCE_NLE_MULTICLIP_FIXTURE=1` (multi-clip timeline) for all of these
 
 | imageName | Screen + state to reproduce | Must clearly show |
 | --- | --- | --- |
-| `help_clip_select_box` | A **clip box selected** (yellow border) on the timeline; the `<<` `>>` buttons turned **yellow**. | Yellow-bordered selected clip + yellow first/last-frame jump buttons. |
+| `help_clip_select_box` | A clip selected on the timeline with its vertically centered trim arrows, while the playhead rests inside a clip. | No selection tint/border; only the playhead clip waveform is yellow. |
 | `help_clip_split_merge` | Mid two-finger swipe-up over the clip area (split), or the clip merge popup (`AISS_FORCE_NLE_CLIP_MERGE_POPUP=1`); optionally a clip mid-reorder drag. | Split-at-playhead / merge / reorder affordance on clips. |
 | `help_clip_delete_and_cut_analysis` | Video frame showing the **✕ delete-clip** button; optionally the Cut Analysis result splitting clips at detected boundaries. | The ✕ clip-delete button (and auto-split boundaries if shown). |
-| `help_clip_ruler_cut_pins` | The **ruler** with **triangle cut-boundary pins**; ideally one mid-drag. | Triangle pins on the ruler marking cut boundaries. |
+| `help_clip_ruler_cut_pins` | The ruler with a user marker and its memo popup open. | Red marker with yellow outline plus marker memo editing; no analysis-generated pins. |
 | `help_clip_magnetic_snap` | A playhead scrub or subtitle-boundary drag **snapping** to a cut boundary; or the Cut Analysis "자막 자동 스냅 (Subtitle Auto Snap)" toggle. | The magnetic snap to cut boundaries / the auto-snap toggle. |
 
 ## Topic 5 — 음성 인식과 영상 분석 (Speech Recognition and Video Analysis)

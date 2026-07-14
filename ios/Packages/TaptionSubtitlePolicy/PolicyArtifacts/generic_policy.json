@@ -1,6 +1,6 @@
 {
   "schema": "aiss_taption.generic_subtitle_policy.v1",
-  "policy_version": "01.01.00",
+  "policy_version": "01.02.00",
   "profile_id": "generic_policy",
   "language_scope": "non_korean_without_dedicated_profile",
   "language_specific_lora_enabled": false,
@@ -35,7 +35,12 @@
   },
   "line_break": {
     "natural_break_min_compact_chars": 14,
-    "preferred_suffixes": [",", "?", "!", "~"],
+    "preferred_suffixes": [
+      ",",
+      "?",
+      "!",
+      "~"
+    ],
     "use_language_specific_boundary_lexicon": false,
     "fallback": "target_then_hard_max",
     "preserve_source_order": true
@@ -51,7 +56,11 @@
     "require_same_scope": true,
     "require_same_speaker": true,
     "maximum_gap_sec": 0.65,
-    "strong_terminal_suffixes": ["?", "!", "~"],
+    "strong_terminal_suffixes": [
+      "?",
+      "!",
+      "~"
+    ],
     "respect_hard_max_chars": true,
     "respect_hard_max_duration": true
   },

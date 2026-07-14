@@ -86,7 +86,9 @@ extension ContentViewModel {
             return
         }
 
-        let exportSubtitles = correctedSubtitlesForCurrentFPS()
+        let exportSubtitles = subtitlesApplyingPreparedBilingualTrack(
+            correctedSubtitlesForCurrentFPS()
+        )
         guard exportSubtitles.contains(where: { !$0.isGap && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else {
             statusMessage = AppUIStrings.fcpxmlExportNoSubtitleMessage
             logAutomation(

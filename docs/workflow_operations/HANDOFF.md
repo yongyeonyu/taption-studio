@@ -27,9 +27,21 @@ evidence surfaces.
 
 ## Latest Repository Note
 
+2026-07-15:
+
+- Language policy `01.02.00` is vendored byte-for-byte from AI Subtitle
+  Studio's completed `52/52` corpus at bundle SHA-256
+  `efbcab2136e186e93e9384fbd2c1eee4a58b45d46b0c9b7a2c3f3071bd7b02ad`.
+  Python canonical parity and Swift Package tests pass; runtime auto-replace
+  remains disabled.
+- Source evidence is `30,240` truth rows, `194` media, `707` windows, with
+  `40/40/32` preferred-after/avoid-after/preferred-context entries. The next
+  device proof must show `LoRA Policy v01.02.00` and verify Korean/non-Korean
+  routing plus exact-cut behavior; no physical proof is claimed yet.
+
 2026-07-14:
 
-- Language policy `01.01.00` is vendored at bundle SHA-256
+- Prior language policy `01.01.00` was vendored at bundle SHA-256
   `a3c30b3adaacaff2d8e51d2a4b4a92c3b1182e0ecbfe4af32f5df2e9ed4dbd48`.
   Korean aliases use `kor_lora+kor_dl`; unknown languages fail closed to
   generic without Korean lexicon. Source/parity/build gates pass at

@@ -67,10 +67,10 @@ import Testing
 
     @Test func generatedLibraryIdentityAndProfileValuesMatchSharedSource() {
         #expect(SubtitleLearningPolicyLibrary.isValid)
-        #expect(SubtitleLearningPolicyLibrary.libraryVersion == "01.01.00")
+        #expect(SubtitleLearningPolicyLibrary.libraryVersion == "01.02.00")
         #expect(SubtitleLearningPolicyLibrary.schema == "aiss_taption.language_policy_manifest.v1")
         #expect(SubtitleLearningPolicyLibrary.profileID == "kor_lora+kor_dl")
-        #expect(SubtitleLearningPolicyLibrary.sourceSHA256 == "a3c30b3adaacaff2d8e51d2a4b4a92c3b1182e0ecbfe4af32f5df2e9ed4dbd48")
+        #expect(SubtitleLearningPolicyLibrary.sourceSHA256 == "efbcab2136e186e93e9384fbd2c1eee4a58b45d46b0c9b7a2c3f3071bd7b02ad")
         #expect(SubtitleLearningPolicyLibrary.learnedTargetCompactChars == 18)
         #expect(SubtitleLearningPolicyLibrary.hardMaxCompactChars == 26)
         #expect(SubtitleLearningPolicyLibrary.hardMaxDurationSec == 3.2)

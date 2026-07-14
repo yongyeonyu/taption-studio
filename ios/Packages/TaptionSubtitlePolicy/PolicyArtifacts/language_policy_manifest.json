@@ -1,22 +1,25 @@
 {
   "schema": "aiss_taption.language_policy_manifest.v1",
-  "policy_version": "01.01.00",
-  "bundle_sha256": "a3c30b3adaacaff2d8e51d2a4b4a92c3b1182e0ecbfe4af32f5df2e9ed4dbd48",
+  "policy_version": "01.02.00",
+  "bundle_sha256": "efbcab2136e186e93e9384fbd2c1eee4a58b45d46b0c9b7a2c3f3071bd7b02ad",
   "files": {
-    "generic_policy.json": "bc02d8ade959020f801be09b4623a08d47d2eb60ba5f64b1ff4dc5c64fb156d9",
-    "kor_dl.json": "0465487122ac7931f389f8f26271e20696e38a5798620d336c24a169dc8771c1",
-    "kor_lora.json": "3f4044d26be6369611505aa4e3becd498011c472fb7aee44282116a035b10ded",
-    "language_policy_registry_v1.json": "9ff7bf03d92ddb2dec194b9394a7723e15bb2b05167fbec5de5dbf969608db9c",
-    "symbol_policy.json": "35bad2787a6715af32ef87d88d73c6614775e7be1d44710dceabd0886e624b14"
+    "language_policy_registry_v1.json": "d37dcc6c03b3fb6e1387d78e4b6415217454a94316e0b3634a32da99e213735c",
+    "generic_policy.json": "fb739164b8137abead63881f7c2bed5657664e1a7ca09b5a04552082750e79ec",
+    "kor_dl.json": "47f41837236af644cae9f3efee47fdf62faadec73eb556e44b4fec84a6196eb2",
+    "kor_lora.json": "080f1b46d026588272a17b65578dffd8504ae5e217f8784d9a0cce6a34f90445",
+    "symbol_policy.json": "19315941865f1e14f2f6e2ce1a6b6351aad4f30ef189ae448e3474b362148558"
   },
   "source_checkpoint": {
-    "complete_pairs": 8,
+    "complete_pairs": 52,
     "total_pairs": 52,
-    "unique_truth_rows": 2610,
-    "source_revision": "b4b58e59a0c871aeb2955548b94af30b44ff83c965966b0fa60e272ff2f6837e"
+    "unique_truth_rows": 30240,
+    "media_count": 194,
+    "window_count": 707,
+    "source_revision": "55cf75c11ca95f64e4f83e3cedae62af3544074e929e992dbe310d99bc1c9e3f"
   },
   "promotion": {
     "current_version_owner_confirmed": true,
+    "full_training_complete": true,
     "future_full_training_requires_new_version": true,
     "runtime_auto_replace": false
   }

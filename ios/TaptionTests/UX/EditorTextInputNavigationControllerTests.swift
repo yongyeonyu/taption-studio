@@ -899,6 +899,26 @@ struct EditorTextInputNavigationControllerTests {
         #expect(!controller.isKeyboardRetentionActive)
         #expect(controller.consumeExplicitKeyboardHideIfReady(focusedSegmentID: segmentID))
         #expect(!controller.hasPendingExplicitKeyboardHide)
+        #expect(controller.isExplicitKeyboardHideLatched)
+        #expect(!controller.shouldRouteSpecialNavigationToTextEditing)
+
+        controller.beginKeyboardNavigationInteraction(from: segmentID)
+        #expect(controller.keyboardNavigationInteractionSourceID == nil)
+
+        controller.prepareFastNavigationFocusAcquisition(to: segmentID)
+        #expect(!controller.hasPendingSubtitleEditorFocusAcquisition)
+        #expect(!controller.isKeyboardRetentionActive)
+
+        controller.beginFastVerticalNavigation(to: UUID(), from: segmentID)
+        #expect(controller.keyboardNavigationInteractionSourceID == nil)
+
+        controller.clear(
+            preservingExplicitKeyboardHide: controller.isExplicitKeyboardHideSuppressionActive
+        )
+        #expect(controller.isExplicitKeyboardHideLatched)
+
+        controller.resumeTextEditingAfterExplicitKeyboardHide()
+        #expect(!controller.isExplicitKeyboardHideLatched)
     }
 
     @MainActor

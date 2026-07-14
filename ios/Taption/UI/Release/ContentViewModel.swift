@@ -272,6 +272,9 @@ final class ContentViewModel: ObservableObject {
                 before: oldValue,
                 previousTimelineCache: previousTimelineCache
             )
+            recordCorrectionSuggestionsFromLocalEdit(before: oldValue, after: subtitles)
+            scheduleSubtitleLintRefresh(before: oldValue, after: subtitles)
+            invalidatePreparedBilingualTrackIfNeeded()
         }
     }
     @Published var isImportPickerPresented = false
@@ -433,8 +436,11 @@ final class ContentViewModel: ObservableObject {
     @Published var voiceInputLiveVADSessionState: VoiceInputLiveVADSessionState?
     @Published var voiceScriptState: VoiceScriptAuthoringState
     @Published var timelineZoomScale: Double = 1.0
+    @Published var timelineViewportContentOffsetX: Double = 0
+    @Published var persistedTimelineSliceEditTarget: TimelineSliceEditTarget = .subtitle
     @Published var subtitleImportRepairPrompt: SubtitleImportRepairPromptState?
     @Published var subtitleSpeakerSavePrompt: SubtitleSpeakerSavePromptState?
+    @Published var subtitleLintFindings: [UUID: [SubtitleLintFinding]] = [:]
     @Published var betaDeviceTestEditModeProbeRequestID: UUID? = nil
     @Published var betaDeviceTestEditModeProbeSegmentID: UUID? = nil
     @Published var betaDeviceTestEditModeProbeStatus: String = "idle"
@@ -449,6 +455,13 @@ final class ContentViewModel: ObservableObject {
     @Published var av1TranscodingProgress: Double = 0.0
     @Published var whisperRecognitionMenuState = WhisperRecognitionMenuState()
     var activeAV1TranscodeTask: Task<Void, Never>? = nil
+    var subtitleLintRefreshTask: Task<Void, Never>? = nil
+    var bilingualSubtitlePreparationTask: Task<Void, Never>? = nil
+    var preparedBilingualCaptions: [BilingualCaption] = []
+    var preparedBilingualSourceRevision: Int?
+    var preparedBilingualTargetLanguage: String?
+    var hasRunSubtitleLearningDeviceProbe = false
+    var suppressCorrectionSuggestionRecording = false
     var activeAV1TranscodeService: AV1HEVCTranscodingService? = nil
     var previewProxyGenerationTask: Task<Void, Never>? = nil
     var activePreviewProxyURL: URL? = nil

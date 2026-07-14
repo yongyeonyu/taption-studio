@@ -796,6 +796,7 @@ extension ContentViewModel {
             return
         }
         let editEnvironment = assetState?.editEnvironment
+        let restoredWorkspace = editEnvironment?.editor?.workspace
         // Restore the saved selected clip only when its id still exists in the
         // reconstructed spine; otherwise select the first clip.
         let restoredSelectedClipID = editEnvironment?.editor?.selectedNLEClipID
@@ -840,6 +841,7 @@ extension ContentViewModel {
             subtitleStyleSettings = assetState.subtitleStyle.normalized
             videoCanvasDisplaySettings = assetState.videoCanvasDisplaySettings
             waveformSpeechRanges = assetState.speechRanges
+            applyLoadedProjectMarkers(assetState.markers ?? [])
             var restoredSettings = editorInterfaceSettings
             restoredSettings.waveformVADEnabled = assetState.waveformVADEnabled
             restoredSettings.waveformVADNoiseSuppressionEnabled =
@@ -853,7 +855,25 @@ extension ContentViewModel {
             reconstructed.subtitles,
             fps: currentImportedSubtitleNormalizationFPS
         )
-        selectedSubtitleID = nil
+        let restoredPlayheadFrame: Int? = editEnvironment?.editor?.lastPlayheadFrame.flatMap { frame in
+            guard frame >= 0, frame <= totalFrames else { return nil }
+            return frame
+        }
+        selectedSubtitleID = TaptionProjectWorkspaceRestorePolicy.selectedSubtitleID(
+            workspace: restoredWorkspace,
+            subtitles: subtitles,
+            fps: fps,
+            fallbackPlayheadFrame: restoredPlayheadFrame
+        )
+        timelineZoomScale = TaptionProjectWorkspaceRestorePolicy.zoomScale(
+            workspace: restoredWorkspace
+        )
+        timelineViewportContentOffsetX = TaptionProjectWorkspaceRestorePolicy.viewportContentOffsetX(
+            workspace: restoredWorkspace
+        )
+        persistedTimelineSliceEditTarget = TaptionProjectWorkspaceRestorePolicy.editTarget(
+            workspace: restoredWorkspace
+        )
         lastPlaybackActiveSubtitleID = nil
         resetSubtitleEditHistory()
         resetSubtitleSaveBaseline()
@@ -887,8 +907,7 @@ extension ContentViewModel {
 
         // Restore the saved playhead (edit status) when it lands inside the
         // timeline; frame 0 / out-of-range leaves the default start position.
-        if let playheadFrame = editEnvironment?.editor?.lastPlayheadFrame,
-           playheadFrame > 0, playheadFrame <= totalFrames {
+        if let playheadFrame = restoredPlayheadFrame, playheadFrame > 0 {
             seek(toFrame: playheadFrame, exact: true, clearsSelection: false)
         }
 
@@ -934,6 +953,11 @@ extension ContentViewModel {
                 "media_attached": .bool(mediaExists),
                 "edit_environment": .bool(editEnvironment != nil),
                 "asset_manifest_validated": .bool(assetState != nil),
+                "workspace_restored": .bool(restoredWorkspace != nil),
+                "workspace_selected_subtitle_id": .string(selectedSubtitleID?.uuidString ?? ""),
+                "workspace_zoom_scale": .double(timelineZoomScale),
+                "workspace_viewport_offset_x": .double(timelineViewportContentOffsetX),
+                "workspace_edit_target": .string(persistedTimelineSliceEditTarget.rawValue),
                 "status": .string("ok")
             ]
         )
@@ -2116,7 +2140,7 @@ extension ContentViewModel {
         } else {
             timelineMarkers = timelineMarkers.adding(
                 frame: frame,
-                id: "marker-\(frame)-\(timelineMarkers.count + 1)",
+                id: "marker-\(UUID().uuidString.lowercased())",
                 totalFrames: totalFrames
             )
             logAutomation("timeline_marker_added", fields: ["frame": .int(frame)])
@@ -2127,25 +2151,53 @@ extension ContentViewModel {
     /// Adds a marker at an explicit frame (e.g. a segment start) if one is not
     /// already there. Used by the segment context menu.
     func addMarker(atFrame frame: Int) {
+        _ = createMarker(atFrame: frame, source: "segment_context_menu")
+    }
+
+    @discardableResult
+    func createMarker(atFrame frame: Int, source: String = "timeline_ruler") -> TimelineMarker? {
         let totalFrames = max(1, videoState.totalFrames)
         let clamped = FrameClockSync.clampedFrame(frame, totalFrames: totalFrames)
-        guard timelineMarkers.nearestMarker(to: clamped, maximumDistance: 0) == nil else { return }
+        if let existing = timelineMarkers.nearestMarker(to: clamped, maximumDistance: 0) {
+            return existing
+        }
+        let marker = TimelineMarker(
+            id: "marker-\(UUID().uuidString.lowercased())",
+            frame: clamped
+        )
         timelineMarkers = timelineMarkers.adding(
             frame: clamped,
-            id: "marker-\(clamped)-\(timelineMarkers.count + 1)",
+            id: marker.id,
             totalFrames: totalFrames
         )
         logAutomation(
             "timeline_marker_added",
-            fields: ["frame": .int(clamped), "source": .string("segment_context_menu")]
+            fields: ["frame": .int(clamped), "source": .string(source)]
         )
         refreshMarkerUnsavedChanges()
+        return timelineMarkers.marker(withID: marker.id)
     }
 
     func removeMarker(id: String) {
         guard timelineMarkers.marker(withID: id) != nil else { return }
         timelineMarkers = timelineMarkers.removing(id: id)
         logAutomation("timeline_marker_removed", fields: ["marker_id": .string(id)])
+        refreshMarkerUnsavedChanges()
+    }
+
+    func updateMarkerMemo(id: String, memo: String) {
+        guard let marker = timelineMarkers.marker(withID: id) else { return }
+        let boundedMemo = String(memo.prefix(2_000))
+        guard marker.label != boundedMemo else { return }
+        timelineMarkers = timelineMarkers.updatingMemo(id: id, memo: boundedMemo)
+        logAutomation(
+            "timeline_marker_memo_updated",
+            fields: [
+                "marker_id": .string(id),
+                "frame": .int(marker.frame),
+                "memo_length": .int(boundedMemo.count)
+            ]
+        )
         refreshMarkerUnsavedChanges()
     }
 

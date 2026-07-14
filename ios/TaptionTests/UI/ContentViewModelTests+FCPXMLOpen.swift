@@ -104,9 +104,19 @@ extension ContentViewModelTests {
         )
 
         let fcpxmlURL = dir.appendingPathComponent("EnvProject.fcpxml")
+        let markers = [
+            AISSProjectMarker(
+                id: "marker-review",
+                frame: 24,
+                time: atFrame(24),
+                fps: 30,
+                label: "Review transition",
+                color: TimelineMarker.defaultColorHex
+            )
+        ]
         _ = try TaptionFCPXMLProjectWriter().write(
             to: fcpxmlURL, video: video, subtitles: subtitles, clips: clips,
-            environment: env, styleSettings: SubtitleStyleSettings()
+            environment: env, styleSettings: SubtitleStyleSettings(), markers: markers
         )
 
         let model = ContentViewModel(previewMode: false, automationLogger: { _, _ in })
@@ -116,6 +126,14 @@ extension ContentViewModelTests {
         // Selected clip + playhead restored from the sidecar.
         #expect(model.selectedNLEClipID == "fcpxml_clip_1")
         #expect(model.videoState.currentFrame == 45)
+        #expect(model.timelineMarkers.markers == [
+            TimelineMarker(
+                id: "marker-review",
+                frame: 24,
+                label: "Review transition",
+                colorHex: TimelineMarker.defaultColorHex
+            )
+        ])
     }
 
     @Test func loadFCPXMLProjectWithoutSidecarSelectsFirstClip() async throws {

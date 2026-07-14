@@ -1,5 +1,84 @@
 # Dex / KPD handoff
 
+## 2026-07-15 (Dex gate — Subtitle Learning / Correction Note integrated PASS)
+
+- Merged all 14 commits from `kpd/subtitle-correction-note` and completed the
+  merge-time wiring: opt-in post-STT correction, Settings navigation, shipped
+  registry availability, persistent D1 edit-derived suggestions, editor lint
+  highlighting, learning guidance and revision-gated bilingual SRT/FCPXML
+  export. Custom policies remain fail-closed unless validated, explicitly
+  enabled and covered by the current parity receipt.
+- `SpellCheckStage` uses `UITextChecker`; `TranslateStage` uses the view-owned
+  iOS 18+ `TranslationSession` and the iOS 26 installed-language route;
+  `GrammarRewriteStage` uses capability-gated `SystemLanguageModel` and keeps
+  identity fallback. All stages are text-only and run outside the interaction
+  path. A real-device probe found and fixed underscore BCP-47 tags such as
+  `en_CA` before the final gate.
+- AISS was read-only. Its nearest-rank fitter contract reproduced the fixture
+  compact-character cases and fitted policy as canonical byte-identical JSON.
+  Parity receipt SHA-256:
+  `686420b508d18d58bda37be6a5c1bc09c59dbc6c1f71af92b7b613f6d71d1822`.
+- Final iPad Pro 11-inch (M5) simulator focused learning/timeline/frame-grid/
+  undo gate: `147/147 PASS`, failures `0`, skipped `0`, xcresult
+  `Test-Taption-2026.07.15_03-52-44-+0900.xcresult`. Settings → Subtitle
+  Learning → Correction Note reachability: `1/1 PASS`, xcresult
+  `Test-Taption-2026.07.15_03-48-21-+0900.xcresult`.
+- `git diff --check`, version validation, generic Debug and generic Release
+  builds PASS. Connected iPad build/install/launch/readback PASS at
+  `01.02.38 (270)` Debug.
+- Final connected-iPad framework event is in
+  `ios/Reports/Automation/20260715-035156-subtitle-learning-probe-final-latest.jsonl`:
+  spell `This sentnce… -> This sentence…` (`available:en_CA`), translation
+  `안녕하세요. -> Hello.` (`installed_ready`) and grammar
+  `She don't likes… -> She doesn't like…` (`available`), all `changed=true`.
+- Physical XCUI menu automation was attempted twice but did not reach product
+  assertions because Xcode timed out while enabling Automation Mode. This is
+  retained as an infrastructure limitation, not converted to a product
+  failure; simulator navigation plus direct physical framework logs provide the
+  two separate proof surfaces.
+- **Deferred:** the optional P3 MLX neural adapter. No MLX dependency was added;
+  MIT/license review, charge/idle/thermal gates and interaction-yield proof stay
+  a separate batch. TestFlight was not uploaded in this gate.
+
+## 2026-07-15 (Dex integrated interaction gate — automated PASS, physical feel OPEN)
+
+- Owner-approved consolidated timeline interaction batch is implemented on top
+  of R1/R5 + D1 v1-v3. Focused gesture/keyboard/NLE trim/subtitle sync/undo,
+  marker/workspace/render and adjacent splice/index suites are logically
+  `286/286 PASS`. The later canonical marker-asset addition separately passes
+  writer round-trip `4/4` and real `ContentViewModel` FCPXML reopen `1/1` on the
+  iPad Pro 11-inch (M5) simulator. `git diff --check`, final generic Debug and
+  generic Release builds PASS; retained Swift 6 isolation warnings are
+  unchanged.
+- Connected iPad final-source build/install/launch/readback PASS at
+  `01.02.37 (269)` Debug. This supersedes the intermediate `01.02.36 (268)`
+  interaction install and includes the canonical marker-memo asset seam.
+- Valid 30-minute / 1,000-subtitle / 300-clip warm repeat session
+  `962FC1AE-C572-492A-BF1C-2EA18885147D`: forced-cold p95 `11.727 ms` versus the
+  retained `12.090 ms` baseline (improvement `0.363 ms`, about `3.0%`), while
+  still above the `8.33 ms` 120-Hz cold budget. Timeline rows `2,000`,
+  materialized editor rows `75`, maximum refresh `120Hz`, zoom failures `0`.
+  The first run immediately after re-staging the 1.7-GB fixture measured
+  `12.890 ms`; it is retained as cold-storage variance rather than hidden.
+- D1 device counter remains PASS: supported timing/cancel/delete/add mutations
+  caused full rebuild `0/0/0/0`; the intended unsupported fallback caused `1`.
+  Evidence:
+  `ios/Reports/BetaDeviceTest/01.02.36-268-d1-splice-probe-warm-rerun/`.
+- Implemented UX scope includes common-center red/green beans with symmetric
+  split and center dwell catches; selected-clip trim and boundary-touching-only
+  subtitle sync; playhead-preserving NLE undo/redo; analysis-piece join;
+  simplified clip/subtitle/waveform visuals; wide-zoom filename-style subtitle
+  text; red/yellow user markers with memo/long-press delete; canonical marker
+  memo plus editor workspace persistence; and stable text-navigation/explicit
+  keyboard-hide suppression.
+- **OPEN / release hold:** real-finger feel for both two-finger and handle paths
+  (pre-0.5 hard sweep pin, 0.5 promotion, center reversal no-op), external-
+  keyboard `<< / >>` stability and explicit hide, plus quick physical trim/
+  undo and marker reopen observation. App `268` was relaunched in normal mode
+  for this owner check. No archive/TestFlight or final commit/push is claimed
+  until this gate passes. Build `269` is launched in normal mode for the single
+  combined owner check.
+
 ## 2026-07-14 (Dex gate — R1/R5 + D1 device PASS, detent physical OPEN)
 
 - Dex focused gate `66/66 PASS`; `git diff --check`, generic Debug and generic

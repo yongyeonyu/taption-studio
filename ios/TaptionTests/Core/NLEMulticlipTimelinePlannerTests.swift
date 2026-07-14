@@ -592,6 +592,47 @@ struct NLEMulticlipTimelinePlannerTests {
         )
     }
 
+    @Test func analysisBoundaryJoinsBySourceInstanceLineageWithoutLegacyIDPrefix() throws {
+        let clips = [
+            mappedClip(
+                id: "analysis-left",
+                order: 0,
+                startFrame: 0,
+                endFrame: 90,
+                sourceMediaFrameCount: 180,
+                instance: "analysis-run-1"
+            ),
+            mappedClip(
+                id: "analysis-right",
+                order: 1,
+                startFrame: 90,
+                endFrame: 180,
+                sourceStartFrame: 90,
+                sourceMediaFrameCount: 180,
+                instance: "analysis-run-1"
+            )
+        ]
+
+        let target = try #require(
+            NLEMulticlipTimelinePlanner.nearestJoinableClipBoundaryTarget(
+                atFrame: 90,
+                toleranceFrames: 0,
+                in: clips,
+                timelineFPS: 30
+            )
+        )
+        #expect(target.leftClipID == "analysis-left")
+        #expect(target.rightClipID == "analysis-right")
+        #expect(
+            NLEMulticlipTimelinePlanner.joiningAdjacentClip(
+                clipID: target.selectedClipID,
+                direction: target.joinDirection,
+                in: clips,
+                timelineFPS: 30
+            )?.clips.count == 1
+        )
+    }
+
     @Test func clipMergeProposalOpensOnlyWhenLengthenWouldCrossNeighbor() throws {
         let clips = [
             mappedClip(id: "clip_a", order: 0, startFrame: 0, endFrame: 90, displayName: "A.mov", sourceMediaFrameCount: 180),

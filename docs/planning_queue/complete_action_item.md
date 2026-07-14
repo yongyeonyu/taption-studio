@@ -13,6 +13,24 @@
   `docs/archive_legacy/history_ledgers_20260628/complete_action_item_complete.md`로
   분리 이관했다.
 
+## 2026-07-15
+
+### Language policy `01.02.00` full-corpus promotion
+
+- Vendored AI Subtitle Studio's completed `52/52` Korean policy bundle
+  byte-for-byte as active `01.02.00`, profile `kor_lora+kor_dl`, SHA-256
+  `efbcab2136e186e93e9384fbd2c1eee4a58b45d46b0c9b7a2c3f3071bd7b02ad`.
+- Source evidence is `30,240` unique truth rows, `194` media, `707` windows,
+  and source revision
+  `55cf75c11ca95f64e4f83e3cedae62af3544074e929e992dbe310d99bc1c9e3f`.
+  The Korean boundary lexicon has `40` preferred-after, `40` avoid-after, and
+  `32` preferred-context entries.
+- Python canonical byte/hash parity passes, and the Swift Package routing,
+  metadata, Help identity, candidate-receipt, and lexicon evidence tests pass
+  `6/6`. Automatic runtime replacement remains disabled.
+- This was a source/policy transfer only. Physical Help and Korean/non-Korean
+  Auto Caption behavior proof remains in the active queue.
+
 ## 2026-07-14
 
 ### `01.02.31 (263)` post-C116 waveform owner, P2/P3 and LoRA candidate handoff

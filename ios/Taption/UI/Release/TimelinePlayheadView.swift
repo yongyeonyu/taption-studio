@@ -708,7 +708,6 @@ struct TimelineViewportPlayheadView: View {
     var body: some View {
         GeometryReader { proxy in
             let clampedXPosition = min(max(0, xPosition), max(0, proxy.size.width))
-            let markerY = max(6, min(proxy.size.height - 6, circleY))
             let resolvedLineHeight = max(1, min(proxy.size.height, lineEndY ?? proxy.size.height))
             // Help-screenshot seam (DEBUG + internal only): the purple frame-precise
             // scrub playhead is normally only visible mid long-press. When
@@ -726,25 +725,6 @@ struct TimelineViewportPlayheadView: View {
             let lineColor = isPlayheadSnapped
                 ? Color(red: 1.0, green: 0.1, blue: 0.1)
                 : accent
-            let isWaveformPlayhead = showsMarker && lineEndY == nil
-            let rulerHeight = CGFloat(46)
-            let handleTopY = isWaveformPlayhead
-                ? rulerHeight
-                : max(0, markerY - CGFloat(PlayheadVisualState.subtitleTrackMarkerDiameter / 2))
-            let handleHeight = isWaveformPlayhead
-                ? max(0, resolvedLineHeight - rulerHeight)
-                : max(
-                    CGFloat(PlayheadVisualState.playheadHandleWidth),
-                    resolvedLineHeight - handleTopY
-                )
-            let handleWidth = CGFloat(PlayheadVisualState.playheadHandleWidth * PlayheadVisualState.waveformHandleVisibleWidthScale)
-            let handleCornerRadius = handleWidth / 2
-            let resolvedHandleHeight = isWaveformPlayhead
-                ? handleHeight * CGFloat(PlayheadVisualState.waveformHandleVisibleHeightScale)
-                : handleHeight
-            let resolvedHandleTopY = isWaveformPlayhead
-                ? handleTopY + (handleHeight - resolvedHandleHeight) / 2
-                : handleTopY
 
             ZStack(alignment: .topLeading) {
                 if showsLine {
@@ -752,24 +732,6 @@ struct TimelineViewportPlayheadView: View {
                         .fill(lineColor.opacity(PlayheadVisualState.playheadLineOpacity))
                         .frame(width: 1, height: resolvedLineHeight)
                         .position(x: clampedXPosition, y: resolvedLineHeight / 2)
-                }
-                if showsMarker {
-                    RoundedRectangle(
-                        cornerRadius: handleCornerRadius,
-                        style: .continuous
-                    )
-                        .fill(accent)
-                        .frame(width: handleWidth, height: resolvedHandleHeight)
-                        .overlay(
-                            RoundedRectangle(
-                                cornerRadius: handleCornerRadius,
-                                style: .continuous
-                            )
-                            .stroke(Color.white.opacity(0.8), lineWidth: 1)
-                        )
-                        .shadow(color: accent.opacity(0.22), radius: 2, y: 1)
-                        .position(x: clampedXPosition, y: resolvedHandleTopY + resolvedHandleHeight / 2)
-                        .opacity(0.3)
                 }
             }
         }
@@ -822,6 +784,8 @@ struct PlayheadInteractiveSliceOverlay: View {
     @State private var beanPhase: PlayheadSelectionBeanPhase = .resting
     @State private var sliceTemporalDetentState = PlayheadSliceTemporalDetentState()
     @State private var temporallyResolvedSliceOffsetY: CGFloat = 0
+    @State private var lastRawSliceOffsetY: CGFloat = 0
+    @State private var sliceTemporalDetentTask: Task<Void, Never>?
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     private var isScrubbingActive: Bool {
@@ -883,10 +847,9 @@ struct PlayheadInteractiveSliceOverlay: View {
                 .zIndex(2)
                 .opacity(redKnobOpacity)
 
-            // "초록콩" resting placement (owner queue (c)): while no slice drag
-            // is in flight and the current slice-edit target is actionable, the
-            // green split circle rests at the 50% midpoint of the selected
-            // target's band instead of appearing only mid-slice.
+            // "초록콩" remains visible whenever the current slice target is
+            // actionable, but clip/subtitle selection no longer changes its
+            // resting height: both start at the common playhead center.
             if showsRestingSelectionBean {
                 Circle()
                     .fill(restingSelectionBeanAccent)
@@ -901,21 +864,6 @@ struct PlayheadInteractiveSliceOverlay: View {
                     .opacity(0.92)
                     .zIndex(1.8)
             }
-
-            Capsule(style: .continuous)
-                .fill(accent.opacity(0.34))
-                .overlay(
-                    Capsule(style: .continuous)
-                        .stroke(Color.white.opacity(0.76), lineWidth: 1)
-                )
-                .shadow(color: accent.opacity(0.28), radius: 3, y: 1)
-                .frame(
-                    width: CGFloat(PlayheadVisualState.playheadHandleWidth),
-                    height: subtitleOvalHandleVisibleHeight
-                )
-                .position(x: xPosition, y: ovalHandleCenterY)
-                .allowsHitTesting(false)
-                .zIndex(1.5)
 
             Rectangle()
                 .fill(Color.white.opacity(0.001))
@@ -1053,11 +1001,7 @@ struct PlayheadInteractiveSliceOverlay: View {
 
     private var restingSelectionBeanCenterY: CGFloat {
         PlayheadSelectionBeanPolicy.restingCenterY(
-            editTarget: editTarget,
-            clipTopY: clipTopY,
-            clipBottomY: clipBottomY,
-            subtitleTopY: segmentTopY,
-            subtitleBottomY: subtitleBottomY
+            playheadCenterY: gripRestingCenterY
         )
     }
 
@@ -1132,8 +1076,10 @@ struct PlayheadInteractiveSliceOverlay: View {
                         dragIntent = .slice
                         isDragging = true
                         dragStartLocY = gripRestingCenterY
+                        sliceTemporalDetentTask?.cancel()
                         sliceTemporalDetentState.reset()
                         temporallyResolvedSliceOffsetY = 0
+                        lastRawSliceOffsetY = 0
                         onBeginSliceDrag()
                         onSliceDragActivityChanged(true)
                     case .playheadDrag:
@@ -1147,23 +1093,8 @@ struct PlayheadInteractiveSliceOverlay: View {
                 switch dragIntent {
                 case .slice:
                     dragCurrentLocY = gripRestingCenterY + value.translation.height
-                    let rawOffsetY = value.translation.height
-                    let splitOffsetY: CGFloat
-                    if rawOffsetY > 0 {
-                        splitOffsetY = ((segmentTopY + subtitleBottomY) / 2) - gripRestingCenterY
-                    } else {
-                        splitOffsetY = ((clipTopY + clipBottomY) / 2) - gripRestingCenterY
-                    }
-                    // First offset past this drag's geometric plateau
-                    // (midpoint catch + detent band), so a 0.5 s hold clears
-                    // handleDragDetentResolution's pin and lands on delete.
-                    let deleteOffsetY = rawOffsetY > 0
-                        ? splitOffsetY + SubtitleSegmentSliceGesture.playheadSliceSplitDetentBand
-                        : splitOffsetY - SubtitleSegmentSliceGesture.playheadSliceSplitDetentBand
-                    temporallyResolvedSliceOffsetY = sliceTemporalDetentState.resolve(
-                        rawOffsetY: rawOffsetY,
-                        splitOffsetY: splitOffsetY,
-                        deleteOffsetY: deleteOffsetY,
+                    updateTemporalSliceOffset(
+                        rawOffsetY: value.translation.height,
                         now: ProcessInfo.processInfo.systemUptime
                     )
                     let detentResolution = currentDragDetentResolution
@@ -1209,8 +1140,11 @@ struct PlayheadInteractiveSliceOverlay: View {
                             isDragging: false
                         )
                         withAnimation(.easeOut(duration: 0.12)) {
+                            sliceTemporalDetentTask?.cancel()
+                            sliceTemporalDetentTask = nil
                             sliceTemporalDetentState.reset()
                             temporallyResolvedSliceOffsetY = 0
+                            lastRawSliceOffsetY = 0
                             resetDragState()
                         }
                     }
@@ -1264,6 +1198,68 @@ struct PlayheadInteractiveSliceOverlay: View {
         let adjustedTranslation = editorInterfaceSettings.invertsTrackpadDirection ? -translationX : translationX
         let viewportX = layout.playheadScreenX + adjustedTranslation
         return layout.frame(atViewportX: viewportX, totalFrames: timelineTotalFrames)
+    }
+
+    private func updateTemporalSliceOffset(rawOffsetY: CGFloat, now: TimeInterval) {
+        lastRawSliceOffsetY = rawOffsetY
+        let offsets = temporalDetentOffsets(for: rawOffsetY)
+        temporallyResolvedSliceOffsetY = sliceTemporalDetentState.resolve(
+            rawOffsetY: rawOffsetY,
+            splitOffsetY: offsets.split,
+            deleteOffsetY: offsets.delete,
+            now: now
+        )
+        scheduleTemporalSlicePromotionIfNeeded(now: now)
+    }
+
+    private func temporalDetentOffsets(for rawOffsetY: CGFloat) -> (split: CGFloat, delete: CGFloat) {
+        let direction = rawOffsetY == 0
+            ? (sliceTemporalDetentState.pendingDirection != 0
+                ? sliceTemporalDetentState.pendingDirection
+                : sliceTemporalDetentState.direction)
+            : (rawOffsetY > 0 ? 1 : -1)
+        let splitOffsetY: CGFloat
+        if direction >= 0 {
+            splitOffsetY = ((segmentTopY + subtitleBottomY) / 2) - gripRestingCenterY
+        } else {
+            splitOffsetY = ((clipTopY + clipBottomY) / 2) - gripRestingCenterY
+        }
+        let deleteOffsetY = direction >= 0
+            ? splitOffsetY + SubtitleSegmentSliceGesture.playheadSliceSplitDetentBand
+            : splitOffsetY - SubtitleSegmentSliceGesture.playheadSliceSplitDetentBand
+        return (splitOffsetY, deleteOffsetY)
+    }
+
+    private func scheduleTemporalSlicePromotionIfNeeded(now: TimeInterval) {
+        sliceTemporalDetentTask?.cancel()
+        sliceTemporalDetentTask = nil
+        guard let remaining = sliceTemporalDetentState.activeDwellRemaining(at: now),
+              remaining > 0 else {
+            return
+        }
+        sliceTemporalDetentTask = Task { @MainActor in
+            try? await Task.sleep(
+                nanoseconds: UInt64((remaining * 1_000_000_000).rounded(.up))
+            )
+            guard !Task.isCancelled,
+                  isDragging,
+                  dragIntent == .slice else {
+                return
+            }
+            updateTemporalSliceOffset(
+                rawOffsetY: lastRawSliceOffsetY,
+                now: ProcessInfo.processInfo.systemUptime
+            )
+            let detentResolution = currentDragDetentResolution
+            onSliceDragOffsetChanged(
+                detentResolution?.detentedOffsetY ?? temporallyResolvedSliceOffsetY
+            )
+            updateSelectionBeanPhase(
+                travelPastMidpoint: detentResolution?.travelPastMidpoint,
+                rawOffsetY: lastRawSliceOffsetY,
+                isDragging: true
+            )
+        }
     }
 
     /// Advances the green-bean state machine and emits the transition-only
@@ -1348,6 +1344,8 @@ struct PlayheadInteractiveSliceOverlay: View {
     }
 
     private func resetDragState() {
+        sliceTemporalDetentTask?.cancel()
+        sliceTemporalDetentTask = nil
         isDragging = false
         dragIntent = .pending
         dragStartLocY = 0

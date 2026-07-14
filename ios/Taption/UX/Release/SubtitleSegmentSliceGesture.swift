@@ -47,64 +47,6 @@ nonisolated struct PlayheadHandleDragDetentResolution: Equatable, Sendable {
     let travelPastMidpoint: CGFloat?
 }
 
-/// Temporal latch layered on top of the geometric 50% detent. The first sweep
-/// can never cross directly into the destructive stage: it stays caught at the
-/// split for the dwell interval, and holding through the dwell WITHOUT lifting
-/// escalates to the destructive (100%) stage automatically — the same result as
-/// dragging the full travel (owner 2026-07-14: reduce the old 1.0 s latch to
-/// 0.5 s and make a 0.5 s hold behave exactly like the 100% move; this
-/// supersedes the earlier post-dwell fresh-movement re-engagement contract).
-/// Pulling back above the catch still cancels at any time.
-nonisolated struct PlayheadSliceTemporalDetentState: Equatable, Sendable {
-    static let dwellDuration: TimeInterval = 0.5
-
-    private(set) var direction = 0
-    private(set) var caughtAt: TimeInterval?
-
-    /// `splitOffsetY` is the catch point and `deleteOffsetY` the first offset
-    /// past the caller's own detent plateau, BOTH in the caller's offset domain
-    /// (fixed finger-travel for the two-finger surface, band geometry for the
-    /// handle drag) so the escalated value is guaranteed to clear that caller's
-    /// downstream geometric detent.
-    mutating func resolve(
-        rawOffsetY: CGFloat,
-        splitOffsetY: CGFloat,
-        deleteOffsetY: CGFloat,
-        now: TimeInterval
-    ) -> CGFloat {
-        let sign = rawOffsetY == 0 ? 0 : (rawOffsetY > 0 ? 1 : -1)
-        let splitTravel = abs(splitOffsetY)
-        let rawTravel = abs(rawOffsetY)
-        guard sign != 0, splitTravel > 0, rawTravel >= splitTravel else {
-            reset()
-            return rawOffsetY
-        }
-        if direction != sign {
-            reset()
-            direction = sign
-            caughtAt = now
-            return splitOffsetY
-        }
-        guard let caughtAt else {
-            self.caughtAt = now
-            return splitOffsetY
-        }
-        guard now - caughtAt >= Self.dwellDuration else {
-            return splitOffsetY
-        }
-        // Held through the dwell without lifting: resolve as if the drag had
-        // traveled the full 100%.
-        return sign > 0
-            ? max(rawOffsetY, deleteOffsetY)
-            : min(rawOffsetY, deleteOffsetY)
-    }
-
-    mutating func reset() {
-        direction = 0
-        caughtAt = nil
-    }
-}
-
 nonisolated enum SubtitleSegmentSliceGesture {
     static let defaultSegmentHeight: CGFloat = 70
     static let playheadSliceSplitThreshold: CGFloat = 34

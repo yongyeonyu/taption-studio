@@ -325,8 +325,7 @@ struct SubtitleSplitPopupView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(appUILocalization.text(AppUIStrings.splitSubtitleTitle))
-                    .font(.system(size: 22, weight: .bold))
-                    .tracking(0.5)
+                    .font(.system(size: TaptionControlMetrics.popupTitleFontSize, weight: .bold))
                     .foregroundStyle(Color.white)
                 Spacer()
             }
@@ -343,20 +342,22 @@ struct SubtitleSplitPopupView: View {
                     moveCursor(by: -1)
                 }
                 .buttonStyle(.plain)
-                .font(.system(size: 22, weight: .bold, design: .monospaced))
+                .font(.system(size: TaptionControlMetrics.textButtonFontSize, weight: .bold, design: .monospaced))
                 .foregroundStyle(Color.white.opacity(canMoveLeft ? 0.92 : 0.26))
-                .frame(width: 52, height: 44)
+                .frame(width: 44, height: TaptionControlMetrics.textButtonVisibleHeight)
                 .overlay(RoundedRectangle(cornerRadius: 0).stroke(Color.white.opacity(0.18), lineWidth: 1))
+                .padding(.vertical, (TaptionControlMetrics.minimumTouchTargetHeight - TaptionControlMetrics.textButtonVisibleHeight) / 2)
                 .disabled(!canMoveLeft)
 
                 Button(">") {
                     moveCursor(by: 1)
                 }
                 .buttonStyle(.plain)
-                .font(.system(size: 22, weight: .bold, design: .monospaced))
+                .font(.system(size: TaptionControlMetrics.textButtonFontSize, weight: .bold, design: .monospaced))
                 .foregroundStyle(Color.white.opacity(canMoveRight ? 0.92 : 0.26))
-                .frame(width: 52, height: 44)
+                .frame(width: 44, height: TaptionControlMetrics.textButtonVisibleHeight)
                 .overlay(RoundedRectangle(cornerRadius: 0).stroke(Color.white.opacity(0.18), lineWidth: 1))
+                .padding(.vertical, (TaptionControlMetrics.minimumTouchTargetHeight - TaptionControlMetrics.textButtonVisibleHeight) / 2)
                 .disabled(!canMoveRight)
 
                 Spacer()
@@ -364,12 +365,12 @@ struct SubtitleSplitPopupView: View {
                     onSplit(currentParts.left, currentParts.right)
                 }
                 .buttonStyle(.plain)
-                .font(.system(size: 20, weight: .bold))
-                .tracking(0.6)
+                .font(.system(size: TaptionControlMetrics.textButtonFontSize, weight: .bold))
                 .foregroundStyle(Color.black)
-                .padding(.horizontal, 24)
-                .frame(height: 40)
+                .padding(.horizontal, TaptionControlMetrics.textButtonHorizontalPadding)
+                .frame(height: TaptionControlMetrics.textButtonVisibleHeight)
                 .background(Color.cyan.opacity(0.95))
+                .padding(.vertical, (TaptionControlMetrics.minimumTouchTargetHeight - TaptionControlMetrics.textButtonVisibleHeight) / 2)
                 .disabled(currentParts.left.isEmpty && currentParts.right.isEmpty)
                 .opacity((currentParts.left.isEmpty && currentParts.right.isEmpty) ? 0.55 : 1)
             }
@@ -417,7 +418,7 @@ struct SubtitleActionGridButton: View {
         Button(action: performAction) {
             ZStack {
                 Text(title)
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.system(size: TaptionControlMetrics.textButtonFontSize, weight: .bold))
                     .lineLimit(1)
                     .minimumScaleFactor(0.72)
 
@@ -432,7 +433,7 @@ struct SubtitleActionGridButton: View {
                 }
             }
             .frame(maxWidth: .infinity)
-            .frame(height: 40)
+            .frame(height: TaptionControlMetrics.textButtonVisibleHeight)
         }
             .buttonStyle(
                 SubtitleActionGridButtonStyle(

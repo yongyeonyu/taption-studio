@@ -3,39 +3,11 @@ import Foundation
 import Testing
 @testable import Taption
 
-// Owner queue (c) 2026-07-11 — "초록콩 재설계": the green bean rests at the 50%
-// midpoint of the selected slice-edit target, snaps there with a strong magnet,
-// and one further deliberate push past the magnet deletes the target.
+// Owner 2026-07-15: the green bean starts at the common playhead center;
+// direction chooses clip/subtitle while the midpoint detent remains shared.
 struct PlayheadSelectionBeanPolicyTests {
-    @Test func restingBeanCentersOnSelectedTargetBandMidpoint() {
-        #expect(
-            PlayheadSelectionBeanPolicy.restingCenterY(
-                editTarget: .subtitle,
-                clipTopY: 20,
-                clipBottomY: 80,
-                subtitleTopY: 120,
-                subtitleBottomY: 180
-            ) == 150
-        )
-        #expect(
-            PlayheadSelectionBeanPolicy.restingCenterY(
-                editTarget: .clip,
-                clipTopY: 20,
-                clipBottomY: 80,
-                subtitleTopY: 120,
-                subtitleBottomY: 180
-            ) == 50
-        )
-        // Reversed band edges normalize to the same midpoint.
-        #expect(
-            PlayheadSelectionBeanPolicy.restingCenterY(
-                editTarget: .clip,
-                clipTopY: 80,
-                clipBottomY: 20,
-                subtitleTopY: 180,
-                subtitleBottomY: 120
-            ) == 50
-        )
+    @Test func restingBeanUsesCommonPlayheadCenter() {
+        #expect(PlayheadSelectionBeanPolicy.restingCenterY(playheadCenterY: 100) == 100)
     }
 
     @Test func magnetStaysInLockstepWithTheSliceDetent() {

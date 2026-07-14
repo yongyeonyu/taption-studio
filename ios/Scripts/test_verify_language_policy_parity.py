@@ -18,10 +18,10 @@ class LanguagePolicyParityTests(unittest.TestCase):
         result = MODULE.verify(root)
 
         self.assertEqual(result["status"], "PASS")
-        self.assertEqual(result["policy_version"], "01.01.00")
+        self.assertEqual(result["policy_version"], "01.02.00")
         self.assertEqual(
             result["bundle_sha256"],
-            "a3c30b3adaacaff2d8e51d2a4b4a92c3b1182e0ecbfe4af32f5df2e9ed4dbd48",
+            "efbcab2136e186e93e9384fbd2c1eee4a58b45d46b0c9b7a2c3f3071bd7b02ad",
         )
         self.assertEqual(result["korean_profile"], "kor_lora+kor_dl")
         self.assertEqual(result["generic_profile"], "generic_policy")

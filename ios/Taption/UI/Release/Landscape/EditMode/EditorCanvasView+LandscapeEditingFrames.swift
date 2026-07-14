@@ -442,6 +442,12 @@ extension EditorCanvasView {
             }
         }
         let targetFrame = landscapeEditingPlaybackBoundaryTargetFrame(direction: direction)
+        if editorMode.isEditing {
+            // The boundary jump can replace the active subtitle UITextView.
+            // Claim the stable responder before that mutation so UIKit never
+            // emits a keyboard 498 -> 0 -> 498 collapse.
+            textInputNavigationController.prepareKeyboardRetentionForViewReplacement()
+        }
         action()
         if editorMode.isEditing {
             // Coalesce the editing-target focus transfer so an accepted burst settles

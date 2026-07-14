@@ -19,6 +19,7 @@ final class TimelineInteractionStateStore: ObservableObject {
     @Published var viewportState = TimelineViewportState()
 
     private var pendingZoomScalePropagation: Task<Void, Never>?
+    private var pendingViewportOffsetPropagation: Task<Void, Never>?
 
     /// Binding facade so protected consumers (`TimelineViewportCanvas`,
     /// timeline contexts) keep their `Binding<...>` signatures unchanged.
@@ -40,10 +41,28 @@ final class TimelineInteractionStateStore: ObservableObject {
         zoomState.zoomToScale(scale)
     }
 
+    func restoreWorkspace(zoomScale: Double, viewportContentOffsetX: Double) {
+        zoomState.zoomToScale(zoomScale)
+        viewportState = TimelineViewportState(
+            contentOffsetX: CGFloat(viewportContentOffsetX.isFinite ? viewportContentOffsetX : 0)
+        )
+    }
+
+    func restoreViewportContentOffsetX(_ value: Double) {
+        guard value.isFinite else { return }
+        let offset = CGFloat(value)
+        guard abs(viewportState.contentOffsetX - offset) > 0.5 else { return }
+        viewportState = TimelineViewportState(contentOffsetX: offset)
+    }
+
     /// Preformed distinct publisher so `onReceive` call sites stay trivially
     /// type-checkable inside large SwiftUI bodies.
     var zoomStateDistinctPublisher: AnyPublisher<TimelineZoomState, Never> {
         $zoomState.removeDuplicates().eraseToAnyPublisher()
+    }
+
+    var viewportStateDistinctPublisher: AnyPublisher<TimelineViewportState, Never> {
+        $viewportState.removeDuplicates().eraseToAnyPublisher()
     }
 
     /// Debounced zoom publish into the observable view model (moved here from
@@ -75,6 +94,34 @@ final class TimelineInteractionStateStore: ObservableObject {
         pendingZoomScalePropagation = nil
         if publishedScale != zoomState.scale {
             onSettled(zoomState.scale)
+        }
+    }
+
+    func scheduleViewportOffsetPropagation(
+        offsetX: CGFloat,
+        publishedOffsetX: Double,
+        onSettled: @escaping @MainActor (Double) -> Void
+    ) {
+        let value = Double(offsetX)
+        guard value.isFinite, abs(publishedOffsetX - value) > 0.5 else { return }
+        pendingViewportOffsetPropagation?.cancel()
+        pendingViewportOffsetPropagation = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 200_000_000)
+            guard !Task.isCancelled else { return }
+            onSettled(value)
+        }
+    }
+
+    func flushViewportOffsetPropagation(
+        publishedOffsetX: Double,
+        onSettled: @MainActor (Double) -> Void
+    ) {
+        guard pendingViewportOffsetPropagation != nil else { return }
+        pendingViewportOffsetPropagation?.cancel()
+        pendingViewportOffsetPropagation = nil
+        let value = Double(viewportState.contentOffsetX)
+        if value.isFinite, abs(publishedOffsetX - value) > 0.5 {
+            onSettled(value)
         }
     }
 }

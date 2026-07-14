@@ -482,9 +482,7 @@ struct SegmentTimelineBlockView: View, Equatable {
         max(1, block.endFrame - block.startFrame)
     }
 
-    private var blockEdgeInset: CGFloat {
-        min(58, max(46, blockDisplayWidth * 0.2))
-    }
+    private var blockEdgeInset: CGFloat { 5 }
 
     private var usesAggressivePhoneSegmentSimplification: Bool {
         UIDevice.current.userInterfaceIdiom == .phone && blockDisplayWidth < 88

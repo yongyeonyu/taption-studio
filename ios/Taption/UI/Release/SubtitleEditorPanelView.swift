@@ -29,6 +29,7 @@ struct SubtitleEditorPanelView: View {
     let visibleTarget: SubtitleEditorVisibleTargetRequest?
     let navigationFocusFrame: Int?
     let overlappingSubtitleIDs: Set<UUID>
+    let lintedSubtitleIDs: Set<UUID>
     let unsavedSubtitleChanges: SubtitleUnsavedChangeSet
     let subtitleStyleSettings: SubtitleStyleSettings
     let isPremiumActive: Bool
@@ -282,6 +283,7 @@ struct SubtitleEditorPanelView: View {
             isActive: isActive,
             isSelected: isSelected,
             isTimingOverlapping: isOverlapping,
+            hasLintFinding: lintedSubtitleIDs.contains(segment.id),
             hasUnsavedTimingChange: unsavedSubtitleChanges.hasTimingHighlight(for: segment.id),
             hasUnsavedTextChange: unsavedSubtitleChanges.hasTextChange(for: segment.id),
             subtitleStyleSettings: subtitleStyleSettings,

@@ -1802,10 +1802,10 @@ struct SubtitleFrameTrackView: View, Equatable {
                         width: displayWidth,
                         height: segmentBlockHeight
                     ),
-                    displayLines: displayLines,
+                    displayLines: [displayLines.joined(separator: " ")],
                     hasUnsavedTextChange: context.unsavedSubtitleChanges.hasTextChange(for: segment.id),
                     hasRecognizedVoiceInputText: VoiceInputPlaceholderPolicy.isRecognizedTranscript(segment),
-                    edgeInset: min(58, max(46, displayWidth * 0.2))
+                    edgeInset: 5
                 )
             }
             let c116StaticTextRasterResolution = staticTextRasterCache.resolveTiles(

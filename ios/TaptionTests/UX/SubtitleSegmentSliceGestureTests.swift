@@ -231,18 +231,11 @@ struct SubtitleSegmentSliceGestureTests {
             subtitleTopY: 120,
             subtitleBottomY: 180
         )
-        let beanCatchY = PlayheadSelectionBeanPolicy.restingCenterY(
-            editTarget: .subtitle,
-            clipTopY: 20,
-            clipBottomY: 80,
-            subtitleTopY: 120,
-            subtitleBottomY: 180
-        )
+        let beanCatchY = PlayheadSelectionBeanPolicy.restingCenterY(playheadCenterY: resting)
         #expect(handleCatchY == 150)
         #expect(twoFingerCatchY == 150)
-        #expect(beanCatchY == 150)
+        #expect(beanCatchY == resting)
         #expect(handleCatchY == twoFingerCatchY)
-        #expect(twoFingerCatchY == beanCatchY)
     }
 
     // Degenerate geometry (band not on the drag's side of the resting point)
@@ -567,16 +560,39 @@ struct SubtitleSegmentSliceGestureTests {
         #expect(state.resolve(rawOffsetY: 40, splitOffsetY: 34, deleteOffsetY: 114, now: 10.8) == 34)
     }
 
-    @Test func temporalDetentIsSymmetricAndResetsOnReverse() {
+    @Test func temporalDetentIsSymmetricAndCatchesAtCenterOnReverse() {
         var state = PlayheadSliceTemporalDetentState()
         #expect(state.resolve(rawOffsetY: -180, splitOffsetY: -30, deleteOffsetY: -110, now: 20) == -30)
         #expect(state.resolve(rawOffsetY: -180, splitOffsetY: -30, deleteOffsetY: -110, now: 20.49) == -30)
         // 0.5 s hold on the clip side escalates to the clip delete stage.
         #expect(state.resolve(rawOffsetY: -35, splitOffsetY: -30, deleteOffsetY: -110, now: 20.5) == -110)
-        // Reversing direction re-catches at the new side's split.
-        #expect(state.resolve(rawOffsetY: 180, splitOffsetY: 30, deleteOffsetY: 110, now: 20.6) == 30)
-        // And the fresh catch obeys its own dwell before escalating.
-        #expect(state.resolve(rawOffsetY: 180, splitOffsetY: 30, deleteOffsetY: 110, now: 21.0) == 30)
-        #expect(state.resolve(rawOffsetY: 35, splitOffsetY: 30, deleteOffsetY: 110, now: 21.1) == 110)
+        // Reversing direction catches at the common center. Even a hard sweep
+        // cannot enter the opposite edit during the center dwell.
+        #expect(state.resolve(rawOffsetY: 180, splitOffsetY: 30, deleteOffsetY: 110, now: 20.6) == 0)
+        #expect(state.centerDwellRemaining(at: 20.6) == 0.5)
+        #expect(state.activeDwellRemaining(at: 20.6) == 0.5)
+        #expect(state.resolve(rawOffsetY: 180, splitOffsetY: 30, deleteOffsetY: 110, now: 21.09) == 0)
+        // After the center dwell the opposite side starts at its own 50% catch,
+        // then needs its own dwell before destructive promotion.
+        #expect(state.resolve(rawOffsetY: 180, splitOffsetY: 30, deleteOffsetY: 110, now: 21.1) == 30)
+        #expect(state.resolve(rawOffsetY: 180, splitOffsetY: 30, deleteOffsetY: 110, now: 21.59) == 30)
+        #expect(state.resolve(rawOffsetY: 35, splitOffsetY: 30, deleteOffsetY: 110, now: 21.61) == 110)
+    }
+
+    @Test func temporalDetentReleaseAtReversalCenterIsNoOp() {
+        var state = PlayheadSliceTemporalDetentState()
+        #expect(state.resolve(rawOffsetY: 80, splitOffsetY: 34, deleteOffsetY: 114, now: 1) == 34)
+        #expect(state.resolve(rawOffsetY: 0, splitOffsetY: 34, deleteOffsetY: 114, now: 1.1) == 0)
+        #expect(state.isCenterDwellActive)
+        #expect(
+            SubtitleSegmentSliceGesture.trackpadAction(
+                offsetY: state.resolve(
+                    rawOffsetY: 0,
+                    splitOffsetY: 34,
+                    deleteOffsetY: 114,
+                    now: 1.7
+                )
+            ) == nil
+        )
     }
 }

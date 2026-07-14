@@ -48,6 +48,7 @@ nonisolated struct TaptionEditEnvironment: Codable, Equatable, Sendable {
         var subtitleSRTPath: String?
         var subtitleSegmentCount: Int?
         var canvasDisplay: CanvasDisplay?
+        var workspace: WorkspaceState? = nil
 
         enum CodingKeys: String, CodingKey {
             case lastPlayheadFrame = "last_playhead_frame"
@@ -56,6 +57,30 @@ nonisolated struct TaptionEditEnvironment: Codable, Equatable, Sendable {
             case subtitleSRTPath = "subtitle_srt_path"
             case subtitleSegmentCount = "subtitle_segment_count"
             case canvasDisplay = "canvas_display"
+            case workspace
+        }
+    }
+
+    /// Restorable editor workspace. Raw viewport offset is intentionally
+    /// paired with zoom so reopening on the same layout returns to the exact
+    /// working surface; render-time clamping keeps other layouts safe.
+    nonisolated struct WorkspaceState: Codable, Equatable, Sendable {
+        var selectedSubtitleID: String?
+        var selectedSubtitleAnchorFrame: Int?
+        var subtitleListAnchorID: String?
+        var subtitleListAnchorFrame: Int?
+        var timelineZoomScale: Double?
+        var timelineViewportContentOffsetX: Double?
+        var lastEditingTarget: String?
+
+        enum CodingKeys: String, CodingKey {
+            case selectedSubtitleID = "selected_subtitle_id"
+            case selectedSubtitleAnchorFrame = "selected_subtitle_anchor_frame"
+            case subtitleListAnchorID = "subtitle_list_anchor_id"
+            case subtitleListAnchorFrame = "subtitle_list_anchor_frame"
+            case timelineZoomScale = "timeline_zoom_scale"
+            case timelineViewportContentOffsetX = "timeline_viewport_content_offset_x"
+            case lastEditingTarget = "last_editing_target"
         }
     }
 

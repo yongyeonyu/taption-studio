@@ -99,17 +99,17 @@ struct TimelineSubtitleSegmentTouchSelectionPolicyTests {
         )
     }
 
-    @Test func collapsedBlockVisibilityHidesTextBelowReadableWidth() {
+    @Test func segmentTextVisibilityUsesPixelWidthInsteadOfZoomDuration() {
         #expect(
             !TimelineSubtitleSegmentContentVisibilityPolicy.shouldRenderText(
-                blockDisplayWidth: TimelineSubtitleSegmentContentVisibilityPolicy.collapsedBlockMaximumWidth - 0.1,
+                blockDisplayWidth: TimelineSubtitleSegmentContentVisibilityPolicy.minimumTextDisplayWidth - 0.1,
                 isTextEditing: false,
                 usesAggressivePhoneSegmentSimplification: false
             )
         )
         #expect(
             TimelineSubtitleSegmentContentVisibilityPolicy.shouldRenderText(
-                blockDisplayWidth: TimelineSubtitleSegmentContentVisibilityPolicy.collapsedBlockMaximumWidth,
+                blockDisplayWidth: TimelineSubtitleSegmentContentVisibilityPolicy.minimumTextDisplayWidth,
                 isTextEditing: false,
                 usesAggressivePhoneSegmentSimplification: false
             )
@@ -126,10 +126,10 @@ struct TimelineSubtitleSegmentTouchSelectionPolicyTests {
         )
     }
 
-    @Test func collapsedBlockVisibilityPreservesPhoneSimplification() {
+    @Test func segmentTextVisibilityDoesNotDisappearForPhoneOrWideZoom() {
         #expect(
-            !TimelineSubtitleSegmentContentVisibilityPolicy.shouldRenderText(
-                blockDisplayWidth: TimelineSubtitleSegmentContentVisibilityPolicy.collapsedBlockMaximumWidth + 12,
+            TimelineSubtitleSegmentContentVisibilityPolicy.shouldRenderText(
+                blockDisplayWidth: 2,
                 isTextEditing: false,
                 usesAggressivePhoneSegmentSimplification: true
             )
@@ -140,7 +140,7 @@ struct TimelineSubtitleSegmentTouchSelectionPolicyTests {
         #expect(
             TimelineSubtitleSegmentContentVisibilityPolicy.shouldShowCurrentSubtitlePopup(
                 text: "Hidden line",
-                blockDisplayWidth: TimelineSubtitleSegmentContentVisibilityPolicy.collapsedBlockMaximumWidth - 1,
+                blockDisplayWidth: 0.5,
                 textEdgeInset: 46,
                 timelineFontSize: 15,
                 isTextEditing: false,

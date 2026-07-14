@@ -1,0 +1,274 @@
+import Foundation
+import UIKit
+import Translation
+#if canImport(FoundationModels)
+import FoundationModels
+#endif
+
+// Framework-backed enhancement stages. Each adapter is text-only, opt-in, and
+// degrades to identity when its device framework or language capability is not
+// available.
+
+/// Spelling correction backed by `UITextChecker`
+/// (`rangeOfMisspelledWord` + `guesses`), on-device, free. Language-aware via
+/// the BCP-47 tag derived from the ISO-639 scope.
+public nonisolated struct SpellCheckStage: TextEnhancementStage {
+    public let label = "spell_check"
+    public let isEnabled: Bool
+
+    public init(isEnabled: Bool = true) {
+        self.isEnabled = isEnabled
+    }
+
+    public func enhance(_ text: String, language: String?) async -> String {
+        guard isEnabled,
+              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return text
+        }
+        return await MainActor.run {
+            guard let checkerLanguage = Self.checkerLanguage(for: language) else {
+                return text
+            }
+            let checker = UITextChecker()
+            let mutable = NSMutableString(string: text)
+            var cursor = 0
+            while cursor < mutable.length {
+                let searchRange = NSRange(location: cursor, length: mutable.length - cursor)
+                let misspelled = checker.rangeOfMisspelledWord(
+                    in: mutable as String,
+                    range: searchRange,
+                    startingAt: cursor,
+                    wrap: false,
+                    language: checkerLanguage
+                )
+                guard misspelled.location != NSNotFound else { break }
+                guard let replacement = checker.guesses(
+                    forWordRange: misspelled,
+                    in: mutable as String,
+                    language: checkerLanguage
+                )?.first,
+                !replacement.isEmpty else {
+                    cursor = NSMaxRange(misspelled)
+                    continue
+                }
+                mutable.replaceCharacters(in: misspelled, with: replacement)
+                cursor = misspelled.location + (replacement as NSString).length
+            }
+            return mutable as String
+        }
+    }
+
+    static func availabilityDescription(for language: String?) async -> String {
+        let resolvedLanguage = await MainActor.run {
+            Self.checkerLanguage(for: language)
+        }
+        guard let resolvedLanguage else { return "unsupported_language" }
+        return "available:\(resolvedLanguage)"
+    }
+
+    @MainActor
+    private static func checkerLanguage(for language: String?) -> String? {
+        let normalized = (language ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+            .replacingOccurrences(of: "_", with: "-")
+        let base = normalized.split(separator: "-", maxSplits: 1).first.map(String.init) ?? ""
+        let candidate: String
+        switch base {
+        case "kor": candidate = "ko-KR"
+        case "jpn": candidate = "ja-JP"
+        case "eng": candidate = "en-US"
+        case "zho", "chi": candidate = "zh-Hans"
+        case "spa": candidate = "es-ES"
+        case "fra", "fre": candidate = "fr-FR"
+        case "deu", "ger": candidate = "de-DE"
+        case "por": candidate = "pt-PT"
+        case "hin": candidate = "hi-IN"
+        default: candidate = normalized
+        }
+        guard !candidate.isEmpty else { return nil }
+        let available = UITextChecker.availableLanguages
+        if available.contains(where: { $0.caseInsensitiveCompare(candidate) == .orderedSame }) {
+            return candidate
+        }
+        let candidateBase = candidate.split(separator: "-", maxSplits: 1).first.map(String.init) ?? candidate
+        return available.first(where: {
+            $0.replacingOccurrences(of: "_", with: "-")
+                .split(separator: "-", maxSplits: 1).first.map(String.init)?
+                .caseInsensitiveCompare(candidateBase) == .orderedSame
+        })
+    }
+}
+
+/// Grammar / smart rewrite backed by Apple `FoundationModels`
+/// (`SystemLanguageModel` / `LanguageModelSession`), iOS 26, capability-gated
+/// (A17 Pro / M-series). Must degrade to identity where the model is
+/// unavailable so lower-end devices keep working.
+public nonisolated struct GrammarRewriteStage: TextEnhancementStage {
+    public let label = "grammar_rewrite"
+    public let isEnabled: Bool
+
+    public init(isEnabled: Bool = true) {
+        self.isEnabled = isEnabled
+    }
+
+    public func enhance(_ text: String, language: String?) async -> String {
+        guard isEnabled, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return text
+        }
+        #if canImport(FoundationModels)
+        if #available(iOS 26.0, *) {
+            let model = SystemLanguageModel.default
+            guard model.availability == .available else { return text }
+            let session = LanguageModelSession(
+                model: model,
+                instructions: "Correct grammar in subtitle text. Preserve meaning, names, punctuation intent, and line breaks. Return only the corrected subtitle text."
+            )
+            do {
+                let response = try await session.respond(
+                    to: "Language: \(language ?? "unknown")\nSubtitle:\n\(text)"
+                )
+                let rewritten = response.content.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !rewritten.isEmpty,
+                      rewritten.count <= max(text.count * 4, text.count + 80) else {
+                    return text
+                }
+                return rewritten
+            } catch {
+                return text
+            }
+        }
+        #endif
+        return text
+    }
+
+    static func availabilityDescription() -> String {
+        #if canImport(FoundationModels)
+        if #available(iOS 26.0, *) {
+            return String(describing: SystemLanguageModel.default.availability)
+        }
+        #endif
+        return "unavailable_os_or_framework"
+    }
+}
+
+/// Translation backed by the same Apple `Translation` framework used by Help.
+/// Direct installed-language sessions are used off the interaction path;
+/// unavailable packs fail open to the original text.
+public nonisolated struct TranslateStage: TextEnhancementStage, @unchecked Sendable {
+    public let label = "translate"
+    /// Target BCP-47 language; nil disables the stage (identity).
+    public let targetLanguage: String?
+    public let isEnabled: Bool
+    private let sessionTranslator: ((String) async -> String?)?
+
+    public init(targetLanguage: String? = nil, isEnabled: Bool = true) {
+        self.targetLanguage = targetLanguage
+        self.isEnabled = isEnabled
+        self.sessionTranslator = nil
+    }
+
+    /// iOS 18+ view-owned translation session supplied by `.translationTask`.
+    /// The session stays scoped to the task that Apple creates for the view.
+    @available(iOS 18.0, *)
+    init(targetLanguage: String, session: TranslationSession) {
+        self.targetLanguage = targetLanguage
+        self.isEnabled = true
+        self.sessionTranslator = { text in
+            try? await session.translate(text).targetText
+        }
+    }
+
+    public func enhance(_ text: String, language: String?) async -> String {
+        guard isEnabled,
+              let targetLanguage,
+              !targetLanguage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return text
+        }
+        if let sessionTranslator {
+            let translated = await sessionTranslator(text)?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let translated, !translated.isEmpty else { return text }
+            return translated
+        }
+        if #available(iOS 26.0, *) {
+            let source = Locale.Language(identifier: Self.translationLanguageID(language))
+            let target = Locale.Language(identifier: Self.translationLanguageID(targetLanguage))
+            guard source != target else { return text }
+            let session = TranslationSession(installedSource: source, target: target)
+            guard await session.isReady else { return text }
+            do {
+                let response = try await session.translate(text)
+                let translated = response.targetText.trimmingCharacters(in: .whitespacesAndNewlines)
+                return translated.isEmpty ? text : translated
+            } catch {
+                return text
+            }
+        }
+        return text
+    }
+
+    static func availabilityDescription(
+        sourceLanguage: String?,
+        targetLanguage: String?
+    ) async -> String {
+        guard let targetLanguage,
+              !targetLanguage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return "target_language_missing"
+        }
+        if #available(iOS 26.0, *) {
+            let sourceID = translationLanguageID(sourceLanguage)
+            let targetID = translationLanguageID(targetLanguage)
+            guard !sourceID.isEmpty else { return "source_language_missing" }
+            guard sourceID != targetID else { return "source_matches_target" }
+            let session = TranslationSession(
+                installedSource: Locale.Language(identifier: sourceID),
+                target: Locale.Language(identifier: targetID)
+            )
+            return await session.isReady ? "installed_ready" : "language_pack_unavailable"
+        }
+        if #available(iOS 18.0, *) {
+            return "requires_view_translation_session"
+        }
+        return "unavailable_os"
+    }
+
+    static func translationLanguageID(_ language: String?) -> String {
+        let normalized = (language ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+            .replacingOccurrences(of: "_", with: "-")
+        let base = normalized.split(separator: "-", maxSplits: 1).first.map(String.init) ?? ""
+        switch base {
+        case "kor": return "ko"
+        case "jpn": return "ja"
+        case "eng": return "en"
+        case "zho", "chi": return "zh-Hans"
+        case "spa": return "es"
+        case "fra", "fre": return "fr"
+        case "deu", "ger": return "de"
+        case "por": return "pt"
+        case "hin": return "hi"
+        default: return normalized
+        }
+    }
+}
+
+public extension TextEnhancementPipeline {
+    /// The default caption harness order: correction note → spell → grammar →
+    /// translate. Stages after the note are opt-in; pass only the ones the user
+    /// enabled. `translateTo == nil` omits translation.
+    static func captionHarness(
+        note: WordCorrectionNote,
+        spellCheck: Bool,
+        grammarRewrite: Bool,
+        translateTo: String?
+    ) -> TextEnhancementPipeline {
+        var stages: [any TextEnhancementStage] = [WordCorrectionStage(note: note)]
+        if spellCheck { stages.append(SpellCheckStage()) }
+        if grammarRewrite { stages.append(GrammarRewriteStage()) }
+        if let translateTo { stages.append(TranslateStage(targetLanguage: translateTo)) }
+        return TextEnhancementPipeline(stages: stages)
+    }
+}

@@ -23,4 +23,9 @@ extension AppUIStrings {
     static let segmentContextMenuSplitTitle = "Split at playhead"
     static let segmentContextMenuAddMarkerTitle = "Add marker"
     static let segmentContextMenuDeleteTitle = "Delete subtitle"
+
+    static let markerMemoTitle = "Marker Memo"
+    static let markerMemoPlaceholder = "Add a note for this marker"
+    static let markerMemoCancelTitle = "Cancel"
+    static let markerMemoSaveTitle = "Save"
 }

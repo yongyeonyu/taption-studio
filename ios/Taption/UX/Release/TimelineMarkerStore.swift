@@ -18,7 +18,7 @@ nonisolated struct TimelineMarker: Equatable, Sendable, Identifiable, Codable {
         self.colorHex = colorHex
     }
 
-    nonisolated static let defaultColorHex = "#FF9F0A"
+    nonisolated static let defaultColorHex = "#FF3B30"
 }
 
 /// Immutable-ish ordered collection of markers with insertion, removal and
@@ -56,6 +56,21 @@ nonisolated struct TimelineMarkerStore: Equatable, Sendable {
 
     nonisolated func removing(id: String) -> TimelineMarkerStore {
         TimelineMarkerStore(markers: markers.filter { $0.id != id })
+    }
+
+    nonisolated func updatingMemo(id: String, memo: String) -> TimelineMarkerStore {
+        let boundedMemo = String(memo.prefix(2_000))
+        return TimelineMarkerStore(
+            markers: markers.map { marker in
+                guard marker.id == id else { return marker }
+                return TimelineMarker(
+                    id: marker.id,
+                    frame: marker.frame,
+                    label: boundedMemo,
+                    colorHex: marker.colorHex
+                )
+            }
+        )
     }
 
     nonisolated func removingNearest(to frame: Int, maximumDistance: Int) -> TimelineMarkerStore {

@@ -1408,7 +1408,11 @@ nonisolated enum NLEMulticlipTimelinePlanner {
         _ left: AISSProjectMappedClip,
         _ right: AISSProjectMappedClip
     ) -> Bool {
-        left.kind == right.kind &&
+        let sharesInstanceLineage = !left.sourceInstanceID.isEmpty
+            && left.sourceInstanceID == right.sourceInstanceID
+        let hasLegacyDerivedID = right.id.hasPrefix("\(left.id)_cut_")
+            || left.id.hasPrefix("\(right.id)_cut_")
+        return left.kind == right.kind &&
             left.timelineTrackID == right.timelineTrackID &&
             left.timelineTrackType == right.timelineTrackType &&
             left.timelineTrackOrder == right.timelineTrackOrder &&
@@ -1417,7 +1421,7 @@ nonisolated enum NLEMulticlipTimelinePlanner {
             left.sourceEndFrame == right.sourceStartFrame &&
             left.sourceMediaFrameCount == right.sourceMediaFrameCount &&
             FrameClockSync.normalizeFPS(left.fps) == FrameClockSync.normalizeFPS(right.fps) &&
-            (right.id.hasPrefix("\(left.id)_cut_") || left.id.hasPrefix("\(right.id)_cut_"))
+            (sharesInstanceLineage || hasLegacyDerivedID)
     }
 
     private nonisolated static func overwriteSourceRange(

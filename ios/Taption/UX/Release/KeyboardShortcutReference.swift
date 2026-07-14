@@ -107,7 +107,7 @@ nonisolated struct KeyboardShortcutReference: Equatable, Sendable {
                     id: "toggle_marker",
                     keys: ["M"],
                     localizationKey: "shortcuts.toggle_marker",
-                    fallbackLabel: "Add / remove a marker at the playhead"
+                    fallbackLabel: "Add a marker memo at the playhead"
                 ),
                 Entry(
                     id: "jump_marker",

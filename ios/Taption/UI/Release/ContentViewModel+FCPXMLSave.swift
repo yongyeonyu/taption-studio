@@ -13,7 +13,9 @@ extension ContentViewModel {
             statusMessage = AppUIStrings.fcpxmlExportNoVideoMessage
             return false
         }
-        let correctedSubtitles = correctedSubtitlesForCurrentFPS()
+        let correctedSubtitles = subtitlesApplyingPreparedBilingualTrack(
+            correctedSubtitlesForCurrentFPS()
+        )
         let createdVideoOnlyBlankSubtitle = correctedSubtitles.isEmpty
         let subtitles = Self.projectSubtitlesForFCPXMLSave(
             correctedSubtitles,
@@ -33,6 +35,12 @@ extension ContentViewModel {
             (video.fileURL != nil || !clips.isEmpty) ? .ipad : .excludeVideo
 
         let srtName = TaptionFCPXMLProjectWriter.srtSidecarURL(for: fcpxmlURL).lastPathComponent
+        let selectedSubtitle = selectedSubtitleID.flatMap { selectedID in
+            subtitles.first { !$0.isGap && $0.id == selectedID }
+        }
+        let selectedSubtitleAnchorFrame = selectedSubtitle.map {
+            FrameClockSync.segmentFrameRange(for: $0, fps: videoState.normalizedFPS).lowerBound
+        }
         let environment = TaptionEditEnvironment(
             editor: TaptionEditEnvironment.EditorState(
                 lastPlayheadFrame: videoState.currentFrame,
@@ -48,6 +56,17 @@ extension ContentViewModel {
                     customHeight: videoCanvasDisplaySettings.customHeight,
                     customAspectWidth: videoCanvasDisplaySettings.customAspectWidth,
                     customAspectHeight: videoCanvasDisplaySettings.customAspectHeight
+                ),
+                workspace: TaptionEditEnvironment.WorkspaceState(
+                    selectedSubtitleID: selectedSubtitle?.id.uuidString,
+                    selectedSubtitleAnchorFrame: selectedSubtitleAnchorFrame,
+                    subtitleListAnchorID: selectedSubtitle?.id.uuidString,
+                    subtitleListAnchorFrame: selectedSubtitleAnchorFrame,
+                    timelineZoomScale: TimelineZoomState.clampedScale(timelineZoomScale),
+                    timelineViewportContentOffsetX: timelineViewportContentOffsetX.isFinite
+                        ? timelineViewportContentOffsetX
+                        : 0,
+                    lastEditingTarget: persistedTimelineSliceEditTarget.rawValue
                 )
             ),
             media: TaptionEditEnvironment.MediaIdentity(
@@ -78,6 +97,7 @@ extension ContentViewModel {
                 clips: clips,
                 environment: environment,
                 styleSettings: subtitleStyleSettings,
+                markers: currentProjectMarkersForPersistence(),
                 cutCandidates: timelineCutBoundaryCandidates,
                 speechRanges: waveformSpeechRanges,
                 videoCanvasDisplaySettings: videoCanvasDisplaySettings,

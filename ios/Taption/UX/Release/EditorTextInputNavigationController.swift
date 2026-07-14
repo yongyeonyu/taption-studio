@@ -64,6 +64,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     private(set) var lastKeyboardPreservingTouchUptime: TimeInterval = 0
     private(set) var pendingExplicitKeyboardHideSegmentID: UUID?
     private(set) var pendingExplicitKeyboardHideUptime: TimeInterval = 0
+    private(set) var isExplicitKeyboardHideLatched = false
     @Published private(set) var isKeyboardRetentionActive = false
     let textSynchronizationStore = EditorTextSynchronizationStore()
     var synchronizedTextState: EditorSynchronizedTextState? {
@@ -108,7 +109,7 @@ final class EditorTextInputNavigationController: ObservableObject {
         guard isMatchingActiveTextView || isLingeringRegistrationForSegment else {
             return false
         }
-        if hasPendingExplicitKeyboardHide {
+        if isExplicitKeyboardHideSuppressionActive {
             clearActiveRegistration()
             logLifecycle(
                 phase: "text_view_unregistered_for_explicit_hide",
@@ -183,7 +184,7 @@ final class EditorTextInputNavigationController: ObservableObject {
             return false
         }
         clearActiveRegistration()
-        if hasPendingExplicitKeyboardHide {
+        if isExplicitKeyboardHideSuppressionActive {
             logLifecycle(
                 phase: "text_view_dismantled_for_explicit_hide",
                 fields: [
@@ -254,6 +255,7 @@ final class EditorTextInputNavigationController: ObservableObject {
         clearBoundaryDragKeyboardPreservation()
         if !preservingExplicitKeyboardHide {
             clearExplicitKeyboardHideRequest()
+            isExplicitKeyboardHideLatched = false
         }
         deactivateKeyboardRetentionImmediately()
         textSynchronizationStore.clear()
@@ -370,6 +372,13 @@ final class EditorTextInputNavigationController: ObservableObject {
     }
 
     func beginKeyboardNavigationInteraction(from segmentID: UUID?) {
+        guard !isExplicitKeyboardHideLatched else {
+            logLifecycle(
+                phase: "keyboard_navigation_interaction_suppressed_explicit_hide_latch",
+                flush: true
+            )
+            return
+        }
         keyboardNavigationInteractionSourceID = segmentID ?? activeSegmentID
         guard keyboardNavigationInteractionSourceID != nil else {
             logLifecycle(phase: "keyboard_navigation_interaction_ignored_no_source", flush: true)
@@ -627,6 +636,14 @@ final class EditorTextInputNavigationController: ObservableObject {
     }
 
     func beginFastVerticalNavigation(to segmentID: UUID, from sourceSegmentID: UUID? = nil) {
+        guard !isExplicitKeyboardHideSuppressionActive else {
+            logLifecycle(
+                phase: "fast_vertical_navigation_suppressed_explicit_hide_latch",
+                fields: ["target_segment_id": .string(segmentID.uuidString)],
+                flush: true
+            )
+            return
+        }
         cancelPendingFocusAcquisitionShieldRelease()
         pendingSubtitleEditorTransferTargetID = nil
         queuedVerticalNavigationTargetID = nil
@@ -635,7 +652,7 @@ final class EditorTextInputNavigationController: ObservableObject {
         keyboardNavigationInteractionSourceID = segmentID
         focusAcquisitionShieldSegmentID = segmentID
         activateKeyboardRetention()
-        claimKeyboardRetentionFirstResponderForVerticalTransfer()
+        prepareKeyboardRetentionForViewReplacement()
         logLifecycle(
             phase: "fast_vertical_navigation_began",
             fields: [
@@ -890,7 +907,8 @@ final class EditorTextInputNavigationController: ObservableObject {
     }
 
     var shouldPreserveFocusTransitionState: Bool {
-        pendingSubtitleEditorTransferTargetID != nil
+        guard !isExplicitKeyboardHideLatched else { return false }
+        return pendingSubtitleEditorTransferTargetID != nil
             || queuedVerticalNavigationTargetID != nil
             || keyboardNavigationInteractionSourceID != nil
             || keyboardNavigationResignShieldSegmentID != nil
@@ -901,7 +919,8 @@ final class EditorTextInputNavigationController: ObservableObject {
     }
 
     var shouldRouteSpecialNavigationToTextEditing: Bool {
-        pendingSubtitleEditorTransferTargetID != nil
+        guard !isExplicitKeyboardHideLatched else { return false }
+        return pendingSubtitleEditorTransferTargetID != nil
             || queuedVerticalNavigationTargetID != nil
             || keyboardNavigationInteractionSourceID != nil
             || keyboardNavigationResignShieldSegmentID != nil
@@ -921,6 +940,14 @@ final class EditorTextInputNavigationController: ObservableObject {
         }
         return (ProcessInfo.processInfo.systemUptime - pendingExplicitKeyboardHideUptime)
             <= Self.explicitKeyboardHideIntentLifetime
+    }
+
+    /// The transient request is consumed once UIKit finishes hiding, while the
+    /// latch remains until a deliberate text-edit entry. Focus/retention code
+    /// must consult this broader value so delayed callbacks cannot reopen the
+    /// keyboard after a successful hide.
+    var isExplicitKeyboardHideSuppressionActive: Bool {
+        isExplicitKeyboardHideLatched || hasPendingExplicitKeyboardHide
     }
 
     var isSettledFocusedSegmentForKeyboardHide: Bool {
@@ -955,6 +982,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     }
 
     func beginExplicitKeyboardHideRequest(for segmentID: UUID?) {
+        isExplicitKeyboardHideLatched = true
         pendingExplicitKeyboardHideSegmentID = segmentID ?? activeSegmentID
         pendingExplicitKeyboardHideUptime = ProcessInfo.processInfo.systemUptime
         let wasBlockingFocusAcquisition = isBlockingFocusAcquisitionForKeyboardHide
@@ -984,9 +1012,10 @@ final class EditorTextInputNavigationController: ObservableObject {
     }
 
     func shouldSuppressRefocusAfterExplicitHide(for segmentID: UUID) -> Bool {
-        guard hasPendingExplicitKeyboardHide else {
+        guard isExplicitKeyboardHideSuppressionActive else {
             return false
         }
+        if isExplicitKeyboardHideLatched { return true }
         guard let pendingExplicitKeyboardHideSegmentID else {
             return true
         }
@@ -1022,6 +1051,16 @@ final class EditorTextInputNavigationController: ObservableObject {
         pendingExplicitKeyboardHideUptime = 0
     }
 
+    func resumeTextEditingAfterExplicitKeyboardHide() {
+        guard isExplicitKeyboardHideLatched else { return }
+        isExplicitKeyboardHideLatched = false
+        clearExplicitKeyboardHideRequest()
+        logLifecycle(
+            phase: "explicit_keyboard_hide_latch_cleared_for_direct_edit",
+            flush: true
+        )
+    }
+
     func hadRecentKeyboardPreservingTouch(
         for segmentID: UUID,
         maximumAge: TimeInterval = 0.35
@@ -1043,6 +1082,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     /// keyboard-will-hide handler keeps the keyboard for a short grace window even
     /// after the shorter-lived focus/retention shields have expired.
     func noteBoundaryJumpKeyboardPreservation() {
+        guard !isExplicitKeyboardHideSuppressionActive else { return }
         lastBoundaryJumpKeyboardPreservationUptime = ProcessInfo.processInfo.systemUptime
     }
 
@@ -1117,6 +1157,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     }
 
     private func activateKeyboardRetention() {
+        guard !isExplicitKeyboardHideSuppressionActive else { return }
         let wasActive = isKeyboardRetentionActive
         cancelPendingKeyboardRetentionRelease()
         isKeyboardRetentionActive = true
@@ -1135,8 +1176,12 @@ final class EditorTextInputNavigationController: ObservableObject {
         logLifecycle(phase: "keyboard_retention_first_responder_claimed", flush: true)
     }
 
-    private func claimKeyboardRetentionFirstResponderForVerticalTransfer() {
-        guard activeTextView?.isFirstResponder == true,
+    /// Hands responder ownership to the stable hidden field immediately before
+    /// a navigation action replaces the active UITextView. Generic touch-down
+    /// must not call this because left/right caret buttons keep the same view.
+    func prepareKeyboardRetentionForViewReplacement() {
+        guard !isExplicitKeyboardHideSuppressionActive,
+              activeTextView?.isFirstResponder == true,
               let keyboardRetentionTextField,
               keyboardRetentionTextField.window != nil,
               !keyboardRetentionTextField.isFirstResponder else {

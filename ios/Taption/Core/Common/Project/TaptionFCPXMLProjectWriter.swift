@@ -58,6 +58,7 @@ nonisolated struct TaptionFCPXMLProjectWriter {
         clips: [FinalCutProjectExportClip],
         environment: TaptionEditEnvironment,
         styleSettings: SubtitleStyleSettings,
+        markers: [AISSProjectMarker] = [],
         cutCandidates: TimelineCutBoundaryCandidateStore = .empty,
         speechRanges: [WaveformSpeechRange] = [],
         videoCanvasDisplaySettings: VideoCanvasDisplaySettings = .default,
@@ -133,6 +134,7 @@ nonisolated struct TaptionFCPXMLProjectWriter {
             waveformVADSettings: waveformVADSettings,
             waveformVADEnabled: waveformVADEnabled,
             waveformVADNoiseSuppressionEnabled: waveformVADNoiseSuppressionEnabled,
+            markers: markers,
             referenceTracks: referenceTracks,
             clips: clips.map {
                 TaptionFCPXMLProjectAssetState.ClipState(
@@ -280,6 +282,9 @@ nonisolated struct TaptionFCPXMLProjectAssetState: Codable, Equatable, Sendable 
     let waveformVADSettings: WaveformVADSensitivitySettings
     let waveformVADEnabled: Bool
     let waveformVADNoiseSuppressionEnabled: Bool
+    /// User-created timeline markers, including their memo text. Optional on
+    /// decode so projects written before marker persistence remain valid.
+    let markers: [AISSProjectMarker]?
     let referenceTracks: [ReferenceTrackState]
     let clips: [ClipState]
 
@@ -293,6 +298,7 @@ nonisolated struct TaptionFCPXMLProjectAssetState: Codable, Equatable, Sendable 
         waveformVADSettings: WaveformVADSensitivitySettings,
         waveformVADEnabled: Bool,
         waveformVADNoiseSuppressionEnabled: Bool,
+        markers: [AISSProjectMarker],
         referenceTracks: [ReferenceTrackState],
         clips: [ClipState]
     ) {
@@ -307,6 +313,7 @@ nonisolated struct TaptionFCPXMLProjectAssetState: Codable, Equatable, Sendable 
         self.waveformVADSettings = waveformVADSettings
         self.waveformVADEnabled = waveformVADEnabled
         self.waveformVADNoiseSuppressionEnabled = waveformVADNoiseSuppressionEnabled
+        self.markers = markers
         self.referenceTracks = referenceTracks
         self.clips = clips
     }
@@ -323,6 +330,7 @@ nonisolated struct TaptionFCPXMLProjectAssetState: Codable, Equatable, Sendable 
         case waveformVADSettings = "waveform_vad_settings"
         case waveformVADEnabled = "waveform_vad_enabled"
         case waveformVADNoiseSuppressionEnabled = "waveform_vad_noise_suppression_enabled"
+        case markers = "timeline_markers"
         case referenceTracks = "reference_subtitle_tracks"
         case clips = "project_graph_clips"
     }

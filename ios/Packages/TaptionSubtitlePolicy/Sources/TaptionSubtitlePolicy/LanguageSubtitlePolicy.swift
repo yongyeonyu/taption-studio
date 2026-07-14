@@ -574,8 +574,8 @@ public struct LanguagePolicyBundle: Equatable, Sendable {
 }
 
 public enum LanguageSubtitlePolicyLibrary: Sendable {
-    public static let policyVersion = "01.01.00"
-    public static let bundleSHA256 = "a3c30b3adaacaff2d8e51d2a4b4a92c3b1182e0ecbfe4af32f5df2e9ed4dbd48"
+    public static let policyVersion = "01.02.00"
+    public static let bundleSHA256 = "efbcab2136e186e93e9384fbd2c1eee4a58b45d46b0c9b7a2c3f3071bd7b02ad"
 
     public static let bundledResult: Result<LanguagePolicyBundle, Error> = Result {
         let bundle = try LanguagePolicyBundle.bundled()

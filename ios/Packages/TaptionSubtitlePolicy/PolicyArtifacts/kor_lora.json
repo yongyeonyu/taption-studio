@@ -1,17 +1,18 @@
 {
   "schema": "aiss_taption.language_lora_policy.v1",
-  "policy_version": "01.01.00",
+  "policy_version": "01.02.00",
   "profile_id": "kor_lora",
   "language": "kor",
   "learning_batch_ready": true,
   "release_eligible": true,
   "source": {
-    "checkpoint_complete_pairs": 8,
+    "checkpoint_complete_pairs": 52,
     "checkpoint_total_pairs": 52,
-    "unique_truth_rows": 2610,
-    "completed_action_items": [1, 2, 3, 4, 5, 6, 7, 50],
-    "source_revision": "b4b58e59a0c871aeb2955548b94af30b44ff83c965966b0fa60e272ff2f6837e",
-    "freeze_reason": "owner_confirmed_current_checkpoint",
+    "unique_truth_rows": 30240,
+    "media_count": 194,
+    "window_count": 707,
+    "source_revision": "55cf75c11ca95f64e4f83e3cedae62af3544074e929e992dbe310d99bc1c9e3f",
+    "freeze_reason": "owner_promoted_full_52_pair_checkpoint",
     "future_full_training_must_increment_version": true
   },
   "packaging": {
@@ -28,7 +29,12 @@
   },
   "line_break": {
     "natural_break_min_compact_chars": 9,
-    "preferred_suffixes": [",", "?", "!", "~"],
+    "preferred_suffixes": [
+      ",",
+      "?",
+      "!",
+      "~"
+    ],
     "fallback": "target_then_hard_max",
     "preserve_source_order": true
   },
@@ -43,7 +49,11 @@
     "require_same_scope": true,
     "require_same_speaker": true,
     "maximum_gap_sec": 0.65,
-    "strong_terminal_suffixes": ["?", "!", "~"],
+    "strong_terminal_suffixes": [
+      "?",
+      "!",
+      "~"
+    ],
     "respect_hard_max_chars": true,
     "respect_hard_max_duration": true
   },
@@ -56,49 +66,906 @@
       "preferred_context": "last one or two eojeol context with high boundary rate across at least two media"
     },
     "preferred_after": [
-      {"value": "고요", "match": "suffix", "boundary_count": 99, "occurrence_count": 102, "media_count": 8, "boundary_rate": 0.971},
-      {"value": "같습니다", "match": "suffix", "boundary_count": 49, "occurrence_count": 51, "media_count": 8, "boundary_rate": 0.961},
-      {"value": "있습니다", "match": "suffix", "boundary_count": 56, "occurrence_count": 59, "media_count": 8, "boundary_rate": 0.949},
-      {"value": "습니다", "match": "suffix", "boundary_count": 195, "occurrence_count": 216, "media_count": 8, "boundary_rate": 0.903},
-      {"value": "니다", "match": "suffix", "boundary_count": 314, "occurrence_count": 351, "media_count": 8, "boundary_rate": 0.895},
-      {"value": "거든요", "match": "suffix", "boundary_count": 40, "occurrence_count": 45, "media_count": 8, "boundary_rate": 0.889},
-      {"value": "입니다", "match": "suffix", "boundary_count": 44, "occurrence_count": 50, "media_count": 8, "boundary_rate": 0.88},
-      {"value": "아요", "match": "suffix", "boundary_count": 68, "occurrence_count": 79, "media_count": 8, "boundary_rate": 0.861},
-      {"value": "같아요", "match": "suffix", "boundary_count": 40, "occurrence_count": 47, "media_count": 8, "boundary_rate": 0.851},
-      {"value": "예요", "match": "suffix", "boundary_count": 19, "occurrence_count": 23, "media_count": 7, "boundary_rate": 0.826},
-      {"value": "있고", "match": "exact", "boundary_count": 82, "occurrence_count": 100, "media_count": 7, "boundary_rate": 0.82},
-      {"value": "네요", "match": "suffix", "boundary_count": 63, "occurrence_count": 78, "media_count": 8, "boundary_rate": 0.808},
-      {"value": "겠습니다", "match": "suffix", "boundary_count": 19, "occurrence_count": 24, "media_count": 6, "boundary_rate": 0.792},
-      {"value": "어요", "match": "suffix", "boundary_count": 32, "occurrence_count": 44, "media_count": 7, "boundary_rate": 0.727}
+      {
+        "value": "자막",
+        "match": "suffix",
+        "boundary_count": 35,
+        "occurrence_count": 35,
+        "media_count": 35,
+        "boundary_rate": 1.0
+      },
+      {
+        "value": "자막",
+        "match": "exact",
+        "boundary_count": 35,
+        "occurrence_count": 35,
+        "media_count": 35,
+        "boundary_rate": 1.0
+      },
+      {
+        "value": "거고요",
+        "match": "suffix",
+        "boundary_count": 30,
+        "occurrence_count": 30,
+        "media_count": 19,
+        "boundary_rate": 1.0
+      },
+      {
+        "value": "거고요",
+        "match": "exact",
+        "boundary_count": 28,
+        "occurrence_count": 28,
+        "media_count": 19,
+        "boundary_rate": 1.0
+      },
+      {
+        "value": "왔습니다",
+        "match": "suffix",
+        "boundary_count": 24,
+        "occurrence_count": 24,
+        "media_count": 17,
+        "boundary_rate": 1.0
+      },
+      {
+        "value": "하죠",
+        "match": "suffix",
+        "boundary_count": 24,
+        "occurrence_count": 24,
+        "media_count": 18,
+        "boundary_rate": 1.0
+      },
+      {
+        "value": "쉽네요",
+        "match": "suffix",
+        "boundary_count": 23,
+        "occurrence_count": 23,
+        "media_count": 15,
+        "boundary_rate": 1.0
+      },
+      {
+        "value": "아쉽네요",
+        "match": "suffix",
+        "boundary_count": 23,
+        "occurrence_count": 23,
+        "media_count": 15,
+        "boundary_rate": 1.0
+      },
+      {
+        "value": "아쉽네요",
+        "match": "exact",
+        "boundary_count": 23,
+        "occurrence_count": 23,
+        "media_count": 15,
+        "boundary_rate": 1.0
+      },
+      {
+        "value": "줍니다",
+        "match": "suffix",
+        "boundary_count": 23,
+        "occurrence_count": 23,
+        "media_count": 18,
+        "boundary_rate": 1.0
+      },
+      {
+        "value": "하고요",
+        "match": "exact",
+        "boundary_count": 22,
+        "occurrence_count": 22,
+        "media_count": 12,
+        "boundary_rate": 1.0
+      },
+      {
+        "value": "쉽습니다",
+        "match": "suffix",
+        "boundary_count": 20,
+        "occurrence_count": 20,
+        "media_count": 11,
+        "boundary_rate": 1.0
+      },
+      {
+        "value": "아쉽습니다",
+        "match": "suffix",
+        "boundary_count": 20,
+        "occurrence_count": 20,
+        "media_count": 11,
+        "boundary_rate": 1.0
+      },
+      {
+        "value": "아쉽습니다",
+        "match": "exact",
+        "boundary_count": 20,
+        "occurrence_count": 20,
+        "media_count": 11,
+        "boundary_rate": 1.0
+      },
+      {
+        "value": "보입니다",
+        "match": "suffix",
+        "boundary_count": 38,
+        "occurrence_count": 39,
+        "media_count": 22,
+        "boundary_rate": 0.974
+      },
+      {
+        "value": "보입니다",
+        "match": "exact",
+        "boundary_count": 36,
+        "occurrence_count": 37,
+        "media_count": 20,
+        "boundary_rate": 0.973
+      },
+      {
+        "value": "없습니다",
+        "match": "suffix",
+        "boundary_count": 34,
+        "occurrence_count": 35,
+        "media_count": 24,
+        "boundary_rate": 0.971
+      },
+      {
+        "value": "보겠습니다",
+        "match": "suffix",
+        "boundary_count": 32,
+        "occurrence_count": 33,
+        "media_count": 15,
+        "boundary_rate": 0.97
+      },
+      {
+        "value": "없습니다",
+        "match": "exact",
+        "boundary_count": 32,
+        "occurrence_count": 33,
+        "media_count": 23,
+        "boundary_rate": 0.97
+      },
+      {
+        "value": "였습니다",
+        "match": "suffix",
+        "boundary_count": 60,
+        "occurrence_count": 62,
+        "media_count": 32,
+        "boundary_rate": 0.968
+      },
+      {
+        "value": "있고요",
+        "match": "suffix",
+        "boundary_count": 250,
+        "occurrence_count": 259,
+        "media_count": 53,
+        "boundary_rate": 0.965
+      },
+      {
+        "value": "있고요",
+        "match": "exact",
+        "boundary_count": 243,
+        "occurrence_count": 252,
+        "media_count": 53,
+        "boundary_rate": 0.964
+      },
+      {
+        "value": "좋습니다",
+        "match": "suffix",
+        "boundary_count": 54,
+        "occurrence_count": 56,
+        "media_count": 33,
+        "boundary_rate": 0.964
+      },
+      {
+        "value": "좋습니다",
+        "match": "exact",
+        "boundary_count": 54,
+        "occurrence_count": 56,
+        "media_count": 33,
+        "boundary_rate": 0.964
+      },
+      {
+        "value": "볼게요",
+        "match": "suffix",
+        "boundary_count": 53,
+        "occurrence_count": 55,
+        "media_count": 27,
+        "boundary_rate": 0.964
+      },
+      {
+        "value": "쁩니다",
+        "match": "suffix",
+        "boundary_count": 27,
+        "occurrence_count": 28,
+        "media_count": 17,
+        "boundary_rate": 0.964
+      },
+      {
+        "value": "나다",
+        "match": "suffix",
+        "boundary_count": 26,
+        "occurrence_count": 27,
+        "media_count": 15,
+        "boundary_rate": 0.963
+      },
+      {
+        "value": "냐면은",
+        "match": "suffix",
+        "boundary_count": 26,
+        "occurrence_count": 27,
+        "media_count": 23,
+        "boundary_rate": 0.963
+      },
+      {
+        "value": "하겠습니다",
+        "match": "suffix",
+        "boundary_count": 100,
+        "occurrence_count": 104,
+        "media_count": 47,
+        "boundary_rate": 0.962
+      },
+      {
+        "value": "하겠습니다",
+        "match": "exact",
+        "boundary_count": 91,
+        "occurrence_count": 95,
+        "media_count": 43,
+        "boundary_rate": 0.958
+      },
+      {
+        "value": "말이죠",
+        "match": "suffix",
+        "boundary_count": 23,
+        "occurrence_count": 24,
+        "media_count": 22,
+        "boundary_rate": 0.958
+      },
+      {
+        "value": "말이죠",
+        "match": "exact",
+        "boundary_count": 23,
+        "occurrence_count": 24,
+        "media_count": 22,
+        "boundary_rate": 0.958
+      },
+      {
+        "value": "멋있다",
+        "match": "suffix",
+        "boundary_count": 23,
+        "occurrence_count": 24,
+        "media_count": 15,
+        "boundary_rate": 0.958
+      },
+      {
+        "value": "멋있다",
+        "match": "exact",
+        "boundary_count": 23,
+        "occurrence_count": 24,
+        "media_count": 15,
+        "boundary_rate": 0.958
+      },
+      {
+        "value": "엄청나다",
+        "match": "suffix",
+        "boundary_count": 23,
+        "occurrence_count": 24,
+        "media_count": 14,
+        "boundary_rate": 0.958
+      },
+      {
+        "value": "엄청나다",
+        "match": "exact",
+        "boundary_count": 23,
+        "occurrence_count": 24,
+        "media_count": 14,
+        "boundary_rate": 0.958
+      },
+      {
+        "value": "청나다",
+        "match": "suffix",
+        "boundary_count": 23,
+        "occurrence_count": 24,
+        "media_count": 14,
+        "boundary_rate": 0.958
+      },
+      {
+        "value": "같고요",
+        "match": "suffix",
+        "boundary_count": 44,
+        "occurrence_count": 46,
+        "media_count": 20,
+        "boundary_rate": 0.957
+      },
+      {
+        "value": "하고요",
+        "match": "suffix",
+        "boundary_count": 64,
+        "occurrence_count": 67,
+        "media_count": 34,
+        "boundary_rate": 0.955
+      },
+      {
+        "value": "한다",
+        "match": "suffix",
+        "boundary_count": 21,
+        "occurrence_count": 22,
+        "media_count": 17,
+        "boundary_rate": 0.955
+      }
     ],
     "avoid_after": [
-      {"value": "그리고", "match": "exact", "boundary_count": 1, "occurrence_count": 165, "media_count": 8, "boundary_rate": 0.006},
-      {"value": "이런", "match": "exact", "boundary_count": 1, "occurrence_count": 97, "media_count": 7, "boundary_rate": 0.01},
-      {"value": "같은", "match": "exact", "boundary_count": 1, "occurrence_count": 88, "media_count": 8, "boundary_rate": 0.011},
-      {"value": "되게", "match": "exact", "boundary_count": 2, "occurrence_count": 87, "media_count": 8, "boundary_rate": 0.023},
-      {"value": "그래서", "match": "exact", "boundary_count": 7, "occurrence_count": 219, "media_count": 8, "boundary_rate": 0.032},
-      {"value": "조금", "match": "exact", "boundary_count": 3, "occurrence_count": 77, "media_count": 8, "boundary_rate": 0.039},
-      {"value": "여기", "match": "exact", "boundary_count": 8, "occurrence_count": 169, "media_count": 8, "boundary_rate": 0.047},
-      {"value": "이제", "match": "exact", "boundary_count": 15, "occurrence_count": 223, "media_count": 8, "boundary_rate": 0.067},
-      {"value": "이렇게", "match": "exact", "boundary_count": 16, "occurrence_count": 219, "media_count": 8, "boundary_rate": 0.073},
-      {"value": "으로", "match": "suffix", "boundary_count": 8, "occurrence_count": 110, "media_count": 8, "boundary_rate": 0.073},
-      {"value": "일단", "match": "exact", "boundary_count": 3, "occurrence_count": 36, "media_count": 8, "boundary_rate": 0.083},
-      {"value": "이게", "match": "exact", "boundary_count": 13, "occurrence_count": 128, "media_count": 8, "boundary_rate": 0.102},
-      {"value": "에서", "match": "suffix", "boundary_count": 6, "occurrence_count": 53, "media_count": 8, "boundary_rate": 0.113},
-      {"value": "있는", "match": "suffix", "boundary_count": 12, "occurrence_count": 99, "media_count": 8, "boundary_rate": 0.121},
-      {"value": "지금", "match": "exact", "boundary_count": 25, "occurrence_count": 181, "media_count": 8, "boundary_rate": 0.138}
+      {
+        "value": "할",
+        "match": "exact",
+        "boundary_count": 0,
+        "occurrence_count": 246,
+        "media_count": 66,
+        "boundary_rate": 0.0
+      },
+      {
+        "value": "될",
+        "match": "exact",
+        "boundary_count": 0,
+        "occurrence_count": 202,
+        "media_count": 64,
+        "boundary_rate": 0.0
+      },
+      {
+        "value": "딱",
+        "match": "exact",
+        "boundary_count": 0,
+        "occurrence_count": 188,
+        "media_count": 52,
+        "boundary_rate": 0.0
+      },
+      {
+        "value": "제",
+        "match": "exact",
+        "boundary_count": 0,
+        "occurrence_count": 177,
+        "media_count": 46,
+        "boundary_rate": 0.0
+      },
+      {
+        "value": "두",
+        "match": "exact",
+        "boundary_count": 0,
+        "occurrence_count": 170,
+        "media_count": 51,
+        "boundary_rate": 0.0
+      },
+      {
+        "value": "되어",
+        "match": "exact",
+        "boundary_count": 0,
+        "occurrence_count": 161,
+        "media_count": 46,
+        "boundary_rate": 0.0
+      },
+      {
+        "value": "있을",
+        "match": "exact",
+        "boundary_count": 0,
+        "occurrence_count": 158,
+        "media_count": 49,
+        "boundary_rate": 0.0
+      },
+      {
+        "value": "좋은",
+        "match": "exact",
+        "boundary_count": 0,
+        "occurrence_count": 114,
+        "media_count": 42,
+        "boundary_rate": 0.0
+      },
+      {
+        "value": "주행",
+        "match": "exact",
+        "boundary_count": 0,
+        "occurrence_count": 114,
+        "media_count": 32,
+        "boundary_rate": 0.0
+      },
+      {
+        "value": "제일",
+        "match": "exact",
+        "boundary_count": 0,
+        "occurrence_count": 105,
+        "media_count": 43,
+        "boundary_rate": 0.0
+      },
+      {
+        "value": "해야",
+        "match": "exact",
+        "boundary_count": 0,
+        "occurrence_count": 102,
+        "media_count": 47,
+        "boundary_rate": 0.0
+      },
+      {
+        "value": "BMW",
+        "match": "exact",
+        "boundary_count": 0,
+        "occurrence_count": 90,
+        "media_count": 22,
+        "boundary_rate": 0.0
+      },
+      {
+        "value": "주행을",
+        "match": "exact",
+        "boundary_count": 0,
+        "occurrence_count": 88,
+        "media_count": 30,
+        "boundary_rate": 0.0
+      },
+      {
+        "value": "못",
+        "match": "exact",
+        "boundary_count": 0,
+        "occurrence_count": 87,
+        "media_count": 34,
+        "boundary_rate": 0.0
+      },
+      {
+        "value": "알",
+        "match": "exact",
+        "boundary_count": 0,
+        "occurrence_count": 81,
+        "media_count": 30,
+        "boundary_rate": 0.0
+      },
+      {
+        "value": "앰비언트",
+        "match": "exact",
+        "boundary_count": 0,
+        "occurrence_count": 74,
+        "media_count": 23,
+        "boundary_rate": 0.0
+      },
+      {
+        "value": "모드로",
+        "match": "exact",
+        "boundary_count": 0,
+        "occurrence_count": 73,
+        "media_count": 21,
+        "boundary_rate": 0.0
+      },
+      {
+        "value": "가장",
+        "match": "exact",
+        "boundary_count": 0,
+        "occurrence_count": 71,
+        "media_count": 33,
+        "boundary_rate": 0.0
+      },
+      {
+        "value": "차이가",
+        "match": "exact",
+        "boundary_count": 0,
+        "occurrence_count": 66,
+        "media_count": 29,
+        "boundary_rate": 0.0
+      },
+      {
+        "value": "괜찮은",
+        "match": "exact",
+        "boundary_count": 0,
+        "occurrence_count": 65,
+        "media_count": 32,
+        "boundary_rate": 0.0
+      },
+      {
+        "value": "아쉬운",
+        "match": "exact",
+        "boundary_count": 0,
+        "occurrence_count": 64,
+        "media_count": 29,
+        "boundary_rate": 0.0
+      },
+      {
+        "value": "완전",
+        "match": "exact",
+        "boundary_count": 0,
+        "occurrence_count": 63,
+        "media_count": 29,
+        "boundary_rate": 0.0
+      },
+      {
+        "value": "봤을",
+        "match": "exact",
+        "boundary_count": 0,
+        "occurrence_count": 62,
+        "media_count": 31,
+        "boundary_rate": 0.0
+      },
+      {
+        "value": "엔진",
+        "match": "exact",
+        "boundary_count": 0,
+        "occurrence_count": 61,
+        "media_count": 27,
+        "boundary_rate": 0.0
+      },
+      {
+        "value": "좋을",
+        "match": "exact",
+        "boundary_count": 0,
+        "occurrence_count": 60,
+        "media_count": 34,
+        "boundary_rate": 0.0
+      },
+      {
+        "value": "이걸",
+        "match": "exact",
+        "boundary_count": 0,
+        "occurrence_count": 57,
+        "media_count": 38,
+        "boundary_rate": 0.0
+      },
+      {
+        "value": "첫",
+        "match": "exact",
+        "boundary_count": 0,
+        "occurrence_count": 57,
+        "media_count": 47,
+        "boundary_rate": 0.0
+      },
+      {
+        "value": "내가",
+        "match": "exact",
+        "boundary_count": 0,
+        "occurrence_count": 56,
+        "media_count": 31,
+        "boundary_rate": 0.0
+      },
+      {
+        "value": "도어",
+        "match": "exact",
+        "boundary_count": 0,
+        "occurrence_count": 56,
+        "media_count": 25,
+        "boundary_rate": 0.0
+      },
+      {
+        "value": "처음",
+        "match": "exact",
+        "boundary_count": 0,
+        "occurrence_count": 56,
+        "media_count": 36,
+        "boundary_rate": 0.0
+      },
+      {
+        "value": "버튼이",
+        "match": "exact",
+        "boundary_count": 0,
+        "occurrence_count": 55,
+        "media_count": 22,
+        "boundary_rate": 0.0
+      },
+      {
+        "value": "공간을",
+        "match": "exact",
+        "boundary_count": 0,
+        "occurrence_count": 53,
+        "media_count": 23,
+        "boundary_rate": 0.0
+      },
+      {
+        "value": "있기",
+        "match": "exact",
+        "boundary_count": 0,
+        "occurrence_count": 53,
+        "media_count": 27,
+        "boundary_rate": 0.0
+      },
+      {
+        "value": "그게",
+        "match": "exact",
+        "boundary_count": 0,
+        "occurrence_count": 52,
+        "media_count": 38,
+        "boundary_rate": 0.0
+      },
+      {
+        "value": "기능이",
+        "match": "exact",
+        "boundary_count": 0,
+        "occurrence_count": 52,
+        "media_count": 28,
+        "boundary_rate": 0.0
+      },
+      {
+        "value": "개가",
+        "match": "exact",
+        "boundary_count": 0,
+        "occurrence_count": 47,
+        "media_count": 24,
+        "boundary_rate": 0.0
+      },
+      {
+        "value": "시승을",
+        "match": "exact",
+        "boundary_count": 0,
+        "occurrence_count": 46,
+        "media_count": 27,
+        "boundary_rate": 0.0
+      },
+      {
+        "value": "어느",
+        "match": "exact",
+        "boundary_count": 0,
+        "occurrence_count": 46,
+        "media_count": 27,
+        "boundary_rate": 0.0
+      },
+      {
+        "value": "에코",
+        "match": "exact",
+        "boundary_count": 0,
+        "occurrence_count": 46,
+        "media_count": 14,
+        "boundary_rate": 0.0
+      },
+      {
+        "value": "자동으로",
+        "match": "exact",
+        "boundary_count": 0,
+        "occurrence_count": 46,
+        "media_count": 27,
+        "boundary_rate": 0.0
+      }
     ],
     "preferred_context": [
-      {"value": "네 맞습니다", "match": "last_two_eojeol", "boundary_count": 12, "occurrence_count": 12, "media_count": 2, "boundary_rate": 1.0},
-      {"value": "수 있다", "match": "last_two_eojeol", "boundary_count": 11, "occurrence_count": 11, "media_count": 7, "boundary_rate": 1.0},
-      {"value": "수 있습니다", "match": "last_two_eojeol", "boundary_count": 8, "occurrence_count": 8, "media_count": 4, "boundary_rate": 1.0},
-      {"value": "되어 있습니다", "match": "last_two_eojeol", "boundary_count": 8, "occurrence_count": 8, "media_count": 4, "boundary_rate": 1.0},
-      {"value": "것 같고요", "match": "last_two_eojeol", "boundary_count": 7, "occurrence_count": 7, "media_count": 4, "boundary_rate": 1.0},
-      {"value": "들어가 있습니다", "match": "last_two_eojeol", "boundary_count": 6, "occurrence_count": 6, "media_count": 3, "boundary_rate": 1.0},
-      {"value": "수 있고요", "match": "last_two_eojeol", "boundary_count": 5, "occurrence_count": 5, "media_count": 5, "boundary_rate": 1.0},
-      {"value": "것 같습니다", "match": "last_two_eojeol", "boundary_count": 44, "occurrence_count": 46, "media_count": 8, "boundary_rate": 0.957},
-      {"value": "것 같아요", "match": "last_two_eojeol", "boundary_count": 32, "occurrence_count": 37, "media_count": 8, "boundary_rate": 0.865},
-      {"value": "것 같은데", "match": "last_two_eojeol", "boundary_count": 26, "occurrence_count": 32, "media_count": 7, "boundary_rate": 0.812}
+      {
+        "value": "수 있다",
+        "match": "last_two_eojeol",
+        "boundary_count": 52,
+        "occurrence_count": 52,
+        "media_count": 28,
+        "boundary_rate": 1.0
+      },
+      {
+        "value": "네 맞습니다",
+        "match": "last_two_eojeol",
+        "boundary_count": 51,
+        "occurrence_count": 51,
+        "media_count": 16,
+        "boundary_rate": 1.0
+      },
+      {
+        "value": "들어가 있습니다",
+        "match": "last_two_eojeol",
+        "boundary_count": 44,
+        "occurrence_count": 44,
+        "media_count": 27,
+        "boundary_rate": 1.0
+      },
+      {
+        "value": "첫 자막",
+        "match": "last_two_eojeol",
+        "boundary_count": 34,
+        "occurrence_count": 34,
+        "media_count": 34,
+        "boundary_rate": 1.0
+      },
+      {
+        "value": "이건 뭐지",
+        "match": "last_two_eojeol",
+        "boundary_count": 33,
+        "occurrence_count": 33,
+        "media_count": 24,
+        "boundary_rate": 1.0
+      },
+      {
+        "value": "돼 있습니다",
+        "match": "last_two_eojeol",
+        "boundary_count": 29,
+        "occurrence_count": 29,
+        "media_count": 18,
+        "boundary_rate": 1.0
+      },
+      {
+        "value": "되어 있습니다",
+        "match": "last_two_eojeol",
+        "boundary_count": 29,
+        "occurrence_count": 29,
+        "media_count": 21,
+        "boundary_rate": 1.0
+      },
+      {
+        "value": "그런 느낌입니다",
+        "match": "last_two_eojeol",
+        "boundary_count": 23,
+        "occurrence_count": 23,
+        "media_count": 21,
+        "boundary_rate": 1.0
+      },
+      {
+        "value": "보여주고 있습니다",
+        "match": "last_two_eojeol",
+        "boundary_count": 19,
+        "occurrence_count": 19,
+        "media_count": 13,
+        "boundary_rate": 1.0
+      },
+      {
+        "value": "해보도록 하겠습니다",
+        "match": "last_two_eojeol",
+        "boundary_count": 16,
+        "occurrence_count": 16,
+        "media_count": 13,
+        "boundary_rate": 1.0
+      },
+      {
+        "value": "되어 있고요",
+        "match": "last_two_eojeol",
+        "boundary_count": 15,
+        "occurrence_count": 15,
+        "media_count": 11,
+        "boundary_rate": 1.0
+      },
+      {
+        "value": "안 보이는데",
+        "match": "last_two_eojeol",
+        "boundary_count": 15,
+        "occurrence_count": 15,
+        "media_count": 15,
+        "boundary_rate": 1.0
+      },
+      {
+        "value": "조금 아쉽네요",
+        "match": "last_two_eojeol",
+        "boundary_count": 15,
+        "occurrence_count": 15,
+        "media_count": 11,
+        "boundary_rate": 1.0
+      },
+      {
+        "value": "되어 있어요",
+        "match": "last_two_eojeol",
+        "boundary_count": 13,
+        "occurrence_count": 13,
+        "media_count": 9,
+        "boundary_rate": 1.0
+      },
+      {
+        "value": "보이실지 모르겠는데",
+        "match": "last_two_eojeol",
+        "boundary_count": 12,
+        "occurrence_count": 12,
+        "media_count": 10,
+        "boundary_rate": 1.0
+      },
+      {
+        "value": "공간이 있고",
+        "match": "last_two_eojeol",
+        "boundary_count": 11,
+        "occurrence_count": 11,
+        "media_count": 11,
+        "boundary_rate": 1.0
+      },
+      {
+        "value": "돼 있고요",
+        "match": "last_two_eojeol",
+        "boundary_count": 11,
+        "occurrence_count": 11,
+        "media_count": 9,
+        "boundary_rate": 1.0
+      },
+      {
+        "value": "돼 있네",
+        "match": "last_two_eojeol",
+        "boundary_count": 11,
+        "occurrence_count": 11,
+        "media_count": 7,
+        "boundary_rate": 1.0
+      },
+      {
+        "value": "해야 되나요",
+        "match": "last_two_eojeol",
+        "boundary_count": 11,
+        "occurrence_count": 11,
+        "media_count": 9,
+        "boundary_rate": 1.0
+      },
+      {
+        "value": "있어요 그죠",
+        "match": "last_two_eojeol",
+        "boundary_count": 10,
+        "occurrence_count": 10,
+        "media_count": 8,
+        "boundary_rate": 1.0
+      },
+      {
+        "value": "좀 특이합니다",
+        "match": "last_two_eojeol",
+        "boundary_count": 10,
+        "occurrence_count": 10,
+        "media_count": 6,
+        "boundary_rate": 1.0
+      },
+      {
+        "value": "해볼 건데요",
+        "match": "last_two_eojeol",
+        "boundary_count": 10,
+        "occurrence_count": 10,
+        "media_count": 8,
+        "boundary_rate": 1.0
+      },
+      {
+        "value": "가보도록 하겠습니다",
+        "match": "last_two_eojeol",
+        "boundary_count": 9,
+        "occurrence_count": 9,
+        "media_count": 6,
+        "boundary_rate": 1.0
+      },
+      {
+        "value": "같아요 그죠",
+        "match": "last_two_eojeol",
+        "boundary_count": 9,
+        "occurrence_count": 9,
+        "media_count": 7,
+        "boundary_rate": 1.0
+      },
+      {
+        "value": "거 같습니다",
+        "match": "last_two_eojeol",
+        "boundary_count": 9,
+        "occurrence_count": 9,
+        "media_count": 9,
+        "boundary_rate": 1.0
+      },
+      {
+        "value": "그런 디자인입니다",
+        "match": "last_two_eojeol",
+        "boundary_count": 9,
+        "occurrence_count": 9,
+        "media_count": 2,
+        "boundary_rate": 1.0
+      },
+      {
+        "value": "누르게 되면은",
+        "match": "last_two_eojeol",
+        "boundary_count": 9,
+        "occurrence_count": 9,
+        "media_count": 7,
+        "boundary_rate": 1.0
+      },
+      {
+        "value": "느낌이 듭니다",
+        "match": "last_two_eojeol",
+        "boundary_count": 9,
+        "occurrence_count": 9,
+        "media_count": 8,
+        "boundary_rate": 1.0
+      },
+      {
+        "value": "되게 좋다",
+        "match": "last_two_eojeol",
+        "boundary_count": 9,
+        "occurrence_count": 9,
+        "media_count": 9,
+        "boundary_rate": 1.0
+      },
+      {
+        "value": "보여주고 있고요",
+        "match": "last_two_eojeol",
+        "boundary_count": 9,
+        "occurrence_count": 9,
+        "media_count": 6,
+        "boundary_rate": 1.0
+      },
+      {
+        "value": "서 있어요",
+        "match": "last_two_eojeol",
+        "boundary_count": 9,
+        "occurrence_count": 9,
+        "media_count": 9,
+        "boundary_rate": 1.0
+      },
+      {
+        "value": "이렇게 있고요",
+        "match": "last_two_eojeol",
+        "boundary_count": 9,
+        "occurrence_count": 9,
+        "media_count": 6,
+        "boundary_rate": 1.0
+      }
     ]
   },
   "benchmark": {

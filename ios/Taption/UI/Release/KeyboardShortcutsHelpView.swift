@@ -50,16 +50,16 @@ struct KeyboardShortcutsHelpView: View {
 
     private var header: some View {
         HStack {
-            Text(loc(AppUIStrings.shortcutsHelpTitleKey, AppUIStrings.shortcutsHelpTitle))
-                .font(.system(size: 16, weight: .bold))
+            Text("⌨️ \(loc(AppUIStrings.shortcutsHelpTitleKey, AppUIStrings.shortcutsHelpTitle))")
+                .font(.system(size: TaptionControlMetrics.popupTitleFontSize, weight: .bold))
                 .foregroundStyle(palette.primaryText)
             Spacer()
             Button(action: onDismiss) {
                 Text(loc("help.close", AppUIStrings.helpCloseTitle))
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: TaptionControlMetrics.textButtonFontSize, weight: .semibold))
                     .foregroundStyle(palette.accentPrimaryStroke)
                     .padding(.horizontal, 12)
-                    .frame(height: 30)
+                    .frame(height: TaptionControlMetrics.textButtonVisibleHeight)
                     .background(palette.subtleControlFill)
                     .overlay(Rectangle().stroke(palette.border, lineWidth: 1))
             }

@@ -1254,6 +1254,10 @@ extension ContentViewModel {
     }
 
     func restoreNLETimelineEditSnapshot(_ snapshot: NLETimelineEditSnapshot, reason: String) {
+        // Undo/redo restores document and clip topology, not transport intent.
+        // Preserve the frame the owner is currently inspecting instead of
+        // jumping forward/back to the restored selected clip's start.
+        let preservedPlayheadFrame = videoState.currentFrame
         let previousClips = nleTimelineClips
         nleTimelinePrimaryFPS = FrameClockSync.normalizeFPS(snapshot.nleTimelinePrimaryFPS)
         reconcileNLERuntimeAssets(previousClips: previousClips, updatedClips: snapshot.nleTimelineClips)
@@ -1268,9 +1272,8 @@ extension ContentViewModel {
                 rangeCount: snapshot.waveformSpeechRanges.count,
                 detectorLabel: "Reused VAD"
             )
-        let focusFrame = snapshot.selectedNLEClipID.flatMap { clipID in
-            snapshot.nleTimelineClips.first(where: { $0.id == clipID })?.timelineStartFrame
-        } ?? min(videoState.currentFrame, max(0, snapshot.nleTimelineClips.map(\.timelineEndFrame).max() ?? 0))
+        let restoredTotalFrames = max(0, snapshot.nleTimelineClips.map(\.timelineEndFrame).max() ?? 0)
+        let focusFrame = min(max(0, preservedPlayheadFrame), restoredTotalFrames)
         refreshNLETimelineUnsavedChanges()
         refreshNLETimelinePresentation(
             focusFrame: focusFrame,
@@ -1944,15 +1947,29 @@ extension ContentViewModel {
             previousClips: previousClips,
             updatedClips: result.clips
         )
-        // Keep subtitles anchored to the source content they cover: re-derive
-        // each subtitle's timeline position from the trimmed/rippled clips.
+        // Owner 2026-07-15: a selected clip-edge trim changes only the real
+        // subtitle touching that same edge. Other subtitle rows stay fixed,
+        // keeping this commit narrow enough for the D1 timeline-cache splice.
         let subtitleCountBeforeTrimSync = subtitles.count
-        subtitles = NLESubtitleTrimSync.recomputedSubtitles(
-            previousClips: previousClips,
-            updatedClips: result.clips,
-            subtitles: previousSubtitles,
-            fps: nleTimelinePrimaryFPS
-        )
+        let updatedSelectedClip = result.clips.first(where: { $0.id == result.clipID })
+        let subtitleSync: NLEClipBoundarySubtitleSync.Result
+        if let selectedClip, let updatedSelectedClip {
+            subtitleSync =
+            NLEClipBoundarySubtitleSync.applying(
+                previousClip: selectedClip,
+                updatedClip: updatedSelectedClip,
+                edge: edge,
+                subtitles: previousSubtitles,
+                fps: nleTimelinePrimaryFPS,
+                minimumFrameCount: minimumFrameCount
+            )
+        } else {
+            subtitleSync = NLEClipBoundarySubtitleSync.Result(
+                subtitles: previousSubtitles,
+                outcome: .unchanged
+            )
+        }
+        subtitles = subtitleSync.subtitles
         logNLESubtitleMutation(reason: "clip_trim_sync", before: subtitleCountBeforeTrimSync)
         self.selectedNLEClipID = result.clipID
         // Pass the pre-trim subtitles so undo restores them (the default would
@@ -1987,6 +2004,7 @@ extension ContentViewModel {
                 "clip_boundary_snapped": .bool(snapResolution.didSnap),
                 "clip_boundary_snap_frame": .int(snapResolution.snapFrame ?? -1),
                 "clip_boundary_snap_kind": .string(snapResolution.snapKind ?? ""),
+                "subtitle_boundary_sync_outcome": .string("\(subtitleSync.outcome)"),
                 "timeline_start_frame": .int(result.timelineStartFrame),
                 "timeline_end_frame": .int(result.timelineEndFrame),
                 "timeline_total_frames": .int(result.timelineTotalFrames),

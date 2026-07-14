@@ -113,7 +113,7 @@ extension EditorCanvasView {
                 "previous_editing_focus_state": .string(previousSession.map { "\($0.focusState)" } ?? ""),
                 "previous_editing_target_id": .string(previousSession?.targetSegmentID.uuidString ?? ""),
                 "dismiss_preserves_explicit_keyboard_hide": .bool(
-                    textInputNavigationController.hasPendingExplicitKeyboardHide
+                    textInputNavigationController.isExplicitKeyboardHideSuppressionActive
                 ),
                 "dismiss_boundary_drag_active": .bool(
                     textInputNavigationController.isBoundaryDragKeyboardPreservationActive
@@ -132,7 +132,7 @@ extension EditorCanvasView {
             source: "subtitle_editor"
         )
         textInputNavigationController.clear(
-            preservingExplicitKeyboardHide: textInputNavigationController.hasPendingExplicitKeyboardHide
+            preservingExplicitKeyboardHide: textInputNavigationController.isExplicitKeyboardHideSuppressionActive
         )
         editorMode = .normal(selectedID: selectedSubtitleID)
         timelineNavigationFocusFrame = nil

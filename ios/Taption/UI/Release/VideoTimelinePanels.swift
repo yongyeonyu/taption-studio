@@ -20,12 +20,7 @@ nonisolated enum NLEClipStripTimelineLayout {
 }
 
 enum NLEClipStripVisualStyle {
-    static let selectedFillHex = "#44FF88"
     static let playheadFillHex = "#FFD84A"
-
-    static var selectedFill: Color {
-        Color(red: 68.0 / 255.0, green: 1.0, blue: 136.0 / 255.0)
-    }
 
     static var playheadFill: Color {
         Color(red: 1.0, green: 216.0 / 255.0, blue: 74.0 / 255.0)
@@ -139,7 +134,7 @@ struct SubtitleSegmentsPanelView: View {
     }
 
     var body: some View {
-        BorderPanel(title: AppUIStrings.subtitleSegmentsPanelTitle, showsTitle: false) {
+        BorderPanel(title: AppUIStrings.subtitleSegmentsPanelTitle, showsTitle: false, drawsBorder: false) {
             GeometryReader { proxy in
                 let segmentBlockHeight = EditorTextScaleMetrics.timelineSegmentBlockHeight(for: editorInterfaceSettings)
                 let isPlaybackWidgetAtTop = editorInterfaceSettings.playbackWidgetPosition == .topOfTouchpad
@@ -1416,7 +1411,7 @@ struct NLEClipStripView: View {
                     totalFrames: max(totalFrames, block.timelineEndFrame),
                     visualWidth: visualWidth
                 )
-                .frame(width: visualWidth, height: 30)
+                .frame(width: visualWidth, height: Self.height, alignment: .center)
                 .zIndex(2)
             }
         }
@@ -1430,7 +1425,7 @@ struct NLEClipStripView: View {
             Spacer(minLength: 0)
             clipTrimDragHandle(edge: .trailing, totalFrames: totalFrames)
         }
-        .frame(width: visualWidth, height: 30)
+        .frame(width: visualWidth, height: Self.height, alignment: .center)
         .padding(.horizontal, 1)
     }
 
@@ -1884,39 +1879,12 @@ struct NLEClipStripView: View {
         translationX: CGFloat,
         totalFrames: Int
     ) {
-        let previewState: NLEClipTrimStagedInteractionState
-        if activeTrimInteractionState.edge == edge,
-           activeTrimInteractionState.phase == .editingPreview {
-            previewState = activeTrimInteractionState
-        } else {
-            let baseState = resolvedClipTrimInteractionState(edge: edge)
-            previewState = NLEClipTrimStagedInteractionPolicy.preview(
-                from: baseState,
-                edge: edge,
-                translationX: translationX,
-                totalFrames: totalFrames,
-                contentWidth: trimTimelineWidth
-            ).state
-        }
-        let output = NLEClipTrimStagedInteractionPolicy.commit(
-            from: previewState,
+        activeTrimInteractionState = .inactive
+        guard let commit = resolveClipTrimGhost(
             edge: edge,
             translationX: translationX,
-            totalFrames: totalFrames,
-            contentWidth: trimTimelineWidth
-        )
-        activeTrimInteractionState = output.state
-        guard let commit = output.commit else { return }
-        applyClipTrimCommit(commit)
-    }
-
-    private func applyClipTrimCommit(_ commit: NLEClipTrimStagedInteractionCommit) {
-        if commit.edge == .leading,
-           commit.direction == .lengthen,
-           (selectedAvailability?.previousGapFrames ?? 0) > 0,
-           onClosePreviousGap("nle_clip_leading_drag_snap") {
-            return
-        }
+            totalFrames: totalFrames
+        )?.commit else { return }
         _ = onAdjustClip(commit.edge, commit.direction, commit.frameDelta)
     }
 
