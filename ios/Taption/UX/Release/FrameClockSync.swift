@@ -72,23 +72,14 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
             idMap[segment.id] = entry
         }
 
-        let entryOrder: (Entry, Entry) -> Bool = { lhs, rhs in
-            if lhs.lowerBound != rhs.lowerBound {
-                return lhs.lowerBound < rhs.lowerBound
-            }
-            if lhs.segmentIndex != rhs.segmentIndex {
-                return lhs.segmentIndex < rhs.segmentIndex
-            }
-            return lhs.sourceOrder < rhs.sourceOrder
-        }
         var alreadyOrdered = true
         if entries.count > 1 {
-            for index in 1..<entries.count where entryOrder(entries[index], entries[index - 1]) {
+            for index in 1..<entries.count where Self.entryOrder(entries[index], entries[index - 1]) {
                 alreadyOrdered = false
                 break
             }
         }
-        entriesByLowerBound = alreadyOrdered ? entries : entries.sorted(by: entryOrder)
+        entriesByLowerBound = alreadyOrdered ? entries : entries.sorted(by: Self.entryOrder)
 
         var prefix: [Int] = []
         prefix.reserveCapacity(entriesByLowerBound.count)
@@ -101,17 +92,122 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
 
         firstEntry = entriesByLowerBound.first
 
-        lastEntry = entries.max { lhs, rhs in
-            if lhs.upperBound != rhs.upperBound {
-                return lhs.upperBound < rhs.upperBound
-            }
-            if lhs.segmentIndex != rhs.segmentIndex {
-                return lhs.segmentIndex < rhs.segmentIndex
-            }
-            return lhs.sourceOrder < rhs.sourceOrder
-        }
+        lastEntry = entries.max(by: Self.latestEndOrder)
 
         entriesByID = idMap
+    }
+
+    /// Sorted-array order: (lowerBound, segmentIndex, sourceOrder). Extracted so
+    /// the timing-splice path applies the exact ordering the initializer uses.
+    private nonisolated static let entryOrder: (Entry, Entry) -> Bool = { lhs, rhs in
+        if lhs.lowerBound != rhs.lowerBound {
+            return lhs.lowerBound < rhs.lowerBound
+        }
+        if lhs.segmentIndex != rhs.segmentIndex {
+            return lhs.segmentIndex < rhs.segmentIndex
+        }
+        return lhs.sourceOrder < rhs.sourceOrder
+    }
+
+    /// `lastEntry` order: (upperBound, segmentIndex, sourceOrder). Total over
+    /// distinct sourceOrders, so any-order scans pick the same unique maximum.
+    private nonisolated static let latestEndOrder: (Entry, Entry) -> Bool = { lhs, rhs in
+        if lhs.upperBound != rhs.upperBound {
+            return lhs.upperBound < rhs.upperBound
+        }
+        if lhs.segmentIndex != rhs.segmentIndex {
+            return lhs.segmentIndex < rhs.segmentIndex
+        }
+        return lhs.sourceOrder < rhs.sourceOrder
+    }
+
+    /// Running max of entry upper bounds through the given sorted offset — the
+    /// timeline-row "cursor" the row builder would hold entering the next row.
+    /// Used by the timing splice to rebuild a row neighborhood without walking
+    /// the whole document.
+    func maxUpperBound(throughSortedOffset offset: Int) -> Int? {
+        guard prefixMaxUpperBound.indices.contains(offset) else { return nil }
+        return prefixMaxUpperBound[offset]
+    }
+
+    /// Splices `newSegments` over the contiguous sorted offsets `range` with
+    /// positions and count preserved (the topology-preserving retime splice).
+    /// Rebuilds only the touched entries, the prefix-max suffix and the touched
+    /// ID-map keys; returns nil when the replacements would violate the
+    /// surrounding order invariants so callers fall back to a full rebuild.
+    func replacingContiguousEntries(
+        atSortedOffsets range: ClosedRange<Int>,
+        with newSegments: [SubtitleSegment],
+        fps: Double
+    ) -> FrameClockSegmentIndex? {
+        guard !entriesByLowerBound.isEmpty,
+              range.lowerBound >= 0,
+              range.upperBound < entriesByLowerBound.count,
+              newSegments.count == range.count,
+              // Positional sourceOrder is the fresh-build invariant for ordered
+              // input; bail to a full rebuild if this cache predates it.
+              entriesByLowerBound[range.lowerBound].sourceOrder == range.lowerBound,
+              entriesByLowerBound[range.upperBound].sourceOrder == range.upperBound else {
+            return nil
+        }
+        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        var replacements: [Entry] = []
+        replacements.reserveCapacity(newSegments.count)
+        for (offsetIndex, segment) in newSegments.enumerated() {
+            let position = range.lowerBound + offsetIndex
+            let frameRange = FrameClockSync.segmentFrameRange(for: segment, fps: normalizedFPS)
+            replacements.append(
+                Entry(
+                    id: segment.id,
+                    sourceOrder: position,
+                    segmentIndex: segment.index,
+                    lowerBound: frameRange.lowerBound,
+                    upperBound: frameRange.upperBound,
+                    segment: segment
+                )
+            )
+        }
+        if replacements.count > 1 {
+            for index in 1..<replacements.count
+            where Self.entryOrder(replacements[index], replacements[index - 1]) {
+                return nil
+            }
+        }
+        if range.lowerBound > 0,
+           let first = replacements.first,
+           Self.entryOrder(first, entriesByLowerBound[range.lowerBound - 1]) {
+            return nil
+        }
+        if range.upperBound < entriesByLowerBound.count - 1,
+           let last = replacements.last,
+           Self.entryOrder(entriesByLowerBound[range.upperBound + 1], last) {
+            return nil
+        }
+
+        var sortedEntries = entriesByLowerBound
+        var idEntries = entriesByID
+        for position in range {
+            idEntries.removeValue(forKey: sortedEntries[position].id)
+        }
+        for (offsetIndex, replacement) in replacements.enumerated() {
+            sortedEntries[range.lowerBound + offsetIndex] = replacement
+            idEntries[replacement.id] = replacement
+        }
+
+        var prefix = prefixMaxUpperBound
+        var maxUpper = range.lowerBound > 0 ? prefix[range.lowerBound - 1] : Int.min
+        for position in range.lowerBound..<sortedEntries.count {
+            maxUpper = max(maxUpper, sortedEntries[position].upperBound)
+            prefix[position] = maxUpper
+        }
+
+        return FrameClockSegmentIndex(
+            entriesByLowerBound: sortedEntries,
+            prefixMaxUpperBound: prefix,
+            firstEntry: sortedEntries.first,
+            lastEntry: sortedEntries.max(by: Self.latestEndOrder),
+            entriesByID: idEntries
+        )
     }
 
     private init(

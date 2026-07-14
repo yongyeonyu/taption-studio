@@ -16,6 +16,36 @@ nonisolated struct SubtitleSegmentIndexSnapshot: Equatable, Sendable {
         displayOffsetByID = offsets
         exportCueIndexByID = SubtitleSegmentIndexing.exportCueIndexByID(for: exportRows)
     }
+
+    private nonisolated init(
+        displayOffsetByID: [UUID: Int],
+        exportCueIndexByID: [UUID: Int]
+    ) {
+        self.displayOffsetByID = displayOffsetByID
+        self.exportCueIndexByID = exportCueIndexByID
+    }
+
+    /// Re-keys display rows whose stable IDs changed at an unchanged offset —
+    /// the timing-splice case where frame-derived silence-row IDs move with the
+    /// retimed boundary while row topology stays fixed. Export cues are keyed by
+    /// real-subtitle IDs only, which a retime never changes.
+    nonisolated func replacingDisplayRowIDs(
+        _ replacements: [(oldID: UUID, newID: UUID)]
+    ) -> SubtitleSegmentIndexSnapshot? {
+        guard !replacements.isEmpty else { return self }
+        var offsets = displayOffsetByID
+        for replacement in replacements where replacement.oldID != replacement.newID {
+            guard let offset = offsets.removeValue(forKey: replacement.oldID),
+                  offsets[replacement.newID] == nil else {
+                return nil
+            }
+            offsets[replacement.newID] = offset
+        }
+        return SubtitleSegmentIndexSnapshot(
+            displayOffsetByID: offsets,
+            exportCueIndexByID: exportCueIndexByID
+        )
+    }
 }
 
 nonisolated enum SubtitleSegmentIndexing {

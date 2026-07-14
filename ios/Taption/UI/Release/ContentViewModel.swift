@@ -1314,6 +1314,30 @@ final class ContentViewModel: ObservableObject {
             return cached
         }
 
+        let cache = Self.buildTimelineCache(
+            sourceSubtitles: sourceSubtitles,
+            signature: signature,
+            normalizedFPS: normalizedFPS,
+            rawCanvasTotalFrames: canvasVideoState.totalFrames,
+            quantizationCorrectionFPS: quantizationCorrectionFPS
+        )
+
+        timelineCache = cache
+        return cache
+    }
+
+    /// Full timeline-cache rebuild as a pure function of its inputs. Extracted
+    /// from `timelineDerivedState()` unchanged so the timing-splice equivalence
+    /// tests can compare a spliced cache against a fresh rebuild without a view
+    /// model.
+    static func buildTimelineCache(
+        sourceSubtitles: [SubtitleSegment],
+        signature: TimelineCacheSignature,
+        normalizedFPS: Double,
+        rawCanvasTotalFrames: Int,
+        quantizationCorrectionFPS: Double?
+    ) -> TimelineCache {
+        let expectedTotalFrames = max(1, rawCanvasTotalFrames)
         // One shared order check per cold rebuild; every downstream stage skips
         // its own O(n) re-verification. Correction only trims segment ends, so
         // `correctedSubtitles` preserves the source order and the same hint
@@ -1334,7 +1358,7 @@ final class ContentViewModel: ObservableObject {
         let timelineTotalFrames = max(expectedTotalFrames, FrameClockSync.maxUpperFrame(for: correctedSubtitles, fps: normalizedFPS))
         let timelineDurationFrameTime = FrameClockSync.time(for: timelineTotalFrames, fps: normalizedFPS)
         let rows: [SubtitleSegment]
-        if correctedSubtitles.isEmpty && canvasVideoState.totalFrames == 0 {
+        if correctedSubtitles.isEmpty && rawCanvasTotalFrames == 0 {
             // 삭제 금지: the empty editor launch state must stay visually empty.
             // Do not synthesize a fake 00:00-00:00.xx silence row before any media/subtitle is loaded.
             rows = []
@@ -1383,8 +1407,6 @@ final class ContentViewModel: ObservableObject {
             ),
             overlappingSubtitleIDs: overlappingIDs
         )
-
-        timelineCache = cache
         return cache
     }
 
