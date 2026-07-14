@@ -77,6 +77,54 @@ array (:94) and an ID dict (:59). `rows` and `overlappingSegmentIDs` each re-run
 Recommended sequence: **R1 first** (safe, measurable, unblocks the sorted-hint
 for R3), then Dex measures which of #4/#5/#7 dominates before R2/R3/R4.
 
+## B-2. Execution outcomes (same day — verify-before-edit results)
+
+Owner directed executing all recommendations; each was re-verified against
+source first. Outcomes:
+
+- **R1 IMPLEMENTED** (`309cebc76`): one `areSortedByStartTime` check per cold
+  rebuild, threaded as `assumeSortedByStartTime` through
+  `correctingQuantizationOverlaps` / `rows` / `overlappingSegmentIDs`
+  (default `false` = legacy). Equivalence tests added
+  (`SubtitleTimelineRowsSortedHintTests`). Verification note: gap rows already
+  use `stableSilenceID` (no per-rebuild UUID generation — earlier hypothesis
+  wrong), and `FrameClockSegmentIndex.init` already skips its sort when input
+  is ordered, so R1's win is the removed re-checks, not removed sorts.
+- **R5 IMPLEMENTED** (`964c9141a`): `SubtitleSegmentIndexSnapshot.displayIndexByID`
+  had **zero production consumers** (value ≡ `displayOffsetByID + 1`; one test
+  updated) and the static helper `displayIndexByID(for:)` had zero callers.
+  Removed both — saves one 2,000-entry UUID dictionary per cold rebuild.
+- **R2 REJECTED after verification**: with R1 landed, the remaining fusion
+  benefit is one O(n) `filter` allocation; the overlap sweep's
+  `sameStartConflicts` invariants make fusion risky for that marginal gain.
+- **R3 REJECTED after verification**: `FrameClockSegmentIndex.init` already
+  skips sorting for ordered input, and a merge constructor must renumber
+  `sourceOrder` across all 2,000 entries anyway — the merge would save only
+  trivial per-entry frame math while adding a risky parallel constructor.
+- **R4 ANALYSIS CONCLUDED — eager build stays**: playback consumes gap entries
+  (`timelineSubtitleFrameIndex.segment(id:)` for selection sync,
+  `activeSubtitleProjection` boundary lookups at `+Playback.swift:1033/1059/1471`),
+  so the 2,000-row timeline index is semantically required. Deferring its build
+  out of `timelineDerivedState()` would only move the cost out of the measured
+  window, not remove it — rejected as metric-gaming.
+- **Dense hit-test binary search DEFERRED with rationale** (Dex handoff item 2
+  residual): the single caller (`SubtitleFrameTrackView:2245`) already operates
+  on the windowed `c114HitTestOnlyBlockLayouts` (viewport-bounded, ~dozens), and
+  at dense zoom the mixed `startX`/`visualX` boxes may overlap neighbors, so a
+  binary search cannot exactly preserve the linear scan's first-match semantics
+  without a neighborhood scan. Cost is O(visible window) → not measurable;
+  keep linear until a measurement says otherwise.
+- **New Phase 4 candidates recorded during verification**:
+  `FrameClockSegmentIndex.Entry` embeds the full `SubtitleSegment` (3,000 struct
+  copies per rebuild across both indexes); `lastEntry = entries.max` is an extra
+  O(n) closure pass per index build; the snapshot offset dictionary still spans
+  all 2,000 rows though its lone consumer targets one ID at a time.
+
+Expected effect: R1+R5 remove real work but the dominant owners (#7/#4 array +
+dictionary builds) remain — cold p95 should improve modestly, not to budget.
+Dex A/B on the 30-min/1,000 lane decides the next step (Phase 4 batch vs
+structural change).
+
 ## C. Remaining Phase 1 audit passes (not yet done — next)
 
 Per the queue, still to sweep and report before any Phase 2 edit:

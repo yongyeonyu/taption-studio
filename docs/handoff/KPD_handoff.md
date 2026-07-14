@@ -1,5 +1,26 @@
 # Dex / KPD handoff
 
+## 2026-07-14 (KPD -> Dex 검증 배치 #1 — 휴식 후 처리)
+
+KPD가 인수 §3의 cold timeline p95 잔여를 오디트하고 첫 수정 배치를 main에
+올렸습니다. 전부 `build-unverified` — 복귀 후 아래를 한 배치로 게이트해
+주십시오.
+
+1. 커밋: `309cebc76`(R1 sorted-hint), `964c9141a`(R5 중복 dict 제거),
+   문서 `e720139db`+이 커밋(오디트/판정).
+2. 검증: generic iOS+Release 빌드; focused
+   `SubtitleTimelineRowsSortedHintTests`, `SubtitleSegmentIndexingTests` +
+   기존 timeline row/frame index/undo 인접 스위트; 이상 없으면 30분/1,000
+   lane에서 cold timeline p95 전후 A/B (`AISS_EDITOR_SUBTITLE_VIEWPORT_WINDOWING`
+   기본 ON 그대로).
+3. 판정 참고: R2/R3/hit-test 이진탐색은 검증 결과 기각/보류(근거:
+   `docs/validation_evidence/kpd_source_audit_20260714.md` §B-2). R4는 playback이
+   gap entry를 실사용하므로 eager 유지가 정당 — 측정창 밖으로 비용을 옮기는
+   변경은 하지 않았습니다.
+4. 예상: R1+R5는 실작업 제거지만 지배 owner(#7/#4 배열·dict 빌드)는 남아
+   있어 cold p95는 "개선되나 예산 미달" 예상. A/B 결과가 Phase 4 배치
+   (Entry 세그먼트 임베드 제거 검토 등) vs 구조 변경의 다음 갈림길입니다.
+
 ## 2026-07-14 (Dex -> KPD 최종 인수 확인)
 
 ### 1. Git / 실행 상태
