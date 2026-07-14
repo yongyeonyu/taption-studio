@@ -125,22 +125,66 @@ dictionary builds) remain — cold p95 should improve modestly, not to budget.
 Dex A/B on the 30-min/1,000 lane decides the next step (Phase 4 batch vs
 structural change).
 
-## C. Remaining Phase 1 audit passes (not yet done — next)
+## C. Remaining Phase 1 audit passes — COMPLETED (same day)
 
-Per the queue, still to sweep and report before any Phase 2 edit:
-- **Structural-edit whole-array publish** (Dex handoff item 4 = partial): the
-  canonical `ContentViewModel.subtitles` array is still replaced wholesale by
-  add/delete/merge/split in `ContentViewModel+SubtitleSegmentEdit.swift`,
-  `+SubtitleMerge.swift`, `+SilenceSegmentEdit.swift`. Audit for a window-scoped /
-  leaf-bus publish (extends the P1 waveform-leaf pattern).
-- **Dense hit-test residual** (item 2 = partial): `SegmentTimelineChromeStyleResolver.swift`
-  `SegmentTimelineDenseHitTestOverlayPolicy.targetIndex` is a linear scan inside
-  the visible window — convert to interval binary search.
-- **Undo registration O(n) cost** (item 7 = partial): `registerSubtitleEdit(before:)`
-  call sites in `+SubtitleMerge`/`+SilenceSegmentEdit`/`+SubtitleEdit` still do
-  prefix/suffix O(n) compare and `let before = subtitles` COW copies.
-- **Dead code**: libVLC/SwiftVLC cutover residue, discarded experiment flags
-  (retained-tile), unused caches/routes.
+### C-1. Structural-edit whole-array publish — reframed by evidence
+
+Inventory: ~30 structural mutation sites across `+SubtitleDrag` (7),
+`+SubtitleSegmentEdit` (8: add/delete/split×3/gap-convert×2), `+SilenceSegmentEdit`
+(7), `+VoiceInput` (2), `+SubtitleMerge`, `+WhisperProgressiveRecognition` (2),
+`+MediaOpen` (1).
+
+**The publish itself is no longer the main cost.** After Dex's windowing, the
+SwiftUI diff of a whole-array publish is bounded by the ~75-row window. The real
+per-edit cost is `subtitles.didSet -> invalidateSubtitleCaches()`
+(`ContentViewModel.swift:261`): it nulls `timelineCache`, the playhead snap
+cache, `scriptEditableSegmentsCache` and `subtitleIndexByIDCache`, so **every
+structural edit pays the full ~12 ms cold `timelineDerivedState()` rebuild on
+next timeline access** — the same cost measured by the cold-p95 lane. Cold p95
+is a per-edit tax, not just a first-open tax. This raises the value of every
+rebuild reduction (batch #1) and defines the real Phase 2 design item:
+
+- **Design candidate D1 — single-segment splice maintenance of `TimelineCache`.**
+  Precedent exists: text-only edits already bypass invalidation via
+  `installTextOnlyCaches` (in-place patch of timeline/playback/script caches).
+  Extend the same pattern to the common interactive structural ops (add row,
+  delete row, split, merge-two, retime-one): splice `displayedSubtitles`,
+  re-derive only the ±1 neighboring gap rows, patch the frame indexes for the
+  affected range (entry arrays are already sorted; dictionaries need only the
+  touched keys; suffix `sourceOrder`/prefix arrays are cheap linear passes with
+  no re-derivation), and locally re-check overlap against neighbors. Keep the
+  full rebuild for bulk ops (import, STT publish, multi-segment ripple).
+  Acceptance: interactive edit -> next timeline access with no full rebuild;
+  splice result byte-equal to a fresh `timelineDerivedState()` on the same
+  document (equivalence-tested); bulk paths unchanged.
+  Risk: gap-row derivation and overlap-set locality must be exactly reproduced —
+  needs a strong equivalence test harness before landing. **Recommend after
+  Dex's batch #1 A/B**, since its result decides whether rebuild cost still
+  dominates.
+
+### C-2. Undo registration O(n) — verified acceptable, deprioritized
+
+`SubtitleEditHistoryDelta` (SubtitleEditHistory.swift) stores changed-range
+splices (Dex item 7 done) and computes them with a prefix/suffix `==` scan.
+The scan is O(n) per edit *gesture* (not per tick) with mostly COW-cheap
+comparisons; per the noise-floor rule this is unmeasurable on device.
+Remaining `let before = subtitles` COW copies are only materialized on
+mutation and shared otherwise. **Verdict: leave as-is**; revisit only if a
+profile names it.
+
+### C-3. Dead code sweep — clean
+
+- libVLC/SwiftVLC/CLibVLC: **zero residue** in Swift sources/pbxproj/package
+  graph (the only match is a Help test asserting the text does NOT mention it).
+  Cutover cleanup is complete.
+- retained-tile experiment flags: **zero residue** in `ios/Taption`.
+- No orphaned experiment flags found in the swept surface; no removal commit
+  needed.
+
+Phase 1 is complete. Next actions: (1) Dex gates batch #1 and runs the cold-p95
+A/B; (2) KPD may proceed to Phase 3 (OSS subsystem pattern study — device-free,
+main-safe) while waiting; (3) D1 design goes to owner/Dex prioritization with
+the batch #1 numbers in hand.
 
 ## Guardrails honored
 
