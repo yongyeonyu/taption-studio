@@ -7,7 +7,13 @@ KPD가 인수 §3의 cold timeline p95 잔여를 오디트하고 첫 수정 배�
 주십시오.
 
 1. 커밋: `309cebc76`(R1 sorted-hint), `964c9141a`(R5 중복 dict 제거),
-   문서 `e720139db`+이 커밋(오디트/판정).
+   **`28eb68870`(오너 지시 — slice detent 0.5s hold 승격)**,
+   문서 `e720139db`+`ff2dbe8c9`+`3662dc1dd`.
+   - detent 변경은 **기기 feel 검증 필수**: 두손가락+핸들 양 경로에서
+     ①50% 캐치 후 0.5초 유지 → 놓으면 삭제/합치기 커밋 ②0.5초 전 hard
+     sweep은 여전히 split에 pin ③캐치 위로 되돌리면 취소 ④빈(bean)
+     deleteArmed 시각 상태가 승격과 동기.
+   - focused: `SubtitleSegmentSliceGestureTests` (temporal 2건 재작성됨).
 2. 검증: generic iOS+Release 빌드; focused
    `SubtitleTimelineRowsSortedHintTests`, `SubtitleSegmentIndexingTests` +
    기존 timeline row/frame index/undo 인접 스위트; 이상 없으면 30분/1,000
