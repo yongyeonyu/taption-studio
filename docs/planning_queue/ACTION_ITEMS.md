@@ -185,6 +185,27 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 - The remaining 44/52 learning inputs may create a reviewed `01.02.00`
   candidate only. Runtime watcher/auto-replace stays prohibited.
 
+### 자막학습 (user subtitle-learning) menu — owner feature (design locked)
+
+Owner 2026-07-15: ship the owner-trained policies as the default and let users
+train a per-language custom policy from `(video, subtitle)` pairs. Full design,
+phasing and guardrails: `docs/planning_queue/subtitle_learning_feature_design_20260715.md`.
+
+- Locked decisions: on-device statistical fit **+ MLX neural adapter**;
+  import/export capable (owner also trains externally); base disable **per
+  lora/dl** (reuses `language_specific_lora_enabled`/`_dl_enabled`).
+- Extends the existing `language_policy_registry_v1` `extension_contract`
+  (`<lang>_lora`/`<lang>_dl`, ISO_639_3 key = the 3-letter prefix) with a
+  user-scoped custom overlay; resolution `custom_<lang>` → `builtin_<lang>` →
+  `generic`, fail-closed (failing custom auto-rolls back).
+- **P1 (KPD, metadata-only, disabled flag)**: registry overlay + resolution/
+  enable-disable model + `(STT→subtitle)` pair alignment/extraction (parity-
+  tested). Must NOT collide with the in-flight built-in `kor` 52/52 candidate.
+- P2 statistical fit + parity; P3 MLX adapter (Dex device, thermal/battery/120Hz
+  gated, low-end excluded); P4 import/export + owner bundle authoring; P5 menu UI.
+- Guardrails: do not modify the AISS repo; MLX is MIT (confirm before adding);
+  runtime auto-replace stays owner-gated.
+
 ### Selective STT2 Turbo refinement — remaining phone/cold-download gate
 
 - Current source implements a downloadable STT2 Turbo 632 MB model, `Use STT2`
