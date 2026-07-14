@@ -105,13 +105,24 @@ extension ContentViewModel {
         )
         timelineDragSession = nil
         selectedSubtitleID = segmentID
+        // D1 v2: keep the timeline cache warm across timing-only move commits
+        // (and fingerprint-reinstall it on unchanged releases).
+        let previousTimelineCache = timelineCache
         guard rows != before else {
             subtitles = before
+            installTimelineTimingSpliceAfterCommit(
+                before: before,
+                previousTimelineCache: previousTimelineCache
+            )
             flushPendingWhisperProgressiveSnapshotAfterDrag(reason: "segment_move_unchanged")
             flushPendingSpeechAutoCaptionSegmentsAfterDrag(reason: "segment_move_unchanged")
             return
         }
         subtitles = preservingSubtitlePersistentIndices(rows, basedOn: before)
+        installTimelineTimingSpliceAfterCommit(
+            before: before,
+            previousTimelineCache: previousTimelineCache
+        )
         registerSubtitleEdit(before: before)
         statusMessage = AppUIStrings.subtitleSegmentMovedMessage
         let moved = subtitles.first(where: { $0.id == segmentID })
@@ -185,13 +196,22 @@ extension ContentViewModel {
         )
         timelineDragSession = nil
         selectedSubtitleID = selection.anchorSegmentID
+        let previousTimelineCache = timelineCache
         guard rows != before else {
             subtitles = before
+            installTimelineTimingSpliceAfterCommit(
+                before: before,
+                previousTimelineCache: previousTimelineCache
+            )
             flushPendingWhisperProgressiveSnapshotAfterDrag(reason: "selection_move_unchanged")
             flushPendingSpeechAutoCaptionSegmentsAfterDrag(reason: "selection_move_unchanged")
             return
         }
         subtitles = preservingSubtitlePersistentIndices(rows, basedOn: before)
+        installTimelineTimingSpliceAfterCommit(
+            before: before,
+            previousTimelineCache: previousTimelineCache
+        )
         registerSubtitleEdit(before: before)
         statusMessage = AppUIStrings.subtitleSegmentMovedMessage
         logAutomation(
@@ -251,14 +271,23 @@ extension ContentViewModel {
         recordContentBoundaryAdjustedRows(startedAt: adjustedRowsStarted)
         timelineDragSession = nil
         selectedSubtitleID = segmentID
+        let previousTimelineCache = timelineCache
         guard rows != before else {
             subtitles = before
+            installTimelineTimingSpliceAfterCommit(
+                before: before,
+                previousTimelineCache: previousTimelineCache
+            )
             emitContentBoundaryAdjustmentSummary(status: "unchanged")
             flushPendingWhisperProgressiveSnapshotAfterDrag(reason: "boundary_drag_unchanged")
             flushPendingSpeechAutoCaptionSegmentsAfterDrag(reason: "boundary_drag_unchanged")
             return
         }
         subtitles = preservingSubtitlePersistentIndices(rows, basedOn: before)
+        installTimelineTimingSpliceAfterCommit(
+            before: before,
+            previousTimelineCache: previousTimelineCache
+        )
         registerSubtitleEdit(before: before)
         statusMessage = AppUIStrings.segmentBoundaryAdjustedMessage
         logAutomation(
@@ -387,7 +416,12 @@ extension ContentViewModel {
         let overwrittenSegmentIDs = before
             .filter { !$0.isGap && $0.id != segmentID && !resultingRealIDs.contains($0.id) }
             .map(\.id)
+        let previousTimelineCache = timelineCache
         subtitles = preservingSubtitlePersistentIndices(rows, basedOn: before)
+        installTimelineTimingSpliceAfterCommit(
+            before: before,
+            previousTimelineCache: previousTimelineCache
+        )
         selectedSubtitleID = segmentID
         registerSubtitleEdit(before: before)
         statusMessage = AppUIStrings.segmentBoundaryAdjustedMessage
@@ -624,7 +658,12 @@ extension ContentViewModel {
             targetFrame: adjustedTargetFrame
         )
         guard rows != before else { return }
+        let previousTimelineCache = timelineCache
         subtitles = preservingSubtitlePersistentIndices(rows, basedOn: before)
+        installTimelineTimingSpliceAfterCommit(
+            before: before,
+            previousTimelineCache: previousTimelineCache
+        )
         selectedSubtitleID = segmentID
         registerSubtitleEdit(before: before)
         statusMessage = AppUIStrings.segmentBoundaryAdjustedMessage
@@ -755,7 +794,12 @@ private extension ContentViewModel {
         let before = subtitles
         guard bridge.rows != before else { return false }
 
+        let previousTimelineCache = timelineCache
         subtitles = preservingSubtitlePersistentIndices(bridge.rows, basedOn: before)
+        installTimelineTimingSpliceAfterCommit(
+            before: before,
+            previousTimelineCache: previousTimelineCache
+        )
         selectedSubtitleID = bridge.leftSegmentID
         registerSubtitleEdit(before: before)
         statusMessage = AppUIStrings.segmentBoundaryAdjustedMessage

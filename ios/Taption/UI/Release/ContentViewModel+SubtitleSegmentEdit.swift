@@ -203,21 +203,12 @@ extension ContentViewModel {
         subtitles[index] = updated
         // D1 timing splice: patch the invalidated timeline cache in place for
         // this single-segment retime instead of paying the full rebuild on the
-        // next timeline access. Any precondition failure leaves the cache
-        // invalidated (legacy full-rebuild behavior).
-        if let previousTimelineCache,
-           let spliced = previousTimelineCache.replacingTiming(
-                segmentID: segmentID,
-                // Non-empty by the guards above, so the timeline source array
-                // is exactly the canonical subtitles (no preview examples).
-                rawSubtitles: subtitles,
-                normalizedFPS: fps,
-                quantizationCorrectionFPS: quantizationCorrectionFPS,
-                rawCanvasTotalFrames: canvasVideoState.totalFrames,
-                sourceFingerprint: subtitleSourceRevision
-           ) {
-            timelineCache = spliced
-        }
+        // next timeline access. Fail-open — any precondition failure leaves the
+        // cache invalidated (legacy full-rebuild behavior).
+        installTimelineTimingSpliceAfterCommit(
+            before: before,
+            previousTimelineCache: previousTimelineCache
+        )
         selectedSubtitleID = segmentID
         registerSubtitleEdit(
             before: before,

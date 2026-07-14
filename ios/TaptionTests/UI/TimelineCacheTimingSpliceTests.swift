@@ -168,6 +168,66 @@ struct TimelineCacheTimingSpliceTests {
         }
     }
 
+    @Test func pairedAdjacentSpanRetimeMatchesFreshRebuild() {
+        // v2 span: a paired-boundary drag moves B.end and C.start together.
+        var subtitles = makeSubtitles()
+        let cache = build(subtitles, fingerprint: 1)
+        subtitles[1] = subtitles[1].updatingTiming(
+            startFrame: FrameClockSync.frame(for: 6.0, fps: fps, mode: .nearest),
+            endFrame: FrameClockSync.frame(for: 8.5, fps: fps, mode: .nearest),
+            fps: fps
+        )
+        subtitles[2] = subtitles[2].updatingTiming(
+            startFrame: FrameClockSync.frame(for: 8.5, fps: fps, mode: .nearest),
+            endFrame: FrameClockSync.frame(for: 11.0, fps: fps, mode: .nearest),
+            fps: fps
+        )
+        let spliced = cache.replacingTimings(
+            changedSpan: 1...2,
+            rawSubtitles: subtitles,
+            normalizedFPS: fps,
+            quantizationCorrectionFPS: fps,
+            rawCanvasTotalFrames: totalFrames,
+            sourceFingerprint: 2
+        )
+        let fresh = build(subtitles, fingerprint: 2)
+        #expect(spliced != nil)
+        #expect(spliced == fresh)
+    }
+
+    @Test func wholeSegmentMoveWithinGapsMatchesFreshRebuild() {
+        // v2: a whole-segment move shifts start and end by the same delta while
+        // staying between its neighbors (gap rows resize on both sides).
+        var subtitles = makeSubtitles()
+        let cache = build(subtitles, fingerprint: 1)
+        subtitles[3] = subtitles[3].updatingTiming(
+            startFrame: FrameClockSync.frame(for: 13.0, fps: fps, mode: .nearest),
+            endFrame: FrameClockSync.frame(for: 16.0, fps: fps, mode: .nearest),
+            fps: fps
+        )
+        let spliced = cache.replacingTimings(
+            changedSpan: 3...3,
+            rawSubtitles: subtitles,
+            normalizedFPS: fps,
+            quantizationCorrectionFPS: fps,
+            rawCanvasTotalFrames: totalFrames,
+            sourceFingerprint: 2
+        )
+        let fresh = build(subtitles, fingerprint: 2)
+        #expect(spliced != nil)
+        #expect(spliced == fresh)
+    }
+
+    @Test func fingerprintReinstallMatchesFreshRebuildOfIdenticalContent() {
+        // v2: an unchanged commit (drag cancel) only advances the revision; the
+        // reinstalled cache must equal a fresh rebuild under the new revision.
+        let subtitles = makeSubtitles()
+        let cache = build(subtitles, fingerprint: 1)
+        let reinstalled = cache.updatingSourceFingerprint(7)
+        let fresh = build(subtitles, fingerprint: 7)
+        #expect(reinstalled == fresh)
+    }
+
     @Test func totalFramesChangingRetimeFallsBackToFullRebuild() {
         // Extending the last segment beyond the video envelope changes
         // timelineTotalFrames -> trailing topology may move; must decline.
