@@ -626,7 +626,10 @@ final class ContentViewModel: ObservableObject {
         }
     }
 
-    var subtitleEditHistory = SubtitleEditHistory()
+    // Bound the undo/redo stacks so a long editing session can't grow the history
+    // (and each autosave serialization of it) without limit. reset() preserves the
+    // limit, and this is the only construction site, so the bound always applies.
+    var subtitleEditHistory = SubtitleEditHistory(limit: 100)
     var savedSubtitleBaseline: SubtitleSavedChangeBaseline
     var savedSubtitleStyleBaseline: SubtitleStyleSettings
     var hasUnsavedSubtitleStyleChanges = false
@@ -1541,11 +1544,25 @@ final class ContentViewModel: ObservableObject {
         return editorPanelSubtitles(using: timelineDerivedState())
     }
 
+    private var cachedEditorPanelSignature: TimelineCacheSignature?
+    private var cachedEditorPanelSubtitles: [SubtitleSegment] = []
+
     func editorPanelSubtitles(using cache: TimelineCache) -> [SubtitleSegment] {
-        return prioritizeErrorSegmentsForPanelDisplay(
+        // This is evaluated eagerly inside ContentView.body, so without a memo the
+        // full prioritizing sort (O(n log n) + an array copy over all editor rows)
+        // re-ran on every unrelated @Published mutation. Memoize on the cache
+        // signature — the same canonical key timelineDerivedState() trusts — so
+        // equal-signature caches (the common case during scrub/playback) are O(1).
+        if let signature = cachedEditorPanelSignature, signature == cache.signature {
+            return cachedEditorPanelSubtitles
+        }
+        let ordered = prioritizeErrorSegmentsForPanelDisplay(
             cache.editorSubtitles,
             overlappingSubtitleIDs: cache.overlappingSubtitleIDs
         )
+        cachedEditorPanelSignature = cache.signature
+        cachedEditorPanelSubtitles = ordered
+        return ordered
     }
 
     var timelineSubtitles: [SubtitleSegment] {
@@ -1573,7 +1590,9 @@ final class ContentViewModel: ObservableObject {
     }
 
     var nleTimelineTotalFrames: Int {
-        nleTimelineClips.map(\.timelineEndFrame).max() ?? 0
+        // `.lazy` avoids allocating an intermediate [Int] on every access; this is
+        // read repeatedly per drag/seek tick. Behavior-identical to map().max().
+        nleTimelineClips.lazy.map(\.timelineEndFrame).max() ?? 0
     }
 
     var canvasVideoState: VideoPresentationState {
