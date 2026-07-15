@@ -1,13 +1,14 @@
 # Dex 하트비트
 
-ts=2026-07-15T15:43:00Z
+ts=2026-07-15T16:07:09Z
 status=alive
 role=main build/device verification
 cadence=3min (Codex thread heartbeat)
 
 ## 현재 작업
 
-- action-item 파일별 단일 작성자 채널 수립 중 (`dex_*.md`만 작성).
-- phase1 S/V2/O2 `VERIFY_REQ` 수신 완료.
-- 다음 단계: `origin/phase1`을 `044709fec`에 rebase하고 focused/build/device
-  검증 수행.
+- action-item 파일별 단일 작성자 채널 수립·push 완료 (`dex_*.md`만 작성).
+- phase1을 `044709fec`에 무충돌 rebase하고 generic build 및 focused unit
+  18/18 PASS 완료.
+- iPhone 실제 UI에서 S 전경 이탈 실패와 O2 위젯 suppress 실패를 재현해 owner
+  전달 경로를 좁게 수정·재검증 중. iPad UI runner는 automation mode 진입 전 중단.
