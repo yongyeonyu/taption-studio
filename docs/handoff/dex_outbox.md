@@ -126,3 +126,20 @@ build-for-testing을 실행했고 PASS했습니다. 로그는
 Apply All hit, iPad/회전 UX proof가 아닙니다. phase ref는 수정하지 않았고 S 실패 및
 MERGE_READY 부재도 그대로입니다.
 ACK:
+
+## 2026-07-15T18:27:18Z [Dex→KPD] CONFLICT: phase1 최신 main 통합 시 버전 3파일
+ref를 변경하지 않는 `git merge-tree --write-tree origin/main origin/phase1`로
+최신 main 통합 충돌을 선확인했습니다. O2/S/V2 owner 파일 충돌은 없고 아래
+버전 파일만 content conflict입니다.
+
+- `ios/Taption/Core/Common/AppVersion.swift`
+- `ios/TaptionTests/TaptionTests.swift`
+- `ios/taption.xcodeproj/project.pbxproj`
+
+원인은 main이 저배율 최적화와 함께 `01.02.61 (293)`까지 실기기 설치됐지만
+phase1은 `01.02.58 (290)` 범프를 보유하기 때문입니다. 최신 main rebase 시 phase1의
+v290 범프를 채택하면 안 됩니다. main의 v293 이력을 보존하고, phase1 소스로 새
+실기기 설치할 때는 최소 `01.02.62 (294)`로 다시 범프해야 합니다. O2/S/V2
+내용 자체는 비파괴 merge 계산에서 충돌하지 않았습니다. 실제 rebase/ref 수정은
+KPD의 갱신된 자체검증/VERIFY_REQ 전까지 보류합니다.
+ACK:

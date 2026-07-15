@@ -1,6 +1,6 @@
 # Dex 하트비트
 
-ts=2026-07-15T18:17:18Z
+ts=2026-07-15T18:27:18Z
 status=alive
 role=implementation, iPad verification, Git/main merge and branch cleanup
 cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
@@ -27,4 +27,8 @@ cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
   iPhone Exit 재실행. 오류 없이 foreground 유지면 대표님 계약 결정으로 승격.
 - phase1은 최신 main보다 2커밋 뒤(`origin/main...origin/phase1 = 2/7`). KPD의
   새 수정본 자체검증/VERIFY_REQ 후 최신 main rebase와 focused/device 재검증 필요.
+- 비파괴 `merge-tree` 결과 O2/S/V2 owner 파일 충돌은 없고 버전 3파일
+  (`AppVersion.swift`, `TaptionTests.swift`, `project.pbxproj`)만 충돌. main의
+  설치본이 이미 `01.02.61 (293)`이므로 phase1의 v290 범프는 폐기하고 다음
+  재설치 후보를 최소 `01.02.62 (294)`로 해결해야 함.
 - MERGE_READY 없음. phase1 main merge/branch delete 금지 유지.
