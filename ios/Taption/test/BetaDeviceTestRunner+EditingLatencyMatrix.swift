@@ -253,6 +253,7 @@ extension ContentViewModel {
             "tier_b_refresh_held": .bool(tierB.refreshHeld),
             "tier_b_body_eval_count": .int(tierB.counters.bodyEvalCount),
             "tier_b_top_body_eval_surface": .string(tierB.counters.topBodyEvalSurface),
+            "tier_b_body_eval_counts_by_surface": .string(tierB.counters.bodyEvalCountsSummary),
             "tier_b_main_hops_per_tick": .double(tierB.mainHopsPerTick(inputTickCount: inputTickCount)),
             "tier_b_allocated_main_hop_ratio": .double(tierB.allocatedMainHopRatio),
             "tier_b_passed": .bool(tierBPassed),

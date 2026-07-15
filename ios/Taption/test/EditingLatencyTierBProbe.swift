@@ -36,6 +36,17 @@ nonisolated struct EditingLatencyCounterSnapshot: Equatable, Sendable {
             return lhs.value < rhs.value
         }?.key ?? "none"
     }
+
+    var bodyEvalCountsSummary: String {
+        let entries = bodyEvalCountsBySurface.sorted { lhs, rhs in
+            if lhs.value != rhs.value { return lhs.value > rhs.value }
+            return lhs.key < rhs.key
+        }
+        guard !entries.isEmpty else { return "none" }
+        return entries
+            .map { "\($0.key)=\($0.value)" }
+            .joined(separator: ",")
+    }
 }
 
 nonisolated struct EditingLatencyCounterAccumulator: Equatable, Sendable {

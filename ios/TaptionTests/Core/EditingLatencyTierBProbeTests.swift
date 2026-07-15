@@ -14,8 +14,18 @@ import Testing
         #expect(snapshot.bodyEvalCount == 3)
         #expect(snapshot.bodyEvalCountsBySurface["ContentView"] == 2)
         #expect(snapshot.topBodyEvalSurface == "ContentView")
+        #expect(snapshot.bodyEvalCountsSummary == "ContentView=2,EditorCanvasView=1")
         #expect(snapshot.mainHopCount == 2)
         #expect(snapshot.allocatedMainHopCount == 1)
+    }
+
+    @Test func counterSummaryIsStableForTiesAndEmptySnapshots() {
+        var accumulator = EditingLatencyCounterAccumulator()
+        accumulator.recordReactiveBodyEval(surface: "TimelineViewportCanvas")
+        accumulator.recordReactiveBodyEval(surface: "ContentView")
+
+        #expect(accumulator.snapshot.bodyEvalCountsSummary == "ContentView=1,TimelineViewportCanvas=1")
+        #expect(EditingLatencyCounterSnapshot.empty.bodyEvalCountsSummary == "none")
     }
 
     @Test func distributionUsesNearestRankPercentiles() {
