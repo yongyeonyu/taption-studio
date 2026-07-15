@@ -117,6 +117,26 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
     }
 
     @MainActor
+    func testProjectBrowserSharedPopupChromePreservesActionsAndCancel() throws {
+        let app = launchProjectBrowserFixture()
+
+        let browser = app.descendants(matching: .any)["sheet.project_browser"].firstMatch
+        XCTAssertTrue(browser.waitForExistence(timeout: 30), "Project browser fixture did not present")
+
+        let cancel = app.buttons["button.project_browser.cancel"].firstMatch
+        let importProject = app.buttons["button.project_browser.import"].firstMatch
+        XCTAssertTrue(cancel.waitForExistence(timeout: 5), "Shared project-browser Cancel action is missing")
+        XCTAssertTrue(importProject.waitForExistence(timeout: 5), "Shared project-browser Import action is missing")
+        XCTAssertEqual(cancel.label, "Cancel", "Existing Cancel label contract changed")
+        XCTAssertTrue(cancel.isHittable, "Shared project-browser Cancel action is not tappable")
+        XCTAssertTrue(importProject.isHittable, "Shared project-browser Import action is not tappable")
+
+        attach(XCUIScreen.main.screenshot(), named: "project-browser-shared-popup-chrome")
+        cancel.tap()
+        XCTAssertFalse(browser.waitForExistence(timeout: 3), "Cancel did not dismiss the project browser")
+    }
+
+    @MainActor
     func testProjectBrowserRowTapOpensSavedLargeProject() throws {
         attachLifecycle(stage: "browser_before_app_launch")
         let app = launchProjectBrowserFixture()
