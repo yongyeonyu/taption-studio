@@ -2,7 +2,7 @@
 
 ## Current verification snapshot
 
-### `01.02.45 (277)` source responsibility refactor and warning cleanup
+### `01.02.46 (278)` source responsibility refactor, warning cleanup and KPD export policies
 
 - Release warning audit reduced `46` emitted warnings across `13` owners to
   `0`. The fixes cover actor isolation, Sendable transfer, deprecated APIs,
@@ -17,6 +17,13 @@
   no longer bypass validation through the built-in pinned catalog, and subtitle
   packaging no longer strips an internal sentence period by normalizing each
   generated chunk twice.
+- The final KPD consolidated export branch is merged. Xcode review fixed its
+  missing `VideoToolbox` test import, default-actor isolation warnings, unsafe
+  delay tuning, overflow-prone bitrate conversion and invalid output dimensions.
+  Connected-iPad thermal/HEVC policy tests pass `16/16` in
+  `Test-Taption-2026.07.15_10-45-20-+0900.xcresult`. These files are the reviewed
+  device-free policy candidate; the documented burned-export AVAssetWriter
+  pipeline migration remains intentionally unshipped.
 - Connected-iPad focused results: NLE `85/85`, project import `45/45`, playback
   `67/67`, timeline/waveform/project-policy `100/100`, Whisper/menu/VAD `91/91`,
   keyboard/trackpad policy `250/250`, and final merged subtitle-index/splice
@@ -34,7 +41,7 @@
   final physical policy gate.
 - `git diff --check`, version validation, TaptionSubtitlePolicy `6/6`, and final
   generic Debug/Release builds PASS with no emitted warnings. Connected-iPad
-  Debug build/install/launch/readback PASS at `01.02.45 (277)`. This proves the
+  Debug build/install/launch/readback PASS at `01.02.46 (278)`. This proves the
   build and automated policy paths; no new real-finger UX or TestFlight upload
   is claimed.
 

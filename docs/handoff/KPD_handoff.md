@@ -1,5 +1,16 @@
 # Dex / KPD handoff
 
+## 2026-07-15 (Dex: consolidated export-policy branch integrated and reviewed)
+
+- Merged `origin/kpd/consolidated-20260715`, including the thermal-throttle and
+  HEVC AVAssetWriter settings policies plus their design evidence.
+- Actual Xcode compilation found and fixed the missing `VideoToolbox` test
+  import and default-actor `Equatable` warnings. Review also fail-safe clamps
+  invalid/overflowing bitrate, dimension and thermal-delay inputs.
+- Connected-iPad focused policy tests pass `16/16`. The delivered KPD scope is
+  device-free policy/settings code; the burned-export AVAssetWriter pipeline
+  rewrite remains a documented future migration and is not claimed as active.
+
 ## 2026-07-15 (KPD → Dex: optimization batch to build-gate + device-verify; branch migration done)
 
 - KPD landed a build-unverified optimization batch on `main` (source-direct). Build-gate
