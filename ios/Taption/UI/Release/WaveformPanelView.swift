@@ -81,6 +81,9 @@ struct WaveformPanelView: View {
             timelineTotalFrames: timelineTotalFrames,
             timelineDuration: timelineDuration
         )
+        let showsTimelineBlocks = SegmentTimelineLowZoomBlockVisibilityPolicy.showsBlocks(
+            zoomPercent: zoomState.displayPercent
+        )
         BorderPanel(title: AppUIStrings.timelinePanelTitle, showsTitle: false, drawsBorder: false) {
             GeometryReader { proxy in
                 let waveformViewportIdentity = WaveformPanelViewportRenderIdentity(
@@ -113,7 +116,8 @@ struct WaveformPanelView: View {
                     isPlayheadSnapped: isPlayheadSnapped,
                     scrubGesturePriority: .highPriority,
                     scrubTouchExclusionRects: { layout, size in
-                        nleClipTrimHandleScrubExclusionRects(
+                        guard showsTimelineBlocks else { return [] }
+                        return nleClipTrimHandleScrubExclusionRects(
                             layout: layout,
                             totalFrames: totalFrames,
                             canvasSize: size,
@@ -138,7 +142,8 @@ struct WaveformPanelView: View {
                     let nleClipBlocks = nleClipStripBlockCache.blocks(
                         for: nleTimelineClips,
                         totalFrames: totalFrames,
-                        selectedClipID: selectedNLEClipID
+                        selectedClipID: selectedNLEClipID,
+                        showsBlocks: showsTimelineBlocks
                     )
                     ZStack(alignment: .topLeading) {
                         VStack(alignment: .leading, spacing: 0) {
@@ -741,8 +746,10 @@ final class NLEClipStripBlockCacheOwner: ObservableObject {
     func blocks(
         for clips: [AISSProjectMappedClip],
         totalFrames: Int,
-        selectedClipID: String?
+        selectedClipID: String?,
+        showsBlocks: Bool = true
     ) -> [NLEMulticlipTimelinePlanner.ClipStripBlock] {
+        guard showsBlocks else { return [] }
         let signature = NLEClipStripBlockCacheSignature(
             clips: clips,
             totalFrames: totalFrames,

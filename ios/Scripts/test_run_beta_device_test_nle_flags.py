@@ -97,6 +97,24 @@ class BetaDeviceTestNLEFlagsTests(unittest.TestCase):
             "1",
         )
 
+    def test_low_zoom_block_suppression_flag_keeps_tristate_contract(self) -> None:
+        self.assertEqual(
+            resolve_flags()["AISS_NLE_HIDE_LOW_ZOOM_BLOCKS"],
+            "unset",
+        )
+        self.assertEqual(
+            resolve_flags(AISS_NLE_HIDE_LOW_ZOOM_BLOCKS="0")[
+                "AISS_NLE_HIDE_LOW_ZOOM_BLOCKS"
+            ],
+            "0",
+        )
+        self.assertEqual(
+            resolve_flags(AISS_NLE_HIDE_LOW_ZOOM_BLOCKS="1")[
+                "AISS_NLE_HIDE_LOW_ZOOM_BLOCKS"
+            ],
+            "1",
+        )
+
     def test_explicit_subtitle_path_stages_paired_fixture_by_default(self) -> None:
         self.assertEqual(
             resolve_flags(SUBTITLE_PATH="/tmp/paired.srt")["STAGE_PAIRED_SUBTITLE"],

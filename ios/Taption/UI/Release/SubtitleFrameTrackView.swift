@@ -251,6 +251,16 @@ private struct SubtitleFrameTrackBlockCollectionSignature: Equatable {
 }
 
 final class SubtitleFrameTrackBlockCollectionCache: ObservableObject {
+    private let hiddenResolution = SubtitleFrameTrackBlockCollectionResolution(
+        blockCollection: SegmentTimelineBlockCollection(
+            blocks: [],
+            blocksByID: [:],
+            blockIndexByID: [:]
+        ),
+        attachedDiamondHandleKeys: [],
+        generation: 0,
+        cacheHit: true
+    )
     private var lastGeneration: SubtitleFrameTrackCacheGeneration.BlockCollection?
     private var lastSignature: SubtitleFrameTrackBlockCollectionSignature?
     private var lastPayload: SubtitleFrameTrackBlockCollectionCachePayload?
@@ -258,6 +268,14 @@ final class SubtitleFrameTrackBlockCollectionCache: ObservableObject {
     private(set) var lookupCount = 0
     private(set) var hitCount = 0
     private(set) var rebuildCount = 0
+
+    func resolveForTimelineVisibility(
+        showsBlocks: Bool,
+        visibleResolution: () -> SubtitleFrameTrackBlockCollectionResolution
+    ) -> SubtitleFrameTrackBlockCollectionResolution {
+        guard showsBlocks else { return hiddenResolution }
+        return visibleResolution()
+    }
 
     func resolve(
         generation: SubtitleFrameTrackCacheGeneration.BlockCollection,
@@ -861,10 +879,15 @@ struct SubtitleFrameTrackView: View, Equatable {
         let timelineDuration = context.videoState.duration > 0
             ? context.videoState.duration
             : Double(totalFrames) / max(fps, 0.001)
-        let allowsTimelineEditing = context.zoomState.wrappedValue.allowsTimelineEditing(
-            totalDuration: timelineDuration,
-            detailWindowDuration: editorInterfaceSettings.zoomWindowDurationSeconds
+        let zoomPercent = context.zoomState.wrappedValue.displayPercent
+        let showsTimelineSegmentBlocks = SegmentTimelineLowZoomBlockVisibilityPolicy.showsBlocks(
+            zoomPercent: zoomPercent
         )
+        let allowsTimelineEditing = showsTimelineSegmentBlocks &&
+            context.zoomState.wrappedValue.allowsTimelineEditing(
+                totalDuration: timelineDuration,
+                detailWindowDuration: editorInterfaceSettings.zoomWindowDurationSeconds
+            )
         let enforceTimelineEditingAvailability: (Bool) -> Void = { isEditingAllowed in
             guard !isEditingAllowed else { return }
             if TimelineEditingAvailabilityPolicy.shouldDismissEditor(
@@ -913,31 +936,35 @@ struct SubtitleFrameTrackView: View, Equatable {
             forcedSelectionMovePreviewFrameRanges: forcedSelectionMovePreviewFrameRanges,
             magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
         )
-        let blockCollectionResolution = blockCollectionCache.resolve(
-            generation: blockCollectionGeneration,
-            displaySubtitles: displaySubtitles,
-            totalFrames: totalFrames,
-            fps: fps,
-            displayFrameRanges: displayFrameRanges,
-            splitPreview: context.splitPreview,
-            forcedSelectionMovePreviewFrameRanges: forcedSelectionMovePreviewFrameRanges,
-            magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
+        let blockCollectionResolution = blockCollectionCache.resolveForTimelineVisibility(
+            showsBlocks: showsTimelineSegmentBlocks
         ) {
-            let blockCollection = timelineBlocks(
-                for: displaySubtitles,
+            blockCollectionCache.resolve(
+                generation: blockCollectionGeneration,
+                displaySubtitles: displaySubtitles,
                 totalFrames: totalFrames,
                 fps: fps,
-                frameRanges: displayFrameRanges
-            )
-            let attachedDiamondHandleKeys = SubtitleBoundaryAdjustment.attachedBoundaryHandleKeys(
-                from: displaySubtitles,
-                fps: fps,
-                frameRanges: displayFrameRanges
-            )
-            return SubtitleFrameTrackBlockCollectionCachePayload(
-                blockCollection: blockCollection,
-                attachedDiamondHandleKeys: attachedDiamondHandleKeys
-            )
+                displayFrameRanges: displayFrameRanges,
+                splitPreview: context.splitPreview,
+                forcedSelectionMovePreviewFrameRanges: forcedSelectionMovePreviewFrameRanges,
+                magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
+            ) {
+                let blockCollection = timelineBlocks(
+                    for: displaySubtitles,
+                    totalFrames: totalFrames,
+                    fps: fps,
+                    frameRanges: displayFrameRanges
+                )
+                let attachedDiamondHandleKeys = SubtitleBoundaryAdjustment.attachedBoundaryHandleKeys(
+                    from: displaySubtitles,
+                    fps: fps,
+                    frameRanges: displayFrameRanges
+                )
+                return SubtitleFrameTrackBlockCollectionCachePayload(
+                    blockCollection: blockCollection,
+                    attachedDiamondHandleKeys: attachedDiamondHandleKeys
+                )
+            }
         }
         let blockCollection = blockCollectionResolution.blockCollection
         let blocks = blockCollection.blocks
@@ -970,7 +997,8 @@ struct SubtitleFrameTrackView: View, Equatable {
                 displayScale: displayScale
             )
         }()
-        let spineSegments: [TimelineSnapshot.Segment] = TimelineSegmentSurfaceLayerPolicy.isEnabled
+        let spineSegments: [TimelineSnapshot.Segment] = TimelineSegmentSurfaceLayerPolicy.isEnabled &&
+            showsTimelineSegmentBlocks
             ? TimelineSnapshot.build(
                 documentVersion: SubtitleFrameTrackCacheGeneration.unsignedRevision(context.subtitlesRevision),
                 subtitles: displaySubtitles,

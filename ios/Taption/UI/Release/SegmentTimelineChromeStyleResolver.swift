@@ -653,6 +653,33 @@ nonisolated enum SegmentTimelineReadOnlyVisualGroupingPolicy {
     }
 }
 
+/// Owner-defined low-detail LOD: the 0...50% overview keeps navigation,
+/// ruler, waveform and playhead surfaces, but does not materialize subtitle
+/// blocks. At this density the individual blocks are not editable and their
+/// static raster work is the dominant drag cost.
+nonisolated enum SegmentTimelineLowZoomBlockVisibilityPolicy {
+    static let defaultIsEnabled = true
+    static let maximumHiddenZoomPercent = 50
+
+    static let isEnabled: Bool = {
+        guard let rawValue = getenv("AISS_NLE_HIDE_LOW_ZOOM_BLOCKS") else {
+            return defaultIsEnabled
+        }
+        switch String(cString: rawValue).lowercased() {
+        case "1", "true", "yes", "on":
+            return true
+        case "0", "false", "no", "off":
+            return false
+        default:
+            return defaultIsEnabled
+        }
+    }()
+
+    static func showsBlocks(zoomPercent: Int) -> Bool {
+        !isEnabled || zoomPercent > maximumHiddenZoomPercent
+    }
+}
+
 nonisolated enum SegmentTimelineStaticRenderDiagnostics {
     static func fields(
         reason: SegmentTimelineStaticRenderCacheRebuildReason,

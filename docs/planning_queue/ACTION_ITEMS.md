@@ -7,11 +7,12 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 ## Current truth
 
 - canonical branch: `main`
-- current source/device candidate: `01.02.56 (288)`
-- current source candidate: `01.02.56 (288)`
-- current release-source checkpoint: `01.02.56` read-only timeline
-  dismiss-loop hotfix and connected-iPad focused/build/install baseline at Git
-  `HEAD`; `01.02.55` retains the fixed-center playhead-widget sync hotfix;
+- current source/device candidate: `01.02.61 (293)`
+- current source candidate: `01.02.61 (293)`
+- current release-source checkpoint: `01.02.61` displayed-0...50% timeline/
+  subtitle/NLE-block suppression and connected-iPad focused/build/install
+  baseline at Git `HEAD`; `01.02.56` retains the read-only dismiss-loop proof;
+  `01.02.55` retains the fixed-center playhead-widget sync hotfix;
   `01.02.54` retains playback subtitle-boundary root isolation; final
   `01.02.48` KPD drag/move
   micro-optimization migration remains the preceding product checkpoint;
@@ -23,7 +24,10 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   preparation cache `06bc7f367`; frame-grid write-back completion
   `edc2360bd`; STT1-to-STT2 sequential residency fix `a02f26a05`
 - current candidate implementation: each resolved precision cut is split into the NLE timeline and its cut-aligned subtitle timing is published immediately; conflicting short captions are merged before cut-edge alignment, and expensive composition rebuild/undo registration is batched once at scan completion
-- latest device-validated candidate: `01.02.56 (288)` for the connected-iPad
+- latest device-validated candidate: `01.02.61 (293)` for the connected-iPad
+  low-zoom block-suppression focused `107/107` tests and
+  Debug/Release/install/launch gate. Candidate runtime JSON/PNG retrieval and
+  owner-visible finger-drag feel remain separate. `01.02.56 (288)` retains the
   read-only timeline dismiss-loop focused `19/19` tests and
   Debug/Release/install gate. Controlled fit-to-view session
   `5007154D-6502-4C80-8A6A-471FF5156373` has normal-mode dismiss requests `0`,
@@ -50,7 +54,7 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   large-project baseline, with real boundary-crossing popup/full visual proof
   still open
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
-- installed app checkpoint: `01.02.56 (288)` Debug on the connected iPad,
+- installed app checkpoint: `01.02.61 (293)` Debug on the connected iPad,
   install/launch/readback PASS (`com.taption.app`). The connected iPhone retains
   `01.02.23 (255)` until a Phone-specific physical batch requires reinstall.
 - latest TestFlight: `01.02.31 (263)` / `VALID` / `INTERNAL_ONLY`, delivery
@@ -92,13 +96,14 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   actual-keyboard matrix, Home/lock background completion, iPhone codec/STT2
   behavior and external application compatibility. TestFlight/install evidence
   does not close those behavior gates.
-- next iPad/iPhone physical install: `01.02.57 (289)` or later.
+- next iPad/iPhone physical install: `01.02.62 (294)` or later.
   Automation-only reruns of the unchanged interaction source do not increment
   version.
 - paid-upfront public release, no ads
 - public v1 device scope: iPad + iPhone; algorithms and UX scenarios are
   shared, with device-specific layout only
-- current executor/final integrator: Dex. KPD heartbeat/delegation is stopped.
+- current executor/final integrator: Dex. KPD handoff heartbeat runs every 10
+  minutes in this task only; no duplicate watcher/automation is allowed.
 - current completed-proof baseline:
   `docs/validation_evidence/current_candidate_proof_v01.01.65.md`
 
@@ -929,9 +934,11 @@ and the zoom ratio (viewport transform).
 
 - **Zoom gate:** per-segment text and edit bodies load only from the triangle
   visible-duration preset (default 8 s) through 100% zoom — the existing
-  interaction-range contract. Below the triangle, keep the read-only static overview and
-  load **no** subtitle-segment edit bodies/text/handles. From the triangle onward, text
-  becomes visible and segments materialize.
+  interaction-range contract. At displayed `0...50%`, keep only ruler,
+  waveform, playhead and navigation surfaces and materialize **no** subtitle or
+  NLE clip blocks. At `51%` read-only block surfaces return; below the triangle
+  still load **no** subtitle-segment edit bodies/text/handles. From the triangle
+  onward, text becomes visible and segments materialize.
 - **Visible-window focus:** within the edit range, materialize only the segments inside
   the current viewport window (from playhead position + zoom ratio → `[v0, v1] + margin`,
   binary-searched over the sorted intervals). Off-window segments are not loaded.
@@ -950,6 +957,14 @@ Acceptance:
 - Device-max refresh held; no edit/behavior/accessibility regression.
 - Ties to the Priority 1 interaction-range contract, the accepted visible-window local
   preview, and the "Editing/scrub performance — viewport update windowing" item above.
+- Current `01.02.61 (293)` source implements the displayed `0...50%` block
+  suppression before subtitle block-builder/spine work and NLE clip-cache/trim
+  geometry work. Connected-iPad policy/cache tests are `107/107 PASS`; 10,000
+  hidden-path iterations produce subtitle builder calls `0` and NLE clip cache
+  rebuild/hit `0/0`. Build/install proof is complete. Owner-visible block
+  disappearance/return and real-finger drag feel remain OPEN because CoreDevice
+  did not return the candidate runtime JSON/PNG. Evidence:
+  `docs/validation_evidence/low_zoom_block_suppression_20260716.md`.
 
 ### SRT load + identity convention
 

@@ -170,6 +170,26 @@ struct NLEMulticlipTimelinePlannerTests {
         #expect(cache.hitCount == 1)
     }
 
+    @Test @MainActor func hiddenLowZoomTimelineSkipsClipBlockBuilderAcrossRepeatedTicks() {
+        let cache = NLEClipStripBlockCacheOwner()
+        let clips = [
+            mappedClip(id: "clip_a", order: 0, startFrame: 0, endFrame: 90, displayName: "A.mov"),
+            mappedClip(id: "clip_b", order: 1, startFrame: 90, endFrame: 150, displayName: "B.mov")
+        ]
+
+        for _ in 0..<10_000 {
+            #expect(cache.blocks(
+                for: clips,
+                totalFrames: 54_000,
+                selectedClipID: "clip_b",
+                showsBlocks: false
+            ).isEmpty)
+        }
+
+        #expect(cache.rebuildCount == 0)
+        #expect(cache.hitCount == 0)
+    }
+
     @Test @MainActor func clipStripBlockCacheRebuildsForVisibleTimelineSignatureChanges() {
         let cache = NLEClipStripBlockCacheOwner()
         let clips = [

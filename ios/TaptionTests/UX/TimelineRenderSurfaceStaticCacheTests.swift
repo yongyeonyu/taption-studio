@@ -1849,6 +1849,16 @@ struct TimelineRenderSurfaceStaticCacheTests {
         #expect(Policy.maximumPointGap(displayScale: 2) == 2)
     }
 
+    @Test func lowZoomOverviewHidesBlocksThroughDisplayedFiftyPercent() {
+        typealias Policy = SegmentTimelineLowZoomBlockVisibilityPolicy
+
+        #expect(!Policy.showsBlocks(zoomPercent: 0))
+        #expect(!Policy.showsBlocks(zoomPercent: 49))
+        #expect(!Policy.showsBlocks(zoomPercent: 50))
+        #expect(Policy.showsBlocks(zoomPercent: 51))
+        #expect(Policy.showsBlocks(zoomPercent: 100))
+    }
+
     @Test func readOnlyVisualGroupingCoalescesSmallGapsButPreservesInteractiveBlock() {
         typealias Coalescing = SegmentTimelineLowZoomBlockCoalescingPolicy
 

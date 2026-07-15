@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 import Testing
 @testable import Taption
 
@@ -45,6 +46,14 @@ struct TimelineZoomStateTests {
         let state = TimelineZoomState()
 
         #expect(state.allowsTimelineEditing(totalDuration: 5, detailWindowDuration: 8))
+    }
+
+    @Test func displayedZoomPercentUsesSharedLogarithmicScale() {
+        #expect(TimelineZoomState(scale: TimelineZoomState.fitScale).displayPercent == 0)
+        #expect(TimelineZoomState(scale: pow(TimelineZoomState.maximumScale, 0.49)).displayPercent == 49)
+        #expect(TimelineZoomState(scale: pow(TimelineZoomState.maximumScale, 0.50)).displayPercent == 50)
+        #expect(TimelineZoomState(scale: pow(TimelineZoomState.maximumScale, 0.51)).displayPercent == 51)
+        #expect(TimelineZoomState(scale: TimelineZoomState.maximumScale).displayPercent == 100)
     }
 
     @Test func pinchZoomClampsBetweenFitAndMaximumScale() {

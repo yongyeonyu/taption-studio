@@ -226,6 +226,57 @@ extension ContentViewModel {
             ],
             proofLogger: proofLogger
         )
+
+        // Owner-requested 0...50% overview proof. This drives the published
+        // viewport offset so the real SwiftUI timeline receives each input;
+        // Tier B measures event-to-next-display-link while the launch-frozen
+        // A/B flag can restore the old per-block rendering in the same binary.
+        let originalLowZoomProbeScale = timelineZoomScale
+        let originalLowZoomProbeOffset = timelineViewportContentOffsetX
+        let lowZoomProbeScale = pow(TimelineZoomState.maximumScale, 0.50)
+        timelineZoomScale = lowZoomProbeScale
+        timelineViewportContentOffsetX = 0
+        try? await Task.sleep(nanoseconds: 250_000_000)
+        let lowZoomProbe = EditingLatencyTierBProbe(
+            caseID: "LZ1",
+            maximumFramesPerSecond: UIScreen.main.maximumFramesPerSecond
+        )
+        await lowZoomProbe.start()
+        var lowZoomTierASamplesMS: [Double] = []
+        lowZoomTierASamplesMS.reserveCapacity(48)
+        for index in 0..<48 {
+            let expected = lowZoomProbe.recordInputEvent()
+            let sampleStarted = ProcessInfo.processInfo.systemUptime
+            timelineViewportContentOffsetX = -Double(index + 1) * 640
+            lowZoomTierASamplesMS.append(Self.interactionPerformanceElapsedMS(since: sampleStarted))
+            _ = await lowZoomProbe.waitForInputCommit(expectedSampleCount: expected)
+        }
+        let lowZoomTierB = lowZoomProbe.stop()
+        timelineZoomScale = originalLowZoomProbeScale
+        timelineViewportContentOffsetX = originalLowZoomProbeOffset
+        let lowZoomProbePassed = logEditingLatencyCase(
+            caseID: "LZ1",
+            name: "Low zoom overview timeline drag",
+            startState: "paused_50_percent_read_only_overview",
+            tierASamplesMS: lowZoomTierASamplesMS,
+            tierB: lowZoomTierB,
+            inputTickCount: lowZoomTierASamplesMS.count,
+            documentMutationCount: 0,
+            additionalFields: [
+                "zoom_percent": .int(TimelineZoomState.displayPercent(forScale: lowZoomProbeScale)),
+                "low_zoom_block_suppression_enabled": .bool(
+                    SegmentTimelineLowZoomBlockVisibilityPolicy.isEnabled
+                ),
+                "subtitle_blocks_visible": .bool(
+                    SegmentTimelineLowZoomBlockVisibilityPolicy.showsBlocks(zoomPercent: 50)
+                )
+            ],
+            configuration: configuration,
+            proofLogger: proofLogger
+        )
+        if !lowZoomProbePassed {
+            acceptanceFailureCount += 1
+        }
         let dragSegment = subtitles[min(subtitles.count - 1, subtitles.count / 2)]
         let dragRange = FrameClockSync.segmentFrameRange(for: dragSegment, fps: fps)
         let originalSubtitles = subtitles
@@ -982,11 +1033,7 @@ extension ContentViewModel {
     }
 
     private static func interactionPerformanceZoomPercent(scale: Double) -> Int {
-        let logMin = log(TimelineZoomState.fitScale)
-        let logMax = log(TimelineZoomState.maximumScale)
-        let logCurrent = log(TimelineZoomState.clampedScale(scale))
-        let progress = logMax > logMin ? (logCurrent - logMin) / (logMax - logMin) : 0
-        return Int((progress * 100).rounded())
+        TimelineZoomState.displayPercent(forScale: scale)
     }
 }
 #endif

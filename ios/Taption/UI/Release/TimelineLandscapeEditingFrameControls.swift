@@ -178,14 +178,7 @@ struct TimelineLandscapeEditingZoomWidgetFrameView: View {
     }
 
     private var zoomPercent: Int {
-        let minScale = TimelineZoomState.fitScale
-        let maxScale = TimelineZoomState.maximumScale
-        let currentScale = max(minScale, min(maxScale, context.zoomState.wrappedValue.scale))
-        let logMin = log(minScale)
-        let logMax = log(maxScale)
-        let logCurrent = log(currentScale)
-        let progress = logMax > logMin ? (logCurrent - logMin) / (logMax - logMin) : 0.0
-        return Int((progress * 100).rounded())
+        context.zoomState.wrappedValue.displayPercent
     }
 
     private func zoomToolIconColor(for tool: TrackpadZoomToolGlyphColorPolicy.Tool) -> Color? {

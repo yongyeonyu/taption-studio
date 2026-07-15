@@ -3,6 +3,63 @@ import Testing
 @testable import Taption
 
 struct SubtitleFrameTrackBlockCollectionCacheTests {
+    @Test func hiddenLowZoomTimelineSkipsBlockBuilderAcrossRepeatedTicks() {
+        let segment = subtitle(id: UUID(uuidString: "10101010-1010-1010-1010-101010101010")!)
+        let cache = SubtitleFrameTrackBlockCollectionCache()
+        var visibleBuilderCalls = 0
+
+        for _ in 0..<10_000 {
+            let resolution = cache.resolveForTimelineVisibility(showsBlocks: false) {
+                visibleBuilderCalls += 1
+                return cache.resolve(
+                    generation: generation(),
+                    displaySubtitles: [segment],
+                    totalFrames: 54_000,
+                    fps: 30,
+                    displayFrameRanges: nil,
+                    splitPreview: nil,
+                    forcedSelectionMovePreviewFrameRanges: nil,
+                    magnetSnappingStrengthStep: 0
+                ) {
+                    payload(for: [segment], startFrame: 0, endFrame: 30)
+                }
+            }
+
+            #expect(resolution.blockCollection.blocks.isEmpty)
+        }
+
+        #expect(visibleBuilderCalls == 0)
+        #expect(cache.lookupCount == 0)
+        #expect(cache.rebuildCount == 0)
+    }
+
+    @Test func visibleTimelineStillUsesBlockBuilderAndCache() {
+        let segment = subtitle(id: UUID(uuidString: "20202020-2020-2020-2020-202020202020")!)
+        let cache = SubtitleFrameTrackBlockCollectionCache()
+        var visibleBuilderCalls = 0
+
+        let resolution = cache.resolveForTimelineVisibility(showsBlocks: true) {
+            visibleBuilderCalls += 1
+            return cache.resolve(
+                generation: generation(),
+                displaySubtitles: [segment],
+                totalFrames: 120,
+                fps: 30,
+                displayFrameRanges: nil,
+                splitPreview: nil,
+                forcedSelectionMovePreviewFrameRanges: nil,
+                magnetSnappingStrengthStep: 0
+            ) {
+                payload(for: [segment], startFrame: 0, endFrame: 30)
+            }
+        }
+
+        #expect(visibleBuilderCalls == 1)
+        #expect(resolution.blockCollection.blocks.map(\.id) == [segment.id])
+        #expect(cache.lookupCount == 1)
+        #expect(cache.rebuildCount == 1)
+    }
+
     @Test func cacheReusesPayloadForIdenticalSignature() {
         let segment = subtitle(id: UUID(uuidString: "11111111-1111-1111-1111-111111111111")!)
         let cache = SubtitleFrameTrackBlockCollectionCache()

@@ -37,6 +37,21 @@ struct TimelineZoomState: Equatable, Sendable {
         abs(scale - Self.fitScale) < 0.0001
     }
 
+    /// The logarithmic percentage shown by the timeline zoom controls.
+    /// Keep policy decisions on this shared conversion so a displayed 50%
+    /// never disagrees with the render LOD selected for that same frame.
+    var displayPercent: Int {
+        Self.displayPercent(forScale: scale)
+    }
+
+    static func displayPercent(forScale scale: Double) -> Int {
+        let logMin = log(fitScale)
+        let logMax = log(maximumScale)
+        let logCurrent = log(clampedScale(scale))
+        let progress = logMax > logMin ? (logCurrent - logMin) / (logMax - logMin) : 0
+        return Int((progress * 100).rounded())
+    }
+
     /// Timeline editing is intentionally limited to the owner-defined detail
     /// range: the triangle preset (the configured visible-duration window) up
     /// through maximum zoom. Wider views remain a lightweight read-only

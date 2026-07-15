@@ -2,6 +2,31 @@
 
 ## Current verification snapshot
 
+### `01.02.61 (293)` low-zoom timeline/subtitle block suppression
+
+- The displayed `0...50%` zoom range now keeps ruler, waveform, playhead and
+  navigation surfaces while skipping subtitle and NLE clip blocks, text,
+  handles, highlights, hit geometry, subtitle block collection and clip-cache
+  construction. Blocks return at `51%`; the triangle-to-maximum editing gate is
+  unchanged.
+- The v290 A/B-off physical baseline used the 1,800-second / 1,000-subtitle /
+  300-clip fixture. At 50% its `LZ1` probe recorded Tier-A p95 `0.02 ms`, Tier-B
+  input p95 `305.31 ms`, dropped intervals `45`, body evaluations `403` and
+  `subtitle_blocks_visible=true`.
+- Final `01.02.61 (293)` validation: version and diff checks PASS, flag tests
+  `12/12 PASS`, generic iOS app+test build and generic Release PASS, connected-
+  iPad focused policy/cache suite `107/107 PASS`, failures `0`, skipped `0`.
+  The hidden path proves 10,000 subtitle resolutions invoke the block builder
+  `0` times and 10,000 NLE clip resolutions perform cache rebuild/hit `0/0`.
+- Connected-iPad install/launch/readback PASS at `01.02.61 (293)` Debug. The
+  candidate performance runner completed, but CoreDevice did not return its
+  JSON/PNG, so candidate Tier-B timing and Mac-side visual review are not
+  claimed. Owner-visible 0...50% disappearance, 51% return and finger-drag feel
+  remain the final tactile/visual gate.
+- Evidence:
+  `docs/validation_evidence/low_zoom_block_suppression_20260716.md`. No
+  TestFlight upload is claimed.
+
 ### `01.02.56 (288)` read-only timeline dismiss-loop hotfix
 
 - The connected-iPad v287 incident log captured five one-second
@@ -336,10 +361,12 @@
 - Actual-finger two-finger/handle detent feel remains OPEN; no archive or
   TestFlight upload is claimed for build `267`.
 
-- date: `2026-07-15`
-- current source/device candidate: `01.02.56 (288)` with the read-only timeline
-  dismiss-loop hotfix and connected-iPad focused/build/install/runtime proof.
-- current release-source checkpoint: `01.02.56` hotfix at Git `HEAD`;
+- date: `2026-07-16`
+- current source/device candidate: `01.02.61 (293)` with displayed-0...50%
+  timeline/subtitle/NLE-block suppression and connected-iPad focused/build/
+  install/launch proof.
+- current release-source checkpoint: `01.02.61` low-zoom block suppression at
+  Git `HEAD`; read-only dismiss-loop checkpoint `044709fec`;
   fixed-center playhead-widget checkpoint `c056cc8de`; language-policy checkpoint
   `61105025f`; editor-windowing checkpoint `12b603fff`; waveform-isolation checkpoint
   `f723c682b`; LoRA candidate checkpoint `7b9bc8d5d`; interaction-performance
@@ -347,11 +374,14 @@
   `06bc7f367`; functional STT2 handoff checkpoint `a02f26a05`
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
 - connected iPhone: `C44AF739-127D-572D-AD83-417C7E879045`
-- installed app checkpoint: `01.02.56 (288)` Debug on iPad,
+- installed app checkpoint: `01.02.61 (293)` Debug on iPad,
   install/launch/readback PASS.
   iPhone remains at `01.02.23 (255)`.
-- validated candidate: `01.02.56 (288)` for the read-only timeline dismiss-loop
-  focused physical tests, build/install and controlled fit-to-view runtime;
+- validated candidate: `01.02.61 (293)` for low-zoom block-suppression focused
+  physical tests `107/107`, generic builds and install/launch/readback;
+  candidate runtime JSON/PNG and owner-visible finger feel remain separate.
+  `01.02.56 (288)` retains the read-only timeline dismiss-loop focused physical
+  tests, build/install and controlled fit-to-view runtime;
   `01.02.55 (287)` retains the fixed-center playhead-widget automated proof;
   `01.02.33 (265)` retains editor/timeline viewport windowing and cold timeline
   structural reduction; `01.02.31 (263)` retains Release install, waveform/P2/P3 and
@@ -360,11 +390,12 @@
   `01.02.25 (257)` for the
   STT2/video-analysis/codec lanes;
   `01.02.14 (246)` remains the retained large-project cut/popup baseline
-- next physical gate: original-project owner-visible fit-to-view confirmation,
+- next physical gate: owner-visible 0...50% block disappearance/51% return and
+  finger-drag feel, original-project fit-to-view confirmation,
   actual external-keyboard input, direct finger/two-finger feel, Home/lock
   background completion, iPhone codec/STT2 and oldest-device performance proof
-- next iPad/iPhone physical install: `01.02.57 (289)` or later
-- release note: `docs/release_notes/RELEASE_v01.02.56.md`
+- next iPad/iPhone physical install: `01.02.62 (294)` or later
+- release note: `docs/release_notes/RELEASE_v01.02.61.md`
 - completed baseline:
   `docs/validation_evidence/current_candidate_proof_v01.01.65.md`
 - live queue: `docs/planning_queue/ACTION_ITEMS.md`

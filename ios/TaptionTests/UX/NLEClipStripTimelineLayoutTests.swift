@@ -720,6 +720,8 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(waveformSource.contains("clipSegmentHeight = max(1, widgetHeight - 2)"))
         #expect(waveformSource.contains("@StateObject private var nleClipStripBlockCache = NLEClipStripBlockCacheOwner()"))
         #expect(waveformSource.contains("let nleClipBlocks = nleClipStripBlockCache.blocks("))
+        #expect(waveformSource.contains("showsBlocks: showsTimelineBlocks"))
+        #expect(waveformSource.contains("guard showsTimelineBlocks else { return [] }"))
         #expect(waveformSource.contains("waveformHeight: waveformPanelHeight,\n                                nleClipBlocks: nleClipBlocks"))
         #expect(waveformSource.contains("nleClipWidgetSegmentBoxes(\n                            blocks: nleClipBlocks"))
         #expect(waveformSource.contains("final class NLEClipStripBlockCacheOwner: ObservableObject"))
@@ -914,11 +916,13 @@ struct NLEClipStripTimelineLayoutTests {
 
         #expect(source.contains("@StateObject private var blockCollectionCache"))
         #expect(source.contains("final class SubtitleFrameTrackBlockCollectionCache"))
-        #expect(bodySource.contains("let blockCollectionResolution = blockCollectionCache.resolve("))
+        #expect(bodySource.contains("blockCollectionCache.resolveForTimelineVisibility("))
+        #expect(bodySource.contains("showsBlocks: showsTimelineSegmentBlocks"))
+        #expect(bodySource.contains("blockCollectionCache.resolve("))
         #expect(bodySource.contains("let blockCollection = blockCollectionResolution.blockCollection"))
         #expect(bodySource.contains("let attachedDiamondHandleKeys = blockCollectionResolution.attachedDiamondHandleKeys"))
         let blockCollectionResolve = try #require(
-            bodySource.range(of: "let blockCollectionResolution = blockCollectionCache.resolve(")
+            bodySource.range(of: "blockCollectionCache.resolve(")
         )
         let visibleLayoutResolve = try #require(
             bodySource.range(of: "let visibleLayoutResolution = visibleLayoutCache.resolve(")
