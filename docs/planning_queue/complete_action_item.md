@@ -13,6 +13,34 @@
   `docs/archive_legacy/history_ledgers_20260628/complete_action_item_complete.md`로
   분리 이관했다.
 
+## 2026-07-16
+
+### Phase 1 버그·수정 3건 구현 완료 (build-unverified · Dex 검증 대기 · origin/phase1)
+
+- KPD 페이즈 레인 산출. 브랜치 `origin/phase1`(merge-base `c056cc8de`).
+  커밋 전부 build-unverified(`xcrun swiftc -parse`만 수행); 빌드·기기검증은 Dex 게이트.
+- **S 종료버그** `00340a24c` — `AppExitController.swift`: `Darwin.exit`·0.25s
+  타이머·`import Darwin` 완전 제거. `requestHomeExit()`이 `connectedScenes` 전
+  세션을 `requestSceneSessionDestruction`로 순회 파괴, suspend는 iOS 위임. 파괴
+  fan-out을 `AppExitSceneSessionSurface` 프로토콜로 추상화(공개 API 불변).
+  테스트 `AppExitControllerTests.swift`(요청수=씬수 3케이스). 오너확정 "종료=홈으로".
+- **V2 팝업 스타일** `1c834ebf1` — `SharedEditorHomeViews.swift`의
+  `ProjectBrowserView`를 공통 팝업 아키타입(near-black 패널+시안 액센트,
+  `SharedEditorPopupViews` 정합)으로. swipe-delete 위해 `List(.plain)` 유지,
+  기존 UITest 식별자·Cancel 라벨 보존. 이 팝업 1개만(K1/V1 미착수).
+- **O2 z-order** `7f67edad4`(4파일) — ⚠️ **접근 방식 변경 판단 필요**: 순수
+  zIndex 불가 구조(설정 팝오버=패널 로컬 zIndex, 미리보기 위젯=위젯 호스트 전역
+  `.overlay`)라, `VideoCanvasSettingsPresentationPreferenceKey`로 팝오버 표시
+  상태를 캔버스까지 올려 표시 중 재생헤드 위젯 행을 suppress. 파일:
+  `EditorCanvasView+Widgets`/`EditorCanvasView`/`TimelinePlayheadOverlayComponents`/
+  `VideoPlayerPanelOverlays`. 스코프 노트: 팝오버 열리면 겹침 무관하게 위젯 행이
+  잠시 숨김(단순 suppress; 겹칠 때만 숨기려면 anchor 교차판정 추가 필요) →
+  오너/Dex 육안 판단 대상.
+- 핸드오프 `2ca00bd47` `docs/handoff/phase1_bugfixes_20260716.md`.
+- ⚠️ **통합 주의**: phase1은 현재 main `044709fec`(read-only timeline dismiss loop
+  fix)보다 1커밋 뒤. Dex 머지 전 최신 main으로 rebase 필요 — O2와 `044709fec`
+  둘 다 `TimelinePlayheadOverlayComponents.swift` 수정 → **충돌 가능**.
+
 ## 2026-07-15
 
 ### Language policy `01.02.00` full-corpus promotion
