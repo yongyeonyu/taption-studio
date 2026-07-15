@@ -347,3 +347,17 @@ Registry ③ disable 목록 = KPD 제안 → 오너 확정 ④ 글꼴 = 다운�
 - [ ] Q6 용어집 기반 번역 일관성 — 발음사전(N10)과 짝, 전 자막 일관 적용.
 - [ ] Q7 외장 키보드 단축키 커스텀 — 스페셜 버튼과 동일 카탈로그 재배치.
 - [ ] Q8 iCloud 프로젝트 동기화 — 기기 전환(iPad↔iPhone).
+
+## GROUP S — 종료 시 Encoder 창 잔존 버그 (원인 규명됨, 수정 대기)
+- [ ] S1 증상: 종료 누르면 "Taption Encoder"가 화면 옆(Slide Over/Split 위치)에
+      남음. **원인 진단**(`AppExitController.swift:16-38`):
+      `requestHomeExit()`가 ①foreground 씬 하나만 destruction 요청 후
+      ②`Darwin.exit(EXIT_SUCCESS)`로 프로세스 강제 종료(0.25s 타이머 포함).
+      `UIApplicationSupportsMultipleScenes=true`라 두 번째 씬(인코딩/익스포트
+      상태 창)이 살아있으면 destruction 완료 전에 exit()가 프로세스를 죽여
+      iPadOS 창 관리가 전환 중간에 끊김 → 잔존 씬 스냅샷이 화면 옆에 남거나
+      복원 재실행됨. `Darwin.exit`는 애플 가이드라인 위반(심사 리스크)이기도 함.
+- [ ] S2 수정 방향: Darwin.exit 제거, **모든** connectedScenes의 세션을
+      destruction 요청(포그라운드 1개만이 아니라), 강제 종료 대신 iOS 정상
+      suspend에 맡김. 기기 검증: 종료 후 앱 스위처/사이드에 잔존 창 0,
+      멀티씬 열린 상태에서도 동일.
