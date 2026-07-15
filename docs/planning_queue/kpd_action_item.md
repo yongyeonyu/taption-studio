@@ -605,7 +605,15 @@ Registry ③ disable 목록 = KPD 제안 → 오너 확정 ④ 글꼴 = 다운�
 - **main** = 기준점(Phase 1: 패치·버그만 직행). 페이즈 완료 시 Dex가 흡수.
 - **action-item** = 이 문서·개발문서·Dex 조율 전용 브랜치. **페이즈 완료
   시점마다 문서도 main에 주기 반영**(Dex 머지에 동승).
-- **phase2 ~ phaseN** = 페이즈별 전용 브랜치, 딱 그 기능만. 검증 후 main 흡수.
+- **phase1 ~ phase15** = 페이즈별 전용 브랜치, 딱 그 기능만. 검증 후 main 흡수.
+  - **2026-07-16: phase2~15 전부 사전 생성 완료**(origin/main `c056cc8de`
+    기준, origin push). phase1은 기존 생성분.
+  - ⚠️ 사전 생성 브랜치는 생성 시점 main 기준이므로, **각 페이즈 실제 착수 시
+    최신 main으로 rebase 후 작업**(선행 페이즈 머지분 반영). 병렬 브랜치 sprawl은
+    land 전 dedup 원칙 유지(blanket 삭제 금지).
+  - 참고: 실제 구현 세션은 자체 worktree 브랜치(예 phase1 구현은
+    `claude/wonderful-heyrovsky-1bf1f3`)에서 진행 후 해당 phaseN/ main으로 정리
+    가능 — phaseN 브랜치는 페이즈 통합·추적 기준점.
 - 병렬 정책: **겹치지 않는 기능(파일 표면 비충돌)은 페이즈 병렬 허용**.
 - 기존 브랜치 재배치: launch-editing-responsiveness(런치 GB해싱 제거)와
   playback-boundary-hitch(재생 경계 멈칫 제거)는 **버그·수정 성격 → Phase 1**로
