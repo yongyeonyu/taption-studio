@@ -68,7 +68,7 @@ enum VoiceSegmentSpeechInputEvent: Sendable {
     case cancelled
 }
 
-enum VoiceInputMicrophoneWaveformPolicy {
+nonisolated enum VoiceInputMicrophoneWaveformPolicy {
     static let sampleLimit = 36
     static let minimumUIUpdateInterval: TimeInterval = 0.08
     static let placeholderLevels: [Float] = Array(repeating: 0.08, count: 24)

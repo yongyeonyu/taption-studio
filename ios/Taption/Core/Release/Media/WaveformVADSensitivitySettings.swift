@@ -1,11 +1,11 @@
 import Foundation
 
-enum WaveformVADSelectionMode: String, CaseIterable, Codable, Sendable {
+nonisolated enum WaveformVADSelectionMode: String, CaseIterable, Codable, Sendable {
     case preset
     case custom
 }
 
-struct WaveformVADSensitivitySettings: Equatable, Codable, Sendable {
+nonisolated struct WaveformVADSensitivitySettings: Equatable, Codable, Sendable {
     nonisolated static let minimumPresetLevel = 0
     nonisolated static let maximumPresetLevel = 20
     nonisolated static let defaultPresetLevel = 10

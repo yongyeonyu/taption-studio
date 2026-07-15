@@ -168,7 +168,7 @@ nonisolated enum FinalCutProjectImport {
     /// results are unchanged. `NSRegularExpression` is immutable and
     /// thread-safe once constructed. Any name outside this set (there are none
     /// today) falls through to a one-off compile, preserving old behavior.
-    nonisolated(unsafe) private static let attributeRegexCache: [String: NSRegularExpression] = {
+    private static let attributeRegexCache: [String: NSRegularExpression] = {
         let names = [
             "frameDuration", "id", "uid", "ref",
             "name", "offset", "start", "duration", "lane"

@@ -233,7 +233,10 @@ struct AISSProjectReaderTests {
 
         #expect(document.video.primaryPath == "ph://C44AF739-127D-572D-AD83-417C7E879045/L0/001")
         #expect(mapped.mediaAsset?.url.scheme == "ph")
-        #expect(mapped.mediaAsset?.url.absoluteString == "ph://C44AF739-127D-572D-AD83-417C7E879045/L0/001")
+        #expect(
+            mapped.mediaAsset?.url.absoluteString
+                == "ph:///C44AF739%2D127D%2D572D%2DAD83%2D417C7E879045%2FL0%2F001"
+        )
         #expect(mapped.photoLibraryVideoIdentifier == "C44AF739-127D-572D-AD83-417C7E879045/L0/001")
     }
 

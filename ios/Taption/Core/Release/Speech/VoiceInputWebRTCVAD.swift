@@ -1,7 +1,7 @@
 import AVFoundation
 import Foundation
 
-enum VoiceInputWebRTCVADBackend {
+nonisolated enum VoiceInputWebRTCVADBackend {
     nonisolated static let defaultDetectorLabel = "WebRTC VAD (BSD)"
     nonisolated static let detectorSource = "webrtc_vad_bsd"
     static let mockDetectorSource = "mock_webrtc_vad_bsd"
@@ -18,7 +18,7 @@ enum VoiceInputWebRTCVADBackend {
     }
 }
 
-enum VoiceInputWebRTCVADStreamError: Error {
+nonisolated enum VoiceInputWebRTCVADStreamError: Error {
     case detectorCreateFailed
     case detectorReleased
     case invalidFrame
@@ -26,7 +26,7 @@ enum VoiceInputWebRTCVADStreamError: Error {
     case converterFailed
 }
 
-struct VoiceInputSpeechDecisionSegmenter {
+nonisolated struct VoiceInputSpeechDecisionSegmenter {
     let minimumSpeechDuration: TimeInterval
     let silenceHoldDuration: TimeInterval
     let leadingPadding: TimeInterval
@@ -136,7 +136,7 @@ struct VoiceInputSpeechDecisionSegmenter {
     }
 }
 
-final class VoiceInputPCMInt16MonoConverter {
+nonisolated final class VoiceInputPCMInt16MonoConverter {
     private let targetFormat: AVAudioFormat
     private let converter: AVAudioConverter?
 
@@ -183,6 +183,7 @@ final class VoiceInputPCMInt16MonoConverter {
             throw VoiceInputWebRTCVADStreamError.converterCreateFailed
         }
 
+        let input = VoiceInputPCMBufferReference(buffer)
         var didFeedInput = false
         var error: NSError?
         let status = converter?.convert(to: outputBuffer, error: &error) { _, outStatus in
@@ -192,7 +193,7 @@ final class VoiceInputPCMInt16MonoConverter {
             }
             didFeedInput = true
             outStatus.pointee = .haveData
-            return buffer
+            return input.buffer
         } ?? .error
 
         if error != nil || status == .error {
@@ -212,7 +213,17 @@ final class VoiceInputPCMInt16MonoConverter {
     }
 }
 
-final class VoiceInputWebRTCVADStream {
+/// `AVAudioConverter` invokes its input block synchronously during `convert`.
+/// Keep the SDK's unchecked Sendable boundary scoped to that call.
+private nonisolated final class VoiceInputPCMBufferReference: @unchecked Sendable {
+    let buffer: AVAudioPCMBuffer
+
+    init(_ buffer: AVAudioPCMBuffer) {
+        self.buffer = buffer
+    }
+}
+
+nonisolated final class VoiceInputWebRTCVADStream {
     let sampleRate: Int
     let frameSampleCount: Int
     let detectorLabel: String

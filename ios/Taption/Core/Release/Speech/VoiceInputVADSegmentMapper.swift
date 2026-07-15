@@ -1,6 +1,6 @@
 import Foundation
 
-struct VoiceInputVADSegment: Equatable, Sendable {
+nonisolated struct VoiceInputVADSegment: Equatable, Sendable {
     let startTime: TimeInterval
     let endTime: TimeInterval
     let detectorSource: String?
@@ -27,7 +27,7 @@ struct VoiceInputVADSegment: Equatable, Sendable {
     }
 }
 
-struct VoiceInputVADTranscription: Equatable, Sendable {
+nonisolated struct VoiceInputVADTranscription: Equatable, Sendable {
     let segment: VoiceInputVADSegment
     let chunks: [AppleSpeechTranscriptionChunk]
 

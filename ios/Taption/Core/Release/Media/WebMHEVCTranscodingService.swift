@@ -12,7 +12,7 @@ struct WebMHEVCTranscodeResult: Sendable {
     let durationSeconds: Double
 }
 
-nonisolated(unsafe) private let webMDecodeCallbackFailure: Int32 = -30_001
+nonisolated private let webMDecodeCallbackFailure: Int32 = -30_001
 
 nonisolated private func taptionWebMPictureCallback(
     _ context: UnsafeMutableRawPointer?,
@@ -36,7 +36,7 @@ nonisolated private func taptionWebMAudioCallback(
         .consume(audio: audio.pointee)
 }
 
-final class WebMHEVCTranscodingService {
+nonisolated final class WebMHEVCTranscodingService {
     func transcode(
         sourceURL: URL,
         outputDirectory: URL,
@@ -470,9 +470,7 @@ private nonisolated final class WebMDecodeContext: @unchecked Sendable {
     func finish() async throws -> Int {
         try await videoWriter.finish()
         audioFile = nil
-        stateLock.lock()
-        let count = decodedAudioSampleCountStorage
-        stateLock.unlock()
+        let count = stateLock.withLock { decodedAudioSampleCountStorage }
         return count
     }
 

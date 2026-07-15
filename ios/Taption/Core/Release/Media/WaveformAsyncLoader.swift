@@ -293,7 +293,7 @@ private nonisolated enum WaveformPeakDiskCache {
     }
 }
 
-enum WaveformLoadState: Equatable, Sendable {
+nonisolated enum WaveformLoadState: Equatable, Sendable {
     case idle
     case loading(requestID: UUID)
     case loaded(requestID: UUID, peakCount: Int, cacheLevelCount: Int)
@@ -330,7 +330,7 @@ enum WaveformLoadState: Equatable, Sendable {
     }
 }
 
-struct WaveformAsyncLoadRequest: Equatable, Sendable {
+nonisolated struct WaveformAsyncLoadRequest: Equatable, Sendable {
     let requestID: UUID
     let url: URL
     let sourceID: String
@@ -352,7 +352,7 @@ struct WaveformAsyncLoadRequest: Equatable, Sendable {
     }
 }
 
-struct WaveformAsyncAssetLoadRequest: @unchecked Sendable {
+nonisolated struct WaveformAsyncAssetLoadRequest: @unchecked Sendable {
     let requestID: UUID
     let asset: AVAsset
     let sourceID: String

@@ -3,7 +3,7 @@ import Foundation
 #if DEBUG
 import UIKit
 
-enum BetaDeviceTestPlan: String {
+nonisolated enum BetaDeviceTestPlan: String {
     case basicFeatures = "basic_features"
     case deviceRegression = "device_regression"
     case editorWorkflow = "editor_workflow"
@@ -31,7 +31,7 @@ enum BetaDeviceTestPlan: String {
     case interactionPerformance = "interaction_performance"
 }
 
-enum BetaDeviceTestRequiredInterfaceOrientation: String {
+nonisolated enum BetaDeviceTestRequiredInterfaceOrientation: String {
     case portrait
     case landscape
     case landscapeLeft = "landscape_left"
@@ -76,7 +76,7 @@ enum BetaDeviceTestRequiredInterfaceOrientation: String {
     }
 }
 
-struct BetaDeviceTestConfiguration {
+nonisolated struct BetaDeviceTestConfiguration {
     let plan: BetaDeviceTestPlan
     let testDirectory: URL
     let mediaURL: URL

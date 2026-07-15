@@ -785,14 +785,14 @@ nonisolated enum FinalCutProjectExport {
     }
 }
 
-private struct CaptionPlacement {
+private nonisolated struct CaptionPlacement {
     let subtitle: SubtitleSegment
     let lane: Int
     let startFrame: Int
     let endFrame: Int
 }
 
-private struct ResolvedMulticlipClip {
+private nonisolated struct ResolvedMulticlipClip {
     let assetID: String
     let reference: String
     let displayName: String
@@ -803,7 +803,7 @@ private struct ResolvedMulticlipClip {
     var endFrame: Int { startFrame + durationFrames }
 }
 
-private struct SpineElement {
+private nonisolated struct SpineElement {
     enum Kind {
         case clip
         case gap

@@ -332,7 +332,7 @@ nonisolated enum AdaptiveResourceBudgetPolicy {
 /// (trim-half → purge-all) as pressure rises. A slow decay timer re-samples so
 /// the budget also RECOVERS when pressure clears — adaptation is two-way.
 nonisolated final class AdaptiveResourceGovernor: @unchecked Sendable {
-    static let shared = AdaptiveResourceGovernor()
+    static let shared = AdaptiveResourceGovernor(performanceTier: .medium)
 
     private struct MutableState {
         var signals: AdaptiveResourceSignals
@@ -349,7 +349,10 @@ nonisolated final class AdaptiveResourceGovernor: @unchecked Sendable {
     // exactly once by the single start() caller that wins the `started` gate.
     private var retainedSources: [any DispatchSourceProtocol] = []
 
-    init(environment: [String: String] = ProcessInfo.processInfo.environment) {
+    init(
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        performanceTier: DevicePerformanceTier = .medium
+    ) {
         forcedMemoryStage = AdaptiveResourceBudgetPolicy.forcedMemoryStage(
             fromEnvironment: environment["AISS_FORCE_RESOURCE_STAGE"]
         )
@@ -359,6 +362,7 @@ nonisolated final class AdaptiveResourceGovernor: @unchecked Sendable {
         let signals = Self.sampledSignals(
             forcedMemoryStage: forcedMemoryStage,
             forcedThermalState: forcedThermalState,
+            performanceTier: performanceTier,
             isInteractionCritical: false,
             isAppActive: true
         )
@@ -372,6 +376,13 @@ nonisolated final class AdaptiveResourceGovernor: @unchecked Sendable {
 
     var currentBudget: AdaptiveResourceBudget {
         state.withLock { $0.budget }
+    }
+
+    /// Installs the main-actor device snapshot before runtime observers start.
+    /// Subsequent background re-samples retain this hardware baseline and only
+    /// vary thermal, power, memory, activity, and interaction signals.
+    func noteBaselinePerformanceTier(_ performanceTier: DevicePerformanceTier) {
+        refreshSignals { $0.performanceTier = performanceTier }
     }
 
     /// Idempotent. Call once at app launch; safe to call again.
@@ -520,11 +531,11 @@ nonisolated final class AdaptiveResourceGovernor: @unchecked Sendable {
     private static func sampledSignals(
         forcedMemoryStage: String?,
         forcedThermalState: ProcessInfo.ThermalState?,
+        performanceTier: DevicePerformanceTier,
         isInteractionCritical: Bool,
         isAppActive: Bool
     ) -> AdaptiveResourceSignals {
         let processInfo = ProcessInfo.processInfo
-        let performanceTier = DeviceResourceManager.currentProfile().performanceTier
         return AdaptiveResourceSignals(
             activeProcessorCount: processInfo.activeProcessorCount,
             performanceTier: performanceTier,
@@ -538,9 +549,11 @@ nonisolated final class AdaptiveResourceGovernor: @unchecked Sendable {
     }
 
     private func resampleEnvironmentSignals() {
+        let performanceTier = state.withLock { $0.signals.performanceTier }
         let sampled = Self.sampledSignals(
             forcedMemoryStage: forcedMemoryStage,
             forcedThermalState: forcedThermalState,
+            performanceTier: performanceTier,
             isInteractionCritical: false,
             isAppActive: true
         )

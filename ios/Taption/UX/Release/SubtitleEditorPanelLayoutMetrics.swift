@@ -10,12 +10,12 @@ enum EditorViewportWindowingFeature {
     ] != "0"
 }
 
-struct SubtitleEditorRowTextLayout: Equatable {
+nonisolated struct SubtitleEditorRowTextLayout: Equatable {
     let displayLines: [String]
     let rowHeight: CGFloat
 }
 
-struct SubtitleEditorRowTextLayoutKey: Hashable {
+nonisolated struct SubtitleEditorRowTextLayoutKey: Hashable {
     let text: String
     let widthPixels: Int
     let fontSizeMilliPoints: Int

@@ -690,7 +690,7 @@ struct NLEClipMergeProposalPopupView: View {
     }
 }
 
-struct NLEClipMergeProposalActionMenuState: Equatable, Sendable {
+nonisolated struct NLEClipMergeProposalActionMenuState: Equatable, Sendable {
     let mergeEnabled: Bool
     let deleteEnabled: Bool
 

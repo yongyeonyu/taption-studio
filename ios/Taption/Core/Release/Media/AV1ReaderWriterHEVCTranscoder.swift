@@ -255,7 +255,7 @@ enum AV1ReaderWriterHEVCTranscoder {
         }
     }
 
-    static func throwIfCancelled() throws {
+    nonisolated static func throwIfCancelled() throws {
         if Task.isCancelled {
             throw AV1HEVCTranscodeCancellationError()
         }
@@ -277,7 +277,7 @@ enum AV1ReaderWriterHEVCTranscoder {
         ]
     }
 
-    static func writerVideoOutputSettings(
+    nonisolated static func writerVideoOutputSettings(
         encodedSize: CGSize,
         renderSize: CGSize
     ) -> [String: Any] {

@@ -1,3 +1,4 @@
+import AVFoundation
 import Testing
 @testable import Taption
 
@@ -61,6 +62,30 @@ struct VoiceInputLiveVADCaptureTests {
 
         #expect(segments.isEmpty)
         #expect(finalized.isEmpty)
+    }
+
+    @Test func audioTapSnapshotOwnsBytesAfterSourceBufferIsReused() throws {
+        let format = try #require(AVAudioFormat(
+            commonFormat: .pcmFormatFloat32,
+            sampleRate: 48_000,
+            channels: 1,
+            interleaved: false
+        ))
+        let source = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 4))
+        source.frameLength = 4
+        let sourceChannel = try #require(source.floatChannelData?.pointee)
+        sourceChannel[0] = 0.1
+        sourceChannel[1] = 0.2
+        sourceChannel[2] = 0.3
+        sourceChannel[3] = 0.4
+
+        let snapshot = try #require(VoiceInputAudioBufferSnapshot.copy(source))
+        sourceChannel[0] = 0.9
+
+        let snapshotChannel = try #require(snapshot.floatChannelData?.pointee)
+        #expect(snapshot.frameLength == 4)
+        #expect(snapshotChannel[0] == 0.1)
+        #expect(snapshotChannel[3] == 0.4)
     }
 
     @Test func liveVADAssemblerMatchesChunksToOverlappingSegments() {

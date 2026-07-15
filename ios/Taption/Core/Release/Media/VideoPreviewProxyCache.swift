@@ -12,7 +12,7 @@ nonisolated struct VideoPreviewProxyPlan: Equatable, Sendable {
 }
 
 nonisolated enum VideoPreviewProxyPolicy {
-    static var maximumResolution: CGSize {
+    @MainActor static var maximumResolution: CGSize {
         let environment = ProcessInfo.processInfo.environment
         if let width = Int(environment["AISS_PREVIEW_PROXY_MAX_WIDTH"] ?? ""), width > 0 {
             let height = Int(environment["AISS_PREVIEW_PROXY_MAX_HEIGHT"] ?? "")
@@ -228,7 +228,7 @@ nonisolated enum VideoPreviewProxyCache {
             includingPropertiesForKeys: [.isDirectoryKey],
             options: [.skipsHiddenFiles]
         ) else { return }
-        var candidates = entries.compactMap { entry -> EvictionCandidate? in
+        let candidates = entries.compactMap { entry -> EvictionCandidate? in
             guard let data = try? Data(contentsOf: entry.appendingPathComponent("metadata.json")),
                   let metadata = try? JSONDecoder().decode(Metadata.self, from: data) else { return nil }
             return EvictionCandidate(
@@ -299,10 +299,11 @@ nonisolated enum VideoPreviewProxyService {
             ? temporaryURL
             : temporaryURL.deletingPathExtension().appendingPathExtension("mov")
         defer { try? fileManager.removeItem(at: resolvedTemporaryURL) }
+        let cancellationHandle = VideoPreviewProxyExportCancellationHandle(session)
         try await withTaskCancellationHandler {
             try await session.export(to: resolvedTemporaryURL, as: outputType)
         } onCancel: {
-            session.cancelExport()
+            cancellationHandle.cancel()
         }
         guard fileManager.fileExists(atPath: resolvedTemporaryURL.path) else {
             throw NSError(
@@ -318,5 +319,20 @@ nonisolated enum VideoPreviewProxyService {
             plan: plan,
             fileManager: fileManager
         )
+    }
+}
+
+/// `AVAssetExportSession` is not declared `Sendable`, but cancellation is a
+/// documented thread-safe operation. Keep the unchecked boundary narrow and
+/// expose only that operation to the `@Sendable` cancellation handler.
+private nonisolated final class VideoPreviewProxyExportCancellationHandle: @unchecked Sendable {
+    private let session: AVAssetExportSession
+
+    init(_ session: AVAssetExportSession) {
+        self.session = session
+    }
+
+    func cancel() {
+        session.cancelExport()
     }
 }

@@ -439,9 +439,10 @@ extension ContentViewModel {
                 ? .userInitiated
                 : AdaptiveResourceGovernor.shared.currentBudget.analysisTaskPriority
             let initialClipCount = nleTimelineClips.count
+            let owner = WeakCutAnalysisOwner(self)
             cutBoundaryDetectionTask = Task(
                 priority: analysisPriority
-            ) { [weak self] in
+            ) {
                 guard !Task.isCancelled else { return }
                 let result = await VideoCutBoundaryBackgroundDetector.detectPreciseClipCuts(
                     in: asset,
@@ -452,8 +453,8 @@ extension ContentViewModel {
                     speechRanges: speechRanges,
                     taskPriority: analysisPriority,
                     onProgress: { fraction in
-                        Task { @MainActor [weak self] in
-                            self?.clipAnalysisProgress = min(1, max(0, fraction))
+                        Task { @MainActor in
+                            owner.value?.clipAnalysisProgress = min(1, max(0, fraction))
                             ContinuedAnalysisTaskCoordinator.shared.update(
                                 .videoCutAnalysis,
                                 progress: fraction
@@ -461,8 +462,8 @@ extension ContentViewModel {
                         }
                     },
                     onResolvedBoundary: { frame, boundaryIndex in
-                        await MainActor.run { [weak self] in
-                            guard let self,
+                        await MainActor.run {
+                            guard let self = owner.value,
                                   !Task.isCancelled,
                                   self.videoState.totalFrames == totalFrames
                             else { return }
@@ -497,8 +498,8 @@ extension ContentViewModel {
                         }
                     }
                 )
-                await MainActor.run { [weak self] in
-                    guard let self else { return }
+                await MainActor.run {
+                    guard let self = owner.value else { return }
                     self.clipAnalysisProgress = nil
                     guard self.videoState.totalFrames == totalFrames else {
                         self.cancelProgressiveClipAnalysisEditBatch(reason: "stale_video")
@@ -1379,4 +1380,14 @@ extension ContentViewModel {
         func snapSpeechRangesToFPS(_ fps: Double) {
             waveformSpeechRanges = snapAndMergeSpeechRanges(from: waveformSpeechRanges, fps: fps)
         }
+}
+
+/// Weak references are runtime-synchronized by Swift. This wrapper lets the
+/// detached detector callbacks retain the reference container, not the model.
+private nonisolated final class WeakCutAnalysisOwner: @unchecked Sendable {
+    weak var value: ContentViewModel?
+
+    init(_ value: ContentViewModel) {
+        self.value = value
+    }
 }

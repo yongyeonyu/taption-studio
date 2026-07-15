@@ -678,7 +678,7 @@ private extension String {
     /// A blank `source_instance_id` (missing key → `string(...)` returns "")
     /// reads as "no stored lineage", so the field mapper applies the legacy
     /// deterministic fallback rather than treating "" as a real token.
-    var nilIfEmptyInstanceID: String? {
+    nonisolated var nilIfEmptyInstanceID: String? {
         isEmpty ? nil : self
     }
 }

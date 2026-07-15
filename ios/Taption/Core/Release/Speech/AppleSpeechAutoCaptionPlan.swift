@@ -6,7 +6,7 @@ import AVFoundation
 import Speech
 #endif
 
-enum AppleSpeechAutoCaptionBackend: String, Codable, Equatable, Sendable {
+nonisolated enum AppleSpeechAutoCaptionBackend: String, Codable, Equatable, Sendable {
     case speechTranscriber
     case dictationTranscriber
     case sfSpeechRecognizerOnDevice
@@ -142,7 +142,7 @@ enum AppleSpeechAutoCaptionPlanner {
     }
 }
 
-struct AppleSpeechTranscriptionChunk: Equatable, Sendable {
+nonisolated struct AppleSpeechTranscriptionChunk: Equatable, Sendable {
     let startTime: TimeInterval
     let endTime: TimeInterval
     let text: String

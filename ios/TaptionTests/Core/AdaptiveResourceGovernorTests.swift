@@ -265,6 +265,22 @@ struct AdaptiveResourceGovernorTests {
         #expect(recorder.levels == [.trimHalf])
     }
 
+    @Test func governorRetainsInstalledHardwareTierAcrossSignalRefreshes() {
+        let governor = AdaptiveResourceGovernor(
+            environment: [
+                "AISS_FORCE_RESOURCE_STAGE": "normal",
+                "AISS_FORCE_RESOURCE_THERMAL": "nominal"
+            ],
+            performanceTier: .low
+        )
+
+        #expect(governor.currentBudget.editorPresentationQuality.effectiveTier == .low)
+
+        governor.noteBaselinePerformanceTier(.high)
+
+        #expect(governor.currentBudget.editorPresentationQuality.effectiveTier == .high)
+    }
+
     @Test func sheddingLevelsAreOrdered() {
         #expect(AdaptiveCacheSheddingLevel.none < AdaptiveCacheSheddingLevel.trimHalf)
         #expect(AdaptiveCacheSheddingLevel.trimHalf < AdaptiveCacheSheddingLevel.purgeAll)

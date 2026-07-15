@@ -95,7 +95,7 @@ nonisolated struct RecentProjectEntry: Identifiable, Codable, Equatable, Sendabl
     }
 }
 
-struct ResolvedRecentProjectAccess: Sendable {
+nonisolated struct ResolvedRecentProjectAccess: Sendable {
     let url: URL
     let didAccessSecurityScope: Bool
     let usedBookmark: Bool

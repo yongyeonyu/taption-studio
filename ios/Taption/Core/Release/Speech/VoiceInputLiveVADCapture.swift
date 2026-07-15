@@ -631,8 +631,13 @@ private nonisolated final class LiveVoiceInputLiveVADProcessor: @unchecked Senda
     /// Called from the audio render thread for every tap buffer. Hops the buffer
     /// onto the serial queue and returns immediately.
     func process(buffer: AVAudioPCMBuffer) {
+        guard let copiedBuffer = VoiceInputAudioBufferSnapshot.copy(buffer) else {
+            queue.async { [weak self] in self?.reportFailure() }
+            return
+        }
+        let transfer = LiveVoiceInputAudioBufferTransfer(copiedBuffer)
         queue.async { [weak self] in
-            self?.handle(buffer: buffer)
+            self?.handle(buffer: transfer.buffer)
         }
     }
 
@@ -722,6 +727,38 @@ private nonisolated final class LiveVoiceInputLiveVADProcessor: @unchecked Senda
         Task { @MainActor [weak owner] in
             owner?.handleProcessingFailure()
         }
+    }
+}
+
+/// Audio-tap buffers may be reused as soon as the render callback returns.
+/// Copy the bytes synchronously so the serial DSP queue owns a stable value.
+nonisolated enum VoiceInputAudioBufferSnapshot {
+    static func copy(_ source: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
+        guard let copy = AVAudioPCMBuffer(
+            pcmFormat: source.format,
+            frameCapacity: source.frameLength
+        ) else { return nil }
+        copy.frameLength = source.frameLength
+        let sourceBuffers = UnsafeMutableAudioBufferListPointer(source.mutableAudioBufferList)
+        let destinationBuffers = UnsafeMutableAudioBufferListPointer(copy.mutableAudioBufferList)
+        guard sourceBuffers.count == destinationBuffers.count else { return nil }
+        for index in sourceBuffers.indices {
+            guard let sourceData = sourceBuffers[index].mData,
+                  let destinationData = destinationBuffers[index].mData else { return nil }
+            let byteCount = Int(sourceBuffers[index].mDataByteSize)
+            memcpy(destinationData, sourceData, byteCount)
+            destinationBuffers[index].mDataByteSize = UInt32(byteCount)
+        }
+        return copy
+    }
+}
+
+/// The transfer owns a unique copied PCM buffer; no other queue mutates it.
+private nonisolated final class LiveVoiceInputAudioBufferTransfer: @unchecked Sendable {
+    let buffer: AVAudioPCMBuffer
+
+    init(_ buffer: AVAudioPCMBuffer) {
+        self.buffer = buffer
     }
 }
 

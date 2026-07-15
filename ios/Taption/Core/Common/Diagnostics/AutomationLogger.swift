@@ -1,7 +1,7 @@
 import Foundation
 import OSLog
 
-private let automationLoggerDiagnostics = Logger(
+nonisolated private let automationLoggerDiagnostics = Logger(
     subsystem: "com.taption.app",
     category: "AutomationLogger"
 )
@@ -64,7 +64,7 @@ nonisolated struct AutomationLogRecord: Encodable, Sendable {
     }
 }
 
-final class AutomationLogger: @unchecked Sendable {
+nonisolated final class AutomationLogger: @unchecked Sendable {
     static let shared = AutomationLogger(outputURL: AutomationLogger.defaultOutputURL())
     private static let sessionID = UUID().uuidString
     private static let timestampFormatterLock = NSLock()

@@ -63,7 +63,17 @@ struct AppEnvironment: Equatable, Sendable {
     private nonisolated static func hasTestFlightSandboxReceipt(
         bundle: Bundle = .main
     ) -> Bool {
-        isTestFlightSandboxReceiptURL(bundle.appStoreReceiptURL)
+        isTestFlightSandboxReceiptURL(receiptURL(for: bundle))
+    }
+
+    /// `Bundle.appStoreReceiptURL` is deprecated on iOS 18, but the synchronous
+    /// launch-channel check still needs its path while verified AppTransaction
+    /// is resolved asynchronously. Invoke the same Foundation selector without
+    /// statically binding the deprecated SDK symbol.
+    private nonisolated static func receiptURL(for bundle: Bundle) -> URL? {
+        let selector = NSSelectorFromString("appStoreReceiptURL")
+        guard bundle.responds(to: selector) else { return nil }
+        return bundle.perform(selector)?.takeUnretainedValue() as? URL
     }
 
     nonisolated static func isTestFlightSandboxReceiptURL(_ url: URL?) -> Bool {

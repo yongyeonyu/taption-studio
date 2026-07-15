@@ -115,10 +115,10 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     static let minimumMagnetSnappingStrengthStep = minimumDisplayedMagnetSnappingStrengthStep - displayedMagnetSnappingStrengthBaselineOffset
     static let maximumMagnetSnappingStrengthStep = 5
     static let defaultMagnetSnappingStrengthStep = 0
-    static let minimumVoiceInputMicrophoneGainDecibels: Double = -12
-    static let maximumVoiceInputMicrophoneGainDecibels: Double = 12
+    nonisolated static let minimumVoiceInputMicrophoneGainDecibels: Double = -12
+    nonisolated static let maximumVoiceInputMicrophoneGainDecibels: Double = 12
     static let voiceInputMicrophoneGainStepDecibels: Double = 1
-    static let defaultVoiceInputMicrophoneGainDecibels: Double = 0
+    nonisolated static let defaultVoiceInputMicrophoneGainDecibels: Double = 0
     static let defaultWaveformVADEnabled = true
     static let defaultWaveformVADNoiseSuppressionEnabled = false
     static let defaultWaveformVADSelectionMode: WaveformVADSelectionMode = .preset

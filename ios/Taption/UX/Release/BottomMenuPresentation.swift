@@ -158,7 +158,7 @@ enum WhisperRecognitionMenuPresentation {
     }
 }
 
-enum STTRecognitionPopupTapAction: Equatable {
+nonisolated enum STTRecognitionPopupTapAction: Equatable {
     case startRecognition
     case setSTT2(Bool)
     case promptSTT1Download

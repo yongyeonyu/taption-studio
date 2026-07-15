@@ -42,8 +42,13 @@ struct TaptionApp: App {
             MonetizationManager(appEnvironment: appEnvironment).resetToChannelDefaults()
         }
 
+        let resourceProfile = DeviceResourceManager.currentProfile()
+
         // Real-time memory/core budget governor (owner mandate: smart adaptive
         // resource usage). Starts the kernel pressure/thermal observers once.
+        AdaptiveResourceGovernor.shared.noteBaselinePerformanceTier(
+            resourceProfile.performanceTier
+        )
         AdaptiveResourceGovernor.shared.start()
         AdaptiveResourceGovernor.shared.register(cacheTrimLabel: "waveform_memory_caches") { level in
             guard level != .none else { return }
@@ -53,7 +58,6 @@ struct TaptionApp: App {
             }
         }
 
-        let resourceProfile = DeviceResourceManager.currentProfile()
         AutomationLogger.shared.log(
             "app_launched",
             fields: [

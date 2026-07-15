@@ -6,9 +6,9 @@ import CoreVideo
 import Foundation
 import TaptionDav1d
 
-nonisolated(unsafe) private let taptionDav1dWriterFailure: Int32 = -20_001
+nonisolated private let taptionDav1dWriterFailure: Int32 = -20_001
 
-struct SoftwareYUVPictureView {
+nonisolated struct SoftwareYUVPictureView {
     let width: Int
     let height: Int
     let bitDepth: Int
@@ -48,7 +48,7 @@ nonisolated private func taptionDav1dPictureCallback(
     )
 }
 
-enum AV1Dav1dVideoOnlyHEVCTranscoder {
+nonisolated enum AV1Dav1dVideoOnlyHEVCTranscoder {
     static func transcode(
         sourceURL: URL,
         configuration: AV1HEVCFrameConfiguration,
@@ -264,9 +264,7 @@ nonisolated final class SoftwareYUVHEVCFrameWriter: @unchecked Sendable {
     }
 
     func finish() async throws {
-        stateLock.lock()
-        let count = frameCountStorage
-        stateLock.unlock()
+        let count = stateLock.withLock { frameCountStorage }
         guard count > 0 else {
             writer.cancelWriting()
             throw AV1Dav1dVideoOnlyHEVCTranscoder.error(

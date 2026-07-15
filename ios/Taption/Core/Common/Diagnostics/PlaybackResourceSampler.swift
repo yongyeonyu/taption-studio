@@ -1,7 +1,7 @@
 import Darwin
 import Foundation
 
-struct PlaybackResourceSample: Equatable, Sendable {
+nonisolated struct PlaybackResourceSample: Equatable, Sendable {
     let memoryBytes: Int
     let availableMemoryBytes: Int
     let processRSSBytes: Int
@@ -45,7 +45,7 @@ struct PlaybackResourceSample: Equatable, Sendable {
     }
 }
 
-enum PlaybackResourceSampler {
+nonisolated enum PlaybackResourceSampler {
     static func sample() -> PlaybackResourceSample {
         sample(includeThreadCPU: true)
     }

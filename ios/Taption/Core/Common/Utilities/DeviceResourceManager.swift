@@ -26,13 +26,13 @@ extension UIDevice: DeviceResourceDevice {
     }
 }
 
-enum DevicePerformanceTier: String, Codable, CaseIterable, Sendable {
+nonisolated enum DevicePerformanceTier: String, Codable, CaseIterable, Sendable {
     case low
     case medium
     case high
 }
 
-enum TaptionCompatibilityFeature: String, CaseIterable, Codable, Sendable {
+nonisolated enum TaptionCompatibilityFeature: String, CaseIterable, Codable, Sendable {
     case editorCore = "editor_core"
     case subtitleVideoExport = "subtitle_video_export"
     case videoWithSubtitlesExport = "video_with_subtitles_export"
@@ -41,13 +41,13 @@ enum TaptionCompatibilityFeature: String, CaseIterable, Codable, Sendable {
     case speakerAvatars = "speaker_avatars"
 }
 
-struct TaptionFeatureCompatibility: Equatable, Sendable {
+nonisolated struct TaptionFeatureCompatibility: Equatable, Sendable {
     let feature: TaptionCompatibilityFeature
     let isSupported: Bool
     let reason: String
 }
 
-struct DeviceResourceProfile: Equatable, Sendable {
+nonisolated struct DeviceResourceProfile: Equatable, Sendable {
     let idiom: UIUserInterfaceIdiom
     let systemVersion: String
     let physicalMemoryBytes: UInt64
