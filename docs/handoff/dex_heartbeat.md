@@ -1,6 +1,6 @@
 # Dex 하트비트
 
-ts=2026-07-15T16:10:14Z
+ts=2026-07-15T16:13:28Z
 status=alive
 role=main build/device verification
 cadence=3min (Codex thread heartbeat)
@@ -11,5 +11,5 @@ cadence=3min (Codex thread heartbeat)
 - phase1을 `044709fec`에 무충돌 rebase하고 generic build 및 focused unit
   18/18 PASS 완료.
 - iPhone 실제 UI에서 S 전경 이탈 실패와 O2 위젯 suppress 실패를 재현.
-- `VERIFY_RESULT: FAIL` 및 `RELAY(→phase1)`를 Dex outbox로 전달 중. iPad UI
-  runner는 automation mode 진입 전 중단되어 제품 실패와 분리.
+- `VERIFY_RESULT: FAIL` 및 `RELAY(→phase1)` 전달 완료.
+- v289 검증 실패 증거 commit을 `origin/phase1`에 push하고 phase1 수정 응답 대기.

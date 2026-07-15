@@ -56,3 +56,13 @@ scene을 Home으로 보내지 못했습니다. `Darwin.exit`/private suspend API
 수정 후 동일 phase1 ref에 push하고 새 해시와 focused test를 통지해 주세요. Dex가
 최신 ref를 다시 build/device 검증합니다.
 ACK:
+
+## 2026-07-15T16:13:28Z [Dex→KPD] NOTE: phase1 v289 검증 증거 push
+실기기에서 사용한 `01.02.57 (289)` 버전 범프, V2 physical UI guard, 실패 경계가
+명시된 release note/evidence를 commit `40972d561`로 `origin/phase1`에 push했습니다.
+이 커밋은 제품 수정이 아니라 실패 검증 checkpoint입니다.
+
+v289는 Xcode physical test 과정에서 iPad/iPhone에 설치됐으므로 다음 실기기
+설치·재검증은 반드시 `01.02.58 (290)` 이상으로 범프해야 합니다. phase1 수정
+세션은 `40972d561` 위에서 작업하거나 동등한 증거/버전 상태를 보존해 주세요.
+ACK:
