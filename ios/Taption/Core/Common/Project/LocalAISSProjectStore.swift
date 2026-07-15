@@ -99,6 +99,19 @@ struct LocalAISSProjectStore {
         return candidatePath == projectPath || candidatePath.hasPrefix(projectPath + "/")
     }
 
+    /// One-time migration of every legacy loose project (`<name>.fcpxml` +
+    /// sibling `<name>.assets/` directly in the managed directory) into a
+    /// `<name>.taptionproj` document package. Idempotent and safe to call on every
+    /// browser open; returns the moves performed so the caller can remap Recent-list
+    /// entries that referenced the pre-migration `.fcpxml` path.
+    @discardableResult
+    func migrateLooseProjectsToPackages() -> [TaptionProjectPackage.Migration] {
+        TaptionProjectPackage.migrateLooseProjects(
+            in: projectDirectoryURL,
+            fileManager: fileManager
+        )
+    }
+
     func projectFiles() -> [LocalAISSProjectFile] {
         guard let urls = try? fileManager.contentsOfDirectory(
             at: projectDirectoryURL,
@@ -109,8 +122,24 @@ struct LocalAISSProjectStore {
         }
 
         return urls.compactMap { url in
-            guard Self.managedProjectExtensions.contains(url.pathExtension.lowercased()) else { return nil }
             let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .isDirectoryKey])
+            // A `.taptionproj` document package is listed by its inner `.fcpxml`
+            // spine (the project's identity), tagged with the package's own
+            // modification date so the browser ordering matches the wrapper.
+            if TaptionProjectPackage.isPackageURL(url) {
+                guard let innerURL = TaptionProjectPackage.innerFCPXMLURL(
+                    forPackage: url,
+                    fileManager: fileManager
+                ) else {
+                    return nil
+                }
+                return LocalAISSProjectFile(
+                    url: innerURL,
+                    modifiedAt: values?.contentModificationDate ?? .distantPast
+                )
+            }
+            // Legacy loose `<name>.fcpxml` (pre-migration) stays listable.
+            guard Self.managedProjectExtensions.contains(url.pathExtension.lowercased()) else { return nil }
             guard values?.isDirectory != true else { return nil }
             return LocalAISSProjectFile(
                 url: url.standardizedFileURL,
@@ -129,6 +158,17 @@ struct LocalAISSProjectStore {
     func deleteProject(at url: URL) throws -> Bool {
         let projectURL = url.standardizedFileURL
         guard isManagedProjectURL(projectURL) else { return false }
+
+        // A `.taptionproj` package (passed directly, or resolved from the inner
+        // `.fcpxml`) is deleted whole — one atomic removal of the wrapper, matching
+        // the single-file treatment Files gives it.
+        if TaptionProjectPackage.isPackageURL(projectURL) {
+            return try deletePackage(at: projectURL)
+        }
+        if let packageURL = TaptionProjectPackage.enclosingPackageURL(forInnerFCPXML: projectURL) {
+            return try deletePackage(at: packageURL)
+        }
+
         switch projectURL.pathExtension.lowercased() {
         case "fcpxml":
             return try deleteFCPXMLProject(at: projectURL)
@@ -137,7 +177,13 @@ struct LocalAISSProjectStore {
         }
     }
 
-    /// Removes the canonical `.fcpxml` and its sibling `<name>.assets` tree.
+    private func deletePackage(at packageURL: URL) throws -> Bool {
+        guard fileManager.fileExists(atPath: packageURL.path) else { return false }
+        try fileManager.removeItem(at: packageURL)
+        return true
+    }
+
+    /// Removes a legacy loose `.fcpxml` and its sibling `<name>.assets` tree.
     private func deleteFCPXMLProject(at projectURL: URL) throws -> Bool {
         var removed = false
         if fileManager.fileExists(atPath: projectURL.path) {

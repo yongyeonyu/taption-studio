@@ -203,9 +203,12 @@ extension ContentViewModel {
     }
 
     /// The managed `.fcpxml` destination for a Save action. Re-saves in place when
-    /// the loaded project is already a managed `.fcpxml`; otherwise mints a new
-    /// managed `<name>.fcpxml` in the app's project directory (a loaded `.aissproj`
-    /// migrates to a sibling `.fcpxml`). Managed-only keeps every write inside the
+    /// the loaded project is already a managed `.fcpxml` (including one already
+    /// nested inside a `.taptionproj` package); otherwise mints a new project as a
+    /// `<name>.taptionproj` document package (`<name>.taptionproj/<name>.fcpxml`) in
+    /// the app's project directory. The writer creates the package directory as the
+    /// `.fcpxml`'s parent and lays `<name>.assets/` beside it inside the package, so
+    /// incremental save is unchanged. Managed-only keeps every write inside the
     /// sandbox, avoiding security-scoped-resource writes.
     func fcpxmlProjectSaveURL() -> URL {
         if localProjectStore.isManagedProjectURL(loadedAISSProjectURL),
@@ -214,9 +217,10 @@ extension ContentViewModel {
             return existing.standardizedFileURL
         }
         let stem = SubtitleAutosaveBackupStore.sanitizedStem(localProjectNameCandidate)
-        return localProjectStore.projectDirectoryURL
-            .appendingPathComponent("\(stem).fcpxml")
-            .standardizedFileURL
+        return TaptionProjectPackage.newInnerFCPXMLURL(
+            stem: stem,
+            in: localProjectStore.projectDirectoryURL
+        )
     }
 
     /// Save-action entry that saves the current video/NLE project as the native

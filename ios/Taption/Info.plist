@@ -75,5 +75,42 @@
 			<string>UIInterfaceOrientationLandscapeRight</string>
 			<string>UIInterfaceOrientationPortrait</string>
 		</array>
+		<key>UTExportedTypeDeclarations</key>
+		<array>
+			<dict>
+				<key>UTTypeIdentifier</key>
+				<string>com.taption.app.project</string>
+				<key>UTTypeDescription</key>
+				<string>Taption Project</string>
+				<key>UTTypeConformsTo</key>
+				<array>
+					<string>com.apple.package</string>
+				</array>
+				<key>UTTypeTagSpecification</key>
+				<dict>
+					<key>public.filename-extension</key>
+					<array>
+						<string>taptionproj</string>
+					</array>
+				</dict>
+			</dict>
+		</array>
+		<key>CFBundleDocumentTypes</key>
+		<array>
+			<dict>
+				<key>CFBundleTypeName</key>
+				<string>Taption Project</string>
+				<key>CFBundleTypeRole</key>
+				<string>Editor</string>
+				<key>LSHandlerRank</key>
+				<string>Owner</string>
+				<key>LSTypeIsPackage</key>
+				<true/>
+				<key>LSItemContentTypes</key>
+				<array>
+					<string>com.taption.app.project</string>
+				</array>
+			</dict>
+		</array>
 </dict>
 </plist>

@@ -452,6 +452,21 @@ extension ContentViewModel {
             }
         }
 
+        // A `.taptionproj` document package (e.g. opened in place from Files) carries
+        // the project identity on its inner `.fcpxml` spine; resolve it and load
+        // that. A bare `.fcpxml` (managed inner URL or third-party standalone) is
+        // used directly.
+        let projectURL: URL = {
+            guard TaptionProjectPackage.isPackageURL(url),
+                  let inner = TaptionProjectPackage.innerFCPXMLURL(forPackage: url) else {
+                return url
+            }
+            return inner
+        }()
+        loadFCPXMLProjectFromResolvedSpine(at: projectURL)
+    }
+
+    private func loadFCPXMLProjectFromResolvedSpine(at url: URL) {
         guard let xml = try? String(contentsOf: url, encoding: .utf8) else {
             statusMessage = AppUIStrings.projectLoadFailed(url.lastPathComponent)
             logAutomation(
