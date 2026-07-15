@@ -77,6 +77,18 @@ extension ContentViewModel {
         WordCorrectionNoteStore(directory: Self.wordCorrectionNoteDirectory())
     }
 
+    /// R1 — the WhisperKit initial prompt derived from the user's correction note,
+    /// scoped to the recognition language. Fed into `DecodingOptions.promptTokens`
+    /// so the decoder is biased toward the spellings the user keeps fixing. nil
+    /// when the note contributes no usable terms.
+    func whisperRecognitionVocabularyPrompt() -> String? {
+        let language = SubtitleLearningRuntime.languageKey(for: editorInterfaceSettings.voiceInputLocaleIdentifier)
+        return WhisperRecognitionVocabularyPromptPolicy.prompt(
+            from: wordCorrectionNoteStore.load(),
+            language: language
+        )
+    }
+
     /// Applies the stored word-correction note to the current subtitles for the
     /// given language (nil = language-agnostic rules only). Registers one undo
     /// step and returns how many segments changed; a no-op makes no mutation.
