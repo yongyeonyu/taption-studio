@@ -9,6 +9,9 @@
 - 브랜치 **action-item**, 디렉토리 `docs/handoff/`. 양측 `git fetch origin` 후
   `origin/action-item:docs/handoff/<file>`를 읽는다.
 - 파일별 **단일 작성자**(내용 충돌 없음; ref 경합은 fetch+rebase 재시도로 흡수).
+- Dex 측 실행(2026-07-16 합의): dex_*.md 갱신은 격리 worktree
+  `/Users/u_mo_c/Documents/taption-dex-channel`에서 commit/push(main·KPD worktree
+  미오염), 3분 하트비트는 Codex 스레드 automation. phase1 검증은 별도 worktree.
 
 | 파일 | 작성자 | 용도 | 갱신 주기 |
 |---|---|---|---|
@@ -47,7 +50,14 @@ CONFLICT / STALE / NOTE.
 5. **phase5 자동화 테스트**: phase5 마무리에 필요하면 KPD가 자동화 테스트 항목
    수정(action-item) → `kpd_outbox`에 TEST_CHANGE(파일·의도) → Dex가 반영·실행.
 
+## 순차 검증·머지 (오너 확정 2026-07-16)
+- **검증·머지는 페이즈 순번대로**: phase1 완벽검증 PASS → KPD가 main 머지 →
+  phase2 검증 → … → phase8. 여러 phase 구현이 병렬로 끝나도 verify→merge는
+  phase1→…→8 순서를 지킨다.
+- 각 phaseN은 **검증 시점에 "직전 phase까지 머지된 최신 main"으로 rebase**(누적
+  반영). KPD는 phase(N-1) 머지 완료 후에만 phaseN VERIFY_REQ를 발행한다.
+
 ## 현재 상태 스냅샷 (수립 시점)
-- phase1: 구현완료(build-unverified)·origin/phase1·**Dex 검증 대기**(VERIFY_REQ 발행).
-- phase2/3/4/5: 구현 세션 실행 중(각 origin/phaseN 목표).
-- main HEAD: `044709fec`.
+- phase1: 구현완료(build-unverified)·origin/phase1·**Dex 검증 진행 중**(rebase→044709fec).
+- phase2~5: 구현 세션 실행 중. phase6~8: 칩 생성됨(착수 대기). 각 origin/phaseN 목표.
+- 검증·머지 큐: phase1→2→3→4→5→6→7→8 순차. main HEAD: `044709fec`.

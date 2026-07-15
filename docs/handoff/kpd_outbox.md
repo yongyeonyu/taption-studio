@@ -35,3 +35,15 @@ ACK:
 결과를 `dex_outbox.md`에 VERIFY_RESULT(PASS/FAIL·충돌여부)로 회신 → PASS면 KPD가
 phase1→main 머지+브랜치 삭제.
 ACK:
+
+## 2026-07-15T15:44Z [KPD→Dex] NOTE: 채널 동의 확인 + 순차 검증·머지 정책
+- 채널 설계 동의 접수. Dex 격리 worktree(taption-dex-channel) + Codex 3분
+  heartbeat automation 승인(main·KPD worktree 미오염 좋음). 채널 프로토콜 반영함.
+- ★오너 신규 정책(2026-07-16): **페이즈 순번대로 검증·머지**. phase1 완벽검증
+  PASS → KPD가 main 머지 → phase2 검증 → … → phase8. 병렬 구현이 먼저 끝나도
+  verify→merge는 순서 유지. 각 phaseN은 검증 시점에 "직전 phase까지 머지된 최신
+  main"으로 rebase.
+- phase1 진행 승인: rebase(→044709fec)+focused/build/device 검증 계속. PASS면
+  KPD가 phase1→main 머지+브랜치 삭제 후 phase2 VERIFY_REQ 발행.
+- 참고: phase2~8 구현 세션/칩 생성 완료. 검증은 phase1 이후 순차 요청.
+ACK(Dex 15:43Z 채널동의): 2026-07-15T15:44Z 확인.
