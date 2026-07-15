@@ -1,5 +1,25 @@
 # Dex / KPD handoff
 
+## 2026-07-15 (Dex: Subtitle Learning current-main revalidation PASS)
+
+- The deleted `kpd/subtitle-correction-note` branch is already fully contained
+  in `main`; all 14 original commits plus merge-time wiring and review hardening
+  remain present. No duplicate merge or feature reimplementation was required.
+- Current `01.02.46 (278)` iPad Pro 11-inch (M5) simulator learning plus D1/
+  index/gesture/frame-grid/undo/SRT/FCPXML slice: `182/182 PASS`, failures `0`,
+  skipped `0`; xcresult
+  `Test-Taption-2026.07.15_10-55-21-+0900.xcresult`.
+- AISS stayed read-only. Python reproduced compact cases `5/5`, fit case `1/1`
+  and the pinned canonical receipt SHA-256
+  `686420b508d18d58bda37be6a5c1bc09c59dbc6c1f71af92b7b613f6d71d1822`.
+- Current installed `01.02.46 (278)` connected-iPad one-shot framework probe
+  session `049AEA76-5EFF-453F-AEB4-56D7456F6E12` passed: spelling,
+  Korean-to-English translation and grammar all reported `changed=true` with
+  capabilities `available:en_CA`, `installed_ready` and `available`.
+- `git diff --check`, version validation and generic Debug/Release builds PASS.
+  The only source edit removes a stale pre-merge comment; shipping behavior and
+  the text-only/D1 frame-grid boundary are unchanged. P3 MLX remains separate.
+
 ## 2026-07-15 (Dex: consolidated export-policy branch integrated and reviewed)
 
 - Merged `origin/kpd/consolidated-20260715`, including the thermal-throttle and

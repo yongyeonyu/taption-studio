@@ -4,6 +4,12 @@
 
 ### `01.02.46 (278)` source responsibility refactor, warning cleanup and KPD export policies
 
+- Current-main Subtitle Learning revalidation PASS: M5 simulator requested
+  learning plus D1/index/gesture/frame-grid/undo/SRT/FCPXML slice `182/182`,
+  AISS read-only Python compact/fit parity `5/5 + 1/1` with receipt
+  `686420b508d18d58bda37be6a5c1bc09c59dbc6c1f71af92b7b613f6d71d1822`,
+  and installed `01.02.46 (278)` connected-iPad spelling/translation/grammar
+  probe all `changed=true`. Generic Debug/Release builds PASS.
 - Release warning audit reduced `46` emitted warnings across `13` owners to
   `0`. The fixes cover actor isolation, Sendable transfer, deprecated APIs,
   asynchronous lock usage, adaptive-governor initialization, and owned audio

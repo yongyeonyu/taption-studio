@@ -3,9 +3,9 @@ import Foundation
 // MARK: - Word correction note application (자막학습 companion A)
 //
 // New extension file (no existing file edited): exposes the manual
-// "re-apply corrections" entry point. Auto-apply after STT is a merge-time
-// integration hook in the recognition-completion path, intentionally not wired
-// here to keep the feature branch conflict-free with Dex's main.
+// "re-apply corrections" entry point. The recognition-completion path now
+// invokes the asynchronous, revision-gated auto-apply entry point when the
+// user preference is enabled.
 extension ContentViewModel {
     /// Runs only when explicitly launched by the validation harness. This is a
     /// one-shot, text-only framework probe and never reads or mutates a project.
