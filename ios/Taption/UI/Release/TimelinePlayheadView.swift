@@ -338,6 +338,7 @@ struct PlayheadTimeFrameWidget: View {
                 .foregroundStyle(Color.white)
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
+                .accessibilityIdentifier("widget.playhead.time_frame")
             Text(frameText)
                 .font(.system(size: size, weight: .heavy, design: .monospaced))
                 .foregroundStyle(Color.cyan)
@@ -384,6 +385,7 @@ struct PlayheadSubtitleWidget: View {
         let usesActiveForeground = PlayheadSubtitlePreviewColorPolicy
             .usesActiveSubtitleForeground(for: activeSubtitleText)
         Text(displayText)
+            .accessibilityIdentifier("widget.playhead.subtitle_preview")
             .font(.system(size: size, weight: .medium))
             .foregroundStyle(
                 usesActiveForeground

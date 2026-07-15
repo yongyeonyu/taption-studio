@@ -137,6 +137,47 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
     }
 
     @MainActor
+    func testCanvasSettingsPopoverSuppressesPlayheadWidgetsUntilDismiss() throws {
+        let app = launchProjectFixture()
+
+        let canvasButton = app.descendants(matching: .any)["button.video.canvas_settings"].firstMatch
+        XCTAssertTrue(canvasButton.waitForExistence(timeout: 30), "Canvas settings button did not appear")
+
+        let timeWidget = app.descendants(matching: .any)["widget.playhead.time_frame"].firstMatch
+        XCTAssertTrue(
+            timeWidget.waitForExistence(timeout: 10),
+            "Playhead time/frame widget missing before opening canvas settings"
+        )
+
+        canvasButton.tap()
+        let panel = app.descendants(matching: .any)["panel.video.canvas_settings"].firstMatch
+        XCTAssertTrue(panel.waitForExistence(timeout: 5), "Canvas settings panel did not open")
+        attach(XCUIScreen.main.screenshot(), named: "canvas-settings-open")
+        XCTAssertFalse(
+            timeWidget.exists,
+            "Playhead widgets must be suppressed while the canvas settings panel is open"
+        )
+        XCTAssertFalse(
+            app.descendants(matching: .any)["widget.playhead.subtitle_preview"].firstMatch.exists,
+            "Subtitle preview widget must be suppressed while the canvas settings panel is open"
+        )
+
+        let applyAll = app.buttons["button.video.canvas_apply_all"].firstMatch
+        XCTAssertTrue(applyAll.waitForExistence(timeout: 5), "Apply All action is missing")
+        if !applyAll.isHittable {
+            panel.swipeUp()
+        }
+        XCTAssertTrue(applyAll.isHittable, "Apply All must be reachable in the compact canvas settings panel")
+
+        canvasButton.tap()
+        XCTAssertFalse(panel.waitForExistence(timeout: 3), "Canvas settings panel did not dismiss")
+        XCTAssertTrue(
+            timeWidget.waitForExistence(timeout: 5),
+            "Playhead widgets must restore after the canvas settings panel dismisses"
+        )
+    }
+
+    @MainActor
     func testProjectBrowserRowTapOpensSavedLargeProject() throws {
         attachLifecycle(stage: "browser_before_app_launch")
         let app = launchProjectBrowserFixture()

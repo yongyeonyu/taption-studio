@@ -309,9 +309,9 @@ struct EditorCanvasView: View {
     @State var isVoiceInputPanelPresented = false
     @State var voiceInputBoundaryStartFrame: Int?
     @State var isVideoInfoPopupPresented = false
-    /// Mirrors VideoCanvasControlsMenuView's popover presentation (bubbled via
-    /// VideoCanvasSettingsPresentationPreferenceKey) so the playhead widget
-    /// overlay can yield instead of covering the canvas settings.
+    /// Mirrors the canvas-settings popover presentation, delivered by
+    /// VideoPlayerPanelView's onCanvasControlsPresentationChanged callback,
+    /// so the playhead widget overlay yields instead of covering the popover.
     @State var isVideoCanvasSettingsPopoverPresented = false
     @State private var handledBetaDeviceTestEditModeProbeRequestID: UUID?
     @State private var handledBetaDeviceTestVideoInfoProbeRequestID: UUID?
@@ -810,11 +810,6 @@ struct EditorCanvasView: View {
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
             .background(chromeStyle.appBackground)
-            .onPreferenceChange(VideoCanvasSettingsPresentationPreferenceKey.self) { presented in
-                if isVideoCanvasSettingsPopoverPresented != presented {
-                    isVideoCanvasSettingsPopoverPresented = presented
-                }
-            }
             .animation(.easeOut(duration: 0.18), value: widgetSpecs)
             .overlay(alignment: .topLeading) {
                 phoneOutsideKeyboardEditDismissOverlay(

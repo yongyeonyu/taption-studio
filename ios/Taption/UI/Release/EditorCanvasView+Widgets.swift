@@ -2,18 +2,6 @@ import SwiftUI
 import AVKit
 import Combine
 
-/// Bubbles the video canvas-settings popover presentation state up from the
-/// video player widget. The playhead preview widgets render in an `.overlay`
-/// above the whole widget host, so no zIndex inside the video panel can lift
-/// the popover above them — the widgets must yield while the popover is open.
-struct VideoCanvasSettingsPresentationPreferenceKey: PreferenceKey {
-    static let defaultValue = false
-
-    static func reduce(value: inout Bool, nextValue: () -> Bool) {
-        value = value || nextValue()
-    }
-}
-
 extension EditorCanvasView {
     func widgetFrame(
         for kind: EditorWidgetKind,
@@ -471,6 +459,11 @@ extension EditorCanvasView {
                 onUpdateVideoCanvasDisplaySettings: onUpdateVideoCanvasDisplaySettings,
                 onApplyVideoCanvasDisplaySettingsToAllClips: onApplyVideoCanvasDisplaySettingsToAllClips,
                 onPrepareNonTextPopupPresentation: prepareNonTextPopupPresentation,
+                onCanvasControlsPresentationChanged: { presented in
+                    if isVideoCanvasSettingsPopoverPresented != presented {
+                        isVideoCanvasSettingsPopoverPresented = presented
+                    }
+                },
                 onRequestVideoInfo: requestVideoInfo,
                 clipDeletionConfirmation: videoPlayerClipDeletionConfirmation,
                 allowsVideoClose: allowsVideoPlayerClose,

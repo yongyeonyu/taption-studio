@@ -54,6 +54,13 @@ struct VideoPlayerPanelView: View {
     let onUpdateVideoCanvasDisplaySettings: (VideoCanvasDisplaySettings) -> Void
     let onApplyVideoCanvasDisplaySettingsToAllClips: (VideoCanvasDisplaySettings) -> Void
     let onPrepareNonTextPopupPresentation: (String) -> Void
+    /// Explicit presentation-state ownership handoff for the canvas-settings
+    /// popover: fires on every actual open/close transition (binding writes,
+    /// adjust-mode toggle, video unload, source change, disappear) so the
+    /// canvas-level playhead widget overlay can yield deterministically.
+    /// v289 device evidence showed a PreferenceKey bridge did not deliver
+    /// this state to the global overlay at runtime.
+    var onCanvasControlsPresentationChanged: (Bool) -> Void = { _ in }
     let onRequestVideoInfo: () -> Void
     let clipDeletionConfirmation: VideoPlayerClipDeletionConfirmation?
     let allowsVideoClose: Bool
@@ -441,7 +448,7 @@ struct VideoPlayerPanelView: View {
                 }
                 .onDisappear {
                     flushPendingCanvasAdjustmentCommit()
-                    isCanvasControlsPresented = false
+                    setCanvasControlsPresented(false)
                     isCanvasAdjustModeActive = false
                     liveCanvasAdjustmentPreview = nil
                     endKeyboardPreservingTouchIfNeeded()
@@ -456,7 +463,7 @@ struct VideoPlayerPanelView: View {
             if loaded {
                 schedulePhoneSourceStatusAutoHideIfNeeded(reason: "video_loaded")
             } else {
-                isCanvasControlsPresented = false
+                setCanvasControlsPresented(false)
                 isCanvasAdjustModeActive = false
                 cancelPhoneSourceStatusVisibility()
                 isPhoneSourceStatusVisible = false
@@ -464,7 +471,7 @@ struct VideoPlayerPanelView: View {
         }
         .onChange(of: videoState.sourceName) { _, _ in
             cancelPendingCanvasAdjustmentCommit()
-            isCanvasControlsPresented = false
+            setCanvasControlsPresented(false)
             isCanvasAdjustModeActive = false
             liveCanvasAdjustmentPreview = nil
             schedulePhoneSourceStatusAutoHideIfNeeded(reason: "source_changed")
@@ -536,14 +543,20 @@ struct VideoPlayerPanelView: View {
                     isCanvasAdjustModeActive = false
                     liveCanvasAdjustmentPreview = nil
                 }
-                isCanvasControlsPresented = nextValue
+                setCanvasControlsPresented(nextValue)
             }
         )
     }
 
+    private func setCanvasControlsPresented(_ presented: Bool) {
+        guard isCanvasControlsPresented != presented else { return }
+        isCanvasControlsPresented = presented
+        onCanvasControlsPresentationChanged(presented)
+    }
+
     private func toggleCanvasAdjustMode() {
         guard isVideoLoaded else { return }
-        isCanvasControlsPresented = false
+        setCanvasControlsPresented(false)
         let nextValue = !isCanvasAdjustModeActive
         if !nextValue {
             flushPendingCanvasAdjustmentCommit()
