@@ -9,6 +9,9 @@
   index/gesture/frame-grid/undo/SRT/FCPXML slice: `182/182 PASS`, failures `0`,
   skipped `0`; xcresult
   `Test-Taption-2026.07.15_10-55-21-+0900.xcresult`.
+- Current Settings → Subtitle Learning → Correction Note XCUI reachability is
+  `1/1 PASS`, failures `0`, xcresult
+  `Test-Taption-2026.07.15_11-08-33-+0900.xcresult`.
 - AISS stayed read-only. Python reproduced compact cases `5/5`, fit case `1/1`
   and the pinned canonical receipt SHA-256
   `686420b508d18d58bda37be6a5c1bc09c59dbc6c1f71af92b7b613f6d71d1822`.
