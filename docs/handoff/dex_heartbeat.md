@@ -1,6 +1,6 @@
 # Dex 하트비트
 
-ts=2026-07-15T22:07:49Z
+ts=2026-07-15T22:17:49Z
 status=alive
 role=implementation, iPad verification, Git/main merge and branch cleanup
 cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
@@ -10,6 +10,8 @@ cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
 - main owner 저배율 최적화 완료: 표시 줌 0...50% 자막/NLE 블록 생성 차단.
   physical focused `107/107 PASS`, generic app+test/Release PASS,
   `01.02.61 (293)` iPad install/launch/readback PASS.
+- 저배율 owner 경계 재감사 PASS: policy test가 0/49/50 숨김과 51/100 표시를
+  고정하고 자막 트랙·NLE/웨이브폼 callsite가 동일 displayed-percent 정책을 사용함.
 - main `73b0fb48b`, `main...origin/main = 0 0`, worktree clean.
 - `origin/phase1` tip `6966140c0`: O2 explicit callback/pinned footer
   `c3b06cfdc`; 구현 worktree clean/sync. generic app+test build-for-testing와
