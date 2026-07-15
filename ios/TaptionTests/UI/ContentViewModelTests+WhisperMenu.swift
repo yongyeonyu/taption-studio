@@ -6,8 +6,96 @@ import UniformTypeIdentifiers
 import Testing
 @testable import Taption
 
+private actor WhisperLaunchHydrationTestGate {
+    private var hasStarted = false
+    private var finishAllowed = false
+    private var startWaiters: [CheckedContinuation<Void, Never>] = []
+    private var finishWaiters: [CheckedContinuation<Void, Never>] = []
+
+    func markStartedAndWaitUntilAllowed() async {
+        hasStarted = true
+        let pendingStartWaiters = startWaiters
+        startWaiters.removeAll()
+        pendingStartWaiters.forEach { $0.resume() }
+        guard !finishAllowed else { return }
+        await withCheckedContinuation { continuation in
+            finishWaiters.append(continuation)
+        }
+    }
+
+    func waitUntilStarted() async {
+        guard !hasStarted else { return }
+        await withCheckedContinuation { continuation in
+            startWaiters.append(continuation)
+        }
+    }
+
+    func allowFinish() {
+        finishAllowed = true
+        let pendingFinishWaiters = finishWaiters
+        finishWaiters.removeAll()
+        pendingFinishWaiters.forEach { $0.resume() }
+    }
+}
+
 @MainActor
 extension ContentViewModelTests {
+    @Test func whisperLaunchHydrationCoalescesAndRejectsStaleStorageSnapshot() async {
+        let restoreGate = WhisperLaunchHydrationTestGate()
+        var restoredFixture = ContentViewModel.WhisperMenuRestoredModels()
+        restoredFixture.installedModelIDs = [.mediumMultilingual]
+        restoredFixture.modelURLsByID[.mediumMultilingual] = FileManager.default.temporaryDirectory
+            .appendingPathComponent("stale-medium-model", isDirectory: true)
+        let restored = restoredFixture
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+
+        model.hydrateWhisperMenuInstalledModelsFromDiskInBackground(
+            reason: "unit_test",
+            thenPrewarmWith: [:],
+            restore: {
+                await restoreGate.markStartedAndWaitUntilAllowed()
+                return restored
+            }
+        )
+        await restoreGate.waitUntilStarted()
+
+        // A repeated appear while the GB-scale scan is active must not start a
+        // second digest pass.
+        model.hydrateWhisperMenuInstalledModelsFromDiskInBackground(
+            reason: "unit_test_repeat",
+            thenPrewarmWith: [:],
+            restore: { restored }
+        )
+        #expect(recorder.events.contains { event, fields in
+            event == "whisper_menu_model_cache_restore_skipped"
+                && fields["status"] == .string("already_in_flight")
+        })
+
+        // Simulate a model install/delete completing while the scan is active.
+        // Its live storage state must win over the older detached snapshot.
+        model.updateWhisperRecognitionMenuState(
+            installedModelIDs: [.smallMultilingual],
+            phase: .installed,
+            progressFraction: 1,
+            detailText: "Small Multilingual installed"
+        )
+        await restoreGate.allowFinish()
+        for _ in 0..<100 where model.whisperMenuLaunchHydrationTask != nil {
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+
+        #expect(model.whisperMenuLaunchHydrationTask == nil)
+        #expect(model.whisperRecognitionMenuState.installedModelIDs == [.smallMultilingual])
+        #expect(!model.whisperRecognitionMenuState.installedModelIDs.contains(.mediumMultilingual))
+        #expect(recorder.events.contains { event, fields in
+            event == "whisper_menu_model_cache_restore_skipped"
+                && fields["status"] == .string("storage_state_changed")
+        })
+    }
+
     @Test func whisperPreparationProgressCreepsWithoutRegressingPacketProgress() {
         var progress = ContentViewModel.whisperMenuInitialRecognitionProgress
         for _ in 0..<20 {

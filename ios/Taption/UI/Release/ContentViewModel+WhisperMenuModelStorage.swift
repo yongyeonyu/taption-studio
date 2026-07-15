@@ -1,7 +1,7 @@
 import Foundation
 
 extension ContentViewModel {
-    struct WhisperMenuRestoredModels: Sendable {
+    nonisolated struct WhisperMenuRestoredModels: Sendable {
         var installedModelIDs: Set<WhisperRecognitionModelID> = []
         var modelURLsByID: [WhisperRecognitionModelID: URL] = [:]
         var installInfosByID: [WhisperRecognitionModelID: WhisperRecognitionModelInstallInfo] = [:]
@@ -254,7 +254,7 @@ extension ContentViewModel {
         return installInfo
     }
 
-    static func restoredWhisperMenuModels(fileManager: FileManager) -> WhisperMenuRestoredModels {
+    nonisolated static func restoredWhisperMenuModels(fileManager: FileManager) -> WhisperMenuRestoredModels {
         var restored = WhisperMenuRestoredModels()
         for descriptor in WhisperRecognitionModelCatalog.descriptors {
             let migrationResult = migrateLegacyWhisperMenuModelIfNeeded(
@@ -308,7 +308,7 @@ extension ContentViewModel {
         return restored
     }
 
-    static func repairIncompleteWhisperMenuModelDirectoryIfPresent(
+    nonisolated static func repairIncompleteWhisperMenuModelDirectoryIfPresent(
         _ modelURL: URL,
         fileManager: FileManager
     ) -> Bool? {
@@ -327,7 +327,7 @@ extension ContentViewModel {
         }
     }
 
-    static func migrateLegacyWhisperMenuModelIfNeeded(
+    nonisolated static func migrateLegacyWhisperMenuModelIfNeeded(
         for modelID: WhisperRecognitionModelID,
         fileManager: FileManager
     ) -> (modelURL: URL, migratedFromLegacy: Bool) {
@@ -371,7 +371,7 @@ extension ContentViewModel {
         return (modelURL, false)
     }
 
-    static func whisperMenuModelInstallInfo(
+    nonisolated static func whisperMenuModelInstallInfo(
         for modelID: WhisperRecognitionModelID,
         modelURL: URL,
         checksum: String,
@@ -400,7 +400,7 @@ extension ContentViewModel {
         )
     }
 
-    static func readWhisperMenuModelInstallInfo(
+    nonisolated static func readWhisperMenuModelInstallInfo(
         modelURL: URL,
         fileManager: FileManager
     ) -> WhisperRecognitionModelInstallInfo? {
@@ -409,7 +409,7 @@ extension ContentViewModel {
         return try? JSONDecoder().decode(WhisperRecognitionModelInstallInfo.self, from: data)
     }
 
-    static func writeWhisperMenuModelInstallInfo(
+    nonisolated static func writeWhisperMenuModelInstallInfo(
         _ installInfo: WhisperRecognitionModelInstallInfo,
         modelURL: URL,
         fileManager: FileManager
@@ -421,7 +421,7 @@ extension ContentViewModel {
         try? data.write(to: infoURL, options: [.atomic])
     }
 
-    static func markWhisperMenuStorageUserVisible(at directoryURL: URL) {
+    nonisolated static func markWhisperMenuStorageUserVisible(at directoryURL: URL) {
         var url = directoryURL
         var resourceValues = URLResourceValues()
         resourceValues.isExcludedFromBackup = true

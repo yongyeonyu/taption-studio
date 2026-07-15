@@ -99,13 +99,47 @@ extension ContentViewModel {
     /// fully verified — just off the launch critical path.
     func hydrateWhisperMenuInstalledModelsFromDiskInBackground(
         reason: String,
-        thenPrewarmWith prewarmEnvironment: [String: String]
+        thenPrewarmWith prewarmEnvironment: [String: String],
+        restore: @escaping @Sendable () async -> WhisperMenuRestoredModels = {
+            ContentViewModel.restoredWhisperMenuModels(fileManager: .default)
+        }
     ) {
-        Task { @MainActor [weak self] in
+        guard whisperMenuLaunchHydrationTask == nil else {
+            logAutomation(
+                "whisper_menu_model_cache_restore_skipped",
+                fields: [
+                    "reason": .string(reason),
+                    "status": .string("already_in_flight")
+                ]
+            )
+            return
+        }
+        let startingInstalledModelIDs = whisperRecognitionMenuState.installedModelIDs
+        let startingInstallInfosByID = whisperRecognitionMenuState.modelInstallInfosByID
+        whisperMenuLaunchHydrationTask = Task { @MainActor [weak self] in
             let restored = await Task.detached(priority: .utility) {
-                ContentViewModel.restoredWhisperMenuModels(fileManager: .default)
+                await restore()
             }.value
             guard let self else { return }
+            defer { self.whisperMenuLaunchHydrationTask = nil }
+            guard self.whisperRecognitionMenuState.installedModelIDs == startingInstalledModelIDs,
+                  self.whisperRecognitionMenuState.modelInstallInfosByID == startingInstallInfosByID else {
+                // A download/delete/repair completed while the detached disk scan
+                // was running. Applying its older snapshot could resurrect a
+                // deleted model or overwrite newer install metadata, so retain the
+                // live state and only continue the normal editor-ready prewarm.
+                self.logAutomation(
+                    "whisper_menu_model_cache_restore_skipped",
+                    fields: [
+                        "reason": .string(reason),
+                        "status": .string("storage_state_changed")
+                    ]
+                )
+                self.prewarmSelectedWhisperRecognitionModelForEditorReady(
+                    environment: prewarmEnvironment
+                )
+                return
+            }
             self.applyRestoredWhisperMenuModels(restored, reason: reason)
             self.prewarmSelectedWhisperRecognitionModelForEditorReady(
                 environment: prewarmEnvironment

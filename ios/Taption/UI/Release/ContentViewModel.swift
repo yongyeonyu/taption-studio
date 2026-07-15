@@ -873,6 +873,7 @@ final class ContentViewModel: ObservableObject {
     var whisperModelPrewarmTask: Task<WhisperKitRecognitionPreparationResult?, Never>?
     var whisperModelPrewarmModelID: WhisperRecognitionModelID?
     var whisperModelPrewarmModelPath: String?
+    var whisperMenuLaunchHydrationTask: Task<Void, Never>?
     var whisperMenuModelURLsByID: [WhisperRecognitionModelID: URL] = [:]
     var whisperMenuLastRecognitionPrepareProofFields: [String: AutomationLogValue] = [:]
     var whisperProgressivePlaceholderSegmentIDs: Set<UUID> = []

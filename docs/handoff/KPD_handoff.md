@@ -1,5 +1,32 @@
 # Dex / KPD handoff
 
+## 2026-07-15 (Dex: KPD launch-editing responsiveness migrated and gated)
+
+- Cherry-picked KPD commit `a3b9fcb45` onto canonical `main` as `7a13be5c7`.
+  Real strict-concurrency compilation found its disk restore call tree was still
+  main-actor isolated; the disk-only helpers are now explicitly `nonisolated`.
+  Dex also coalesced repeat launch scans and rejects a stale detached result
+  when a download/delete changes live model storage.
+- Focused simulator gates `10/10 PASS`; generic Debug/Release, version validation
+  and `git diff --check` PASS. Connected-iPad install/readback is
+  `01.02.53 (285)`.
+- With a real 598 MiB Large Multilingual model installed, the editor
+  `screen_viewed` event was `0.125 s` after `app_launched`; SHA verification
+  and async menu population completed at `0.687 s`. The restored menu contained
+  and verified exactly `large_multilingual`.
+- Large-model physical recognition PASS: the 69.906-second prewarm retained UI
+  responsiveness; recognition reused it and emitted five editable live subtitles
+  3.192 seconds after recognition start. A forced metadata checksum mismatch was
+  detected and repaired (`1/1`) and the canonical SHA was restored.
+- The 30-minute / 1,000-subtitle / 300-clip matrix emitted `35/35` records,
+  missing `0`, D1 rebuild regressions `0`, STEP1 contract failures `0`, `120Hz`,
+  thermal nominal. Existing Tier-B/body-evaluation lag remains OPEN; this batch
+  only closes the launch SHA ownership regression.
+- `XCTApplicationLaunchMetric` never executed because the device timed out
+  enabling UI automation mode. Do not compare this build directly with the
+  historical `0.806 s` XCTest number or claim real-finger first-gesture proof.
+  Evidence: `docs/validation_evidence/whisper_launch_hydration_20260715.md`.
+
 ## 2026-07-15 (Dex: 35-case editing-latency matrix complete, remediation OPEN)
 
 - Migrated the KPD matrix specification and implemented Tier B/C instrumentation,

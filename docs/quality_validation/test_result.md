@@ -2,6 +2,39 @@
 
 ## Current verification snapshot
 
+### `01.02.53 (285)` off-main Whisper launch hydration
+
+- Cherry-picked KPD content commit `a3b9fcb45` as `7a13be5c7`. The real Swift
+  compiler exposed an actor-isolation error in the build-unverified patch;
+  disk-only restore helpers are now explicitly `nonisolated`. Repeated launch
+  hydration is coalesced and an older detached snapshot is discarded if model
+  storage changes while the scan is active.
+- Final M5 simulator focused gates are `10/10 PASS`; generic Debug/Release,
+  strict-concurrency compilation, version validation and `git diff --check`
+  PASS. Connected-iPad build/install/launch/readback PASS at `01.02.53 (285)`.
+- A real 598 MiB Large Multilingual install produced `app_launched -> editor
+  screen = 0.125 s` and `app_launched -> SHA verified/menu populated = 0.687 s`.
+  The screen-view event preceded completion of the detached full-directory
+  digest; async menu restore reported one installed and checksum-verified
+  `large_multilingual` model.
+- Physical Large recognition PASS. The 69.906-second Core ML prewarm retained
+  UI responsiveness, recognition reused the prepared model with effectively
+  zero prepare wait, and five non-empty live subtitles appeared 3.192 seconds
+  after recognition start and were editable.
+- Physical integrity recovery PASS: a deliberately wrong install-metadata SHA
+  was reported as `checksum_mismatch_model_count=1` and
+  `checksum_mismatch_repaired_model_count=1`; the on-device metadata returned to
+  canonical SHA `097c5bf2290cd278...` without removing the model from the menu.
+- The current 1,800-second / 1,000-subtitle / 300-clip matrix recorded all
+  `35/35` cases, missing `0`, D1 rebuild regressions `0`, scrub STEP1 contract
+  failures `0`, maximum refresh `120Hz`, thermal nominal. Its existing proxy
+  gate remains `PASS 0 / OPEN 35`: launch/edit Tier-B frame-health and manual
+  finger-to-photon proof are not converted to PASS by this launch-only change.
+- Physical `XCTApplicationLaunchMetric` was blocked before execution by
+  `Timed out while enabling automation mode`; no direct comparison to the
+  historical `0.806 s` XCTest baseline is claimed. Evidence:
+  `docs/validation_evidence/whisper_launch_hydration_20260715.md`.
+
 ### `01.02.51 (283)` 30-minute / 1,000-subtitle felt-latency matrix
 
 - Implemented the 35-case Tier A/B/C device matrix and deterministic analyzer.
