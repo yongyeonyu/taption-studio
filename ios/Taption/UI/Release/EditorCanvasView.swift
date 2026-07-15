@@ -358,6 +358,11 @@ struct EditorCanvasView: View {
     @State var diagnosticsLogExportErrorMessage: String?
     @State var isDiagnosticsLogExportErrorPresented = false
     @StateObject var textInputNavigationController = EditorTextInputNavigationController()
+    // Batch Studio queue controller. Owned here so the `.batchQueue` editor
+    // widget can render its table. Mode activation (folder open) and the
+    // auto-subtitle "Start All" action are wired to this instance by ContentView
+    // (see docs/handoff for the Dex integration seam).
+    @StateObject var batchStudioController = BatchStudioQueueController()
     @Environment(\.appUILocalization) var appUILocalization
 
     var effectiveSubtitleStyleSettings: SubtitleStyleSettings {

@@ -9,6 +9,9 @@ nonisolated enum EditorFrameKind: String, CaseIterable, Identifiable, Sendable {
     case videoPlayer
     case specialButtons
     case zoomWidget
+    /// Batch Studio queue table (folder-of-videos processing). Only present in
+    /// the layout when batch mode is active.
+    case batchQueue
 
     var id: String { rawValue }
 

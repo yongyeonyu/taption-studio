@@ -50,7 +50,7 @@ private extension EditorFrameKind {
         switch self {
         case .touchpad:
             return false
-        case .timelineStack, .subtitleEditor, .mainPlayback, .videoPlayer, .specialButtons, .zoomWidget:
+        case .timelineStack, .subtitleEditor, .mainPlayback, .videoPlayer, .specialButtons, .zoomWidget, .batchQueue:
             return true
         }
     }
