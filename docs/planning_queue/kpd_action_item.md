@@ -371,3 +371,23 @@ Registry ③ disable 목록 = KPD 제안 → 오너 확정 ④ 글꼴 = 다운�
       (fcpxml/srt/assets: VAD·마커메모·대본txt·녹음오디오·이모지 등) 유지,
       Files에서는 단일 파일로 취급(드래그/공유/삭제 통짜). 증분 저장 유지,
       속파일 실수 훼손 방지. 기존 느슨한 폴더 프로젝트는 열 때 마이그레이션.
+
+## GROUP U — plan.md(오케스트레이터 P0~P4) 분석 결과 (2026-07-15)
+위치: `.agents/orchestrator/plan.md`. 소스 문서 검증 결과 **대부분 이미 완료되었거나
+다른 레인으로 대체됨**:
+- [x] U-P0 Fresh Baseline — **완료·대체**: 35케이스 지연 매트릭스(01.02.51),
+      cold-p95 시리즈, C101/C102 proof가 이미 더 정밀한 baseline.
+- [x] U-P1/P4 Packet/Cache/Allocation — **대부분 완료**: silence-row 할당 제거,
+      StaticSurfaceCache, retained render window, dense reducer, D1 splice,
+      snapshot dead-dict 제거, 상호작용 per-tick 2건 등으로 흡수.
+- [x] U-P2/P4 Metal Drawable/Cadence — **해당 없음**: 현 아키텍처는 SwiftUI
+      Canvas+dense reducer 계열로 진화(코드에 Metal drawable 파이프라인 부재),
+      cadence는 source-FPS observer cap(f036b132a)으로 대체 해결.
+- [x] U-전제 — implementation_plan.md는 06-28에 archive_legacy로 이동,
+      optimize.md는 "액션아이템 추가 금지" 참조 문서로 전환 — plan.md의 문서
+      전제 자체가 stale.
+- [ ] U1 잔여: **P3 진단 오버헤드 잔여 오디트** — signature-dedup/샘플링이 없는
+      hot-path 반복 로그 전수 색출(스킴 유지, sampling/lazy payload만) —
+      steady-state 로깅 비용 감소. KPD device-free 가능.
+- [ ] U2 잔여: plan.md 폐기 처리 — 위 분석 결과를 반영해 orchestrator plan.md를
+      완료 표기/아카이브(오너 확인 후).
