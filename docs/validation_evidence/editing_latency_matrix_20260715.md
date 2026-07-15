@@ -107,3 +107,30 @@ The build-diffable full table is
 - Analyzer summary: `ios/Reports/BetaDeviceTest/01.02.51-283-editing-latency-matrix-35case-final/editing-latency-summary.json`
 - Per-case TSV: `ios/Reports/BetaDeviceTest/01.02.51-283-editing-latency-matrix-35case-final/editing-latency-case-summary.tsv`
 - Host log: `ios/Reports/Logs/01.02.51-283-editing-latency-matrix-final-host.log`
+
+## P0/P1 remediation remeasurement — `01.02.52 (284)`
+
+The same connected iPad and 1,800-second / 1,000-subtitle / 300-clip fixture
+emitted `35/35` unique case records again. The analyzer reports missing cases
+`0`, STEP1 contract failures `0`, and D1 rebuild cases `0`.
+
+- D1/D2/D3 mid-scrub root `videoState` publishes: `14/21/19 → 0/0/0`.
+- D4 release root publish count: `2 → 1`.
+- E8 gap-add D1 rebuild count: `1 → 0`.
+- E8 Tier-A p95: `14.80 → 12.69 ms`; improved but still above `8.33 ms`.
+- D1/D2/D3 body-eval counts: `308/333/336 → 282/293/309`.
+- Felt-lag discriminator count remains `24`; Tier-B dropped intervals and the
+  `TimelineViewportCanvas` cascade remain OPEN.
+- Sustained-resource thermal worst stayed `nominal`; H1 RSS peak was
+  `260.56 MiB` and H2 RSS peak was `261.17 MiB`.
+
+Focused physical tests passed `25/25`; generic Debug/Release and static gates
+passed. A dedicated physical scrub XCUI attempt did not enter the test body
+because Xcode waited indefinitely for the device-side UI worker to materialize;
+visual/finger feel therefore remains OPEN.
+
+Candidate artifacts:
+
+- `ios/Reports/BetaDeviceTest/01.02.52-284-latency-remediation-full/beta-device-test.jsonl`
+- `ios/Reports/BetaDeviceTest/01.02.52-284-latency-remediation-full/editing-latency-summary.json`
+- `ios/Reports/BetaDeviceTest/01.02.52-284-latency-remediation-full/editing-latency-case-summary.tsv`

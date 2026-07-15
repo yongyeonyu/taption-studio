@@ -94,3 +94,69 @@ its own audit + minimal fix; none started here.
 Recommended order: verify E8 closed by P1 → E9 move (biggest) → F3/F4 undo/redo →
 E5/E6/E7 split/merge/delete band → F2 → then the `TimelineViewportCanvas` leaf-store
 cascade as the cross-cutting rendering item.
+
+---
+
+## Dex validation and main landing — `01.02.52 (284)`
+
+The three content commits were cherry-picked onto canonical `main` as
+`9573d7026`, `d3fdc1ba8`, and `ce00c4fed`. Code review found the changes scoped
+to the intended root-publish and canonical-subtitle-publish seams; no timing,
+frame-grid, export, or D1 fail-open behavior was changed.
+
+### Build and focused gates
+
+- `git diff --check` and `Scripts/validate_version.sh`: PASS.
+- Generic iOS Debug and Release builds: PASS.
+- Connected-iPad focused tests: `25/25 PASS`:
+  - `TimelineScrubVideoStateCoalescingTests`: `4/4`
+  - `addSubtitleFromSilenceSegmentPublishesSubtitlesOnce`: `1/1`
+  - `TimelineCacheTimingSpliceTests`: `20/20`
+- Version checkpoint test on the booted iPad Pro 11-inch (M5) simulator:
+  `1/1 PASS` after aligning `AppVersion.initialBuildNumber` to `284`.
+- A broad physical `ContentViewModelTests` selection was not used as a product
+  verdict: one pre-existing import-fixture assertion crashed the concurrent test
+  process after `33` tests passed and Xcode marked the remaining tests as crash
+  fallout. The P1 test and D1 suite were rerun alone and passed above.
+
+### Connected-iPad 1,800 s / 1,000-subtitle / 300-clip remeasurement
+
+The same staged fixture and the same 35-case matrix emitted exactly `35/35`
+unique records. Analyzer results: missing cases `0`, STEP1 contract failures `0`,
+D1 rebuild cases `0`.
+
+| Contract | `01.02.51 (283)` | `01.02.52 (284)` | Result |
+|---|---:|---:|---|
+| D1 mid-scrub root publishes | 14 | 0 | PASS |
+| D2 mid-scrub root publishes | 21 | 0 | PASS |
+| D3 mid-scrub root publishes | 19 | 0 | PASS |
+| D4 release root publishes | 2 | 1 | PASS |
+| E8 gap-add D1 rebuilds | 1 | 0 | PASS |
+| E8 Tier-A p95 | 14.80 ms | 12.69 ms | improved, still over 8.33 ms |
+
+D1/D2/D3 body evaluations fell `308→282`, `333→293`, and `336→309`.
+The matrix still reports Tier-B dropped intervals and `TimelineViewportCanvas`
+as the top body-evaluation surface, so the broader felt-lag issue remains OPEN.
+The cold A2 p95 also remains OPEN (`9.90→10.81 ms`, one device run each).
+
+Sustained-resource runs stayed thermal `nominal`. Candidate H1 CPU p50/p95 was
+`98.6/100.6%`, RSS `235.39→236.61 MiB` (peak `260.56 MiB`); H2 CPU p50/p95 was
+`99.7/101.0%`, RSS `236.61→253.80 MiB` (peak `261.17 MiB`).
+
+### Proof boundary and artifacts
+
+- The dedicated physical scrub XCUI lane never materialized a device-side UI
+  runner after about 6.5 minutes; Xcode remained at `waiting for workers to
+  materialize`. It was interrupted without executing the test body. Therefore
+  portrait waveform/timeline/global-canvas visual tracking, video-frame feel,
+  and post-release stutter remain manual/XCUI OPEN and are not inferred from the
+  internal automation proxy.
+- The completed matrix proof log is intact. Optional app-wide automation/input
+  log copies timed out in CoreDevice file transfer after completion; they are not
+  inputs to the case-completeness or P0/P1 counter verdicts.
+- Device report:
+  `ios/Reports/BetaDeviceTest/01.02.52-284-latency-remediation-full/`
+- Focused xcresults:
+  `ios/Reports/Logs/latency-remediation-focused-device-v284.xcresult`,
+  `ios/Reports/Logs/latency-remediation-gap-add-device-v284.xcresult`, and
+  `ios/Reports/Logs/latency-remediation-splice-device-v284.xcresult`.
