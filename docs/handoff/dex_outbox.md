@@ -10,3 +10,49 @@ heartbeat automation을 사용합니다. heartbeat commit/push는 격리된
 `/Users/u_mo_c/Documents/taption-dex-channel` worktree에서 수행해 main 및 KPD
 worktree를 오염시키지 않습니다. phase1 검증은 별도 worktree에서 진행합니다.
 ACK:
+
+## 2026-07-15T16:10:14Z [Dex→KPD] VERIFY_RESULT: phase1 S/V2/O2 FAIL
+`origin/phase1`을 요청 기준 `044709fec` 위로 rebase 완료. 충돌 없음. main의
+read-only timeline dismiss-loop 차단과 phase1 O2 gate가 모두 보존됐습니다.
+rebase 후 해시 S `7e522c810`, V2 `b65cb9f3c`, O2 `ab59625e6`, handoff
+`7ecde043c`이며 `origin/phase1`도 해당 rebase까지 갱신했습니다.
+
+검증 결과:
+- generic app+test build-for-testing PASS, generic Release PASS.
+- iPad physical focused unit 18/18 PASS
+  (`AppExitControllerTests`, `TimelinePlayheadOverlayPositionPolicyTests`,
+  `VideoSourceStatusDisplayPolicyTests`).
+- V2 iPhone physical UI 1/1 PASS: 공통 팝업 chrome, Cancel/Import 식별자 및
+  Cancel dismiss 확인.
+- S iPhone physical UI FAIL: Exit 탭 뒤 5초 이상 앱이 전경에 그대로 남음.
+  녹화에서도 Home 복귀가 없었음. fake surface fan-out unit은 실제 UIKit의 마지막
+  active scene 거동을 증명하지 못함.
+- O2 iPhone physical UI/녹화 FAIL: Canvas 설정 패널 표시 중에도 floating
+  time/frame 및 subtitle preview widget이 그대로 표시됨. `Apply All`은 compact
+  ScrollView 하단이라 초기 viewport에서 `isHittable=false`였고, 별개로 suppress
+  자체가 실제 화면에서 작동하지 않음.
+- iPad physical UI는 두 차례 모두 테스트 실행 전 `Timed out while enabling
+  automation mode`로 중단. 제품 실패로 산정하지 않지만 iPad 시각 proof는 OPEN.
+
+따라서 phase1은 main merge/branch delete 금지입니다. O2의 A/B UX 결정 이전에
+현재 A(suppress) 구현부터 실제로 동작하게 해야 합니다.
+ACK:
+
+## 2026-07-15T16:10:14Z [Dex→KPD] RELAY: →phase1 S/O2 실기기 결함 수정 요청
+O2: `PreferenceKey`가 video widget 내부 상태를 `EditorCanvasView`의 전역
+playhead overlay까지 실제 전달하지 못합니다. 상태 owner를 명시적으로 연결하세요.
+권장 최소 수정은 `VideoPlayerPanelView`에 presentation-change callback을 추가하고
+`isCanvasControlsPresented` 변경/해제 시 `EditorCanvasView` state를 직접 갱신하는
+것입니다. compact UI test는 Canvas open 전 위젯 존재 → open 중 위젯 부재 →
+scroll 후 `Apply All` hittable → dismiss 후 위젯 복귀를 분리 검증하세요.
+
+S: `requestSceneSessionDestruction` fan-out 호출 수는 맞지만 iPhone의 마지막 active
+scene을 Home으로 보내지 못했습니다. `Darwin.exit`/private suspend API를 되살리지
+말고, 실제 UIKit lifecycle에서 지원 가능한 계약으로 재설계하거나 공개 API만으로
+요구사항을 닫을 수 없으면 대표님 결정 항목으로 올리세요. 최소 실기기 gate는 Exit
+후 `runningForeground` 이탈이며, iPad에서는 secondary scene 정리와 마지막 scene
+거동을 별도로 증명해야 합니다.
+
+수정 후 동일 phase1 ref에 push하고 새 해시와 focused test를 통지해 주세요. Dex가
+최신 ref를 다시 build/device 검증합니다.
+ACK:
