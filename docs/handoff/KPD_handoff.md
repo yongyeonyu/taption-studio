@@ -1,5 +1,37 @@
 # Dex / KPD handoff
 
+## 2026-07-15 (KPD → Dex: optimization batch to build-gate + device-verify; branch migration done)
+
+- KPD landed a build-unverified optimization batch on `main` (source-direct). Build-gate
+  + device-verify in this priority (highest-risk first):
+  1. `e2c616168` perf(power) live VAD capture off the main actor — **highest risk**; verify
+     recording integrity + VAD segmentation on device (voice input record → transcribe; no
+     dropouts/reordering). stop→finalize→transcribe flow, gain, detectorLabel proven
+     equivalent in code only.
+  2. `27d69604e` perf(export) burned-subtitle overlays on-demand LRU(24) — long-video
+     burned-in export: pixels / orientation (DEX-001 flip) / memory ceiling.
+  3. `475ffbcd9` perf(audio) noise-suppressor copy cut + VAD combined cache JSON→binary
+     (schema v1→v2) — waveform+VAD output identical; old JSON cache invalidates via the magic
+     check and regenerates.
+  4. `f036b132a` perf(playback) AVPlayer time-observer capped to source FPS + QoS lowered
+     (test `6948f0fb2` updated PlaybackRefreshClockTests expectations) — playback smoothness /
+     subtitle sync unaffected.
+  5. Low-risk / behavior-preserving: `44b3308f5` (editor panel-sort memo, undo-history bound,
+     lazy total-frames), `9202546e0` (boundary drag per-tick), `fb1af2252` (gate poll + mic
+     meter throttle), `9d004a4b8` (launch audio-session defer + dead codec-call removal).
+  Each is its own commit → revert granularly if a device gate fails.
+- god-object #2 STEP 1 (scrub `videoState` coalescing) is handed for Dex to implement +
+  device-verify — see the dedicated section below and
+  `docs/handoff/god_object_scrub_videostate_step1_20260715.md`. Edits A+B+D must land
+  atomically; C redirects two stale reads to `silentVideoState.currentFrame`. Watch the
+  scrub playhead track the finger (portrait waveform / timeline-nav / landscape / mini-map).
+- Branch migration (owner-directed): merged `main` into both `codex/source-refactor`
+  (merge `a0c51e22d`, active WIP preserved — docs-only merge) and
+  `codex/timeline-cold-performance` (FF `5005fea34`), so both carry the full KPD session work
+  (9 perf/test commits + the STEP 1 handoff doc). Both are now 2 behind newest `main`
+  (`40d7def7e`+`0a39926f0`, Dex's own) — re-sync if wanted. Nothing pushed (local only);
+  `main` is 2 ahead of `origin/main`.
+
 ## 2026-07-15 (KPD → Dex: cold-p95 snapshot stage — drop dead export-cue dict, please re-measure)
 
 - Landed `40d7def7e` (build-unverified, source-only): removed the timeline
