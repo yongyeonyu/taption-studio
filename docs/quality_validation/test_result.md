@@ -2,6 +2,28 @@
 
 ## Current verification snapshot
 
+### `01.02.56 (288)` read-only timeline dismiss-loop hotfix
+
+- The connected-iPad v287 incident log captured five one-second
+  `dismiss_active_subtitle_editor` cycles while the editor was already normal,
+  each followed by global keyboard responder resign/reacquire churn. The
+  selected subtitle ID remained stable until editor Exit.
+- `SubtitleFrameTrackView` now dismisses on read-only zoom enforcement only
+  when an actual subtitle editing or keyboard-preservation context exists.
+  Selection/popup/drag cancellation below the editable zoom threshold remains
+  unchanged.
+- Version validation and `git diff --check` PASS. Connected-iPad focused
+  `TimelineZoomStateTests` are `19/19 PASS`; generic app+test compilation and
+  generic Release PASS.
+- Connected-iPad final Debug build/install/launch/readback PASS at
+  `01.02.56 (288)`. Controlled fit-to-view session
+  `5007154D-6502-4C80-8A6A-471FF5156373` kept the render width at `1366`, with
+  normal-mode dismiss requests `0` and responder resigns `0`. Its unrelated
+  shared `edit_mode_probe` failure does not expand this into a full basic-plan
+  PASS. Original-project owner-visible observation remains separate. Evidence:
+  `docs/validation_evidence/read_only_timeline_dismiss_loop_20260715.md`.
+- No TestFlight upload is claimed.
+
 ### `01.02.55 (287)` fixed-center playhead widget sync hotfix
 
 - Fixed the owner-reported regression where Play caused the green bean,
@@ -314,32 +336,35 @@
 - Actual-finger two-finger/handle detent feel remains OPEN; no archive or
   TestFlight upload is claimed for build `267`.
 
-- date: `2026-07-14`
-- current source/device candidate: `01.02.33 (265)` with 30-minute/1,000-subtitle
-  editor/timeline viewport windowing, load-on-settle, diff undo, predicted-touch
-  preview, gesture-time analysis yield and cold timeline redundant-pass removal.
-- current release-source checkpoint: `61105025f`; language-policy checkpoint
+- date: `2026-07-15`
+- current source/device candidate: `01.02.56 (288)` with the read-only timeline
+  dismiss-loop hotfix and connected-iPad focused/build/install/runtime proof.
+- current release-source checkpoint: `01.02.56` hotfix at Git `HEAD`;
+  fixed-center playhead-widget checkpoint `c056cc8de`; language-policy checkpoint
   `61105025f`; editor-windowing checkpoint `12b603fff`; waveform-isolation checkpoint
   `f723c682b`; LoRA candidate checkpoint `7b9bc8d5d`; interaction-performance
   checkpoint `c14da0081`; static-preparation checkpoint
   `06bc7f367`; functional STT2 handoff checkpoint `a02f26a05`
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
 - connected iPhone: `C44AF739-127D-572D-AD83-417C7E879045`
-- installed app checkpoint: `01.02.33 (265)` Debug on iPad, install/launch PASS.
+- installed app checkpoint: `01.02.56 (288)` Debug on iPad,
+  install/launch/readback PASS.
   iPhone remains at `01.02.23 (255)`.
-- validated candidate: `01.02.33 (265)` for editor/timeline viewport windowing
-  and cold timeline structural reduction; `01.02.31 (263)` for Release install,
-  waveform/P2/P3 and
+- validated candidate: `01.02.56 (288)` for the read-only timeline dismiss-loop
+  focused physical tests, build/install and controlled fit-to-view runtime;
+  `01.02.55 (287)` retains the fixed-center playhead-widget automated proof;
+  `01.02.33 (265)` retains editor/timeline viewport windowing and cold timeline
+  structural reduction; `01.02.31 (263)` retains Release install, waveform/P2/P3 and
   LoRA active/candidate separation; the unchanged
   `01.02.28` current-iPad interaction A/B; `01.02.27 (259)` for playback A/B;
   `01.02.25 (257)` for the
   STT2/video-analysis/codec lanes;
   `01.02.14 (246)` remains the retained large-project cut/popup baseline
-- next physical gate: actual external-keyboard input, direct finger/two-finger
-  feel, Home/lock background completion, iPhone codec/STT2 and oldest-device
-  performance proof
-- next iPad/iPhone physical install: `01.02.34 (266)` or later
-- release note: `docs/release_notes/RELEASE_v01.02.33.md`
+- next physical gate: original-project owner-visible fit-to-view confirmation,
+  actual external-keyboard input, direct finger/two-finger feel, Home/lock
+  background completion, iPhone codec/STT2 and oldest-device performance proof
+- next iPad/iPhone physical install: `01.02.57 (289)` or later
+- release note: `docs/release_notes/RELEASE_v01.02.56.md`
 - completed baseline:
   `docs/validation_evidence/current_candidate_proof_v01.01.65.md`
 - live queue: `docs/planning_queue/ACTION_ITEMS.md`

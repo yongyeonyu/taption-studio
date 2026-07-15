@@ -867,7 +867,12 @@ struct SubtitleFrameTrackView: View, Equatable {
         )
         let enforceTimelineEditingAvailability: (Bool) -> Void = { isEditingAllowed in
             guard !isEditingAllowed else { return }
-            callbacks.onDismissEditingTouch()
+            if TimelineEditingAvailabilityPolicy.shouldDismissEditor(
+                isEditingAllowed: isEditingAllowed,
+                hasEditingOrKeyboardContext: context.isTimelineTextEditingOrPreservingKeyboard
+            ) {
+                callbacks.onDismissEditingTouch()
+            }
             callbacks.onCancelSubtitleSelectionAction()
             gestureManager.clearTrackSegmentSelectionDrag()
             gestureManager.clearSegmentLongPressMerge()

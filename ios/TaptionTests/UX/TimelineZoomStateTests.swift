@@ -3,6 +3,21 @@ import Testing
 @testable import Taption
 
 struct TimelineZoomStateTests {
+    @Test func readOnlyTimelineDismissesOnlyAnActiveEditingContext() {
+        #expect(!TimelineEditingAvailabilityPolicy.shouldDismissEditor(
+            isEditingAllowed: false,
+            hasEditingOrKeyboardContext: false
+        ))
+        #expect(TimelineEditingAvailabilityPolicy.shouldDismissEditor(
+            isEditingAllowed: false,
+            hasEditingOrKeyboardContext: true
+        ))
+        #expect(!TimelineEditingAvailabilityPolicy.shouldDismissEditor(
+            isEditingAllowed: true,
+            hasEditingOrKeyboardContext: true
+        ))
+    }
+
     @Test func timelineEditingStartsAtTrianglePresetAndContinuesToMaximumZoom() {
         let totalDuration: TimeInterval = 1_240
         let detailWindow: TimeInterval = 8

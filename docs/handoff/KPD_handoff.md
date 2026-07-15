@@ -1,5 +1,23 @@
 # Dex / KPD handoff
 
+## 2026-07-15 (Dex: read-only timeline dismiss-loop hotfix)
+
+- Owner-reported connected-iPad v287 behavior reproduced in the current
+  app-container log: five one-second editor dismiss pairs while already normal,
+  with responder resign/reacquire churn and no selected-subtitle change.
+- Root cause was `SubtitleFrameTrackView` read-only availability enforcement
+  calling dismiss from `onAppear`/zoom changes without an active editing
+  context. The final policy skips normal-mode dismiss while preserving active
+  edit/keyboard dismissal and all popup/drag cancellation.
+- Final `01.02.56 (288)`: connected-iPad focused tests `19/19 PASS`; generic
+  app+test and Release PASS; connected-iPad build/install/launch/readback PASS.
+  Controlled fit-to-view session `5007154D-6502-4C80-8A6A-471FF5156373` kept
+  content width `1366`, normal-mode dismiss requests `0` and responder resigns
+  `0`. Its unrelated shared edit-mode probe failure is not a target failure or
+  a full basic-plan PASS. Direct original-project observation remains separate.
+  Evidence:
+  `docs/validation_evidence/read_only_timeline_dismiss_loop_20260715.md`.
+
 ## 2026-07-15 (Dex: fixed-center playhead widget sync hotfix)
 
 - Owner found an immediate regression on installed `01.02.54 (286)`: Play made

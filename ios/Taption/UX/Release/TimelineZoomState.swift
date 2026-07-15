@@ -1,6 +1,15 @@
 import CoreGraphics
 import Foundation
 
+enum TimelineEditingAvailabilityPolicy {
+    static func shouldDismissEditor(
+        isEditingAllowed: Bool,
+        hasEditingOrKeyboardContext: Bool
+    ) -> Bool {
+        !isEditingAllowed && hasEditingOrKeyboardContext
+    }
+}
+
 struct TimelineZoomState: Equatable, Sendable {
     static let fitScale: Double = 1
     static let maximumScale: Double = 4_800
