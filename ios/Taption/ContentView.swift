@@ -455,6 +455,7 @@ struct ContentView: View {
             subtitleEditHistoryFocusTarget: model.subtitleEditHistoryFocusTarget,
             overlappingSubtitleIDs: timelineSnapshot.overlappingSubtitleIDs,
             lintedSubtitleIDs: Set(model.subtitleLintFindings.keys),
+            lowConfidenceSubtitleIDs: model.whisperLowConfidenceSegmentIDs,
             unsavedSubtitleChanges: model.unsavedSubtitleChanges,
             hasUnsavedPersistenceMetadataChanges: model.hasUnsavedPersistenceMetadataChanges,
             timelineTotalFrames: timelineSnapshot.timelineTotalFrames,

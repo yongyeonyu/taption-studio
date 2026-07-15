@@ -845,6 +845,10 @@ final class ContentViewModel: ObservableObject {
     var subtitleVideoExportTask: Task<Void, Never>?
     var whisperProgressiveProtectedRanges: [UUID: RecognitionTimeRange] = [:]
     var whisperProgressiveRecognizingSegmentIDs: Set<UUID> = []
+    /// R5 — display-only ids of recognized rows flagged low-confidence, for the
+    /// editor's grey/dotted review highlight. Updated alongside `subtitles` (which
+    /// is @Published, so the editor re-reads it); never touches the subtitle model.
+    var whisperLowConfidenceSegmentIDs: Set<UUID> = []
     var pendingWhisperProgressiveSnapshot: (
         packet: WhisperRecognitionProgressiveSnapshotPacket,
         sourceLabel: String

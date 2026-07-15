@@ -43,6 +43,7 @@ struct EditorCanvasView: View {
     let subtitleEditHistoryFocusTarget: SubtitleEditHistoryFocusTarget?
     let overlappingSubtitleIDs: Set<UUID>
     let lintedSubtitleIDs: Set<UUID>
+    var lowConfidenceSubtitleIDs: Set<UUID> = []
     let unsavedSubtitleChanges: SubtitleUnsavedChangeSet
     let hasUnsavedPersistenceMetadataChanges: Bool
     let timelineTotalFrames: Int
