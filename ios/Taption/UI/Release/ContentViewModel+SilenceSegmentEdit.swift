@@ -285,12 +285,20 @@ extension ContentViewModel {
             text: AppUIStrings.newSubtitleText
         )
 
-        if let existingIndex = subtitles.firstIndex(where: { $0.id == silence.id }) {
-            subtitles[existingIndex] = newSegment
+        // Build the post-add set on a local copy and publish `subtitles` exactly
+        // once (the reindexed final state). Mutating `subtitles` in place first
+        // (append/replace) and then reassigning fired the didSet twice: the D1
+        // splice saw the intermediate append — the new row out of sort order —
+        // declined it and fell back to a full rebuild at that seam. A single
+        // canonical publish lets the splice insert the row in place and keep the
+        // warm timeline cache. The final value is identical to the two-step form.
+        var updated = subtitles
+        if let existingIndex = updated.firstIndex(where: { $0.id == silence.id }) {
+            updated[existingIndex] = newSegment
         } else {
-            subtitles.append(newSegment)
+            updated.append(newSegment)
         }
-        subtitles = preservingSubtitlePersistentIndices(subtitles, basedOn: before)
+        subtitles = preservingSubtitlePersistentIndices(updated, basedOn: before)
         selectedSubtitleID = newSegment.id
         registerSubtitleEdit(before: before)
         statusMessage = AppUIStrings.silenceSegmentAddedMessage

@@ -438,6 +438,58 @@ extension ContentViewModelTests {
         #expect(model.selectedSubtitleID == gap.id)
     }
 
+    @Test func addSubtitleFromSilenceSegmentPublishesSubtitlesOnce() {
+        let model = ContentViewModel(previewMode: false)
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 6,
+            currentFrame: 0,
+            totalFrames: 180,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "gap-add.mp4"
+        )
+        let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
+        let second = SubtitleSegment(index: 2, start: 3.0, end: 4.0, text: "Second")
+        model.subtitles = [first, second]
+        _ = model.timelineDerivedState() // warm the D1 timeline cache
+
+        guard let gap = model.timelineSubtitles.first(where: { $0.isGap }) else {
+            Issue.record("Expected a generated silence gap between subtitles.")
+            return
+        }
+
+        var publishCount = 0
+        let cancellable = model.$subtitles.dropFirst().sink { _ in publishCount += 1 }
+
+        model.addSubtitleFromSilenceSegment(gap)
+
+        withExtendedLifetime(cancellable) {
+            // Single canonical publish: the previous in-place append + reassign
+            // fired `subtitles.didSet` twice, so the D1 splice saw the intermediate
+            // out-of-order append and fell back to a full rebuild (measured E8
+            // rebuild = 1). One publish keeps the splice warm.
+            #expect(publishCount == 1)
+
+            // Equivalent final document: the gap is now a real, sorted subtitle.
+            #expect(model.subtitles.count == 3)
+            let inserted = model.subtitles.first(where: { $0.id == model.selectedSubtitleID })
+            #expect(inserted != nil)
+            #expect(inserted?.isGap == false)
+            #expect(inserted?.text == AppUIStrings.newSubtitleText)
+            #expect(model.subtitles.map(\.start) == model.subtitles.map(\.start).sorted())
+
+            // The warm cache reflects the inserted row (splice or rebuild — the
+            // result must be correct either way).
+            if let insertedID = model.selectedSubtitleID {
+                #expect(
+                    model.timelineDerivedState()
+                        .displayedSubtitleFrameIndex.segment(id: insertedID) != nil
+                )
+            }
+        }
+    }
+
     @Test func updateSubtitleTimingRejectsInvalidInput() {
         let model = ContentViewModel(previewMode: true)
         let segmentID = model.subtitles[0].id
