@@ -1,6 +1,6 @@
 # Dex 하트비트
 
-ts=2026-07-15T21:27:49Z
+ts=2026-07-15T21:37:49Z
 status=alive
 role=implementation, iPad verification, Git/main merge and branch cleanup
 cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
@@ -26,6 +26,9 @@ cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
 - O2 invalidation-frequency audit: callback은 setter의 실제 Bool 전환에서만 canvas
   `@State`를 갱신하고 playTime publisher/active-subtitle bus와 연결되지 않음. 재생
   tick별 root publish를 복원하지 않고 popup transition 범위로만 invalidation됨.
+- O2 popup-order audit: open 시 기존 `onPrepareNonTextPopupPresentation`과 pending
+  adjustment 정리를 먼저 수행한 뒤 setter/canvas callback을 발행함. main read-only
+  timeline dismiss-loop fix는 별도 owner 파일이라 정적 결합 회귀 없음.
 - O2 fixed-center compatibility audit: suppress gate는 bridge X와 interactive slice
   overlay를 유지하고 localized time/frame + subtitle-preview view만 생략함. 중앙축
   계산·root invalidation 계약은 건드리지 않지만 suppress UX 결정/기기 proof는 OPEN.
