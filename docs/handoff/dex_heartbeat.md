@@ -1,6 +1,6 @@
 # Dex 하트비트
 
-ts=2026-07-15T18:47:48Z
+ts=2026-07-15T18:57:48Z
 status=alive
 role=implementation, iPad verification, Git/main merge and branch cleanup
 cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
@@ -14,7 +14,9 @@ cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
 - `origin/phase1` 새 tip `6966140c0` 확인: O2 명시 callback/pinned footer 수정
   `c3b06cfdc` + 다음 실기기 버전 `01.02.58 (290)` 범프.
 - O2 read-only review: presentation mutation은 단일 setter로 수렴하고 canvas
-  owner callback 및 widget restore UI seam이 추가됐으며 diff check PASS.
+  owner callback 및 widget restore UI seam이 추가됐으며 diff check PASS. 메뉴의
+  apply/dismiss 쓰기도 Binding→setter를 통과하고 initializer는 1곳뿐이라 별도
+  callback 우회는 발견되지 않음.
 - O2 tip `6966140c0` 격리 worktree generic iOS app+test build-for-testing PASS.
   generic Release도 PASS. phase ref/source 수정 없음; UI behavior/iPad proof는
   아직 OPEN.
