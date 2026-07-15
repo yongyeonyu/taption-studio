@@ -180,6 +180,15 @@ enum AppUIStrings {
     static let projectBrowserImportTitle = "Import Project File"
     static let projectBrowserDeleteTitle = "Delete"
     static let projectBrowserDeleteFailedMessage = "Project delete failed."
+    static let projectCardRenameTitle = "Rename"
+    static let projectCardDuplicateTitle = "Duplicate"
+    static let projectCardRenameAlertTitle = "Rename Project"
+    static let projectCardRenameAlertPlaceholder = "Project name"
+    static let projectCardRenameConfirmTitle = "Rename"
+    static let projectCardDeleteConfirmTitle = "Delete Project"
+    static let projectCardDeleteConfirmMessage = "This permanently deletes the project and its media. This cannot be undone."
+    static let projectBrowserRenameFailedMessage = "Project rename failed."
+    static let projectBrowserDuplicateFailedMessage = "Project duplicate failed."
     static let recentProjectUnavailableMessage = "Recent project unavailable. Use Open File."
     static let recentProjectTemporarySaveTitle = "Recent temporary save"
     static let sttMenuTitle = "Auto Caption"
@@ -840,6 +849,14 @@ enum AppUIStrings {
 
     static func projectDeletedMessage(_ filename: String) -> String {
         "Project deleted: \(filename)"
+    }
+
+    static func projectRenamedMessage(_ filename: String) -> String {
+        "Project renamed: \(filename)"
+    }
+
+    static func projectDuplicatedMessage(_ filename: String) -> String {
+        "Project duplicated: \(filename)"
     }
 
     static func recentProjectTemporarySaveDetail(_ savedAt: String) -> String {

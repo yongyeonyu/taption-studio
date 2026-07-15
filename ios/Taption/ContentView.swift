@@ -147,6 +147,12 @@ struct ContentView: View {
             onDeleteProject: { entry in
                 model.deleteProjectBrowserEntry(entry)
             },
+            onRenameProject: { entry, newName in
+                model.renameProjectBrowserEntry(entry, to: newName)
+            },
+            onDuplicateProject: { entry in
+                model.duplicateProjectBrowserEntry(entry)
+            },
             onImportProjectFile: {
                 model.dismissProjectBrowser()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {

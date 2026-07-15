@@ -100,11 +100,17 @@ struct ProjectBrowserView: View {
     let entries: [RecentProjectEntry]
     let onOpenProject: (RecentProjectEntry) -> Void
     let onDeleteProject: (RecentProjectEntry) -> Void
+    // Owner V1: card long-press context menu — rename / duplicate / delete.
+    var onRenameProject: (RecentProjectEntry, String) -> Void = { _, _ in }
+    var onDuplicateProject: (RecentProjectEntry) -> Void = { _ in }
     let onImportProjectFile: () -> Void
     let onDismiss: () -> Void
 
     @Environment(\.projectOpenRowTouchDownHandler) private var projectOpenRowTouchDownHandler
     @Environment(\.appUILocalization) private var appUILocalization
+    @State private var renameEntry: RecentProjectEntry?
+    @State private var renameText: String = ""
+    @State private var deleteConfirmationEntry: RecentProjectEntry?
 
     // Shared popup chrome (SubtitleImportRepairPopupView / ExportAdGate
     // archetype): near-black panel, cyan accents, square strokes.
@@ -125,6 +131,47 @@ struct ProjectBrowserView: View {
         .background(Self.panelBackground.ignoresSafeArea())
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("sheet.project_browser")
+        .alert(
+            uiText(AppUIStrings.projectCardRenameAlertTitle),
+            isPresented: Binding(
+                get: { renameEntry != nil },
+                set: { if !$0 { renameEntry = nil } }
+            )
+        ) {
+            TextField(uiText(AppUIStrings.projectCardRenameAlertPlaceholder), text: $renameText)
+            Button(uiText(AppUIStrings.projectCardRenameConfirmTitle)) {
+                if let entry = renameEntry {
+                    let trimmed = renameText.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !trimmed.isEmpty, trimmed != entry.displayName {
+                        onRenameProject(entry, trimmed)
+                    }
+                }
+                renameEntry = nil
+            }
+            Button(uiText(AppUIStrings.subtitleStyleCancelTitle), role: .cancel) {
+                renameEntry = nil
+            }
+        }
+        .confirmationDialog(
+            uiText(AppUIStrings.projectCardDeleteConfirmTitle),
+            isPresented: Binding(
+                get: { deleteConfirmationEntry != nil },
+                set: { if !$0 { deleteConfirmationEntry = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button(uiText(AppUIStrings.projectBrowserDeleteTitle), role: .destructive) {
+                if let entry = deleteConfirmationEntry {
+                    onDeleteProject(entry)
+                }
+                deleteConfirmationEntry = nil
+            }
+            Button(uiText(AppUIStrings.subtitleStyleCancelTitle), role: .cancel) {
+                deleteConfirmationEntry = nil
+            }
+        } message: {
+            Text(uiText(AppUIStrings.projectCardDeleteConfirmMessage))
+        }
     }
 
     private var header: some View {
@@ -205,6 +252,25 @@ struct ProjectBrowserView: View {
                         Label(uiText(AppUIStrings.projectBrowserDeleteTitle), systemImage: "trash.fill")
                     }
                     .tint(.red)
+                }
+                .contextMenu {
+                    Button {
+                        renameText = entry.displayName
+                        renameEntry = entry
+                    } label: {
+                        Label(uiText(AppUIStrings.projectCardRenameTitle), systemImage: "pencil")
+                    }
+                    Button {
+                        onDuplicateProject(entry)
+                    } label: {
+                        Label(uiText(AppUIStrings.projectCardDuplicateTitle), systemImage: "doc.on.doc")
+                    }
+                    Divider()
+                    Button(role: .destructive) {
+                        deleteConfirmationEntry = entry
+                    } label: {
+                        Label(uiText(AppUIStrings.projectBrowserDeleteTitle), systemImage: "trash")
+                    }
                 }
             }
         }
