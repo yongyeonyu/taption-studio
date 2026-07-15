@@ -55,6 +55,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case invertsTrackpadDirection
         case whiteModeEnabled
+        case accentTheme
         case trackpadHorizontalSensitivityStep
         case textSizeStep
         case recordingQuality
@@ -126,6 +127,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
 
     var invertsTrackpadDirection = true
     var whiteModeEnabled: Bool { false }
+    var accentTheme: EditorAccentTheme = .blue
     var trackpadHorizontalSensitivityStep = defaultTrackpadHorizontalSensitivityStep
     var textSizeStep = defaultTextSizeStep
     var recordingQuality: RecordingQuality = .standard
@@ -182,7 +184,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         rawWaveformVADCustomSettings: WaveformVADSensitivitySettings,
         rawEnableMagnetSnapping: Bool,
         rawMagnetSnappingStrengthStep: Int,
-        rawPlayheadSliceAction: TimelineSliceEditTarget
+        rawPlayheadSliceAction: TimelineSliceEditTarget,
+        rawAccentTheme: EditorAccentTheme
     ) {
         invertsTrackpadDirection = rawInvertsTrackpadDirection
         trackpadHorizontalSensitivityStep = Self.clampedTrackpadHorizontalSensitivityStep(rawTrackpadHorizontalSensitivityStep)
@@ -212,6 +215,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         enableMagnetSnapping = rawEnableMagnetSnapping
         magnetSnappingStrengthStep = Self.clampedMagnetSnappingStrengthStep(rawMagnetSnappingStrengthStep)
         playheadSliceAction = rawPlayheadSliceAction
+        accentTheme = rawAccentTheme
     }
 
     init(
@@ -242,7 +246,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         waveformVADCustomSettings: WaveformVADSensitivitySettings = .default,
         enableMagnetSnapping: Bool = true,
         magnetSnappingStrengthStep: Int = defaultMagnetSnappingStrengthStep,
-        playheadSliceAction: TimelineSliceEditTarget = .clip
+        playheadSliceAction: TimelineSliceEditTarget = .clip,
+        accentTheme: EditorAccentTheme = .blue
     ) {
         self = EditorInterfaceSettings(
             rawInvertsTrackpadDirection: invertsTrackpadDirection,
@@ -272,7 +277,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawWaveformVADCustomSettings: waveformVADCustomSettings,
             rawEnableMagnetSnapping: enableMagnetSnapping,
             rawMagnetSnappingStrengthStep: magnetSnappingStrengthStep,
-            rawPlayheadSliceAction: playheadSliceAction
+            rawPlayheadSliceAction: playheadSliceAction,
+            rawAccentTheme: accentTheme
         )
     }
 
@@ -305,7 +311,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawWaveformVADCustomSettings: waveformVADCustomSettings,
             rawEnableMagnetSnapping: enableMagnetSnapping,
             rawMagnetSnappingStrengthStep: magnetSnappingStrengthStep,
-            rawPlayheadSliceAction: playheadSliceAction
+            rawPlayheadSliceAction: playheadSliceAction,
+            rawAccentTheme: accentTheme
         )
     }
 
@@ -323,7 +330,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     }
 
     var palette: EditorChromePalette {
-        EditorChromePalette(isWhiteModeEnabled: false)
+        EditorChromePalette(isWhiteModeEnabled: false, accentTheme: accentTheme)
     }
 
     var waveformFloorPercent: Int {
@@ -467,6 +474,12 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     func updatingDiamondHandlePosition(_ position: DiamondHandlePosition) -> EditorInterfaceSettings {
         var copy = self
         copy.diamondHandlePosition = position
+        return copy.normalized
+    }
+
+    func updatingAccentTheme(_ theme: EditorAccentTheme) -> EditorInterfaceSettings {
+        var copy = self
+        copy.accentTheme = theme
         return copy.normalized
     }
 
@@ -636,6 +649,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         let enableMagnetSnapping = try container.decodeIfPresent(Bool.self, forKey: .enableMagnetSnapping) ?? true
         let magnetSnappingStrengthStep = try container.decodeIfPresent(Int.self, forKey: .magnetSnappingStrengthStep) ?? Self.defaultMagnetSnappingStrengthStep
         let playheadSliceAction = try container.decodeIfPresent(TimelineSliceEditTarget.self, forKey: .playheadSliceAction) ?? .clip
+        let accentTheme = try container.decodeIfPresent(EditorAccentTheme.self, forKey: .accentTheme) ?? .blue
 
         self = EditorInterfaceSettings(
             rawInvertsTrackpadDirection: invertsTrackpadDirection,
@@ -665,7 +679,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawWaveformVADCustomSettings: waveformVADCustomSettings,
             rawEnableMagnetSnapping: enableMagnetSnapping,
             rawMagnetSnappingStrengthStep: magnetSnappingStrengthStep,
-            rawPlayheadSliceAction: playheadSliceAction
+            rawPlayheadSliceAction: playheadSliceAction,
+            rawAccentTheme: accentTheme
         )
     }
 
@@ -673,6 +688,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         var container = encoder.container(keyedBy: CodingKeys.self)
         let normalized = normalized
         try container.encode(normalized.invertsTrackpadDirection, forKey: .invertsTrackpadDirection)
+        try container.encode(normalized.accentTheme, forKey: .accentTheme)
         try container.encode(normalized.trackpadHorizontalSensitivityStep, forKey: .trackpadHorizontalSensitivityStep)
         try container.encode(normalized.textSizeStep, forKey: .textSizeStep)
         try container.encode(normalized.recordingQuality, forKey: .recordingQuality)

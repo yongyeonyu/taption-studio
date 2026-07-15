@@ -1,6 +1,12 @@
 # C1 — Dark-gray base + 4 accent themes (color proposal)
 
-**Status: awaiting owner objective confirmation. No palette code is applied until the owner picks.**
+**Status: CONFIRMED by owner (2026-07-16) → Base A (Warm Graphite) + Set ① (Tokyo, vivid).**
+Implemented: `EditorChromePalette` (warm base + themed accent), `EditorInterfaceSettings.accentTheme`
+(+ Codable/legacy default), and the Display-tab swatch picker. Confirmed accents:
+Blue `#7AA2F7` (default) · Orange `#FF9E64` · Green `#9ECE6A` · Yellow `#E0AF68`.
+
+> Follow-up (tracked): ~125 hardcoded `Color.cyan` sites across 19 views bypass the palette and
+> won't follow non-blue themes yet — see `docs/design/theme/C1_accent_cyan_sweep_followup.md`.
 
 Visual swatch sheet: `docs/design/theme/theme_swatches.png` (rendered on the recommended base).
 Research sources: **Tokyo Night**, **One Dark (Atom)**, **Catppuccin Mocha**, **VS Code Dark+/Cursor**, plus **Claude UI** for the warm-gray base tone.

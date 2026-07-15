@@ -1,7 +1,28 @@
 import SwiftUI
 
+/// User-selectable accent theme for the dark editor chrome (C1).
+/// Base surfaces stay a shared warm graphite; only the primary/selection accent
+/// hue changes. Owner-confirmed shades: Set ① (Tokyo Night family).
+enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
+    case blue
+    case orange
+    case green
+    case yellow
+
+    /// Dark-mode accent hue that drives the primary/selection chrome.
+    var darkAccent: Color {
+        switch self {
+        case .blue:   return Color(red: 122.0 / 255.0, green: 162.0 / 255.0, blue: 247.0 / 255.0) // #7AA2F7
+        case .orange: return Color(red: 255.0 / 255.0, green: 158.0 / 255.0, blue: 100.0 / 255.0) // #FF9E64
+        case .green:  return Color(red: 158.0 / 255.0, green: 206.0 / 255.0, blue: 106.0 / 255.0) // #9ECE6A
+        case .yellow: return Color(red: 224.0 / 255.0, green: 175.0 / 255.0, blue: 104.0 / 255.0) // #E0AF68
+        }
+    }
+}
+
 struct EditorChromePalette {
     let isWhiteModeEnabled: Bool
+    var accentTheme: EditorAccentTheme = .blue
 
     private var whiteModeTeal: Color {
         Color(red: 0.098, green: 0.616, blue: 0.420)
@@ -19,16 +40,47 @@ struct EditorChromePalette {
         Color(red: 0.812, green: 0.644, blue: 0.126)
     }
 
+    // MARK: - Warm graphite dark base ("Claude tone", owner-confirmed C1 Base A)
+
+    private var warmAppBackground: Color {
+        Color(red: 27.0 / 255.0, green: 26.0 / 255.0, blue: 24.0 / 255.0) // #1B1A18
+    }
+
+    private var warmPanelBackground: Color {
+        Color(red: 35.0 / 255.0, green: 34.0 / 255.0, blue: 32.0 / 255.0) // #232220
+    }
+
+    private var warmElevatedBackground: Color {
+        Color(red: 43.0 / 255.0, green: 42.0 / 255.0, blue: 39.0 / 255.0) // #2B2A27
+    }
+
+    private var warmPrimaryText: Color {
+        Color(red: 236.0 / 255.0, green: 234.0 / 255.0, blue: 227.0 / 255.0) // #ECEAE3
+    }
+
+    private var warmSecondaryText: Color {
+        Color(red: 184.0 / 255.0, green: 180.0 / 255.0, blue: 172.0 / 255.0) // #B8B4AC
+    }
+
+    private var warmMutedText: Color {
+        Color(red: 138.0 / 255.0, green: 134.0 / 255.0, blue: 126.0 / 255.0) // #8A867E
+    }
+
+    /// Active dark-mode accent hue (drives primary/selection chrome + derived fills).
+    private var darkAccent: Color {
+        accentTheme.darkAccent
+    }
+
     var appBackground: Color {
         isWhiteModeEnabled
             ? Color(red: 0.947, green: 0.952, blue: 0.960)
-            : Color.black
+            : warmAppBackground
     }
 
     var panelBackground: Color {
         isWhiteModeEnabled
             ? Color(red: 0.972, green: 0.976, blue: 0.982)
-            : Color.black
+            : warmPanelBackground
     }
 
     var panelBackgroundAlt: Color {
@@ -52,19 +104,19 @@ struct EditorChromePalette {
     var primaryText: Color {
         isWhiteModeEnabled
             ? Color(red: 0.094, green: 0.106, blue: 0.137)
-            : Color.white
+            : warmPrimaryText
     }
 
     var secondaryText: Color {
         isWhiteModeEnabled
             ? Color(red: 0.286, green: 0.322, blue: 0.392)
-            : Color.white.opacity(0.82)
+            : warmSecondaryText
     }
 
     var mutedText: Color {
         isWhiteModeEnabled
             ? Color(red: 0.430, green: 0.468, blue: 0.542)
-            : Color.white.opacity(0.62)
+            : warmMutedText
     }
 
     var faintText: Color {
@@ -82,7 +134,7 @@ struct EditorChromePalette {
     var popupBackground: Color {
         isWhiteModeEnabled
             ? Color(red: 0.977, green: 0.984, blue: 0.992)
-            : Color(red: 0.035, green: 0.038, blue: 0.042)
+            : warmElevatedBackground
     }
 
     var popupBorder: Color {
@@ -90,7 +142,7 @@ struct EditorChromePalette {
     }
 
     var accentPrimary: Color {
-        isWhiteModeEnabled ? whiteModeTeal : Color.cyan
+        isWhiteModeEnabled ? whiteModeTeal : darkAccent
     }
 
     var accentSecondary: Color {
@@ -124,19 +176,19 @@ struct EditorChromePalette {
     var accentPrimaryFill: Color {
         isWhiteModeEnabled
             ? accentPrimary.opacity(0.15)
-            : Color.cyan.opacity(0.10)
+            : darkAccent.opacity(0.10)
     }
 
     var accentPrimarySoftFill: Color {
         isWhiteModeEnabled
             ? accentPrimary.opacity(0.08)
-            : Color.cyan.opacity(0.08)
+            : darkAccent.opacity(0.08)
     }
 
     var selectedSubtitleSegmentFill: Color {
         isWhiteModeEnabled
             ? accentPrimary.opacity(0.24)
-            : Color.cyan.opacity(0.22)
+            : darkAccent.opacity(0.22)
     }
 
     var selectedGapFill: Color {
@@ -147,19 +199,19 @@ struct EditorChromePalette {
     var accentPrimaryStrongFill: Color {
         isWhiteModeEnabled
             ? accentPrimary.opacity(0.90)
-            : Color.cyan.opacity(0.95)
+            : darkAccent.opacity(0.95)
     }
 
     var accentPrimaryBorder: Color {
         isWhiteModeEnabled
             ? accentPrimary.opacity(0.46)
-            : Color.cyan.opacity(0.74)
+            : darkAccent.opacity(0.74)
     }
 
     var accentPrimaryStroke: Color {
         isWhiteModeEnabled
             ? accentPrimary.opacity(0.86)
-            : Color.cyan.opacity(0.95)
+            : darkAccent.opacity(0.95)
     }
 
     var selectedGapStroke: Color {
@@ -170,19 +222,19 @@ struct EditorChromePalette {
     var accentPrimaryOutline: Color {
         isWhiteModeEnabled
             ? accentPrimary.opacity(0.26)
-            : Color.cyan.opacity(0.18)
+            : darkAccent.opacity(0.18)
     }
 
     var accentTrackpadTouchFill: Color {
         isWhiteModeEnabled
             ? accentPrimary.opacity(0.16)
-            : Color.cyan.opacity(0.22)
+            : darkAccent.opacity(0.22)
     }
 
     var accentTrackpadTouchStroke: Color {
         isWhiteModeEnabled
             ? accentPrimary.opacity(0.82)
-            : Color.cyan.opacity(0.90)
+            : darkAccent.opacity(0.90)
     }
 
     var keyboardOverlayEnabledFill: Color {
