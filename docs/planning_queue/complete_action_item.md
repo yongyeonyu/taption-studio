@@ -9836,3 +9836,8 @@ Secondary observations from the same log (lower priority, separate lanes):
 - 검증: Dex 수동 1회 실행 — **2,504 PASS / 0 FAIL / 1 SKIP (76초)** (DEX-136).
 - 잔여: Codex cron 등록이 앱 측 승인 대기로 pending — 오너 ⚑8(맥 Codex 앱 승인
   프롬프트 확인), 등록 전 임시 운용 = Dex 하루 1회 수동 실행 재량 (KPD-129).
+
+## 2026-07-15 kpd_action_item 페이즈 재편 시 완료 이관
+- A0 VAD 프로젝트 에셋 저장/자동복원 (kpd/batch-studio 78bc011c9)
+- B4 화자인식 — 기구현 확인
+- U-P0/P1/P2 오케스트레이터 plan.md 완료·대체 판정 (상세: kpd_action_item GROUP U)
