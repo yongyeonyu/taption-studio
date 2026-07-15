@@ -1,6 +1,6 @@
 # Dex 하트비트
 
-ts=2026-07-15T23:48:19Z
+ts=2026-07-15T23:58:19Z
 status=alive
 role=implementation, iPad verification, Git/main merge and branch cleanup
 cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
@@ -25,6 +25,9 @@ cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
 - v293 per-surface LZ1 rerun은 physical XCTest install이 app container를 reset해
   media/SRT가 사라진 뒤 실행되어 fixture precondition FAIL. `LZ1` row 0건이며 제품
   성능 실패가 아님. 1.74 GB fixture는 재전송하지 않았고 문서 `15d68a467`에 보존.
+- runner guard gap: `SKIP_MEDIA_COPY=1`도 로컬 media는 불필요하게 검사하지만 remote
+  media/SRT는 확인하지 않고 launch함. 최소 수정안은 local check 생략 + remote manifest
+  preflight(media 필수, paired subtitle은 `STAGE_PAIRED_SUBTITLE=1`일 때 필수). 구현 보류.
 - main `15d68a467`, `main...origin/main = 0 0`, worktree clean.
 - `origin/phase1` tip `6966140c0`: O2 explicit callback/pinned footer
   `c3b06cfdc`; 구현 worktree clean/sync. generic app+test build-for-testing와
