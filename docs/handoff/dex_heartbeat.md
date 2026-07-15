@@ -1,6 +1,6 @@
 # Dex 하트비트
 
-ts=2026-07-15T16:15:37Z
+ts=2026-07-15T16:18:44Z
 status=alive
 role=main build/device verification
 cadence=3min (Codex thread heartbeat)
