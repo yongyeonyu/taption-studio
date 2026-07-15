@@ -1,6 +1,6 @@
 # Dex 하트비트
 
-ts=2026-07-15T20:57:49Z
+ts=2026-07-15T21:07:49Z
 status=alive
 role=implementation, iPad verification, Git/main merge and branch cleanup
 cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
@@ -26,6 +26,9 @@ cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
 - O2 fixed-center compatibility audit: suppress gate는 bridge X와 interactive slice
   overlay를 유지하고 localized time/frame + subtitle-preview view만 생략함. 중앙축
   계산·root invalidation 계약은 건드리지 않지만 suppress UX 결정/기기 proof는 OPEN.
+- O2 remaining hit-test audit: slice overlay의 line/red/green bean은 hit testing off이고
+  입력은 중앙의 bounded handle rectangle만 사용해 full-screen 투명 가림은 없음.
+  단 실제 popover 교차 가능성 때문에 `Apply All` initial-hittable 기기 gate는 유지.
 - O2 UI test review: `Apply All` 비-hittable 시 `swipeUp()`하는 fallback이 pinned
   footer 회귀를 가릴 수 있음. initial hittable을 직접 요구하고 widget disappear는
   bounded wait로 판정하도록 phase1 테스트 보강 릴레이 필요.
