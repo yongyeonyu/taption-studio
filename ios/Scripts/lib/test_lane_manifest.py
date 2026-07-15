@@ -132,6 +132,19 @@ REAL_TOUCH_XCUI_TESTS: list[str] = [
     # Satisfies owner-pain #4.
     "TaptionUITests/ScrubResponsivenessUITests/testTimelineScrubTracksPlayheadResponsively",
 
+    # --- G1 matrix extension: real-touch drag / scrub / pinch under the dense
+    #     30min/1000-subtitle fixture (closes the matrix cells the in-app
+    #     editing-latency matrix defers to XCUI: D2 nav drag, D3 global-canvas
+    #     scrub, B4 pinch-zoom). Each emits an
+    #     `interaction_matrix_realtouch_series` row (ios/Scripts/
+    #     analyze_interaction_matrix_realtouch.py); the moving cases also emit a
+    #     reusable `playhead_motion_series` row. Dex points these at the staged
+    #     30min/1000-cue fixture via TAPTION_UI_TEST_BENCH_VIDEO/_SRT/
+    #     _MAX_SEGMENTS. Selectors need the trailing "()" to actually run.
+    "TaptionUITests/InteractionMatrixRealTouchUITests/testMatrixTrackpadNavigationDragMovesPlayheadRealTouch",
+    "TaptionUITests/InteractionMatrixRealTouchUITests/testMatrixGlobalCanvasScrubTracksPlayheadRealTouch",
+    "TaptionUITests/InteractionMatrixRealTouchUITests/testMatrixTimelinePinchZoomStaysResponsiveRealTouch",
+
     # --- Real trackpad drag / scrub / slider drag ---
     "TaptionUITests/TaptionUITests/testTrackpadDragKeepsMovedFrameAfterRelease",
     "TaptionUITests/TaptionUITests/testVideoPanelVolumeSliderCanBeDragged",
