@@ -860,6 +860,16 @@ extension ContentViewModel {
                 sensitivitySettings: editorInterfaceSettings.effectiveWaveformVADSettings,
                 noiseSuppressionEnabled: editorInterfaceSettings.waveformVADNoiseSuppressionEnabled
             )
+            // Remember the exact resolved cache key so a later project save can
+            // export this analysis as a project VAD asset (restored on open).
+            waveformVADProjectAssetResolvedCacheKey =
+                WaveformSpeechRegionCombinedAsyncLoader.resolvedCacheKey(for: request)
+            // Ordering-safe restore chokepoint: seed the disk cache from the
+            // project VAD asset (if any) BEFORE the combined loader consults it,
+            // regardless of where the open flow set `loadedAISSProjectURL`.
+            if let projectURL = loadedAISSProjectURL {
+                AISSProjectVADAssetStore.restoreAsset(projectURL: projectURL)
+            }
             let commonFields: [String: AutomationLogValue] = [
                 "filename": .string(sourceID),
                 "source": .string("nle_multisource_composition"),
@@ -1389,5 +1399,28 @@ private nonisolated final class WeakCutAnalysisOwner: @unchecked Sendable {
 
     init(_ value: ContentViewModel) {
         self.value = value
+    }
+}
+
+extension ContentViewModel {
+    /// Exports the current combined waveform+VAD analysis into the project's
+    /// assets directory (`AISSProjectVADAssetStore`) so reopening the project
+    /// skips re-analysis. No-op when no analysis has run for this source or the
+    /// cache entry is missing/invalid.
+    func saveWaveformVADProjectAssetIfPossible(projectURL: URL) {
+        guard let key = waveformVADProjectAssetResolvedCacheKey else { return }
+        let saved = AISSProjectVADAssetStore.saveAsset(
+            resolvedCacheKey: key,
+            projectURL: projectURL
+        )
+        logAutomation(
+            "project_vad_asset_saved",
+            fields: [
+                "saved": .bool(saved),
+                "project": .string(projectURL.lastPathComponent),
+                "cache_key_length": .int(key.count),
+                "status": .string(saved ? "ok" : "no_cache_entry")
+            ]
+        )
     }
 }
