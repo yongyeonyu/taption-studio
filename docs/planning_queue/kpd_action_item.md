@@ -40,6 +40,146 @@
 - ACTION_ITEMS.md는 **Dex 기기 실행 큐로 존치**(분업 경계) — 계획성 항목이 새로
   생기면 이 문서(페이즈)로, 기기 증명 항목은 ACTION_ITEMS로.
 
+## 페이즈별 구체 실행 방안 (2026-07-15 작성 — 코드 지형 기반)
+
+### Phase 1 — 버그·수정 (브랜치 phase1 → Dex 검증 → main)
+- **S 종료버그**: `AppExitController.swift` — `Darwin.exit` 완전 제거(HIG/심사
+  리스크), `requestHomeExit`를 "모든 connectedScenes 세션 순회 파괴 + 시스템
+  suspend 위임"으로 재작성. **오너 확정: 종료 = 홈으로(suspend)** — 사용자
+  체감 동일, 잔존창 0. 테스트: 파괴 요청 수 단위테스트; 기기: 멀티씬 상태
+  종료 후 앱스위처/사이드 잔존 0.
+- **V2 팝업 스타일**: 프로젝트 열기 팝업을 공통 팝업 컨테이너(기존 BorderPanel/
+  확인팝업 스타일)로 교체 — 프로젝트 브라우저 뷰 1파일.
+- **O2 z-order**: `EditorCanvasView+Widgets`에서 canvas 설정 오버레이 zIndex를
+  자막 미리보기 위젯보다 상위로.
+
+### Phase 2 — 에디터 소형 기능 (phase2)
+- **P 마커**: 기존 `AISSProjectMarker` 모델 재사용. ①아이콘 전부
+  `flag.checkered`+빨강 ②`SubtitleEditorRowView` 우측 깃발+개수 배지 — 판정은
+  마커 프레임 ∈ [startFrame,endFrame] (FrameClockSync) ③깃발 탭=seek(toFrame:),
+  길게=삭제 confirmationDialog ④노브 길게누름 = 팝업[마커/메모/자막·클립경계·
+  VAD 재인식(→R6 엔진 공유)] ⑤타임라인 마커 탭=메모 시트, 에셋
+  `marker-notes.json`(id→text) ⑥transport <<//>> 스냅 후보에 마커 프레임 추가.
+- **V1 카드 메뉴**: contextMenu [이름변경(TextField alert→프로젝트명 rename+
+  파일 mv) / 복제(번들 폴더 copy+새 이름) / 삭제(빨강+확인)].
+- **O1**: canvas 메뉴에서 해상도/fps 제거, `NLE 클립 최고 해상도·fps 자동 산출`
+  함수 신설(클립 추가/제거 시 재산출+상태메시지).
+- **O3/O4 조정**: 드래그 onChanged 첫 델타로 축 판정 후 고정(수평/수직), 중앙
+  ±스냅폭 진입 시 노란 가이드라인 draw + `UIImpactFeedbackGenerator` 햅틱.
+- **B1 룰러**: 룰러 캔버스의 세분 눈금 line-draw를 원형 dot(r≈1pt)로.
+- **B2 시간표시 설정**: `EditorInterfaceSettings`에 showStart/showEnd(계단 활성)
+  + timeOrFrame 포맷 — `SubtitleEditorRowView` 타임라벨 분기.
+- **B3 즉각 자동저장**: 저장 메뉴 제거. `registerSubtitleEdit`/구조편집 커밋
+  지점에 0.5s 디바운스 → 백그라운드 직렬 저장 큐(기존 autosave backup 스토어를
+  정식 프로젝트 저장으로 승격). **오너 확정: 완전 무표시(루마식)**, 실패 시만
+  알림. 1000자막 저장 비용은 직렬큐+디바운스로 흡수.
+- **M 리플**: 시간 편집 UI에 "이후 전체 이동" 토글, 적용 = 선택 통째+이후 전체
+  동일 델타(timing-only 변경 → D1 splice 자연 처리), 겹침 허용(기존 overlap
+  표시), undo 1회.
+- **A1 줌 박스**: `materializesTextAndEditBodies`(텍스트/편집 게이트)와 박스
+  크롬을 분리 — 박스는 항상 렌더(최소폭 1px 보장). **오너 확정: 초저줌 임계
+  이하에서는 개별 박스 대신 밀도 스트립**(자막 존재 구간을 얇은 바 음영, FCP
+  스타일) — dense reducer에 strip 모드 추가.
+
+### Phase 3 — 버튼·단축키 (phase3)
+- **A4**: `SpecialButtonCatalog` enum 16종(기존 마이크 포함) + 배치를
+  `EditorInterfaceSettings`에 저장. 팔레트 시트: 카탈로그 그리드 → 슬롯으로
+  onDrag/onDrop. 올가미는 제스처 모드 진입 버튼(멀티선택→덮치기 팝업/클립경계
+  삭제). 가나다/ABC는 기구현 UITextChecker/Translation 스테이지 호출.
+- **A5 컷가위**: 메인 플레이백 메뉴에 가위 버튼 — 컷 대상 설정(자막/클립)에
+  따라 파랑/노랑 tint.
+- **Q7 단축키**: 동일 카탈로그를 UIKeyCommand 매핑 설정으로.
+
+### Phase 4 — 검색·챕터·프리셋 (phase4)
+- **Q1**: 에디터 상단 검색바 — case-insensitive substring, 매칭 목록(텍스트+
+  시간) 탭=선택+스크롤+seek. 1,000행 O(n) 즉시검색으로 충분.
+- **Q2**: 마커+메모 → "m:ss 제목" 줄 생성(첫 마커 0:00 보정) → 클립보드 복사
+  + 공유시트.
+- **Q4**: `SubtitleStyleSettings` 프리셋 CRUD(json 배열 저장, 이름+스냅샷).
+
+### Phase 5 — 클립·자막 이동/경계 (phase5)
+- **I1/I2**: 자막 boundary-arrow 컴포넌트를 클립 트랙에 재사용. 트림 의미론
+  (오너 확정): 늘림=자막 불변, 줄임=경계 트림→벗어나면 삭제, 즉시적용+undo.
+  클립 트림 커밋 = NLE clip 모델 수정 + 걸친 자막 updatingTiming/삭제 일괄.
+- **I3**: 클립 삭제 시 걸친 자막을 경계 프레임에서 split 후 삭제측 제거.
+- **I4/I5/I6 공용 드래그-재정렬**: LongPress→디밍(0.6 opacity)→고스트가 커서
+  추적→드랍 인덱스는 기존 `move-insertion-index` 정책 재사용. 클립 이동 시
+  포함 자막 동반 델타. 에디터 리스트는 슬롯 타이밍 파생 동일 규칙.
+
+### Phase 6 — 테마·UI 통일 (phase6)
+- **C1**: 착수 시 웹리서치(Cursor/VS Code/One Dark/Tokyo Night 계열)로 테마당
+  시안 3법(색상코드 표) 객관식 제시→오너 확정→`palette` 확장(다크그레이 base
+  + accent 파랑/주황/초록/노랑) + 설정 선택 UI. (오너 확정: 착수 시 리서치)
+- **K1**: 설정·팝업 폰트/버튼 크기 전수 grep 오디트 → 다수값을 디자인 토큰
+  상수 파일로 → 전수 교체.
+- **F1**: "Taption" 워드마크+아이콘 벡터 PDF 에셋 → LaunchScreen 중앙 대형.
+
+### Phase 7 — 인프라·게이팅 (phase7)
+- **D1**: `FeatureAvailability` enum+정적 플래그(릴리즈 채널별) — UI 진입점만
+  가드. **D2**: 전 기능 인벤토리 표 + 1차 릴리즈 disable 제안(현재 안정+버그픽스
+  만 기준) → 오너 확정.
+- **U1**: dedup/샘플링 없는 hot-path 반복 로그 전수 색출→lazy payload화.
+- **G1**: 기존 매트릭스에 XCUI 실터치 케이스(드래그/핀치/스크럽) 추가.
+
+### Phase 8 — 음성인식 향상 (phase8)
+- **R1**: WhisperKit DecodingOptions `initialPrompt`(또는 promptTokens)에
+  교정노트 상위 고유명사 주입(언어별 길이 한도).
+- **R2**: STT 결과 세그먼트 vs `waveformSpeechRanges` 겹침 0 → 환각 후보 제거
+  (VAD 에셋 재사용). **R3**: avgLogprob 하위 세그먼트만 large 재패스.
+- **R4**: 프로젝트 언어 설정→language 고정, Batch Studio 상속. **R5**: 단어
+  신뢰도 회색 하이라이트. **R6**: 세그먼트 구간 오디오 슬라이스 재인식(P5'
+  팝업과 엔진 공유). **R7**: 교정 페어(before→after) 축적→lora/dl 자동교정
+  제안 강화. **R8**: 입력 RMS/클리핑 모니터→마이크 아이콘 경고.
+
+### Phase 9 — 글꼴 (phase9)
+- **E1**: whisper 모델 다운로드 인프라(카탈로그/체크섬/스토리지 디렉토리)
+  패턴을 `FontCatalog`로 복제 — Noto Sans/Serif 언어팩(OFL) 목록.
+- **E2**: UIDocumentPicker(ttf/otf) → Application Support 복사 →
+  `CTFontManagerRegisterFontsForURL` → 스타일 메뉴 폰트 목록 병합+미리보기.
+
+### Phase 10 — Batch Studio (phase10)
+- **A2**: `BatchStudioQueue` actor — 폴더 보안북마크, 스캔(AVURLAsset 재생가능
+  확장자), 항목 상태머신(대기/진행/완료/실패/스킵-SRT존재), 정책(시작=전원연결
+  필수, 배터리≤30% 현재항목 후 정지, keep-awake=isIdleTimerDisabled, 백그라운드
+  진입 시 항목 마무리 후 일시정지), 항목 파이프라인: VAD→STT(설정 상속)→SRT
+  원본폴더 저장→(export 설정 시)자막영상→프로젝트 저장(VAD에셋 78bc011c9
+  cherry-pick 재사용)→썸네일 표시.
+- **A3**: `EditorFrameLayout`에 `.batchQueue` 위젯 case + 큐테이블 뷰(체크박스
+  기본 전체/상태/진행률) + 자동자막 메뉴 "Start All"(큐 모드 활성 시).
+
+### Phase 11 — 화자분리·이모지 (phase11)
+- **J1**: 후보 조사 문서(sherpa-onnx diarization Apache-2.0 / FluidAudio 계열
+  CoreML) → 오너 확정 → whisper 다운로드 인프라 재사용. **J2**: STT 후 자동
+  토글+수동 메뉴. **J3**: 복수 화자 세그먼트 "- " 줄바꿈 포맷터
+  (SubtitleLineDisplayPolicy 확장). **J4~J6**: 도트픽셀 세트 에셋 + 업로드
+  자동 정사각 크롭/리사이즈 + 화자 배정 UI.
+
+### Phase 12 — 저장구조·동기화 (phase12)
+- **T1**: 프로젝트 번들(UTType 패키지 선언, 기존 느슨한 폴더 열기 시
+  마이그레이션). **Q8**: iCloud Documents 컨테이너(번들 전제). **Q3**: 9:16
+  크롭 export 프리셋+자막 재배치. **Q5**: export 오디오 믹스에서 발화 구간
+  음악 -12dB 램프. **Q6**: 용어집 스토어+번역 스테이지 후처리.
+
+### Phase 13 — 대본 모드 (phase13)
+- **L1/L2**: 텍스트 파일 열기→줄바꿈 파서→세그먼트. **L3**: FittedPackaging/
+  duration 정책으로 타이밍 배치. **L4**: 웨이브폼 패널 2분할(하단 녹음 파형).
+  **L5**: 노랑 마이크=대본 모드 진입. **L6~L7**: AVAudioEngine 녹음(punch-in:
+  줄 탭=해당 프레임부터, 재탭=덮어쓰기), 세그먼트 파일 폴더+타임라인 정렬
+  무음 포함 단일 m4a 합성, 대본 txt 에셋. **L8**: 겹침 빨강(기존 overlap).
+  **L10**: 텔레프롬프터 하이라이트/카운트다운/침묵정지/체크마크/자동리플.
+  **L11~L15**: lora/dl 무음컷(개인화 학습/미리보기 빗금/NG 정리/볼륨 정규화).
+
+### Phase 14 — TTS (phase14)
+- **N1**: `AVSpeechSynthesizer`+`personalVoices` 권한 플로우, 시스템 보이스
+  폴백. **N3~N9**: 미녹음 채움/다국어 더빙/프리뷰 낭독/전체 더빙/화자별
+  보이스/길이 맞춤 속도(rate 조정+한도 초과 빨강)/합성 파형 색 구분.
+  **N10~N13**: 발음사전(교정노트 UI 패턴)/문장부호 억양/큐 일괄 더빙/합성
+  길이 타이밍 재보정. **N2**: 오픈모델 온디바이스 실현성 조사 문서.
+
+### Phase 15 — 릴리즈 준비 (phase15)
+- 유료출시 표면 클린업(공개 무광고 플로우/프라이버시 카피/Help), 앱스토어
+  메타·스크린샷·리뷰노트, 가격 티어 확정, 터치표면 기기검증 — Dex 협업 중심.
+
 ## 로드맵 이관 (MOBILE_RELEASE_ROADMAP.md 흡수 — 원본 아카이브)
 - 제품 방향: 유료 선불·무광고 1차 출시 / iPad 가로+세로 통합 / 수동 편집+분할·
   병합+타이밍+SRT / 온디바이스 자동자막 포함 / 공개 광고·Remove Ads 없음 /
