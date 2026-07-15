@@ -162,6 +162,8 @@ extension SubtitleEditorRowView {
 
             Spacer(minLength: 8)
 
+            markerFlagBadge
+
             OutlineButton(
                 title: AppUIStrings.silenceSegmentDeleteTitle,
                 isEnabled: selectionChromeRole == .selected || selectionChromeRole == .overlapSelected,
@@ -172,6 +174,48 @@ extension SubtitleEditorRowView {
                 }
             )
             .padding(.trailing, 2)
+        }
+    }
+
+    /// Owner P2/P3/P4: a checkered-flag badge shown on the trailing edge of a
+    /// subtitle row that contains one or more markers. A tap jumps the playhead
+    /// to the earliest marker (P3); a long-press opens the delete confirmation
+    /// (P4). Multiple markers collapse onto one flag with a count badge (P2).
+    @ViewBuilder
+    var markerFlagBadge: some View {
+        if !markerFramesInSegment.isEmpty {
+            let badgeCount = SubtitleRowMarkerPresentationPolicy.badgeCount(
+                forMarkerFrames: markerFramesInSegment
+            )
+            HStack(spacing: 2) {
+                Image(systemName: TimelineMarker.iconSystemName)
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(Color.red)
+                if let badgeCount {
+                    Text("\(badgeCount)")
+                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(Color.white)
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 1)
+                        .background(Capsule().fill(Color.red))
+                }
+            }
+            .padding(.horizontal, 4)
+            .frame(minHeight: 30)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                guard let frame = SubtitleRowMarkerPresentationPolicy.jumpFrame(
+                    forMarkerFrames: markerFramesInSegment
+                ) else { return }
+                onMarkerFlagTap(frame)
+            }
+            .onLongPressGesture(minimumDuration: 0.45) {
+                isMarkerDeleteDialogPresented = true
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(appUILocalization.text(AppUIStrings.subtitleRowMarkerFlagTitle))
+            .accessibilityIdentifier("button.subtitle_segment_marker_flag.\(displayIndex)")
         }
     }
 
@@ -488,6 +532,9 @@ struct SubtitleEditorRowContextMenuModifier: ViewModifier {
     @Environment(\.appUILocalization) private var appUILocalization
     let segment: SubtitleSegment
     let isEditingText: Bool
+    // Owner P4: when a marker sits inside this segment the context menu also
+    // offers a "Delete marker" entry alongside the flag's long-press dialog.
+    let hasMarker: Bool
     let onContextAction: (SubtitleSegment, SubtitleEditorRowContextAction) -> Void
 
     func body(content: Content) -> some View {
@@ -504,6 +551,13 @@ struct SubtitleEditorRowContextMenuModifier: ViewModifier {
                     onContextAction(segment, .addMarker)
                 } label: {
                     Label(appUILocalization.text(AppUIStrings.segmentContextMenuAddMarkerTitle), systemImage: TimelineMarker.iconSystemName)
+                }
+                if hasMarker {
+                    Button(role: .destructive) {
+                        onContextAction(segment, .deleteMarker)
+                    } label: {
+                        Label(appUILocalization.text(AppUIStrings.segmentContextMenuDeleteMarkerTitle), systemImage: TimelineMarker.iconSystemName)
+                    }
                 }
                 Divider()
                 Button(role: .destructive) {

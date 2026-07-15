@@ -1096,8 +1096,21 @@ extension EditorCanvasView {
             let fps = videoState.normalizedFPS
             let startFrame = FrameClockSync.frame(for: segment.start, fps: fps, mode: .nearest)
             onAddMarkerAtFrame(startFrame)
+        case .deleteMarker:
+            deleteMarkersInSegment(segment)
         case .delete:
             onDeleteSubtitleRow(segment.id)
+        }
+    }
+
+    /// Owner P4: removes every user marker whose frame sits inside the segment's
+    /// inclusive frame range — the flag's delete confirmation and the row
+    /// context menu's "Delete marker" both route here.
+    func deleteMarkersInSegment(_ segment: SubtitleSegment) {
+        let fps = videoState.normalizedFPS
+        let range = FrameClockSync.segmentFrameRange(for: segment, fps: fps)
+        for marker in timelineMarkers where range.contains(marker.frame) {
+            onRemoveTimelineMarker(marker.id)
         }
     }
 

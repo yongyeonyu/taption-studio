@@ -490,7 +490,11 @@ extension EditorCanvasView {
                 onBeginTextEditing: beginSubtitleEditorTextEditing,
                 onTextFocusChanged: handleSubtitleEditorTextFocusChanged,
                 onKeyboardEscapePressed: handleKeyboardEscapePressed,
-                onSegmentContextAction: handleSubtitleEditorRowContextAction
+                onSegmentContextAction: handleSubtitleEditorRowContextAction,
+                timelineMarkerFrames: timelineMarkers.map(\.frame),
+                timelineMarkersFPS: videoState.normalizedFPS,
+                onMarkerFlagTap: { frame in onSeekToFrame(frame) },
+                onDeleteMarkersInSegment: deleteMarkersInSegment
             )
             .overlay {
                 if isPendingSliceDraftInteractionPresented {
