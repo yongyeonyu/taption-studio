@@ -1,6 +1,6 @@
 # Dex 하트비트
 
-ts=2026-07-15T23:38:19Z
+ts=2026-07-15T23:48:19Z
 status=alive
 role=implementation, iPad verification, Git/main merge and branch cleanup
 cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
@@ -22,7 +22,10 @@ cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
   경쟁 가설은 offset 상위 invalidation, 유지 waveform/ruler layout, 640px synthetic
   jump cadence. cheapest split인 기존 per-surface body-count 안정 정렬 logging을
   main `8ae083666`에 추가했고 connected-iPad focused probe `7/7 PASS`.
-- main `8ae083666`, `main...origin/main = 0 0`, worktree clean.
+- v293 per-surface LZ1 rerun은 physical XCTest install이 app container를 reset해
+  media/SRT가 사라진 뒤 실행되어 fixture precondition FAIL. `LZ1` row 0건이며 제품
+  성능 실패가 아님. 1.74 GB fixture는 재전송하지 않았고 문서 `15d68a467`에 보존.
+- main `15d68a467`, `main...origin/main = 0 0`, worktree clean.
 - `origin/phase1` tip `6966140c0`: O2 explicit callback/pinned footer
   `c3b06cfdc`; 구현 worktree clean/sync. generic app+test build-for-testing와
   Release PASS.
@@ -46,7 +49,7 @@ cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
   초기화 중단으로 product assertion 실행 0건.
 - iPad/iPhone 모두 paired/available. iPad 설치본 main `01.02.61 (293)`, iPhone
   설치본 phase1 failure `01.02.57 (289)`이며 어느 쪽도 최신 O2 behavior proof가 아님.
-- phase1은 main보다 4커밋 뒤, 7커밋 앞. 비파괴 merge audit은 버전 3파일
+- phase1은 main보다 5커밋 뒤, 7커밋 앞. 비파괴 merge audit은 버전 3파일
   (`AppVersion.swift`, `TaptionTests.swift`, `project.pbxproj`)만 충돌. 다음 설치는
   최소 `01.02.62 (294)`로 해결해야 함.
 - owner 미해결 게이트: S Exit=Home 실현성, O2 suppress UX 선택, O2 physical visual

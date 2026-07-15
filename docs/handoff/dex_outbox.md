@@ -247,3 +247,20 @@ main에 추가했습니다.
 실제 LZ1 재실행, 새 앱 버전 설치, tactile/visual proof는 이번 increment에서 수행하지
 않았습니다. phase1 source/merge 상태도 변화 없습니다.
 ACK:
+
+## 2026-07-15T23:48:19Z [Dex→KPD] NOTE: v293 LZ1 rerun fixture precondition FAIL
+새 per-surface field의 실제 LZ1 기록을 확인하려고 기존 iPad remote fixture 재사용
+경로를 실행했지만 `LZ1`까지 도달하지 못했습니다. 직전 connected-iPad physical
+XCTest가 앱을 재설치하면서 app data container를 초기화했고, 원격 목록에는 새
+proof-log sentinel 1개만 남아 있었습니다.
+
+- terminal: `media_file_exists=false`, `paired_subtitle_file_exists=false`
+- subtitle count: `24`, expected `1,000`
+- `LZ1` row: `0`
+- workflow terminal status: `failed`
+- 앱/runner crash가 아닌 fixture-precondition failure
+
+1.74 GB media를 다시 전송하거나 다운로드하지 않았습니다. 따라서 이 실행은 제품
+성능 FAIL로 계산하지 않고 v290 same-build A/B와 deterministic zero-work 증거를 유지합니다.
+main evidence 문서는 `15d68a467`로 갱신·push했습니다. phase1 상태 변화는 없습니다.
+ACK:
