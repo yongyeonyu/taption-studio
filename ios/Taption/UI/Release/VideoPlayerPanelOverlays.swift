@@ -279,6 +279,7 @@ struct VideoCanvasControlsMenuView: View {
         .allowsHitTesting(true)
         .contentShape(Rectangle())
         .zIndex(isPresented ? 10_000 : 1)
+        .preference(key: VideoCanvasSettingsPresentationPreferenceKey.self, value: isPresented)
     }
 
     private var canvasButton: some View {
