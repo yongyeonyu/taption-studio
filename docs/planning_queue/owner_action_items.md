@@ -10,9 +10,21 @@
 
 ---
 
-## Phase 1 (origin/phase1) — ⚠️ 머지 보류 중 (대표님 결정 1건)
+## Phase 1 (origin/phase1) — ⚠️ Dex 검증 FAIL, 수정 중
 
-### ⬜ [결정] O2 — canvas 설정 팝오버 표시 시 위젯 거동
+**2026-07-16 Dex iPad 검증**: V2 팝업 PASS ✓ / **S·O2 실기기 FAIL** → 수정 세션 전달함.
+- O2: suppress가 실기기 미작동(PreferenceKey 전파 실패) → Dex 지침대로 재구현 중.
+  아래 A/B/C 결정은 **suppress가 실제 동작한 뒤** 판단(지금은 불필요).
+- S: 아래 [결정] 참조.
+
+### ⬜ [결정] S — "Exit=Home 복귀" 실현성 (신규, 우선)
+- Dex 실기기 결과: Exit 후 앱이 전경에 그대로 남음(Home 복귀 실패). iOS는 **앱이
+  스스로 백그라운드/Home으로 가는 공개 API가 없음**(Darwin.exit·private API는 심사
+  리스크로 금지). 수정 세션이 공개 API로 닫히는지 시도 중이나, 원천 불가일 가능성.
+- 불가 시 택1(대표님): (A) Exit 버튼 **제거/숨김**(iOS 표준 = 홈 제스처로 나감) /
+  (B) Exit를 "보조 씬만 정리 + 안내"로 축소 / (C) 다른 UX. → 수정 세션 회신 후 확정.
+
+### ⬜ [결정·보류] O2 — canvas 설정 팝오버 표시 시 위젯 거동
 - **무엇**: 원 스펙은 "canvas 설정을 자막 미리보기 위젯 **위로**(z-order)"였습니다.
   코드 구조상 순수 z-order로는 불가함이 확인됐습니다(설정 팝오버는 비디오 패널
   내부 로컬 zIndex, 미리보기 위젯은 위젯 호스트 **전역 .overlay**라 패널 내부
@@ -33,8 +45,7 @@
   어색하지 않은지 ③재생헤드 라인/슬라이스 그립과 팝오버 겹침 없는지.
 - 자동화 테스트 부재 항목 → KPD가 O2 UITest 케이스 추가 예정(Dex TEST_CHANGE).
 
-> S(종료버그)·V2(팝업 스타일)는 대표님 결정 항목 없음 — 자동화/기존 UITest 커버,
-> Dex iPad 검증만 남음.
+> V2(팝업 스타일)는 Dex iPad PASS — 문제 없음. S는 위 [결정]으로 승격됨.
 
 ---
 
@@ -75,9 +86,35 @@ KPD 자체검증: F1 런치마크 = 진짜 벡터 PDF(3색 그라디언트 캡�
 - 브랜딩 에셋이라 대표님 승인 필요. 미리보기: `docs/design/launch_mark/LaunchMark_preview.png`.
 - OK면 phase6 F1 부분은 승인. (Dex가 기기에서 중앙 배치·다크 배경 대비 확인.)
 
-### (진행중, 아직 항목 아님)
-- C1 테마: phase6 세션이 웹리서치 후 **테마별 색상 3안**을 KPD에 보고 예정 →
-  그때 대표님 객관식. K1 토큰 통일: phase2/3 land 후 착수.
+### ⬜ [결정] C1 — 다크 테마 색상 (phase6 리서치 완료, 확정 전 palette 미적용)
+스와치 PNG는 오너 세션에 직접 전달됨. 상세: `docs/design/theme/C1_palette_proposal.md`.
+- **결정 1 — BASE 톤**(4테마 공용): (A) Warm Graphite/Claude톤 `#1B1A18` (추천) /
+  (B) Neutral Graphite `#1C1D1F` / (C) Cool Slate/Tokyo `#1A1B26`.
+- **결정 2 — accent 세트**: ① Tokyo 비비드 / ② One Dark 뮤트 / ③ Catppuccin 파스텔
+  (파랑/주황/초록/노랑 4테마 공용 셰이드 세트).
+- **phase6 추천**: **Base A + Set ①** → Blue `#7AA2F7`/Orange `#FF9E64`/Green
+  `#9ECE6A`/Yellow `#E0AF68`. 확정 예: "Base A, Set①" 또는 테마별 믹스.
+- 확정 주시면 phase6이 EditorChromePalette 확장 + 테마 설정 UI 착수.
+
+> K1 토큰 통일: 오디트만 완료(read-only), phase2/3 land 후 교체 착수.
 
 ---
-*(phase2·4·5·7·8은 각 자체검증 시점에 추가)*
+
+## Phase 7 (origin/phase7, 15bd1d660) — 자체검증 ✅, 대표님 결정 1건 (D2)
+
+KPD 자체검증: D1 Feature Registry(릴리즈-트레인 게이트, UI만 가드)·U1 로깅 스로틀·
+G1 XCUI 실터치 매트릭스 전부 PASS·테스트 동봉. 스코프 준수.
+
+### ⬜ [결정] D2 — 1차 릴리즈 기능 disable
+- 인벤토리 결과: `.release` 빌드가 베타툴(대본/FCP·Luma/번인/화자설정 등)을 **이미
+  전부 숨김**. Batch Studio/TTS는 미구현. 따라서 실질 disable 대상은 **Subtitle
+  Learning 하나**(최근 추가 대형인데 베타 게이트 미해당 → 릴리즈 노출 중).
+- **결정 1**: Subtitle Learning을 1차 릴리즈에서 **OFF**? (phase7 추천: OFF — "안정+
+  버그픽스만" 기준)
+- **결정 2**(OFF면 범위): (a) **UI 진입점만 숨김**(코드·백그라운드 유지, 기본 제안) /
+  (b) 백그라운드 정책·인식후 자동교정(SubtitleLearningRuntime)까지 정지.
+- 확정 시 `FeatureAvailability.enabledFeatures(on:.publicRelease)`에서 `.subtitleLearning`
+  제거 한 줄. 상세: `docs/planning_queue/d2_feature_inventory_disable_proposal.md`.
+
+---
+*(phase2·4·5는 각 자체검증 시점에 추가)*

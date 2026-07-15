@@ -47,6 +47,13 @@ KPD 자체검증(코드 정독) 완료. 자동화 커버/대표님 항목 표시
 게이트 온전 보존, 충돌 없이 클린. **새 해시**: S `7e522c810` / V2 `b65cb9f3c` /
 O2 `ab59625e6` / handoff `7ecde043c`(위 표의 구 해시는 rebase 전 값).
 
+🔴 **2026-07-16 Dex iPad 검증 = S·O2 FAIL / V2 PASS**. S: Exit 후 Home 복귀 실패
+(공개 API 한계 가능성 → 대표님 결정 승격). O2: suppress 실기기 미작동(PreferenceKey
+미전파)+Apply All isHittable=false → Dex 지침대로 재구현 중. **교훈: 코드리뷰 PASS ≠
+기기 동작** — 자체검증은 스코프/구조는 잡아도 실기기 거동은 Dex 검증이 필수. phase1
+수정 세션에 전달 완료, 동일 ref 재push→Dex 재검증 예정. tip `40972d561`(v289 실패
+checkpoint) 위 작업, 다음 설치 `290+`.
+
 ## Phase 3 자체검증 (2026-07-16 KPD) — origin/phase3 `221b598eb`
 KPD 자체검증 ✅ PASS: A5 가위 tint(라이브)·Q7 단축키(라이브·기존 단축키 불변 보존)
 ·A4 카탈로그/배치/팔레트(완성·테스트 40개). 6커밋 1758줄, 스코프 준수, merge-base
@@ -63,6 +70,16 @@ KPD 자체검증 ✅ PASS: A5 가위 tint(라이브)·Q7 단축키(라이브·�
 
 → **phase3 머지 게이트**: 대표님 결정 2건(올가미·ABC) + 가나다 확인 + Dex iPad +
 순번(phase1·2 먼저). 자체검증은 통과했으나 순차·대표님항목으로 대기.
+
+## Phase 7 자체검증 (2026-07-16 KPD) — origin/phase7 `15bd1d660`
+KPD 자체검증 ✅ PASS: D1 `FeatureAvailability.swift`(릴리즈-트레인 순차 게이트, 기존
+ProductSurfaceMode·FeatureAccessResolver와 별개 축, UI 진입점만 가드)·U1 로깅 스로틀
+(autoclosure·signature dedup·비관측 @State, 120Hz 보존)·G1 XCUI 실터치 매트릭스
+(drag/scrub/pinch 3케이스+분석기+lane manifest). 테스트 3파일 동봉. 스코프 준수.
+⚠️ U1이 SubtitleFrameTrackGestureManager·TimelineDiamondHandleView 수정 → phase5와
+충돌면(로깅 국소 변경, land 시 확인). **대표님 결정: D2**(Subtitle Learning OFF?
+→ [owner_action_items.md](owner_action_items.md), 상세 d2_feature_inventory_disable_proposal.md).
+→ 머지 게이트: 대표님 D2 + Dex iPad + 순번(phase1~6 먼저).
 
 ## 개발문서 흡수 (2026-07-15 2차 — 원본 아카이브)
 - development_plan.md 흡수: 장기 방향 — iPad 편집 UX 안정화 > TestFlight 준비 /

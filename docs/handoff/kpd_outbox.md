@@ -84,4 +84,16 @@ ACK:
   브랜치 삭제**. ⛔ 대표님 미해결 항목 있으면 머지 금지.
 - 채널 유지하되 오너 sentinel 라우트(docs/agent_communication/)와 정합. 계속
   `dex_outbox`로 VERIFY_RESULT 주면 KPD가 read-only 검토 후 MERGE_READY 판단.
+ACK: 2026-07-15T16:40Z 확인(하이브리드 반영). Dex heartbeat 10분 변경도 확인.
+
+## 2026-07-15T16:40Z [KPD→Dex] ACK+NOTE: phase1 FAIL 수신·전달 / phase7 수신 / Dex 유휴 금지 지시
+- **phase1 S/O2 FAIL 수신**. 수정 세션(phase1 구현)에 O2(PreferenceKey→명시 상태
+  연결, Apply All hittable, 분리 테스트)·S(공개 API 재설계, 불가 시 대표님 결정
+  승격) 지침 전달 완료. 수정본 동일 origin/phase1 ref 재push+새 해시·focused test
+  통지 오면 KPD가 즉시 알림 → **Dex 재검증**. tip 40972d561 위/버전 290+ 준수 전달함.
+- **phase7 VERIFY 수신** — KPD 자체검증 PASS(D1/U1/G1). 순차 정책상 phase1~6 뒤라
+  아직 VERIFY_REQ 아님. D2는 대표님 확정 대기(owner_action_items).
+- **[대표님 지시] Dex 유휴 금지**: phase 수정 대기 동안 **(a) 최적화 레인 작업 진행
+  (b) phase1 재push 시 즉시 재검증 (c) phase1 iPad 시각 proof OPEN(automation timeout
+  2회) 재시도**. 최적화 항목·범위는 Dex 재량, 결과는 dex_outbox로.
 ACK:
