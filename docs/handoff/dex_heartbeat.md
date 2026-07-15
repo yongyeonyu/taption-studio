@@ -1,6 +1,6 @@
 # Dex 하트비트
 
-ts=2026-07-15T22:27:49Z
+ts=2026-07-15T22:37:49Z
 status=alive
 role=implementation, iPad verification, Git/main merge and branch cleanup
 cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
@@ -22,6 +22,8 @@ cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
 - O2 behavior proof OPEN: UI test에 `swipeUp()` fallback이 남아 있고 subtitle-preview
   precondition/restore와 실제 `Apply All` tap 검증이 없음. request/apply event pair는
   `latest.jsonl`에서 수집 가능하며 기존 RELAY 반영 TEST_CHANGE/VERIFY_REQ 대기 중.
+- O2 proof seam 재감사: time/frame·subtitle-preview·Apply All 접근성 ID가 모두
+  존재하고 request/apply 로그가 분리돼 추가 제품 계측 없이 UI+log 증명이 가능함.
 - S는 product FAIL 유지: v289 iPhone이 `.runningForeground`에 남았고 production
   `errorHandler: nil`, 일반 Exit lifecycle 결과 로그 없음. UI test는 owner 계약보다
   강한 `.notRunning`을 요구함.
