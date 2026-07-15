@@ -13,9 +13,33 @@ nonisolated enum TimelinePlayheadOverlayPositionPolicy {
     static func bridge(
         base: TimelinePlayheadBridge,
         live: TimelinePlayheadBridge,
-        isLivePositionActive: Bool
+        isLivePositionActive: Bool,
+        keepsBaseXForLivePosition: Bool = false
     ) -> TimelinePlayheadBridge {
-        isLivePositionActive ? live : base
+        guard isLivePositionActive else { return base }
+        guard keepsBaseXForLivePosition else { return live }
+        return TimelinePlayheadBridge(
+            xPosition: base.xPosition,
+            topY: base.topY,
+            bottomY: base.bottomY
+        )
+    }
+
+    static func keepsBaseXForLivePosition(
+        usesFixedCenterPlayhead: Bool,
+        isPlaying: Bool,
+        contentWidth: CGFloat,
+        viewportWidth: CGFloat
+    ) -> Bool {
+        if usesFixedCenterPlayhead {
+            return true
+        }
+        guard isPlaying,
+              contentWidth.isFinite,
+              viewportWidth.isFinite else {
+            return false
+        }
+        return contentWidth > viewportWidth + 0.5
     }
 }
 
@@ -316,7 +340,14 @@ struct TimelinePlayheadOverlayView: View {
             let positionBridge = TimelinePlayheadOverlayPositionPolicy.bridge(
                 base: playheadBridge,
                 live: liveProjectedBridge,
-                isLivePositionActive: isLivePositionActive
+                isLivePositionActive: isLivePositionActive,
+                keepsBaseXForLivePosition: TimelinePlayheadOverlayPositionPolicy
+                    .keepsBaseXForLivePosition(
+                        usesFixedCenterPlayhead: FixedCenterPlayheadScrollPolicy.isEnabled,
+                        isPlaying: isPlaying,
+                        contentWidth: playheadScrubLayout.contentWidth,
+                        viewportWidth: playheadScrubLayout.viewportWidth
+                    )
             )
             let detachmentDiagnostic = PlayheadOverlayDetachmentDiagnostic(
                 baseX: playheadBridge.xPosition,

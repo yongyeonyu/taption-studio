@@ -1,5 +1,24 @@
 # Dex / KPD handoff
 
+## 2026-07-15 (Dex: fixed-center playhead widget sync hotfix)
+
+- Owner found an immediate regression on installed `01.02.54 (286)`: Play made
+  the green bean, time/frame widget and subtitle-preview widget move away or
+  disappear together. The playback boundary root invalidation had previously
+  masked a stale-offset defect in the narrow global-overlay path.
+- Fixed `TimelinePlayheadOverlayView` so shipping fixed-center playback keeps
+  the complete overlay at base X while time/text/target data still advance from
+  `playTimePublisher`. Legacy non-fixed fit-to-view movement is preserved.
+- Final `01.02.55 (287)`: generic app+test build and Release PASS; M5 focused
+  suite `25/25 PASS`; connected-iPad build/install/launch/readback PASS. A
+  1,800-second / 1,000-subtitle triangle-scale-225 fixture completed 16 seconds
+  of actual AVPlayer playback to frame `475`, workflow failures `0`.
+- Physical XCTest was blocked before execution by Xcode worker materialization.
+  The device generated two successful runtime snapshots, but CoreDevice did not
+  copy the PNG/auxiliary automation log back; owner-visible confirmation on the
+  installed candidate remains the direct visual gate. Evidence:
+  `docs/validation_evidence/playhead_widget_sync_hotfix_20260715.md`.
+
 ## 2026-07-15 (Dex: playback subtitle-boundary root isolation landed)
 
 - Cherry-picked KPD `65b6065ab` as `10abeb514`. Dex review found and fixed a

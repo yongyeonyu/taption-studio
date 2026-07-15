@@ -2,6 +2,26 @@
 
 ## Current verification snapshot
 
+### `01.02.55 (287)` fixed-center playhead widget sync hotfix
+
+- Fixed the owner-reported regression where Play caused the green bean,
+  time/frame widget and subtitle-preview widget to leave the viewport together.
+  The narrow live frame had been projected through the playback-start offset
+  even though the shipping timeline keeps the playhead fixed and moves content
+  underneath it.
+- Version validation, `git diff --check`, generic iOS app+test compilation and
+  generic Release PASS. M5 focused overlay-position/playback-boundary/panel
+  suite: `25/25 PASS`, failures `0`, skipped `0`.
+- Connected-iPad final Debug build/install/launch/readback PASS at
+  `01.02.55 (287)`. The 1,800-second / 1,000-subtitle / triangle-scale-225
+  fixture completed 16 seconds of actual playback to frame `475`, status ok,
+  workflow failures `0`; two 1366×1024 snapshots were generated status ok.
+- Physical XCTest did not start because Xcode waited 282 seconds for workers to
+  materialize. CoreDevice also failed to return the generated snapshot PNGs and
+  auxiliary automation log, so Mac-side visual inspection is not claimed. The
+  corrected binary is installed for immediate owner-visible confirmation.
+  Evidence: `docs/validation_evidence/playhead_widget_sync_hotfix_20260715.md`.
+
 ### `01.02.54 (286)` playback subtitle-boundary root isolation
 
 - Cherry-picked KPD `65b6065ab` as `10abeb514`. Dex review hardened the editor
