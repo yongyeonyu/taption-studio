@@ -89,6 +89,106 @@ struct SpeakerDecoratedTextLayoutTests {
         #expect(lines[1].avatarShowsBorder == true)
     }
 
+    @Test func dashStyleReplacesDecorationWithDashOnMultiSpeakerCue() {
+        let segment = SubtitleSegment(
+            index: 3,
+            start: 0,
+            end: 1,
+            text: "First line\nSecond line",
+            speaker: "00",
+            speakerLineAssignments: ["00", "01"]
+        )
+        let settings = SubtitleStyleSettings(
+            speakerDistinctionStyle: .dash,
+            speakerS1Prefix: "Alice:",
+            speakerS2Prefix: "Bob:",
+            speakerS1Image: "person.fill",
+            speakerS2Image: "mic.fill"
+        )
+
+        let lines = SpeakerDecoratedTextLayout.lines(
+            for: segment,
+            settings: settings,
+            isPremiumActive: true
+        )
+
+        #expect(lines[0].prefixText == "- ")
+        #expect(lines[1].prefixText == "- ")
+        // Dash style never emits avatar decoration.
+        #expect(lines[0].avatarToken == nil)
+        #expect(lines[1].avatarToken == nil)
+    }
+
+    @Test func dashStyleLeavesSingleSpeakerCueUndecorated() {
+        let segment = SubtitleSegment(
+            index: 4,
+            start: 0,
+            end: 1,
+            text: "First line\nSecond line",
+            speaker: "00"
+        )
+        let settings = SubtitleStyleSettings(
+            speakerDistinctionStyle: .dash,
+            speakerS1Prefix: "Alice:"
+        )
+
+        let lines = SpeakerDecoratedTextLayout.lines(
+            for: segment,
+            settings: settings,
+            isPremiumActive: true
+        )
+
+        #expect(lines[0].prefixText == nil)
+        #expect(lines[1].prefixText == nil)
+    }
+
+    @Test func dashStyleIsSuppressedForNonPremium() {
+        let segment = SubtitleSegment(
+            index: 5,
+            start: 0,
+            end: 1,
+            text: "First line\nSecond line",
+            speaker: "00",
+            speakerLineAssignments: ["00", "01"]
+        )
+        let settings = SubtitleStyleSettings(speakerDistinctionStyle: .dash)
+
+        let lines = SpeakerDecoratedTextLayout.lines(
+            for: segment,
+            settings: settings,
+            isPremiumActive: false
+        )
+
+        #expect(lines[0].prefixText == nil)
+        #expect(lines[1].prefixText == nil)
+    }
+
+    @Test func decorationStyleRemainsDefaultBehavior() {
+        // Default style must preserve the pre-existing emoji/avatar decoration.
+        let segment = SubtitleSegment(
+            index: 6,
+            start: 0,
+            end: 1,
+            text: "First line\nSecond line",
+            speaker: "00",
+            speakerLineAssignments: ["00", "01"]
+        )
+        let settings = SubtitleStyleSettings(
+            speakerS1Prefix: "Alice:",
+            speakerS2Prefix: "Bob:"
+        )
+        #expect(settings.speakerDistinctionStyle == .decoration)
+
+        let lines = SpeakerDecoratedTextLayout.lines(
+            for: segment,
+            settings: settings,
+            isPremiumActive: true
+        )
+
+        #expect(lines[0].prefixText == "Alice:")
+        #expect(lines[1].prefixText == "Bob:")
+    }
+
     @Test func subtitleEditorSpeakerLaneKeepsTextStartStableForSpeakerCounts() {
         let fontSize: CGFloat = 16
         let laneWidth = SubtitleEditorSpeakerLaneLayout.speakerIconLaneWidth(fontSize: fontSize)
