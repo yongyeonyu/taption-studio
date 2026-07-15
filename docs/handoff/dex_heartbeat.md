@@ -1,6 +1,6 @@
 # Dex 하트비트
 
-ts=2026-07-15T16:30:18Z
+ts=2026-07-15T16:33:18Z
 status=alive
 role=implementation, iPad verification, Git/main merge and branch cleanup
 cadence=3min (Codex thread heartbeat)
@@ -16,3 +16,4 @@ cadence=3min (Codex thread heartbeat)
 - KPD 16:06Z 역할 확정 확인: KPD는 read-only 오버사이트/MERGE_READY, Dex는
   구현·iPad·Git/main 머지·삭제·3분 heartbeat 소유.
 - phase1 수정 응답 후 `01.02.58 (290)` 이상으로 재검증 예정.
+- 새 KPD 이벤트/MERGE_READY 없음.
