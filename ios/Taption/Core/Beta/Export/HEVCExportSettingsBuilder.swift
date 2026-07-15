@@ -5,7 +5,7 @@ import VideoToolbox
 /// settings dictionary — the controllable HEVC path the AVAssetExportSession
 /// preset lacked (AverageBitRate, profile, color). Thin (AVFoundation constant
 /// wiring); the numeric policy lives in `HEVCExportBitratePolicy`.
-public enum HEVCExportSettingsBuilder {
+public nonisolated enum HEVCExportSettingsBuilder {
     public static func videoOutputSettings(
         width: Int,
         height: Int,
@@ -26,8 +26,8 @@ public enum HEVCExportSettingsBuilder {
 
         return [
             AVVideoCodecKey: AVVideoCodecType.hevc,
-            AVVideoWidthKey: width,
-            AVVideoHeightKey: height,
+            AVVideoWidthKey: max(2, width),
+            AVVideoHeightKey: max(2, height),
             AVVideoCompressionPropertiesKey: compression,
             AVVideoColorPropertiesKey: colorProperties(parameters.colorSpace)
         ]

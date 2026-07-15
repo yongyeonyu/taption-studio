@@ -1,5 +1,6 @@
 import AVFoundation
 import Testing
+import VideoToolbox
 @testable import Taption
 
 struct HEVCExportBitratePolicyTests {
@@ -30,6 +31,24 @@ struct HEVCExportBitratePolicyTests {
         #expect(HEVCExportBitratePolicy.parameters(width: 7680, height: 4320, fps: 120, tier: .high, isHDR: false).averageBitRateBitsPerSecond == 120_000_000)
         #expect(HEVCExportBitratePolicy.parameters(width: 1920, height: 1080, fps: 0, tier: .balanced, isHDR: false).expectedFrameRate == 30)
     }
+
+    @Test func extremeDimensionsAndInvalidTuningRemainBounded() {
+        var tuning = HEVCExportBitratePolicy.Tuning()
+        tuning.minBitsPerSecond = 5_000_000
+        tuning.maxBitsPerSecond = 1_000_000
+        tuning.roundingStep = 0
+
+        let p = HEVCExportBitratePolicy.parameters(
+            width: .max,
+            height: .max,
+            fps: .infinity,
+            tier: .high,
+            isHDR: false,
+            tuning: tuning
+        )
+        #expect(p.averageBitRateBitsPerSecond == 120_000_000)
+        #expect(p.expectedFrameRate == 30)
+    }
 }
 
 struct HEVCExportSettingsBuilderTests {
@@ -57,5 +76,22 @@ struct HEVCExportSettingsBuilderTests {
         let color = settings[AVVideoColorPropertiesKey] as? [String: Any]
         #expect(color?[AVVideoTransferFunctionKey] as? String == AVVideoTransferFunction_SMPTE_ST_2084_PQ)
         #expect(color?[AVVideoColorPrimariesKey] as? String == AVVideoColorPrimaries_ITU_R_2020)
+    }
+
+    @Test func settingsClampInvalidDimensions() {
+        let p = HEVCExportBitratePolicy.parameters(
+            width: 0,
+            height: -1,
+            fps: 30,
+            tier: .compact,
+            isHDR: false
+        )
+        let settings = HEVCExportSettingsBuilder.videoOutputSettings(
+            width: 0,
+            height: -1,
+            parameters: p
+        )
+        #expect(settings[AVVideoWidthKey] as? Int == 2)
+        #expect(settings[AVVideoHeightKey] as? Int == 2)
     }
 }

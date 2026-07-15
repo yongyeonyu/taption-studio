@@ -37,6 +37,26 @@ struct ExportThermalThrottlePolicyTests {
         )
     }
 
+    @Test func invalidTuningFallsBackToSafePositiveDelays() {
+        var tuning = ExportThermalThrottlePolicy.Tuning()
+        tuning.seriousDelaySec = -.infinity
+        tuning.lowPowerDelaySec = .nan
+        #expect(
+            ExportThermalThrottlePolicy.decision(
+                thermalState: .serious,
+                lowPowerModeEnabled: false,
+                tuning: tuning
+            ) == .slow(interFrameDelaySec: 0.05)
+        )
+        #expect(
+            ExportThermalThrottlePolicy.decision(
+                thermalState: .nominal,
+                lowPowerModeEnabled: true,
+                tuning: tuning
+            ) == .slow(interFrameDelaySec: 0.02)
+        )
+    }
+
     @Test func resumeGateBlocksOnlyCritical() {
         #expect(!ExportThermalThrottlePolicy.canResumeFromPause(thermalState: .critical))
         #expect(ExportThermalThrottlePolicy.canResumeFromPause(thermalState: .serious))

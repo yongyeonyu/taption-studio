@@ -8,7 +8,7 @@ import Foundation
 /// invariant. This pure policy is consulted inside the frame loop to pace or
 /// pause encoding as heat rises; the actual sleep/observe wiring is the app
 /// integration (Dex).
-public enum ExportThermalThrottleDecision: Equatable, Sendable {
+public nonisolated enum ExportThermalThrottleDecision: Equatable, Sendable {
     /// Encode at full speed.
     case proceed
     /// Pace the loop by sleeping this long between frames to shed heat.
@@ -17,8 +17,8 @@ public enum ExportThermalThrottleDecision: Equatable, Sendable {
     case pause
 }
 
-public enum ExportThermalThrottlePolicy {
-    public struct Tuning: Sendable {
+public nonisolated enum ExportThermalThrottlePolicy {
+    public nonisolated struct Tuning: Sendable {
         /// Inter-frame delay at `.serious` (or low-power) — modest pacing.
         public var seriousDelaySec: Double = 0.05
         /// Inter-frame delay when only low-power mode is active (not hot).
@@ -37,14 +37,29 @@ public enum ExportThermalThrottlePolicy {
         case .critical:
             return .pause
         case .serious:
-            return .slow(interFrameDelaySec: tuning.seriousDelaySec)
+            return .slow(
+                interFrameDelaySec: sanitizedDelay(
+                    tuning.seriousDelaySec,
+                    fallback: Tuning().seriousDelaySec
+                )
+            )
         case .fair, .nominal:
             return lowPowerModeEnabled
-                ? .slow(interFrameDelaySec: tuning.lowPowerDelaySec)
+                ? .slow(
+                    interFrameDelaySec: sanitizedDelay(
+                        tuning.lowPowerDelaySec,
+                        fallback: Tuning().lowPowerDelaySec
+                    )
+                )
                 : .proceed
         @unknown default:
             // Unknown future states: pace conservatively rather than assume cool.
-            return .slow(interFrameDelaySec: tuning.seriousDelaySec)
+            return .slow(
+                interFrameDelaySec: sanitizedDelay(
+                    tuning.seriousDelaySec,
+                    fallback: Tuning().seriousDelaySec
+                )
+            )
         }
     }
 
@@ -60,5 +75,10 @@ public enum ExportThermalThrottlePolicy {
     public static func shouldEvaluate(frameIndex: Int, sampleEvery: Int) -> Bool {
         guard sampleEvery > 1 else { return true }
         return frameIndex % sampleEvery == 0
+    }
+
+    private static func sanitizedDelay(_ delay: Double, fallback: Double) -> Double {
+        guard delay.isFinite, delay > 0 else { return fallback }
+        return delay
     }
 }
