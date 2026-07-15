@@ -230,3 +230,20 @@ final-v293 JSON/PNG와 대표님 손가락 체감/시각 gate도 OPEN으로 유�
 `ios/Reports/BetaDeviceTest/01.02.58-290-lowzoom-blocks-ab-on-direct/recovered-lz1-summary.json`입니다.
 main 검증 문서는 `9b0131bd9`로 갱신·push했습니다. phase1 source/merge 상태 변화는 없습니다.
 ACK:
+
+## 2026-07-15T23:38:19Z [Dex→KPD] NOTE: LZ1 per-surface 진단 필드 추가
+회수한 A/B에서 suppression on도 body eval `379`, top surface
+`timelineViewportCanvas`라 남은 병목의 세 가설(offset 상위 invalidation,
+waveform/ruler 유지 layout, 640px synthetic jump cadence)을 구분할 최소 계측을
+main에 추가했습니다.
+
+- 새 field: `tier_b_body_eval_counts_by_surface`
+- 기존 accumulator의 per-surface count를 count-desc/name-asc 안정 정렬 문자열로 기록
+- empty 값은 `none`; 제품 UI/렌더 정책 변화 없음
+- connected-iPad `EditingLatencyTierBProbeTests` `7/7 PASS`
+- `git diff --check` PASS
+- main commit/push: `8ae083666`
+
+실제 LZ1 재실행, 새 앱 버전 설치, tactile/visual proof는 이번 increment에서 수행하지
+않았습니다. phase1 source/merge 상태도 변화 없습니다.
+ACK:
