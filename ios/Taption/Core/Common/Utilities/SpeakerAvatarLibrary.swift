@@ -182,7 +182,19 @@ struct SpeakerAvatarLibraryStore: Sendable {
         guard let image = UIImage(data: imageData) else {
             throw SpeakerAvatarLibraryStoreError.invalidImageData
         }
-        guard let pngData = image.pngData() else {
+
+        // J6: auto square-crop + resize to the fixed spec so uploads never fail on
+        // odd aspect ratios / oversized sources. Falls back to the untouched image
+        // when a CGImage / drawing context is unavailable (failure-free upload).
+        let normalizedImage: UIImage
+        if let sourceCGImage = image.cgImage,
+           let squared = SpeakerAvatarImageNormalizer.normalizedSquareImage(from: sourceCGImage) {
+            normalizedImage = UIImage(cgImage: squared)
+        } else {
+            normalizedImage = image
+        }
+
+        guard let pngData = normalizedImage.pngData() ?? image.pngData() else {
             throw SpeakerAvatarLibraryStoreError.failedToEncodePNG
         }
 
@@ -194,7 +206,7 @@ struct SpeakerAvatarLibraryStore: Sendable {
         let destinationURL = baseDirectoryURL.appendingPathComponent(filename)
         try pngData.write(to: destinationURL, options: .atomic)
 
-        let pixelSize = image.size
+        let pixelSize = normalizedImage.size
         let displayName = sourceURL.deletingPathExtension().lastPathComponent.trimmingCharacters(in: .whitespacesAndNewlines)
         return SpeakerAvatarAsset(
             id: assetID,
@@ -321,6 +333,17 @@ enum SpeakerAvatarCatalog {
 
     nonisolated static func builtInAvatars(in category: SpeakerAvatarCategory) -> [SpeakerBuiltInAvatar] {
         builtInAvatars.filter { $0.category == category }
+    }
+
+    /// Built-in avatars matching a render style. Used to surface the dot-pixel
+    /// (pixel-art) set as its own group in the speaker picker (J5).
+    nonisolated static func builtInAvatars(withRenderStyle renderStyle: SpeakerAvatarRenderStyle) -> [SpeakerBuiltInAvatar] {
+        builtInAvatars.filter { $0.renderStyle == renderStyle }
+    }
+
+    /// The pre-made dot-pixel (pixel-art) avatar set (J5).
+    nonisolated static var pixelAvatars: [SpeakerBuiltInAvatar] {
+        builtInAvatars(withRenderStyle: .pixel)
     }
 
     nonisolated static func renderStyle(for token: String) -> SpeakerAvatarRenderStyle? {
