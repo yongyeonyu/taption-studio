@@ -133,20 +133,31 @@ struct TimelineRulerView: View {
             ZStack(alignment: .topLeading) {
                 Rectangle().fill(editorInterfaceSettings.palette.panelBackground)
                 Canvas(rendersAsynchronously: TimelineRenderPerformanceTuning.usesAsyncTimelineRulerCanvas) { context, size in
-                    var frameTickPath = Path()
+                    // B1: fine subdivision ticks render as small round dots
+                    // (r≈1pt) rather than line segments. The major/second ticks
+                    // below stay as lines. Accumulate every dot into one path and
+                    // fill once so the per-frame Canvas cost is a single draw.
+                    let frameDotRadius: CGFloat = 1
+                    let frameDotCenterY: CGFloat = 40
+                    var frameDotPath = Path()
                     for x in renderData.frameTickPixelPositions {
                         let centerX = TimelineCanvasPixelAlignmentPolicy.pixelAlignedStrokeCenter(
                             x,
-                            lineWidth: 1,
+                            lineWidth: frameDotRadius * 2,
                             displayScale: displayScale
                         )
-                        frameTickPath.move(to: CGPoint(x: centerX, y: 36))
-                        frameTickPath.addLine(to: CGPoint(x: centerX, y: 43))
+                        frameDotPath.addEllipse(
+                            in: CGRect(
+                                x: centerX - frameDotRadius,
+                                y: frameDotCenterY - frameDotRadius,
+                                width: frameDotRadius * 2,
+                                height: frameDotRadius * 2
+                            )
+                        )
                     }
-                    context.stroke(
-                        frameTickPath,
-                        with: .color(editorInterfaceSettings.palette.mutedText.opacity(0.76)),
-                        lineWidth: 1
+                    context.fill(
+                        frameDotPath,
+                        with: .color(editorInterfaceSettings.palette.mutedText.opacity(0.76))
                     )
 
                     var secondTickPath = Path()
@@ -368,36 +379,24 @@ struct TimelineRulerView: View {
     }
 }
 
-/// Owner-approved commercial-NLE UX candidate: a downward-pointing marker pin
-/// drawn at the top of the timeline ruler.
+/// Owner-approved commercial-NLE UX candidate: a checkered-flag marker pin
+/// drawn at the top of the timeline ruler. Owner P6 unifies every marker
+/// surface on the `flag.checkered` glyph; P1 keeps the tint red.
 private struct TimelineMarkerPin: View {
     var body: some View {
         let quality = AdaptiveResourceGovernor.shared.currentBudget.editorPresentationQuality
-        Path { path in
-            path.move(to: CGPoint(x: 0, y: 0))
-            path.addLine(to: CGPoint(x: 9, y: 0))
-            path.addLine(to: CGPoint(x: 4.5, y: 8))
-            path.closeSubpath()
-        }
-        .fill(Color(red: 1.0, green: 0.23, blue: 0.19))
-        .overlay {
-            Path { path in
-                path.move(to: CGPoint(x: 0, y: 0))
-                path.addLine(to: CGPoint(x: 9, y: 0))
-                path.addLine(to: CGPoint(x: 4.5, y: 8))
-                path.closeSubpath()
-            }
-            .stroke(Color.yellow, lineWidth: 1.35)
-        }
-        .frame(width: 9, height: 8)
-        .shadow(
-            color: quality.decorativeOverlayEffectsEnabled
-                ? .black.opacity(0.4 * quality.shadowOpacityMultiplier)
-                : .clear,
-            radius: quality.decorativeOverlayEffectsEnabled ? 0.5 : 0,
-            x: 0,
-            y: quality.decorativeOverlayEffectsEnabled ? 0.5 : 0
-        )
+        Image(systemName: TimelineMarker.iconSystemName)
+            .font(.system(size: 11, weight: .bold))
+            .foregroundStyle(Color(red: 1.0, green: 0.23, blue: 0.19))
+            .frame(width: 12, height: 12)
+            .shadow(
+                color: quality.decorativeOverlayEffectsEnabled
+                    ? .black.opacity(0.4 * quality.shadowOpacityMultiplier)
+                    : .clear,
+                radius: quality.decorativeOverlayEffectsEnabled ? 0.5 : 0,
+                x: 0,
+                y: quality.decorativeOverlayEffectsEnabled ? 0.5 : 0
+            )
     }
 }
 

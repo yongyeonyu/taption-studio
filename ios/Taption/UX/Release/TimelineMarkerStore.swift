@@ -19,6 +19,12 @@ nonisolated struct TimelineMarker: Equatable, Sendable, Identifiable, Codable {
     }
 
     nonisolated static let defaultColorHex = "#FF3B30"
+
+    /// Owner P6: every marker surface (timeline pin, editor-row flag, memo
+    /// popup, delete menus) renders the same checkered-flag glyph so a bookmark
+    /// reads identically wherever it appears. Kept as a plain SF Symbol name
+    /// here so the value-typed model stays free of any SwiftUI dependency.
+    nonisolated static let iconSystemName = "flag.checkered"
 }
 
 /// Immutable-ish ordered collection of markers with insertion, removal and

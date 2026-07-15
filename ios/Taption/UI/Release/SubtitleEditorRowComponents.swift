@@ -503,7 +503,7 @@ struct SubtitleEditorRowContextMenuModifier: ViewModifier {
                 Button {
                     onContextAction(segment, .addMarker)
                 } label: {
-                    Label(appUILocalization.text(AppUIStrings.segmentContextMenuAddMarkerTitle), systemImage: "bookmark")
+                    Label(appUILocalization.text(AppUIStrings.segmentContextMenuAddMarkerTitle), systemImage: TimelineMarker.iconSystemName)
                 }
                 Divider()
                 Button(role: .destructive) {

@@ -108,14 +108,11 @@ struct TimelineMarkerMemoPopupView: View {
     }
 
     private var markerIcon: some View {
-        Image(systemName: "bookmark.fill")
+        // Owner P6: same checkered-flag glyph as the ruler pin / editor-row
+        // flag; P1 keeps the tint red.
+        Image(systemName: TimelineMarker.iconSystemName)
             .font(.system(size: 18, weight: .bold))
             .foregroundStyle(Color.red)
-            .overlay {
-                Image(systemName: "bookmark")
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(Color.yellow)
-            }
             .frame(width: 30, height: 30)
     }
 }
