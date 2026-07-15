@@ -47,6 +47,23 @@ KPD 자체검증(코드 정독) 완료. 자동화 커버/대표님 항목 표시
 게이트 온전 보존, 충돌 없이 클린. **새 해시**: S `7e522c810` / V2 `b65cb9f3c` /
 O2 `ab59625e6` / handoff `7ecde043c`(위 표의 구 해시는 rebase 전 값).
 
+## Phase 3 자체검증 (2026-07-16 KPD) — origin/phase3 `221b598eb`
+KPD 자체검증 ✅ PASS: A5 가위 tint(라이브)·Q7 단축키(라이브·기존 단축키 불변 보존)
+·A4 카탈로그/배치/팔레트(완성·테스트 40개). 6커밋 1758줄, 스코프 준수, merge-base
+= eca81db11(현 main 동기). 대표님 결정/Dex 태스크는 [owner_action_items.md](owner_action_items.md).
+
+| 항목 | KPD 자체검증 | 대표님/Dex 항목 |
+|---|---|---|
+| A5 컷 tint | ✅ 라이브(subtitle 파랑/clip 노랑, 4 transport 반영) | 없음 |
+| Q7 단축키 | ✅ 라이브·빈바인딩=현행 불변 | 없음 |
+| A4 카탈로그·뷰 | ✅ 완성·테스트 | ⬜ 레일 **미마운트**(Phase2 후 Dex) |
+| #9 올가미 | ⚠️ 의도적 no-op | ⬜ **결정**(제외/배선) |
+| #11 ABC | ⚠️ 의도적 no-op | ⬜ **결정**(제외/배선) |
+| #10 가나다 | ✅ 프로덕션 경로 배선 | ⬜ 해석 확인 |
+
+→ **phase3 머지 게이트**: 대표님 결정 2건(올가미·ABC) + 가나다 확인 + Dex iPad +
+순번(phase1·2 먼저). 자체검증은 통과했으나 순차·대표님항목으로 대기.
+
 ## 개발문서 흡수 (2026-07-15 2차 — 원본 아카이브)
 - development_plan.md 흡수: 장기 방향 — iPad 편집 UX 안정화 > TestFlight 준비 /
   장기적으로 FCP·LumaFusion·CapCut·VLLO급 **NLE-class 내부 구조로 완전 전환**

@@ -37,4 +37,31 @@
 > Dex iPad 검증만 남음.
 
 ---
-*(phase2~8은 각 자체검증 시점에 추가)*
+
+## Phase 3 (origin/phase3, 221b598eb) — 자체검증 ✅, 대표님 결정 2건 + Dex 마운트
+
+KPD 자체검증: A5 가위 tint(라이브)·Q7 단축키(라이브·기존 단축키 불변 보존)·A4
+카탈로그/뷰(완성·테스트 40개) 전부 PASS. 아래 미해결 시 phase3 머지 금지.
+
+### ⬜ [결정] 올가미(#9) 버튼 동작
+- freeform lasso 제스처 진입점이 코드에 없어 현재 **무동작(no-op)**. 택1:
+  - (A) v1에선 카탈로그에서 **제외/숨김**(가장 단순, KPD 추천)
+  - (B) 전용 제스처모드 진입 interaction 정의해 배선(추가 작업)
+  - (C) 기존 멀티선택 팝업(SubtitleSelectionActionPopupView)에 임시 연결
+
+### ⬜ [결정] ABC(#11) 영어 번역 버튼 동작
+- 단일 트리거 closure가 없어 현재 **무동작**. 택1:
+  - (A) v1 제외/숨김(KPD 추천 — 번역은 SubtitleLearningHostView 경로가 정본)
+  - (B) ContentView→EditorCanvasView에 onPrepareEnglishTranslation closure 추가 배선
+
+### ⬜ [확인] 가나다(#10) 해석
+- 계획서 "UITextChecker 스테이지" 대신 프로덕션 배선 경로 `onApplyWordCorrections(nil)`
+  (교정노트 적용)로 라이브 배선("기구현 호출, 재구현 금지" 준수). 이 해석 수용?
+
+### ⬜ [Dex 태스크] 레일·팔레트 마운트
+- Rail/PaletteView 완성·테스트됐으나 **하단 메뉴바 미마운트**(4개 Phase-2 충돌 파일
+  스레딩 필요). **Phase 2 land 후 Dex가 마운트**(120Hz·레이아웃 육안). 마운트 전
+  A4 버튼 UI는 미노출.
+
+---
+*(phase2·4·5·6~8은 각 자체검증 시점에 추가)*
