@@ -631,6 +631,11 @@ extension ContentViewModel {
             subtitles = publishPatch.subtitles
             invalidateTimelineCachesForProgressiveSubtitlePublish()
         }
+        // R5 — accumulate low-confidence recognized rows from this snapshot and
+        // prune to the rows currently present, for the editor review highlight.
+        whisperLowConfidenceSegmentIDs = SubtitleConfidenceHighlightPolicy
+            .updating(whisperLowConfidenceSegmentIDs, withRows: packet.snapshot.rows)
+            .intersection(Set(subtitles.map(\.id)))
         whisperProgressivePlaceholderSegmentIDs = plan.placeholderSegmentIDs
         whisperProgressiveRecognizingSegmentIDs = plan.recognizingSegmentIDs
         let playheadFrameAtApply = whisperProgressiveCurrentPlaybackFrame()

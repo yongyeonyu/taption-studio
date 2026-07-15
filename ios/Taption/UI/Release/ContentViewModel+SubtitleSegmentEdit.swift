@@ -54,6 +54,9 @@ extension ContentViewModel {
         let previousSubtitleIndexCache = subtitleIndexByIDCache
         let previousSnapCandidateCache = playheadSnapCandidateCache
         subtitles[index] = current.updatingText(newText)
+        // R5 — a user edit supersedes the recognizer's confidence, so clear the
+        // low-confidence review highlight for this row.
+        whisperLowConfidenceSegmentIDs.remove(segmentID)
         installTextOnlyCaches(
             segmentID: segmentID,
             text: newText,

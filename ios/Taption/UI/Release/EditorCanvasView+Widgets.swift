@@ -381,6 +381,7 @@ extension EditorCanvasView {
                 navigationFocusFrame: timelineNavigationFocusFrame,
                 overlappingSubtitleIDs: overlappingSubtitleIDs,
                 lintedSubtitleIDs: lintedSubtitleIDs,
+                lowConfidenceSubtitleIDs: lowConfidenceSubtitleIDs,
                 unsavedSubtitleChanges: unsavedSubtitleChanges,
                 subtitleStyleSettings: effectiveSubtitleStyleSettings,
                 isPremiumActive: isPremiumActive,

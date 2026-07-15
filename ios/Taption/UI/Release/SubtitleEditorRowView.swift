@@ -21,6 +21,7 @@ struct SubtitleEditorRowView: View, Equatable {
     let isSelected: Bool
     let isTimingOverlapping: Bool
     let hasLintFinding: Bool
+    let isLowConfidence: Bool
     let hasUnsavedTimingChange: Bool
     let hasUnsavedTextChange: Bool
     let subtitleStyleSettings: SubtitleStyleSettings
@@ -64,6 +65,7 @@ struct SubtitleEditorRowView: View, Equatable {
         isSelected: Bool,
         isTimingOverlapping: Bool,
         hasLintFinding: Bool,
+        isLowConfidence: Bool = false,
         hasUnsavedTimingChange: Bool,
         hasUnsavedTextChange: Bool,
         subtitleStyleSettings: SubtitleStyleSettings,
@@ -98,6 +100,7 @@ struct SubtitleEditorRowView: View, Equatable {
         self.isSelected = isSelected
         self.isTimingOverlapping = isTimingOverlapping
         self.hasLintFinding = hasLintFinding
+        self.isLowConfidence = isLowConfidence
         self.hasUnsavedTimingChange = hasUnsavedTimingChange
         self.hasUnsavedTextChange = hasUnsavedTextChange
         self.subtitleStyleSettings = subtitleStyleSettings
@@ -135,6 +138,7 @@ struct SubtitleEditorRowView: View, Equatable {
             lhs.isSelected == rhs.isSelected &&
             lhs.isTimingOverlapping == rhs.isTimingOverlapping &&
             lhs.hasLintFinding == rhs.hasLintFinding &&
+            lhs.isLowConfidence == rhs.isLowConfidence &&
             lhs.hasUnsavedTimingChange == rhs.hasUnsavedTimingChange &&
             lhs.hasUnsavedTextChange == rhs.hasUnsavedTextChange &&
             lhs.subtitleStyleSettings == rhs.subtitleStyleSettings &&

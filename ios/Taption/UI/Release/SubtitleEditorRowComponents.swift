@@ -278,10 +278,12 @@ extension SubtitleEditorRowView {
 
     var subtitleEditorDisplayText: some View {
         let displayLines = subtitleEditorTextLayout.displayLines
+        let showsLowConfidence = showsLowConfidenceHighlight
         return VStack(alignment: .leading, spacing: SubtitleEditorPanelLayoutMetrics.subtitleLineSpacing) {
             ForEach(Array(displayLines.enumerated()), id: \.offset) { _, line in
                 Text(line.isEmpty ? " " : line)
-                    .foregroundStyle(subtitleTextColor)
+                    .underline(showsLowConfidence, pattern: .dot)
+                    .foregroundStyle(showsLowConfidence ? lowConfidenceTextColor : subtitleTextColor)
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .frame(maxWidth: .infinity, minHeight: subtitleDisplayLineHeight, alignment: .leading)
@@ -344,6 +346,22 @@ extension SubtitleEditorRowView {
                 hasRecognizedVoiceInputText: VoiceInputPlaceholderPolicy.isRecognizedTranscript(segment)
             )
         )
+    }
+
+    /// R5 — the grey/dotted low-confidence review treatment applies only to an
+    /// untouched, non-overlapping recognized row, so it never masks the overlap
+    /// or unsaved-edit colors, which carry more urgent meaning.
+    var showsLowConfidenceHighlight: Bool {
+        isLowConfidence
+            && !segment.isGap
+            && !isTimingOverlapping
+            && !hasUnsavedTextChange
+    }
+
+    var lowConfidenceTextColor: Color {
+        editorInterfaceSettings.whiteModeEnabled
+            ? Color(red: 0.42, green: 0.45, blue: 0.50)
+            : Color.white.opacity(0.45)
     }
 
     var overlapAccent: Color {
