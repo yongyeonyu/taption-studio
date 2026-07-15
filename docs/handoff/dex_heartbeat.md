@@ -1,6 +1,6 @@
 # Dex 하트비트
 
-ts=2026-07-15T21:07:49Z
+ts=2026-07-15T21:17:49Z
 status=alive
 role=implementation, iPad verification, Git/main merge and branch cleanup
 cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
@@ -67,6 +67,9 @@ cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
   `errorHandler: nil`, unit surface는 요청 수만 검증하고 UI test는 `.notRunning`만
   허용함. 다음 기기 실험은 session ID/role/activationState와 destruction 오류를
   함께 기록하고 `runningForeground` 이탈 여부를 별도로 판정해야 원인을 구분 가능.
+- S lifecycle-log audit: 일반 Exit는 `exit_request_routed`/`home_exit_requested`만
+  기록하며 scenePhase 로그는 continued-analysis 활성 시에만 남음. 다음 최소 실험은
+  destruction error와 일반 resign/background/disconnect 결과를 함께 새로 계측해야 함.
 - v289 원본 xcresult 재감사: iPhone S/O2는 제품 assertion `2/2 FAIL`
   (`state == notRunning` 5초 timeout, `Apply All` widget-covered). iPad 2회는 모두
   automation-mode runner 초기화 timeout으로 실제 제품 assertion 실행 0건.
