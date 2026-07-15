@@ -106,96 +106,153 @@ struct ProjectBrowserView: View {
     @Environment(\.projectOpenRowTouchDownHandler) private var projectOpenRowTouchDownHandler
     @Environment(\.appUILocalization) private var appUILocalization
 
+    // Shared popup chrome (SubtitleImportRepairPopupView / ExportAdGate
+    // archetype): near-black panel, cyan accents, square strokes.
+    private static let panelBackground = Color(red: 0.035, green: 0.038, blue: 0.042)
+
     var body: some View {
-        NavigationStack {
-            List {
-                if entries.isEmpty {
-                    Section {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(appUILocalization.text(AppUIStrings.projectBrowserEmptyTitle))
-                                .font(.headline)
-                            Text(appUILocalization.text(AppUIStrings.projectBrowserEmptyDetail))
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                        }
-                        .padding(.vertical, 8)
-                    }
-                } else {
-                    Section {
-                        ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
-                            Button {
-                                onOpenProject(entry)
-                            } label: {
-                                HStack(spacing: 12) {
-                                    Image(systemName: "doc.text.fill")
-                                        .font(.system(size: 18, weight: .semibold))
-                                        .foregroundStyle(Color.accentColor)
-                                        .frame(width: 28)
+        VStack(alignment: .leading, spacing: 14) {
+            header
 
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        Text(entry.displayName)
-                                            .font(.system(size: 15, weight: .semibold))
-                                            .lineLimit(1)
-                                            .truncationMode(.middle)
-
-                                        Text(entry.folderDisplayName)
-                                            .font(.system(size: 12, weight: .medium, design: .monospaced))
-                                            .foregroundStyle(.secondary)
-                                            .lineLimit(1)
-                                            .truncationMode(.middle)
-
-                                        if let temporarySaveText = entry.lastTemporarySaveDisplayText {
-                                            Text(AppUIStrings.recentProjectTemporarySaveDetail(temporarySaveText))
-                                                .font(.system(size: 11, weight: .medium, design: .monospaced))
-                                                .foregroundStyle(Color.cyan)
-                                                .lineLimit(1)
-                                                .truncationMode(.middle)
-                                        }
-                                    }
-
-                                    Spacer(minLength: 8)
-
-                                    Image(systemName: "chevron.right")
-                                        .font(.system(size: 12, weight: .bold))
-                                        .foregroundStyle(.tertiary)
-                                }
-                                .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-                            }
-                            .buttonStyle(
-                                ProjectCardPressedFeedbackButtonStyle(
-                                    cornerRadius: 8,
-                                    tint: Color.accentColor,
-                                    onPressStarted: {
-                                        projectOpenRowTouchDownHandler(entry, "project_browser")
-                                    }
-                                )
-                            )
-                            .accessibilityLabel(AppUIStrings.openManagedProjectAccessibility(entry.displayName))
-                            .accessibilityIdentifier("button.project_browser.\(index)")
-                            .swipeActions(edge: .leading, allowsFullSwipe: false) {
-                                Button(role: .destructive) {
-                                    onDeleteProject(entry)
-                                } label: {
-                                    Label(appUILocalization.text(AppUIStrings.projectBrowserDeleteTitle), systemImage: "trash.fill")
-                                }
-                                .tint(.red)
-                            }
-                        }
-                    }
-                }
+            if entries.isEmpty {
+                emptyState
+            } else {
+                entryList
             }
-            .navigationTitle(appUILocalization.text(AppUIStrings.projectBrowserTitle))
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(appUILocalization.text(AppUIStrings.subtitleStyleCancelTitle), action: onDismiss)
-                }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Self.panelBackground.ignoresSafeArea())
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("sheet.project_browser")
+    }
 
-                ToolbarItem(placement: .primaryAction) {
-                    Button(appUILocalization.text(AppUIStrings.projectBrowserImportTitle), action: onImportProjectFile)
+    private var header: some View {
+        HStack(alignment: .center, spacing: 12) {
+            Image(systemName: "folder.fill")
+                .font(.system(size: 22, weight: .semibold))
+                .foregroundStyle(Color.cyan.opacity(0.95))
+                .frame(width: 32, height: 32)
+
+            Text(uiText(AppUIStrings.projectBrowserTitle))
+                .font(.system(size: 18, weight: .bold))
+                .foregroundStyle(Color.white)
+                .lineLimit(1)
+
+            Spacer(minLength: 8)
+
+            Button(uiText(AppUIStrings.subtitleStyleCancelTitle), action: onDismiss)
+                .buttonStyle(.plain)
+                .font(.system(size: 15, weight: .bold))
+                .foregroundStyle(Color.white.opacity(0.9))
+                .frame(height: 40)
+                .padding(.horizontal, 20)
+                .overlay(Rectangle().stroke(Color.cyan.opacity(0.54), lineWidth: 1))
+                .accessibilityIdentifier("button.project_browser.cancel")
+
+            Button(uiText(AppUIStrings.projectBrowserImportTitle), action: onImportProjectFile)
+                .buttonStyle(.plain)
+                .font(.system(size: 15, weight: .bold))
+                .foregroundStyle(Color.black)
+                .frame(height: 40)
+                .padding(.horizontal, 24)
+                .background(Color.cyan.opacity(0.95))
+                .accessibilityIdentifier("button.project_browser.import")
+        }
+    }
+
+    private var emptyState: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(uiText(AppUIStrings.projectBrowserEmptyTitle))
+                .font(.system(size: 15, weight: .bold))
+                .foregroundStyle(Color.white)
+            Text(uiText(AppUIStrings.projectBrowserEmptyDetail))
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(Color.white.opacity(0.68))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.white.opacity(0.045))
+        .overlay(Rectangle().stroke(Color.white.opacity(0.12), lineWidth: 1))
+    }
+
+    private var entryList: some View {
+        List {
+            ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+                Button {
+                    onOpenProject(entry)
+                } label: {
+                    entryRowLabel(entry)
+                }
+                .buttonStyle(
+                    ProjectCardPressedFeedbackButtonStyle(
+                        cornerRadius: 0,
+                        tint: Color.cyan,
+                        onPressStarted: {
+                            projectOpenRowTouchDownHandler(entry, "project_browser")
+                        }
+                    )
+                )
+                .accessibilityLabel(AppUIStrings.openManagedProjectAccessibility(entry.displayName))
+                .accessibilityIdentifier("button.project_browser.\(index)")
+                .listRowBackground(Color.white.opacity(0.045))
+                .listRowSeparatorTint(Color.white.opacity(0.12))
+                .swipeActions(edge: .leading, allowsFullSwipe: false) {
+                    Button(role: .destructive) {
+                        onDeleteProject(entry)
+                    } label: {
+                        Label(uiText(AppUIStrings.projectBrowserDeleteTitle), systemImage: "trash.fill")
+                    }
+                    .tint(.red)
                 }
             }
         }
-        .accessibilityIdentifier("sheet.project_browser")
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .overlay(Rectangle().stroke(Color.white.opacity(0.12), lineWidth: 1))
+    }
+
+    private func entryRowLabel(_ entry: RecentProjectEntry) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: "doc.text.fill")
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(Color.cyan.opacity(0.95))
+                .frame(width: 28)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(entry.displayName)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Color.white)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+
+                Text(entry.folderDisplayName)
+                    .font(.system(size: 12, weight: .medium, design: .monospaced))
+                    .foregroundStyle(Color.white.opacity(0.68))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+
+                if let temporarySaveText = entry.lastTemporarySaveDisplayText {
+                    Text(AppUIStrings.recentProjectTemporarySaveDetail(temporarySaveText))
+                        .font(.system(size: 11, weight: .medium, design: .monospaced))
+                        .foregroundStyle(Color.cyan)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+            }
+
+            Spacer(minLength: 8)
+
+            Image(systemName: "chevron.right")
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(Color.white.opacity(0.4))
+        }
+        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+    }
+
+    private func uiText(_ source: String) -> String {
+        appUILocalization.text(source)
     }
 }
 
