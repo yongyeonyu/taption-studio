@@ -826,6 +826,16 @@ extension ContentViewModel {
         }
     }
 
+    /// R4 — the locale WhisperKit recognition is pinned to. An explicit project
+    /// language wins; "Automatic" prefers the device language over a blind
+    /// Korean default. Any downstream queue (Batch Studio) should inherit this.
+    func whisperRecognitionResolvedLocaleIdentifier() -> String {
+        WhisperRecognitionLanguagePinPolicy.resolve(
+            projectLocaleIdentifier: editorInterfaceSettings.voiceInputLocaleIdentifier,
+            systemLocaleIdentifier: Locale.current.identifier
+        ).localeIdentifier
+    }
+
     private func consumeWhisperMenuSTT1ProgressiveStream(
         mediaURL: URL,
         modelURL: URL,
@@ -842,7 +852,7 @@ extension ContentViewModel {
             scratchDirectory: scratchURL,
             duration: duration,
             windowDuration: performanceProfile.firstStableWindowDuration,
-            localeIdentifier: editorInterfaceSettings.voiceInputLocaleIdentifier ?? "ko-KR",
+            localeIdentifier: whisperRecognitionResolvedLocaleIdentifier(),
             vocabularyPrompt: whisperRecognitionVocabularyPrompt(),
             modelID: modelID,
             sourceLabel: Self.whisperProgressiveRecognitionSourceLabel,
@@ -1031,7 +1041,7 @@ extension ContentViewModel {
                     scratchDirectory: scratchDirectory,
                     duration: duration,
                     windowDuration: performanceProfile.firstStableWindowDuration,
-                    localeIdentifier: editorInterfaceSettings.voiceInputLocaleIdentifier ?? "ko-KR",
+                    localeIdentifier: whisperRecognitionResolvedLocaleIdentifier(),
                     modelID: candidate.runtimeModelID,
                     sourceLabel: "STT2 Turbo Full Comparison",
                     performanceProfile: performanceProfile,
@@ -1076,7 +1086,7 @@ extension ContentViewModel {
                     modelFolder: stt2ModelURL,
                     scratchDirectory: scratchDirectory,
                     ranges: recheckPlan.ranges,
-                    localeIdentifier: editorInterfaceSettings.voiceInputLocaleIdentifier ?? "ko-KR",
+                    localeIdentifier: whisperRecognitionResolvedLocaleIdentifier(),
                     performanceProfile: performanceProfile
                 )
                 stt2Rows = output.rows

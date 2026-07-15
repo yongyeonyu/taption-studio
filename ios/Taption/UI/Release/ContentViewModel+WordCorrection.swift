@@ -82,7 +82,9 @@ extension ContentViewModel {
     /// so the decoder is biased toward the spellings the user keeps fixing. nil
     /// when the note contributes no usable terms.
     func whisperRecognitionVocabularyPrompt() -> String? {
-        let language = SubtitleLearningRuntime.languageKey(for: editorInterfaceSettings.voiceInputLocaleIdentifier)
+        // Scope the glossary to the same language recognition is pinned to (R4),
+        // so "Automatic" on a non-Korean device still selects the right rules.
+        let language = SubtitleLearningRuntime.languageKey(for: whisperRecognitionResolvedLocaleIdentifier())
         return WhisperRecognitionVocabularyPromptPolicy.prompt(
             from: wordCorrectionNoteStore.load(),
             language: language
