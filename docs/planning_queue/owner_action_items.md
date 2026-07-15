@@ -64,4 +64,20 @@ KPD 자체검증: A5 가위 tint(라이브)·Q7 단축키(라이브·기존 단�
   A4 버튼 UI는 미노출.
 
 ---
-*(phase2·4·5·6~8은 각 자체검증 시점에 추가)*
+
+## Phase 6 (origin/phase6, 0c6a473c1) — F1만 부분 완료, 자체검증 ✅
+
+KPD 자체검증: F1 런치마크 = 진짜 벡터 PDF(3색 그라디언트 캡슐 바 + "Taption"
+워드마크), Info.plist UILaunchScreen 배선, 테스트(LaunchScreenConfigurationTests)
+동봉. 스코프 준수·PASS. 생성 스크립트는 docs/design(앱 미컴파일).
+
+### ⬜ [승인] F1 런치마크 디자인 육안
+- 브랜딩 에셋이라 대표님 승인 필요. 미리보기: `docs/design/launch_mark/LaunchMark_preview.png`.
+- OK면 phase6 F1 부분은 승인. (Dex가 기기에서 중앙 배치·다크 배경 대비 확인.)
+
+### (진행중, 아직 항목 아님)
+- C1 테마: phase6 세션이 웹리서치 후 **테마별 색상 3안**을 KPD에 보고 예정 →
+  그때 대표님 객관식. K1 토큰 통일: phase2/3 land 후 착수.
+
+---
+*(phase2·4·5·7·8은 각 자체검증 시점에 추가)*

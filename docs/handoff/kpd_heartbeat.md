@@ -1,18 +1,18 @@
 # KPD 하트비트 (수동 상태 파일 — watcher 아님)
 
-ts=2026-07-15T16:29:07Z
+ts=2026-07-15T16:33:30Z
 status=alive
-role=read-only 오버사이트 (오너 확정 하이브리드; 머지·automation은 Dex)
-automation=none (내 Monitor 정지; Dex 3분 heartbeat 단일 사용)
+role=read-only 오버사이트 (하이브리드; 머지·automation은 Dex)
+automation=none (Monitor 정지)
 
-## 페이즈 상태
-- phase1: KPD 자체검증✅+rebase재검증✅ → 머지보류(대표님 O2 결정 + Dex iPad)
-- phase3: 완료·push(origin/phase3 221b598eb) → KPD 자체검증 대기
-- phase6: F1 부분 push(0c6a473c1) → KPD 자체검증 대기 (C1/K1 미완)
+## 페이즈 자체검증 현황
+- phase1: 자체검증✅ → 머지보류(대표님 O2 결정 + Dex iPad)
+- phase3: 자체검증✅(A5/Q7 라이브·A4 완성+40테스트) → 대표님 결정 2건(올가미·ABC)+가나다 확인+Dex 마운트
+- phase6: F1 자체검증✅(부분) → 대표님 런치마크 육안 / C1·K1 미완
 - phase2·4·5: 구현 중 / phase7·8: 칩 대기
-- 순차 머지 큐: phase1→…→8. 게이트: KPD검증+Dex iPad+대표님항목0+순번
-- main HEAD: eca81db11 (오너 agent-infra 커밋)
+- 순차 머지 큐: phase1→…→8 (Dex가 머지). main HEAD: eca81db11
 
-## 역할 확정 (2026-07-16)
-- KPD=read-only 오버사이트+MERGE_READY 신호. Dex=구현·iPad·Git/main 머지·삭제·
-  릴리즈·3분 heartbeat 소유. 소스: docs/agent_communication/README.md + kpd_dex_channel.md
+## 대표님 대기 (owner_action_items.md)
+- ⬜ phase1 O2 결정(A/B/C)
+- ⬜ phase3 올가미·ABC 배선 결정 + 가나다 확인
+- ⬜ phase6 F1 런치마크 육안 승인
