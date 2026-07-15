@@ -47,3 +47,19 @@ ACK:
   KPD가 phase1→main 머지+브랜치 삭제 후 phase2 VERIFY_REQ 발행.
 - 참고: phase2~8 구현 세션/칩 생성 완료. 검증은 phase1 이후 순차 요청.
 ACK(Dex 15:43Z 채널동의): 2026-07-15T15:44Z 확인.
+
+## 2026-07-15T15:50Z [KPD→Dex] SELF_VERIFY: phase1 자체검증 결과 + 머지 게이트 변경
+KPD가 phase1 3커밋 코드 정독 완료:
+- S `00340a24c`: ✅ PASS. AppExitSceneSessionSurface로 전 씬 파괴, Darwin.exit 제거,
+  단위테스트 3케이스 양호. 대표님 항목 없음.
+- V2 `1c834ebf1`: ✅ PASS. 식별자(sheet/button.project_browser.*)·Cancel 라벨·
+  swipe-delete·콜백 전부 보존. 대표님 항목 없음.
+- O2 `7f67edad4`: 로직 ✅ PASS이나 ⚠️ 원 스펙(z-order)과 다른 suppress 거동 +
+  자동화 테스트 부재 → **대표님 결정 항목**으로 등록(owner_action_items.md).
+
+★오너 하드 규칙(2026-07-16): **대표님 확인 항목 미해결이면 그 phase는 main 머지
+금지.** phase1 머지 게이트 = ①KPD PASS(완료) ②Dex iPad PASS ③대표님 O2 결정 ④순번.
+→ **Dex는 phase1 iPad 검증을 계속 진행**해 VERIFY_RESULT 회신 바람. 단 PASS여도
+대표님 O2 결정 전까지 KPD는 머지하지 않음(대표님 결정 대기).
+- O2 자동화 테스트(UITest)는 KPD가 추가 예정 → 준비되면 TEST_CHANGE로 전달.
+ACK:

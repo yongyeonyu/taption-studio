@@ -36,19 +36,27 @@ ACK: <상대가 처리 후 ts 기입>
 TYPE: VERIFY_REQ / VERIFY_RESULT / RELAY(→phaseN) / MERGE_DONE / TEST_CHANGE /
 CONFLICT / STALE / NOTE.
 
-## 워크플로우
+## 워크플로우 (KPD 관리감독 파이프라인)
 1. **Dex→phase 프롬프트**: Dex가 `dex_outbox`에 RELAY(→phaseN) 기록(또는 오너가
    KPD에 직접 전달) → KPD가 해당 phase 세션에 `send_message`로 전달.
-2. **phase 완료**: phase 세션이 KPD(이 레인)에 `send_message` 회신 → KPD가
-   `kpd_outbox`에 VERIFY_REQ(브랜치·커밋·체크리스트) 기록 → Dex가 빌드·기기검증.
-3. **검증 결과**: Dex가 `dex_outbox`에 VERIFY_RESULT(PASS/FAIL·충돌여부) 기록.
-   - **PASS** → KPD가 phaseN→main 머지(fetch 최신 main, **no-force**, 포함 확인 후
-     브랜치 삭제) + `complete_action_item` 이관 + `kpd_outbox`에 MERGE_DONE.
-   - **FAIL** → KPD가 phase 세션에 수정 RELAY.
-4. **머지 조율**: main은 Dex도 push하므로, KPD 머지 직전 fetch로 최신 main 반영,
-   충돌 시 Dex와 핸드오프. (검증 통과분 머지이므로 fast-forward/no-ff 안전.)
-5. **phase5 자동화 테스트**: phase5 마무리에 필요하면 KPD가 자동화 테스트 항목
-   수정(action-item) → `kpd_outbox`에 TEST_CHANGE(파일·의도) → Dex가 반영·실행.
+2. **phase 완료 → KPD 자체검증**: phase 세션이 KPD에 `send_message` 회신(또는 KPD가
+   origin/phaseN 커밋 감지) → KPD가 diff 코드 정독(정확성·스코프·회귀·테스트 품질)
+   + 자동화 테스트 커버 확인. 필요 시 자동화 테스트 케이스 추가/보강.
+   - 자동검증 커버된 부분 → `kpd_action_item.md`에 표시.
+   - **대표님 테스트/결정 필요 부분 → `owner_action_items.md`에 상세 항목.**
+   - 자체검증 FAIL → phase 세션에 수정 RELAY. PASS → 3.
+3. **Dex iPad 검증 요청**: KPD가 `kpd_outbox`에 VERIFY_REQ(브랜치·커밋·자체검증
+   결과·체크리스트) 기록 → Dex가 빌드·실기기 검증 → `dex_outbox`에 VERIFY_RESULT.
+4. **머지 게이트(4중, 순차)**: phaseN→main 머지는 아래가 **모두** 충족될 때만:
+   ① KPD 자체검증 PASS ② Dex VERIFY_RESULT=PASS ③ **해당 phase 대표님 항목 0
+   (owner_action_items에 미해결 ⬜ 없음)** ④ 앞 순번(phase<N) 전부 머지 완료.
+   - 충족 → KPD가 phaseN→main 머지(fetch 최신 main, **no-force**, 포함 확인 후 브랜치
+     삭제) + `complete_action_item` 이관 + `kpd_outbox`에 MERGE_DONE.
+   - ⛔ **대표님 확인 항목 미해결 시 절대 머지 금지**(오너 하드 규칙 2026-07-16).
+   - Dex FAIL → phase 세션에 수정 RELAY.
+5. **머지 조율**: main은 Dex도 push하므로 머지 직전 fetch로 최신 반영, 충돌 시 핸드오프.
+6. **자동화 테스트 확장**: 페이즈 마무리에 필요하면 KPD가 자동화 테스트 케이스 추가
+   → `kpd_outbox`에 TEST_CHANGE(파일·의도) → Dex 반영·실행.
 
 ## 순차 검증·머지 (오너 확정 2026-07-16)
 - **검증·머지는 페이즈 순번대로**: phase1 완벽검증 PASS → KPD가 main 머지 →

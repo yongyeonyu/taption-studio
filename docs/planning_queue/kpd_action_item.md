@@ -30,6 +30,19 @@
 | **14** | TTS | N1-N13 (Personal Voice/채움/더빙/화자보이스/발음사전) | 상 |
 | **15** | 릴리즈 준비 | 로드맵 이관분: 유료출시 표면 클린업(공개 무광고 플로우/프라이버시/Help/스토어 카피/가격), 앱스토어 메타·스크린샷·리뷰노트, 터치표면 기기검증 | 중 |
 
+## Phase 1 자체검증·검증상태 (2026-07-16 KPD)
+KPD 자체검증(코드 정독) 완료. 자동화 커버/대표님 항목 표시. 상세 대표님 결정은
+[owner_action_items.md](owner_action_items.md).
+
+| 항목 | KPD 자체검증 | 자동화 테스트 커버 | 대표님 항목 | 머지 게이트 |
+|---|---|---|---|---|
+| S 종료버그 `00340a24c` | ✅ PASS (전 씬 파괴·Darwin.exit 제거) | ✅ AppExitControllerTests 3케이스(단위) | 없음 | Dex iPad |
+| V2 팝업스타일 `1c834ebf1` | ✅ PASS (식별자·라벨·swipe 보존) | ✅ 기존 UITest(라벨 탭) | 없음 | Dex iPad |
+| O2 z-order `7f67edad4` | ✅ 로직 PASS / ⚠️스펙변경(suppress) | ❌ 없음 (UITest 추가 예정) | ⬜ **결정**(suppress 수용?) | **대표님 결정 + Dex** |
+
+→ **phase1 머지 보류**: O2 대표님 결정 미해결. S·V2는 개별 통과여도 페이즈 단위
+순차 머지라 phase1 전체가 대기(대표님 결정 → Dex iPad PASS → 머지).
+
 ## 개발문서 흡수 (2026-07-15 2차 — 원본 아카이브)
 - development_plan.md 흡수: 장기 방향 — iPad 편집 UX 안정화 > TestFlight 준비 /
   장기적으로 FCP·LumaFusion·CapCut·VLLO급 **NLE-class 내부 구조로 완전 전환**
