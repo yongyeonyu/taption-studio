@@ -59,6 +59,12 @@
 - This demonstrates a material p95 improvement, not complete frame-health
   closure: dropped intervals did not improve and the longest stall regressed.
   The final-v293 runner JSON/PNG and Mac-side image review remain unavailable.
+- A later v293 per-surface diagnostic rerun did not reach `LZ1`: the preceding
+  physical XCTest install had reset the app data container, leaving only the
+  new proof-log sentinel. The terminal row reports `media_file_exists=false`,
+  `paired_subtitle_file_exists=false`, subtitle count `24` versus expected
+  `1,000`, and no `LZ1` row. This is a fixture-precondition failure, not a
+  product/performance failure; the 1.74 GB fixture was not restaged.
 - The deterministic candidate proof instead verifies the eliminated work
   directly: 10,000 hidden-zoom subtitle resolutions invoke the visible builder
   `0` times, and 10,000 hidden-zoom NLE clip resolutions perform cache rebuilds
