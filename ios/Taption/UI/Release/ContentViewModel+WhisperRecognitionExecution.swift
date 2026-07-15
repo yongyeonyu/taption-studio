@@ -892,10 +892,62 @@ extension ContentViewModel {
                 progress: packet.progress.fraction
             )
         }
+        // R2 — silence-hallucination filter. Runs on every build (the STT2
+        // post-pass below is internal-only), removing rows that never overlap
+        // VAD speech before the final rows are handed onward. Republishing the
+        // smaller final snapshot removes the phantom rows from the timeline.
+        if let finalPacket = lastPacket {
+            let filtered = WhisperRecognitionHallucinationFilterPolicy.filter(
+                rows: finalPacket.snapshot.rows,
+                vadSpeechRanges: vadPlan.speechRanges
+            )
+            if filtered.didDropAny {
+                let correctedPacket = Self.whisperPacket(finalPacket, replacingRows: filtered.keptRows)
+                lastPacket = correctedPacket
+                await applyWhisperProgressiveSnapshotPreparingOffMain(correctedPacket)
+                logAutomation(
+                    "whisper_r2_hallucination_filter",
+                    fields: [
+                        "dropped_row_count": .int(filtered.droppedRows.count),
+                        "kept_row_count": .int(filtered.keptRows.count),
+                        "vad_speech_range_count": .int(vadPlan.speechRanges.count)
+                    ]
+                )
+            }
+        }
         return WhisperMenuSTT1ProgressiveResult(
             snapshotCount: snapshotCount,
             lastAudioPreprocessingMetrics: lastAudioPreprocessingMetrics,
             lastPacket: lastPacket
+        )
+    }
+
+    /// Rebuilds a progressive snapshot packet with a replacement row set,
+    /// preserving all other packet/snapshot metadata. Used by the R2 filter to
+    /// republish a final packet with the silence hallucinations removed.
+    private nonisolated static func whisperPacket(
+        _ packet: WhisperRecognitionProgressiveSnapshotPacket,
+        replacingRows rows: [WhisperRecognitionDraftRow]
+    ) -> WhisperRecognitionProgressiveSnapshotPacket {
+        WhisperRecognitionProgressiveSnapshotPacket(
+            jobID: packet.jobID,
+            windowID: packet.windowID,
+            windowRange: packet.windowRange,
+            snapshot: WhisperRecognitionDraftTimelineSnapshot(
+                rows: rows,
+                dirtyRanges: packet.snapshot.dirtyRanges,
+                generatedThrough: packet.snapshot.generatedThrough
+            ),
+            progress: packet.progress,
+            sequence: packet.sequence,
+            isFinal: packet.isFinal,
+            windowStrategyID: packet.windowStrategyID,
+            vadWindowPolicy: packet.vadWindowPolicy,
+            plannedWindowCount: packet.plannedWindowCount,
+            effectiveWindowDuration: packet.effectiveWindowDuration,
+            resolvedLocaleIdentifier: packet.resolvedLocaleIdentifier,
+            audioPreprocessingMetrics: packet.audioPreprocessingMetrics,
+            runtimeMetrics: packet.runtimeMetrics
         )
     }
 
