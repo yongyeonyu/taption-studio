@@ -1,6 +1,6 @@
 # Dex 하트비트
 
-ts=2026-07-15T23:17:49Z
+ts=2026-07-15T23:28:17Z
 status=alive
 role=implementation, iPad verification, Git/main merge and branch cleanup
 cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
@@ -18,6 +18,10 @@ cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
   final-v293 JSON/PNG와 Mac-side visual proof도 계속 OPEN.
 - raw candidate는 iPad remote exact JSONL 단일 복사로 회수했고 SHA-256/요약을 로컬
   Reports에 보존. main 검증 문서 commit `9b0131bd9` push 완료.
+- 남은 LZ1 top surface는 off/on 모두 `timelineViewportCanvas`, on body eval `379`.
+  경쟁 가설은 offset 상위 invalidation, 유지 waveform/ruler layout, 640px synthetic
+  jump cadence이며 cheapest split은 기존 per-surface body-count 전체 분포 logging임.
+  계측 소스 변경은 owner 확인 전 보류.
 - main `9b0131bd9`, `main...origin/main = 0 0`, worktree clean.
 - `origin/phase1` tip `6966140c0`: O2 explicit callback/pinned footer
   `c3b06cfdc`; 구현 worktree clean/sync. generic app+test build-for-testing와
