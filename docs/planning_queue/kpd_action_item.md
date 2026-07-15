@@ -248,3 +248,11 @@ Registry ③ disable 목록 = KPD 제안 → 오너 확정 ④ 글꼴 = 다운�
 4. **녹음 직후 원터치 재생 확인** + 대본 줄에 녹음완료 체크마크(진행률 %).
 5. **녹음 길이 자동 리플**: 녹음이 대본 예상 길이보다 길면 이후 자막 자동 밀기
    (M 토글 기본 on in 대본 모드).
+
+## GROUP N — 내 목소리 TTS (대본 모드 연계, 조사 항목)
+- [ ] N1 1차: **Apple Personal Voice**(iOS 17+) — 사용자 훈련 목소리를
+      AVSpeechSynthesizer 권한으로 사용, 대본 모드 "미녹음 구간 내 목소리 합성".
+      한국어 지원 여부 기기 확인(Dex).
+- [ ] N2 2차 조사: 오픈라이선스 클로닝 TTS 온디바이스 실현성 —
+      CosyVoice2(Apache-2.0)/OpenVoice v2(MIT)/GPT-SoVITS(MIT)만 후보.
+      XTTS-v2/F5/Fish/ChatTTS 가중치는 비상업 라이선스라 배제.
