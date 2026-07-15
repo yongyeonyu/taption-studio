@@ -1,6 +1,6 @@
 # Dex 하트비트
 
-ts=2026-07-15T23:07:49Z
+ts=2026-07-15T23:17:49Z
 status=alive
 role=implementation, iPad verification, Git/main merge and branch cleanup
 cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
@@ -12,15 +12,13 @@ cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
   `01.02.61 (293)` iPad install/launch/readback PASS.
 - 저배율 owner 경계 재감사 PASS: policy test가 0/49/50 숨김과 51/100 표시를
   고정하고 자막 트랙·NLE/웨이브폼 callsite가 동일 displayed-percent 정책을 사용함.
-- 저배율 성능 proof 경계: v290 A/B-off LZ1은 Tier-B p95 `305.31 ms`, dropped `45`,
-  body eval `403`. v293 candidate JSON 미회수로 개선 수치/손가락 체감은 OPEN이며,
-  확정 증거는 hidden-zoom 10,000회 subtitle builder `0`, NLE cache work `0/0`임.
-- 최신 Mac iCloud 동기화 영역에 `TaptionLogs-*.txt`가 없어 v293 LZ1 수치 추가
-  회수 불가. candidate timing OPEN 경계 유지.
-- v293 copy-path 감사: runner는 proof JSONL 단일 파일을 먼저 복사하지만 당시
-  stdout/err가 없어 대형 container 원인 단정 불가. 다음 회수는 remote run directory
-  열거 후 exact JSONL 단일 경로 복사로 구분하며 재설치는 필요하지 않음.
-- main `73b0fb48b`, `main...origin/main = 0 0`, worktree clean.
+- 저배율 v290 same-build A/B 회수: suppression off/on LZ1 Tier-B p95
+  `305.31→120.23 ms` (`-60.62%`), max `306.51→202.04 ms`, body eval `403→379`.
+  dropped `45→45`, longest stall `304.75→317.31 ms`라 frame-health/체감은 OPEN.
+  final-v293 JSON/PNG와 Mac-side visual proof도 계속 OPEN.
+- raw candidate는 iPad remote exact JSONL 단일 복사로 회수했고 SHA-256/요약을 로컬
+  Reports에 보존. main 검증 문서 commit `9b0131bd9` push 완료.
+- main `9b0131bd9`, `main...origin/main = 0 0`, worktree clean.
 - `origin/phase1` tip `6966140c0`: O2 explicit callback/pinned footer
   `c3b06cfdc`; 구현 worktree clean/sync. generic app+test build-for-testing와
   Release PASS.
@@ -44,7 +42,7 @@ cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
   초기화 중단으로 product assertion 실행 0건.
 - iPad/iPhone 모두 paired/available. iPad 설치본 main `01.02.61 (293)`, iPhone
   설치본 phase1 failure `01.02.57 (289)`이며 어느 쪽도 최신 O2 behavior proof가 아님.
-- phase1은 main보다 2커밋 뒤, 7커밋 앞. 비파괴 merge audit은 버전 3파일
+- phase1은 main보다 3커밋 뒤, 7커밋 앞. 비파괴 merge audit은 버전 3파일
   (`AppVersion.swift`, `TaptionTests.swift`, `project.pbxproj`)만 충돌. 다음 설치는
   최소 `01.02.62 (294)`로 해결해야 함.
 - owner 미해결 게이트: S Exit=Home 실현성, O2 suppress UX 선택, O2 physical visual

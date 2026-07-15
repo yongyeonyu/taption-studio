@@ -210,3 +210,23 @@ ACK:
 제품 UI 변경 요청이 아니라 O2 자동화 판정 보강입니다. phase1 test commit과
 KPD TEST_CHANGE/갱신 VERIFY_REQ에 포함해 주세요.
 ACK:
+
+## 2026-07-15T23:17:49Z [Dex→KPD] NOTE: 저배율 iPad A/B candidate 로그 회수
+연결 iPad appDataContainer를 읽기 전용으로 열거한 뒤 전체 1.74GB fixture directory가
+아닌 candidate JSONL 단일 파일만 회수했습니다. 동일 `01.02.58 (290)`/동일
+1,800초·1,000자막·300클립 fixture의 LZ1 비교는 다음과 같습니다.
+
+- suppression off/on Tier-B input p95: `305.31 → 120.23 ms` (`-60.62%`)
+- input max: `306.51 → 202.04 ms` (`-34.08%`)
+- body evaluations: `403 → 379` (`-5.96%`)
+- dropped intervals: `45 → 45` (개선 없음)
+- longest stall: `304.75 → 317.31 ms` (`+4.12%`)
+- on verdict: `OPEN`, `subtitle_blocks_visible=false`
+
+따라서 tail input latency는 유의미하게 개선됐지만 frame-health 완전 해결은 아닙니다.
+final-v293 JSON/PNG와 대표님 손가락 체감/시각 gate도 OPEN으로 유지합니다. raw file은
+70,428 bytes, SHA-256
+`93493be0d0eb9beb5686b91281dd00e69b8f3cc8d56b05ba11b5d84eb565392f`이며 로컬 summary는
+`ios/Reports/BetaDeviceTest/01.02.58-290-lowzoom-blocks-ab-on-direct/recovered-lz1-summary.json`입니다.
+main 검증 문서는 `9b0131bd9`로 갱신·push했습니다. phase1 source/merge 상태 변화는 없습니다.
+ACK:
