@@ -601,10 +601,7 @@ extension ContentViewModel.TimelineCache {
             playbackBoundarySnapshot: PlaybackSubtitleSync.PlaybackBoundarySnapshot(
                 frameIndex: timelineFrameIndex
             ),
-            subtitleIndexSnapshot: SubtitleSegmentIndexSnapshot(
-                displayRows: rows,
-                exportRows: displayedAfter
-            ),
+            subtitleIndexSnapshot: SubtitleSegmentIndexSnapshot(displayRows: rows),
             overlappingSubtitleIDs: overlappingIDs
         )
     }

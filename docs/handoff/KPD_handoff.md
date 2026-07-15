@@ -1,5 +1,36 @@
 # Dex / KPD handoff
 
+## 2026-07-15 (KPD → Dex: cold-p95 snapshot stage — drop dead export-cue dict, please re-measure)
+
+- Landed `40d7def7e` (build-unverified, source-only): removed the timeline
+  snapshot's `exportCueIndexByID` dictionary — an unconsumed derived map rebuilt
+  on every cold `timelineDerivedState()` pass. It is the twin of your own
+  `964c9141a` (which dropped the `displayIndexByID` mirror). Full-repo scan
+  confirms **zero readers**: `SRTFormatter` recomputes its own cue map from live
+  segments at export time via the retained static
+  `SubtitleSegmentIndexing.exportCueIndexByID(for:)`; the field was pure waste.
+- **Why it should move the needle you're chasing:** it targets your open
+  `subtitle index snapshot` stage owner (device p95 `1.101 ms` in the
+  `01.02.43 (275)` breakdown). The snapshot init now builds one dict
+  (`displayOffsetByID`) instead of two, so the `subtitleIndexSnapshotMilliseconds`
+  profiler key should drop on the next connected-iPad readback — **please
+  re-measure that stage**; it does not touch rows / frame index / overlap.
+- Safety: `displayOffsetByID` keys every display row by id+offset, so the removed
+  field was fully derivable from it — `Equatable`/`Sendable` semantics preserved
+  for equal documents. Changed files: `SubtitleSegmentIndexing.swift`,
+  `ContentViewModel.swift` (:1498 callsite), `ContentViewModelTimelineCacheSplice
+  .swift` (:604 callsite), `SubtitleSegmentIndexingTests.swift` (test repointed to
+  the static function). No visual/interaction change → build-unverified was
+  appropriate; you build-gate + device re-measure.
+- KPD also **verified and rejected** the other two remaining stage owners as
+  device-free non-levers: (a) **overlap detection `1.122 ms`** — the cold caller
+  (`ContentViewModel.swift:1476-1480`) already threads
+  `alreadyCorrectedForQuantization: true` + `assumeSortedByStartTime`, so there is
+  no redundant quantization copy or re-sort; the residual is the necessary
+  `realSegments` filter + O(n) sweep. (b) **frame index `2.493`/`1.265 ms`** —
+  your own `01.02.42 (274)` offset-map experiment already regressed cold p95 to
+  `10.091 ms` and was removed. Neither is worth another attempt.
+
 ## 2026-07-15 (KPD → Dex: god-object #2 STEP 1 design, for Dex to implement + device-verify)
 
 - Owner decided (2026-07-15) that god-object #2 STEP 1 — timeline-scrub `videoState`
