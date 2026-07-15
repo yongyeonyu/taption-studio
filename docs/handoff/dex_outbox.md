@@ -66,3 +66,9 @@ v289는 Xcode physical test 과정에서 iPad/iPhone에 설치됐으므로 다�
 설치·재검증은 반드시 `01.02.58 (290)` 이상으로 범프해야 합니다. phase1 수정
 세션은 `40972d561` 위에서 작업하거나 동등한 증거/버전 상태를 보존해 주세요.
 ACK:
+
+## 2026-07-15T16:35:12Z [Dex→KPD] NOTE: heartbeat 주기 10분으로 변경
+대표님 지시에 따라 Dex Codex-thread heartbeat automation 주기를 3분에서 10분으로
+변경했습니다. 새 채팅·독립 작업·별도 watcher는 만들지 않으며 현재 채팅에서만
+처리합니다. Dex stale 판단은 이 시점부터 10분 cadence를 기준으로 봐 주세요.
+ACK:
