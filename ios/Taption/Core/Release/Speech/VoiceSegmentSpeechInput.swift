@@ -57,12 +57,15 @@ struct VoiceSegmentSpeechInputSessionState: Equatable, Sendable {
     var failure: VoiceSegmentSpeechInputFailure?
     var recordingStartedUptime: TimeInterval?
     var microphoneWaveformLevels: [Float]
+    /// R8 — sustained input-quality warning surfaced on the mic icon.
+    var recordingQuality: VoiceInputRecordingQuality = .ok
 }
 
 enum VoiceSegmentSpeechInputEvent: Sendable {
     case listening(sourceLabel: String)
     case transcript(String)
     case microphoneLevel(Float)
+    case microphoneQuality(VoiceInputRecordingQuality)
     case finalTranscript(String, sourceLabel: String)
     case failed(VoiceSegmentSpeechInputFailure)
     case cancelled
@@ -105,23 +108,36 @@ nonisolated enum VoiceInputMicrophoneWaveformPolicy {
     }
 
     static func normalizedLevel(from buffer: AVAudioPCMBuffer) -> Float {
+        displayLevel(fromRMS: rawAmplitude(from: buffer).rms)
+    }
+
+    /// Raw linear RMS + peak amplitude of a buffer, in one pass. Peak feeds the
+    /// R8 clipping check; RMS feeds both the cosmetic meter and the low-volume
+    /// check. Measured after gain is applied, so it reflects the recorded signal.
+    static func rawAmplitude(from buffer: AVAudioPCMBuffer) -> (rms: Float, peak: Float) {
         let frameLength = Int(buffer.frameLength)
-        guard frameLength > 0, let channelData = buffer.floatChannelData else { return 0 }
+        guard frameLength > 0, let channelData = buffer.floatChannelData else { return (0, 0) }
 
         let channelCount = max(1, Int(buffer.format.channelCount))
         var sum: Float = 0
+        var peak: Float = 0
         var count = 0
         for channel in 0..<channelCount {
             let samples = channelData[channel]
             for index in 0..<frameLength {
                 let sample = samples[index]
                 sum += sample * sample
+                peak = max(peak, abs(sample))
                 count += 1
             }
         }
-        guard count > 0 else { return 0 }
-        let rms = sqrt(sum / Float(count))
-        return clampedLevel(pow(min(1, rms * 25.0), 0.65))
+        guard count > 0 else { return (0, 0) }
+        return (sqrt(sum / Float(count)), min(1, peak))
+    }
+
+    /// The cosmetic 0...1 meter height from a raw RMS value.
+    static func displayLevel(fromRMS rms: Float) -> Float {
+        clampedLevel(pow(min(1, rms * 25.0), 0.65))
     }
 
     static func applyGain(to buffer: AVAudioPCMBuffer, decibels: Double) {
@@ -457,16 +473,28 @@ final class LiveVoiceSegmentSpeechTranscriber: NSObject, VoiceSegmentSpeechTrans
         // the recognition append below stays on every buffer. Mirrors the
         // simulated transcriber's ~10 Hz metering cadence.
         var lastMicrophoneLevelEmit: CFAbsoluteTime = 0
+        // R8 — quality monitor state lives here, mutated only on the audio thread
+        // (same pattern as lastMicrophoneLevelEmit); only the smoothed verdict
+        // hops to the main actor, and only when it changes.
+        var qualityMonitor = VoiceInputRecordingQualityMonitor()
+        var lastEmittedQuality: VoiceInputRecordingQuality = .ok
         inputNode.installTap(onBus: 0, bufferSize: 1_024, format: format) { [weak self] buffer, _ in
             let gain = self?.activeMicrophoneGainDecibels ?? EditorInterfaceSettings.defaultVoiceInputMicrophoneGainDecibels
             VoiceInputMicrophoneWaveformPolicy.applyGain(to: buffer, decibels: gain)
             let now = CFAbsoluteTimeGetCurrent()
             if now - lastMicrophoneLevelEmit >= 0.04 {
                 lastMicrophoneLevelEmit = now
-                let microphoneLevel = VoiceInputMicrophoneWaveformPolicy.normalizedLevel(from: buffer)
+                let amplitude = VoiceInputMicrophoneWaveformPolicy.rawAmplitude(from: buffer)
+                let microphoneLevel = VoiceInputMicrophoneWaveformPolicy.displayLevel(fromRMS: amplitude.rms)
+                let quality = qualityMonitor.ingest(rms: amplitude.rms, peak: amplitude.peak)
+                let qualityChanged = quality != lastEmittedQuality
+                lastEmittedQuality = quality
                 Task { @MainActor [weak self] in
                     guard let self, !self.isCancelled, self.eventHandler != nil else { return }
                     self.eventHandler?(.microphoneLevel(microphoneLevel))
+                    if qualityChanged {
+                        self.eventHandler?(.microphoneQuality(quality))
+                    }
                 }
             }
             self?.recognitionRequest?.append(buffer)
@@ -590,7 +618,7 @@ final class LiveVoiceSegmentSpeechTranscriber: NSObject, VoiceSegmentSpeechTrans
         switch event {
         case .finalTranscript:
             shouldKeepRecordingFile = true
-        case .listening, .transcript, .microphoneLevel, .failed, .cancelled:
+        case .listening, .transcript, .microphoneLevel, .microphoneQuality, .failed, .cancelled:
             shouldKeepRecordingFile = false
         }
 

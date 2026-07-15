@@ -630,6 +630,10 @@ extension ContentViewModel {
                 session.recordingStartedUptime = voiceInputSpeechSessionStartUptime ?? now
             }
             voiceInputSpeechSessionState = session
+        case let .microphoneQuality(quality):
+            guard session.recordingQuality != quality else { return }
+            session.recordingQuality = quality
+            voiceInputSpeechSessionState = session
         case let .finalTranscript(transcript, sourceLabel):
             session.phase = .review
             session.transcript = transcript
