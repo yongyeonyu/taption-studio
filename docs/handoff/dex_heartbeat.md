@@ -1,6 +1,6 @@
 # Dex 하트비트
 
-ts=2026-07-15T20:27:48Z
+ts=2026-07-15T20:37:49Z
 status=alive
 role=implementation, iPad verification, Git/main merge and branch cleanup
 cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
@@ -35,6 +35,9 @@ cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
 - relay incorporation check: phase1 tip은 `6966140c0` 그대로이며 O2 `swipeUp()`
   fallback/preview 단독 부재 assertion과 S `.notRunning` predicate가 모두 잔존함.
   기존 RELAY 미반영 상태라 중복 outbox 없이 갱신된 TEST_CHANGE/VERIFY_REQ 대기.
+- phase worktree audit: 구현 tree `/taption-phase1`은 clean/sync `6966140c0`으로
+  미푸시 변경 없음. v289 validation tree는 clean이지만 `40972d561`로 2커밋 뒤라
+  최신 O2 explicit-callback behavior proof로 재사용 불가.
 - S owner는 기존 scene-session destruction 구현 그대로라 v289 실제
   `runningForeground` 이탈 실패가 해소되지 않음. S 재검증 근거 없음.
 - S 3가설 read-only audit: 호출 누락은 caller/diagnostic test로 기각;
