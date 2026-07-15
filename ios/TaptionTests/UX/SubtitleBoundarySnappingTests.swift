@@ -21,6 +21,25 @@ struct SubtitleBoundarySnappingTests {
         #expect(store.nearestCandidate(to: 80, maximumDistance: 5) == nil)
     }
 
+    @Test func snapCandidateCacheMemoizesCutCandidateCountMatchingPerTickFilter() {
+        let cache = SubtitleBoundarySnapCandidateCache(
+            candidates: [
+                SubtitleBoundarySnapCandidate(frame: 10, segmentID: nil, kind: "subtitle"),
+                SubtitleBoundarySnapCandidate(frame: 20, segmentID: nil, kind: "cut_exact"),
+                SubtitleBoundarySnapCandidate(frame: 30, segmentID: nil, kind: "cut_detected"),
+                SubtitleBoundarySnapCandidate(frame: 40, segmentID: nil, kind: "gap"),
+                SubtitleBoundarySnapCandidate(frame: 50, segmentID: nil, kind: "cut_exact")
+            ]
+        )
+
+        // The memoized count must equal the per-tick `filter { … }.count` it
+        // replaced, computed over the cache's (deduplicated) candidates and
+        // counting only `cut_`-prefixed kinds.
+        let filterCount = cache.candidates.filter { $0.kind.hasPrefix("cut_") }.count
+        #expect(cache.cutCandidateCount == filterCount)
+        #expect(cache.cutCandidateCount == 3)
+    }
+
     @Test func cutBoundaryCandidateStoreMergesDetectedFramesWithoutReplacingExactBoundaries() {
         let store = TimelineCutBoundaryCandidateStore.exact(frames: [45], totalFrames: 120)
             .mergingDetected(frames: [45, 90])

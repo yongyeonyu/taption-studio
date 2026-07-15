@@ -685,7 +685,7 @@ extension SubtitleFrameTrackGestureManager {
         if let cache = boundaryDragSnapCandidateCache {
             boundaryDragAdjustmentSummary?.recordSnapCandidateCacheReused(
                 candidateCount: cache.candidates.count,
-                cutCandidateCount: boundaryDragCachedCutCandidateCount(cache)
+                cutCandidateCount: cache.cutCandidateCount
             )
             return cache
         }
@@ -701,13 +701,9 @@ extension SubtitleFrameTrackGestureManager {
         boundaryDragSnapCandidateCache = cache
         boundaryDragAdjustmentSummary?.recordSnapCandidateCacheBuilt(
             candidateCount: cache.candidates.count,
-            cutCandidateCount: boundaryDragCachedCutCandidateCount(cache)
+            cutCandidateCount: cache.cutCandidateCount
         )
         return cache
-    }
-
-    func boundaryDragCachedCutCandidateCount(_ cache: SubtitleBoundarySnapCandidateCache) -> Int {
-        cache.candidates.filter { $0.kind.hasPrefix("cut_") }.count
     }
 
     func boundaryDragSnapCandidateCacheFields() -> [String: AutomationLogValue] {

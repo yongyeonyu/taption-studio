@@ -9,10 +9,22 @@ struct SubtitleBoundarySnapCandidate: Equatable, Sendable {
 struct SubtitleBoundarySnapCandidateCache: Equatable, Sendable {
     let resolvedTotalFrames: Int?
     let candidates: [SubtitleBoundarySnapCandidate]
+    /// Count of `cut_`-kind candidates, computed once at build. The cache is a
+    /// per-drag-session snapshot whose candidates never change, but the boundary
+    /// drag summary reads this count on every tick; memoizing it here removes a
+    /// per-tick `candidates.filter { … }.count` O(n) scan + array allocation from
+    /// the live drag path.
+    let cutCandidateCount: Int
 
     init(candidates: [SubtitleBoundarySnapCandidate], resolvedTotalFrames: Int? = nil) {
         self.resolvedTotalFrames = resolvedTotalFrames
-        self.candidates = SubtitleBoundarySnapping.deduplicatedCandidates(candidates)
+        let deduplicated = SubtitleBoundarySnapping.deduplicatedCandidates(candidates)
+        self.candidates = deduplicated
+        var cutCount = 0
+        for candidate in deduplicated where candidate.kind.hasPrefix("cut_") {
+            cutCount += 1
+        }
+        self.cutCandidateCount = cutCount
     }
 
     init(
