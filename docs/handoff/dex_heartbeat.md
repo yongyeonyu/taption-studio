@@ -1,6 +1,6 @@
 # Dex 하트비트
 
-ts=2026-07-15T20:07:48Z
+ts=2026-07-15T20:17:48Z
 status=alive
 role=implementation, iPad verification, Git/main merge and branch cleanup
 cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
@@ -23,6 +23,9 @@ cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
 - O2 cleanup-path audit: Binding open/close, view disappear, video unload,
   source change, adjust-mode 전환이 모두 `setCanvasControlsPresented`를 통과하고
   canvas callback 우회 대입은 없음. 정적 PASS이며 실제 hide/restore proof는 OPEN.
+- O2 fixed-center compatibility audit: suppress gate는 bridge X와 interactive slice
+  overlay를 유지하고 localized time/frame + subtitle-preview view만 생략함. 중앙축
+  계산·root invalidation 계약은 건드리지 않지만 suppress UX 결정/기기 proof는 OPEN.
 - O2 UI test review: `Apply All` 비-hittable 시 `swipeUp()`하는 fallback이 pinned
   footer 회귀를 가릴 수 있음. initial hittable을 직접 요구하고 widget disappear는
   bounded wait로 판정하도록 phase1 테스트 보강 릴레이 필요.
