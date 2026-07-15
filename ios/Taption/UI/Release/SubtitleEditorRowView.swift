@@ -53,6 +53,9 @@ struct SubtitleEditorRowView: View, Equatable {
     let markerFramesInSegment: [Int]
     var onMarkerFlagTap: (Int) -> Void = { _ in }
     var onMarkerFlagDelete: (SubtitleSegment) -> Void = { _ in }
+    // Owner B2: timeline fps, used to render row time labels as frame numbers
+    // when the interface setting selects the frame format.
+    let fps: Double
 
     @State var draftText: String
     @State var isTextFocused = false
@@ -99,7 +102,8 @@ struct SubtitleEditorRowView: View, Equatable {
         onContextAction: @escaping (SubtitleSegment, SubtitleEditorRowContextAction) -> Void = { _, _ in },
         markerFramesInSegment: [Int] = [],
         onMarkerFlagTap: @escaping (Int) -> Void = { _ in },
-        onMarkerFlagDelete: @escaping (SubtitleSegment) -> Void = { _ in }
+        onMarkerFlagDelete: @escaping (SubtitleSegment) -> Void = { _ in },
+        fps: Double = FrameClockSync.defaultFPS
     ) {
         self.segment = segment
         self.displayIndex = displayIndex
@@ -137,6 +141,7 @@ struct SubtitleEditorRowView: View, Equatable {
         self.markerFramesInSegment = markerFramesInSegment
         self.onMarkerFlagTap = onMarkerFlagTap
         self.onMarkerFlagDelete = onMarkerFlagDelete
+        self.fps = fps
         _draftText = State(initialValue: segment.text)
     }
 
@@ -159,6 +164,7 @@ struct SubtitleEditorRowView: View, Equatable {
             lhs.forceTextFocus == rhs.forceTextFocus &&
             lhs.suppressTextFocus == rhs.suppressTextFocus &&
             lhs.markerFramesInSegment == rhs.markerFramesInSegment &&
+            lhs.fps == rhs.fps &&
             (lhs.onTabPressed != nil) == (rhs.onTabPressed != nil) &&
             ObjectIdentifier(lhs.keyboardNavigationController) == ObjectIdentifier(rhs.keyboardNavigationController)
     }

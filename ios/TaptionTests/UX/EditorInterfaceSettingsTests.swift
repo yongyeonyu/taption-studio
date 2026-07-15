@@ -516,4 +516,55 @@ struct EditorInterfaceSettingsTests {
         #expect(decoded.videoExportFormat == .mp4)
         #expect(decoded.subtitleSaveFormat == .speakerColorTags)
     }
+
+    // MARK: - B2 subtitle time-display settings
+
+    @Test func subtitleTimeDisplayDefaultsShowClockStartAndEnd() {
+        let settings = EditorInterfaceSettings()
+
+        #expect(settings.showsSubtitleStartTime)
+        #expect(settings.showsSubtitleEndTime)
+        #expect(settings.resolvedShowsSubtitleEndTime)
+        #expect(settings.subtitleTimeDisplayFormat == .clock)
+    }
+
+    @Test func hidingStartTimeCascadesEndTimeOff() {
+        let hidden = EditorInterfaceSettings().updatingShowsSubtitleStartTime(false)
+
+        #expect(!hidden.showsSubtitleStartTime)
+        #expect(!hidden.showsSubtitleEndTime)
+        #expect(!hidden.resolvedShowsSubtitleEndTime)
+    }
+
+    @Test func endTimeCannotBeEnabledWhileStartIsHidden() {
+        let base = EditorInterfaceSettings().updatingShowsSubtitleStartTime(false)
+        let attempted = base.updatingShowsSubtitleEndTime(true)
+
+        #expect(!attempted.showsSubtitleEndTime)
+        #expect(!attempted.resolvedShowsSubtitleEndTime)
+    }
+
+    @Test func reEnablingStartLeavesEndOffUntilItIsTurnedBackOn() {
+        let start = EditorInterfaceSettings()
+            .updatingShowsSubtitleStartTime(false)
+            .updatingShowsSubtitleStartTime(true)
+
+        #expect(start.showsSubtitleStartTime)
+        #expect(!start.showsSubtitleEndTime)
+
+        let both = start.updatingShowsSubtitleEndTime(true)
+        #expect(both.resolvedShowsSubtitleEndTime)
+    }
+
+    @Test func subtitleTimeDisplaySettingsPersistThroughCodableRoundTrip() throws {
+        let settings = EditorInterfaceSettings()
+            .updatingSubtitleTimeDisplayFormat(.frame)
+            .updatingShowsSubtitleEndTime(false)
+        let data = try JSONEncoder().encode(settings)
+        let decoded = try JSONDecoder().decode(EditorInterfaceSettings.self, from: data)
+
+        #expect(decoded.subtitleTimeDisplayFormat == .frame)
+        #expect(decoded.showsSubtitleStartTime)
+        #expect(!decoded.showsSubtitleEndTime)
+    }
 }

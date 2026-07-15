@@ -383,7 +383,8 @@ struct SubtitleEditorPanelView: View {
             onContextAction: onSegmentContextAction,
             markerFramesInSegment: markerFramesInSegment,
             onMarkerFlagTap: onMarkerFlagTap,
-            onMarkerFlagDelete: onDeleteMarkersInSegment
+            onMarkerFlagDelete: onDeleteMarkersInSegment,
+            fps: timelineMarkersFPS
         )
         .equatable()
         .id(segment.id)

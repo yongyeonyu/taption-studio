@@ -220,31 +220,42 @@ extension SubtitleEditorRowView {
     }
 
     var silenceRow: some View {
-        HStack(alignment: .center, spacing: 8) {
+        let display = timeLabelDisplay
+        return HStack(alignment: .center, spacing: 8) {
             HStack(alignment: .center, spacing: timeTagCellSpacing) {
-                Button {
-                    handleTimeTagTap()
-                } label: {
-                    timeTagTextCell(startTimeTagText)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(AppUIStrings.selectSubtitleRowTitle)
-                .accessibilityIdentifier("button.subtitle_gap_start_select.\(displayIndex)")
-
-                Button {
-                    handleTimeTagTap()
-                } label: {
-                    HStack(alignment: .center, spacing: timeTagCellSpacing) {
-                        timeTagDivider
-
-                        timeTagTextCell(endTimeTagText)
+                if let startText = display.startText {
+                    Button {
+                        handleTimeTagTap()
+                    } label: {
+                        timeTagTextCell(startText)
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(AppUIStrings.selectSubtitleRowTitle)
+                    .accessibilityIdentifier("button.subtitle_gap_start_select.\(displayIndex)")
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(AppUIStrings.selectSubtitleRowTitle)
-                .accessibilityIdentifier("button.subtitle_gap_end_select.\(displayIndex)")
+
+                if let endText = display.endText {
+                    Button {
+                        handleTimeTagTap()
+                    } label: {
+                        HStack(alignment: .center, spacing: timeTagCellSpacing) {
+                            if display.showsDivider {
+                                timeTagDivider
+                            }
+
+                            timeTagTextCell(endText)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(AppUIStrings.selectSubtitleRowTitle)
+                    .accessibilityIdentifier("button.subtitle_gap_end_select.\(displayIndex)")
+                }
             }
-            .overlay(timeTagPairFrameBorder)
+            .overlay {
+                if display.showsAnyLabel {
+                    timeTagPairFrameBorder
+                }
+            }
             .frame(width: timeTagColumnWidth, alignment: .leading)
 
             Spacer(minLength: 8)
@@ -278,7 +289,7 @@ extension SubtitleEditorRowView {
         Button {
             handleTimeTagTap()
         } label: {
-            timeTagPairView(startText: startTimeTagText, endText: endTimeTagText)
+            timeTagPairView
                 .frame(width: timeTagColumnWidth, alignment: .leading)
                 .contentShape(Rectangle())
         }
@@ -465,13 +476,24 @@ extension SubtitleEditorRowView {
             .lineLimit(1)
     }
 
-    func timeTagPairView(startText: String, endText: String) -> some View {
-        HStack(alignment: .center, spacing: timeTagCellSpacing) {
-            timeTagTextCell(startText)
-            timeTagDivider
-            timeTagTextCell(endText)
+    var timeTagPairView: some View {
+        let display = timeLabelDisplay
+        return HStack(alignment: .center, spacing: timeTagCellSpacing) {
+            if let startText = display.startText {
+                timeTagTextCell(startText)
+            }
+            if display.showsDivider {
+                timeTagDivider
+            }
+            if let endText = display.endText {
+                timeTagTextCell(endText)
+            }
         }
-        .overlay(timeTagPairFrameBorder)
+        .overlay {
+            if display.showsAnyLabel {
+                timeTagPairFrameBorder
+            }
+        }
     }
 
     var timeTagFontSize: CGFloat {
@@ -479,7 +501,10 @@ extension SubtitleEditorRowView {
     }
 
     var timeTagColumnWidth: CGFloat {
-        SubtitleEditorSpeakerLaneLayout.timeTagColumnWidth(
+        // Owner B2: when the user hides both start and end, the time column
+        // collapses so the text/edit lane reclaims the space.
+        guard timeLabelDisplay.showsAnyLabel else { return 0 }
+        return SubtitleEditorSpeakerLaneLayout.timeTagColumnWidth(
             fontSize: timeTagFontSize,
             hidesCentiseconds: shouldHideTimeTagCentiseconds
         )
@@ -501,16 +526,16 @@ extension SubtitleEditorRowView {
         editorInterfaceSettings.textSizeStep >= 3
     }
 
-    var startTimeTagText: String {
-        SubtitleTimeEditing.displayString(
-            for: segment.start,
-            includesCentiseconds: !shouldHideTimeTagCentiseconds
-        )
-    }
-
-    var endTimeTagText: String {
-        SubtitleTimeEditing.displayString(
-            for: segment.end,
+    // Owner B2: resolves which start/end cells to show and whether each reads
+    // as a clock or a frame number, driven by the interface settings.
+    var timeLabelDisplay: SubtitleRowTimeLabelPolicy.Display {
+        SubtitleRowTimeLabelPolicy.display(
+            startSeconds: segment.start,
+            endSeconds: segment.end,
+            fps: fps,
+            showsStart: editorInterfaceSettings.showsSubtitleStartTime,
+            showsEnd: editorInterfaceSettings.showsSubtitleEndTime,
+            format: editorInterfaceSettings.subtitleTimeDisplayFormat,
             includesCentiseconds: !shouldHideTimeTagCentiseconds
         )
     }
