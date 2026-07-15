@@ -2,7 +2,7 @@
 
 ## Current verification snapshot
 
-### `01.02.44 (276)` source responsibility refactor and warning cleanup
+### `01.02.45 (277)` source responsibility refactor and warning cleanup
 
 - Release warning audit reduced `46` emitted warnings across `13` owners to
   `0`. The fixes cover actor isolation, Sendable transfer, deprecated APIs,
@@ -19,9 +19,11 @@
   generated chunk twice.
 - Connected-iPad focused results: NLE `85/85`, project import `45/45`, playback
   `67/67`, timeline/waveform/project-policy `100/100`, Whisper/menu/VAD `91/91`,
-  and keyboard/trackpad policy `250/250` PASS. Latest xcresults:
+  keyboard/trackpad policy `250/250`, and final merged subtitle-index/splice
+  `25/25` PASS. Latest xcresults:
   `Test-Taption-2026.07.15_10-22-44-+0900.xcresult` and
-  `Test-Taption-2026.07.15_10-24-34-+0900.xcresult`.
+  `Test-Taption-2026.07.15_10-24-34-+0900.xcresult`, plus final-merge result
+  `Test-Taption-2026.07.15_10-33-43-+0900.xcresult`.
 - M5 simulator source-inspection plus Whisper gates PASS: `91/91` and
   `271/271 + 1/1`; xcresults
   `Test-Taption-2026.07.15_10-19-33-+0900.xcresult`,
@@ -32,7 +34,7 @@
   final physical policy gate.
 - `git diff --check`, version validation, TaptionSubtitlePolicy `6/6`, and final
   generic Debug/Release builds PASS with no emitted warnings. Connected-iPad
-  Debug build/install/launch/readback PASS at `01.02.44 (276)`. This proves the
+  Debug build/install/launch/readback PASS at `01.02.45 (277)`. This proves the
   build and automated policy paths; no new real-finger UX or TestFlight upload
   is claimed.
 
