@@ -1029,6 +1029,27 @@ Acceptance:
 - When resumed, verify clip count, in/out, order, cuts, editable titles and
   round-trip loss in both real external apps. XML well-formedness is not enough.
 
+### HEVC subtitled-video export optimization
+
+Research + code audit (2026-07-15): `docs/validation_evidence/hevc_export_optimization_research_20260715.md`
+(deep-research 25/25 verified vs Apple sources, cross-referenced against both
+export renderers). Two distinct renderers: `BurnedSubtitleVideoExportRenderer`
+(owner-goal HEVC-via-AVAssetExportSession-preset + CIFilters burn-in, aligned)
+and `SubtitleVideoExportRenderer` (separate transparent overlay: hevcWithAlpha/
+h264, no bitrate/color control).
+
+- **P1 thermal-aware export throttle** — `thermalState` absent from both export
+  paths despite being the heaviest sustained encoder work (conflicts with the
+  120Hz/thermal-first invariant). Observe `thermalStateDidChangeNotification`,
+  throttle at `.serious`, hard-pause `.critical`; reuse `AdaptiveResourceGovernor`.
+  KPD can draft device-free; Dex device-measures.
+- **P1 HEVC settings control** — presets give no `AverageBitRate` (use it, NOT
+  `Quality` which HEVC HW ignores), no forced `hvc1`, no color tag. Evaluate the
+  burned path on `AVAssetWriter`+`AVAssetReader` for control (owner call on scope).
+- **P2** color/HDR (Main10 + `colr`) and Metal-backed `CIContext` verification.
+- Unverified by research (Dex device-confirm): hvc1/hev1 tagging, HDR/colr,
+  CEA-608/708 muxing.
+
 ### App Store closeout
 
 - Owner/account work: paid pricing, metadata, privacy, screenshots, review

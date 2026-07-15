@@ -77,6 +77,46 @@ array (:94) and an ID dict (:59). `rows` and `overlappingSegmentIDs` each re-run
 Recommended sequence: **R1 first** (safe, measurable, unblocks the sorted-hint
 for R3), then Dex measures which of #4/#5/#7 dominates before R2/R3/R4.
 
+## B-3. Measured stage breakdown (2026-07-15, standalone microbench)
+
+Owner asked whether scoping recompute to the visible/selected region (skipping
+off-screen) would speed the cold rebuild. First: selection and playhead-move
+were verified to NOT rebuild (`selectedSubtitleID.didSet` is cheap;
+`playbackTimelineStateForActiveSubtitleSync` returns a cached snapshot + O(log n)
+active lookup — the C109–C111 + D1 work). So "don't compute off-screen" is
+already true for render (windowing), edit (D1 splice), selection and playhead.
+
+The residual is the cold `timelineDerivedState()` build, which cannot skip
+off-screen segments because playback must find the active caption at ANY
+playhead position. To decide whether the frame index is worth making
+lightweight, each pure stage was microbenchmarked (macOS, `-O`, 1,000 subs →
+2,000 rows, 200-iteration median):
+
+| stage | median (Mac) |
+|---|---:|
+| correctingQuantizationOverlaps (hint) | 0.059 ms |
+| rows (1,000→2,000) | 0.073 ms |
+| overlappingSegmentIDs | 0.063 ms |
+| `FrameClockSegmentIndex`(displayed 1,000) | 0.232 ms |
+| `FrameClockSegmentIndex`(timeline 2,000) | 0.490 ms |
+| **pure total** | **~0.92 ms** |
+
+Findings:
+- The **two frame indexes dominate the pure compute** (0.72 ms ≈ 78%);
+  quantization/rows/overlap are ~0.06 ms each (negligible — R2/R3's rejection
+  is confirmed by measurement).
+- But the **whole pure compute is ~0.9 ms on Mac** (≈2–4 ms scaled to iPad),
+  while Dex measured device cold-p95 at **12 ms** — so **most of the 12 ms is
+  NOT the algorithmic stages**. It is device ARC/allocation at 3,000-entry scale,
+  the snapshot/projection construction, or measured-path overhead — localizable
+  only by a **device allocations/Time-Profiler pass (the open cold-p95 owner)**.
+- Therefore a "lightweight frame index" would trim the biggest *pure* stage
+  (~0.5 → ~0.4 ms) but not the larger non-compute remainder — **modest, not the
+  12 ms lever**. Deferred: no code change made; the real reduction needs the
+  device profile. `lastEntry = entries.max` could fold into the prefix loop
+  (removes one O(n) pass) — a safe micro-win to bundle IF device profiling ever
+  shows the index build matters on device.
+
 ## B-2. Execution outcomes (same day — verify-before-edit results)
 
 Owner directed executing all recommendations; each was re-verified against

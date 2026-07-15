@@ -1,5 +1,25 @@
 # Dex / KPD handoff
 
+## 2026-07-15 (KPD → Dex: god-object #2 STEP 1 design, for Dex to implement + device-verify)
+
+- Owner decided (2026-07-15) that god-object #2 STEP 1 — timeline-scrub `videoState`
+  coalescing — is handed to Dex to **implement + device-verify**, not landed by KPD
+  build-unverified, because it changes scrub playhead *rendering* (Edit D) whose
+  correctness is only confirmable by watching a scrub on-device.
+- Full self-contained design (verified consumer map, Edits A–D across 3 files, risks,
+  device checklist): **`docs/handoff/god_object_scrub_videostate_step1_20260715.md`**.
+- Summary: scrub churns `@Published videoState` per tick → full `ContentView.body` /
+  `EditorCanvasView` re-eval; reroute mid-scrub position through the existing narrow
+  `playTimePublisher` + `silentVideoState` mirror (mirroring live playback), commit
+  `@Published videoState` only at scrub-end. Edits A (previewTimelinePosition) + B
+  (coalesced seek) + D (`TimelinePlayheadOverlayView` bridge/slice render from the
+  publisher) **must land atomically** (subscribers nil `livePlaybackPosition` on
+  `videoState.currentFrame` change); Edit C redirects two stale dedup/haptic reads to
+  `silentVideoState.currentFrame`. `TimelineViewportCanvas` + leaf badges are already
+  publisher-ready (no change).
+- Not implemented by KPD; no source touched. The already-landed `editorPanelSubtitles`
+  memo (`44b3308f5`) removed the complementary per-body sort cost.
+
 ## 2026-07-15 (Dex cold timeline top-N + triangle-zoom device A/B)
 
 - Added DEBUG-only substage timing for every full `timelineDerivedState()` cache
