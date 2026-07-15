@@ -239,6 +239,9 @@ enum AppUIStrings {
     static let videoCanvasResetTitle = "Reset Adjust"
     static let videoCanvasUpdatedMessage = "Video canvas updated."
     static let videoCanvasAppliedAllMessage = "Video canvas applied to all clips."
+    static func videoCanvasAutoResolutionMessage(_ width: Int, _ height: Int, _ fps: Int) -> String {
+        "Canvas set to \(width)×\(height) · \(fps)fps (highest clip)."
+    }
     static let timelinePanelTitle = "Waveform"
     static let subtitleSegmentsPanelTitle = "Subtitle Segments"
     static let editorLayoutHorizontalResizeHandleTitle = "Resize subtitle and video"

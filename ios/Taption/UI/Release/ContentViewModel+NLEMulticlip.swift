@@ -99,12 +99,16 @@ extension ContentViewModel {
             timelineFPS: timelineFPS
         )
         guard let appendedClip = appendedClips.first else { return }
+        let appendedToExistingTimeline = !nleTimelineClips.isEmpty
         if nleTimelineClips.isEmpty {
             nleTimelinePrimaryFPS = timelineFPS
         }
         nleTimelineClips.append(appendedClip)
         selectedNLEClipID = appendedClip.id
         refreshNLETimelineUnsavedChanges()
+        // Owner O1: re-derive the auto canvas resolution/fps from the highest
+        // clip; announce it only when adding to an existing timeline.
+        recomputeAutoCanvasResolution(source: "clip_append", postsStatus: appendedToExistingTimeline)
         registerNLERuntimeMedia(
             asset: pending.runtimeAsset,
             sourceURL: appendedClip.sourceURL,
@@ -193,6 +197,9 @@ extension ContentViewModel {
             )
         }
         refreshNLETimelineUnsavedChanges()
+        // Owner O1: fix the canvas to the highest clip on batch load (silent —
+        // the "loaded N clips" message below is the primary notification).
+        recomputeAutoCanvasResolution(source: "batch_replace", postsStatus: false)
         refreshNLETimelinePresentation(
             focusFrame: firstClip.timelineStartFrame,
             sourceName: "\(clips.count) clips",
@@ -618,6 +625,8 @@ extension ContentViewModel {
         selectedNLEClipID = result.focusedClipID
         registerNLETimelineEdit(before: editSnapshotBefore, beforeSubtitles: subtitlesBefore)
         refreshNLETimelineUnsavedChanges()
+        // Owner O1: re-derive the canvas from the remaining highest clip.
+        recomputeAutoCanvasResolution(source: "clip_delete", postsStatus: true)
         refreshNLETimelinePresentation(
             focusFrame: result.focusFrame,
             sourceName: result.focusedClipID.flatMap { id in
