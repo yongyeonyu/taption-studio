@@ -262,7 +262,7 @@ extension ContentViewModel {
         guard editableTimelineTotalFrames > 0 else { return }
         let rawFrame = FrameClockSync.clampedFrame(frame, totalFrames: editableTimelineTotalFrames)
         let targetFrame = snapPlayheadFrameToVAD(rawFrame, timelineIsExpanded: timelineIsExpanded)
-        guard targetFrame != videoState.currentFrame || finished else { return }
+        guard targetFrame != silentVideoState.currentFrame || finished else { return }
         activeTimelineScrubPreviewFrame = finished ? nil : targetFrame
         selectedSubtitleID = nil
         previewTimelinePosition(toFrame: targetFrame)
@@ -283,7 +283,8 @@ extension ContentViewModel {
         }
         seek(
             toFrame: targetFrame,
-            exact: PlaybackSeekPolicy.timelineScrubRequiresExactSeek(finished: finished)
+            exact: PlaybackSeekPolicy.timelineScrubRequiresExactSeek(finished: finished),
+            usesScrubCoalescing: !finished
         )
         if finished {
             logAutomation(
@@ -472,7 +473,7 @@ extension ContentViewModel {
             .nearestFrame(to: frame, threshold: threshold)
             ?? frame
 
-        if bestSnapFrame != frame && bestSnapFrame != videoState.currentFrame {
+        if bestSnapFrame != frame && bestSnapFrame != silentVideoState.currentFrame {
             DispatchQueue.main.async {
                 let generator = UIImpactFeedbackGenerator(style: .light)
                 generator.impactOccurred()

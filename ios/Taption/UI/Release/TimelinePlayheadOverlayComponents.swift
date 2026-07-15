@@ -3,10 +3,20 @@ import Combine
 import SwiftUI
 import UIKit
 
-struct TimelinePlayheadBridge: Equatable {
+nonisolated struct TimelinePlayheadBridge: Equatable {
     let xPosition: CGFloat
     let topY: CGFloat
     let bottomY: CGFloat
+}
+
+nonisolated enum TimelinePlayheadOverlayPositionPolicy {
+    static func bridge(
+        base: TimelinePlayheadBridge,
+        live: TimelinePlayheadBridge,
+        isLivePositionActive: Bool
+    ) -> TimelinePlayheadBridge {
+        isLivePositionActive ? live : base
+    }
 }
 
 struct TimelinePlayheadBridgeView: View {
@@ -302,7 +312,12 @@ struct TimelinePlayheadOverlayView: View {
         GeometryReader { proxy in
             let positionState = playbackPositionState
             let liveProjectedBridge = playbackPlayheadBridge(for: positionState)
-            let positionBridge = playheadBridge
+            let isLivePositionActive = livePlaybackPosition != nil
+            let positionBridge = TimelinePlayheadOverlayPositionPolicy.bridge(
+                base: playheadBridge,
+                live: liveProjectedBridge,
+                isLivePositionActive: isLivePositionActive
+            )
             let detachmentDiagnostic = PlayheadOverlayDetachmentDiagnostic(
                 baseX: playheadBridge.xPosition,
                 visualX: positionBridge.xPosition,
@@ -311,7 +326,7 @@ struct TimelinePlayheadOverlayView: View {
                 currentFrame: positionState.currentFrame,
                 totalFrames: timelineTotalFrames,
                 sliceOffsetY: trackpadSliceVisualOffsetY,
-                isLivePlaybackProjection: livePlaybackPosition != nil,
+                isLivePlaybackProjection: isLivePositionActive,
                 isPlaying: isPlaying
             )
             let isPositionVisible = positionBridge.xPosition >= 0 && positionBridge.xPosition <= proxy.size.width
@@ -333,12 +348,12 @@ struct TimelinePlayheadOverlayView: View {
                         positionBridge: positionBridge,
                         sliceLayout: sliceLayout,
                         liveProjectedBridge: liveProjectedBridge,
-                        isLiveProjectionActive: livePlaybackPosition != nil
+                        isLiveProjectionActive: isLivePositionActive
                     )
                     interactiveSliceOverlay(
                         positionBridge: positionBridge,
                         positionFrame: FrameClockSync.clampedFrame(
-                            videoState.currentFrame,
+                            positionState.currentFrame,
                             totalFrames: timelineTotalFrames
                         ),
                         layout: sliceLayout
@@ -553,9 +568,11 @@ struct TimelinePlayheadOverlayView: View {
             expectedRailMinY: sliceLayout.handleRailMinY,
             expectedRailMaxY: sliceLayout.handleRailMaxY,
             dragIntent: dragIntent,
-            visualPositionSource: "base_visible_playhead",
+            visualPositionSource: isLiveProjectionActive
+                ? "live_playback_projection"
+                : "base_visible_playhead",
             liveProjectionX: liveProjectedBridge.xPosition,
-            liveProjectionVisualPositionSuppressed: isLiveProjectionActive
+            liveProjectionVisualPositionSuppressed: false
         )
     }
 

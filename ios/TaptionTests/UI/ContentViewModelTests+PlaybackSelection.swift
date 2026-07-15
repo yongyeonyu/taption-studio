@@ -79,7 +79,8 @@ extension ContentViewModelTests {
 
         model.scrubTimelineNavigation(toFrame: 135, finished: false)
 
-        #expect(model.videoState.currentFrame == 135)
+        #expect(model.videoState.currentFrame == 0)
+        #expect(model.silentVideoState.currentFrame == 135)
         #expect(model.selectedSubtitleID == second.id)
         #expect(model.activeSubtitleID == second.id)
 

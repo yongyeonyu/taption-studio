@@ -986,7 +986,14 @@ extension ContentViewModel {
         resetPlaybackPositionPublisher()
         setPlaybackActive(playbackController.isPlaying)
         _ = syncPlaybackActiveSubtitleIfNeeded(currentFrame: targetState.currentFrame)
-        videoState = targetState
+        if usesScrubCoalescing {
+            publishLivePlaybackPosition(
+                targetState,
+                reason: "timeline_scrub_seek"
+            )
+        } else {
+            videoState = targetState
+        }
     }
 
     func syncTimelineNavigationSelection(targetFrame: Int, allowEdgeFallback: Bool = true) {
@@ -1008,6 +1015,15 @@ extension ContentViewModel {
             targetFrame: frame
         )
         _ = syncPlaybackActiveSubtitleIfNeeded(currentFrame: targetState.currentFrame)
+        if activeTimelineScrubPreviewFrame != nil {
+            guard targetState != silentVideoState else { return }
+            silentVideoState = targetState
+            publishLivePlaybackPosition(
+                targetState,
+                reason: "timeline_scrub_preview"
+            )
+            return
+        }
         guard targetState != videoState else { return }
         videoState = targetState
     }
