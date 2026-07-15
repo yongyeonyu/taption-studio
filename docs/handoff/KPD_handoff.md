@@ -1,5 +1,28 @@
 # Dex / KPD handoff
 
+## 2026-07-15 (Dex: KPD branch unique content migrated and gated)
+
+- Cherry-picked the four requested content commits only: `29dc87495`,
+  `0f9156e04`, `60c967907`, `a5defc2fb`. KPD merge scaffolding was not imported,
+  and the documented move cursor-constraint session cache remains a separate
+  owner decision rather than an implementation in this batch.
+- Focused boundary/move gate `168/168 PASS`; generic Debug/Release, version
+  validation and `git diff --check` PASS. Installed/read back `01.02.48 (280)`
+  on the connected iPad.
+- Valid device session `2F6FBC29-92F8-430A-80AC-A9A89E6B5A8D` used 1,800 seconds,
+  1,000 subtitles and 300 clips. Triangle p95: boundary `5.412 ms`, move
+  `5.210 ms`, edit-mode move `5.217 ms`, edit-mode boundary `5.425 ms`; all under
+  `8.33 ms`, maximum refresh `120Hz`, zoom/triangle failures `0`, document
+  mutation `0`, D1 supported rebuilds `0/0/0/0`, intended fallback `1`.
+- The historical `01.02.41` values were lower (`4.797 / 4.960 / 4.979 /
+  5.037 ms`). This is not a controlled A/B because many intervening commits and
+  a preceding 120-codec Encoder physical run separate the samples, so the batch is accepted
+  for equivalence/frame-budget safety; the expected micro-gain is not claimed.
+- The initial run without a restaged app-container fixture stopped at the fixture
+  gate with 24 fallback subtitles and is excluded. Cold p95 remains OPEN at
+  `9.632 ms`; dropped-frame series and real-finger touch-to-photon were not
+  measured by this synchronous lane.
+
 ## 2026-07-15 (Dex: KPD optimization batch + scrub STEP 1 gated)
 
 - Build-gated all nine KPD optimization/test commits and implemented atomic

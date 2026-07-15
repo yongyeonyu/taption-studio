@@ -2,6 +2,39 @@
 
 ## Current verification snapshot
 
+### `01.02.48 (280)` KPD interaction micro-optimization migration
+
+- Cherry-picked only the four requested content commits from
+  `origin/kpd/consolidated-20260715`: boundary cut-count memoization, move-log
+  field deferral, cold-p95 owner audit and interaction-path audit. Merge scaffold
+  commits and the separate move cursor-constraint cache candidate were not
+  imported or implemented.
+- M5 simulator `SubtitleBoundarySnappingTests`,
+  `SubtitleFrameTrackGestureManagerTests`, `SubtitleTimelineRowsTests` and
+  `SubtitleTimelineRowsSingleEdgeTests`: `168/168 PASS`, failures `0`, skipped
+  `0`; xcresult `Test-Taption-2026.07.15_12-49-57-+0900.xcresult`.
+- Generic Debug/Release, version validation and `git diff --check` PASS.
+  Connected-iPad build/install/readback PASS at `01.02.48 (280)`.
+- Accepted device session `2F6FBC29-92F8-430A-80AC-A9A89E6B5A8D` used the
+  1,800-second / 1,000-subtitle / 300-clip fixture. Triangle p95 values were
+  boundary length `5.412 ms`, whole-subtitle move `5.210 ms`, edit-mode move
+  `5.217 ms` and edit-mode boundary length `5.425 ms`; all passed the `8.33 ms`
+  frame budget. Maximum refresh was `120Hz`, zoom failures `0`, triangle failures
+  `0`, the subtitle document stayed unchanged, D1 supported rebuilds stayed
+  `0/0/0/0` and the intended fallback remained `1`.
+- The old `01.02.41` historical values were `4.797 / 4.960 / 4.979 / 5.037 ms`.
+  Because the comparison spans many intervening commits and the candidate ran
+  immediately after a separate 120-codec Encoder device load, it is not a controlled A/B and
+  does not demonstrate the expected micro-gain. The evidence closes behavior
+  equivalence and frame-budget safety only.
+- A first attempt after app reinstall correctly failed the fixture gate because
+  the old app container had been replaced (`media_file_exists=false`, 24 fallback
+  subtitles). It produced no performance samples and is excluded. Accepted proof:
+  `ios/Reports/BetaDeviceTest/01.02.48-280-kpd-interaction-microopts-restaged-30m-1000/`.
+- Cold p95 remains intentionally OPEN at `9.632 ms`. The synchronous lane does
+  not collect dropped-frame time series or real-finger touch-to-photon evidence;
+  no TestFlight upload is claimed.
+
 ### `01.02.47 (279)` KPD optimization gate and scrub-videoState coalescing
 
 - All nine KPD optimization/test commits are present. God-object STEP 1 routes

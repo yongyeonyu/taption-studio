@@ -7,19 +7,22 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 ## Current truth
 
 - canonical branch: `main`
-- current source/device candidate: `01.02.47 (279)`
-- current source candidate: `01.02.47 (279)`
-- current release-source checkpoint: final `01.02.47` KPD optimization gate plus
-  scrub-videoState coalescing at Git `HEAD`; language-policy checkpoint
+- current source/device candidate: `01.02.48 (280)`
+- current source candidate: `01.02.48 (280)`
+- current release-source checkpoint: final `01.02.48` KPD drag/move micro-optimization
+  migration and device gate at Git `HEAD`; scrub-videoState coalescing checkpoint
+  `55675f8f0`; language-policy checkpoint
   `61105025f`; editor-windowing checkpoint `12b603fff`; waveform-isolation checkpoint
   `f723c682b`; LoRA candidate checkpoint `7b9bc8d5d`; interaction-performance
   checkpoint `c14da0081`; static subtitle-track
   preparation cache `06bc7f367`; frame-grid write-back completion
   `edc2360bd`; STT1-to-STT2 sequential residency fix `a02f26a05`
 - current candidate implementation: each resolved precision cut is split into the NLE timeline and its cut-aligned subtitle timing is published immediately; conflicting short captions are merged before cut-edge alignment, and expensive composition rebuild/undo registration is batched once at scan completion
-- latest device-validated candidate: `01.02.47 (279)` for connected-iPad
-  focused scrub/playback/boundary/VAD/APM/cache/burned-export gates and
-  install/launch; `01.02.46 (278)` retains connected-iPad focused NLE/import/
+- latest device-validated candidate: `01.02.48 (280)` for the connected-iPad
+  1,800-second / 1,000-subtitle / 300-clip boundary and whole-move computation
+  gate plus install/launch; all triangle p95 values remained below `8.33 ms`.
+  `01.02.47 (279)` retains focused scrub/playback/VAD/APM/cache/burned-export
+  gates; `01.02.46 (278)` retains connected-iPad focused NLE/import/
   Whisper/keyboard/trackpad policy gates; `01.02.41 (273)` retains the cold-timeline/
   triangle-zoom computation A/B; `01.02.38 (270)` retains connected-iPad
   Subtitle Learning spell/translation/grammar framework behavior and install;
@@ -33,7 +36,7 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   large-project baseline, with real boundary-crossing popup/full visual proof
   still open
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
-- installed app checkpoint: `01.02.47 (279)` Debug on the connected iPad,
+- installed app checkpoint: `01.02.48 (280)` Debug on the connected iPad,
   install/launch/readback PASS (`com.taption.app`). The connected iPhone retains
   `01.02.23 (255)` until a Phone-specific physical batch requires reinstall.
 - latest TestFlight: `01.02.31 (263)` / `VALID` / `INTERNAL_ONLY`, delivery
@@ -74,7 +77,7 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   actual-keyboard matrix, Home/lock background completion, iPhone codec/STT2
   behavior and external application compatibility. TestFlight/install evidence
   does not close those behavior gates.
-- next iPad/iPhone physical install: `01.02.48 (280)` or later.
+- next iPad/iPhone physical install: `01.02.49 (281)` or later.
   Automation-only reruns of the unchanged interaction source do not increment
   version.
 - paid-upfront public release, no ads

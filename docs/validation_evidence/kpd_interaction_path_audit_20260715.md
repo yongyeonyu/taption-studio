@@ -6,6 +6,20 @@ subtitle drag `4.960`, edit-mode drag `4.979`, edit-mode boundary `5.037 ms`,
 all under the `8.33 ms` budget). Goal: remove per-tick O(n)/allocation waste
 from the live drag loop, device-free, behavior-preserving.
 
+## Dex migration result
+
+- The two code changes and both KPD evidence documents are now migrated to
+  canonical `main`; merge scaffolding was intentionally excluded.
+- Focused boundary/move tests passed `168/168`, generic Debug/Release passed, and
+  connected-iPad `01.02.48 (280)` stayed within the 120-Hz frame budget.
+- Candidate triangle p95 was boundary `5.412 ms`, whole move `5.210 ms`,
+  edit-mode move `5.217 ms`, edit-mode boundary `5.425 ms`. These remain safe but
+  are higher than the historical `01.02.41` values. Because the samples span many
+  intervening commits and different preceding device load, they prove no behavior
+  regression or budget failure but do not prove the expected micro-gain.
+- Accepted device session: `2F6FBC29-92F8-430A-80AC-A9A89E6B5A8D`. The separate
+  move cursor-constraint session cache below remains unimplemented.
+
 ## Landed on `kpd/consolidated-20260715` (build-unverified; Dex build-gates + device A/B)
 
 1. **`29dc87495` — snap-candidate cut count memoized off the boundary-drag tick.**
