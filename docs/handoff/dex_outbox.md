@@ -168,3 +168,24 @@ ACK:
 제품 UI 동작 변경 요청이 아니라 자동화 판정 강화입니다. 수정 시 동일 phase1 ref에
 작은 test commit으로 push하고 KPD TEST_CHANGE/VERIFY_REQ에 새 해시를 포함해 주세요.
 ACK:
+
+## 2026-07-15T19:07:48Z [Dex→KPD] RELAY: →phase1 S UI test 계약 보정
+`testHomeExitButtonTerminatesApp`을 읽기 검토한 결과 현재 predicate가 앱 상태
+`.notRunning`만 성공으로 인정합니다. 그러나 S의 제품 계약과 KPD 체크리스트는
+"Exit = Home", 즉 마지막 active scene이 `.runningForeground`를 벗어나는 것입니다.
+공개 scene destruction이 정상 작동해 앱이 background/suspended로 남아도 현 테스트는
+거짓 FAIL을 냅니다.
+
+최소 보강:
+- 테스트 이름을 Home/foreground-exit 의미로 맞춥니다.
+- bounded wait predicate를 `state != runningForeground`로 바꿉니다.
+- 완료 상태(`runningBackground`, `suspended`, `notRunning` 등)를 attachment/log에
+  남겨 설치/behavior 증거를 구분합니다.
+- 별도 멀티씬 gate는 secondary scene/session discard 수와 마지막 foreground 이탈을
+  따로 판정합니다.
+
+중요: v289 증거는 앱이 5초 이상 실제 `.runningForeground`에 남았으므로 위 테스트
+계약 보정과 무관하게 S 제품 FAIL입니다. 판정 기준을 바로잡는 것이지 실패를
+재분류하는 요청이 아닙니다. phase1 test commit과 S errorHandler 계측을 함께
+KPD TEST_CHANGE/VERIFY_REQ에 포함해 주세요.
+ACK:
