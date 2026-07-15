@@ -843,6 +843,7 @@ extension ContentViewModel {
             duration: duration,
             windowDuration: performanceProfile.firstStableWindowDuration,
             localeIdentifier: editorInterfaceSettings.voiceInputLocaleIdentifier ?? "ko-KR",
+            vocabularyPrompt: whisperRecognitionVocabularyPrompt(),
             modelID: modelID,
             sourceLabel: Self.whisperProgressiveRecognitionSourceLabel,
             performanceProfile: performanceProfile,
