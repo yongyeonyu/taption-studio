@@ -17,6 +17,19 @@ nonisolated enum NLEClipStripTimelineLayout {
             * CGFloat(clampedFrame)
             / CGFloat(resolvedTotalFrames)
     }
+
+    static func frame(
+        forContentX contentX: CGFloat,
+        totalFrames: Int,
+        contentWidth: CGFloat,
+        viewportWidth: CGFloat
+    ) -> Int {
+        let resolvedTotalFrames = max(totalFrames, 1)
+        let width = max(contentWidth, viewportWidth)
+        guard width > 0 else { return 0 }
+        let frame = Int((contentX * CGFloat(resolvedTotalFrames) / width).rounded())
+        return FrameClockSync.clampedFrame(frame, totalFrames: resolvedTotalFrames)
+    }
 }
 
 enum NLEClipStripVisualStyle {
@@ -1281,6 +1294,9 @@ struct NLEClipStripView: View {
     let onMoveClip: (
         NLEMulticlipTimelinePlanner.ClipMoveDirection
     ) -> Bool
+    /// Owner Phase 5 I4: long-press drag-and-drop reorder — commits the dragged
+    /// clip to an arbitrary same-track slot (`reorderSelectedNLEClip(toIndex:)`).
+    var onReorderClip: (Int) -> Bool = { _ in false }
     let onAdjustClip: (
         NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
         NLEMulticlipTimelinePlanner.ClipAdjustmentDirection,
@@ -1312,6 +1328,10 @@ struct NLEClipStripView: View {
     @State private var activeTrimDragViewportX: CGFloat?
     @State private var activeTrimAutoScrollTargetFrame: Int?
     @State private var activeTrimConsumedContentOffsetDelta: CGFloat = 0
+    @State private var reorderDraggingClipID: String?
+    @State private var reorderGhostContentX: CGFloat = 0
+    @State private var reorderGhostName: String = ""
+    @State private var reorderDropIndex: Int?
 
     var body: some View {
         ZStack(alignment: .leading) {
@@ -1325,6 +1345,13 @@ struct NLEClipStripView: View {
 
             ForEach(visibleBlocks) { block in
                 clipButton(block)
+            }
+
+            if reorderDraggingClipID != nil {
+                clipReorderInsertionCursor
+                    .zIndex(9)
+                clipReorderGhost
+                    .zIndex(10)
             }
 
             if ProcessInfo.processInfo.environment["TAPTION_XCUI_NLE_CLIP_EDGE_AUTO_SCROLL_PROBE"] == "1",
@@ -1398,10 +1425,12 @@ struct NLEClipStripView: View {
                     }
             )
             .simultaneousGesture(clipMoveDragGesture(block: block, visualWidth: visualWidth))
+            .highPriorityGesture(clipReorderLongPressDragGesture(block: block))
+            .opacity(reorderDraggingClipID == block.id ? 0.6 : 1)
             .accessibilityLabel(block.displayName)
-            .accessibilityValue(block.isSelected ? "Selected clip, drag left or right to move" : "Clip")
+            .accessibilityValue(block.isSelected ? "Selected clip, long-press to drag and reorder" : "Clip")
             .accessibilityIdentifier("button.nle_clip.\(block.id)")
-            .zIndex(0)
+            .zIndex(reorderDraggingClipID == block.id ? 1 : 0)
 
             if NLEClipTrimHandlesVisualPolicy.isEnabled,
                block.isSelected,
@@ -1454,6 +1483,8 @@ struct NLEClipStripView: View {
     ) -> some Gesture {
         DragGesture(minimumDistance: Self.moveDragMinimumDistance)
             .onEnded { value in
+                // A long-press reorder supersedes the quick ±1 neighbour swap.
+                guard reorderDraggingClipID == nil else { return }
                 guard block.isSelected,
                       let moveAvailability,
                       moveAvailability.clipID == block.id else {
@@ -1470,6 +1501,161 @@ struct NLEClipStripView: View {
                     _ = onMoveClip(.next)
                 }
             }
+    }
+
+    // MARK: - Phase 5 I4: long-press drag-and-drop clip reorder
+
+    private func clipReorderLongPressDragGesture(
+        block: NLEMulticlipTimelinePlanner.ClipStripBlock
+    ) -> some Gesture {
+        let centerX = clipCenterContentX(block)
+        return LongPressGesture(
+            minimumDuration: SubtitleSegmentLongPressMergeGesturePolicy.activationDuration,
+            maximumDistance: SubtitleSegmentLongPressMergeGesturePolicy.maximumTouchTravel
+        )
+        .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .named(dragCoordinateSpaceName)))
+        .onChanged { value in
+            switch value {
+            case .first(true):
+                beginClipReorder(block: block, centerX: centerX)
+            case .second(true, let drag):
+                beginClipReorder(block: block, centerX: centerX)
+                if let drag {
+                    updateClipReorder(clipID: block.id, centerX: centerX, translationX: drag.translation.width)
+                }
+            default:
+                break
+            }
+        }
+        .onEnded { value in
+            defer { resetClipReorder() }
+            guard case .second(true, let drag?) = value else { return }
+            finishClipReorder(clipID: block.id, centerX: centerX, translationX: drag.translation.width)
+        }
+    }
+
+    private func clipCenterContentX(_ block: NLEMulticlipTimelinePlanner.ClipStripBlock) -> CGFloat {
+        let startX = contentX(forFrame: block.timelineStartFrame)
+        let endX = contentX(forFrame: block.timelineEndFrame)
+        return startX + (endX - startX) / 2
+    }
+
+    private func reorderPolicyBlocks() -> [NLEClipReorderDropPolicy.Block] {
+        blocks.map {
+            NLEClipReorderDropPolicy.Block(
+                id: $0.id,
+                startFrame: $0.timelineStartFrame,
+                endFrame: $0.timelineEndFrame
+            )
+        }
+    }
+
+    private func reorderFingerFrame(centerX: CGFloat, translationX: CGFloat) -> Int {
+        NLEClipStripTimelineLayout.frame(
+            forContentX: max(0, centerX + translationX),
+            totalFrames: totalFrames,
+            contentWidth: layout.contentWidth,
+            viewportWidth: layout.viewportWidth
+        )
+    }
+
+    private func beginClipReorder(
+        block: NLEMulticlipTimelinePlanner.ClipStripBlock,
+        centerX: CGFloat
+    ) {
+        guard reorderDraggingClipID == nil else { return }
+        guard blocks.count > 1 else { return }
+        onSelectClip(block.id)
+        reorderDraggingClipID = block.id
+        reorderGhostName = block.displayName
+        reorderGhostContentX = centerX
+        reorderDropIndex = NLEClipReorderDropPolicy.currentIndex(
+            orderedBlocks: reorderPolicyBlocks(),
+            draggingClipID: block.id
+        )
+        EditorHaptics.triggerMediumFeedback()
+    }
+
+    private func updateClipReorder(clipID: String, centerX: CGFloat, translationX: CGFloat) {
+        guard reorderDraggingClipID == clipID else { return }
+        var transaction = Transaction(animation: nil)
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            reorderGhostContentX = max(0, centerX + translationX)
+            reorderDropIndex = NLEClipReorderDropPolicy.dropIndex(
+                fingerFrame: reorderFingerFrame(centerX: centerX, translationX: translationX),
+                orderedBlocks: reorderPolicyBlocks(),
+                draggingClipID: clipID
+            )
+        }
+    }
+
+    private func finishClipReorder(clipID: String, centerX: CGFloat, translationX: CGFloat) {
+        guard reorderDraggingClipID == clipID else { return }
+        let policyBlocks = reorderPolicyBlocks()
+        let target = NLEClipReorderDropPolicy.dropIndex(
+            fingerFrame: reorderFingerFrame(centerX: centerX, translationX: translationX),
+            orderedBlocks: policyBlocks,
+            draggingClipID: clipID
+        )
+        let current = NLEClipReorderDropPolicy.currentIndex(
+            orderedBlocks: policyBlocks,
+            draggingClipID: clipID
+        )
+        guard target != current else { return }
+        _ = onReorderClip(target)
+    }
+
+    private func resetClipReorder() {
+        reorderDraggingClipID = nil
+        reorderDropIndex = nil
+    }
+
+    @ViewBuilder
+    private var clipReorderGhost: some View {
+        RoundedRectangle(cornerRadius: 4, style: .continuous)
+            .fill(NLEClipStripVisualStyle.selectedClipBoxStroke.opacity(0.28))
+            .overlay(
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .stroke(NLEClipStripVisualStyle.selectedClipBoxStroke, lineWidth: 1.5)
+            )
+            .overlay(
+                Text(reorderGhostName)
+                    .font(.system(size: 9, weight: .semibold, design: .rounded))
+                    .foregroundStyle(NLEClipStripVisualStyle.filenameForeground)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.65)
+                    .padding(.horizontal, 5)
+            )
+            .frame(width: Self.selectedMinimumWidth, height: Self.height - 6)
+            .position(x: reorderGhostContentX, y: Self.height / 2)
+            .allowsHitTesting(false)
+    }
+
+    @ViewBuilder
+    private var clipReorderInsertionCursor: some View {
+        if let x = reorderInsertionCursorX() {
+            Rectangle()
+                .fill(NLEClipStripVisualStyle.selectedClipBoxStroke)
+                .frame(width: 3, height: Self.height)
+                .position(x: x, y: Self.height / 2)
+                .allowsHitTesting(false)
+        }
+    }
+
+    private func reorderInsertionCursorX() -> CGFloat? {
+        guard let dropIndex = reorderDropIndex,
+              let draggingClipID = reorderDraggingClipID else {
+            return nil
+        }
+        let others = blocks
+            .filter { $0.id != draggingClipID }
+            .sorted { $0.timelineStartFrame < $1.timelineStartFrame }
+        guard !others.isEmpty else { return nil }
+        if dropIndex >= others.count {
+            return contentX(forFrame: others[others.count - 1].timelineEndFrame)
+        }
+        return contentX(forFrame: others[dropIndex].timelineStartFrame)
     }
 
     private func clipTrimDragGesture(

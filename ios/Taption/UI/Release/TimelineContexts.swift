@@ -388,6 +388,7 @@ struct TimelineInteractionCallbacks {
     let onMoveSelectedNLEClip: (
         NLEMulticlipTimelinePlanner.ClipMoveDirection
     ) -> Bool
+    var onReorderSelectedNLEClip: (Int) -> Bool = { _ in false }
     let onAdjustSelectedNLEClip: (
         NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
         NLEMulticlipTimelinePlanner.ClipAdjustmentDirection,

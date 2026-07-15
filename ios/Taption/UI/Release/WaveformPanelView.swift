@@ -42,6 +42,7 @@ struct WaveformPanelView: View {
     var selectedNLEClipID: String?
     var onSelectNLEClip: (String) -> Void = { _ in }
     var onMoveSelectedNLEClip: (NLEMulticlipTimelinePlanner.ClipMoveDirection) -> Bool = { _ in false }
+    var onReorderSelectedNLEClip: (Int) -> Bool = { _ in false }
     var onAdjustSelectedNLEClip: (
         NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
         NLEMulticlipTimelinePlanner.ClipAdjustmentDirection,
@@ -461,6 +462,10 @@ struct WaveformPanelView: View {
                     onMoveClip: { direction in
                         onClipSliceEditTargetActivated()
                         return onMoveSelectedNLEClip(direction)
+                    },
+                    onReorderClip: { index in
+                        onClipSliceEditTargetActivated()
+                        return onReorderSelectedNLEClip(index)
                     },
                     onAdjustClip: { edge, direction, frameDelta in
                         onClipSliceEditTargetActivated()

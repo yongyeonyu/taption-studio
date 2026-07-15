@@ -164,16 +164,51 @@ extension ContentViewModel {
         // the clip frame grid instead of preserving sub-frame seconds offsets.
         let fps = canvasVideoState.normalizedFPS
         let removedFrames = FrameClockSync.frame(for: removedDuration, fps: fps, mode: .nearest)
+        // The delete range spans exactly the removed clip, so these are the
+        // clip's boundary frames — the split points for a crossing caption.
+        let deleteStartFrame = FrameClockSync.frame(for: deletingStartTime, fps: fps, mode: .nearest)
+        let deleteEndFrame = FrameClockSync.frame(for: deletingEndTime, fps: fps, mode: .nearest)
         for segment in currentSubtitles {
-            if segment.end <= deletingStartTime {
+            let range = FrameClockSync.segmentFrameRange(for: segment, fps: fps)
+            let startFrame = range.lowerBound
+            let endFrame = range.upperBound
+            if endFrame <= deleteStartFrame {
+                // Entirely before the removed clip — untouched.
                 updated.append(segment)
-            } else if segment.start >= deletingEndTime {
-                let shiftedStartFrame = max(0, FrameClockSync.frame(for: segment.start, fps: fps, mode: .nearest) - removedFrames)
-                let shiftedEndFrame = max(shiftedStartFrame + 1, FrameClockSync.frame(for: segment.end, fps: fps, mode: .nearest) - removedFrames)
+            } else if startFrame >= deleteEndFrame {
+                // Entirely after — ripple left onto the clip frame grid.
+                let shiftedStartFrame = max(0, startFrame - removedFrames)
+                let shiftedEndFrame = max(shiftedStartFrame + 1, endFrame - removedFrames)
                 updated.append(segment.updatingTiming(startFrame: shiftedStartFrame, endFrame: shiftedEndFrame, fps: fps))
-                shiftedSubtitleCount += 1
-            } else if !segment.isGap {
-                removedRealSubtitleCount += 1
+                if !segment.isGap { shiftedSubtitleCount += 1 }
+            } else if segment.isGap {
+                // Overlapping gap placeholder — dropped; row layout regenerates it.
+                continue
+            } else {
+                // Owner 2026-07-15 (Phase 5 I3): a caption crossing the removed
+                // clip is SPLIT at the clip boundary; only the portion inside the
+                // deleted clip is discarded. Surviving side(s) are retained — the
+                // trailing side ripples left with the following content.
+                let leadingSurvives = startFrame < deleteStartFrame
+                let trailingSurvives = endFrame > deleteEndFrame
+                if !leadingSurvives, !trailingSurvives {
+                    removedRealSubtitleCount += 1
+                    continue
+                }
+                if leadingSurvives {
+                    updated.append(segment.updatingTiming(startFrame: startFrame, endFrame: deleteStartFrame, fps: fps))
+                    shiftedSubtitleCount += 1
+                }
+                if trailingSurvives {
+                    let survivingStartFrame = max(startFrame, deleteEndFrame)
+                    let shiftedStartFrame = max(0, survivingStartFrame - removedFrames)
+                    let shiftedEndFrame = max(shiftedStartFrame + 1, endFrame - removedFrames)
+                    let trailingHalf = segment.updatingTiming(startFrame: shiftedStartFrame, endFrame: shiftedEndFrame, fps: fps)
+                    // Two survivors → the far half needs a fresh identity so the
+                    // near half keeps the row's original id/undo lineage.
+                    updated.append(leadingSurvives ? trailingHalf.withNewIdentity() : trailingHalf)
+                    shiftedSubtitleCount += 1
+                }
             }
         }
         return (
@@ -723,11 +758,20 @@ extension ContentViewModel {
         } else {
             subtitleSync = NLEClipBoundarySubtitleSync.Result(
                 subtitles: previousSubtitles,
-                outcome: .unchanged
+                trimmedIDs: [],
+                deletedIDs: []
             )
         }
         subtitles = subtitleSync.subtitles
         logNLESubtitleMutation(reason: "clip_trim_sync", before: subtitleCountBeforeTrimSync)
+        // Owner 2026-07-15 (Phase 5 I2): trims apply immediately with a status
+        // message and no confirmation popup. A lengthen leaves subtitles
+        // untouched, so only surface the message when captions actually moved.
+        if !subtitleSync.deletedIDs.isEmpty {
+            statusMessage = AppUIStrings.nleClipTrimRemovedSubtitlesMessage(subtitleSync.deletedIDs.count)
+        } else if !subtitleSync.trimmedIDs.isEmpty {
+            statusMessage = AppUIStrings.nleClipTrimAdjustedSubtitlesMessage(subtitleSync.trimmedIDs.count)
+        }
         self.selectedNLEClipID = result.clipID
         // Pass the pre-trim subtitles so undo restores them (the default would
         // capture the already-recomputed value, losing the subtitle change).
@@ -761,7 +805,8 @@ extension ContentViewModel {
                 "clip_boundary_snapped": .bool(snapResolution.didSnap),
                 "clip_boundary_snap_frame": .int(snapResolution.snapFrame ?? -1),
                 "clip_boundary_snap_kind": .string(snapResolution.snapKind ?? ""),
-                "subtitle_boundary_sync_outcome": .string("\(subtitleSync.outcome)"),
+                "subtitle_boundary_trimmed_count": .int(subtitleSync.trimmedIDs.count),
+                "subtitle_boundary_deleted_count": .int(subtitleSync.deletedIDs.count),
                 "timeline_start_frame": .int(result.timelineStartFrame),
                 "timeline_end_frame": .int(result.timelineEndFrame),
                 "timeline_total_frames": .int(result.timelineTotalFrames),

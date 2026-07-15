@@ -303,6 +303,7 @@ enum AppUIStrings {
     static let playheadSliceActionSplitClipTitle = "Clip Split"
     static let segmentBoundaryAdjustedMessage = "Segment boundary adjusted."
     static let subtitleSegmentMovedMessage = "Subtitle segment moved."
+    static let nleClipMovedMessage = "Clip moved."
     static let subtitleSegmentsMergedMessage = "Subtitle segments merged."
     static let subtitleSegmentOverwriteAppliedMessage = "Covered subtitle deleted."
     static let subtitleSelectionDeletedMessage = "Selected subtitles deleted."
@@ -748,6 +749,14 @@ enum AppUIStrings {
 
     static func pairedFilesMessage(_ count: Int) -> String {
         "\(count) matching filename pair\(count == 1 ? "" : "s") opened together."
+    }
+
+    static func nleClipTrimAdjustedSubtitlesMessage(_ count: Int) -> String {
+        "Clip trimmed. \(count) subtitle\(count == 1 ? "" : "s") shortened to the new edge."
+    }
+
+    static func nleClipTrimRemovedSubtitlesMessage(_ count: Int) -> String {
+        "Clip trimmed. \(count) subtitle\(count == 1 ? "" : "s") removed past the new edge."
     }
 
     static func loadedVideoAndSrtMessage(videoCount: Int, srtCount: Int) -> String {

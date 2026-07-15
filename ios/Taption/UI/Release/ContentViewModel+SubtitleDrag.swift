@@ -139,6 +139,34 @@ extension ContentViewModel {
         )
     }
 
+    /// Owner Phase 5 I6: subtitle editor LIST row drag-and-drop reorder. The
+    /// drop slot is translated into a target start frame (the caption currently
+    /// at that slot) and committed through the same whole-move retime+reorder
+    /// path as the timeline move (I5) — one undo step, shared timing semantics.
+    @discardableResult
+    func reorderSubtitleRowToListSlot(segmentID: UUID, dropIndex: Int) -> Bool {
+        let fps = videoState.normalizedFPS
+        let orderedRows = subtitles
+            .filter { !$0.isGap }
+            .map { segment -> SubtitleListReorderPolicy.Row in
+                let range = FrameClockSync.segmentFrameRange(for: segment, fps: fps)
+                return SubtitleListReorderPolicy.Row(
+                    id: segment.id,
+                    startFrame: range.lowerBound,
+                    endFrame: range.upperBound
+                )
+            }
+        guard let target = SubtitleListReorderPolicy.targetStartFrame(
+            orderedRows: orderedRows,
+            draggedID: segmentID,
+            dropIndex: dropIndex
+        ) else {
+            return false
+        }
+        finishSubtitleSegmentMove(segmentID: segmentID, targetStartFrame: target)
+        return true
+    }
+
     func beginSubtitleSelectionMove(_ selection: SubtitleSegmentSelectionActionState) {
         let selectedIDs = Set(selection.selectedSegmentIDs)
         guard !selectedIDs.isEmpty,

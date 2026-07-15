@@ -271,6 +271,95 @@ extension ContentViewModel {
         return true
     }
 
+    /// Owner Phase 5 I4: drag-and-drop reorder of the selected clip to an
+    /// arbitrary same-track slot. Mirrors `moveSelectedNLEClip` (source-anchored
+    /// subtitle carry + speech-range remap + single undo step) but accepts a
+    /// target index instead of a single-neighbour direction.
+    @discardableResult
+    func reorderSelectedNLEClip(toIndex index: Int) -> Bool {
+        let operationStartedAt = ProcessInfo.processInfo.systemUptime
+        guard let selectedNLEClipID,
+              let result = NLEMulticlipTimelinePlanner.reorderingClip(
+                clipID: selectedNLEClipID,
+                toIndex: index,
+                in: nleTimelineClips,
+                timelineFPS: nleTimelinePrimaryFPS
+              ) else {
+            logAutomation(
+                "nle_clip_reorder_ignored",
+                fields: [
+                    "clip_id": .string(selectedNLEClipID ?? ""),
+                    "requested_index": .int(index),
+                    "operation_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
+                    "clip_reorder_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
+                    "status": .string("unavailable")
+                ]
+            )
+            return false
+        }
+
+        let editSnapshotBefore = currentNLETimelineEditSnapshot()
+        let previousClips = nleTimelineClips
+        let subtitlesBefore = subtitles
+        let speechRangeCountBefore = waveformSpeechRanges.count
+        reconcileNLERuntimeAssets(previousClips: previousClips, updatedClips: result.clips)
+        nleTimelineClips = result.clips
+        let speechRangeRemap = applyNLETimelineSpeechRangeRemap(
+            previousClips: previousClips,
+            updatedClips: result.clips
+        )
+        // Source-anchored re-derivation carries every caption covering a clip's
+        // source content to the clip's new timeline position.
+        let subtitleCountBeforeReorderSync = subtitles.count
+        subtitles = NLESubtitleTrimSync.recomputedSubtitles(
+            previousClips: previousClips,
+            updatedClips: result.clips,
+            subtitles: subtitlesBefore,
+            fps: nleTimelinePrimaryFPS
+        )
+        logNLESubtitleMutation(reason: "clip_reorder_sync", before: subtitleCountBeforeReorderSync)
+        self.selectedNLEClipID = result.movedClipID
+        registerNLETimelineEdit(before: editSnapshotBefore, beforeSubtitles: subtitlesBefore)
+        refreshNLETimelineUnsavedChanges()
+        let focusedFrame = result.timelineStartFrame
+        refreshNLETimelinePresentation(
+            focusFrame: focusedFrame,
+            sourceName: result.clips.first(where: { $0.id == result.movedClipID })?.displayName ?? videoState.sourceName,
+            resolution: videoState.resolution,
+            details: videoState.details,
+            sourceTimecode: videoState.sourceTimecode
+        )
+        seek(toFrame: focusedFrame, exact: true, clearsSelection: false)
+        scheduleNLEMultisourcePlayerRebuild(
+            reason: "clip_reorder",
+            focusFrame: focusedFrame,
+            preservesExistingSpeechRanges: true
+        )
+        statusMessage = AppUIStrings.nleClipMovedMessage
+        logAutomation(
+            "nle_clip_reordered",
+            fields: [
+                "clip_id": .string(result.movedClipID),
+                "moved_clip_id": .string(result.movedClipID),
+                "from_index": .int(result.fromIndex),
+                "to_index": .int(result.toIndex),
+                "timeline_start_frame": .int(result.timelineStartFrame),
+                "timeline_end_frame": .int(result.timelineEndFrame),
+                "timeline_total_frames": .int(result.timelineTotalFrames),
+                "clip_count_after": .int(nleTimelineClips.count),
+                "vad_reused": .bool(true),
+                "speech_range_count_before": .int(speechRangeCountBefore),
+                "speech_range_count_after": .int(waveformSpeechRanges.count),
+                "deleted_speech_range_count": .int(speechRangeRemap.removedSpeechRangeCount),
+                "shifted_speech_range_count": .int(speechRangeRemap.shiftedSpeechRangeCount),
+                "operation_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
+                "clip_reorder_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
+                "status": .string("ok")
+            ]
+        )
+        return true
+    }
+
     func nleClipMergeProposalFields(
         _ proposal: NLEMulticlipTimelinePlanner.ClipMergeProposal,
         action: String,

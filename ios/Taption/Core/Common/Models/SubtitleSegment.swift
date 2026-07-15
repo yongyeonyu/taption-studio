@@ -157,6 +157,23 @@ nonisolated struct SubtitleSegment: Identifiable, Equatable, Codable, Sendable {
         )
     }
 
+    /// Returns a copy carrying a brand-new identity. Used when a single caption
+    /// is split into two independent rows across a removed clip boundary so the
+    /// original row's id/undo lineage stays with the near half (Phase 5 I3).
+    func withNewIdentity() -> SubtitleSegment {
+        SubtitleSegment(
+            id: UUID(),
+            index: index,
+            start: start,
+            end: end,
+            text: text,
+            speaker: speaker,
+            speakerLineAssignments: speakerLineAssignments,
+            isGap: isGap,
+            source: source
+        )
+    }
+
     func updatingTiming(start newStart: TimeInterval, end newEnd: TimeInterval) -> SubtitleSegment {
         let normalizedStart = max(0, newStart.isFinite ? newStart : 0)
         let normalizedEnd = max(normalizedStart + 0.1, newEnd.isFinite ? newEnd : 0)

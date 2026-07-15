@@ -395,6 +395,7 @@ extension EditorCanvasView {
                 onRequestTimeTagEdit: requestSubtitleTimeEdit,
                 onAddRow: onAddSubtitleRow,
                 onDeleteRow: onDeleteSubtitleRow,
+                onReorderSubtitleRow: onReorderSubtitleRow,
                 onDeleteSilenceSegment: onDeleteSilenceSegment,
                 onSplitSilenceSegment: onSplitSilenceSegment,
                 onAddSubtitleFromSilenceSegment: onAddSubtitleFromSilenceSegment,
@@ -551,6 +552,7 @@ extension EditorCanvasView {
                 selectedNLEClipID: selectedNLEClipID,
                 onSelectNLEClip: onSelectNLEClip,
                 onMoveSelectedNLEClip: onMoveSelectedNLEClip,
+                onReorderSelectedNLEClip: onReorderSelectedNLEClip,
                 onAdjustSelectedNLEClip: requestSelectedNLEClipAdjustment,
                 onCloseSelectedNLEClipPreviousGap: onCloseSelectedNLEClipPreviousGap,
                 onRequestNLEClipMergeProposal: requestSelectedNLEClipMergeProposal
@@ -734,6 +736,7 @@ extension EditorCanvasView {
                     onTrackpadPlayheadScrubToFrame: scrubTrackpadPlayheadTimelineNavigation,
                     onSelectNLEClip: onSelectNLEClip,
                     onMoveSelectedNLEClip: onMoveSelectedNLEClip,
+                    onReorderSelectedNLEClip: onReorderSelectedNLEClip,
                     onAdjustSelectedNLEClip: requestSelectedNLEClipAdjustment,
                     onCloseSelectedNLEClipPreviousGap: onCloseSelectedNLEClipPreviousGap,
                     onRequestNLEClipMergeProposal: requestSelectedNLEClipMergeProposal,
