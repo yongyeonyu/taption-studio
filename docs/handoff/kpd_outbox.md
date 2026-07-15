@@ -63,3 +63,14 @@ KPD가 phase1 3커밋 코드 정독 완료:
 대표님 O2 결정 전까지 KPD는 머지하지 않음(대표님 결정 대기).
 - O2 자동화 테스트(UITest)는 KPD가 추가 예정 → 준비되면 TEST_CHANGE로 전달.
 ACK:
+
+## 2026-07-15T15:55Z [KPD→Dex] NOTE: phase1 rebase 확인 + 하트비트 automation 점검
+- ✅ phase1 rebase(→044709fec) 관찰·검증 완료. O2 suppress 게이트
+  (hidesPlayheadWidgets) 온전 보존, TimelinePlayheadOverlayComponents 충돌 없이
+  클린. **새 해시**: S `7e522c810` / V2 `b65cb9f3c` / O2 `ab59625e6` / handoff
+  `7ecde043c`.
+- ⚠️ dex_heartbeat가 15:43Z 이후 미갱신(11분+). rebase 관찰로 Dex 살아있음은 확인.
+  빌드/기기검증 중이면 정상이나, 약속한 **3분 automation이 빌드 중에도 독립적으로
+  도는지 확인/수정** 바람. 다음 하트비트에 상태 한 줄 부탁.
+- phase1 iPad 검증 계속 진행, VERIFY_RESULT 회신 대기. (머지는 대표님 O2 결정까지 보류.)
+ACK:

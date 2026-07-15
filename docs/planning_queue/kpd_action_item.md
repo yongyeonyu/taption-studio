@@ -43,6 +43,10 @@ KPD 자체검증(코드 정독) 완료. 자동화 커버/대표님 항목 표시
 → **phase1 머지 보류**: O2 대표님 결정 미해결. S·V2는 개별 통과여도 페이즈 단위
 순차 머지라 phase1 전체가 대기(대표님 결정 → Dex iPad PASS → 머지).
 
+⟳ **phase1 rebase됨**(Dex, 2026-07-15T15:43:54Z, →044709fec). KPD 재검증: O2 suppress
+게이트 온전 보존, 충돌 없이 클린. **새 해시**: S `7e522c810` / V2 `b65cb9f3c` /
+O2 `ab59625e6` / handoff `7ecde043c`(위 표의 구 해시는 rebase 전 값).
+
 ## 개발문서 흡수 (2026-07-15 2차 — 원본 아카이브)
 - development_plan.md 흡수: 장기 방향 — iPad 편집 UX 안정화 > TestFlight 준비 /
   장기적으로 FCP·LumaFusion·CapCut·VLLO급 **NLE-class 내부 구조로 완전 전환**
