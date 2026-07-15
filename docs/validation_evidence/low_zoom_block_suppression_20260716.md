@@ -39,9 +39,26 @@
   - verdict: `OPEN`.
 - Baseline artifact:
   `ios/Reports/BetaDeviceTest/01.02.58-290-lowzoom-blocks-ab-off-valid/lowzoom-blocks-ab-off-valid.jsonl`.
-- The candidate runner launched and completed, but CoreDevice file service did
-  not return its JSON/PNG from the large app container. No candidate Tier-B
-  timing or Mac-side image review is claimed from that run.
+- A targeted single-file CoreDevice copy recovered the same-build v290 A/B-on
+  candidate from
+  `Library/Caches/TaptionBetaDeviceTest/01.02.58-290-lowzoom-blocks-ab-fixture/lowzoom-blocks-ab-on-direct.jsonl`.
+  Its `LZ1` recorded:
+  - blocks visible: `false`;
+  - Tier-A p95: `0.02 ms`;
+  - Tier-B event-to-display-link input p95: `120.23 ms` (`-60.62%`);
+  - Tier-B input max: `202.04 ms` (`-34.08%`);
+  - frame-interval p95: `264.22 ms` (`-12.94%`);
+  - dropped intervals: `45` (unchanged);
+  - body evaluations: `379` (`-5.96%`);
+  - longest stall: `317.31 ms` (`+4.12%`);
+  - verdict: `OPEN`.
+- Recovered-file metadata and the exact A/B comparison are preserved at
+  `ios/Reports/BetaDeviceTest/01.02.58-290-lowzoom-blocks-ab-on-direct/recovered-lz1-summary.json`.
+  The raw 70,428-byte device file had SHA-256
+  `93493be0d0eb9beb5686b91281dd00e69b8f3cc8d56b05ba11b5d84eb565392f`.
+- This demonstrates a material p95 improvement, not complete frame-health
+  closure: dropped intervals did not improve and the longest stall regressed.
+  The final-v293 runner JSON/PNG and Mac-side image review remain unavailable.
 - The deterministic candidate proof instead verifies the eliminated work
   directly: 10,000 hidden-zoom subtitle resolutions invoke the visible builder
   `0` times, and 10,000 hidden-zoom NLE clip resolutions perform cache rebuilds

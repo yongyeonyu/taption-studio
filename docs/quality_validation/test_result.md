@@ -13,16 +13,21 @@
   300-clip fixture. At 50% its `LZ1` probe recorded Tier-A p95 `0.02 ms`, Tier-B
   input p95 `305.31 ms`, dropped intervals `45`, body evaluations `403` and
   `subtitle_blocks_visible=true`.
+- The recovered v290 A/B-on `LZ1` from the same fixture recorded Tier-B input
+  p95 `120.23 ms` (`-60.62%`), input max `202.04 ms` (`-34.08%`) and body
+  evaluations `379` (`-5.96%`) with `subtitle_blocks_visible=false`. This is a
+  material tail-latency improvement, but dropped intervals stayed `45` and the
+  longest stall increased from `304.75` to `317.31 ms`; verdict remains `OPEN`.
 - Final `01.02.61 (293)` validation: version and diff checks PASS, flag tests
   `12/12 PASS`, generic iOS app+test build and generic Release PASS, connected-
   iPad focused policy/cache suite `107/107 PASS`, failures `0`, skipped `0`.
   The hidden path proves 10,000 subtitle resolutions invoke the block builder
   `0` times and 10,000 NLE clip resolutions perform cache rebuild/hit `0/0`.
 - Connected-iPad install/launch/readback PASS at `01.02.61 (293)` Debug. The
-  candidate performance runner completed, but CoreDevice did not return its
-  JSON/PNG, so candidate Tier-B timing and Mac-side visual review are not
-  claimed. Owner-visible 0...50% disappearance, 51% return and finger-drag feel
-  remain the final tactile/visual gate.
+  final-v293 performance runner did not return its JSON/PNG, so the recovered
+  timing above is the same-build v290 A/B pair rather than a v293 measurement;
+  Mac-side visual review is not claimed. Owner-visible 0...50% disappearance,
+  51% return and finger-drag feel remain the final tactile/visual gate.
 - Evidence:
   `docs/validation_evidence/low_zoom_block_suppression_20260716.md`. No
   TestFlight upload is claimed.
