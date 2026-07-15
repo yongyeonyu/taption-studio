@@ -4,6 +4,80 @@ import Testing
 @testable import Taption
 
 struct SubtitleEditorScrollFollowPolicyTests {
+    @Test func playbackBusOverrideReplacesStaleRootSelectionAndVisibleTarget() {
+        let staleRootID = UUID()
+        let busActiveID = UUID()
+
+        #expect(
+            SubtitleEditorPlaybackBusFollowPolicy.renderedSelectedSubtitleID(
+                parameterSelectedSubtitleID: staleRootID,
+                effectiveActiveSubtitleID: busActiveID,
+                hasBusOverride: true
+            ) == busActiveID
+        )
+        #expect(
+            !SubtitleEditorPlaybackBusFollowPolicy.blocksActiveAutoScroll(
+                parameterSelectedSubtitleID: staleRootID,
+                hasBusOverride: true
+            )
+        )
+        #expect(
+            SubtitleEditorPlaybackBusFollowPolicy.visibleTargetID(
+                requestedVisibleTargetID: staleRootID,
+                parameterSelectedSubtitleID: staleRootID,
+                effectiveActiveSubtitleID: busActiveID,
+                hasBusOverride: true
+            ) == busActiveID
+        )
+    }
+
+    @Test func playbackBusNilActiveDoesNotFallBackToStaleRootRow() {
+        let staleRootID = UUID()
+
+        #expect(
+            SubtitleEditorPlaybackBusFollowPolicy.renderedSelectedSubtitleID(
+                parameterSelectedSubtitleID: staleRootID,
+                effectiveActiveSubtitleID: nil,
+                hasBusOverride: true
+            ) == nil
+        )
+        #expect(
+            SubtitleEditorPlaybackBusFollowPolicy.visibleTargetID(
+                requestedVisibleTargetID: staleRootID,
+                parameterSelectedSubtitleID: staleRootID,
+                effectiveActiveSubtitleID: nil,
+                hasBusOverride: true
+            ) == nil
+        )
+    }
+
+    @Test func rootParametersRetainOwnershipBeforeAnyPlaybackBusOverride() {
+        let selectedID = UUID()
+        let activeID = UUID()
+
+        #expect(
+            SubtitleEditorPlaybackBusFollowPolicy.renderedSelectedSubtitleID(
+                parameterSelectedSubtitleID: selectedID,
+                effectiveActiveSubtitleID: activeID,
+                hasBusOverride: false
+            ) == selectedID
+        )
+        #expect(
+            SubtitleEditorPlaybackBusFollowPolicy.blocksActiveAutoScroll(
+                parameterSelectedSubtitleID: selectedID,
+                hasBusOverride: false
+            )
+        )
+        #expect(
+            SubtitleEditorPlaybackBusFollowPolicy.visibleTargetID(
+                requestedVisibleTargetID: nil,
+                parameterSelectedSubtitleID: selectedID,
+                effectiveActiveSubtitleID: activeID,
+                hasBusOverride: false
+            ) == selectedID
+        )
+    }
+
     @Test func visibleTargetPrefersCurrentEditingModeBeforeSelectionFallback() {
         let timelineID = UUID()
         let editorID = UUID()

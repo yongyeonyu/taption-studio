@@ -1,5 +1,30 @@
 # Dex / KPD handoff
 
+## 2026-07-15 (Dex: playback subtitle-boundary root isolation landed)
+
+- Cherry-picked KPD `65b6065ab` as `10abeb514`. Dex review found and fixed a
+  consumer-side stale-root issue in the initial patch: after the root update was
+  removed, the old selected row/visible target could keep a second highlight
+  and block auto-scroll. The final panel gives a source-filtered bus override
+  ownership until pause/media change and handles a bus transaction whose active
+  ID is `nil` without falling back to stale root state.
+- Generic Debug/Release and version validation PASS. Connected-iPad focused
+  tests `23/23 PASS`; final `01.02.54 (286)` Debug build/install/launch PASS.
+- Final 1,800-second / 1,000-subtitle / 300-clip matrix recorded `35/35`, missing
+  `0`, D1 rebuild regressions `0`, STEP1 violations `0`, 120Hz maximum and
+  nominal C2/C3 thermal state.
+- C2 v285→v286: Tier A `2.97→3.01 ms`, Tier B `119.02→117.14 ms`, drops
+  `1,100→1,099`, body eval `3,476→3,483`. C3: Tier A `2.93→2.78 ms`, Tier B
+  `150.09→152.53 ms`, drops `148→150`, body eval `495→505`. This closes
+  behavior/equivalence, not a measurable frame-health gain; existing Tier-B lag
+  remains OPEN.
+- A v286 runtime aggregate captured localized playing transitions `45`, root
+  active-subtitle publishes `0`, suppressed `45`, bus publishes `45`, and
+  edit-mode handoffs `45/45 ok`. The matrix preserves edit-session selection,
+  so it does not isolate normal-playback body-eval reduction. Real-finger visual
+  list-follow/loop/hitch feel remains OPEN. Full evidence:
+  `docs/validation_evidence/playback_boundary_hitch_20260715.md`.
+
 ## 2026-07-15 (Dex: KPD launch-editing responsiveness migrated and gated)
 
 - Cherry-picked KPD commit `a3b9fcb45` onto canonical `main` as `7a13be5c7`.

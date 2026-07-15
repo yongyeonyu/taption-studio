@@ -368,6 +368,8 @@ extension EditorCanvasView {
             SubtitleEditorPanelView(
                 subtitles: editorPanelSubtitles,
                 subtitlesRevision: subtitleSourceRevision,
+                sourceName: videoState.sourceName,
+                isPlaying: isPlaying,
                 activeSubtitleID: activeSubtitleID,
                 selectedSubtitleID: subtitleEditorEffectiveSelectedID,
                 visibleTarget: SubtitleEditorScrollFollowPolicy.visibleTarget(

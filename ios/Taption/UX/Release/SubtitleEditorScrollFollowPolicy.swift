@@ -29,6 +29,41 @@ nonisolated struct SubtitleEditorVisibleTargetRequest: Equatable, Sendable {
     let reason: Reason
 }
 
+/// Resolves editor-panel selection/scroll ownership after playback-boundary
+/// updates move to the leaf visual bus. The root parameters intentionally stay
+/// frozen between boundaries, so once a bus override exists they must not keep
+/// an older row selected or win visible-target precedence.
+nonisolated enum SubtitleEditorPlaybackBusFollowPolicy {
+    static func renderedSelectedSubtitleID(
+        parameterSelectedSubtitleID: UUID?,
+        effectiveActiveSubtitleID: UUID?,
+        hasBusOverride: Bool
+    ) -> UUID? {
+        hasBusOverride ? effectiveActiveSubtitleID : parameterSelectedSubtitleID
+    }
+
+    static func blocksActiveAutoScroll(
+        parameterSelectedSubtitleID: UUID?,
+        hasBusOverride: Bool
+    ) -> Bool {
+        !hasBusOverride && parameterSelectedSubtitleID != nil
+    }
+
+    static func visibleTargetID(
+        requestedVisibleTargetID: UUID?,
+        parameterSelectedSubtitleID: UUID?,
+        effectiveActiveSubtitleID: UUID?,
+        hasBusOverride: Bool
+    ) -> UUID? {
+        if hasBusOverride {
+            return effectiveActiveSubtitleID
+        }
+        return requestedVisibleTargetID
+            ?? parameterSelectedSubtitleID
+            ?? effectiveActiveSubtitleID
+    }
+}
+
 nonisolated enum SubtitleEditorScrollFollowPolicy {
     nonisolated static let trackpadKeepVisiblePadding: CGFloat = 18
 

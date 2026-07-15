@@ -20,10 +20,16 @@ nonisolated enum SubtitleEditorFocusCenteringPolicy {
     }
 }
 
+private struct SubtitleEditorPlaybackBusOverride: Equatable {
+    let activeSubtitleID: UUID?
+}
+
 struct SubtitleEditorPanelView: View {
     @Environment(\.appUILocalization) private var appUILocalization
     let subtitles: [SubtitleSegment]
     let subtitlesRevision: Int
+    let sourceName: String
+    let isPlaying: Bool
     let activeSubtitleID: UUID?
     let selectedSubtitleID: UUID?
     let visibleTarget: SubtitleEditorVisibleTargetRequest?
@@ -70,7 +76,7 @@ struct SubtitleEditorPanelView: View {
     /// the bus. The `activeSubtitleID` parameter stays the anchor: whenever a
     /// root re-evaluation refreshes it (pause, stop, selection, edit, media
     /// swap), the bus value is cleared and the parameter wins again.
-    @State private var playbackBusActiveSubtitleID: UUID?
+    @State private var playbackBusOverride: SubtitleEditorPlaybackBusOverride?
     @State private var scrollPosition = ScrollPosition(idType: UUID.self)
     @State private var scrollDriver = SubtitleEditorScrollDriver()
     @State private var isScrollMovementSettled = true
@@ -201,7 +207,7 @@ struct SubtitleEditorPanelView: View {
                                             scrollToVisibleTarget(animated: false)
                                         }
                                         .onChange(of: effectiveActiveSubtitleID) { previousValue, newValue in
-                                            guard selectedSubtitleID == nil else {
+                                            guard !blocksActiveAutoScroll else {
                                                 return
                                             }
                                             guard !scrollDriver.isManualScrollActive else {
@@ -221,7 +227,7 @@ struct SubtitleEditorPanelView: View {
                                             )
                                         }
                                         .onChange(of: allowsActiveAutoScroll) { _, allowsFollow in
-                                            guard selectedSubtitleID == nil else {
+                                            guard !blocksActiveAutoScroll else {
                                                 return
                                             }
                                             guard !scrollDriver.isManualScrollActive else {
@@ -276,14 +282,25 @@ struct SubtitleEditorPanelView: View {
         .accessibilityIdentifier("panel.subtitle_editor")
         .accessibilityValue(allowsEditing ? "Editing enabled" : "Read only. Zoom to the triangle scale to edit")
         .onReceive(PlaybackActiveSubtitleVisualTransactionBus.publisher) { transaction in
-            playbackBusActiveSubtitleID = transaction.activeSubtitleID
+            guard isPlaying, transaction.sourceName == sourceName else { return }
+            playbackBusOverride = SubtitleEditorPlaybackBusOverride(
+                activeSubtitleID: transaction.activeSubtitleID
+            )
         }
         .onChange(of: activeSubtitleID) { _, _ in
             // A root re-evaluation refreshed the parameter (pause/stop/selection/
             // edit/media swap): re-anchor on it. Mid-playback the parameter only
             // ever changes to the same value the bus already delivered, so this
             // never fights a live transaction.
-            playbackBusActiveSubtitleID = nil
+            playbackBusOverride = nil
+        }
+        .onChange(of: sourceName) { _, _ in
+            playbackBusOverride = nil
+        }
+        .onChange(of: isPlaying) { _, isPlaying in
+            if !isPlaying {
+                playbackBusOverride = nil
+            }
         }
     }
 
@@ -291,13 +308,34 @@ struct SubtitleEditorPanelView: View {
     /// value while a localized playback transaction is live, else the
     /// root-evaluated parameter.
     private var effectiveActiveSubtitleID: UUID? {
-        playbackBusActiveSubtitleID ?? activeSubtitleID
+        if let playbackBusOverride {
+            return playbackBusOverride.activeSubtitleID
+        }
+        return activeSubtitleID
+    }
+
+    /// The parent routes the play-transition row through its selected parameter.
+    /// After the first leaf transaction that parameter is stale until the next
+    /// legitimate root evaluation, so the bus row owns selection chrome too.
+    private var effectiveSelectedSubtitleID: UUID? {
+        SubtitleEditorPlaybackBusFollowPolicy.renderedSelectedSubtitleID(
+            parameterSelectedSubtitleID: selectedSubtitleID,
+            effectiveActiveSubtitleID: effectiveActiveSubtitleID,
+            hasBusOverride: playbackBusOverride != nil
+        )
+    }
+
+    private var blocksActiveAutoScroll: Bool {
+        SubtitleEditorPlaybackBusFollowPolicy.blocksActiveAutoScroll(
+            parameterSelectedSubtitleID: selectedSubtitleID,
+            hasBusOverride: playbackBusOverride != nil
+        )
     }
 
     @ViewBuilder
     private func rowView(for segment: SubtitleSegment) -> some View {
-        let isActive = segment.id == effectiveActiveSubtitleID || segment.id == selectedSubtitleID
-        let isSelected = segment.id == selectedSubtitleID
+        let isActive = segment.id == effectiveActiveSubtitleID || segment.id == effectiveSelectedSubtitleID
+        let isSelected = segment.id == effectiveSelectedSubtitleID
         let isOverlapping = overlappingSubtitleIDs.contains(segment.id)
         SubtitleEditorRowView(
             segment: segment,
@@ -354,7 +392,12 @@ struct SubtitleEditorPanelView: View {
     }
 
     private func scrollToVisibleTarget(animated: Bool) {
-        guard let targetID = visibleTarget?.id ?? selectedSubtitleID ?? effectiveActiveSubtitleID else {
+        guard let targetID = SubtitleEditorPlaybackBusFollowPolicy.visibleTargetID(
+            requestedVisibleTargetID: visibleTarget?.id,
+            parameterSelectedSubtitleID: selectedSubtitleID,
+            effectiveActiveSubtitleID: effectiveActiveSubtitleID,
+            hasBusOverride: playbackBusOverride != nil
+        ) else {
             return
         }
         scrollTo(

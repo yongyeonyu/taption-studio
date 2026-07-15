@@ -2,6 +2,30 @@
 
 ## Current verification snapshot
 
+### `01.02.54 (286)` playback subtitle-boundary root isolation
+
+- Cherry-picked KPD `65b6065ab` as `10abeb514`. Dex review hardened the editor
+  panel consumer so a live bus transaction replaces stale root selection and
+  visible-target state, including the bus-active-with-`nil` case, and returns to
+  root ownership on pause/media change.
+- Generic iOS Debug/Release, version validation and `git diff --check` PASS.
+  Connected-iPad focused tests are `23/23 PASS`; final Debug
+  build/install/launch PASS at `01.02.54 (286)`.
+- Final 1,800-second / 1,000-subtitle / 300-clip proof has `35/35` case records,
+  missing `0`, D1 rebuild case IDs none, STEP1 failures none, maximum `120Hz`
+  and C2/C3 thermal nominal.
+- C2 v285→v286 is Tier A `2.97→3.01 ms`, Tier B `119.02→117.14 ms`, dropped
+  `1,100→1,099`, body eval `3,476→3,483`. C3 is Tier A `2.93→2.78 ms`, Tier B
+  `150.09→152.53 ms`, dropped `148→150`, body eval `495→505`. These are
+  effectively unchanged, so existing Tier-B frame-health remains OPEN and no
+  performance gain is claimed.
+- Runtime producer evidence captured 45 localized playing transitions with
+  explicit root publishes `0`, suppressed `45`, bus publishes `45`, and
+  edit-mode handoffs `45/45 ok`. The C2/C3 harness intentionally preserves edit
+  selection, so normal-playback-only body-eval savings and real-finger visual
+  feel are not inferred. Evidence:
+  `docs/validation_evidence/playback_boundary_hitch_20260715.md`.
+
 ### `01.02.53 (285)` off-main Whisper launch hydration
 
 - Cherry-picked KPD content commit `a3b9fcb45` as `7a13be5c7`. The real Swift
