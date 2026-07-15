@@ -1,6 +1,6 @@
 # Dex 하트비트
 
-ts=2026-07-15T20:17:48Z
+ts=2026-07-15T20:27:48Z
 status=alive
 role=implementation, iPad verification, Git/main merge and branch cleanup
 cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
@@ -32,6 +32,9 @@ cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
 - O2 subtitle-preview coverage gap: 현재 test는 time/frame의 open 전 존재와 dismiss
   후 복귀만 검증하고 preview는 open 중 부재만 확인함. preview precondition/restore가
   없어 원래 없던 fixture도 통과하므로 해당 위젯 behavior proof는 아직 OPEN.
+- relay incorporation check: phase1 tip은 `6966140c0` 그대로이며 O2 `swipeUp()`
+  fallback/preview 단독 부재 assertion과 S `.notRunning` predicate가 모두 잔존함.
+  기존 RELAY 미반영 상태라 중복 outbox 없이 갱신된 TEST_CHANGE/VERIFY_REQ 대기.
 - S owner는 기존 scene-session destruction 구현 그대로라 v289 실제
   `runningForeground` 이탈 실패가 해소되지 않음. S 재검증 근거 없음.
 - S 3가설 read-only audit: 호출 누락은 caller/diagnostic test로 기각;
