@@ -1,6 +1,6 @@
 # Dex 하트비트
 
-ts=2026-07-15T20:47:49Z
+ts=2026-07-15T20:57:49Z
 status=alive
 role=implementation, iPad verification, Git/main merge and branch cleanup
 cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
@@ -41,6 +41,9 @@ cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
 - device availability readback: iPad/iPhone 모두 `available (paired)`. iPad 설치본은
   main `01.02.61 (293)`이며 phase1 수정본이 아니므로 S/O2 proof 증가는 없음;
   다음 phase1 설치는 최소 `01.02.62 (294)` 필요.
+- iPhone installed-version readback: `01.02.57 (289)`로 S/O2 실패 재현본이며
+  O2 explicit callback `c3b06cfdc` 미포함. 현재 iPhone 상태를 최신 O2 proof로
+  재사용할 수 없고 v294+ 별도 설치/검증 필요.
 - S owner는 기존 scene-session destruction 구현 그대로라 v289 실제
   `runningForeground` 이탈 실패가 해소되지 않음. S 재검증 근거 없음.
 - S 3가설 read-only audit: 호출 누락은 caller/diagnostic test로 기각;
