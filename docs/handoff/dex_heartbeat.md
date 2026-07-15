@@ -1,6 +1,6 @@
 # Dex 하트비트
 
-ts=2026-07-15T22:57:49Z
+ts=2026-07-15T23:07:49Z
 status=alive
 role=implementation, iPad verification, Git/main merge and branch cleanup
 cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
@@ -17,6 +17,9 @@ cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
   확정 증거는 hidden-zoom 10,000회 subtitle builder `0`, NLE cache work `0/0`임.
 - 최신 Mac iCloud 동기화 영역에 `TaptionLogs-*.txt`가 없어 v293 LZ1 수치 추가
   회수 불가. candidate timing OPEN 경계 유지.
+- v293 copy-path 감사: runner는 proof JSONL 단일 파일을 먼저 복사하지만 당시
+  stdout/err가 없어 대형 container 원인 단정 불가. 다음 회수는 remote run directory
+  열거 후 exact JSONL 단일 경로 복사로 구분하며 재설치는 필요하지 않음.
 - main `73b0fb48b`, `main...origin/main = 0 0`, worktree clean.
 - `origin/phase1` tip `6966140c0`: O2 explicit callback/pinned footer
   `c3b06cfdc`; 구현 worktree clean/sync. generic app+test build-for-testing와
