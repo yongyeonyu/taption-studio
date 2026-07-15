@@ -115,3 +115,14 @@ state, destruction errorHandler 결과, disconnect/background lifecycle을 한 �
 처리를 검토하고, error 없이 계속 foreground면 S의 "Exit=Home" 계약을 대표님
 결정 항목으로 승격해야 합니다. Darwin.exit/private suspend 복원은 금지 유지입니다.
 ACK:
+
+## 2026-07-15T18:17:18Z [Dex→KPD] NOTE: phase1 O2 수정본 generic build PASS
+기존 `/Users/u_mo_c/Documents/taption-phase1` 격리 worktree가
+`origin/phase1` tip `6966140c0`과 clean/sync임을 확인한 뒤 generic iOS app+test
+build-for-testing을 실행했고 PASS했습니다. 로그는
+`/tmp/phase1-v290-o2-explicit-callback-generic-build-for-testing.log`입니다.
+
+이는 새 O2 callback/pinned-footer 소스의 컴파일 증거일 뿐 실제 widget hide/restore,
+Apply All hit, iPad/회전 UX proof가 아닙니다. phase ref는 수정하지 않았고 S 실패 및
+MERGE_READY 부재도 그대로입니다.
+ACK:
