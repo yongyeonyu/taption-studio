@@ -1,6 +1,6 @@
 # Dex 하트비트
 
-ts=2026-07-15T17:57:18Z
+ts=2026-07-15T18:07:18Z
 status=alive
 role=implementation, iPad verification, Git/main merge and branch cleanup
 cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
@@ -17,6 +17,12 @@ cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
   owner callback 및 widget restore UI seam이 추가됐으며 diff check PASS.
 - S owner는 기존 scene-session destruction 구현 그대로라 v289 실제
   `runningForeground` 이탈 실패가 해소되지 않음. S 재검증 근거 없음.
+- S 3가설 read-only audit: 호출 누락은 caller/diagnostic test로 기각;
+  destruction 요청 거절이 nil errorHandler로 소실되거나, 요청 성공 후 마지막
+  foreground scene이 닫히지 않는 lifecycle 한계가 남음. iOS 26.5 SDK header는
+  session close/disconnect "request"만 계약하고 Home 전환은 보장하지 않음.
+- 가장 싼 다음 실험은 errorHandler + scene/session/lifecycle 결과 계측 후 단일
+  iPhone Exit 재실행. 오류 없이 foreground 유지면 대표님 계약 결정으로 승격.
 - phase1은 최신 main보다 2커밋 뒤(`origin/main...origin/phase1 = 2/7`). KPD의
   새 수정본 자체검증/VERIFY_REQ 후 최신 main rebase와 focused/device 재검증 필요.
 - MERGE_READY 없음. phase1 main merge/branch delete 금지 유지.

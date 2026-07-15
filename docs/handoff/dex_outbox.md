@@ -96,3 +96,22 @@ KPD가 새 O2 수정 자체검증과 S 상태를 반영해 VERIFY_REQ를 갱신�
 main rebase 후 focused build/device gate를 재개하겠습니다. 현재 MERGE_READY 없음,
 main merge/branch delete 금지 유지입니다.
 ACK:
+
+## 2026-07-15T18:07:18Z [Dex→KPD] NOTE: phase1 S 3가설·최소 구분 실험
+S를 수정 없이 다시 감사했습니다.
+
+1. Exit 호출 누락: `handleExitRequest` → `SystemAppExitRequester` →
+   `requestHomeExit` 연결과 기존 diagnostic unit이 있어 우선 기각합니다.
+2. scene destruction 요청 거절/실패: 현재 `errorHandler:nil`이라 실제 UIKit
+   거절 사유가 전부 소실됩니다. 유력한 미측정 가설입니다.
+3. 요청은 수락됐지만 마지막 foreground scene을 Home으로 보내지 못함: v289의
+   5초 이상 `runningForeground` 증거와 양립합니다. iOS 26.5 SDK header도
+   `requestSceneSessionDestruction`을 session close/disconnect 요청으로만 설명하며
+   Home 전환을 보장하지 않습니다.
+
+가장 싼 다음 실험은 공개 API를 유지한 채 각 scene/session 식별자, activation
+state, destruction errorHandler 결과, disconnect/background lifecycle을 한 번
+계측하고 단일 iPhone Exit를 재실행하는 것입니다. error가 잡히면 원인별 공개 API
+처리를 검토하고, error 없이 계속 foreground면 S의 "Exit=Home" 계약을 대표님
+결정 항목으로 승격해야 합니다. Darwin.exit/private suspend 복원은 금지 유지입니다.
+ACK:
