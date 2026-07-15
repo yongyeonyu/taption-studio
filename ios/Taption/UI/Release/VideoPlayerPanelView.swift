@@ -80,6 +80,11 @@ struct VideoPlayerPanelView: View {
     @State private var pendingClipDeletionConfirmation: VideoPlayerClipDeletionConfirmation?
     @State private var isCanvasControlsPresented = false
     @State private var isCanvasAdjustModeActive = false
+    @State private var canvasCenterSnap = VideoCanvasCenterSnapPolicy.Result(
+        position: .zero,
+        snappedHorizontal: false,
+        snappedVertical: false
+    )
     @State private var liveCanvasAdjustmentPreview: VideoCanvasDisplaySettings?
     @State private var pendingCanvasAdjustmentCommitSettings: VideoCanvasDisplaySettings?
     @State private var pendingCanvasAdjustmentCommitSequence = 0
@@ -193,7 +198,9 @@ struct VideoPlayerPanelView: View {
                         if isVideoLoaded && canvasGuideRect.width > 0 && canvasGuideRect.height > 0 {
                             VideoCanvasGuideOverlay(
                                 showsFillMovementGuides: isCanvasAdjustModeActive
-                                    && activeVideoCanvasDisplaySettings.fitMethod == .fill
+                                    && activeVideoCanvasDisplaySettings.fitMethod == .fill,
+                                snappedHorizontal: canvasCenterSnap.snappedHorizontal,
+                                snappedVertical: canvasCenterSnap.snappedVertical
                             )
                                 .frame(width: canvasGuideRect.width, height: canvasGuideRect.height)
                                 .position(x: canvasGuideRect.midX, y: canvasGuideRect.midY)
@@ -211,6 +218,9 @@ struct VideoPlayerPanelView: View {
                                 },
                                 onCommit: { next in
                                     scheduleCanvasAdjustmentCommit(next)
+                                },
+                                onSnapStateChanged: { snap in
+                                    canvasCenterSnap = snap
                                 }
                             )
                         }
@@ -814,6 +824,10 @@ private struct VideoCanvasAdjustModeButton: View {
 
 private struct VideoCanvasGuideOverlay: View {
     let showsFillMovementGuides: Bool
+    // Owner O4: the axis that is currently centre-snapped turns its guide line
+    // solid yellow; the other stays the resting blue dashed guide.
+    var snappedHorizontal: Bool = false
+    var snappedVertical: Bool = false
 
     var body: some View {
         ZStack {
@@ -822,18 +836,33 @@ private struct VideoCanvasGuideOverlay: View {
 
             if showsFillMovementGuides {
                 GeometryReader { proxy in
+                    let midX = proxy.size.width / 2
+                    let midY = proxy.size.height / 2
+                    // Vertical centre line — indicates horizontal centring.
                     Path { path in
-                        let midX = proxy.size.width / 2
-                        let midY = proxy.size.height / 2
                         path.move(to: CGPoint(x: midX, y: 0))
                         path.addLine(to: CGPoint(x: midX, y: proxy.size.height))
+                    }
+                    .stroke(guideColor(snapped: snappedHorizontal), style: guideStyle(snapped: snappedHorizontal))
+                    // Horizontal centre line — indicates vertical centring.
+                    Path { path in
                         path.move(to: CGPoint(x: 0, y: midY))
                         path.addLine(to: CGPoint(x: proxy.size.width, y: midY))
                     }
-                    .stroke(Color.blue.opacity(0.32), style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
+                    .stroke(guideColor(snapped: snappedVertical), style: guideStyle(snapped: snappedVertical))
                 }
             }
         }
+    }
+
+    private func guideColor(snapped: Bool) -> Color {
+        snapped ? Color.yellow.opacity(0.95) : Color.blue.opacity(0.32)
+    }
+
+    private func guideStyle(snapped: Bool) -> StrokeStyle {
+        snapped
+            ? StrokeStyle(lineWidth: 1.5)
+            : StrokeStyle(lineWidth: 1, dash: [5, 4])
     }
 }
 
@@ -845,11 +874,15 @@ private struct VideoCanvasAdjustmentGestureLayer: View {
     let guideRect: CGRect
     let onPreview: (VideoCanvasDisplaySettings) -> Void
     let onCommit: (VideoCanvasDisplaySettings) -> Void
+    // Owner O4: reports centre-snap engagement so the parent can draw the yellow
+    // guideline. The layer fires the detent haptic itself.
+    var onSnapStateChanged: (VideoCanvasCenterSnapPolicy.Result) -> Void = { _ in }
     @State private var dragStartPosition: CGPoint?
     @State private var dragAxis: VideoCanvasAdjustmentDragAxis?
     @State private var pinchStartScale: Double?
     @State private var lastPreviewSettings: VideoCanvasDisplaySettings?
     @State private var lastPreviewUptime: TimeInterval?
+    @State private var isCenterSnapped = false
 
     var body: some View {
         Rectangle()
@@ -893,34 +926,39 @@ private struct VideoCanvasAdjustmentGestureLayer: View {
                 }
                 let basePosition = dragStartPosition ?? settings.effectivePosition
                 let lockedAxis = axis(for: value.translation)
-                let next = updatedCustom {
-                    applyDragTranslation(
-                        value.translation,
-                        from: basePosition,
-                        axis: lockedAxis,
-                        to: &$0
-                    )
-                }
+                let snap = snapResult(for: value.translation, from: basePosition, axis: lockedAxis)
+                let next = updatedCustom { applyClampedPosition(snap.position, to: &$0) }
+                updateSnapEngagement(snap)
                 emitPreview(next)
             }
             .onEnded { value in
                 let basePosition = dragStartPosition ?? settings.effectivePosition
                 let lockedAxis = axis(for: value.translation)
-                let next = updatedCustom {
-                    applyDragTranslation(
-                        value.translation,
-                        from: basePosition,
-                        axis: lockedAxis,
-                        to: &$0
-                    )
-                }
+                let snap = snapResult(for: value.translation, from: basePosition, axis: lockedAxis)
+                let next = updatedCustom { applyClampedPosition(snap.position, to: &$0) }
                 emitPreview(next, force: true)
                 onCommit(next)
                 dragStartPosition = nil
                 dragAxis = nil
                 lastPreviewSettings = nil
                 lastPreviewUptime = nil
+                isCenterSnapped = false
+                onSnapStateChanged(VideoCanvasCenterSnapPolicy.Result(
+                    position: .zero,
+                    snappedHorizontal: false,
+                    snappedVertical: false
+                ))
             }
+    }
+
+    /// Owner O4: fires the detent haptic once when a centre snap first engages
+    /// and forwards the snap state so the guide overlay can highlight the axis.
+    private func updateSnapEngagement(_ snap: VideoCanvasCenterSnapPolicy.Result) {
+        if snap.snappedAny, !isCenterSnapped {
+            EditorHaptics.triggerLightFeedback()
+        }
+        isCenterSnapped = snap.snappedAny
+        onSnapStateChanged(snap)
     }
 
     private func updatedCustom(_ mutate: (inout VideoCanvasDisplaySettings) -> Void) -> VideoCanvasDisplaySettings {
@@ -996,12 +1034,13 @@ private struct VideoCanvasAdjustmentGestureLayer: View {
         return resolved
     }
 
-    private func applyDragTranslation(
-        _ translation: CGSize,
+    /// Owner O3/O4: moves `basePosition` along the locked axis, then snaps it to
+    /// the container centre when it lands within the snap window.
+    private func snapResult(
+        for translation: CGSize,
         from basePosition: CGPoint,
-        axis: VideoCanvasAdjustmentDragAxis,
-        to settings: inout VideoCanvasDisplaySettings
-    ) {
+        axis: VideoCanvasAdjustmentDragAxis
+    ) -> VideoCanvasCenterSnapPolicy.Result {
         var candidate = basePosition
         switch axis {
         case .horizontal:
@@ -1011,8 +1050,15 @@ private struct VideoCanvasAdjustmentGestureLayer: View {
         case .none:
             break
         }
+        return VideoCanvasCenterSnapPolicy.snap(candidate: candidate, axis: axis)
+    }
+
+    private func applyClampedPosition(
+        _ position: CGPoint,
+        to settings: inout VideoCanvasDisplaySettings
+    ) {
         let clamped = VideoCanvasDisplayLayout.clampedSourcePosition(
-            candidate,
+            position,
             sourceSize: sourceSize,
             guideRect: guideRect,
             settings: settings
@@ -1022,8 +1068,3 @@ private struct VideoCanvasAdjustmentGestureLayer: View {
     }
 }
 
-private enum VideoCanvasAdjustmentDragAxis {
-    case horizontal
-    case vertical
-    case none
-}
