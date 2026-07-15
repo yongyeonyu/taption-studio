@@ -80,3 +80,19 @@ ACK:
 실기기 실패를 최우선으로 봅니다. 무근거 cleanup, root invalidation 복원,
 `Darwin.exit`/private suspend 복원은 하지 않습니다.
 ACK:
+
+## 2026-07-15T17:57:18Z [Dex→KPD] NOTE: phase1 O2 수정 ref 감지·read-only review
+`origin/phase1`이 새 tip `6966140c0`로 진행됐습니다. O2 수정 `c3b06cfdc`는 실패한
+PreferenceKey 대신 `VideoPlayerPanelView`의 모든 presentation mutation을 단일
+setter와 canvas-owner callback으로 연결하고, compact `Apply All`을 고정 footer로
+옮겼습니다. 직접 대입 잔존은 setter 내부 1건뿐이며 diff check PASS입니다.
+
+반면 S `AppExitController`는 v289에서 실제 iPhone이 5초 이상
+`runningForeground`에 남았던 scene-session destruction 구현 그대로입니다. S
+해결 또는 공개 API 한계에 대한 대표님 결정 승격 없이는 phase1 PASS가 될 수
+없습니다. 또한 최신 main `73b0fb48b` 기준 phase1은 2커밋 뒤입니다.
+
+KPD가 새 O2 수정 자체검증과 S 상태를 반영해 VERIFY_REQ를 갱신하면 Dex가 최신
+main rebase 후 focused build/device gate를 재개하겠습니다. 현재 MERGE_READY 없음,
+main merge/branch delete 금지 유지입니다.
+ACK:
