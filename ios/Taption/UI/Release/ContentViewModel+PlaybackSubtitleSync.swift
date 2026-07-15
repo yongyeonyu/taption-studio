@@ -21,13 +21,18 @@ extension ContentViewModel {
         isBoundaryTransaction: Bool,
         localizesBoundaryVisualTransaction: Bool
     ) -> Bool {
-        let shouldNotifyPlaybackPresentation = !hasPlaybackVisualActiveSubtitleState
-            || playbackVisualActiveSubtitleID != nextID
         hasPlaybackVisualActiveSubtitleState = true
         if localizesBoundaryVisualTransaction {
-            if shouldNotifyPlaybackPresentation {
-                objectWillChange.send()
-            }
+            // Localized boundary crossing publishes ONLY through the visual
+            // transaction bus. Every playback surface that must repaint at the
+            // boundary (video overlay, timeline highlight, viewport canvas,
+            // playhead badge, editor panel row highlight/auto-scroll) subscribes
+            // to the bus, and playback selection sync is deferred while playing,
+            // so no root invalidation is needed. The explicit
+            // `objectWillChange.send()` that used to fire here re-evaluated the
+            // whole ContentView tree at every subtitle boundary during playback
+            // — the boundary hitch — solely to refresh the editor panel, which
+            // now rides the bus.
             playbackVisualActiveSubtitleID = nextID
             let activeSegment = playbackLocalizedActiveSubtitleSegment(
                 nextID: nextID,

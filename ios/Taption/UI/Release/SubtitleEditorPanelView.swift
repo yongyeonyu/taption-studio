@@ -63,6 +63,14 @@ struct SubtitleEditorPanelView: View {
     @State private var scrollOffsetY: CGFloat = 0
     @State private var scrollViewportHeight: CGFloat = 0
     @State private var scrollViewportWidth: CGFloat = 0
+    /// Playback-boundary active subtitle delivered by the visual transaction
+    /// bus. During playback the model no longer fires a root invalidation at
+    /// subtitle boundaries (the boundary hitch), so the panel — like the frame
+    /// track / video overlay / viewport canvas — tracks the active row through
+    /// the bus. The `activeSubtitleID` parameter stays the anchor: whenever a
+    /// root re-evaluation refreshes it (pause, stop, selection, edit, media
+    /// swap), the bus value is cleared and the parameter wins again.
+    @State private var playbackBusActiveSubtitleID: UUID?
     @State private var scrollPosition = ScrollPosition(idType: UUID.self)
     @State private var scrollDriver = SubtitleEditorScrollDriver()
     @State private var isScrollMovementSettled = true
@@ -184,7 +192,7 @@ struct SubtitleEditorPanelView: View {
                                         .onChange(of: navigationFocusFrame) { _, _ in
                                             guard SubtitleEditorScrollFollowPolicy.shouldFollowNavigationFrame(
                                                 selectedSubtitleID: selectedSubtitleID,
-                                                activeSubtitleID: activeSubtitleID,
+                                                activeSubtitleID: effectiveActiveSubtitleID,
                                                 isManualScrollActive: scrollDriver.isManualScrollActive,
                                                 source: scrollFollowSource
                                             ) else {
@@ -192,7 +200,7 @@ struct SubtitleEditorPanelView: View {
                                             }
                                             scrollToVisibleTarget(animated: false)
                                         }
-                                        .onChange(of: activeSubtitleID) { previousValue, newValue in
+                                        .onChange(of: effectiveActiveSubtitleID) { previousValue, newValue in
                                             guard selectedSubtitleID == nil else {
                                                 return
                                             }
@@ -221,13 +229,13 @@ struct SubtitleEditorPanelView: View {
                                             }
                                             guard SubtitleListAutoHighlight.shouldAutoScroll(
                                                 previousActiveID: nil,
-                                                nextActiveID: activeSubtitleID,
+                                                nextActiveID: effectiveActiveSubtitleID,
                                                 allowsFollow: allowsFollow
-                                            ), let activeSubtitleID else {
+                                            ), let effectiveActiveSubtitleID else {
                                                 return
                                             }
                                             scrollTo(
-                                                id: activeSubtitleID,
+                                                id: effectiveActiveSubtitleID,
                                                 animated: true,
                                                 source: scrollFollowSource
                                             )
@@ -267,11 +275,28 @@ struct SubtitleEditorPanelView: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("panel.subtitle_editor")
         .accessibilityValue(allowsEditing ? "Editing enabled" : "Read only. Zoom to the triangle scale to edit")
+        .onReceive(PlaybackActiveSubtitleVisualTransactionBus.publisher) { transaction in
+            playbackBusActiveSubtitleID = transaction.activeSubtitleID
+        }
+        .onChange(of: activeSubtitleID) { _, _ in
+            // A root re-evaluation refreshed the parameter (pause/stop/selection/
+            // edit/media swap): re-anchor on it. Mid-playback the parameter only
+            // ever changes to the same value the bus already delivered, so this
+            // never fights a live transaction.
+            playbackBusActiveSubtitleID = nil
+        }
+    }
+
+    /// The active row the panel renders and follows: the bus-delivered playback
+    /// value while a localized playback transaction is live, else the
+    /// root-evaluated parameter.
+    private var effectiveActiveSubtitleID: UUID? {
+        playbackBusActiveSubtitleID ?? activeSubtitleID
     }
 
     @ViewBuilder
     private func rowView(for segment: SubtitleSegment) -> some View {
-        let isActive = segment.id == activeSubtitleID || segment.id == selectedSubtitleID
+        let isActive = segment.id == effectiveActiveSubtitleID || segment.id == selectedSubtitleID
         let isSelected = segment.id == selectedSubtitleID
         let isOverlapping = overlappingSubtitleIDs.contains(segment.id)
         SubtitleEditorRowView(
@@ -329,7 +354,7 @@ struct SubtitleEditorPanelView: View {
     }
 
     private func scrollToVisibleTarget(animated: Bool) {
-        guard let targetID = visibleTarget?.id ?? selectedSubtitleID ?? activeSubtitleID else {
+        guard let targetID = visibleTarget?.id ?? selectedSubtitleID ?? effectiveActiveSubtitleID else {
             return
         }
         scrollTo(
