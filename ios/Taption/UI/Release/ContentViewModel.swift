@@ -1940,7 +1940,10 @@ final class ContentViewModel: ObservableObject {
         preloadLocalFixturesIfNeeded()
         requestForcedSRTExportAdGateIfNeeded()
         applyForcedModelStorageFixtureIfNeeded(environment: environment)
-        hydrateWhisperMenuInstalledModelsFromDisk(reason: "editor_appear")
+        // Whisper model hydration (full-directory SHA-256 of every installed
+        // model, GB-scale) is moved off the main actor and chained with the
+        // editor-ready prewarm below, so launch no longer stalls the first edit
+        // gestures. See hydrateWhisperMenuInstalledModelsFromDiskInBackground.
         runWhisperDeviceProofIfRequested(environment: environment)
         runWhisperProgressiveProofIfRequested(environment: environment)
         // KPD-151: a pending plan-request file (Documents/TaptionTests/inbox)
@@ -1958,7 +1961,10 @@ final class ContentViewModel: ObservableObject {
         // Internal-channel + DEBUG gated inside the runner; release never sees it.
         runHelpScreenshotScenarioIfRequested(environment: betaDeviceTestEnvironment)
         #endif
-        prewarmSelectedWhisperRecognitionModelForEditorReady(environment: betaDeviceTestEnvironment)
+        hydrateWhisperMenuInstalledModelsFromDiskInBackground(
+            reason: "editor_appear",
+            thenPrewarmWith: betaDeviceTestEnvironment
+        )
         sweepStaleTemporaryArtifactsOnceAtLaunch()
     }
 

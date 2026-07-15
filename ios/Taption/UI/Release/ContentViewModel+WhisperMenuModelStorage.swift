@@ -1,7 +1,7 @@
 import Foundation
 
 extension ContentViewModel {
-    struct WhisperMenuRestoredModels {
+    struct WhisperMenuRestoredModels: Sendable {
         var installedModelIDs: Set<WhisperRecognitionModelID> = []
         var modelURLsByID: [WhisperRecognitionModelID: URL] = [:]
         var installInfosByID: [WhisperRecognitionModelID: WhisperRecognitionModelInstallInfo] = [:]

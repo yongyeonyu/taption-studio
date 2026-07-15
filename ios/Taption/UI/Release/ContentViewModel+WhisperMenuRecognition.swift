@@ -82,7 +82,41 @@ extension ContentViewModel {
         reason: String,
         fileManager: FileManager = .default
     ) {
-        let restored = Self.restoredWhisperMenuModels(fileManager: fileManager)
+        applyRestoredWhisperMenuModels(
+            Self.restoredWhisperMenuModels(fileManager: fileManager),
+            reason: reason
+        )
+    }
+
+    /// Launch-only hydration that keeps the editor responsive immediately after
+    /// appear. `restoredWhisperMenuModels` reads every installed Whisper model
+    /// directory and SHA-256 hashes its full contents (large multilingual /
+    /// turbo models are GB-scale); running it synchronously on `onAppear`
+    /// hijacked the main actor at startup and stalled the first edit gestures.
+    /// The heavy disk read + digest now runs off the main actor; only the
+    /// menu-state apply (and the chained editor-ready prewarm, which depends on
+    /// the installed set) run back on the main actor. Model integrity is still
+    /// fully verified — just off the launch critical path.
+    func hydrateWhisperMenuInstalledModelsFromDiskInBackground(
+        reason: String,
+        thenPrewarmWith prewarmEnvironment: [String: String]
+    ) {
+        Task { @MainActor [weak self] in
+            let restored = await Task.detached(priority: .utility) {
+                ContentViewModel.restoredWhisperMenuModels(fileManager: .default)
+            }.value
+            guard let self else { return }
+            self.applyRestoredWhisperMenuModels(restored, reason: reason)
+            self.prewarmSelectedWhisperRecognitionModelForEditorReady(
+                environment: prewarmEnvironment
+            )
+        }
+    }
+
+    private func applyRestoredWhisperMenuModels(
+        _ restored: WhisperMenuRestoredModels,
+        reason: String
+    ) {
         guard !restored.installedModelIDs.isEmpty else {
             logAutomation(
                 "whisper_menu_model_cache_restore_skipped",
