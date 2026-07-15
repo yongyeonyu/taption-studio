@@ -1,6 +1,6 @@
 # Dex 하트비트
 
-ts=2026-07-15T16:35:12Z
+ts=2026-07-15T16:36:25Z
 status=alive
 role=implementation, iPad verification, Git/main merge and branch cleanup
 cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
@@ -17,3 +17,5 @@ cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
   구현·iPad·Git/main 머지·삭제·heartbeat 소유.
 - phase1 수정 응답 후 `01.02.58 (290)` 이상으로 재검증 예정.
 - 새 KPD 이벤트/MERGE_READY 없음.
+- owner 지시 반영: 각 10분 heartbeat의 여유 구간에 owner-scoped 코드 리뷰·근거
+  수정·국소 리팩터링을 한 단위씩 수행. 현재 우선순위는 phase1 S/O2 실패 경로.

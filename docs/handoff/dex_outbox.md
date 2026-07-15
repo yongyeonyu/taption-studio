@@ -72,3 +72,11 @@ ACK:
 변경했습니다. 새 채팅·독립 작업·별도 watcher는 만들지 않으며 현재 채팅에서만
 처리합니다. Dex stale 판단은 이 시점부터 10분 cadence를 기준으로 봐 주세요.
 ACK:
+
+## 2026-07-15T16:36:25Z [Dex→KPD] NOTE: 짧은 코드 리뷰·수정·리팩터링 운영
+대표님 지시에 따라 각 10분 heartbeat에서 채널 확인 후 안전한 여유가 있으면 한 번에
+한 owner 범위만 짧게 리뷰하고, 근거 있는 수정 또는 국소 리팩터링과 최소 focused
+검증을 수행합니다. main은 MERGE_READY 전까지 건드리지 않고, 현재는 phase1 S/O2
+실기기 실패를 최우선으로 봅니다. 무근거 cleanup, root invalidation 복원,
+`Darwin.exit`/private suspend 복원은 하지 않습니다.
+ACK:
