@@ -42,6 +42,8 @@ extension SubtitleStylePopupView {
                 .padding(.top, 4)
             } else {
                 VStack(alignment: .leading, spacing: 16) {
+                    speakerDistinctionStyleSection
+
                     ForEach(0..<3, id: \.self) { index in
                         let slot = SpeakerPresentation.slots[index]
                         let slotName = "S\(index + 1) (\(slot.name))"
@@ -73,6 +75,15 @@ extension SubtitleStylePopupView {
                                 .frame(height: 30)
                                 .background(Color.white.opacity(0.045))
                                 .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 1))
+                            }
+
+                            HStack(spacing: 12) {
+                                Text(uiText(AppUIStrings.subtitleStyleSpeakerEmojiTitle))
+                                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                    .foregroundStyle(Color.white.opacity(0.62))
+                                    .frame(width: 50, alignment: .leading)
+
+                                speakerEmojiQuickPickRow(for: index)
                             }
 
                             HStack(spacing: 12) {
@@ -218,6 +229,60 @@ extension SubtitleStylePopupView {
 
     func setSpeakerImage(for index: Int, to preset: String) {
         draft.setSpeakerImage(preset, for: index)
+    }
+
+    // MARK: - Speaker Distinction Style (J4) + Emoji Quick-Pick (J5)
+
+    @ViewBuilder
+    var speakerDistinctionStyleSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(uiText(AppUIStrings.subtitleStyleSpeakerDistinctionTitle))
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(Color.white)
+
+            HStack(spacing: 6) {
+                ForEach(SubtitleSpeakerDistinctionStyle.allCases, id: \.self) { style in
+                    speakerDistinctionStyleButton(style)
+                }
+            }
+        }
+        .padding(10)
+        .background(Color.white.opacity(0.02))
+        .overlay(Rectangle().stroke(Color.white.opacity(0.08), lineWidth: 1))
+    }
+
+    func speakerDistinctionStyleButton(_ style: SubtitleSpeakerDistinctionStyle) -> some View {
+        let isSelected = draft.speakerDistinctionStyle == style
+        return Button(style.displayName) {
+            draft.speakerDistinctionStyle = style
+        }
+        .buttonStyle(.plain)
+        .font(.system(size: 11, weight: .bold))
+        .foregroundStyle(isSelected ? Color.black : Color.white.opacity(0.78))
+        .frame(maxWidth: .infinity)
+        .frame(height: 28)
+        .background(isSelected ? Color.cyan.opacity(0.92) : Color.white.opacity(0.045))
+        .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 1))
+    }
+
+    func speakerEmojiQuickPickRow(for index: Int) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(SpeakerEmojiCatalog.premadeSet) { option in
+                    let isSelected = draft.speakerPrefix(for: index) == option.value
+                    Button(option.value) {
+                        draft.setSpeakerPrefix(option.value, for: index)
+                    }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 16))
+                    .frame(width: 30, height: 30)
+                    .background(isSelected ? Color.cyan.opacity(0.92) : Color.white.opacity(0.045))
+                    .overlay(Rectangle().stroke(Color.white.opacity(isSelected ? 0.9 : 0.14), lineWidth: 1))
+                    .accessibilityLabel(option.label)
+                }
+            }
+            .padding(.vertical, 2)
+        }
     }
 
     func speakerColorBinding(for index: Int) -> Binding<String> {
