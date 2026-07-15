@@ -133,9 +133,17 @@ struct LocalAISSProjectStore {
                 ) else {
                     return nil
                 }
+                // Order by the inner `.fcpxml`'s modification date: the writer
+                // atomically rewrites the spine on every save, whereas the package
+                // directory's own mtime may not change when only files inside it do.
+                let innerModifiedAt = (try? innerURL.resourceValues(
+                    forKeys: [.contentModificationDateKey]
+                ))?.contentModificationDate
                 return LocalAISSProjectFile(
                     url: innerURL,
-                    modifiedAt: values?.contentModificationDate ?? .distantPast
+                    modifiedAt: innerModifiedAt
+                        ?? values?.contentModificationDate
+                        ?? .distantPast
                 )
             }
             // Legacy loose `<name>.fcpxml` (pre-migration) stays listable.

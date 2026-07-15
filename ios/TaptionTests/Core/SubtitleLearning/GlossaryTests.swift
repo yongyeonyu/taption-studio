@@ -68,7 +68,13 @@ struct GlossaryTests {
         )
         let data = try glossary.exportedJSON()
         let restored = try Glossary.imported(from: data)
-        #expect(restored == glossary)
+        // `id` is runtime-only (regenerated on decode, like WordCorrectionRule), so
+        // compare content rather than full Equatable.
+        #expect(restored.schemaVersion == glossary.schemaVersion)
+        #expect(restored.glossaryVersion == glossary.glossaryVersion)
+        #expect(restored.targetLanguage == glossary.targetLanguage)
+        #expect(restored.terms.map(\.contentKey) == glossary.terms.map(\.contentKey))
+        #expect(restored.terms.map(\.aliases) == glossary.terms.map(\.aliases))
 
         // Unknown schema fails closed.
         var bad = glossary
@@ -104,7 +110,9 @@ struct GlossaryTests {
 
         let glossary = Glossary(terms: [GlossaryTerm(source: "AI", translation: "인공지능", aliases: ["에이아이"])])
         try store.save(glossary)
-        #expect(store.load() == glossary)
+        let loaded = store.load()
+        #expect(loaded.terms.map(\.contentKey) == glossary.terms.map(\.contentKey))
+        #expect(loaded.terms.first?.aliases == ["에이아이"])
 
         // Corrupt file → empty (fail-open).
         try Data("not json".utf8).write(to: dir.appendingPathComponent(GlossaryStore.fileName))
