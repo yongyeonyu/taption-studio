@@ -113,7 +113,7 @@ private struct WaveformCachedCombinedExtractionResult: Sendable {
     let source: String
 }
 
-private nonisolated enum WaveformSpeechRegionCombinedDiskCache {
+nonisolated enum WaveformSpeechRegionCombinedDiskCache {
     private static let folderName = "TaptionWaveformSpeechRegionCombinedCache"
     // v2 switches the on-disk payload from JSON to the compact little-endian binary framing
     // used by WaveformPeakDiskCache; bumping the schema invalidates any lingering v1 JSON files.
@@ -294,6 +294,26 @@ private nonisolated enum WaveformSpeechRegionCombinedDiskCache {
         guard let directory = cacheDirectory() else { return }
         try? FileManager.default.removeItem(at: directory)
     }
+
+    #if DEBUG
+    static func payloadForTesting(for key: String) -> Data? {
+        guard let url = fileURL(for: key) else { return nil }
+        return try? Data(contentsOf: url)
+    }
+
+    static func replacePayloadForTesting(_ data: Data, for key: String) throws {
+        guard let directory = cacheDirectory(), let url = fileURL(for: key) else {
+            throw CocoaError(.fileNoSuchFile)
+        }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try data.write(to: url, options: .atomic)
+    }
+
+    static func removePayloadForTesting(for key: String) {
+        guard let url = fileURL(for: key) else { return }
+        try? FileManager.default.removeItem(at: url)
+    }
+    #endif
 
     private static func sanitizedPeaks(_ peaks: [Float]) -> [Float] {
         peaks.prefix(maximumPeakCount).map { peak in

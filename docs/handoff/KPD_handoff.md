@@ -1,5 +1,28 @@
 # Dex / KPD handoff
 
+## 2026-07-15 (Dex: KPD optimization batch + scrub STEP 1 gated)
+
+- Build-gated all nine KPD optimization/test commits and implemented atomic
+  scrub STEP 1. Mid-scrub `videoState` root publishes are eliminated for both
+  waveform and timeline navigation; the playhead bridge/slice follows the narrow
+  live publisher and commits the root state on release.
+- Final simulator focused gate `161/161 PASS`; connected-iPad focused gate
+  `159/159 PASS`. Generic Debug/Release, version validation and
+  `git diff --check` PASS. Installed/launch/readback candidate is
+  `01.02.47 (279)`.
+- Added direct device proofs missing from the KPD batch: serial live-VAD PCM
+  ordering/gain/file-duration/finalize `1/1 PASS`; legacy JSON rejection plus v2
+  binary regeneration; actual 30-cue burned AVAssetExportSession plus pixel/
+  orientation and LRU-24 tests `38/38 PASS`. The post-review combined addendum is
+  `40/40 PASS` on both the connected iPad and M5 simulator, with final xcresults
+  `Test-Taption-2026.07.15_11-53-57-+0900.xcresult` and
+  `Test-Taption-2026.07.15_11-53-02-+0900.xcresult`.
+- Physical app automation passed waveform load, global-canvas scrub, playback,
+  maximum `120Hz`, dropped frames `0` and playhead desync `0`. The short no-SRT
+  fixture's unrelated edit-mode probe failed, so no full basic-plan PASS is
+  claimed. Live human microphone transcription, real-finger scrub feel and a
+  30-minute burned-export RSS trace remain manual/long-lane gates.
+
 ## 2026-07-15 (Dex: Subtitle Learning current-main revalidation PASS)
 
 - The deleted `kpd/subtitle-correction-note` branch is already fully contained

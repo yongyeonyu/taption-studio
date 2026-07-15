@@ -471,7 +471,7 @@ enum BurnedSubtitleVideoExportRenderer {
     /// Marked `@unchecked Sendable` because the filtering handler may invoke it
     /// concurrently: the time arrays and rendered cues are read-only after init,
     /// and the mutable LRU is guarded by `lock`.
-    private final class OverlayTimeline: @unchecked Sendable {
+    nonisolated final class OverlayTimeline: @unchecked Sendable {
         let startTimes: [TimeInterval]
         let endTimes: [TimeInterval]
         let renderSize: CGSize
@@ -536,6 +536,14 @@ enum BurnedSubtitleVideoExportRenderer {
             guard candidate >= 0, time < endTimes[candidate] else { return nil }
             return positionedOverlay(forCueAt: candidate)
         }
+
+        #if DEBUG
+        var cachedOverlayCount: Int {
+            lock.lock()
+            defer { lock.unlock() }
+            return cache.count
+        }
+        #endif
 
         /// Returns the positioned overlay for the cue at `index`, rasterizing it on
         /// first use. A cache hit returns immediately; a miss rasterizes OUTSIDE

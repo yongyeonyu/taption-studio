@@ -596,7 +596,7 @@ final class LiveVoiceInputLiveVADCapturer: NSObject, VoiceInputLiveVADCapturing 
 /// queue, so disk I/O and DSP stay off both the audio render thread and the main
 /// actor. All mutable state below is confined to `queue`; only small, coalesced
 /// progress/failure events hop back to the main-actor `owner`.
-private nonisolated final class LiveVoiceInputLiveVADProcessor: @unchecked Sendable {
+nonisolated final class LiveVoiceInputLiveVADProcessor: @unchecked Sendable {
     private let queue = DispatchQueue(label: "com.taption.voiceInput.liveVAD.processing")
     private let recordingFile: AVAudioFile
     private let converter: VoiceInputPCMInt16MonoConverter
@@ -613,7 +613,7 @@ private nonisolated final class LiveVoiceInputLiveVADProcessor: @unchecked Senda
     private var didFail = false
 
     init(
-        owner: LiveVoiceInputLiveVADCapturer,
+        owner: LiveVoiceInputLiveVADCapturer?,
         recordingFile: AVAudioFile,
         converter: VoiceInputPCMInt16MonoConverter,
         detector: VoiceInputWebRTCVADStream,

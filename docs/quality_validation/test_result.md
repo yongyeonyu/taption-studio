@@ -2,6 +2,48 @@
 
 ## Current verification snapshot
 
+### `01.02.47 (279)` KPD optimization gate and scrub-videoState coalescing
+
+- All nine KPD optimization/test commits are present. God-object STEP 1 routes
+  waveform and timeline-navigation mid-scrub positions through
+  `silentVideoState` plus `playTimePublisher`; committed `@Published videoState`
+  stays frozen until release. The bridge line, localized playhead overlay and
+  interactive slice all render from the same live frame.
+- Final iPad Pro 11-inch (M5) simulator focused gate: `161/161 PASS`, failures
+  `0`, skipped `0`, xcresult
+  `Test-Taption-2026.07.15_11-43-55-+0900.xcresult`. Final connected-iPad gate,
+  excluding one checkout-source inspection and one unbundled host fixture test:
+  `159/159 PASS`, failures `0`, skipped `0`, xcresult
+  `Test-Taption-2026.07.15_11-44-55-+0900.xcresult`.
+- Highest-risk live-VAD processor proof runs the real serial PCM pipeline on the
+  connected iPad: five ordered buffers, `+6 dB` gain, file frame count, duration,
+  converter/VAD consume and finalize ordering all match. Dedicated physical
+  result: `1/1 PASS`, xcresult
+  `Test-Taption-2026.07.15_11-40-57-+0900.xcresult`. A live person speaking into
+  the microphone through final Speech transcription remains a manual input gate.
+- Burned export physical tests pass `38/38`, including 30 unique cues through the
+  actual AVAssetExportSession path, canonical/on-demand pixel-profile parity,
+  DEX-001 upright/non-mirrored checks, and an enforced resident LRU count of
+  `24`; xcresult `Test-Taption-2026.07.15_11-50-08-+0900.xcresult`. This closes
+  the bounded-cache and short-fixture end-to-end path, not a 30-minute RSS trace.
+- After the final test-seam review, the combined live-VAD, binary-cache and
+  burned-export addendum passed `40/40` on both the connected iPad and the M5
+  simulator. Final xcresults are
+  `Test-Taption-2026.07.15_11-53-57-+0900.xcresult` and
+  `Test-Taption-2026.07.15_11-53-02-+0900.xcresult` respectively.
+- Combined waveform/VAD cache proof rejects a legacy v1 JSON payload by magic,
+  regenerates `TPWVAD01` v2 binary and round-trips peaks, ranges, duration and
+  detector provenance. APM whole/chunked output remains identical.
+- Connected-iPad basic automation separately passed waveform load, playhead seek,
+  global-canvas scrub, playback start/stop, `120Hz`, dropped frames `0` and
+  playhead desync `0`. Its unrelated edit-mode probe failed because the short
+  fixture had no paired subtitle and generated overlapping synthetic rows, so
+  the full basic plan is not claimed as PASS. Evidence:
+  `ios/Reports/BetaDeviceTest/01.02.47-279-kpd-basic-scrub-vad/`.
+- `git diff --check`, version validation and final generic Debug/Release builds
+  PASS. Connected-iPad build/install/launch/readback PASS at `01.02.47 (279)`.
+  No TestFlight upload or real-finger touch-to-photon claim is made.
+
 ### `01.02.46 (278)` source responsibility refactor, warning cleanup and KPD export policies
 
 - Current-main Subtitle Learning revalidation PASS: M5 simulator requested

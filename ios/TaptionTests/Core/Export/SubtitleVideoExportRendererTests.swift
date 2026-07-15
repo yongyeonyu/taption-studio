@@ -740,6 +740,105 @@ struct SubtitleVideoExportRendererTests {
         #expect(batchInk.height == perCueInk.height)
         #expect(batchInk.inkPixels == perCueInk.inkPixels)
     }
+
+    @Test func onDemandOverlayRendererMatchesCanonicalRasterization() throws {
+        let cue = SubtitleVideoExportRenderedCue(
+            text: "On-demand parity",
+            avatarToken: nil,
+            avatarCropMode: nil,
+            avatarShowsBorder: false,
+            speakerColorHex: nil
+        )
+        let settings = SubtitleStyleSettings.desktopDefault
+        let renderer = SubtitleVideoExportRenderer.OnDemandOverlayImageRenderer(
+            width: 320,
+            height: 240,
+            settings: settings
+        )
+
+        let onDemand = try #require(renderer.image(for: cue))
+        let canonical = try SubtitleVideoExportRenderer.makeOverlayImage(
+            cue: cue,
+            width: 320,
+            height: 240,
+            settings: settings
+        )
+        let onDemandInk = try #require(overlayInkProfile(of: onDemand))
+        let canonicalInk = try #require(overlayInkProfile(of: canonical))
+
+        #expect(onDemandInk.width == canonicalInk.width)
+        #expect(onDemandInk.height == canonicalInk.height)
+        #expect(onDemandInk.inkPixels == canonicalInk.inkPixels)
+        #expect(onDemandInk.centroidRow == canonicalInk.centroidRow)
+        #expect(onDemandInk.centroidCol == canonicalInk.centroidCol)
+    }
+
+    @Test func burnedOverlayTimelineEnforcesLRUCapacity() throws {
+        let cueCount = 30
+        let renderedCues = (0..<cueCount).map { index in
+            SubtitleVideoExportRenderedCue(
+                text: "Cue \(index)",
+                avatarToken: nil,
+                avatarCropMode: nil,
+                avatarShowsBorder: false,
+                speakerColorHex: nil
+            )
+        }
+        let renderer = SubtitleVideoExportRenderer.OnDemandOverlayImageRenderer(
+            width: 160,
+            height: 90,
+            settings: .desktopDefault
+        )
+        let timeline = BurnedSubtitleVideoExportRenderer.OverlayTimeline(
+            startTimes: (0..<cueCount).map(Double.init),
+            endTimes: (0..<cueCount).map { Double($0) + 0.9 },
+            signatures: renderedCues.map(\.renderSignature),
+            renderedCues: renderedCues,
+            renderer: renderer,
+            placement: .identity,
+            renderSize: CGSize(width: 160, height: 90),
+            capacity: 24
+        )
+
+        for index in 0..<cueCount {
+            _ = try #require(timeline.overlay(at: Double(index) + 0.1))
+            #expect(timeline.cachedOverlayCount <= 24)
+        }
+        #expect(timeline.cachedOverlayCount == 24)
+    }
+
+    @MainActor
+    @Test func burnedExportExercisesOnDemandTimelineEndToEnd() async throws {
+        let sourceURL = try #require(
+            Bundle.main.url(forResource: "taption_test_sample", withExtension: "mp4")
+        )
+        let cueCount = 30
+        let subtitles = (0..<cueCount).map { index in
+            let start = Double(index) * 0.25
+            return SubtitleSegment(
+                index: index + 1,
+                start: start,
+                end: start + 0.22,
+                text: "Burned cue \(index)"
+            )
+        }
+
+        let (outputURL, plan) = try await BurnedSubtitleVideoExportRenderer.prepareAndRender(
+            source: .fileURL(sourceURL),
+            subtitles: subtitles,
+            settings: .desktopDefault,
+            outputFormat: .mp4,
+            fallbackBaseName: "burned-lru-test",
+            fps: 30
+        )
+        defer { try? FileManager.default.removeItem(at: outputURL.deletingLastPathComponent()) }
+
+        #expect(BurnedSubtitleVideoExportRenderer.outputFileIsUsable(outputURL))
+        #expect(plan.duration > 7)
+        #expect(plan.renderWidth > 0)
+        #expect(plan.renderHeight > 0)
+        #expect(plan.outputFormat == .mp4)
+    }
 }
 
 /// Aggregate non-transparent-pixel profile of a rendered overlay bitmap, used to
