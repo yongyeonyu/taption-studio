@@ -447,6 +447,10 @@ final class ContentViewModel: ObservableObject {
     @Published var isSubtitleVideoExportInProgress = false
     @Published var subtitleVideoExportOperation: SubtitleVideoExportProgressOperation?
     @Published var subtitleVideoExportProgress = 0.0
+    /// Q3: crop preset for "video with subtitles" export (9:16 shorts / 1:1 / source).
+    /// Default `.source` keeps existing exports unchanged; the export UI sets this to
+    /// re-frame the output with the subtitle overlay auto-repositioned.
+    @Published var subtitleVideoExportCropPreset: BurnedSubtitleVideoExportCropPreset = .source
     @Published var srtExportAdGatePresentation: ExportAdGatePresentation?
     @Published var subtitleVideoExportAdGatePresentation: ExportAdGatePresentation?
     @Published var monetizationState: MonetizationState

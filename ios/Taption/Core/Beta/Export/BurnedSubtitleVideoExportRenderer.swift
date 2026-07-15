@@ -123,6 +123,7 @@ enum BurnedSubtitleVideoExportRenderer {
         outputFormat: EditorInterfaceSettings.VideoExportFormat,
         fallbackBaseName: String,
         fps: Double,
+        cropPreset: BurnedSubtitleVideoExportCropPreset = .source,
         reportProgress: @escaping @Sendable (Double) async -> Void = { _ in }
     ) async throws -> (URL, BurnedSubtitleVideoExportPlan) {
         guard let source else {
@@ -144,7 +145,8 @@ enum BurnedSubtitleVideoExportRenderer {
             outputFormat: outputFormat,
             fps: fps,
             sourceProfile: sourceProfile,
-            deviceProfile: deviceProfile
+            deviceProfile: deviceProfile,
+            cropPreset: cropPreset
         )
         let cues = makeCues(from: subtitles, settings: settings, fps: plan.fps, duration: plan.duration)
         guard !cues.isEmpty else {
@@ -184,7 +186,8 @@ enum BurnedSubtitleVideoExportRenderer {
         outputFormat: EditorInterfaceSettings.VideoExportFormat,
         fps: Double,
         sourceProfile: BurnedSubtitleVideoSourceProfile,
-        deviceProfile: BurnedSubtitleVideoDeviceProfile
+        deviceProfile: BurnedSubtitleVideoDeviceProfile,
+        cropPreset: BurnedSubtitleVideoExportCropPreset = .source
     ) async throws -> BurnedSubtitleVideoExportPlan {
         let tracks = try? await asset.load(.tracks)
         guard let videoTrack = tracks?.first(where: { $0.mediaType == .video }) else {
@@ -192,7 +195,16 @@ enum BurnedSubtitleVideoExportRenderer {
         }
         let sourceAudioTrackCount = tracks?.filter { $0.mediaType == .audio }.count ?? 0
 
-        let renderSize = await normalizedRenderSize(for: videoTrack)
+        let sourceRenderSize = await normalizedRenderSize(for: videoTrack)
+        guard sourceRenderSize.width > 0, sourceRenderSize.height > 0 else {
+            throw BurnedSubtitleVideoExportValidationError.missingVideoTrack
+        }
+        // Q3: a crop preset re-frames the output (9:16 shorts / 1:1). `.source`
+        // returns the source size unchanged, so the default export is untouched.
+        let renderSize = BurnedSubtitleVideoExportCropGeometry.outputSize(
+            sourceSize: sourceRenderSize,
+            preset: cropPreset
+        )
         guard renderSize.width > 0, renderSize.height > 0 else {
             throw BurnedSubtitleVideoExportValidationError.missingVideoTrack
         }
@@ -682,20 +694,21 @@ enum BurnedSubtitleVideoExportRenderer {
                     let renderRect = timeline.renderRect
                     let source = request.sourceImage
                     let extent = source.extent
-                    // Normalize the (display-oriented) source frame into the render
-                    // size. This is a no-op when they already match and transparently
-                    // absorbs the case where the pipeline hands back a natural-size
-                    // frame that differs from the even-rounded render dimensions.
+                    // Aspect-fill center-crop the (display-oriented) source frame into
+                    // the render size. A no-op when they already match; when the
+                    // render size re-frames the picture (Q3 9:16 / 1:1 crop) the source
+                    // scales uniformly to cover and is centered, so the picture is
+                    // cropped — never stretched. Also absorbs a natural-size frame that
+                    // differs from the even-rounded render dimensions.
                     let scaledSource: CIImage
                     if extent.width > 0, extent.height > 0,
                        abs(extent.width - renderSize.width) > 0.5
                         || abs(extent.height - renderSize.height) > 0.5
                         || extent.minX != 0 || extent.minY != 0 {
-                        let normalize = CGAffineTransform(translationX: -extent.minX, y: -extent.minY)
-                            .concatenating(CGAffineTransform(
-                                scaleX: renderSize.width / extent.width,
-                                y: renderSize.height / extent.height
-                            ))
+                        let normalize = BurnedSubtitleVideoExportCropGeometry.aspectFillTransform(
+                            sourceExtent: extent,
+                            outputSize: renderSize
+                        )
                         scaledSource = source.transformed(by: normalize)
                     } else {
                         scaledSource = source
