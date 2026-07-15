@@ -92,3 +92,67 @@ worktree를 clean으로 남긴 뒤.** 그때부터 실행자는 KPD, 검증자�
 - 자막 텍스트 lazy-load (SRT 항목: 데이터는 한 번에, view만 windowing)
 - blanket 언어 전환 (측정이 지목한 커널 1개 단위만)
 - GPL/LGPL 코드 도입
+
+---
+
+# 2026-07-15 오너 대형 배치 — 그룹 실행 계획 (KPD 브랜치 구현 → Dex 검증)
+
+오너 확정 결정: ① Batch Studio 먼저 완성 ② 릴리즈 게이팅 = 런타임 Feature
+Registry ③ disable 목록 = KPD 제안 → 오너 확정 ④ 글꼴 = 다운로드+파일가져오기
+둘 다. 모드명 = **Batch Studio**, 백그라운드 = **keep-awake**(충전 중 잠금방지,
+백그라운드 진입 시 현재 항목 마무리 후 일시정지·복귀 재개), 자막영상 게이트 =
+기존 export 설정 재사용.
+
+## GROUP A — Batch Studio (진행 중, 브랜치 `kpd/batch-studio`)
+- [x] A0 VAD 프로젝트 에셋 저장/자동복원 (`78bc011c9`) — `.assets/waveform-vad.tpwvad`
+      + resolved-key sidecar; 설정 변경 시 key 불일치로 자연 재분석.
+- [ ] A1 줌 축소 시 자막 세그먼트 박스 유지 — dense reducer 아님; 별도
+      min-width/zoom 컬링 게이트 탐색(`SubtitleFrameTrackView+Layout` 의심).
+- [ ] A2 큐 엔진 코어 — 폴더 열기(문서피커, 폴더 모드) → 지원 영상 스캔(AVFoundation
+      확장자) → `BatchStudioQueue` 모델(체크박스 기본 전체) + 실행 엔진:
+      VAD·STT·컷경계 = 현 메뉴 설정값 적용, SRT는 원본 동일 폴더 저장, 자막영상은
+      기존 export 설정 on일 때만, 항목마다 프로젝트 저장(A0 에셋 포함), 시작 조건 =
+      전원 연결, 배터리 ≤30% → 현재 항목 마무리 후 정지, keep-awake, 진행 중 항목
+      썸네일을 비디오 플레이어에 표시. 이미 SRT 존재 항목은 스킵(기본).
+- [ ] A3 큐테이블 위젯 — 에디터 위젯 영역(`EditorFrameLayout` case 추가) +
+      체크박스/상태 컬럼, 자동자막 메뉴에 "Start All"(큐 모드에서만 활성).
+- [ ] A4 스페셜 버튼 — 카탈로그 16종(<<//>>, </>, 재생/멈춤, 반복, I정렬, 파란가위,
+      노란가위, 지우개, 올가미(멀티선택 덮치기/클립경계삭제), 가나다 맞춤법, ABC
+      영어번역, 연필 편집모드, 디스크 저장, 마이크(기구현), undo, redo) + 메뉴에서
+      선택 + 드래그앤드랍 배치. 2×3 증설 기구현.
+- [ ] A5 메인 플레이백 "컷" 가위 — 자막컷 설정=파랑 / 클립컷 설정=노랑.
+
+## GROUP B — 에디터 소형 UX (한 번에 처리)
+- [ ] B1 룰러 세분화 눈금 → 작은 점.
+- [ ] B2 설정: 자막 시작/끝시간 표시 — 시작 체크 시에만 끝 체크 활성(끝 단독 불가),
+      시간/프레임 표시 형식 선택.
+- [ ] B3 저장 메뉴 삭제 → 루마퓨전식 즉각 자동저장(동작 완료마다 프로젝트 저장;
+      기존 autosave backup 스토어를 정식 저장으로 승격).
+- [x] B4 화자인식 — 기구현 확인(verify-before-edit).
+
+## GROUP C — 테마 (다크그레이 + 4 액센트)
+- [ ] C1 base 블랙 → 진한 회색(Claude UI 톤), 테마 4종: default 파랑 / 주황 / 초록 /
+      노랑. 웹서치로 고급 색상조합 선정(Cursor·VS Code 팔레트 참고), 설정에서 선택.
+      기존 palette(editorInterfaceSettings.palette) 확장.
+
+## GROUP D — 릴리즈 게이팅 (런타임 Feature Registry)
+- [ ] D1 `FeatureAvailability` 단일 파일 레지스트리 — 기능별 플래그, 릴리즈 단계별
+      on/off, UI 진입점만 숨김(코드 유지).
+- [ ] D2 KPD 전체 기능 인벤토리 + 1차 릴리즈 disable 제안 리스트 작성 → 오너 확정.
+
+## GROUP E — 자막 글꼴 추가 (둘 다)
+- [ ] E1 언어별 오픈라이선스(OFL) Noto 글꼴 다운로드 — whisper 모델 다운로드 패턴
+      재사용(카탈로그/체크섬/저장소 구조).
+- [ ] E2 Files에서 ttf/otf 가져오기 → 앱 폴더 복사 + CTFontManager 등록 →
+      자막 스타일 글꼴 목록에 노출.
+
+## GROUP F — 런치 화면
+- [ ] F1 벡터(PDF/SVG 에셋) "Taption" 워드마크 + 앱 아이콘 중앙 대형 배치
+      (LaunchScreen 정적 스토리보드).
+
+## GROUP G — 벤치마크 확장 (Dex 기기 레인 연계)
+- [ ] G1 30분/1000자막 매트릭스를 터치입력 자동화(XCUI)까지 세분화 — 기존 Tier
+      A/B/C 위에 실터치 제스처 케이스 조합 추가. 기기 실행은 Dex.
+
+실행 순서: A(진행 중) → B+F(소형) → C → D → E → G. 전 그룹 공통: KPD 브랜치
+구현(build-unverified, 테스트 동봉) → Dex 빌드게이트+기기검증 → main 랜딩.
