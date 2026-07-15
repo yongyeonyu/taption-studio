@@ -107,8 +107,41 @@ struct TimelineScrubVideoStateCoalescingTests {
         withExtendedLifetime(videoStateCancellable) {
             #expect(model.videoState.currentFrame == 90)
             #expect(model.silentVideoState.currentFrame == 90)
-            #expect(!publishedVideoFrames.isEmpty)
-            #expect(publishedVideoFrames.allSatisfy { $0 == 90 })
+            // Release must commit root videoState EXACTLY once. previewTimelinePosition
+            // commits the target; the coalescing seek's else-branch previously wrote
+            // the same target again (duplicate release publish). A count check — not
+            // just allSatisfy — is what pins the ≤1 release-commit contract.
+            #expect(publishedVideoFrames == [90])
+        }
+    }
+
+    @Test func midScrubTimeObserverTickDoesNotPublishRootVideoState() {
+        let model = makeModel(sourceName: "scrub-tick.mp4")
+        var publishedVideoFrames: [Int] = []
+        var publishedLiveFrames: [Int] = []
+        let videoStateCancellable = model.$videoState
+            .dropFirst()
+            .sink { publishedVideoFrames.append($0.currentFrame) }
+        let livePositionCancellable = model.playTimePublisher
+            .sink { publishedLiveFrames.append($0.currentFrame) }
+
+        // Begin a paused scrub through the gesture path (narrow publish only).
+        model.activeTimelineScrubPreviewFrame = 60
+        model.previewTimelinePosition(toFrame: 60)
+        #expect(publishedVideoFrames.isEmpty)
+        #expect(model.silentVideoState.currentFrame == 60)
+
+        // The coalescing seek's AVPlayer time observer fires mid-scrub. Before the
+        // fix, syncPlaybackState republished root videoState on every such tick
+        // (the leak the STEP 1 tests never exercised because they never invoked the
+        // observer callback). It must now track through the narrow live publisher.
+        model.syncPlaybackState(currentTime: 2.0) // frame 60 @ 30 fps
+
+        withExtendedLifetime((videoStateCancellable, livePositionCancellable)) {
+            #expect(publishedVideoFrames.isEmpty)
+            #expect(model.videoState.currentFrame == 0)
+            #expect(model.silentVideoState.currentFrame == 60)
+            #expect(publishedLiveFrames.allSatisfy { $0 == 60 })
         }
     }
 

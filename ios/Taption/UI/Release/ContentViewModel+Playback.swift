@@ -598,7 +598,14 @@ extension ContentViewModel {
                     )
                 }
             } else {
-                videoState = previewState
+                // Mid-scrub tick delivered by the coalesced seek's AVPlayer time
+                // observer. STEP 1 routes the scrub playhead through the narrow
+                // live publisher; republishing root videoState here (the path the
+                // STEP 1 tests missed) re-evaluates ContentView.body per tick and
+                // is the mid-scrub root-publish leak. Track via the live publisher
+                // instead — silentVideoState (set above) already carries the frame
+                // for reads redirected off root videoState.
+                publishLivePlaybackPosition(previewState, reason: "timeline_scrub_tick")
             }
             return
         }
@@ -991,7 +998,11 @@ extension ContentViewModel {
                 targetState,
                 reason: "timeline_scrub_seek"
             )
-        } else {
+        } else if targetState != videoState {
+            // Scrub release: the caller ran previewTimelinePosition(toFrame:) first,
+            // which committed this exact target via the same
+            // synchronizedTimelineState(from: videoState, targetFrame:). Skip the
+            // duplicate root publish so a scrub release commits videoState once.
             videoState = targetState
         }
     }
