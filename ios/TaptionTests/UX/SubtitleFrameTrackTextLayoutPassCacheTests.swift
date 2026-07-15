@@ -276,7 +276,14 @@ struct SubtitleFrameTrackTextLayoutPassCacheTests {
 
     @Test func eligibilitySkipsNarrowOrOutOfFocusTextButKeepsWideAndEditingText() {
         let segmentID = UUID(uuidString: "12121212-1212-1212-1212-121212121212")!
-        let narrow = [blockLayout(id: segmentID, visualWidth: 72)]
+        let narrow = [
+            blockLayout(
+                id: segmentID,
+                visualWidth: CGFloat(
+                    TimelineSubtitleSegmentContentVisibilityPolicy.minimumTextDisplayWidth - 0.1
+                )
+            )
+        ]
         let wide = [blockLayout(id: segmentID, visualWidth: 160)]
 
         let narrowResult = SubtitleFrameTrackTextLayoutEligibility.resolve(

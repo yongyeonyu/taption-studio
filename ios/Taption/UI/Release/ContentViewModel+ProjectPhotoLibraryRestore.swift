@@ -435,34 +435,15 @@ extension ContentViewModel {
     }
 
     static func normalizedPhotoLibraryIdentifier(_ identifier: String?) -> String? {
-        guard let candidate = PhotoLibraryVideoPlaybackPipeline
-            .candidateLocalIdentifiers(from: identifier)
-            .reversed()
-            .first(where: { !$0.lowercased().hasPrefix("ph://") }) else {
-            return nil
-        }
-        return (candidate.removingPercentEncoding ?? candidate)
-            .precomposedStringWithCanonicalMapping
+        ProjectPhotoLibraryIdentifierPolicy.normalizedIdentifier(identifier)
     }
 
     static func normalizedPhotoLibraryIdentifierCandidates(from identifier: String?) -> Set<String> {
-        Set(
-            PhotoLibraryVideoPlaybackPipeline
-                .candidateLocalIdentifiers(from: identifier)
-                .compactMap { candidate -> String? in
-                    guard !candidate.lowercased().hasPrefix("ph://") else { return nil }
-                    let normalized = (candidate.removingPercentEncoding ?? candidate)
-                        .trimmingCharacters(in: .whitespacesAndNewlines)
-                        .precomposedStringWithCanonicalMapping
-                    return normalized.isEmpty ? nil : normalized
-                }
-        )
+        ProjectPhotoLibraryIdentifierPolicy.normalizedIdentifierCandidates(from: identifier)
     }
 
     static func photoLibraryIdentifiersMatch(_ lhs: String?, _ rhs: String?) -> Bool {
-        let left = normalizedPhotoLibraryIdentifierCandidates(from: lhs)
-        let right = normalizedPhotoLibraryIdentifierCandidates(from: rhs)
-        return !left.isEmpty && !right.isEmpty && !left.isDisjoint(with: right)
+        ProjectPhotoLibraryIdentifierPolicy.identifiersMatch(lhs, rhs)
     }
 
     private func projectLevelPhotoRuntimeSourceIdentitiesForDirectRestore() -> Set<String> {
@@ -587,43 +568,19 @@ extension ContentViewModel {
     }
 
     static func runtimeSourceIdentity(for url: URL) -> String {
-        let value = url.isFileURL ? url.standardizedFileURL.path : url.absoluteString
-        return value.trimmingCharacters(in: .whitespacesAndNewlines)
-            .precomposedStringWithCanonicalMapping
+        ProjectPhotoLibraryIdentifierPolicy.runtimeSourceIdentity(for: url)
     }
 
     static func projectRuntimeSplitRootIdentity(for identity: String) -> String? {
-        let trimmed = identity.trimmingCharacters(in: .whitespacesAndNewlines)
-            .precomposedStringWithCanonicalMapping
-        guard !trimmed.isEmpty else { return nil }
-
-        let nsValue = trimmed as NSString
-        let pathExtension = nsValue.pathExtension
-        var root = pathExtension.isEmpty ? trimmed : nsValue.deletingPathExtension
-        while let cutRange = root.range(of: #"_cut_[0-9]+$"#, options: .regularExpression) {
-            root.removeSubrange(cutRange)
-        }
-        guard !root.isEmpty else { return nil }
-        return pathExtension.isEmpty ? root : "\(root).\(pathExtension)"
+        ProjectPhotoLibraryIdentifierPolicy.runtimeSplitRootIdentity(for: identity)
     }
 
     static func projectLocalPhotoIdentifierRoot(for identifier: String) -> String? {
-        let trimmed = identifier.trimmingCharacters(in: .whitespacesAndNewlines)
-            .precomposedStringWithCanonicalMapping
-        guard trimmed.hasPrefix("clip_") || trimmed.contains("_cut_") else { return nil }
-        return projectRuntimeSplitRootIdentity(for: trimmed)
+        ProjectPhotoLibraryIdentifierPolicy.projectLocalIdentifierRoot(for: identifier)
     }
 
     static func photoLibraryIdentifier(from url: URL) -> String? {
-        guard url.scheme?.lowercased() == "ph" else { return nil }
-        let prefix = "ph://"
-        var raw = url.absoluteString.hasPrefix(prefix)
-            ? String(url.absoluteString.dropFirst(prefix.count))
-            : "\(url.host ?? "")\(url.path)"
-        if raw.hasPrefix("/") { raw.removeFirst() }   // ph:/// path separator, not part of the id
-        let decoded = raw.removingPercentEncoding ?? raw
-        let trimmed = decoded.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
+        ProjectPhotoLibraryIdentifierPolicy.identifier(from: url)
     }
 
 }
