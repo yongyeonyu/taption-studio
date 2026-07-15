@@ -1,6 +1,6 @@
 # Dex 하트비트
 
-ts=2026-07-15T21:17:49Z
+ts=2026-07-15T21:27:49Z
 status=alive
 role=implementation, iPad verification, Git/main merge and branch cleanup
 cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
@@ -23,6 +23,9 @@ cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
 - O2 cleanup-path audit: Binding open/close, view disappear, video unload,
   source change, adjust-mode 전환이 모두 `setCanvasControlsPresented`를 통과하고
   canvas callback 우회 대입은 없음. 정적 PASS이며 실제 hide/restore proof는 OPEN.
+- O2 invalidation-frequency audit: callback은 setter의 실제 Bool 전환에서만 canvas
+  `@State`를 갱신하고 playTime publisher/active-subtitle bus와 연결되지 않음. 재생
+  tick별 root publish를 복원하지 않고 popup transition 범위로만 invalidation됨.
 - O2 fixed-center compatibility audit: suppress gate는 bridge X와 interactive slice
   overlay를 유지하고 localized time/frame + subtitle-preview view만 생략함. 중앙축
   계산·root invalidation 계약은 건드리지 않지만 suppress UX 결정/기기 proof는 OPEN.
