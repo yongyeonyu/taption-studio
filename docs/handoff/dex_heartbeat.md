@@ -1,6 +1,6 @@
 # Dex 하트비트
 
-ts=2026-07-15T19:07:48Z
+ts=2026-07-15T19:17:48Z
 status=alive
 role=implementation, iPad verification, Git/main merge and branch cleanup
 cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
@@ -33,6 +33,10 @@ cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
   요구하지만 owner 계약은 Home/foreground 이탈. background/suspended 성공도
   거짓 FAIL이 될 수 있어 `state != .runningForeground`로 판정해야 함. 단 v289는
   실제 `.runningForeground` 유지였으므로 기존 제품 FAIL 판정은 변하지 않음.
+- S scene 구성 audit: Info.plist는 multiple scenes=true, 앱은 단일 `WindowGroup`이고
+  명시적 `openWindow`/activation 호출은 없음. 시스템 다중 창은 가능하지만 fake
+  surface unit은 session activation state/role과 마지막 foreground lifecycle을
+  모델링하지 않아 fan-out 증거 이상으로 확장할 수 없음.
 - 가장 싼 다음 실험은 errorHandler + scene/session/lifecycle 결과 계측 후 단일
   iPhone Exit 재실행. 오류 없이 foreground 유지면 대표님 계약 결정으로 승격.
 - phase1은 최신 main보다 2커밋 뒤(`origin/main...origin/phase1 = 2/7`). KPD의
