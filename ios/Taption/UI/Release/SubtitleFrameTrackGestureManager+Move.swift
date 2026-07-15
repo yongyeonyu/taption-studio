@@ -77,26 +77,11 @@ extension SubtitleFrameTrackGestureManager {
         applySegmentMoveInsertionCursorFrame(resolution.cursorFrame)
         applySegmentMoveInsertionCursorRange(resolution.cursorRange)
         applyBoundarySnapFeedback(resolution.snapFeedback)
-        var fields = segmentMoveFields(
-            segmentID: segmentID,
-            source: source,
-            videoState: videoState,
-            totalFrames: totalFrames
-        )
-        fields["raw_target_start_frame"] = .int(targetStartFrame)
-        fields["smoothed_target_start_frame"] = .int(smoothedTargetStartFrame)
-        fields["preview_start_frame"] = .int(resolution.previewStartFrame)
-        fields["commit_target_start_frame"] = .int(resolution.commitTargetStartFrame)
-        fields["cursor_frame"] = .int(resolution.cursorFrame)
-        fields["direction"] = .string(Self.moveDirectionName(resolution.direction))
-        fields["moved_range_count"] = .int(resolution.movedFrameRanges.count)
-        fields["preview_overlay_range_count"] = .int(previewOverlay.count)
-        fields["suppresses_gap_candidate_attachment"] = .bool(resolution.suppressesGapCandidateAttachment)
-        fields["enable_magnet_snapping"] = .bool(enableMagnetSnapping)
-        fields["magnet_snapping_strength_step"] = .int(magnetSnappingStrengthStep)
-        fields.merge(AutomationLogger.rangeFields(prefix: "cursor_range", range: resolution.cursorRange), uniquingKeysWith: { _, new in new })
-        fields.merge(AutomationLogger.rangeFields(prefix: "moved_segment_range", range: resolution.movedFrameRanges[segmentID]), uniquingKeysWith: { _, new in new })
-        fields.merge(AutomationLogger.snapFields(prefix: "snap", feedback: resolution.snapFeedback), uniquingKeysWith: { _, new in new })
+        // Diagnostic fields are only consumed by the signature-deduplicated log
+        // below, but `segmentMoveFields` runs 3× O(n) over the full source
+        // (`first(where:)` + two `filter { … }.count`) plus allocations. Build
+        // the field dictionary only when the log actually fires, so a paused or
+        // micro-moving finger (unchanged signature) pays nothing per tick.
         let signature = [
             String(Self.diagnosticFrameBucket(smoothedTargetStartFrame)),
             String(resolution.cursorFrame),
@@ -108,6 +93,26 @@ extension SubtitleFrameTrackGestureManager {
         ].joined(separator: "|")
         if signature != lastSegmentMoveDiagnosticSignature {
             lastSegmentMoveDiagnosticSignature = signature
+            var fields = segmentMoveFields(
+                segmentID: segmentID,
+                source: source,
+                videoState: videoState,
+                totalFrames: totalFrames
+            )
+            fields["raw_target_start_frame"] = .int(targetStartFrame)
+            fields["smoothed_target_start_frame"] = .int(smoothedTargetStartFrame)
+            fields["preview_start_frame"] = .int(resolution.previewStartFrame)
+            fields["commit_target_start_frame"] = .int(resolution.commitTargetStartFrame)
+            fields["cursor_frame"] = .int(resolution.cursorFrame)
+            fields["direction"] = .string(Self.moveDirectionName(resolution.direction))
+            fields["moved_range_count"] = .int(resolution.movedFrameRanges.count)
+            fields["preview_overlay_range_count"] = .int(previewOverlay.count)
+            fields["suppresses_gap_candidate_attachment"] = .bool(resolution.suppressesGapCandidateAttachment)
+            fields["enable_magnet_snapping"] = .bool(enableMagnetSnapping)
+            fields["magnet_snapping_strength_step"] = .int(magnetSnappingStrengthStep)
+            fields.merge(AutomationLogger.rangeFields(prefix: "cursor_range", range: resolution.cursorRange), uniquingKeysWith: { _, new in new })
+            fields.merge(AutomationLogger.rangeFields(prefix: "moved_segment_range", range: resolution.movedFrameRanges[segmentID]), uniquingKeysWith: { _, new in new })
+            fields.merge(AutomationLogger.snapFields(prefix: "snap", feedback: resolution.snapFeedback), uniquingKeysWith: { _, new in new })
             AutomationLogger.shared.log("subtitle_segment_move_preview_updated", fields: fields)
         }
         return resolution.previewStartFrame
