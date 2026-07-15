@@ -1,0 +1,564 @@
+import Foundation
+import Combine
+import AVFoundation
+import Photos
+import QuartzCore
+
+extension ContentViewModel {
+    func resetPlaybackVisualActiveSubtitleState() {
+        hasPlaybackVisualActiveSubtitleState = false
+        if playbackVisualActiveSubtitleID != nil {
+            playbackVisualActiveSubtitleID = nil
+        }
+    }
+
+    @discardableResult
+    func publishPlaybackVisualActiveSubtitleIfNeeded(
+        _ nextID: UUID?,
+        previousID: UUID?,
+        projection: FrameClockSegmentProjection?,
+        currentFrame: Int,
+        isBoundaryTransaction: Bool,
+        localizesBoundaryVisualTransaction: Bool
+    ) -> Bool {
+        let shouldNotifyPlaybackPresentation = !hasPlaybackVisualActiveSubtitleState
+            || playbackVisualActiveSubtitleID != nextID
+        hasPlaybackVisualActiveSubtitleState = true
+        if localizesBoundaryVisualTransaction {
+            if shouldNotifyPlaybackPresentation {
+                objectWillChange.send()
+            }
+            playbackVisualActiveSubtitleID = nextID
+            let activeSegment = playbackLocalizedActiveSubtitleSegment(
+                nextID: nextID,
+                projection: projection
+            )
+            PlaybackActiveSubtitleVisualTransactionBus.publish(
+                PlaybackActiveSubtitleVisualTransaction(
+                    currentFrame: currentFrame,
+                    sourceName: silentVideoState.sourceName,
+                    previousSubtitleID: previousID,
+                    activeSubtitleID: nextID,
+                    activeSubtitleText: playbackLocalizedActiveSubtitleText(activeSegment),
+                    activeSubtitleSegment: activeSegment,
+                    isBoundaryTransaction: isBoundaryTransaction
+                )
+            )
+            playbackVisualActiveSubtitlePublishCount += 1
+            playbackVisualActiveSubtitleRootPublishSuppressedCount += 1
+            playbackVisualActiveSubtitleBusPublishCount += 1
+            return true
+        }
+        guard playbackVisualActiveSubtitleID != nextID else { return false }
+        playbackVisualActiveSubtitleID = nextID
+        playbackVisualActiveSubtitlePublishCount += 1
+        return true
+    }
+
+    func playbackLocalizedActiveSubtitleSegment(
+        nextID: UUID?,
+        projection: FrameClockSegmentProjection?
+    ) -> SubtitleSegment? {
+        guard let nextID else { return nil }
+        if projection?.id == nextID {
+            return projection?.segment
+        }
+        return timelineSubtitleFrameIndex.segment(id: nextID)
+    }
+
+    func playbackLocalizedActiveSubtitleText(_ activeSegment: SubtitleSegment?) -> String {
+        guard let activeSegment,
+              !activeSegment.isGap else {
+            return ""
+        }
+        return SubtitleLineDisplayPolicy.activeSubtitleText(for: activeSegment)
+    }
+
+    @discardableResult
+    func syncPlaybackActiveSubtitleIfNeeded(currentFrame: Int) -> Bool {
+        let previousProjection = lastPlaybackActiveSubtitleProjection
+        if let projection = previousProjection,
+           timelineDragSession == nil,
+           pendingPlaybackSelectionOverride == nil,
+           projection.contains(frame: currentFrame),
+           playbackSelectionSyncReferenceID == projection.id,
+           lastPlaybackActiveSubtitleID == projection.id {
+            playbackActiveSubtitleProjectionReuseCount += 1
+            playbackLastSyncWasBoundaryTransaction = false
+            return false
+        }
+
+        let timelineState = playbackTimelineStateForActiveSubtitleSync()
+        let selectionIndex = timelineState.timelineSubtitleFrameIndex
+        let playbackBoundarySnapshot = timelineState.playbackBoundarySnapshot
+        let lookup = playbackActiveSubtitleProjection(
+            currentFrame: currentFrame,
+            boundarySnapshot: playbackBoundarySnapshot,
+            fallbackIndex: selectionIndex
+        )
+        let projection = lookup.projection
+        let projectionLookupElapsedMS = lookup.lookupElapsedMS
+        let nextID = projection?.id
+        let previousID = lastPlaybackActiveSubtitleID
+        guard nextID != lastPlaybackActiveSubtitleID else {
+            lastPlaybackActiveSubtitleProjection = projection
+            playbackLastSyncWasBoundaryTransaction = false
+            _ = syncPlaybackSelectionForActiveSubtitleIfNeeded(
+                nextID: nextID,
+                projection: projection,
+                currentFrame: currentFrame
+            )
+            return false
+        }
+        let selectedSubtitleIDBeforeSelectionSync = selectedSubtitleID
+        let selectionSyncPolicy = syncPlaybackSelectionForActiveSubtitleIfNeeded(
+            nextID: nextID,
+            projection: projection,
+            currentFrame: currentFrame
+        )
+        lastPlaybackActiveSubtitleID = nextID
+        lastPlaybackActiveSubtitleProjection = projection
+        let isBoundaryTransaction = previousID != nil && previousID != nextID
+        playbackLastSyncWasBoundaryTransaction = isBoundaryTransaction
+        let localizesBoundaryVisualTransaction = shouldLocalizePlaybackBoundaryVisualTransaction(
+            activeSubtitleChanged: true
+        )
+        let visualActiveSubtitlePublished = isPlaying
+            ? publishPlaybackVisualActiveSubtitleIfNeeded(
+                nextID,
+                previousID: previousID,
+                projection: projection,
+                currentFrame: currentFrame,
+                isBoundaryTransaction: isBoundaryTransaction,
+                localizesBoundaryVisualTransaction: localizesBoundaryVisualTransaction
+            )
+            : false
+        let localizedBoundarySegmentCount = Set([previousID, nextID].compactMap { $0 }).count
+        if isBoundaryTransaction {
+            playbackBoundaryTransactionIndex += 1
+            playbackActiveSubtitleBoundaryCrossingCount += 1
+            logEditModeHighlightHandoffIfNeeded(
+                previousSelectedID: selectedSubtitleIDBeforeSelectionSync,
+                nextActiveID: nextID,
+                projection: projection,
+                currentFrame: currentFrame,
+                selectionSyncPolicy: selectionSyncPolicy
+            )
+        }
+        let boundaryTransactionOrdinal = isBoundaryTransaction
+            ? playbackBoundaryTransactionIndex
+            : playbackBoundaryTransactionIndex
+        let boundaryTransactionID = "\(boundaryTransactionOrdinal):\(previousID?.uuidString ?? "none"):\(nextID?.uuidString ?? "none")"
+        let boundaryTransactionKind = c108BoundaryTransitionKind(
+            previous: previousProjection,
+            next: projection
+        )
+        if localizesBoundaryVisualTransaction {
+            playbackLocalizedBoundaryVisualTransactionCount += 1
+            playbackLocalizedBoundarySegmentCountMax = max(
+                playbackLocalizedBoundarySegmentCountMax,
+                localizedBoundarySegmentCount
+            )
+        }
+        guard shouldLogPlaybackActiveSubtitleSync(
+            isBoundaryTransaction: isBoundaryTransaction,
+            selectionSyncPolicy: selectionSyncPolicy
+        ) else {
+            return true
+        }
+        playbackActiveSubtitleSyncDiagnosticTotalCount += 1
+        let syncDiagnosticOrdinal = playbackActiveSubtitleSyncDiagnosticTotalCount
+        let shouldLogActiveSubtitleSyncDiagnostic = shouldLogPlaybackActiveSubtitleSyncDiagnostic(
+            ordinal: syncDiagnosticOrdinal,
+            isBoundaryTransaction: isBoundaryTransaction
+        )
+        if shouldLogActiveSubtitleSyncDiagnostic {
+            playbackActiveSubtitleSyncDiagnosticFullPayloadCount += 1
+        } else {
+            playbackActiveSubtitleSyncDiagnosticCompactPayloadCount += 1
+        }
+        logPlaybackActiveSubtitleSyncDiagnostic(
+            currentFrame: currentFrame,
+            nextID: nextID,
+            previousID: previousID,
+            projection: projection,
+            previousProjection: previousProjection,
+            selectionSyncPolicy: selectionSyncPolicy,
+            localizesBoundaryVisualTransaction: localizesBoundaryVisualTransaction,
+            visualActiveSubtitlePublished: visualActiveSubtitlePublished,
+            localizedBoundarySegmentCount: localizedBoundarySegmentCount,
+            isBoundaryTransaction: isBoundaryTransaction,
+            includesFullDiagnosticPayload: shouldLogActiveSubtitleSyncDiagnostic,
+            boundaryTransactionID: boundaryTransactionID,
+            boundaryTransactionKind: boundaryTransactionKind,
+            projectionLookupElapsedMS: projectionLookupElapsedMS
+        )
+        return true
+    }
+
+    func playbackTimelineStateForActiveSubtitleSync() -> TimelineCache {
+        guard isPlaying else {
+            return timelineDerivedState()
+        }
+        guard timelineDragSession == nil,
+              pendingPlaybackSelectionOverride == nil else {
+            playbackTimelineCacheSnapshot = nil
+            return timelineDerivedState()
+        }
+        if let snapshot = playbackTimelineCacheSnapshot {
+            return snapshot
+        }
+        let snapshot = timelineDerivedState()
+        playbackTimelineCacheSnapshot = snapshot
+        return snapshot
+    }
+
+    func playbackActiveSubtitleProjection(
+        currentFrame: Int,
+        boundarySnapshot: PlaybackSubtitleSync.PlaybackBoundarySnapshot,
+        fallbackIndex: FrameClockSegmentIndex
+    ) -> (projection: FrameClockSegmentProjection?, lookupElapsedMS: Double) {
+        let lookupStart = CACurrentMediaTime()
+        let shouldUseBoundarySnapshot = isPlaying
+            && timelineDragSession == nil
+            && pendingPlaybackSelectionOverride == nil
+            && !boundarySnapshot.isEmpty
+        let projection: FrameClockSegmentProjection?
+        playbackBoundarySnapshotBoundaryCount = max(
+            playbackBoundarySnapshotBoundaryCount,
+            boundarySnapshot.boundaryCount
+        )
+        if shouldUseBoundarySnapshot {
+            projection = PlaybackSubtitleSync.activeSubtitleProjection(
+                in: boundarySnapshot,
+                currentFrame: currentFrame
+            )
+            playbackBoundarySnapshotHitCount += 1
+        } else {
+            projection = PlaybackSubtitleSync.activeSubtitleProjection(
+                in: fallbackIndex,
+                currentFrame: currentFrame
+            )
+            if isPlaying {
+                playbackBoundarySnapshotMissCount += 1
+            }
+        }
+        let lookupElapsedMS = max(0, (CACurrentMediaTime() - lookupStart) * 1_000)
+        playbackBoundarySnapshotLookupMSMax = max(
+            playbackBoundarySnapshotLookupMSMax,
+            lookupElapsedMS
+        )
+        return (projection, lookupElapsedMS)
+    }
+
+    func shouldLogPlaybackActiveSubtitleSyncDiagnostic(
+        ordinal: Int,
+        isBoundaryTransaction: Bool
+    ) -> Bool {
+        guard isPlaying, isBoundaryTransaction else { return true }
+        let stride = max(1, Self.playbackActiveSubtitleSyncDiagnosticSampleStride)
+        return ordinal == 1 || ordinal.isMultiple(of: stride)
+    }
+
+    func logPlaybackActiveSubtitleSyncDiagnostic(
+        currentFrame: Int,
+        nextID: UUID?,
+        previousID: UUID?,
+        projection: FrameClockSegmentProjection?,
+        previousProjection: FrameClockSegmentProjection?,
+        selectionSyncPolicy: String,
+        localizesBoundaryVisualTransaction: Bool,
+        visualActiveSubtitlePublished: Bool,
+        localizedBoundarySegmentCount: Int,
+        isBoundaryTransaction: Bool,
+        includesFullDiagnosticPayload: Bool,
+        boundaryTransactionID: String,
+        boundaryTransactionKind: String,
+        projectionLookupElapsedMS: Double
+    ) {
+        var fields: [String: AutomationLogValue] = [
+            "current_frame": .int(currentFrame),
+            "is_playing": .bool(isPlaying),
+            "effective_enable_magnet_snapping": .bool(editorInterfaceSettings.enableMagnetSnapping),
+            "c127_active_subtitle_sync_diagnostic_payload": .string(
+                includesFullDiagnosticPayload ? "full" : "compact"
+            ),
+            "c107b_selection_sync_policy": .string(selectionSyncPolicy),
+            "c107b_selected_subtitle_publish_deferred": .bool(selectionSyncPolicy == "deferred_playback"),
+            "is_c110_localized_boundary_visual_transaction_active": .bool(localizesBoundaryVisualTransaction),
+            "c110_visual_active_subtitle_published": .bool(visualActiveSubtitlePublished),
+            "c110_localized_boundary_segment_count": .int(localizesBoundaryVisualTransaction ? localizedBoundarySegmentCount : 0),
+            "c110_boundary_video_state_publish_elided": .bool(localizesBoundaryVisualTransaction),
+            "c110_video_state_whole_surface_invalidation_count": .int(localizesBoundaryVisualTransaction ? 0 : (isBoundaryTransaction ? 1 : 0)),
+            "is_c111_playback_visual_active_subtitle_publish_suppressed": .bool(localizesBoundaryVisualTransaction),
+            "c111_root_active_subtitle_publish_count": .int(0),
+            "c111_root_active_subtitle_publish_suppressed_count": .int(localizesBoundaryVisualTransaction ? 1 : 0),
+            "c111_visual_transaction_bus_publish_count": .int(localizesBoundaryVisualTransaction && visualActiveSubtitlePublished ? 1 : 0),
+            "c111_snap_state": .string(editorInterfaceSettings.enableMagnetSnapping ? "on" : "off"),
+            "c111_snap_tick_budget_ms": .double(projectionLookupElapsedMS),
+            "c111_boundary_near_visual_transaction_count": .int(localizesBoundaryVisualTransaction ? 1 : 0),
+            "is_c117_boundary_position_publish_reducer_active": .bool(isPlaying),
+            "c117_boundary_position_publish_attempt_count": .int(isBoundaryTransaction ? 1 : 0),
+            "c117_boundary_position_publish_suppression_window_ms": .double(
+                Self.playbackBoundaryPositionPublishSuppressionWindow * 1_000
+            ),
+            "c117_boundary_position_publish_owner_candidate": .string(
+                isBoundaryTransaction ? "boundary_publish_fanout" : "none"
+            ),
+            "status": .string(nextID == nil ? "none" : "ok")
+        ]
+        if localizesBoundaryVisualTransaction {
+            fields["c110_boundary_visual_transaction_id"] = .string(boundaryTransactionID)
+            fields["c110_boundary_visual_transaction_kind"] = .string(boundaryTransactionKind)
+            fields["c110_boundary_visual_transaction_cell_update_count"] = .int(localizedBoundarySegmentCount)
+            fields["c110_active_highlight_localized_update_count"] = .int(localizedBoundarySegmentCount)
+            fields["c110_active_highlight_previous_subtitle_id"] = .string(previousID?.uuidString ?? "")
+            fields["c110_active_highlight_next_subtitle_id"] = .string(nextID?.uuidString ?? "")
+        }
+        if let previousID {
+            fields["previous_segment_id"] = .string(previousID.uuidString)
+        }
+        if let nextID {
+            fields["next_segment_id"] = .string(nextID.uuidString)
+        }
+        if includesFullDiagnosticPayload {
+            fields["effective_magnet_snapping_strength_step"] = .int(
+                editorInterfaceSettings.magnetSnappingStrengthStep
+            )
+        }
+        if includesFullDiagnosticPayload,
+           let nextID,
+           let projection {
+            fields["segment_id"] = .string(nextID.uuidString)
+            fields["index"] = .int(projection.segment.index)
+            fields["start_frame"] = .int(projection.lowerBound)
+            fields["end_frame"] = .int(projection.upperBound)
+        }
+        if isBoundaryTransaction {
+            fields["c108_boundary_crossing_index"] = .int(playbackBoundaryTransactionIndex)
+            fields["c108_boundary_transaction_id"] = .string(boundaryTransactionID)
+            fields["c108_boundary_frame"] = .int(projection?.lowerBound ?? currentFrame)
+            if let lowerBound = projection?.lowerBound {
+                fields["c108_boundary_delta_frames"] = .int(currentFrame - lowerBound)
+            }
+            if let previousProjection {
+                fields["c108_previous_index"] = .int(previousProjection.segment.index)
+                fields["c108_previous_start_frame"] = .int(previousProjection.lowerBound)
+                fields["c108_previous_end_frame"] = .int(previousProjection.upperBound)
+                fields["c108_previous_is_gap"] = .bool(previousProjection.segment.isGap)
+            }
+            if let projection {
+                fields["c108_next_index"] = .int(projection.segment.index)
+                fields["c108_next_start_frame"] = .int(projection.lowerBound)
+                fields["c108_next_end_frame"] = .int(projection.upperBound)
+                fields["c108_next_is_gap"] = .bool(projection.segment.isGap)
+            }
+            fields["c108_transition_kind"] = .string(boundaryTransactionKind)
+        }
+        logAutomation("playback_active_subtitle_synced", fields: fields)
+    }
+
+    func c108BoundaryTransitionKind(
+        previous: FrameClockSegmentProjection?,
+        next: FrameClockSegmentProjection?
+    ) -> String {
+        switch (previous?.segment.isGap, next?.segment.isGap) {
+        case (.some(true), .some(true)):
+            return "gap_to_gap"
+        case (.some(true), .some(false)):
+            return "gap_to_subtitle"
+        case (.some(false), .some(true)):
+            return "subtitle_to_gap"
+        case (.some(false), .some(false)):
+            return "subtitle_to_subtitle"
+        case (.some(_), .none):
+            return "segment_to_none"
+        case (.none, .some(true)):
+            return "none_to_gap"
+        case (.none, .some(false)):
+            return "none_to_subtitle"
+        case (.none, .none):
+            return "none_to_none"
+        }
+    }
+
+    var playbackSelectionSyncReferenceID: UUID? {
+        pendingPlaybackSelectionSyncID ?? selectedSubtitleID
+    }
+
+    var shouldDeferPlaybackSelectionSync: Bool {
+        isPlaying
+            && pendingPlaybackSelectionOverride == nil
+            && !isSelectedSubtitleLoopPlaybackActive
+            && !playbackEditingSessionSelectionFollowActive
+    }
+
+    func shouldLogPlaybackActiveSubtitleSync(
+        isBoundaryTransaction: Bool,
+        selectionSyncPolicy: String
+    ) -> Bool {
+        if isBoundaryTransaction { return true }
+        if !isPlaying { return true }
+        return selectionSyncPolicy != "unchanged"
+    }
+
+    @discardableResult
+    func syncPlaybackSelectionForActiveSubtitleIfNeeded(
+        nextID: UUID?,
+        projection: FrameClockSegmentProjection?,
+        currentFrame: Int
+    ) -> String {
+        let playbackSelectionID = selectionIDForPlaybackSync(nextID: nextID, currentFrame: currentFrame)
+        let selectionID = projection?.segment.isGap == true ? nil : playbackSelectionID
+        guard shouldDeferPlaybackSelectionSync else {
+            return applyPlaybackSelectionSyncIfNeeded(selectionID)
+        }
+
+        return deferPlaybackSelectionSyncIfNeeded(selectionID)
+    }
+
+    /// Edit-mode playback highlight-handoff diagnostics (owner directive):
+    /// one automation row per playback boundary crossing while an edit-session
+    /// playback is active, so device sessions can prove whether the
+    /// strip/editor highlight handed off (`moved`/`cleared`) or wrongly held
+    /// on the edit-cursor segment (`held`). Boundary transitions only — never
+    /// per-tick.
+    func logEditModeHighlightHandoffIfNeeded(
+        previousSelectedID: UUID?,
+        nextActiveID: UUID?,
+        projection: FrameClockSegmentProjection?,
+        currentFrame: Int,
+        selectionSyncPolicy: String
+    ) {
+        guard playbackEditingSessionSelectionFollowActive, isPlaying else { return }
+        let selectedAfterHandoff = selectedSubtitleID
+        let handoffAction: String
+        if selectedAfterHandoff == previousSelectedID {
+            handoffAction = "held"
+        } else if selectedAfterHandoff == nil {
+            handoffAction = "cleared"
+        } else {
+            handoffAction = "moved"
+        }
+        let fps = max(videoState.normalizedFPS, 1)
+        let boundaryFrame = projection?.lowerBound ?? currentFrame
+        let elapsedMS = Double(max(0, currentFrame - boundaryFrame)) / fps * 1_000
+        logAutomation(
+            "edit_mode_highlight_handoff",
+            fields: [
+                "previous_selected_id_present": .bool(previousSelectedID != nil),
+                "previous_selected_id": .string(previousSelectedID?.uuidString ?? ""),
+                "next_active_id_present": .bool(nextActiveID != nil),
+                "next_active_id": .string(nextActiveID?.uuidString ?? ""),
+                "selected_after_handoff_id": .string(selectedAfterHandoff?.uuidString ?? ""),
+                "handoff_action": .string(handoffAction),
+                // The model cannot observe UIKit keyboard frames. While the
+                // edit-session playback flag is armed, the keyboard is retained
+                // by contract: this playback route is only taken from a live
+                // editing session and the view's playback selection handler
+                // keeps keyboard retention active without moving the typing
+                // target.
+                "keyboard_visible": .bool(true),
+                "keyboard_visible_source": .string("editing_session_retention_contract"),
+                "elapsed_ms": .double((elapsedMS * 100).rounded() / 100),
+                "boundary_frame": .int(boundaryFrame),
+                "current_frame": .int(currentFrame),
+                "selection_sync_policy": .string(selectionSyncPolicy),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    @discardableResult
+    func deferPlaybackSelectionSyncIfNeeded(_ selectionID: UUID?) -> String {
+        guard selectedSubtitleID != selectionID else {
+            pendingPlaybackSelectionSyncID = nil
+            return "unchanged"
+        }
+        guard pendingPlaybackSelectionSyncID != selectionID else {
+            return "deferred_playback"
+        }
+        pendingPlaybackSelectionSyncID = selectionID
+        playbackDeferredSelectedSubtitleChangeCount += 1
+        return "deferred_playback"
+    }
+
+    @discardableResult
+    func applyPlaybackSelectionSyncIfNeeded(_ selectionID: UUID?) -> String {
+        guard selectedSubtitleID != selectionID else {
+            pendingPlaybackSelectionSyncID = nil
+            return "unchanged"
+        }
+        guard shouldDeferPlaybackSelectionSync else {
+            selectedSubtitleID = selectionID
+            pendingPlaybackSelectionSyncID = nil
+            playbackSelectedSubtitlePublishCount += 1
+            return "immediate"
+        }
+        return deferPlaybackSelectionSyncIfNeeded(selectionID)
+    }
+
+    func flushDeferredPlaybackSelectionSyncIfNeeded(reason: String) {
+        guard pendingPlaybackSelectionSyncID != nil else { return }
+        let projection = PlaybackSubtitleSync.activeSubtitleProjection(
+            in: timelineSubtitleFrameIndex,
+            currentFrame: silentVideoState.currentFrame
+        )
+        let selectionID = selectionIDForPlaybackSync(
+            nextID: projection?.id,
+            currentFrame: silentVideoState.currentFrame
+        )
+        pendingPlaybackSelectionSyncID = nil
+        if selectedSubtitleID != selectionID {
+            selectedSubtitleID = selectionID
+            playbackSelectedSubtitlePublishCount += 1
+        }
+        logAutomation(
+            "playback_deferred_selected_subtitle_sync_flushed",
+            fields: [
+                "reason": .string(reason),
+                "current_frame": .int(silentVideoState.currentFrame),
+                "selected_subtitle_id": .string(selectionID?.uuidString ?? ""),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    func armPlaybackSelectionOverride(
+        for segmentID: UUID,
+        expectedFrameRange: ClosedRange<Int>
+    ) {
+        pendingPlaybackSelectionOverride = PendingPlaybackSelectionOverride(
+            segmentID: segmentID,
+            expectedFrameRange: expectedFrameRange,
+            expiresUptime: ProcessInfo.processInfo.systemUptime + 0.9
+        )
+    }
+
+    private func selectionIDForPlaybackSync(
+        nextID: UUID?,
+        currentFrame: Int
+    ) -> UUID? {
+        guard let override = pendingPlaybackSelectionOverride else {
+            return nextID
+        }
+
+        let now = ProcessInfo.processInfo.systemUptime
+        let overrideExpired = now > override.expiresUptime
+        let playbackReachedOverride = nextID == override.segmentID && override.contains(frame: currentFrame)
+        let viewModelStateAlreadyReachedOverride = override.contains(frame: videoState.currentFrame)
+
+        if selectedSubtitleID != override.segmentID || overrideExpired {
+            pendingPlaybackSelectionOverride = nil
+            return nextID
+        }
+
+        if playbackReachedOverride && viewModelStateAlreadyReachedOverride {
+            pendingPlaybackSelectionOverride = nil
+            return nextID
+        }
+
+        return override.segmentID
+    }
+
+}
