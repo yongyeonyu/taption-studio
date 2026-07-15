@@ -10,12 +10,37 @@ extension ContentViewModel {
         proofLogger: BetaDeviceTestFileEventLogger
     ) async {
         let startedUptime = ProcessInfo.processInfo.systemUptime
+        var projectLoadTierCAccumulator = EditingLatencyTierCAccumulator()
+        projectLoadTierCAccumulator.record(
+            sample: PlaybackResourceSampler.sample(),
+            thermalState: Self.editingLatencyThermalStateLabel(ProcessInfo.processInfo.thermalState)
+        )
+        let projectLoadProbe = EditingLatencyTierBProbe(
+            caseID: "project_load",
+            maximumFramesPerSecond: UIScreen.main.maximumFramesPerSecond
+        )
+        await projectLoadProbe.start()
+        let projectLoadExpectedSampleCount = projectLoadProbe.recordInputEvent()
+        let projectLoadStartedUptime = ProcessInfo.processInfo.systemUptime
         let prepared = prepareBetaDeviceTestMedia(
             mediaURL: configuration.mediaURL,
             duration: configuration.duration,
             pairedSubtitleURL: configuration.pairedSubtitleURL
         )
         let waveformSettled = await waitForInteractionPerformanceWaveform(timeoutSeconds: 45)
+        _ = await projectLoadProbe.waitForInputCommit(
+            expectedSampleCount: projectLoadExpectedSampleCount,
+            timeoutSeconds: 1
+        )
+        let projectLoadElapsedMS = max(
+            0,
+            ProcessInfo.processInfo.systemUptime - projectLoadStartedUptime
+        ) * 1_000
+        projectLoadTierCAccumulator.record(
+            sample: PlaybackResourceSampler.sample(),
+            thermalState: Self.editingLatencyThermalStateLabel(ProcessInfo.processInfo.thermalState)
+        )
+        let projectLoadTierB = projectLoadProbe.stop()
         let sourceSubtitleCount = subtitles.filter { !$0.isGap }.count
         let subtitleCountPassed = prepared.usedPairedSubtitle && sourceSubtitleCount == 1_000
         let refreshRatePassed = UIScreen.main.maximumFramesPerSecond >= 120
@@ -211,6 +236,8 @@ extension ContentViewModel {
         )
         var zoomFailureCount = 0
         var triangleInteractionFailureCount = 0
+        var triangleBoundaryTierASamplesMS: [Double] = []
+        var triangleMoveTierASamplesMS: [Double] = []
 
         for scale in zoomScales {
             timelineZoomScale = scale
@@ -404,6 +431,8 @@ extension ContentViewModel {
                 proofLogger: proofLogger
             )
             if scale == zoomScales[0] {
+                triangleBoundaryTierASamplesMS = boundarySamples
+                triangleMoveTierASamplesMS = segmentMoveSamples
                 let triangleFields = sharedFields.merging([
                     "measurement_lane": .string("triangle_zoom"),
                     "proof_scope": .string("physical_device_gesture_engine_no_touch_to_photon")
@@ -506,6 +535,33 @@ extension ContentViewModel {
             )
         }
 
+        let tierBSeedResult = await performEditingLatencyTierBSeedCases(
+            segment: dragSegment,
+            sourceRows: sourceRows,
+            totalFrames: totalFrames,
+            triangleZoomScale: zoomScales.first ?? timelineZoomScale,
+            viewportWidth: viewportWidth,
+            boundaryTierASamplesMS: triangleBoundaryTierASamplesMS,
+            moveTierASamplesMS: triangleMoveTierASamplesMS,
+            configuration: configuration,
+            proofLogger: proofLogger
+        )
+        let matrixResult = await performEditingLatencyRemainingCases(
+            segment: dragSegment,
+            sourceRows: sourceRows,
+            totalFrames: totalFrames,
+            triangleZoomScale: zoomScales.first ?? timelineZoomScale,
+            viewportWidth: viewportWidth,
+            coldTierASamplesMS: coldTimelineSamples,
+            keyboardTierASamplesMS: keyboardResult.samplesMS,
+            projectLoadElapsedMS: projectLoadElapsedMS,
+            projectLoadTierB: projectLoadTierB,
+            projectLoadTierC: projectLoadTierCAccumulator.summary,
+            waveformSettled: waveformSettled,
+            configuration: configuration,
+            proofLogger: proofLogger
+        )
+
         timelineZoomScale = zoomScales.first ?? timelineZoomScale
         let assertionFailureCount = (subtitleCountPassed ? 0 : 1)
             + (refreshRatePassed ? 0 : 1)
@@ -521,6 +577,12 @@ extension ContentViewModel {
                 "post_commit_timeline_refresh_ms": .double(postCommitTimelineRefreshMS ?? -1),
                 "zoom_failure_count": .int(zoomFailureCount),
                 "triangle_interaction_failure_count": .int(triangleInteractionFailureCount),
+                "editing_latency_case_count": .int(tierBSeedResult.caseCount + matrixResult.caseCount),
+                "editing_latency_catalog_coverage_passed": .bool(
+                    tierBSeedResult.caseCount + matrixResult.caseCount == EditingLatencyMatrixCatalog.caseIDs.count
+                ),
+                "editing_latency_open_case_count": .int(tierBSeedResult.openCaseCount + matrixResult.openCaseCount),
+                "editing_latency_high_signal_case_count": .int(tierBSeedResult.highSignalCaseCount + matrixResult.highSignalCaseCount),
                 "maximum_frames_per_second": .int(UIScreen.main.maximumFramesPerSecond)
             ],
             proofLogger: proofLogger
@@ -534,6 +596,12 @@ extension ContentViewModel {
             "zoom_sample_count": .int(zoomScales.count),
             "maximum_frames_per_second": .int(UIScreen.main.maximumFramesPerSecond),
             "editor_viewport_windowing_enabled": .bool(viewportWindowingEnabled),
+            "editing_latency_case_count": .int(tierBSeedResult.caseCount + matrixResult.caseCount),
+            "editing_latency_catalog_coverage_passed": .bool(
+                tierBSeedResult.caseCount + matrixResult.caseCount == EditingLatencyMatrixCatalog.caseIDs.count
+            ),
+            "editing_latency_open_case_count": .int(tierBSeedResult.openCaseCount + matrixResult.openCaseCount),
+            "editing_latency_high_signal_case_count": .int(tierBSeedResult.highSignalCaseCount + matrixResult.highSignalCaseCount),
             "assertion_failure_count": .int(assertionFailureCount),
             "status": .string(assertionFailureCount == 0 ? "ok" : "failed")
         ]) { _, new in new }

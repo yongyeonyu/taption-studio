@@ -19,6 +19,7 @@ nonisolated enum PerfSignpost {
     static let subsystem = "com.taption.perf"
     static let category = "reactive_body_reeval"
     static let interactionCategory = "interaction"
+    static let editingLatencyCategory = "editing_latency"
     static let waveformCategory = "waveform_render"
 
     /// The four audited hot-path boundaries from the cost audit.
@@ -79,6 +80,16 @@ nonisolated enum PerfSignpost {
         }
     }
 
+    nonisolated enum EditingLatencyPhase: String, CaseIterable, Sendable {
+        case inputToCommit = "input_to_commit"
+
+        var signpostName: StaticString {
+            switch self {
+            case .inputToCommit: return "editing_input_to_commit"
+            }
+        }
+    }
+
     /// Automation-log field keys the benchmark gate reads.
     nonisolated enum Field: String, Sendable {
         case flagState = "flag_state"
@@ -115,6 +126,10 @@ nonisolated enum PerfSignpost {
     static let interactionSignposter = OSSignposter(
         subsystem: subsystem,
         category: interactionCategory
+    )
+    static let editingLatencySignposter = OSSignposter(
+        subsystem: subsystem,
+        category: editingLatencyCategory
     )
     static let waveformSignposter = OSSignposter(
         subsystem: subsystem,

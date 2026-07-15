@@ -15,6 +15,9 @@ enum NLEReactiveBodyInstrumentationPolicy {
     }
 
     static func logReactiveBodyEval(surface: String, isPlaying: Bool) {
+        #if DEBUG
+        EditingLatencyInstrumentation.shared.recordReactiveBodyEval(surface: surface)
+        #endif
         log(
             PerfSignpost.HotPath.reactiveBodyEval.logEventName,
             fields: [
@@ -39,6 +42,9 @@ enum NLEReactiveBodyInstrumentationPolicy {
     }
 
     static func logPlaybackTickMainHop(source: String, allocated: Bool) {
+        #if DEBUG
+        EditingLatencyInstrumentation.shared.recordMainHop(allocated: allocated)
+        #endif
         log(
             PerfSignpost.HotPath.playbackTickMainHop.logEventName,
             fields: [

@@ -1,0 +1,109 @@
+import Testing
+@testable import Taption
+
+@Suite struct EditingLatencyTierBProbeTests {
+    @Test func counterAccumulatorGroupsBodiesAndMainHopAllocation() {
+        var accumulator = EditingLatencyCounterAccumulator()
+        accumulator.recordReactiveBodyEval(surface: "ContentView")
+        accumulator.recordReactiveBodyEval(surface: "EditorCanvasView")
+        accumulator.recordReactiveBodyEval(surface: "ContentView")
+        accumulator.recordMainHop(allocated: false)
+        accumulator.recordMainHop(allocated: true)
+
+        let snapshot = accumulator.snapshot
+        #expect(snapshot.bodyEvalCount == 3)
+        #expect(snapshot.bodyEvalCountsBySurface["ContentView"] == 2)
+        #expect(snapshot.topBodyEvalSurface == "ContentView")
+        #expect(snapshot.mainHopCount == 2)
+        #expect(snapshot.allocatedMainHopCount == 1)
+    }
+
+    @Test func distributionUsesNearestRankPercentiles() {
+        let summary = EditingLatencyDistributionSummary.make(
+            samplesMS: [1, 2, 3, 4, 5, .nan, -1]
+        )
+
+        #expect(summary.sampleCount == 5)
+        #expect(summary.p50Milliseconds == 3)
+        #expect(summary.p95Milliseconds == 5)
+        #expect(summary.maximumMilliseconds == 5)
+    }
+
+    @Test func consumedFrameWindowKeepsAnExplicitSingleInputBaseline() {
+        var accumulator = PlaybackVSyncFrameTimingAccumulator()
+        accumulator.record(timestamp: 1.0)
+        _ = accumulator.consumeSnapshot(preferredDisplayFPS: 120)
+        accumulator.record(timestamp: 1.025)
+
+        let snapshot = accumulator.snapshot(preferredDisplayFPS: 120)
+        #expect(snapshot.sampleCount == 1)
+        #expect(snapshot.frameTimeMaxMilliseconds == 25.0)
+        #expect(snapshot.overBudgetCount == 1)
+    }
+
+    @Test func tierBResultSeparatesFrameDropsFromComputeAndMainHopRatios() {
+        let result = EditingLatencyTierBResult(
+            inputLatency: .make(samplesMS: [2, 4]),
+            frameTiming: PlaybackVSyncFrameTimingSnapshot(
+                sampleCount: 10,
+                frameTimeP95Milliseconds: 8.33,
+                frameTimeMaxMilliseconds: 16.67,
+                targetFrameTimeMilliseconds: 8.33,
+                overBudgetCount: 1,
+                jitterMilliseconds: 8.34
+            ),
+            counters: EditingLatencyCounterSnapshot(
+                bodyEvalCount: 2,
+                bodyEvalCountsBySurface: ["ContentView": 2],
+                mainHopCount: 2,
+                allocatedMainHopCount: 1
+            ),
+            maximumFramesPerSecond: 120,
+            inputTimeoutCount: 0
+        )
+
+        #expect(!result.refreshHeld)
+        #expect(result.mainHopsPerTick(inputTickCount: 4) == 0.5)
+        #expect(result.allocatedMainHopRatio == 0.5)
+    }
+
+    @Test func matrixCatalogContainsThirtyFiveUniqueCases() {
+        #expect(EditingLatencyMatrixCatalog.caseIDs.count == 35)
+        #expect(Set(EditingLatencyMatrixCatalog.caseIDs).count == 35)
+        #expect(EditingLatencyMatrixCatalog.caseIDs.first == "A1")
+        #expect(EditingLatencyMatrixCatalog.caseIDs.last == "H2")
+    }
+
+    @Test func tierCAccumulatorReportsCPUPercentilesRSSAndWorstThermalState() {
+        var accumulator = EditingLatencyTierCAccumulator()
+        accumulator.record(
+            sample: PlaybackResourceSample(
+                memoryBytes: 8_000,
+                availableMemoryBytes: 4_000,
+                processRSSBytes: 100,
+                processVirtualBytes: 200,
+                processCPUPercent: 10
+            ),
+            thermalState: "nominal"
+        )
+        accumulator.record(
+            sample: PlaybackResourceSample(
+                memoryBytes: 8_000,
+                availableMemoryBytes: 3_000,
+                processRSSBytes: 140,
+                processVirtualBytes: 220,
+                processCPUPercent: 30
+            ),
+            thermalState: "fair"
+        )
+
+        let summary = accumulator.summary
+        #expect(summary.sampleCount == 2)
+        #expect(summary.cpu.p50Milliseconds == 10)
+        #expect(summary.cpu.p95Milliseconds == 30)
+        #expect(summary.rssStartBytes == 100)
+        #expect(summary.rssEndBytes == 140)
+        #expect(summary.rssPeakBytes == 140)
+        #expect(summary.thermalWorst == "fair")
+    }
+}

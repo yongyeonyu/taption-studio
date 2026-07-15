@@ -1089,6 +1089,12 @@ struct TimelineViewportCanvas<Content: View>: View {
     var body: some View {
         GeometryReader { proxy in
             let isInterpolatingPlayback = followsPlaybackCentered && !isPlayheadScrubbing
+            #if DEBUG
+            let _ = NLEReactiveBodyInstrumentationPolicy.logReactiveBodyEval(
+                surface: "timelineViewportCanvas",
+                isPlaying: isInterpolatingPlayback
+            )
+            #endif
             let renderFrame = playbackRenderClock.renderFrame(
                 fallbackFrame: Int(localPlayheadFrame),
                 totalFrames: totalFrames,

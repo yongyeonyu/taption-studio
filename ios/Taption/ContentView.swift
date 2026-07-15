@@ -387,6 +387,12 @@ struct ContentView: View {
 
     var body: some View {
         let _ = adaptivePresentationQualityRevision
+        #if DEBUG
+        let _ = NLEReactiveBodyInstrumentationPolicy.logReactiveBodyEval(
+            surface: "contentView",
+            isPlaying: model.isPlaying
+        )
+        #endif
         mainNavigationStack
             .sheet(
                 isPresented: model.previewMode ? .constant(false) : $model.isProjectBrowserPresented

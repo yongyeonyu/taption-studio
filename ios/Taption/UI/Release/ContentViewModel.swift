@@ -339,8 +339,18 @@ final class ContentViewModel: ObservableObject {
     var playbackVisualActivationTask: Task<Void, Never>?
     var silentVideoState: VideoPresentationState
     var playbackSwiftUIPublishEventCount = 0
+    #if DEBUG
+    var editingLatencyVideoStatePublishCount = 0
+    var editingLatencyMidScrubVideoStatePublishCount = 0
+    #endif
     @Published var videoState: VideoPresentationState {
         didSet {
+            #if DEBUG
+            editingLatencyVideoStatePublishCount += 1
+            if activeTimelineScrubPreviewFrame != nil {
+                editingLatencyMidScrubVideoStatePublishCount += 1
+            }
+            #endif
             silentVideoState = videoState
             let oldSignature = TimelineCacheSignature(
                 sourceFingerprint: 0,

@@ -647,6 +647,12 @@ struct EditorCanvasView: View {
 
     var body: some View {
         let _ = updateTextInputNavigationClosures()
+        #if DEBUG
+        let _ = NLEReactiveBodyInstrumentationPolicy.logReactiveBodyEval(
+            surface: "editorCanvasView",
+            isPlaying: isPlaying
+        )
+        #endif
         GeometryReader { proxy in
             let chromeStyle = editorInterfaceSettings.palette
             let keyboardFocus = currentKeyboardFocusContext
