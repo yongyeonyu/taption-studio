@@ -2,6 +2,30 @@
 
 ## Current verification snapshot
 
+### `01.02.51 (283)` 30-minute / 1,000-subtitle felt-latency matrix
+
+- Implemented the 35-case Tier A/B/C device matrix and deterministic analyzer.
+  Final connected-iPad proof contains `35/35` unique records with no missing or
+  duplicate IDs; focused physical tests are `18/18 PASS`, analyzer tests `2/2
+  PASS`, and generic Debug/Release plus `git diff --check` PASS.
+- Result is `PASS 0 / OPEN 35`; 24 cases have the decisive signal “Tier A p95
+  under 8.33 ms while Tier B drops display intervals.” `TimelineViewportCanvas`
+  is the top body-evaluation surface in every counted case.
+- Cold A2 is `9.90 ms`. C2 real 60-second playback records Tier A p95 `2.93 ms`,
+  Tier B p95 `116.81 ms`, `1,094` dropped intervals and CPU p50/p95
+  `84.0/96.0%`. H1 five-minute and H2 1,800-operation streams stay thermal
+  nominal but record `1,449/1,475` dropped intervals.
+- Runtime regression findings: D1/D2/D3 mid-scrub root `videoState` publishes
+  `14/21/19`, D4 release publishes `2`, and E8 gap-add performs one D1 full
+  rebuild. Split/merge/delete rebuild counts remain `0/0/0`.
+- Two physical XCUI attempts were blocked before test execution by iPad UI
+  automation-mode enablement timeouts. Real gesture/high-speed-camera behavior
+  therefore remains OPEN and is not inferred from the internal proxy.
+- Evidence: `docs/validation_evidence/editing_latency_matrix_20260715.md` and
+  `ios/Reports/BetaDeviceTest/01.02.51-283-editing-latency-matrix-35case-final/`.
+- Installed/read-back app is `01.02.51 (283)` Debug. No TestFlight upload is
+  claimed.
+
 ### `01.02.48 (280)` KPD interaction micro-optimization migration
 
 - Cherry-picked only the four requested content commits from

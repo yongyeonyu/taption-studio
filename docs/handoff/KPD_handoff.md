@@ -1,5 +1,23 @@
 # Dex / KPD handoff
 
+## 2026-07-15 (Dex: 35-case editing-latency matrix complete, remediation OPEN)
+
+- Migrated the KPD matrix specification and implemented Tier B/C instrumentation,
+  all 35 cases, and a deterministic TSV/JSON analyzer. Connected-iPad final
+  `01.02.51 (283)` proof has `35/35` unique records, missing `0`; focused tests
+  `18/18 PASS`, analyzer tests `2/2 PASS`, generic Debug/Release and diff check
+  PASS.
+- Product gate is `PASS 0 / OPEN 35`; 24 cases pass Tier A but drop Tier B
+  display intervals. `TimelineViewportCanvas` is the dominant body-evaluation
+  surface. C2 playback and H1/H2 sustained lanes remain thermal nominal but
+  show severe frame-health and CPU signals.
+- Deterministic fix owners: STEP1 mid-scrub root publishes D1/D2/D3 =
+  `14/21/19` and release publishes `2`; E8 gap-add has D1 rebuild `1` while
+  split/merge/delete stay `0/0/0`.
+- Two physical XCUI attempts timed out enabling iPad automation mode before any
+  test ran. Do not claim real-touch or finger-to-photon proof from this batch.
+  Full evidence: `docs/validation_evidence/editing_latency_matrix_20260715.md`.
+
 ## 2026-07-15 (Dex: KPD branch unique content migrated and gated)
 
 - Cherry-picked the four requested content commits only: `29dc87495`,

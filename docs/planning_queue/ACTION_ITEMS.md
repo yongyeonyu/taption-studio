@@ -7,10 +7,12 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 ## Current truth
 
 - canonical branch: `main`
-- current source/device candidate: `01.02.48 (280)`
-- current source candidate: `01.02.48 (280)`
-- current release-source checkpoint: final `01.02.48` KPD drag/move micro-optimization
-  migration and device gate at Git `HEAD`; scrub-videoState coalescing checkpoint
+- current source/device candidate: `01.02.51 (283)`
+- current source candidate: `01.02.51 (283)`
+- current release-source checkpoint: `01.02.51` editing-latency matrix and
+  connected-iPad baseline at Git `HEAD`; final `01.02.48` KPD drag/move
+  micro-optimization migration remains the preceding product checkpoint;
+  scrub-videoState coalescing checkpoint
   `55675f8f0`; language-policy checkpoint
   `61105025f`; editor-windowing checkpoint `12b603fff`; waveform-isolation checkpoint
   `f723c682b`; LoRA candidate checkpoint `7b9bc8d5d`; interaction-performance
@@ -18,7 +20,10 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   preparation cache `06bc7f367`; frame-grid write-back completion
   `edc2360bd`; STT1-to-STT2 sequential residency fix `a02f26a05`
 - current candidate implementation: each resolved precision cut is split into the NLE timeline and its cut-aligned subtitle timing is published immediately; conflicting short captions are merged before cut-edge alignment, and expensive composition rebuild/undo registration is batched once at scan completion
-- latest device-validated candidate: `01.02.48 (280)` for the connected-iPad
+- latest device-validated candidate: `01.02.51 (283)` for the connected-iPad
+  35-case Tier A/B/C editing-latency matrix, focused `18/18` tests and
+  Debug/Release build gate. All 35 performance cases remain OPEN, including 24
+  Tier-A-pass/Tier-B-drop signals. `01.02.48 (280)` retains the connected-iPad
   1,800-second / 1,000-subtitle / 300-clip boundary and whole-move computation
   gate plus install/launch; all triangle p95 values remained below `8.33 ms`.
   `01.02.47 (279)` retains focused scrub/playback/VAD/APM/cache/burned-export
@@ -36,7 +41,7 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   large-project baseline, with real boundary-crossing popup/full visual proof
   still open
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
-- installed app checkpoint: `01.02.48 (280)` Debug on the connected iPad,
+- installed app checkpoint: `01.02.51 (283)` Debug on the connected iPad,
   install/launch/readback PASS (`com.taption.app`). The connected iPhone retains
   `01.02.23 (255)` until a Phone-specific physical batch requires reinstall.
 - latest TestFlight: `01.02.31 (263)` / `VALID` / `INTERNAL_ONLY`, delivery
@@ -77,7 +82,7 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   actual-keyboard matrix, Home/lock background completion, iPhone codec/STT2
   behavior and external application compatibility. TestFlight/install evidence
   does not close those behavior gates.
-- next iPad/iPhone physical install: `01.02.49 (281)` or later.
+- next iPad/iPhone physical install: `01.02.52 (284)` or later.
   Automation-only reruns of the unchanged interaction source do not increment
   version.
 - paid-upfront public release, no ads
@@ -88,6 +93,26 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   `docs/validation_evidence/current_candidate_proof_v01.01.65.md`
 
 ## Priority 1 — current-session device inputs
+
+### 30-minute / 1,000-subtitle felt-latency remediation — 2026-07-15
+
+- Measurement implementation and final `01.02.51 (283)` device run are
+  complete: `35/35` records, missing `0`, `PASS 0 / OPEN 35`, with 24
+  Tier-A-pass/Tier-B-drop cases. Canonical evidence is
+  `docs/validation_evidence/editing_latency_matrix_20260715.md`.
+- First fix gate: restore STEP1 runtime behavior. D1/D2/D3 mid-scrub root
+  `videoState` publishes must fall from `14/21/19` to `0/0/0`; D4 release must
+  fall from `2` to at most one. Re-run D1-D4 and the real-touch scrub lane.
+- Second fix gate: make gap-add one canonical publish so E8 D1 rebuild falls
+  from `1` to `0`, then address structural Tier-A p95 in order: E9 multi-move
+  `33.15`, F3 undo `20.21`, E8 add `14.80`, E5 split `13.47`, E6 merge `11.90`,
+  F4 redo `10.24`, F2 commit `10.03`, E7 delete `9.23 ms`.
+- Third fix gate: bound `TimelineViewportCanvas` body-evaluation cascades and
+  repeat C2/H1/H2 CPU/frame-health measurements. Keep the current matrix as the
+  pre-fix baseline.
+- Physical XCUI initialization timed out twice before test execution. Real
+  portrait waveform scrub, boundary drag, typing and high-speed-camera
+  finger-to-photon proof remain OPEN.
 
 ### Owner-approved consolidated timeline interaction batch — 2026-07-15
 
