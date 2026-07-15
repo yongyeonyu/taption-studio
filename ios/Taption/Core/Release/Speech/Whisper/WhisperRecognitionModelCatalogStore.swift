@@ -503,7 +503,9 @@ nonisolated enum WhisperRecognitionModelExpansionGate {
         manifest: WhisperRecognitionModelManifest?,
         downloadProof: WhisperRecognitionModelDownloadProof?
     ) -> WhisperRecognitionModelExpansionDecision {
-        if let descriptor = WhisperRecognitionModelCatalog.descriptor(for: modelID),
+        if manifest == nil,
+           downloadProof == nil,
+           let descriptor = WhisperRecognitionModelCatalog.descriptor(for: modelID),
            descriptor.isRuntimeDownloadSupported,
            descriptor.hasPinnedArtifactManifest {
             return WhisperRecognitionModelExpansionDecision(

@@ -67,10 +67,11 @@ struct WhisperRecognitionSkeletonTests {
 
         #expect(missingMedium.reason == "medium_catalog_manifest_pinned")
         #expect(missingMedium.isDownloadEnabled)
-        #expect(mediumWithoutDownload.reason == "medium_catalog_manifest_pinned")
+        #expect(!mediumWithoutDownload.isDownloadEnabled)
+        #expect(mediumWithoutDownload.reason == "medium_download_proof_missing")
         #expect(medium.isExpansionEligible)
         #expect(medium.isDownloadEnabled)
-        #expect(medium.reason == "medium_catalog_manifest_pinned")
+        #expect(medium.reason == "medium_manifest_checksum_download_proof_passed")
         #expect(medium.requiredProofFields.isEmpty)
         #expect(largeWithoutSmall.reason == "large_requires_small_pipeline_proof")
         #expect(large.isExpansionEligible)

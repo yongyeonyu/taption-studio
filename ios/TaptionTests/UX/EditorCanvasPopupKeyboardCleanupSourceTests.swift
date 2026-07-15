@@ -225,7 +225,7 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
     }
 
     @Test func explicitTimelineTextEditingClearsNavigationFocusSuppressionAfterPreparationAndSelection() throws {
-        let source = try sourceFile("Taption/UI/Release/EditorCanvasView+Keyboard.swift")
+        let source = try sourceFile("Taption/UI/Release/EditorCanvasView+KeyboardNavigation.swift")
         let body = try sourceSlice(
             source,
             from: "func beginSubtitleTextEditingCommon",

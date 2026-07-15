@@ -1856,7 +1856,13 @@ nonisolated enum WhisperSubtitlePackagingPolicy {
     }
 
     private static func normalizedDisplayText(_ text: String) -> String {
-        LanguageSubtitleSymbolPolicy.stripSentenceFinalASCIIPeriods(text)
+        normalizedWhitespace(
+            LanguageSubtitleSymbolPolicy.stripSentenceFinalASCIIPeriods(text)
+        )
+    }
+
+    private static func normalizedWhitespace(_ text: String) -> String {
+        text
             .components(separatedBy: .whitespacesAndNewlines)
             .filter { !$0.isEmpty }
             .joined(separator: " ")
@@ -2011,7 +2017,7 @@ nonisolated enum WhisperSubtitlePackagingPolicy {
     }
 
     private static func splitText(_ text: String, maximumCharacters: Int) -> [String] {
-        let normalized = normalizedDisplayText(text)
+        let normalized = normalizedWhitespace(text)
         guard !normalized.isEmpty else { return [] }
 
         var chunks: [String] = []
@@ -2051,7 +2057,7 @@ nonisolated enum WhisperSubtitlePackagingPolicy {
         hardMaximumCharacters: Int,
         profile: WhisperSubtitlePackagingProfile
     ) -> [String] {
-        let normalized = normalizedDisplayText(text)
+        let normalized = normalizedWhitespace(text)
         guard !normalized.isEmpty else { return [] }
         let hardMaximum = max(1, hardMaximumCharacters)
         let preferredMaximum = min(hardMaximum, max(1, targetRange.upperBound))

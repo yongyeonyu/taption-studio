@@ -2,6 +2,40 @@
 
 ## Current verification snapshot
 
+### `01.02.44 (276)` source responsibility refactor and warning cleanup
+
+- Release warning audit reduced `46` emitted warnings across `13` owners to
+  `0`. The fixes cover actor isolation, Sendable transfer, deprecated APIs,
+  asynchronous lock usage, adaptive-governor initialization, and owned audio
+  buffer snapshots.
+- Oversized NLE editing, project import, playback, Whisper recognition,
+  timeline render/cache, waveform loading, keyboard navigation, and trackpad
+  touch code is separated by responsibility. Project Photos identifier
+  normalization is now a pure policy with direct tests; product behavior and
+  the D1/frame-grid seams are unchanged.
+- Review-time regressions fixed: an explicit invalid Whisper manifest/proof can
+  no longer bypass validation through the built-in pinned catalog, and subtitle
+  packaging no longer strips an internal sentence period by normalizing each
+  generated chunk twice.
+- Connected-iPad focused results: NLE `85/85`, project import `45/45`, playback
+  `67/67`, timeline/waveform/project-policy `100/100`, Whisper/menu/VAD `91/91`,
+  and keyboard/trackpad policy `250/250` PASS. Latest xcresults:
+  `Test-Taption-2026.07.15_10-22-44-+0900.xcresult` and
+  `Test-Taption-2026.07.15_10-24-34-+0900.xcresult`.
+- M5 simulator source-inspection plus Whisper gates PASS: `91/91` and
+  `271/271 + 1/1`; xcresults
+  `Test-Taption-2026.07.15_10-19-33-+0900.xcresult`,
+  `Test-Taption-2026.07.15_10-20-11-+0900.xcresult`, and
+  `Test-Taption-2026.07.15_10-21-57-+0900.xcresult`. The physical-device run of
+  repository source-inspection tests is not a behavior failure: those tests
+  cannot read checkout files from the app sandbox and were excluded from the
+  final physical policy gate.
+- `git diff --check`, version validation, TaptionSubtitlePolicy `6/6`, and final
+  generic Debug/Release builds PASS with no emitted warnings. Connected-iPad
+  Debug build/install/launch/readback PASS at `01.02.44 (276)`. This proves the
+  build and automated policy paths; no new real-finger UX or TestFlight upload
+  is claimed.
+
 ### `01.02.43 (275)` cold timeline top-N and triangle-zoom interaction proof
 
 - Connected-iPad 1,800-second / 1,000-subtitle / 300-clip candidate reduced
