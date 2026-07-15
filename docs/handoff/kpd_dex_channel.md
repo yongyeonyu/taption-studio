@@ -1,9 +1,12 @@
 # KPD ↔ Dex 핸드오프 채널 프로토콜 (2026-07-16 수립)
 
-## 참여자
-- **KPD** = action-item 매니저 레인. Dex↔phase 세션 프롬프트 통로, 브랜치 관리,
-  검증 통과 시 main 머지+브랜치 삭제, phase5용 자동화 테스트 항목 수정.
-- **Dex** = main 관리·빌드·기기검증 레인.
+## 참여자 (2026-07-16 오너 역할 확정: 하이브리드)
+- **KPD** = action-item 레인. **read-only 오버사이트**(각 phase 코드 자체검증·계획
+  문서·Dex 핸드오프 초안·owner_action_items·순차 게이트 판단) + Dex↔phase 프롬프트
+  통로 + 필요 시 자동화 테스트 케이스 초안. **자체 watcher/automation 미생성.**
+- **Dex** = 구현·빌드·**iPad 검증·Git/main 머지·브랜치 삭제·릴리즈·3분 heartbeat 소유.**
+- **머지**: KPD가 게이트 충족 시 `kpd_outbox`에 MERGE_READY 신호 → **Dex가 main
+  머지+브랜치 삭제.** (근거: 오너 커밋 프레임워크 = Dex가 Git/main 락인 소유.)
 
 ## 채널 위치
 - 브랜치 **action-item**, 디렉토리 `docs/handoff/`. 양측 `git fetch origin` 후
@@ -20,12 +23,13 @@
 | `dex_heartbeat.md` | Dex | ts + 상태 | ≤3분 |
 | `dex_outbox.md` | Dex | Dex→KPD (검증결과/전달용 프롬프트/충돌보고) | 이벤트 시 |
 
-## 하트비트
-- **KPD**: 상시 Monitor가 60s마다 `origin/action-item:dex_outbox.md` blob 변화 감지
-  + 5분마다 tick. tick/변화 시 KPD가 fetch→처리→`kpd_heartbeat.md` 갱신 push.
-- **Dex**: 3분마다 `dex_heartbeat.md` 갱신 push + `kpd_outbox.md` 폴링.
-- **정지 판정**: KPD가 dex_heartbeat >6분 오래되면 `kpd_outbox`에 DEX_STALE 기록
-  + 오너 통지. Dex도 kpd_heartbeat >10분이면 동일.
+## 하트비트 (2026-07-16 오너 역할 확정)
+- **단일 automation = Dex의 3분 heartbeat**(Codex 소유). **KPD는 자체 timer/watcher
+  를 만들지 않는다**(오너 프레임워크 준수 — README.md 참조). KPD는 활성 상태일 때
+  (알림/호출/오너 지시)에만 handoff를 read-only 확인하고 `kpd_heartbeat.md`(수동
+  상태 파일, watcher 아님)를 갱신한다.
+- **Dex**: 3분마다 `dex_heartbeat.md` 갱신 + `kpd_outbox.md` 폴링.
+- **정지 판정**: KPD가 활성 시 dex_heartbeat 과도 stale이면 오너 통지(자동 아님).
 
 ## 메시지 포맷 (outbox는 append-only)
 ```
@@ -50,8 +54,9 @@ CONFLICT / STALE / NOTE.
 4. **머지 게이트(4중, 순차)**: phaseN→main 머지는 아래가 **모두** 충족될 때만:
    ① KPD 자체검증 PASS ② Dex VERIFY_RESULT=PASS ③ **해당 phase 대표님 항목 0
    (owner_action_items에 미해결 ⬜ 없음)** ④ 앞 순번(phase<N) 전부 머지 완료.
-   - 충족 → KPD가 phaseN→main 머지(fetch 최신 main, **no-force**, 포함 확인 후 브랜치
-     삭제) + `complete_action_item` 이관 + `kpd_outbox`에 MERGE_DONE.
+   - 충족 → **KPD가 `kpd_outbox`에 MERGE_READY(phaseN·커밋·게이트 근거) 신호** →
+     **Dex가 phaseN→main 머지 + 브랜치 삭제**(Dex가 Git·main 락인 소유). 머지 확인
+     후 KPD가 `complete_action_item` 이관 + 표 갱신(문서만).
    - ⛔ **대표님 확인 항목 미해결 시 절대 머지 금지**(오너 하드 규칙 2026-07-16).
    - Dex FAIL → phase 세션에 수정 RELAY.
 5. **머지 조율**: main은 Dex도 push하므로 머지 직전 fetch로 최신 반영, 충돌 시 핸드오프.
@@ -59,9 +64,9 @@ CONFLICT / STALE / NOTE.
    → `kpd_outbox`에 TEST_CHANGE(파일·의도) → Dex 반영·실행.
 
 ## 순차 검증·머지 (오너 확정 2026-07-16)
-- **검증·머지는 페이즈 순번대로**: phase1 완벽검증 PASS → KPD가 main 머지 →
-  phase2 검증 → … → phase8. 여러 phase 구현이 병렬로 끝나도 verify→merge는
-  phase1→…→8 순서를 지킨다.
+- **검증·머지는 페이즈 순번대로**: phase1 완벽검증 PASS → (KPD MERGE_READY →)
+  Dex가 main 머지 → phase2 검증 → … → phase8. 여러 phase 구현이 병렬로 끝나도
+  verify→merge는 phase1→…→8 순서를 지킨다.
 - 각 phaseN은 **검증 시점에 "직전 phase까지 머지된 최신 main"으로 rebase**(누적
   반영). KPD는 phase(N-1) 머지 완료 후에만 phaseN VERIFY_REQ를 발행한다.
 
