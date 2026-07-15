@@ -30,6 +30,16 @@
 | **14** | TTS | N1-N13 (Personal Voice/채움/더빙/화자보이스/발음사전) | 상 |
 | **15** | 릴리즈 준비 | 로드맵 이관분: 유료출시 표면 클린업(공개 무광고 플로우/프라이버시/Help/스토어 카피/가격), 앱스토어 메타·스크린샷·리뷰노트, 터치표면 기기검증 | 중 |
 
+## 개발문서 흡수 (2026-07-15 2차 — 원본 아카이브)
+- development_plan.md 흡수: 장기 방향 — iPad 편집 UX 안정화 > TestFlight 준비 /
+  장기적으로 FCP·LumaFusion·CapCut·VLLO급 **NLE-class 내부 구조로 완전 전환**
+  (완료 판정은 NLE_GOAL_PROTOCOL phase gate) / 데스크탑 parity 유지하되 모바일
+  터치 UX 우선 / 타임라인 조작감은 오너 요청이 source of truth.
+- iphone_support_scoping.md: 2026-07-13 superseded(역사 기록) — 흡수할 잔여
+  항목 없음, 아카이브.
+- ACTION_ITEMS.md는 **Dex 기기 실행 큐로 존치**(분업 경계) — 계획성 항목이 새로
+  생기면 이 문서(페이즈)로, 기기 증명 항목은 ACTION_ITEMS로.
+
 ## 로드맵 이관 (MOBILE_RELEASE_ROADMAP.md 흡수 — 원본 아카이브)
 - 제품 방향: 유료 선불·무광고 1차 출시 / iPad 가로+세로 통합 / 수동 편집+분할·
   병합+타이밍+SRT / 온디바이스 자동자막 포함 / 공개 광고·Remove Ads 없음 /
