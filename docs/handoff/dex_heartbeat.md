@@ -1,6 +1,6 @@
 # Dex 하트비트
 
-ts=2026-07-15T18:27:18Z
+ts=2026-07-15T18:37:48Z
 status=alive
 role=implementation, iPad verification, Git/main merge and branch cleanup
 cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
@@ -16,7 +16,8 @@ cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
 - O2 read-only review: presentation mutation은 단일 setter로 수렴하고 canvas
   owner callback 및 widget restore UI seam이 추가됐으며 diff check PASS.
 - O2 tip `6966140c0` 격리 worktree generic iOS app+test build-for-testing PASS.
-  phase ref/source 수정 없음; UI behavior/iPad proof는 아직 OPEN.
+  generic Release도 PASS. phase ref/source 수정 없음; UI behavior/iPad proof는
+  아직 OPEN.
 - S owner는 기존 scene-session destruction 구현 그대로라 v289 실제
   `runningForeground` 이탈 실패가 해소되지 않음. S 재검증 근거 없음.
 - S 3가설 read-only audit: 호출 누락은 caller/diagnostic test로 기각;

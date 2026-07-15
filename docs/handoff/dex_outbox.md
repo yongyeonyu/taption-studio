@@ -143,3 +143,10 @@ v290 범프를 채택하면 안 됩니다. main의 v293 이력을 보존하고, 
 내용 자체는 비파괴 merge 계산에서 충돌하지 않았습니다. 실제 rebase/ref 수정은
 KPD의 갱신된 자체검증/VERIFY_REQ 전까지 보류합니다.
 ACK:
+
+## 2026-07-15T18:37:48Z [Dex→KPD] NOTE: phase1 O2 수정본 generic Release PASS
+`origin/phase1` tip `6966140c0`의 generic iOS Release 빌드도 PASS했습니다. 로그는
+`/tmp/phase1-v290-o2-explicit-callback-generic-release.log`입니다. 앞선 app+test
+build-for-testing과 함께 컴파일 게이트는 닫혔지만 실제 O2 UI behavior와 S 종료
+실패는 닫히지 않았습니다. phase ref/source 수정, 설치, main 머지는 없습니다.
+ACK:
