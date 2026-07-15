@@ -1495,10 +1495,7 @@ final class ContentViewModel: ObservableObject {
             )
         }
         let subtitleIndexSnapshot = profiler.measure(\.subtitleIndexSnapshotMilliseconds) {
-            SubtitleSegmentIndexSnapshot(
-                displayRows: timelineSubtitles,
-                exportRows: correctedSubtitles
-            )
+            SubtitleSegmentIndexSnapshot(displayRows: timelineSubtitles)
         }
         let cache = profiler.measure(\.cacheAssemblyMilliseconds) {
             TimelineCache(

@@ -6,18 +6,21 @@ struct SubtitleSegmentIndexingTests {
         let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "A")
         let gap = SubtitleTimelineRows.silenceSegment(startFrame: 30, endFrame: 60, fps: 30, index: 2)
         let second = SubtitleSegment(index: 3, start: 2.0, end: 3.0, text: "B")
-        let snapshot = SubtitleSegmentIndexSnapshot(
-            displayRows: [first, gap, second],
-            exportRows: [first, gap, second]
-        )
+        let snapshot = SubtitleSegmentIndexSnapshot(displayRows: [first, gap, second])
 
-        // Display index is offset + 1; the duplicate index dictionary was removed.
+        // Display index is offset + 1; the duplicate index dictionaries were
+        // removed. Export cue numbering lives on the static function that
+        // `SRTFormatter` recomputes at export time, not on the cached snapshot.
         #expect(snapshot.displayOffsetByID[first.id] == 0)
         #expect(snapshot.displayOffsetByID[gap.id] == 1)
         #expect(snapshot.displayOffsetByID[second.id] == 2)
-        #expect(snapshot.exportCueIndexByID[first.id] == 1)
-        #expect(snapshot.exportCueIndexByID[gap.id] == nil)
-        #expect(snapshot.exportCueIndexByID[second.id] == 2)
+
+        let exportCueIndexByID = SubtitleSegmentIndexing.exportCueIndexByID(
+            for: [first, gap, second]
+        )
+        #expect(exportCueIndexByID[first.id] == 1)
+        #expect(exportCueIndexByID[gap.id] == nil)
+        #expect(exportCueIndexByID[second.id] == 2)
     }
 
     @Test func moveInsertionIndexCountsGapRowsAsOrdinaryRows() {

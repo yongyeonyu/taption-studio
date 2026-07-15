@@ -2,33 +2,29 @@ import Foundation
 
 nonisolated struct SubtitleSegmentIndexSnapshot: Equatable, Sendable {
     /// Zero-based display-row offset per ID. The 1-based display index is
-    /// `offset + 1`; the previous separate `displayIndexByID` dictionary was an
-    /// unconsumed duplicate rebuilt on every cold timeline pass and was removed.
+    /// `offset + 1`. Two previously bundled dictionaries were unconsumed
+    /// duplicates rebuilt on every cold timeline pass and were removed: the
+    /// separate `displayIndexByID` (an `offset + 1` mirror), and
+    /// `exportCueIndexByID` — `SRTFormatter` recomputes its own cue map from the
+    /// live segments at export time, so the cached copy had no reader.
     let displayOffsetByID: [UUID: Int]
-    let exportCueIndexByID: [UUID: Int]
 
-    nonisolated init(displayRows: [SubtitleSegment], exportRows: [SubtitleSegment]) {
+    nonisolated init(displayRows: [SubtitleSegment]) {
         var offsets: [UUID: Int] = [:]
         offsets.reserveCapacity(displayRows.count)
         for (offset, segment) in displayRows.enumerated() {
             offsets[segment.id] = offset
         }
         displayOffsetByID = offsets
-        exportCueIndexByID = SubtitleSegmentIndexing.exportCueIndexByID(for: exportRows)
     }
 
-    private nonisolated init(
-        displayOffsetByID: [UUID: Int],
-        exportCueIndexByID: [UUID: Int]
-    ) {
+    private nonisolated init(displayOffsetByID: [UUID: Int]) {
         self.displayOffsetByID = displayOffsetByID
-        self.exportCueIndexByID = exportCueIndexByID
     }
 
     /// Re-keys display rows whose stable IDs changed at an unchanged offset —
     /// the timing-splice case where frame-derived silence-row IDs move with the
-    /// retimed boundary while row topology stays fixed. Export cues are keyed by
-    /// real-subtitle IDs only, which a retime never changes.
+    /// retimed boundary while row topology stays fixed.
     nonisolated func replacingDisplayRowIDs(
         _ replacements: [(oldID: UUID, newID: UUID)]
     ) -> SubtitleSegmentIndexSnapshot? {
@@ -41,10 +37,7 @@ nonisolated struct SubtitleSegmentIndexSnapshot: Equatable, Sendable {
             }
             offsets[replacement.newID] = offset
         }
-        return SubtitleSegmentIndexSnapshot(
-            displayOffsetByID: offsets,
-            exportCueIndexByID: exportCueIndexByID
-        )
+        return SubtitleSegmentIndexSnapshot(displayOffsetByID: offsets)
     }
 }
 
