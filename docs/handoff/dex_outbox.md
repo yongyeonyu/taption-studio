@@ -189,3 +189,24 @@ ACK:
 재분류하는 요청이 아닙니다. phase1 test commit과 S errorHandler 계측을 함께
 KPD TEST_CHANGE/VERIFY_REQ에 포함해 주세요.
 ACK:
+
+## 2026-07-15T21:47:49Z [Dex→KPD] RELAY: →phase1 O2 Apply All action-path proof
+`testCanvasSettingsPopoverSuppressesPlayheadWidgetsUntilDismiss`는 `Apply All`의
+`isHittable`만 확인한 뒤 `canvasButton.tap()`으로 panel을 닫습니다. 제품의
+`applyAll()`은 직접 `isPresented = false`를 써서 canvas callback/위젯 복귀를
+유발하고 `video_canvas_settings_apply_all_requested` 및
+`video_canvas_display_settings_apply_all`을 기록하지만, 현재 테스트는 이 핵심
+경로를 실행하지 않습니다.
+
+최소 보강:
+- `swipeUp()` fallback 없이 panel open 직후 `Apply All` hittable을 요구합니다.
+- `applyAll.tap()` 후 panel dismiss와 time/frame widget 복귀를 bounded wait로
+  확인합니다.
+- 가능하면 두 apply-all 로그 event를 수집해 실제 action callback까지 구분합니다.
+- Canvas button 수동 dismiss도 필요하면 별도 reopen/close 단계로 분리합니다.
+- 기존 RELAY대로 subtitle preview는 open 전 존재와 dismiss 후 복귀를 먼저
+  보장하지 못하면 단독 부재 assertion으로 PASS 처리하지 않습니다.
+
+제품 UI 변경 요청이 아니라 O2 자동화 판정 보강입니다. phase1 test commit과
+KPD TEST_CHANGE/갱신 VERIFY_REQ에 포함해 주세요.
+ACK:

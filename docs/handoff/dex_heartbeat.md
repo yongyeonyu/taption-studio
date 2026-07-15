@@ -1,6 +1,6 @@
 # Dex 하트비트
 
-ts=2026-07-15T21:37:49Z
+ts=2026-07-15T21:47:49Z
 status=alive
 role=implementation, iPad verification, Git/main merge and branch cleanup
 cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
@@ -38,6 +38,9 @@ cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
 - O2 UI test review: `Apply All` 비-hittable 시 `swipeUp()`하는 fallback이 pinned
   footer 회귀를 가릴 수 있음. initial hittable을 직접 요구하고 widget disappear는
   bounded wait로 판정하도록 phase1 테스트 보강 릴레이 필요.
+- O2 Apply-All path gap: test는 `isHittable`만 확인하고 Canvas button으로 닫아
+  실제 `applyAll()`의 Binding dismiss, apply callback, widget restore를 실행하지 않음.
+  새 RELAY로 tap→panel dismiss→restore 및 apply log 증거 보강 요청.
 - O2 subtitle-preview coverage gap: 현재 test는 time/frame의 open 전 존재와 dismiss
   후 복귀만 검증하고 preview는 open 중 부재만 확인함. preview precondition/restore가
   없어 원래 없던 fixture도 통과하므로 해당 위젯 behavior proof는 아직 OPEN.
