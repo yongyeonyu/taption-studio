@@ -549,8 +549,13 @@ struct ContentView: View {
             onEditSubtitleText: { segmentID, newText in
                 model.updateSubtitleText(for: segmentID, to: newText)
             },
-            onEditSubtitleTiming: { segmentID, startText, endText in
-                model.updateSubtitleTiming(for: segmentID, startText: startText, endText: endText)
+            onEditSubtitleTiming: { segmentID, startText, endText, movesFollowingSegments in
+                model.updateSubtitleTiming(
+                    for: segmentID,
+                    startText: startText,
+                    endText: endText,
+                    movesFollowingSegments: movesFollowingSegments
+                )
             },
             onAddSubtitleRow: {
                 model.addSubtitleRow()

@@ -90,7 +90,8 @@ struct EditorCanvasView: View {
     let onSelectSubtitleWithPlayhead: (UUID, Int?) -> Void
     let onAssignNextSpeaker: (UUID, Int?, Int?) -> Void
     let onEditSubtitleText: (UUID, String) -> Void
-    let onEditSubtitleTiming: (UUID, String, String) -> Void
+    // Owner M: the trailing Bool requests a ripple ("move all subsequent") edit.
+    let onEditSubtitleTiming: (UUID, String, String, Bool) -> Void
     let onAddSubtitleRow: () -> Void
     let onDeleteSubtitleRow: (UUID) -> Void
     let onDeleteSilenceSegment: (SubtitleSegment) -> Void

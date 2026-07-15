@@ -653,6 +653,7 @@ enum AppUIStrings {
     static let subtitleTimeEditEndTitle = "End"
     static let subtitleTimeEditApplyTitle = "Apply"
     static let subtitleTimeEditCancelTitle = "Cancel"
+    static let subtitleTimeEditRippleToggleTitle = "Move all subsequent subtitles"
 
     static func frameJumpRangeTitle(_ range: String) -> String {
         "Frame range: \(range)"
