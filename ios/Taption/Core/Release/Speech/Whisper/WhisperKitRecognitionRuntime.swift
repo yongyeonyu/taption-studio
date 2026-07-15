@@ -774,6 +774,39 @@ actor WhisperKitRecognitionRuntime {
         )
     }
 
+    /// R6 — re-recognize a single user-requested range. Thin wrapper over
+    /// `transcribeSelectiveSTT2Ranges` for the user-driven partial re-recognition
+    /// engine shared with phase2 (playhead-knob "re-recognize from here" and the
+    /// row long-press "re-recognize"). Being user-initiated and public, it bypasses
+    /// the internal selective-STT2 execution gate; the caller supplies the model to
+    /// run. Returns the fresh rows for the range (absolute time), to be spliced in
+    /// by `WhisperRecognitionPartialReRecognitionAssemblyPolicy`.
+    func reRecognizeRange(
+        sourceAudioURL: URL,
+        modelFolder: URL,
+        scratchDirectory: URL,
+        range: ClosedRange<TimeInterval>,
+        localeIdentifier: String,
+        performanceProfile: WhisperRecognitionPerformanceProfile = .balancedFirstProof
+    ) async throws -> [WhisperRecognitionDraftRow] {
+        let recheckRange = WhisperRecognitionSTT2RecheckRange(
+            start: range.lowerBound,
+            end: range.upperBound,
+            reasons: [.lowConfidence],
+            sourceRowIDs: [],
+            primaryConfidence: nil
+        )
+        let output = try await transcribeSelectiveSTT2Ranges(
+            sourceAudioURL: sourceAudioURL,
+            modelFolder: modelFolder,
+            scratchDirectory: scratchDirectory,
+            ranges: [recheckRange],
+            localeIdentifier: localeIdentifier,
+            performanceProfile: performanceProfile
+        )
+        return output.rows
+    }
+
     private nonisolated static func progressiveDecodingOptions(
         languageCode: String?,
         workerCount: Int,
