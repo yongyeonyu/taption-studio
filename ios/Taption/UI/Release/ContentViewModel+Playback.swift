@@ -422,6 +422,7 @@ extension ContentViewModel {
             currentFrame: videoState.currentFrame,
             subtitles: subtitles,
             clipBoundaryFrames: clipBoundaryFrames,
+            markerFrames: timelineMarkers.markers.map(\.frame),
             fps: fps,
             totalFrames: editableTimelineTotalFrames
         )

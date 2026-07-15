@@ -6,12 +6,15 @@ enum PlaybackBoundaryNavigationDirection: Sendable {
 }
 
 /// Selection-independent `<<` / `>>` navigation. The playhead is the cursor;
-/// real subtitle edges, video clip edges and timeline endpoints form one sorted
-/// and deduplicated boundary sequence.
+/// real subtitle edges, video clip edges, user marker frames and timeline
+/// endpoints form one sorted and deduplicated boundary sequence. Markers join
+/// the same snap candidate set as subtitle/clip edges (owner P7), so a
+/// bookmarked instant is reachable with the standard transport controls.
 enum PlaybackBoundaryNavigationPolicy {
     static func sortedBoundaryFrames(
         subtitles: [SubtitleSegment],
         clipBoundaryFrames: [Int],
+        markerFrames: [Int] = [],
         fps: Double,
         totalFrames: Int
     ) -> [Int] {
@@ -24,7 +27,7 @@ enum PlaybackBoundaryNavigationPolicy {
             }
         return Array(
             Set(
-                ([0, resolvedTotalFrames] + subtitleFrames + clipBoundaryFrames)
+                ([0, resolvedTotalFrames] + subtitleFrames + clipBoundaryFrames + markerFrames)
                     .map { FrameClockSync.clampedFrame($0, totalFrames: resolvedTotalFrames) }
             )
         ).sorted()
@@ -35,6 +38,7 @@ enum PlaybackBoundaryNavigationPolicy {
         currentFrame: Int,
         subtitles: [SubtitleSegment],
         clipBoundaryFrames: [Int],
+        markerFrames: [Int] = [],
         fps: Double,
         totalFrames: Int
     ) -> Int {
@@ -45,6 +49,7 @@ enum PlaybackBoundaryNavigationPolicy {
         let boundaries = sortedBoundaryFrames(
             subtitles: subtitles,
             clipBoundaryFrames: clipBoundaryFrames,
+            markerFrames: markerFrames,
             fps: fps,
             totalFrames: totalFrames
         )
