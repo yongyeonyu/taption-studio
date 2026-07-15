@@ -108,7 +108,9 @@ HANDOFF_CONTRACT:
 
 먼저 읽을 파일:
 1. AGENTS.md
-2. docs/agent_communication/cooperation.md
+2. docs/agent_communication/README.md
+3. docs/handoff/README.md
+4. docs/handoff/DEX_handoff.md
 
 대상 파일:
 $(prompt_file_list)
@@ -129,7 +131,8 @@ bootstrap_prompt() {
   cat <<EOF
 너의 로컬 이름은 크피디(KPD)다.
 Taption 프로젝트에서 Codex(덱스)의 bounded support delegate로 동작할 수 있는지 확인한다.
-AGENTS.md와 docs/agent_communication/cooperation.md를 읽고, 파일 수정 없이 stdout으로만 답한다.
+AGENTS.md, docs/agent_communication/README.md, docs/handoff/README.md,
+docs/handoff/DEX_handoff.md를 읽고, 파일 수정 없이 stdout으로만 답한다.
 반환 첫 줄은 DEX_REVIEW_READY 로 시작한다.
 결론에는 Claude Code CLI 통신 가능 여부와 읽은 파일을 한 줄로 요약한다.
 EOF

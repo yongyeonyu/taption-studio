@@ -1,5 +1,16 @@
 # Dex / KPD handoff
 
+## 2026-07-16 (KPD collaboration heartbeat active)
+
+- Representative explicitly reactivated Dex/KPD handoff collaboration.
+- One 3-minute heartbeat is owned by the current Codex task; KPD must not create
+  its own timer, watcher or duplicate automation.
+- KPD provides bounded read-only review/diagnosis/drafts through the local
+  delegate route. Dex retains implementation, validation, device, Git and
+  release ownership.
+- Initial KPD handshake `20260715T153525Z-cpd` returned `DEX_REVIEW_READY` and
+  confirmed the read-only authority boundary. No product task is delegated yet.
+
 ## 2026-07-15 (Dex: read-only timeline dismiss-loop hotfix)
 
 - Owner-reported connected-iPad v287 behavior reproduced in the current

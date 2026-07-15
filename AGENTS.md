@@ -11,9 +11,12 @@
 ## 새 채팅 시작 규칙
 - 먼저 이 파일 기준으로 현재 상태를 복구한다.
 - 바로 `git status --short`로 워크트리와 미커밋 변경을 확인한다.
-- 새 채팅 시작 시 외부 자동 에이전트 bootstrap/status/probe/watch 명령은 실행하지 않는다.
-  KPD heartbeat/delegation은 중지됐으며 새 heartbeat·watcher를 만들지 않는다.
-  Dex가 구현, 테스트, 빌드, iPad 검증, 커밋·푸시까지 직접 담당한다.
+- 새 채팅 시작 시 임의의 외부 자동 에이전트 bootstrap/status/probe/watch 명령은
+  실행하지 않는다. 다만 대표님의 `2026-07-16` 명시 지시로 KPD handoff 협업과
+  현재 Codex 작업의 3분 heartbeat 1개가 활성 상태다. 기존 heartbeat를 먼저
+  확인하고 중복 automation이나 별도 watcher를 만들지 않는다. KPD는 bounded
+  read-only support를 맡고, Dex가 구현, 테스트, 빌드, iPad 검증, 커밋·푸시와
+  최종 판단을 담당한다.
 - 사용자가 별도 범위를 주지 않았다면, 현재 활성 hotfix 배치와 가장 가까운 owner 파일부터 읽고 좁게 수정한다.
 - 관련 없는 dirty worktree는 절대 되돌리지 않는다.
 - 구현 후에는 가장 작은 proving test부터 돌린다.
@@ -86,13 +89,15 @@
 
 ## 현재 운영 체계
 
-- Dex가 단독으로 코드 개발, 테스트, generic build, iPad 설치, 실기기
-  자동화/시각 검증, 문서 정리, 커밋·푸시와 최종 `main` 락인을 담당한다.
-- KPD heartbeat, self-check, watcher, 자동 위임은 중지 상태다. 새 자동화를
+- Dex가 코드 개발, 테스트, generic build, iPad 설치, 실기기 자동화/시각
+  검증, 문서 정리, 커밋·푸시와 최종 `main` 락인을 담당한다.
+- KPD는 `docs/handoff/DEX_handoff.md`와 `docs/handoff/KPD_handoff.md`를 통해
+  bounded read-only review/support를 제공한다. 현재 Codex 작업에 연결된 3분
+  heartbeat 1개만 사용하며 KPD 자체 timer, self-check watcher, 중복 자동화는
   만들지 않는다.
-- KPD 산출물은 이미 병합된 코드/Git 이력과 대표님이 제공한 인수인계만
-  근거로 감사한다. `docs/handoff/`는 현재 live cross-agent 요청이 없으면
-  비워 둔다.
+- KPD 산출물은 Dex가 현재 코드/Git/검증 증거와 대조한 뒤에만 채택한다.
+  live 요청과 답변은 handoff 문서에 짧게 유지하고 완료 후 Git 이력 또는
+  validation evidence로 정리한다.
 - `main`은 검증된 양산 기준이다. iPad에 새 앱을 설치할 때마다 release
   patch `+00.00.01`, build `+1`을 함께 적용하며 같은 앱 버전을 새 릴리즈로
   재설치하지 않는다.
@@ -104,8 +109,9 @@
   - prompt나 skill 변경만으로 Fable 모델 성능, context window, training, hidden safety, provider availability를 재현한다고 말하지 않는다.
   - 필요한 경우 source-section matrix를 유지해 각 항목을 `implemented / adapted / unsupported / not applicable`로 구분한다.
   - provider bridge나 plugin 설정은 사용자가 실제 권한, API key, 모델 접근을 명시한 경우에만 검토하고, 기본 작업에는 외부 repo 코드나 AGPL 스크립트를 반입하지 않는다.
-- repo-local delegate helper는 기본 운영에서 사용하지 않는다. 대표님이 명시적으로
-  로컬 delegate 상태 확인을 요청한 경우에만 read-only status/probe 수준으로 참고한다.
+- repo-local KPD delegate helper는 활성 handoff 요청에 한해 read-only
+  status/probe/review로 사용한다. source 수정, build/install, commit/push 권한은
+  주지 않는다. Jammini delegate는 대표님의 별도 복직 지시 전까지 사용하지 않는다.
 
 ## 현재 로컬 hotfix 배치
 - queue-first 상태다. 구현보다 먼저 `docs/planning_queue/ACTION_ITEMS.md`를 본다.
