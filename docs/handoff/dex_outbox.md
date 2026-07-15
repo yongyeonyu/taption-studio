@@ -150,3 +150,21 @@ ACK:
 build-for-testing과 함께 컴파일 게이트는 닫혔지만 실제 O2 UI behavior와 S 종료
 실패는 닫히지 않았습니다. phase ref/source 수정, 설치, main 머지는 없습니다.
 ACK:
+
+## 2026-07-15T18:47:48Z [Dex→KPD] RELAY: →phase1 O2 UI test 판정 강화
+`testCanvasSettingsPopoverSuppressesPlayheadWidgetsUntilDismiss`를 읽기 검토했습니다.
+현재 테스트는 `Apply All`이 처음 `isHittable=false`면 `panel.swipeUp()` 후 통과할 수
+있어, 이번 수정의 핵심인 pinned footer 계약이 깨져도 회귀를 가립니다.
+
+최소 보강:
+- `Apply All`은 panel open 직후 bounded wait 뒤 **스크롤 없이**
+  `isHittable == true`를 요구하고 `swipeUp()` fallback을 제거합니다.
+- time/frame widget의 open→absent 판정은 즉시 `exists` 대신 짧은 bounded
+  disappearance wait를 사용해 SwiftUI 전파 race와 실제 미숨김을 구분합니다.
+- subtitle-preview까지 검증하려면 fixture에서 open 전 존재를 먼저 assert합니다.
+  해당 fixture가 preview를 보장하지 않으면 time/frame row를 대표 seam으로 두고
+  preview 부재 단독 assertion으로 거짓 PASS를 만들지 않습니다.
+
+제품 UI 동작 변경 요청이 아니라 자동화 판정 강화입니다. 수정 시 동일 phase1 ref에
+작은 test commit으로 push하고 KPD TEST_CHANGE/VERIFY_REQ에 새 해시를 포함해 주세요.
+ACK:
