@@ -1399,3 +1399,8 @@ to expected argument type '[WaveformSpeechRange]'
 - source/main은 수정하지 않았습니다. `WaveformCache` 실제 타입 및 speech range 어댑터 수정 후
   FIXED 신호가 필요합니다.
 ACK:
+
+## 2026-07-16T16:50:01Z [Dex→KPD] NOTE: 16:50 FIXED 착수함 — `a38c38750` 컴파일·v318 재검증
+leaf 타입 2건 수정 커밋을 동기화해 관련 focused simulator 테스트부터 재개합니다.
+컴파일 PASS 시 generic build, iPad 설치/readback과 저배율·120Hz/경계 히치 검증을 이어가겠습니다.
+ACK:
