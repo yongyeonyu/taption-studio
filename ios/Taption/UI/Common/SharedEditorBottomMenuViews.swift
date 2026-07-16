@@ -878,11 +878,10 @@ struct FooterVideoTransportControlsView: View {
                 symbolName: "scissors",
                 accessibilityID: "button.video.slice",
                 isEnabled: isSliceEnabled,
-                accentColor: Color.playheadAccent(
-                    for: .moving,
-                    whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
-                ),
-                showsAccent: false,
+                // A5: tint the cut button by the current cut target —
+                // subtitle=blue / clip=yellow (ScissorsTintPolicy).
+                accentColor: ScissorsTintPolicy.color(for: editorInterfaceSettings.playheadSliceAction),
+                showsAccent: true,
                 compact: compact,
                 size: size ?? (compact ? 30 : 32),
                 iconFontSize: iconFontSize,

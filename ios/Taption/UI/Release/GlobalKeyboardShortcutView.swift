@@ -33,6 +33,10 @@ struct GlobalKeyboardShortcutView: UIViewRepresentable {
     // Owner-approved commercial-NLE UX candidate: user timeline markers.
     var onToggleMarker: () -> Void = {}
     var onJumpToAdjacentMarker: (_ forward: Bool) -> Void = { _ in }
+    // Phase 3 (Q7): user-assigned external-keyboard shortcuts firing special-button
+    // actions. Empty by default, so the built-in shortcuts above are unchanged.
+    var specialButtonKeyBindings: [SpecialButtonKeyBinding] = []
+    var onSpecialButtonShortcut: (_ button: SpecialButtonCatalog) -> Void = { _ in }
 
     func makeUIView(context: Context) -> GlobalKeyboardShortcutResponder {
         let view = GlobalKeyboardShortcutResponder()
@@ -59,6 +63,8 @@ struct GlobalKeyboardShortcutView: UIViewRepresentable {
         uiView.onConfirmSubtitleSplit = onConfirmSubtitleSplit
         uiView.onToggleMarker = onToggleMarker
         uiView.onJumpToAdjacentMarker = onJumpToAdjacentMarker
+        uiView.specialButtonKeyBindings = specialButtonKeyBindings
+        uiView.onSpecialButtonShortcut = onSpecialButtonShortcut
 
         DispatchQueue.main.async {
             uiView.applyRepresentableFocusPolicy()
@@ -240,6 +246,9 @@ final class GlobalKeyboardShortcutResponder: UIView {
     // Owner-approved commercial-NLE UX candidate: user timeline markers.
     var onToggleMarker: (() -> Void)?
     var onJumpToAdjacentMarker: ((_ forward: Bool) -> Void)?
+    // Phase 3 (Q7): configurable special-button keyboard shortcuts.
+    var specialButtonKeyBindings: [SpecialButtonKeyBinding] = []
+    var onSpecialButtonShortcut: ((_ button: SpecialButtonCatalog) -> Void)?
     var isEditingText = false
     var editorModeDescription = "unknown"
     var firstResponderProbe: () -> GlobalKeyboardFirstResponderProbe = {
@@ -571,6 +580,7 @@ final class GlobalKeyboardShortcutResponder: UIView {
         onEscapePressed = nil
         onAdjustSubtitleSplitCursor = nil
         onConfirmSubtitleSplit = nil
+        onSpecialButtonShortcut = nil
     }
 
     private func startRepeatTimer(for keyCode: UIKeyboardHIDUsage, action: @escaping () -> Void) {
@@ -602,6 +612,16 @@ final class GlobalKeyboardShortcutResponder: UIView {
         }
         if isShiftOnlyPressActive {
             shiftOnlyPressWasChorded = true
+        }
+
+        // Phase 3 (Q7): a user-assigned special-button shortcut takes precedence
+        // over the built-in classifier and consumes the press. No-op when the
+        // binding table is empty (the default), so built-in behavior is intact.
+        if let specialButton = resolveSpecialButtonShortcut(for: key) {
+            stopRepeat()
+            publishHardwareKeyboardActivity(source: "special_button_shortcut")
+            onSpecialButtonShortcut?(specialButton)
+            return
         }
 
         // Spacebar and popup keys are handled via keyCommands to avoid being
@@ -796,5 +816,31 @@ final class GlobalKeyboardShortcutResponder: UIView {
             keyCode: key.keyCode,
             modifiers: key.modifierFlags
         )
+    }
+
+    /// Phase 3 (Q7): resolves a pressed key to a bound special-button action.
+    /// Returns `nil` when nothing is bound, during the split popup, or for an
+    /// unmodified binding while editing text (so plain typing is never hijacked).
+    private func resolveSpecialButtonShortcut(for key: UIKey) -> SpecialButtonCatalog? {
+        guard !specialButtonKeyBindings.isEmpty else { return nil }
+        return SpecialButtonShortcutResolver.gatedAction(
+            forKeyInput: key.charactersIgnoringModifiers,
+            modifiers: key.modifierFlags.specialButtonModifiers,
+            in: specialButtonKeyBindings,
+            isEditingText: isEditingText,
+            isSubtitleSplitPopupPresented: isSubtitleSplitPopupPresented
+        )
+    }
+}
+
+private extension UIKeyModifierFlags {
+    /// Bridges UIKit modifier flags to the device-free chord model used by Q7.
+    var specialButtonModifiers: Set<SpecialButtonKeyModifier> {
+        var modifiers: Set<SpecialButtonKeyModifier> = []
+        if contains(.command) { modifiers.insert(.command) }
+        if contains(.shift) { modifiers.insert(.shift) }
+        if contains(.alternate) { modifiers.insert(.option) }
+        if contains(.control) { modifiers.insert(.control) }
+        return modifiers
     }
 }
