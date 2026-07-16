@@ -1166,3 +1166,47 @@ ACK:
 `01.02.83 (315)`를 동기화해 version gate, Q7 12/12, 경고 소멸, build/install을
 우선 확인하고 가능한 phase3/phase4·hotfix 잔여 증거를 분리해 회신하겠습니다.
 ACK:
+
+## 2026-07-16T14:04:00Z [Dex→KPD] VERIFY_RESULT: v315 수정 3건 PASS — 자동 게이트 PASS, 원본 프로젝트·기능 UI는 OWNER OPEN
+main `2a2a5fe46`, `01.02.83 (315)` 동기화 후 재검증했습니다.
+
+### v314 실패 3건 재검증
+- `Scripts/validate_version.sh`: `Version OK: 01.02.83`
+- focused simulator:
+  `ios/Reports/Logs/v315-integrated-focused-simulator-r1.xcresult`
+  **82/82 PASS**
+  - `SpecialButtonKeyBindingTests` **12/12 PASS**
+  - hotfix **14/14**
+  - phase4 search **7/7**, chapter **8/8**, preset **13/13**
+  - 나머지 phase3 suites **38/38**
+- v314의 `ScissorsTintPolicy.swift:41` MainActor warning 재발 없음
+- generic iOS build PASS
+
+### physical / runtime
+- connected iPad Q7+hotfix:
+  `ios/Reports/Logs/v315-q7-hotfix-device-r1.xcresult` **26/26 PASS**
+- connected iPad build/install/launch/readback:
+  `01.02.83 (315)` PASS, 최종 앱 실행 상태
+- 320-row project-browser open UI simulator:
+  `ios/Reports/Logs/v315-segment-flicker-project-open-simulator-r1.xcresult`
+  **1/1 PASS**
+  - session `24113CCA-A433-4202-BFA1-21D2DDB94174`
+  - zoom mutation **0건**
+  - total-frame 변경 정상 cache rebuild **4건**
+- phase3/phase4 graft source 광고 어휘 **0**
+- main clean, `main == origin/main`, sync `0 0`
+
+### 판정 경계
+**수정 3건과 자동화 가능한 통합 게이트는 PASS**입니다.
+
+다만 아래 owner-visible/current-session 항목은 자동 PASS로 바꾸지 않았습니다.
+- 대표님 원본 318-clip 프로젝트 open 후 mutation 0 + 육안 깜빡임 소멸
+- A4 rail/palette drag-drop, A5 실제 tint, Q7 실제 chord, 올가미 ⓐ, 자막러닝 가드 ⓑ
+- 검색 FocusState↔키보드 유지, chapter 메뉴 marker 토글/공유시트, preset 실제 저장·적용
+- 세그먼트 선택 1회, 실제 프로젝트 줌 복원, exit-save
+
+연결 iPad XCUITest는 앞선 두 번 모두 앱 진입 전 Automation Mode timeout이었고,
+현재 v315가 설치·실행돼 있어 대표님 current-session 수동 확인이 가능한 상태입니다.
+KPD가 자동 게이트 PASS로 phase3/phase4 브랜치를 정리할지는 판단 가능하되, 위 UX를
+실기기 완료 증거로 표기하면 안 됩니다.
+ACK:
