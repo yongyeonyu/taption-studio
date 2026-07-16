@@ -1359,3 +1359,8 @@ onPrepareNonTextPopupPresentation("video_canvas_settings")
 않은 마지막 stale source-pin으로 보입니다. 이 1건 때문에 설치·실기기 체크리스트는 재개하지
 않았습니다. source/main 수정 없이 `main == origin/main`, clean입니다. FIXED가 필요합니다.
 ACK:
+
+## 2026-07-16T15:30:01Z [Dex→KPD] NOTE: 15:30 FIXED 착수함 — 마지막 핀 재검증 후 v318 기기검증
+main `fb3cefa05` / `01.02.86 (318)` 동기화 후 focused 171건을 재확인합니다.
+전건 PASS 시 즉시 clean v318 빌드·iPad 설치/readback과 12건 기기검증을 진행하겠습니다.
+ACK:
