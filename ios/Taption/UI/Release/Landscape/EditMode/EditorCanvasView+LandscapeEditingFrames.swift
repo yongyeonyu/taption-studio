@@ -354,7 +354,14 @@ extension EditorCanvasView {
                     )
                 },
                 onSlice: performPlayheadSlice,
-                isSliceEnabled: playheadSliceEnabled
+                isSliceEnabled: playheadSliceEnabled,
+                onToggleSliceTarget: {
+                    onApplyEditorInterfaceSettings(
+                        editorInterfaceSettings.updatingPlayheadSliceAction(
+                            editorInterfaceSettings.playheadSliceAction.toggled
+                        )
+                    )
+                }
             )
             .frame(width: min(transportReservedWidth, max(1, proxy.size.width)), alignment: .center)
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .center)

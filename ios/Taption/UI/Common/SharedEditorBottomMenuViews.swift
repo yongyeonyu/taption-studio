@@ -37,6 +37,7 @@ struct BottomMenuBarView: View {
     let onJumpForward: () -> Void
     var onSlice: () -> Void = {}
     var isSliceEnabled: Bool = false
+    var onToggleSliceTarget: (() -> Void)? = nil
     let onSaveSRT: () -> Void
     let onExportFCPXML: (FinalCutProjectExportVideoMode) -> Void
     let onExportLuma: () -> Void
@@ -102,6 +103,7 @@ struct BottomMenuBarView: View {
                     onJumpForward: onJumpForward,
                     onSlice: onSlice,
                     isSliceEnabled: isSliceEnabled,
+                    onToggleSliceTarget: onToggleSliceTarget,
                     onSaveSRT: onSaveSRT,
                     onExportFCPXML: onExportFCPXML,
                     onExportLuma: onExportLuma,
@@ -146,6 +148,7 @@ struct BottomMenuBarView: View {
                     onJumpForward: onJumpForward,
                     onSlice: onSlice,
                     isSliceEnabled: isSliceEnabled,
+                    onToggleSliceTarget: onToggleSliceTarget,
                     onSaveSRT: onSaveSRT,
                     onExportFCPXML: onExportFCPXML,
                     onExportLuma: onExportLuma,
@@ -850,6 +853,7 @@ struct FooterVideoTransportControlsView: View {
     let onJumpForward: () -> Void
     var onSlice: () -> Void = {}
     var isSliceEnabled: Bool = false
+    var onToggleSliceTarget: (() -> Void)? = nil
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
@@ -892,6 +896,7 @@ struct FooterVideoTransportControlsView: View {
                 size: size ?? (compact ? 30 : 32),
                 iconFontSize: iconFontSize,
                 iconScale: 0.64,
+                longPressToggle: onToggleSliceTarget,
                 action: onSlice
             )
             VideoTransportButton(
@@ -955,7 +960,7 @@ struct FooterVideoTransportControlsView: View {
         .padding(.vertical, 4)
         .background(
             RoundedRectangle(cornerRadius: 8)
-                .fill(Color.black)
+                .fill(editorInterfaceSettings.palette.panelBackground)
         )
         .padding(5)
         .contentShape(Rectangle())
@@ -976,6 +981,7 @@ struct VideoTransportButton: View {
     let iconFontSize: CGFloat
     var iconScale: CGFloat = 1
     var longPressAction: (() -> Void)? = nil
+    var longPressToggle: (() -> Void)? = nil
     let action: () -> Void
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @State private var repeatTask: Task<Void, Never>?
@@ -1017,7 +1023,7 @@ struct VideoTransportButton: View {
                     repeatTask = nil
                 }
             },
-            perform: startFastScan
+            perform: handleLongPress
         )
         .onDisappear {
             repeatTask?.cancel()
@@ -1027,6 +1033,16 @@ struct VideoTransportButton: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
         .accessibilityIdentifier(accessibilityID)
+    }
+
+    private func handleLongPress() {
+        guard isEnabled else { return }
+        if let longPressToggle {
+            suppressReleaseTap = true
+            longPressToggle()
+            return
+        }
+        startFastScan()
     }
 
     private func startFastScan() {

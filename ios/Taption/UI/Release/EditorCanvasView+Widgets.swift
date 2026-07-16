@@ -1019,6 +1019,13 @@ extension EditorCanvasView {
                 },
                 onSlice: performPlayheadSlice,
                 isSliceEnabled: playheadSliceEnabled,
+                onToggleSliceTarget: {
+                    onApplyEditorInterfaceSettings(
+                        editorInterfaceSettings.updatingPlayheadSliceAction(
+                            editorInterfaceSettings.playheadSliceAction.toggled
+                        )
+                    )
+                },
                 onSaveSRT: {
                     cancelVoiceInputPanels()
                     onStopVoiceScriptAuthoring()
