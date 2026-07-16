@@ -1,6 +1,6 @@
 # Dex 하트비트
 
-ts=2026-07-16T00:28:47Z
+ts=2026-07-16T00:38:47Z
 status=alive
 role=implementation, iPad verification, Git/main merge and branch cleanup
 cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
@@ -48,8 +48,10 @@ cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
 - S 다음 최소 실험: session ID/role/activationState, destruction error,
   resign/background/disconnect를 기록하고 `state != .runningForeground`를 판정.
   error-free foreground 유지 시 Exit=Home public-API 실현성을 owner 판단으로 승격.
-- S 계측 seam 재감사: 기존 `pendingExitRequestSource`로 Exit 이후 scenePhase 로그를
-  좁게 gate할 수 있고 destruction 결과 콜백은 surface abstraction에서 unit-test 가능.
+- S seam 재감사: 현재 surface는 void destruction 요청으로 UIKit error를 지워 unit이
+  fan-out만 증명하고, 일반 Exit scenePhase 결과 로그도 없음. 최소 수정은 error callback을
+  surface 계약에 전달해 fake error를 unit-test하고 `pendingExitRequestSource`로 Exit 이후
+  scenePhase 로그를 gate한 뒤 UI test를 `state != .runningForeground`로 판정하는 것.
 - v289 원본 xcresult: iPhone S/O2 `2/2 FAIL`; iPad 2회는 automation-mode runner
   초기화 중단으로 product assertion 실행 0건.
 - iPad/iPhone 모두 paired/available. iPad 설치본 main `01.02.61 (293)`, iPhone
