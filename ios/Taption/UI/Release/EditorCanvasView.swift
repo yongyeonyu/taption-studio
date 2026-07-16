@@ -1853,7 +1853,7 @@ private struct EditorTimelineWorkspaceSynchronizationModifier: ViewModifier {
             .onReceive(timelineInteraction.viewportStateDistinctPublisher, perform: onViewportTick)
             .onChange(of: publishedZoomScale) { _, newValue in
                 if timelineInteraction.zoomState.scale != newValue {
-                    timelineInteraction.zoomToScale(newValue)
+                    timelineInteraction.zoomToScale(newValue, probeSource: "model_sync.published_zoom_scale")
                 }
             }
             .onChange(of: publishedViewportContentOffsetX) { _, newValue in

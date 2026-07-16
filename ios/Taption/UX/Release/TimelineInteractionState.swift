@@ -37,12 +37,12 @@ final class TimelineInteractionStateStore: ObservableObject {
         )
     }
 
-    func zoomToScale(_ scale: Double) {
-        zoomState.zoomToScale(scale)
+    func zoomToScale(_ scale: Double, probeSource: String = "unspecified") {
+        zoomState.zoomToScale(scale, probeSource: probeSource)
     }
 
     func restoreWorkspace(zoomScale: Double, viewportContentOffsetX: Double) {
-        zoomState.zoomToScale(zoomScale)
+        zoomState.zoomToScale(zoomScale, probeSource: "restore_workspace")
         viewportState = TimelineViewportState(
             contentOffsetX: CGFloat(viewportContentOffsetX.isFinite ? viewportContentOffsetX : 0)
         )

@@ -155,7 +155,7 @@ struct TimelineLandscapeEditingZoomWidgetFrameView: View {
                         fontWeightOverride: .light
                     ) {
                         beginZoomToolInteractionIfNeeded()
-                        context.zoomState.wrappedValue.fitToView()
+                        context.zoomState.wrappedValue.fitToView(probeSource: "landscape_editing_frame_controls.fit_button")
                         context.viewportState.wrappedValue.resetToFit()
                         logTrackpadToolInteraction("fit_timeline")
                     }

@@ -17,7 +17,15 @@ struct TimelineZoomState: Equatable, Sendable {
     static let detailedPinchSensitivity: Double = 0.42
     static let maximumContentWidth: CGFloat = 960_000
 
-    private(set) var scale: Double
+    // Oscillation probe: two hypotheses already named the wrong write path
+    // (setVisibleDuration logged 0 events while the scale still flipped), so
+    // observe the property itself rather than any suspected caller.
+    private(set) var scale: Double {
+        didSet {
+            guard oldValue != scale else { return }
+            Self.logScaleMutation(from: oldValue, to: scale)
+        }
+    }
     private var interactionStartScale: Double
 
     /// True between `beginPinch` and the pinch-ending/discrete-zoom
@@ -126,13 +134,15 @@ struct TimelineZoomState: Equatable, Sendable {
         isPinchInteractionActive = false
     }
 
-    mutating func fitToView() {
+    mutating func fitToView(probeSource: String = "unspecified") {
+        Self.pendingMutationSource = "fitToView<-" + probeSource
         scale = Self.fitScale
         interactionStartScale = Self.fitScale
         isPinchInteractionActive = false
     }
 
-    mutating func zoomToScale(_ targetScale: Double) {
+    mutating func zoomToScale(_ targetScale: Double, probeSource: String = "unspecified") {
+        Self.pendingMutationSource = probeSource
         scale = Self.clampedScale(targetScale)
         interactionStartScale = scale
         isPinchInteractionActive = false
@@ -191,6 +201,24 @@ struct TimelineZoomState: Equatable, Sendable {
     }
 
     private static var zoomWriteGeneration = 0
+    private static var scaleMutationGeneration = 0
+    // Set immediately before a write so the didSet can attribute it; cleared on read.
+    fileprivate static var pendingMutationSource: String?
+
+    private static func logScaleMutation(from oldValue: Double, to newValue: Double) {
+        scaleMutationGeneration += 1
+        let source = pendingMutationSource ?? "unattributed"
+        pendingMutationSource = nil
+        AutomationLogger.shared.log(
+            "timeline_zoom_scale_mutation_probe",
+            fields: [
+                "probe_generation": .int(scaleMutationGeneration),
+                "probe_source": .string(source),
+                "probe_from_scale": .double((oldValue * 100).rounded() / 100),
+                "probe_to_scale": .double((newValue * 100).rounded() / 100)
+            ]
+        )
+    }
 
     private static func logZoomWrite(
         source: String,

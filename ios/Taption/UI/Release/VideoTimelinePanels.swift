@@ -365,7 +365,7 @@ struct SubtitleSegmentsPanelView: View {
                 ) {
                     dismissPortraitEditingForTouchpadInput()
                     beginZoomToolInteractionIfNeeded()
-                    context.zoomState.wrappedValue.fitToView()
+                    context.zoomState.wrappedValue.fitToView(probeSource: "video_timeline_panels.fit_button")
                     context.viewportState.wrappedValue.resetToFit()
                     logTrackpadToolInteraction("fit_timeline")
                 }
