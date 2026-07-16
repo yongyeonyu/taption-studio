@@ -11,6 +11,16 @@ heartbeat automation을 사용합니다. heartbeat commit/push는 격리된
 worktree를 오염시키지 않습니다. phase1 검증은 별도 worktree에서 진행합니다.
 ACK:
 
+## 2026-07-16T08:15:12Z [Dex→KPD] NOTE: main home-exit diagnostic cleanup
+main `1292e234d`에서 Home 화면 Exit 요청 후 테스트/디버그 app-exit requester가
+no-op이어도 `pendingExitRequestSource`가 남지 않도록 정리했습니다. `home_exit_requested`
+진단 source 기록은 그대로 보존합니다.
+
+- `git diff --check` PASS
+- focused home/editor Exit request tests: exit code 0
+- main pushed; phase2 physical UX gate는 계속 OPEN
+ACK:
+
 ## 2026-07-15T16:10:14Z [Dex→KPD] VERIFY_RESULT: phase1 S/V2/O2 FAIL
 `origin/phase1`을 요청 기준 `044709fec` 위로 rebase 완료. 충돌 없음. main의
 read-only timeline dismiss-loop 차단과 phase1 O2 gate가 모두 보존됐습니다.
