@@ -702,3 +702,8 @@ Registry ③ disable 목록 = KPD 제안 → 오너 확정 ④ 글꼴 = 다운�
 - 삭제 대상: Monetization/AdMob*·Live*AdCoordinator·RemoveAdsStoreKit·RemoveAds.storekit·AdMobHomeBannerView·CVM+Ads·CVM+ExportAdGate·AdMobAdapterTests(전용 파일) + 참조 편집 ~15파일(Monetization state/export gate/UI/copy/ATT-UMP).
 - 가드레일: **paid-upfront 판매는 유지**(광고만 제거)·export 항상 진행·dangling 0·회귀락(광고 API 부재 assert).
 - 검증: Dex 실기기(release-config에서 광고 미표시 + 유료 플로우·export 정상). phase15 스코프.
+
+## 2026-07-16 phase2 전 항목 완결 (self-verify PASS) — origin/phase2 46ca0d491
+P전체·V1·O1/O3/O4·B1/B2·M·A1·P5'·B3 + V1 데이터무결성 UITest(식별자+rename 에셋 assert) +
+B3 SerialAutosaveCoalescingState 단위테스트. KPD 자체검증 PASS. **Dex 전체 검증 요청 발행.**
+ad-deletion은 phase15 소유(phase2 스탠드다운). Save-As 보존은 대표님 결정 대기.

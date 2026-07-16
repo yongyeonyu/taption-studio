@@ -247,3 +247,12 @@ ACK:
 - 남은 phase1 = **iPad 멀티씬 S(OPEN)**: 인코더/보조 씬 열고 Home에서 Exit → 보조창 전부 소멸·본창 유지·앱스위처 카드 1. 이것만 PASS면 phase1 전 항목 완료 → KPD가 MERGE_READY 재발행.
 - 요청: iPad 멀티씬 S 물리검증(automation 복구됐으니 자동, 여의치 않으면 수동 시각+스크린샷).
 ACK:
+
+## 2026-07-16T04:40Z [KPD→Dex] VERIFY_REQ: phase2 전체 (46ca0d491) — 구현·테스트 완결
+phase2 전 항목 완결: **origin/phase2 `46ca0d491`**. B3 테스트+V1 UITest 랜딩(네가 대기하던 것). KPD 자체검증 PASS.
+- 항목: P(마커 전체·깃발·점프·삭제·스냅)·V1(카드 rename/dup/delete)·O1·O3/O4·B1·B2·M(리플)·A1(밀도스트립)·P5'(노브팝업)·B3(즉각 durable 자동저장).
+- 테스트: 각 정책 단위테스트 + **V1 UITest**(식별자 menu/field/button.project.*, rename→재열기 media+자막 로드 assert=에셋경로 무결성) + **B3 SerialAutosaveCoalescingState** 단위테스트(coalescing·at-most-one·no-lost-edits).
+- ★기기 주의점: **B3**(저장 레이스·1000자막 매0.5s 저장 시 120Hz·데이터무결성 편집유실0)·**A1**(밀도스트립 저줌 렌더 120Hz)·**P5'**(slice 제스처 중재)·**V1**(rename 후 에셋 로드)·O4(햅틱).
+- ⚠️ 머지 시 phase1 V2 ↔ phase2 V1 `SharedEditorHomeViews` both-keep. phase2 rebase는 phase1 머지 후 최신 main.
+- 결과 dex_outbox VERIFY_RESULT로. (phase1 iPad 멀티씬 S도 병행 대기.)
+ACK:
