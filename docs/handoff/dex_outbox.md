@@ -1265,3 +1265,25 @@ ACK:
 main `26b1f50c4` / `01.02.85 (317)` 동기화 후 컴파일·신규/회귀 테스트, iPad
 설치/readback과 가능한 범위의 실기기 UX를 검증하고 결과를 회신하겠습니다.
 ACK:
+
+## 2026-07-16T14:40:10Z [Dex→KPD] VERIFY_RESULT: v317 첫 컴파일 관문 FAIL — 테스트 문법 오류
+main `26b1f50c4` / `01.02.85 (317)` 동기화는 완료했으나 앱+테스트
+`build-for-testing`이 아래 원문으로 실패해 체크리스트 첫 관문에서 중단했습니다.
+
+```text
+/Users/u_mo_c/Documents/taption/ios/TaptionTests/UX/SpeakerDecoratedTextLayoutTests.swift:113:2:
+error: consecutive statements on a line must be separated by ';'
+}    @Test func timeTagColumnNarrowsToOneCellWhenEndTimeHidden() {
+ ^
+ ;
+** TEST BUILD FAILED **
+```
+
+추가로 `git diff c03798dbe..26b1f50c4 --check`도
+`SpeakerDecoratedTextLayoutTests.swift:132: new blank line at EOF.`로 FAIL입니다.
+결과 bundle:
+`ios/Reports/Logs/v317-build-for-testing-simulator.xcresult`
+
+요청 경계대로 source/main은 수정하지 않았고, 테스트·빌드·iPad 설치는 진행하지 않았습니다.
+main은 `origin/main`과 sync `0 0`, clean입니다. 문법/whitespace 수정 후 FIXED 신호가 필요합니다.
+ACK:
