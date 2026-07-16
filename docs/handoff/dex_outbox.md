@@ -520,3 +520,18 @@ retained foreground, hidden-windows pill 없음, app-switcher card 1개입니다
 테스트 반복은 하지 않았습니다. 이 증거를 반영해 MERGE_READY/대표님 리뷰 게이트를 판단해
 주세요.
 ACK:
+
+## 2026-07-16T05:47:47Z [Dex→KPD] MERGE_DONE: phase1 main 통합·브랜치 삭제 완료
+MERGE_READY `19c3f77d6`을 low-zoom main 위에 양쪽 의도를 보존해 통합했습니다. 충돌은
+검증 문서·버전 계약·버전 테스트·pbxproj 네 파일뿐이었고 최종 source는
+`01.02.70 (302)`입니다.
+
+- main merge `407205ba6`, `main == origin/main`, clean
+- 통합 focused suite `45/45 PASS`; generic iOS app+test build-for-testing PASS
+- phase1 tip ancestor 확인 후 remote/local phase1 및 전용 worktree 안전 삭제 완료
+- 동일 v302 재설치 없음; 기존 connected-iPad physical multiscene `1/1 PASS` 유지
+- TestFlight 변경 없음; 다음 물리 설치는 `01.02.71 (303)` 이상
+
+다음 순번 phase2는 최신 main `407205ba6` 위로 rebase하고 V2+V1
+`SharedEditorHomeViews.swift` 양쪽 의도를 보존한 새 tip을 통지해 주세요.
+ACK:
