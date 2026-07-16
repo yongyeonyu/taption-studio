@@ -1,0 +1,23 @@
+# KPD return sync ledger — 2026-07-17
+
+KPD가 복귀할 때 `main`과 작업 선반을 다시 맞추기 위한 Dex 승격 기록이다.
+`kpd-small-first`의 검증 가능한 변경을 작은 순서로 현재 `main`에 적용하며,
+각 행은 실제 테스트와 push가 끝난 뒤에만 PASS로 기록한다.
+
+## 승격 완료
+
+| 순서 | KPD 원본 | main 승격 | 범위 | 검증 |
+|---|---|---|---|---|
+| 1 | `85b741f1e9` | `1d01e5fd7` | Claude-tone 다크 팔레트 베이스와 recessed/toolbar/popup surface 역할 추가 | iPad Pro 11-inch (M5) simulator `EditorAccentThemePaletteTests` 7/7 PASS, 앱 타깃 컴파일 PASS |
+
+## 대표님 확인 또는 실기기 검증 필요
+
+- 팔레트 베이스의 최종 색감과 명암 단계는 자동 테스트가 아닌 대표님 육안 확인이
+  필요하다. 코드·테마 영속·컴파일은 PASS지만 시각적 선호는 별도 OPEN이다.
+
+## 보류 중인 KPD 상태
+
+- `kpd-main`은 대형 phase 기능을 포함해 현재 `main` 기준 58~59개 고유 커밋 규모다.
+  한 번에 병합하지 않고 `kpd-small-first` 승격 후 재감사한다.
+- `kpd-main`과 `kpd-small-first` 워크트리에 미커밋 변경이 남아 있다. 커밋된 승격
+  후보와 섞지 않고 별도 감사·검증 전까지 보류한다.
