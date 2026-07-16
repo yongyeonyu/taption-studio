@@ -851,6 +851,10 @@ final class ContentViewModel: ObservableObject {
     var dismissedSubtitleImportRepairFingerprint: Int?
     var needsPostMetadataImportedSubtitleNormalization = false
     var subtitleAutosaveTask: Task<Void, Never>?
+    // Owner B3: serialize the instant durable autosave so writes never overlap;
+    // an edit arriving mid-save sets the pending flag and reschedules on finish.
+    var instantAutosaveInFlight = false
+    var instantAutosavePendingRerun = false
     var subtitleVideoExportTask: Task<Void, Never>?
     var whisperProgressiveProtectedRanges: [UUID: RecognitionTimeRange] = [:]
     var whisperProgressiveRecognizingSegmentIDs: Set<UUID> = []
@@ -941,7 +945,7 @@ final class ContentViewModel: ObservableObject {
         editorInterfaceUserSettingsStore: EditorInterfaceUserSettingsStore? = nil,
         subtitleStyleUserSettingsStore: SubtitleStyleUserSettingsStore? = nil,
         subtitleAutosaveBackupStore: SubtitleAutosaveBackupStore = SubtitleAutosaveBackupStore(),
-        subtitleAutosaveDebounceInterval: TimeInterval = 30,
+        subtitleAutosaveDebounceInterval: TimeInterval = 0.5,
         voiceSegmentSpeechTranscriber: (any VoiceSegmentSpeechTranscribing)? = nil,
         voiceInputLiveVADCapturer: (any VoiceInputLiveVADCapturing)? = nil,
         srtSaveAdGateOverride: Bool? = nil,

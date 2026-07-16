@@ -24,7 +24,35 @@ extension ContentViewModel {
                 }
             }
             guard !Task.isCancelled else { return }
-            self.performAutosaveBackup(trigger: .debounce)
+            await self.runInstantDurableAutosave()
+        }
+    }
+
+    /// Owner B3: the debounced edit commit promotes the autosave to a durable
+    /// FCPXML project save (LumaFusion-style — invisible, only a message on
+    /// failure). Serialized so writes never overlap: an edit that lands while a
+    /// save is in flight sets the pending flag and reschedules once the in-flight
+    /// save finishes. The gather → write → baseline reset inside
+    /// `saveProjectAsFCPXML` runs without suspension on the main actor, so the
+    /// saved baseline always matches exactly what was written (no lost edits).
+    /// (The ad gate that formerly fronted the manual save is being removed in the
+    /// paid/no-ads conversion, so the durable project save is unconditional.)
+    func runInstantDurableAutosave() async {
+        guard !previewMode, hasUnsavedPersistenceMetadataChanges else { return }
+        guard !instantAutosaveInFlight else {
+            instantAutosavePendingRerun = true
+            return
+        }
+        instantAutosaveInFlight = true
+        _ = await saveProjectAsFCPXML(
+            to: fcpxmlProjectSaveURL(),
+            reason: SubtitleAutosaveTrigger.debounce.rawValue,
+            silent: true
+        )
+        instantAutosaveInFlight = false
+        if instantAutosavePendingRerun {
+            instantAutosavePendingRerun = false
+            scheduleAutosaveBackupIfNeeded()
         }
     }
 

@@ -8,9 +8,13 @@ extension ContentViewModel {
     /// does not touch the `.aissproj` store, so the existing save format keeps
     /// working until this path is promoted to the default after device proof.
     @discardableResult
-    func saveProjectAsFCPXML(to fcpxmlURL: URL, reason: String) async -> Bool {
+    func saveProjectAsFCPXML(to fcpxmlURL: URL, reason: String, silent: Bool = false) async -> Bool {
         guard let video = await resolveFinalCutProjectExportVideo() else {
-            statusMessage = AppUIStrings.fcpxmlExportNoVideoMessage
+            // Owner B3: the instant autosave stays invisible — a project with no
+            // resolvable video simply has nothing durable to write yet.
+            if !silent {
+                statusMessage = AppUIStrings.fcpxmlExportNoVideoMessage
+            }
             return false
         }
         let correctedSubtitles = subtitlesApplyingPreparedBilingualTrack(
@@ -135,7 +139,11 @@ extension ContentViewModel {
                 sourceKind: .fcpxmlProject,
                 displayName: savedProjectDisplayName
             )
-            statusMessage = AppUIStrings.localProjectSavedMessage(result.projectURL.lastPathComponent)
+            // Owner B3: instant autosave is invisible; only explicit saves post
+            // the "saved" confirmation.
+            if !silent {
+                statusMessage = AppUIStrings.localProjectSavedMessage(result.projectURL.lastPathComponent)
+            }
             resetSubtitleSaveBaseline()
             logAutomation(
                 "fcpxml_project_saved",
