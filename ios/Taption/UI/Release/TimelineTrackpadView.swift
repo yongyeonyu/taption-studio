@@ -59,7 +59,11 @@ struct TimelineTrackpadView: View {
                     totalFrames: resolvedTotalFrames,
                     displayScale: displayScale,
                     isPlaying: isPlaying,
-                    surfaceRole: "timeline_trackpad"
+                    surfaceRole: "timeline_trackpad",
+                    widthSource: "trackpad.viewport_width",
+                    fittingViewportWidth: viewportWidth,
+                    zoomScale: Double(zoomState.scale),
+                    isFitToView: zoomState.isFitToView
                 )
                 : nil
             let layout = TimelineViewportLayout.make(

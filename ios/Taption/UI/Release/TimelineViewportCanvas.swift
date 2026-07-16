@@ -174,13 +174,29 @@ nonisolated enum TimelineFrameXCoordinateCachePolicy {
 @MainActor
 final class TimelineFrameXCoordinateCacheOwner: ObservableObject {
     private var store = TimelineFrameXCoordinateCacheStore()
+    private static var probeGeneration = 0
+
+    // Monotonic across surfaces so interleaving between them is readable.
+    private static func nextProbeGeneration() -> Int {
+        probeGeneration += 1
+        return probeGeneration
+    }
 
     func resolve(
         contentWidth: CGFloat,
         totalFrames: Int,
         displayScale: CGFloat = 0,
         isPlaying: Bool = false,
-        surfaceRole: String
+        surfaceRole: String,
+        // Width-oscillation probe: contentWidth is always
+        // zoomState.contentWidth(fitting: viewportWidth), so an oscillating
+        // result must come from an oscillating input. Carry the inputs so a
+        // single session separates a bad viewport measurement from a bad zoom
+        // scale from a clamp.
+        widthSource: String = "unspecified",
+        fittingViewportWidth: CGFloat = -1,
+        zoomScale: Double = -1,
+        isFitToView: Bool? = nil
     ) -> TimelineFrameXCoordinateCache {
         let previousSignature = store.currentCache?.signature
         let previousRebuildCount = store.rebuildCount
@@ -212,7 +228,12 @@ final class TimelineFrameXCoordinateCacheOwner: ObservableObject {
                     "mapping_change_axis": .string(
                         Self.mappingChangeAxis(previous: previousSignature, current: cache.signature)
                     ),
-                    "surface_role": .string(surfaceRole)
+                    "surface_role": .string(surfaceRole),
+                    "probe_width_source": .string(widthSource),
+                    "probe_fitting_viewport_width": .double(Self.round2(Double(fittingViewportWidth))),
+                    "probe_zoom_scale": .double(Self.round2(zoomScale)),
+                    "probe_is_fit_to_view": .string(isFitToView.map { $0 ? "true" : "false" } ?? "unknown"),
+                    "probe_generation": .int(Self.nextProbeGeneration())
                 ]
             )
         }
@@ -1109,7 +1130,11 @@ struct TimelineViewportCanvas<Content: View>: View {
                     totalFrames: totalFrames,
                     displayScale: displayScale,
                     isPlaying: isInterpolatingPlayback,
-                    surfaceRole: diagnosticSurfaceRole
+                    surfaceRole: diagnosticSurfaceRole,
+                    widthSource: "viewport_canvas.geometry_proxy",
+                    fittingViewportWidth: proxy.size.width,
+                    zoomScale: Double(zoomState.scale),
+                    isFitToView: zoomState.isFitToView
                 )
                 : nil
             let layout = TimelineViewportLayout.make(
