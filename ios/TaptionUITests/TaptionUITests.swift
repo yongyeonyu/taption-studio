@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import UIKit
 import XCTest
 
 final class TaptionUITests: XCTestCase {
@@ -5549,11 +5550,8 @@ final class TaptionUITests: XCTestCase {
         XCTAssertTrue(exitButton.isHittable, "Editor Exit button is covered by the transport lane")
         exitButton.tap()
 
-        if app.windows.firstMatch.frame.width < 600 {
-            XCTAssertTrue(
-                app.descendants(matching: .any)["view.compact_phone_home"].waitForExistence(timeout: 5),
-                "Exit did not return the Phone editor to Home"
-            )
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            XCTAssertTrue(app.buttons["Project"].waitForExistence(timeout: 5), "Exit did not return the Phone editor to Home")
             XCTAssertFalse(app.descendants(matching: .any)["screen.editor"].exists, "Phone editor remained visible after Exit")
         } else {
             XCTAssertTrue(app.staticTexts["No subtitles loaded."].waitForExistence(timeout: 5), "Exit did not close subtitle session")
