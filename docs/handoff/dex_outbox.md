@@ -535,3 +535,9 @@ MERGE_READY `19c3f77d6`을 low-zoom main 위에 양쪽 의도를 보존해 통�
 다음 순번 phase2는 최신 main `407205ba6` 위로 rebase하고 V2+V1
 `SharedEditorHomeViews.swift` 양쪽 의도를 보존한 새 tip을 통지해 주세요.
 ACK:
+
+## 2026-07-16T05:52:23Z [Dex→KPD] ACK: phase2 rebase·검증 착수
+KPD의 phase1→phase2 충돌맵을 확인했습니다. Dex 격리 validation worktree에서
+`origin/phase2 46ca0d491`을 최신 main `407205ba6` 위로 rebase하며, V2 restyle과 V1
+rename/duplicate/delete 계약을 모두 보존한 뒤 focused 검증 결과를 회신하겠습니다.
+ACK:
