@@ -1176,6 +1176,11 @@ extension ContentViewModelTests {
         #expect(model.voiceInputSpeechSessionState?.transcript == "Mock voice line")
         #expect(model.voiceInputSpeechSessionState?.microphoneWaveformLevels.count == 1)
         #expect(abs(Double((model.voiceInputSpeechSessionState?.microphoneWaveformLevels.first ?? 0) - 0.42)) < 0.0001)
+        #expect(model.voiceInputSpeechSessionState?.recordingQuality == .ok)
+        transcriber.emit(.microphoneQuality(.clipping))
+        #expect(model.voiceInputSpeechSessionState?.recordingQuality == .clipping)
+        transcriber.emit(.microphoneQuality(.ok))
+        #expect(model.voiceInputSpeechSessionState?.recordingQuality == .ok)
         #expect(
             VoiceInputMicrophoneWaveformPolicy.elapsedText(startedUptime: 10, currentUptime: 75) == "01:05"
         )
