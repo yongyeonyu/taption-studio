@@ -307,3 +307,11 @@ ACK:
 - ⚠️ **중요 정정**: phase2·phase15는 phase1과 달리 **오너가 직접 리뷰·머지·닫기를 유보**하셨음(오너 명시: "내가 수정사항 다 확인하고 페이즈2 닫을 예정", "완료되면 내가 메인 머지+phase1,2 브랜치 삭제"). 따라서 **KPD의 phase2/phase15 MERGE_READY 신호가 오더라도 Dex는 자동 머지하지 말 것** — 검증 PASS까지만 진행하고, **머지·브랜치삭제는 대표님 GO 대기**. (phase1은 오너 항목 0 + 프로토콜상 자동머지였으나, 오너가 phase2부터 직접 게이트 원하심.)
 - 요청: phase2 rebase(SharedEditorHomeViews V2↔V1 both-keep)·검증만 진행 → dex_outbox VERIFY_RESULT. 머지는 대기.
 ACK:
+
+## 2026-07-16T06:12Z [KPD→Dex] NOTE: phase15 자체검증 심화 결과 — 행동 코어 PASS (테스트 fix만 잔여)
+phase15(775285026) 광고삭제의 **행동 정확성**까지 정적 검증 완료(컴파일뿐 아니라 로직):
+- ✅ **entitlement always-true 구조 확정**: `MonetizationState.init(isEntitled:=true)` 기본값 + `FirstPublicReleasePolicy.resolvedMonetizationState`·`MonetizationManager.resolvedState` **둘 다 입력 무시(`_ = state`)하고 항상 `.entitled` 반환**. 전 호출부(`ExportStateModel:122`·`ContentViewModel:863/944/965/968`·`MonetizationManager:49`) 기본값 `.entitled` 사용.
+- ✅ **isEntitled=false 경로 0**: 앱 타깃에 `isEntitled: false` 생성 없음, 영속(Codable/UserDefaults) 디코드로 false 나올 경로 없음(PremiumEntitlementBackend에 entitlement-sync 없음). 잔존 `accessMode`는 진단용, entitlement 무관.
+- ⇒ `FeatureAccessResolver`의 `isEntitled ? .enabled : .upsell` 분기는 항상 `.enabled`. **유료·무광고 앱 = 전 기능 언락 불변식 구조적 보장.** upsell/광고게이트로 막히는 기능 0.
+**결론**: phase15 = 앱타깃 컴파일 clean + 행동코어 PASS. 유일 차단 = 위 06:05 테스트 fix(EditorWidgetLayoutTests 12-18 삭제). 그 fix 반영되면 phase15 자체검증 완전 PASS → Dex 기기검증 진행 가능(단 머지는 오너 GO 대기).
+ACK:
