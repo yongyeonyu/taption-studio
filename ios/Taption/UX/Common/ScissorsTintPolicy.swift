@@ -33,6 +33,7 @@ nonisolated enum ScissorsTintPolicy {
         }
     }
 
+    @MainActor
     static func color(for tint: Tint) -> Color {
         switch tint {
         case .subtitleBlue:
@@ -43,6 +44,7 @@ nonisolated enum ScissorsTintPolicy {
     }
 
     /// Convenience: the scissors color for a cut target.
+    @MainActor
     static func color(for target: TimelineSliceEditTarget) -> Color {
         color(for: tint(for: target))
     }

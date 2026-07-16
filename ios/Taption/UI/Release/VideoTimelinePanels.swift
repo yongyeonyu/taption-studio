@@ -34,7 +34,7 @@ enum NLEClipStripVisualStyle {
         EditorAccentThemeRuntime.currentTheme.subtitleCutTint
     }
 
-    nonisolated static var selectedClipBoxStroke: Color {
+    static var selectedClipBoxStroke: Color {
         EditorAccentThemeRuntime.currentTheme.clipEmphasis
     }
 

@@ -14,7 +14,7 @@ struct ScissorsTintPolicyTests {
         #expect(ScissorsTintPolicy.tint(for: .neutral) == nil)
     }
 
-    @Test func resolvedColorsFollowTheEditorConvention() {
+    @Test @MainActor func resolvedColorsFollowTheEditorConvention() {
         #expect(ScissorsTintPolicy.color(for: .subtitle) == Color.blue)
         // Clip yellow is the canonical clip-selection stroke color.
         #expect(ScissorsTintPolicy.color(for: .clip) == NLEClipStripVisualStyle.selectedClipBoxStroke)

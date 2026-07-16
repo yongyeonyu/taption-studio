@@ -54,7 +54,7 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(NLEClipStripVisualStyle.playheadFillHex == "#FFD84A")
     }
 
-    @Test func clipBoxesUseOnlyRegularBlueStrokeAfterSelectionBorderRemoval() throws {
+    @Test @MainActor func clipBoxesUseOnlyRegularBlueStrokeAfterSelectionBorderRemoval() throws {
         #expect(NLEClipStripVisualStyle.selectedClipBoxStroke == Color.yellow)
         #expect(NLEClipStripVisualStyle.clipBoxStroke == Color.blue)
         #expect(NLEClipStripVisualStyle.selectedClipBoxStrokeLineWidth == 1.5)
@@ -63,7 +63,7 @@ struct NLEClipStripTimelineLayoutTests {
         let segmentBoxSource = try sourceSlice(
             in: waveformSource,
             from: "private func nleClipSegmentBoxes(",
-            to: ".frame(width: layout.contentWidth, height: widgetHeight, alignment: .topLeading)"
+            to: "@MainActor"
         )
         #expect(!segmentBoxSource.contains("clipBoxStroke.opacity"))
         #expect(!segmentBoxSource.contains("selectedClipBoxStroke.opacity"))
@@ -730,7 +730,7 @@ struct NLEClipStripTimelineLayoutTests {
         let segmentBoxSource = try sourceSlice(
             in: waveformSource,
             from: "private func nleClipSegmentBoxes(",
-            to: ".frame(width: layout.contentWidth, height: widgetHeight, alignment: .topLeading)"
+            to: "@MainActor"
         )
 
         #expect(waveformSource.contains("context.fill(regularFillPath, with: .color(Color.gray.opacity(0.055)))"))
