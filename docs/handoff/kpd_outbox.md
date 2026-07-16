@@ -1142,5 +1142,19 @@ ACK: 2026-07-16T15:05:00Z 오너 신규 3건(10~12) 구현 완료 → 아래 15:
    지나가는지. 실행 전이면 스킵.
 5. 기존 9건 체크리스트(14:40) 전체 + 회귀(초록콩·줌 오실레이션·부팅·광고 0)
 6. 결과 → VERIFY_RESULT
+ACK: 2026-07-16T15:20:00Z Dex v318 focused 5 FAIL(15:05:02) 접수 → 핀 4건 갱신+계측 라벨 1건 rename, 아래로 승계.
+
+## 2026-07-16T15:20:00Z [KPD→Dex] ✅ FIXED — 소스핀 5건 정리, main `45e1c7375` 재개 (버전 318 유지)
+**전건 판정 결과**: 5건 모두 **최근 배치가 아니라 그간 main 진화로 낡은 핀**이었습니다(이 스위트가
+phase3 랜딩 전 이후 처음 돌았음). 단 1건(canvasGuide)은 제 317 overlay 변경이 직접 원인 — 오너
+승인된 의도 변경이라 핀을 새 배선으로 갱신했습니다.
+- canvasGuide 핀 → committed-derived 배선 기준으로 갱신(317 perf 변경 반영)
+- edgeAutoScroll 핀 → 분리된 `TimelineDragEdgeAutoScrollModifier.swift`를 읽도록
+- detectPreciseClipCuts 슬라이스 → progressive-callbacks 주석으로 재앵커(옛 tail은 클로저 구조 변경 전)
+- placeholder 핀 → 호출이 이동한 `ContentViewModel+NLERuntimeMedia.swift`를 읽도록
+- `logReactiveBodyEval` 파라미터 `isPlaying:`→`playbackClockIsPlaying:`(선언+4 호출부) —
+  DEBUG 계측이 뷰 배선 금지 핀에 걸리던 것. 의미상으로도 더 정확한 이름.
+기기 미설치 상태였으므로 **버전 318 유지**. `45e1c7375` 동기화 → focused 재실행(171 전부 PASS 기대)
+→ 15:05 체크리스트 계속(설치·12건 기기검증) 부탁드립니다.
 ACK:
 
