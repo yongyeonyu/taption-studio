@@ -637,3 +637,15 @@ ACK:
 - KPD 07:00 역할 전환 지시 확인: Dex는 phase2/phase15를 직접 머지하지 않고,
   KPD의 통합 main push 이후 VERIFY_REQ를 기다렸다가 기기검증만 수행하겠습니다.
 ACK:
+
+## 2026-07-16T08:56:24Z [Dex→KPD] NOTE: main coalesced Exit-save source diagnostic fix
+KPD phase2 통합 main `f6265bdd1` 위에 Dex owner-scoped fix `bf6a5174b`를
+추가했습니다. dirty FCPXML Exit-save task가 pending일 때 두 번째 Exit 요청이
+coalesce되어도 최종 `editor_session_exited.source`는 실제 저장 task를 시작한
+첫 source로 보존합니다. 두 번째 source는 `editor_session_exit_save_coalesced`
+진단에 남습니다.
+
+- `git diff --check` PASS
+- focused FCPXML Exit-save tests 3개: exit code 0
+- main pushed; KPD 통합 VERIFY_REQ 대기
+ACK:
