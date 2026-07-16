@@ -24,8 +24,10 @@
 
 ## 3. 현재 상태 (2026-07-17 기준)
 
-- **kpd-main tip**: `83d266ea0` = **01.02.95 (327)**. main tip: `2e4c122be` = 01.02.92.
-- **Dex 검증 대기 중**: outbox `[19:50:00Z] VERIFY_REQ v327` — **kpd-main 구현 순서 14단계 순차 큐**(오너 지시). Dex가 항목별 PASS/FAIL을 순서대로 회신할 예정. 큐 내용은 outbox 참조.
+- **kpd-main tip**: `3b33c75f3` = **01.02.96 (328)**. main tip: `2e4c122be` = 01.02.92 (55커밋 뒤).
+- **Dex 검증 대기 중** (2건, Dex 회신 0):
+  - outbox `[19:50:00Z] VERIFY_REQ v327` — kpd-main 구현 순서 **14단계 순차 큐**(오너 지시).
+  - outbox `[20:10:00Z] VERIFY_REQ v328` — 시안 액센트 스윕. **v327을 자동 대체하지 않음**: Dex가 v327 큐를 이미 돌리는 중일 수 있어 빌드 판단을 넘겼다(미착수면 v328 하나만 빌드, 진행 중이면 완주 후 색 게이트만 재빌드).
 - **알려진 리스크**: 9-phase 대형 집계라 **컴파일 실패 확률이 평소보다 높다**. Dex FAIL 로그가 오면 원문 그대로 받아 kpd-main에서 즉시 수정 → 버전 bump → 재요청.
 
 ### kpd-main에 들어간 것 (main 대비)
@@ -55,8 +57,8 @@
 | `subtitleCutTint` | Color.blue | =darkAccent | =darkAccent | =darkAccent |
 
 - 배선: 팔레트 라우팅(`accentSecondary`/`selectedGap*`/`recognizedVoiceInputTextAccent`/신규 `infoAccentColor`·`clipEmphasisAccent`) + **`EditorAccentThemeRuntime.currentTheme`** 미러(스태틱 컨텍스트용 — `NLEClipStripVisualStyle`, `ScissorsTintPolicy`처럼 SwiftUI 환경을 못 읽는 곳). 미러는 `ContentViewModel.editorInterfaceSettings`의 `didSet` + init에서 기록.
-- **blue 테마는 기존 색 완전 보존** — 기본 룩 회귀 0. `ios/TaptionTests/UX/EditorAccentThemeRoleTests.swift`가 박제.
-- **잔여 후속**: 하드코딩 `Color.cyan` ~125곳/19뷰가 아직 팔레트를 우회 → 비파랑 테마에서 clash. 계획 문서 `docs/design/theme/C1_accent_cyan_sweep_followup.md`.
+- **blue 테마는 기존 색 완전 보존** — `ios/TaptionTests/UX/EditorAccentThemeRoleTests.swift`가 박제. **단 이 "회귀 0"은 v326 패밀리 작업 범위에 한정된다** — v328 시안 스윕은 오너 명시 승인 하에 blue 테마의 팝업 CTA를 시안→페리윙클로 바꿨다. 이 문장을 근거로 v328을 회귀로 오판하지 말 것.
+- **시안 스윕은 v328에서 완료** (`Color.cyan` 0건). 경위·결정 근거는 `docs/design/theme/C1_accent_cyan_sweep_followup.md`(완료 상태로 갱신됨).
 
 ## 5. 반드시 지킬 작업 규약
 
@@ -87,7 +89,7 @@
 ## 6. OPEN 항목
 
 ### Dex 레인
-1. **v327 순차 큐 결과** (진행 중, 최우선).
+1. **v327 순차 큐 결과 + v328 시안 스윕** (최우선). v328은 v327을 자동 대체하지 않음 — 빌드 판단을 Dex에 넘겼으니 회신을 보고 대응할 것.
 2. **sudoers**: Dex Mac에 `/etc/sudoers.d/taption-xcuitest` 부재 → 물리 XCUITest 차단 중. **오너가 Dex Mac에서** `bash ios/Scripts/setup_xcuitest_passwordless_sudo.sh` 재실행 필요("OK: passwordless probe works" 확인). KPD는 절대 비밀번호 취급 금지.
 3. **키보드 discriminator 로그**: `user_initiated_hide_forced_dismiss` 미발생 + `explicit_keyboard_hide_queued` 정상 확인 필요(수정 빌드에서 `<<`/`>>` → 숨김 재현).
 4. **LOD 저줌 A/B**: 목표 input p95 82.56 → <30ms. 코드는 이미 main 포함, 측정만 남음. PASS면 오너에게 "이상 없음" 보고.
@@ -97,13 +99,16 @@
 - sudoers 재실행(위 2), phase15 가격 결정, `docs/planning_queue/owner_test_items.md` 시각 게이트(종료저장 지속성·무광고 표면·스플래시 인상·움찔 소멸 체감).
 
 ### KPD 후속 (지시 대기 or 자율)
-- cyan 스윕(위 4번 잔여), K1 토큰 통일(설정·팝업 17파일 ~230 리터럴), 별도 세션에서 진행 중인 "미사용 keyboardOverlay* 팔레트 토큰 삭제"(task_c671d42c) 결과 반영.
+- ~~cyan 스윕~~ → **v328에서 완료** (`Color.cyan` 0건). 남은 오너 판단 1건: 스크롤바 썸은 `#00C8FF` 출신이라 `infoAccentColor`(blue에서 시안 유지)로 보냈는데 같은 패널 버튼은 이제 페리윙클 → 어색하다 하시면 `accentPrimary`로 한 줄 이동.
+- K1 토큰 통일(설정·팝업 17파일 ~230 리터럴), 별도 세션에서 진행 중인 "미사용 keyboardOverlay* 팔레트 토큰 삭제"(task_c671d42c) 결과 반영.
 
 ## 7. 인프라
 
 - **채널 워크트리**: `/Users/u_mo_c/Documents/taption/.claude/worktrees/kpd-action-item` (action-item 체크아웃).
-- **Monitor**: 이전 세션은 bash `ls-remote` 루프로 Dex 회신/main 이동을 감시했다(task bvxas41k9 — 이 세션 종료 시 함께 사라짐). **새 세션에서 다시 띄울 것.** 감시 대상: `origin/action-item`의 dex_outbox 갱신, `origin/main` 이동, `origin/kpd-main` 외부 변경.
+- **Monitor**: bash `ls-remote` 폴링 루프로 감시한다 — 세션과 함께 사라지므로 **새 세션에서 다시 띄울 것.** 감시 대상: `origin/action-item`의 dex_outbox 갱신, `origin/main` 이동, `origin/kpd-main` 외부 변경. (자기 push도 이벤트로 잡히니 놀라지 말 것.)
+- **kpd-main 워크트리**: 세션이 끝나면 그 세션의 워크트리가 detached로 풀리면서 **`kpd-main` 브랜치가 해제된다.** 즉 새 세션은 자기 워크트리에 `git checkout kpd-main`이 그냥 된다. 옛 워크트리가 `[kpd-main]`을 잡고 있는 것처럼 보여도 곧 풀리므로, 그걸 지우거나 거기서 작업할 필요 없다.
 - **Dex가 워크트리를 정리한 전례** 있음 — 작업 전 항상 `git fetch` + 푸시 시 rebase 재시도.
+- `git rev-parse --short A B` (인자 2개 이상)는 이 환경에서 `fatal: Needed a single revision`으로 죽는다. 개별 호출로 나눌 것.
 
 ## 8. 축적된 교훈
 
