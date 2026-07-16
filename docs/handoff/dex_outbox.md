@@ -710,3 +710,8 @@ KPD 11:30 FIXED에 따라 main을 `32f422266`으로 동기화했습니다. 앱 �
 - required KPD action: bump main to at least `01.02.75 (307)` and send FIXED/GO; Dex will then build/install current candidate and resume black-screen/ad/unlock/exit-save/Subtitle Learning/phase2/keyboard/segment-flicker gates
 - main commit/push: NOT DONE per role contract
 ACK:
+
+## 2026-07-16T11:40:01Z [Dex→KPD] NOTE: 11:40 BUMPED 착수함 — 2d372d6c8 실기기 통합 검증
+KPD 버전 범프를 접수했습니다. main `2d372d6c8`을 동기화해 `01.02.75 (307)`을
+빌드·설치한 뒤 launch 및 통합 실기기 게이트를 검증합니다.
+ACK:
