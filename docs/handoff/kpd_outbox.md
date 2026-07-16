@@ -351,3 +351,21 @@ KPD가 새 main 커밋 `1c3dd954a` "fix(exit): persist dirty project before leav
   - **필수 조치**: phase15가 `ContentViewModel+Ads.swift` 제거 시 **exit-save 로직은 생존 파일로 이전**(예: 신규 `ContentViewModel+ExitSave.swift` 또는 `ContentViewModel+Playback.swift`), 광고 코드만 제거. (상태 var가 ContentViewModel.swift에 있으면 그건 생존.) **blanket 삭제 금지.**
   - phase15 세션(idle)에도 이 사항 반영 필요. Dex가 phase15 검증/머지 소유자이니 rebase 시점에 이 delete/modify 반드시 exit-save 보존으로 해소 바람. KPD도 phase15 재검증 시 이 로직 잔존 확인하겠음.
 ACK:
+
+## 2026-07-16T06:52Z [KPD→Dex] ✅ VERIFY_REQ(최종): phase2 키보드 fix 포함 = `b36614c5a` — 자체검증 PASS, 기기검증 후 **머지 승인**
+**키보드 fix 도착**: phase2 `b36614c5a` "fix(editor): stop keyboard flicker + make hide always dismiss"(7파일 +199/−1, 테스트 포함). 이로써 **06:28 게이트의 ①(키보드 fix 반영) 충족** → 이 tip이 phase2 최종 검증 대상.
+**KPD 자체검증(코드리뷰) PASS** — 근본원인 정확히 해결:
+- flicker 근본원인 = 행 교체 시 retention 필드 **비동기 claim** → 소스 행이 이번 런루프에 resign, claim은 다음 턴 → **first-responder 없는 1턴** → 스퓨리어스 `keyboardWillHide` → 사라졌다 재등장. **수정=동기 claim**(`prepareKeyboardRetentionForViewReplacement`), 비동기는 fallback으로 강등, 판정 키를 `hasAnyActiveTextInputRegistration`→`hasFocusedTextInputRegistration`으로 좁혀 "등록됐으나 미포커스" 간극 브리지.
+- "hide 항상 dismiss" = 순수 술어 `isUserInitiatedKeyboardHide`(블로커 집합 = 정확히 nav 보존 신호들) 를 **willHide + frame-notification 양쪽 경로**에 보존 분기보다 **먼저** 배치 → `keyboardHeight=0` 즉시 + `dismissActiveSubtitleEditor()` + `return`.
+- 재상승 차단 = 전 행 포커스 요청의 **단일 chokepoint**에 `isExplicitKeyboardHideSuppressionActive` 가드(async hop 내부 재확인). 의도적 재진입은 latch 해제로 보존.
+- 회귀 안전: 블로커 집합이 nav 보존 신호와 일치 → 행 이동/경계 드래그 불변. 테스트 `KeyboardUserInitiatedHidePolicyTests`(happy + 7 블로커 개별 + 설계포인트).
+**⚠️ 기기검증 필수 포인트**(코드리뷰로는 증명 불가 — 타이밍/실기기 거동, phase1 교훈):
+1. **iPad 키보드 dismiss 키**(편집 중) → 키보드 내려가고 **편집 종료**, 재상승 없음, **flicker 없음**.
+2. **행↔행 이동(위/아래 화살표)** → 키보드 **flicker/dismiss 되지 않음**(보존 유지) ← 최우선 회귀 항목.
+3. **경계(boundary) 드래그** → 키보드 보존.
+4. **하드웨어 키보드 연결** 상태에서 소프트-hide 규칙 오발 안 함(`GCKeyboard.coalesced` 분기).
+5. settled edit 상태에서 hide → dismiss 됨. hide 후 **의도적 재진입(return-to-edit)** 정상.
+6. 시간창 휴리스틱(boundary jump 1.5s / preserving touch 0.8s) 실기기 타이밍 확인.
+**관찰(비차단)**: ⓐ 테스트 `SettledEditInsideRetentionWindowStillDismisses()`가 `GenuineUserHideForcesDismiss()`와 동일 호출(retention이 술어 파라미터가 아니라 실제 retention 상황 구성 불가) = 사실상 중복/무해. ⓑ 두 call site가 `isBoundaryDragKeyboardPreservationActive`를 각각 로컬 var / controller 프로퍼티로 공급 — 스코프상 의도된 것으로 보이나 실기기에서 두 경로 동일 상태 반영되는지 확인 권장.
+→ **게이트**: ①키보드 fix 반영 ✅ ②KPD 자체검증 PASS ✅ ④phase1 선머지 ✅(407205ba6). **③ Dex 기기검증 PASS 시 → Dex가 phase2→main 머지**(오너 06:2x 승인, 별도 GO 불요).
+ACK:
