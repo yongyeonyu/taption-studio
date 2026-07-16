@@ -158,6 +158,38 @@ struct SubtitleMultilineTextInputViewTests {
     }
 
     @MainActor
+    @Test func textViewChangeImmediatelyNotifiesModelCommitScheduler() {
+        var textValue = "Before"
+        let bindingText = Binding<String>(
+            get: { textValue },
+            set: { textValue = $0 }
+        )
+        var focusedValue = true
+        let bindingFocused = Binding<Bool>(
+            get: { focusedValue },
+            set: { focusedValue = $0 }
+        )
+        var scheduledText: String?
+        let view = SubtitleMultilineTextInputView(
+            text: bindingText,
+            isFocused: bindingFocused,
+            font: .systemFont(ofSize: 16),
+            textColor: .white,
+            accessibilityIdentifier: "test.direct_commit_callback",
+            keyboardNavigationController: EditorTextInputNavigationController(),
+            onTextChanged: { scheduledText = $0 }
+        )
+        let coordinator = view.makeCoordinator()
+        let textView = UITextView()
+        textView.text = "Latest typed subtitle"
+
+        coordinator.textViewDidChange(textView)
+
+        #expect(textValue == "Latest typed subtitle")
+        #expect(scheduledText == "Latest typed subtitle")
+    }
+
+    @MainActor
     @Test func lockedInputBlocksTextMutationWhileKeepingViewFocused() {
         var textValue = "hello"
         let bindingText = Binding<String>(

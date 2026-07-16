@@ -562,6 +562,9 @@ struct SegmentTimelineBlockView: View, Equatable {
                         keyboardNavigationController: keyboardNavigationController,
                         keyboardNavigationMode: .timeline,
                         keyboardNavigationSegmentID: segment.id,
+                        onTextChanged: { newValue in
+                            scheduleTextCommit(for: newValue)
+                        },
                         onReturnWithoutShift: {
                             isTextFocused = false
                         },
@@ -583,9 +586,6 @@ struct SegmentTimelineBlockView: View, Equatable {
                             maxHeight: EditorTextScaleMetrics.timelineTextInputMaxHeight(for: editorInterfaceSettings)
                         )
                         .padding(.horizontal, edgeInset)
-                        .onChange(of: draftText) { _, newValue in
-                            scheduleTextCommit(for: newValue)
-                        }
                         .accessibilityLabel("Subtitle segment text")
                         .accessibilityIdentifier("field.subtitle_timeline_text.\(segment.index)")
                 } else if usesRetainedStaticTextLayer {

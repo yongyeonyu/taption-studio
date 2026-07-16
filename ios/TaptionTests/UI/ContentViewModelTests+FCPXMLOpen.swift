@@ -136,6 +136,81 @@ extension ContentViewModelTests {
         ])
     }
 
+    @Test func loadTaptionFCPXMLUsesCanonicalAssetsSRTAcrossClipBoundaries() async throws {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory
+            .appendingPathComponent("FCPXMLCanonicalSRT-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: dir) }
+
+        let videoURL = dir.appendingPathComponent("canonical_source.mov")
+        try await makeTinyNLEVideo(at: videoURL, frameCount: 60)
+
+        func atFrame(_ frame: Int) -> TimeInterval { (Double(frame) + 0.5) / 30.0 }
+        func lengthFrames(_ frames: Int) -> TimeInterval { (Double(frames) - 0.5) / 30.0 }
+
+        let video = FinalCutProjectExportVideo(
+            fileURL: videoURL,
+            displayName: videoURL.lastPathComponent,
+            duration: atFrame(60),
+            fps: 30,
+            width: 160,
+            height: 90
+        )
+        let clips = [
+            FinalCutProjectExportClip(
+                fileURL: videoURL,
+                displayName: "A",
+                timelineStart: 0,
+                sourceStart: 0,
+                duration: lengthFrames(30)
+            ),
+            FinalCutProjectExportClip(
+                fileURL: videoURL,
+                displayName: "B",
+                timelineStart: atFrame(30),
+                sourceStart: atFrame(30),
+                duration: lengthFrames(30)
+            )
+        ]
+        let savedSubtitle = SubtitleSegment(
+            index: 1,
+            start: atFrame(20),
+            end: atFrame(40),
+            text: "Saved text crossing the clip boundary"
+        )
+        let projectURL = dir.appendingPathComponent("Canonical.fcpxml")
+        _ = try TaptionFCPXMLProjectWriter().write(
+            to: projectURL,
+            video: video,
+            subtitles: [savedSubtitle],
+            clips: clips,
+            environment: .empty,
+            styleSettings: SubtitleStyleSettings()
+        )
+
+        let xml = try String(contentsOf: projectURL, encoding: .utf8)
+        let reconstructed = FinalCutProjectImport.reconstruct(FinalCutProjectImport.parse(xml))
+        #expect(reconstructed.subtitles.count == 2)
+
+        var loadedEvents: [[String: AutomationLogValue]] = []
+        let model = ContentViewModel(
+            previewMode: false,
+            automationLogger: { event, fields in
+                if event == "fcpxml_project_loaded" {
+                    loadedEvents.append(fields)
+                }
+            }
+        )
+        model.loadFCPXMLProject(from: projectURL)
+
+        #expect(model.subtitles.count == 1)
+        #expect(model.subtitles.first?.text == savedSubtitle.text)
+        #expect(abs((model.subtitles.first?.start ?? 0) - savedSubtitle.start) < 0.01)
+        #expect(abs((model.subtitles.first?.end ?? 0) - savedSubtitle.end) < 0.01)
+        #expect(loadedEvents.last?["subtitle_source"] == .string("canonical_assets_srt"))
+    }
+
     @Test func loadFCPXMLProjectWithoutSidecarSelectsFirstClip() async throws {
         let fm = FileManager.default
         let dir = fm.temporaryDirectory

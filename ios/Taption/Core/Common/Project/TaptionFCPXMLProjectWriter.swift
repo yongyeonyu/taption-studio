@@ -18,8 +18,9 @@ nonisolated struct TaptionFCPXMLProjectSaveResult: Equatable, Sendable {
 }
 
 /// Writes the canonical project as `<name>.fcpxml` plus a sibling
-/// `<name>.assets` directory. FCPXML owns clips/cuts/titles; the assets directory
-/// owns `<name>.srt`, `manifest.json`, and versioned Taption-only state.
+/// `<name>.assets` directory. FCPXML owns clips/cuts and an interoperable title
+/// projection; the validated assets SRT owns the canonical subtitle document.
+/// The assets directory also owns `manifest.json` and versioned Taption-only state.
 ///
 /// Pure disk I/O (no view model) so the save round trip is unit-testable
 /// device-free: parse the emitted `.fcpxml` back with `FinalCutProjectImport`

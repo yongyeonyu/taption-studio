@@ -84,6 +84,9 @@ extension SubtitleEditorRowView {
                             keyboardNavigationController: keyboardNavigationController,
                             keyboardNavigationMode: .subtitleEditor,
                             keyboardNavigationSegmentID: segment.id,
+                            onTextChanged: { newValue in
+                                scheduleTextCommit(for: newValue)
+                            },
                             onReturnWithoutShift: {
                                 isTextFocused = false
                             },
@@ -113,9 +116,6 @@ extension SubtitleEditorRowView {
                                 )
                             )
                             .accessibilityIdentifier("field.subtitle_segment_text.\(displayIndex)")
-                            .onChange(of: draftText) { _, newValue in
-                                scheduleTextCommit(for: newValue)
-                            }
                     } else {
                         ZStack(alignment: .leading) {
                             subtitleEditorDisplayText

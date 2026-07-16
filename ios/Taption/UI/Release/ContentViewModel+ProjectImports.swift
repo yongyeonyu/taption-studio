@@ -495,6 +495,21 @@ extension ContentViewModel {
         }
         let editEnvironment = assetState?.editEnvironment
         let restoredWorkspace = editEnvironment?.editor?.workspace
+        let canonicalSRTURL = TaptionFCPXMLProjectWriter.srtSidecarURL(for: url)
+        let canonicalSubtitles: [SubtitleSegment]?
+        let subtitleSource: String
+        if assetState != nil,
+           let canonicalSRT = try? String(contentsOf: canonicalSRTURL, encoding: .utf8) {
+            // Taption keeps one canonical subtitle document in the validated
+            // assets SRT. FCPXML titles are an interoperability projection and
+            // may be split at clip boundaries, so rebuilding the document from
+            // those titles can grow or shift subtitles on every save/reopen.
+            canonicalSubtitles = SRTParser.parse(canonicalSRT)
+            subtitleSource = "canonical_assets_srt"
+        } else {
+            canonicalSubtitles = nil
+            subtitleSource = "fcpxml_titles"
+        }
         // Restore the saved selected clip only when its id still exists in the
         // reconstructed spine; otherwise select the first clip.
         let restoredSelectedClipID = editEnvironment?.editor?.selectedNLEClipID
@@ -552,7 +567,7 @@ extension ContentViewModel {
         }
 
         subtitles = normalizedImportedSubtitles(
-            reconstructed.subtitles,
+            canonicalSubtitles ?? reconstructed.subtitles,
             fps: currentImportedSubtitleNormalizationFPS
         )
         let restoredPlayheadFrame: Int? = editEnvironment?.editor?.lastPlayheadFrame.flatMap { frame in
@@ -613,7 +628,6 @@ extension ContentViewModel {
 
         loadedAISSProjectURL = url
         AISSProjectVADAssetStore.restoreAsset(projectURL: url)
-        let canonicalSRTURL = TaptionFCPXMLProjectWriter.srtSidecarURL(for: url)
         if FileManager.default.fileExists(atPath: canonicalSRTURL.path) {
             replaceSelectedSrtURL(with: canonicalSRTURL)
             projectEditableFinalTrackURL = canonicalSRTURL
@@ -650,6 +664,7 @@ extension ContentViewModel {
                 "filename": .string(AutomationLogger.pathTail(url)),
                 "clip_count": .int(clips.count),
                 "segment_count": .int(subtitles.count),
+                "subtitle_source": .string(subtitleSource),
                 "total_frames": .int(totalFrames),
                 "media_attached": .bool(mediaExists),
                 "edit_environment": .bool(editEnvironment != nil),

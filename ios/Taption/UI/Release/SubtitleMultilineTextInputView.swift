@@ -13,6 +13,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
     @ObservedObject private var textSynchronizationStore: EditorTextSynchronizationStore
     var keyboardNavigationMode: KeyboardNavigationOverlayMode?
     var keyboardNavigationSegmentID: UUID?
+    var onTextChanged: (String) -> Void = { _ in }
     var onReturnWithoutShift: () -> Void = {}
     var onMoveUp: (() -> Void)?
     var onMoveDown: (() -> Void)?
@@ -33,6 +34,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         keyboardNavigationController: EditorTextInputNavigationController,
         keyboardNavigationMode: KeyboardNavigationOverlayMode? = nil,
         keyboardNavigationSegmentID: UUID? = nil,
+        onTextChanged: @escaping (String) -> Void = { _ in },
         onReturnWithoutShift: @escaping () -> Void = {},
         onMoveUp: (() -> Void)? = nil,
         onMoveDown: (() -> Void)? = nil,
@@ -55,6 +57,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         )
         self.keyboardNavigationMode = keyboardNavigationMode
         self.keyboardNavigationSegmentID = keyboardNavigationSegmentID
+        self.onTextChanged = onTextChanged
         self.onReturnWithoutShift = onReturnWithoutShift
         self.onMoveUp = onMoveUp
         self.onMoveDown = onMoveDown
@@ -448,6 +451,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
                 )
             }
             parent.text = clamped
+            parent.onTextChanged(clamped)
             if let segmentID = parent.keyboardNavigationSegmentID {
                 parent.keyboardNavigationController.synchronizeTextState(
                     segmentID: segmentID,
