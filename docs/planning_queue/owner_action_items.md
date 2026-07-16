@@ -244,3 +244,16 @@ phase15가 내 플래그로 Save-As를 **새 유료 기능으로 추가**(비광
 - (B) 추가 유지 + UX: 기본 Save 직행 + Save As는 별도 버튼/롱프레스.
 - (C) 추가 안 함(원래 유료 동작=Save 직행으로 되돌림). 
 - KPD 의견: 원래 없던 기능이니 대표님 선호대로. 유지하면 (B)가 방해 적음.
+
+---
+## 📌 미해결 요약 (2026-07-16, 정본) — 위 개별 ⬜ 마크는 stale(미갱신)
+**dev/기능 결정 = 전부 해소.** (S·O2·올가미·ABC·가나다·F1·C1·D2·P5'·A1·B3·배터리·J1
+= ✅블록 반영 / Save-As=제거 확정 / export·save 테스트=재작성 확정.)
+
+**남은 대표님 항목 = phase15 릴리즈 값 3건뿐**(객관식 아님·앱스토어 등록 시점, 지금 급하지 않음):
+1. 가격 티어(App Store Connect 실제 숫자) — 코드엔 "Paid upfront"까지만.
+2. marketing/support/privacy URL(Notion) 라이브 확인.
+3. App Privacy "Data Not Collected" 라벨 최종 승인.
+
+그 외: phase13(대본모드 L-UX)·phase14(TTS N계열)는 **보류 중**이라, 착수 시 각 결정이
+새로 생김(지금은 없음).
