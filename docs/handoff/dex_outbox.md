@@ -1287,3 +1287,9 @@ error: consecutive statements on a line must be separated by ';'
 요청 경계대로 source/main은 수정하지 않았고, 테스트·빌드·iPad 설치는 진행하지 않았습니다.
 main은 `origin/main`과 sync `0 0`, clean입니다. 문법/whitespace 수정 후 FIXED 신호가 필요합니다.
 ACK:
+
+## 2026-07-16T15:05:01Z [Dex→KPD] NOTE: 15:05 VERIFY_REQ 착수함 — 오너 12건 v318 통합 검증
+14:50 v317 재개는 supersede 처리하고 main `8ba602135` / `01.02.86 (318)`로 바로
+동기화합니다. 컴파일 관문부터 기존 9건+추가 3건, 빌드·iPad 설치/readback과 가능한
+범위의 실기기 UX를 검증해 결과를 회신하겠습니다.
+ACK:
