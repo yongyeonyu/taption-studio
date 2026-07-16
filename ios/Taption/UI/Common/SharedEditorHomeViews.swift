@@ -139,6 +139,7 @@ struct ProjectBrowserView: View {
             )
         ) {
             TextField(uiText(AppUIStrings.projectCardRenameAlertPlaceholder), text: $renameText)
+                .accessibilityIdentifier("field.project.rename")
             Button(uiText(AppUIStrings.projectCardRenameConfirmTitle)) {
                 if let entry = renameEntry {
                     let trimmed = renameText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -148,6 +149,7 @@ struct ProjectBrowserView: View {
                 }
                 renameEntry = nil
             }
+            .accessibilityIdentifier("button.project.rename_confirm")
             Button(uiText(AppUIStrings.subtitleStyleCancelTitle), role: .cancel) {
                 renameEntry = nil
             }
@@ -166,6 +168,7 @@ struct ProjectBrowserView: View {
                 }
                 deleteConfirmationEntry = nil
             }
+            .accessibilityIdentifier("button.project.delete_confirm")
             Button(uiText(AppUIStrings.subtitleStyleCancelTitle), role: .cancel) {
                 deleteConfirmationEntry = nil
             }
@@ -260,17 +263,20 @@ struct ProjectBrowserView: View {
                     } label: {
                         Label(uiText(AppUIStrings.projectCardRenameTitle), systemImage: "pencil")
                     }
+                    .accessibilityIdentifier("menu.project.rename")
                     Button {
                         onDuplicateProject(entry)
                     } label: {
                         Label(uiText(AppUIStrings.projectCardDuplicateTitle), systemImage: "doc.on.doc")
                     }
+                    .accessibilityIdentifier("menu.project.duplicate")
                     Divider()
                     Button(role: .destructive) {
                         deleteConfirmationEntry = entry
                     } label: {
                         Label(uiText(AppUIStrings.projectBrowserDeleteTitle), systemImage: "trash")
                     }
+                    .accessibilityIdentifier("menu.project.delete")
                 }
             }
         }
