@@ -86,43 +86,47 @@ extension EditorSettingsPopupView {
         )
     }
 
-    var accentThemeRow: some View {
-        menuSettingRow(
-            title: uiText(AppUIStrings.settingsAccentThemeTitle),
-            detail: uiText(AppUIStrings.settingsAccentThemeDetail)
-        ) {
-            HStack(spacing: 10) {
-                ForEach(EditorAccentTheme.allCases, id: \.self) { theme in
-                    accentThemeSwatch(theme)
+    var accentThemeRow: AnyView {
+        AnyView(
+            menuSettingRow(
+                title: uiText(AppUIStrings.settingsAccentThemeTitle),
+                detail: uiText(AppUIStrings.settingsAccentThemeDetail)
+            ) {
+                HStack(spacing: 10) {
+                    ForEach(EditorAccentTheme.allCases, id: \.self) { theme in
+                        accentThemeSwatch(theme)
+                    }
                 }
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("picker.settings.accent_theme")
             }
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("picker.settings.accent_theme")
-        }
+        )
     }
 
-    private func accentThemeSwatch(_ theme: EditorAccentTheme) -> some View {
+    private func accentThemeSwatch(_ theme: EditorAccentTheme) -> AnyView {
         let isSelected = settings.accentTheme == theme
         let palette = editorInterfaceSettings.palette
-        return Button {
-            onChange(settings.updatingAccentTheme(theme))
-        } label: {
-            Circle()
-                .fill(theme.darkAccent)
-                .frame(width: 24, height: 24)
-                .overlay(Circle().stroke(palette.border, lineWidth: 1))
-                .overlay(
-                    Circle()
-                        .stroke(palette.primaryText, lineWidth: isSelected ? 2 : 0)
-                        .padding(-4)
-                )
-                .frame(width: 40, height: 40)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(uiText(accentThemeDisplayName(theme)))
-        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
-        .accessibilityIdentifier("button.settings.accent_theme.\(theme.rawValue)")
+        return AnyView(
+            Button {
+                onChange(settings.updatingAccentTheme(theme))
+            } label: {
+                Circle()
+                    .fill(theme.darkAccent)
+                    .frame(width: 24, height: 24)
+                    .overlay(Circle().stroke(palette.border, lineWidth: 1))
+                    .overlay(
+                        Circle()
+                            .stroke(palette.primaryText, lineWidth: isSelected ? 2 : 0)
+                            .padding(-4)
+                    )
+                    .frame(width: 40, height: 40)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(uiText(accentThemeDisplayName(theme)))
+            .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+            .accessibilityIdentifier("button.settings.accent_theme.\(theme.rawValue)")
+        )
     }
 
     private func accentThemeDisplayName(_ theme: EditorAccentTheme) -> String {
@@ -506,7 +510,7 @@ extension EditorSettingsPopupView {
                 onChange(copy.normalized)
             }
         )
-        return waveformCompactSlider(
+        return sliderValueRow(
             title: uiText(AppUIStrings.settingsWaveformFloorTitle),
             detail: uiText(AppUIStrings.settingsWaveformFloorDetail),
             value: floorBinding,
@@ -529,7 +533,7 @@ extension EditorSettingsPopupView {
             }
         )
 
-        return waveformCompactSlider(
+        return sliderValueRow(
             title: uiText(AppUIStrings.settingsWaveformHeightTitle),
             detail: uiText(AppUIStrings.settingsWaveformHeightDetail),
             value: heightBinding,
@@ -567,48 +571,6 @@ extension EditorSettingsPopupView {
             accessibilityID: "picker.settings.waveform_resolution",
             maxControlWidth: 210
         )
-    }
-
-    func waveformCompactSlider(
-        title: String,
-        detail: String,
-        value: Binding<Double>,
-        range: ClosedRange<Double>,
-        step: Double,
-        valueText: String,
-        minLabel: String,
-        maxLabel: String,
-        accessibilityID: String
-    ) -> some View {
-        settingCard {
-            HStack(alignment: .center, spacing: 10) {
-                settingLabelCell(title: title, detail: detail)
-
-                Spacer(minLength: 8)
-
-                Text(minLabel)
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(editorInterfaceSettings.palette.mutedText)
-                    .frame(width: 32, alignment: .trailing)
-
-                Slider(value: value, in: range, step: step)
-                    .tint(editorInterfaceSettings.palette.accentPrimary)
-                    .accessibilityIdentifier(accessibilityID)
-                    .frame(maxWidth: 120)
-
-                Text(maxLabel)
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(editorInterfaceSettings.palette.mutedText)
-                    .frame(width: 38, alignment: .leading)
-
-                Text(valueText)
-                    .font(.system(size: 13, weight: .bold, design: .monospaced))
-                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                    .frame(minWidth: 50, minHeight: Metrics.valueBadgeHeight)
-                    .background(editorInterfaceSettings.palette.badgeBackground)
-                    .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
-            }
-        }
     }
 
     var voiceInputLocaleRow: some View {
@@ -713,16 +675,39 @@ extension EditorSettingsPopupView {
 
     var displayCategoryContent: some View {
         VStack(alignment: .leading, spacing: Metrics.rowSpacing) {
+            displayAppearanceSection
+            displaySubtitleSection
+            displayWaveformSection
+        }
+    }
+
+    /// Keep the Display tab split into small result-builder trees. Adding the
+    /// accent picker made the former single VStack deeply instantiate all ten
+    /// heterogeneous rows at once, which overflowed Swift's generic metadata
+    /// resolver on physical iPad when the tab first appeared.
+    private var displayAppearanceSection: some View {
+        VStack(alignment: .leading, spacing: Metrics.rowSpacing) {
             accentThemeRow
             playbackWidgetPositionRow
             portraitKeyboardPositionRow
             timeFrameWidgetToggle
             subtitlePreviewWidgetToggle
+        }
+    }
+
+    private var displaySubtitleSection: some View {
+        VStack(alignment: .leading, spacing: Metrics.rowSpacing) {
             subtitleStartTimeToggle
             subtitleEndTimeToggle
             subtitleTimeFormatRow
             textSizeRow
-            if !showsVoiceSettings {
+        }
+    }
+
+    @ViewBuilder
+    private var displayWaveformSection: some View {
+        if !showsVoiceSettings {
+            VStack(alignment: .leading, spacing: Metrics.rowSpacing) {
                 waveformFloorRow
                 waveformHeightRow
                 waveformResolutionRow

@@ -579,7 +579,9 @@ extension EditorCanvasView {
             prepareNonTextPopupPresentation("editor_settings")
             isSubtitleStylePopupPresented = false
             isWhisperRecognitionPopupPresented = false
-            editorSettingsInitialCategory = .control
+            editorSettingsInitialCategory = KeyboardConfig.shared.forcedEditorSettingsCategoryRawValue
+                .flatMap(EditorSettingsPopupView.SettingsCategory.init(rawValue:))
+                ?? .control
             editorSettingsOpensWaveformVADAdvanced = false
             onRefreshTemporaryWorkspaceUsage()
             isEditorSettingsPopupPresented = true

@@ -2932,7 +2932,7 @@ final class TaptionUITests: XCTestCase {
 
         let categoryChecks: [(buttonID: String, representativeID: String)] = [
             ("button.settings.category.control", "slider.settings.zoom_window_duration"),
-            ("button.settings.category.display", "slider.settings.text_size"),
+            ("button.settings.category.display", "picker.settings.accent_theme"),
             ("button.settings.category.speech", "button.settings.waveform_vad.advanced"),
             ("button.settings.category.system", "picker.settings.voice_input_locale")
         ]
@@ -2956,6 +2956,29 @@ final class TaptionUITests: XCTestCase {
             assertStableFrame(loadButton.frame, baseLoadFrame, label: "\(check.buttonID) load footer")
             assertStableFrame(saveButton.frame, baseSaveFrame, label: "\(check.buttonID) save footer")
         }
+    }
+
+    @MainActor
+    func testSettingsDisplayCategoryOpensWithoutCrash() throws {
+        let app = launchAppWithLocalFixture()
+
+        let settingsButton = app.buttons[settingsTitle].firstMatch
+        XCTAssertTrue(settingsButton.waitForExistence(timeout: 8), "Missing Settings button")
+        settingsButton.tap()
+
+        let settingsPanel = app.descendants(matching: .any)["panel.settings"].firstMatch
+        XCTAssertTrue(settingsPanel.waitForExistence(timeout: 5), "Settings popup did not open")
+
+        let displayCategory = app.buttons["button.settings.category.display"].firstMatch
+        XCTAssertTrue(displayCategory.waitForExistence(timeout: 3), "Missing Display settings category")
+        displayCategory.tap()
+
+        let accentThemePicker = app.descendants(matching: .any)["picker.settings.accent_theme"].firstMatch
+        XCTAssertTrue(
+            accentThemePicker.waitForExistence(timeout: 5),
+            "Display settings did not finish rendering the Accent Theme picker"
+        )
+        XCTAssertEqual(app.state, .runningForeground, "App terminated while opening Display settings")
     }
 
     /// DEX-104 / KPD-083 device proof: with the env-gated model-storage
