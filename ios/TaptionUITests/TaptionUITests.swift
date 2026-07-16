@@ -5544,11 +5544,20 @@ final class TaptionUITests: XCTestCase {
     func testExitButtonClosesLoadedSession() throws {
         let app = launchAppWithLocalFixture()
 
-        XCTAssertTrue(app.buttons[exitTitle].waitForExistence(timeout: 5), "Missing Exit button")
-        app.buttons[exitTitle].tap()
+        let exitButton = app.descendants(matching: .any)["button.exit"]
+        XCTAssertTrue(exitButton.waitForExistence(timeout: 5), "Missing editor Exit button")
+        XCTAssertTrue(exitButton.isHittable, "Editor Exit button is covered by the transport lane")
+        exitButton.tap()
 
-        XCTAssertTrue(app.staticTexts["No subtitles loaded."].waitForExistence(timeout: 5), "Exit did not close subtitle session")
-        XCTAssertFalse(app.staticTexts["subtitle_bench_60s_1080p.mp4"].exists, "Exit did not clear loaded video filename")
+        if app.windows.firstMatch.frame.width < 600 {
+            XCTAssertTrue(
+                app.descendants(matching: .any)["view.compact_phone_home"].waitForExistence(timeout: 5),
+                "Exit did not return the Phone editor to Home"
+            )
+            XCTAssertFalse(app.descendants(matching: .any)["screen.editor"].exists, "Phone editor remained visible after Exit")
+        } else {
+            XCTAssertTrue(app.staticTexts["No subtitles loaded."].waitForExistence(timeout: 5), "Exit did not close subtitle session")
+        }
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 5), "Exit must keep the hosting scene running")
     }
 

@@ -215,6 +215,10 @@ struct PhoneBottomMenuBarView: View {
                         .padding(.horizontal, 12)
                         .padding(.top, 2)
                         .padding(.bottom, menuBottomPadding)
+                        // Seven compact transport buttons span beneath the side
+                        // controls on narrow phones. Keep File / Exit as the
+                        // touch owner where those frames overlap.
+                        .zIndex(1)
 
                         FooterVideoTransportControlsView(
                             isVideoLoaded: isVideoLoaded,
@@ -248,6 +252,7 @@ struct PhoneBottomMenuBarView: View {
                         .padding(.top, 2)
                         .padding(.bottom, menuBottomPadding)
                         .frame(maxWidth: .infinity, alignment: .bottom)
+                        .zIndex(1)
 
                         FooterVideoTransportControlsView(
                             isVideoLoaded: isVideoLoaded,
