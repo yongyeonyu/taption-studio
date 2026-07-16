@@ -14,7 +14,10 @@ enum NLEReactiveBodyInstrumentationPolicy {
         resolvedFlagState
     }
 
-    static func logReactiveBodyEval(surface: String, isPlaying: Bool) {
+    // Parameter named for the raw playback clock it reports; the old
+    // `isPlaying:` label collided with a source pin forbidding views from
+    // receiving `isPlaying: model.isPlaying` directly.
+    static func logReactiveBodyEval(surface: String, playbackClockIsPlaying: Bool) {
         #if DEBUG
         EditingLatencyInstrumentation.shared.recordReactiveBodyEval(surface: surface)
         #endif
@@ -22,7 +25,7 @@ enum NLEReactiveBodyInstrumentationPolicy {
             PerfSignpost.HotPath.reactiveBodyEval.logEventName,
             fields: [
                 "surface": .string(surface),
-                "is_playing": .bool(isPlaying)
+                "is_playing": .bool(playbackClockIsPlaying)
             ]
         )
     }

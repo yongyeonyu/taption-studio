@@ -1113,7 +1113,7 @@ struct TimelineViewportCanvas<Content: View>: View {
             #if DEBUG
             let _ = NLEReactiveBodyInstrumentationPolicy.logReactiveBodyEval(
                 surface: "timelineViewportCanvas",
-                isPlaying: isInterpolatingPlayback
+                playbackClockIsPlaying: isInterpolatingPlayback
             )
             #endif
             let renderFrame = playbackRenderClock.renderFrame(

@@ -168,14 +168,10 @@ struct NLEClipStripTimelineLayoutTests {
     }
 
     @Test func edgeAutoScrollModifierStartsWhenItAppearsAlreadyActive() throws {
-        let source = try sourceText("Taption/UI/Release/SubtitleFrameTrackView.swift")
-        let modifierSource = try sourceSlice(
-            in: source,
-            from: "struct TimelineDragEdgeAutoScrollModifier: ViewModifier {",
-            to: "struct SubtitleTimelineTextLayoutPass {"
-        )
+        // The modifier was extracted from SubtitleFrameTrackView into its own file.
+        let modifierSource = try sourceText("Taption/UI/Release/TimelineDragEdgeAutoScrollModifier.swift")
         let appearSource = try sourceSlice(
-            in: String(modifierSource),
+            in: modifierSource,
             from: ".onAppear {",
             to: ".onChange(of: isActive)"
         )
@@ -254,7 +250,9 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(waveformSource.contains("let timelineDurationMicros: Int64"))
         #expect(waveformSource.contains("timelineDuration: timelineDuration"))
         #expect(waveformSource.contains("self.timelineTotalFrames = max(1, timelineTotalFrames)"))
-        #expect(viewModelSource.contains("beginNLEMultisourceWaveformPlaceholder(reason: reason, clipCount: clips.count)"))
+        // The placeholder call moved into the NLE runtime-media split.
+        let runtimeMediaSource = try sourceText("Taption/UI/Release/ContentViewModel+NLERuntimeMedia.swift")
+        #expect(runtimeMediaSource.contains("beginNLEMultisourceWaveformPlaceholder(reason: reason, clipCount: clips.count)"))
     }
 
     @Test func mediaOpenCutBoundaryPrescanMergesWithoutReplacingExactCandidates() throws {
@@ -300,7 +298,7 @@ struct NLEClipStripTimelineLayoutTests {
         let detectorCall = try sourceSlice(
             in: source,
             from: "let result = await VideoCutBoundaryBackgroundDetector.detectPreciseClipCuts(",
-            to: "                )\n                await MainActor.run { [weak self] in"
+            to: "// Progressive callbacks normally applied every split already;"
         )
 
         #expect(detectorCall.contains("onResolvedBoundary: { frame, boundaryIndex in"))
@@ -357,7 +355,10 @@ struct NLEClipStripTimelineLayoutTests {
         )
         let canvasGuideSource = try sourceSlice(
             in: panelSource,
-            from: "if isVideoLoaded && canvasGuideRect.width > 0",
+            // 01.02.85: the guide/subtitle overlays deliberately read
+            // committed-derived rects (gesture-invariant) so preview ticks
+            // stop re-laying overlay subtrees.
+            from: "if isVideoLoaded && committedCanvasGuideRect.width > 0",
             to: "if isCanvasAdjustModeActive"
         )
         let playerViewSource = try sourceSlice(
@@ -398,7 +399,7 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(panelSource.contains("private static func videoSafeContainerRect"))
         #expect(panelSource.contains(".stroke(Color.blue.opacity(0.50), lineWidth: 1)"))
         #expect(panelSource.contains(".frame(width: safeVideoRect.width, height: safeVideoRect.height)"))
-        #expect(panelSource.contains("videoContentRect: canvasGuideRect"))
+        #expect(panelSource.contains("videoContentRect: committedCanvasGuideRect"))
         #expect(panelSource.contains("let videoPlayerHostRect = isCanvasAdjustModeActive"))
         #expect(panelSource.contains("let videoPlayerRenderTargetRect = isCanvasAdjustModeActive"))
         #expect(panelSource.contains("let videoPlayerRenderSettings = isCanvasAdjustModeActive"))
@@ -420,8 +421,8 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(panelSource.contains("guard max(horizontalDistance, verticalDistance) >= dragAxisLockThreshold else"))
         #expect(String(overflowSource).contains("contentRect: committedAdjustedVideoContentRect"))
         #expect(String(overflowSource).contains("containerRect: committedCanvasGuideRect"))
-        #expect(String(canvasGuideSource).contains(".frame(width: canvasGuideRect.width, height: canvasGuideRect.height)"))
-        #expect(String(canvasGuideSource).contains(".position(x: canvasGuideRect.midX, y: canvasGuideRect.midY)"))
+        #expect(String(canvasGuideSource).contains(".frame(width: committedCanvasGuideRect.width, height: committedCanvasGuideRect.height)"))
+        #expect(String(canvasGuideSource).contains(".position(x: committedCanvasGuideRect.midX, y: committedCanvasGuideRect.midY)"))
         #expect(!String(canvasGuideSource).contains("adjustedVideoContentRect"))
         #expect(widgetsSource.contains("onApplyVideoCanvasDisplaySettingsToAllClips: onApplyVideoCanvasDisplaySettingsToAllClips"))
         #expect(panelSource.contains("isCanvasControlsPresented = false"))

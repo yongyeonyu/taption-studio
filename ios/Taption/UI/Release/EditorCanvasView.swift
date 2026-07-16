@@ -642,7 +642,7 @@ struct EditorCanvasView: View {
         #if DEBUG
         let _ = NLEReactiveBodyInstrumentationPolicy.logReactiveBodyEval(
             surface: "editorCanvasView",
-            isPlaying: isPlaying
+            playbackClockIsPlaying: isPlaying
         )
         #endif
         GeometryReader { proxy in

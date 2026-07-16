@@ -395,7 +395,7 @@ struct ContentView: View {
         #if DEBUG
         let _ = NLEReactiveBodyInstrumentationPolicy.logReactiveBodyEval(
             surface: "contentView",
-            isPlaying: model.isPlaying
+            playbackClockIsPlaying: model.isPlaying
         )
         #endif
         mainNavigationStack

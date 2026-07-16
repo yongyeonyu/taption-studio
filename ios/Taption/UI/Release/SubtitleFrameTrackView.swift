@@ -867,7 +867,7 @@ struct SubtitleFrameTrackView: View, Equatable {
         let fps = context.videoState.normalizedFPS
         let _ = NLEReactiveBodyInstrumentationPolicy.logReactiveBodyEval(
             surface: "subtitleFrameTrackView",
-            isPlaying: context.isPlaying
+            playbackClockIsPlaying: context.isPlaying
         )
         let displaySubtitles = displayRowsCache.rows(
             subtitlesRevision: context.subtitlesRevision,
