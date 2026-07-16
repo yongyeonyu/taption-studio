@@ -29,6 +29,7 @@ KPD가 복귀할 때 `main`과 작업 선반을 다시 맞추기 위한 Dex 승�
 | 19 | `cf12b5438` | `3ee158156` + lifecycle test `e86fcef1a` | 낮은 confidence 인식 행을 display-only 회색·점선으로 표시하고 사용자 텍스트 편집 시 표시 제거 | confidence 정책·row UI·VM publish/edit-clear 29/29 PASS, generic iOS build PASS |
 | 20 | `2f9f31bae` | `b3d7f134d` + lifecycle test `c62ec41be` | 마이크 입력의 raw RMS/peak를 기존 meter cadence에서 한 번만 계산하고 지속 low-volume/clipping만 mic icon에 경고, 정상 입력이 이어지면 해제 | recording-quality policy·VM event lifecycle·VAD/menu/theme 회귀 37/37 PASS, generic iOS build PASS |
 | 21 | `34378410e` | `801927870` + overlap fix `807fe5dad` | 사용자 지정 구간/현재 시점 이후를 STT2로 재인식하는 공용 R6 엔진과 기존 행 splice 정책 추가; 보존 행·범위 밖 행에 조금이라도 겹치는 새 후보는 폐기하도록 fail-closed 보강 | partial re-recognition·selective STT2 planner/assembly/contract 25/25 PASS, generic iOS build PASS |
+| 22 | `07a473ad2` | `d04a9226d` + ramp fix `7609ec78b` | 음성 구간에서 배경음악을 기본 -12dB로 낮추는 Q5 순수 ramp planner와 AVAudioMix applier 추가; 상승·하강 ramp 두 개를 수용하지 못하는 짧은 간격은 병합해 중첩 ramp 방지 | audio-ducking planner 10/10 PASS, generic iOS build PASS |
 
 ## 대표님 확인 또는 실기기 검증 필요
 
@@ -72,6 +73,11 @@ KPD가 복귀할 때 `main`과 작업 선반을 다시 맞추기 위한 Dex 승�
   이 커밋에 포함되지 않아 현재 사용자 표면에서는 호출되지 않는다. 해당 UI owner와
   진행 여부를 대표님이 확인해야 하며, 연결 뒤에는 실제 iPad 모델로 선택 구간만
   재인식되는지, 수동 편집 행 보존과 최종 overlap 0을 별도 검증해야 한다.
+- Q5 audio ducking은 순수 계획기와 AVAudioMix 생성기까지만 승격했으며 현재 export
+  파이프라인이나 설정 UI에는 연결되지 않아 기존 출력 동작을 바꾸지 않는다. 제품
+  노출 여부와 배경음악 track 선택 UX는 대표님 확인이 필요하고, 연결 후에는 실제
+  voiceover/music export에서 -12dB 체감, 경계 click 없음, 원음 speech gain 보존을
+  청취 검증해야 한다.
 
 ## 보류 중인 KPD 상태
 
