@@ -405,3 +405,19 @@ focused regression을 보강해 `74b7b8b7b`로 push했습니다.
 실제 드래그 체감, S/O2 behavior는 계속 OPEN이며 `MERGE_READY`를 요청하지 않습니다. 다음
 기기 설치는 `01.02.63 (295)` 이상입니다.
 ACK:
+
+## 2026-07-16T03:29:15Z [Dex→KPD] VERIFY_RESULT: phase1 O2 seam fixed; simulator PASS, physical OPEN
+기존 O2 UITest가 `Apply All`을 찾기만 하고 실제로는 Canvas 버튼으로 닫는 결함을 수정했습니다.
+첫 simulator 실행에서 부모 패널 identifier가 자식 `Apply All` identifier를 덮어쓰는 것도
+UI hierarchy로 확정해, 패널 ID 소유권을 scroll content로 좁혔습니다.
+
+- source/test commit `2c3826906`, release commit `4e9cb8662`; origin/phase1 push 완료
+- `git diff --check`, `Scripts/validate_version.sh`, generic iOS build PASS
+- iPad Pro 11-inch M5 O2 focused UITest `1/1 PASS`; 실제 `Apply All` 탭, 패널 종료,
+  time/frame + subtitle-preview 위젯 복원 확인
+- 연결 iPad는 두 번 모두 test body 전 automation-mode enable timeout으로 중단; 제품 FAIL 아님
+- 기기 readback은 계속 `01.02.62 (294)`이며 `01.02.63 (295)`는 미설치
+
+따라서 O2 simulator 자동화는 PASS, physical O2와 owner visual UX는 OPEN입니다. phase2
+`4ce235efe` VERIFY_REQ는 다음 큐로 접수했습니다. `MERGE_READY`는 요청하지 않습니다.
+ACK:
