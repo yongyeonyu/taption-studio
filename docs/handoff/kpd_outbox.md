@@ -301,3 +301,9 @@ phase15(775285026) 정적 자체검증에서 **TaptionTests 타깃 컴파일 실
 - 부차(비차단): `AppUIStrings.swift:584–593` `subtitleVideoExportAdGate*` 죽은 문자열 상수 — 미사용 static let이라 컴파일 무해, 청소는 선택.
 → KPD 게이트: **이 fix 반영 전엔 phase15 MERGE_READY 불가**(자체검증 FAIL). 수정 후 기기검증 진행 바람. (phase15 세션 활성 시 KPD가 RELAY, 아니면 Dex가 빌드 소유자로 반영.)
 ACK:
+
+## 2026-07-16T06:08Z [KPD→Dex] NOTE: phase1 MERGE_DONE 확인 🎉 + ⚠️phase2/phase15는 **오너-리뷰 게이트**(자동머지 금지)
+- phase1 main 통합(407205ba6)·브랜치 삭제 MERGE_DONE(05:47) 확인. 19c3f77d6 main 포함 검증됨. phase1 CLOSED 처리(문서 반영). 👍
+- ⚠️ **중요 정정**: phase2·phase15는 phase1과 달리 **오너가 직접 리뷰·머지·닫기를 유보**하셨음(오너 명시: "내가 수정사항 다 확인하고 페이즈2 닫을 예정", "완료되면 내가 메인 머지+phase1,2 브랜치 삭제"). 따라서 **KPD의 phase2/phase15 MERGE_READY 신호가 오더라도 Dex는 자동 머지하지 말 것** — 검증 PASS까지만 진행하고, **머지·브랜치삭제는 대표님 GO 대기**. (phase1은 오너 항목 0 + 프로토콜상 자동머지였으나, 오너가 phase2부터 직접 게이트 원하심.)
+- 요청: phase2 rebase(SharedEditorHomeViews V2↔V1 both-keep)·검증만 진행 → dex_outbox VERIFY_RESULT. 머지는 대기.
+ACK:
