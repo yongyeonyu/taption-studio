@@ -355,6 +355,7 @@ actor WhisperKitRecognitionRuntime {
         duration: TimeInterval,
         windowDuration: TimeInterval,
         localeIdentifier: String,
+        vocabularyPrompt: String? = nil,
         modelID: WhisperRecognitionModelID = .smallMultilingual,
         sourceLabel _: String = "WhisperKit Small Progressive",
         performanceProfile: WhisperRecognitionPerformanceProfile = .balancedFirstProof,
@@ -371,6 +372,10 @@ actor WhisperKitRecognitionRuntime {
             let task = Task {
                 do {
                     let whisperKit = try await self.whisperKit(for: modelFolder).kit
+                    let vocabularyPromptTokens = Self.vocabularyPromptTokens(
+                        from: vocabularyPrompt,
+                        tokenizer: whisperKit.tokenizer
+                    )
                     let jobID = UUID()
                     let plan = WhisperRecognitionProgressivePlanner.plan(
                         jobID: jobID,
@@ -469,7 +474,8 @@ actor WhisperKitRecognitionRuntime {
                             let governorDecision = batchGovernorDecision
                             let options = Self.progressiveDecodingOptions(
                                 languageCode: languageCode,
-                                workerCount: governorDecision.profile.transcriptionWorkerCount
+                                workerCount: governorDecision.profile.transcriptionWorkerCount,
+                                promptTokens: vocabularyPromptTokens
                             )
                             let transcriptionStartedAt = ProcessInfo.processInfo.systemUptime
                             let results = await whisperKit.transcribeWithResults(
@@ -578,7 +584,8 @@ actor WhisperKitRecognitionRuntime {
                         )
                         let options = Self.progressiveDecodingOptions(
                             languageCode: languageCode,
-                            workerCount: governorDecision.profile.transcriptionWorkerCount
+                            workerCount: governorDecision.profile.transcriptionWorkerCount,
+                            promptTokens: vocabularyPromptTokens
                         )
                         let transcriptionStartedAt = ProcessInfo.processInfo.systemUptime
                         let results = await whisperKit.transcribeWithResults(
@@ -767,9 +774,43 @@ actor WhisperKitRecognitionRuntime {
         )
     }
 
+    /// R6 — re-recognize a single user-requested range. Thin wrapper over
+    /// `transcribeSelectiveSTT2Ranges` for the user-driven partial re-recognition
+    /// engine shared with phase2 (playhead-knob "re-recognize from here" and the
+    /// row long-press "re-recognize"). Being user-initiated and public, it bypasses
+    /// the internal selective-STT2 execution gate; the caller supplies the model to
+    /// run. Returns the fresh rows for the range (absolute time), to be spliced in
+    /// by `WhisperRecognitionPartialReRecognitionAssemblyPolicy`.
+    func reRecognizeRange(
+        sourceAudioURL: URL,
+        modelFolder: URL,
+        scratchDirectory: URL,
+        range: ClosedRange<TimeInterval>,
+        localeIdentifier: String,
+        performanceProfile: WhisperRecognitionPerformanceProfile = .balancedFirstProof
+    ) async throws -> [WhisperRecognitionDraftRow] {
+        let recheckRange = WhisperRecognitionSTT2RecheckRange(
+            start: range.lowerBound,
+            end: range.upperBound,
+            reasons: [.lowConfidence],
+            sourceRowIDs: [],
+            primaryConfidence: nil
+        )
+        let output = try await transcribeSelectiveSTT2Ranges(
+            sourceAudioURL: sourceAudioURL,
+            modelFolder: modelFolder,
+            scratchDirectory: scratchDirectory,
+            ranges: [recheckRange],
+            localeIdentifier: localeIdentifier,
+            performanceProfile: performanceProfile
+        )
+        return output.rows
+    }
+
     private nonisolated static func progressiveDecodingOptions(
         languageCode: String?,
-        workerCount: Int
+        workerCount: Int,
+        promptTokens: [Int]? = nil
     ) -> DecodingOptions {
         DecodingOptions(
             task: .transcribe,
@@ -778,8 +819,27 @@ actor WhisperKitRecognitionRuntime {
             skipSpecialTokens: true,
             withoutTimestamps: false,
             wordTimestamps: false,
+            promptTokens: promptTokens,
             concurrentWorkerCount: max(1, workerCount)
         )
+    }
+
+    /// R1 — turns the vocabulary-prompt string into `DecodingOptions.promptTokens`.
+    /// Special tokens are stripped (WhisperKit prepends `<|startofprev|>` itself
+    /// and trims to its own context budget). Returns nil when there is no prompt
+    /// or no tokenizer, so decoding options are left untouched.
+    private nonisolated static func vocabularyPromptTokens(
+        from prompt: String?,
+        tokenizer: WhisperTokenizer?
+    ) -> [Int]? {
+        guard let tokenizer,
+              let prompt,
+              !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return nil
+        }
+        let tokens = tokenizer.encode(text: " " + prompt)
+            .filter { $0 < tokenizer.specialTokens.specialTokenBegin }
+        return tokens.isEmpty ? nil : tokens
     }
 
     private func whisperKit(for modelFolder: URL) async throws -> (kit: WhisperKit, cacheHit: Bool) {

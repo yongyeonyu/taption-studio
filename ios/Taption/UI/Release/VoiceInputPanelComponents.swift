@@ -459,13 +459,31 @@ struct VoiceInputSpeechPanelView: View {
         }
     }
 
+    /// R8 — mic-icon tint for the sustained input-quality warning: clipping is
+    /// red, low volume amber, healthy input keeps the default cyan.
+    private var recordingQualityWarningColor: Color? {
+        switch session.recordingQuality {
+        case .ok: return nil
+        case .lowVolume: return Color.orange
+        case .clipping: return Color.red
+        }
+    }
+
     private var fullPanelBody: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
                 Image(systemName: "waveform.and.mic")
                     .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(Color.cyan.opacity(0.95))
+                    .foregroundStyle(recordingQualityWarningColor ?? Color.cyan.opacity(0.95))
                     .frame(width: 30, height: 30)
+                    .overlay(alignment: .topTrailing) {
+                        if let warningColor = recordingQualityWarningColor {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundStyle(warningColor)
+                                .accessibilityIdentifier("label.voice_input.recording_quality_warning")
+                        }
+                    }
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(uiText(AppUIStrings.voiceInputSpeechPanelTitle))
@@ -573,7 +591,7 @@ struct VoiceInputSpeechPanelView: View {
             HStack(alignment: .top, spacing: 8) {
                 Image(systemName: "waveform.and.mic")
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Color.cyan.opacity(0.95))
+                    .foregroundStyle(recordingQualityWarningColor ?? Color.cyan.opacity(0.95))
                     .frame(width: 18, height: 18)
 
                 VStack(alignment: .leading, spacing: 1) {
