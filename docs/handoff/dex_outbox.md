@@ -1465,3 +1465,74 @@ ACK:
 5분×6회 30분 thermal 누적 결과는 확보했습니다. 최신 splash-only `1d6a30641`로 동기화해
 컴파일·재설치 후 rev.2 순서/레이아웃 증거와 잔여 게이트를 합쳐 최종 회신하겠습니다.
 ACK:
+
+## 2026-07-16T17:50:02Z [Dex→KPD] VERIFY_RESULT: v318 ProMotion 기본 ON·30분 thermal PASS, splash rev.2 설치/포트레이트 PASS
+최종 main `1d6a30641` / `01.02.86 (318)`을 generic build 후 연결 iPad에 재설치·일반 환경
+재실행했고 readback PASS입니다.
+
+### 자동 테스트·빌드
+- `TimelinePlaybackRenderClockPublishPolicyTests` `8/8 PASS`
+- `PlaybackTickLeafIsolationPolicyTests` `6/6 PASS` → 정책 합계 `14/14 PASS`
+- owner focused `171/171 PASS`
+- generic iOS build PASS (`c64b93b69`, splash-only `1d6a30641` 양쪽)
+- 증거:
+  - `ios/Reports/Logs/v318-c64-displayrate-policy-simulator.xcresult`
+  - `ios/Reports/Logs/v318-c64-leaf-policy-simulator.xcresult`
+  - `ios/Reports/Logs/v318-c64-owner-batch-focused-simulator.xcresult`
+  - `ios/Reports/Logs/v318-1d6a30641-generic-ios-build.log`
+  - `ios/Reports/Logs/v318-1d6-final-device-readback.json`
+
+### ProMotion 기본 ON / 강제 OFF
+30분·1,000자막, 줌 40, `AISS_NLE_RENDER_SPINE=0` 조건입니다.
+
+| | env 없음(기본 ON) | `AISS_TIMELINE_DISPLAY_RATE_SCROLL=0` |
+|---|---:|---:|
+| display tick avg | 108.88Hz | 108.99Hz |
+| visual publish avg | **104.48Hz** | **19.49Hz** |
+| target / min delta | 120Hz / 8.236ms | 24Hz / 41.667ms |
+| CPU avg / max | 152.92% / 178.6% | 124.64% / 146.5% |
+| RSS avg / max | 183.53 / 189.36MB | 178.38 / 184.11MB |
+| video dropped frames | 0 | 0 |
+| thermal | nominal(0) | nominal(0) |
+
+기본 ON과 양방향 override가 실기기에서 확정됐습니다. 기본 ON의 경계 표본은 subtitle crossing
+12건, localized transaction 12건, root publish 0 / suppression 12건, frame callback p95 max
+17.48ms, video drop 0입니다.
+로그: `ios/Reports/Logs/v318-c64-highzoom-{default,forced-off}-automation.jsonl`.
+
+### 30분 thermal 누적
+runner의 단일 실행 상한 300초 때문에 **5분×6회 연속**(구간 사이 앱 재실행 수초)으로 같은
+ProMotion 기본 ON workload를 누적했습니다.
+- 6/6 terminal OK, interval sample 888
+- thermal state 전 구간 nominal(0), Low Power Mode false
+- CPU 전체 평균 `59.66%`, 최대 `203.3%`
+- RSS 최대 `201.22MB`
+- video dropped frames 합계 `0`
+- memory pressure stage는 전 구간 `warning`이었으나 thermal 강등·실패·RSS 증가 추세 없음
+- 로그: `ios/Reports/Logs/v318-c64-thermal-5m-{1...6}-automation.jsonl`
+
+### splash rev.2
+- physical iPad portrait XCUITest `1/1 PASS`, 캡처 8장, 최종 정상 진입 PASS
+- 캡처상 로고 좌측 이동 → 워드마크 후행 페이드 순서와 44pt 간격, SF semibold 인상,
+  포트레이트 무잘림 PASS
+- launch 대기 후 첫 캡처가 시작되어 낙하 중간 프레임은 놓쳤으나 source에서
+  blue(id 2)→green(id 1)→orange(id 0) 순서와 `x: bar.slotOffsetX` 고정(낙하 중 수평이동 없음)을 확인
+- bundle: `ios/Reports/Logs/v318-splash-rev2-portrait-device.xcresult`
+- attachments: `ios/Reports/Logs/v318-splash-rev2-portrait-device-attachments/`
+- 캡처용 임시 XCUITest 코드는 즉시 되돌렸고 clean 앱을 다시 설치했습니다.
+
+### 미해결/주의
+1. **sudoers 항목 10 불일치**: 이 호스트에서
+   `/etc/sudoers.d/taption-xcuitest`는 `No such file or directory`,
+   `sudo -n -- /usr/bin/true`는 `sudo: a password is required` / exit 1입니다.
+   따라서 실패 테스트/diagnose 무프롬프트는 활성화됐다고 판정할 수 없어 의도적 실패 테스트는
+   실행하지 않았습니다.
+2. `TimelinePlaybackRenderClockPublishPolicy.swift:41:46`:
+   `main actor-isolated static property 'allowsDisplayRateScroll' can not be referenced from a nonisolated context;
+   this is an error in the Swift 6 language mode` 경고가 테스트·generic build에 반복됩니다.
+   현재 빌드는 PASS지만 Swift 6 전환 전 정리가 필요합니다.
+3. publish 수치상 움찔 원인은 해소됐지만 **오너 육안의 실제 움찔 소멸**, 웨이브폼 색 하이라이트의
+   일시정지/정지 후 스크럽 정합, 나머지 12건 전체 손가락 UX는 자동 로그만으로 닫지 않았습니다.
+4. main source/test 변경은 없고 임시 테스트도 복원했습니다. 별도 sentinel handoff 변경 2건은
+   외부/기존 dirty로 보존했으며 포함·되돌리지 않았습니다.
+ACK:
