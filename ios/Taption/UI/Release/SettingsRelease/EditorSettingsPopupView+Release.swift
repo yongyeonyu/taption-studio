@@ -510,7 +510,7 @@ extension EditorSettingsPopupView {
                 onChange(copy.normalized)
             }
         )
-        return waveformCompactSlider(
+        return sliderValueRow(
             title: uiText(AppUIStrings.settingsWaveformFloorTitle),
             detail: uiText(AppUIStrings.settingsWaveformFloorDetail),
             value: floorBinding,
@@ -533,7 +533,7 @@ extension EditorSettingsPopupView {
             }
         )
 
-        return waveformCompactSlider(
+        return sliderValueRow(
             title: uiText(AppUIStrings.settingsWaveformHeightTitle),
             detail: uiText(AppUIStrings.settingsWaveformHeightDetail),
             value: heightBinding,
@@ -571,48 +571,6 @@ extension EditorSettingsPopupView {
             accessibilityID: "picker.settings.waveform_resolution",
             maxControlWidth: 210
         )
-    }
-
-    func waveformCompactSlider(
-        title: String,
-        detail: String,
-        value: Binding<Double>,
-        range: ClosedRange<Double>,
-        step: Double,
-        valueText: String,
-        minLabel: String,
-        maxLabel: String,
-        accessibilityID: String
-    ) -> some View {
-        settingCard {
-            HStack(alignment: .center, spacing: 10) {
-                settingLabelCell(title: title, detail: detail)
-
-                Spacer(minLength: 8)
-
-                Text(minLabel)
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(editorInterfaceSettings.palette.mutedText)
-                    .frame(width: 32, alignment: .trailing)
-
-                Slider(value: value, in: range, step: step)
-                    .tint(editorInterfaceSettings.palette.accentPrimary)
-                    .accessibilityIdentifier(accessibilityID)
-                    .frame(maxWidth: 120)
-
-                Text(maxLabel)
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(editorInterfaceSettings.palette.mutedText)
-                    .frame(width: 38, alignment: .leading)
-
-                Text(valueText)
-                    .font(.system(size: 13, weight: .bold, design: .monospaced))
-                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                    .frame(minWidth: 50, minHeight: Metrics.valueBadgeHeight)
-                    .background(editorInterfaceSettings.palette.badgeBackground)
-                    .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
-            }
-        }
     }
 
     var voiceInputLocaleRow: some View {
