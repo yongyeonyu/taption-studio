@@ -39,19 +39,18 @@ extension ContentViewModel {
     /// paid/no-ads conversion, so the durable project save is unconditional.)
     func runInstantDurableAutosave() async {
         guard !previewMode, hasUnsavedPersistenceMetadataChanges else { return }
-        guard !instantAutosaveInFlight else {
-            instantAutosavePendingRerun = true
+        guard instantAutosaveCoalescing.requestSave() == .run else {
+            // A save is already in flight; this edit coalesced into the single
+            // pending re-run.
             return
         }
-        instantAutosaveInFlight = true
         _ = await saveProjectAsFCPXML(
             to: fcpxmlProjectSaveURL(),
             reason: SubtitleAutosaveTrigger.debounce.rawValue,
             silent: true
         )
-        instantAutosaveInFlight = false
-        if instantAutosavePendingRerun {
-            instantAutosavePendingRerun = false
+        if instantAutosaveCoalescing.finishSave() {
+            // Edits arrived during the save — reschedule one more debounced save.
             scheduleAutosaveBackupIfNeeded()
         }
     }

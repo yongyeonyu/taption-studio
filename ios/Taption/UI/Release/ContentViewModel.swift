@@ -852,9 +852,9 @@ final class ContentViewModel: ObservableObject {
     var needsPostMetadataImportedSubtitleNormalization = false
     var subtitleAutosaveTask: Task<Void, Never>?
     // Owner B3: serialize the instant durable autosave so writes never overlap;
-    // an edit arriving mid-save sets the pending flag and reschedules on finish.
-    var instantAutosaveInFlight = false
-    var instantAutosavePendingRerun = false
+    // edits arriving mid-save coalesce into one pending re-run (see the state
+    // machine for the guarantee).
+    var instantAutosaveCoalescing = SerialAutosaveCoalescingState()
     var subtitleVideoExportTask: Task<Void, Never>?
     var whisperProgressiveProtectedRanges: [UUID: RecognitionTimeRange] = [:]
     var whisperProgressiveRecognizingSegmentIDs: Set<UUID> = []
