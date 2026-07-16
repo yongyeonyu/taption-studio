@@ -15,4 +15,4 @@ cadence=10min
 ## Git
 
 - action-item / main: clean, origin sync.
-- phase1: origin sync; 외부 미커밋 2건 보존 중(Dex 미포함·미복원).
+- phase1: origin sync; 외부 미커밋 변경 보존 중(Dex 미포함·미복원).
