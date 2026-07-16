@@ -321,7 +321,6 @@ struct VideoCanvasControlsMenuView: View {
             RoundedRectangle(cornerRadius: 0)
                 .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
         )
-        .accessibilityIdentifier("panel.video.canvas_settings")
         .zIndex(10_001)
     }
 
@@ -448,6 +447,7 @@ struct VideoCanvasControlsMenuView: View {
             }
             .padding(compact ? 10 : 12)
         }
+        .accessibilityIdentifier("panel.video.canvas_settings")
     }
 
     private var customAdjustSummaryText: String {

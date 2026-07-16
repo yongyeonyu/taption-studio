@@ -144,9 +144,14 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
         XCTAssertTrue(canvasButton.waitForExistence(timeout: 30), "Canvas settings button did not appear")
 
         let timeWidget = app.descendants(matching: .any)["widget.playhead.time_frame"].firstMatch
+        let subtitlePreview = app.descendants(matching: .any)["widget.playhead.subtitle_preview"].firstMatch
         XCTAssertTrue(
             timeWidget.waitForExistence(timeout: 10),
             "Playhead time/frame widget missing before opening canvas settings"
+        )
+        XCTAssertTrue(
+            subtitlePreview.waitForExistence(timeout: 10),
+            "Subtitle preview widget missing before opening canvas settings"
         )
 
         canvasButton.tap()
@@ -158,22 +163,23 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
             "Playhead widgets must be suppressed while the canvas settings panel is open"
         )
         XCTAssertFalse(
-            app.descendants(matching: .any)["widget.playhead.subtitle_preview"].firstMatch.exists,
+            subtitlePreview.exists,
             "Subtitle preview widget must be suppressed while the canvas settings panel is open"
         )
 
         let applyAll = app.buttons["button.video.canvas_apply_all"].firstMatch
         XCTAssertTrue(applyAll.waitForExistence(timeout: 5), "Apply All action is missing")
-        if !applyAll.isHittable {
-            panel.swipeUp()
-        }
         XCTAssertTrue(applyAll.isHittable, "Apply All must be reachable in the compact canvas settings panel")
 
-        canvasButton.tap()
-        XCTAssertFalse(panel.waitForExistence(timeout: 3), "Canvas settings panel did not dismiss")
+        applyAll.tap()
+        XCTAssertFalse(panel.waitForExistence(timeout: 3), "Apply All did not dismiss the canvas settings panel")
         XCTAssertTrue(
             timeWidget.waitForExistence(timeout: 5),
-            "Playhead widgets must restore after the canvas settings panel dismisses"
+            "Playhead time/frame widget must restore after Apply All"
+        )
+        XCTAssertTrue(
+            subtitlePreview.waitForExistence(timeout: 5),
+            "Subtitle preview widget must restore after Apply All"
         )
     }
 
