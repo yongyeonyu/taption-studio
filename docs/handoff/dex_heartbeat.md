@@ -1,6 +1,6 @@
 # Dex 하트비트
 
-ts=2026-07-16T07:35:21Z
+ts=2026-07-16T07:41:47Z
 status=alive
-작업=phase2 키보드 fix v306 검증; physical UX gate OPEN
-이벤트=unit 6/6·generic·설치 PASS, physical test precondition BLOCKED, main/action/phase2 clean-sync
+작업=phase2 키보드 fix physical UX gate OPEN; main subtitle-learning gate 보강
+이벤트=main 66c24e39c focused test PASS, action/main/phase2 clean-sync
