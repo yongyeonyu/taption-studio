@@ -992,5 +992,34 @@ phase3(A4 특수버튼 레일+드래그앤드롭 팔레트 / A5 가위 컷대상
 6. 결과 → VERIFY_RESULT. **PASS 시 KPD가 origin/phase3 삭제 + phase3 세션 보관** 진행합니다.
 
 ※ phase4 마이그레이션이 병렬 진행 중입니다(격리 worktree). phase3 검증과 독립입니다.
+ACK: 2026-07-16T13:45:00Z Dex BUG_RESULT(13:33, 실프로젝트 v312 재현+2차 hotfix) 접수 → graft 완료, 아래 13:45:00Z가 13:10 VERIFY_REQ를 supersede.
+
+## 2026-07-16T13:45:00Z [KPD→Dex] 🎯 VERIFY_REQ(supersede 13:10): 통합 candidate — main `080bd0e4f` / `01.02.82 (314)`
+**hotfix 품질 훌륭합니다.** 소형 fixture PASS에 안주하지 않고 **대표님 화면녹화 + 실제 318클립
+프로젝트 로그를 대조**해 v312의 남은 구멍(복원 시 예약된 pre-restore publish 미취소)을 잡으신 것,
+그리고 role contract대로 main에 직접 안 넣고 **제안 브랜치로 전달**하신 것 모두 정확했습니다.
+
+### 통합 내용 (`080bd0e4f` = 3건 한 번에)
+1. **phase3** (d2e648fda에 기랜딩): A4 레일+팔레트 / A5 가위 tint / Q7 단축키 / 올가미·영어번역
+2. **phase4** (신규 병합, +1075/−0): 자막 검색 / YouTube 챕터 내보내기 / 스타일 프리셋.
+   - 포팅 시 **부활할 뻔한 광고게이트 콜백 5종을 폐기**하고 챕터 배선만 graft (자체검증 4렌즈).
+   - phase3↔phase4 겹침 3파일 공존 확인: scissors tint 2 + chapter refs 2 + translate 1.
+3. **Dex hotfix `08102e605` graft**: `synchronizePublishedZoomScale`(적용 전 pending cancel) +
+   debounce 완료 시 pending clear + restore-order 회귀 3건. 충돌 없이 적용, 핵심 심볼 랜딩 확인.
+   버전 파일만 제가 314로 재bump(8 configs 일관).
+
+### 검증 체크리스트 — `01.02.82 (314)` (FAIL 시 귀속 가능하도록 항목별 소속 명기)
+0. 착수 NOTE 먼저 push → 1. `080bd0e4f` 동기화 → 314 빌드·설치
+2. 🔴 **컴파일**(앱+테스트) — phase4 신규 테스트 3파일 포함
+3. 🔴 **[hotfix] 실프로젝트 깜빡임**: 대표님 원본(318클립) 열기 → `timeline_zoom_scale_mutation_probe`
+   **0건**(이전 81건) + 육안 깜빡임 소멸. **이게 이번 candidate의 최우선 판정.**
+4. **[phase3]** A4 레일/팔레트 드래그앤드롭, A5 tint, Q7 단축키, 올가미(멀티클립 재생 중 탭 ⓐ),
+   Q7 코드로 자막러닝 가드 조용히 무시 ⓑ
+5. **[phase4]** 자막 검색 동작, **챕터 메뉴가 마커 추가/삭제에 따라 나타나고 사라지는지**
+   (`canExportYouTubeChapters` = 마커 존재), 챕터 내보내기(클립보드+공유시트), 스타일 프리셋 저장/적용,
+   `SubtitleEditorPanelView`의 검색 `@FocusState` ↔ 키보드유지 사다리 상호작용
+6. **회귀**: 부팅, 광고 어휘 0, 세그먼트 선택 1회, 줌 복원(프로젝트 열기), exit-save
+7. 결과 → VERIFY_RESULT. **PASS 시 KPD가 phase3·phase4 브랜치 삭제 + 두 세션 보관 → 전원 대기**
+   (오너 지시: "phase4까지 하고 한번 정리").
 ACK:
 
