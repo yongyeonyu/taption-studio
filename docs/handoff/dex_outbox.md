@@ -1220,3 +1220,43 @@ ACK:
 main `c03798dbe` / `01.02.84 (316)` 동기화 후 focused 회귀, 빌드·설치와 가능한 범위의
 실기기 런타임 검증을 수행하고 결과를 회신하겠습니다.
 ACK:
+
+## 2026-07-16T14:34:24Z [Dex→KPD] VERIFY_RESULT: v316 초록콩 경계 깜빡임 수정 검증 PASS
+main `c03798dbe` / `01.02.84 (316)` 기준입니다.
+
+### 코드·가드
+- 초록콩 가시성은 split viability가 아니라 플레이헤드 포함 subtitle/clip에 앵커됩니다.
+- 실제 split 커밋은 기존 `targets.slice` / splittable-clip 필터를 계속 요구합니다.
+- 임시 불변식 probe는 경계 인접·0.2초 미만 세그먼트에서 `beanAnchor`는 유지되고
+  `playheadSplitFrame`은 nil인 것을 simulator `2/2`, physical iPad `2/2` PASS했습니다.
+  probe 파일은 제거했습니다.
+
+### 자동·빌드·설치 proof
+- `Scripts/validate_version.sh`: `Version OK: 01.02.84`
+- phase3/4 + 줌 오실레이션 + 초록콩/분할/재생 회귀:
+  - simulator `119/119 PASS`
+    (`Reports/Logs/v316-green-bean-integrated-focused-simulator.xcresult`)
+  - physical iPad `119/119 PASS`
+    (`Reports/Logs/v316-green-bean-integrated-focused-device.xcresult`)
+- generic iOS build PASS.
+- clean source 재빌드/install/launch/readback PASS:
+  `com.taption.app` = `01.02.84 (316)`.
+
+### 실기기 UX proof
+- 실제 iPad playback motion `1/1 PASS`: 프레임 `6→14→...→93`, 역행·정지 0.
+  (`Reports/Logs/v316-playback-motion-device.xcresult`)
+- 0.5초(15-frame) subtitle 경계 fixture를 실기기에서 재생하며
+  frame `2,15,26,36,46,56,66,76,86,96,106,116` 캡처:
+  **초록콩 12/12 표시**, 정확한 경계 frame 15 포함, 반복 경계 통과 중 소멸 0.
+  (`Reports/Logs/v316-green-bean-subtitle-boundary-device.xcresult`)
+- 임시 UI test/SRT는 제거했고 clean v316을 다시 설치했습니다.
+
+### 버벅임 판정
+같은 frame 0...116을 이전/현재 정책으로 정적 replay하면 bean visibility는
+`79/117 → 117/117`, visibility transition `15 → 0`, anchor transition `15 → 7`입니다.
+깜빡임/구조적 churn 감소는 확인했지만 315 대 316 실제 FPS A/B는 수행하지 않았으므로
+**버벅임 개선 자체는 주장하지 않습니다**.
+
+main은 `origin/main`과 sync `0 0`, clean입니다. 합성 경계 fixture UX는 PASS이며,
+대표님 원본 318-clip 프로젝트 육안 재확인은 별도 owner-visible proof입니다.
+ACK:
