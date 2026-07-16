@@ -195,7 +195,7 @@ enum AppUIStrings {
     static let projectCardDuplicateTitle = "Duplicate"
     static let projectCardRenameAlertTitle = "Rename Project"
     static let projectCardRenameAlertPlaceholder = "Project name"
-    static let projectCardRenameConfirmTitle = "Rename"
+    static let projectCardRenameConfirmTitle = "OK"
     static let projectCardDeleteConfirmTitle = "Delete Project"
     static let projectCardDeleteConfirmMessage = "This permanently deletes the project and its media. This cannot be undone."
     static let projectBrowserRenameFailedMessage = "Project rename failed."

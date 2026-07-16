@@ -110,6 +110,16 @@ struct ProjectBrowserView: View {
     @Environment(\.appUILocalization) private var appUILocalization
     @State private var renameEntry: RecentProjectEntry?
     @State private var renameText: String = ""
+
+    private func applyRename() {
+        if let entry = renameEntry {
+            let trimmed = renameText.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty, trimmed != entry.displayName {
+                onRenameProject(entry, trimmed)
+            }
+        }
+        renameEntry = nil
+    }
     @State private var deleteConfirmationEntry: RecentProjectEntry?
 
     // Shared popup chrome (SubtitleImportRepairPopupView / ExportAdGate
@@ -140,15 +150,11 @@ struct ProjectBrowserView: View {
         ) {
             TextField(uiText(AppUIStrings.projectCardRenameAlertPlaceholder), text: $renameText)
                 .accessibilityIdentifier("field.project.rename")
-            Button(uiText(AppUIStrings.projectCardRenameConfirmTitle)) {
-                if let entry = renameEntry {
-                    let trimmed = renameText.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if !trimmed.isEmpty, trimmed != entry.displayName {
-                        onRenameProject(entry, trimmed)
-                    }
-                }
-                renameEntry = nil
-            }
+                // The software keyboard's return only dismisses an alert
+                // TextField; without onSubmit the rename never ran (owner bug).
+                .submitLabel(.done)
+                .onSubmit(applyRename)
+            Button(uiText(AppUIStrings.projectCardRenameConfirmTitle), action: applyRename)
             .accessibilityIdentifier("button.project.rename_confirm")
             Button(uiText(AppUIStrings.subtitleStyleCancelTitle), role: .cancel) {
                 renameEntry = nil
