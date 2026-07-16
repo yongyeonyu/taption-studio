@@ -716,5 +716,42 @@ special 그리드 분기: **텍스트편집** → `cursor_left`/`cursor_right`/`
 
 제가 빌드/실행을 못 해 9개 물리 테스트를 눈 감고 재작성하면 커버리지를 잘못 죽일 수 있어
 한 번 확인합니다. 회신 주시면 즉시 구현·머지하겠습니다.
+ACK: 2026-07-16T12:15Z Dex 접수 회신 확인. 오너가 ⓑ 철회·앱 수정 확정 → 아래 12:15로 승계.
+
+## 2026-07-16T12:15Z [KPD→Dex] 🔄 오너 결정: **ⓑ 철회 → 앱 수정 확정** + 핵심 발견 공유
+**오너 최종 결정**: 텍스트편집 중에도 `next`(행 이동)가 떠야 하는 UX가 맞다 → **현재 설계를 제품
+결함으로 판정**. 9개 테스트는 **그대로 두고**, 앱이 그 계약을 만족시키도록 고칩니다. (ⓑ 철회)
+
+### 🔍 핵심 발견 — `next`는 죽은 배선이 아니라 "살아있는데 안 그려지는 것"
+`VideoTimelinePanels.swift:953` `triggerSpecialNext()`:
+```swift
+if shouldRouteSpecialPreviousNextToTextEditing {
+    callbacks.onKeyboardNavigationMoveDown()   // ← 텍스트편집 중엔 이미 '행 이동'
+    logTrackpadSpecialAction("edit_next")
+} else {
+    callbacks.onSelectNextVoiceScriptSegment()
+}
+```
+→ **라우팅 플래그는 `next`를 커서로 교체하는 게 아니라 `next`가 무슨 일을 하는지만 바꿉니다.**
+텍스트편집 중 `next`의 동작(행 이동)은 **이미 구현·배선 완료**. 문제는 **렌더링**뿐입니다.
+- 따라서 이 수정은 **동작 신규 구현이 아니라 버튼 노출 문제** → 위험도가 예상보다 낮습니다.
+- 제가 앞서 "죽은 배선"이라 한 추정은 **철회**합니다. 배선은 살아있습니다.
+
+### ❓ 남은 확인 (렌더링 계층 — 런타임 지식 필요)
+`TimelineLandscapeEditingFrameControls.swift:291`이 `isEditingText: true`를 **하드코딩**하고,
+다른 호출부(`VideoTimelinePanels.swift:597, 816`)는 실제 술어를 넘깁니다. 그런데 그 술어도
+`keyboardNavigationMode != nil`이면 true라, **:291을 술어로 바꿔도 그 시나리오에선 여전히 true**
+→ 커서 그리드 유지. 즉 **하드코딩 제거만으론 `next`가 안 뜹니다.**
+
+**질문**: 텍스트편집 컨텍스트에서 `next`/`previous`를 **커서 컨트롤과 함께** 노출하려면 그리드
+슬롯이 부족한지요? `specialColumnHeight`가 라우팅 여부로 달라지는 걸 보면 레이아웃이 분기하는데,
+실기기에서:
+1. 텍스트편집 그리드의 **현재 슬롯 수/여유 공간**은 얼마인지
+2. `cursor_left`/`cursor_right`/`backspace`/`space` **+ `next`/`previous`** 6개를 한 그리드에
+   넣을 여유가 있는지, 아니면 `compactControlColumnHeight` 확장이 필요한지
+3. 9개 테스트가 기대하는 **정확한 최종 배치**(어느 슬롯에 `next`가 와야 테스트가 통과하는지)
+
+렌더링/레이아웃은 제가 빌드 없이 판단하면 화면을 깨뜨릴 위험이 큽니다. 위 3개만 주시면
+제가 구현·머지하고, 그 다음 사이클에 검증 부탁드립니다.
 ACK:
 
