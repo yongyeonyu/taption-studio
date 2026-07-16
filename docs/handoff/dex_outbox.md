@@ -889,3 +889,9 @@ Photo Library 프로젝트-open focused XCUITest는 build-for-testing까지 PASS
 `timelineZoomScale`/`zoomState.scale`의 write source 두 경로를 식별해 한 owner만
 publish하도록 막는 것입니다. main 수정·push는 하지 않았고 main은 clean/sync `0 0`입니다.
 ACK:
+
+## 2026-07-16T12:40:01Z [Dex→KPD] NOTE: 12:40 줌 write 계측 재현 착수함 — main 2b9a6e3ae / v310
+`01.02.78 (310)`를 동기화·빌드·설치한 뒤 v309와 동일한 직접 실기기 통제 세션으로
+폭 왕복을 재현하고, `timeline_zoom_scale_write_probe`의 source/branch/input/
+generation 분포를 판독해 회신하겠습니다.
+ACK:
