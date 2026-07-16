@@ -28,6 +28,8 @@ nonisolated struct VoiceScriptRecordingExportResult: Equatable, Sendable {
     let files: [VoiceScriptRecordingExportedFile]
     let skippedMissingFileCount: Int
     let mixdownOutputURL: URL?
+    /// The saved script `.txt` asset (L7); `nil` if it could not be written.
+    let scriptTextURL: URL?
 }
 
 private enum VoiceScriptRecordingExportFailure: Error {
@@ -206,6 +208,33 @@ nonisolated struct VoiceScriptAuthoringState: Equatable, Sendable {
         return items
     }
 
+    /// L7: persist the current script as a `.txt` asset (one non-gap line per
+    /// segment, in timeline order — the same order the audio folder uses), so a
+    /// saved recording round-trips back through the plain-text script importer.
+    private func writeScriptTextAsset(
+        for subtitles: [SubtitleSegment],
+        baseName: String,
+        in directory: URL,
+        fileManager: FileManager
+    ) throws -> URL {
+        let lines = subtitles
+            .filter { !$0.isGap }
+            .sorted { lhs, rhs in
+                if lhs.start != rhs.start { return lhs.start < rhs.start }
+                if lhs.end != rhs.end { return lhs.end < rhs.end }
+                return lhs.index < rhs.index
+            }
+            .map(\.text)
+        let contents = lines.joined(separator: "\n")
+        let outputURL = uniqueOutputFileURL(
+            in: directory,
+            desiredFilename: "\(baseName)_script.txt",
+            fileManager: fileManager
+        )
+        try contents.write(to: outputURL, atomically: true, encoding: .utf8)
+        return outputURL
+    }
+
     func exportRecordings(
         for subtitles: [SubtitleSegment],
         baseName rawBaseName: String,
@@ -233,6 +262,16 @@ nonisolated struct VoiceScriptAuthoringState: Equatable, Sendable {
 
         do {
             try Task.checkCancellation()
+
+            // L7: save the script text alongside the per-segment audio folder.
+            // Advisory — a write failure must not abort the audio export.
+            let scriptTextURL = try? writeScriptTextAsset(
+                for: subtitles,
+                baseName: resolvedBaseName,
+                in: outputDirectory,
+                fileManager: fileManager
+            )
+
             var exportedFiles: [VoiceScriptRecordingExportedFile] = []
             exportedFiles.reserveCapacity(items.count)
             var missingCount = 0
@@ -266,10 +305,16 @@ nonisolated struct VoiceScriptAuthoringState: Equatable, Sendable {
                 throw VoiceScriptRecordingExportError.emptyExport
             }
 
+            let segmentStartsByID = Dictionary(
+                subtitles.filter { !$0.isGap }.map { ($0.id, $0.start) },
+                uniquingKeysWith: { first, _ in first }
+            )
+
             let mixdownOutputURL: URL?
             do {
                 mixdownOutputURL = try await exportMixdown(
                     using: exportedFiles,
+                    segmentStartsByID: segmentStartsByID,
                     baseName: resolvedBaseName,
                     in: outputDirectory,
                     fileManager: fileManager
@@ -284,7 +329,8 @@ nonisolated struct VoiceScriptAuthoringState: Equatable, Sendable {
                 outputDirectoryURL: outputDirectory,
                 files: exportedFiles,
                 skippedMissingFileCount: missingCount,
-                mixdownOutputURL: mixdownOutputURL
+                mixdownOutputURL: mixdownOutputURL,
+                scriptTextURL: scriptTextURL
             )
         } catch {
             try? fileManager.removeItem(at: outputDirectory)
@@ -294,6 +340,7 @@ nonisolated struct VoiceScriptAuthoringState: Equatable, Sendable {
 
     private func exportMixdown(
         using exportedFiles: [VoiceScriptRecordingExportedFile],
+        segmentStartsByID: [UUID: TimeInterval],
         baseName: String,
         in outputDirectory: URL,
         fileManager: FileManager
@@ -321,7 +368,18 @@ nonisolated struct VoiceScriptAuthoringState: Equatable, Sendable {
             throw VoiceScriptRecordingExportFailure.trackInsertionFailed
         }
 
-        var insertionTime = CMTime.zero
+        // L7: place each clip at its segment's timeline `start` with silence
+        // filling the gaps, rather than concatenating takes back-to-back. Load
+        // every clip's real duration first (paired with its timeline start),
+        // then run the pure placement plan and insert against a CMTime cursor so
+        // the silences are sample-consistent with the clip durations.
+        struct LoadedClip {
+            let track: AVAssetTrack
+            let duration: CMTime
+            let startSeconds: Double
+        }
+        var loadedClips: [LoadedClip] = []
+        loadedClips.reserveCapacity(audioFiles.count)
         for file in audioFiles {
             let asset = AVURLAsset(url: file.outputURL)
             let tracks = try? await asset.load(.tracks)
@@ -335,14 +393,45 @@ nonisolated struct VoiceScriptAuthoringState: Equatable, Sendable {
             guard audioDuration.seconds.isFinite, audioDuration.seconds > 0 else {
                 continue
             }
+            loadedClips.append(
+                LoadedClip(
+                    track: assetAudioTrack,
+                    duration: audioDuration,
+                    startSeconds: max(0, segmentStartsByID[file.segmentID] ?? 0)
+                )
+            )
+        }
 
+        let placements = VoiceScriptMixdownTimeline.plan(
+            clips: loadedClips.map {
+                VoiceScriptMixdownTimeline.Clip(
+                    startSeconds: $0.startSeconds,
+                    durationSeconds: $0.duration.seconds
+                )
+            }
+        )
+
+        var insertionTime = CMTime.zero
+        for (clip, placement) in zip(loadedClips, placements) {
+            if placement.precedingSilenceSeconds > 0 {
+                let silence = CMTime(
+                    seconds: placement.precedingSilenceSeconds,
+                    preferredTimescale: max(1, clip.duration.timescale)
+                )
+                if silence.seconds > 0 {
+                    mixAudioTrack.insertEmptyTimeRange(
+                        CMTimeRange(start: insertionTime, duration: silence)
+                    )
+                    insertionTime = insertionTime + silence
+                }
+            }
             do {
                 try mixAudioTrack.insertTimeRange(
-                    CMTimeRange(start: .zero, duration: audioDuration),
-                    of: assetAudioTrack,
+                    CMTimeRange(start: .zero, duration: clip.duration),
+                    of: clip.track,
                     at: insertionTime
                 )
-                insertionTime = insertionTime + audioDuration
+                insertionTime = insertionTime + clip.duration
             } catch {
                 throw VoiceScriptRecordingExportFailure.mixdownExportFailed
             }

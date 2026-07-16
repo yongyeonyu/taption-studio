@@ -333,6 +333,61 @@ struct VoiceScriptAuthoringStateTests {
             #expect(FileManager.default.fileExists(atPath: mixdown.path))
         }
     }
+
+    @Test func exportRecordingsWritesScriptTextAssetInTimelineOrder() async throws {
+        let firstID = UUID()
+        let secondID = UUID()
+        let rootDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: rootDirectory, withIntermediateDirectories: true)
+
+        let sourceFirst = rootDirectory.appendingPathComponent("source-first.wav")
+        let sourceSecond = rootDirectory.appendingPathComponent("source-second.wav")
+        try writeSilentWavFile(at: sourceFirst)
+        try writeSilentWavFile(at: sourceSecond)
+
+        // Supplied out of timeline order; the saved script must be start-sorted,
+        // and there is a 0→5s gap so the mixdown must span silence (L7).
+        let subtitles: [SubtitleSegment] = [
+            SubtitleSegment(id: secondID, index: 2, start: 5, end: 6, text: "Second"),
+            SubtitleSegment(id: firstID, index: 1, start: 0, end: 1, text: "First")
+        ]
+        let state = VoiceScriptAuthoringState(
+            isActive: true,
+            selectedSegmentID: firstID,
+            recordingSegmentID: nil,
+            recordedSegmentIDs: [firstID, secondID],
+            recordingArtifactsBySegmentID: [
+                firstID: VoiceScriptRecordingArtifact(
+                    temporaryFileURL: sourceFirst,
+                    transcript: "First",
+                    recordedDuration: 1.0,
+                    formatRawValue: "wav",
+                    recordedAt: Date(timeIntervalSince1970: 0)
+                ),
+                secondID: VoiceScriptRecordingArtifact(
+                    temporaryFileURL: sourceSecond,
+                    transcript: "Second",
+                    recordedDuration: 1.0,
+                    formatRawValue: "wav",
+                    recordedAt: Date(timeIntervalSince1970: 1)
+                )
+            ]
+        )
+
+        let result = try await state.exportRecordings(
+            for: subtitles,
+            baseName: "voice",
+            to: rootDirectory
+        )
+
+        let scriptURL = try #require(result.scriptTextURL)
+        #expect(scriptURL.lastPathComponent == "voice_script.txt")
+        #expect(FileManager.default.fileExists(atPath: scriptURL.path))
+        let contents = try String(contentsOf: scriptURL, encoding: .utf8)
+        #expect(contents == "First\nSecond")
+        #expect(result.mixdownOutputURL != nil)
+    }
 }
 
 private func writeSilentWavFile(

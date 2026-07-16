@@ -607,6 +607,8 @@ extension ContentViewModel {
                                     "last_output_filename": .string(result.files.last?.outputURL.lastPathComponent ?? ""),
                                     "mixdown_output_filename": .string(result.mixdownOutputURL?.lastPathComponent ?? ""),
                                     "mixdown_exported": .bool(result.mixdownOutputURL != nil),
+                                    "script_text_filename": .string(result.scriptTextURL?.lastPathComponent ?? ""),
+                                    "script_text_saved": .bool(result.scriptTextURL != nil),
                                     "status": .string("ok")
                                 ]
                             )
