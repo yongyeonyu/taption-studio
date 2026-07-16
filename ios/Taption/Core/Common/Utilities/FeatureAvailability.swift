@@ -85,10 +85,14 @@ nonisolated enum FeatureAvailability {
         switch channel {
         case .publicRelease:
             // First public release = current stable features + bug fixes only.
-            // `subtitleLearning` ships ON pending owner confirmation of the D2
-            // disable proposal (flip to `[]` here to hide it). New large
-            // features stay OFF until sequentially opened in later releases.
-            return [.subtitleLearning]
+            // Owner confirmed the D2 proposal (2026-07-16): Subtitle Learning is
+            // gated OFF for the first release — UI entry point hidden only, its
+            // implementation and background policy / post-recognition auto-
+            // correction stay compiled and active. It remains visible on
+            // `.internalPreview` for QA, and opens publicly by adding
+            // `.subtitleLearning` back here. New large features stay OFF until
+            // sequentially opened in later releases.
+            return []
         case .internalPreview:
             return Set(Feature.allCases)
         }

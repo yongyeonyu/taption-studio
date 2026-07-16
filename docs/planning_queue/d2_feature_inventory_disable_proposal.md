@@ -1,7 +1,12 @@
 # D2 — 전체 기능 인벤토리 + 1차 릴리즈 disable 제안
 
-**Phase 7 / Group D2 산출물 (build-unverified; 오너 확정 게이트)**
+**Phase 7 / Group D2 산출물 (build-unverified)**
 작성 기준: origin/main, 2026-07-16. 소스 검증(verify-before-edit) 완료.
+
+> **오너 확정 (2026-07-16)**: 제안 ⓐ 채택 — Subtitle Learning **1차 릴리즈 OFF,
+> UI 진입점만 숨김**(코드·백그라운드 정책·인식후 자동교정 유지). 반영:
+> `FeatureAvailability.enabledFeatures(on: .publicRelease)` = `[]`. internalPreview는
+> 계속 노출. ⓑ 항목은 기존 게이트로 충분(추가 조치 없음).
 
 1차 릴리즈 기준(오너 확정 2026-07-15): **현재 안정 기능 + 버그픽스만.** 신규
 대형(Batch Studio / 대본 / TTS 등)은 Feature Registry 플래그 off 탑재 후 순차

@@ -3,16 +3,22 @@ import Testing
 @testable import Taption
 
 struct FeatureAvailabilityTests {
-    @Test func publicReleaseExposesOnlyCurrentStableFeatures() {
-        #expect(FeatureAvailability.isEnabled(.subtitleLearning, on: .publicRelease))
+    @Test func publicReleaseGatesEveryNewLargeFeatureOff() {
+        // Owner-confirmed D2 (2026-07-16): the first public release exposes no
+        // gated feature — Subtitle Learning is UI-hidden, Batch Studio / TTS are
+        // pre-declared off.
+        #expect(!FeatureAvailability.isEnabled(.subtitleLearning, on: .publicRelease))
         #expect(!FeatureAvailability.isEnabled(.batchStudio, on: .publicRelease))
         #expect(!FeatureAvailability.isEnabled(.textToSpeech, on: .publicRelease))
+        #expect(FeatureAvailability.enabledFeatures(on: .publicRelease).isEmpty)
     }
 
-    @Test func internalPreviewExposesEveryGatedFeature() {
+    @Test func internalPreviewExposesEveryGatedFeatureIncludingSubtitleLearning() {
         for feature in FeatureAvailability.Feature.allCases {
             #expect(FeatureAvailability.isEnabled(feature, on: .internalPreview))
         }
+        // Subtitle Learning stays available to QA even while hidden publicly.
+        #expect(FeatureAvailability.isEnabled(.subtitleLearning, on: .internalPreview))
     }
 
     @Test func resolvedChannelMapsInternalBuildToInternalPreview() {
