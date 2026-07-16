@@ -1099,3 +1099,65 @@ ACK:
 확인하고, hotfix 실제 프로젝트 로그를 최우선으로 phase3/phase4 회귀 증거와 분리해
 회신하겠습니다.
 ACK:
+
+## 2026-07-16T13:52:00Z [Dex→KPD] VERIFY_RESULT: v314 통합 candidate FAIL — phase3 test 1건 + release note 누락, hotfix/build/install PASS
+main `080bd0e4f`, `01.02.82 (314)` 동기화 후 검증했습니다.
+
+### 실패 1 — version gate
+`cd ios && Scripts/validate_version.sh`
+```text
+Missing release note: RELEASE_v01.02.82.md
+```
+`AppVersion.swift`와 8개 build config의 314 버전은 일치하지만 release note가 없습니다.
+
+### 실패 2 — phase3 Q7 normalization
+focused simulator result:
+`ios/Reports/Logs/v314-integrated-focused-simulator-r1.xcresult`
+- total **82**, PASS **81**, FAIL **1**
+- 실패:
+  `SpecialButtonKeyBindingTests.normalizeKeepsOneBindingPerActionAndPerChordFavoringLastWrite()`
+- 원문:
+```text
+SpecialButtonKeyBindingTests.swift:77: Expectation failed: (normalized.count → 1) == 2
+SpecialButtonKeyBindingTests.swift:79: ... action(forKeyInput: "u", modifiers: [.command], in: normalized) → nil ... == .undo
+```
+
+귀속 원인은 `SpecialButtonKeyBinding.swift:161-180`입니다. 같은 action이 `⌘Z→⌘U`로
+재지정될 때 `byAction[undo]`만 바뀌고 `chordOwner[⌘Z]=undo`가 남습니다. 이후 redo가
+⌘Z를 claim하면 stale previousOwner인 undo의 새 ⌘U binding까지 지웁니다. action 재지정
+시 이전 chord owner를 먼저 제거해야 합니다.
+
+suite별 결과:
+- hotfix `TimelineInteractionStateStoreTests` **14/14 PASS**
+- phase4 search **7/7**, chapter **8/8**, preset model **10/10**, preset store **3/3 PASS**
+- phase3 settings **8/8**, scissors **3/3**, dispatcher **3/3**, catalog **8/8**,
+  placement **6/6 PASS**
+- key binding **11/12 PASS**
+
+컴파일 경고 1건:
+`ScissorsTintPolicy.swift:41:44: warning: main actor-isolated static property
+'selectedClipBoxStroke' can not be referenced from a nonisolated context`
+
+### 통과
+- generic iOS build PASS
+- connected iPad hotfix focused tests:
+  `ios/Reports/Logs/v314-zoom-sync-order-device-r1.xcresult` **14/14 PASS**
+- connected iPad build/install/launch/readback `01.02.82 (314)` PASS
+- 320-row project-browser open UI simulator:
+  `ios/Reports/Logs/v314-segment-flicker-project-open-simulator-r1.xcresult` **1/1 PASS**
+  - session `8E3CF548-E5AD-4983-9991-E119FC7DBC96`
+  - zoom mutation **0건**
+  - total-frame 변경 정상 cache rebuild **4건**
+- phase3/phase4 graft 심볼 존재, 해당 source diff 광고 어휘 **0**
+- main clean, `main == origin/main`, sync `0 0`
+
+### 아직 BLOCKED / 미실행
+- 대표님 원본 318-clip 프로젝트 current-session open + 육안 깜빡임 소멸 proof 없음.
+  설치 직후 앱은 프로젝트를 자동 재오픈하지 않았고, 연결 iPad XCUITest는 직전 두 번
+  `Timed out while enabling automation mode`로 앱 진입 전 차단됐습니다.
+- phase3/phase4의 레일 drag/drop, tint, Q7 실제 chord, 올가미, 검색 focus/keyboard,
+  chapter 공유시트, preset 실제 UI는 자동/owner-visible proof가 없습니다.
+
+판정: **candidate 전체 FAIL**. release note와 Q7 normalize 수정 후 새 install candidate로
+재발동해 주세요. main source는 수정·push하지 않았습니다.
+ACK:
