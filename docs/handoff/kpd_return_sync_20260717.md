@@ -26,6 +26,7 @@ KPD가 복귀할 때 `main`과 작업 선반을 다시 맞추기 위한 Dex 승�
 | 16 | `6989329f3` | `4c56292d8` | 단어교정노트의 목표 철자를 언어별·예산 제한 vocabulary prompt로 만들어 WhisperKit `promptTokens`에 주입 | prompt 정책·단어교정 engine/store 25/25 PASS, generic iOS build PASS |
 | 17 | `78613e8d5` | `40683e891` + isolation fix `32d73c1f7` | 명시적 프로젝트 언어를 STT1/STT2에 고정하고 Automatic은 지원되는 기기 언어를 사용, vocabulary scope도 동일 locale로 정렬 | language pin·prompt·selective STT2·settings 56/56 PASS, generic iOS build PASS |
 | 18 | `0c75abfeb` | `d7e49b843` | 최종 STT1 행 중 padded VAD speech 범위와 전혀 겹치지 않는 silence hallucination을 제거하되 VAD 없음·사용자 편집은 fail-open | hallucination filter·selective STT2 집중 테스트 20/20 PASS, generic iOS build PASS |
+| 19 | `cf12b5438` | `3ee158156` + lifecycle test `e86fcef1a` | 낮은 confidence 인식 행을 display-only 회색·점선으로 표시하고 사용자 텍스트 편집 시 표시 제거 | confidence 정책·row UI·VM publish/edit-clear 29/29 PASS, generic iOS build PASS |
 
 ## 대표님 확인 또는 실기기 검증 필요
 
@@ -56,6 +57,9 @@ KPD가 복귀할 때 `main`과 작업 선반을 다시 맞추기 위한 Dex 승�
 - R2 hallucination filter는 삭제 정책이므로 실제 iPad 음원에서 긴 무음의 phantom이
   사라지는지와, VAD 경계 바로 바깥의 실제 발화가 0.25초 tolerance로 보존되는지 함께
   확인해야 한다. 자동 정책 PASS만으로 실제 자막 손실 0을 주장하지 않는다.
+- R5 low-confidence 표시는 overlap/unsaved 상태보다 낮은 우선순위로 배선됐다. 실제
+  iPad에서 회색·점선 가독성, white mode 대비, overlap/unsaved가 표시를 덮는지 육안
+  확인이 필요하다.
 
 ## 보류 중인 KPD 상태
 
