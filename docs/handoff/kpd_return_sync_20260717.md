@@ -12,6 +12,7 @@ KPD가 복귀할 때 `main`과 작업 선반을 다시 맞추기 위한 Dex 승�
 | 2 | `0d0fcb72d5` | `b830e77a5` | 17개 팝업 near-black 배경을 공용 `darkPopupSurface`로 치환 | 팝업 라우팅·액션·NLE 소스핀 14/14 PASS, 앱 타깃 컴파일 PASS |
 | 3 | `45b3011c32` | `bc3218b66` | toolbar/recessed 표면 역할 배선과 키보드 편집바 코너 블리드 수정 | 트랙패드·글로벌 캔버스·메인 transport 집중 테스트 14/14 PASS, 앱 타깃 컴파일 PASS |
 | 4 | `3604eeb021` | `01cd433c6` | 무변경 `isPlayheadSnapped` 쓰기로 인한 scrub/seek 루트 invalidation 차단 | 전용 publish 회귀 + playback monitor 11/11 PASS |
+| 5 | `c410c3f3f2` | `81b32a0fe` + test fix `6fbbea232` | 자막 ID 인덱스 캐시를 O(N) 내용 해시 대신 `subtitleSourceRevision`으로 키잉 | 최초 실행 10 PASS / 2 FAIL(테스트가 lazy cache를 조회 전 eager로 가정), 계약에 맞게 테스트 보정 후 12/12 PASS |
 
 ## 대표님 확인 또는 실기기 검증 필요
 
