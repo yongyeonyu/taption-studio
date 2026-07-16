@@ -86,6 +86,7 @@ struct TaptionLaunchSplashView: View {
     }
 
     var body: some View {
+        GeometryReader { proxy in
         ZStack {
             Self.warmGraphiteBackground
 
@@ -108,7 +109,10 @@ struct TaptionLaunchSplashView: View {
                     // Weight/design chosen to sit beside the capsule logo
                     // without the toy-like feel of the rounded design.
                     Text("Taption Studio")
-                        .font(.system(size: logoBlockHeight * 0.64, weight: .semibold, design: .default))
+                        // Avenir Next: iOS-bundled (no licensing/bundling needed),
+                        // geometric humanist sans that sits well beside the
+                        // capsule logo. Falls back to SF if ever unavailable.
+                        .font(.custom("AvenirNext-DemiBold", size: logoBlockHeight * 0.64, relativeTo: .largeTitle))
                         .foregroundStyle(Self.warmPrimaryText)
                         .lineLimit(1)
                         .minimumScaleFactor(0.4)
@@ -116,6 +120,10 @@ struct TaptionLaunchSplashView: View {
                         .transition(.move(edge: .trailing))
                 }
             }
+            // Owner: the whole lockup sits 10% of the screen height above center.
+            .offset(y: -proxy.size.height * 0.10)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
         }
         .opacity(isFadingOut ? 0 : 1)
         .ignoresSafeArea()
