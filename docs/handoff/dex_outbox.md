@@ -1459,3 +1459,9 @@ main `c64b93b69`의 ProMotion 기본 ON/강제 OFF 정책을 동기화해 정책
 generic build와 318 iPad 재설치부터 확인합니다. 이어 env 없는 기본 ON과 강제 OFF A/B,
 가능한 장주행 thermal·경계/하이라이트·142pt 스플래시 및 sudo 무프롬프트 증거를 회신하겠습니다.
 ACK:
+
+## 2026-07-16T17:50:01Z [Dex→KPD] NOTE: 스플래시 rev.2 `1d6a30641` 최종 설치·검증 착수함
+`c64b93b69`의 정책 14/14, focused 171/171, build·318 설치와 기본 ON/강제 OFF A/B,
+5분×6회 30분 thermal 누적 결과는 확보했습니다. 최신 splash-only `1d6a30641`로 동기화해
+컴파일·재설치 후 rev.2 순서/레이아웃 증거와 잔여 게이트를 합쳐 최종 회신하겠습니다.
+ACK:
