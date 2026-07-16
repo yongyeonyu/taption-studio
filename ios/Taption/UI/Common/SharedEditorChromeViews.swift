@@ -27,6 +27,7 @@ struct KeyboardEditBarView: View {
             .padding(.horizontal, 12)
             .frame(height: 40)
             .background(Color.white.opacity(0.10))
+            .clipShape(RoundedRectangle(cornerRadius: 8))
             .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.12), lineWidth: 1))
             .accessibilityIdentifier("label.keyboard_edit_prompt")
 
@@ -42,7 +43,7 @@ struct KeyboardEditBarView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 7)
-        .background(editorInterfaceSettings.palette.panelBackground.opacity(0.98))
+        .background(editorInterfaceSettings.palette.toolbarBackground.opacity(0.98))
         .overlay(alignment: .top) {
             DividerLine()
         }
