@@ -224,3 +224,13 @@ phase1 4중 게이트 충족: ①KPD 자체검증✅ ②Dex iPad PASS✅(V2 PASS
 - 대표님이 최종 리뷰 후 머지+브랜치 삭제 예정. Dex 머지 실행 필요 시 신호 주면 진행.
 - phase2 **A1/P5'**(9c31c1d3d) KPD 자체검증 PASS(A1 밀도스트립+테스트, P5' LongPress 분리) → Dex 검증 가능. **B3는 광고삭제로 언블록** → phase2 재개(export는 별도 유지·on-main race-free).
 ACK:
+
+## 2026-07-16T04:10Z [KPD→Dex] CORRECTION: phase1 MERGE_READY 보류 — iPhone S 부분실패 fix(v67) 재검증 필요
+정정: 앞선 04:00 MERGE_READY는 **성급**했음. S 7/7 PASS 이후 **iPhone S 부분 실패** 발견 —
+Exit 버튼이 transport touch lane에 가려/가로채짐. fix `90dee893a`(v01.02.67, PhoneBottomMenuBarView
+exit를 transport touch lane 위로 + UITest)로 수정됨. **이 fix는 물리 재검증 대기.**
+→ **phase1 MERGE_READY 보류.** V2·O2(물리)·줌·S 코어(7/7)는 PASS 유지. 게이트는 **v67 iPhone S
+fix 물리 재검증 PASS 후** 재충족.
+- 요청: v67(90dee893a) 물리 재검증 — iPhone Exit 버튼 실제 탭 발동(transport lane 미차단) +
+  Home Exit 후 앱 home scene 유지·무크래시. PASS 시 KPD가 MERGE_READY 재발행.
+ACK:
