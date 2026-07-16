@@ -24,6 +24,11 @@ struct EditorChromePalette {
     let isWhiteModeEnabled: Bool
     var accentTheme: EditorAccentTheme = .blue
 
+    /// Shared surface for the floating dark popups (touch-widget menus, marker
+    /// memo, playhead knob actions) that render dark chrome regardless of white
+    /// mode. Retuned from the legacy near-black #090A0B to the Claude-tone ramp.
+    static let darkPopupSurface = Color(red: 59.0 / 255.0, green: 58.0 / 255.0, blue: 55.0 / 255.0) // #3B3A37
+
     private var whiteModeTeal: Color {
         Color(red: 0.098, green: 0.616, blue: 0.420)
     }
@@ -43,15 +48,23 @@ struct EditorChromePalette {
     // MARK: - Warm graphite dark base ("Claude tone", owner-confirmed C1 Base A)
 
     private var warmAppBackground: Color {
-        Color(red: 27.0 / 255.0, green: 26.0 / 255.0, blue: 24.0 / 255.0) // #1B1A18
+        Color(red: 38.0 / 255.0, green: 38.0 / 255.0, blue: 36.0 / 255.0) // #262624 (Claude chat base)
     }
 
     private var warmPanelBackground: Color {
-        Color(red: 35.0 / 255.0, green: 34.0 / 255.0, blue: 32.0 / 255.0) // #232220
+        Color(red: 48.0 / 255.0, green: 48.0 / 255.0, blue: 46.0 / 255.0) // #30302E
     }
 
     private var warmElevatedBackground: Color {
-        Color(red: 43.0 / 255.0, green: 42.0 / 255.0, blue: 39.0 / 255.0) // #2B2A27
+        Color(red: 59.0 / 255.0, green: 58.0 / 255.0, blue: 55.0 / 255.0) // #3B3A37
+    }
+
+    private var warmRecessedBackground: Color {
+        Color(red: 31.0 / 255.0, green: 30.0 / 255.0, blue: 28.0 / 255.0) // #1F1E1C
+    }
+
+    private var warmToolbarBackground: Color {
+        Color(red: 43.0 / 255.0, green: 43.0 / 255.0, blue: 41.0 / 255.0) // #2B2B29
     }
 
     private var warmPrimaryText: Color {
@@ -81,6 +94,22 @@ struct EditorChromePalette {
         isWhiteModeEnabled
             ? Color(red: 0.972, green: 0.976, blue: 0.982)
             : warmPanelBackground
+    }
+
+    /// Recessed working wells (global mini-map, trackpad touch surface) sit a
+    /// step darker than the app base so they read as carved-in, never black.
+    var surfaceRecessed: Color {
+        isWhiteModeEnabled
+            ? Color(red: 0.958, green: 0.962, blue: 0.968)
+            : warmRecessedBackground
+    }
+
+    /// Floating control strips (transport pill, zoom toolbar, keyboard edit
+    /// bar) sit between panel and popup so the chrome keeps tonal variety.
+    var toolbarBackground: Color {
+        isWhiteModeEnabled
+            ? Color(red: 0.968, green: 0.972, blue: 0.978)
+            : warmToolbarBackground
     }
 
     var panelBackgroundAlt: Color {
