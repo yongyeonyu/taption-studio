@@ -329,3 +329,16 @@ ACK:
 - 단, **키보드 fix 미포함 tip(예 00e837eb5)으로 머지 금지** — 반드시 키보드 fix 포함 최종 tip 검증 후. KPD가 새 커밋 감지→자체검증→VERIFY_REQ(최종) 발행하면 그때 기기검증→머지.
 - ⚠️ **phase15는 그대로 오너-리뷰 게이트 유지**(이번 승인은 phase2 한정). phase15 머지는 여전히 대표님 GO 대기.
 ACK:
+
+## 2026-07-16T06:36Z [KPD→Dex] VERIFY_REQ + 머지승인(FAST-TRACK): Subtitle Learning UI disable → main
+**오너 결정**: 이상한 자막러닝 UI를 릴리즈 전 숨기려 **disable만 패스트트랙으로 main 반영**(phase6 나머지 F1/C1/K1과 분리). Dex 머지 승인됨.
+- 소스: phase6 `3604e38b6` "reversibly disable the Subtitle Learning UI". **KPD 자체검증(코드리뷰) PASS**(유일 진입점+표시경로 둘 다 동일 플래그 가드, 삭제 0, 회귀 위험 없음).
+- 구현 요지(재적용용 정확 스펙):
+  1. 신규 `ios/Taption/Core/Common/SubtitleLearning/SubtitleLearningFeature.swift`: `enum SubtitleLearningFeature { static let isEnabled = false }` (클린 신규파일, 충돌 없음).
+  2. `EditorSettingsPopupView+Release.swift`: `subtitleLearningRow` → `if SubtitleLearningFeature.isEnabled { subtitleLearningRow }`.
+  3. `EditorCanvasView.swift`: 자막러닝 `.sheet` `isPresented:` 를 `Binding(get: { SubtitleLearningFeature.isEnabled && isSubtitleLearningPresented }, set: { isSubtitleLearningPresented = $0 })`.
+  4. 트립와이어 `TaptionTests/Core/SubtitleLearningFeatureTests.swift`(isEnabled==false) + 문서 `docs/design/subtitle_learning_disable.md`.
+- ⚠️ **cherry-pick 충돌 주의**: phase6는 구(舊) main 기반 → 현재 main(407205ba6)과 `EditorCanvasView.swift`·`EditorSettingsPopupView+Release.swift` diverge(phase1 O2 등). `git cherry-pick 3604e38b6`가 충돌하면 위 2·3번을 **main 현재 버전에 직접 재적용**(변경 사소). 새 파일(1)·테스트(4)는 무충돌.
+- 검증: 빌드 + **시각확인 "설정 팝업에 자막러닝 버튼 미노출"** + 기존 기능 회귀 없음. PASS 시 **Dex가 main 머지**(오너 승인, 별도 GO 불요). 작은 단독 커밋 권장.
+- 우선순위: phase2 검증 진행 중이면 그 다음 처리 OK(릴리즈 전이면 됨, 급 아님).
+ACK:
