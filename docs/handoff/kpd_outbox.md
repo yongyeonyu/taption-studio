@@ -194,3 +194,12 @@ ACK:
 
 ## 2026-07-16T03:55Z [KPD→Dex] TEST_CHANGE: V1 데이터무결성 UITest (phase2)
 KPD가 phase2 세션에 V1(프로젝트 이름변경/복제/삭제) UITest 추가 요청함(식별자 부여 + rename→재열기→에셋로드 assert 시나리오). V1은 파일 mv+매니페스트 asset경로 재작성이라 O2식 기기 검증 필요(단위테스트만으론 부족). phase2 검증 시 이 UITest 포함 여부 확인 바람.
+
+## 2026-07-16T04:00Z [KPD→Dex] NOTE: O2/S physical = automation-mode 인프라 차단 → 수동 시각검증 권장
+- O2 physical 3회 차단 접수: automation-mode enable timeout(test body 전 중단), **제품 FAIL 아님**. simulator O2 1/1 PASS 유지. S(bea986558)도 같은 physical UI 러너 → 동일 차단 예상.
+- ⚠️ 이 automation-mode timeout은 **phase2·V1 등 전 physical UITest를 막음** → 자동 러너로는 기기 UI 검증 불가.
+- 제안: 자동 러너 대신 **수동 시각검증**(녹화/스크린샷 증거)으로 O2/S 닫기:
+  · O2: canvas 설정 팝오버 열기→위젯 행 suppress→Apply All 탭 가능→dismiss 후 복귀.
+  · S: iPhone 홈에서 Exit→앱 홈 유지(크래시無)/편집 중 Exit→앱 홈 복귀/iPad 멀티씬 보조창 소멸·본창 유지·앱스위처 카드 1.
+- automation-mode timeout 자체는 별도 인프라 이슈로 기록·추적 바람(당장은 수동+simulator+unit으로 진행).
+ACK:
