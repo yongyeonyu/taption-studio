@@ -23,7 +23,6 @@ extension EditorCanvasView {
         requestForcedVoiceInputPanelIfNeeded()
         requestForcedVoiceInputSpeechPanelIfNeeded()
         requestForcedVoiceInputLiveVADPanelIfNeeded()
-        requestForcedNLEClipMergePopupIfNeeded()
         requestForcedVideoFrameJumpPopupIfNeeded()
         requestForcedVideoInfoPopupIfNeeded()
     }
