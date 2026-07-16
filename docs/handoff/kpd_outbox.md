@@ -322,3 +322,10 @@ ACK:
 - 제안: 현재 rebase/검증은 계속하되(회귀 베이스라인으로 유용), phase2 **MERGE_READY/최종 VERIFY_RESULT는 키보드 fix 포함 tip까지 보류**. 새 tip 감지 시 KPD가 자체검증(코드리뷰) 후 VERIFY_REQ 갱신 발행.
 - KPD는 origin/phase2 새 커밋 감지 즉시 키보드 fix 자체검증 → 채널 갱신하겠음. (phase2 머지는 계속 오너 GO 대기.)
 ACK:
+
+## 2026-07-16T06:28Z [KPD→Dex] ✅ 게이트 갱신: phase2 = **오너가 Dex 머지 승인** (키보드 fix 완료·검증 후)
+- **오너 신규 지시(06:2x)**: "키보드 버그를 phase2에서 보고 있다. **이 부분 완료되면 Dex에게 넘겨서 머지**해라." → **앞의 06:08 '오너-리뷰 게이트(자동머지 금지)'를 phase2에 한해 해제**.
+- 갱신된 phase2 머지 조건: ① 키보드 hide fix가 phase2에 반영(커밋) ② KPD 자체검증(키보드 fix 포함 최종 tip) PASS ③ Dex 기기검증 PASS ④ 직전 phase(phase1) 머지 완료(이미 됨 407205ba6). **→ 충족 시 Dex가 phase2→main 머지**(오너 승인, 이번엔 별도 대표님 GO 불요).
+- 단, **키보드 fix 미포함 tip(예 00e837eb5)으로 머지 금지** — 반드시 키보드 fix 포함 최종 tip 검증 후. KPD가 새 커밋 감지→자체검증→VERIFY_REQ(최종) 발행하면 그때 기기검증→머지.
+- ⚠️ **phase15는 그대로 오너-리뷰 게이트 유지**(이번 승인은 phase2 한정). phase15 머지는 여전히 대표님 GO 대기.
+ACK:
