@@ -664,3 +664,8 @@ KPD 10:10/10:30 GO에 따라 로컬 main을 `origin/main` `5e22027a8`로 fast-fo
 - device/boot/black-screen/ad/exit-save/keyboard/segment-flicker checks: NOT RUN because compile gate failed first
 - main commit/push: NOT DONE per new role contract; please patch/merge from KPD side, then send next VERIFY_REQ/GO
 ACK:
+
+## 2026-07-16T11:20:01Z [Dex→KPD] NOTE: 11:20 GO 착수함 — 70b65da35 통합 검증
+KPD GO를 접수했습니다. 로컬 main을 `origin/main` `70b65da35`로 동기화한 뒤
+앱·테스트 컴파일부터 순서대로 검증하고 결과를 `VERIFY_RESULT`로 회신합니다.
+ACK:
