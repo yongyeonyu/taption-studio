@@ -2886,7 +2886,7 @@ final class TaptionUITests: XCTestCase {
     }
 
     @MainActor
-    func testSubtitleLearningAndCorrectionNoteAreReachableFromSettings() throws {
+    func testSubtitleLearningReleaseSurfaceIsHiddenFromSettings() throws {
         let app = usesPhysicalDeviceStagedFixture
             ? launchAppWithStagedTrackpadFixture()
             : launchAppWithLocalFixture()
@@ -2902,29 +2902,10 @@ final class TaptionUITests: XCTestCase {
         systemCategory.tap()
 
         let learningButton = app.buttons["button.settings.subtitle_learning"].firstMatch
-        for _ in 0..<10 where !learningButton.isHittable {
-            settingsPanel.swipeUp()
-        }
-        XCTAssertTrue(learningButton.waitForExistence(timeout: 5), "Missing Subtitle Learning entry")
-        XCTAssertTrue(learningButton.isHittable, "Subtitle Learning entry is not reachable")
-        learningButton.tap()
-
-        let learningScreen = app.descendants(matching: .any)["screen.subtitle_learning"].firstMatch
-        XCTAssertTrue(learningScreen.waitForExistence(timeout: 8), "Subtitle Learning screen did not open")
-        XCTAssertTrue(app.buttons["button.subtitle_learning.prepare_bilingual"].waitForExistence(timeout: 3))
-
-        let correctionNote = app.buttons["button.subtitle_learning.correction_note"].firstMatch
-        XCTAssertTrue(correctionNote.waitForExistence(timeout: 3), "Missing Correction Note entry")
-        correctionNote.tap()
-
-        let noteScreen = app.descendants(matching: .any)["screen.word_correction_note"].firstMatch
-        XCTAssertTrue(noteScreen.waitForExistence(timeout: 5), "Word Correction Note screen did not open")
-        XCTAssertTrue(app.switches["toggle.word_correction.auto_apply"].waitForExistence(timeout: 3))
-
-        let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        screenshot.name = "subtitle-learning-correction-note-device"
-        screenshot.lifetime = .keepAlways
-        add(screenshot)
+        XCTAssertFalse(
+            learningButton.waitForExistence(timeout: 2),
+            "Subtitle Learning must remain hidden while the release feature gate is disabled"
+        )
     }
 
     @MainActor
