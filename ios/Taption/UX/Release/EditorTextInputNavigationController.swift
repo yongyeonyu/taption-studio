@@ -30,6 +30,29 @@ final class EditorTextInputNavigationController: ObservableObject {
     static let focusAcquisitionShieldReleaseDelayNanoseconds: UInt64 = 1_150_000_000
     static let explicitKeyboardHideIntentLifetime: TimeInterval = 2.0
 
+    /// Maximum age of a keyboard-navigation interaction latch — the twin of
+    /// `boundaryJumpUserHideShieldMaximumAge`.
+    ///
+    /// Dropping the unpaired arm in `syncNavigationTargetForEditingEntry` fixed
+    /// the reachable strand, but the two remaining arms can still be stranded
+    /// when their release never arrives: the release for a successful <</>> is
+    /// focus arrival (`completeSubtitleEditorTransferIfNeeded`, called only from
+    /// `textViewDidBeginEditing`), and there is no watchdog.
+    /// `handleEditingPlaybackBoundaryJump` arms unconditionally while editing and
+    /// then returns on its throttled branch with no transfer, no focus request
+    /// and no end call — a rapid burst's trailing press is exactly the one the
+    /// throttle drops. The deferred-focus aborts in `SubtitleEditModeCoordinator`
+    /// strand it the same way. Each reproduces the same swallowed hide press.
+    ///
+    /// Sizing: unlike the boundary-jump shield (0.4s — it only absorbs the OS's
+    /// trailing transient will-hide), this latch must survive a real handoff:
+    /// touch-down, action, SwiftUI view replacement, `textViewDidBeginEditing`.
+    /// It must exceed `focusAcquisitionShieldReleaseDelayNanoseconds` (1.15s),
+    /// the longest window a legitimate acquisition occupies, so a live transfer
+    /// never expires mid-flight — while still being long gone before the user's
+    /// next deliberate hide press.
+    static let keyboardNavigationInteractionLatchMaximumAge: TimeInterval = 1.2
+
     private weak var activeTextView: SubtitleMultilineUITextView?
     private weak var keyboardRetentionTextField: KeyboardRetentionUITextField?
     private var pendingKeyboardRetentionReleaseTask: Task<Void, Never>?
@@ -62,6 +85,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     private(set) var boundaryDragKeyboardPreservationReleaseScheduledUptime: TimeInterval = 0
     private(set) var lastKeyboardPreservingTouchSegmentID: UUID?
     private(set) var lastKeyboardPreservingTouchUptime: TimeInterval = 0
+    private(set) var keyboardNavigationInteractionArmedUptime: TimeInterval = 0
     private(set) var pendingExplicitKeyboardHideSegmentID: UUID?
     private(set) var pendingExplicitKeyboardHideUptime: TimeInterval = 0
     private(set) var isExplicitKeyboardHideLatched = false
@@ -248,7 +272,7 @@ final class EditorTextInputNavigationController: ObservableObject {
         clearActiveRegistration()
         pendingSubtitleEditorTransferTargetID = nil
         queuedVerticalNavigationTargetID = nil
-        keyboardNavigationInteractionSourceID = nil
+        armKeyboardNavigationInteractionSource(nil)
         keyboardNavigationResignShieldSegmentID = nil
         keyboardRetentionInputSegmentID = nil
         focusAcquisitionShieldSegmentID = nil
@@ -318,7 +342,7 @@ final class EditorTextInputNavigationController: ObservableObject {
         clearActiveRegistration()
         pendingSubtitleEditorTransferTargetID = nil
         queuedVerticalNavigationTargetID = nil
-        keyboardNavigationInteractionSourceID = nil
+        armKeyboardNavigationInteractionSource(nil)
         keyboardNavigationResignShieldSegmentID = nil
         keyboardRetentionInputSegmentID = nil
         focusAcquisitionShieldSegmentID = nil
@@ -379,7 +403,7 @@ final class EditorTextInputNavigationController: ObservableObject {
             )
             return
         }
-        keyboardNavigationInteractionSourceID = segmentID ?? activeSegmentID
+        armKeyboardNavigationInteractionSource(segmentID ?? activeSegmentID)
         guard keyboardNavigationInteractionSourceID != nil else {
             logLifecycle(phase: "keyboard_navigation_interaction_ignored_no_source", flush: true)
             return
@@ -396,7 +420,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     }
 
     func endKeyboardNavigationInteraction(preserveRetention: Bool = false) {
-        keyboardNavigationInteractionSourceID = nil
+        armKeyboardNavigationInteractionSource(nil)
         guard pendingSubtitleEditorTransferTargetID == nil else {
             return
         }
@@ -656,7 +680,7 @@ final class EditorTextInputNavigationController: ObservableObject {
         queuedVerticalNavigationTargetID = nil
         keyboardRetentionInputSegmentID = nil
         keyboardNavigationResignShieldSegmentID = sourceSegmentID ?? activeSegmentID
-        keyboardNavigationInteractionSourceID = segmentID
+        armKeyboardNavigationInteractionSource(segmentID)
         focusAcquisitionShieldSegmentID = segmentID
         activateKeyboardRetention()
         prepareKeyboardRetentionForViewReplacement()
@@ -707,7 +731,7 @@ final class EditorTextInputNavigationController: ObservableObject {
         clearActiveRegistration()
         pendingSubtitleEditorTransferTargetID = nil
         queuedVerticalNavigationTargetID = nil
-        keyboardNavigationInteractionSourceID = nil
+        armKeyboardNavigationInteractionSource(nil)
         keyboardNavigationResignShieldSegmentID = nil
         keyboardRetentionInputSegmentID = nil
         focusAcquisitionShieldSegmentID = nil
@@ -768,7 +792,7 @@ final class EditorTextInputNavigationController: ObservableObject {
         keyboardRetentionInputSegmentID = nil
         cancelPendingFocusAcquisitionShieldRelease()
         if let segmentID {
-            keyboardNavigationInteractionSourceID = nil
+            armKeyboardNavigationInteractionSource(nil)
             keyboardNavigationResignShieldSegmentID = segmentID
             focusAcquisitionShieldSegmentID = segmentID
             activateKeyboardRetention()
@@ -833,7 +857,7 @@ final class EditorTextInputNavigationController: ObservableObject {
         if let pendingSubtitleEditorTransferTargetID {
             return pendingSubtitleEditorTransferTargetID != segmentID
         }
-        return keyboardNavigationInteractionSourceID == segmentID
+        return activeKeyboardNavigationInteractionSourceID() == segmentID
             || keyboardNavigationResignShieldSegmentID == segmentID
     }
 
@@ -846,10 +870,30 @@ final class EditorTextInputNavigationController: ObservableObject {
             ?? activeSegmentID
     }
 
+    /// Syncs the navigation TARGET for a text-editing entry.
+    ///
+    /// This used to arm `keyboardNavigationInteractionSourceID`. That is an
+    /// *interaction* claim, and an interaction is owned by
+    /// `beginKeyboardNavigationInteraction` / `beginFastVerticalNavigation`,
+    /// each paired with a release. Armed from here it had none: a same-segment
+    /// re-entry takes the `skipped_same_target` branch in
+    /// `prepareTextEditingTransferIfNeeded`, so no transfer is pending and
+    /// `completeSubtitleEditorTransferIfNeeded` early-returns forever. The latch
+    /// then made `shouldBlockKeyboardResignDuringNavigation` true, so
+    /// `resignFirstResponder()` returned false until an unrelated second touch
+    /// reached `endKeyboardNavigationInteraction` — the owner's "one extra touch
+    /// before the keyboard hides".
+    ///
+    /// The arm was doing double duty: it was also the token that kept the
+    /// keyboard alive when SwiftUI replaced the row's UITextView during a
+    /// same-segment re-entry (via `shouldPreserveKeyboardDuringSubtitleEditorTransfer`).
+    /// `markRecentKeyboardPreservingTarget` carries that half — it feeds the
+    /// preservation ladder in `unregisterTextView` / `unregisterDismantledTextView`
+    /// but NOT the resign block, and it expires on its own clock.
     func syncNavigationTargetForEditingEntry(to segmentID: UUID, isGap: Bool) {
         queuedVerticalNavigationTargetID = nil
         pendingSubtitleEditorTransferTargetID = nil
-        keyboardNavigationInteractionSourceID = segmentID
+        markRecentKeyboardPreservingTarget(segmentID)
         if isGap {
             keyboardRetentionInputSegmentID = segmentID
         } else if keyboardRetentionInputSegmentID != segmentID {
@@ -865,10 +909,14 @@ final class EditorTextInputNavigationController: ObservableObject {
         )
     }
 
+    /// The max-age applies to the latch term ONLY. The resign shield is armed on
+    /// the SOURCE row of a transfer — the row UIKit asks to resign — and is
+    /// released by focus arrival on the target, so ageing it would drop the
+    /// <</>> source shield mid-transfer.
     func shouldBlockKeyboardResignDuringNavigation(for segmentID: UUID) -> Bool {
         pendingSubtitleEditorTransferTargetID == nil
             && (
-                keyboardNavigationInteractionSourceID == segmentID
+                activeKeyboardNavigationInteractionSourceID() == segmentID
                 || keyboardNavigationResignShieldSegmentID == segmentID
             )
     }
@@ -981,7 +1029,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     }
 
     var isKeyboardNavigationInteractionActive: Bool {
-        keyboardNavigationInteractionSourceID != nil
+        activeKeyboardNavigationInteractionSourceID() != nil
     }
 
     var isBoundaryDragKeyboardPreservationActive: Bool {
@@ -998,7 +1046,7 @@ final class EditorTextInputNavigationController: ObservableObject {
         cancelPendingBoundaryDragKeyboardPreservationRelease()
         cancelPendingFocusAcquisitionShieldRelease()
         pendingSubtitleEditorTransferTargetID = nil
-        keyboardNavigationInteractionSourceID = nil
+        armKeyboardNavigationInteractionSource(nil)
         keyboardRetentionInputSegmentID = nil
         lastKeyboardPreservingTouchSegmentID = nil
         lastKeyboardPreservingTouchUptime = 0
@@ -1104,6 +1152,15 @@ final class EditorTextInputNavigationController: ObservableObject {
     /// 150ms), so 0.4s covers it while a settled user press dismisses.
     static let boundaryJumpUserHideShieldMaximumAge: TimeInterval = 0.4
 
+    /// Shield age for a user hide after a keyboard-preserving touch — the twin of
+    /// `boundaryJumpUserHideShieldMaximumAge`, sized to match it for the same
+    /// reason. Was three bare `0.8` literals at the call sites, which swallowed
+    /// the hide press for most of a second after any preserving touch. The
+    /// window's only job is to absorb the OS's trailing transient will-hide
+    /// around the touch's refocus, so 0.4s covers it while a settled user press
+    /// still dismisses on the first press.
+    static let preservingTouchUserHideShieldMaximumAge: TimeInterval = 0.4
+
     func clearBoundaryJumpKeyboardPreservation() {
         lastBoundaryJumpKeyboardPreservationUptime = 0
     }
@@ -1130,6 +1187,34 @@ final class EditorTextInputNavigationController: ObservableObject {
     private func markRecentKeyboardPreservingTarget(_ segmentID: UUID) {
         lastKeyboardPreservingTouchSegmentID = segmentID
         lastKeyboardPreservingTouchUptime = ProcessInfo.processInfo.systemUptime
+    }
+
+    /// The single writer for the interaction latch. `beginKeyboardNavigationInteraction`
+    /// and `beginFastVerticalNavigation` both route here so the age stamp can never
+    /// diverge from the field — `beginFastVerticalNavigation` used to assign the
+    /// field directly, which under the max-age would make its latch born-expired
+    /// and silently drop the <</>> timeline resign shield.
+    private func armKeyboardNavigationInteractionSource(_ segmentID: UUID?) {
+        keyboardNavigationInteractionSourceID = segmentID
+        keyboardNavigationInteractionArmedUptime = segmentID == nil
+            ? 0
+            : ProcessInfo.processInfo.systemUptime
+    }
+
+    /// The latch as the keyboard-HOLDING predicates should see it: nil once it has
+    /// outlived any legitimate handoff. `keyboardNavigationInteractionSourceID`
+    /// stays raw for diagnostics, navigation targeting and stale-unregister
+    /// bookkeeping. `maximumAge` is injectable so expiry is testable without
+    /// sleeping, mirroring `hasRecentBoundaryJumpKeyboardPreservation(maximumAge:)`.
+    func activeKeyboardNavigationInteractionSourceID(
+        maximumAge: TimeInterval = EditorTextInputNavigationController.keyboardNavigationInteractionLatchMaximumAge
+    ) -> UUID? {
+        guard let keyboardNavigationInteractionSourceID,
+              keyboardNavigationInteractionArmedUptime > 0,
+              (ProcessInfo.processInfo.systemUptime - keyboardNavigationInteractionArmedUptime) <= maximumAge else {
+            return nil
+        }
+        return keyboardNavigationInteractionSourceID
     }
 
     func shouldIgnoreFocusLossDuringSubtitleEditorAcquisition(for segmentID: UUID) -> Bool {
@@ -1223,7 +1308,7 @@ final class EditorTextInputNavigationController: ObservableObject {
         pendingKeyboardRetentionReleaseTask = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: Self.keyboardRetentionReleaseDelayNanoseconds)
             guard let self,
-                  self.keyboardNavigationInteractionSourceID == nil,
+                  self.activeKeyboardNavigationInteractionSourceID() == nil,
                   self.pendingSubtitleEditorTransferTargetID == nil,
                   self.keyboardRetentionInputSegmentID == nil,
                   self.boundaryDragKeyboardPreservationSegmentID == nil else {

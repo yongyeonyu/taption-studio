@@ -1408,7 +1408,9 @@ struct EditorCanvasView: View {
             isBlockingFocusAcquisitionForKeyboardHide: textInputNavigationController.isBlockingFocusAcquisitionForKeyboardHide,
             isBoundaryDragKeyboardPreservationActive: boundaryDragKeyboardPreservationActive,
             hasRecentBoundaryJumpPreservation: recentBoundaryJumpForUserHide,
-            hasRecentKeyboardPreservingTouch: textInputNavigationController.hasRecentKeyboardPreservingTouch(maximumAge: 0.8),
+            hasRecentKeyboardPreservingTouch: textInputNavigationController.hasRecentKeyboardPreservingTouch(
+                maximumAge: EditorTextInputNavigationController.preservingTouchUserHideShieldMaximumAge
+            ),
             hasPendingKeyboardRetentionInput: textInputNavigationController.keyboardRetentionInputSegmentID != nil
         ) {
             textInputNavigationController.beginExplicitKeyboardHideRequest(
@@ -1428,6 +1430,12 @@ struct EditorCanvasView: View {
             return
         }
         if dismissEmptyTimelineEditingOnKeyboardHideIfNeeded(
+            source: "keyboard_notification",
+            notificationHeight: nil
+        ) {
+            return
+        }
+        if dismissGapEditingOnKeyboardHideIfNeeded(
             source: "keyboard_notification",
             notificationHeight: nil
         ) {
@@ -1469,7 +1477,9 @@ struct EditorCanvasView: View {
         let hasPendingSubtitleEditorTransfer =
             textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil
         let hasRecentKeyboardPreservingTouch =
-            textInputNavigationController.hasRecentKeyboardPreservingTouch(maximumAge: 0.8)
+            textInputNavigationController.hasRecentKeyboardPreservingTouch(
+                maximumAge: EditorTextInputNavigationController.preservingTouchUserHideShieldMaximumAge
+            )
         let isHardwareKeyboardActive = GCKeyboard.coalesced != nil
         // ipad-boundary-jump-rapid-keyboard-loss: a keyboard-will-hide triggered by
         // a rapid << / >> burst arrives ~1s after the last press — after the
@@ -1707,6 +1717,12 @@ struct EditorCanvasView: View {
             return
         }
         if dismissEmptyTimelineEditingOnKeyboardHideIfNeeded(
+            source: "keyboard_did_hide",
+            notificationHeight: nil
+        ) {
+            return
+        }
+        if dismissGapEditingOnKeyboardHideIfNeeded(
             source: "keyboard_did_hide",
             notificationHeight: nil
         ) {
