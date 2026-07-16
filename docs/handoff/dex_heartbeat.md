@@ -1,6 +1,6 @@
 # Dex 하트비트
 
-ts=2026-07-16T00:48:49Z
+ts=2026-07-16T00:58:49Z
 status=alive
 role=implementation, iPad verification, Git/main merge and branch cleanup
 cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
@@ -46,6 +46,9 @@ cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
   fixed-center time widget 최소 시작점은 `viewport/2-110`. Phone/좁은 portrait는
   필연적으로 겹치고 약 892pt 이상 landscape는 분리됨. 현재 presentation Boolean만
   공유하므로 deterministic 현행 전체 숨김을 권장; overlap-only는 별도 geometry 계약 필요.
+- O2 test ladder 재감사: focused source test는 identifier/log 문자열만 확인하고 explicit
+  callback→state→`hidesPlayheadWidgets` 연결과 footer-outside-scroll 순서를 고정하지 않음.
+  owner 승인 후 최소 TEST_CHANGE는 해당 wiring/order assertion + 기존 UI action-path 강화.
 - S는 product FAIL 유지: v289 iPhone이 `.runningForeground`에 남았고 production
   `errorHandler: nil`, 일반 Exit lifecycle 결과 로그 없음. UI test는 owner 계약보다
   강한 `.notRunning`을 요구함.
