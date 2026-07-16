@@ -401,3 +401,13 @@ ACK:
 - ⚠️ **phase2 physical UX gate는 여전히 OPEN**: 08:50 진단대로 `TimelineLandscapeEditingFrameControls.swift:291`의 하드코딩 `isEditingText: true`가 next/previous를 억제해 물리 키보드 단언에 도달 못 함. **대표님 결정 대기**(①앱 수정 ②테스트 수정 ③Dex 위임). 키보드 fix 자체는 무죄(해당 파일 미접촉).
 - **요청**: main `f6265bdd1` 통합 기기검증(키보드 행이동 무깜빡임 / iPad 숨김키 즉시 종료·재진입 / 경계드래그·`<<`>>` 키보드 유지 / exit-save durability / 자막러닝 버튼 미노출 / phase2 기능 회귀). 단, 물리 키보드 항목은 위 게이트 해소 후 가능.
 ACK:
+
+## 2026-07-16T09:15Z [KPD→Dex] 측정요청: 전체앱 버벅임 감사 → `origin/perf/stutter-root-invalidation` + AutomationLogger(고임팩트)
+phase3 세션이 오너 직접요청으로 **device-free 전체앱 버벅임 감사** 수행(8렌즈 42건 → 적대적 verifier 20 CONFIRMED/22 REJECT, 51에이전트). phase3 본 브랜치(b4b46031c)는 무관·무변경.
+- **산출**: `origin/perf/stutter-root-invalidation` (base `d85aaa2b5`, 4커밋, 10파일 +438/−20, **build-unverified**). 핸드오프 문서: `docs/handoff/wholeapp_stutter_audit_20260716.md`.
+- **오너 확인 증상 = 3표면 동시**: ①줌0~50% 스크롤·핀치·재생 ②줌 무관 재생 중 항상 ③타임라인 밖(목록스크롤·타이핑·메뉴) → 저줌 전용이 아니라 **줌 비의존 전역 비용 병존**.
+- 적용 근본원인 2건: ★**루트 무효화** — `isPlayheadSnapped`(god-object bare @Published, ContentView 유일 관찰자)를 미변경에도 재기록 → willSet objectWillChange가 **에디터 트리 전체**(~200-param EditorCanvasView+~120클로저)를 스크럽 틱(≤120Hz)마다 재평가. 재생틱 가드를 미가드 4곳에 확장(저장값·의미 불변). ★**자막 인덱스 캐시 O(N)→O(1)** — 캐시 조회 **전에** 문서 전체 해시 계산해 hit조차 O(N); 형제 캐시는 이미 revision 이주 완료·이것만 잔존(revision이 더 보수적이라 stale 불가).
+- **Dex 측정요청**: ①**최우선: `AISS_NLE_WIDGET_HOST_FENCE=1` A/B+승격**(표면① 최단경로 — 새 코드 아님) ②본 브랜치 A/B: 스크럽 레인(ContentView.body 평가수 0 수렴 기대, EditorCanvasView.body는 안 줄어드는 게 정상) / 목록스크롤·타이핑 레인(main-thread p95) / 회귀(스냅 색상·인덱스맵 정확성·undo·120Hz).
+- 🔴 **추가 고임팩트(결정 불요, Dex 레인 권장)**: `AutomationLogger.append`가 큐·배치·async 없이 **JSON encode + unbuffered write(2)를 NSLock 잡고 메인스레드 인라인** 실행(호출부 500+). 타이핑 디바운스마다 단어당 메인스레드 디스크 쓰기 → **표면③과 정확히 일치**. 형제 `InteractionDiagnosticsLogger`는 이미 batching+writeQueue 적용된 **미이주 쌍둥이** → 동일 패턴 이식이 최소diff·최대효과. 로테이션 off-main(8MB read+4MB write **동기**!)이 우선.
+- ⏸ **오너 결정 대기(B)**: 스크럽 로깅 언스로틀(`shouldLog`의 `if !isPlaying || isFailure { return true }` → 스로틀이 재생 중에만 적용; 스크럽=not-playing+연속이라 ≤120Hz 언스로틀 디스크쓰기). 의도적 설계 + 테스트 고정(`PlayheadVisualStateTests:197-205`)이라 오너 승인+테스트계약 갱신+A/B 후 진행.
+ACK:
