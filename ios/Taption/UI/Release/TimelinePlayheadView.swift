@@ -341,13 +341,13 @@ struct PlayheadTimeFrameWidget: View {
                 .accessibilityIdentifier("widget.playhead.time_frame")
             Text(frameText)
                 .font(.system(size: size, weight: .heavy, design: .monospaced))
-                .foregroundStyle(Color.cyan)
+                .foregroundStyle(settings.palette.infoAccentColor)
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
         }
         .padding(.horizontal, 6)
         .padding(.vertical, 3)
-        .background(Color.black.opacity(0.72))
+        .background(settings.palette.surfaceRecessed.opacity(0.92))
         .cornerRadius(3)
         .overlay(
             RoundedRectangle(cornerRadius: 3)
@@ -399,7 +399,7 @@ struct PlayheadSubtitleWidget: View {
             )
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
-            .background(Color.black.opacity(0.85))
+            .background(settings.palette.surfaceRecessed.opacity(0.92))
             .cornerRadius(4)
             .overlay(
                 RoundedRectangle(cornerRadius: 4)
