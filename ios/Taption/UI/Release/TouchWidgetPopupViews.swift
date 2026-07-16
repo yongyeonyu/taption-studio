@@ -377,7 +377,7 @@ struct SubtitleSplitPopupView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(red: 0.035, green: 0.038, blue: 0.042))
+        .background(EditorChromePalette.darkPopupSurface)
         .overlay(RoundedRectangle(cornerRadius: 0).stroke(Color.cyan.opacity(0.74), lineWidth: 1))
         .shadow(color: Color.black.opacity(0.5), radius: 18, x: 0, y: 10)
         .contentShape(Rectangle())
@@ -525,7 +525,7 @@ struct SubtitleMergeProposalPopupView: View {
         }
         .padding(16)
         .frame(maxWidth: 360)
-        .background(Color(red: 0.035, green: 0.038, blue: 0.042))
+        .background(EditorChromePalette.darkPopupSurface)
         .overlay(RoundedRectangle(cornerRadius: 0).stroke(borderColor, lineWidth: 1))
         .shadow(color: Color.black.opacity(0.5), radius: 18, x: 0, y: 10)
         .contentShape(Rectangle())
@@ -598,7 +598,7 @@ struct SubtitleSelectionActionPopupView: View {
         }
         .padding(16)
         .frame(maxWidth: 360)
-        .background(Color(red: 0.035, green: 0.038, blue: 0.042))
+        .background(EditorChromePalette.darkPopupSurface)
         .overlay(RoundedRectangle(cornerRadius: 0).stroke(Color(red: 1.0, green: 0.04, blue: 0.18).opacity(0.9), lineWidth: 1))
         .shadow(color: Color.black.opacity(0.5), radius: 18, x: 0, y: 10)
         .contentShape(Rectangle())
@@ -645,7 +645,7 @@ struct PlayheadSliceActionPopupView: View {
         }
         .padding(16)
         .frame(maxWidth: 320)
-        .background(Color(red: 0.035, green: 0.038, blue: 0.042))
+        .background(EditorChromePalette.darkPopupSurface)
         .overlay(RoundedRectangle(cornerRadius: 0).stroke(Color.cyan.opacity(0.74), lineWidth: 1))
         .shadow(color: Color.black.opacity(0.5), radius: 18, x: 0, y: 10)
         .contentShape(Rectangle())
@@ -681,7 +681,7 @@ struct NLEClipMergeProposalPopupView: View {
         }
         .padding(16)
         .frame(maxWidth: 360)
-        .background(Color(red: 0.035, green: 0.038, blue: 0.042))
+        .background(EditorChromePalette.darkPopupSurface)
         .overlay(RoundedRectangle(cornerRadius: 0).stroke(Color.cyan.opacity(0.74), lineWidth: 1))
         .shadow(color: Color.black.opacity(0.5), radius: 18, x: 0, y: 10)
         .contentShape(Rectangle())
@@ -823,7 +823,7 @@ struct SubtitleTimeEditPopupView: View {
         }
         .padding(14)
         .frame(maxWidth: 440)
-        .background(Color(red: 0.035, green: 0.038, blue: 0.042))
+        .background(EditorChromePalette.darkPopupSurface)
         .overlay(
             RoundedRectangle(cornerRadius: 0)
                 .stroke(Color.cyan.opacity(0.72), lineWidth: 1)

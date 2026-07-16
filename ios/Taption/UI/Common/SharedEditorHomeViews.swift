@@ -125,7 +125,7 @@ struct ProjectBrowserView: View {
 
     // Shared popup chrome (SubtitleImportRepairPopupView / ExportAdGate
     // archetype): near-black panel, cyan accents, square strokes.
-    private static let panelBackground = Color(red: 0.035, green: 0.038, blue: 0.042)
+    private static let panelBackground = EditorChromePalette.darkPopupSurface
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {

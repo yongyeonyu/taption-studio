@@ -39,7 +39,7 @@ struct SubtitleImportRepairPopupView: View {
         }
         .padding(18)
         .frame(maxWidth: 430)
-        .background(Color(red: 0.035, green: 0.038, blue: 0.042))
+        .background(EditorChromePalette.darkPopupSurface)
         .overlay(Rectangle().stroke(Color.cyan.opacity(0.74), lineWidth: 1))
         .shadow(color: Color.black.opacity(0.52), radius: 30, x: 0, y: 18)
         .accessibilityElement(children: .contain)
@@ -143,7 +143,7 @@ struct SubtitleSpeakerSavePopupView: View {
         }
         .padding(18)
         .frame(maxWidth: 450)
-        .background(Color(red: 0.035, green: 0.038, blue: 0.042))
+        .background(EditorChromePalette.darkPopupSurface)
         .overlay(Rectangle().stroke(Color.cyan.opacity(0.74), lineWidth: 1))
         .shadow(color: Color.black.opacity(0.52), radius: 30, x: 0, y: 18)
         .accessibilityElement(children: .contain)
@@ -244,7 +244,7 @@ struct AV1TranscodingPromptPopupView: View {
         }
         .padding(18)
         .frame(maxWidth: 450)
-        .background(Color(red: 0.035, green: 0.038, blue: 0.042))
+        .background(EditorChromePalette.darkPopupSurface)
         .overlay(Rectangle().stroke(Color.cyan.opacity(0.74), lineWidth: 1))
         .shadow(color: Color.black.opacity(0.52), radius: 30, x: 0, y: 18)
         .accessibilityElement(children: .contain)

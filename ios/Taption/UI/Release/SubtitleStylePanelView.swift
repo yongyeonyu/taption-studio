@@ -191,7 +191,7 @@ struct SubtitleStylePopupView: View {
                 }
             }
             .background {
-                Color(red: 0.035, green: 0.038, blue: 0.042)
+                EditorChromePalette.darkPopupSurface
                     .overlay {
                         Color.clear
                             .accessibilityElement(children: .ignore)
