@@ -19,6 +19,7 @@ KPD가 복귀할 때 `main`과 작업 선반을 다시 맞추기 위한 Dex 승�
 | 9 | `e4fa1de6bd` | `c5b34b28b` | 19개 view의 잔여 `Color.cyan` CTA/선택/활성 상태와 4개 숫자 cyan을 palette 역할로 치환, `01.02.96 (328)` | `validate_version.sh` PASS, 잔여 hardcoded cyan 0, 관련 UI·스냅샷 124/124 PASS, generic iOS build PASS |
 | 10 | `175ac1242f` | `6b4f6a513` | 참조가 전혀 없는 `keyboardOverlay*` 팔레트 토큰 10개 제거 | 참조 0 재확인, 테마·트랙패드·키보드 overlay 집중 테스트 68/68 PASS |
 | 11 | `b00251850a` | `87109346c` + isolation fix `be46aa413` | 동일 세그먼트 재진입·throttled jump·gap에서 남던 keyboard navigation latch를 분리·시간 제한해 첫 hide press가 dismiss되도록 수정 | 키보드 포커스·overlay·hide·edit-mode 집중 테스트 169/169 PASS, generic iOS build PASS |
+| 12 | `2606e939fe` | `34ba0c29f` + version test fix `aa1d348eb` | 검증된 small-first 묶음의 release-source checkpoint를 `01.02.98 (330)`으로 정렬 | `validate_version.sh` PASS, 최초 버전 회귀 테스트는 `01.02.74 (306)` stale pin 4개로 FAIL 후 현재 checkpoint로 보정해 1/1 PASS, generic iOS build PASS |
 
 ## 대표님 확인 또는 실기기 검증 필요
 
