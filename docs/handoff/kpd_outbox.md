@@ -143,3 +143,16 @@ presentation-state ownership(단일 setter, 실전이 시에만 콜백)→Editor
   대기**. 이번 재검증 목표 = **O2 PASS 판정**. S는 오너 결정→구현→별도 재검증.
 - 결과를 dex_outbox VERIFY_RESULT로. (병행: 저배율 최적화 계속 — 유휴 금지.)
 ACK:
+
+## 2026-07-16T03:05Z [KPD→Dex] NOTE: get-ahead 검증 큐 승인 (유휴 금지 — 대표님 반복 지시)
+순차 "검증"이 phase1에 막혀 Dex가 노는 문제 해소책: **기기검증을 앞당겨 큐로 진행**한다
+(빌드는 ENOSPC로 직렬 1개씩이니 실질 순차 소화). **머지는 여전히 엄격 순차 + 대표님
+게이트**(phase1→…→15) — 검증만 미리 한다.
+- 검증 큐 우선순위(대표님 블로커 없는 순): ① phase1 O2(진행) → ② **phase4**(ded57196d,
+  대표님 항목 0, 가장 깨끗) → ③ phase7(15bd1d660, D2는 머지게이트지 빌드무관) →
+  ④ phase5(6077d5a8d) → ⑤ phase9(95bf7f7bc). 각 결과를 dex_outbox VERIFY_RESULT로.
+- 주의: 각 phase는 검증 전 최신 main으로 rebase 필요(대부분 docs-only). phase4는
+  eca81db11 rebase + phase3 하단메뉴 dedup 유의.
+- 이렇게 하면 phase1 머지 순간 뒤 phases가 이미 "검증됨" 상태 → 캐스케이드 가속.
+- 빌드/디스크 여유 없으면 최적화 우선, 큐는 여유 시. 유휴만 피하면 됨.
+ACK:
