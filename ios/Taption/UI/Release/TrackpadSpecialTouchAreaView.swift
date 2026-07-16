@@ -119,7 +119,7 @@ struct TrackpadSpecialTouchAreaView: View {
     }
 
     private var specialBackgroundFill: Color {
-        Color.black.opacity(TrackpadSpecialTouchAreaStyle.solidBlackBackgroundOpacity)
+        editorInterfaceSettings.palette.appBackground.opacity(TrackpadSpecialTouchAreaStyle.solidBlackBackgroundOpacity)
     }
 
     var body: some View {
@@ -264,7 +264,7 @@ struct TrackpadFloatingTextNavigationWidgetView: View {
     }
 
     private var backgroundFill: Color {
-        Color.black.opacity(TrackpadSpecialTouchAreaStyle.solidBlackBackgroundOpacity)
+        editorInterfaceSettings.palette.appBackground.opacity(TrackpadSpecialTouchAreaStyle.solidBlackBackgroundOpacity)
     }
 
     private var buttonFontSize: CGFloat {

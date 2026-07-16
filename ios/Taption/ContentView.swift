@@ -252,7 +252,7 @@ struct ContentView: View {
                     model.recordProjectRowTouchDown(entry, surface: surface)
                 }
                 .toolbar(.hidden, for: .navigationBar)
-                .background(Color.black)
+                .background(model.editorInterfaceSettings.palette.appBackground)
                 .overlay { launchOverlay }
                 .overlay(alignment: .topLeading) { betaDeviceTestAccessibilityOverlay }
                 .fullScreenCover(isPresented: $isHelpPresented) {
