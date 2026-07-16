@@ -191,6 +191,7 @@ P8 기구현 확인. 테스트 동봉·스코프 준수.
 - **K1**: 설정·팝업 폰트/버튼 크기 전수 grep 오디트 → 다수값을 디자인 토큰
   상수 파일로 → 전수 교체.
 - **F1**: "Taption" 워드마크+아이콘 벡터 PDF 에셋 → LaunchScreen 중앙 대형.
+- **U-SL (오너 지시 2026-07-16, phase6 위임)**: 현재 **Subtitle Learning UI가 이상함 → 일단 disable**. 진입점 `EditorSettingsPopupView+Release.swift:414` 버튼(id `button.settings.subtitle_learning`) 숨김(피처플래그, 코드 삭제 금지). 하부 코어(`Core/Common/SubtitleLearning/`·`WordCorrectionNote`)·UI 파일 유지. **후속(나중 구현)**: 대표님 "ui 메뉴 창 통일" — 자막러닝 포함 **메뉴 창(팝업/시트) UI를 앱 디자인시스템(F1/C1)에 맞춰 통일** 후 재설계·재활성화. → phase6 세션에 RELAY 완료(send_message). 자체검증=버튼 미노출+회귀 없음, 이후 Dex 기기검증. 머지는 오너 GO 대기.
 
 ### Phase 7 — 인프라·게이팅 (phase7)
 - **D1**: `FeatureAvailability` enum+정적 플래그(릴리즈 채널별) — UI 진입점만
