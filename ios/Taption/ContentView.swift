@@ -565,6 +565,9 @@ struct ContentView: View {
             onDeleteSubtitleRow: { segmentID in
                 model.deleteSubtitleRow(for: segmentID)
             },
+            onReorderSubtitleRow: { segmentID, dropIndex in
+                model.reorderSubtitleRowToListSlot(segmentID: segmentID, dropIndex: dropIndex)
+            },
             onDeleteSilenceSegment: { silence in
                 model.deleteSilenceSegment(silence)
             },
@@ -701,6 +704,9 @@ struct ContentView: View {
             },
             onMoveSelectedNLEClip: { direction in
                 model.moveSelectedNLEClip(direction)
+            },
+            onReorderSelectedNLEClip: { index in
+                model.reorderSelectedNLEClip(toIndex: index)
             },
             onSelectedNLEClipMergeProposal: { edge, requestedFrameDelta in
                 model.selectedNLEClipMergeProposal(

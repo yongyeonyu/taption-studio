@@ -91,6 +91,7 @@ struct EditorCanvasView: View {
     let onEditSubtitleTiming: (UUID, String, String, Bool) -> Void
     let onAddSubtitleRow: () -> Void
     let onDeleteSubtitleRow: (UUID) -> Void
+    var onReorderSubtitleRow: (UUID, Int) -> Bool = { _, _ in false }
     let onDeleteSilenceSegment: (SubtitleSegment) -> Void
     let onSplitSilenceSegment: (SubtitleSegment) -> Void
     let onSplitSilenceSegmentAtFrame: (SubtitleSegment, Int) -> Void
@@ -171,6 +172,7 @@ struct EditorCanvasView: View {
     let onMoveSelectedNLEClip: (
         NLEMulticlipTimelinePlanner.ClipMoveDirection
     ) -> Bool
+    var onReorderSelectedNLEClip: (Int) -> Bool = { _ in false }
     let onSelectedNLEClipMergeProposal: (
         NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
         Int?

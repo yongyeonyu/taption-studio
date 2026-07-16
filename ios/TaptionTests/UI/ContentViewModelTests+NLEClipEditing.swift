@@ -337,6 +337,71 @@ extension ContentViewModelTests {
         }
     }
 
+    // Owner Phase 5 I3: deleting a clip must SPLIT a caption crossing the clip
+    // boundary and keep only the portion outside the removed clip — the old
+    // behaviour deleted the whole straddling caption.
+    @Test func clipDeleteTrimsCaptionCrossingIntoDeletedClipInsteadOfRemovingIt() throws {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        appendNLEMetadataClip(to: model, sourceName: "First.mov", duration: 3, fps: 30, resolution: CGSize(width: 1920, height: 1080))
+        appendNLEMetadataClip(to: model, sourceName: "Second.mov", duration: 2, fps: 30, resolution: CGSize(width: 1280, height: 720))
+
+        let anchorID = UUID()
+        let straddlerID = UUID()
+        model.subtitles = [
+            SubtitleSegment(id: anchorID, index: 1, start: FrameClockSync.time(for: 6, fps: 30), end: FrameClockSync.time(for: 24, fps: 30), text: "anchor"),
+            // Frames 84...102 straddle the first/second boundary at frame 90.
+            SubtitleSegment(id: straddlerID, index: 2, start: FrameClockSync.time(for: 84, fps: 30), end: FrameClockSync.time(for: 102, fps: 30), text: "straddler")
+        ]
+
+        model.selectedNLEClipID = "clip_1_second"
+        #expect(model.deleteFocusedNLEClipFromVideoPlayer())
+
+        let realRows = model.subtitles.filter { !$0.isGap }
+        #expect(realRows.map(\.text) == ["anchor", "straddler"])
+        let straddler = try #require(realRows.first(where: { $0.id == straddlerID }))
+        // The head that lived in the surviving first clip stays, trimmed to the
+        // clip boundary (frame 90); the deleted-clip tail is dropped.
+        #expect(FrameClockSync.segmentFrameRange(for: straddler, fps: 30) == 84...90)
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_clip_deleted"
+                && fields["deleted_subtitle_count"] == .int(0)
+                && fields["shifted_subtitle_count"] == .int(1)
+        })
+    }
+
+    @Test func clipDeleteSplitsCaptionSpanningEntireDeletedMiddleClipIntoTwoRows() throws {
+        let model = ContentViewModel(previewMode: false)
+        appendNLEMetadataClip(to: model, sourceName: "First.mov", duration: 2, fps: 30, resolution: CGSize(width: 1920, height: 1080))
+        appendNLEMetadataClip(to: model, sourceName: "Middle.mov", duration: 1, fps: 30, resolution: CGSize(width: 1920, height: 1080))
+        appendNLEMetadataClip(to: model, sourceName: "Third.mov", duration: 2, fps: 30, resolution: CGSize(width: 1920, height: 1080))
+
+        let spanningID = UUID()
+        model.subtitles = [
+            // Frames 54...96 cover the first-clip tail, the whole middle clip
+            // [60,90], and the third-clip head.
+            SubtitleSegment(id: spanningID, index: 1, start: FrameClockSync.time(for: 54, fps: 30), end: FrameClockSync.time(for: 96, fps: 30), text: "spanning")
+        ]
+
+        model.selectedNLEClipID = "clip_1_middle"
+        #expect(model.deleteFocusedNLEClipFromVideoPlayer())
+
+        let realRows = model.subtitles.filter { !$0.isGap }.sorted {
+            FrameClockSync.segmentFrameRange(for: $0, fps: 30).lowerBound
+                < FrameClockSync.segmentFrameRange(for: $1, fps: 30).lowerBound
+        }
+        // Split into two: the near half keeps the original id trimmed to the
+        // deleted clip's leading boundary; the far half ripples left (removed 30
+        // frames) and takes a fresh identity.
+        #expect(realRows.count == 2)
+        #expect(FrameClockSync.segmentFrameRange(for: realRows[0], fps: 30) == 54...60)
+        #expect(realRows[0].id == spanningID)
+        #expect(FrameClockSync.segmentFrameRange(for: realRows[1], fps: 30) == 60...66)
+        #expect(realRows[1].id != spanningID)
+    }
+
     @Test func videoPlayerClipDeleteExportSourceMatchesGapClosedTimeline() async throws {
         let recorder = AutomationEventRecorder()
         let firstURL = temporaryNLEVideoURL(filename: "first.mov")
@@ -772,6 +837,54 @@ extension ContentViewModelTests {
                 && hasNonnegativeOperationElapsed(fields)
                 && hasNonnegativeIntegerField("clip_move_elapsed_ms", in: fields)
         })
+    }
+
+    // Owner Phase 5 I4: drag-and-drop reorder to an arbitrary slot carries the
+    // clip's captions with it and commits a single undo step.
+    @Test func reorderSelectedNLEClipMovesToArbitrarySlotCarriesSubtitlesAndUndoRestores() throws {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        appendNLEMetadataClip(to: model, sourceName: "First.mov", duration: 3, fps: 30, resolution: CGSize(width: 1920, height: 1080))
+        appendNLEMetadataClip(to: model, sourceName: "Second.mov", duration: 2, fps: 30, resolution: CGSize(width: 1280, height: 720))
+        appendNLEMetadataClip(to: model, sourceName: "Third.mov", duration: 1, fps: 30, resolution: CGSize(width: 960, height: 540))
+
+        let firstCaptionID = UUID()
+        let before = [
+            SubtitleSegment(id: firstCaptionID, index: 1, start: FrameClockSync.time(for: 30, fps: 30), end: FrameClockSync.time(for: 60, fps: 30), text: "in first")
+        ]
+        model.subtitles = before
+
+        #expect(model.focusNLEClip("clip_0_first"))
+        #expect(model.reorderSelectedNLEClip(toIndex: 2))
+
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_1_second", "clip_2_third", "clip_0_first"])
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 60, 90])
+        #expect(model.selectedNLEClipID == "clip_0_first")
+        #expect(model.statusMessage == AppUIStrings.nleClipMovedMessage)
+
+        // The caption follows its clip's source content to the clip's new slot.
+        let carried = try #require(model.subtitles.first(where: { $0.id == firstCaptionID }))
+        #expect(FrameClockSync.segmentFrameRange(for: carried, fps: 30) == 120...150)
+
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_clip_reordered"
+                && fields["moved_clip_id"] == .string("clip_0_first")
+                && fields["from_index"] == .int(0)
+                && fields["to_index"] == .int(2)
+                && fields["clip_count_after"] == .int(3)
+                && hasNonnegativeOperationElapsed(fields)
+        })
+
+        #expect(model.undoSubtitleEdit())
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_0_first", "clip_1_second", "clip_2_third"])
+        #expect(model.subtitles == before)
+
+        // A no-op target index is rejected without logging a reorder.
+        #expect(model.focusNLEClip("clip_0_first"))
+        #expect(model.reorderSelectedNLEClip(toIndex: 0) == false)
+        #expect(recorder.events.contains { event, _ in event == "nle_clip_reorder_ignored" })
     }
 
     @Test func selectedNLEClipGapSnapRipplesSubtitlesSpeechRangesAndUndoSnapshot() throws {

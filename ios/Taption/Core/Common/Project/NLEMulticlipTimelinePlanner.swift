@@ -230,6 +230,19 @@ nonisolated enum NLEMulticlipTimelinePlanner {
         let timelineTotalFrames: Int
     }
 
+    /// Result of an arbitrary drag-and-drop clip reorder (Phase 5 I4), where the
+    /// dragged clip lands at any same-track slot rather than a single neighbour
+    /// swap.
+    nonisolated struct ClipReorderResult: Equatable, Sendable {
+        let movedClipID: String
+        let fromIndex: Int
+        let toIndex: Int
+        let clips: [AISSProjectMappedClip]
+        let timelineStartFrame: Int
+        let timelineEndFrame: Int
+        let timelineTotalFrames: Int
+    }
+
     nonisolated struct ClipMergeProposal: Equatable, Identifiable, Sendable {
         enum Target: String, Sendable {
             case previous
@@ -1221,6 +1234,77 @@ nonisolated enum NLEMulticlipTimelinePlanner {
             clips: updated,
             timelineStartFrame: movedStartFrame,
             timelineEndFrame: movedEndFrame,
+            timelineTotalFrames: updated.map(\.timelineEndFrame).max() ?? 0
+        )
+    }
+
+    /// Reorders the dragged clip to an arbitrary same-track slot (Phase 5 I4
+    /// drag-and-drop). Each clip keeps its own frame count and the ordered
+    /// sequence of inter-clip gap "slots" stays positionally fixed, so the
+    /// group's total span is invariant under the reorder — only clip order and
+    /// their source-mapped positions change. `requestedIndex` is clamped to the
+    /// same-track bounds. Returns nil for a no-op (single clip, out-of-track id,
+    /// or target equal to the current index).
+    nonisolated static func reorderingClip(
+        clipID: String,
+        toIndex requestedIndex: Int,
+        in clips: [AISSProjectMappedClip],
+        timelineFPS: Double
+    ) -> ClipReorderResult? {
+        guard let current = clips.first(where: { $0.id == clipID }) else { return nil }
+        let sameTrack = orderedClips(onSameTrackAs: current, in: clips)
+        let count = sameTrack.count
+        guard count > 1,
+              let fromIndex = sameTrack.firstIndex(where: { $0.id == clipID }) else {
+            return nil
+        }
+        let toIndex = min(max(0, requestedIndex), count - 1)
+        guard toIndex != fromIndex else { return nil }
+
+        let normalizedFPS = FrameClockSync.normalizeFPS(timelineFPS)
+        let groupStartFrame = sameTrack.first?.timelineStartFrame ?? 0
+        // Preserve the ordered set of clip orders and the gap between each
+        // consecutive pair; only the occupants of each slot change.
+        let orderValues = sameTrack.map(\.order)
+        var gaps: [Int] = []
+        gaps.reserveCapacity(max(0, count - 1))
+        for slot in 1..<count {
+            gaps.append(max(0, sameTrack[slot].timelineStartFrame - sameTrack[slot - 1].timelineEndFrame))
+        }
+
+        var reordered = sameTrack
+        let moving = reordered.remove(at: fromIndex)
+        reordered.insert(moving, at: toIndex)
+
+        var laidOut: [String: AISSProjectMappedClip] = [:]
+        laidOut.reserveCapacity(count)
+        var cursor = groupStartFrame
+        for (slot, clip) in reordered.enumerated() {
+            if slot > 0 { cursor += gaps[slot - 1] }
+            let frameCount = max(1, clip.timelineEndFrame - clip.timelineStartFrame)
+            let start = cursor
+            let end = start + frameCount
+            laidOut[clip.id] = remappingClip(
+                clip,
+                order: orderValues[slot],
+                timelineStartFrame: start,
+                timelineEndFrame: end,
+                timelineFPS: normalizedFPS
+            )
+            cursor = end
+        }
+
+        let updated = clips
+            .map { laidOut[$0.id] ?? $0 }
+            .sorted(by: timelineSort)
+        let movedClip = laidOut[clipID]
+        return ClipReorderResult(
+            movedClipID: clipID,
+            fromIndex: fromIndex,
+            toIndex: toIndex,
+            clips: updated,
+            timelineStartFrame: movedClip?.timelineStartFrame ?? 0,
+            timelineEndFrame: movedClip?.timelineEndFrame ?? 0,
             timelineTotalFrames: updated.map(\.timelineEndFrame).max() ?? 0
         )
     }

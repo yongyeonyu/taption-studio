@@ -2103,6 +2103,13 @@ struct SubtitleFrameTrackView: View, Equatable {
                     let isOverlappingSegmentBlock = renderedOverlapSegmentIDs.contains(segmentID)
                     let isBoundaryDragAdjustedSegmentBlock = renderedBoundaryDragAdjustedSegmentIDsForDisplay.contains(segmentID)
                     let isInteractionLockedBlock = !subtitleTrackInteractionState.allowsSubtitleTrackGestures
+                    // Owner Phase 5 I5: the actively-dragged caption dims to a
+                    // ghost (0.6) while it tracks the finger; the yellow
+                    // insertion cursor keeps marking the drop slot.
+                    let isActivelyMovingBlock =
+                        gestureManager.dragSegmentID(from: gestureManager.activeSegmentMoveDragKey) == segmentID
+                        || (gestureManager.activeSelectionMoveDragKey != nil
+                            && (isSelectionMoveParticipant || isLongPressSelectionMoveParticipant))
 
                     SegmentTimelineBlockView(
                         block: block,
@@ -2170,6 +2177,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                             : blockLayout.visualX + blockLayout.visualWidth / 2,
                         y: segmentCenterY
                     )
+                    .opacity(isActivelyMovingBlock ? SubtitleSegmentMoveGhostStyle.draggedOpacity : 1)
                 }
                 if usesC137TrackHitTestOverlay {
                     let isInteractionLockedForTrackOverlay = !subtitleTrackInteractionState.allowsSubtitleTrackGestures

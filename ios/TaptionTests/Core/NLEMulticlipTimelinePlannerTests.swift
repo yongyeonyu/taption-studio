@@ -1096,6 +1096,84 @@ struct NLEMulticlipTimelinePlannerTests {
         #expect(moved.clips.first { $0.id == "clip_a" }?.sourceInstanceID == "minted-a")
         #expect(moved.clips.first { $0.id == "clip_b" }?.sourceInstanceID == "minted-b")
     }
+
+    // MARK: - Phase 5 I4: arbitrary drag-and-drop clip reorder
+
+    @Test func reorderingClipMovesToArbitrarySlotAndPreservesSourceRangesAndSpan() throws {
+        let clips = [
+            mappedClip(id: "clip_a", order: 0, startFrame: 0, endFrame: 30, sourceStartFrame: 5, sourceMediaFrameCount: 400),
+            mappedClip(id: "clip_b", order: 1, startFrame: 30, endFrame: 50, sourceStartFrame: 8, sourceMediaFrameCount: 400),
+            mappedClip(id: "clip_c", order: 2, startFrame: 50, endFrame: 120, sourceStartFrame: 3, sourceMediaFrameCount: 400),
+            mappedClip(id: "overlay", order: 3, startFrame: 10, endFrame: 40, displayName: "Overlay.mov", trackID: "overlay", trackOrder: 1)
+        ]
+
+        let result = try #require(
+            NLEMulticlipTimelinePlanner.reorderingClip(
+                clipID: "clip_a",
+                toIndex: 2,
+                in: clips,
+                timelineFPS: 30
+            )
+        )
+
+        #expect(result.movedClipID == "clip_a")
+        #expect(result.fromIndex == 0)
+        #expect(result.toIndex == 2)
+        // New order B, C, A packed contiguously (no gaps in this fixture).
+        #expect(result.clips.map(\.id) == ["clip_b", "clip_c", "clip_a", "overlay"])
+        #expect(result.clips.map(\.timelineStartFrame) == [0, 20, 90, 10])
+        #expect(result.clips.map(\.timelineEndFrame) == [20, 90, 120, 40])
+        #expect(result.clips.map(\.order) == [0, 1, 2, 3])
+        // Each clip keeps its own source in/out points.
+        #expect(result.clips.first { $0.id == "clip_a" }?.sourceStartFrame == 5)
+        #expect(result.clips.first { $0.id == "clip_b" }?.sourceStartFrame == 8)
+        #expect(result.clips.first { $0.id == "clip_c" }?.sourceStartFrame == 3)
+        // The other track is untouched and the group span is invariant.
+        #expect(result.clips.first { $0.id == "overlay" } == clips[3])
+        #expect(result.timelineStartFrame == 90)
+        #expect(result.timelineEndFrame == 120)
+        #expect(result.timelineTotalFrames == 120)
+    }
+
+    @Test func reorderingClipKeepsInterClipGapSlotsPositionallyFixed() throws {
+        let clips = [
+            mappedClip(id: "clip_a", order: 0, startFrame: 0, endFrame: 30),
+            mappedClip(id: "clip_b", order: 1, startFrame: 40, endFrame: 60),
+            mappedClip(id: "clip_c", order: 2, startFrame: 60, endFrame: 120)
+        ]
+
+        let result = try #require(
+            NLEMulticlipTimelinePlanner.reorderingClip(
+                clipID: "clip_c",
+                toIndex: 0,
+                in: clips,
+                timelineFPS: 30
+            )
+        )
+
+        // Gap slots [10, 0] stay in place; the reordered clips fill them.
+        #expect(result.clips.map(\.id) == ["clip_c", "clip_a", "clip_b"])
+        #expect(result.clips.map(\.timelineStartFrame) == [0, 70, 100])
+        #expect(result.clips.map(\.timelineEndFrame) == [60, 100, 120])
+        #expect(result.timelineTotalFrames == 120)
+    }
+
+    @Test func reorderingClipClampsIndexAndRejectsNoOps() {
+        let clips = [
+            mappedClip(id: "clip_a", order: 0, startFrame: 0, endFrame: 30),
+            mappedClip(id: "clip_b", order: 1, startFrame: 30, endFrame: 60)
+        ]
+        // Same index is a no-op.
+        #expect(NLEMulticlipTimelinePlanner.reorderingClip(clipID: "clip_a", toIndex: 0, in: clips, timelineFPS: 30) == nil)
+        // Out-of-range index clamps to the last slot (a real move here).
+        let clamped = NLEMulticlipTimelinePlanner.reorderingClip(clipID: "clip_a", toIndex: 99, in: clips, timelineFPS: 30)
+        #expect(clamped?.toIndex == 1)
+        #expect(clamped?.clips.map(\.id) == ["clip_b", "clip_a"])
+        // Single-clip timelines cannot reorder.
+        #expect(NLEMulticlipTimelinePlanner.reorderingClip(clipID: "clip_a", toIndex: 1, in: [clips[0]], timelineFPS: 30) == nil)
+        // Unknown id is rejected.
+        #expect(NLEMulticlipTimelinePlanner.reorderingClip(clipID: "missing", toIndex: 1, in: clips, timelineFPS: 30) == nil)
+    }
 }
 
 private func mappedClip(

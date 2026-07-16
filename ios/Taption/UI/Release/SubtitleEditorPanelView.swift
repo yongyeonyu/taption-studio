@@ -48,6 +48,8 @@ struct SubtitleEditorPanelView: View {
     let onRequestTimeTagEdit: (SubtitleSegment) -> Void
     let onAddRow: () -> Void
     let onDeleteRow: (UUID) -> Void
+    /// Owner Phase 5 I6: long-press drag-and-drop row reorder commit.
+    var onReorderSubtitleRow: (UUID, Int) -> Bool = { _, _ in false }
     let onDeleteSilenceSegment: (SubtitleSegment) -> Void
     let onSplitSilenceSegment: (SubtitleSegment) -> Void
     let onAddSubtitleFromSilenceSegment: (SubtitleSegment) -> Void
@@ -92,6 +94,7 @@ struct SubtitleEditorPanelView: View {
     @State private var searchQuery = ""
     @State private var isSearchPresented = false
     @FocusState private var isSearchFieldFocused: Bool
+    @State private var reorderDraggingID: UUID?
     @StateObject private var viewportWindowCache = SubtitleEditorViewportWindowCache()
     @StateObject private var rowTextLayoutCache = SubtitleEditorRowTextLayoutCache()
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -404,7 +407,44 @@ struct SubtitleEditorPanelView: View {
         )
         .equatable()
         .id(segment.id)
+        .opacity(reorderDraggingID == segment.id ? SubtitleSegmentMoveGhostStyle.draggedOpacity : 1)
         .allowsHitTesting(allowsEditing)
+        .simultaneousGesture(rowReorderGesture(for: segment))
+    }
+
+    /// Owner Phase 5 I6: long-press then vertical drag reorders a caption row.
+    /// The hold defers to the ScrollView for a plain swipe; on release the drag
+    /// distance is mapped to a drop slot and committed through the shared
+    /// whole-move path. Gap (silence) rows are not reorderable.
+    private func rowReorderGesture(for segment: SubtitleSegment) -> some Gesture {
+        // Row heights vary with wrapped lines; this single estimate is a feel
+        // knob for device tuning, not a correctness input.
+        let estimatedRowHeight: CGFloat = 56
+        let currentIndex = max(0, (viewportWindowCache.displayIndex(for: segment.id) ?? 1) - 1)
+        let realRowCount = subtitles.reduce(into: 0) { count, row in
+            if !row.isGap { count += 1 }
+        }
+        return LongPressGesture(minimumDuration: 0.35)
+            .sequenced(before: DragGesture(minimumDistance: 4))
+            .onChanged { value in
+                guard allowsEditing, !segment.isGap else { return }
+                if case .first(true) = value, reorderDraggingID != segment.id {
+                    reorderDraggingID = segment.id
+                    EditorHaptics.triggerMediumFeedback()
+                }
+            }
+            .onEnded { value in
+                defer { reorderDraggingID = nil }
+                guard allowsEditing, !segment.isGap else { return }
+                guard case .second(true, let drag?) = value else { return }
+                let dropIndex = SubtitleListReorderPolicy.dropIndex(
+                    currentIndex: currentIndex,
+                    translationHeight: drag.translation.height,
+                    estimatedRowHeight: estimatedRowHeight,
+                    rowCount: realRowCount
+                )
+                _ = onReorderSubtitleRow(segment.id, dropIndex)
+            }
     }
 
     @ViewBuilder

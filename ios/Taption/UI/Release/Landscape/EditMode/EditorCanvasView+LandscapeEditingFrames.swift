@@ -253,6 +253,7 @@ extension EditorCanvasView {
                     selectedNLEClipID: context.selectedNLEClipID,
                     onSelectNLEClip: callbacks.onSelectNLEClip,
                     onMoveSelectedNLEClip: callbacks.onMoveSelectedNLEClip,
+                    onReorderSelectedNLEClip: callbacks.onReorderSelectedNLEClip,
                     onAdjustSelectedNLEClip: callbacks.onAdjustSelectedNLEClip,
                     onRequestNLEClipMergeProposal: callbacks.onRequestNLEClipMergeProposal
                 )
