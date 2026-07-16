@@ -374,15 +374,16 @@ extension EditorCanvasView {
                 )
             }
         case .editingGateReader:
+            let duration = videoState.duration > 0
+                ? videoState.duration
+                : Double(max(timelineTotalFrames, 1)) / max(videoState.normalizedFPS, 0.001)
+            let detailWindowDuration = editorInterfaceSettings.zoomWindowDurationSeconds
             TimelineEditingGateReader(
                 store: timelineInteraction,
                 resolveGate: { zoomState in
-                    let duration = videoState.duration > 0
-                        ? videoState.duration
-                        : Double(max(timelineTotalFrames, 1)) / max(videoState.normalizedFPS, 0.001)
                     return zoomState.allowsTimelineEditing(
                         totalDuration: duration,
-                        detailWindowDuration: editorInterfaceSettings.zoomWindowDurationSeconds
+                        detailWindowDuration: detailWindowDuration
                     )
                 }
             ) { editingGate in
@@ -397,6 +398,12 @@ extension EditorCanvasView {
                     timelineEditingGateOverride: editingGate
                 )
             }
+            .id(
+                TimelineEditingGateDependencyKey(
+                    totalDuration: duration,
+                    detailWindowDuration: detailWindowDuration
+                )
+            )
         case .none:
             widgetView(
                 for: kind,

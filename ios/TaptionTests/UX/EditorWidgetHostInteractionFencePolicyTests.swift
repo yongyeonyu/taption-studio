@@ -32,4 +32,24 @@ struct EditorWidgetHostInteractionFencePolicyTests {
         #expect(EditorWidgetHostInteractionFencePolicy.fence(for: .bottomMenu) == none)
         #expect(EditorWidgetHostInteractionFencePolicy.fence(for: .keyboardEditBar) == none)
     }
+
+    @Test func editingGateDependencyTracksDurationAndDetailWindow() {
+        let baseline = TimelineEditingGateDependencyKey(
+            totalDuration: 1_800,
+            detailWindowDuration: 8
+        )
+
+        #expect(
+            baseline != TimelineEditingGateDependencyKey(
+                totalDuration: 600,
+                detailWindowDuration: 8
+            )
+        )
+        #expect(
+            baseline != TimelineEditingGateDependencyKey(
+                totalDuration: 1_800,
+                detailWindowDuration: 12
+            )
+        )
+    }
 }

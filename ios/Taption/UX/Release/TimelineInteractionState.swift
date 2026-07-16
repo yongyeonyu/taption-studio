@@ -138,6 +138,14 @@ struct TimelineInteractionReader<Content: View>: View {
     }
 }
 
+/// Resets the distilled editing-gate reader when non-zoom inputs change.
+/// Without this identity, its cached Bool can outlive a media-duration or
+/// detail-window update even though both inputs affect `allowsTimelineEditing`.
+nonisolated struct TimelineEditingGateDependencyKey: Hashable {
+    let totalDuration: Double
+    let detailWindowDuration: Double
+}
+
 /// Distills one Bool (the arrow/editing gate) out of the zoom publish stream
 /// for widgets that consume nothing else from the interaction store. The
 /// store is deliberately NOT observed: each zoom publish runs only the
