@@ -214,6 +214,7 @@ extension ContentViewModel {
                 self.pendingExitRequestSource = nil
                 return
             }
+            self.pendingExitRequestSource = source
             self.exitEditorSession()
         }
     }

@@ -245,6 +245,64 @@ extension ContentViewModelTests {
         #expect(model.isHomeScreen)
     }
 
+    @Test func coalescedDirtyFCPXMLProjectExitKeepsInitialSourceInExitDiagnostics() async throws {
+        let localProject = makeLocalProjectStore()
+        try FileManager.default.createDirectory(at: localProject.directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: localProject.directory.deletingLastPathComponent()) }
+
+        let videoURL = localProject.directory.appendingPathComponent("exit-save-source.mov")
+        try await makeTinyNLEVideo(at: videoURL, frameCount: 30)
+        let projectURL = localProject.directory.appendingPathComponent("Exit Save Source.fcpxml")
+        let video = FinalCutProjectExportVideo(
+            fileURL: videoURL,
+            displayName: videoURL.lastPathComponent,
+            duration: 1,
+            fps: 30,
+            width: 160,
+            height: 90
+        )
+        _ = try TaptionFCPXMLProjectWriter().write(
+            to: projectURL,
+            video: video,
+            subtitles: [SubtitleSegment(index: 1, start: 0, end: 0.8, text: "Before exit")],
+            clips: [
+                FinalCutProjectExportClip(
+                    fileURL: videoURL,
+                    displayName: videoURL.lastPathComponent,
+                    timelineStart: 0,
+                    sourceStart: 0,
+                    duration: 1
+                )
+            ],
+            environment: .empty,
+            styleSettings: SubtitleStyleSettings()
+        )
+
+        var coalescedEvents: [[String: AutomationLogValue]] = []
+        var exitedEvents: [[String: AutomationLogValue]] = []
+        let model = ContentViewModel(
+            previewMode: false,
+            monetizationState: .removeAdsActive,
+            localProjectStore: localProject.store,
+            automationLogger: { event, fields in
+                if event == "editor_session_exit_save_coalesced" { coalescedEvents.append(fields) }
+                if event == "editor_session_exited" { exitedEvents.append(fields) }
+            }
+        )
+        model.loadFCPXMLProject(from: projectURL)
+        let subtitleID = try #require(model.subtitles.first?.id)
+        model.updateSubtitleText(for: subtitleID, to: "Saved by first Exit")
+
+        model.handleExitRequest(source: "first_exit_control")
+        model.handleExitRequest(source: "second_exit_control")
+        await waitForViewModelTasks(until: { model.isHomeScreen })
+
+        #expect(coalescedEvents.count == 1)
+        #expect(coalescedEvents.first?["source"] == .string("second_exit_control"))
+        #expect(exitedEvents.count == 1)
+        #expect(exitedEvents.first?["source"] == .string("first_exit_control"))
+    }
+
     @Test func failedDirtyFCPXMLProjectExitKeepsEditorSessionOpen() async throws {
         var eventNames: [String] = []
         let model = ContentViewModel(
