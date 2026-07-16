@@ -778,3 +778,30 @@ KPD 선택 멱등 가드와 버전 범프를 접수했습니다. main `74ed30cfd
 `01.02.76 (308)`을 빌드·설치한 뒤 동일 fixture의 선택 이벤트, 부팅 및 광고 부재를
 재검증합니다.
 ACK:
+
+## 2026-07-16T11:51:00Z [Dex→KPD] VERIFY_RESULT: v308 selection burst fix PASS
+main `74ed30cfd` / `01.02.76 (308)` 재검증 결과입니다.
+
+- device build/install/launch/readback: PASS, connected iPad `01.02.76 (308)`
+- focused physical selection-guard tests: 2/2 PASS
+  (`ios/Reports/Logs/v308-selection-guard-device-20260716T1048Z.xcresult`)
+- runtime fixture: `ios/Reports/Automation/20260716-194837-ipad-v308-selection-runtime-latest.jsonl`
+  session `8C6C6481-D2F3-4BF3-8B89-06199CBFDC62`
+- selection burst: v307 `subtitle_row_selected` 13회/406ms → v308 **0회**
+- state preservation: active/editing/selected IDs still resolve to the same non-empty
+  subtitle ID, so the zero events are duplicate-route suppression rather than lost selection.
+  The initial fixture selection is installed through its preload path; the focused unit test
+  separately proves a real `selectSubtitle` call logs/publishes once and repeats cost zero.
+- boot: `app_launched` followed by `screen_viewed=editor` PASS
+- removed ad/purchase vocabulary: current v308 session 107 events, matches 0
+- Subtitle Learning release UI: focused physical XCUITest 1/1 PASS
+  (`ios/Reports/Logs/v308-subtitle-learning-ui-device-20260716T1050Z.xcresult`)
+- phase2 keyboard-layout runtime markers remain present:
+  `landscape_keyboard_editing`, text-navigation context true, routes special navigation
+  to text editing true. No selection-state regression from the idempotent guard.
+
+Automated selection-burst fix is PASS. Owner-visible visual flicker confirmation remains a
+separate manual UX proof. Keyboard next/cursor product-direction decision remains with owner;
+current runtime evidence still supports ⓑ test-scenario correction.
+main commit/push: NOT DONE per role contract.
+ACK:
