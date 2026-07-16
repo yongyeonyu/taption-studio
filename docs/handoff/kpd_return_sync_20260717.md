@@ -20,6 +20,7 @@ KPD가 복귀할 때 `main`과 작업 선반을 다시 맞추기 위한 Dex 승�
 | 10 | `175ac1242f` | `6b4f6a513` | 참조가 전혀 없는 `keyboardOverlay*` 팔레트 토큰 10개 제거 | 참조 0 재확인, 테마·트랙패드·키보드 overlay 집중 테스트 68/68 PASS |
 | 11 | `b00251850a` | `87109346c` + isolation fix `be46aa413` | 동일 세그먼트 재진입·throttled jump·gap에서 남던 keyboard navigation latch를 분리·시간 제한해 첫 hide press가 dismiss되도록 수정 | 키보드 포커스·overlay·hide·edit-mode 집중 테스트 169/169 PASS, generic iOS build PASS |
 | 12 | `2606e939fe` | `34ba0c29f` + version test fix `aa1d348eb` | 검증된 small-first 묶음의 release-source checkpoint를 `01.02.98 (330)`으로 정렬 | `validate_version.sh` PASS, 최초 버전 회귀 테스트는 `01.02.74 (306)` stale pin 4개로 FAIL 후 현재 checkpoint로 보정해 1/1 PASS, generic iOS build PASS |
+| 13 | `24b51adeb3` | `a13dd6944` | 사용자 waveform resolution low/standard/high 노브를 제거하고 former-low column multiplier `0.7`로 고정, legacy key는 무시하며 decode 유지 | 설정·store·legacy decode·waveform raster cache 78/78 PASS, 사용자 설정/picker 참조 0, generic iOS build PASS |
 
 ## 대표님 확인 또는 실기기 검증 필요
 
@@ -35,6 +36,9 @@ KPD가 복귀할 때 `main`과 작업 선반을 다시 맞추기 위한 Dex 승�
   없이 첫 hide press에서 닫히는 것이다. 원인 로그 지문은
   `skipped_same_target` → `navigation_target_synced_for_editing_entry` 뒤
   `focus_transfer_completed`가 없는 순서다.
+- waveform은 former-low density `0.7`로 고정됐다. 자동 테스트는 legacy 설정 호환과
+  raster 계약을 닫았지만, 대표님 실제 프로젝트에서 파형 식별성이 충분한지는 육안
+  확인이 필요하다.
 
 ## 보류 중인 KPD 상태
 
