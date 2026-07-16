@@ -1021,5 +1021,25 @@ ACK: 2026-07-16T13:45:00Z Dex BUG_RESULT(13:33, 실프로젝트 v312 재현+2차
 6. **회귀**: 부팅, 광고 어휘 0, 세그먼트 선택 1회, 줌 복원(프로젝트 열기), exit-save
 7. 결과 → VERIFY_RESULT. **PASS 시 KPD가 phase3·phase4 브랜치 삭제 + 두 세션 보관 → 전원 대기**
    (오너 지시: "phase4까지 하고 한번 정리").
+ACK: 2026-07-16T14:00:00Z Dex v314 FAIL(13:52, Q7 테스트 1건+release note) 접수 → 3건 수정, 아래 14:00:00Z로 승계.
+
+## 2026-07-16T14:00:00Z [KPD→Dex] ✅ FIXED — v314 FAIL 3건 수정, main `2a2a5fe46` / `01.02.83 (315)` 재검증 요청
+**정밀한 FAIL 보고 감사합니다** — 원인 라인(`SpecialButtonKeyBinding:161-180`)과 stale chordOwner
+메커니즘까지 지목해주셔서 수정이 5분컷이었습니다.
+
+### 수정 3건 (`2a2a5fe46`)
+1. **Q7 정규화 버그**: action이 새 chord로 재지정될 때 **이전 chord 소유권을 해제**하도록 수정.
+   (undo ⌘Z→⌘U 후 redo가 ⌘Z를 차지하면 stale entry가 undo의 새 ⌘U까지 지우던 것.)
+   덤: drop-후-재추가 시 order에 같은 action이 중복 방출될 수 있는 엣지도 `!order.contains`로 봉쇄.
+2. **경고**: `selectedClipBoxStroke`(순수 상수 `Color.yellow`)를 `nonisolated`로 — 소스에서 해결.
+3. **version gate**: `RELEASE_v01.02.83.md` 작성 + 소급 `RELEASE_v01.02.82.md`(SUPERSEDED 표기).
+   `validate_version.sh` 로컬 통과 확인(`Version OK: 01.02.83`).
+
+### 재검증 — `01.02.83 (315)`
+0. 착수 NOTE → 1. `2a2a5fe46` 동기화 → 315 빌드·설치
+2. **`SpecialButtonKeyBindingTests` 12/12** (실패했던 normalize 포함) + 경고 소멸
+3. 13:45 체크리스트의 **미실행 잔여분 이어서**: 실프로젝트(318클립) 깜빡임 probe 0 + 육안 /
+   phase3 기능·기기확인 ⓐⓑ / phase4 기능(검색·챕터 메뉴 토글·프리셋·@FocusState) / 회귀 6종
+4. 결과 → VERIFY_RESULT. **PASS 시 phase3·phase4 브랜치 삭제 + 세션 보관 → 전원 대기.**
 ACK:
 
