@@ -334,46 +334,6 @@ struct EditorChromePalette {
             : darkAccent.opacity(0.90)
     }
 
-    var keyboardOverlayEnabledFill: Color {
-        Color.black
-    }
-
-    var keyboardOverlayEnabledStroke: Color {
-        Color.white.opacity(0.28)
-    }
-
-    var keyboardOverlayEnabledIcon: Color {
-        Color.white
-    }
-
-    var keyboardOverlayDisabledFill: Color {
-        Color.black.opacity(0.50)
-    }
-
-    var keyboardOverlayDisabledStroke: Color {
-        Color.white.opacity(0.14)
-    }
-
-    var keyboardOverlayDisabledIcon: Color {
-        Color.white.opacity(0.40)
-    }
-
-    var keyboardOverlayCenterFill: Color {
-        Color.black
-    }
-
-    var keyboardOverlayCenterStroke: Color {
-        Color.white.opacity(0.28)
-    }
-
-    var keyboardOverlayCenterIcon: Color {
-        Color.white
-    }
-
-    var keyboardOverlayMoveArmedCenterIcon: Color {
-        Color(red: 0.12, green: 0.53, blue: 1.0)
-    }
-
     var touchWidgetBase: Color {
         isWhiteModeEnabled
             ? Color(red: 0.920, green: 0.934, blue: 0.956)
