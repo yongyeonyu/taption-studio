@@ -188,6 +188,9 @@ struct EditorCanvasView: View {
     let onSaveSRT: () -> Void
     let onExportFCPXML: (FinalCutProjectExportVideoMode) -> Void
     let onExportLuma: () -> Void
+    // Q2 YouTube chapter export (markers -> "m:ss title" -> clipboard + share).
+    let onExportYouTubeChapters: () -> Void
+    let showsYouTubeChaptersMenu: Bool
     let onCancelSubtitleVideoExport: () -> Void
     let onConfirmSpeakerTaggedSRTSave: (Bool) -> Void
     let onCancelSpeakerTaggedSRTSave: () -> Void

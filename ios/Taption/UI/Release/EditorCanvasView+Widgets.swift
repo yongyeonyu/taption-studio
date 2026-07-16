@@ -979,6 +979,7 @@ extension EditorCanvasView {
                 showsVoiceMenu: featureAccessSnapshot.voiceTools.isVisible,
                 showsFCPXMLMenu: featureAccessSnapshot.finalCutProjectExport.isVisible,
                 showsLumaMenu: featureAccessSnapshot.lumaTools.isVisible,
+                showsYouTubeChaptersMenu: showsYouTubeChaptersMenu,
                 isVoiceScriptModeActive: voiceScriptState.isActive
                     || voiceInputSpeechSessionState != nil
                     || voiceInputLiveVADSessionState != nil
@@ -1045,6 +1046,13 @@ extension EditorCanvasView {
                         return
                     }
                     onExportLuma()
+                },
+                onExportYouTubeChapters: {
+                    cancelVoiceInputPanels()
+                    onStopVoiceScriptAuthoring()
+                    pendingSubtitleSelectionAction = nil
+                    activeSubtitleSelectionMove = nil
+                    onExportYouTubeChapters()
                 },
                 onStyle: {
                     prepareNonTextPopupPresentation("subtitle_style")
@@ -1126,6 +1134,11 @@ extension EditorCanvasView {
                     return
                 }
                 onExportLuma()
+            },
+            showsYouTubeChaptersMenu: showsYouTubeChaptersMenu,
+            onExportYouTubeChapters: {
+                preparePhoneMainMenuAction()
+                onExportYouTubeChapters()
             },
             showsVoiceMenu: featureAccessSnapshot.voiceTools.isVisible,
             isVoiceEnabled: featureAccessSnapshot.voiceTools.isEnabled,

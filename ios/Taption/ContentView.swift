@@ -318,6 +318,7 @@ struct ContentView: View {
                 } message: {
                     Text(appUILocalization.text(AppUIStrings.lumaExportConfirmMessage))
                 }
+                .chapterExportSharePresentation(shareItem: $model.pendingChapterExportShare)
                 .alert(
                     appUILocalization.text(AppUIStrings.photoLibraryAccessDeniedAlertTitle),
                     isPresented: photoLibraryAccessDeniedPromptBinding
@@ -735,6 +736,8 @@ struct ContentView: View {
             onSaveSRT: { model.requestSRTExport() },
             onExportFCPXML: { mode in model.requestFCPXMLExport(videoMode: mode) },
             onExportLuma: { isLumaExportActionSheetPresented = true },
+            onExportYouTubeChapters: { model.exportYouTubeChapters() },
+            showsYouTubeChaptersMenu: model.canExportYouTubeChapters,
             onCancelSubtitleVideoExport: { model.cancelActiveSubtitleVideoExport() },
             onConfirmSpeakerTaggedSRTSave: { useSpeakerColors in
                 model.confirmSpeakerTaggedSRTSave(useSpeakerColors: useSpeakerColors)
