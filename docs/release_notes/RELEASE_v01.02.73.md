@@ -1,8 +1,8 @@
-# RELEASE v01.02.72
+# RELEASE v01.02.73
 
-Release app version: `01.02.72`
-Document version: `01.02.72-ios`
-App build number: `304`
+Release app version: `01.02.73`
+Document version: `01.02.73-ios`
+App build number: `305`
 
 Status: `PHASE2_VALIDATION_CANDIDATE` / `NOT_UPLOADED`
 
@@ -20,7 +20,7 @@ Status: `PHASE2_VALIDATION_CANDIDATE` / `NOT_UPLOADED`
 - Subtitle Learning feature tripwire: `1/1 PASS` on iPad Pro 11-inch M5
   simulator.
 - Generic iOS build-for-testing: PASS.
-- Connected-iPad `01.02.72 (304)` Debug install/launch/readback: PASS.
+- Connected-iPad `01.02.73 (305)` Debug install/launch/readback: PASS.
 - Connected-iPad Subtitle Learning hidden-settings UI test: `1/1 PASS`.
 - The test's auxiliary CoreDevice diagnostics collection emitted a tool warning;
   the UI test itself completed PASS.
