@@ -695,3 +695,10 @@ Registry ③ disable 목록 = KPD 제안 → 오너 확정 ④ 글꼴 = 다운�
   playback-boundary-hitch(재생 경계 멈칫 제거)는 **버그·수정 성격 → Phase 1**로
   통합해 Dex 검증·main 흡수. batch-studio의 문서 이력은 action-item 브랜치로
   승계(VAD 에셋 코드 78bc011c9는 Phase 10 분기 시 재사용).
+
+## 2026-07-16 오너 지시 — 광고 코드 전부 삭제 (유료·무광고)
+앱=유료·무광고 → 광고 관련 코드 완전 삭제(phase15 세션에 위임, origin/phase15).
+- 참고: 광고는 이미 런타임 게이트 OFF + GoogleMobileAds/UMP SDK 미링크(기능상 무광고). 이번은 게이트 코드 완전 삭제 클린업.
+- 삭제 대상: Monetization/AdMob*·Live*AdCoordinator·RemoveAdsStoreKit·RemoveAds.storekit·AdMobHomeBannerView·CVM+Ads·CVM+ExportAdGate·AdMobAdapterTests(전용 파일) + 참조 편집 ~15파일(Monetization state/export gate/UI/copy/ATT-UMP).
+- 가드레일: **paid-upfront 판매는 유지**(광고만 제거)·export 항상 진행·dangling 0·회귀락(광고 API 부재 assert).
+- 검증: Dex 실기기(release-config에서 광고 미표시 + 유료 플로우·export 정상). phase15 스코프.

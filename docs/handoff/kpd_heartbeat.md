@@ -4,3 +4,5 @@ ts=2026-07-16T03:45:21Z · role=read-only 오버사이트 · 집중=phase1+phase
 ## phase2(4ce235efe): 9✅(Dex 검증중) + B3/P5'/A1 구현중. V1 무결성 UITest TEST_CHANGE 전달.
 ## 인프라: automation-mode timeout은 일시 이슈였음(O2 물리 PASS로 해소 확인).
 ## phase3~15 보류(오너 대기). 대표님 대기: phase1/2 최종 리뷰.
+
+## +2026-07-16 광고코드 삭제 지시(오너): phase15에 위임(~25파일, 유료유지·광고만 제거·회귀락). Dex 검증=release-config 광고미표시+유료/export 정상.
