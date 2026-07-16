@@ -73,9 +73,15 @@ enum NLEReactiveBodyInstrumentationPolicy {
             : PerfSignpost.FlagState.off.rawValue
     }
 
-    private static func log(_ event: String, fields: [String: AutomationLogValue]) {
+    /// `fields` is an `@autoclosure` so the payload dictionary is built lazily —
+    /// only when tracing is enabled. These call sites run per SwiftUI body
+    /// re-eval, per cache lookup, and per playback tick, so with tracing off
+    /// (the shipping default) the guard returns before any dictionary or
+    /// `AutomationLogValue` is allocated. Emitted fields are unchanged when the
+    /// trace is on.
+    private static func log(_ event: String, fields: @autoclosure () -> [String: AutomationLogValue]) {
         guard isEnabled else { return }
-        var resolvedFields = fields
+        var resolvedFields = fields()
         resolvedFields[PerfSignpost.Field.flagState.rawValue] = .string(flagState)
         AutomationLogger.shared.log(event, fields: resolvedFields)
     }

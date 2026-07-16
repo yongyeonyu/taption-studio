@@ -9,6 +9,7 @@ extension SubtitleFrameTrackGestureManager {
         guard let selectionRange = SubtitleBoundaryAdjustment.frameRanges(from: subtitles, fps: videoState.normalizedFPS)[segmentID] else {
             return
         }
+        lastSegmentLongPressMergeDiagnosticSignature = nil
         callbacks?.onCancelSubtitleSelectionMove()
         var transaction = Transaction(animation: nil)
         transaction.disablesAnimations = true
@@ -53,18 +54,6 @@ extension SubtitleFrameTrackGestureManager {
     ) -> Int? {
         let _ = translationX
         guard activeSegmentLongPressSelectionAction?.anchorSegmentID == segmentID else { return nil }
-        var fields: [String: AutomationLogValue] = [
-            "segment_id": .string(segmentID.uuidString),
-            "translation_x": .double(Double(translationX)),
-            "target_frame": .int(targetFrame ?? -1),
-            "source_count": .int(subtitles.count),
-            "total_frames": .int(totalFrames),
-            "enable_magnet_snapping": .bool(enableMagnetSnapping),
-            "magnet_snapping_strength_step": .int(magnetSnappingStrengthStep)
-        ]
-        if let selection = activeSegmentLongPressSelectionAction {
-            fields.merge(AutomationLogger.selectionFields(prefix: "selection", selection: selection), uniquingKeysWith: { _, new in new })
-        }
         if dragSegmentID(from: activeSegmentMoveDragKey) != segmentID {
             beginSegmentMove(
                 segmentID: segmentID,
@@ -72,8 +61,9 @@ extension SubtitleFrameTrackGestureManager {
                 videoState: videoState
             )
         }
+        let resolvedFrame: Int?
         if let targetStartFrame = targetFrame {
-            let resolvedFrame = updateSegmentMove(
+            resolvedFrame = updateSegmentMove(
                 segmentID: segmentID,
                 targetStartFrame: targetStartFrame,
                 subtitles: subtitles,
@@ -82,13 +72,33 @@ extension SubtitleFrameTrackGestureManager {
                 enableMagnetSnapping: enableMagnetSnapping,
                 magnetSnappingStrengthStep: magnetSnappingStrengthStep
             )
-            fields["resolved_preview_start_frame"] = .int(resolvedFrame)
-            AutomationLogger.shared.log("subtitle_segment_long_press_selection_updated", fields: fields)
-            return resolvedFrame
+        } else {
+            resolvedFrame = nil
         }
-        fields["resolved_preview_start_frame"] = .int(-1)
-        AutomationLogger.shared.log("subtitle_segment_long_press_selection_updated", fields: fields)
-        return nil
+        // Signature-dedup the per-drag-change diagnostic, matching the sibling
+        // `updateSegmentMove` / `updateSelectionMove` gestures: a paused finger
+        // keeps the same (segment, target, resolved) tuple, so skip rebuilding
+        // the O(n) selection field dictionary and the disk write when nothing
+        // material changed. The move side effects above always run.
+        let signature = "\(segmentID.uuidString)|\(targetFrame ?? -1)|\(resolvedFrame ?? -1)"
+        if signature != lastSegmentLongPressMergeDiagnosticSignature {
+            lastSegmentLongPressMergeDiagnosticSignature = signature
+            var fields: [String: AutomationLogValue] = [
+                "segment_id": .string(segmentID.uuidString),
+                "translation_x": .double(Double(translationX)),
+                "target_frame": .int(targetFrame ?? -1),
+                "source_count": .int(subtitles.count),
+                "total_frames": .int(totalFrames),
+                "enable_magnet_snapping": .bool(enableMagnetSnapping),
+                "magnet_snapping_strength_step": .int(magnetSnappingStrengthStep)
+            ]
+            if let selection = activeSegmentLongPressSelectionAction {
+                fields.merge(AutomationLogger.selectionFields(prefix: "selection", selection: selection), uniquingKeysWith: { _, new in new })
+            }
+            fields["resolved_preview_start_frame"] = .int(resolvedFrame ?? -1)
+            AutomationLogger.shared.log("subtitle_segment_long_press_selection_updated", fields: fields)
+        }
+        return resolvedFrame
     }
 
     func finishSegmentLongPressMerge(
@@ -196,6 +206,7 @@ extension SubtitleFrameTrackGestureManager {
     }
 
     func clearSegmentLongPressMerge() {
+        lastSegmentLongPressMergeDiagnosticSignature = nil
         if let selection = activeSegmentLongPressSelectionAction {
             AutomationLogger.shared.log(
                 "subtitle_segment_long_press_selection_cleared",

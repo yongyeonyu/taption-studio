@@ -209,6 +209,7 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
     var selectionMoveContext: SubtitleBoundaryDragContext?
 
     // Long Press & Drag Selection
+    var lastSegmentLongPressMergeDiagnosticSignature: String?
     @Published var activeSegmentLongPressSelectionAction: SubtitleSegmentSelectionActionState?
     @Published var activeSegmentDragSelectionAction: SubtitleSegmentSelectionActionState?
     @Published var dragSelectionAnchorSegmentID: UUID?

@@ -1,5 +1,27 @@
 import SwiftUI
 
+/// Non-observed scratch that lets a boundary-handle view skip re-emitting an
+/// identical `drag_changed` diagnostic on every gesture tick. Held by `@State`,
+/// so mutating its contents never reassigns the wrapper and therefore never
+/// invalidates the 120 Hz drag body. Deduping matches the model-layer boundary
+/// drag (`updateBoundaryDrag`), which already collapses unchanged ticks.
+final class BoundaryHandleDragLogThrottle {
+    private var lastDragChangedSignature: String?
+
+    /// Returns `true` (and records the new signature) when `signature` differs
+    /// from the last emitted one; `false` when the resolved drag state is
+    /// unchanged and the diagnostic would be a duplicate.
+    func shouldEmit(_ signature: String) -> Bool {
+        guard signature != lastDragChangedSignature else { return false }
+        lastDragChangedSignature = signature
+        return true
+    }
+
+    func reset() {
+        lastDragChangedSignature = nil
+    }
+}
+
 struct DiamondGuideLineView: View {
     var body: some View {
         Path { path in
@@ -64,6 +86,7 @@ struct SubtitleBoundaryArrowHandleView: View {
     @State private var localIsMovingMode = false
     @State private var longPressWorkItem: DispatchWorkItem? = nil
     @State private var didBeginKeyboardPreservingTouch = false
+    @State private var dragLogThrottle = BoundaryHandleDragLogThrottle()
 
     var body: some View {
         let originalWidth = BoundaryHandleInteractionTuning.touchTargetSize
@@ -203,12 +226,18 @@ struct SubtitleBoundaryArrowHandleView: View {
                 
                 let behavior: SubtitleBoundaryDragBehavior = localIsMovingMode ? .singleEdgeMove : .singleEdge
                 let targetFrame = targetFrame(locationX: value.location.x)
-                logHandleInteraction(
-                    phase: wasFirstDragChange ? "drag_begin" : "drag_changed",
-                    behavior: behavior,
-                    targetFrame: targetFrame,
-                    value: value
-                )
+                // `drag_begin` always emits; `drag_changed` dedups on the
+                // resolved (frame, behavior) so a sub-frame-jittering finger
+                // does not rebuild the ~30-field payload every tick.
+                let didAdvance = dragLogThrottle.shouldEmit("\(targetFrame)|\(behavior.rawValue)")
+                if wasFirstDragChange || didAdvance {
+                    logHandleInteraction(
+                        phase: wasFirstDragChange ? "drag_begin" : "drag_changed",
+                        behavior: behavior,
+                        targetFrame: targetFrame,
+                        value: value
+                    )
+                }
                 onDragChanged(targetFrame, behavior)
             }
             .onEnded { value in
@@ -227,6 +256,7 @@ struct SubtitleBoundaryArrowHandleView: View {
                 onDragEnded(targetFrame, behavior)
                 dragTouchOffsetX = nil
                 dragTouchOffsetSource = ""
+                dragLogThrottle.reset()
                 endTouchFeedbackWithGrace()
                 didSelectByTouch = false
                 localIsMovingMode = false
@@ -442,6 +472,7 @@ struct DiamondHandleView: View {
     @State private var releaseGraceToken = UUID()
     @State private var isHovered = false
     @State private var didBeginKeyboardPreservingTouch = false
+    @State private var dragLogThrottle = BoundaryHandleDragLogThrottle()
 
     var body: some View {
         let quality = AdaptiveResourceGovernor.shared.currentBudget.editorPresentationQuality
@@ -520,11 +551,17 @@ struct DiamondHandleView: View {
                     onBeginDrag()
                 }
                 let targetFrame = targetFrame(locationX: value.location.x)
-                logHandleInteraction(
-                    phase: wasFirstDragChange ? "drag_begin" : "drag_changed",
-                    targetFrame: targetFrame,
-                    value: value
-                )
+                // `drag_begin` always emits; `drag_changed` dedups on the
+                // resolved frame so a sub-frame-jittering finger does not
+                // rebuild the payload every tick.
+                let didAdvance = dragLogThrottle.shouldEmit("\(targetFrame)")
+                if wasFirstDragChange || didAdvance {
+                    logHandleInteraction(
+                        phase: wasFirstDragChange ? "drag_begin" : "drag_changed",
+                        targetFrame: targetFrame,
+                        value: value
+                    )
+                }
                 onDragChanged(targetFrame)
             }
             .onEnded { value in
@@ -536,6 +573,7 @@ struct DiamondHandleView: View {
                     flush: true
                 )
                 onDragEnded(targetFrame)
+                dragLogThrottle.reset()
                 dragTouchOffsetX = nil
                 dragTouchOffsetSource = ""
                 endTouchFeedbackWithGrace()
