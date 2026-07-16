@@ -117,6 +117,73 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
     }
 
     @MainActor
+    func testProjectBrowserSharedPopupChromePreservesActionsAndCancel() throws {
+        let app = launchProjectBrowserFixture()
+
+        let browser = app.descendants(matching: .any)["sheet.project_browser"].firstMatch
+        XCTAssertTrue(browser.waitForExistence(timeout: 30), "Project browser fixture did not present")
+
+        let cancel = app.buttons["button.project_browser.cancel"].firstMatch
+        let importProject = app.buttons["button.project_browser.import"].firstMatch
+        XCTAssertTrue(cancel.waitForExistence(timeout: 5), "Shared project-browser Cancel action is missing")
+        XCTAssertTrue(importProject.waitForExistence(timeout: 5), "Shared project-browser Import action is missing")
+        XCTAssertEqual(cancel.label, "Cancel", "Existing Cancel label contract changed")
+        XCTAssertTrue(cancel.isHittable, "Shared project-browser Cancel action is not tappable")
+        XCTAssertTrue(importProject.isHittable, "Shared project-browser Import action is not tappable")
+
+        attach(XCUIScreen.main.screenshot(), named: "project-browser-shared-popup-chrome")
+        cancel.tap()
+        XCTAssertFalse(browser.waitForExistence(timeout: 3), "Cancel did not dismiss the project browser")
+    }
+
+    @MainActor
+    func testCanvasSettingsPopoverSuppressesPlayheadWidgetsUntilDismiss() throws {
+        let app = launchProjectFixture()
+
+        let canvasButton = app.descendants(matching: .any)["button.video.canvas_settings"].firstMatch
+        XCTAssertTrue(canvasButton.waitForExistence(timeout: 30), "Canvas settings button did not appear")
+
+        let timeWidget = app.descendants(matching: .any)["widget.playhead.time_frame"].firstMatch
+        let subtitlePreview = app.descendants(matching: .any)["widget.playhead.subtitle_preview"].firstMatch
+        XCTAssertTrue(
+            timeWidget.waitForExistence(timeout: 10),
+            "Playhead time/frame widget missing before opening canvas settings"
+        )
+        XCTAssertTrue(
+            subtitlePreview.waitForExistence(timeout: 10),
+            "Subtitle preview widget missing before opening canvas settings"
+        )
+
+        canvasButton.tap()
+        let panel = app.descendants(matching: .any)["panel.video.canvas_settings"].firstMatch
+        XCTAssertTrue(panel.waitForExistence(timeout: 5), "Canvas settings panel did not open")
+        attach(XCUIScreen.main.screenshot(), named: "canvas-settings-open")
+        XCTAssertFalse(
+            timeWidget.exists,
+            "Playhead widgets must be suppressed while the canvas settings panel is open"
+        )
+        XCTAssertFalse(
+            subtitlePreview.exists,
+            "Subtitle preview widget must be suppressed while the canvas settings panel is open"
+        )
+
+        let applyAll = app.buttons["button.video.canvas_apply_all"].firstMatch
+        XCTAssertTrue(applyAll.waitForExistence(timeout: 5), "Apply All action is missing")
+        XCTAssertTrue(applyAll.isHittable, "Apply All must be reachable in the compact canvas settings panel")
+
+        applyAll.tap()
+        XCTAssertFalse(panel.waitForExistence(timeout: 3), "Apply All did not dismiss the canvas settings panel")
+        XCTAssertTrue(
+            timeWidget.waitForExistence(timeout: 5),
+            "Playhead time/frame widget must restore after Apply All"
+        )
+        XCTAssertTrue(
+            subtitlePreview.waitForExistence(timeout: 5),
+            "Subtitle preview widget must restore after Apply All"
+        )
+    }
+
+    @MainActor
     func testProjectBrowserRowTapOpensSavedLargeProject() throws {
         attachLifecycle(stage: "browser_before_app_launch")
         let app = launchProjectBrowserFixture()

@@ -31,7 +31,7 @@ struct TaptionOrientationPolicyPhoneTests {
         #expect(mask.contains(.portrait))
     }
 
-    @Test func phoneMaskMatchesPadMaskForBothKeyboardStates() {
+    @Test func phoneAndPadKeepIdiomSpecificUpsideDownPolicy() {
         for hasHardwareKeyboard in [false, true] {
             let phone = TaptionOrientationPolicy.supportedMask(
                 for: .phone,
@@ -43,13 +43,18 @@ struct TaptionOrientationPolicyPhoneTests {
                 hasHardwareKeyboard: hasHardwareKeyboard,
                 forcesSoftwareKeyboardOrientation: false
             )
-            #expect(phone == pad)
+            #expect(!phone.contains(.portraitUpsideDown))
+            #expect(pad.contains(.portraitUpsideDown))
+            #expect(phone != pad)
         }
     }
 
     @Test func bundledBaseOrientationMetadataCoversPhonePortraitAndLandscape() throws {
+        let infoDictionary = try #require(
+            NSDictionary(contentsOf: Bundle.main.bundleURL.appendingPathComponent("Info.plist"))
+        )
         let orientations = try #require(
-            Bundle.main.object(forInfoDictionaryKey: "UISupportedInterfaceOrientations") as? [String]
+            infoDictionary["UISupportedInterfaceOrientations"] as? [String]
         )
 
         #expect(orientations.contains("UIInterfaceOrientationPortrait"))

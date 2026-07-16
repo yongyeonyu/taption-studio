@@ -328,7 +328,8 @@ extension EditorCanvasView {
                         updateTrackpadSliceVisualOffset(offset)
                     },
                     onRequestFrameJump: requestVideoFrameJump,
-                    waveformVerticalScale: waveformOverlayVerticalScale
+                    waveformVerticalScale: waveformOverlayVerticalScale,
+                    hidesPlayheadWidgets: isVideoCanvasSettingsPopoverPresented
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .zIndex(80)
@@ -346,6 +347,76 @@ extension EditorCanvasView {
         }
     }
 
+    /// Flag-on host path (EditorWidgetHostInteractionFencePolicy): wraps each
+    /// widget in exactly the interaction fence it needs, so a zoom/viewport
+    /// publish no longer re-evaluates widgets that do not consume it.
+    @ViewBuilder
+    func fencedWidgetView(
+        for kind: EditorWidgetKind,
+        editorUIMode: EditorUIMode?,
+        padLandscapeLayout: EditorPadLandscapeLayout?,
+        specs: [EditorWidgetSpec],
+        renderedSpecs: [EditorWidgetSpec],
+        topReservedHeight: CGFloat,
+        containerHeight: CGFloat
+    ) -> some View {
+        switch EditorWidgetHostInteractionFencePolicy.fence(for: kind) {
+        case .interactionReader:
+            TimelineInteractionReader(store: timelineInteraction) {
+                widgetView(
+                    for: kind,
+                    editorUIMode: editorUIMode,
+                    padLandscapeLayout: padLandscapeLayout,
+                    specs: specs,
+                    renderedSpecs: renderedSpecs,
+                    topReservedHeight: topReservedHeight,
+                    containerHeight: containerHeight
+                )
+            }
+        case .editingGateReader:
+            let duration = videoState.duration > 0
+                ? videoState.duration
+                : Double(max(timelineTotalFrames, 1)) / max(videoState.normalizedFPS, 0.001)
+            let detailWindowDuration = editorInterfaceSettings.zoomWindowDurationSeconds
+            TimelineEditingGateReader(
+                store: timelineInteraction,
+                resolveGate: { zoomState in
+                    return zoomState.allowsTimelineEditing(
+                        totalDuration: duration,
+                        detailWindowDuration: detailWindowDuration
+                    )
+                }
+            ) { editingGate in
+                widgetView(
+                    for: kind,
+                    editorUIMode: editorUIMode,
+                    padLandscapeLayout: padLandscapeLayout,
+                    specs: specs,
+                    renderedSpecs: renderedSpecs,
+                    topReservedHeight: topReservedHeight,
+                    containerHeight: containerHeight,
+                    timelineEditingGateOverride: editingGate
+                )
+            }
+            .id(
+                TimelineEditingGateDependencyKey(
+                    totalDuration: duration,
+                    detailWindowDuration: detailWindowDuration
+                )
+            )
+        case .none:
+            widgetView(
+                for: kind,
+                editorUIMode: editorUIMode,
+                padLandscapeLayout: padLandscapeLayout,
+                specs: specs,
+                renderedSpecs: renderedSpecs,
+                topReservedHeight: topReservedHeight,
+                containerHeight: containerHeight
+            )
+        }
+    }
+
     @ViewBuilder
     func widgetView(
         for kind: EditorWidgetKind,
@@ -354,7 +425,8 @@ extension EditorCanvasView {
         specs: [EditorWidgetSpec],
         renderedSpecs: [EditorWidgetSpec],
         topReservedHeight: CGFloat,
-        containerHeight: CGFloat
+        containerHeight: CGFloat,
+        timelineEditingGateOverride: Bool? = nil
     ) -> some View {
         switch kind {
         case .subtitleEditor:
@@ -385,7 +457,7 @@ extension EditorCanvasView {
                 subtitleStyleSettings: effectiveSubtitleStyleSettings,
                 isPremiumActive: isPremiumActive,
                 showsSpeakerIcon: featureAccessSnapshot.speakerSettings.isVisible,
-                allowsEditing: allowsSubtitleTimelineEditingAtCurrentZoom,
+                allowsEditing: timelineEditingGateOverride ?? allowsSubtitleTimelineEditingAtCurrentZoom,
                 onSelectSubtitle: { segmentID in
                     selectSubtitleFromEditor(segmentID)
                 },
@@ -458,6 +530,11 @@ extension EditorCanvasView {
                 onUpdateVideoCanvasDisplaySettings: onUpdateVideoCanvasDisplaySettings,
                 onApplyVideoCanvasDisplaySettingsToAllClips: onApplyVideoCanvasDisplaySettingsToAllClips,
                 onPrepareNonTextPopupPresentation: prepareNonTextPopupPresentation,
+                onCanvasControlsPresentationChanged: { presented in
+                    if isVideoCanvasSettingsPopoverPresented != presented {
+                        isVideoCanvasSettingsPopoverPresented = presented
+                    }
+                },
                 onRequestVideoInfo: requestVideoInfo,
                 clipDeletionConfirmation: videoPlayerClipDeletionConfirmation,
                 allowsVideoClose: allowsVideoPlayerClose,

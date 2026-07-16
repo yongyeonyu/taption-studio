@@ -326,6 +326,10 @@ struct TimelinePlayheadOverlayView: View {
     let onSliceDragOffsetChanged: (CGFloat) -> Void
     let onRequestFrameJump: () -> Void
     var waveformVerticalScale: CGFloat = 1
+    /// While the canvas-settings popover is presented the floating time/frame
+    /// and subtitle-preview widgets are suppressed so they cannot cover it
+    /// (this overlay always draws above the widget host).
+    var hidesPlayheadWidgets = false
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @State private var livePlaybackPosition: (currentTime: TimeInterval, currentFrame: Int)?
@@ -391,22 +395,24 @@ struct TimelinePlayheadOverlayView: View {
                     )
                         .zIndex(2)
 
-                    TimelinePlayheadLocalizedUnifiedOverlayView(
-                        timeText: positionState.timeText,
-                        frameText: positionState.frameText,
-                        activeSubtitleText: activeSubtitleText,
-                        sourceName: videoState.sourceName,
-                        clampedXPosition: positionBridge.xPosition,
-                        viewportWidth: proxy.size.width,
-                        rulerHeight: TimelineWaveformPlayheadMetrics.scaledRulerHeight(
-                            verticalScale: waveformVerticalScale
-                        ),
-                        isPlaying: isPlaying,
-                        placementDiagnostics: placementDiagnostics,
-                        onTapTimeFrame: onRequestFrameJump
-                    )
-                    .offset(x: 0, y: waveformWidgetFrame.minY)
-                    .zIndex(10)
+                    if !hidesPlayheadWidgets {
+                        TimelinePlayheadLocalizedUnifiedOverlayView(
+                            timeText: positionState.timeText,
+                            frameText: positionState.frameText,
+                            activeSubtitleText: activeSubtitleText,
+                            sourceName: videoState.sourceName,
+                            clampedXPosition: positionBridge.xPosition,
+                            viewportWidth: proxy.size.width,
+                            rulerHeight: TimelineWaveformPlayheadMetrics.scaledRulerHeight(
+                                verticalScale: waveformVerticalScale
+                            ),
+                            isPlaying: isPlaying,
+                            placementDiagnostics: placementDiagnostics,
+                            onTapTimeFrame: onRequestFrameJump
+                        )
+                        .offset(x: 0, y: waveformWidgetFrame.minY)
+                        .zIndex(10)
+                    }
                 }
             }
             .onAppear {

@@ -2,7 +2,7 @@ import XCTest
 @testable import Taption
 
 final class TaptionOrientationPolicyTests: XCTestCase {
-    func testPhoneFallbackUsesCurrentIPadOnlyReleaseMask() {
+    func testPhoneFallbackPreservesPhoneOrientationMask() {
         let mask = TaptionOrientationPolicy.supportedMask(for: .phone, hasHardwareKeyboard: false)
 
         XCTAssertTrue(mask.contains(.landscapeLeft))
@@ -17,7 +17,7 @@ final class TaptionOrientationPolicyTests: XCTestCase {
         XCTAssertTrue(mask.contains(.landscapeLeft))
         XCTAssertTrue(mask.contains(.landscapeRight))
         XCTAssertTrue(mask.contains(.portrait))
-        XCTAssertFalse(mask.contains(.portraitUpsideDown))
+        XCTAssertTrue(mask.contains(.portraitUpsideDown))
     }
 
     func testPadWithHardwareKeyboardKeepsNormalOrientationOptions() {
@@ -26,7 +26,7 @@ final class TaptionOrientationPolicyTests: XCTestCase {
         XCTAssertTrue(mask.contains(.landscapeLeft))
         XCTAssertTrue(mask.contains(.landscapeRight))
         XCTAssertTrue(mask.contains(.portrait))
-        XCTAssertFalse(mask.contains(.portraitUpsideDown))
+        XCTAssertTrue(mask.contains(.portraitUpsideDown))
     }
 
     func testAutomationCanForceSoftwareKeyboardOrientationMask() {
@@ -39,7 +39,7 @@ final class TaptionOrientationPolicyTests: XCTestCase {
         XCTAssertTrue(mask.contains(.landscapeLeft))
         XCTAssertTrue(mask.contains(.landscapeRight))
         XCTAssertTrue(mask.contains(.portrait))
-        XCTAssertFalse(mask.contains(.portraitUpsideDown))
+        XCTAssertTrue(mask.contains(.portraitUpsideDown))
     }
 
     func testBundledIPadOrientationMetadataAllowsPortraitStartup() throws {
@@ -50,6 +50,6 @@ final class TaptionOrientationPolicyTests: XCTestCase {
         XCTAssertTrue(orientations.contains("UIInterfaceOrientationLandscapeLeft"))
         XCTAssertTrue(orientations.contains("UIInterfaceOrientationLandscapeRight"))
         XCTAssertTrue(orientations.contains("UIInterfaceOrientationPortrait"))
-        XCTAssertFalse(orientations.contains("UIInterfaceOrientationPortraitUpsideDown"))
+        XCTAssertTrue(orientations.contains("UIInterfaceOrientationPortraitUpsideDown"))
     }
 }

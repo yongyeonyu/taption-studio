@@ -79,6 +79,82 @@ struct TaptionApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
+                #if DEBUG
+                .overlay(alignment: .topLeading) {
+                    if ProcessInfo.processInfo.environment["AISS_UI_TEST_SCENE_COUNT_PROBE"] == "1" {
+                        ExitSecondarySceneRequestView()
+                        ExitSceneCountProbe()
+                    }
+                }
+                #endif
         }
+        #if DEBUG
+        WindowGroup(id: "exit-ui-test-secondary", for: String.self) { _ in
+            ContentView()
+                .overlay(alignment: .topLeading) {
+                    if ProcessInfo.processInfo.environment["AISS_UI_TEST_SCENE_COUNT_PROBE"] == "1" {
+                        ExitSecondarySceneRequestView()
+                        ExitSceneCountProbe()
+                    }
+                }
+        }
+        #endif
     }
 }
+
+#if DEBUG
+private struct ExitSecondarySceneRequestView: View {
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button {
+            openWindow(id: "exit-ui-test-secondary", value: UUID().uuidString)
+        } label: {
+            Color.clear
+                .frame(width: 44, height: 44)
+        }
+        .accessibilityIdentifier("button.debug.openSecondaryScene")
+        .accessibilityLabel("Open secondary scene")
+    }
+}
+
+private struct ExitSceneCountProbe: View {
+    @State private var sceneCount = UIApplication.shared.connectedScenes.count
+    @State private var openSessionCount = UIApplication.shared.openSessions.count
+    @State private var exitSnapshotCount = 0
+    @State private var requestedDestructionCount = 0
+    @State private var hasDestructionError = false
+    @State private var destructionErrorDescription = "none"
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Text("Connected scenes: \(sceneCount)")
+                .font(.system(size: 1))
+                .frame(width: 1, height: 1)
+                .accessibilityIdentifier("label.debug.connectedSceneCount")
+                .accessibilityValue(
+                    "c\(sceneCount),o\(openSessionCount),b\(exitSnapshotCount),r\(requestedDestructionCount),e\(hasDestructionError ? 1 : 0)"
+                )
+            Text(destructionErrorDescription)
+                .font(.system(size: 1))
+                .frame(width: 1, height: 1)
+                .accessibilityIdentifier("label.debug.sceneDestructionError")
+        }
+            .task {
+                while !Task.isCancelled {
+                    refreshSceneCount()
+                    try? await Task.sleep(nanoseconds: 100_000_000)
+                }
+            }
+    }
+
+    private func refreshSceneCount() {
+        sceneCount = UIApplication.shared.connectedScenes.count
+        openSessionCount = UIApplication.shared.openSessions.count
+        exitSnapshotCount = AppExitUITestProbeState.lastSnapshotCount
+        requestedDestructionCount = AppExitUITestProbeState.lastRequestedDestructionCount
+        hasDestructionError = AppExitUITestProbeState.lastDestructionError != nil
+        destructionErrorDescription = AppExitUITestProbeState.lastDestructionError ?? "none"
+    }
+}
+#endif

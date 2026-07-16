@@ -311,6 +311,56 @@ struct VideoCanvasControlsMenuView: View {
     }
 
     private var canvasSettingsPopover: some View {
+        VStack(spacing: 0) {
+            canvasSettingsScrollContent
+            canvasSettingsFooter
+        }
+        .frame(width: compact ? 278 : 326, height: compact ? 430 : 510)
+        .background(editorInterfaceSettings.palette.panelBackground)
+        .overlay(
+            RoundedRectangle(cornerRadius: 0)
+                .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
+        )
+        .zIndex(10_001)
+    }
+
+    /// Apply All lives in a pinned footer OUTSIDE the scroll content: on the
+    /// compact popover it previously sat below the initial viewport
+    /// (v289: initial isHittable=false), so the global action is now always
+    /// reachable without scrolling.
+    private var canvasSettingsFooter: some View {
+        HStack {
+            Spacer(minLength: 0)
+
+            Button {
+                applyAll()
+            } label: {
+                Text(AppUIStrings.videoCanvasApplyAllTitle)
+                    .font(.system(size: compact ? 10 : 11, weight: .bold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.78)
+                    .padding(.horizontal, compact ? 7 : 9)
+                    .frame(height: compact ? 26 : 28)
+                    .background(editorInterfaceSettings.palette.accentPrimaryStroke.opacity(0.18))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 0)
+                            .stroke(editorInterfaceSettings.palette.accentPrimaryStroke.opacity(0.72), lineWidth: 1)
+                    )
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+            .accessibilityIdentifier("button.video.canvas_apply_all")
+        }
+        .padding(.horizontal, compact ? 10 : 12)
+        .padding(.vertical, compact ? 8 : 10)
+        .overlay(alignment: .top) {
+            Rectangle()
+                .fill(editorInterfaceSettings.palette.border)
+                .frame(height: 1)
+        }
+    }
+
+    private var canvasSettingsScrollContent: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: compact ? 8 : 10) {
                 settingsSection(AppUIStrings.videoCanvasResolutionSectionTitle) {
@@ -384,25 +434,6 @@ struct VideoCanvasControlsMenuView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
 
                         editButton(action: beginCustomAdjustEditor)
-
-                        Button {
-                            applyAll()
-                        } label: {
-                            Text(AppUIStrings.videoCanvasApplyAllTitle)
-                                .font(.system(size: compact ? 10 : 11, weight: .bold))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.78)
-                                .padding(.horizontal, compact ? 7 : 9)
-                                .frame(height: compact ? 26 : 28)
-                                .background(editorInterfaceSettings.palette.accentPrimaryStroke.opacity(0.18))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 0)
-                                        .stroke(editorInterfaceSettings.palette.accentPrimaryStroke.opacity(0.72), lineWidth: 1)
-                                )
-                        }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                        .accessibilityIdentifier("button.video.canvas_apply_all")
                     }
 
                     if isCustomAdjustEditorPresented {
@@ -416,14 +447,7 @@ struct VideoCanvasControlsMenuView: View {
             }
             .padding(compact ? 10 : 12)
         }
-        .frame(width: compact ? 278 : 326, height: compact ? 430 : 510)
-        .background(editorInterfaceSettings.palette.panelBackground)
-        .overlay(
-            RoundedRectangle(cornerRadius: 0)
-                .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
-        )
         .accessibilityIdentifier("panel.video.canvas_settings")
-        .zIndex(10_001)
     }
 
     private var customAdjustSummaryText: String {

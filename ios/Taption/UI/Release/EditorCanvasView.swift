@@ -309,6 +309,10 @@ struct EditorCanvasView: View {
     @State var isVoiceInputPanelPresented = false
     @State var voiceInputBoundaryStartFrame: Int?
     @State var isVideoInfoPopupPresented = false
+    /// Mirrors the canvas-settings popover presentation, delivered by
+    /// VideoPlayerPanelView's onCanvasControlsPresentationChanged callback,
+    /// so the playhead widget overlay yields instead of covering the popover.
+    @State var isVideoCanvasSettingsPopoverPresented = false
     @State private var handledBetaDeviceTestEditModeProbeRequestID: UUID?
     @State private var handledBetaDeviceTestVideoInfoProbeRequestID: UUID?
     @State var isPlayheadMovementVisualActive = false
@@ -744,10 +748,14 @@ struct EditorCanvasView: View {
                                 .frame(height: topReservedHeight)
                         }
 
-                        TimelineInteractionReader(store: timelineInteraction) {
+                        if EditorWidgetHostInteractionFencePolicy.isEnabled {
+                            // Audit lever #1 (dark flag): per-widget interaction
+                            // fences — a zoom/viewport publish re-evaluates only
+                            // the widgets that consume it, not all six through
+                            // the host's AnyView box.
                             EditorWidgetHostView(specs: widgetSpecs) { spec in
                                 AnyView(
-                                    widgetView(
+                                    fencedWidgetView(
                                         for: spec.kind,
                                         editorUIMode: editorUIMode,
                                         padLandscapeLayout: padLandscapeLayout,
@@ -759,6 +767,23 @@ struct EditorCanvasView: View {
                                 )
                             }
                             .frame(width: layoutSize.width, height: layoutSize.height)
+                        } else {
+                            TimelineInteractionReader(store: timelineInteraction) {
+                                EditorWidgetHostView(specs: widgetSpecs) { spec in
+                                    AnyView(
+                                        widgetView(
+                                            for: spec.kind,
+                                            editorUIMode: editorUIMode,
+                                            padLandscapeLayout: padLandscapeLayout,
+                                            specs: specs,
+                                            renderedSpecs: widgetSpecs,
+                                            topReservedHeight: topReservedHeight,
+                                            containerHeight: proxy.size.height
+                                        )
+                                    )
+                                }
+                                .frame(width: layoutSize.width, height: layoutSize.height)
+                            }
                         }
                     }
                 }
