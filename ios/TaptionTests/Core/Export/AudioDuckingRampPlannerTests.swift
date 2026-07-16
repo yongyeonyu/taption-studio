@@ -56,9 +56,20 @@ struct AudioDuckingRampPlannerTests {
     }
 
     @Test func closeSegmentsMergeSoMusicStaysDucked() {
-        // Gap 0.1 < rampDuration 0.25 → merged into one ducked span [2, 4].
+        // Gap 0.1 cannot fit an up + down ramp → merged into one span [2, 4].
         let plan = AudioDuckingRampPlanner.plan(
             speechRanges: [speech(2, 3), speech(3.1, 4)], totalDuration: 10, rampDuration: 0.25
+        )
+        #expect(plan.ramps.count == 2)
+        #expect(approx(plan.ramps[0].start, 1.75) && approx(plan.ramps[0].end, 2.0))
+        #expect(approx(plan.ramps[1].start, 4.0) && approx(plan.ramps[1].end, 4.25))
+    }
+
+    @Test func intermediateGapMergesInsteadOfProducingOverlappingRamps() {
+        // Gap 0.4 is longer than one 0.25s ramp but cannot fit both the up and
+        // down ramps. Treating these as independent would overlap [3.15, 3.25].
+        let plan = AudioDuckingRampPlanner.plan(
+            speechRanges: [speech(2, 3), speech(3.4, 4)], totalDuration: 10, rampDuration: 0.25
         )
         #expect(plan.ramps.count == 2)
         #expect(approx(plan.ramps[0].start, 1.75) && approx(plan.ramps[0].end, 2.0))

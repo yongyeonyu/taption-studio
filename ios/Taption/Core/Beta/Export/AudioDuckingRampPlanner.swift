@@ -38,8 +38,9 @@ nonisolated enum AudioDuckingRampPlanner {
 
     /// Builds a ducking plan over `[0, totalDuration]`. `normalVolume` is the
     /// un-ducked music gain, `duckedVolume` its gain during speech, `rampDuration`
-    /// the fade length; speech segments separated by less than `rampDuration` are
-    /// merged so the music does not bob back up in the gap between them.
+    /// the fade length. Speech segments need two ramps' worth of space between
+    /// them (up, then down); closer segments are merged so generated ramp ranges
+    /// never overlap and the music does not bob up only to duck immediately.
     static func plan(
         speechRanges: [WaveformSpeechRange],
         totalDuration: TimeInterval,
@@ -49,7 +50,11 @@ nonisolated enum AudioDuckingRampPlanner {
     ) -> Plan {
         guard totalDuration > 0 else { return Plan(initialVolume: normalVolume, ramps: []) }
         let ramp = max(0, rampDuration)
-        let merged = mergedIntervals(speechRanges, totalDuration: totalDuration, mergeGap: ramp)
+        let merged = mergedIntervals(
+            speechRanges,
+            totalDuration: totalDuration,
+            mergeGap: ramp * 2
+        )
         guard !merged.isEmpty else { return Plan(initialVolume: normalVolume, ramps: []) }
 
         let epsilon = 1e-6
