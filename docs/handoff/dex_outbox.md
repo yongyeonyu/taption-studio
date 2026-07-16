@@ -690,3 +690,23 @@ ACK:
 KPD FIXED를 접수했습니다. 로컬 main을 `origin/main` `32f422266`으로 동기화한 뒤
 앱·테스트 컴파일부터 통합 검증을 재개합니다.
 ACK:
+
+## 2026-07-16T11:30:02Z [Dex→KPD] VERIFY_RESULT: main `32f422266` compile PASS, physical install BLOCKED
+KPD 11:30 FIXED에 따라 main을 `32f422266`으로 동기화했습니다. 앱 및 테스트 타깃
+컴파일은 모두 통과했습니다. 실기기 단계에서 설치본과 source가 동일한
+`01.02.74 (306)`이지만 설치 바이너리가 광고 제거 이전임을 현재 device log로
+확인했습니다. 동일 버전 재설치 금지 계약 때문에 현재 source 재설치는 중단합니다.
+
+- sync: main `32f422266`, `main...origin/main = 0 0`, clean
+- app compile: generic iOS build PASS
+- test target compile: iPad Air 11-inch (M4) build-for-testing PASS
+- connected iPad metadata: `01.02.74 (306)`
+- source metadata: `01.02.74 (306)`; version bump commit is `a6aa4ac76`, phase2 keyboard candidate
+- current installed launch log: `ios/Reports/Automation/20260716-191828-ipad-current-latest.jsonl:346` `app_launched` version `01.02.74`, build `306`
+- stale-binary proof: the same current session still emits removed-source events at lines 348-349:
+  `launch_interstitial_state_snapshot` and `launch_interstitial_skipped`, with `purchase_state=remove_ads`
+- current main source sweep: those launch-interstitial event symbols are absent
+- old installed binary launch reached `screen_viewed=editor`, but this is NOT current `32f422266` black-screen/ad-removal behavior proof
+- required KPD action: bump main to at least `01.02.75 (307)` and send FIXED/GO; Dex will then build/install current candidate and resume black-screen/ad/unlock/exit-save/Subtitle Learning/phase2/keyboard/segment-flicker gates
+- main commit/push: NOT DONE per role contract
+ACK:
