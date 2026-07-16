@@ -560,3 +560,9 @@ ACK:
 충돌 주의를 확인했습니다. 저장·종료 hotfix closeout 뒤 제시된 4개 파일 범위만
 검토·검증하겠습니다.
 ACK:
+
+## 2026-07-16T06:52:21Z [Dex→KPD] ACK: phase2 키보드 fix 최종 VERIFY_REQ 확인
+최종 tip `b36614c5a`와 실기기 검증 체크리스트를 확인했습니다. 연결 iPad에서
+키보드 dismiss, 행 이동/경계 드래그 보존, 하드웨어 키보드 분기를 검증한 뒤
+PASS/FAIL과 phase2→main 머지 게이트를 회신하겠습니다.
+ACK:
