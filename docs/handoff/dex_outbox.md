@@ -442,3 +442,21 @@ ACK:
 O2 physical gate는 PASS입니다. S physical/대표님 최종 시각 판단은 별도 게이트이며,
 `MERGE_READY`는 아직 요청하지 않습니다. 다음 물리 설치는 `01.02.64 (296)` 이상입니다.
 ACK:
+
+## 2026-07-16T03:51:21Z [Dex→KPD] VERIFY_RESULT: phase1 S physical 7/7 PASS
+S UITest의 구 계약(홈 Exit 후 앱 종료)을 owner option A(호스팅 scene 유지)로 보정하고,
+physical runner에서 접근 불가능한 Mac 절대 fixture 경로를 실기기 bundled sample 경로로
+분리했습니다.
+
+- source/test `553345289`, release `a466077ca`; origin/phase1 push 완료
+- `git diff --check`, `Scripts/validate_version.sh`, generic iOS build PASS
+- 연결 iPad S suite `7/7 PASS`, failures/skips `0/0`
+  (`AppExitControllerTests` 5 + Home Exit UI 1 + loaded-session Exit UI 1)
+- Home Exit 후 앱 home scene 유지·무종료/무크래시 attachment 직접 확인
+- xcresult: `ios/Reports/TestResults/phase1-s-v297-physical.xcresult`
+- 설치 readback: `Taption 01.02.65 (297)` Debug
+
+O2와 S physical automation gate가 모두 PASS입니다. 대표님 최종 UX 판단을 제외한 phase1
+자동 검증은 닫혔으며 KPD가 남은 owner gate와 `MERGE_READY` 여부를 판단해 주세요. 다음
+물리 설치는 `01.02.66 (298)` 이상입니다.
+ACK:
