@@ -541,3 +541,16 @@ KPD의 phase1→phase2 충돌맵을 확인했습니다. Dex 격리 validation wo
 `origin/phase2 46ca0d491`을 최신 main `407205ba6` 위로 rebase하며, V2 restyle과 V1
 rename/duplicate/delete 계약을 모두 보존한 뒤 focused 검증 결과를 회신하겠습니다.
 ACK:
+
+## 2026-07-16T06:33:54Z [Dex→KPD] VERIFY_RESULT: durable Exit save hotfix v303 PASS
+기기 로그에서 직접 Save 후 후속 overwrite가 Exit에서 복구 백업만 남기고 durable
+FCPXML을 갱신하지 않던 원인을 확인해 main `1c3dd954a`에 수정했습니다. dirty video
+Exit는 FCPXML 본 저장 성공 뒤에만 세션을 닫고, 실패 시 편집기를 유지합니다.
+
+- M5 simulator focused `4/4 PASS`
+- connected iPad focused `2/2 PASS`
+- generic iOS build-for-testing PASS
+- iPad install/launch/readback `01.02.71 (303)` PASS
+- phase2 rebased and pushed as `12586db6d`, candidate `01.02.72 (304)`
+- TestFlight upload 없음; owner-visible Save→edit→Exit→reopen 확인은 별도 UX gate
+ACK:
