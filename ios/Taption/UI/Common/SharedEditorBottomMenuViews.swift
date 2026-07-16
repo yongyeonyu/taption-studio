@@ -968,7 +968,11 @@ struct FooterVideoTransportControlsView: View {
         .padding(.vertical, 4)
         .background(
             RoundedRectangle(cornerRadius: 8)
-                .fill(editorInterfaceSettings.palette.panelBackground)
+                .fill(editorInterfaceSettings.palette.toolbarBackground)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8)
+                        .stroke(editorInterfaceSettings.palette.accentPrimaryOutline, lineWidth: 1)
+                )
         )
         .padding(5)
         .contentShape(Rectangle())

@@ -172,7 +172,7 @@ struct TimelineLandscapeEditingZoomWidgetFrameView: View {
             }
             .padding(.horizontal, horizontalPadding)
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .center)
-            .background(editorInterfaceSettings.palette.panelBackground)
+            .background(editorInterfaceSettings.palette.toolbarBackground)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("toolbar.trackpad.zoom")
         }

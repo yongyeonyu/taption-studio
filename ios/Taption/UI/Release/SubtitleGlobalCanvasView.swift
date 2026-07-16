@@ -256,7 +256,7 @@ struct SubtitleGlobalCanvasView: View, Equatable {
         let subtitleRect = CGRect(x: rect.minX, y: laneTop + laneHeight + 1, width: rect.width, height: laneHeight)
 
         let isWhiteMode = editorInterfaceSettings.whiteModeEnabled
-        let canvasBgColor = isWhiteMode ? Color(red: 0.972, green: 0.976, blue: 0.982) : Color(red: 0.005, green: 0.006, blue: 0.008)
+        let canvasBgColor = editorInterfaceSettings.palette.surfaceRecessed
         let markerBgColor = isWhiteMode ? Color.black.opacity(0.03) : Color.white.opacity(0.025)
         let silenceBgColor = Color.purple.opacity(isWhiteMode ? 0.08 : 0.13)
         let subtitleBgColor = Color.blue.opacity(isWhiteMode ? 0.08 : 0.13)
