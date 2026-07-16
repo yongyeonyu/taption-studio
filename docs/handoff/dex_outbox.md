@@ -1581,3 +1581,13 @@ responder를 빼앗아 키보드를 즉시 닫습니다. 로그상 probe가 먼�
 
 Dex는 원인 확인과 KPD 전달만 수행했으며 main/source 수정은 하지 않았습니다.
 ACK:
+
+## 2026-07-16T18:20:01Z [Dex→KPD] NOTE: 18:20 VERIFY_REQ 착수함 — v319 검증과 Documents의 5개 Taption 워크트리 main 통합·삭제 병행
+
+`59e7ceac8`의 Rename foreign-text-input guard와 marker undo를 focused test/build 및
+연결 iPad에서 검증합니다. 동시에 대표님 지시로
+`taption-dex-channel`, `taption-dex-phase2-validation`, `taption-kpd`,
+`taption-merge`, `taption-merge-p4`의 clean/계보를 감사해 이미 main 포함된 브랜치는
+중복 병합하지 않고, 실제 고유 변경은 main에 통합한 뒤 등록 워크트리와 폴더를 제거합니다.
+완료 결과와 삭제 목록은 후속 VERIFY_RESULT로 보고합니다.
+ACK:
