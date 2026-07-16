@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 
 struct ContentView: View {
     @StateObject private var model: ContentViewModel
+    @State private var isLaunchSplashComplete = false
     @State private var isHelpPresented = false
     @State private var didForceHelpPresentation = false
     @State private var appUILocalization = AppUILocalization.english
@@ -59,7 +60,16 @@ struct ContentView: View {
 
     @ViewBuilder
     private var launchOverlay: some View {
-        EmptyView()
+        // LumaFusion-style launch splash (owner): capsule bars assemble the
+        // logo, then "Taption Studio". Skipped in previews/UI-test preview
+        // mode so snapshots and automation are never blocked by an animation.
+        if !model.previewMode, !isLaunchSplashComplete {
+            TaptionLaunchSplashView {
+                isLaunchSplashComplete = true
+            }
+        } else {
+            EmptyView()
+        }
     }
 
     @ViewBuilder

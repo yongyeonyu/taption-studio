@@ -1849,12 +1849,15 @@ struct TimelineRenderSurfaceStaticCacheTests {
         #expect(Policy.maximumPointGap(displayScale: 2) == 2)
     }
 
-    @Test func lowZoomOverviewHidesBlocksThroughDisplayedFiftyPercent() {
+    @Test func lowZoomOverviewShowsBlocksAtEveryZoomByDefault() {
         typealias Policy = SegmentTimelineLowZoomBlockVisibilityPolicy
 
-        #expect(!Policy.showsBlocks(zoomPercent: 0))
-        #expect(!Policy.showsBlocks(zoomPercent: 49))
-        #expect(!Policy.showsBlocks(zoomPercent: 50))
+        // Owner: AISS behavior — real segment blocks render at every zoom.
+        // The suppression stays available only via AISS_NLE_HIDE_LOW_ZOOM_BLOCKS=1.
+        #expect(!Policy.defaultIsEnabled)
+        #expect(Policy.showsBlocks(zoomPercent: 0))
+        #expect(Policy.showsBlocks(zoomPercent: 49))
+        #expect(Policy.showsBlocks(zoomPercent: 50))
         #expect(Policy.showsBlocks(zoomPercent: 51))
         #expect(Policy.showsBlocks(zoomPercent: 100))
     }

@@ -658,7 +658,13 @@ nonisolated enum SegmentTimelineReadOnlyVisualGroupingPolicy {
 /// blocks. At this density the individual blocks are not editable and their
 /// static raster work is the dominant drag cost.
 nonisolated enum SegmentTimelineLowZoomBlockVisibilityPolicy {
-    static let defaultIsEnabled = true
+    // Owner (2026-07-16): restore AISS behavior — real subtitle/clip blocks at
+    // every zoom. The low-zoom overview suppression (and with it the A1 density
+    // strip, which only mounts while blocks are hidden) is off by default;
+    // AISS_NLE_HIDE_LOW_ZOOM_BLOCKS=1 remains as the opt-in escape hatch.
+    // Known tradeoff the owner accepted: low-zoom input jank the suppression
+    // had removed (docs/validation_evidence/low_zoom_block_suppression_20260716.md).
+    static let defaultIsEnabled = false
     static let maximumHiddenZoomPercent = 50
 
     static let isEnabled: Bool = {
