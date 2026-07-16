@@ -17,6 +17,7 @@ KPD가 복귀할 때 `main`과 작업 선반을 다시 맞추기 위한 Dex 승�
 | 7 | `c55bd9decf` | `5f8952321` + actor/test fix `c5af3ec57` | 테마 전환 시 accent 하나가 아니라 clip/subtitle/silence/info/gap 기능 색상군 전체를 함께 전환 | 테마·가위·글로벌 캔버스·줌·NLE 레이아웃 86/86 PASS, generic iOS build PASS. 확장 첫 실행의 2 FAIL은 제거된 `.frame(...)` 문자열을 찾던 낡은 소스핀으로 확인해 현재 layer 범위로 보정 |
 | 8 | `cfa089641f` | `d0bd7aa9d` + test `c326a45c2` | 플레이헤드 time/frame·subtitle preview 배지를 공용 recessed surface 및 theme info accent에 연결 | 테마·플레이헤드 배치·전용 소스핀 18/18 PASS |
 | 9 | `e4fa1de6bd` | `c5b34b28b` | 19개 view의 잔여 `Color.cyan` CTA/선택/활성 상태와 4개 숫자 cyan을 palette 역할로 치환, `01.02.96 (328)` | `validate_version.sh` PASS, 잔여 hardcoded cyan 0, 관련 UI·스냅샷 124/124 PASS, generic iOS build PASS |
+| 10 | `175ac1242f` | `6b4f6a513` | 참조가 전혀 없는 `keyboardOverlay*` 팔레트 토큰 10개 제거 | 참조 0 재확인, 테마·트랙패드·키보드 overlay 집중 테스트 68/68 PASS |
 
 ## 대표님 확인 또는 실기기 검증 필요
 
