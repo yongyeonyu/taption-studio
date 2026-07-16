@@ -1,11 +1,11 @@
 import Foundation
 
-struct VoiceInputLocaleOption: Identifiable, Hashable, Sendable {
+nonisolated struct VoiceInputLocaleOption: Identifiable, Hashable, Sendable {
     let id: String
     let label: String
 }
 
-enum VoiceInputLocaleCatalog {
+nonisolated enum VoiceInputLocaleCatalog {
     static let majorOptions: [VoiceInputLocaleOption] = [
         VoiceInputLocaleOption(id: "ko-KR", label: "Korean"),
         VoiceInputLocaleOption(id: "en-US", label: "English"),
