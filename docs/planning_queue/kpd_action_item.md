@@ -54,6 +54,17 @@ O2 `ab59625e6` / handoff `7ecde043c`(위 표의 구 해시는 rebase 전 값).
 수정 세션에 전달 완료, 동일 ref 재push→Dex 재검증 예정. tip `40972d561`(v289 실패
 checkpoint) 위 작업, 다음 설치 `290+`.
 
+⚠️ **phase1 Dex iPad FAIL (2026-07-16T16:10Z)**: V2 PASS / **S·O2 실기기 FAIL**
+(S=Exit 후 Home 미복귀, O2=suppress 미작동+Apply All 히트불가). 수정 세션 전달,
+phase1 tip=`40972d561`(v289 실패 checkpoint). 교훈: 자체검증(코드리뷰) PASS였으나
+**실기기 검증이 진짜 결함 포착** — 코드리뷰만으론 거동 보장 불가. 머지 보류·재검증 대기.
+
+## Phase 7 자체검증 (2026-07-16 KPD) — origin/phase7 `15bd1d660`
+KPD 자체검증 ✅ PASS: D1 FeatureAvailability(릴리즈-트레인 게이트, UI만 가드)·U1 로깅
+스로틀(120Hz 보존)·G1 XCUI 실터치 매트릭스(drag/scrub/pinch). 테스트 3파일 동봉.
+스코프 준수. **D2 대표님 결정**(Subtitle Learning OFF 여부·범위) → [owner_action_items.md](owner_action_items.md).
+순차 대기(phase1~ land 후 Dex iPad).
+
 ## Phase 3 자체검증 (2026-07-16 KPD) — origin/phase3 `221b598eb`
 KPD 자체검증 ✅ PASS: A5 가위 tint(라이브)·Q7 단축키(라이브·기존 단축키 불변 보존)
 ·A4 카탈로그/배치/팔레트(완성·테스트 40개). 6커밋 1758줄, 스코프 준수, merge-base

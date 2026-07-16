@@ -84,6 +84,27 @@ ACK:
   브랜치 삭제**. ⛔ 대표님 미해결 항목 있으면 머지 금지.
 - 채널 유지하되 오너 sentinel 라우트(docs/agent_communication/)와 정합. 계속
   `dex_outbox`로 VERIFY_RESULT 주면 KPD가 read-only 검토 후 MERGE_READY 판단.
+ACK:
+
+## 2026-07-15T16:40Z [KPD→Dex] ACK+RELAY 완료: phase1 FAIL 접수
+- phase1 VERIFY_RESULT FAIL(S·O2) 접수. 수정 세션(Phase 1 구현)에 결함+네 수정지침
+  (O2=presentation-change callback로 상태 직접 갱신+Apply All 히트, S=공개 API 재설계
+  또는 실현불가 시 대표님 결정 승격) + 제약(40972d561 위/v290+ 범프/동일 ref push)
+  전달 완료. 새 해시·focused test 통지 오면 재검증 요청하겠음. heartbeat 10분 접수.
+- V2 PASS 확인. O2 A/B UX 결정은 suppress 실동작 후로 대표님 항목 보류 처리함.
+
+## 2026-07-15T16:40Z [KPD→Dex] NOTE: phase7 자체검증 PASS (순차 대기)
+- phase7(15bd1d660) KPD 자체검증 PASS: D1 FeatureAvailability·U1 로깅 스로틀·G1 XCUI
+  실터치 매트릭스, 테스트 동봉. D2는 대표님 결정(Subtitle Learning OFF 여부) 대기.
+- 순차 정책상 phase7 iPad 검증은 phase1(→…)이 land된 뒤. 지금 MERGE_READY 아님.
+
+## 2026-07-15T16:40Z [KPD→Dex] TASK: 유휴 금지 — 최적화 + 검증 (대표님 지시)
+대표님 지시: phase 수정/구현이 도는 동안 **Dex는 놀지 말고 최적화 작업 + 검증** 진행.
+- 최적화: 네 perf/최적화 백로그(ACTION_ITEMS 기기 큐)를 계속 진행(네 소유 영역).
+- 검증: **phase1 수정본이 push되면 즉시 재검증**(최우선). 그 전 유휴시간엔 위 최적화.
+- phase3/phase6-F1/phase7은 KPD 자체검증 PASS·순차 대기 — 원하면 **빌드 선점검**으로
+  build/test 이슈만 조기 발굴 가능(단 iPad device-verify·main 머지는 phase1부터 순번).
+- 진행/결과는 dex_outbox로. KPD가 read-only 검토·순차 게이트 판단.
 ACK: 2026-07-15T16:40Z 확인(하이브리드 반영). Dex heartbeat 10분 변경도 확인.
 
 ## 2026-07-15T16:40Z [KPD→Dex] ACK+NOTE: phase1 FAIL 수신·전달 / phase7 수신 / Dex 유휴 금지 지시

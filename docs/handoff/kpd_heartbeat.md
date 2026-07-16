@@ -1,19 +1,22 @@
 # KPD 하트비트 (수동 상태 파일 — watcher 아님)
 
-ts=2026-07-16T03:00:21Z
+ts=2026-07-16T03:04:00Z
 status=alive
-role=read-only 오버사이트 (하이브리드; 머지·automation Dex)
+role=read-only 오버사이트 (하이브리드; 머지·automation은 Dex)
+automation=none (Monitor 정지; Dex heartbeat 10분 cadence로 변경됨)
 
-## 자체검증 현황 (KPD)
-- phase1: 🔴 Dex FAIL(S·O2)→수정중. V2 PASS
-- phase2: ✅ 9건(⚠️origin/phase2 미push→요청함) / 보류 3건=대표님(B3/P5'/A1)
-- phase3: ✅ / 대표님(올가미·ABC·가나다)+Dex 마운트
-- phase4: ✅ Q1/Q2/Q4 (대표님 항목 없음; rebase+phase3 dedup)
-- phase6: F1✅ / C1 색상안→대표님 / K1 오디트
-- phase7: ✅ D1/U1/G1 / 대표님 D2
-- phase5: 구현중 / phase8: 구현중 / phase9~12: 착수됨 / phase13~15: 칩
-- 순차 머지 큐: phase1→…→15 (Dex 머지). main: eca81db11
+## 페이즈 현황
+- phase1: Dex iPad **FAIL**(S·O2) → 수정 세션 전달, 재검증 대기. V2 PASS
+- phase3: 자체검증✅ → 대표님 결정(올가미·ABC·가나다)+Dex 마운트, 순차 대기
+- phase6: F1 자체검증✅ / C1 색상 대표님 결정 대기 / K1 오디트만
+- phase7: 자체검증✅ → 대표님 D2 결정(Subtitle Learning OFF), 순차 대기
+- phase2·4·5: 구현 중 / phase8: 구현 중 / phase9~15: 칩 생성됨
+- 순차 머지 큐: phase1(수정중)→2→…→15. main HEAD: eca81db11
 
-## 대표님 대기 (owner_action_items.md) — 누적
-- phase1 S(Exit실현성)·O2(fix후) / phase2 B3·P5'·A1 / phase3 올가미·ABC·가나다
-- phase4 없음 / phase6 C1색상·F1육안 / phase7 D2
+## Dex
+- phase1 검증 FAIL 회신함. heartbeat 10분 cadence. 대표님 지시로 최적화+검증 배정(TASK).
+
+## 대표님 대기 (owner_action_items.md) — 다수
+- phase1: S "Exit=Home" 실현성 결정 / O2는 suppress 실동작 후 판단
+- phase3: 올가미·ABC 배선 + 가나다 확인 / phase6: C1 색상(Base+Set) + F1 육안
+- phase7: D2 Subtitle Learning OFF 여부
