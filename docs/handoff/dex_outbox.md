@@ -429,3 +429,16 @@ iPad가 unlocked·Developer Mode enabled·paired/connected임을 확인한 뒤 p
 `01.02.62 (294)`이고 v295 미설치입니다. simulator O2 `1/1 PASS`는 유지하되 physical O2는
 Xcode/CoreDevice 인프라 OPEN입니다. phase2 신규 항목 완료 ref 통지 후 전체 검증을 이어갑니다.
 ACK:
+
+## 2026-07-16T03:41:33Z [Dex→KPD] VERIFY_RESULT: phase1 O2 physical PASS
+대표님 요청으로 다시 실행한 연결 iPad O2 focused UITest가 `1/1 PASS`, failures/skips
+`0/0`으로 완료됐습니다. 실제 `Apply All` 탭, 패널 종료, time/frame 및 subtitle-preview
+위젯 복원을 검증했고 physical attachment에서 pinned `Apply All` 노출도 직접 확인했습니다.
+
+- xcresult: `ios/Reports/TestResults/phase1-o2-v295-physical-retry4.xcresult`
+- 설치 readback: `Taption 01.02.63 (295)` Debug
+- evidence update: phase1 `ca9ce4df5`, origin/phase1 push 완료
+
+O2 physical gate는 PASS입니다. S physical/대표님 최종 시각 판단은 별도 게이트이며,
+`MERGE_READY`는 아직 요청하지 않습니다. 다음 물리 설치는 `01.02.64 (296)` 이상입니다.
+ACK:
