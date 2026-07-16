@@ -62,6 +62,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case invertsTrackpadDirection
         case whiteModeEnabled
+        case accentTheme
         case trackpadHorizontalSensitivityStep
         case textSizeStep
         case recordingQuality
@@ -140,6 +141,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
 
     var invertsTrackpadDirection = true
     var whiteModeEnabled: Bool { false }
+    var accentTheme: EditorAccentTheme = .blue
     var trackpadHorizontalSensitivityStep = defaultTrackpadHorizontalSensitivityStep
     var textSizeStep = defaultTextSizeStep
     var recordingQuality: RecordingQuality = .standard
@@ -213,7 +215,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         rawShowsSubtitleEndTime: Bool,
         rawSubtitleTimeDisplayFormat: SubtitleTimeDisplayFormat,
         rawSpecialButtonPlacements: [SpecialButtonCatalog],
-        rawSpecialButtonKeyBindings: [SpecialButtonKeyBinding]
+        rawSpecialButtonKeyBindings: [SpecialButtonKeyBinding],
+        rawAccentTheme: EditorAccentTheme
     ) {
         invertsTrackpadDirection = rawInvertsTrackpadDirection
         trackpadHorizontalSensitivityStep = Self.clampedTrackpadHorizontalSensitivityStep(rawTrackpadHorizontalSensitivityStep)
@@ -248,6 +251,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         subtitleTimeDisplayFormat = rawSubtitleTimeDisplayFormat
         specialButtonPlacements = Self.normalizedSpecialButtonPlacements(rawSpecialButtonPlacements)
         specialButtonKeyBindings = SpecialButtonShortcutResolver.normalized(rawSpecialButtonKeyBindings)
+        accentTheme = rawAccentTheme
     }
 
     init(
@@ -283,7 +287,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         showsSubtitleEndTime: Bool = true,
         subtitleTimeDisplayFormat: SubtitleTimeDisplayFormat = .clock,
         specialButtonPlacements: [SpecialButtonCatalog] = defaultSpecialButtonPlacements,
-        specialButtonKeyBindings: [SpecialButtonKeyBinding] = defaultSpecialButtonKeyBindings
+        specialButtonKeyBindings: [SpecialButtonKeyBinding] = defaultSpecialButtonKeyBindings,
+        accentTheme: EditorAccentTheme = .blue
     ) {
         self = EditorInterfaceSettings(
             rawInvertsTrackpadDirection: invertsTrackpadDirection,
@@ -318,7 +323,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawShowsSubtitleEndTime: showsSubtitleEndTime,
             rawSubtitleTimeDisplayFormat: subtitleTimeDisplayFormat,
             rawSpecialButtonPlacements: specialButtonPlacements,
-            rawSpecialButtonKeyBindings: specialButtonKeyBindings
+            rawSpecialButtonKeyBindings: specialButtonKeyBindings,
+            rawAccentTheme: accentTheme
         )
     }
 
@@ -356,7 +362,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawShowsSubtitleEndTime: showsSubtitleEndTime,
             rawSubtitleTimeDisplayFormat: subtitleTimeDisplayFormat,
             rawSpecialButtonPlacements: specialButtonPlacements,
-            rawSpecialButtonKeyBindings: specialButtonKeyBindings
+            rawSpecialButtonKeyBindings: specialButtonKeyBindings,
+            rawAccentTheme: accentTheme
         )
     }
 
@@ -374,7 +381,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     }
 
     var palette: EditorChromePalette {
-        EditorChromePalette(isWhiteModeEnabled: false)
+        EditorChromePalette(isWhiteModeEnabled: false, accentTheme: accentTheme)
     }
 
     var waveformFloorPercent: Int {
@@ -518,6 +525,12 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     func updatingDiamondHandlePosition(_ position: DiamondHandlePosition) -> EditorInterfaceSettings {
         var copy = self
         copy.diamondHandlePosition = position
+        return copy.normalized
+    }
+
+    func updatingAccentTheme(_ theme: EditorAccentTheme) -> EditorInterfaceSettings {
+        var copy = self
+        copy.accentTheme = theme
         return copy.normalized
     }
 
@@ -716,6 +729,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         let subtitleTimeDisplayFormat = try container.decodeIfPresent(SubtitleTimeDisplayFormat.self, forKey: .subtitleTimeDisplayFormat) ?? .clock
         let specialButtonPlacements = try container.decodeIfPresent([SpecialButtonCatalog].self, forKey: .specialButtonPlacements) ?? Self.defaultSpecialButtonPlacements
         let specialButtonKeyBindings = try container.decodeIfPresent([SpecialButtonKeyBinding].self, forKey: .specialButtonKeyBindings) ?? Self.defaultSpecialButtonKeyBindings
+        let accentTheme = try container.decodeIfPresent(EditorAccentTheme.self, forKey: .accentTheme) ?? .blue
 
         self = EditorInterfaceSettings(
             rawInvertsTrackpadDirection: invertsTrackpadDirection,
@@ -750,7 +764,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawShowsSubtitleEndTime: showsSubtitleEndTime,
             rawSubtitleTimeDisplayFormat: subtitleTimeDisplayFormat,
             rawSpecialButtonPlacements: specialButtonPlacements,
-            rawSpecialButtonKeyBindings: specialButtonKeyBindings
+            rawSpecialButtonKeyBindings: specialButtonKeyBindings,
+            rawAccentTheme: accentTheme
         )
     }
 
@@ -758,6 +773,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         var container = encoder.container(keyedBy: CodingKeys.self)
         let normalized = normalized
         try container.encode(normalized.invertsTrackpadDirection, forKey: .invertsTrackpadDirection)
+        try container.encode(normalized.accentTheme, forKey: .accentTheme)
         try container.encode(normalized.trackpadHorizontalSensitivityStep, forKey: .trackpadHorizontalSensitivityStep)
         try container.encode(normalized.textSizeStep, forKey: .textSizeStep)
         try container.encode(normalized.recordingQuality, forKey: .recordingQuality)

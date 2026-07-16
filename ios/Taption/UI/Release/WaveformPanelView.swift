@@ -599,6 +599,40 @@ struct WaveformPanelView: View {
         layout: TimelineViewportLayout,
         widgetHeight: CGFloat
     ) -> some View {
+        NLEClipSegmentBoxesLayer(
+            blocks: blocks,
+            totalFrames: totalFrames,
+            contentWidth: layout.contentWidth,
+            viewportWidth: layout.viewportWidth,
+            widgetHeight: widgetHeight
+        )
+        .equatable()
+    }
+}
+
+/// Static clip segment boxes over the waveform band. The geometry lives in
+/// content coordinates and depends only on the block set, zoom (content
+/// width) and widget height — never on the scroll offset — so the view is
+/// Equatable: a pan/scrub tick that re-evaluates the enclosing viewport
+/// content closure compares equal here and skips rebuilding/redrawing the
+/// full-content-width Canvas for every movement tick.
+private struct NLEClipSegmentBoxesLayer: View, Equatable {
+    let blocks: [NLEMulticlipTimelinePlanner.ClipStripBlock]
+    let totalFrames: Int
+    let contentWidth: CGFloat
+    let viewportWidth: CGFloat
+    let widgetHeight: CGFloat
+    @Environment(\.displayScale) private var displayScale
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.totalFrames == rhs.totalFrames &&
+            lhs.contentWidth == rhs.contentWidth &&
+            lhs.viewportWidth == rhs.viewportWidth &&
+            lhs.widgetHeight == rhs.widgetHeight &&
+            lhs.blocks == rhs.blocks
+    }
+
+    var body: some View {
         Canvas(rendersAsynchronously: TimelineRenderPerformanceTuning.usesAsyncWaveformCanvas) { context, _ in
             let clipSegmentHeight = max(1, widgetHeight - 2)
             let clipSegmentBorderLineWidth = 1 / max(displayScale, 1)
@@ -611,14 +645,14 @@ struct WaveformPanelView: View {
                 let startX = NLEClipStripTimelineLayout.contentX(
                     forFrame: block.timelineStartFrame,
                     totalFrames: totalFrames,
-                    contentWidth: layout.contentWidth,
-                    viewportWidth: layout.viewportWidth
+                    contentWidth: contentWidth,
+                    viewportWidth: viewportWidth
                 )
                 let endX = NLEClipStripTimelineLayout.contentX(
                     forFrame: block.timelineEndFrame,
                     totalFrames: totalFrames,
-                    contentWidth: layout.contentWidth,
-                    viewportWidth: layout.viewportWidth
+                    contentWidth: contentWidth,
+                    viewportWidth: viewportWidth
                 )
                 let visualWidth = max(1, endX - startX)
                 let strokeLineWidth = clipSegmentBorderLineWidth
@@ -652,7 +686,7 @@ struct WaveformPanelView: View {
                 lineWidth: clipSegmentBorderLineWidth
             )
         }
-        .frame(width: layout.contentWidth, height: widgetHeight, alignment: .topLeading)
+        .frame(width: contentWidth, height: widgetHeight, alignment: .topLeading)
     }
 }
 

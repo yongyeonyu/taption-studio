@@ -3,7 +3,8 @@
 Active index is intentionally compact. Keep only current-session routing pointers here.
 Historical packet files and older full indexes are archived under:
 
-- **Latest KPD Handoff**: [docs/agent_communication/sentinel/handoffs/20260715T153525Z-cpd-cpd-bootstrap.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/20260715T153525Z-cpd-cpd-bootstrap.md) (2026-07-15 15:35 UTC - cpd bootstrap; DEX_REVIEW_READY)
+- **Latest KPD Handoff**: [docs/agent_communication/sentinel/handoffs/20260717T-kpd-to-dex-lowzoom-stable-window-device-ab.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/20260717T-kpd-to-dex-lowzoom-stable-window-device-ab.md) (2026-07-17 - 저줌 안정 렌더 윈도우 기기 A/B 요청; MERGE_READY, `origin/claude/gifted-spence-c3cbac` @ `99fa6f201`)
+- Previous KPD handoff: [docs/agent_communication/sentinel/handoffs/20260715T153525Z-cpd-cpd-bootstrap.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/20260715T153525Z-cpd-cpd-bootstrap.md) (2026-07-15 15:35 UTC - cpd bootstrap; DEX_REVIEW_READY)
 - `docs/archive_legacy/handoff_packets_20260628/`
 - `docs/archive_legacy/handoff_packets_20260708/`
 

@@ -1087,16 +1087,34 @@ struct SubtitleFrameTrackView: View, Equatable {
                 || gestureManager.activeBoundaryDragKey != nil
                 || gestureManager.activeSegmentMoveDragKey != nil
                 || gestureManager.activeSelectionMoveDragKey != nil
-            let normalRenderFrameRange = EditorViewportWindowingFeature.isEnabled
-                ? materializationWindowCache.resolve(
-                    layout: layout,
-                    totalFrames: totalFrames,
-                    isMovementInFlight: isSegmentMaterializationMovementInFlight
+            // Low-zoom stable window: below the editing gate the blocks are
+            // non-interactive fills, so materializing the whole timeline once
+            // keeps every downstream cache generation (visible layout → static
+            // preparation → fill surface) stable across pan/scrub ticks. The
+            // sliding visible-only window forced an O(N) rebuild plus
+            // fill-surface page re-rasters on every movement tick.
+            let usesLowZoomFullRangeRenderWindow = SegmentTimelineLowZoomStableRenderWindowPolicy
+                .usesFullRangeRenderWindow(
+                    showsBlocks: showsTimelineSegmentBlocks,
+                    allowsTimelineEditing: allowsTimelineEditing,
+                    isPinchInteractionActive: context.zoomState.wrappedValue.isPinchInteractionActive
                 )
-                : SubtitleSegmentRenderWindow.visibleFrameRangeWithViewportPadding(
+            let normalRenderFrameRange: ClosedRange<Int> = {
+                if usesLowZoomFullRangeRenderWindow {
+                    return 0...max(1, totalFrames)
+                }
+                if EditorViewportWindowingFeature.isEnabled {
+                    return materializationWindowCache.resolve(
+                        layout: layout,
+                        totalFrames: totalFrames,
+                        isMovementInFlight: isSegmentMaterializationMovementInFlight
+                    )
+                }
+                return SubtitleSegmentRenderWindow.visibleFrameRangeWithViewportPadding(
                     for: layout,
                     totalFrames: totalFrames
                 )
+            }()
             let retainedRenderWindow = retainedRenderWindowCache.resolve(
                 normalFrameRange: normalRenderFrameRange,
                 layout: layout,
