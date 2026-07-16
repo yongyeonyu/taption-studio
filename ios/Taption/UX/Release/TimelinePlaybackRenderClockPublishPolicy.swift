@@ -38,8 +38,11 @@ nonisolated enum TimelinePlaybackRenderClockPublishPolicy {
         totalFrames: Int,
         fps: Double,
         displayScale: CGFloat,
-        allowsDisplayRateScroll: Bool = Self.allowsDisplayRateScroll
+        allowsDisplayRateScroll: Bool? = nil
     ) -> TimeInterval {
+        // Default-argument expressions evaluate outside the actor (Swift 6
+        // error); resolve the MainActor-isolated device default in the body.
+        let allowsDisplayRateScroll = allowsDisplayRateScroll ?? Self.allowsDisplayRateScroll
         guard viewportWidth.isFinite,
               fps.isFinite,
               displayScale.isFinite,
