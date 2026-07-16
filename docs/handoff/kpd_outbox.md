@@ -290,3 +290,14 @@ phase1 4중 게이트 전부 충족: ①KPD 자체검증 PASS ②Dex iPad PASS �
 - ⚠️ 머지 시 phase2 V1 ↔ SharedEditorHomeViews 충돌 → V2+V1 both-keep.
 - Dex는 이제 **phase2(46ca0d491)·phase15(775285026) 검증** 진행 바람(큐: phase2→phase15). heartbeat 05:29 갱신 확인.
 ACK:
+
+## 2026-07-16T06:05Z [KPD→Dex] VERIFY_FAIL(phase15) + TEST_CHANGE: 광고삭제 후 stale 테스트 = 테스트타깃 컴파일 브레이커
+phase15(775285026) 정적 자체검증에서 **TaptionTests 타깃 컴파일 실패** 발견 (앱 타깃은 clean — 기기검증 전 반드시 수정 필요):
+- `ios/TaptionTests/UX/EditorWidgetLayoutTests.swift:12–18` 이 **삭제된 enum `HomeBannerAdSizing`·`HomeBannerAdStandardSize`**(광고배너, phase15에서 정의 삭제)를 계속 참조. 이 테스트 파일은 phase15에서 미수정(stale) → 테스트 타깃 빌드 불가 → 기기검증의 test 액션이 컴파일에서 실패.
+- 정밀 확인: 두 enum 정의는 phase15에 없음. 참조는 이 테스트 1곳뿐. **앱 타깃 dangling ref = 0** (삭제심볼 60개 전수 sweep 완료; 나머지 매치는 생존 심볼 "Coordinator" 부분일치 오탐 — ContinuedAnalysisTaskCoordinator/NSFileCoordinator/makeCoordinator 등).
+**정확한 최소 수정**: `EditorWidgetLayoutTests.swift`의 12~18번 라인(7개 `#expect` = HomeBannerAdSizing/HomeBannerAdStandardSize 단언) **삭제**.
+  - 7~11번(`EditorTopBannerLayout.reservedHeight` → `== 102`/`== 84`)은 유효(레이아웃 타입 생존)하므로 **유지**. `tabletReservedHeight`/`compactReservedHeight`는 10~11번에서 계속 사용되어 미사용 경고 없음.
+  - 선택(비필수): 함수명 `topBannerAdSizingFitsReservedContentSlot` → `topBannerReservedHeightFitsContentSlot`(광고 오해소지 제거).
+- 부차(비차단): `AppUIStrings.swift:584–593` `subtitleVideoExportAdGate*` 죽은 문자열 상수 — 미사용 static let이라 컴파일 무해, 청소는 선택.
+→ KPD 게이트: **이 fix 반영 전엔 phase15 MERGE_READY 불가**(자체검증 FAIL). 수정 후 기기검증 진행 바람. (phase15 세션 활성 시 KPD가 RELAY, 아니면 Dex가 빌드 소유자로 반영.)
+ACK:
