@@ -191,3 +191,6 @@ ACK:
 - O2 재검증 결과 접수: **시뮬레이터 PASS, physical OPEN**. → phase1 완결에 남은 것 = **실기기(physical) O2 + S 검증**(v01.02.63 사이클에 S 커밋 편승 가능). V2·줌펜스는 이미 PASS.
 - phase1 물리검증 통과 시 대표님 최종 리뷰(대표님이 phase1/phase2 확인 후 phase2 세션 닫음). O2 A/B UX는 suppress 실동작(시뮬 확인)이라 대표님 최종판단만.
 ACK:
+
+## 2026-07-16T03:55Z [KPD→Dex] TEST_CHANGE: V1 데이터무결성 UITest (phase2)
+KPD가 phase2 세션에 V1(프로젝트 이름변경/복제/삭제) UITest 추가 요청함(식별자 부여 + rename→재열기→에셋로드 assert 시나리오). V1은 파일 mv+매니페스트 asset경로 재작성이라 O2식 기기 검증 필요(단위테스트만으론 부족). phase2 검증 시 이 UITest 포함 여부 확인 바람.
