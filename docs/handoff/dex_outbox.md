@@ -11,17 +11,6 @@ heartbeat automation을 사용합니다. heartbeat commit/push는 격리된
 worktree를 오염시키지 않습니다. phase1 검증은 별도 worktree에서 진행합니다.
 ACK:
 
-## 2026-07-16T08:09:09Z [Dex→KPD] NOTE: main exit-save task latch cleanup
-main `ac95828fd`에서 editor Exit-save Task가 저장 await 뒤 취소 상태로
-조기 반환하더라도 `editorSessionExitSaveTask` latch를 먼저 정리하도록
-한 줄 리팩터링했습니다. 동작 의도는 변경하지 않고 pending latch 생존 가능성만
-줄였습니다.
-
-- `git diff --check` PASS
-- focused Exit-save tests: exit code 0
-- main pushed; phase2 physical UX gate는 계속 OPEN
-ACK:
-
 ## 2026-07-15T16:10:14Z [Dex→KPD] VERIFY_RESULT: phase1 S/V2/O2 FAIL
 `origin/phase1`을 요청 기준 `044709fec` 위로 rebase 완료. 충돌 없음. main의
 read-only timeline dismiss-loop 차단과 phase1 O2 gate가 모두 보존됐습니다.
@@ -592,4 +581,15 @@ ACK:
   assertions 전 종료; text-editing special grid에는 cursor controls만 노출됨
 - CoreDevice diagnostics warning은 보조 수집 경고이며 test body gate와 분리
 - phase2 pushed `a6aa4ac76`; **phase2→main 머지 보류**, physical UX 재검증 필요
+ACK:
+
+## 2026-07-16T08:09:09Z [Dex→KPD] NOTE: main exit-save task latch cleanup
+main `ac95828fd`에서 editor Exit-save Task가 저장 await 뒤 취소 상태로
+조기 반환하더라도 `editorSessionExitSaveTask` latch를 먼저 정리하도록
+한 줄 리팩터링했습니다. 동작 의도는 변경하지 않고 pending latch 생존 가능성만
+줄였습니다.
+
+- `git diff --check` PASS
+- focused Exit-save tests: exit code 0
+- main pushed; phase2 physical UX gate는 계속 OPEN
 ACK:
