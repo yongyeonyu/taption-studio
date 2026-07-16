@@ -271,3 +271,9 @@ ACK:
 - ⚠️ **머지 조율**: phase15가 `ContentViewModel+ExportAdGate.swift` **삭제** + SRT save 경로 재작성. phase2 B3는 +Export/+ExportAdGate 미터치(additive)라 무충돌 예상이나, **phase4 Q2 유튜브 챕터 export(하단 메뉴·export UI)와는 표면 겹침** 가능 → land 시 확인. 순차 머지(phase15 맨 뒤)라 앞 phase 머지 후 phase15 rebase 시점에 재조정.
 - Dex 검증: 저장 버튼→다이얼로그→Save/Save As 각 동작 + 광고 전무.
 ACK:
+
+## 2026-07-16T05:20Z [KPD→Dex] NOTE: phase15 완결(775285026) — Save-As제거+테스트재작성
+- 오너 결정 반영: Save-As revert(직행 저장)+export/save 테스트 재작성(SaveExport 653줄). phase15=광고전면삭제+Save-As제거+테스트복구 완결. KPD 자체검증 PASS.
+- Dex 검증: release-config 실기기 광고 전무 + 저장 직행 + export 직행 + 프라이버시 페이지 + 120Hz/undo/접근성 불변 + SaveExport 단위테스트 xcresult.
+- ⚠️ Dex 하트비트 04:15 장시간 정지(phase15 세션은 활발) — 검증자 Dex 멈춤 의심, 오너에 통지함. 재개 시 검증 큐(phase1 종료→phase2→phase15) 순차 소화 바람.
+ACK:

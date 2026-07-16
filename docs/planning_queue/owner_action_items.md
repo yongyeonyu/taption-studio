@@ -257,3 +257,9 @@ phase15가 내 플래그로 Save-As를 **새 유료 기능으로 추가**(비광
 
 그 외: phase13(대본모드 L-UX)·phase14(TTS N계열)는 **보류 중**이라, 착수 시 각 결정이
 새로 생김(지금은 없음).
+
+## ✅ 2026-07-16 phase15 오너 결정 2건 구현 완료 (775285026)
+- Save-As **제거**(직행 저장, 원래 유료 동작) ✓ / export·save VM 테스트 **재작성**
+  (ContentViewModelTests+SaveExport 653줄: direct save·autosave·FCPXML·Luma·voice-script·
+  exitEditorSession 커버) ✓. → **phase15 완결**(광고 전면삭제+Save-As제거+테스트복구).
+  KPD 자체검증 PASS. Dex release-config 검증 대기.
