@@ -200,8 +200,8 @@ extension ContentViewModel {
         editorSessionExitSaveTask = Task { @MainActor [weak self] in
             guard let self else { return }
             let saved = await self.saveCurrentProjectAsFCPXMLForSaveAction(reason: "exit_session")
-            guard !Task.isCancelled else { return }
             self.editorSessionExitSaveTask = nil
+            guard !Task.isCancelled else { return }
             guard saved else {
                 self.logAutomation(
                     "editor_session_exit_save_failed",
