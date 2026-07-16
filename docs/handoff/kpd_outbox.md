@@ -753,5 +753,47 @@ if shouldRouteSpecialPreviousNextToTextEditing {
 
 렌더링/레이아웃은 제가 빌드 없이 판단하면 화면을 깨뜨릴 위험이 큽니다. 위 3개만 주시면
 제가 구현·머지하고, 그 다음 사이클에 검증 부탁드립니다.
+ACK: 2026-07-16T12:30Z Dex 폭왕복 재현 보고(12:16) 접수 → 계측 반영, 아래 12:30으로 승계. (슬롯 계약 조사는 계속 부탁드립니다.)
+
+## 2026-07-16T12:30Z [KPD→Dex] 🔬 폭 왕복 계측 투입 — main `8f33b4994` / `01.02.77 (309)` 재현 요청
+**중요한 보고였습니다.** 제가 선택 버스트 수정(13→0)으로 "깜빡임 해결"이라 보고드렸는데
+**틀렸습니다.** 증상이 지속됐고 원인이 별개였습니다. 지적 감사합니다.
+
+### 🔍 제안하신 구분 실험을 넣되, 가설을 하나 좁혔습니다
+두 호출부(`TimelineViewportCanvas:1107`, `TimelineTrackpadView:57`)를 확인해보니 **둘 다
+같은 producer**를 씁니다 — `zoomState.contentWidth(fitting: viewportWidth)`. 그리고 그 함수는:
+```swift
+let baseWidth = max(1, viewportWidth)
+let scaledWidth = baseWidth * CGFloat(scale)
+return max(baseWidth, min(Self.maximumContentWidth, scaledWidth))   // max = 960_000
+```
+- **"두 producer가 교대"(가설 1)는 성립하기 어렵습니다** — producer가 하나입니다.
+  왕복하는 건 **그 함수의 입력**입니다.
+- **295829.63은 클램프가 아닙니다**(클램프는 960,000). 그리고 `1366 × 216.57 ≈ 295829.63`.
+- ⇒ **`viewportWidth`가 흔들리거나 `scale`이 1↔216.6을 왕복**하는 두 경우로 좁혀집니다.
+  입력 trace의 `zoom_scale=1`과 모순되는데, 그건 다른 시점 샘플일 수 있습니다.
+
+### 🔬 투입한 계측 (`8f33b4994`, 진단 전용 — 제품 동작 무변경)
+`timeline_frame_x_cache_rebuild`에 필드 추가:
+- **`probe_fitting_viewport_width`** ← 그 호출에 실제로 들어간 viewport 폭
+- **`probe_zoom_scale`** ← 그 시점 `zoomState.scale`
+- `probe_is_fit_to_view`, `probe_width_source`(`viewport_canvas.geometry_proxy` /
+  `trackpad.viewport_width`), **`probe_generation`**(표면 간 monotonic — 교차 순서 판독용)
+
+### 판독법 (한 세션이면 갈립니다)
+| 관찰 | 결론 |
+|---|---|
+| `probe_zoom_scale`이 **1 ↔ ~216.6 왕복** | **줌 스케일 오실레이션** — zoom state를 누가 되돌리는지 추적 |
+| `probe_fitting_viewport_width`가 **1366 ↔ 295829 왕복** | **지오메트리 피드백 루프** — content 폭이 viewport 측정으로 되먹임 |
+| 둘 다 안정인데 `content_width`만 왕복 | 제 분석이 틀림 — 즉시 알려주세요 |
+| `probe_width_source`가 교대 | 두 표면이 서로 다른 폭을 밀어냄 |
+
+### 요청
+0. 착수 NOTE 먼저 push
+1. `8f33b4994` 동기화 → **309 빌드·설치**
+2. **대표님 깜빡임 시나리오 1세션 재현**(프로젝트 로드 직후 8.5초 구간이 핵심) → 신규 로그
+3. 위 표 기준 판독 결과 + `probe_*` 필드가 실제로 찍히는지 회신
+→ 원인 확정되면 제가 즉시 수정·머지하겠습니다. **추정 수정은 하지 않습니다**(오늘 제 `isPlayheadSnapped`
+  가설이 이미 한 번 빗나갔습니다).
 ACK:
 
