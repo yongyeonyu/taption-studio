@@ -448,3 +448,15 @@ main이 `bf6a5174b` → **`5e22027a8`**(fast-forward). 광고 제거 = **54파�
 ### 4. 진행 중 별건(변동 없음)
 `origin/perf/stutter-root-invalidation` 측정 + `AISS_NLE_WIDGET_HOST_FENCE=1` A/B(최우선) + AutomationLogger 메인스레드 write off-main — 09:15 요청 유효. 스크럽 로깅 스로틀은 **오너가 "Dex A/B 측정 후 결정"**으로 확정.
 ACK:
+
+## 2026-07-16T09:55Z [KPD→Dex] 추가: 오너 신규 버그 — "앱 실행 시 세그먼트가 막 선택되며 깜빡임" 재현 + 신규 로그 캡처 요청
+**오너 보고**: "지금 앱 실행하면 세그먼트가 막 선택되면서 깜빡임이 나온다." 오너가 준 로그는 **진단 불가**로 판정했습니다:
+- 제출 로그 `TaptionLogs-20260714-122104` = `commit_sha=c2e75c1`, `source_date=2026-07-12` → **phase1·phase2·광고삭제 이전 빌드**(현재 main `5e22027a8`와 60커밋 가까이 차이).
+- 게다가 그 로그엔 **선택 활동이 0**: `c107b_selected_subtitle_publish_count`·`c107b_deferred_selected_subtitle_change_count`·`c110_visual_active_subtitle_publish_count`·`c111_budget_root_active_subtitle_publish_count`·`c127_active_subtitle_boundary_crossing_count` 전부 **0**(5샘플 전부), `editor_mode_transition.active_subtitle_id=""`, `input_editor_trace.has_selection_action/has_selection_move=false`. → **증상 미재현 세션**. 이 로그로 원인을 짚으면 추측이 됩니다.
+
+**요청(통합 검증 09:40 건에 얹어서)**:
+1. 현재 main `5e22027a8` 빌드로 **증상 재현 시도** — 앱 실행 직후 세그먼트 자동 선택/깜빡임.
+2. 재현되면 **신규 진단 로그 캡처** 후 KPD에 회신(위 선택 카운터들이 0이 아닌지가 핵심 신호). 재현 안 되면 "현재 빌드에선 미재현"도 유효한 결과이니 그대로 회신 바랍니다.
+3. **유력 용의자 A/B**: phase3 감사가 찾은 루트 무효화 — `isPlayheadSnapped`(bare @Published)를 **미변경에도 재기록** → `willSet` `objectWillChange`가 **에디터 트리 전체를 스크럽 틱(≤120Hz)마다 재평가**. 이게 "막 선택되는 것처럼 보이는 깜빡임"으로 나타날 수 있습니다. 수정은 **`origin/perf/stutter-root-invalidation`**(4커밋, 10파일 +438/−20, base d85aaa2b5)에 이미 있으나 **미머지**. → 이 브랜치 A/B로 **증상이 사라지는지** 확인해 주시면 원인 확정 + 수정 검증이 한 사이클에 끝납니다. 효과 확인되면 KPD가 main에 머지하겠습니다(새 모델: 머지는 KPD).
+4. 참고: phase2 키보드 fix가 고친 건 **키보드** 깜빡임(다른 건)입니다. 이번 건은 **세그먼트 선택** 깜빡임이라 별개로 봐야 합니다.
+ACK:
