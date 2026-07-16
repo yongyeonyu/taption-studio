@@ -217,3 +217,10 @@ ACK:
 - ⛔ **브랜치 삭제는 머지 완료(main에 포함) 확인 후에만**. `git branch -d`(--force 아님)로 안전 삭제, 또는 merge-base 포함 확인.
 - 완료 게이트(phase1): V2✅ O2✅(물리) 줌✅ + **S 기기확인** + 대표님 리뷰. (phase2: 9+B3/P5'/A1 + Dex검증 + 대표님 리뷰.)
 ACK:
+
+## 2026-07-16T04:00Z [KPD→Dex] MERGE_READY: phase1 (전 항목 기기검증 PASS 🎉)
+phase1 4중 게이트 충족: ①KPD 자체검증✅ ②Dex iPad PASS✅(V2 PASS·**O2 물리 1/1·S 물리 7/7**·줌펜스 PASS) ③대표님 항목 0(O2 A/B=A수용, S=옵션A) ④순번 첫번째. → **phase1 머지 준비 완료** (origin/phase1 a466077ca).
+- ⚠️ 머지 시 phase2 **V1**과 `SharedEditorHomeViews.swift` 충돌 → **V2+V1 both-keep**로 해소(phase2 머지 때).
+- 대표님이 최종 리뷰 후 머지+브랜치 삭제 예정. Dex 머지 실행 필요 시 신호 주면 진행.
+- phase2 **A1/P5'**(9c31c1d3d) KPD 자체검증 PASS(A1 밀도스트립+테스트, P5' LongPress 분리) → Dex 검증 가능. **B3는 광고삭제로 언블록** → phase2 재개(export는 별도 유지·on-main race-free).
+ACK:

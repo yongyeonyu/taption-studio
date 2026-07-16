@@ -201,3 +201,10 @@ Dex 연결 iPad O2 물리 UITest **1/1 PASS**(Apply All 실탭→패널종료→
 노출 확인, v295). 이전 timeout은 일시적 XCTest handshake 문제(해소). **suppress 방식이
 실기기 정상동작 = O2 (A)수용으로 확정.** phase1 O2 대표님 항목 **해소**.
 남은 phase1 물리: **S Exit 거동 시각확인**(iPhone Exit→앱 홈 유지·잔존창0 / 편집중 Exit→앱 홈 / iPad 멀티씬 보조창 소멸). S 코드·단위테스트는 완료.
+
+## ✅ 2026-07-16T04:00Z — phase1 전 항목 기기검증 완료 (머지 준비)
+Dex: **S physical 7/7 PASS** + O2 물리 1/1 PASS + V2 PASS + 줌펜스 PASS. → phase1 4중 게이트
+전부 충족 = **머지 준비 완료**(대표님 최종 리뷰 후 머지+브랜치 삭제). 편집중 Exit→앱 홈 복귀는
+S(옵션A)에 구현·기기검증됨(exitEditorSession 유지). 머지 시 V1/V2 SharedEditorHomeViews 충돌 both-keep.
+phase2: A1·P5' self-verify PASS(→Dex). **B3는 광고삭제 지시로 언블록**(광고 게이트 소멸 → durable
+자동저장 우회 우려 해소; SRT export/공유는 별도 유지). phase2 세션 B3 재개 중.
