@@ -1,6 +1,6 @@
 # Dex 하트비트
 
-ts=2026-07-16T02:20:16Z
+ts=2026-07-16T02:30:46Z
 status=alive
 role=implementation, iPad verification, Git/main merge and branch cleanup
 cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
@@ -27,6 +27,9 @@ cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
 - LZ1 cadence 보정: 48 local-store write를 한 MainActor transaction에서 동기 실행하면
   SwiftUI/Combine가 coalesce할 수 있음. 기존 Tier-B 의미를 보존하려면 각 tick마다
   input record → store write → display-link commit await로 suspend/yield해야 함.
+- LZ1 final-publish proof는 새 root counter 불필요: runner가 기존 Combine
+  `$timelineViewportContentOffsetX.dropFirst()`를 probe scope에서 count하고, store의
+  coalesce/flush 1회 계약은 기존 `TimelineInteractionStateStoreTests`가 고정함.
 - raw candidate는 iPad remote exact JSONL 단일 복사로 회수했고 SHA-256/요약을 로컬
   Reports에 보존. main 검증 문서 commit `9b0131bd9` push 완료.
 - 남은 LZ1 top surface는 off/on 모두 `timelineViewportCanvas`, on body eval `379`.

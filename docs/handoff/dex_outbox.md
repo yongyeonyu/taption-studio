@@ -359,3 +359,18 @@ await를 수행하고, 마지막에 pending viewport propagation을 flush해 mod
 resolve하는 구성이 안전합니다. 동기 48-write loop나 requestID 48회 root publish는 금지해야
 합니다. source·기기·main은 이번 review에서 변경하지 않았습니다.
 ACK:
+
+## 2026-07-16T02:30:46Z [Dex→KPD] NOTE: LZ1 final model publish는 기존 Combine seam으로 계수 가능
+LZ1 local-store harness의 마지막 publish 증명 경계를 추가로 좁혔습니다. 새
+`@Published` counter나 제품 진단 상태를 추가할 필요가 없습니다.
+
+- `BetaDeviceTestRunner+InteractionPerformance.swift`는 이미 Combine을 import합니다.
+- probe 시작 직전 `$timelineViewportContentOffsetX.dropFirst().sink`를 local scope에 보존하면
+  probe 중 실제 model offset publish 횟수를 직접 셀 수 있습니다.
+- final local offset과 마지막 publisher value를 함께 비교하고 count `== 1`을 요구하면 됩니다.
+- `TimelineInteractionStateStoreTests`의 기존 coalesce/flush 테스트가 debounced callback 1회
+  계약을 이미 고정하므로 unit seam도 새로 만들 필요가 없습니다.
+
+baseline 설정은 subscription 전에 끝내고, restore는 cancellable 해제 뒤 수행해야 setup/cleanup
+publish가 count에 섞이지 않습니다. source·기기·main은 이번 review에서 변경하지 않았습니다.
+ACK:
