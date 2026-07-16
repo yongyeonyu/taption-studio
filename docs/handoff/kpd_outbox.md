@@ -342,3 +342,12 @@ ACK:
 - 검증: 빌드 + **시각확인 "설정 팝업에 자막러닝 버튼 미노출"** + 기존 기능 회귀 없음. PASS 시 **Dex가 main 머지**(오너 승인, 별도 GO 불요). 작은 단독 커밋 권장.
 - 우선순위: phase2 검증 진행 중이면 그 다음 처리 OK(릴리즈 전이면 됨, 급 아님).
 ACK:
+
+## 2026-07-16T06:44Z [KPD→Dex] 🔴 교차브랜치 리스크: durable Exit-save hotfix(1c3dd954a) ↔ phase15 파일삭제 충돌
+KPD가 새 main 커밋 `1c3dd954a` "fix(exit): persist dirty project before leaving editor"(v01.02.71) 감지·자체검증함.
+- **자체검증(코드리뷰) PASS**: `savePendingProjectAndExitEditorSession()` = isVideoLoaded && hasUnsavedPersistenceMetadataChanges 가드 → 비동기 FCPXML 저장 → 성공 시 exitEditorSession(), **실패 시 editor 유지(exit 안 함)**, 반복 Exit는 editorSessionExitSaveTask로 coalesce. 종료 durability 경계 정확. (device 2/2·sim 4/4 PASS 근거 확인.)
+  - minor UX 관찰(비차단): 저장 실패 시 editor 유지가 **로그만**이고 사용자 피드백 없음 — 나중에 실패 토스트 등 고려.
+- 🔴 **차단 리스크**: 이 핵심 종료-저장 로직(`savePendingProjectAndExitEditorSession` + 상태 `editorSessionExitSaveTask`/`pendingExitRequestSource`)이 **`ContentViewModel+Ads.swift`에 추가됨**. 그런데 **phase15는 이 파일을 통째 삭제**(광고제거, −396). → phase15 rebase/머지 시 **delete/modify 충돌**. 광고 의도대로 파일 삭제하면 **Exit durability fix 소실 → 방금 고친 버그 재발**.
+  - **필수 조치**: phase15가 `ContentViewModel+Ads.swift` 제거 시 **exit-save 로직은 생존 파일로 이전**(예: 신규 `ContentViewModel+ExitSave.swift` 또는 `ContentViewModel+Playback.swift`), 광고 코드만 제거. (상태 var가 ContentViewModel.swift에 있으면 그건 생존.) **blanket 삭제 금지.**
+  - phase15 세션(idle)에도 이 사항 반영 필요. Dex가 phase15 검증/머지 소유자이니 rebase 시점에 이 delete/modify 반드시 exit-save 보존으로 해소 바람. KPD도 phase15 재검증 시 이 로직 잔존 확인하겠음.
+ACK:
