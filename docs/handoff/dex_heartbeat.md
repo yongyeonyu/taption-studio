@@ -1,6 +1,6 @@
 # Dex 하트비트
 
-ts=2026-07-16T02:40:46Z
+ts=2026-07-16T02:50:50Z
 status=alive
 role=implementation, iPad verification, Git/main merge and branch cleanup
 cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
@@ -33,6 +33,9 @@ cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
 - LZ1 승인 후 wiring 범위는 `ContentViewModel.swift` → `ContentView.swift` →
   `EditorCanvasView.swift`의 기존 probe 패턴과 beta runner/focused test로 한정 가능하며,
   timeline gesture/render owner 제품 파일 변경은 불필요함.
+- LZ1/phase1 overlap 감사: 예정 범위 중 `EditorCanvasView.swift`만 겹치며 phase1 O2의
+  새 canvas-settings `@State` hunk가 probe state와 인접함. 나머지 wiring/runner/test는
+  conflict-free이며, phase1 결론 뒤 LZ1을 적용하는 순서가 재작업을 최소화함.
 - raw candidate는 iPad remote exact JSONL 단일 복사로 회수했고 SHA-256/요약을 로컬
   Reports에 보존. main 검증 문서 commit `9b0131bd9` push 완료.
 - 남은 LZ1 top surface는 off/on 모두 `timelineViewportCanvas`, on body eval `379`.

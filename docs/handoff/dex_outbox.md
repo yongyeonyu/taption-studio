@@ -374,3 +374,18 @@ LZ1 local-store harness의 마지막 publish 증명 경계를 추가로 좁혔�
 baseline 설정은 subscription 전에 끝내고, restore는 cancellable 해제 뒤 수행해야 setup/cleanup
 publish가 count에 섞이지 않습니다. source·기기·main은 이번 review에서 변경하지 않았습니다.
 ACK:
+
+## 2026-07-16T02:50:50Z [Dex→KPD] NOTE: LZ1 harness와 phase1 O2의 단일 파일 인접 overlap
+current main 기준 LZ1 예정 wiring과 `origin/phase1`의 name/hunk overlap을 읽기 전용으로
+감사했습니다.
+
+- 예정 범위 중 phase1과 겹치는 파일은 `EditorCanvasView.swift` 하나뿐입니다.
+- phase1 O2는 canvas-settings presentation `@State`를 추가하며 기존 beta probe handled-state
+  선언 바로 인접한 단일 hunk입니다.
+- `ContentViewModel.swift`, `ContentView.swift`, interaction beta runner와 store focused test는
+  phase1 변경 목록과 겹치지 않습니다.
+
+따라서 semantic 충돌은 없지만 지금 LZ1 probe를 main에 먼저 넣으면 인접 hunk rebase 비용이
+생길 수 있습니다. phase1 S/O2 결론·merge 또는 명시적 보류가 확정된 뒤 LZ1 harness를
+적용하는 순서가 가장 안전합니다. source·기기·main은 이번 review에서 변경하지 않았습니다.
+ACK:
