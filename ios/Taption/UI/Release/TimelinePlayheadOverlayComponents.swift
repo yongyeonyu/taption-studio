@@ -213,6 +213,22 @@ nonisolated struct TimelinePlayheadSubtitleIndex: Sendable {
         }
         return (sliceTarget, silenceTarget)
     }
+
+    /// The non-gap segment under the playhead regardless of split viability.
+    /// The selection bean's visibility anchors here: split viability shrinks a
+    /// segment by minimumSideFrames on each side, and letting that gap drive
+    /// visibility made the green bean vanish and reappear at every diamond
+    /// handle during playback (owner-reported flicker).
+    func containingSubtitleSegment(playheadFrame: Int) -> SubtitleSegment? {
+        let candidates = intervals.containing(playheadFrame).sorted {
+            sourceOrderByID[$0.id, default: .max] < sourceOrderByID[$1.id, default: .max]
+        }
+        for candidate in candidates {
+            guard let segment = segmentsByID[candidate.id], !segment.isGap else { continue }
+            return segment
+        }
+        return nil
+    }
 }
 
 @MainActor
@@ -488,7 +504,7 @@ struct TimelinePlayheadOverlayView: View {
             fps: videoState.normalizedFPS
         )
         let clipTarget = playheadClipSliceTarget(playheadFrame: positionFrame)
-        let beanAnchor = selectionBeanAnchor(targets: targets, clipTarget: clipTarget)
+        let beanAnchor = selectionBeanAnchor(targets: targets, clipTarget: clipTarget, playheadFrame: positionFrame)
         PlayheadInteractiveSliceOverlay(
             xPosition: positionBridge.xPosition,
             ovalHandleVisualState: currentPlayheadVisualState,
@@ -546,12 +562,19 @@ struct TimelinePlayheadOverlayView: View {
     /// then stays hidden.
     private func selectionBeanAnchor(
         targets: (slice: PlayheadSliceTarget?, silence: PlayheadSilenceTarget?)?,
-        clipTarget: PlayheadClipSliceTarget?
+        clipTarget: PlayheadClipSliceTarget?,
+        playheadFrame: Int
     ) -> PlayheadSelectionBeanAnchor? {
         switch sliceEditTarget {
         case .clip:
-            guard let clipTarget,
-                  let clip = nleTimelineClipIndex.clip(id: clipTarget.clipID) else {
+            // Fall back to the clip under the playhead when the splittable
+            // filter rejects it (boundary proximity): the bean stays visible
+            // through clip diamonds; the split commit still requires a
+            // splittable target.
+            let anchorClipID = clipTarget?.clipID
+                ?? nleTimelineClipIndex.syncedClipID(at: playheadFrame)
+            guard let anchorClipID,
+                  let clip = nleTimelineClipIndex.clip(id: anchorClipID) else {
                 return nil
             }
             return PlayheadSelectionBeanAnchor(
@@ -565,8 +588,17 @@ struct TimelinePlayheadOverlayView: View {
             let anchorSegment: SubtitleSegment?
             if let sliceTarget = targets?.slice {
                 anchorSegment = resolvedSubtitleIndex.segment(id: sliceTarget.segmentID)
+            } else if let silenceSegment = targets?.silence?.silenceSegment {
+                anchorSegment = silenceSegment
             } else {
-                anchorSegment = targets?.silence?.silenceSegment
+                // Split viability goes nil within minimumSideFrames of each
+                // boundary; anchoring visibility to it flickered the bean at
+                // every diamond crossing during playback. Anchor to the
+                // containing segment instead — the split commit path still
+                // validates through targets.slice.
+                anchorSegment = resolvedSubtitleIndex.containingSubtitleSegment(
+                    playheadFrame: playheadFrame
+                )
             }
             guard let anchorSegment else { return nil }
             let fps = videoState.normalizedFPS
