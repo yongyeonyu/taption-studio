@@ -89,7 +89,8 @@ final class TaptionUITests: XCTestCase {
         // Fail fast with the exact missing path instead of a downstream
         // 20s diagnostics timeout (DEX-113: fixture guard fails silently
         // when the host bench file is gone).
-        if !FileManager.default.fileExists(atPath: localVideoPath) {
+        if !usesPhysicalDeviceStagedFixture,
+           !FileManager.default.fileExists(atPath: localVideoPath) {
             XCTFail(
                 "Local fixture video missing at \(localVideoPath). Restore the bench file or set TAPTION_UI_TEST_BENCH_VIDEO (and TAPTION_UI_TEST_BENCH_SRT) to machine-local copies."
             )
@@ -108,8 +109,12 @@ final class TaptionUITests: XCTestCase {
         app.launchEnvironment["AISS_PRELOAD_LOCAL_FIXTURE"] = "1"
         app.launchEnvironment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] = "1"
         app.launchEnvironment["AISS_MAX_PRELOAD_SEGMENTS"] = maxPreloadSegments
-        app.launchEnvironment["AISS_PRELOAD_VIDEO_PATH"] = localVideoPath
-        app.launchEnvironment["AISS_PRELOAD_SRT_PATH"] = localSrtPath
+        if usesPhysicalDeviceStagedFixture {
+            app.launchEnvironment["AISS_PRELOAD_BUNDLED_SAMPLE"] = "1"
+        } else {
+            app.launchEnvironment["AISS_PRELOAD_VIDEO_PATH"] = localVideoPath
+            app.launchEnvironment["AISS_PRELOAD_SRT_PATH"] = localSrtPath
+        }
         app.launchEnvironment["AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT"] = "1"
         app.launchEnvironment["AISS_APP_CHANNEL"] = "internal"
         app.launchEnvironment["AISS_PRODUCT_SURFACE"] = "beta"
@@ -5544,6 +5549,7 @@ final class TaptionUITests: XCTestCase {
 
         XCTAssertTrue(app.staticTexts["No subtitles loaded."].waitForExistence(timeout: 5), "Exit did not close subtitle session")
         XCTAssertFalse(app.staticTexts["subtitle_bench_60s_1080p.mp4"].exists, "Exit did not clear loaded video filename")
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 5), "Exit must keep the hosting scene running")
     }
 
     @MainActor
@@ -5619,7 +5625,7 @@ final class TaptionUITests: XCTestCase {
     }
 
     @MainActor
-    func testHomeExitButtonTerminatesApp() throws {
+    func testHomeExitButtonKeepsHostingSceneRunning() throws {
         let app = XCUIApplication()
         app.launchEnvironment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] = "1"
         app.launchEnvironment["AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT"] = "1"
@@ -5629,9 +5635,13 @@ final class TaptionUITests: XCTestCase {
         XCTAssertTrue(app.buttons[exitTitle].waitForExistence(timeout: 5), "Missing Exit button on Home")
         app.buttons[exitTitle].tap()
 
-        let terminated = NSPredicate(format: "state == %d", XCUIApplication.State.notRunning.rawValue)
-        expectation(for: terminated, evaluatedWith: app)
-        waitForExpectations(timeout: 5)
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 5), "Home Exit must retain the hosting scene")
+        XCTAssertTrue(app.buttons[exitTitle].waitForExistence(timeout: 5), "Home Exit must keep the app home available")
+
+        let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        screenshot.name = "home-exit-hosting-scene-retained"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
     }
 
     @MainActor
