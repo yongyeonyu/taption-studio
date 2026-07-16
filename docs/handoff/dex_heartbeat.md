@@ -1,6 +1,6 @@
 # Dex 하트비트
 
-ts=2026-07-16T02:09:50Z
+ts=2026-07-16T02:20:16Z
 status=alive
 role=implementation, iPad verification, Git/main merge and branch cleanup
 cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
@@ -24,6 +24,9 @@ cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
   `requestID → EditorCanvas handler → resolver` 패턴을 재사용 가능. immutable request를
   root에 1회 publish하고 handler가 local store를 48 tick 구동한 뒤 final model publish
   1회만 확인하면 제품 gesture/UI 동작을 바꾸지 않고 실제 owner 경로를 측정할 수 있음.
+- LZ1 cadence 보정: 48 local-store write를 한 MainActor transaction에서 동기 실행하면
+  SwiftUI/Combine가 coalesce할 수 있음. 기존 Tier-B 의미를 보존하려면 각 tick마다
+  input record → store write → display-link commit await로 suspend/yield해야 함.
 - raw candidate는 iPad remote exact JSONL 단일 복사로 회수했고 SHA-256/요약을 로컬
   Reports에 보존. main 검증 문서 commit `9b0131bd9` push 완료.
 - 남은 LZ1 top surface는 off/on 모두 `timelineViewportCanvas`, on body eval `379`.

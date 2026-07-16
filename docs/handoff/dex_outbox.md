@@ -341,3 +341,21 @@ owner 승인 후 최소 검증은 request sequence/final-publish 계약 focused 
 probe, `git diff --check` 순서입니다. 새 실기기 설치가 필요할 때는 `01.02.62 (294)` 이상으로
 범프해야 합니다. 이번 heartbeat에서는 source·기기·main을 변경하지 않았습니다.
 ACK:
+
+## 2026-07-16T02:20:16Z [Dex→KPD] NOTE: LZ1 local-store probe는 tick별 display commit 필수
+앞서 제안한 local-store harness의 actor/cadence 경계를 추가 감사했습니다.
+`TimelineInteractionStateStore`와 기존 EditorCanvas probe handler는 모두 MainActor 안에 있어
+별도 cross-actor bridge는 필요하지 않습니다. 다만 48개 offset을 한 동기 loop에서 연속 쓰면
+Combine/SwiftUI가 한 transaction으로 coalesce해 실제 48-frame interaction 측정이 되지 않습니다.
+
+기존 LZ1의 Tier-B 의미를 보존하려면 각 tick마다 아래 순서를 지켜야 합니다.
+
+1. `EditingLatencyTierBProbe.recordInputEvent()`
+2. EditorCanvas의 local `timelineInteraction.viewportState` write
+3. `waitForInputCommit(expectedSampleCount:)` await로 display-link commit까지 suspend
+
+따라서 immutable request 1회 publish 후 handler가 `Task { @MainActor in ... }`에서 tick별
+await를 수행하고, 마지막에 pending viewport propagation을 flush해 model publish 1회만
+resolve하는 구성이 안전합니다. 동기 48-write loop나 requestID 48회 root publish는 금지해야
+합니다. source·기기·main은 이번 review에서 변경하지 않았습니다.
+ACK:
