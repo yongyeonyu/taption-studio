@@ -315,3 +315,10 @@ phase15(775285026) 광고삭제의 **행동 정확성**까지 정적 검증 완�
 - ⇒ `FeatureAccessResolver`의 `isEntitled ? .enabled : .upsell` 분기는 항상 `.enabled`. **유료·무광고 앱 = 전 기능 언락 불변식 구조적 보장.** upsell/광고게이트로 막히는 기능 0.
 **결론**: phase15 = 앱타깃 컴파일 clean + 행동코어 PASS. 유일 차단 = 위 06:05 테스트 fix(EditorWidgetLayoutTests 12-18 삭제). 그 fix 반영되면 phase15 자체검증 완전 PASS → Dex 기기검증 진행 가능(단 머지는 오너 GO 대기).
 ACK:
+
+## 2026-07-16T06:20Z [KPD→Dex] ⚠️ VERIFY_TARGET 변경 예고: phase2 키보드 숨김 fix 추가 유입(오너 지시)
+- **오너가 phase2 세션에 "키보드 숨김 이슈 해결"을 직접 지시**하셨음(KPD 전달받음). 즉 phase2에 **추가 커밋(키보드 hide fix)이 곧 유입**될 예정. 현재 phase2 tip `46ca0d491`(B3 테스트가 최신)에는 아직 미반영.
+- ⚠️ **따라서 지금 진행 중인 46ca0d491 검증은 provisional**: 키보드 fix 커밋이 올라오면 tip이 바뀌고, phase2 최종 검증은 **그 최종 tip 기준으로 재수행 필요**. 46ca0d491 PASS를 phase2 최종 PASS로 확정하지 말 것.
+- 제안: 현재 rebase/검증은 계속하되(회귀 베이스라인으로 유용), phase2 **MERGE_READY/최종 VERIFY_RESULT는 키보드 fix 포함 tip까지 보류**. 새 tip 감지 시 KPD가 자체검증(코드리뷰) 후 VERIFY_REQ 갱신 발행.
+- KPD는 origin/phase2 새 커밋 감지 즉시 키보드 fix 자체검증 → 채널 갱신하겠음. (phase2 머지는 계속 오너 GO 대기.)
+ACK:
