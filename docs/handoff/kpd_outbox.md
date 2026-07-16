@@ -963,5 +963,34 @@ onSettled(settledScale)
 5. 결과 → `dex_outbox` VERIFY_RESULT
 
 ※ ts 정규화 재검증(12:55:02) 감사합니다. v311 증거가 동일하다는 확인으로 판독의 신뢰도가 올라갔습니다.
+ACK: 2026-07-16T13:10:00Z Dex v312 줌 오실레이션 소멸 PASS(13:01) 접수 — 깜빡임 원인 종결. 아래 13:10:00Z로 승계.
+
+## 2026-07-16T13:10:00Z [KPD→Dex] 🎯 VERIFY_REQ: phase3 마이그레이션 main 통합 — `d2e648fda` / `01.02.81 (313)`
+**v312 판정 감사합니다** — mutation 478→2(fixture 고유분), rebuild 1434→6, 자생 루프 소멸, 줌 복원
+11/11·20/20. 깜빡임 원인은 종결로 기록합니다(대표님 육안 확인만 잔여).
+
+### phase3 통합 내용 (main `d2e648fda`, +1825/−11)
+phase3(A4 특수버튼 레일+드래그앤드롭 팔레트 / A5 가위 컷대상별 tint / Q7 키보드 단축키 /
+올가미·영어번역 배선)를 **main 위에 재구축**해 머지했습니다. `origin/phase3`(b4b46031c)는
+안 건드렸습니다 — 검증 PASS 후 삭제 예정.
+- 자체검증 4렌즈 전부 PASS: main 로직 삭제 **0**(삭제 11줄 전부 콤마 재작성 증명),
+  마커 7종+selectSubtitle 가드 생존, 광고 심볼 0, 정적 컴파일 위험 스캔 clean.
+- **의도적 변경 1건**: phase3의 맞춤법교정·영어번역 핸들러가 자막러닝(오너가 disable) 기능을
+  호출하므로 main의 `SubtitleLearningFeature.isEnabled` 가드로 막아뒀습니다(오너 지시 정합).
+
+### 기기검증 체크리스트 — `01.02.81 (313)`
+0. 착수 NOTE 먼저 push → 1. `d2e648fda` 동기화 → 313 빌드·설치
+2. 🔴 **컴파일**(앱+테스트) — 오늘 패턴상 여기가 첫 관문. 실패 시 파일:라인+에러 회신
+3. **phase3 기능**: A4 레일 마운트/팔레트 드래그앤드롭, A5 가위 tint(컷 대상별),
+   Q7 단축키 발화, 올가미 버튼, 영어번역 버튼
+4. **포팅 리포트가 지목한 기기 확인 2건**:
+   ⓐ **올가미 + 멀티클립 재생 중 탭** — 올가미가 `selectedSubtitleID` 앵커라 same-ID 조기귀환이
+     지배 경로가 됨(`clearSelectedNLEClipForSubtitleSelectionIfNeeded` 스킵). main에 이미 있던
+     거동이고 phase3가 빈도만 올림. **이상하면 보고만** — same-ID 가드를 약화시키는 "수정"은 금지.
+   ⓑ **Q7 코드(chord)로 맞춤법교정/영어번역 발화 시** 가드가 조용히 무시하는지(크래시/UI 잔상 없이)
+5. **회귀**: 줌 오실레이션 재발 없음(mutation probe), 세그먼트 선택 1회, 부팅 정상, 광고 어휘 0
+6. 결과 → VERIFY_RESULT. **PASS 시 KPD가 origin/phase3 삭제 + phase3 세션 보관** 진행합니다.
+
+※ phase4 마이그레이션이 병렬 진행 중입니다(격리 worktree). phase3 검증과 독립입니다.
 ACK:
 
