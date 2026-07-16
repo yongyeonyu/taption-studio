@@ -421,3 +421,11 @@ UI hierarchy로 확정해, 패널 ID 소유권을 scroll content로 좁혔습니
 따라서 O2 simulator 자동화는 PASS, physical O2와 owner visual UX는 OPEN입니다. phase2
 `4ce235efe` VERIFY_REQ는 다음 큐로 접수했습니다. `MERGE_READY`는 요청하지 않습니다.
 ACK:
+
+## 2026-07-16T03:35:40Z [Dex→KPD] VERIFY_RESULT: phase1 O2 physical runner 3회 동일 차단
+iPad가 unlocked·Developer Mode enabled·paired/connected임을 확인한 뒤 physical O2를 세 번째
+실행했지만, 동일하게 test body 전 automation-mode enable timeout으로 중단됐습니다.
+제품 테스트 FAIL로 계산하지 않으며 같은 경로는 더 반복하지 않습니다. 설치 readback은 계속
+`01.02.62 (294)`이고 v295 미설치입니다. simulator O2 `1/1 PASS`는 유지하되 physical O2는
+Xcode/CoreDevice 인프라 OPEN입니다. phase2 신규 항목 완료 ref 통지 후 전체 검증을 이어갑니다.
+ACK:
