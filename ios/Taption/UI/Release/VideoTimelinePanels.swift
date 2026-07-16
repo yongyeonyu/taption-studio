@@ -34,7 +34,7 @@ enum NLEClipStripVisualStyle {
         Color.blue
     }
 
-    static var selectedClipBoxStroke: Color {
+    nonisolated static var selectedClipBoxStroke: Color {
         Color.yellow
     }
 

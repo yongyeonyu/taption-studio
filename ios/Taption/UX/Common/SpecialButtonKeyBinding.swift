@@ -168,7 +168,16 @@ nonisolated enum SpecialButtonShortcutResolver {
             if let previousOwner = chordOwner[binding.chord], previousOwner != binding.action {
                 byAction[previousOwner] = nil
             }
-            if byAction[binding.action] == nil {
+            // An action moving to a new chord must release its old chord, or the
+            // stale ownership entry later wipes this action's new binding when
+            // another action claims the old chord (undo ⌘Z→⌘U, then redo ⌘Z
+            // erased undo's ⌘U).
+            if let previousChord = byAction[binding.action],
+               previousChord != binding.chord,
+               chordOwner[previousChord] == binding.action {
+                chordOwner[previousChord] = nil
+            }
+            if !order.contains(binding.action) {
                 order.append(binding.action)
             }
             byAction[binding.action] = binding.chord
