@@ -18,6 +18,64 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
         case .yellow: return Color(red: 224.0 / 255.0, green: 175.0 / 255.0, blue: 104.0 / 255.0) // #E0AF68
         }
     }
+
+    // MARK: - Per-theme functional color families (owner: switching themes must
+    // move whole color families together, complementary-paired — not just the
+    // single accent. The blue theme preserves today's exact colors.)
+
+    /// The old "clip yellow" family: selected clip box, cut-boundary arrows,
+    /// clip-jump transport accents, clip scissors. Complement of the primary.
+    var clipEmphasis: Color {
+        switch self {
+        case .blue:   return Color.yellow
+        case .orange: return Color(red: 125.0 / 255.0, green: 207.0 / 255.0, blue: 255.0 / 255.0) // #7DCFFF sky
+        case .green:  return Color(red: 187.0 / 255.0, green: 154.0 / 255.0, blue: 247.0 / 255.0) // #BB9AF7 violet
+        case .yellow: return Color(red: 122.0 / 255.0, green: 162.0 / 255.0, blue: 247.0 / 255.0) // #7AA2F7 blue
+        }
+    }
+
+    /// The old "subtitle blue" family: subtitle scissors, unselected clip box.
+    /// Must contrast with clipEmphasis inside every theme.
+    var subtitleCutTint: Color {
+        self == .blue ? Color.blue : darkAccent
+    }
+
+    /// The old "silence purple" family: silence lanes, secondary structures.
+    var silenceLane: Color {
+        switch self {
+        case .blue:   return Color(red: 191.0 / 255.0, green: 90.0 / 255.0, blue: 242.0 / 255.0) // #BF5AF2
+        case .orange: return Color(red: 247.0 / 255.0, green: 118.0 / 255.0, blue: 142.0 / 255.0) // #F7768E rose
+        case .green:  return Color(red: 115.0 / 255.0, green: 218.0 / 255.0, blue: 202.0 / 255.0) // #73DACA aqua
+        case .yellow: return Color(red: 255.0 / 255.0, green: 158.0 / 255.0, blue: 100.0 / 255.0) // #FF9E64 orange
+        }
+    }
+
+    /// The old "cyan info" family: zoom badge, recognized-voice text.
+    var infoAccent: Color {
+        switch self {
+        case .blue:   return Color(red: 0.000, green: 0.920, blue: 1.000)
+        case .orange: return Color(red: 115.0 / 255.0, green: 218.0 / 255.0, blue: 202.0 / 255.0) // #73DACA
+        case .green:  return Color(red: 125.0 / 255.0, green: 207.0 / 255.0, blue: 255.0 / 255.0) // #7DCFFF
+        case .yellow: return Color(red: 42.0 / 255.0, green: 195.0 / 255.0, blue: 222.0 / 255.0) // #2AC3DE
+        }
+    }
+
+    /// Selected-gap (silence gap chosen for cut) bases — clipEmphasis family.
+    var selectedGapFillBase: Color {
+        self == .blue ? Color(red: 1.0, green: 0.93, blue: 0.0) : clipEmphasis
+    }
+
+    var selectedGapStrokeBase: Color {
+        self == .blue ? Color(red: 1.0, green: 0.95, blue: 0.0) : clipEmphasis
+    }
+}
+
+/// Process-wide mirror of the active accent theme for static tint contexts
+/// (NLEClipStripVisualStyle, ScissorsTintPolicy) that cannot read the SwiftUI
+/// environment. Written only from the main actor when editor settings load or
+/// apply; reads are benign (word-sized enum) UI tinting.
+nonisolated enum EditorAccentThemeRuntime {
+    nonisolated(unsafe) static var currentTheme: EditorAccentTheme = .blue
 }
 
 struct EditorChromePalette {
@@ -177,7 +235,7 @@ struct EditorChromePalette {
     var accentSecondary: Color {
         isWhiteModeEnabled
             ? whiteModeNavy
-            : Color(red: 191.0 / 255.0, green: 90.0 / 255.0, blue: 242.0 / 255.0)
+            : accentTheme.silenceLane
     }
 
     var accentWarning: Color {
@@ -189,7 +247,17 @@ struct EditorChromePalette {
     var recognizedVoiceInputTextAccent: Color {
         isWhiteModeEnabled
             ? Color(red: 0.000, green: 0.450, blue: 1.000)
-            : Color(red: 0.000, green: 0.920, blue: 1.000)
+            : accentTheme.infoAccent
+    }
+
+    /// Theme-following info hue for chrome badges (zoom readout etc.).
+    var infoAccentColor: Color {
+        isWhiteModeEnabled ? whiteModeTeal : accentTheme.infoAccent
+    }
+
+    /// Theme-following old-yellow family for env-capable call sites.
+    var clipEmphasisAccent: Color {
+        isWhiteModeEnabled ? whiteModeAmber : accentTheme.clipEmphasis
     }
 
     var accentAlert: Color {
@@ -221,7 +289,7 @@ struct EditorChromePalette {
     }
 
     var selectedGapFill: Color {
-        let base = Color(red: 1.0, green: 0.93, blue: 0.0)
+        let base = accentTheme.selectedGapFillBase
         return isWhiteModeEnabled ? base.opacity(0.26) : base.opacity(0.24)
     }
 
@@ -244,7 +312,7 @@ struct EditorChromePalette {
     }
 
     var selectedGapStroke: Color {
-        let base = Color(red: 1.0, green: 0.95, blue: 0.0)
+        let base = accentTheme.selectedGapStrokeBase
         return isWhiteModeEnabled ? base.opacity(0.90) : base.opacity(0.98)
     }
 

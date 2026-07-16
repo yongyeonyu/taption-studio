@@ -36,7 +36,7 @@ nonisolated enum ScissorsTintPolicy {
     static func color(for tint: Tint) -> Color {
         switch tint {
         case .subtitleBlue:
-            return Color.blue
+            return EditorAccentThemeRuntime.currentTheme.subtitleCutTint
         case .clipYellow:
             return NLEClipStripVisualStyle.selectedClipBoxStroke
         }

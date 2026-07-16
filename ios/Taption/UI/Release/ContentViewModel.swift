@@ -460,7 +460,13 @@ final class ContentViewModel: ObservableObject {
     @Published var internalBuildConfiguration: InternalBuildConfiguration?
     @Published private(set) var showsWhisperSTT2CandidateControls: Bool
     @Published var subtitleStyleSettings: SubtitleStyleSettings
-    @Published var editorInterfaceSettings: EditorInterfaceSettings
+    @Published var editorInterfaceSettings: EditorInterfaceSettings {
+        didSet {
+            // Mirror for static tint contexts (clip strip / scissors) that
+            // cannot read the SwiftUI environment.
+            EditorAccentThemeRuntime.currentTheme = editorInterfaceSettings.accentTheme
+        }
+    }
     @Published var projectReferenceTracks: [AISSProjectReferenceTrackSnapshot]
     @Published var loadedAISSProjectURL: URL?
     /// Stable display name of the originally-opened media, captured once at media
@@ -1001,6 +1007,7 @@ final class ContentViewModel: ObservableObject {
             shouldLoadFromStore: shouldLoadEditorInterfaceUserSettings
         )
         self.editorInterfaceSettings = initialEditorInterfaceSettings
+        EditorAccentThemeRuntime.currentTheme = initialEditorInterfaceSettings.accentTheme
         if initialEditorInterfaceSettings != storedEditorInterfaceSettings {
             resolvedEditorInterfaceSettingsStore.save(initialEditorInterfaceSettings)
         }
