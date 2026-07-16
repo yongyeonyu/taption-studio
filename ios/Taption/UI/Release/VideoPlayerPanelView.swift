@@ -30,7 +30,6 @@ nonisolated struct VideoPlayerClipDeletionConfirmation: Equatable, Identifiable 
         return String(format: "%.1f sec", duration)
     }
 }
-
 struct VideoPlayerPanelView: View {
     @Environment(\.appUILocalization) private var appUILocalization
     let player: AVPlayer?
@@ -1067,4 +1066,3 @@ private struct VideoCanvasAdjustmentGestureLayer: View {
         settings.positionY = VideoCanvasDisplaySettings.clampedPosition(Double(clamped.y))
     }
 }
-
