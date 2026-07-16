@@ -131,4 +131,43 @@ struct SubtitleEditHistoryTests {
         #expect(history.undo(current: after) == before)
         #expect(history.redo(current: before) == after)
     }
+    @Test func markerOnlyChangeUndoesAndRedoesTheMarkerDocument() {
+        var history = SubtitleEditHistory()
+        let subtitles = [SubtitleSegment(index: 1, start: 0, end: 1, text: "A")]
+        let before: [TimelineMarker] = []
+        let after = [TimelineMarker(id: "marker-1", frame: 30)]
+
+        // Owner: marker add/remove is undoable. The subtitle splice is empty;
+        // only the marker snapshots differ.
+        history.registerChange(
+            before: subtitles,
+            after: subtitles,
+            beforeMarkers: before,
+            afterMarkers: after
+        )
+        #expect(history.canUndo)
+        #expect(history.storedSubtitleCount == 0)
+
+        let undone = history.undo(current: subtitles, currentNLE: nil)
+        #expect(undone?.subtitles == subtitles)
+        #expect(undone?.markers == before)
+
+        let redone = history.redo(current: subtitles, currentNLE: nil)
+        #expect(redone?.subtitles == subtitles)
+        #expect(redone?.markers == after)
+    }
+
+    @Test func plainSubtitleChangeCarriesNoMarkerRestore() {
+        var history = SubtitleEditHistory()
+        let before = [SubtitleSegment(index: 1, start: 0, end: 1, text: "A")]
+        let after = [SubtitleSegment(index: 1, start: 0, end: 1, text: "B")]
+
+        history.registerChange(before: before, after: after)
+
+        let undone = history.undo(current: after, currentNLE: nil)
+        #expect(undone?.subtitles == before)
+        // nil = leave the live marker document alone.
+        #expect(undone?.markers == nil)
+    }
+
 }

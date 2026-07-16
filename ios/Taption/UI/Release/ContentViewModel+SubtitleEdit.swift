@@ -107,6 +107,10 @@ extension ContentViewModel {
         if let nleSnapshot = restore.nleSnapshot {
             restoreNLETimelineEditSnapshot(nleSnapshot, reason: "history_undo")
         }
+        if let markers = restore.markers {
+            timelineMarkers = TimelineMarkerStore(markers: markers)
+            refreshMarkerUnsavedChanges()
+        }
         canUndoSubtitleEdit = subtitleEditHistory.canUndo
         canRedoSubtitleEdit = subtitleEditHistory.canRedo
         subtitleEditHistoryFocusTarget = focusTarget
@@ -156,6 +160,10 @@ extension ContentViewModel {
         if let focusTarget {
             selectedSubtitleID = focusTarget.selectedSubtitleID
         }
+        if let markers = restore.markers {
+            timelineMarkers = TimelineMarkerStore(markers: markers)
+            refreshMarkerUnsavedChanges()
+        }
         if let nleSnapshot = restore.nleSnapshot {
             restoreNLETimelineEditSnapshot(nleSnapshot, reason: "history_redo")
         }
@@ -177,6 +185,20 @@ extension ContentViewModel {
             ]
         )
         return true
+    }
+
+    /// Marker document changes ride the same history as subtitle edits so a
+    /// marker add/remove/memo is undoable (owner). The subtitle splice is
+    /// empty; only the marker snapshots differ.
+    func registerMarkerEdit(before: [TimelineMarker]) {
+        subtitleEditHistory.registerChange(
+            before: subtitles,
+            after: subtitles,
+            beforeMarkers: before,
+            afterMarkers: timelineMarkers.markers
+        )
+        canUndoSubtitleEdit = subtitleEditHistory.canUndo
+        canRedoSubtitleEdit = subtitleEditHistory.canRedo
     }
 
     func registerSubtitleEdit(before: [SubtitleSegment]) {

@@ -64,6 +64,7 @@ extension ContentViewModel {
     func toggleMarkerAtPlayhead() {
         let frame = videoState.currentFrame
         let totalFrames = max(1, videoState.totalFrames)
+        let markersBeforeEdit = timelineMarkers.markers
         if let existing = timelineMarkers.nearestMarker(to: frame, maximumDistance: 0) {
             timelineMarkers = timelineMarkers.removing(id: existing.id)
             logAutomation("timeline_marker_removed", fields: ["frame": .int(frame)])
@@ -75,6 +76,7 @@ extension ContentViewModel {
             )
             logAutomation("timeline_marker_added", fields: ["frame": .int(frame)])
         }
+        registerMarkerEdit(before: markersBeforeEdit)
         refreshMarkerUnsavedChanges()
     }
 
@@ -95,6 +97,7 @@ extension ContentViewModel {
             id: "marker-\(UUID().uuidString.lowercased())",
             frame: clamped
         )
+        let markersBeforeEdit = timelineMarkers.markers
         timelineMarkers = timelineMarkers.adding(
             frame: clamped,
             id: marker.id,
@@ -104,14 +107,17 @@ extension ContentViewModel {
             "timeline_marker_added",
             fields: ["frame": .int(clamped), "source": .string(source)]
         )
+        registerMarkerEdit(before: markersBeforeEdit)
         refreshMarkerUnsavedChanges()
         return timelineMarkers.marker(withID: marker.id)
     }
 
     func removeMarker(id: String) {
         guard timelineMarkers.marker(withID: id) != nil else { return }
+        let markersBeforeEdit = timelineMarkers.markers
         timelineMarkers = timelineMarkers.removing(id: id)
         logAutomation("timeline_marker_removed", fields: ["marker_id": .string(id)])
+        registerMarkerEdit(before: markersBeforeEdit)
         refreshMarkerUnsavedChanges()
     }
 
@@ -119,6 +125,7 @@ extension ContentViewModel {
         guard let marker = timelineMarkers.marker(withID: id) else { return }
         let boundedMemo = String(memo.prefix(2_000))
         guard marker.label != boundedMemo else { return }
+        let markersBeforeEdit = timelineMarkers.markers
         timelineMarkers = timelineMarkers.updatingMemo(id: id, memo: boundedMemo)
         logAutomation(
             "timeline_marker_memo_updated",
@@ -128,6 +135,7 @@ extension ContentViewModel {
                 "memo_length": .int(boundedMemo.count)
             ]
         )
+        registerMarkerEdit(before: markersBeforeEdit)
         refreshMarkerUnsavedChanges()
     }
 

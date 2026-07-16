@@ -10,6 +10,9 @@ struct NLETimelineEditSnapshot: Equatable, Codable {
 struct SubtitleEditHistoryRestore: Equatable {
     let subtitles: [SubtitleSegment]
     let nleSnapshot: NLETimelineEditSnapshot?
+    /// Marker document to restore, when the entry captured a marker change
+    /// (owner: marker add/remove must be undoable). nil = leave markers alone.
+    let markers: [TimelineMarker]?
 }
 
 /// Minimal reversible splice between two ordered subtitle documents. A normal
@@ -94,6 +97,9 @@ private struct SubtitleEditHistoryEntry: Equatable, Codable {
     let delta: SubtitleEditHistoryDelta
     let beforeNLE: NLETimelineEditSnapshot?
     let afterNLE: NLETimelineEditSnapshot?
+    // Optional so previously persisted histories decode as nil (no markers).
+    var beforeMarkers: [TimelineMarker]?
+    var afterMarkers: [TimelineMarker]?
 }
 
 struct SubtitleEditHistory: Equatable, Codable {
@@ -134,13 +140,17 @@ struct SubtitleEditHistory: Equatable, Codable {
         before: [SubtitleSegment],
         after: [SubtitleSegment],
         beforeNLE: NLETimelineEditSnapshot? = nil,
-        afterNLE: NLETimelineEditSnapshot? = nil
+        afterNLE: NLETimelineEditSnapshot? = nil,
+        beforeMarkers: [TimelineMarker]? = nil,
+        afterMarkers: [TimelineMarker]? = nil
     ) {
-        guard before != after || beforeNLE != afterNLE else { return }
+        guard before != after || beforeNLE != afterNLE || beforeMarkers != afterMarkers else { return }
         registerChange(
             delta: SubtitleEditHistoryDelta.make(before: before, after: after),
             beforeNLE: beforeNLE,
-            afterNLE: afterNLE
+            afterNLE: afterNLE,
+            beforeMarkers: beforeMarkers,
+            afterMarkers: afterMarkers
         )
     }
 
@@ -159,7 +169,7 @@ struct SubtitleEditHistory: Equatable, Codable {
             beforeRange: beforeRange,
             afterRange: afterRange
         ) ?? SubtitleEditHistoryDelta.make(before: before, after: after)
-        registerChange(delta: delta, beforeNLE: beforeNLE, afterNLE: afterNLE)
+        registerChange(delta: delta, beforeNLE: beforeNLE, afterNLE: afterNLE, beforeMarkers: nil, afterMarkers: nil)
     }
 
     mutating func undo(current: [SubtitleSegment]) -> [SubtitleSegment]? {
@@ -179,7 +189,8 @@ struct SubtitleEditHistory: Equatable, Codable {
         trimRedoEntries()
         return SubtitleEditHistoryRestore(
             subtitles: previous,
-            nleSnapshot: entry.beforeNLE
+            nleSnapshot: entry.beforeNLE,
+            markers: entry.beforeMarkers
         )
     }
 
@@ -200,7 +211,8 @@ struct SubtitleEditHistory: Equatable, Codable {
         trimUndoEntries()
         return SubtitleEditHistoryRestore(
             subtitles: next,
-            nleSnapshot: entry.afterNLE
+            nleSnapshot: entry.afterNLE,
+            markers: entry.afterMarkers
         )
     }
 
@@ -212,13 +224,17 @@ struct SubtitleEditHistory: Equatable, Codable {
     private mutating func registerChange(
         delta: SubtitleEditHistoryDelta,
         beforeNLE: NLETimelineEditSnapshot?,
-        afterNLE: NLETimelineEditSnapshot?
+        afterNLE: NLETimelineEditSnapshot?,
+        beforeMarkers: [TimelineMarker]? = nil,
+        afterMarkers: [TimelineMarker]? = nil
     ) {
         undoEntries.append(
             SubtitleEditHistoryEntry(
                 delta: delta,
                 beforeNLE: beforeNLE,
-                afterNLE: afterNLE
+                afterNLE: afterNLE,
+                beforeMarkers: beforeMarkers,
+                afterMarkers: afterMarkers
             )
         )
         trimUndoEntries()
