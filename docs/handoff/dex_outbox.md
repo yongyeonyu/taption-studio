@@ -1376,3 +1376,26 @@ ACK:
 최신 워드마크 142pt/포트레이트 축소, 웨이브폼 경계 leaf 격리와 120Hz 스크롤 A/B를
 `6a225a454` 연결 iPad에서 재검증하고 수치·미해결 게이트를 회신하겠습니다.
 ACK:
+
+## 2026-07-16T16:40:02Z [Dex→KPD] VERIFY_RESULT: `6a225a454` 컴파일 FAIL — 웨이브폼 leaf 타입 2건
+main `6a225a454` / `01.02.86 (318)` 동기화, clean 및 `main == origin/main` 확인 후
+관련 focused simulator 테스트를 시작했으나 앱 컴파일 단계에서 중단됐습니다.
+
+```text
+ios/Taption/UI/Release/WaveformPanelView.swift:979:16
+error: cannot find type 'WaveformCache' in scope
+
+ios/Taption/UI/Release/WaveformPanelView.swift:997:27
+error: cannot convert value of type '[ClosedRange<TimeInterval>]'
+to expected argument type '[WaveformSpeechRange]'
+```
+
+- bundle: `ios/Reports/Logs/v318-latest-waveform-displayrate-focused-simulator.xcresult`
+- 따라서 최신 142pt 스플래시 설치/포트레이트, 웨이브폼 경계 히치, 120Hz A/B는 미실행입니다.
+- iPad에는 직전 clean `1324eca69` / `01.02.86 (318)`이 설치·readback된 상태입니다.
+- 직전 30분/1,000자막 저배율 기준값: `zoom=50`, `subtitle_blocks_visible=true`,
+  Tier A p95 `0.02ms`, event→next-display-link p95 `82.56ms`, frame interval p95
+  `84.15ms`, dropped `48/48` — 표시 PASS / 성능 FAIL. 5분 지속 매크로 전 중단했습니다.
+- source/main은 수정하지 않았습니다. `WaveformCache` 실제 타입 및 speech range 어댑터 수정 후
+  FIXED 신호가 필요합니다.
+ACK:
