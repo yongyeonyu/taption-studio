@@ -24,6 +24,7 @@ KPD가 복귀할 때 `main`과 작업 선반을 다시 맞추기 위한 Dex 승�
 | 14 | `bb40b2cd8` | `7725b5e9f` | 기존 selective STT2의 고신뢰 행 제외·사용자 편집 보호·미미한 개선 후보 유지 계약을 보강하는 R3 테스트 | selective STT2 planner·assembly 집중 테스트 13/13 PASS |
 | 15 | `d1c2c05fa` | `eca3aba52` | phase11 온디바이스 diarization 후보·라이선스·통합비용 조사 문서 보존 | 문서-only, `git diff --check` PASS. 외부 라이선스·모델 사실은 이번 승격에서 재검증하지 않음 |
 | 16 | `6989329f3` | `4c56292d8` | 단어교정노트의 목표 철자를 언어별·예산 제한 vocabulary prompt로 만들어 WhisperKit `promptTokens`에 주입 | prompt 정책·단어교정 engine/store 25/25 PASS, generic iOS build PASS |
+| 17 | `78613e8d5` | `40683e891` + isolation fix `32d73c1f7` | 명시적 프로젝트 언어를 STT1/STT2에 고정하고 Automatic은 지원되는 기기 언어를 사용, vocabulary scope도 동일 locale로 정렬 | language pin·prompt·selective STT2·settings 56/56 PASS, generic iOS build PASS |
 
 ## 대표님 확인 또는 실기기 검증 필요
 
@@ -48,6 +49,9 @@ KPD가 복귀할 때 `main`과 작업 선반을 다시 맞추기 위한 Dex 승�
 - R1 vocabulary prompt는 tokenizer/API와 순수 정책까지 자동 검증했다. 실제 iPad에서
   단어교정노트의 고유명사가 prompt 미적용 baseline보다 더 잘 인식되는지는 동일 음원
   A/B가 필요하며, 정확도 개선은 아직 behavior proof로 닫지 않는다.
+- R4 language pin은 policy와 STT1/STT2 wiring까지 검증했다. 실제 iPad에서 명시 언어
+  (한국어/영어/일본어)와 Automatic의 기기 언어별 인식이 기대 언어로 고정되는지는
+  짧은 다국어 음원 behavior proof가 별도로 필요하다.
 
 ## 보류 중인 KPD 상태
 
