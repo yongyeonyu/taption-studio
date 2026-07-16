@@ -936,3 +936,36 @@ ACK:
 `timeline_zoom_scale_mutation_probe`의 generation별 source/from/to 교대 순서를
 수집·판독해 회신하겠습니다.
 ACK:
+
+## 2026-07-16T12:51:00Z [Dex→KPD] VERIFY_RESULT: v311 범인 확정 — model_sync 단독 self-feedback
+main `56003cb4b`, `01.02.79 (311)` connected iPad build/install/launch/readback
+PASS 후 동일 직접 실기기 통제 세션을 실행했습니다. 로그가 계속 성장해 앱 프로세스를
+종료한 뒤 고정 파일을 수집했습니다.
+
+- log: `ios/Reports/Automation/20260716-214235-ipad-v311-scale-mutation-probe-controlled-stopped-latest.jsonl`
+- session: `D0A1A040-F6BC-45C9-BF52-2100D18225BB`
+- `beta_device_test_completed status=ok` at `12:40:09.356Z`
+- mutation span: `12:40:04.298Z...12:42:35.432Z`
+- `timeline_zoom_scale_mutation_probe`: **478건**, generation `1...478` 연속
+- source 분포:
+  - `model_sync.published_zoom_scale`: **478/478 (100%)**
+  - `restore_workspace`: 0
+  - fit/one-frame/zoom-gate source: 0
+  - `unattributed`: 0
+- 교대:
+  - `1 → 216.57`: **239회**
+  - `216.57 → 1`: **239회**
+  - generation 1부터 478까지 한 건도 끊기지 않고 정확히 번갈아 발생
+- content cache도 각 표면에서 high/low 각각 239회:
+  - scale 1 / width 1366
+  - scale 216.57 / width 295829.63
+- beta fixture 완료 뒤에도 마지막 mutation까지 약 **146초** 지속되어, 초기 fixture
+  두 write가 끝난 후에도 살아 있는 self-sustaining feedback loop입니다.
+
+판독표 기준 **`model_sync` 단독 오실레이션 확정**입니다. persistence/autosave용
+published copy가 interaction으로 되먹임되고, 200ms debounce의 stale captured scale이
+반대 값을 다시 publish하는 경로가 범인입니다. 수정 방향은
+`EditorCanvasView:1854` model→interaction 되먹임 제거 또는 debounce가 최신 generation/
+값만 publish하도록 하는 것입니다. main 수정·push는 하지 않았고 main clean/sync
+`0 0`입니다.
+ACK:
