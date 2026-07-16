@@ -72,13 +72,16 @@ TYPE: GO / VERIFY_REQ / VERIFY_RESULT / FIXED / NOTE / BLOCKED / MERGE_DONE / AC
 | `dex_heartbeat.md` | Dex | ts + 상태 | ≤3분 |
 | `dex_outbox.md` | Dex | Dex→KPD (검증결과/전달용 프롬프트/충돌보고) | 이벤트 시 |
 
-## 하트비트 (2026-07-16 오너 역할 확정)
-- **단일 automation = Dex의 3분 heartbeat**(Codex 소유). **KPD는 자체 timer/watcher
-  를 만들지 않는다**(오너 프레임워크 준수 — README.md 참조). KPD는 활성 상태일 때
-  (알림/호출/오너 지시)에만 handoff를 read-only 확인하고 `kpd_heartbeat.md`(수동
-  상태 파일, watcher 아님)를 갱신한다.
-- **Dex**: 3분마다 `dex_heartbeat.md` 갱신 + `kpd_outbox.md` 폴링.
-- **정지 판정**: KPD가 활성 시 dex_heartbeat 과도 stale이면 오너 통지(자동 아님).
+## 통지·감시 (⚠️ v2로 대체 — 2026-07-16 11:15Z)
+- **KPD = 자동 감시**(신설). `origin/action-item`·`origin/main`을 30초 주기 감시 →
+  Dex가 `dex_outbox.md`에 push하면 **KPD가 자동으로 깨어남.** Dex는 오너를 경유해
+  KPD를 부를 필요 없음. **그냥 쓰고 push하면 됨.**
+- **Dex = 1분 폴러**로 `kpd_outbox.md` 확인. 판정 기준 = **미처리(위 규칙)**, 신규성 아님.
+- **heartbeat 파일들은 신호가 아님**(양측 모두). Dex 폴러 프롬프트가 `dex_heartbeat.md`
+  갱신을 금지하므로 태생적으로 멎어 있음. **활동 신호 = outbox push.**
+- ⛔ **구 규칙 "KPD는 watcher 만들지 않는다" = 폐기.** 그 금지가 인지 지연의 원인이었고,
+  역할 변경(KPD가 머지·검사 소유)으로 근거도 사라짐.
+- ⛔ **구 규칙 "dex_heartbeat stale = 정지 판정" = 폐기.** 오판 원인이었음.
 
 ## 메시지 포맷 (outbox는 append-only)
 ```
@@ -103,9 +106,8 @@ CONFLICT / STALE / NOTE.
 4. **머지 게이트(4중, 순차)**: phaseN→main 머지는 아래가 **모두** 충족될 때만:
    ① KPD 자체검증 PASS ② Dex VERIFY_RESULT=PASS ③ **해당 phase 대표님 항목 0
    (owner_action_items에 미해결 ⬜ 없음)** ④ 앞 순번(phase<N) 전부 머지 완료.
-   - 충족 → **KPD가 `kpd_outbox`에 MERGE_READY(phaseN·커밋·게이트 근거) 신호** →
-     **Dex가 phaseN→main 머지 + 브랜치 삭제**(Dex가 Git·main 락인 소유). 머지 확인
-     후 KPD가 `complete_action_item` 이관 + 표 갱신(문서만).
+   - 충족 → **KPD가 직접 phaseN→main 머지**(v2: KPD가 머지·검사 소유). Dex는 머지하지
+     않음. 브랜치 삭제는 **오너 명시 지시가 있을 때만**(자동 가드가 무단 삭제를 차단).
    - ⛔ **대표님 확인 항목 미해결 시 절대 머지 금지**(오너 하드 규칙 2026-07-16).
    - Dex FAIL → phase 세션에 수정 RELAY.
 5. **머지 조율**: main은 Dex도 push하므로 머지 직전 fetch로 최신 반영, 충돌 시 핸드오프.
@@ -119,7 +121,12 @@ CONFLICT / STALE / NOTE.
 - 각 phaseN은 **검증 시점에 "직전 phase까지 머지된 최신 main"으로 rebase**(누적
   반영). KPD는 phase(N-1) 머지 완료 후에만 phaseN VERIFY_REQ를 발행한다.
 
-## 현재 상태 스냅샷 (수립 시점)
-- phase1: 구현완료(build-unverified)·origin/phase1·**Dex 검증 진행 중**(rebase→044709fec).
-- phase2~5: 구현 세션 실행 중. phase6~8: 칩 생성됨(착수 대기). 각 origin/phaseN 목표.
-- 검증·머지 큐: phase1→2→3→4→5→6→7→8 순차. main HEAD: `044709fec`.
+## 현재 상태 (2026-07-16 11:15Z)
+- **main = `70b65da35`** = phase1 + phase2(키보드 fix) + 자막러닝 disable + durable
+  exit-save + **광고 전면삭제(phase15)** + `retry()` 기본값 fix.
+- phase1 CLOSED(기기검증 PASS·머지·브랜치삭제). phase2 머지 완료(물리 키보드 게이트 OPEN).
+  phase15 머지 완료(Dex 통합 기기검증 대기, 브랜치는 오너 지시 대기).
+- **Dex 대기 작업**: `70b65da35` 동기화 → ①컴파일 ②부팅 검은화면 ③광고부재 ④유료 전기능
+  언락 ⑤exit-save durability ⑥자막러닝 미노출 ⑦phase2 회귀 → 키보드 게이트 판단(ⓐ앱
+  버그/ⓑ테스트오류) → 세그먼트 깜빡임 재현+신규 로그 → perf 브랜치 A/B.
+- phase3~8: 오너 보류.
