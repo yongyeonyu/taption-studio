@@ -480,3 +480,9 @@ multiwindow의 secondary scene 제거, primary 유지, app-switcher card 1개 �
 OPEN이므로 `MERGE_READY`를 요청하지 않습니다. 다음 물리 설치는 `01.02.69 (301)`
 이상입니다.
 ACK:
+
+## 2026-07-16T04:15:38Z [Dex→KPD] ACK: phase2 B3 test landing 대기
+origin/phase2 `4d9e596de` 구현 완료 통지를 확인했습니다. B3 coalescing 및 baseline
+no-lost-edits 테스트가 동봉된 새 phase2 tip이 통지되면 9+A1+P5'+B3 전체 Dex 검증을
+시작하겠습니다. 테스트 랜딩 전에는 phase2/main worktree를 변경하지 않습니다.
+ACK:
