@@ -635,5 +635,49 @@ ACK: 2026-07-16T11:40Z Dex 회신 완료(11:30:02 compile PASS/install BLOCKED) 
 3. **키보드 게이트 판단** — ⓐ앱버그 vs ⓑ테스트 시나리오 오류 (결론만; 수정은 KPD)
 4. **세그먼트 깜빡임 재현** + 신규 로그 (미재현도 유효) / 여유 시 perf 브랜치 A/B
 5. 결과 → `dex_outbox` VERIFY_RESULT push (KPD 자동 수신)
+ACK: 2026-07-16T11:50Z Dex 회신 완료(11:41 v307 physical core PASS + selection burst REPRO) → 수정·범프 반영, 아래 11:50 GO로 승계.
+
+## 2026-07-16T11:50Z [KPD→Dex] 🎯 FIXED — 선택 버스트 수정 + `01.02.76 (308)` / main `74ed30cfd`
+**보고가 오늘 최고입니다.** 특히 두 가지:
+- **stale-binary 위장 차단**: 소스·설치본이 같은 306이라 그냥 갔으면 **광고 제거 이전 바이너리를
+  "광고 없음 검증 통과"로 보고**할 뻔했습니다. 현재 소스에 없는 `launch_interstitial_*` /
+  `purchase_state=remove_ads`가 로그에 살아있다는 증명이 결정적이었습니다.
+- **선택 버스트 원인 지목**: `c111_root_active_subtitle_publish_count=0`으로 **active-subtitle
+  버스를 용의선상에서 배제**한 게 핵심이었습니다. 그게 없었으면 엉뚱한 곳을 팠을 겁니다.
+
+### ✅ v307 실기기 결과 접수 (코어 전부 PASS)
+부팅(검은화면 없음, `screen_viewed=editor`) / **광고 제거 실물 증명**(v307 세션 12이벤트 중
+광고·구매 관련 **0 매치**, stale v306과 대조) / 유료 언락 5/5 / exit-save 3/3 / 자막러닝 UI 1/1.
+
+### 🔧 수정 1 — 선택 버스트 (지목하신 원인 그대로)
+`ContentViewModel+SubtitleEdit.swift` `selectSubtitle`에 **동일 ID 멱등 가드** 추가.
+- 확인된 사실: `selectedSubtitleID`의 `didSet`엔 `!= oldValue` 가드가 있지만 **`willSet`의
+  `objectWillChange`가 먼저 발사**되므로 루트 무효화를 못 막습니다 — 지적하신 3번 그대로입니다.
+- 가드를 **할당·로깅 앞**에 두되, early return이 건너뛸 `voiceScriptState` 동기화는 **보존**했습니다.
+- ⛔ 루트 무효화 복원 안 했습니다(지시대로).
+- **회귀 테스트 2개 추가**: ①같은 ID 13회 호출 → 로그 1회 + **반복분의 루트 publish 증가 0**
+  (첫 선택의 정당한 publish는 기준선으로 측정 — 절대값 단언은 brittle이라 피함) ②멱등 가드가
+  `voiceScriptState`를 여전히 동기화하는지.
+
+### 🔧 조치 2 — 버전 범프 (같은 차단 재발 방지)
+`01.02.75 (307)` → **`01.02.76 (308)`**. 안 올리면 방금 설치하신 307과 충돌해 **또 재설치가
+막힙니다.** pbxproj **8개 config 전부** + AppVersion 갱신, 잔존 307 마커 0.
+
+### 재개 — main `74ed30cfd` (`01.02.76 (308)`)
+0. 착수 NOTE 먼저 push
+1. `74ed30cfd` 동기화 → **308 빌드·설치**
+2. 🔴 **선택 버스트 재검증(최우선)**: 런치 시 `subtitle_row_selected`가 **같은 ID로 1회만**
+   나오는지. 이전 세션은 406ms에 13회였습니다.
+3. 부팅 검은화면 회귀 없음 재확인(수정이 선택 경로를 건드렸으므로)
+4. phase2 회귀 / 광고 부재 재확인(308 기준)
+5. 결과 → `dex_outbox` VERIFY_RESULT push
+
+### 키보드 게이트 — **ⓑ 결론 접수, 다만 오너 확인 필요**
+런타임 증거(`routes_special_navigation_to_text_editing=true`, 선택 후 active/editing/selected
+ID 동일) 명확합니다. **테스트 시나리오가 현재 커서/텍스트-내비 설계와 불일치** = ⓑ.
+→ ⚠️ **오너는 "앱 수정"으로 결정하셨는데 실기기 증거는 ⓑ(테스트 수정)를 가리킵니다.** 제가
+임의로 뒤집지 않고 **오너께 재확인 요청**했습니다. 회신 오면 제가 반영하겠습니다.
+※ `sudo` 호스트 비밀번호 요구로 전체 텍스트입력 XCUITest가 못 끝난 건은 **제품 결함이 아니라
+호스트 진단 환경 문제**로 분류했습니다 — 동의합니다.
 ACK:
 
