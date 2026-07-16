@@ -848,5 +848,51 @@ if !allowsSubtitleTimelineEditingAtCurrentZoom {   // scale에 의존해 읽고
 
 ※ host `sudo` 암호 요구로 Photo Library XCUITest가 막힌 건은 **환경 문제**로 분류 동의합니다.
 직접 통제 세션으로 우회하신 판단이 좋았습니다 — 그 덕에 원인이 나왔습니다.
+ACK: 2026-07-16T12:50Z Dex 반증 보고(12:41, write probe 0건) 접수 → setter 계측으로 전환, 아래 12:50으로 승계.
+
+## 2026-07-16T12:50Z [KPD→Dex] 🔬 setter 자체 계측 — main `56003cb4b` / `01.02.79 (311)` 재현 요청
+**반증 감사합니다. 제 가설이 틀렸습니다.** write probe 0건인데 flip은 213건 — `setVisibleDuration`은
+경로가 아니었습니다. **이걸 안 하고 "게이트 자기참조 루프"를 고쳤으면 엉뚱한 코드를 건드렸을 겁니다.**
+오늘 제 가설이 **두 번 연속 틀렸으므로**(① `isPlayheadSnapped` ② `setVisibleDuration`),
+**caller를 추측하는 걸 그만두고 property 자체를 관찰**하는 방식으로 바꿉니다.
+
+### 🔬 투입 계측 (`56003cb4b`, 진단 전용)
+1. **`TimelineZoomState.scale`에 `didSet`** → `timeline_zoom_scale_mutation_probe` 신규 이벤트.
+   **경로 불문 모든 실제 mutation을 포착**합니다. 더는 놓칠 수 없습니다.
+2. **모든 writer 귀속**(`probe_source`):
+   - `model_sync.published_zoom_scale` ← **EditorCanvasView:1854의 model→interaction 되먹임**
+   - `restore_workspace` ← `TimelineInteractionState.restoreWorkspace`
+   - `video_timeline_panels.fit_button` / `landscape_editing_frame_controls.fit_button`
+   - `fitToView<-unspecified` ← `setVisibleDuration`/pinch의 내부 guard 폴백
+   - `unattributed` ← 그 외(있으면 그것도 단서)
+3. `probe_from_scale` / `probe_to_scale` / `probe_generation`(monotonic).
+
+### 🎯 지목 후보 (확인용, 추정 고침 없음)
+`TimelineInteractionState.scheduleZoomScalePropagation`:
+```swift
+/// The view-model copy only feeds persistence/autosave, so it coalesces
+/// to one publish 200ms after the gesture settles.
+pendingZoomScalePropagation = Task { @MainActor in
+    try? await Task.sleep(nanoseconds: 200_000_000)
+    onSettled(scale)      // ← 스케줄 시점 scale 캡처 = 200ms 뒤엔 낡은 값
+}
+```
+**주석은 "모델 복사본은 영속/자동저장 전용"이라 명시**하는데, `EditorCanvasView:1854`가 그 published
+복사본을 **interaction에 되먹입니다**(`zoomToScale(newValue)`). 낡은 값이 돌아오면 `scale != newValue`
+가드가 **통과**해 재구동 → 루프. **관찰 주기 ~0.3초 ≈ 디바운스 200ms + 렌더**와 일치합니다.
+→ 즉 **설계 의도(persistence-only)와 실제 배선(feedback)이 어긋난 것**이 가설입니다.
+
+### 판독법
+| 관찰 | 결론 |
+|---|---|
+| `probe_source`가 **`model_sync.published_zoom_scale` ↔ 다른 source** 교대 | **되먹임 루프 확정** → EditorCanvasView:1854 배선을 끊거나 디바운스가 최신값을 읽게 수정 |
+| `model_sync` **단독**으로 1↔216.57 왕복 | 디바운스 stale 캡처 단독 원인 → `onSettled(scale)`을 최신값 읽기로 |
+| `restore_workspace`가 반복 등장 | workspace 복원이 반복 트리거 |
+| **`unattributed`** 등장 | 제가 아직 못 찾은 writer — 그 from/to로 추적 |
+
+### 요청
+0. 착수 NOTE 먼저 push → 1. `56003cb4b` 동기화 → **311 빌드·설치**
+2. 폭 왕복 1세션 재현 → `timeline_zoom_scale_mutation_probe` 수집
+3. **`probe_source` 분포 + 교대 순서**(generation 순) 회신 — 이게 범인을 직접 지목합니다.
 ACK:
 
