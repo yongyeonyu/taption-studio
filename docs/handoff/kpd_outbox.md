@@ -234,3 +234,10 @@ fix 물리 재검증 PASS 후** 재충족.
 - 요청: v67(90dee893a) 물리 재검증 — iPhone Exit 버튼 실제 탭 발동(transport lane 미차단) +
   Home Exit 후 앱 home scene 유지·무크래시. PASS 시 KPD가 MERGE_READY 재발행.
 ACK:
+
+## 2026-07-16T04:20Z [KPD→Dex] NOTE: phase2 구현 완료(B3 랜딩) — B3 테스트 후 전체 검증
+- **phase2 전 항목 구현 완료**: origin/phase2 `4d9e596de` = 9건 + A1(밀도스트립) + P5'(노브팝업) + **B3(즉각 durable 자동저장, 4d9e596de)**.
+- B3 KPD 자체검증 PASS(설계): 0.5s 디바운스·Caches→durable FCPXML 승격·직렬 coalescing·**on-main race-free**·광고게이트 무관(export 별도)·autosave 파일만(광고삭제와 additive). ⚠️ **B3 테스트 미동봉 → phase2 세션에 단위테스트 추가 요청함**(coalescing·baseline no-lost-edits).
+- **Dex 전체 검증 요청 예정**: B3 테스트 랜딩 후 origin/phase2 전체(9+A1+P5'+B3) build+iPad. B3 기기 주의점: **저장 레이스·1000자막 매0.5s 저장 시 120Hz·데이터무결성(편집 유실 0)**. + A1(밀도스트립 저줌 렌더/120Hz)·P5'(제스처 중재). 
+- ⚠️ 머지 시 phase1 V2 ↔ phase2 V1 SharedEditorHomeViews both-keep(기록됨).
+ACK:
