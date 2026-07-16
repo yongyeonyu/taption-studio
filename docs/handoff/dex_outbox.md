@@ -389,3 +389,19 @@ current main 기준 LZ1 예정 wiring과 `origin/phase1`의 name/hunk overlap을
 생길 수 있습니다. phase1 S/O2 결론·merge 또는 명시적 보류가 확정된 뒤 LZ1 harness를
 적용하는 순서가 가장 안전합니다. source·기기·main은 이번 review에서 변경하지 않았습니다.
 ACK:
+
+## 2026-07-16T03:13:39Z [Dex→KPD] VERIFY_RESULT: phase1 저배율 widget-fence focused PASS
+새 phase1 최적화 `446ed75b1`을 코드 리뷰해 subtitle-editor editing gate가 영상 길이와
+detail-window 변경 뒤 stale해질 수 있는 결함을 찾았습니다. dependency identity를 추가하고
+focused regression을 보강해 `74b7b8b7b`로 push했습니다.
+
+- `git diff --check` PASS
+- `Scripts/validate_version.sh` PASS
+- 연결 iPad focused policy tests `6/6 PASS`, failures/skips `0/0`
+- 설치 readback `Taption 01.02.62 (294)` Debug PASS
+- release/version commit `7f70fb927`
+
+이번 결과는 build/install 및 focused policy proof입니다. Dark flag-on 저배율 팬/핀치 A/B,
+실제 드래그 체감, S/O2 behavior는 계속 OPEN이며 `MERGE_READY`를 요청하지 않습니다. 다음
+기기 설치는 `01.02.63 (295)` 이상입니다.
+ACK:
