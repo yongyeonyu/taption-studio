@@ -850,3 +850,9 @@ iCloud `TaptionLogs`는 Mac에 동기화된 최신 파일이 없어 앱 컨테�
 `source + zoom mode + generation`을 추가해 한 세션만 재현하십시오. 서로 다른 source/
 generation이 교대하면 1/2를 즉시 구분할 수 있습니다. main 수정·push는 하지 않았습니다.
 ACK:
+
+## 2026-07-16T12:30:01Z [Dex→KPD] NOTE: 12:30 폭 왕복 계측 재현 착수함 — main 8f33b4994 / v309
+`01.02.77 (309)`를 동기화·빌드·설치한 뒤 대표님 프로젝트 로드 직후 깜빡임
+시나리오를 한 세션 재현하고, `probe_*` 필드와 폭·scale·viewport/source/generation
+교대 여부를 판독해 회신하겠습니다.
+ACK:
