@@ -228,3 +228,9 @@ phase2: A1·P5' self-verify PASS(→Dex). **B3는 광고삭제 지시로 언블�
 ### ⬜ [확인] Save-As 보존 (앞 Save-As 결정과 연결)
 - Save-As가 광고게이트 뷰에만 존재했음 → 광고게이트 삭제로 소실 가능. 앞 결정(A=별도 다이얼로그
   보존) 반영 여부 확인 필요. 소실됐으면 phase15가 비광고 Save-As 다이얼로그 복구.
+
+## ✅ 2026-07-16 Save-As 해소 (phase15 27fcf6187, 옵션 A 구현)
+Save/Save-As를 비광고 confirmationDialog로 복구(Save=제자리 / Save As=새 번호 export,
+requestSRTSaveAs 추가, 라우팅 테스트). 대표님 추천 (A) 그대로 → **Save-As 결정 해소**.
+남은 것: **export/save VM 테스트 ~30개 재작성**은 아직 열림(위 Save/Save-As 라우팅 테스트로
+일부만 커버). (A,추천)전면 재작성 / (B)수용 — 대표님 확정 필요.

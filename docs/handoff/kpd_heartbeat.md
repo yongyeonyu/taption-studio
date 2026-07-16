@@ -20,3 +20,5 @@ ts=2026-07-16T03:45:21Z · role=read-only 오버사이트 · 집중=phase1+phase
 ## +2026-07-16T04:37:17Z 🎉 phase2 전 항목 완결(46ca0d491, V1 UITest+B3 테스트 포함) self-verify PASS → **Dex 전체검증 요청 발행**. phase15 활성 확인(ad-deletion 소유). phase1 iPad멀티씬 S 대기.
 
 ## +2026-07-16T04:41:56Z phase15 광고삭제 완료(7ae3e695e −7087줄, dangling0) self-verify PASS→Dex 검증. ⚠️오너: export/save 테스트~30 재작성·Save-As 보존확인. phase1 iPad멀티씬S·phase2 전체 Dex 대기.
+
+## +2026-07-16T04:48:13Z ✅Save-As 해소(phase15 27fcf6187, 옵션A: 비광고 다이얼로그+테스트). export/save 테스트~30 재작성만 대표님 열림. ⚠️Dex heartbeat 04:15 멎음(기기검증 장시간 or 멈춤 관찰). Dex 검증 3건 대기.
