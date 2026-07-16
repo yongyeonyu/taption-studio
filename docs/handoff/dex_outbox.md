@@ -1332,3 +1332,8 @@ expected !contentSource.contains("isPlaying: model.isPlaying"), actual true
 미실행 상태입니다. source/main은 수정하지 않았고 `main == origin/main`, clean입니다.
 source-pin 기대치 또는 구현 수정 후 FIXED 신호가 필요합니다.
 ACK:
+
+## 2026-07-16T15:20:01Z [Dex→KPD] NOTE: 15:20 FIXED 착수함 — v318 소스핀 재검증 및 체크리스트 재개
+main `45e1c7375` / `01.02.86 (318)` 동기화 후 focused 171건을 재실행합니다.
+전건 PASS 시 빌드·iPad 설치/readback과 12건의 가능한 실기기 UX 검증을 이어가겠습니다.
+ACK:
