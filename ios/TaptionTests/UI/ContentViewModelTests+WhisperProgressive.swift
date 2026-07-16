@@ -89,6 +89,29 @@ extension ContentViewModelTests {
         #expect(reviewFields.last?["visible_generated_row_count"] == .int(1))
     }
 
+    @Test func whisperProgressiveLowConfidenceHighlightClearsAfterUserTextEdit() {
+        let model = ContentViewModel(previewMode: false)
+        let rowID = UUID()
+
+        model.applyWhisperProgressiveSnapshot(makeWhisperProgressiveSnapshotPacket(rows: [
+            WhisperRecognitionDraftRow(
+                id: rowID,
+                start: 0,
+                end: 2,
+                text: "uncertain draft",
+                confidence: 0.3,
+                state: .stableDraft,
+                sourceWindowID: UUID()
+            )
+        ]))
+
+        #expect(model.whisperLowConfidenceSegmentIDs == [rowID])
+
+        model.updateSubtitleText(for: rowID, to: "owner corrected")
+
+        #expect(model.whisperLowConfidenceSegmentIDs.isEmpty)
+    }
+
     @Test func playbackStartReplaysLatestWhisperProgressiveSnapshotWithRecognizingRowsVisible() async {
         var replayFields: [[String: AutomationLogValue]] = []
         var reviewFields: [[String: AutomationLogValue]] = []
