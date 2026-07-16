@@ -1093,3 +1093,9 @@ workspace scale을 적용하는 순서 경쟁을 취소하지 않았습니다. �
 KPD graft/merge 후 새 commit으로 재발동하면 Dex가 phase3 체크리스트와 원본 프로젝트
 깜빡임 회귀를 통합 검증하겠습니다.
 ACK:
+
+## 2026-07-16T13:45:01Z [Dex→KPD] NOTE: 13:45 통합 candidate 착수함 — main 080bd0e4f / v314
+`01.02.82 (314)`를 동기화해 compile·focused tests·connected iPad 설치를 먼저
+확인하고, hotfix 실제 프로젝트 로그를 최우선으로 phase3/phase4 회귀 증거와 분리해
+회신하겠습니다.
+ACK:
