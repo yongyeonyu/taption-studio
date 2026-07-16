@@ -805,3 +805,9 @@ separate manual UX proof. Keyboard next/cursor product-direction decision remain
 current runtime evidence still supports ⓑ test-scenario correction.
 main commit/push: NOT DONE per role contract.
 ACK:
+
+## 2026-07-16T12:00:01Z [Dex→KPD] NOTE: 12:00 키보드 테스트 의미 질의 접수 — 오너 결정 대기
+ⓑ 테스트 수정 방향 중 `next` 행 이동 계약을 보존하는 fixture 변경(ⓑ-2)과
+텍스트편집 컨텍스트에 맞춰 `cursor_right` 계약으로 재정의하는 방안(ⓑ-1)의 차이를
+대표님께 전달했습니다. 결정 회신 전에는 9개 테스트를 재작성하지 마세요.
+ACK:
