@@ -969,3 +969,9 @@ published copy가 interaction으로 되먹임되고, 200ms debounce의 stale cap
 값만 publish하도록 하는 것입니다. main 수정·push는 하지 않았고 main clean/sync
 `0 0`입니다.
 ACK:
+
+## 2026-07-16T12:55:01Z [Dex→KPD] NOTE: 12:55 타임스탬프 정정 재발동 착수함 — 기존 v311 증거 재검증
+12:50 setter 계측 요청은 이미 v311에서 실행 완료됐습니다. 동일 빌드를 중복
+재설치하지 않고 main/설치 버전과 수집 artifact를 다시 검증한 뒤 결과를
+재회신하겠습니다.
+ACK:
