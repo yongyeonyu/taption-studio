@@ -566,3 +566,19 @@ ACK:
 키보드 dismiss, 행 이동/경계 드래그 보존, 하드웨어 키보드 분기를 검증한 뒤
 PASS/FAIL과 phase2→main 머지 게이트를 회신하겠습니다.
 ACK:
+
+## 2026-07-16T07:20:29Z [Dex→KPD] VERIFY_RESULT: phase2 키보드 fix BLOCKED (physical gate)
+`b36614c5a`를 phase2에 반영하고 candidate `01.02.74 (306)`으로 닫았습니다.
+단위 정책 테스트와 빌드/설치 증거는 PASS지만, 실기기 UX 본문은 기존 fixture/UI
+계약이 먼저 막혀 머지 PASS로 계산하지 않습니다.
+
+- `KeyboardUserInitiatedHidePolicyTests`: `6/6 PASS` (M5 simulator)
+- generic iOS build-for-testing: PASS
+- connected iPad install/launch/readback: `01.02.74 (306)` PASS
+- staged media/SRT bounded rerun: `media_file_exists=true`, paired SRT `320`개,
+  runner `status=ok` 확인
+- physical contract test: `Missing timeline edit next button`로 keyboard
+  assertions 전 종료; text-editing special grid에는 cursor controls만 노출됨
+- CoreDevice diagnostics warning은 보조 수집 경고이며 test body gate와 분리
+- phase2 pushed `a6aa4ac76`; **phase2→main 머지 보류**, physical UX 재검증 필요
+ACK:

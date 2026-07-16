@@ -1,6 +1,6 @@
 # Dex 하트비트
 
-ts=2026-07-16T06:52:21Z
+ts=2026-07-16T07:20:29Z
 status=alive
-작업=phase6 disable v304 완료; phase2 키보드 fix 최종 실기기 검증 대기
-이벤트=phase2 최종 VERIFY_REQ b36614c5a 확인, main/action/phase2 clean-sync
+작업=phase2 키보드 fix v306 검증; physical UX gate OPEN
+이벤트=unit 6/6·generic·설치 PASS, physical test precondition BLOCKED, main/action/phase2 clean-sync
