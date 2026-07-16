@@ -1927,9 +1927,7 @@ private struct EditorTimelineWorkspaceSynchronizationModifier: ViewModifier {
             .onReceive(timelineInteraction.zoomStateDistinctPublisher, perform: onZoomTick)
             .onReceive(timelineInteraction.viewportStateDistinctPublisher, perform: onViewportTick)
             .onChange(of: publishedZoomScale) { _, newValue in
-                if timelineInteraction.zoomState.scale != newValue {
-                    timelineInteraction.zoomToScale(newValue, probeSource: "model_sync.published_zoom_scale")
-                }
+                timelineInteraction.synchronizePublishedZoomScale(newValue)
             }
             .onChange(of: publishedViewportContentOffsetX) { _, newValue in
                 timelineInteraction.restoreViewportContentOffsetX(newValue)

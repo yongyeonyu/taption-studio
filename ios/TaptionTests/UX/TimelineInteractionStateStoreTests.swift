@@ -80,6 +80,67 @@ final class TimelineInteractionStateStoreTests: XCTestCase {
         XCTAssertEqual(settledScales, [8.0], "the debounce must publish what the zoom is now")
     }
 
+    func testPublishedWorkspaceScaleCancelsPreRestoreDebounce() async {
+        let store = TimelineInteractionStateStore()
+        var settledScales: [Double] = []
+
+        // Real project loading can install the onReceive subscription while the
+        // store is still at fit scale. It schedules that old value against the
+        // project scale immediately before the adjacent onChange restores 216.57.
+        store.scheduleZoomScalePropagation(
+            scale: 1.0,
+            publishedScale: 216.57,
+            onSettled: { settledScales.append($0) }
+        )
+        store.synchronizePublishedZoomScale(216.57)
+
+        try? await Task.sleep(nanoseconds: 400_000_000)
+        XCTAssertEqual(store.zoomState.scale, 216.57)
+        XCTAssertTrue(
+            settledScales.isEmpty,
+            "the pre-restore fit-scale publish must not survive the authoritative workspace sync"
+        )
+    }
+
+    func testMatchingPublishedScaleCancelsRedundantDebounce() async {
+        let store = TimelineInteractionStateStore()
+        var settledScales: [Double] = []
+
+        store.zoomToScale(6.0)
+        store.scheduleZoomScalePropagation(
+            scale: 6.0,
+            publishedScale: 1.0,
+            onSettled: { settledScales.append($0) }
+        )
+        store.synchronizePublishedZoomScale(6.0)
+
+        try? await Task.sleep(nanoseconds: 400_000_000)
+        XCTAssertEqual(store.zoomState.scale, 6.0)
+        XCTAssertTrue(
+            settledScales.isEmpty,
+            "an already-published current scale must settle the pending write without another model callback"
+        )
+    }
+
+    func testCompletedDebounceIsNotFlushedAgain() async {
+        let store = TimelineInteractionStateStore()
+        var settledScales: [Double] = []
+
+        store.zoomToScale(5.0)
+        store.scheduleZoomScalePropagation(
+            scale: 5.0,
+            publishedScale: 1.0,
+            onSettled: { settledScales.append($0) }
+        )
+        try? await Task.sleep(nanoseconds: 400_000_000)
+        store.flushZoomScalePropagation(
+            publishedScale: 1.0,
+            onSettled: { settledScales.append($0) }
+        )
+
+        XCTAssertEqual(settledScales, [5.0], "a completed debounce must not remain pending at editor exit")
+    }
+
     func testScheduleSkipsWhenScaleAlreadyPublished() async {
         let store = TimelineInteractionStateStore()
         var settledScales: [Double] = []

@@ -48,6 +48,22 @@ final class TimelineInteractionStateStore: ObservableObject {
         )
     }
 
+    /// Accepts a new authoritative view-model value, such as an asynchronously
+    /// restored project workspace scale. A SwiftUI `onReceive` subscription can
+    /// schedule the store's pre-restore scale before the adjacent `onChange`
+    /// delivers this value. Cancel that obsolete publish before applying the
+    /// model value, otherwise the two callbacks can keep re-driving each other.
+    func synchronizePublishedZoomScale(
+        _ scale: Double,
+        probeSource: String = "model_sync.published_zoom_scale"
+    ) {
+        pendingZoomScalePropagation?.cancel()
+        pendingZoomScalePropagation = nil
+        let resolvedScale = TimelineZoomState.clampedScale(scale)
+        guard zoomState.scale != resolvedScale else { return }
+        zoomState.zoomToScale(resolvedScale, probeSource: probeSource)
+    }
+
     func restoreViewportContentOffsetX(_ value: Double) {
         guard value.isFinite else { return }
         let offset = CGFloat(value)
@@ -79,6 +95,7 @@ final class TimelineInteractionStateStore: ObservableObject {
         pendingZoomScalePropagation = Task { @MainActor in
             try? await Task.sleep(nanoseconds: 200_000_000)
             guard !Task.isCancelled else { return }
+            pendingZoomScalePropagation = nil
             // Publish what the zoom is NOW, not what it was when this was
             // scheduled. EditorCanvasView feeds the published copy back into
             // this store, so republishing a 200ms-old scale re-drove the zoom

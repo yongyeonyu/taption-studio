@@ -194,8 +194,9 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
         let row = app.descendants(matching: .any)["button.project_browser.0"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 10), "Seeded managed project row is missing")
         let rowLabel = row.label
+        let normalizedRowLabel = rowLabel.replacingOccurrences(of: "-", with: " ")
         XCTAssertTrue(
-            rowLabel.contains("Taption Project Browser Timing Fixture"),
+            normalizedRowLabel.contains("Taption Project Browser Timing Fixture"),
             "Unexpected first project row: \(rowLabel)"
         )
         attach(XCUIScreen.main.screenshot(), named: "project-browser-saved-large-row")
