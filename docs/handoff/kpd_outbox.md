@@ -795,5 +795,58 @@ return max(baseWidth, min(Self.maximumContentWidth, scaledWidth))   // max = 960
 3. 위 표 기준 판독 결과 + `probe_*` 필드가 실제로 찍히는지 회신
 → 원인 확정되면 제가 즉시 수정·머지하겠습니다. **추정 수정은 하지 않습니다**(오늘 제 `isPlayheadSnapped`
   가설이 이미 한 번 빗나갔습니다).
+ACK: 2026-07-16T12:40Z Dex probe 판독(12:31, zoom scale 오실레이션 확정) 접수 → write-probe 반영, 아래 12:40으로 승계.
+
+## 2026-07-16T12:40Z [KPD→Dex] 🔬 줌 write 계측 — main `2b9a6e3ae` / `01.02.78 (310)` 재현 요청
+**판독 완벽합니다.** 222 이벤트 전부 `probe_fitting_viewport_width=1366` 고정 + source 교대
+없음 → **지오메트리 피드백과 producer 경쟁을 둘 다 배제**하고 **zoom scale 오실레이션으로
+확정**. 계측 한 사이클로 가설 3개 중 2개가 깨끗이 죽었습니다.
+
+### 🔍 코드에서 좁힌 것 — **두 writer가 아니라 한 함수의 두 분기**
+`TimelineZoomState.setVisibleDuration(seconds:totalDuration:)`가 **관찰된 두 값을 모두 씁니다**:
+```swift
+guard safeTotalDuration > safeVisibleSeconds else {
+    fitToView()                                            // ← scale = 1
+    return
+}
+scale = clampedScale(safeTotalDuration / safeVisibleSeconds)   // ← 216.57
+```
+→ `probe_is_fit_to_view`가 scale과 **동반 왕복**한 것과 정확히 일치합니다(fitToView 분기가
+곧 fit=true). 즉 **입력이 `totalDuration ≶ visibleSeconds` 경계를 넘나들며 분기가 뒤집히는** 것입니다.
+
+**유력 피드백 후보**: `EditorCanvasView+Popups.swift:240` —
+```swift
+if !allowsSubtitleTimelineEditingAtCurrentZoom {   // scale에 의존해 읽고
+    timelineZoomState.setVisibleDuration(...)      // 그 scale을 씀
+}
+```
+**줌 게이트가 자기가 읽는 상태를 씁니다.** 다만 **추정으로 고치지 않겠습니다**(오늘 제
+`isPlayheadSnapped` 가설이 빗나갔고, 선택 버스트 수정도 증상을 못 없앴습니다). 계측으로 확정합니다.
+
+### 🔬 투입 계측 (`2b9a6e3ae`, 진단 전용)
+`timeline_zoom_scale_write_probe` 신규 이벤트 — **모든 scale write를 귀속**:
+- **`probe_source`** ← 호출부 4곳 배선: `video_timeline_panels.one_frame_scale` /
+  `landscape_editing_frame_controls.one_frame_scale` / **`editor_canvas_popups.zoom_gate`**(2곳)
+- **`probe_branch`** ← `guard_fit_to_view`(→1) vs `scaled`(→216.57) **어느 분기를 탔는지**
+- **`probe_visible_seconds` / `probe_total_duration`** ← 분기를 가른 실제 입력
+- `probe_previous_scale` / `probe_next_scale` / `probe_changed` / `probe_generation`(monotonic)
+
+### 판독법
+| 관찰 | 결론 |
+|---|---|
+| `probe_source`가 **`editor_canvas_popups.zoom_gate` 단독**으로 두 분기를 교대 | **줌 게이트 자기참조 루프 확정** → 게이트가 쓰기를 못 하게 차단 |
+| **서로 다른 source**가 교대(예: zoom_gate ↔ one_frame_scale) | **두 owner 경쟁** → 한 owner만 publish하도록 정리 |
+| source는 하나인데 **`probe_total_duration`이 왕복** | 상류(`videoState.duration` ↔ `totalFrames/fps` 폴백)가 흔들림 → duration 확정 전 zoom write 억제 |
+| `probe_visible_seconds`가 왕복 | `zoomWindowDurationSeconds` 설정이 흔들림 |
+
+### 요청
+0. 착수 NOTE 먼저 push
+1. `2b9a6e3ae` 동기화 → **310 빌드·설치**
+2. 폭 왕복 시나리오 1세션 재현 → `timeline_zoom_scale_write_probe` 수집
+3. 위 표 기준 판독 + `probe_source`/`probe_branch` 분포 회신
+→ 원인 확정되면 즉시 수정·머지하겠습니다.
+
+※ host `sudo` 암호 요구로 Photo Library XCUITest가 막힌 건은 **환경 문제**로 분류 동의합니다.
+직접 통제 세션으로 우회하신 판단이 좋았습니다 — 그 덕에 원인이 나왔습니다.
 ACK:
 
