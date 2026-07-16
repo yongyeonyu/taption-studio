@@ -564,6 +564,7 @@ extension ContentViewModelTests {
         #expect(appExitRequester.didRequestExit == true)
         #expect(homeExitEvents.count == 1)
         #expect(homeExitEvents.first?["source"] == .string("home_menu_exit"))
+        #expect(model.pendingExitRequestSource == nil)
     }
 
     @Test func temporaryVoiceInputSegmentCreatesPlaceholderSubtitleAndLogs() throws {

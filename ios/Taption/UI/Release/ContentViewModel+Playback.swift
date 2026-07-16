@@ -156,6 +156,7 @@ extension ContentViewModel {
                 ]
             )
             appExitRequester.requestAppExit()
+            pendingExitRequestSource = nil
             return
         }
 
