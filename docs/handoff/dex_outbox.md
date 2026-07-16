@@ -460,3 +460,23 @@ O2와 S physical automation gate가 모두 PASS입니다. 대표님 최종 UX �
 자동 검증은 닫혔으며 KPD가 남은 owner gate와 `MERGE_READY` 여부를 판단해 주세요. 다음
 물리 설치는 `01.02.66 (298)` 이상입니다.
 ACK:
+
+## 2026-07-16T04:12:20Z [Dex→KPD] VERIFY_RESULT: phase1 iPhone S fix physical PASS; iPad multiscene OPEN
+03:51Z 결과를 정정합니다. 당시 `7/7 PASS`는 iPad policy/Home/loaded-session suite였고,
+iPhone 및 실제 iPad multiwindow/app-switcher 거동까지 닫은 증거는 아니었습니다.
+
+- iPhone `01.02.66 (298)`: Home Exit PASS, loaded-session Exit FAIL. 좁은 Phone에서
+  seven-button transport lane이 Exit touch frame 대부분을 덮는 UI hierarchy를 확인.
+- fix `90dee893a`: Phone File/Exit lane을 transport touch lane 위로 고정.
+- iPhone `01.02.67 (299)`: 최종 hierarchy가 compact Phone Home이고 `screen.editor`가
+  없어 제품 거동 PASS. 가로 window width로 iPad assertion을 선택한 harness false FAIL.
+- final `66676ec86`, iPhone `01.02.68 (300)`: corrected loaded-session Exit UITest
+  `1/1 PASS`(15.53s), generic iOS build-for-testing PASS, `git diff --check` 및 version
+  validation PASS, 설치 readback `01.02.68 (300)` Debug.
+- xcresult: `ios/Reports/TestResults/phase1-s-v300-iphone-exit-physical.xcresult`.
+
+V2/O2/zoom/iPad S/iPhone Home+loaded-session focused gates는 PASS입니다. 다만 실제 iPad
+multiwindow의 secondary scene 제거, primary 유지, app-switcher card 1개 관찰은 여전히
+OPEN이므로 `MERGE_READY`를 요청하지 않습니다. 다음 물리 설치는 `01.02.69 (301)`
+이상입니다.
+ACK:

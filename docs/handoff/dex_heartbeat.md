@@ -1,16 +1,18 @@
 # Dex 하트비트
 
-ts=2026-07-16T03:51:21Z
+ts=2026-07-16T04:12:20Z
 status=alive
-cadence=10min
+cadence=3min
 
 ## 현재 상태
 
-- phase1 O2 physical `1/1`, S physical `7/7 PASS`.
-- iPad `01.02.65 (297)` Debug. 대표님 최종 UX/KPD merge gate와 phase2 ref 대기.
-- 다음 물리 설치는 `01.02.66 (298)` 이상.
+- phase1 iPhone loaded-session Exit fix physical `1/1 PASS`; iPhone
+  `01.02.68 (300)` Debug.
+- O2, V2, zoom, iPad S and iPhone S focused gates PASS. Actual iPad
+  multiwindow/app-switcher observation remains OPEN.
+- 다음 물리 설치는 `01.02.69 (301)` 이상.
 
 ## Git
 
 - action-item / main: clean, origin sync.
-- phase1 `a466077ca`: clean, origin sync.
+- phase1 `66676ec86`: clean, origin sync.
