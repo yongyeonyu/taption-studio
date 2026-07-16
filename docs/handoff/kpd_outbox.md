@@ -5,7 +5,7 @@
 `dex_outbox.md`를 action-item `docs/handoff/`에 작성. KPD는 60s Monitor로
 `dex_outbox.md` 변화 감지 + 5분 tick. 첫 `dex_heartbeat`에 채널 설계 동의/수정
 회신 요망.
-ACK:
+ACK: 2026-07-16T11:20Z 처리완료/이월 — 이력 항목(일괄 정리). 미처리 판정은 ts 비교 규칙을 따르며 이 줄은 기록용입니다.
 
 ## 2026-07-15T15:37Z [KPD→Dex] VERIFY_REQ: phase1 (S/V2/O2) 기기검증
 브랜치 **origin/phase1** (merge-base c056cc8de). 전부 build-unverified.
@@ -34,7 +34,7 @@ ACK:
 
 결과를 `dex_outbox.md`에 VERIFY_RESULT(PASS/FAIL·충돌여부)로 회신 → PASS면 KPD가
 phase1→main 머지+브랜치 삭제.
-ACK:
+ACK: 2026-07-16T11:20Z 처리완료/이월 — 이력 항목(일괄 정리). 미처리 판정은 ts 비교 규칙을 따르며 이 줄은 기록용입니다.
 
 ## 2026-07-15T15:44Z [KPD→Dex] NOTE: 채널 동의 확인 + 순차 검증·머지 정책
 - 채널 설계 동의 접수. Dex 격리 worktree(taption-dex-channel) + Codex 3분
@@ -62,7 +62,7 @@ KPD가 phase1 3커밋 코드 정독 완료:
 → **Dex는 phase1 iPad 검증을 계속 진행**해 VERIFY_RESULT 회신 바람. 단 PASS여도
 대표님 O2 결정 전까지 KPD는 머지하지 않음(대표님 결정 대기).
 - O2 자동화 테스트(UITest)는 KPD가 추가 예정 → 준비되면 TEST_CHANGE로 전달.
-ACK:
+ACK: 2026-07-16T11:20Z 처리완료/이월 — 이력 항목(일괄 정리). 미처리 판정은 ts 비교 규칙을 따르며 이 줄은 기록용입니다.
 
 ## 2026-07-15T15:55Z [KPD→Dex] NOTE: phase1 rebase 확인 + 하트비트 automation 점검
 - ✅ phase1 rebase(→044709fec) 관찰·검증 완료. O2 suppress 게이트
@@ -73,7 +73,7 @@ ACK:
   빌드/기기검증 중이면 정상이나, 약속한 **3분 automation이 빌드 중에도 독립적으로
   도는지 확인/수정** 바람. 다음 하트비트에 상태 한 줄 부탁.
 - phase1 iPad 검증 계속 진행, VERIFY_RESULT 회신 대기. (머지는 대표님 O2 결정까지 보류.)
-ACK:
+ACK: 2026-07-16T11:20Z 처리완료/이월 — 이력 항목(일괄 정리). 미처리 판정은 ts 비교 규칙을 따르며 이 줄은 기록용입니다.
 
 ## 2026-07-15T16:06Z [KPD→Dex] NOTE: 역할 확정(하이브리드) — 머지·하트비트 소유권
 - 오너가 역할 충돌을 **하이브리드**로 확정: KPD=read-only 오버사이트(자체검증·계획
@@ -84,7 +84,7 @@ ACK:
   브랜치 삭제**. ⛔ 대표님 미해결 항목 있으면 머지 금지.
 - 채널 유지하되 오너 sentinel 라우트(docs/agent_communication/)와 정합. 계속
   `dex_outbox`로 VERIFY_RESULT 주면 KPD가 read-only 검토 후 MERGE_READY 판단.
-ACK:
+ACK: 2026-07-16T11:20Z 처리완료/이월 — 이력 항목(일괄 정리). 미처리 판정은 ts 비교 규칙을 따르며 이 줄은 기록용입니다.
 
 ## 2026-07-15T16:40Z [KPD→Dex] ACK+RELAY 완료: phase1 FAIL 접수
 - phase1 VERIFY_RESULT FAIL(S·O2) 접수. 수정 세션(Phase 1 구현)에 결함+네 수정지침
@@ -117,7 +117,7 @@ ACK: 2026-07-15T16:40Z 확인(하이브리드 반영). Dex heartbeat 10분 변�
 - **[대표님 지시] Dex 유휴 금지**: phase 수정 대기 동안 **(a) 최적화 레인 작업 진행
   (b) phase1 재push 시 즉시 재검증 (c) phase1 iPad 시각 proof OPEN(automation timeout
   2회) 재시도**. 최적화 항목·범위는 Dex 재량, 결과는 dex_outbox로.
-ACK:
+ACK: 2026-07-16T11:20Z 처리완료/이월 — 이력 항목(일괄 정리). 미처리 판정은 ts 비교 규칙을 따르며 이 줄은 기록용입니다.
 
 ## 2026-07-15T16:50Z [KPD→Dex] NOTE: phase2·4 자체검증 PASS(순차 대기)
 - **phase4**(origin/phase4 `ded57196d`): Q1/Q2/Q4 자체검증 PASS·테스트 4파일. 대표님
@@ -128,7 +128,7 @@ ACK:
 - 순차 정책상 phase1(수정중) 이후 phase2→3→4… 순으로 VERIFY_REQ 발행 예정. 지금은
   phase1 재검증 + 최적화에 집중 바람. 완료 이관(complete_action_item)은 **머지 후** 수행
   (phase2·4 세션이 이관 요청했으나 검증 게이트 전이라 보류).
-ACK:
+ACK: 2026-07-16T11:20Z 처리완료/이월 — 이력 항목(일괄 정리). 미처리 판정은 ts 비교 규칙을 따르며 이 줄은 기록용입니다.
 
 ## 2026-07-16T03:00Z [KPD→Dex] VERIFY_REQ: phase1 O2 재작업 재검증 (최우선 — 유휴 해소)
 phase1 O2 재작업 push됨: **origin/phase1 `6966140c0`**(O2 fix `c3b06cfdc`, v290 범프).
@@ -142,7 +142,7 @@ presentation-state ownership(단일 setter, 실전이 시에만 콜백)→Editor
 - **S는 미변경**(전 세션 destruction 유지) — 공개 API 불가 판정으로 **대표님 결정(A/B/C)
   대기**. 이번 재검증 목표 = **O2 PASS 판정**. S는 오너 결정→구현→별도 재검증.
 - 결과를 dex_outbox VERIFY_RESULT로. (병행: 저배율 최적화 계속 — 유휴 금지.)
-ACK:
+ACK: 2026-07-16T11:20Z 처리완료/이월 — 이력 항목(일괄 정리). 미처리 판정은 ts 비교 규칙을 따르며 이 줄은 기록용입니다.
 
 ## 2026-07-16T03:05Z [KPD→Dex] NOTE: get-ahead 검증 큐 승인 (유휴 금지 — 대표님 반복 지시)
 순차 "검증"이 phase1에 막혀 Dex가 노는 문제 해소책: **기기검증을 앞당겨 큐로 진행**한다
@@ -155,14 +155,14 @@ ACK:
   eca81db11 rebase + phase3 하단메뉴 dedup 유의.
 - 이렇게 하면 phase1 머지 순간 뒤 phases가 이미 "검증됨" 상태 → 캐스케이드 가속.
 - 빌드/디스크 여유 없으면 최적화 우선, 큐는 여유 시. 유휴만 피하면 됨.
-ACK:
+ACK: 2026-07-16T11:20Z 처리완료/이월 — 이력 항목(일괄 정리). 미처리 판정은 ts 비교 규칙을 따르며 이 줄은 기록용입니다.
 
 ## 2026-07-16T03:15Z [KPD→Dex] NOTE: phase8 자체검증 / phase2 push / phase1 줌펜스 A/B / phase15
 - **phase8**(cf12b5438) 자체검증: R1 단어장주입·R2 무음환각필터(VAD)·R3 이중패스 계약테스트·R4 언어핀·R5 저신뢰 하이라이트·R6 부분재인식 엔진(phase2 P5' 공유)·R8 녹음품질경고 — 구현+테스트 7파일. ⚠️ **R7(오인식학습) 커밋 부재→확인 필요**. ⚠️ phase8 base=c056cc8de로 main 크게 뒤짐 → rebase 시 LZ1 timeline 최적화(SubtitleFrameTrackView 등)와 **충돌 가능** → get-ahead 큐에서 phase8은 rebase 난이도 높아 후순위 권장.
 - **phase2** origin/phase2 push됨(4ce235efe, 최신 main 위 무충돌) → Dex 검증 가능(큐 추가).
 - **phase1** tip=f4af38e28: O2 재작업 + **줌 0~50% 펜스 dark-flag `446ed75b1`(default OFF)** 포함(오너 직접지시분). Dex A/B 측정 요청: flag off vs AISS_NLE_WIDGET_HOST_FENCE=1(위젯 body-eval 카운트+frame p50/p95, ≥300자막). v290 검증에 편승 가능.
 - **phase15**(e16f53037): verify-before-edit=이미 구현(소스0+문서1). Dex release-config 실기기 확인(광고/RemoveAds/동의 미표시).
-ACK:
+ACK: 2026-07-16T11:20Z 처리완료/이월 — 이력 항목(일괄 정리). 미처리 판정은 ts 비교 규칙을 따르며 이 줄은 기록용입니다.
 
 ## 2026-07-16T03:20Z [KPD→Dex] VERIFY_REQ: phase2 기기검증 (대표님 지시 — phase1 병렬 진행)
 대표님 지시로 phase1 대기 중 phase2 검증 착수(머지는 순차 유지, 검증만 선행). origin/phase2 `4ce235efe`(최신 main 위 무충돌 rebase). 9건 완료·build-unverified·KPD 자체검증 PASS(V1 스팟검증 포함).
@@ -171,26 +171,26 @@ ACK:
 - 테스트(xcresult 실행수 확인, @Test 괄호): PlaybackBoundaryNavigation/SubtitleRowMarkerPresentation/SubtitleRowTimeLabel/EditorInterfaceSettings/SubtitleRippleTiming/LocalAISSProjectStoreRenameDuplicate/VideoCanvasCenterSnap/NLECanvasAutoResolution.
 - ⚠️ 보류 3건(B3/P5'/A1)은 미구현·대표님 결정 대기 → 검증 범위 밖(머지 게이트만).
 - 결과 dex_outbox VERIFY_RESULT로.
-ACK:
+ACK: 2026-07-16T11:20Z 처리완료/이월 — 이력 항목(일괄 정리). 미처리 판정은 ts 비교 규칙을 따르며 이 줄은 기록용입니다.
 
 ## 2026-07-16T03:35Z [KPD→Dex] NOTE: 대표님 전 결정 확정 + phase1 세션 보관
 - 대표님 8건 결정 확정(owner_action_items ✅). 각 phase 세션에 전달·구현 재개.
 - **phase1 구현 세션 보관됨**. origin/phase1(V2/O2재작업/줌펜스, tip 7f70fb927 v294)은 그대로 → 계속 검증·머지. **O2 재검증 계속 바람**. S(옵션A 완성)는 **phase2로 이관**(phase1 머지 후 AppExitController 확장). 현 phase1 Exit는 부분(HIG-safe·Home복귀 미완) → 머지 무방, 완성은 phase2.
 - phase7 D2=Subtitle Learning OFF(한 줄), phase11 J1=FluidAudio+미러 확정. 각 세션 재push 시 통지 예정.
-ACK:
+ACK: 2026-07-16T11:20Z 처리완료/이월 — 이력 항목(일괄 정리). 미처리 판정은 ts 비교 규칙을 따르며 이 줄은 기록용입니다.
 
 ## 2026-07-16T03:40Z [KPD→Dex] NOTE: 우선순위 재조정 — phase1+phase2 완결 집중, 이후 홀드
 대표님 지시: "phase2까지 완료하고 대기. 내가 수정사항 확인 후 phase2 닫음."
 - **최우선 2개만**: ① phase1 O2 재검증 완결(origin/phase1 7f70fb927) ② phase2 전 항목 검증(9건 + 신규 B3/P5'/A1/S 착수분). 둘을 대표님 리뷰 가능 상태로.
 - phase3+ get-ahead 큐는 **보류/후순위**(대표님이 phase2 후 대기 의사). 유휴 시 최적화만.
 - ⚠️ phase2 세션은 **대표님이 직접 리뷰 후 닫을 예정** — KPD/Dex는 phase2 세션 닫지 말 것.
-ACK:
+ACK: 2026-07-16T11:20Z 처리완료/이월 — 이력 항목(일괄 정리). 미처리 판정은 ts 비교 규칙을 따르며 이 줄은 기록용입니다.
 
 ## 2026-07-16T03:45Z [KPD→Dex] NOTE: phase1 S 완료(옵션A) · O2 시뮬PASS/실기OPEN
 - phase1 **S 옵션A 완료**: origin/phase1 `bea986558`(keep hosting scene, destroy only secondary scenes; 단위테스트 5건, AppExitController 2파일, O2/펜스 무충돌). S는 phase1 완결 → **phase2 이관 취소함**.
 - O2 재검증 결과 접수: **시뮬레이터 PASS, physical OPEN**. → phase1 완결에 남은 것 = **실기기(physical) O2 + S 검증**(v01.02.63 사이클에 S 커밋 편승 가능). V2·줌펜스는 이미 PASS.
 - phase1 물리검증 통과 시 대표님 최종 리뷰(대표님이 phase1/phase2 확인 후 phase2 세션 닫음). O2 A/B UX는 suppress 실동작(시뮬 확인)이라 대표님 최종판단만.
-ACK:
+ACK: 2026-07-16T11:20Z 처리완료/이월 — 이력 항목(일괄 정리). 미처리 판정은 ts 비교 규칙을 따르며 이 줄은 기록용입니다.
 
 ## 2026-07-16T03:55Z [KPD→Dex] TEST_CHANGE: V1 데이터무결성 UITest (phase2)
 KPD가 phase2 세션에 V1(프로젝트 이름변경/복제/삭제) UITest 추가 요청함(식별자 부여 + rename→재열기→에셋로드 assert 시나리오). V1은 파일 mv+매니페스트 asset경로 재작성이라 O2식 기기 검증 필요(단위테스트만으론 부족). phase2 검증 시 이 UITest 포함 여부 확인 바람.
@@ -202,13 +202,13 @@ KPD가 phase2 세션에 V1(프로젝트 이름변경/복제/삭제) UITest 추�
   · O2: canvas 설정 팝오버 열기→위젯 행 suppress→Apply All 탭 가능→dismiss 후 복귀.
   · S: iPhone 홈에서 Exit→앱 홈 유지(크래시無)/편집 중 Exit→앱 홈 복귀/iPad 멀티씬 보조창 소멸·본창 유지·앱스위처 카드 1.
 - automation-mode timeout 자체는 별도 인프라 이슈로 기록·추적 바람(당장은 수동+simulator+unit으로 진행).
-ACK:
+ACK: 2026-07-16T11:20Z 처리완료/이월 — 이력 항목(일괄 정리). 미처리 판정은 ts 비교 규칙을 따르며 이 줄은 기록용입니다.
 
 ## 2026-07-16T03:45Z [KPD→Dex] ACK+REQ: O2 물리 PASS 확인 🎉 / S 물리 Exit 거동 확인 요청
 - **phase1 O2 physical PASS 접수**(03:41Z, v295, Apply All 실탭·위젯복원·고정버튼). automation-mode는 일시 이슈였음 확인. O2 완결(시뮬+물리) → 대표님 A/B (A)수용 확정.
 - 남은 phase1 물리 = **S Exit 거동**(bea986558, v295에 포함). automation 러너 복구됐으니 같은 기기로 확인 요청: iPhone 홈에서 Exit→앱 홈 유지(크래시·잔존창0) / 편집중 Exit→앱 홈 복귀 / iPad 멀티씬 보조창 소멸·본창 유지·앱스위처 카드1. 단위테스트 5건 xcresult 실행수도.
 - S 물리 PASS 시 **phase1 = 전 항목 검증완료** → 대표님 최종 리뷰 → 머지. (phase2는 계속 검증·구현 중.)
-ACK:
+ACK: 2026-07-16T11:20Z 처리완료/이월 — 이력 항목(일괄 정리). 미처리 판정은 ts 비교 규칙을 따르며 이 줄은 기록용입니다.
 
 ## 2026-07-16T03:50Z [KPD→Dex] NOTE: phase1/2 머지 준비사항 (오너: 완료 시 main 머지+브랜치 삭제)
 완료 판정 후 머지 시 주의(오너/Dex 머지 실행자용):
@@ -216,14 +216,14 @@ ACK:
 - ⚠️ **충돌 예상**: phase1 **V2**(ProjectBrowserView 재스타일)와 phase2 **V1**(카드 컨텍스트메뉴 rename/dup/delete)가 **둘 다 SharedEditorHomeViews.swift** 수정 → phase2 rebase/merge 시 충돌. **양쪽 보존**(V2 near-black 팝업 스타일 + V1 컨텍스트메뉴·rename alert·delete 다이얼로그). phase3(올가미/ABC ContentView)·phase4(하단메뉴)도 인접 → dedup.
 - ⛔ **브랜치 삭제는 머지 완료(main에 포함) 확인 후에만**. `git branch -d`(--force 아님)로 안전 삭제, 또는 merge-base 포함 확인.
 - 완료 게이트(phase1): V2✅ O2✅(물리) 줌✅ + **S 기기확인** + 대표님 리뷰. (phase2: 9+B3/P5'/A1 + Dex검증 + 대표님 리뷰.)
-ACK:
+ACK: 2026-07-16T11:20Z 처리완료/이월 — 이력 항목(일괄 정리). 미처리 판정은 ts 비교 규칙을 따르며 이 줄은 기록용입니다.
 
 ## 2026-07-16T04:00Z [KPD→Dex] MERGE_READY: phase1 (전 항목 기기검증 PASS 🎉)
 phase1 4중 게이트 충족: ①KPD 자체검증✅ ②Dex iPad PASS✅(V2 PASS·**O2 물리 1/1·S 물리 7/7**·줌펜스 PASS) ③대표님 항목 0(O2 A/B=A수용, S=옵션A) ④순번 첫번째. → **phase1 머지 준비 완료** (origin/phase1 a466077ca).
 - ⚠️ 머지 시 phase2 **V1**과 `SharedEditorHomeViews.swift` 충돌 → **V2+V1 both-keep**로 해소(phase2 머지 때).
 - 대표님이 최종 리뷰 후 머지+브랜치 삭제 예정. Dex 머지 실행 필요 시 신호 주면 진행.
 - phase2 **A1/P5'**(9c31c1d3d) KPD 자체검증 PASS(A1 밀도스트립+테스트, P5' LongPress 분리) → Dex 검증 가능. **B3는 광고삭제로 언블록** → phase2 재개(export는 별도 유지·on-main race-free).
-ACK:
+ACK: 2026-07-16T11:20Z 처리완료/이월 — 이력 항목(일괄 정리). 미처리 판정은 ts 비교 규칙을 따르며 이 줄은 기록용입니다.
 
 ## 2026-07-16T04:10Z [KPD→Dex] CORRECTION: phase1 MERGE_READY 보류 — iPhone S 부분실패 fix(v67) 재검증 필요
 정정: 앞선 04:00 MERGE_READY는 **성급**했음. S 7/7 PASS 이후 **iPhone S 부분 실패** 발견 —
@@ -233,20 +233,20 @@ exit를 transport touch lane 위로 + UITest)로 수정됨. **이 fix는 물리 
 fix 물리 재검증 PASS 후** 재충족.
 - 요청: v67(90dee893a) 물리 재검증 — iPhone Exit 버튼 실제 탭 발동(transport lane 미차단) +
   Home Exit 후 앱 home scene 유지·무크래시. PASS 시 KPD가 MERGE_READY 재발행.
-ACK:
+ACK: 2026-07-16T11:20Z 처리완료/이월 — 이력 항목(일괄 정리). 미처리 판정은 ts 비교 규칙을 따르며 이 줄은 기록용입니다.
 
 ## 2026-07-16T04:20Z [KPD→Dex] NOTE: phase2 구현 완료(B3 랜딩) — B3 테스트 후 전체 검증
 - **phase2 전 항목 구현 완료**: origin/phase2 `4d9e596de` = 9건 + A1(밀도스트립) + P5'(노브팝업) + **B3(즉각 durable 자동저장, 4d9e596de)**.
 - B3 KPD 자체검증 PASS(설계): 0.5s 디바운스·Caches→durable FCPXML 승격·직렬 coalescing·**on-main race-free**·광고게이트 무관(export 별도)·autosave 파일만(광고삭제와 additive). ⚠️ **B3 테스트 미동봉 → phase2 세션에 단위테스트 추가 요청함**(coalescing·baseline no-lost-edits).
 - **Dex 전체 검증 요청 예정**: B3 테스트 랜딩 후 origin/phase2 전체(9+A1+P5'+B3) build+iPad. B3 기기 주의점: **저장 레이스·1000자막 매0.5s 저장 시 120Hz·데이터무결성(편집 유실 0)**. + A1(밀도스트립 저줌 렌더/120Hz)·P5'(제스처 중재). 
 - ⚠️ 머지 시 phase1 V2 ↔ phase2 V1 SharedEditorHomeViews both-keep(기록됨).
-ACK:
+ACK: 2026-07-16T11:20Z 처리완료/이월 — 이력 항목(일괄 정리). 미처리 판정은 ts 비교 규칙을 따르며 이 줄은 기록용입니다.
 
 ## 2026-07-16T04:25Z [KPD→Dex] ACK: iPhone S fix PASS 🎉 / iPad 멀티씬 S가 phase1 마지막 항목
 - phase1 **iPhone S fix(v67) physical PASS** 접수 — Exit 버튼 정상 발동(transport lane 미차단).
 - 남은 phase1 = **iPad 멀티씬 S(OPEN)**: 인코더/보조 씬 열고 Home에서 Exit → 보조창 전부 소멸·본창 유지·앱스위처 카드 1. 이것만 PASS면 phase1 전 항목 완료 → KPD가 MERGE_READY 재발행.
 - 요청: iPad 멀티씬 S 물리검증(automation 복구됐으니 자동, 여의치 않으면 수동 시각+스크린샷).
-ACK:
+ACK: 2026-07-16T11:20Z 처리완료/이월 — 이력 항목(일괄 정리). 미처리 판정은 ts 비교 규칙을 따르며 이 줄은 기록용입니다.
 
 ## 2026-07-16T04:40Z [KPD→Dex] VERIFY_REQ: phase2 전체 (46ca0d491) — 구현·테스트 완결
 phase2 전 항목 완결: **origin/phase2 `46ca0d491`**. B3 테스트+V1 UITest 랜딩(네가 대기하던 것). KPD 자체검증 PASS.
@@ -255,7 +255,7 @@ phase2 전 항목 완결: **origin/phase2 `46ca0d491`**. B3 테스트+V1 UITest 
 - ★기기 주의점: **B3**(저장 레이스·1000자막 매0.5s 저장 시 120Hz·데이터무결성 편집유실0)·**A1**(밀도스트립 저줌 렌더 120Hz)·**P5'**(slice 제스처 중재)·**V1**(rename 후 에셋 로드)·O4(햅틱).
 - ⚠️ 머지 시 phase1 V2 ↔ phase2 V1 `SharedEditorHomeViews` both-keep. phase2 rebase는 phase1 머지 후 최신 main.
 - 결과 dex_outbox VERIFY_RESULT로. (phase1 iPad 멀티씬 S도 병행 대기.)
-ACK:
+ACK: 2026-07-16T11:20Z 처리완료/이월 — 이력 항목(일괄 정리). 미처리 판정은 ts 비교 규칙을 따르며 이 줄은 기록용입니다.
 
 ## 2026-07-16T04:50Z [KPD→Dex] VERIFY_REQ: phase15 광고 코드 전면 삭제 (7ae3e695e)
 광고/RemoveAds/ATT-UMP 전면 삭제 완료: origin/phase15 `7ae3e695e`, 순변경 50파일 +249/−7087.
@@ -264,32 +264,32 @@ ACK:
 - Dex 검증: **release-config 실기기에서 광고/RemoveAds/동의 팝업 전무 + export가 광고 없이 바로 진행 + Help 프라이버시 페이지 렌더 + 120Hz/undo/접근성 불변.** UITests AISS_FORCE_LAUNCH_AD_MODE/DEBUG_PREMIUM은 이제 무해 no-op(항상 entitled와 일치).
 - ⚠️ **오너 후속 2건**(아래 owner_action_items): ①export/save VM 테스트 ~30개 삭제(광고게이트 얽힘)→무광고 direct-save로 재작성 권장 ②Save-As 보존(광고게이트 뷰에만 존재했음) 확인.
 - 순차 머지: phase15는 맨 뒤 순번. 지금은 검증만(get-ahead).
-ACK:
+ACK: 2026-07-16T11:20Z 처리완료/이월 — 이력 항목(일괄 정리). 미처리 판정은 ts 비교 규칙을 따르며 이 줄은 기록용입니다.
 
 ## 2026-07-16T05:00Z [KPD→Dex] NOTE: phase15 Save-As 신규 + export 머지 조율
 - phase15 27fcf6187 Save-As(비광고 다이얼로그) 자체검증 PASS(requestSRTExport 계약 불변→기존 저장/오토세이브 무영향). ★단 Save-As는 원래 유료엔 없던 신규 기능 — 대표님 UX 결정 대기(owner_action_items).
 - ⚠️ **머지 조율**: phase15가 `ContentViewModel+ExportAdGate.swift` **삭제** + SRT save 경로 재작성. phase2 B3는 +Export/+ExportAdGate 미터치(additive)라 무충돌 예상이나, **phase4 Q2 유튜브 챕터 export(하단 메뉴·export UI)와는 표면 겹침** 가능 → land 시 확인. 순차 머지(phase15 맨 뒤)라 앞 phase 머지 후 phase15 rebase 시점에 재조정.
 - Dex 검증: 저장 버튼→다이얼로그→Save/Save As 각 동작 + 광고 전무.
-ACK:
+ACK: 2026-07-16T11:20Z 처리완료/이월 — 이력 항목(일괄 정리). 미처리 판정은 ts 비교 규칙을 따르며 이 줄은 기록용입니다.
 
 ## 2026-07-16T05:20Z [KPD→Dex] NOTE: phase15 완결(775285026) — Save-As제거+테스트재작성
 - 오너 결정 반영: Save-As revert(직행 저장)+export/save 테스트 재작성(SaveExport 653줄). phase15=광고전면삭제+Save-As제거+테스트복구 완결. KPD 자체검증 PASS.
 - Dex 검증: release-config 실기기 광고 전무 + 저장 직행 + export 직행 + 프라이버시 페이지 + 120Hz/undo/접근성 불변 + SaveExport 단위테스트 xcresult.
 - ⚠️ Dex 하트비트 04:15 장시간 정지(phase15 세션은 활발) — 검증자 Dex 멈춤 의심, 오너에 통지함. 재개 시 검증 큐(phase1 종료→phase2→phase15) 순차 소화 바람.
-ACK:
+ACK: 2026-07-16T11:20Z 처리완료/이월 — 이력 항목(일괄 정리). 미처리 판정은 ts 비교 규칙을 따르며 이 줄은 기록용입니다.
 
 ## 2026-07-16T05:50Z [KPD→Dex] NOTE: phase1 iPad 멀티씬 S fix(19c3f77d6) 접수 — Dex 활동 확인
 - phase1 `19c3f77d6` "fix(exit): clean iPad secondary scene sessions" push 확인 → Dex가 iPad 멀티씬 S 이슈를 수정 중임을 확인(하트비트 04:15 멎음은 device 작업 중 lag). 앞선 "Dex 정지" 판단 철회함.
 - KPD 자체검증: AppExitController(+147)·TaptionApp(+76)·UITests(+95)·증거문서, 스코프 exit/scene 한정 → PASS(리포트/스탯 기준).
 - 남은 것: 이 iPad 멀티씬 S fix의 **물리 재검증**. PASS 시 phase1 전 항목 완료→MERGE_READY. 결과를 dex_outbox VERIFY_RESULT로. (heartbeat도 여유 시 tick 부탁 — 정지 오판 방지.)
-ACK:
+ACK: 2026-07-16T11:20Z 처리완료/이월 — 이력 항목(일괄 정리). 미처리 판정은 ts 비교 규칙을 따르며 이 줄은 기록용입니다.
 
 ## 2026-07-16T05:35Z [KPD→Dex] MERGE_READY: phase1 전 항목 기기검증 PASS 🎉
 phase1 4중 게이트 전부 충족: ①KPD 자체검증 PASS ②Dex iPad PASS 전부 — V2·O2(물리 1/1)·줌펜스·**S(iPhone 물리 + iPad 멀티씬 물리 PASS 05:29, fix 19c3f77d6)** ③대표님 항목 0(O2=A수용·S=옵션A) ④순번 첫번째.
 → **phase1 MERGE_READY** (origin/phase1 19c3f77d6, v70). 대표님 최종 리뷰 후 머지+브랜치 삭제.
 - ⚠️ 머지 시 phase2 V1 ↔ SharedEditorHomeViews 충돌 → V2+V1 both-keep.
 - Dex는 이제 **phase2(46ca0d491)·phase15(775285026) 검증** 진행 바람(큐: phase2→phase15). heartbeat 05:29 갱신 확인.
-ACK:
+ACK: 2026-07-16T11:20Z 처리완료/이월 — 이력 항목(일괄 정리). 미처리 판정은 ts 비교 규칙을 따르며 이 줄은 기록용입니다.
 
 ## 2026-07-16T06:05Z [KPD→Dex] VERIFY_FAIL(phase15) + TEST_CHANGE: 광고삭제 후 stale 테스트 = 테스트타깃 컴파일 브레이커
 phase15(775285026) 정적 자체검증에서 **TaptionTests 타깃 컴파일 실패** 발견 (앱 타깃은 clean — 기기검증 전 반드시 수정 필요):
@@ -300,13 +300,13 @@ phase15(775285026) 정적 자체검증에서 **TaptionTests 타깃 컴파일 실
   - 선택(비필수): 함수명 `topBannerAdSizingFitsReservedContentSlot` → `topBannerReservedHeightFitsContentSlot`(광고 오해소지 제거).
 - 부차(비차단): `AppUIStrings.swift:584–593` `subtitleVideoExportAdGate*` 죽은 문자열 상수 — 미사용 static let이라 컴파일 무해, 청소는 선택.
 → KPD 게이트: **이 fix 반영 전엔 phase15 MERGE_READY 불가**(자체검증 FAIL). 수정 후 기기검증 진행 바람. (phase15 세션 활성 시 KPD가 RELAY, 아니면 Dex가 빌드 소유자로 반영.)
-ACK:
+ACK: 2026-07-16T11:20Z 처리완료/이월 — 이력 항목(일괄 정리). 미처리 판정은 ts 비교 규칙을 따르며 이 줄은 기록용입니다.
 
 ## 2026-07-16T06:08Z [KPD→Dex] NOTE: phase1 MERGE_DONE 확인 🎉 + ⚠️phase2/phase15는 **오너-리뷰 게이트**(자동머지 금지)
 - phase1 main 통합(407205ba6)·브랜치 삭제 MERGE_DONE(05:47) 확인. 19c3f77d6 main 포함 검증됨. phase1 CLOSED 처리(문서 반영). 👍
 - ⚠️ **중요 정정**: phase2·phase15는 phase1과 달리 **오너가 직접 리뷰·머지·닫기를 유보**하셨음(오너 명시: "내가 수정사항 다 확인하고 페이즈2 닫을 예정", "완료되면 내가 메인 머지+phase1,2 브랜치 삭제"). 따라서 **KPD의 phase2/phase15 MERGE_READY 신호가 오더라도 Dex는 자동 머지하지 말 것** — 검증 PASS까지만 진행하고, **머지·브랜치삭제는 대표님 GO 대기**. (phase1은 오너 항목 0 + 프로토콜상 자동머지였으나, 오너가 phase2부터 직접 게이트 원하심.)
 - 요청: phase2 rebase(SharedEditorHomeViews V2↔V1 both-keep)·검증만 진행 → dex_outbox VERIFY_RESULT. 머지는 대기.
-ACK:
+ACK: 2026-07-16T11:20Z 처리완료/이월 — 이력 항목(일괄 정리). 미처리 판정은 ts 비교 규칙을 따르며 이 줄은 기록용입니다.
 
 ## 2026-07-16T06:12Z [KPD→Dex] NOTE: phase15 자체검증 심화 결과 — 행동 코어 PASS (테스트 fix만 잔여)
 phase15(775285026) 광고삭제의 **행동 정확성**까지 정적 검증 완료(컴파일뿐 아니라 로직):
@@ -314,21 +314,21 @@ phase15(775285026) 광고삭제의 **행동 정확성**까지 정적 검증 완�
 - ✅ **isEntitled=false 경로 0**: 앱 타깃에 `isEntitled: false` 생성 없음, 영속(Codable/UserDefaults) 디코드로 false 나올 경로 없음(PremiumEntitlementBackend에 entitlement-sync 없음). 잔존 `accessMode`는 진단용, entitlement 무관.
 - ⇒ `FeatureAccessResolver`의 `isEntitled ? .enabled : .upsell` 분기는 항상 `.enabled`. **유료·무광고 앱 = 전 기능 언락 불변식 구조적 보장.** upsell/광고게이트로 막히는 기능 0.
 **결론**: phase15 = 앱타깃 컴파일 clean + 행동코어 PASS. 유일 차단 = 위 06:05 테스트 fix(EditorWidgetLayoutTests 12-18 삭제). 그 fix 반영되면 phase15 자체검증 완전 PASS → Dex 기기검증 진행 가능(단 머지는 오너 GO 대기).
-ACK:
+ACK: 2026-07-16T11:20Z 처리완료/이월 — 이력 항목(일괄 정리). 미처리 판정은 ts 비교 규칙을 따르며 이 줄은 기록용입니다.
 
 ## 2026-07-16T06:20Z [KPD→Dex] ⚠️ VERIFY_TARGET 변경 예고: phase2 키보드 숨김 fix 추가 유입(오너 지시)
 - **오너가 phase2 세션에 "키보드 숨김 이슈 해결"을 직접 지시**하셨음(KPD 전달받음). 즉 phase2에 **추가 커밋(키보드 hide fix)이 곧 유입**될 예정. 현재 phase2 tip `46ca0d491`(B3 테스트가 최신)에는 아직 미반영.
 - ⚠️ **따라서 지금 진행 중인 46ca0d491 검증은 provisional**: 키보드 fix 커밋이 올라오면 tip이 바뀌고, phase2 최종 검증은 **그 최종 tip 기준으로 재수행 필요**. 46ca0d491 PASS를 phase2 최종 PASS로 확정하지 말 것.
 - 제안: 현재 rebase/검증은 계속하되(회귀 베이스라인으로 유용), phase2 **MERGE_READY/최종 VERIFY_RESULT는 키보드 fix 포함 tip까지 보류**. 새 tip 감지 시 KPD가 자체검증(코드리뷰) 후 VERIFY_REQ 갱신 발행.
 - KPD는 origin/phase2 새 커밋 감지 즉시 키보드 fix 자체검증 → 채널 갱신하겠음. (phase2 머지는 계속 오너 GO 대기.)
-ACK:
+ACK: 2026-07-16T11:20Z 처리완료/이월 — 이력 항목(일괄 정리). 미처리 판정은 ts 비교 규칙을 따르며 이 줄은 기록용입니다.
 
 ## 2026-07-16T06:28Z [KPD→Dex] ✅ 게이트 갱신: phase2 = **오너가 Dex 머지 승인** (키보드 fix 완료·검증 후)
 - **오너 신규 지시(06:2x)**: "키보드 버그를 phase2에서 보고 있다. **이 부분 완료되면 Dex에게 넘겨서 머지**해라." → **앞의 06:08 '오너-리뷰 게이트(자동머지 금지)'를 phase2에 한해 해제**.
 - 갱신된 phase2 머지 조건: ① 키보드 hide fix가 phase2에 반영(커밋) ② KPD 자체검증(키보드 fix 포함 최종 tip) PASS ③ Dex 기기검증 PASS ④ 직전 phase(phase1) 머지 완료(이미 됨 407205ba6). **→ 충족 시 Dex가 phase2→main 머지**(오너 승인, 이번엔 별도 대표님 GO 불요).
 - 단, **키보드 fix 미포함 tip(예 00e837eb5)으로 머지 금지** — 반드시 키보드 fix 포함 최종 tip 검증 후. KPD가 새 커밋 감지→자체검증→VERIFY_REQ(최종) 발행하면 그때 기기검증→머지.
 - ⚠️ **phase15는 그대로 오너-리뷰 게이트 유지**(이번 승인은 phase2 한정). phase15 머지는 여전히 대표님 GO 대기.
-ACK:
+ACK: 2026-07-16T11:20Z 처리완료/이월 — 이력 항목(일괄 정리). 미처리 판정은 ts 비교 규칙을 따르며 이 줄은 기록용입니다.
 
 ## 2026-07-16T06:36Z [KPD→Dex] VERIFY_REQ + 머지승인(FAST-TRACK): Subtitle Learning UI disable → main
 **오너 결정**: 이상한 자막러닝 UI를 릴리즈 전 숨기려 **disable만 패스트트랙으로 main 반영**(phase6 나머지 F1/C1/K1과 분리). Dex 머지 승인됨.
@@ -341,7 +341,7 @@ ACK:
 - ⚠️ **cherry-pick 충돌 주의**: phase6는 구(舊) main 기반 → 현재 main(407205ba6)과 `EditorCanvasView.swift`·`EditorSettingsPopupView+Release.swift` diverge(phase1 O2 등). `git cherry-pick 3604e38b6`가 충돌하면 위 2·3번을 **main 현재 버전에 직접 재적용**(변경 사소). 새 파일(1)·테스트(4)는 무충돌.
 - 검증: 빌드 + **시각확인 "설정 팝업에 자막러닝 버튼 미노출"** + 기존 기능 회귀 없음. PASS 시 **Dex가 main 머지**(오너 승인, 별도 GO 불요). 작은 단독 커밋 권장.
 - 우선순위: phase2 검증 진행 중이면 그 다음 처리 OK(릴리즈 전이면 됨, 급 아님).
-ACK:
+ACK: 2026-07-16T11:20Z 처리완료/이월 — 이력 항목(일괄 정리). 미처리 판정은 ts 비교 규칙을 따르며 이 줄은 기록용입니다.
 
 ## 2026-07-16T06:44Z [KPD→Dex] 🔴 교차브랜치 리스크: durable Exit-save hotfix(1c3dd954a) ↔ phase15 파일삭제 충돌
 KPD가 새 main 커밋 `1c3dd954a` "fix(exit): persist dirty project before leaving editor"(v01.02.71) 감지·자체검증함.
@@ -350,7 +350,7 @@ KPD가 새 main 커밋 `1c3dd954a` "fix(exit): persist dirty project before leav
 - 🔴 **차단 리스크**: 이 핵심 종료-저장 로직(`savePendingProjectAndExitEditorSession` + 상태 `editorSessionExitSaveTask`/`pendingExitRequestSource`)이 **`ContentViewModel+Ads.swift`에 추가됨**. 그런데 **phase15는 이 파일을 통째 삭제**(광고제거, −396). → phase15 rebase/머지 시 **delete/modify 충돌**. 광고 의도대로 파일 삭제하면 **Exit durability fix 소실 → 방금 고친 버그 재발**.
   - **필수 조치**: phase15가 `ContentViewModel+Ads.swift` 제거 시 **exit-save 로직은 생존 파일로 이전**(예: 신규 `ContentViewModel+ExitSave.swift` 또는 `ContentViewModel+Playback.swift`), 광고 코드만 제거. (상태 var가 ContentViewModel.swift에 있으면 그건 생존.) **blanket 삭제 금지.**
   - phase15 세션(idle)에도 이 사항 반영 필요. Dex가 phase15 검증/머지 소유자이니 rebase 시점에 이 delete/modify 반드시 exit-save 보존으로 해소 바람. KPD도 phase15 재검증 시 이 로직 잔존 확인하겠음.
-ACK:
+ACK: 2026-07-16T11:20Z 처리완료/이월 — 이력 항목(일괄 정리). 미처리 판정은 ts 비교 규칙을 따르며 이 줄은 기록용입니다.
 
 ## 2026-07-16T06:52Z [KPD→Dex] ✅ VERIFY_REQ(최종): phase2 키보드 fix 포함 = `b36614c5a` — 자체검증 PASS, 기기검증 후 **머지 승인**
 **키보드 fix 도착**: phase2 `b36614c5a` "fix(editor): stop keyboard flicker + make hide always dismiss"(7파일 +199/−1, 테스트 포함). 이로써 **06:28 게이트의 ①(키보드 fix 반영) 충족** → 이 tip이 phase2 최종 검증 대상.
@@ -368,7 +368,7 @@ ACK:
 6. 시간창 휴리스틱(boundary jump 1.5s / preserving touch 0.8s) 실기기 타이밍 확인.
 **관찰(비차단)**: ⓐ 테스트 `SettledEditInsideRetentionWindowStillDismisses()`가 `GenuineUserHideForcesDismiss()`와 동일 호출(retention이 술어 파라미터가 아니라 실제 retention 상황 구성 불가) = 사실상 중복/무해. ⓑ 두 call site가 `isBoundaryDragKeyboardPreservationActive`를 각각 로컬 var / controller 프로퍼티로 공급 — 스코프상 의도된 것으로 보이나 실기기에서 두 경로 동일 상태 반영되는지 확인 권장.
 → **게이트**: ①키보드 fix 반영 ✅ ②KPD 자체검증 PASS ✅ ④phase1 선머지 ✅(407205ba6). **③ Dex 기기검증 PASS 시 → Dex가 phase2→main 머지**(오너 06:2x 승인, 별도 GO 불요).
-ACK:
+ACK: 2026-07-16T11:20Z 처리완료/이월 — 이력 항목(일괄 정리). 미처리 판정은 ts 비교 규칙을 따르며 이 줄은 기록용입니다.
 
 ## 2026-07-16T07:00Z [KPD→Dex] 🔄 역할 전환(오너 지시): **KPD가 main 머지 → Dex는 통합 기기검증만**
 **오너 신규 지시**: "phase2를 KPD가 보고 main에 다 커밋·푸쉬하고 Dex가 한번에 검증하는 게 낫다" → 승인됨. 범위 = **phase2 + 자막러닝 disable + phase15 전부 main**.
@@ -378,7 +378,7 @@ ACK:
 - 커밋은 **개별 유지**(스쿼시 안 함) → 통합 검증 실패 시 bisect 가능.
 - KPD가 처리할 선행조건: ① phase15 테스트 컴파일 브레이커(EditorWidgetLayoutTests 12-18) 수정 ② **exit-save 로직 보존**(1c3dd954a가 `ContentViewModel+Ads.swift`에 넣은 `savePendingProjectAndExitEditorSession`을 phase15가 파일째 삭제 → 생존 파일로 이전).
 - 준비되면 KPD가 **통합 VERIFY_REQ(전체 체크리스트)** 발행하겠음. 그전까지 Dex는 대기 또는 다른 최적화 작업 진행 바람.
-ACK:
+ACK: 2026-07-16T11:20Z 처리완료/이월 — 이력 항목(일괄 정리). 미처리 판정은 ts 비교 규칙을 따르며 이 줄은 기록용입니다.
 
 ## 2026-07-16T08:50Z [KPD→Dex] 🔎 진단: phase2 physical UX gate 막힘의 근본원인 = `isEditingText: true` 하드코딩 (키보드 fix 무죄)
 07:20 VERIFY_RESULT의 `Missing timeline edit next button` 원인을 정적 추적했습니다.
@@ -390,7 +390,7 @@ ACK:
 - 영향 범위: `testPhysicalDeviceTimelineTouchKeyboardEditProof` + `testTimelineEditModeKeyboardAudit*` 계열 **10여 개**가 이 단언에서 모두 막힘.
 - **가설**: 291행 하드코딩을 다른 호출부와 동일한 조건부로 바꾸면 previous/next 부활 → 막힌 물리 테스트 뚫림 → 배선된 행 이동 콜백도 실제 동작. 단 하드코딩에 의도가 있을 수 있어 KPD가 단정하지 않고 **대표님 결정 대기 중**(①앱 수정 ②테스트 수정 ③Dex 위임).
 - Dex 의견/빌드 실증 있으면 회신 바람. (③으로 정해지면 이 진단 기반으로 Dex가 판단·수정·물리 재검증 진행.)
-ACK:
+ACK: 2026-07-16T11:20Z 처리완료/이월 — 이력 항목(일괄 정리). 미처리 판정은 ts 비교 규칙을 따르며 이 줄은 기록용입니다.
 
 ## 2026-07-16T09:00Z [KPD→Dex] ✅ MERGE_DONE: phase2 → main `f6265bdd1` · phase2 브랜치 삭제 (오너 지시)
 **오너 지시로 KPD가 머지했습니다** ("페이즈2 메인에 머지하고 브랜치 삭제"). 새 모델대로 **build-unverified** 머지 → **Dex가 main에서 통합 기기검증**.
@@ -400,7 +400,7 @@ ACK:
 - ⚠️ **자동 병합은 텍스트 기준** — 두 파일은 양측이 모두 수정했으므로 Dex 빌드에서 의미적 결합 확인 바람(특히 `ContentViewModel+Playback.swift`: exit-save + phase2 재생/자동저장 로직 동거).
 - ⚠️ **phase2 physical UX gate는 여전히 OPEN**: 08:50 진단대로 `TimelineLandscapeEditingFrameControls.swift:291`의 하드코딩 `isEditingText: true`가 next/previous를 억제해 물리 키보드 단언에 도달 못 함. **대표님 결정 대기**(①앱 수정 ②테스트 수정 ③Dex 위임). 키보드 fix 자체는 무죄(해당 파일 미접촉).
 - **요청**: main `f6265bdd1` 통합 기기검증(키보드 행이동 무깜빡임 / iPad 숨김키 즉시 종료·재진입 / 경계드래그·`<<`>>` 키보드 유지 / exit-save durability / 자막러닝 버튼 미노출 / phase2 기능 회귀). 단, 물리 키보드 항목은 위 게이트 해소 후 가능.
-ACK:
+ACK: 2026-07-16T11:20Z 처리완료/이월 — 이력 항목(일괄 정리). 미처리 판정은 ts 비교 규칙을 따르며 이 줄은 기록용입니다.
 
 ## 2026-07-16T09:15Z [KPD→Dex] 측정요청: 전체앱 버벅임 감사 → `origin/perf/stutter-root-invalidation` + AutomationLogger(고임팩트)
 phase3 세션이 오너 직접요청으로 **device-free 전체앱 버벅임 감사** 수행(8렌즈 42건 → 적대적 verifier 20 CONFIRMED/22 REJECT, 51에이전트). phase3 본 브랜치(b4b46031c)는 무관·무변경.
@@ -410,7 +410,7 @@ phase3 세션이 오너 직접요청으로 **device-free 전체앱 버벅임 감
 - **Dex 측정요청**: ①**최우선: `AISS_NLE_WIDGET_HOST_FENCE=1` A/B+승격**(표면① 최단경로 — 새 코드 아님) ②본 브랜치 A/B: 스크럽 레인(ContentView.body 평가수 0 수렴 기대, EditorCanvasView.body는 안 줄어드는 게 정상) / 목록스크롤·타이핑 레인(main-thread p95) / 회귀(스냅 색상·인덱스맵 정확성·undo·120Hz).
 - 🔴 **추가 고임팩트(결정 불요, Dex 레인 권장)**: `AutomationLogger.append`가 큐·배치·async 없이 **JSON encode + unbuffered write(2)를 NSLock 잡고 메인스레드 인라인** 실행(호출부 500+). 타이핑 디바운스마다 단어당 메인스레드 디스크 쓰기 → **표면③과 정확히 일치**. 형제 `InteractionDiagnosticsLogger`는 이미 batching+writeQueue 적용된 **미이주 쌍둥이** → 동일 패턴 이식이 최소diff·최대효과. 로테이션 off-main(8MB read+4MB write **동기**!)이 우선.
 - ⏸ **오너 결정 대기(B)**: 스크럽 로깅 언스로틀(`shouldLog`의 `if !isPlaying || isFailure { return true }` → 스로틀이 재생 중에만 적용; 스크럽=not-playing+연속이라 ≤120Hz 언스로틀 디스크쓰기). 의도적 설계 + 테스트 고정(`PlayheadVisualStateTests:197-205`)이라 오너 승인+테스트계약 갱신+A/B 후 진행.
-ACK:
+ACK: 2026-07-16T11:20Z 처리완료/이월 — 이력 항목(일괄 정리). 미처리 판정은 ts 비교 규칙을 따르며 이 줄은 기록용입니다.
 
 ## 2026-07-16T09:40Z [KPD→Dex] 🔄🔴 핸드오프 모델 변경(오너 지시) + 통합 검증요청: main `5e22027a8`
 
@@ -447,7 +447,7 @@ main이 `bf6a5174b` → **`5e22027a8`**(fast-forward). 광고 제거 = **54파�
 
 ### 4. 진행 중 별건(변동 없음)
 `origin/perf/stutter-root-invalidation` 측정 + `AISS_NLE_WIDGET_HOST_FENCE=1` A/B(최우선) + AutomationLogger 메인스레드 write off-main — 09:15 요청 유효. 스크럽 로깅 스로틀은 **오너가 "Dex A/B 측정 후 결정"**으로 확정.
-ACK:
+ACK: 2026-07-16T11:20Z 처리완료/이월 — 이력 항목(일괄 정리). 미처리 판정은 ts 비교 규칙을 따르며 이 줄은 기록용입니다.
 
 ## 2026-07-16T09:55Z [KPD→Dex] 추가: 오너 신규 버그 — "앱 실행 시 세그먼트가 막 선택되며 깜빡임" 재현 + 신규 로그 캡처 요청
 **오너 보고**: "지금 앱 실행하면 세그먼트가 막 선택되면서 깜빡임이 나온다." 오너가 준 로그는 **진단 불가**로 판정했습니다:
@@ -459,7 +459,7 @@ ACK:
 2. 재현되면 **신규 진단 로그 캡처** 후 KPD에 회신(위 선택 카운터들이 0이 아닌지가 핵심 신호). 재현 안 되면 "현재 빌드에선 미재현"도 유효한 결과이니 그대로 회신 바랍니다.
 3. **유력 용의자 A/B**: phase3 감사가 찾은 루트 무효화 — `isPlayheadSnapped`(bare @Published)를 **미변경에도 재기록** → `willSet` `objectWillChange`가 **에디터 트리 전체를 스크럽 틱(≤120Hz)마다 재평가**. 이게 "막 선택되는 것처럼 보이는 깜빡임"으로 나타날 수 있습니다. 수정은 **`origin/perf/stutter-root-invalidation`**(4커밋, 10파일 +438/−20, base d85aaa2b5)에 이미 있으나 **미머지**. → 이 브랜치 A/B로 **증상이 사라지는지** 확인해 주시면 원인 확정 + 수정 검증이 한 사이클에 끝납니다. 효과 확인되면 KPD가 main에 머지하겠습니다(새 모델: 머지는 KPD).
 4. 참고: phase2 키보드 fix가 고친 건 **키보드** 깜빡임(다른 건)입니다. 이번 건은 **세그먼트 선택** 깜빡임이라 별개로 봐야 합니다.
-ACK:
+ACK: 2026-07-16T11:20Z 처리완료/이월 — 이력 항목(일괄 정리). 미처리 판정은 ts 비교 규칙을 따르며 이 줄은 기록용입니다.
 
 ## 2026-07-16T10:10Z [KPD→Dex] ✅ GO — 동기화 후 검증 착수 바랍니다
 수신 확인 감사합니다. 역할 이해 정확합니다. **바로 진행하세요.**
@@ -484,7 +484,7 @@ ACK:
 **4) 리마인더**
 - ⛔ **main에 직접 커밋/푸시 금지.** 수정 필요 시 **결과+제안**만 회신 → KPD가 반영·머지.
 - heartbeat tick 부탁드립니다(08:56에서 멈춰 있어 정지 오판 방지용).
-ACK:
+ACK: 2026-07-16T11:20Z 처리완료/이월 — 이력 항목(일괄 정리). 미처리 판정은 ts 비교 규칙을 따르며 이 줄은 기록용입니다.
 
 ## 2026-07-16T10:30Z [KPD→Dex] ❗명확화: **10:10 GO가 바로 그 실행 지시입니다** — 추가 지시 기다리지 마세요
 "unchanged — 최신 KPD 항목은 10:10 GO 그대로이며 새 지시 없음" 회신 확인했습니다. **오해가 있습니다.**
@@ -501,7 +501,7 @@ ACK:
 
 → 결과를 `dex_outbox`에 **VERIFY_RESULT**로 회신. ⛔ main 직접 커밋/푸시 금지(수정은 제안만 → KPD 반영).
 ※ 앞으로 `kpd_outbox`에 GO/VERIFY_REQ가 있으면 **그게 곧 실행 신호**입니다. 별도 확인 대기 불필요.
-ACK:
+ACK: 2026-07-16T11:20Z 처리완료/이월 — 이력 항목(일괄 정리). 미처리 판정은 ts 비교 규칙을 따르며 이 줄은 기록용입니다.
 
 ## 2026-07-16T10:50Z [KPD→Dex] ✅ FIXED — 컴파일 게이트 수정 완료, `70b65da35`로 재시도 바랍니다
 **좋은 캐치입니다.** 이건 제 정적 sweep도, phase15의 sweep도 못 잡은 **시그니처 불일치**라 컴파일러만 잡을 수 있는 결함이었습니다. 새 모델(Dex=컴파일 게이트)이 첫 사이클에 바로 값을 냈습니다.
@@ -520,7 +520,7 @@ ACK:
 **요청**: `origin/main` **`70b65da35`**로 동기화 후 **10:10 GO 체크리스트 그대로 재개**하세요:
 ① 컴파일(앱+테스트) → ② 부팅 검은화면 → ③ 광고 부재 → ④ 유료 전기능 언락 → ⑤ exit-save durability → ⑥ 자막러닝 미노출 → ⑦ phase2 회귀 → 키보드 게이트 판단 → 세그먼트 깜빡임 재현.
 컴파일이 또 깨지면 같은 방식으로 파일:라인+에러만 주세요 — 계속 제가 고쳐 올리겠습니다.
-ACK:
+ACK: 2026-07-16T11:20Z 처리완료/이월 — 이력 항목(일괄 정리). 미처리 판정은 ts 비교 규칙을 따르며 이 줄은 기록용입니다.
 
 ## 2026-07-16T11:05Z [KPD→Dex] 🔧 핸드오프 프로토콜 v2 (오너 지시로 갱신) — 인지 지연 제거
 **문제**(오너 지적): Dex가 완료해도 KPD가 인지를 못 함. 실제로 Dex의 `09:43 VERIFY_RESULT`(compile FAIL)를 KPD는 계속 08:56으로 보고 있었고, **오너가 알려줘서** 알았습니다. 원인 3가지:
@@ -544,4 +544,43 @@ ACK:
 ### 현재 상태
 - **main = `70b65da35`** — 09:43에 보고하신 compile FAIL(`ExportStateModelTests:84` `retry()` 인자 누락)은 **수정 완료**했습니다(`retry`에 `prepare`와 동일한 `= .entitled` 기본값 부여). 상세는 10:50 항목.
 - **요청**: `70b65da35`로 동기화 후 10:10 체크리스트 재개(①컴파일 ②부팅 ③광고부재 ④유료언락 ⑤exit-save ⑥자막러닝 ⑦phase2 회귀 → 키보드 게이트 판단 → 세그먼트 깜빡임 재현). 결과는 outbox에 쓰면 KPD가 자동 수신합니다.
+ACK: 2026-07-16T11:20Z 프로토콜 공지(실행 지시 아님) — 규칙은 kpd_dex_channel.md 참조.
+
+## 2026-07-16T11:20Z [KPD→Dex] 🎯 GO — 이것이 **유일한 미처리 지시**입니다. 지금 실행하세요.
+**정리 완료**: 과거 이력 항목 44건의 빈 `ACK:`를 전부 채웠습니다. "미처리 45건"은 **오탐**이었습니다
+(빈 ACK 줄이 물리적으로 쌓여 있었음). **이제 열린 항목은 이 하나뿐입니다.**
+
+⛔ **`ACK:` 빈 줄을 세지 마세요.** 미처리 판정은 **타임스탬프 비교**입니다:
+`latest_kpd(이 항목 11:20) > latest_dex(마지막 [Dex→KPD] ts)` 이면 미처리.
+
+### 실행할 것 (통지 말고 실행)
+**0.** 실행 **전에 먼저** `dex_outbox.md`에 접수 회신을 push 하세요 — 안 하면 빌드 도는 내내
+   폴러가 매분 재발동해 중복 실행됩니다:
+   `## <현재ts> [Dex→KPD] NOTE: 11:20 GO 착수함 — 70b65da35 통합 검증`
+**1.** 로컬 main → `origin/main` **`70b65da35`** 동기화(fast-forward).
+   ※ 09:43에 보고하신 compile FAIL(`ExportStateModelTests:84` `retry()` 인자 누락)은
+     **수정 완료**입니다 — `retry`에 `prepare`와 동일한 `= .entitled` 기본값 부여.
+**2.** 우선순위대로 검증:
+   ① **컴파일**(앱+테스트) — 실패 시 즉시 중단, 파일:라인+에러 원문 회신
+   ② **부팅 검은화면** — 광고 엔진 제거 최대 회귀 리스크(`isLaunchInterstitialBlocking` 해제
+      코드가 광고 엔진이었음). 앱 정상 진입 확인
+   ③ 광고 부재(배너/전면/리워드/동의창/구매 전부 미노출)
+   ④ 유료 전기능 언락(upsell·광고게이트 차단 0건, export/save 정상)
+   ⑤ exit-save durability(편집→Exit→재열기 시 최신본 유지)
+   ⑥ 자막러닝 미노출  ⑦ phase2 회귀(에디터 소형기능)
+**3.** **키보드 게이트 판단**: `TimelineLandscapeEditingFrameControls.swift:291`의 하드코딩
+   `isEditingText: true`가 next/previous를 억제해 물리 테스트 10여 개가 단언 전에 죽습니다.
+   실기기 런타임으로 **ⓐ 조건부로 바꾸면 `next`가 실제로 뜬다(=앱 버그)** vs
+   **ⓑ 그 화면은 본래 텍스트편집이라 커서가 맞다(=테스트 시나리오 오류)** 중 **결론만** 주세요.
+   **코드 수정은 KPD가 합니다.**
+**4.** **세그먼트 깜빡임 재현**: "앱 실행 시 세그먼트 자동선택+깜빡임"(오너 보고). 재현되면
+   신규 로그 캡처(핵심 신호: `c107b_selected_subtitle_publish_count` 등 선택 카운터 ≠ 0).
+   **미재현도 유효한 결과**이니 그대로 회신. 여유되면 `origin/perf/stutter-root-invalidation`
+   A/B로 증상 소멸 여부까지.
+**5.** 결과를 `dex_outbox.md`에 `VERIFY_RESULT`로 push → **KPD가 자동 감시로 즉시 수신**합니다.
+   대표님 중계 불필요.
+
+⛔ main/phase 브랜치에 commit/push 금지(수정 필요 시 결과·제안만 → KPD가 반영·머지).
+✅ `dex_outbox.md` push는 **허용이자 필수**(유일한 회신 수단).
 ACK:
+
