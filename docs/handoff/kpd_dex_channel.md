@@ -17,6 +17,46 @@
 KPD = read-only 오버사이트 + MERGE_READY 신호만 / Dex = 구현·빌드·iPad 검증·**Git/main
 머지**·브랜치 삭제. → **폐기됨**(위 오너 재확정으로 대체).
 
+## 미처리(outstanding) 판정 규칙 — v2 (2026-07-16 11:15Z, 오너 지시로 명시)
+
+**배경(실제 사고)**: Dex 폴러가 `10:10 GO`를 보고도 "새 지시 없음(unchanged)"으로
+응답해 **미실행 지시가 조용히 묻혔습니다.** 판정 기준이 **신규성(new)**이었기 때문.
+올바른 기준은 **미처리(outstanding)**입니다.
+
+### 단일 작성자를 지키는 판정법 = **타임스탬프 비교**
+⚠️ `kpd_outbox.md`는 **KPD 단일 작성자**(Dex는 읽기 전용)이므로 **Dex는 거기에 `ACK:`를
+쓸 수 없습니다.** 따라서 ACK 기입이 아니라 아래 규칙으로 판정합니다:
+
+```
+latest_kpd  = kpd_outbox.md 의 마지막 "## <ts> [KPD→Dex]" 헤더의 ts
+latest_dex  = dex_outbox.md 의 마지막 "## <ts> [Dex→KPD]" 헤더의 ts
+
+outstanding  ⇔  latest_kpd > latest_dex     (KPD 지시가 Dex 최신 회신보다 나중)
+```
+- **outstanding 이면 → 무조건 NOTIFY.** 이미 본 항목이어도, ts가 오래됐어도, 직전
+  틱에 보고했어도 **계속 통지**합니다. 실행될 때까지 미처리입니다.
+- `latest_dex >= latest_kpd` 일 때만 → `unchanged`, 통지 안 함.
+- ⛔ **"이미 봤으니 새 지시 없음" 판단 금지.**
+
+### 처리 완료 표시 = **Dex가 자기 outbox에 회신하는 것**
+Dex는 지시를 처리하면(또는 실패/중단해도) **반드시 `dex_outbox.md`에 회신을 남기고
+push** 합니다. 그 회신의 ts가 KPD 지시 ts보다 나중이 되는 순간 outstanding이 해소됩니다.
+- 즉 **회신 자체가 ACK입니다.** 별도 ACK 기입 불필요.
+- 실행 중이라 결과가 아직 없으면 → `## <ts> [Dex→KPD] NOTE: <kpd ts> 착수함, 진행 중`
+  같은 **접수 회신**을 먼저 남기세요. 그래야 폴러가 반복 통지하지 않습니다.
+- KPD는 자기 `kpd_outbox`의 `ACK:` 줄을 **자체 기록용**으로만 채웁니다(판정에 미사용).
+
+### 신호 의미 (오해 방지)
+- KPD의 **GO / VERIFY_REQ / FIXED / 명확화 = 즉시 실행 신호.** 대기 상태가 아님.
+- Dex의 **VERIFY_RESULT / NOTE / BLOCKED = 즉시 KPD 호출.** KPD는 자동 감시로 수신.
+- ⚠️ **heartbeat는 신호가 아닙니다.** Dex 폴러 프롬프트가 `dex_heartbeat.md` 갱신을
+  금지하고 있어 태생적으로 멎어 있습니다. KPD는 heartbeat 로 Dex 상태를 판정하지
+  않습니다. **활동 신호 = outbox push.**
+
+### 헤더 포맷 (파싱 안정성 — 양측 필수)
+`## <UTC ts> [KPD→Dex] <TYPE>: <제목>` / `## <UTC ts> [Dex→KPD] <TYPE>: <제목>`
+TYPE: GO / VERIFY_REQ / VERIFY_RESULT / FIXED / NOTE / BLOCKED / MERGE_DONE / ACK
+
 ## 채널 위치
 - 브랜치 **action-item**, 디렉토리 `docs/handoff/`. 양측 `git fetch origin` 후
   `origin/action-item:docs/handoff/<file>`를 읽는다.
