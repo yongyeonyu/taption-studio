@@ -27,6 +27,7 @@ KPD가 복귀할 때 `main`과 작업 선반을 다시 맞추기 위한 Dex 승�
 | 17 | `78613e8d5` | `40683e891` + isolation fix `32d73c1f7` | 명시적 프로젝트 언어를 STT1/STT2에 고정하고 Automatic은 지원되는 기기 언어를 사용, vocabulary scope도 동일 locale로 정렬 | language pin·prompt·selective STT2·settings 56/56 PASS, generic iOS build PASS |
 | 18 | `0c75abfeb` | `d7e49b843` | 최종 STT1 행 중 padded VAD speech 범위와 전혀 겹치지 않는 silence hallucination을 제거하되 VAD 없음·사용자 편집은 fail-open | hallucination filter·selective STT2 집중 테스트 20/20 PASS, generic iOS build PASS |
 | 19 | `cf12b5438` | `3ee158156` + lifecycle test `e86fcef1a` | 낮은 confidence 인식 행을 display-only 회색·점선으로 표시하고 사용자 텍스트 편집 시 표시 제거 | confidence 정책·row UI·VM publish/edit-clear 29/29 PASS, generic iOS build PASS |
+| 20 | `2f9f31bae` | `b3d7f134d` + lifecycle test `c62ec41be` | 마이크 입력의 raw RMS/peak를 기존 meter cadence에서 한 번만 계산하고 지속 low-volume/clipping만 mic icon에 경고, 정상 입력이 이어지면 해제 | recording-quality policy·VM event lifecycle·VAD/menu/theme 회귀 37/37 PASS, generic iOS build PASS |
 
 ## 대표님 확인 또는 실기기 검증 필요
 
@@ -60,6 +61,11 @@ KPD가 복귀할 때 `main`과 작업 선반을 다시 맞추기 위한 Dex 승�
 - R5 low-confidence 표시는 overlap/unsaved 상태보다 낮은 우선순위로 배선됐다. 실제
   iPad에서 회색·점선 가독성, white mode 대비, overlap/unsaved가 표시를 덮는지 육안
   확인이 필요하다.
+- R8 recording-quality 경고는 첫 buffer와 isolated peak에는 경고하지 않고 24개
+  window에서 34% 이상 지속될 때만 표시하도록 자동 검증했다. 실제 iPad 마이크에서
+  작은 목소리/지속 clipping/간헐 peak/정상 복귀를 순서대로 입력해 경고가 깜빡이지
+  않고 해제되는지, 현재 theme accent와 amber/red 아이콘 대비가 적절한지는 실기기
+  청취·육안 확인이 필요하다.
 
 ## 보류 중인 KPD 상태
 
