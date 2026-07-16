@@ -13,6 +13,7 @@ enum BottomMenuItemID: String, CaseIterable, Equatable {
     case save
     case fcpxml
     case luma
+    case youTubeChapters
     case help
     case exit
 }
