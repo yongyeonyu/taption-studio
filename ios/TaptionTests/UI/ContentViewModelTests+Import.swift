@@ -635,7 +635,6 @@ extension ContentViewModelTests {
         _ = store.recordFolder(url: folder)
         let model = ContentViewModel(
             previewMode: false,
-            removeAdsTransactionUpdates: { AsyncStream { $0.finish() } },
             companionFolderAccessStore: store
         )
 
@@ -653,7 +652,6 @@ extension ContentViewModelTests {
         let store = CompanionFolderAccessStore(defaults: defaults)
         let model = ContentViewModel(
             previewMode: false,
-            removeAdsTransactionUpdates: { AsyncStream { $0.finish() } },
             companionFolderAccessStore: store
         )
         let fixture = try makePairedFixture(stem: "remember_folder")
