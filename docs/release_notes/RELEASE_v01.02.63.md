@@ -4,7 +4,7 @@ Release app version: `01.02.63`
 Document version: `01.02.63-ios`
 App build number: `295`
 
-Status: `PENDING_DEVICE_VALIDATION` / `DO_NOT_MERGE_UNTIL_VALIDATED` / `NOT_UPLOADED`
+Status: `DEVICE_O2_PASS` / `PENDING_MERGE_GATE` / `NOT_UPLOADED`
 
 ## Changes
 
@@ -20,8 +20,13 @@ Status: `PENDING_DEVICE_VALIDATION` / `DO_NOT_MERGE_UNTIL_VALIDATED` / `NOT_UPLO
   the pinned `Apply All` button and verifies panel dismissal plus restoration
   of the time/frame and subtitle-preview widgets.
 - The simulator attachment visually shows `Apply All` inside the open panel.
-- Connected-iPad execution was attempted twice but stopped before test-body
-  execution because automation mode timed out. Installed-app readback remains
-  `01.02.62 (294)` Debug; `01.02.63 (295)` was not installed.
-- Physical automated behavior, owner visual UX proof, and TestFlight state
-  remain separate OPEN gates.
+- Connected iPad Pro 12.9-inch (6th generation) O2 focused UI test:
+  `1/1 PASS`, failures/skips `0/0`. The physical test taps `Apply All`, verifies
+  panel dismissal, and verifies restoration of the time/frame and
+  subtitle-preview widgets.
+- Physical attachment review confirms the pinned `Apply All` action is visible
+  inside the open canvas-settings panel.
+- Installed-app readback: `Taption 01.02.63 (295)` Debug.
+- Build/install, physical automated behavior, owner manual visual UX, and
+  TestFlight state remain separate proof surfaces. Manual UX and TestFlight
+  upload are not claimed.
