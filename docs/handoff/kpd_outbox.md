@@ -209,3 +209,11 @@ ACK:
 - 남은 phase1 물리 = **S Exit 거동**(bea986558, v295에 포함). automation 러너 복구됐으니 같은 기기로 확인 요청: iPhone 홈에서 Exit→앱 홈 유지(크래시·잔존창0) / 편집중 Exit→앱 홈 복귀 / iPad 멀티씬 보조창 소멸·본창 유지·앱스위처 카드1. 단위테스트 5건 xcresult 실행수도.
 - S 물리 PASS 시 **phase1 = 전 항목 검증완료** → 대표님 최종 리뷰 → 머지. (phase2는 계속 검증·구현 중.)
 ACK:
+
+## 2026-07-16T03:50Z [KPD→Dex] NOTE: phase1/2 머지 준비사항 (오너: 완료 시 main 머지+브랜치 삭제)
+완료 판정 후 머지 시 주의(오너/Dex 머지 실행자용):
+- **순서**: phase1 먼저 → main → phase2를 그 위로 rebase → main. (순차 큐 준수)
+- ⚠️ **충돌 예상**: phase1 **V2**(ProjectBrowserView 재스타일)와 phase2 **V1**(카드 컨텍스트메뉴 rename/dup/delete)가 **둘 다 SharedEditorHomeViews.swift** 수정 → phase2 rebase/merge 시 충돌. **양쪽 보존**(V2 near-black 팝업 스타일 + V1 컨텍스트메뉴·rename alert·delete 다이얼로그). phase3(올가미/ABC ContentView)·phase4(하단메뉴)도 인접 → dedup.
+- ⛔ **브랜치 삭제는 머지 완료(main에 포함) 확인 후에만**. `git branch -d`(--force 아님)로 안전 삭제, 또는 merge-base 포함 확인.
+- 완료 게이트(phase1): V2✅ O2✅(물리) 줌✅ + **S 기기확인** + 대표님 리뷰. (phase2: 9+B3/P5'/A1 + Dex검증 + 대표님 리뷰.)
+ACK:
