@@ -352,6 +352,15 @@ extension ContentViewModel {
 
     func selectSubtitle(_ segmentID: UUID) {
         guard subtitle(for: segmentID) != nil else { return }
+        // Text-focus acquisition re-routes here with the row already selected. Assigning
+        // @Published with an unchanged value still fires objectWillChange before didSet
+        // can filter it, re-evaluating the editor tree and re-logging the selection.
+        if selectedSubtitleID == segmentID {
+            if voiceScriptState.isActive, voiceScriptState.selectedSegmentID != segmentID {
+                voiceScriptState.selectedSegmentID = segmentID
+            }
+            return
+        }
         clearSelectedNLEClipForSubtitleSelectionIfNeeded(segmentID: segmentID, source: "select_subtitle")
         selectedSubtitleID = segmentID
         if voiceScriptState.isActive {

@@ -85,6 +85,49 @@ extension ContentViewModelTests {
         #expect(model.activeSubtitleText == model.subtitles[0].text)
     }
 
+    @Test func repeatedSameSubtitleSelectionPublishesOnce() {
+        var events: [(String, [String: AutomationLogValue])] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            events.append((event, fields))
+        })
+        let segment = SubtitleSegment(index: 1, start: 0, end: 1, text: "Subtitle")
+        model.subtitles = [segment]
+
+        var rootPublishCount = 0
+        let cancellable = model.objectWillChange.sink { _ in rootPublishCount += 1 }
+        defer { cancellable.cancel() }
+
+        // The first selection legitimately publishes (it also drives activeSubtitleID);
+        // what must cost nothing is every repeat.
+        model.selectSubtitle(segment.id)
+        let publishesForRealSelection = rootPublishCount
+
+        // Text-focus acquisition re-routed selectSubtitle 13x for one row on launch,
+        // and each unchanged @Published write re-invalidated the editor root.
+        for _ in 0..<12 {
+            model.selectSubtitle(segment.id)
+        }
+
+        #expect(model.selectedSubtitleID == segment.id)
+        #expect(rootPublishCount == publishesForRealSelection)
+        #expect(events.filter { $0.0 == "subtitle_row_selected" }.count == 1)
+    }
+
+    @Test func repeatedSameSubtitleSelectionKeepsVoiceScriptSelectionInSync() {
+        let model = ContentViewModel(previewMode: false)
+        let segment = SubtitleSegment(index: 1, start: 0, end: 1, text: "Subtitle")
+        model.subtitles = [segment]
+        model.selectSubtitle(segment.id)
+
+        model.voiceScriptState.isActive = true
+        model.voiceScriptState.selectedSegmentID = nil
+
+        // The idempotent guard must still reconcile dependent state it would otherwise skip.
+        model.selectSubtitle(segment.id)
+
+        #expect(model.voiceScriptState.selectedSegmentID == segment.id)
+    }
+
     @Test func selectingSubtitleClearsSelectedNLEClipFocus() {
         var events: [(String, [String: AutomationLogValue])] = []
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
