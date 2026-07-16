@@ -55,4 +55,47 @@ struct AISSProjectVADAssetStoreTests {
         #expect(AISSProjectVADAssetStore.restoreAsset(projectURL: projectURL) == false)
         #expect(WaveformSpeechRegionCombinedDiskCache.load(for: key) == nil)
     }
+
+    @Test func validCacheEntryRoundTripsThroughProjectAssets() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("vad-asset-test-\(UUID().uuidString)")
+        let projectURL = dir.appendingPathComponent("RoundTrip.fcpxml")
+        let key = "valid-key-\(UUID().uuidString)"
+        let expected = AudioWaveformSpeechExtractionResult(
+            waveform: WaveformPeakResult(
+                waveform: [0.1, 0.4, 0.8],
+                duration: 3
+            ),
+            speech: AudioSpeechRegionExtractionResult(
+                speechRanges: [WaveformSpeechRange(start: 0.5, end: 2.25)],
+                duration: 3,
+                detectorLabel: "test-detector",
+                detectorSource: "test-source"
+            )
+        )
+        defer {
+            WaveformSpeechRegionCombinedDiskCache.removePayloadForTesting(for: key)
+            try? FileManager.default.removeItem(at: dir)
+        }
+        WaveformSpeechRegionCombinedDiskCache.removePayloadForTesting(for: key)
+        WaveformSpeechRegionCombinedDiskCache.store(expected, for: key)
+
+        #expect(AISSProjectVADAssetStore.saveAsset(
+            resolvedCacheKey: key,
+            projectURL: projectURL
+        ))
+        #expect(
+            try String(
+                contentsOf: AISSProjectVADAssetStore.keySidecarURL(projectURL: projectURL),
+                encoding: .utf8
+            ) == key
+        )
+
+        WaveformSpeechRegionCombinedDiskCache.removePayloadForTesting(for: key)
+        #expect(WaveformSpeechRegionCombinedDiskCache.load(for: key) == nil)
+        #expect(AISSProjectVADAssetStore.restoreAsset(projectURL: projectURL))
+        let restored = try #require(WaveformSpeechRegionCombinedDiskCache.load(for: key))
+        #expect(restored.waveform == expected.waveform)
+        #expect(restored.speech == expected.speech)
+    }
 }

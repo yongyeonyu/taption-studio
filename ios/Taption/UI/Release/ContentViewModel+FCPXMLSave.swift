@@ -123,6 +123,10 @@ extension ContentViewModel {
             )
             replaceSelectedSrtURL(with: result.srtSidecarURL)
             loadedAISSProjectURL = result.projectURL
+            // The Release app saves FCPXML, not the legacy DEBUG `.aissproj`
+            // snapshot. Export the current combined waveform/VAD cache here so
+            // explicit Save and the single edit-mode Exit save both persist it.
+            saveWaveformVADProjectAssetIfPossible(projectURL: result.projectURL)
             projectEditableFinalTrackURL = result.srtSidecarURL
             if createdVideoOnlyBlankSubtitle, let blankSubtitle = subtitles.first {
                 self.subtitles = subtitles

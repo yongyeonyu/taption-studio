@@ -320,7 +320,11 @@ extension ContentViewModelTests {
     @Test func projectSaveUpdatesSubtitleAndCompleteAssetsPackageThenClearsDirtyState() async throws {
         let recorder = AutomationEventRecorder()
         let localProject = makeLocalProjectStore()
-        defer { try? FileManager.default.removeItem(at: localProject.directory.deletingLastPathComponent()) }
+        let vadCacheKey = "project-save-vad-\(UUID().uuidString)"
+        defer {
+            WaveformSpeechRegionCombinedDiskCache.removePayloadForTesting(for: vadCacheKey)
+            try? FileManager.default.removeItem(at: localProject.directory.deletingLastPathComponent())
+        }
         let model = ContentViewModel(
             previewMode: false,
             localProjectStore: localProject.store,
@@ -341,6 +345,19 @@ extension ContentViewModelTests {
         model.subtitles = [
             SubtitleSegment(index: 1, start: 0, end: 1.2, text: "Initial project line")
         ]
+        WaveformSpeechRegionCombinedDiskCache.store(
+            AudioWaveformSpeechExtractionResult(
+                waveform: WaveformPeakResult(waveform: [0.2, 0.8], duration: 3),
+                speech: AudioSpeechRegionExtractionResult(
+                    speechRanges: [WaveformSpeechRange(start: 0.3, end: 2.4)],
+                    duration: 3,
+                    detectorLabel: "test-detector",
+                    detectorSource: "test-source"
+                )
+            ),
+            for: vadCacheKey
+        )
+        model.waveformVADProjectAssetResolvedCacheKey = vadCacheKey
 
         model.requestProjectSave()
         await waitForViewModelTasks(until: {
@@ -373,6 +390,12 @@ extension ContentViewModelTests {
         #expect(FileManager.default.fileExists(atPath: srtURL.path))
         #expect(FileManager.default.fileExists(atPath: stateURL.path))
         #expect(FileManager.default.fileExists(atPath: manifestURL.path))
+        #expect(FileManager.default.fileExists(
+            atPath: AISSProjectVADAssetStore.assetURL(projectURL: projectURL).path
+        ))
+        #expect(FileManager.default.fileExists(
+            atPath: AISSProjectVADAssetStore.keySidecarURL(projectURL: projectURL).path
+        ))
         let savedSRT = try String(contentsOf: srtURL, encoding: .utf8)
         #expect(savedSRT.contains("Updated project subtitle"))
         #expect(savedSRT.contains("Speaker-tagged second line"))
@@ -380,6 +403,11 @@ extension ContentViewModelTests {
         #expect(!model.hasUnsavedPersistenceMetadataChanges)
         #expect(model.subtitleSpeakerSavePrompt == nil)
         #expect(recorder.events.filter { $0.0 == "fcpxml_project_saved" }.count == 2)
+        #expect(recorder.events.contains {
+            $0.0 == "project_vad_asset_saved"
+                && $0.1["saved"] == .bool(true)
+                && $0.1["status"] == .string("ok")
+        })
     }
 
     @Test func editModeDefersAutosaveAndSavesExactlyOnceWhenEditingEnds() async throws {
