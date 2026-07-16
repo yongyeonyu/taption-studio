@@ -200,7 +200,7 @@ struct ExportStateModel: Equatable, Sendable {
         return stateChangedEvent(status: "retry_ready")
     }
 
-    nonisolated mutating func retry(monetizationState: MonetizationState) -> ExportAutomationEvent {
+    nonisolated mutating func retry(monetizationState: MonetizationState = .entitled) -> ExportAutomationEvent {
         guard snapshot.canRetry, let request = snapshot.request else {
             return stateChangedEvent(status: "ignored")
         }
