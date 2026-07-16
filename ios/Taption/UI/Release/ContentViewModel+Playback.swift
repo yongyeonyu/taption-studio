@@ -123,6 +123,8 @@ extension ContentViewModel {
     }
 
     func exitEditorSession() {
+        editorSessionExitSaveTask?.cancel()
+        editorSessionExitSaveTask = nil
         flushAutosaveBackupIfNeeded(reason: SubtitleAutosaveTrigger.exitSession.rawValue)
         mediaOpenPreparationTask?.cancel()
         mediaOpenPreparationTask = nil

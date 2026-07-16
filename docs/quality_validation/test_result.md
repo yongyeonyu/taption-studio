@@ -2,6 +2,25 @@
 
 ## Current verification snapshot
 
+### `01.02.71 (303)` durable Exit-save hotfix
+
+- Connected-iPad logs from `01.02.70 (302)` confirmed that direct Save wrote a
+  durable FCPXML, but a later overwrite followed by Exit wrote only a recovery
+  backup before reopening the older durable project. This was a durability
+  boundary bug, not a Save tap or disk-write failure.
+- Dirty video Exit now awaits native FCPXML + sidecar persistence before
+  clearing the editor. Save failure blocks the transition and keeps the dirty
+  editor open; repeated Exit requests coalesce during the async save.
+- Version validation and `git diff --check` PASS. M5 simulator focused suite
+  `4/4 PASS`; connected-iPad focused suite `2/2 PASS`; generic iOS
+  build-for-testing PASS.
+- Connected iPad install/launch/readback PASS at `01.02.71 (303)` Debug. The
+  pre-install project directory was copied to
+  `Reports/BetaDeviceTest/01.02.70-302-pre-exit-save-hotfix-device-project-backup/`.
+- Build/install proof is separate from owner-visible Save → edit → Exit →
+  reopen UX proof. TestFlight upload was not requested or performed.
+- Evidence: `docs/validation_evidence/durable_exit_save_hotfix_20260716.md`.
+
 ### `01.02.61 (293)` low-zoom timeline/subtitle block suppression
 
 - The displayed `0...50%` zoom range now keeps ruler, waveform, playhead and

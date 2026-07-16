@@ -716,6 +716,7 @@ final class ContentViewModel: ObservableObject {
     /// record of WHICH control fired it — this classifies mis-touch vs
     /// routing bug on the next occurrence).
     var pendingExitRequestSource: String?
+    var editorSessionExitSaveTask: Task<Void, Never>?
     var playbackLastSyncWasBoundaryTransaction = false
     var playbackVisualActiveSubtitlePublishCount = 0
     var playbackLocalizedBoundaryVisualTransactionCount = 0
@@ -1194,6 +1195,7 @@ final class ContentViewModel: ObservableObject {
         metadataLoadTask?.cancel()
         cutBoundaryDetectionTask?.cancel()
         subtitleAutosaveTask?.cancel()
+        editorSessionExitSaveTask?.cancel()
         subtitleVideoExportTask?.cancel()
         whisperUserRecognitionTask?.cancel()
         whisperModelDownloadTask?.cancel()

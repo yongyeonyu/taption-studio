@@ -186,4 +186,97 @@ extension ContentViewModelTests {
         #expect(url.pathExtension == "fcpxml")
         #expect(url.deletingPathExtension().lastPathComponent.isEmpty == false)
     }
+
+    @Test func dirtyFCPXMLProjectExitSavesBeforeClearingEditorSession() async throws {
+        let localProject = makeLocalProjectStore()
+        try FileManager.default.createDirectory(at: localProject.directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: localProject.directory.deletingLastPathComponent()) }
+
+        let videoURL = localProject.directory.appendingPathComponent("exit-save.mov")
+        try await makeTinyNLEVideo(at: videoURL, frameCount: 30)
+        let projectURL = localProject.directory.appendingPathComponent("Exit Save.fcpxml")
+        let video = FinalCutProjectExportVideo(
+            fileURL: videoURL,
+            displayName: videoURL.lastPathComponent,
+            duration: 1,
+            fps: 30,
+            width: 160,
+            height: 90
+        )
+        _ = try TaptionFCPXMLProjectWriter().write(
+            to: projectURL,
+            video: video,
+            subtitles: [SubtitleSegment(index: 1, start: 0, end: 0.8, text: "Before exit")],
+            clips: [
+                FinalCutProjectExportClip(
+                    fileURL: videoURL,
+                    displayName: videoURL.lastPathComponent,
+                    timelineStart: 0,
+                    sourceStart: 0,
+                    duration: 1
+                )
+            ],
+            environment: .empty,
+            styleSettings: SubtitleStyleSettings()
+        )
+
+        var eventNames: [String] = []
+        let model = ContentViewModel(
+            previewMode: false,
+            monetizationState: .removeAdsActive,
+            localProjectStore: localProject.store,
+            automationLogger: { event, _ in eventNames.append(event) }
+        )
+        model.loadFCPXMLProject(from: projectURL)
+        let subtitleID = try #require(model.subtitles.first?.id)
+        model.updateSubtitleText(for: subtitleID, to: "Saved by Exit")
+
+        model.handleExitRequest(source: "editor_bottom_menu_exit")
+        await waitForViewModelTasks(until: { model.isHomeScreen })
+
+        let savedSRT = try String(
+            contentsOf: TaptionFCPXMLProjectWriter.srtSidecarURL(for: projectURL),
+            encoding: .utf8
+        )
+        let saveIndex = try #require(eventNames.firstIndex(of: "fcpxml_project_saved"))
+        let exitIndex = try #require(eventNames.firstIndex(of: "editor_session_exited"))
+        #expect(savedSRT.contains("Saved by Exit"))
+        #expect(saveIndex < exitIndex)
+        #expect(model.isHomeScreen)
+    }
+
+    @Test func failedDirtyFCPXMLProjectExitKeepsEditorSessionOpen() async throws {
+        var eventNames: [String] = []
+        let model = ContentViewModel(
+            previewMode: false,
+            monetizationState: .removeAdsActive,
+            localProjectStore: LocalAISSProjectStore(
+                projectDirectoryURL: URL(fileURLWithPath: "/dev/null/project", isDirectory: true)
+            ),
+            automationLogger: { event, _ in eventNames.append(event) }
+        )
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 1,
+            currentFrame: 0,
+            totalFrames: 30,
+            fps: 30,
+            resolution: CGSize(width: 160, height: 90),
+            sourceName: "unwritable.mov"
+        )
+        model.replaceSelectedVideoURL(with: URL(fileURLWithPath: "/dev/null/unwritable.mov"))
+        model.subtitles = [SubtitleSegment(index: 1, start: 0, end: 0.8, text: "Unsaved")]
+        model.resetSubtitleSaveBaseline()
+        let subtitleID = try #require(model.subtitles.first?.id)
+        model.updateSubtitleText(for: subtitleID, to: "Must remain open")
+
+        model.handleExitRequest(source: "editor_bottom_menu_exit")
+        await waitForViewModelTasks(until: {
+            eventNames.contains("editor_session_exit_save_failed")
+        })
+
+        #expect(model.isHomeScreen == false)
+        #expect(model.subtitles.first?.text == "Must remain open")
+        #expect(eventNames.contains("editor_session_exited") == false)
+    }
 }

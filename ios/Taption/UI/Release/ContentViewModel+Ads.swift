@@ -380,17 +380,57 @@ extension ContentViewModel {
         if adDecision.shouldShowAd {
             let adRequest = AdMobAdUnitCatalog.request(for: adDecision, context: "exit_session")
             if adRequest.adUnit?.provider == .placeholder {
-                exitEditorSession()
+                savePendingProjectAndExitEditorSession()
                 return
             }
             statusMessage = AppUIStrings.exitSessionAdPresentationMessage
             let adMobAdServing = adMobAdServing
             Task { @MainActor [weak self] in
                 _ = await adMobAdServing.showAd(adRequest)
-                self?.exitEditorSession()
+                self?.savePendingProjectAndExitEditorSession()
             }
         } else {
+            savePendingProjectAndExitEditorSession()
+        }
+    }
+
+    /// A normal editor Exit is a durability boundary. Recovery autosave is not
+    /// the project of record, so a dirty video project must finish its native
+    /// FCPXML save before the editor state is cleared and Home is shown.
+    func savePendingProjectAndExitEditorSession() {
+        guard isVideoLoaded, hasUnsavedPersistenceMetadataChanges else {
             exitEditorSession()
+            return
+        }
+        guard editorSessionExitSaveTask == nil else {
+            logAutomation(
+                "editor_session_exit_save_coalesced",
+                fields: [
+                    "source": .string(pendingExitRequestSource ?? "unspecified"),
+                    "status": .string("pending")
+                ]
+            )
+            return
+        }
+
+        let source = pendingExitRequestSource ?? "unspecified"
+        editorSessionExitSaveTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            let saved = await self.saveCurrentProjectAsFCPXMLForSaveAction(reason: "exit_session")
+            guard !Task.isCancelled else { return }
+            self.editorSessionExitSaveTask = nil
+            guard saved else {
+                self.logAutomation(
+                    "editor_session_exit_save_failed",
+                    fields: [
+                        "source": .string(source),
+                        "status": .string("blocked")
+                    ]
+                )
+                self.pendingExitRequestSource = nil
+                return
+            }
+            self.exitEditorSession()
         }
     }
 }
