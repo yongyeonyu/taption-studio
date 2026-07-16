@@ -1,6 +1,6 @@
 # Dex 하트비트
 
-ts=2026-07-15T23:58:19Z
+ts=2026-07-16T00:08:19Z
 status=alive
 role=implementation, iPad verification, Git/main merge and branch cleanup
 cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
@@ -25,10 +25,10 @@ cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
 - v293 per-surface LZ1 rerun은 physical XCTest install이 app container를 reset해
   media/SRT가 사라진 뒤 실행되어 fixture precondition FAIL. `LZ1` row 0건이며 제품
   성능 실패가 아님. 1.74 GB fixture는 재전송하지 않았고 문서 `15d68a467`에 보존.
-- runner guard gap: `SKIP_MEDIA_COPY=1`도 로컬 media는 불필요하게 검사하지만 remote
-  media/SRT는 확인하지 않고 launch함. 최소 수정안은 local check 생략 + remote manifest
-  preflight(media 필수, paired subtitle은 `STAGE_PAIRED_SUBTITLE=1`일 때 필수). 구현 보류.
-- main `15d68a467`, `main...origin/main = 0 0`, worktree clean.
+- runner guard `56fc2dd7a`: reuse는 `SKIP_BUILD=1` 강제, local media check 생략,
+  remote manifest fail-fast(media 필수, requested paired subtitle 필수). unit `17/17 PASS`;
+  실제 iPad missing fixture는 launch artifact 없이 `exit 4` PASS.
+- main `56fc2dd7a`, `main...origin/main = 0 0`, worktree clean.
 - `origin/phase1` tip `6966140c0`: O2 explicit callback/pinned footer
   `c3b06cfdc`; 구현 worktree clean/sync. generic app+test build-for-testing와
   Release PASS.
@@ -52,7 +52,7 @@ cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
   초기화 중단으로 product assertion 실행 0건.
 - iPad/iPhone 모두 paired/available. iPad 설치본 main `01.02.61 (293)`, iPhone
   설치본 phase1 failure `01.02.57 (289)`이며 어느 쪽도 최신 O2 behavior proof가 아님.
-- phase1은 main보다 5커밋 뒤, 7커밋 앞. 비파괴 merge audit은 버전 3파일
+- phase1은 main보다 6커밋 뒤, 7커밋 앞. 비파괴 merge audit은 버전 3파일
   (`AppVersion.swift`, `TaptionTests.swift`, `project.pbxproj`)만 충돌. 다음 설치는
   최소 `01.02.62 (294)`로 해결해야 함.
 - owner 미해결 게이트: S Exit=Home 실현성, O2 suppress UX 선택, O2 physical visual

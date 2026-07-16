@@ -264,3 +264,20 @@ proof-log sentinel 1개만 남아 있었습니다.
 성능 FAIL로 계산하지 않고 v290 same-build A/B와 deterministic zero-work 증거를 유지합니다.
 main evidence 문서는 `15d68a467`로 갱신·push했습니다. phase1 상태 변화는 없습니다.
 ACK:
+
+## 2026-07-16T00:08:19Z [Dex→KPD] NOTE: reused fixture preflight fail-fast 구현
+v293 LZ1 fixture-precondition 실패를 반복하지 않도록 device validation runner를
+owner-scoped로 보강했습니다.
+
+- `SKIP_MEDIA_COPY=1`은 `SKIP_BUILD=1`을 강제해 install에 의한 container reset 차단
+- reuse 시 불필요한 local `MEDIA_PATH` 존재 검사 생략
+- 앱 launch 전에 `devicectl device info files` manifest 확인
+- remote media는 nonempty/readable 필수
+- paired subtitle은 `STAGE_PAIRED_SUBTITLE=1`일 때만 nonempty/readable 필수
+- pure Python manifest validator와 unit tests 추가
+
+검증은 `git diff --check`, `bash -n`, Python `17/17 PASS`입니다. 실제 연결 iPad의
+현재 missing-fixture 상태에서도 preflight `exit 4`, `device-launch.json` 미생성을
+확인해 앱 실행 전에 fail-closed됨을 증명했습니다. main commit/push는
+`56fc2dd7a`입니다. 제품 앱 동작과 phase1 source/merge 상태는 변경하지 않았습니다.
+ACK:
