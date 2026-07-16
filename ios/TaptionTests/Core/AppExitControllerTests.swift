@@ -11,13 +11,15 @@ private final class FakeSceneSessionSurface: AppExitSceneSessionSurface {
 
     var scenes: [(session: Session, activationState: UIScene.ActivationState)] = []
     private(set) var destructionRequests: [Session] = []
+    private(set) var restorationRequests: [Session] = []
 
-    var connectedSceneSessions: [(session: Session, activationState: UIScene.ActivationState)] {
+    var openSceneSessions: [(session: Session, activationState: UIScene.ActivationState)] {
         scenes
     }
 
-    func requestDestruction(of session: Session) {
-        destructionRequests.append(session)
+    func requestDestruction(of sessions: [Session], restoring retainedSession: Session) {
+        destructionRequests.append(contentsOf: sessions)
+        restorationRequests.append(retainedSession)
     }
 }
 
@@ -28,15 +30,16 @@ struct AppExitControllerTests {
     @Test @MainActor func homeExitKeepsTheForegroundSceneAndDestroysSecondaries() {
         let surface = FakeSceneSessionSurface()
         surface.scenes = [
-            (session: .init(id: 0), activationState: .background),
+            (session: .init(id: 0), activationState: .unattached),
             (session: .init(id: 1), activationState: .foregroundActive),
-            (session: .init(id: 2), activationState: .background)
+            (session: .init(id: 2), activationState: .unattached)
         ]
 
         let requestedCount = AppExitController.requestHomeExit(via: surface)
 
         #expect(requestedCount == 2)
         #expect(surface.destructionRequests == [.init(id: 0), .init(id: 2)])
+        #expect(surface.restorationRequests == [.init(id: 1)])
     }
 
     @Test @MainActor func homeExitWithSingleForegroundSceneDestroysNothing() {
@@ -50,6 +53,7 @@ struct AppExitControllerTests {
 
         #expect(requestedCount == 0)
         #expect(surface.destructionRequests.isEmpty)
+        #expect(surface.restorationRequests.isEmpty)
     }
 
     @Test @MainActor func homeExitRetainsForegroundInactiveWhenNoActiveScene() {
@@ -63,6 +67,7 @@ struct AppExitControllerTests {
 
         #expect(requestedCount == 1)
         #expect(surface.destructionRequests == [.init(id: 0)])
+        #expect(surface.restorationRequests == [.init(id: 1)])
     }
 
     @Test @MainActor func homeExitNeverDestroysEveryScene() {
@@ -78,6 +83,7 @@ struct AppExitControllerTests {
 
         #expect(requestedCount == 1)
         #expect(surface.destructionRequests == [.init(id: 1)])
+        #expect(surface.restorationRequests == [.init(id: 0)])
     }
 
     @Test @MainActor func homeExitWithoutConnectedScenesRequestsNothing() {
@@ -87,5 +93,6 @@ struct AppExitControllerTests {
 
         #expect(requestedCount == 0)
         #expect(surface.destructionRequests.isEmpty)
+        #expect(surface.restorationRequests.isEmpty)
     }
 }

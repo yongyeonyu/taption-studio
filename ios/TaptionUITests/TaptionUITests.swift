@@ -5652,6 +5652,101 @@ final class TaptionUITests: XCTestCase {
     }
 
     @MainActor
+    func testHomeExitDestroysSecondarySceneAndRetainsHostingScene() throws {
+        let app = XCUIApplication()
+        app.launchEnvironment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] = "1"
+        app.launchEnvironment["AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT"] = "1"
+        app.launchEnvironment["AISS_UI_TEST_SCENE_COUNT_PROBE"] = "1"
+        app.launchArguments.append(contentsOf: ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"])
+        app.launch()
+
+        var sceneCountProbes = app.descendants(matching: .any)
+            .matching(identifier: "label.debug.connectedSceneCount")
+        XCTAssertTrue(sceneCountProbes.firstMatch.waitForExistence(timeout: 5), "Missing connected-scene probe")
+
+        // A previous interrupted run can leave a hidden open session. Close it
+        // through the real Exit path, reactivate the retained session, and only
+        // then launch the isolated two-session scenario.
+        let preflightExitButtons = app.buttons.matching(identifier: exitTitle).allElementsBoundByIndex
+        guard let preflightExitButton = preflightExitButtons.first(where: \.isHittable) else {
+            XCTFail("No hittable Exit button for multiscene preflight cleanup")
+            return
+        }
+        preflightExitButton.tap()
+        Thread.sleep(forTimeInterval: 5)
+        app.activate()
+        let cleanedSceneProbe = sceneCountProbes.matching(
+            NSPredicate(format: "value MATCHES %@", "c1,o1,.*")
+        ).firstMatch
+        XCTAssertTrue(cleanedSceneProbe.waitForExistence(timeout: 10), "Preflight did not leave one retained scene")
+
+        app.terminate()
+        app.launch()
+        sceneCountProbes = app.descendants(matching: .any)
+            .matching(identifier: "label.debug.connectedSceneCount")
+        XCTAssertTrue(sceneCountProbes.firstMatch.waitForExistence(timeout: 5), "Missing relaunched scene probe")
+        let openSecondarySceneButton = app.buttons["button.debug.openSecondaryScene"]
+        XCTAssertTrue(openSecondarySceneButton.waitForExistence(timeout: 5), "Missing secondary-scene request button")
+        openSecondarySceneButton.tap()
+        Thread.sleep(forTimeInterval: 5)
+        let springboardHierarchy = XCTAttachment(
+            string: XCUIApplication(bundleIdentifier: "com.apple.springboard").debugDescription
+        )
+        springboardHierarchy.name = "springboard-multiscene-hierarchy"
+        springboardHierarchy.lifetime = .keepAlways
+        add(springboardHierarchy)
+        let connectedSecondarySceneProbe = sceneCountProbes.matching(
+            NSPredicate(format: "value MATCHES %@", "c[12],o2,.*")
+        ).firstMatch
+        XCTAssertTrue(
+            connectedSecondarySceneProbe.waitForExistence(timeout: 20),
+            "Secondary scene did not remain connected"
+        )
+
+        let exitButtons = app.buttons.matching(identifier: exitTitle).allElementsBoundByIndex
+        guard let exitButton = exitButtons.first(where: \.isHittable) else {
+            XCTFail("No hittable Exit button in the reactivated hosting scene")
+            return
+        }
+        exitButton.tap()
+
+        let successfulExitProbe = sceneCountProbes.matching(
+            NSPredicate(
+                format: "value == %@",
+                "c1,o1,b2,r1,e0"
+            )
+        ).firstMatch
+        guard successfulExitProbe.waitForExistence(timeout: 12) else {
+            let destructionError = app.descendants(matching: .any)["label.debug.sceneDestructionError"].firstMatch
+            XCTFail(
+                "Exit did not reduce two connected scenes to the retained hosting scene: \(destructionError.label)"
+            )
+            return
+        }
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 5), "Exit must retain the hosting scene")
+        XCTAssertTrue(app.buttons[exitTitle].waitForExistence(timeout: 5), "Retained hosting scene did not remain on Home")
+
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let hiddenWindowsPill = springboard.descendants(matching: .any)
+            .matching(identifier: "hidden-windows-pill:com.taption.app")
+            .firstMatch
+        let hiddenWindowsRemoved = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "exists == false"),
+            object: hiddenWindowsPill
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [hiddenWindowsRemoved], timeout: 8), .completed)
+        let appSwitcherCards = springboard.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier BEGINSWITH %@", "card:com.taption.app:sceneID:")
+        )
+        XCTAssertEqual(appSwitcherCards.count, 1, "App switcher must retain exactly one Taption card")
+
+        let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        screenshot.name = "home-exit-secondary-scene-destroyed"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+    }
+
+    @MainActor
     func testFreshLaunchShowsOpenFileInsteadOfFolderPrompt() throws {
         let app = XCUIApplication()
         app.launchEnvironment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] = "1"

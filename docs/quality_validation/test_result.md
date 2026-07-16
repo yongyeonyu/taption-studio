@@ -2,6 +2,29 @@
 
 ## Current verification snapshot
 
+### `01.02.70 (302)` phase1 iPad multiscene Exit candidate
+
+- The original connected-scene-only cleanup missed hidden open sessions. A
+  disconnected secondary could not be destroyed until it was foreground-active;
+  activating it also displaced the retained hosting scene unless that scene was
+  explicitly restored after cleanup.
+- Exit now snapshots every open session, retains one hosting session, activates
+  and destroys all secondaries sequentially through public scene APIs, then
+  restores the retained session. `Darwin.exit` and private suspend APIs remain
+  absent. The iPad target declares usable multiwindow and all-iPad-orientation
+  support while the iPhone orientation mask remains unchanged.
+- Version validation and `git diff --check` PASS. Focused AppExit plus Pad/Phone
+  orientation tests are `14/14 PASS`; generic iOS build-for-testing PASS.
+- M5 simulator real two-session UI gate: `1/1 PASS`. Connected iPad
+  `01.02.70 (302)` install/readback PASS and physical two-session Exit UI gate:
+  `1/1 PASS`. The gate proves `open sessions 2 -> 1`, one destruction request,
+  no destruction error, retained app foreground, hidden-window pill absent and
+  exactly one Taption app-switcher card. The retained-home screenshot was
+  exported from the xcresult and reviewed on the Mac.
+- Evidence:
+  `docs/validation_evidence/ipad_multiscene_exit_cleanup_20260716.md`.
+  TestFlight upload was not requested and is not claimed.
+
 ### `01.02.56 (288)` read-only timeline dismiss-loop hotfix
 
 - The connected-iPad v287 incident log captured five one-second
@@ -336,10 +359,10 @@
 - Actual-finger two-finger/handle detent feel remains OPEN; no archive or
   TestFlight upload is claimed for build `267`.
 
-- date: `2026-07-15`
-- current source/device candidate: `01.02.56 (288)` with the read-only timeline
-  dismiss-loop hotfix and connected-iPad focused/build/install/runtime proof.
-- current release-source checkpoint: `01.02.56` hotfix at Git `HEAD`;
+- date: `2026-07-16`
+- current phase1 source/device candidate: `01.02.70 (302)` with the iPad
+  multiscene Exit cleanup and connected-iPad automated behavior proof.
+- current phase1 release-source checkpoint: `01.02.70` candidate at Git `HEAD`;
   fixed-center playhead-widget checkpoint `c056cc8de`; language-policy checkpoint
   `61105025f`; editor-windowing checkpoint `12b603fff`; waveform-isolation checkpoint
   `f723c682b`; LoRA candidate checkpoint `7b9bc8d5d`; interaction-performance
@@ -347,11 +370,12 @@
   `06bc7f367`; functional STT2 handoff checkpoint `a02f26a05`
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
 - connected iPhone: `C44AF739-127D-572D-AD83-417C7E879045`
-- installed app checkpoint: `01.02.56 (288)` Debug on iPad,
-  install/launch/readback PASS.
+- installed app checkpoint: `01.02.70 (302)` Debug on iPad,
+  install/test/readback PASS.
   iPhone remains at `01.02.23 (255)`.
-- validated candidate: `01.02.56 (288)` for the read-only timeline dismiss-loop
-  focused physical tests, build/install and controlled fit-to-view runtime;
+- validated candidate: `01.02.70 (302)` for the physical iPad two-session Exit
+  cleanup; `01.02.56 (288)` retains the read-only timeline dismiss-loop focused
+  physical tests, build/install and controlled fit-to-view runtime;
   `01.02.55 (287)` retains the fixed-center playhead-widget automated proof;
   `01.02.33 (265)` retains editor/timeline viewport windowing and cold timeline
   structural reduction; `01.02.31 (263)` retains Release install, waveform/P2/P3 and
@@ -363,8 +387,8 @@
 - next physical gate: original-project owner-visible fit-to-view confirmation,
   actual external-keyboard input, direct finger/two-finger feel, Home/lock
   background completion, iPhone codec/STT2 and oldest-device performance proof
-- next iPad/iPhone physical install: `01.02.57 (289)` or later
-- release note: `docs/release_notes/RELEASE_v01.02.56.md`
+- next iPad/iPhone physical install: `01.02.71 (303)` or later
+- release note: `docs/release_notes/RELEASE_v01.02.70.md`
 - completed baseline:
   `docs/validation_evidence/current_candidate_proof_v01.01.65.md`
 - live queue: `docs/planning_queue/ACTION_ITEMS.md`

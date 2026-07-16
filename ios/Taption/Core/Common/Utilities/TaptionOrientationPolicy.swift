@@ -4,6 +4,7 @@ import UIKit
 nonisolated enum TaptionOrientationPolicy {
     static let releaseSoftwareKeyboardMask: UIInterfaceOrientationMask = [.landscapeLeft, .landscapeRight, .portrait]
     static let releaseHardwareKeyboardMask: UIInterfaceOrientationMask = releaseSoftwareKeyboardMask
+    static let iPadReleaseMask: UIInterfaceOrientationMask = .all
 
     static func supportedMask(
         for idiom: UIUserInterfaceIdiom,
@@ -12,10 +13,9 @@ nonisolated enum TaptionOrientationPolicy {
     ) -> UIInterfaceOrientationMask {
         // Hardware keyboards add input/navigation only. Connecting or removing
         // one must not rotate the app or select a different UI layout.
-        _ = idiom
         _ = hasHardwareKeyboard
         _ = forcesSoftwareKeyboardOrientation
-        return releaseSoftwareKeyboardMask
+        return idiom == .pad ? iPadReleaseMask : releaseSoftwareKeyboardMask
     }
 
     private static var forceSoftwareKeyboardOrientationForAutomation: Bool {
