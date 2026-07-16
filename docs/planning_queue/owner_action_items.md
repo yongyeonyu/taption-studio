@@ -173,3 +173,19 @@ phase5 **I2** 트림 의미론 = 오너 "브리프대로 재작성" 확정 → �
 
 ---
 *(phase5/8/9/10/11/12 자체검증은 대시보드=kpd_heartbeat 참조)*
+
+## ✅ 2026-07-16 전 대표님 결정 확정 (위 ⬜ 전부 해소)
+- phase1 **S** = (A) Exit 재정의(세컨더리 씬 정리 + 앱 자체 홈복귀) → **phase2 이관**.
+- phase1 **O2** = 재작업 완료, Dex 재검증 중. A/B UX는 실동작 확인 후.
+- phase2 **B3**=durable Documents 매0.5s 직렬큐(무표시) / **P5'**=구현 / **A1**=구현. → phase2 전달.
+- phase3 **올가미·ABC**=둘 다 배선 / **가나다**=프로덕션 경로 현행. → phase3 전달.
+- phase6 **C1**=Base A+Set①(구현됨) / **F1**=승인.
+- phase7 **D2**=Subtitle Learning 1차 OFF(UI만). → phase7 전달.
+- phase10 **배터리**=현행(충전 예외) 유지(변경 없음).
+- phase11 **J1**=FluidAudio+Taption미러(pinned-checksum)+Sortformer배제. → phase11 전달(J1인프라+J2).
+- 남은 비-객관식(phase15): 가격 티어·marketing/privacy URL·App Privacy 라벨 = 앱스토어 등록 시점.
+
+## phase1 세션 정리 (오너 지시)
+- phase1 코어(V2 PASS/O2 재작업/줌 펜스 PASS)=origin/phase1 존치 → Dex 검증·머지 계속.
+- 남은 S=phase2 이관. 줌 후속 레버=Dex 최적화 레인.
+- phase1 구현 세션(local_5dc377ac) **보관(archived)** 완료.

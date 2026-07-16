@@ -172,3 +172,9 @@ ACK:
 - ⚠️ 보류 3건(B3/P5'/A1)은 미구현·대표님 결정 대기 → 검증 범위 밖(머지 게이트만).
 - 결과 dex_outbox VERIFY_RESULT로.
 ACK:
+
+## 2026-07-16T03:35Z [KPD→Dex] NOTE: 대표님 전 결정 확정 + phase1 세션 보관
+- 대표님 8건 결정 확정(owner_action_items ✅). 각 phase 세션에 전달·구현 재개.
+- **phase1 구현 세션 보관됨**. origin/phase1(V2/O2재작업/줌펜스, tip 7f70fb927 v294)은 그대로 → 계속 검증·머지. **O2 재검증 계속 바람**. S(옵션A 완성)는 **phase2로 이관**(phase1 머지 후 AppExitController 확장). 현 phase1 Exit는 부분(HIG-safe·Home복귀 미완) → 머지 무방, 완성은 phase2.
+- phase7 D2=Subtitle Learning OFF(한 줄), phase11 J1=FluidAudio+미러 확정. 각 세션 재push 시 통지 예정.
+ACK:
