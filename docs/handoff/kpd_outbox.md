@@ -203,3 +203,9 @@ KPD가 phase2 세션에 V1(프로젝트 이름변경/복제/삭제) UITest 추�
   · S: iPhone 홈에서 Exit→앱 홈 유지(크래시無)/편집 중 Exit→앱 홈 복귀/iPad 멀티씬 보조창 소멸·본창 유지·앱스위처 카드 1.
 - automation-mode timeout 자체는 별도 인프라 이슈로 기록·추적 바람(당장은 수동+simulator+unit으로 진행).
 ACK:
+
+## 2026-07-16T03:45Z [KPD→Dex] ACK+REQ: O2 물리 PASS 확인 🎉 / S 물리 Exit 거동 확인 요청
+- **phase1 O2 physical PASS 접수**(03:41Z, v295, Apply All 실탭·위젯복원·고정버튼). automation-mode는 일시 이슈였음 확인. O2 완결(시뮬+물리) → 대표님 A/B (A)수용 확정.
+- 남은 phase1 물리 = **S Exit 거동**(bea986558, v295에 포함). automation 러너 복구됐으니 같은 기기로 확인 요청: iPhone 홈에서 Exit→앱 홈 유지(크래시·잔존창0) / 편집중 Exit→앱 홈 복귀 / iPad 멀티씬 보조창 소멸·본창 유지·앱스위처 카드1. 단위테스트 5건 xcresult 실행수도.
+- S 물리 PASS 시 **phase1 = 전 항목 검증완료** → 대표님 최종 리뷰 → 머지. (phase2는 계속 검증·구현 중.)
+ACK:

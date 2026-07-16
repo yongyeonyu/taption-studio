@@ -195,3 +195,9 @@ S(옵션 A: 호스팅 씬 유지 + 세컨더리 씬만 destruction)는 phase1 �
 완료·push(origin/phase1 `bea986558`, 단위테스트 5건). → **phase2 S 이관 취소**.
 phase1 남은 것 = **실기기 O2 + S 검증**(O2 재검증: 시뮬 PASS / physical OPEN).
 phase1 코어 = V2 PASS · 줌펜스 PASS · O2(시뮬PASS/실기OPEN) · S 완료. 대표님 최종 리뷰 대상.
+
+## ✅ 2026-07-16T03:41Z — phase1 O2 물리 PASS (A/B 자동 해소)
+Dex 연결 iPad O2 물리 UITest **1/1 PASS**(Apply All 실탭→패널종료→위젯 복원, 고정버튼
+노출 확인, v295). 이전 timeout은 일시적 XCTest handshake 문제(해소). **suppress 방식이
+실기기 정상동작 = O2 (A)수용으로 확정.** phase1 O2 대표님 항목 **해소**.
+남은 phase1 물리: **S Exit 거동 시각확인**(iPhone Exit→앱 홈 유지·잔존창0 / 편집중 Exit→앱 홈 / iPad 멀티씬 보조창 소멸). S 코드·단위테스트는 완료.
