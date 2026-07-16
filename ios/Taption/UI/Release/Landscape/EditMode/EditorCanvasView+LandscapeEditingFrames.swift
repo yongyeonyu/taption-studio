@@ -123,6 +123,8 @@ extension EditorCanvasView {
                         context: timelineContext,
                         callbacks: callbacks
                     )
+                case .batchQueue:
+                    BatchStudioQueuePanelView(controller: batchStudioController)
                 }
             }
 

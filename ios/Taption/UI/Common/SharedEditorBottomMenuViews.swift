@@ -267,6 +267,9 @@ struct STTRecognitionPopupView: View {
     var onAlignCutsAndGaps: () -> Void = {}
     let onStartRecognition: () -> Void
     let onStopRecognition: () -> Void
+    /// Batch Studio: true when a folder queue is active. Enables "Start All".
+    var isBatchModeActive = false
+    var onStartAllBatch: () -> Void = {}
     let onDismiss: () -> Void
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -426,6 +429,19 @@ struct STTRecognitionPopupView: View {
                 isEnabled: state.isRecognitionRunning,
                 action: onStopRecognition
             )
+            if isBatchModeActive {
+                // Batch Studio: process the whole folder queue. Only shown when
+                // a queue folder is active ("큐 모드 활성 시").
+                STTPopupCommandButton(
+                    title: "Start All",
+                    systemImage: "square.stack.3d.up",
+                    isEnabled: !state.phase.isBusy,
+                    action: {
+                        onStartAllBatch()
+                        onDismiss()
+                    }
+                )
+            }
         }
     }
 
