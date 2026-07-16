@@ -76,6 +76,13 @@ struct TaptionLaunchSplashView: View {
     private let holdBeforeFadeOut: TimeInterval = 0.8
     private let fadeOutDuration: TimeInterval = 0.4
 
+    /// Height of the assembled logo block (3 capsule bars + 2 gaps); the
+    /// wordmark's font size matches it (owner spec).
+    private var logoBlockHeight: CGFloat {
+        barSize.height * CGFloat(Self.bars.count)
+            + barSpacing * CGFloat(Self.bars.count - 1)
+    }
+
     var body: some View {
         ZStack {
             Self.warmGraphiteBackground
@@ -92,10 +99,14 @@ struct TaptionLaunchSplashView: View {
                 }
 
                 if showsWordmark {
+                    // Owner: the wordmark is as tall as the logo block itself
+                    // (3 bars + 2 gaps). minimumScaleFactor keeps narrow
+                    // (portrait) widths from clipping the line.
                     Text("Taption Studio")
-                        .font(.system(size: 42, weight: .bold, design: .rounded))
+                        .font(.system(size: logoBlockHeight, weight: .bold, design: .rounded))
                         .foregroundStyle(Self.warmPrimaryText)
-                        .fixedSize()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.4)
                         .transition(.opacity.combined(with: .move(edge: .trailing)))
                 }
             }
