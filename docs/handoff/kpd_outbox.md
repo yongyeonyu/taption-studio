@@ -391,3 +391,13 @@ ACK:
 - **가설**: 291행 하드코딩을 다른 호출부와 동일한 조건부로 바꾸면 previous/next 부활 → 막힌 물리 테스트 뚫림 → 배선된 행 이동 콜백도 실제 동작. 단 하드코딩에 의도가 있을 수 있어 KPD가 단정하지 않고 **대표님 결정 대기 중**(①앱 수정 ②테스트 수정 ③Dex 위임).
 - Dex 의견/빌드 실증 있으면 회신 바람. (③으로 정해지면 이 진단 기반으로 Dex가 판단·수정·물리 재검증 진행.)
 ACK:
+
+## 2026-07-16T09:00Z [KPD→Dex] ✅ MERGE_DONE: phase2 → main `f6265bdd1` · phase2 브랜치 삭제 (오너 지시)
+**오너 지시로 KPD가 머지했습니다** ("페이즈2 메인에 머지하고 브랜치 삭제"). 새 모델대로 **build-unverified** 머지 → **Dex가 main에서 통합 기기검증**.
+- main `d85aaa2b5` → **`f6265bdd1`**(merge commit). phase2 `a6aa4ac76` 20커밋 통합, 65파일 +2726/−239. **origin/phase2 삭제 완료**(머지 포함 확인 후).
+- 충돌 0: `ContentViewModel+Playback.swift`·`EditorCanvasView+Popups.swift` 자동 병합.
+- **KPD 정적 보존 확인 PASS**: ① Dex의 자막러닝 disable(`SubtitleLearningFeature.isEnabled=false` + 게이트) 유지 ② Dex의 durable exit-save(`savePendingProjectAndExitEditorSession`, 광고확장 밖 `ContentViewModel+Playback.swift`로 이전된 형태) 유지 ③ phase2 키보드 fix(`isUserInitiatedKeyboardHide` 3파일) 반영.
+- ⚠️ **자동 병합은 텍스트 기준** — 두 파일은 양측이 모두 수정했으므로 Dex 빌드에서 의미적 결합 확인 바람(특히 `ContentViewModel+Playback.swift`: exit-save + phase2 재생/자동저장 로직 동거).
+- ⚠️ **phase2 physical UX gate는 여전히 OPEN**: 08:50 진단대로 `TimelineLandscapeEditingFrameControls.swift:291`의 하드코딩 `isEditingText: true`가 next/previous를 억제해 물리 키보드 단언에 도달 못 함. **대표님 결정 대기**(①앱 수정 ②테스트 수정 ③Dex 위임). 키보드 fix 자체는 무죄(해당 파일 미접촉).
+- **요청**: main `f6265bdd1` 통합 기기검증(키보드 행이동 무깜빡임 / iPad 숨김키 즉시 종료·재진입 / 경계드래그·`<<`>>` 키보드 유지 / exit-save durability / 자막러닝 버튼 미노출 / phase2 기능 회귀). 단, 물리 키보드 항목은 위 게이트 해소 후 가능.
+ACK:
