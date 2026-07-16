@@ -103,6 +103,29 @@ enum ScriptTextImport {
         return (clamped * 1000).rounded() / 1000
     }
 
+    // MARK: - Learned packaging policy (L3)
+
+    /// Suggested duration (seconds) for `text` under a learned packaging policy.
+    ///
+    /// Reuses the exact reading-speed model the Whisper packager applies to
+    /// recognized captions — `compactCharCount(text) / maxCPS`, clamped to the
+    /// policy's `[minDurationSec, hardMaxDurationSec]` band — so provisional
+    /// script timing is paced the way the user's own captions are, not by a
+    /// hand-tuned CPS seed. Character counting uses the policy's own compact
+    /// measure (NFC, non-whitespace grapheme clusters), the same unit `maxCPS`
+    /// was fitted against — not raw `String.count`. Rounded to whole
+    /// milliseconds so the result is deterministic.
+    nonisolated static func estimatedDuration(
+        text: String,
+        policy: FittedPackagingPolicy
+    ) -> TimeInterval {
+        let cps = policy.maxCPS > 0 ? policy.maxCPS : 0.1
+        let chars = LearnedSubtitleStatisticsAggregator.compactCharCount(text)
+        let raw = Double(chars) / cps
+        let clamped = min(policy.hardMaxDurationSec, max(policy.minDurationSec, raw))
+        return (clamped * 1000).rounded() / 1000
+    }
+
     // MARK: - Segments
 
     /// Generate provisional `SubtitleSegment` rows from raw TXT. Lines are laid
@@ -113,14 +136,47 @@ enum ScriptTextImport {
         learnedProfiles: [Language: TimingProfile]? = nil,
         anchor: TimeInterval = 0
     ) -> [SubtitleSegment] {
+        assembleSegments(from: rawText, anchor: anchor) { line, language in
+            let profile = timingProfile(for: language, learnedProfiles: learnedProfiles)
+            return estimatedDuration(characterCount: line.count, profile: profile)
+        }
+    }
+
+    /// L3: generate provisional rows whose timing comes from a per-language
+    /// learned packaging policy (`FittedPackagingPolicy`). Any language absent
+    /// from `packagingPolicies` falls back to the CPS `learnedProfiles`/seed
+    /// path, so callers may pass a partial map. Layout/anchor semantics are
+    /// identical to the seed `makeSegments`.
+    nonisolated static func makeSegments(
+        from rawText: String,
+        packagingPolicies: [Language: FittedPackagingPolicy],
+        fallbackProfiles learnedProfiles: [Language: TimingProfile]? = nil,
+        anchor: TimeInterval = 0
+    ) -> [SubtitleSegment] {
+        assembleSegments(from: rawText, anchor: anchor) { line, language in
+            if let policy = packagingPolicies[language] {
+                return estimatedDuration(text: line, policy: policy)
+            }
+            let profile = timingProfile(for: language, learnedProfiles: learnedProfiles)
+            return estimatedDuration(characterCount: line.count, profile: profile)
+        }
+    }
+
+    /// Shared assembly: one non-empty line → one back-to-back segment starting
+    /// at `anchor`, with `duration` supplying each line's length. No gaps;
+    /// `index` is 1-based. Keeps the two `makeSegments` entry points identical
+    /// except for their timing source.
+    private nonisolated static func assembleSegments(
+        from rawText: String,
+        anchor: TimeInterval,
+        duration: (_ line: String, _ language: Language) -> TimeInterval
+    ) -> [SubtitleSegment] {
         var cursor = max(0, anchor)
         var segments: [SubtitleSegment] = []
         for (offset, line) in scriptLines(from: rawText).enumerated() {
             let language = detectLanguage(of: line)
-            let profile = timingProfile(for: language, learnedProfiles: learnedProfiles)
-            let duration = estimatedDuration(characterCount: line.count, profile: profile)
             let start = cursor
-            let end = start + duration
+            let end = start + duration(line, language)
             segments.append(
                 SubtitleSegment(
                     index: offset + 1,

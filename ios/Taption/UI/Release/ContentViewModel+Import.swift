@@ -224,13 +224,32 @@ extension ContentViewModel {
             }
         }
     
+        /// Per-language learned packaging policies used to time an imported
+        /// script (L3). Resolves the same fitted policy the editor linter uses,
+        /// for Korean and English (the languages `ScriptTextImport` detects). A
+        /// language whose policy cannot be resolved is omitted, so
+        /// `ScriptTextImport` transparently falls back to its CPS seed there.
+        nonisolated static func scriptPackagingPolicies() -> [ScriptTextImport.Language: FittedPackagingPolicy] {
+            let directory = wordCorrectionNoteDirectory()
+            var result: [ScriptTextImport.Language: FittedPackagingPolicy] = [:]
+            let languages: [(ScriptTextImport.Language, String)] = [(.korean, "ko"), (.english, "en")]
+            for (language, tag) in languages {
+                let key = SubtitleLearningRuntime.languageKey(for: tag)
+                if let policy = SubtitleLearningRuntime.resolvedLintPolicy(for: key, directory: directory) {
+                    result[language] = policy
+                }
+            }
+            return result
+        }
+
         func loadTextDocument(from url: URL) {
             flushAutosaveBackupIfNeeded(reason: SubtitleAutosaveTrigger.importReplace.rawValue)
             clearSelectedSrtURL()
             do {
                 let content = try textFileContent(from: url)
+                let policies = Self.scriptPackagingPolicies()
                 replaceImportedSubtitles(
-                    ScriptTextImport.makeSegments(from: content),
+                    ScriptTextImport.makeSegments(from: content, packagingPolicies: policies),
                     quantizationContext: "text_seed_load"
                 )
                 statusMessage = AppUIStrings.textSeedLoadedMessage(url.lastPathComponent, subtitleCount: subtitles.count)
@@ -239,7 +258,11 @@ extension ContentViewModel {
                     fields: [
                         "filename": .string(AutomationLogger.pathTail(url)),
                         "segment_count": .int(subtitles.count),
-                        "timing_model": .string("script_char_count_language_profile"),
+                        "timing_model": .string(
+                            policies.isEmpty
+                                ? "script_char_count_language_profile"
+                                : "script_fitted_packaging_policy"
+                        ),
                         "status": .string("ok")
                     ]
                 )
