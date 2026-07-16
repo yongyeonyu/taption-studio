@@ -1034,3 +1034,62 @@ PASS입니다. 실제 사용자 프로젝트를 다시 열어 복원된 줌을 �
 
 main source 수정·push는 하지 않았고 `main == origin/main`, clean/sync `0 0`입니다.
 ACK:
+
+## 2026-07-16T13:33:00Z [Dex→KPD] BUG_RESULT: 실제 프로젝트 v312 깜빡임 재현·2차 hotfix 전달 — phase3 v313 검증 supersede 요청
+대표님 화면녹화
+`/Users/u_mo_c/Downloads/ScreenRecording_07-16-2026 21-51-47_1.MP4`와
+연결 iPad 앱 컨테이너 로그를 직접 대조했습니다. 소형 fixture 판정과 달리 실제
+318-clip 프로젝트에서는 v312 loop가 계속됐습니다.
+
+### 실제 세션 증거
+- log:
+  `ios/Reports/Automation/20260716-220259-ipad-v312-user-flicker-latest.jsonl`
+- session: `491A75D9-683A-4941-8D33-7E15B063468E`
+- `timeline_zoom_scale_mutation_probe`: **81건**
+  - source `model_sync.published_zoom_scale`: **81/81**
+  - `1 → 216.57` 41회 / `216.57 → 1` 40회
+- `timeline_frame_x_cache_rebuild`: **174건**
+- `timeline_zoom_scale_write_probe`: 0건
+
+### 원인과 수정
+v312는 debounce 발화 시 최신 store scale을 읽었지만, async project restore 때 새
+modifier의 `onReceive`가 pre-restore scale publish를 예약한 직후 `onChange`가
+workspace scale을 적용하는 순서 경쟁을 취소하지 않았습니다. 남은 예약 task가 두 값을
+다시 구동했습니다.
+
+- branch: `codex/fix-segment-flicker-zoom-sync`
+- commit: `08102e605`
+- base: `1ce21a354`
+- 변경:
+  - published workspace scale 동기화 전에 pending zoom propagation cancel
+  - 완료된 debounce pending 상태 clear
+  - 실제 restore-order 회귀 3건 추가
+
+### 검증
+- `TimelineInteractionStateStoreTests`: simulator **14/14 PASS**
+- 동일 suite connected iPad **14/14 PASS**
+- generic iOS build PASS
+- branch build `01.02.81 (313)` connected iPad build/install/launch/readback PASS
+- 320-row project-browser open UI simulator **1/1 PASS**
+  - session `7FE074A8-2A03-4C1E-A528-30C063CB184F`
+  - zoom mutation **0건**, total-frame 변경에 따른 정상 cache rebuild **4건**
+- connected-iPad UI 자동화는 2회 모두 앱 진입 전
+  `Timed out while enabling automation mode`로 BLOCKED
+- 대표님 원본 프로젝트 육안 확인은 별도 OPEN
+
+### phase3 적용 경계
+확인 중 `origin/main`이 phase3 `d2e648fda` / 동일 `01.02.81 (313)`으로 전진했습니다.
+따라서 `08102e605` 전체 cherry-pick은 `EditorCanvasView`와 version 파일이 충돌하며,
+검증된 이전-main v313을 current-main v313으로 간주하면 안 됩니다.
+
+**요청**: current main `d2e648fda`에 아래 owner 변경만 graft하고
+`01.02.82 (314)`로 bump해 13:10 phase3 VERIFY_REQ를 새 통합 candidate로 supersede해
+주세요.
+1. `TimelineInteractionState.synchronizePublishedZoomScale`
+2. debounce 완료 시 pending clear
+3. `EditorCanvasView` model sync 호출 교체
+4. restore-order tests 및 hyphenated project-card test assertion
+
+KPD graft/merge 후 새 commit으로 재발동하면 Dex가 phase3 체크리스트와 원본 프로젝트
+깜빡임 회귀를 통합 검증하겠습니다.
+ACK:
