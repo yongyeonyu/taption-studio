@@ -86,6 +86,12 @@ struct SubtitleEditorPanelView: View {
     @State private var scrollPosition = ScrollPosition(idType: UUID.self)
     @State private var scrollDriver = SubtitleEditorScrollDriver()
     @State private var isScrollMovementSettled = true
+    /// Q1 subtitle search. The search UI floats above the virtualized list as an
+    /// overlay so the 120Hz scroll/window machinery is untouched; matches are
+    /// computed only while the overlay is open (see `searchOverlay`).
+    @State private var searchQuery = ""
+    @State private var isSearchPresented = false
+    @FocusState private var isSearchFieldFocused: Bool
     @StateObject private var viewportWindowCache = SubtitleEditorViewportWindowCache()
     @StateObject private var rowTextLayoutCache = SubtitleEditorRowTextLayoutCache()
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -284,6 +290,16 @@ struct SubtitleEditorPanelView: View {
         .overlay(alignment: .topLeading) {
             closeSubtitlesButton
         }
+        .overlay(alignment: .topTrailing) {
+            if !subtitles.isEmpty && !isSearchPresented {
+                searchToggleButton
+            }
+        }
+        .overlay(alignment: .top) {
+            if isSearchPresented {
+                searchOverlay
+            }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("panel.subtitle_editor")
         .accessibilityValue(allowsEditing ? "Editing enabled" : "Read only. Zoom to the triangle scale to edit")
@@ -404,6 +420,155 @@ struct SubtitleEditorPanelView: View {
             .accessibilityLabel(appUILocalization.text(AppUIStrings.closeSubtitlesButtonTitle))
             .accessibilityIdentifier("button.subtitle_editor.close_subtitles")
         }
+    }
+
+    // MARK: - Q1 subtitle search
+
+    private var searchToggleButton: some View {
+        Button {
+            searchQuery = ""
+            isSearchPresented = true
+            isSearchFieldFocused = true
+        } label: {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                .frame(width: 30, height: 30)
+                .background(editorInterfaceSettings.palette.popupBackground.opacity(0.85))
+                .overlay(Circle().stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+                .clipShape(Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .padding(.top, 6)
+        // Sit clear of the trailing scrollbar hit column so the toggle never
+        // intercepts a scrollbar drag started in the top corner.
+        .padding(.trailing, SubtitleEditorPanelLayoutMetrics.scrollbarHitWidth + 6)
+        .zIndex(60)
+        .accessibilityLabel(appUILocalization.text(AppUIStrings.subtitleSearchTitle))
+        .accessibilityIdentifier("button.subtitle_editor.search")
+    }
+
+    private var searchOverlay: some View {
+        let matches = SubtitleEditorSearchPolicy.matches(query: searchQuery, in: subtitles)
+        let hasQuery = !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+
+                TextField(
+                    appUILocalization.text(AppUIStrings.subtitleSearchPlaceholder),
+                    text: $searchQuery
+                )
+                .textFieldStyle(.plain)
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                .focused($isSearchFieldFocused)
+                .submitLabel(.search)
+                .autocorrectionDisabled(true)
+                .accessibilityIdentifier("field.subtitle_editor.search")
+
+                if hasQuery {
+                    Button {
+                        searchQuery = ""
+                        isSearchFieldFocused = true
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 14))
+                            .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(appUILocalization.text(AppUIStrings.subtitleSearchClearTitle))
+                    .accessibilityIdentifier("button.subtitle_editor.search.clear")
+                }
+
+                Button(appUILocalization.text(AppUIStrings.subtitleSearchDoneTitle)) {
+                    dismissSearch()
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
+                .accessibilityIdentifier("button.subtitle_editor.search.done")
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 40)
+
+            if hasQuery {
+                Rectangle()
+                    .fill(editorInterfaceSettings.palette.border)
+                    .frame(height: 1)
+                searchResultsList(matches: matches)
+            }
+        }
+        .background(editorInterfaceSettings.palette.popupBackground)
+        .overlay(Rectangle().stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+        .shadow(color: Color.black.opacity(0.4), radius: 12, x: 0, y: 6)
+        .padding(.horizontal, 6)
+        .padding(.top, 6)
+        .zIndex(70)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("overlay.subtitle_editor.search")
+    }
+
+    @ViewBuilder
+    private func searchResultsList(matches: [SubtitleEditorSearchMatch]) -> some View {
+        if matches.isEmpty {
+            Text(appUILocalization.text(AppUIStrings.subtitleSearchNoResults))
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 14)
+        } else {
+            ScrollView(.vertical, showsIndicators: true) {
+                LazyVStack(spacing: 0) {
+                    ForEach(matches) { match in
+                        searchResultRow(match)
+                        Rectangle()
+                            .fill(editorInterfaceSettings.palette.border.opacity(0.5))
+                            .frame(height: 1)
+                    }
+                }
+            }
+            .frame(maxHeight: 220)
+        }
+    }
+
+    private func searchResultRow(_ match: SubtitleEditorSearchMatch) -> some View {
+        Button {
+            onSelectSubtitle(match.id)
+            dismissSearch()
+        } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text("\(match.displayNumber)")
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                    .frame(minWidth: 26, alignment: .trailing)
+                Text(match.snippet)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                    .lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(match.timeLabel)
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("button.subtitle_editor.search.result")
+    }
+
+    private func dismissSearch() {
+        isSearchFieldFocused = false
+        isSearchPresented = false
+        searchQuery = ""
     }
 
     private func scrollToVisibleTarget(animated: Bool) {

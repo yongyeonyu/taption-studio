@@ -37,6 +37,10 @@ struct SubtitleStylePopupView: View {
     @State var isCustomFontImporterPresented = false
     @State var customFontImportMessage: String?
     @State var isSaveConfirmationPresented = false
+    @State var presetLibrary = SubtitleStylePresetLibrary.empty
+    @State var isPresetOverlayPresented = false
+    @State var presetNameDraft = ""
+    @State var presetErrorMessage: String?
     @Environment(\.editorInterfaceSettings) var editorInterfaceSettings
     @Environment(\.horizontalSizeClass) var horizontalSizeClass
     @Environment(\.appUILocalization) var appUILocalization
@@ -207,6 +211,11 @@ struct SubtitleStylePopupView: View {
                 speakerAvatarLibraryOverlay(for: activeAvatarLibrarySpeakerIndex)
             }
 
+            if isPresetOverlayPresented {
+                presetLibraryOverlay
+                    .zIndex(90)
+            }
+
             if isSaveConfirmationPresented {
                 ZStack {
                     Color.black.opacity(0.4)
@@ -248,6 +257,7 @@ struct SubtitleStylePopupView: View {
         .task {
             reloadAvatarLibrarySnapshot()
             reloadCustomFontLibrarySnapshot()
+            reloadPresetLibrary()
             onChange(draft.normalized)
         }
         .onChange(of: draft) { _, newValue in
@@ -275,6 +285,20 @@ struct SubtitleStylePopupView: View {
                 .font(.system(size: 18, weight: .bold))
                 .foregroundStyle(Color.white)
             Spacer()
+            Button("Presets") {
+                presetErrorMessage = nil
+                presetNameDraft = ""
+                reloadPresetLibrary()
+                isPresetOverlayPresented = true
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 12, weight: .bold))
+            .foregroundStyle(Color.white.opacity(0.86))
+            .frame(height: 30)
+            .padding(.horizontal, 12)
+            .background(Color.white.opacity(0.05))
+            .overlay(Rectangle().stroke(Color.white.opacity(0.16), lineWidth: 1))
+            .accessibilityIdentifier("button.subtitle_style.presets")
         }
     }
 

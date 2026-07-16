@@ -413,6 +413,9 @@ final class ContentViewModel: ObservableObject {
     }
     // Owner-approved commercial-NLE UX candidate: user timeline markers.
     @Published var timelineMarkers: TimelineMarkerStore = .empty
+    // Q2 YouTube chapter export: non-nil drives the share-sheet presentation
+    // (the text is also copied to the clipboard when the export is triggered).
+    @Published var pendingChapterExportShare: ChapterExportShareItem?
     @Published var waveformSpeechRegionLoadState: WaveformSpeechRegionLoadState
     @Published var waveformSpeechRegionDisplayProgress: Double
     @Published var isPlayheadSnapped: Bool = false

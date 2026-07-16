@@ -23,6 +23,7 @@ struct BottomMenuBarView: View {
     let showsVoiceMenu: Bool
     let showsFCPXMLMenu: Bool
     let showsLumaMenu: Bool
+    var showsYouTubeChaptersMenu: Bool = false
     let isVoiceScriptModeActive: Bool
     let isVoiceScriptRecordingActive: Bool
     let isVideoLoaded: Bool
@@ -39,6 +40,7 @@ struct BottomMenuBarView: View {
     let onSaveSRT: () -> Void
     let onExportFCPXML: (FinalCutProjectExportVideoMode) -> Void
     let onExportLuma: () -> Void
+    var onExportYouTubeChapters: () -> Void = {}
     let onStyle: () -> Void
     let isPremiumActive: Bool
     let transportLiftAdjustment: CGFloat
@@ -86,6 +88,7 @@ struct BottomMenuBarView: View {
                     showsVoiceMenu: showsVoiceMenu,
                     showsFCPXMLMenu: showsFCPXMLMenu,
                     showsLumaMenu: showsLumaMenu,
+                    showsYouTubeChaptersMenu: showsYouTubeChaptersMenu,
                     isVoiceScriptModeActive: isVoiceScriptModeActive,
                     isVoiceScriptRecordingActive: isVoiceScriptRecordingActive,
                     isVideoLoaded: isVideoLoaded,
@@ -102,6 +105,7 @@ struct BottomMenuBarView: View {
                     onSaveSRT: onSaveSRT,
                     onExportFCPXML: onExportFCPXML,
                     onExportLuma: onExportLuma,
+                    onExportYouTubeChapters: onExportYouTubeChapters,
                     onStyle: onStyle,
                     isPremiumActive: isPremiumActive,
                     transportLiftAdjustment: transportLiftAdjustment,
@@ -128,6 +132,7 @@ struct BottomMenuBarView: View {
                     showsVoiceMenu: showsVoiceMenu,
                     showsFCPXMLMenu: showsFCPXMLMenu,
                     showsLumaMenu: showsLumaMenu,
+                    showsYouTubeChaptersMenu: showsYouTubeChaptersMenu,
                     isVoiceScriptModeActive: isVoiceScriptModeActive,
                     isVoiceScriptRecordingActive: isVoiceScriptRecordingActive,
                     isVideoLoaded: isVideoLoaded,
@@ -144,6 +149,7 @@ struct BottomMenuBarView: View {
                     onSaveSRT: onSaveSRT,
                     onExportFCPXML: onExportFCPXML,
                     onExportLuma: onExportLuma,
+                    onExportYouTubeChapters: onExportYouTubeChapters,
                     onStyle: onStyle,
                     isPremiumActive: isPremiumActive,
                     transportLiftAdjustment: transportLiftAdjustment,

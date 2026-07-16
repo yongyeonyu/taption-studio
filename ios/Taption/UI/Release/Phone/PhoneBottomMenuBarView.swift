@@ -12,6 +12,8 @@ struct PhoneVideoOverlayMainMenuButton: View {
     let onExportFCPXML: (FinalCutProjectExportVideoMode) -> Void
     let showsLumaMenu: Bool
     let onExportLuma: () -> Void
+    var showsYouTubeChaptersMenu: Bool = false
+    var onExportYouTubeChapters: () -> Void = {}
     let showsVoiceMenu: Bool
     let isVoiceEnabled: Bool
     let onVoice: () -> Void
@@ -40,6 +42,9 @@ struct PhoneVideoOverlayMainMenuButton: View {
             }
             if showsLumaMenu {
                 Button(text(AppUIStrings.lumaMenuTitle), action: onExportLuma)
+            }
+            if showsYouTubeChaptersMenu {
+                Button(text(AppUIStrings.youTubeChaptersMenuTitle), action: onExportYouTubeChapters)
             }
             Divider()
             if showsVoiceMenu {
@@ -113,6 +118,7 @@ struct PhoneBottomMenuBarView: View {
     let showsVoiceMenu: Bool
     let showsFCPXMLMenu: Bool
     let showsLumaMenu: Bool
+    var showsYouTubeChaptersMenu: Bool = false
     let isVoiceScriptModeActive: Bool
     let isVoiceScriptRecordingActive: Bool
     let isVideoLoaded: Bool
@@ -129,6 +135,7 @@ struct PhoneBottomMenuBarView: View {
     let onSaveSRT: () -> Void
     let onExportFCPXML: (FinalCutProjectExportVideoMode) -> Void
     let onExportLuma: () -> Void
+    var onExportYouTubeChapters: () -> Void = {}
     let onStyle: () -> Void
     let isPremiumActive: Bool
     let transportLiftAdjustment: CGFloat
@@ -323,6 +330,9 @@ struct PhoneBottomMenuBarView: View {
             }
             if showsLumaMenu {
                 Button(uiText(AppUIStrings.lumaMenuTitle), action: onExportLuma)
+            }
+            if showsYouTubeChaptersMenu {
+                Button(uiText(AppUIStrings.youTubeChaptersMenuTitle), action: onExportYouTubeChapters)
             }
             Divider()
             if showsVoiceMenu {

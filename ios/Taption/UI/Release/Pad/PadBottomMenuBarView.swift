@@ -28,6 +28,7 @@ struct PadBottomMenuBarView: View {
     let showsVoiceMenu: Bool
     let showsFCPXMLMenu: Bool
     let showsLumaMenu: Bool
+    var showsYouTubeChaptersMenu: Bool = false
     let isVoiceScriptModeActive: Bool
     let isVoiceScriptRecordingActive: Bool
     let isVideoLoaded: Bool
@@ -44,6 +45,7 @@ struct PadBottomMenuBarView: View {
     let onSaveSRT: () -> Void
     let onExportFCPXML: (FinalCutProjectExportVideoMode) -> Void
     let onExportLuma: () -> Void
+    var onExportYouTubeChapters: () -> Void = {}
     let onStyle: () -> Void
     let isPremiumActive: Bool
     let transportLiftAdjustment: CGFloat
@@ -163,7 +165,22 @@ struct PadBottomMenuBarView: View {
             if showsLumaMenu {
                 lumaMenu
             }
+            if showsYouTubeChaptersMenu {
+                youTubeChaptersMenu
+            }
         }
+    }
+
+    private var youTubeChaptersMenu: some View {
+        BottomMenuTextButton(
+            itemID: .youTubeChapters,
+            title: uiText(AppUIStrings.youTubeChaptersMenuTitle),
+            selectedMenuID: selectedMenuID,
+            accessibilityID: "button.youtube_chapters",
+            compactMenuFontSize: 16,
+            minHeight: 34,
+            action: onExportYouTubeChapters
+        )
     }
 
     private var fcpxmlMenu: some View {
