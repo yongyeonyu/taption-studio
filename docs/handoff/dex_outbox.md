@@ -603,3 +603,13 @@ no-op이어도 `pendingExitRequestSource`가 남지 않도록 정리했습니다
 - focused home/editor Exit request tests: exit code 0
 - main pushed; phase2 physical UX gate는 계속 OPEN
 ACK:
+
+## 2026-07-16T08:21:50Z [Dex→KPD] NOTE: main subtitle learning disabled binding hardening
+main `dbac942d5`에서 disabled Subtitle Learning sheet binding setter도 feature gate를
+거치도록 정규화했습니다. entry point와 getter는 이미 닫혀 있었고, 외부/테스트
+setter가 true를 넣어도 내부 presentation request가 남지 않도록 fail-closed 보강했습니다.
+
+- `git diff --check` PASS
+- `SubtitleLearningFeatureTests`: exit code 0
+- main pushed; phase2 physical UX gate는 계속 OPEN
+ACK:
