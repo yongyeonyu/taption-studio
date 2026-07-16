@@ -2,6 +2,17 @@
 
 ## Current verification snapshot
 
+### `01.02.72 (304)` Subtitle Learning release UI disable
+
+- Owner-approved fast-track `3604e38b6` is applied to the current main layout.
+  The System settings entry point and Subtitle Learning sheet are both gated by
+  `SubtitleLearningFeature.isEnabled == false`; core and view files remain.
+- `git diff --check`: PASS; M5 simulator tripwire `1/1 PASS`; generic iOS
+  build-for-testing PASS.
+- Connected-iPad install/visual confirmation is pending. TestFlight upload was
+  not requested or performed.
+- Evidence: `docs/validation_evidence/subtitle_learning_disable_20260716.md`.
+
 ### `01.02.71 (303)` durable Exit-save hotfix
 
 - Connected-iPad logs from `01.02.70 (302)` confirmed that direct Save wrote a
