@@ -328,6 +328,7 @@ extension EditorCanvasView {
                         updateTrackpadSliceVisualOffset(offset)
                     },
                     onRequestFrameJump: requestVideoFrameJump,
+                    onPlayheadKnobLongPress: presentPlayheadKnobActionPopup,
                     waveformVerticalScale: waveformOverlayVerticalScale,
                     hidesPlayheadWidgets: isVideoCanvasSettingsPopoverPresented
                 )

@@ -295,6 +295,9 @@ struct EditorCanvasView: View {
     @State var pendingVideoFrameJumpDraft: VideoFrameJumpDraftState?
     @State var pendingSubtitleTimeEditDraft: SubtitleTimeEditDraftState?
     @State var pendingTimelineMarkerMemo: TimelineMarker?
+    // Owner P5': the playhead frame captured when the knob long-press opens the
+    // action popup (nil = not presented).
+    @State var playheadKnobActionFrame: Int?
     @State var isSubtitleStylePopupPresented = false
     @State var isEditorSettingsPopupPresented = false
     @State var isSubtitleLearningPresented = false

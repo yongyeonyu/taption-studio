@@ -1114,6 +1114,48 @@ extension EditorCanvasView {
         }
     }
 
+    // MARK: - Owner P5': playhead knob long-press action popup
+
+    /// Frames within which a marker counts as "at the playhead" for the knob
+    /// popup's toggle/memo actions.
+    var playheadKnobMarkerTolerance: Int { 1 }
+
+    func presentPlayheadKnobActionPopup() {
+        playheadKnobActionFrame = videoState.currentFrame
+    }
+
+    /// The nearest marker to the captured playhead frame, within tolerance.
+    var playheadKnobMarkerAtFrame: TimelineMarker? {
+        guard let frame = playheadKnobActionFrame else { return nil }
+        return timelineMarkers
+            .min { abs($0.frame - frame) < abs($1.frame - frame) }
+            .flatMap { abs($0.frame - frame) <= playheadKnobMarkerTolerance ? $0 : nil }
+    }
+
+    /// Adds a marker at the captured playhead frame, or removes the one already
+    /// there (a toggle), then dismisses the popup.
+    func togglePlayheadKnobMarker() {
+        guard let frame = playheadKnobActionFrame else { return }
+        if let existing = playheadKnobMarkerAtFrame {
+            onRemoveTimelineMarker(existing.id)
+        } else {
+            onAddMarkerAtFrame(frame)
+        }
+        playheadKnobActionFrame = nil
+    }
+
+    /// Opens the memo editor for the marker at the playhead, creating one first
+    /// if none exists, then dismisses the popup.
+    func editPlayheadKnobMarkerMemo() {
+        guard let frame = playheadKnobActionFrame else { return }
+        if let existing = playheadKnobMarkerAtFrame {
+            pendingTimelineMarkerMemo = existing
+        } else if let created = onCreateTimelineMarkerAtFrame(frame) {
+            pendingTimelineMarkerMemo = created
+        }
+        playheadKnobActionFrame = nil
+    }
+
     func requestSubtitleSplit(segmentID: UUID, splitFrame: Int) {
         guard let segment = timelineSubtitles.first(where: { $0.id == segmentID && !$0.isGap }) else { return }
         focusSubtitleSliceEditTarget(source: "subtitle_split")

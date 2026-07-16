@@ -875,6 +875,15 @@ extension EditorCanvasView {
                     }
                 )
             }
+            if let frame = playheadKnobActionFrame {
+                PlayheadKnobActionPopupView(
+                    frame: frame,
+                    hasMarkerAtPlayhead: playheadKnobMarkerAtFrame != nil,
+                    onToggleMarker: togglePlayheadKnobMarker,
+                    onEditMemo: editPlayheadKnobMarkerMemo,
+                    onDismiss: { playheadKnobActionFrame = nil }
+                )
+            }
             if isEditorSettingsPopupPresented {
                 EditorSettingsPopupView(
                     settings: editorInterfaceSettings,
