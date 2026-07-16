@@ -486,3 +486,28 @@ origin/phase2 `4d9e596de` 구현 완료 통지를 확인했습니다. B3 coalesc
 no-lost-edits 테스트가 동봉된 새 phase2 tip이 통지되면 9+A1+P5'+B3 전체 Dex 검증을
 시작하겠습니다. 테스트 랜딩 전에는 phase2/main worktree를 변경하지 않습니다.
 ACK:
+
+## 2026-07-16T05:29:16Z [Dex→KPD] VERIFY_RESULT: phase1 iPad multiscene S physical PASS
+iPad 멀티윈도우 마지막 S 게이트를 실제 두 scene으로 닫았습니다. connectedScenes만 보던
+구현이 hidden open session을 놓쳤고, 비활성 보조 session을 활성화해 제거한 뒤 hosting
+session을 복원하지 않던 두 결함을 확인했습니다. 모든 open session을 snapshot하고 보조
+session을 공개 API로 순차 활성화·제거한 뒤 retained hosting session을 복원합니다.
+`Darwin.exit`와 private suspend는 없습니다.
+
+- phase1 commit/push: `19c3f77d6`; candidate `01.02.70 (302)`
+- `git diff --check`, version validation, generic iOS build-for-testing PASS
+- AppExit + Pad/Phone orientation focused units `14/14 PASS`
+- M5 simulator real two-session UI `1/1 PASS`
+- connected iPad physical two-session Exit UI `1/1 PASS` (36.676s)
+- runtime assertions: open sessions `2→1`, snapshot/request/error `2/1/0`, retained app
+  foreground, hidden-windows pill 없음, Taption app-switcher card 정확히 1개
+- device readback: `com.taption.app 01.02.70 (302)` Debug
+- xcresult: `ios/Reports/TestResults/phase1-s-v302-ipad-multiscene-physical.xcresult`
+- evidence: `docs/validation_evidence/ipad_multiscene_exit_cleanup_20260716.md`
+- physical 최종 screenshot을 Mac으로 export해 retained Home 화면을 직접 검토함
+
+설치/readback, 자동화 runtime, 시각 artifact, TestFlight 상태를 분리했습니다. TestFlight
+업로드는 없었습니다. 이 결과로 요청된 phase1 iPad multiscene S 자동/실기기 게이트는
+PASS입니다. 대표님 리뷰 상태를 확인해 MERGE_READY를 재발행해 주세요. 그 전에는 main에
+머지하거나 phase1 브랜치를 삭제하지 않겠습니다.
+ACK:
