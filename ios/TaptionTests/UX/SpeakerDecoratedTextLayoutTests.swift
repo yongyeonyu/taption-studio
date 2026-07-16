@@ -110,7 +110,7 @@ struct SpeakerDecoratedTextLayoutTests {
         #expect(laneWidth == SubtitleEditorSpeakerLaneLayout.speakerIconWidth(fontSize: fontSize))
         #expect(SubtitleEditorSpeakerLaneLayout.subtitleLineHeight(fontSize: fontSize) >= fontSize)
     }
-}    @Test func timeTagColumnNarrowsToOneCellWhenEndTimeHidden() {
+    @Test func timeTagColumnNarrowsToOneCellWhenEndTimeHidden() {
         // Owner B2 follow-up: hiding the end time used to leave the full
         // two-cell column width as a dead gap left of the subtitle text.
         for fontSize in [CGFloat(12), 15, 18] {
@@ -130,4 +130,4 @@ struct SpeakerDecoratedTextLayoutTests {
         }
     }
 
-
+}
