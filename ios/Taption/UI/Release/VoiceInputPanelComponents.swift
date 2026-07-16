@@ -124,7 +124,7 @@ struct VoiceInputBoundaryPanelView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity)
-        .background(Color(red: 0.035, green: 0.038, blue: 0.042))
+        .background(EditorChromePalette.darkPopupSurface)
         .overlay(Rectangle().stroke(Color.cyan.opacity(0.74), lineWidth: 1))
         .shadow(color: Color.black.opacity(0.52), radius: 24, x: 0, y: 14)
         .accessibilityElement(children: .contain)
@@ -344,7 +344,7 @@ struct VoiceInputLiveVADPanelView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity)
-        .background(Color(red: 0.035, green: 0.038, blue: 0.042))
+        .background(EditorChromePalette.darkPopupSurface)
         .overlay(Rectangle().stroke(Color.cyan.opacity(0.74), lineWidth: 1))
         .shadow(color: Color.black.opacity(0.52), radius: 24, x: 0, y: 14)
         .accessibilityElement(children: .contain)
@@ -559,7 +559,7 @@ struct VoiceInputSpeechPanelView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity)
-        .background(Color(red: 0.035, green: 0.038, blue: 0.042))
+        .background(EditorChromePalette.darkPopupSurface)
         .overlay(Rectangle().stroke(Color.cyan.opacity(0.74), lineWidth: 1))
         .shadow(color: Color.black.opacity(0.52), radius: 24, x: 0, y: 14)
         .accessibilityElement(children: .contain)
@@ -662,7 +662,7 @@ struct VoiceInputSpeechPanelView: View {
         .padding(.top, 4)
         .padding(.bottom, 4)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Color(red: 0.035, green: 0.038, blue: 0.042))
+        .background(EditorChromePalette.darkPopupSurface)
         .overlay(Rectangle().stroke(Color.cyan.opacity(0.74), lineWidth: 1))
         .clipped()
         .accessibilityElement(children: .contain)

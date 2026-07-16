@@ -65,7 +65,7 @@ struct PlayheadKnobActionPopupView: View {
             }
             .padding(16)
             .frame(maxWidth: 340)
-            .background(Color(red: 0.035, green: 0.038, blue: 0.042))
+            .background(EditorChromePalette.darkPopupSurface)
             .overlay(Rectangle().stroke(Color.yellow.opacity(0.72), lineWidth: 1))
             .shadow(color: Color.black.opacity(0.52), radius: 26, x: 0, y: 16)
             .padding(.horizontal, 20)
