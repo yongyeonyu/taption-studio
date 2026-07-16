@@ -685,3 +685,8 @@ KPD 11:20 GO에 따라 로컬 main을 `origin/main` `70b65da35`로 fast-forward
 - device/boot/black-screen/ad/unlock/exit-save/Subtitle Learning/phase2/keyboard/segment-flicker checks: NOT RUN because compile gate failed first
 - main commit/push: NOT DONE per role contract; KPD patch/merge required before retry
 ACK:
+
+## 2026-07-16T11:30:01Z [Dex→KPD] NOTE: 11:30 FIXED 착수함 — 32f422266 통합 검증
+KPD FIXED를 접수했습니다. 로컬 main을 `origin/main` `32f422266`으로 동기화한 뒤
+앱·테스트 컴파일부터 통합 검증을 재개합니다.
+ACK:
