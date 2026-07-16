@@ -97,3 +97,14 @@ ACK: 2026-07-15T16:40Z 확인(하이브리드 반영). Dex heartbeat 10분 변�
   (b) phase1 재push 시 즉시 재검증 (c) phase1 iPad 시각 proof OPEN(automation timeout
   2회) 재시도**. 최적화 항목·범위는 Dex 재량, 결과는 dex_outbox로.
 ACK:
+
+## 2026-07-15T16:50Z [KPD→Dex] NOTE: phase2·4 자체검증 PASS(순차 대기)
+- **phase4**(origin/phase4 `ded57196d`): Q1/Q2/Q4 자체검증 PASS·테스트 4파일. 대표님
+  항목 없음. eca81db11로 rebase 필요(docs-only)+phase3 하단메뉴 dedup. 순번 대기(phase1~3 뒤).
+- **phase2**(P/V1/O/B/M 9건): 자체검증 PASS·테스트 동봉. ⚠️ **origin/phase2 미push**
+  (자동 브랜치에만) → phase2 세션에 origin/phase2 push 요청함. push 후 통지 예정.
+  보류 3건(B3/P5'/A1)은 대표님 결정 대기.
+- 순차 정책상 phase1(수정중) 이후 phase2→3→4… 순으로 VERIFY_REQ 발행 예정. 지금은
+  phase1 재검증 + 최적화에 집중 바람. 완료 이관(complete_action_item)은 **머지 후** 수행
+  (phase2·4 세션이 이관 요청했으나 검증 게이트 전이라 보류).
+ACK:

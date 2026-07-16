@@ -81,6 +81,20 @@ ProductSurfaceMode·FeatureAccessResolver와 별개 축, UI 진입점만 가드)
 → [owner_action_items.md](owner_action_items.md), 상세 d2_feature_inventory_disable_proposal.md).
 → 머지 게이트: 대표님 D2 + Dex iPad + 순번(phase1~6 먼저).
 
+## Phase 2 자체검증 (2026-07-16 KPD) — 8커밋(P/V1/O/B/M)
+자체검증 ✅ PASS 9건: P1/2/3/4/6/7 마커·B1 룰러점·B2 시간표시·M 리플·V1 카드메뉴
+(rename/dup 매니페스트 재작성+atomic write, 스팟검증 통과·138줄 테스트)·O1/O3/O4.
+P8 기구현 확인. 테스트 동봉·스코프 준수.
+⚠️ **origin/phase2 미push**(자동 worktree 브랜치에만) → phase2 세션에 push 요청함.
+⚠️ 보류 3건 = 대표님 결정(owner_action_items): B3 자동저장 "승격" 설계 / P5' 노브
+팝업(120Hz·룰러중복) / A1 밀도 스트립(렌더 파이프라인). → 확정 후 phase2 이어서.
+
+## Phase 4 자체검증 (2026-07-16 KPD) — origin/phase4 `ded57196d`
+자체검증 ✅ PASS: Q1 자막검색(순수 정책+오버레이, 스크롤머신 무변경)·Q2 유튜브 챕터
+(마커 read-only, P8=TimelineMarker.label 기구현)·Q4 스타일 프리셋(CRUD+store). 테스트
+4파일. 대표님 항목 없음. ⚠️ eca81db11로 rebase 필요(docs-only)+phase3 하단메뉴 dedup.
+→ 머지 게이트: Dex iPad + 순번(phase1~3 먼저).
+
 ## 개발문서 흡수 (2026-07-15 2차 — 원본 아카이브)
 - development_plan.md 흡수: 장기 방향 — iPad 편집 UX 안정화 > TestFlight 준비 /
   장기적으로 FCP·LumaFusion·CapCut·VLLO급 **NLE-class 내부 구조로 완전 전환**
