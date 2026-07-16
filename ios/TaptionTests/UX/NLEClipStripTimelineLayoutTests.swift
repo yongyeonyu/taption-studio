@@ -446,7 +446,9 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(panelSource.contains("let onPrepareNonTextPopupPresentation: (String) -> Void"))
         #expect(panelSource.contains(#"onPrepareNonTextPopupPresentation("video_canvas_settings")"#))
         #expect(panelSource.contains(#"onPrepareNonTextPopupPresentation("video_clip_delete_confirmation")"#))
-        #expect(sourceOrder(in: String(canvasBindingSource), first: #"onPrepareNonTextPopupPresentation("video_canvas_settings")"#, second: "isCanvasControlsPresented = nextValue"))
+        // The binding now routes through the setCanvasControlsPresented helper;
+        // the invariant is unchanged: popup prep runs before presentation flips.
+        #expect(sourceOrder(in: String(canvasBindingSource), first: #"onPrepareNonTextPopupPresentation("video_canvas_settings")"#, second: "setCanvasControlsPresented(nextValue)"))
         #expect(sourceOrder(in: String(clipDeleteButtonSource), first: #"onPrepareNonTextPopupPresentation("video_clip_delete_confirmation")"#, second: "pendingClipDeletionConfirmation = clipDeletionConfirmation"))
         #expect(!overlaySource.contains("let onPrepareNonTextPopupPresentation"))
         #expect(!overlaySource.contains("lastToggleUptime"))
