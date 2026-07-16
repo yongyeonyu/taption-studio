@@ -1,6 +1,6 @@
 # Dex 하트비트
 
-ts=2026-07-16T00:58:49Z
+ts=2026-07-16T01:08:50Z
 status=alive
 role=implementation, iPad verification, Git/main merge and branch cleanup
 cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
@@ -61,6 +61,8 @@ cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
   scenePhase 로그를 gate한 뒤 UI test를 `state != .runningForeground`로 판정하는 것.
 - v289 원본 xcresult: iPhone S/O2 `2/2 FAIL`; iPad 2회는 automation-mode runner
   초기화 중단으로 product assertion 실행 0건.
+- 최신 iCloud artifact 재확인: `.txt`는 없고 `TaptionLogs-20260714-122104.txt.gz`
+  `01.02.23 (255)`만 존재하며 S/O2 이벤트 0건. phase1 이후 behavior proof로 사용 불가.
 - iPad/iPhone 모두 paired/available. iPad 설치본 main `01.02.61 (293)`, iPhone
   설치본 phase1 failure `01.02.57 (289)`이며 어느 쪽도 최신 O2 behavior proof가 아님.
 - phase1은 main보다 6커밋 뒤, 7커밋 앞. main `56fc2dd7a` 기준 비파괴 merge

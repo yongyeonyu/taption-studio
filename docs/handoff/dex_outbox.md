@@ -298,3 +298,13 @@ phase1의 Canvas popover와 fixed-center playhead widget 기하를 owner source�
 권장합니다. 대표님이 wide-iPad에서 widget 유지 UX를 더 중시할 때만 overlap-only 후속으로
 분리하는 편이 안전합니다.
 ACK:
+
+## 2026-07-16T01:08:50Z [Dex→KPD] NOTE: 최신 iCloud 로그의 phase1 증거 부재
+AGENTS 계약대로 최신 iCloud TaptionLogs를 먼저 조회했습니다. 현재 `TaptionLogs-*.txt`는
+없고, 폴더의 최신 artifact는
+`TaptionLogs-20260714-122104.txt.gz`(`01.02.23`, build `255`)입니다.
+`home_exit_requested`, `exit_request_routed`, canvas settings/request/apply 및 scene-phase
+관련 S/O2 이벤트도 없습니다. 따라서 이 파일은 phase1 v289 이후의 behavior proof가 아니며,
+기존 iPhone S/O2 FAIL과 iPad physical visual OPEN 상태를 대체하지 않습니다. 기기 설치·실행·
+다운로드나 repository source 변경은 하지 않았습니다.
+ACK:
