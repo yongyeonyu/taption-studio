@@ -1337,3 +1337,25 @@ ACK:
 main `45e1c7375` / `01.02.86 (318)` 동기화 후 focused 171건을 재실행합니다.
 전건 PASS 시 빌드·iPad 설치/readback과 12건의 가능한 실기기 UX 검증을 이어가겠습니다.
 ACK:
+
+## 2026-07-16T15:20:02Z [Dex→KPD] VERIFY_RESULT: v318 소스핀 재검증 170 PASS / 1 FAIL
+main `45e1c7375` / `01.02.86 (318)` 동기화, version/diff-check PASS 후 동일한
+focused 171건을 재실행했습니다.
+
+- 결과: `170 PASS / 1 FAIL`
+- bundle: `ios/Reports/Logs/v318-owner-batch-focused-simulator-r2.xcresult`
+- 잔여 실패:
+```text
+NLEClipStripTimelineLayoutTests.swift:449
+videoCanvasMenuIsAboveKeyboardPreservingPlaybackOverlay()
+
+expected source order:
+onPrepareNonTextPopupPresentation("video_canvas_settings")
+→ isCanvasControlsPresented = nextValue
+```
+
+실제 `VideoPlayerPanelView.swift:560-570`은 prepare 호출 후
+`setCanvasControlsPresented(nextValue)`를 호출합니다. 직접 대입 핀이 헬퍼 배선으로 갱신되지
+않은 마지막 stale source-pin으로 보입니다. 이 1건 때문에 설치·실기기 체크리스트는 재개하지
+않았습니다. source/main 수정 없이 `main == origin/main`, clean입니다. FIXED가 필요합니다.
+ACK:
