@@ -322,7 +322,18 @@ struct SubtitleEditorRowView: View, Equatable {
         guard !shouldSuppressTextFocus || forceTextFocus else {
             return
         }
+        // Owner ABSOLUTE hide rule: never re-acquire focus (which re-raises the
+        // keyboard) while an explicit keyboard-hide is latched. This is the
+        // single chokepoint for every row focus request, so a stray already-
+        // queued focus after a user hide cannot reopen the keyboard. A deliberate
+        // return-to-edit clears the latch first (resumeTextEditingAfterExplicit
+        // KeyboardHide), so legitimate re-entry is unaffected. Re-checked inside
+        // the async hop because the latch can flip between scheduling and firing.
+        guard !keyboardNavigationController.isExplicitKeyboardHideSuppressionActive else {
+            return
+        }
         DispatchQueue.main.async {
+            guard !keyboardNavigationController.isExplicitKeyboardHideSuppressionActive else { return }
             isTextFocused = true
         }
     }

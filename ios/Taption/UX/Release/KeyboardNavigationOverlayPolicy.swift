@@ -646,6 +646,43 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
             && !hasPendingSubtitleEditorTransfer
     }
 
+    /// Owner absolute rule: a genuine user-initiated software-keyboard hide (the
+    /// iPad keyboard dismiss key or equivalent) — as opposed to a transient
+    /// will-hide emitted while first responder is being handed between rows.
+    /// When this is true the editing session MUST end and no shield may re-raise
+    /// the keyboard.
+    ///
+    /// It deliberately does NOT require a currently-focused text input (that
+    /// omission is what makes a settled edit inside the retention-release window
+    /// still dismiss) and does NOT treat `isKeyboardRetentionActive` alone as a
+    /// blocker. The blocker set is exactly the "keyboard must survive"
+    /// navigation signals, so row-to-row navigation and boundary drag — all of
+    /// which set one of these flags synchronously before their transient hide —
+    /// fall through to the normal preservation ladder untouched.
+    static func isUserInitiatedKeyboardHide(
+        hasEditingSession: Bool,
+        keyboardWasVisibleDuringTextEditingSession: Bool,
+        isHardwareKeyboardActive: Bool,
+        isFloatingNavigationInteractionActive: Bool,
+        hasPendingSubtitleEditorTransfer: Bool,
+        isBlockingFocusAcquisitionForKeyboardHide: Bool,
+        isBoundaryDragKeyboardPreservationActive: Bool,
+        hasRecentBoundaryJumpPreservation: Bool,
+        hasRecentKeyboardPreservingTouch: Bool,
+        hasPendingKeyboardRetentionInput: Bool
+    ) -> Bool {
+        hasEditingSession
+            && keyboardWasVisibleDuringTextEditingSession
+            && !isHardwareKeyboardActive
+            && !isFloatingNavigationInteractionActive
+            && !hasPendingSubtitleEditorTransfer
+            && !isBlockingFocusAcquisitionForKeyboardHide
+            && !isBoundaryDragKeyboardPreservationActive
+            && !hasRecentBoundaryJumpPreservation
+            && !hasRecentKeyboardPreservingTouch
+            && !hasPendingKeyboardRetentionInput
+    }
+
     /// When there are no document-backed subtitle rows, the editor may still
     /// expose a synthetic full-duration gap in `editorSubtitles`. That gap has
     /// no timeline text view to acquire focus, so retention must not re-open a

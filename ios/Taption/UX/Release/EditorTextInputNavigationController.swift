@@ -624,6 +624,13 @@ final class EditorTextInputNavigationController: ObservableObject {
         focusAcquisitionShieldSegmentID = segmentID
         if preserveKeyboard {
             activateKeyboardRetention()
+            // Owner keyboard-flicker fix: claim the hidden retention field
+            // SYNCHRONOUSLY (while the source row is still first responder), the
+            // same as beginFastVerticalNavigation. Otherwise the source resigns
+            // this runloop turn while the retention field's async claim lands on
+            // the next turn — leaving one empty-responder turn that posts
+            // keyboardWillHide and produces the disappear-then-reappear flicker.
+            prepareKeyboardRetentionForViewReplacement()
         }
         logLifecycle(
             phase: "focus_transfer_prepared",

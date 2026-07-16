@@ -1334,6 +1334,42 @@ struct EditorCanvasView: View {
             ],
             flush: true
         )
+        // Owner ABSOLUTE RULE: a genuine user-initiated soft-keyboard hide (iPad
+        // dismiss key) ALWAYS dismisses editing and drops the keyboard — before
+        // any preservation branch below can defer it or re-arm focus. During real
+        // row-to-row navigation / boundary drag the shield flags are set, so this
+        // is false and the existing ladder runs unchanged.
+        let hasEditingSessionAtHide = editingSubtitleEditorID != nil || editingTimelineSubtitleID != nil
+        let recentBoundaryJumpForUserHide = hasEditingSessionAtHide
+            && textInputNavigationController.hasRecentBoundaryJumpKeyboardPreservation(maximumAge: 1.5)
+        if KeyboardNavigationOverlayPolicy.isUserInitiatedKeyboardHide(
+            hasEditingSession: hasEditingSessionAtHide,
+            keyboardWasVisibleDuringTextEditingSession: keyboardWasVisibleDuringTextEditingSession,
+            isHardwareKeyboardActive: GCKeyboard.coalesced != nil,
+            isFloatingNavigationInteractionActive: textInputNavigationController.isKeyboardNavigationInteractionActive,
+            hasPendingSubtitleEditorTransfer: textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil,
+            isBlockingFocusAcquisitionForKeyboardHide: textInputNavigationController.isBlockingFocusAcquisitionForKeyboardHide,
+            isBoundaryDragKeyboardPreservationActive: boundaryDragKeyboardPreservationActive,
+            hasRecentBoundaryJumpPreservation: recentBoundaryJumpForUserHide,
+            hasRecentKeyboardPreservingTouch: textInputNavigationController.hasRecentKeyboardPreservingTouch(maximumAge: 0.8),
+            hasPendingKeyboardRetentionInput: textInputNavigationController.keyboardRetentionInputSegmentID != nil
+        ) {
+            textInputNavigationController.beginExplicitKeyboardHideRequest(
+                for: editingTimelineSubtitleID ?? editingSubtitleEditorID ?? selectedSubtitleID
+            )
+            cancelDeferredSubtitleEditTextFocusForExplicitKeyboardHide()
+            keyboardWasVisibleDuringTextEditingSession = false
+            keyboardHeight = 0
+            dismissActiveSubtitleEditor()
+            logEditorInteractionTrace(
+                action: "keyboard_hide",
+                phase: "user_initiated_hide_forced_dismiss",
+                source: "keyboard_notification",
+                fields: ["keyboard_hide_forced_dismiss": .bool(true)],
+                flush: true
+            )
+            return
+        }
         if dismissEmptyTimelineEditingOnKeyboardHideIfNeeded(
             source: "keyboard_notification",
             notificationHeight: nil
