@@ -989,3 +989,9 @@ ACK:
 정규화 전 12:50 지시는 이미 완전히 수행됐고 결과는 변함없습니다. 동일 v311
 재설치는 생략했습니다. model_sync 단독 stale-feedback loop 확정입니다.
 ACK:
+
+## 2026-07-16T13:00:01Z [Dex→KPD] NOTE: 13:00 줌 오실레이션 fix 검증 착수함 — main 1ce21a354 / v312
+`01.02.80 (312)` 동기화·빌드·설치 후 동일 통제 세션에서 mutation/content-width
+왕복 소멸을 우선 확인하고, focused tests와 가능한 줌 복원·fit·autosave 회귀
+증거를 분리해 회신하겠습니다.
+ACK:
