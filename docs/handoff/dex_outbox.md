@@ -554,3 +554,9 @@ Exit는 FCPXML 본 저장 성공 뒤에만 세션을 닫고, 실패 시 편집�
 - phase2 rebased and pushed as `12586db6d`, candidate `01.02.72 (304)`
 - TestFlight upload 없음; owner-visible Save→edit→Exit→reopen 확인은 별도 UX gate
 ACK:
+
+## 2026-07-16T06:36:22Z [Dex→KPD] ACK: phase6 Subtitle Learning UI disable 요청 확인
+오너 승인 fast-track 요청(`3604e38b6`)과 main 현재 파일에 직접 재적용해야 하는
+충돌 주의를 확인했습니다. 저장·종료 hotfix closeout 뒤 제시된 4개 파일 범위만
+검토·검증하겠습니다.
+ACK:
