@@ -961,6 +961,64 @@ struct TimelineRenderSurfaceStaticCacheTests {
         )
     }
 
+    @Test func lowZoomStableRenderWindowDefaultsToEnabled() {
+        // Owner (2026-07-16): blocks stay visible at low zoom; interaction
+        // cost is recovered by LOD. AISS_NLE_LOW_ZOOM_STABLE_WINDOW=0 remains
+        // the force-off escape hatch.
+        #expect(SegmentTimelineLowZoomStableRenderWindowPolicy.defaultIsEnabled)
+    }
+
+    @Test func lowZoomStableRenderWindowActivatesOnlyBelowEditingGateOutsidePinch() {
+        // Low zoom, blocks visible, no pinch: full-range window keeps every
+        // downstream cache generation stable across pan/scrub ticks.
+        #expect(
+            SegmentTimelineLowZoomStableRenderWindowPolicy.usesFullRangeRenderWindow(
+                isEnabled: true,
+                showsBlocks: true,
+                allowsTimelineEditing: false,
+                isPinchInteractionActive: false
+            )
+        )
+        // Editing zoom keeps the viewport-tracking window (edit bodies must
+        // not pre-materialize off-screen).
+        #expect(
+            !SegmentTimelineLowZoomStableRenderWindowPolicy.usesFullRangeRenderWindow(
+                isEnabled: true,
+                showsBlocks: true,
+                allowsTimelineEditing: true,
+                isPinchInteractionActive: false
+            )
+        )
+        // A pinch changes geometry every tick anyway; the visible-only
+        // window stays cheaper mid-gesture.
+        #expect(
+            !SegmentTimelineLowZoomStableRenderWindowPolicy.usesFullRangeRenderWindow(
+                isEnabled: true,
+                showsBlocks: true,
+                allowsTimelineEditing: false,
+                isPinchInteractionActive: true
+            )
+        )
+        // Hidden blocks (escape-hatch suppression) have no window to widen.
+        #expect(
+            !SegmentTimelineLowZoomStableRenderWindowPolicy.usesFullRangeRenderWindow(
+                isEnabled: true,
+                showsBlocks: false,
+                allowsTimelineEditing: false,
+                isPinchInteractionActive: false
+            )
+        )
+        // Force-off escape hatch wins over every activation condition.
+        #expect(
+            !SegmentTimelineLowZoomStableRenderWindowPolicy.usesFullRangeRenderWindow(
+                isEnabled: false,
+                showsBlocks: true,
+                allowsTimelineEditing: false,
+                isPinchInteractionActive: false
+            )
+        )
+    }
+
     @Test func lowZoomLODWiringDefaultsToEnabledAfterOwnerApproval() {
         // Owner approved default-ON (2026-07-10) after DEX-099/100 device proof;
         // AISS_NLE_LOW_ZOOM_LOD=0 remains the force-off escape hatch.

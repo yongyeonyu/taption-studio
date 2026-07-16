@@ -628,6 +628,60 @@ nonisolated enum SegmentTimelineLowZoomLODWiring {
     }
 }
 
+/// Low-zoom stable render window (owner 2026-07-16: blocks stay visible at
+/// every zoom; input cost is recovered by LOD, not by hiding).
+///
+/// Below the arrow/editing gate the segment blocks are non-interactive fills —
+/// text, arrows, handles and per-block edit bodies are already gated off — so
+/// the render window may span the whole timeline instead of tracking the
+/// viewport. A pan/scrub tick then no longer slides the window: the visible
+/// layout, static preparation and fill-surface cache generations all stay
+/// stable, collapsing the per-tick cost from an O(N) rebuild plus fill-surface
+/// page re-rasters to re-placing already-rasterized surfaces. The one-time
+/// full-range rebuild is bounded (the 0...50% band shows most of the timeline
+/// anyway). During an active pinch the zoom itself changes geometry every
+/// tick, so the cheaper visible-only window is kept there.
+/// `AISS_NLE_LOW_ZOOM_STABLE_WINDOW=0` force-disables (launch-frozen).
+nonisolated enum SegmentTimelineLowZoomStableRenderWindowPolicy {
+    nonisolated static let defaultIsEnabled = true
+
+    nonisolated static let isEnabled: Bool = {
+        guard let rawValue = getenv("AISS_NLE_LOW_ZOOM_STABLE_WINDOW") else {
+            return defaultIsEnabled
+        }
+        switch String(cString: rawValue).lowercased() {
+        case "1", "true", "yes", "on":
+            return true
+        case "0", "false", "no", "off":
+            return false
+        default:
+            return defaultIsEnabled
+        }
+    }()
+
+    static func usesFullRangeRenderWindow(
+        showsBlocks: Bool,
+        allowsTimelineEditing: Bool,
+        isPinchInteractionActive: Bool
+    ) -> Bool {
+        usesFullRangeRenderWindow(
+            isEnabled: isEnabled,
+            showsBlocks: showsBlocks,
+            allowsTimelineEditing: allowsTimelineEditing,
+            isPinchInteractionActive: isPinchInteractionActive
+        )
+    }
+
+    static func usesFullRangeRenderWindow(
+        isEnabled: Bool,
+        showsBlocks: Bool,
+        allowsTimelineEditing: Bool,
+        isPinchInteractionActive: Bool
+    ) -> Bool {
+        isEnabled && showsBlocks && !allowsTimelineEditing && !isPinchInteractionActive
+    }
+}
+
 /// Mirrors AI Subtitle Studio's ultra-dense timeline aggregation contract.
 /// This is presentation-only: source subtitle ids, text, timings, cut edges,
 /// hit testing and editing remain owned by the ungrouped model/layout paths.
