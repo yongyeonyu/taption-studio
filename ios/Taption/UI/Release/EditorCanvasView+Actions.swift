@@ -1096,9 +1096,64 @@ extension EditorCanvasView {
             let fps = videoState.normalizedFPS
             let startFrame = FrameClockSync.frame(for: segment.start, fps: fps, mode: .nearest)
             onAddMarkerAtFrame(startFrame)
+        case .deleteMarker:
+            deleteMarkersInSegment(segment)
         case .delete:
             onDeleteSubtitleRow(segment.id)
         }
+    }
+
+    /// Owner P4: removes every user marker whose frame sits inside the segment's
+    /// inclusive frame range — the flag's delete confirmation and the row
+    /// context menu's "Delete marker" both route here.
+    func deleteMarkersInSegment(_ segment: SubtitleSegment) {
+        let fps = videoState.normalizedFPS
+        let range = FrameClockSync.segmentFrameRange(for: segment, fps: fps)
+        for marker in timelineMarkers where range.contains(marker.frame) {
+            onRemoveTimelineMarker(marker.id)
+        }
+    }
+
+    // MARK: - Owner P5': playhead knob long-press action popup
+
+    /// Frames within which a marker counts as "at the playhead" for the knob
+    /// popup's toggle/memo actions.
+    var playheadKnobMarkerTolerance: Int { 1 }
+
+    func presentPlayheadKnobActionPopup() {
+        playheadKnobActionFrame = videoState.currentFrame
+    }
+
+    /// The nearest marker to the captured playhead frame, within tolerance.
+    var playheadKnobMarkerAtFrame: TimelineMarker? {
+        guard let frame = playheadKnobActionFrame else { return nil }
+        return timelineMarkers
+            .min { abs($0.frame - frame) < abs($1.frame - frame) }
+            .flatMap { abs($0.frame - frame) <= playheadKnobMarkerTolerance ? $0 : nil }
+    }
+
+    /// Adds a marker at the captured playhead frame, or removes the one already
+    /// there (a toggle), then dismisses the popup.
+    func togglePlayheadKnobMarker() {
+        guard let frame = playheadKnobActionFrame else { return }
+        if let existing = playheadKnobMarkerAtFrame {
+            onRemoveTimelineMarker(existing.id)
+        } else {
+            onAddMarkerAtFrame(frame)
+        }
+        playheadKnobActionFrame = nil
+    }
+
+    /// Opens the memo editor for the marker at the playhead, creating one first
+    /// if none exists, then dismisses the popup.
+    func editPlayheadKnobMarkerMemo() {
+        guard let frame = playheadKnobActionFrame else { return }
+        if let existing = playheadKnobMarkerAtFrame {
+            pendingTimelineMarkerMemo = existing
+        } else if let created = onCreateTimelineMarkerAtFrame(frame) {
+            pendingTimelineMarkerMemo = created
+        }
+        playheadKnobActionFrame = nil
     }
 
     func requestSubtitleSplit(segmentID: UUID, splitFrame: Int) {

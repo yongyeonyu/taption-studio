@@ -172,6 +172,55 @@ extension EditorSettingsPopupView {
         }
     }
 
+    var subtitleStartTimeToggle: some View {
+        settingToggleRow(
+            title: uiText(AppUIStrings.settingsSubtitleStartTimeTitle),
+            detail: uiText(AppUIStrings.settingsSubtitleStartTimeDetail),
+            isOn: settings.showsSubtitleStartTime,
+            accessibilityID: "toggle.settings.shows_subtitle_start_time"
+        ) {
+            onChange(settings.updatingShowsSubtitleStartTime(!settings.showsSubtitleStartTime))
+        }
+    }
+
+    var subtitleEndTimeToggle: some View {
+        // Owner B2 cascade: the end toggle is only actionable while the start
+        // time is shown.
+        settingToggleRow(
+            title: uiText(AppUIStrings.settingsSubtitleEndTimeTitle),
+            detail: uiText(AppUIStrings.settingsSubtitleEndTimeDetail),
+            isOn: settings.resolvedShowsSubtitleEndTime,
+            accessibilityID: "toggle.settings.shows_subtitle_end_time"
+        ) {
+            onChange(settings.updatingShowsSubtitleEndTime(!settings.showsSubtitleEndTime))
+        }
+        .disabled(!settings.showsSubtitleStartTime)
+        .opacity(settings.showsSubtitleStartTime ? 1 : 0.4)
+    }
+
+    var subtitleTimeFormatRow: some View {
+        segmentedSettingRow(
+            title: uiText(AppUIStrings.settingsSubtitleTimeFormatTitle),
+            detail: uiText(AppUIStrings.settingsSubtitleTimeFormatDetail),
+            selection: Binding(
+                get: { settings.subtitleTimeDisplayFormat },
+                set: { onChange(settings.updatingSubtitleTimeDisplayFormat($0)) }
+            ),
+            options: [
+                SettingsSegmentedOption(
+                    value: .clock,
+                    title: uiText(AppUIStrings.settingsSubtitleTimeFormatClockTitle)
+                ),
+                SettingsSegmentedOption(
+                    value: .frame,
+                    title: uiText(AppUIStrings.settingsSubtitleTimeFormatFrameTitle)
+                )
+            ],
+            accessibilityID: "picker.settings.subtitle_time_format",
+            maxControlWidth: 210
+        )
+    }
+
     var textSizeRow: some View {
         let textSizeBinding = Binding<Double>(
             get: { Double(settings.displayedTextSizeStep) },
@@ -650,6 +699,9 @@ extension EditorSettingsPopupView {
             portraitKeyboardPositionRow
             timeFrameWidgetToggle
             subtitlePreviewWidgetToggle
+            subtitleStartTimeToggle
+            subtitleEndTimeToggle
+            subtitleTimeFormatRow
             textSizeRow
             if !showsVoiceSettings {
                 waveformFloorRow

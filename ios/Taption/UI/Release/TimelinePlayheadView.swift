@@ -777,6 +777,10 @@ struct PlayheadInteractiveSliceOverlay: View {
     let onCommitSubtitleDelete: (UUID) -> Void
     let onCommitSilenceDelete: (PlayheadSilenceTarget) -> Void
     let onSliceDragOffsetChanged: (CGFloat) -> Void
+    // Owner P5': a stationary long-press on the knob opens the playhead action
+    // popup. Kept separate from the slice drag (which needs movement), so the
+    // two do not contend.
+    var onKnobLongPress: () -> Void = {}
 
     @State private var isDragging = false
     @State private var dragIntent: PlayheadHandleDragIntentDecision = .pending
@@ -877,6 +881,13 @@ struct PlayheadInteractiveSliceOverlay: View {
                 .position(x: xPosition, y: ovalHandleCenterY)
                 .allowsHitTesting(!isScrubbingActive)
                 .highPriorityGesture(playheadSliceGesture)
+                .simultaneousGesture(
+                    LongPressGesture(minimumDuration: 0.55, maximumDistance: 10)
+                        .onEnded { _ in
+                            guard !isDragging, dragIntent == .pending else { return }
+                            onKnobLongPress()
+                        }
+                )
                 .zIndex(3)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

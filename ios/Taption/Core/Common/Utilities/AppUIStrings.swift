@@ -50,6 +50,14 @@ enum AppUIStrings {
     static let settingsTimeFrameWidgetDetail = "Show or hide the playhead's current frame and time indicator on the timeline."
     static let settingsSubtitlePreviewWidgetTitle = "Subtitle Preview Widget"
     static let settingsSubtitlePreviewWidgetDetail = "Show or hide the real-time subtitle preview widget beside the playhead."
+    static let settingsSubtitleStartTimeTitle = "Show Subtitle Start Time"
+    static let settingsSubtitleStartTimeDetail = "Show the start time on each subtitle editor row. Hiding it also hides the end time."
+    static let settingsSubtitleEndTimeTitle = "Show Subtitle End Time"
+    static let settingsSubtitleEndTimeDetail = "Show the end time on each subtitle editor row. Only available while the start time is shown."
+    static let settingsSubtitleTimeFormatTitle = "Subtitle Time Format"
+    static let settingsSubtitleTimeFormatDetail = "Show subtitle row times as a clock (mm:ss) or as absolute frame numbers."
+    static let settingsSubtitleTimeFormatClockTitle = "Time"
+    static let settingsSubtitleTimeFormatFrameTitle = "Frame"
     static let settingsTextSizeTitle = "Editing Screen Text Size"
     static let settingsTextSizeDetail = "Change subtitle editor row text and timeline subtitle segment text together in one-step increments."
     static let settingsRecordingQualityTitle = "Voice Recording Quality"
@@ -172,6 +180,15 @@ enum AppUIStrings {
     static let projectBrowserImportTitle = "Import Project File"
     static let projectBrowserDeleteTitle = "Delete"
     static let projectBrowserDeleteFailedMessage = "Project delete failed."
+    static let projectCardRenameTitle = "Rename"
+    static let projectCardDuplicateTitle = "Duplicate"
+    static let projectCardRenameAlertTitle = "Rename Project"
+    static let projectCardRenameAlertPlaceholder = "Project name"
+    static let projectCardRenameConfirmTitle = "Rename"
+    static let projectCardDeleteConfirmTitle = "Delete Project"
+    static let projectCardDeleteConfirmMessage = "This permanently deletes the project and its media. This cannot be undone."
+    static let projectBrowserRenameFailedMessage = "Project rename failed."
+    static let projectBrowserDuplicateFailedMessage = "Project duplicate failed."
     static let recentProjectUnavailableMessage = "Recent project unavailable. Use Open File."
     static let recentProjectTemporarySaveTitle = "Recent temporary save"
     static let sttMenuTitle = "Auto Caption"
@@ -222,6 +239,9 @@ enum AppUIStrings {
     static let videoCanvasResetTitle = "Reset Adjust"
     static let videoCanvasUpdatedMessage = "Video canvas updated."
     static let videoCanvasAppliedAllMessage = "Video canvas applied to all clips."
+    static func videoCanvasAutoResolutionMessage(_ width: Int, _ height: Int, _ fps: Int) -> String {
+        "Canvas set to \(width)×\(height) · \(fps)fps (highest clip)."
+    }
     static let timelinePanelTitle = "Waveform"
     static let subtitleSegmentsPanelTitle = "Subtitle Segments"
     static let editorLayoutHorizontalResizeHandleTitle = "Resize subtitle and video"
@@ -645,6 +665,7 @@ enum AppUIStrings {
     static let subtitleTimeEditEndTitle = "End"
     static let subtitleTimeEditApplyTitle = "Apply"
     static let subtitleTimeEditCancelTitle = "Cancel"
+    static let subtitleTimeEditRippleToggleTitle = "Move all subsequent subtitles"
 
     static func frameJumpRangeTitle(_ range: String) -> String {
         "Frame range: \(range)"
@@ -831,6 +852,14 @@ enum AppUIStrings {
 
     static func projectDeletedMessage(_ filename: String) -> String {
         "Project deleted: \(filename)"
+    }
+
+    static func projectRenamedMessage(_ filename: String) -> String {
+        "Project renamed: \(filename)"
+    }
+
+    static func projectDuplicatedMessage(_ filename: String) -> String {
+        "Project duplicated: \(filename)"
     }
 
     static func recentProjectTemporarySaveDetail(_ savedAt: String) -> String {

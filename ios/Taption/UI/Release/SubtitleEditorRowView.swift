@@ -8,6 +8,7 @@ import SwiftUI
 enum SubtitleEditorRowContextAction: Equatable, Sendable {
     case splitAtPlayhead
     case addMarker
+    case deleteMarker
     case delete
 }
 
@@ -46,12 +47,23 @@ struct SubtitleEditorRowView: View, Equatable {
     let onTabPressed: (() -> Void)?
     // Owner-approved commercial-NLE UX candidate: segment context menu.
     var onContextAction: (SubtitleSegment, SubtitleEditorRowContextAction) -> Void = { _, _ in }
+    // Owner P2/P3/P4: user marker frames that fall inside this segment. When
+    // non-empty the row shows a checkered flag; a tap jumps the playhead to the
+    // earliest marker, a long-press opens the delete confirmation.
+    let markerFramesInSegment: [Int]
+    var onMarkerFlagTap: (Int) -> Void = { _ in }
+    var onMarkerFlagDelete: (SubtitleSegment) -> Void = { _ in }
+    // Owner B2: timeline fps, used to render row time labels as frame numbers
+    // when the interface setting selects the frame format.
+    let fps: Double
 
     @State var draftText: String
     @State var isTextFocused = false
+    @State var isMarkerDeleteDialogPresented = false
     @State var pendingTextCommitTask: Task<Void, Never>?
     @Environment(\.horizontalSizeClass) var horizontalSizeClass
     @Environment(\.editorInterfaceSettings) var editorInterfaceSettings
+    @Environment(\.appUILocalization) var appUILocalization
     let textCommitDebounceNanoseconds: UInt64 = 180_000_000
 
     init(
@@ -87,7 +99,11 @@ struct SubtitleEditorRowView: View, Equatable {
         onTextFocusChanged: @escaping (UUID, Bool) -> Void,
         onKeyboardEscapePressed: @escaping () -> Void = {},
         onTabPressed: (() -> Void)? = nil,
-        onContextAction: @escaping (SubtitleSegment, SubtitleEditorRowContextAction) -> Void = { _, _ in }
+        onContextAction: @escaping (SubtitleSegment, SubtitleEditorRowContextAction) -> Void = { _, _ in },
+        markerFramesInSegment: [Int] = [],
+        onMarkerFlagTap: @escaping (Int) -> Void = { _ in },
+        onMarkerFlagDelete: @escaping (SubtitleSegment) -> Void = { _ in },
+        fps: Double = FrameClockSync.defaultFPS
     ) {
         self.segment = segment
         self.displayIndex = displayIndex
@@ -122,6 +138,10 @@ struct SubtitleEditorRowView: View, Equatable {
         self.onKeyboardEscapePressed = onKeyboardEscapePressed
         self.onTabPressed = onTabPressed
         self.onContextAction = onContextAction
+        self.markerFramesInSegment = markerFramesInSegment
+        self.onMarkerFlagTap = onMarkerFlagTap
+        self.onMarkerFlagDelete = onMarkerFlagDelete
+        self.fps = fps
         _draftText = State(initialValue: segment.text)
     }
 
@@ -143,6 +163,8 @@ struct SubtitleEditorRowView: View, Equatable {
             lhs.activeEditingSubtitleEditorID == rhs.activeEditingSubtitleEditorID &&
             lhs.forceTextFocus == rhs.forceTextFocus &&
             lhs.suppressTextFocus == rhs.suppressTextFocus &&
+            lhs.markerFramesInSegment == rhs.markerFramesInSegment &&
+            lhs.fps == rhs.fps &&
             (lhs.onTabPressed != nil) == (rhs.onTabPressed != nil) &&
             ObjectIdentifier(lhs.keyboardNavigationController) == ObjectIdentifier(rhs.keyboardNavigationController)
     }
@@ -234,8 +256,19 @@ struct SubtitleEditorRowView: View, Equatable {
         .modifier(SubtitleEditorRowContextMenuModifier(
             segment: segment,
             isEditingText: isEditingText,
+            hasMarker: !markerFramesInSegment.isEmpty,
             onContextAction: onContextAction
         ))
+        .confirmationDialog(
+            appUILocalization.text(AppUIStrings.segmentContextMenuDeleteMarkerTitle),
+            isPresented: $isMarkerDeleteDialogPresented,
+            titleVisibility: .visible
+        ) {
+            Button(appUILocalization.text(AppUIStrings.segmentContextMenuDeleteMarkerTitle), role: .destructive) {
+                onMarkerFlagDelete(segment)
+            }
+            Button(appUILocalization.text(AppUIStrings.markerMemoCancelTitle), role: .cancel) {}
+        }
         .onDisappear {
             flushPendingTextCommit()
         }
@@ -289,7 +322,18 @@ struct SubtitleEditorRowView: View, Equatable {
         guard !shouldSuppressTextFocus || forceTextFocus else {
             return
         }
+        // Owner ABSOLUTE hide rule: never re-acquire focus (which re-raises the
+        // keyboard) while an explicit keyboard-hide is latched. This is the
+        // single chokepoint for every row focus request, so a stray already-
+        // queued focus after a user hide cannot reopen the keyboard. A deliberate
+        // return-to-edit clears the latch first (resumeTextEditingAfterExplicit
+        // KeyboardHide), so legitimate re-entry is unaffected. Re-checked inside
+        // the async hop because the latch can flip between scheduling and firing.
+        guard !keyboardNavigationController.isExplicitKeyboardHideSuppressionActive else {
+            return
+        }
         DispatchQueue.main.async {
+            guard !keyboardNavigationController.isExplicitKeyboardHideSuppressionActive else { return }
             isTextFocused = true
         }
     }

@@ -328,6 +328,7 @@ extension EditorCanvasView {
                         updateTrackpadSliceVisualOffset(offset)
                     },
                     onRequestFrameJump: requestVideoFrameJump,
+                    onPlayheadKnobLongPress: presentPlayheadKnobActionPopup,
                     waveformVerticalScale: waveformOverlayVerticalScale,
                     hidesPlayheadWidgets: isVideoCanvasSettingsPopoverPresented
                 )
@@ -463,7 +464,9 @@ extension EditorCanvasView {
                 },
                 onAssignNextSpeaker: onAssignNextSpeaker,
                 onEditText: onEditSubtitleText,
-                onEditTiming: onEditSubtitleTiming,
+                onEditTiming: { segmentID, startText, endText in
+                    onEditSubtitleTiming(segmentID, startText, endText, false)
+                },
                 onRequestTimeTagEdit: requestSubtitleTimeEdit,
                 onAddRow: onAddSubtitleRow,
                 onDeleteRow: onDeleteSubtitleRow,
@@ -490,7 +493,11 @@ extension EditorCanvasView {
                 onBeginTextEditing: beginSubtitleEditorTextEditing,
                 onTextFocusChanged: handleSubtitleEditorTextFocusChanged,
                 onKeyboardEscapePressed: handleKeyboardEscapePressed,
-                onSegmentContextAction: handleSubtitleEditorRowContextAction
+                onSegmentContextAction: handleSubtitleEditorRowContextAction,
+                timelineMarkerFrames: timelineMarkers.map(\.frame),
+                timelineMarkersFPS: videoState.normalizedFPS,
+                onMarkerFlagTap: { frame in onSeekToFrame(frame) },
+                onDeleteMarkersInSegment: deleteMarkersInSegment
             )
             .overlay {
                 if isPendingSliceDraftInteractionPresented {

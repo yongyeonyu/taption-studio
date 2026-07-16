@@ -828,8 +828,13 @@ extension EditorCanvasView {
         )
     }
 
-    func commitSubtitleTimeEdit(segmentID: UUID, startText: String, endText: String) {
-        onEditSubtitleTiming(segmentID, startText, endText)
+    func commitSubtitleTimeEdit(
+        segmentID: UUID,
+        startText: String,
+        endText: String,
+        movesFollowingSegments: Bool = false
+    ) {
+        onEditSubtitleTiming(segmentID, startText, endText, movesFollowingSegments)
         pendingSubtitleTimeEditDraft = nil
     }
 
@@ -867,6 +872,15 @@ extension EditorCanvasView {
                         onUpdateTimelineMarkerMemo(marker.id, memo)
                         pendingTimelineMarkerMemo = nil
                     }
+                )
+            }
+            if let frame = playheadKnobActionFrame {
+                PlayheadKnobActionPopupView(
+                    frame: frame,
+                    hasMarkerAtPlayhead: playheadKnobMarkerAtFrame != nil,
+                    onToggleMarker: togglePlayheadKnobMarker,
+                    onEditMemo: editPlayheadKnobMarkerMemo,
+                    onDismiss: { playheadKnobActionFrame = nil }
                 )
             }
             if isEditorSettingsPopupPresented {
@@ -1170,11 +1184,12 @@ extension EditorCanvasView {
 
                     SubtitleTimeEditPopupView(
                         draft: draft,
-                        onApply: { startText, endText in
+                        onApply: { startText, endText, movesFollowingSegments in
                             commitSubtitleTimeEdit(
                                 segmentID: draft.segmentID,
                                 startText: startText,
-                                endText: endText
+                                endText: endText,
+                                movesFollowingSegments: movesFollowingSegments
                             )
                         }
                     )

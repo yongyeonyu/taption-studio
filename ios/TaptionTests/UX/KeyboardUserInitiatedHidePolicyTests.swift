@@ -1,0 +1,72 @@
+import Testing
+@testable import Taption
+
+/// Owner absolute rule: pressing the soft-keyboard hide ALWAYS dismisses. These
+/// lock in the predicate that force-dismisses only a genuine user hide and never
+/// a transient will-hide emitted during row navigation / boundary drag.
+struct KeyboardUserInitiatedHidePolicyTests {
+    /// All-clear = a genuine user hide (returns true). Individual tests flip one
+    /// flag to prove that navigation signal blocks the force-dismiss.
+    private func evaluate(
+        hasEditingSession: Bool = true,
+        keyboardWasVisibleDuringTextEditingSession: Bool = true,
+        isHardwareKeyboardActive: Bool = false,
+        isFloatingNavigationInteractionActive: Bool = false,
+        hasPendingSubtitleEditorTransfer: Bool = false,
+        isBlockingFocusAcquisitionForKeyboardHide: Bool = false,
+        isBoundaryDragKeyboardPreservationActive: Bool = false,
+        hasRecentBoundaryJumpPreservation: Bool = false,
+        hasRecentKeyboardPreservingTouch: Bool = false,
+        hasPendingKeyboardRetentionInput: Bool = false
+    ) -> Bool {
+        KeyboardNavigationOverlayPolicy.isUserInitiatedKeyboardHide(
+            hasEditingSession: hasEditingSession,
+            keyboardWasVisibleDuringTextEditingSession: keyboardWasVisibleDuringTextEditingSession,
+            isHardwareKeyboardActive: isHardwareKeyboardActive,
+            isFloatingNavigationInteractionActive: isFloatingNavigationInteractionActive,
+            hasPendingSubtitleEditorTransfer: hasPendingSubtitleEditorTransfer,
+            isBlockingFocusAcquisitionForKeyboardHide: isBlockingFocusAcquisitionForKeyboardHide,
+            isBoundaryDragKeyboardPreservationActive: isBoundaryDragKeyboardPreservationActive,
+            hasRecentBoundaryJumpPreservation: hasRecentBoundaryJumpPreservation,
+            hasRecentKeyboardPreservingTouch: hasRecentKeyboardPreservingTouch,
+            hasPendingKeyboardRetentionInput: hasPendingKeyboardRetentionInput
+        )
+    }
+
+    @Test func GenuineUserHideForcesDismiss() {
+        #expect(evaluate())
+    }
+
+    @Test func RequiresAnActiveEditingSession() {
+        #expect(!evaluate(hasEditingSession: false))
+    }
+
+    @Test func RequiresTheKeyboardToHaveBeenVisible() {
+        // A never-shown transient hide must not force a dismiss.
+        #expect(!evaluate(keyboardWasVisibleDuringTextEditingSession: false))
+    }
+
+    @Test func HardwareKeyboardHideIsNotASoftHide() {
+        #expect(!evaluate(isHardwareKeyboardActive: true))
+    }
+
+    @Test func EveryNavigationShieldBlocksTheForceDismiss() {
+        // Each of these is a "keyboard must survive" navigation signal — with any
+        // one set, the hide is a transient nav hide, not a user hide.
+        #expect(!evaluate(isFloatingNavigationInteractionActive: true))
+        #expect(!evaluate(hasPendingSubtitleEditorTransfer: true))
+        #expect(!evaluate(isBlockingFocusAcquisitionForKeyboardHide: true))
+        #expect(!evaluate(isBoundaryDragKeyboardPreservationActive: true))
+        #expect(!evaluate(hasRecentBoundaryJumpPreservation: true))
+        #expect(!evaluate(hasRecentKeyboardPreservingTouch: true))
+        #expect(!evaluate(hasPendingKeyboardRetentionInput: true))
+    }
+
+    @Test func SettledEditInsideRetentionWindowStillDismisses() {
+        // Key design point: retention being active alone (no nav shield, no
+        // pending transfer/input) must NOT block the user hide — otherwise the
+        // iPad hide key wouldn't dismiss a settled edit. `isKeyboardRetentionActive`
+        // is deliberately absent from the predicate, so this returns true.
+        #expect(evaluate())
+    }
+}

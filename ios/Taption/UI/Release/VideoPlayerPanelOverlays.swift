@@ -363,29 +363,10 @@ struct VideoCanvasControlsMenuView: View {
     private var canvasSettingsScrollContent: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: compact ? 8 : 10) {
-                settingsSection(AppUIStrings.videoCanvasResolutionSectionTitle) {
-                    ForEach(VideoCanvasResolutionPreset.menuPresets) { preset in
-                        if preset == .custom {
-                            HStack(spacing: compact ? 6 : 8) {
-                                settingsButton(
-                                    title: preset.title,
-                                    systemImage: rowIcon(preset == settings.resolutionPreset)
-                                ) {
-                                    update { $0.resolutionPreset = preset }
-                                }
-                                editButton(action: beginCanvasSizeEditor)
-                            }
-                        } else {
-                            settingsButton(
-                                title: preset.title,
-                                systemImage: rowIcon(preset == settings.resolutionPreset)
-                            ) {
-                                update { $0.resolutionPreset = preset }
-                            }
-                        }
-                    }
-                }
-
+                // Owner O1: the resolution/fps picker is removed — the canvas now
+                // fixes automatically to the highest clip resolution and fps
+                // (see ContentViewModel.recomputeAutoCanvasResolution). Only the
+                // aspect-ratio and fit controls remain user-selectable.
                 settingsSection(AppUIStrings.videoCanvasAspectSectionTitle) {
                     ForEach(VideoCanvasAspectRatioPreset.allCases) { preset in
                         if preset == .custom {

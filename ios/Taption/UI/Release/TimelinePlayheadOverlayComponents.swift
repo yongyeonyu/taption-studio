@@ -325,6 +325,9 @@ struct TimelinePlayheadOverlayView: View {
     let requestSubtitleTimingAlignment: () -> Void
     let onSliceDragOffsetChanged: (CGFloat) -> Void
     let onRequestFrameJump: () -> Void
+    // Owner P5': knob long-press opens the playhead action popup (marker /
+    // memo / re-recognize).
+    var onPlayheadKnobLongPress: () -> Void = {}
     var waveformVerticalScale: CGFloat = 1
     /// While the canvas-settings popover is presented the floating time/frame
     /// and subtitle-preview widgets are suppressed so they cannot cover it
@@ -532,7 +535,8 @@ struct TimelinePlayheadOverlayView: View {
             onCommitSilenceDelete: { silenceTarget in
                 requestSilenceDelete(silenceTarget.silenceSegment)
             },
-            onSliceDragOffsetChanged: onSliceDragOffsetChanged
+            onSliceDragOffsetChanged: onSliceDragOffsetChanged,
+            onKnobLongPress: onPlayheadKnobLongPress
         )
     }
 

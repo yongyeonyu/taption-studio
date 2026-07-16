@@ -90,7 +90,8 @@ struct EditorCanvasView: View {
     let onSelectSubtitleWithPlayhead: (UUID, Int?) -> Void
     let onAssignNextSpeaker: (UUID, Int?, Int?) -> Void
     let onEditSubtitleText: (UUID, String) -> Void
-    let onEditSubtitleTiming: (UUID, String, String) -> Void
+    // Owner M: the trailing Bool requests a ripple ("move all subsequent") edit.
+    let onEditSubtitleTiming: (UUID, String, String, Bool) -> Void
     let onAddSubtitleRow: () -> Void
     let onDeleteSubtitleRow: (UUID) -> Void
     let onDeleteSilenceSegment: (SubtitleSegment) -> Void
@@ -294,6 +295,9 @@ struct EditorCanvasView: View {
     @State var pendingVideoFrameJumpDraft: VideoFrameJumpDraftState?
     @State var pendingSubtitleTimeEditDraft: SubtitleTimeEditDraftState?
     @State var pendingTimelineMarkerMemo: TimelineMarker?
+    // Owner P5': the playhead frame captured when the knob long-press opens the
+    // action popup (nil = not presented).
+    @State var playheadKnobActionFrame: Int?
     @State var isSubtitleStylePopupPresented = false
     @State var isEditorSettingsPopupPresented = false
     @State var isSubtitleLearningPresented = false
@@ -1330,6 +1334,42 @@ struct EditorCanvasView: View {
             ],
             flush: true
         )
+        // Owner ABSOLUTE RULE: a genuine user-initiated soft-keyboard hide (iPad
+        // dismiss key) ALWAYS dismisses editing and drops the keyboard — before
+        // any preservation branch below can defer it or re-arm focus. During real
+        // row-to-row navigation / boundary drag the shield flags are set, so this
+        // is false and the existing ladder runs unchanged.
+        let hasEditingSessionAtHide = editingSubtitleEditorID != nil || editingTimelineSubtitleID != nil
+        let recentBoundaryJumpForUserHide = hasEditingSessionAtHide
+            && textInputNavigationController.hasRecentBoundaryJumpKeyboardPreservation(maximumAge: 1.5)
+        if KeyboardNavigationOverlayPolicy.isUserInitiatedKeyboardHide(
+            hasEditingSession: hasEditingSessionAtHide,
+            keyboardWasVisibleDuringTextEditingSession: keyboardWasVisibleDuringTextEditingSession,
+            isHardwareKeyboardActive: GCKeyboard.coalesced != nil,
+            isFloatingNavigationInteractionActive: textInputNavigationController.isKeyboardNavigationInteractionActive,
+            hasPendingSubtitleEditorTransfer: textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil,
+            isBlockingFocusAcquisitionForKeyboardHide: textInputNavigationController.isBlockingFocusAcquisitionForKeyboardHide,
+            isBoundaryDragKeyboardPreservationActive: boundaryDragKeyboardPreservationActive,
+            hasRecentBoundaryJumpPreservation: recentBoundaryJumpForUserHide,
+            hasRecentKeyboardPreservingTouch: textInputNavigationController.hasRecentKeyboardPreservingTouch(maximumAge: 0.8),
+            hasPendingKeyboardRetentionInput: textInputNavigationController.keyboardRetentionInputSegmentID != nil
+        ) {
+            textInputNavigationController.beginExplicitKeyboardHideRequest(
+                for: editingTimelineSubtitleID ?? editingSubtitleEditorID ?? selectedSubtitleID
+            )
+            cancelDeferredSubtitleEditTextFocusForExplicitKeyboardHide()
+            keyboardWasVisibleDuringTextEditingSession = false
+            keyboardHeight = 0
+            dismissActiveSubtitleEditor()
+            logEditorInteractionTrace(
+                action: "keyboard_hide",
+                phase: "user_initiated_hide_forced_dismiss",
+                source: "keyboard_notification",
+                fields: ["keyboard_hide_forced_dismiss": .bool(true)],
+                flush: true
+            )
+            return
+        }
         if dismissEmptyTimelineEditingOnKeyboardHideIfNeeded(
             source: "keyboard_notification",
             notificationHeight: nil

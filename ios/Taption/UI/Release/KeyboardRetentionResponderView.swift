@@ -18,8 +18,14 @@ struct KeyboardRetentionResponderView: UIViewRepresentable {
 
         if controller.isKeyboardRetentionActive {
             DispatchQueue.main.async {
+                // Keyboard-flicker fix: this async claim is now only a
+                // reconciliation fallback (synchronous claims happen in
+                // prepareKeyboardRetentionForViewReplacement). Key it on
+                // FOCUSED registration (not merely registered) so it can still
+                // bridge the window where the new row has registered but not yet
+                // focused — the exact one-turn gap that caused the flicker.
                 guard controller.isKeyboardRetentionActive,
-                      !controller.hasAnyActiveTextInputRegistration,
+                      !controller.hasFocusedTextInputRegistration,
                       !uiView.isFirstResponder,
                       uiView.window != nil else { return }
                 uiView.becomeFirstResponder()

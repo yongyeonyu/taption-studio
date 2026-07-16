@@ -1,6 +1,6 @@
 import Foundation
 
-enum SubtitleTimeEditing {
+nonisolated enum SubtitleTimeEditing {
     typealias TimeComponents = (minutes: Int, seconds: Int, centiseconds: Int)
 
     static func displayString(

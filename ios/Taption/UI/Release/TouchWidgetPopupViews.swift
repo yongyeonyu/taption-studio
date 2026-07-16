@@ -714,7 +714,7 @@ struct SubtitleTimeEditDraftState: Equatable {
 struct SubtitleTimeEditPopupView: View {
     @Environment(\.appUILocalization) private var appUILocalization
     let draft: SubtitleTimeEditDraftState
-    let onApply: (_ startText: String, _ endText: String) -> Void
+    let onApply: (_ startText: String, _ endText: String, _ movesFollowingSegments: Bool) -> Void
 
     @State private var startMinutesText: String
     @State private var startSecondsText: String
@@ -722,10 +722,13 @@ struct SubtitleTimeEditPopupView: View {
     @State private var endMinutesText: String
     @State private var endSecondsText: String
     @State private var endCentisecondsText: String
+    // Owner M: when on, Apply moves the selected segment as a whole and shifts
+    // every following subtitle by the same delta (ripple).
+    @State private var movesFollowingSegments = false
 
     init(
         draft: SubtitleTimeEditDraftState,
-        onApply: @escaping (_ startText: String, _ endText: String) -> Void
+        onApply: @escaping (_ startText: String, _ endText: String, _ movesFollowingSegments: Bool) -> Void
     ) {
         self.draft = draft
         self.onApply = onApply
@@ -785,6 +788,26 @@ struct SubtitleTimeEditPopupView: View {
                     }
                 )
             }
+
+            Button {
+                movesFollowingSegments.toggle()
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: movesFollowingSegments ? "checkmark.square.fill" : "square")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(movesFollowingSegments ? Color.cyan : Color.white.opacity(0.6))
+                    Text(appUILocalization.text(AppUIStrings.subtitleTimeEditRippleToggleTitle))
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Color.white.opacity(0.86))
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(appUILocalization.text(AppUIStrings.subtitleTimeEditRippleToggleTitle))
+            .accessibilityValue(movesFollowingSegments ? "on" : "off")
+            .accessibilityIdentifier("toggle.subtitle_time_edit.ripple")
 
             HStack(spacing: 10) {
                 Button(appUILocalization.text(AppUIStrings.subtitleTimeEditApplyTitle)) {
@@ -908,7 +931,8 @@ struct SubtitleTimeEditPopupView: View {
 
         onApply(
             SubtitleTimeEditing.displayString(for: SubtitleTimeEditing.time(from: startComponents)),
-            SubtitleTimeEditing.displayString(for: SubtitleTimeEditing.time(from: endComponents))
+            SubtitleTimeEditing.displayString(for: SubtitleTimeEditing.time(from: endComponents)),
+            movesFollowingSegments
         )
     }
 

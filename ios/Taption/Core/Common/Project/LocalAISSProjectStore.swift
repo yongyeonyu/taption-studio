@@ -154,6 +154,132 @@ struct LocalAISSProjectStore {
         return removed
     }
 
+    /// Owner V1: renames a managed project on disk. Moves `<old>.fcpxml` and its
+    /// `<old>.assets` tree to the requested name and rewrites the manifest's
+    /// asset-directory references (both the bare `base_dir` and the `path`
+    /// prefixes) so the reader — which resolves asset paths relative to the
+    /// project file — still finds them. Returns the new project URL, or `nil` if
+    /// the URL is not a managed `.fcpxml`. A no-op when the name is unchanged.
+    @discardableResult
+    func renameProject(at url: URL, to newName: String) throws -> URL? {
+        let projectURL = url.standardizedFileURL
+        guard isManagedProjectURL(projectURL),
+              projectURL.pathExtension.lowercased() == "fcpxml",
+              fileManager.fileExists(atPath: projectURL.path) else {
+            return nil
+        }
+        let oldStem = projectURL.deletingPathExtension().lastPathComponent
+        let requestedStem = safeFilenameStem(normalizedProjectName(newName))
+        guard requestedStem != oldStem else { return projectURL }
+        let newStem = uniqueProjectStem(preferred: requestedStem)
+        let destinationURL = projectDirectoryURL
+            .appendingPathComponent("\(newStem).fcpxml")
+            .standardizedFileURL
+
+        let rewrittenData = try rewrittenManifestData(
+            at: projectURL,
+            fromAssetStem: oldStem,
+            toAssetStem: newStem
+        )
+        let oldAssets = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: projectURL)
+        let newAssets = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: destinationURL)
+        if fileManager.fileExists(atPath: oldAssets.path) {
+            try fileManager.moveItem(at: oldAssets, to: newAssets)
+        }
+        try rewrittenData.write(to: destinationURL, options: .atomic)
+        try fileManager.removeItem(at: projectURL)
+        return destinationURL
+    }
+
+    /// Owner V1: duplicates a managed project into a new `<name> copy` file with
+    /// its own copied `.assets` tree, rewriting the manifest asset references to
+    /// the new directory. Returns the duplicate's URL, or `nil` if the URL is
+    /// not a managed `.fcpxml`.
+    @discardableResult
+    func duplicateProject(at url: URL) throws -> URL? {
+        let projectURL = url.standardizedFileURL
+        guard isManagedProjectURL(projectURL),
+              projectURL.pathExtension.lowercased() == "fcpxml",
+              fileManager.fileExists(atPath: projectURL.path) else {
+            return nil
+        }
+        let oldStem = projectURL.deletingPathExtension().lastPathComponent
+        let newStem = uniqueProjectStem(preferred: safeFilenameStem("\(oldStem) copy"))
+        let destinationURL = projectDirectoryURL
+            .appendingPathComponent("\(newStem).fcpxml")
+            .standardizedFileURL
+
+        let rewrittenData = try rewrittenManifestData(
+            at: projectURL,
+            fromAssetStem: oldStem,
+            toAssetStem: newStem
+        )
+        let oldAssets = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: projectURL)
+        let newAssets = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: destinationURL)
+        if fileManager.fileExists(atPath: oldAssets.path) {
+            try fileManager.copyItem(at: oldAssets, to: newAssets)
+        }
+        try rewrittenData.write(to: destinationURL, options: .atomic)
+        return destinationURL
+    }
+
+    /// Reads the project manifest and rewrites every asset-directory reference
+    /// from `<fromAssetStem>.assets` to `<toAssetStem>.assets`.
+    private func rewrittenManifestData(
+        at projectURL: URL,
+        fromAssetStem: String,
+        toAssetStem: String
+    ) throws -> Data {
+        let data = try Data(contentsOf: projectURL)
+        let json = try JSONSerialization.jsonObject(with: data)
+        let rewritten = Self.rewritingAssetDirectory(
+            in: json,
+            from: "\(fromAssetStem).assets",
+            to: "\(toAssetStem).assets"
+        )
+        return try JSONSerialization.data(
+            withJSONObject: rewritten,
+            options: [.prettyPrinted, .sortedKeys]
+        )
+    }
+
+    /// Recursively rewrites strings that name the asset directory: an exact
+    /// `base_dir` match or a `"<old>.assets/…"` path prefix. Media paths outside
+    /// the asset tree (absolute / `ph://`) are left untouched.
+    private static func rewritingAssetDirectory(in json: Any, from oldBase: String, to newBase: String) -> Any {
+        if let dict = json as? [String: Any] {
+            return dict.mapValues { rewritingAssetDirectory(in: $0, from: oldBase, to: newBase) }
+        }
+        if let array = json as? [Any] {
+            return array.map { rewritingAssetDirectory(in: $0, from: oldBase, to: newBase) }
+        }
+        if let string = json as? String {
+            if string == oldBase { return newBase }
+            if string.hasPrefix(oldBase + "/") { return newBase + string.dropFirst(oldBase.count) }
+            return string
+        }
+        return json
+    }
+
+    /// A project-directory filename stem that does not collide with an existing
+    /// `.fcpxml` or `.assets` sibling, suffixing `_1`, `_2`, … as needed.
+    private func uniqueProjectStem(preferred: String) -> String {
+        var candidate = preferred
+        var suffix = 1
+        while stemIsTaken(candidate) {
+            candidate = "\(preferred)_\(suffix)"
+            suffix += 1
+        }
+        return candidate
+    }
+
+    private func stemIsTaken(_ stem: String) -> Bool {
+        let projectFile = projectDirectoryURL.appendingPathComponent("\(stem).fcpxml")
+        let assetsDir = projectDirectoryURL.appendingPathComponent("\(stem).assets")
+        return fileManager.fileExists(atPath: projectFile.path)
+            || fileManager.fileExists(atPath: assetsDir.path)
+    }
+
     func save(_ request: LocalAISSProjectSaveRequest) throws -> LocalAISSProjectSaveResult {
         try fileManager.createDirectory(at: projectDirectoryURL, withIntermediateDirectories: true)
 

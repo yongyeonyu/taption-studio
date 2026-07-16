@@ -615,6 +615,35 @@ extension EditorCanvasView {
     }
 
     func dismissEditingForKeyboardFrameHideIfNeeded() {
+        // Owner ABSOLUTE RULE (frame-notification twin of handleKeyboardWillHide):
+        // a genuine user-initiated soft-keyboard hide ALWAYS dismisses editing
+        // and drops the keyboard, before any preservation branch can defer it or
+        // re-inflate the height. Real navigation sets a shield flag so this is
+        // false and the existing ladder below runs unchanged.
+        let hasEditingSessionAtHide = editingSubtitleEditorID != nil || editingTimelineSubtitleID != nil
+        let recentBoundaryJumpForUserHide = hasEditingSessionAtHide
+            && textInputNavigationController.hasRecentBoundaryJumpKeyboardPreservation(maximumAge: 1.5)
+        if KeyboardNavigationOverlayPolicy.isUserInitiatedKeyboardHide(
+            hasEditingSession: hasEditingSessionAtHide,
+            keyboardWasVisibleDuringTextEditingSession: keyboardWasVisibleDuringTextEditingSession,
+            isHardwareKeyboardActive: GCKeyboard.coalesced != nil,
+            isFloatingNavigationInteractionActive: textInputNavigationController.isKeyboardNavigationInteractionActive,
+            hasPendingSubtitleEditorTransfer: textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil,
+            isBlockingFocusAcquisitionForKeyboardHide: textInputNavigationController.isBlockingFocusAcquisitionForKeyboardHide,
+            isBoundaryDragKeyboardPreservationActive: textInputNavigationController.isBoundaryDragKeyboardPreservationActive,
+            hasRecentBoundaryJumpPreservation: recentBoundaryJumpForUserHide,
+            hasRecentKeyboardPreservingTouch: textInputNavigationController.hasRecentKeyboardPreservingTouch(maximumAge: 0.8),
+            hasPendingKeyboardRetentionInput: textInputNavigationController.keyboardRetentionInputSegmentID != nil
+        ) {
+            textInputNavigationController.beginExplicitKeyboardHideRequest(
+                for: editingTimelineSubtitleID ?? editingSubtitleEditorID ?? selectedSubtitleID
+            )
+            cancelDeferredSubtitleEditTextFocusForExplicitKeyboardHide()
+            keyboardWasVisibleDuringTextEditingSession = false
+            keyboardHeight = 0
+            dismissActiveSubtitleEditor()
+            return
+        }
         if dismissEmptyTimelineEditingOnKeyboardHideIfNeeded(
             source: "keyboard_frame_hide_dismiss_check",
             notificationHeight: keyboardHeight

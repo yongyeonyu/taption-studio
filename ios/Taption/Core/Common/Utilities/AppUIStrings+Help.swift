@@ -22,8 +22,17 @@ extension AppUIStrings {
     // Owner-approved commercial-NLE UX candidate: segment context menu.
     static let segmentContextMenuSplitTitle = "Split at playhead"
     static let segmentContextMenuAddMarkerTitle = "Add marker"
+    static let segmentContextMenuDeleteMarkerTitle = "Delete marker"
     static let segmentContextMenuDeleteTitle = "Delete subtitle"
 
+    static let subtitleRowMarkerFlagTitle = "Marker"
+    // Owner P5': playhead knob long-press action popup.
+    static let playheadKnobActionTitle = "Playhead Actions"
+    static let playheadKnobMemoTitle = "Memo"
+    static let playheadKnobReRecognizeSubtitlesTitle = "Re-recognize subtitles from here"
+    static let playheadKnobReRecognizeClipBoundariesTitle = "Re-recognize clip boundaries from here"
+    static let playheadKnobReRecognizeVADTitle = "Re-recognize VAD from here"
+    static let playheadKnobReRecognizeUnavailableHint = "Coming soon"
     static let markerMemoTitle = "Marker Memo"
     static let markerMemoPlaceholder = "Add a note for this marker"
     static let markerMemoCancelTitle = "Cancel"

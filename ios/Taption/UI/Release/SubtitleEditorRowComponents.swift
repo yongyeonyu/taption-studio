@@ -162,6 +162,8 @@ extension SubtitleEditorRowView {
 
             Spacer(minLength: 8)
 
+            markerFlagBadge
+
             OutlineButton(
                 title: AppUIStrings.silenceSegmentDeleteTitle,
                 isEnabled: selectionChromeRole == .selected || selectionChromeRole == .overlapSelected,
@@ -175,32 +177,85 @@ extension SubtitleEditorRowView {
         }
     }
 
-    var silenceRow: some View {
-        HStack(alignment: .center, spacing: 8) {
-            HStack(alignment: .center, spacing: timeTagCellSpacing) {
-                Button {
-                    handleTimeTagTap()
-                } label: {
-                    timeTagTextCell(startTimeTagText)
+    /// Owner P2/P3/P4: a checkered-flag badge shown on the trailing edge of a
+    /// subtitle row that contains one or more markers. A tap jumps the playhead
+    /// to the earliest marker (P3); a long-press opens the delete confirmation
+    /// (P4). Multiple markers collapse onto one flag with a count badge (P2).
+    @ViewBuilder
+    var markerFlagBadge: some View {
+        if !markerFramesInSegment.isEmpty {
+            let badgeCount = SubtitleRowMarkerPresentationPolicy.badgeCount(
+                forMarkerFrames: markerFramesInSegment
+            )
+            HStack(spacing: 2) {
+                Image(systemName: TimelineMarker.iconSystemName)
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(Color.red)
+                if let badgeCount {
+                    Text("\(badgeCount)")
+                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(Color.white)
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 1)
+                        .background(Capsule().fill(Color.red))
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(AppUIStrings.selectSubtitleRowTitle)
-                .accessibilityIdentifier("button.subtitle_gap_start_select.\(displayIndex)")
-
-                Button {
-                    handleTimeTagTap()
-                } label: {
-                    HStack(alignment: .center, spacing: timeTagCellSpacing) {
-                        timeTagDivider
-
-                        timeTagTextCell(endTimeTagText)
-                    }
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(AppUIStrings.selectSubtitleRowTitle)
-                .accessibilityIdentifier("button.subtitle_gap_end_select.\(displayIndex)")
             }
-            .overlay(timeTagPairFrameBorder)
+            .padding(.horizontal, 4)
+            .frame(minHeight: 30)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                guard let frame = SubtitleRowMarkerPresentationPolicy.jumpFrame(
+                    forMarkerFrames: markerFramesInSegment
+                ) else { return }
+                onMarkerFlagTap(frame)
+            }
+            .onLongPressGesture(minimumDuration: 0.45) {
+                isMarkerDeleteDialogPresented = true
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(appUILocalization.text(AppUIStrings.subtitleRowMarkerFlagTitle))
+            .accessibilityIdentifier("button.subtitle_segment_marker_flag.\(displayIndex)")
+        }
+    }
+
+    var silenceRow: some View {
+        let display = timeLabelDisplay
+        return HStack(alignment: .center, spacing: 8) {
+            HStack(alignment: .center, spacing: timeTagCellSpacing) {
+                if let startText = display.startText {
+                    Button {
+                        handleTimeTagTap()
+                    } label: {
+                        timeTagTextCell(startText)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(AppUIStrings.selectSubtitleRowTitle)
+                    .accessibilityIdentifier("button.subtitle_gap_start_select.\(displayIndex)")
+                }
+
+                if let endText = display.endText {
+                    Button {
+                        handleTimeTagTap()
+                    } label: {
+                        HStack(alignment: .center, spacing: timeTagCellSpacing) {
+                            if display.showsDivider {
+                                timeTagDivider
+                            }
+
+                            timeTagTextCell(endText)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(AppUIStrings.selectSubtitleRowTitle)
+                    .accessibilityIdentifier("button.subtitle_gap_end_select.\(displayIndex)")
+                }
+            }
+            .overlay {
+                if display.showsAnyLabel {
+                    timeTagPairFrameBorder
+                }
+            }
             .frame(width: timeTagColumnWidth, alignment: .leading)
 
             Spacer(minLength: 8)
@@ -234,7 +289,7 @@ extension SubtitleEditorRowView {
         Button {
             handleTimeTagTap()
         } label: {
-            timeTagPairView(startText: startTimeTagText, endText: endTimeTagText)
+            timeTagPairView
                 .frame(width: timeTagColumnWidth, alignment: .leading)
                 .contentShape(Rectangle())
         }
@@ -421,13 +476,24 @@ extension SubtitleEditorRowView {
             .lineLimit(1)
     }
 
-    func timeTagPairView(startText: String, endText: String) -> some View {
-        HStack(alignment: .center, spacing: timeTagCellSpacing) {
-            timeTagTextCell(startText)
-            timeTagDivider
-            timeTagTextCell(endText)
+    var timeTagPairView: some View {
+        let display = timeLabelDisplay
+        return HStack(alignment: .center, spacing: timeTagCellSpacing) {
+            if let startText = display.startText {
+                timeTagTextCell(startText)
+            }
+            if display.showsDivider {
+                timeTagDivider
+            }
+            if let endText = display.endText {
+                timeTagTextCell(endText)
+            }
         }
-        .overlay(timeTagPairFrameBorder)
+        .overlay {
+            if display.showsAnyLabel {
+                timeTagPairFrameBorder
+            }
+        }
     }
 
     var timeTagFontSize: CGFloat {
@@ -435,7 +501,10 @@ extension SubtitleEditorRowView {
     }
 
     var timeTagColumnWidth: CGFloat {
-        SubtitleEditorSpeakerLaneLayout.timeTagColumnWidth(
+        // Owner B2: when the user hides both start and end, the time column
+        // collapses so the text/edit lane reclaims the space.
+        guard timeLabelDisplay.showsAnyLabel else { return 0 }
+        return SubtitleEditorSpeakerLaneLayout.timeTagColumnWidth(
             fontSize: timeTagFontSize,
             hidesCentiseconds: shouldHideTimeTagCentiseconds
         )
@@ -457,16 +526,16 @@ extension SubtitleEditorRowView {
         editorInterfaceSettings.textSizeStep >= 3
     }
 
-    var startTimeTagText: String {
-        SubtitleTimeEditing.displayString(
-            for: segment.start,
-            includesCentiseconds: !shouldHideTimeTagCentiseconds
-        )
-    }
-
-    var endTimeTagText: String {
-        SubtitleTimeEditing.displayString(
-            for: segment.end,
+    // Owner B2: resolves which start/end cells to show and whether each reads
+    // as a clock or a frame number, driven by the interface settings.
+    var timeLabelDisplay: SubtitleRowTimeLabelPolicy.Display {
+        SubtitleRowTimeLabelPolicy.display(
+            startSeconds: segment.start,
+            endSeconds: segment.end,
+            fps: fps,
+            showsStart: editorInterfaceSettings.showsSubtitleStartTime,
+            showsEnd: editorInterfaceSettings.showsSubtitleEndTime,
+            format: editorInterfaceSettings.subtitleTimeDisplayFormat,
             includesCentiseconds: !shouldHideTimeTagCentiseconds
         )
     }
@@ -488,6 +557,9 @@ struct SubtitleEditorRowContextMenuModifier: ViewModifier {
     @Environment(\.appUILocalization) private var appUILocalization
     let segment: SubtitleSegment
     let isEditingText: Bool
+    // Owner P4: when a marker sits inside this segment the context menu also
+    // offers a "Delete marker" entry alongside the flag's long-press dialog.
+    let hasMarker: Bool
     let onContextAction: (SubtitleSegment, SubtitleEditorRowContextAction) -> Void
 
     func body(content: Content) -> some View {
@@ -503,7 +575,14 @@ struct SubtitleEditorRowContextMenuModifier: ViewModifier {
                 Button {
                     onContextAction(segment, .addMarker)
                 } label: {
-                    Label(appUILocalization.text(AppUIStrings.segmentContextMenuAddMarkerTitle), systemImage: "bookmark")
+                    Label(appUILocalization.text(AppUIStrings.segmentContextMenuAddMarkerTitle), systemImage: TimelineMarker.iconSystemName)
+                }
+                if hasMarker {
+                    Button(role: .destructive) {
+                        onContextAction(segment, .deleteMarker)
+                    } label: {
+                        Label(appUILocalization.text(AppUIStrings.segmentContextMenuDeleteMarkerTitle), systemImage: TimelineMarker.iconSystemName)
+                    }
                 }
                 Divider()
                 Button(role: .destructive) {

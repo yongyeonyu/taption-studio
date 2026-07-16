@@ -414,6 +414,39 @@ extension ContentViewModelTests {
         #expect(!model.unsavedSubtitleChanges.hasTextChange(for: segmentID))
     }
 
+    @Test func updateSubtitleTimingRippleMovesSelectedSegmentWholeAndShiftsFollowing() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 1.0, end: 2.0, text: "First")
+        let second = SubtitleSegment(index: 2, start: 3.0, end: 4.0, text: "Second")
+        let third = SubtitleSegment(index: 3, start: 5.0, end: 6.0, text: "Third")
+        model.subtitles = [first, second, third]
+        let fps = model.canvasVideoState.normalizedFPS
+
+        // Move the first subtitle's start 1.0s -> 2.0s (+1s). The end field is
+        // deliberately wrong: ripple ignores it and preserves the length.
+        model.updateSubtitleTiming(
+            for: first.id,
+            startText: "00:02",
+            endText: "00:10",
+            movesFollowingSegments: true
+        )
+
+        let startFrame = FrameClockSync.frame(for: 1.0, fps: fps, mode: .nearest)
+        let endFrame = FrameClockSync.frame(for: 2.0, fps: fps, mode: .nearest)
+        let deltaFrames = FrameClockSync.frame(for: 2.0, fps: fps, mode: .nearest) - startFrame
+        let deltaSeconds = FrameClockSync.time(for: deltaFrames, fps: fps)
+
+        // Selected segment moved as a whole, length preserved (end field ignored).
+        #expect(model.subtitles[0].start == FrameClockSync.time(for: startFrame + deltaFrames, fps: fps))
+        #expect(model.subtitles[0].end == FrameClockSync.time(for: endFrame + deltaFrames, fps: fps))
+        // Every following segment shifted by the same delta.
+        #expect(abs(model.subtitles[1].start - (3.0 + deltaSeconds)) < 0.001)
+        #expect(abs(model.subtitles[1].end - (4.0 + deltaSeconds)) < 0.001)
+        #expect(abs(model.subtitles[2].start - (5.0 + deltaSeconds)) < 0.001)
+        #expect(model.selectedSubtitleID == first.id)
+        #expect(model.statusMessage == AppUIStrings.subtitleTimingEditedMessage)
+    }
+
     @Test func updateSubtitleTextOnGapConvertsItIntoManualSubtitleOnlyWhenTextIsNonBlank() {
         let model = ContentViewModel(previewMode: false)
         let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")

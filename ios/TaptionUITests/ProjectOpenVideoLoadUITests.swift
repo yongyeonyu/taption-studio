@@ -282,6 +282,144 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
         attachLifecycle(stage: "photos_browser_project_opened", app: app)
     }
 
+    // MARK: - Owner V1: project card rename / duplicate / delete (data integrity)
+
+    /// Renames the seeded managed project via the card context menu, verifies the
+    /// browser reflects the new name, then OPENS the renamed project and asserts
+    /// its media/subtitles still load — proving the on-disk `.fcpxml` + `.assets`
+    /// rename kept the manifest asset paths valid (the data-integrity risk).
+    @MainActor
+    func testRenameProjectPersistsAndReopens() throws {
+        let app = launchProjectBrowserFixture()
+        let browser = app.descendants(matching: .any)["sheet.project_browser"].firstMatch
+        XCTAssertTrue(browser.waitForExistence(timeout: 30), "Project browser fixture did not present")
+
+        let card = app.descendants(matching: .any)["button.project_browser.0"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 10), "Seeded project card missing")
+
+        let newName = "Renamed Fixture \(Int(ProcessInfo.processInfo.systemUptime))"
+        openCardContextMenu(card)
+        let renameItem = app.descendants(matching: .any)["menu.project.rename"].firstMatch
+        XCTAssertTrue(renameItem.waitForExistence(timeout: 5), "Rename context-menu item missing")
+        renameItem.tap()
+
+        let renameField = app.textFields["field.project.rename"].firstMatch
+        XCTAssertTrue(renameField.waitForExistence(timeout: 5), "Rename text field missing")
+        renameField.tap()
+        clearAndType(renameField, text: newName)
+        let renameConfirm = app.buttons["button.project.rename_confirm"].firstMatch
+        XCTAssertTrue(renameConfirm.waitForExistence(timeout: 5), "Rename confirm button missing")
+        renameConfirm.tap()
+
+        // Browser recomputes from disk; the renamed card should carry the new name.
+        let renamedCard = app.descendants(matching: .any)["button.project_browser.0"].firstMatch
+        XCTAssertTrue(
+            waitForLabelContains(renamedCard, substring: newName, timeout: 10),
+            "Renamed project card did not show the new name: \(renamedCard.label)"
+        )
+        attach(XCUIScreen.main.screenshot(), named: "v1-project-renamed")
+
+        // Open the renamed project: assets must still resolve (video + subtitles).
+        renamedCard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        RunLoop.current.run(until: Date().addingTimeInterval(1.2))
+        let editorReady = app.descendants(matching: .any)["panel.global_canvas"].firstMatch
+        XCTAssertTrue(editorReady.waitForExistence(timeout: 15), "Renamed project did not reach the editor")
+        let frameLabel = app.descendants(matching: .any)["label.video.frame"].firstMatch
+        XCTAssertTrue(frameLabel.waitForExistence(timeout: 12), "Renamed project frame label missing")
+        XCTAssertNotNil(
+            waitForPositiveTotalFrames(frameLabel, timeout: 12),
+            "Renamed project media did not attach — asset paths may be broken after rename"
+        )
+        let subtitleList = app.descendants(matching: .any)["list.subtitle_segments"].firstMatch
+        XCTAssertTrue(subtitleList.waitForExistence(timeout: 8), "Renamed project subtitles missing after reopen")
+        attach(XCUIScreen.main.screenshot(), named: "v1-renamed-project-opened")
+    }
+
+    /// Duplicates the seeded project and asserts a second card appears.
+    @MainActor
+    func testDuplicateProjectCreatesSecondCard() throws {
+        let app = launchProjectBrowserFixture()
+        let browser = app.descendants(matching: .any)["sheet.project_browser"].firstMatch
+        XCTAssertTrue(browser.waitForExistence(timeout: 30), "Project browser fixture did not present")
+
+        let card = app.descendants(matching: .any)["button.project_browser.0"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 10), "Seeded project card missing")
+
+        openCardContextMenu(card)
+        let duplicateItem = app.descendants(matching: .any)["menu.project.duplicate"].firstMatch
+        XCTAssertTrue(duplicateItem.waitForExistence(timeout: 5), "Duplicate context-menu item missing")
+        duplicateItem.tap()
+
+        let secondCard = app.descendants(matching: .any)["button.project_browser.1"].firstMatch
+        XCTAssertTrue(
+            secondCard.waitForExistence(timeout: 10),
+            "Duplicate did not create a second project card"
+        )
+        XCTAssertTrue(
+            app.descendants(matching: .any)["button.project_browser.0"].firstMatch.exists,
+            "Original project card disappeared after duplicate"
+        )
+        attach(XCUIScreen.main.screenshot(), named: "v1-project-duplicated")
+    }
+
+    /// Deletes the seeded project through the confirmation dialog and asserts the
+    /// card is gone.
+    @MainActor
+    func testDeleteProjectRemovesCardWithConfirmation() throws {
+        let app = launchProjectBrowserFixture()
+        let browser = app.descendants(matching: .any)["sheet.project_browser"].firstMatch
+        XCTAssertTrue(browser.waitForExistence(timeout: 30), "Project browser fixture did not present")
+
+        let card = app.descendants(matching: .any)["button.project_browser.0"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 10), "Seeded project card missing")
+
+        openCardContextMenu(card)
+        let deleteItem = app.descendants(matching: .any)["menu.project.delete"].firstMatch
+        XCTAssertTrue(deleteItem.waitForExistence(timeout: 5), "Delete context-menu item missing")
+        deleteItem.tap()
+
+        let deleteConfirm = app.buttons["button.project.delete_confirm"].firstMatch
+        XCTAssertTrue(deleteConfirm.waitForExistence(timeout: 5), "Delete confirmation button missing")
+        deleteConfirm.tap()
+
+        // The only seeded project is gone; its card must disappear.
+        let cardGone = waitForNonexistence(
+            app.descendants(matching: .any)["button.project_browser.0"].firstMatch,
+            timeout: 10
+        )
+        XCTAssertTrue(cardGone, "Project card still present after confirmed delete")
+        attach(XCUIScreen.main.screenshot(), named: "v1-project-deleted")
+    }
+
+    private func openCardContextMenu(_ card: XCUIElement) {
+        card.press(forDuration: 1.1)
+    }
+
+    private func clearAndType(_ field: XCUIElement, text: String) {
+        if let current = field.value as? String, !current.isEmpty {
+            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count))
+        }
+        field.typeText(text)
+    }
+
+    private func waitForLabelContains(_ element: XCUIElement, substring: String, timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if element.exists, element.label.contains(substring) { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        return element.exists && element.label.contains(substring)
+    }
+
+    private func waitForNonexistence(_ element: XCUIElement, timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if !element.exists { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        return !element.exists
+    }
+
     // MARK: - Helpers
 
     private func launchProjectFixture() -> XCUIApplication {

@@ -66,6 +66,12 @@ struct SubtitleEditorPanelView: View {
     let onKeyboardEscapePressed: () -> Void
     // Owner-approved commercial-NLE UX candidate: segment context menu.
     var onSegmentContextAction: (SubtitleSegment, SubtitleEditorRowContextAction) -> Void = { _, _ in }
+    // Owner P2/P3/P4: user marker frames + the fps to map them onto segment
+    // frame ranges, plus the flag tap (jump) and long-press (delete) actions.
+    var timelineMarkerFrames: [Int] = []
+    var timelineMarkersFPS: Double = FrameClockSync.defaultFPS
+    var onMarkerFlagTap: (Int) -> Void = { _ in }
+    var onDeleteMarkersInSegment: (SubtitleSegment) -> Void = { _ in }
     @State private var scrollOffsetY: CGFloat = 0
     @State private var scrollViewportHeight: CGFloat = 0
     @State private var scrollViewportWidth: CGFloat = 0
@@ -337,6 +343,11 @@ struct SubtitleEditorPanelView: View {
         let isActive = segment.id == effectiveActiveSubtitleID || segment.id == effectiveSelectedSubtitleID
         let isSelected = segment.id == effectiveSelectedSubtitleID
         let isOverlapping = overlappingSubtitleIDs.contains(segment.id)
+        let markerFramesInSegment = SubtitleRowMarkerPresentationPolicy.markerFrames(
+            inSegment: segment,
+            allMarkerFrames: timelineMarkerFrames,
+            fps: timelineMarkersFPS
+        )
         SubtitleEditorRowView(
             segment: segment,
             displayIndex: viewportWindowCache.displayIndex(for: segment.id),
@@ -369,7 +380,11 @@ struct SubtitleEditorPanelView: View {
             onBeginTextEditing: onBeginTextEditing,
             onTextFocusChanged: onTextFocusChanged,
             onKeyboardEscapePressed: onKeyboardEscapePressed,
-            onContextAction: onSegmentContextAction
+            onContextAction: onSegmentContextAction,
+            markerFramesInSegment: markerFramesInSegment,
+            onMarkerFlagTap: onMarkerFlagTap,
+            onMarkerFlagDelete: onDeleteMarkersInSegment,
+            fps: timelineMarkersFPS
         )
         .equatable()
         .id(segment.id)

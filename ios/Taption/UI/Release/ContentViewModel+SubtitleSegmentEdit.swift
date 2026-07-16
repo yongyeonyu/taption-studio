@@ -140,7 +140,12 @@ extension ContentViewModel {
         }
     }
 
-    func updateSubtitleTiming(for segmentID: UUID, startText: String, endText: String) {
+    func updateSubtitleTiming(
+        for segmentID: UUID,
+        startText: String,
+        endText: String,
+        movesFollowingSegments: Bool = false
+    ) {
         guard let current = subtitle(for: segmentID) else { return }
         guard let newStart = SubtitleTimeEditing.parse(startText),
               let newEnd = SubtitleTimeEditing.parse(endText) else {
@@ -195,6 +200,12 @@ extension ContentViewModel {
         let fps = canvasVideoState.normalizedFPS
         let startFrame = FrameClockSync.frame(for: newStart, fps: fps, mode: .nearest)
         let endFrame = FrameClockSync.frame(for: newEnd, fps: fps, mode: .nearest)
+
+        if movesFollowingSegments {
+            applySubtitleTimingRipple(index: index, requestedStartFrame: startFrame, fps: fps)
+            return
+        }
+
         let updated = currentSubtitle.updatingTiming(startFrame: startFrame, endFrame: endFrame, fps: fps)
         guard updated != currentSubtitle else { return }
 
@@ -214,6 +225,52 @@ extension ContentViewModel {
                 "index": .int(currentSubtitle.index),
                 "start_sec": .double(updated.start),
                 "end_sec": .double(updated.end),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    /// Owner M: moves the selected segment as a whole by the start-time delta
+    /// (length preserved) and shifts every following segment by the same
+    /// frame-quantised delta. Timing-only, so the existing splice path handles
+    /// it; overlaps are allowed (surfaced by the existing overlap display) and
+    /// the whole ripple registers as a single undo entry.
+    private func applySubtitleTimingRipple(index: Int, requestedStartFrame: Int, fps: Double) {
+        let currentSubtitle = subtitles[index]
+        let currentStartFrame = FrameClockSync.frame(for: currentSubtitle.start, fps: fps, mode: .nearest)
+        let currentEndFrame = FrameClockSync.frame(for: currentSubtitle.end, fps: fps, mode: .nearest)
+        guard let move = SubtitleRippleTimingPolicy.move(
+            currentStartFrame: currentStartFrame,
+            currentEndFrame: currentEndFrame,
+            requestedStartFrame: requestedStartFrame
+        ) else { return }
+
+        let before = subtitles
+        subtitles[index] = currentSubtitle.updatingTiming(
+            startFrame: move.movedStartFrame,
+            endFrame: move.movedEndFrame,
+            fps: fps
+        )
+        let deltaSeconds = FrameClockSync.time(for: move.deltaFrames, fps: fps)
+        applyRippleShift(
+            toFollowingSegments: &subtitles,
+            startingAfterIndex: index,
+            delta: deltaSeconds
+        )
+        selectedSubtitleID = currentSubtitle.id
+        registerSubtitleEdit(
+            before: before,
+            beforeRange: index..<before.count,
+            afterRange: index..<subtitles.count
+        )
+        statusMessage = AppUIStrings.subtitleTimingEditedMessage
+        logAutomation(
+            "subtitle_timing_edited",
+            fields: [
+                "segment_id": .string(currentSubtitle.id.uuidString),
+                "index": .int(currentSubtitle.index),
+                "delta_frames": .int(move.deltaFrames),
+                "ripple_shift_applied": .bool(true),
                 "status": .string("ok")
             ]
         )

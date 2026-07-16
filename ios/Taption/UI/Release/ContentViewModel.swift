@@ -851,6 +851,10 @@ final class ContentViewModel: ObservableObject {
     var dismissedSubtitleImportRepairFingerprint: Int?
     var needsPostMetadataImportedSubtitleNormalization = false
     var subtitleAutosaveTask: Task<Void, Never>?
+    // Owner B3: serialize the instant durable autosave so writes never overlap;
+    // edits arriving mid-save coalesce into one pending re-run (see the state
+    // machine for the guarantee).
+    var instantAutosaveCoalescing = SerialAutosaveCoalescingState()
     var subtitleVideoExportTask: Task<Void, Never>?
     var whisperProgressiveProtectedRanges: [UUID: RecognitionTimeRange] = [:]
     var whisperProgressiveRecognizingSegmentIDs: Set<UUID> = []
@@ -941,7 +945,7 @@ final class ContentViewModel: ObservableObject {
         editorInterfaceUserSettingsStore: EditorInterfaceUserSettingsStore? = nil,
         subtitleStyleUserSettingsStore: SubtitleStyleUserSettingsStore? = nil,
         subtitleAutosaveBackupStore: SubtitleAutosaveBackupStore = SubtitleAutosaveBackupStore(),
-        subtitleAutosaveDebounceInterval: TimeInterval = 30,
+        subtitleAutosaveDebounceInterval: TimeInterval = 0.5,
         voiceSegmentSpeechTranscriber: (any VoiceSegmentSpeechTranscribing)? = nil,
         voiceInputLiveVADCapturer: (any VoiceInputLiveVADCapturing)? = nil,
         srtSaveAdGateOverride: Bool? = nil,
@@ -1910,6 +1914,79 @@ final class ContentViewModel: ObservableObject {
             statusMessage = AppUIStrings.projectBrowserDeleteFailedMessage
             logAutomation(
                 "project_browser_project_delete_failed",
+                fields: [
+                    "filename": .string(projectURL.lastPathComponent),
+                    "status": .string("error"),
+                    "reason": .string(error.localizedDescription)
+                ]
+            )
+        }
+    }
+
+    /// Owner V1: renames a managed project on disk and drops the now-stale
+    /// recents entry. The project browser list recomputes from disk, so posting
+    /// a status change is enough to refresh it.
+    func renameProjectBrowserEntry(_ entry: RecentProjectEntry, to newName: String) {
+        let trimmedName = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedName.isEmpty else { return }
+        if projectBrowserPrefetchEntryID == entry.id {
+            projectBrowserPrefetchTask?.cancel()
+            projectBrowserPrefetchTask = nil
+            projectBrowserPrefetchEntryID = nil
+            projectBrowserPrefetchModifiedAt = nil
+            projectBrowserPrefetchedResult = nil
+        }
+        let projectURL = URL(fileURLWithPath: entry.path).standardizedFileURL
+        do {
+            guard let newURL = try localProjectStore.renameProject(at: projectURL, to: trimmedName) else {
+                statusMessage = AppUIStrings.projectBrowserRenameFailedMessage
+                return
+            }
+            recentProjects = recentProjectStore.removeProjects(path: entry.path)
+            let resolvedName = newURL.deletingPathExtension().lastPathComponent
+            statusMessage = AppUIStrings.projectRenamedMessage(resolvedName)
+            logAutomation(
+                "project_browser_project_renamed",
+                fields: [
+                    "filename": .string(newURL.lastPathComponent),
+                    "status": .string("ok")
+                ]
+            )
+        } catch {
+            statusMessage = AppUIStrings.projectBrowserRenameFailedMessage
+            logAutomation(
+                "project_browser_project_rename_failed",
+                fields: [
+                    "filename": .string(projectURL.lastPathComponent),
+                    "status": .string("error"),
+                    "reason": .string(error.localizedDescription)
+                ]
+            )
+        }
+    }
+
+    /// Owner V1: duplicates a managed project (bundle + assets) under a new
+    /// `<name> copy` name. The browser list recomputes from disk.
+    func duplicateProjectBrowserEntry(_ entry: RecentProjectEntry) {
+        let projectURL = URL(fileURLWithPath: entry.path).standardizedFileURL
+        do {
+            guard let newURL = try localProjectStore.duplicateProject(at: projectURL) else {
+                statusMessage = AppUIStrings.projectBrowserDuplicateFailedMessage
+                return
+            }
+            let newName = newURL.deletingPathExtension().lastPathComponent
+            statusMessage = AppUIStrings.projectDuplicatedMessage(newName)
+            logAutomation(
+                "project_browser_project_duplicated",
+                fields: [
+                    "filename": .string(newURL.lastPathComponent),
+                    "status": .string("ok")
+                ]
+            )
+        } catch {
+            statusMessage = AppUIStrings.projectBrowserDuplicateFailedMessage
+            logAutomation(
+                "project_browser_project_duplicate_failed",
                 fields: [
                     "filename": .string(projectURL.lastPathComponent),
                     "status": .string("error"),

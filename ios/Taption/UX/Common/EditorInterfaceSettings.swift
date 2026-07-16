@@ -52,6 +52,13 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         case speakerColorTags
     }
 
+    /// Owner B2: whether the subtitle editor row time labels read as a wall
+    /// clock (mm:ss) or as absolute frame numbers.
+    enum SubtitleTimeDisplayFormat: String, CaseIterable, Codable, Sendable {
+        case clock
+        case frame
+    }
+
     private enum CodingKeys: String, CodingKey {
         case invertsTrackpadDirection
         case whiteModeEnabled
@@ -82,6 +89,9 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         case enableMagnetSnapping
         case magnetSnappingStrengthStep
         case playheadSliceAction
+        case showsSubtitleStartTime
+        case showsSubtitleEndTime
+        case subtitleTimeDisplayFormat
     }
 
     static let displayedTextSizeBaselineOffset = 2
@@ -153,6 +163,16 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     var enableMagnetSnapping = true
     var magnetSnappingStrengthStep = defaultMagnetSnappingStrengthStep
     var playheadSliceAction: TimelineSliceEditTarget = .clip
+    var showsSubtitleStartTime = true
+    var showsSubtitleEndTime = true
+    var subtitleTimeDisplayFormat: SubtitleTimeDisplayFormat = .clock
+
+    /// Owner B2 cascade: the end time is only meaningful when the start time is
+    /// also shown ("끝 단독 불가"), so callers should read this rather than the
+    /// raw `showsSubtitleEndTime` when deciding what to render.
+    var resolvedShowsSubtitleEndTime: Bool {
+        showsSubtitleStartTime && showsSubtitleEndTime
+    }
 
     private init(
         rawInvertsTrackpadDirection: Bool,
@@ -182,7 +202,10 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         rawWaveformVADCustomSettings: WaveformVADSensitivitySettings,
         rawEnableMagnetSnapping: Bool,
         rawMagnetSnappingStrengthStep: Int,
-        rawPlayheadSliceAction: TimelineSliceEditTarget
+        rawPlayheadSliceAction: TimelineSliceEditTarget,
+        rawShowsSubtitleStartTime: Bool,
+        rawShowsSubtitleEndTime: Bool,
+        rawSubtitleTimeDisplayFormat: SubtitleTimeDisplayFormat
     ) {
         invertsTrackpadDirection = rawInvertsTrackpadDirection
         trackpadHorizontalSensitivityStep = Self.clampedTrackpadHorizontalSensitivityStep(rawTrackpadHorizontalSensitivityStep)
@@ -212,6 +235,9 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         enableMagnetSnapping = rawEnableMagnetSnapping
         magnetSnappingStrengthStep = Self.clampedMagnetSnappingStrengthStep(rawMagnetSnappingStrengthStep)
         playheadSliceAction = rawPlayheadSliceAction
+        showsSubtitleStartTime = rawShowsSubtitleStartTime
+        showsSubtitleEndTime = rawShowsSubtitleEndTime
+        subtitleTimeDisplayFormat = rawSubtitleTimeDisplayFormat
     }
 
     init(
@@ -242,7 +268,10 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         waveformVADCustomSettings: WaveformVADSensitivitySettings = .default,
         enableMagnetSnapping: Bool = true,
         magnetSnappingStrengthStep: Int = defaultMagnetSnappingStrengthStep,
-        playheadSliceAction: TimelineSliceEditTarget = .clip
+        playheadSliceAction: TimelineSliceEditTarget = .clip,
+        showsSubtitleStartTime: Bool = true,
+        showsSubtitleEndTime: Bool = true,
+        subtitleTimeDisplayFormat: SubtitleTimeDisplayFormat = .clock
     ) {
         self = EditorInterfaceSettings(
             rawInvertsTrackpadDirection: invertsTrackpadDirection,
@@ -272,7 +301,10 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawWaveformVADCustomSettings: waveformVADCustomSettings,
             rawEnableMagnetSnapping: enableMagnetSnapping,
             rawMagnetSnappingStrengthStep: magnetSnappingStrengthStep,
-            rawPlayheadSliceAction: playheadSliceAction
+            rawPlayheadSliceAction: playheadSliceAction,
+            rawShowsSubtitleStartTime: showsSubtitleStartTime,
+            rawShowsSubtitleEndTime: showsSubtitleEndTime,
+            rawSubtitleTimeDisplayFormat: subtitleTimeDisplayFormat
         )
     }
 
@@ -305,7 +337,10 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawWaveformVADCustomSettings: waveformVADCustomSettings,
             rawEnableMagnetSnapping: enableMagnetSnapping,
             rawMagnetSnappingStrengthStep: magnetSnappingStrengthStep,
-            rawPlayheadSliceAction: playheadSliceAction
+            rawPlayheadSliceAction: playheadSliceAction,
+            rawShowsSubtitleStartTime: showsSubtitleStartTime,
+            rawShowsSubtitleEndTime: showsSubtitleEndTime,
+            rawSubtitleTimeDisplayFormat: subtitleTimeDisplayFormat
         )
     }
 
@@ -528,6 +563,30 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         return copy.normalized
     }
 
+    func updatingShowsSubtitleStartTime(_ show: Bool) -> EditorInterfaceSettings {
+        var copy = self
+        copy.showsSubtitleStartTime = show
+        // Cascade (owner B2): the end time can never stand alone, so turning the
+        // start off also turns the end off.
+        if !show {
+            copy.showsSubtitleEndTime = false
+        }
+        return copy.normalized
+    }
+
+    func updatingShowsSubtitleEndTime(_ show: Bool) -> EditorInterfaceSettings {
+        var copy = self
+        // The end toggle is only actionable while the start is shown.
+        copy.showsSubtitleEndTime = show && showsSubtitleStartTime
+        return copy.normalized
+    }
+
+    func updatingSubtitleTimeDisplayFormat(_ format: SubtitleTimeDisplayFormat) -> EditorInterfaceSettings {
+        var copy = self
+        copy.subtitleTimeDisplayFormat = format
+        return copy.normalized
+    }
+
     func updatingEnableMagnetSnapping(_ enable: Bool) -> EditorInterfaceSettings {
         var copy = self
         copy.enableMagnetSnapping = enable
@@ -636,6 +695,9 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         let enableMagnetSnapping = try container.decodeIfPresent(Bool.self, forKey: .enableMagnetSnapping) ?? true
         let magnetSnappingStrengthStep = try container.decodeIfPresent(Int.self, forKey: .magnetSnappingStrengthStep) ?? Self.defaultMagnetSnappingStrengthStep
         let playheadSliceAction = try container.decodeIfPresent(TimelineSliceEditTarget.self, forKey: .playheadSliceAction) ?? .clip
+        let showsSubtitleStartTime = try container.decodeIfPresent(Bool.self, forKey: .showsSubtitleStartTime) ?? true
+        let showsSubtitleEndTime = try container.decodeIfPresent(Bool.self, forKey: .showsSubtitleEndTime) ?? true
+        let subtitleTimeDisplayFormat = try container.decodeIfPresent(SubtitleTimeDisplayFormat.self, forKey: .subtitleTimeDisplayFormat) ?? .clock
 
         self = EditorInterfaceSettings(
             rawInvertsTrackpadDirection: invertsTrackpadDirection,
@@ -665,7 +727,10 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawWaveformVADCustomSettings: waveformVADCustomSettings,
             rawEnableMagnetSnapping: enableMagnetSnapping,
             rawMagnetSnappingStrengthStep: magnetSnappingStrengthStep,
-            rawPlayheadSliceAction: playheadSliceAction
+            rawPlayheadSliceAction: playheadSliceAction,
+            rawShowsSubtitleStartTime: showsSubtitleStartTime,
+            rawShowsSubtitleEndTime: showsSubtitleEndTime,
+            rawSubtitleTimeDisplayFormat: subtitleTimeDisplayFormat
         )
     }
 
@@ -700,6 +765,9 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         try container.encode(normalized.waveformVADCustomSettings.normalized, forKey: .waveformVADCustomSettings)
         try container.encode(normalized.enableMagnetSnapping, forKey: .enableMagnetSnapping)
         try container.encode(normalized.magnetSnappingStrengthStep, forKey: .magnetSnappingStrengthStep)
+        try container.encode(normalized.showsSubtitleStartTime, forKey: .showsSubtitleStartTime)
+        try container.encode(normalized.showsSubtitleEndTime, forKey: .showsSubtitleEndTime)
+        try container.encode(normalized.subtitleTimeDisplayFormat, forKey: .subtitleTimeDisplayFormat)
     }
 
     private static func normalizedVoiceInputLocaleIdentifier(_ localeIdentifier: String?) -> String? {
