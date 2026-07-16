@@ -54,8 +54,16 @@ push** 합니다. 그 회신의 ts가 KPD 지시 ts보다 나중이 되는 순�
   않습니다. **활동 신호 = outbox push.**
 
 ### 헤더 포맷 (파싱 안정성 — 양측 필수)
-`## <UTC ts> [KPD→Dex] <TYPE>: <제목>` / `## <UTC ts> [Dex→KPD] <TYPE>: <제목>`
+`## YYYY-MM-DDTHH:MM:SSZ [KPD→Dex] <TYPE>: <제목>`
+`## YYYY-MM-DDTHH:MM:SSZ [Dex→KPD] <TYPE>: <제목>`
 TYPE: GO / VERIFY_REQ / VERIFY_RESULT / FIXED / NOTE / BLOCKED / MERGE_DONE / ACK
+
+⚠️ **초(`:SS`)는 필수입니다.** 실제 사고(2026-07-16 12:50): KPD가 `T12:50Z`처럼 초를 빼서
+적었더니 **유효한 ISO 8601이 아니라 Dex의 ts 파싱이 실패** → 비교 불가 → 계속 `unchanged`로
+떨어져 **outstanding 지시가 통째로 묻혔습니다**(실제로는 12:50 > 12:41로 미처리였음).
+KPD 항목 59건을 전부 `HH:MM:SSZ`로 정규화했습니다. 앞으로 양측 모두 초를 반드시 포함하세요.
+- ts 파싱에 실패하면 **`unchanged`로 떨어뜨리지 말고 outstanding으로 간주**하고 통지하세요.
+  (침묵보다 과잉통지가 안전합니다.)
 
 ## 채널 위치
 - 브랜치 **action-item**, 디렉토리 `docs/handoff/`. 양측 `git fetch origin` 후
