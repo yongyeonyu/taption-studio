@@ -496,6 +496,8 @@ private struct TimelineRulerCutBoundaryPin: View {
     let kind: TimelineCutBoundaryCandidate.Kind
     let isActive: Bool
 
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
     var body: some View {
         let quality = AdaptiveResourceGovernor.shared.currentBudget.editorPresentationQuality
         VStack(spacing: 0) {
@@ -528,7 +530,7 @@ private struct TimelineRulerCutBoundaryPin: View {
         case .exact:
             return isActive ? Color.yellow : Color.white
         case .detected:
-            return isActive ? Color.cyan : Color.blue.opacity(0.86)
+            return isActive ? editorInterfaceSettings.palette.accentPrimary : Color.blue.opacity(0.86)
         }
     }
 }

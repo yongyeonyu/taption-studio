@@ -1,44 +1,78 @@
-# C1 follow-up — hardcoded `Color.cyan` accent sweep
+# C1 follow-up — hardcoded `Color.cyan` accent sweep — DONE (v01.02.96 / 328)
 
-The core C1 change makes the accent **themeable through the palette**
-(`EditorChromePalette.accentPrimary` + derived fills/borders/strokes). Any view
-that reads its accent from `editorInterfaceSettings.palette` now follows the
-selected theme automatically.
+**Status: complete.** Kept as the record of what was decided and why, since the
+reasoning is not recoverable from the diff.
 
-**Gap:** ~125 sites across 19 views still hard-code `Color.cyan` (or the cyan hex
-`#00C8FF`) directly instead of going through the palette. With the default **blue**
-theme these read as roughly on-brand, but for the **orange / green / yellow**
-themes they visibly clash. This is pre-existing debt (the views bypassed the
-palette before C1), surfaced now that the accent is user-selectable.
+The core C1 change made the accent themeable through the palette. ~125 sites
+across 19 views still hard-coded `Color.cyan`, so they clashed under the
+orange / green / yellow themes. All are now routed through `EditorChromePalette`.
 
-## Affected views (grep `Color.cyan`)
+## What the sweep actually found
 
-TimelinePlayheadView, TimelineRulerView, SubtitleStylePanelView(+Text/+Background/
-+Export/+Speaker), SubtitleEditorRowView, SubtitleTextSliceControlView,
-TouchWidgetPopupViews, VideoTimelinePopupViews, VoiceInputPanelComponents,
-EditorCanvasView+Popups, EditorSettingsPopupView, Pad/PadBottomMenuBarView,
-Components/Help/HelpScreenView, SharedEditorHomeViews, SharedEditorBottomMenuViews,
-SharedEditorPopupViews.
+**126 `Color.cyan` sites, and every one was a themeable accent** — CTA button,
+selection fill, popup border, focus/active state. Not one was semantic, because
+the genuinely informational cyan (zoom badge, recognized-voice text) had already
+moved to the `infoAccent` family in v326. So the accent-vs-semantic triage this
+document originally called for resolved to a single bucket.
 
-Most already hold `@Environment(\.editorInterfaceSettings)` (so `.palette.accentPrimary`
-is in reach); a few pass `whiteModeEnabled`/palette down and would route the same way.
+**The palette's opacity tiers already matched the sites exactly** — `0.95` for
+`accentPrimaryStrongFill`, `0.74` for `accentPrimaryBorder`. The tokens were
+derived from these views before C1; the views simply never got rewired.
 
-## Recommended approach (a focused, reviewable pass — NOT part of the core C1 commit)
+## Owner decision (confirmed before the sweep)
 
-1. Per site, classify the cyan: **themeable accent** (selection, active control,
-   focus ring → `palette.accentPrimary` / `accentPrimaryFill` / `accentPrimaryStroke`)
-   vs. **semantic** (a fixed indicator that should stay a specific color regardless
-   of theme — leave it, but replace `Color.cyan` with an explicit named color so it
-   reads as intentional).
-2. Route the themeable ones through `palette`, matching the opacity tiers already in
-   `EditorChromePalette` (`.accentPrimaryFill` 0.10, `.selectedSubtitleSegmentFill`
-   0.22, `.accentPrimaryStroke`/`Border`, etc.).
-3. Also theme `SubtitleEditorPanelLayoutMetrics.scrollbarThumbHex` (`#00C8FF`) —
-   drive the scrollbar thumb from `palette.accentPrimary` where it's drawn.
-4. Verify each theme on-device (Dex) — this is a visual pass; per-site judgement +
-   screenshot review, not a blind find/replace.
+Route to **`accentPrimary`**, not `infoAccent`. This changes the default blue
+theme: popup CTAs and selection boxes go cyan → periwinkle `#7AA2F7`.
 
-Left out of the core C1 commit deliberately: it's a large (~125-site, 19-file),
-regression-sensitive visual sweep that overlaps K1's consolidation and the
-phase2/phase3 files, and each site needs the accent-vs-semantic judgement above.
-Best done as its own branch/commit with Dex visual verification per theme.
+That is intended, not a regression. The C1 swatch the owner approved
+(`theme_swatches.png`, BLUE / 1 Periwinkle) already shows the Button in
+`#7AA2F7`; the cyan sites were the debt that never converged onto it. Before the
+sweep the app showed `#7AA2F7` timeline chrome *and* cyan popup CTAs — two
+accents doing one job, which is what "지금은 회색+선택색 느낌" described.
+
+Note this document previously recommended `accentPrimary` on the assumption it
+was the only themeable accent; it predates the `infoAccent` family (v326). Both
+now exist, and the split is: **control/selection → `accentPrimary`**,
+**informational readout → `infoAccent`**.
+
+## Mapping used
+
+| Role | Token |
+|---|---|
+| CTA background / selection fill (0.95, 0.92) | `accentPrimaryStrongFill` |
+| Popup border (0.74) | `accentPrimaryBorder` |
+| Everything else (0.07–0.96, incl. dynamic ternaries) | `accentPrimary.opacity(<original>)` |
+| Text/icon on an accent fill | `accentOnPrimary` |
+
+Opacity values outside the token tiers were preserved exactly rather than
+normalized — they are on-device tuning, not noise.
+
+`accentOnPrimary` matters more than it looks: the sites hardcoded `Color.black`
+on the cyan fill, which was fine only because cyan is light. Once the fill
+follows the palette, white mode turns it dark teal and black text fails. The
+canonical pattern pairs the two for exactly this reason.
+
+## The four sites `Color.cyan` grep could not see
+
+All were `#00C8FF` written as numeric literals, i.e. the `infoAccent` family
+(v326 routed the identical literal), so they went to `infoAccentColor`:
+
+- **Zoom badge percent** (`VideoTimelinePanels`) — v326 fixed the sibling zoom
+  badge in the same file and missed this second instance.
+- **Subtitle editor scrollbar thumb** (`SubtitleEditorPanelView`) — UIKit
+  `UIColor`, pushed in from `updateUIView` so a theme switch repaints it.
+- Trackpad default accent, layout-handle active state.
+
+`SubtitleEditorPanelLayoutMetrics.scrollbarThumbHex` (step 3 of the old plan)
+turned out to have **no consumer at all** — the thumb was painted from a separate
+hardcoded `UIColor`. The dead constant and its pin were removed.
+
+**Open for owner**: the scrollbar thumb landed on `infoAccentColor` (matching its
+`#00C8FF` origin), so it stays cyan-ish under the blue theme while the panel's
+buttons are now periwinkle. If that reads as inconsistent, it is a one-line move
+to `accentPrimary`.
+
+## Regression guard
+
+`ios/TaptionTests/UX/EditorAccentCyanSweepSourceTests.swift` walks the app source
+and fails on any returning `Color.cyan` or legacy `#00C8FF` numeric form.

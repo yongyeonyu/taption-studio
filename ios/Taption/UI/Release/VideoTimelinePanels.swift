@@ -404,7 +404,7 @@ struct SubtitleSegmentsPanelView: View {
                     .foregroundStyle(
                         editorInterfaceSettings.whiteModeEnabled
                             ? editorInterfaceSettings.palette.accentPrimary
-                            : Color(red: 0.0, green: 200.0 / 255.0, blue: 1.0)
+                            : editorInterfaceSettings.palette.infoAccentColor
                     )
                     .allowsHitTesting(false)
             }

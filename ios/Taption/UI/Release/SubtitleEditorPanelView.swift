@@ -803,6 +803,8 @@ private struct SubtitleEditorScrollbarView: UIViewRepresentable {
     let scrollDriver: SubtitleEditorScrollDriver
     let onScrollRequest: (CGFloat) -> Void
 
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
     func makeUIView(context: Context) -> ScrollbarTouchView {
         let view = ScrollbarTouchView()
         view.onScrollRequest = onScrollRequest
@@ -816,6 +818,9 @@ private struct SubtitleEditorScrollbarView: UIViewRepresentable {
         uiView.contentOffsetY = contentOffsetY
         uiView.onScrollRequest = onScrollRequest
         uiView.scrollDriver = scrollDriver
+        // The thumb is UIKit, so the theme has to be pushed in on every update
+        // or it would keep whatever hue it was born with across theme switches.
+        uiView.thumbColor = UIColor(editorInterfaceSettings.palette.infoAccentColor).withAlphaComponent(0.98)
         uiView.updateScrollbarAppearance()
     }
 
@@ -823,6 +828,14 @@ private struct SubtitleEditorScrollbarView: UIViewRepresentable {
         var contentHeight: CGFloat = 0
         var viewportHeight: CGFloat = 0
         var contentOffsetY: CGFloat = 0
+        // Seeded from the process-wide mirror because init runs with no SwiftUI
+        // environment; updateUIView overwrites it with the live palette.
+        var thumbColor: UIColor = UIColor(EditorAccentThemeRuntime.currentTheme.infoAccent).withAlphaComponent(0.98) {
+            didSet {
+                guard thumbColor != oldValue else { return }
+                thumbView.backgroundColor = thumbColor
+            }
+        }
         var onScrollRequest: ((CGFloat) -> Void)?
         var scrollDriver: SubtitleEditorScrollDriver? {
             didSet {
@@ -860,12 +873,7 @@ private struct SubtitleEditorScrollbarView: UIViewRepresentable {
             addSubview(trackView)
 
             thumbView.isUserInteractionEnabled = false
-            thumbView.backgroundColor = UIColor(
-                red: 0 / 255,
-                green: 200 / 255,
-                blue: 255 / 255,
-                alpha: 0.98
-            )
+            thumbView.backgroundColor = thumbColor
             thumbView.layer.cornerRadius = SubtitleEditorPanelLayoutMetrics.alwaysVisibleScrollbarWidth / 2
             thumbView.layer.cornerCurve = .continuous
             addSubview(thumbView)

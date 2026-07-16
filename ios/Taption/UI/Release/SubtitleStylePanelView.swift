@@ -240,7 +240,7 @@ struct SubtitleStylePopupView: View {
                                 .foregroundStyle(Color.black)
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 38)
-                                .background(Color.cyan)
+                                .background(editorInterfaceSettings.palette.accentPrimary)
                         }
                         .buttonStyle(.plain)
                     }
@@ -510,7 +510,7 @@ struct SubtitleStylePopupView: View {
             .foregroundStyle(Color.black)
             .frame(height: 36)
             .padding(.horizontal, 24)
-            .background(Color.cyan.opacity(0.95))
+            .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
             .accessibilityIdentifier("button.subtitle_style.apply")
         }
     }
@@ -627,10 +627,10 @@ struct SubtitleStylePopupView: View {
 
                 Text(valueLabel?(value.wrappedValue) ?? "\(value.wrappedValue)")
                     .font(.system(size: 13, weight: .bold, design: .monospaced))
-                    .foregroundStyle(Color.cyan.opacity(0.9))
+                    .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.9))
                     .frame(width: 46, height: 30)
                     .background(Color.white.opacity(0.035))
-                    .overlay(Rectangle().stroke(Color.cyan.opacity(0.18), lineWidth: 1))
+                    .overlay(Rectangle().stroke(editorInterfaceSettings.palette.accentPrimary.opacity(0.18), lineWidth: 1))
 
                 Button("+") {
                     value.wrappedValue = min(range.upperBound, value.wrappedValue + step)
@@ -665,7 +665,7 @@ struct SubtitleStylePopupView: View {
                     in: Double(range.lowerBound)...Double(range.upperBound),
                     step: Double(step)
                 )
-                .tint(Color.cyan)
+                .tint(editorInterfaceSettings.palette.accentPrimary)
 
                 Text("\(range.upperBound)")
                     .font(.system(size: 10))
@@ -673,10 +673,10 @@ struct SubtitleStylePopupView: View {
 
                 Text(valueLabel?(value.wrappedValue) ?? "\(value.wrappedValue)")
                     .font(.system(size: 13, weight: .bold, design: .monospaced))
-                    .foregroundStyle(Color.cyan.opacity(0.9))
+                    .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.9))
                     .frame(width: 46, height: 30)
                     .background(Color.white.opacity(0.035))
-                    .overlay(Rectangle().stroke(Color.cyan.opacity(0.18), lineWidth: 1))
+                    .overlay(Rectangle().stroke(editorInterfaceSettings.palette.accentPrimary.opacity(0.18), lineWidth: 1))
             }
         }
     }
@@ -710,7 +710,7 @@ struct SubtitleStylePopupView: View {
         .font(.system(size: 12, weight: .bold))
         .foregroundStyle(draft.iconAlignmentMode == mode ? Color.black : Color.white.opacity(0.78))
         .frame(width: width, height: 30)
-        .background(draft.iconAlignmentMode == mode ? Color.cyan.opacity(0.92) : Color.white.opacity(0.045))
+        .background(draft.iconAlignmentMode == mode ? editorInterfaceSettings.palette.accentPrimaryStrongFill : Color.white.opacity(0.045))
         .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 1))
         .accessibilityIdentifier("button.subtitle_style.icon_alignment.\(mode.rawValue)")
     }

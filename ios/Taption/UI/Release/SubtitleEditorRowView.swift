@@ -227,7 +227,7 @@ struct SubtitleEditorRowView: View, Equatable {
                     .stroke(
                         segment.isGap
                             ? editorInterfaceSettings.palette.selectedGapStroke
-                            : Color.cyan.opacity(0.95),
+                            : editorInterfaceSettings.palette.accentPrimary.opacity(0.95),
                         lineWidth: 2
                     )
                     .padding(.horizontal, SubtitleEditorPanelLayoutMetrics.selectionSafeHorizontalInset)

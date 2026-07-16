@@ -314,6 +314,7 @@ struct HelpScreenView: View {
 }
 
 private struct HelpHeaderView: View {
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     let language: HelpLanguage
     let versionLabel: String
     let onClose: () -> Void
@@ -336,11 +337,11 @@ private struct HelpHeaderView: View {
 
             Text("\(language.versionTitle) \(versionLabel)")
                 .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                .foregroundStyle(Color.cyan.opacity(0.82))
+                .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.82))
                 .padding(.horizontal, 10)
                 .frame(height: 30)
-                .background(Color.cyan.opacity(0.08))
-                .overlay(Rectangle().stroke(Color.cyan.opacity(0.35), lineWidth: 1))
+                .background(editorInterfaceSettings.palette.accentPrimary.opacity(0.08))
+                .overlay(Rectangle().stroke(editorInterfaceSettings.palette.accentPrimary.opacity(0.35), lineWidth: 1))
                 .accessibilityIdentifier("label.help.version")
 
             Button(language.closeTitle, action: onClose)
@@ -460,18 +461,18 @@ private struct HelpTopicListView: View {
     private func topicTitle(_ topic: HelpTopic, selected: Bool, size: CGFloat) -> some View {
         Text(topic.title)
             .font(.system(size: size, weight: selected ? .bold : .semibold))
-            .foregroundStyle(selected ? Color.cyan : Color.white.opacity(0.76))
+            .foregroundStyle(selected ? editorInterfaceSettings.palette.accentPrimary : Color.white.opacity(0.76))
             .lineLimit(1)
     }
 
     private func topicBackground(selected: Bool) -> some View {
         Rectangle()
-            .fill(selected ? Color.cyan.opacity(0.12) : Color.white.opacity(0.025))
+            .fill(selected ? editorInterfaceSettings.palette.accentPrimary.opacity(0.12) : Color.white.opacity(0.025))
     }
 
     private func topicBorder(selected: Bool) -> some View {
         Rectangle()
-            .stroke(selected ? Color.cyan.opacity(0.78) : Color.white.opacity(0.10), lineWidth: 1)
+            .stroke(selected ? editorInterfaceSettings.palette.accentPrimary.opacity(0.78) : Color.white.opacity(0.10), lineWidth: 1)
     }
 }
 
@@ -580,10 +581,10 @@ private struct HelpTopicDetailView: View {
                     HStack(alignment: .top, spacing: 12) {
                         Text("\(index + 1)")
                             .font(.system(size: 12, weight: .bold, design: .monospaced))
-                            .foregroundStyle(Color.cyan.opacity(0.9))
+                            .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.9))
                             .frame(width: 22, height: 22)
-                            .background(Circle().fill(Color.cyan.opacity(0.10)))
-                            .overlay(Circle().stroke(Color.cyan.opacity(0.35), lineWidth: 1))
+                            .background(Circle().fill(editorInterfaceSettings.palette.accentPrimary.opacity(0.10)))
+                            .overlay(Circle().stroke(editorInterfaceSettings.palette.accentPrimary.opacity(0.35), lineWidth: 1))
                             .padding(.top, 2)
                             .accessibilityHidden(true)
 
@@ -627,7 +628,7 @@ private struct HelpTopicDetailView: View {
                                         .fill(
                                             LinearGradient(
                                                 colors: [
-                                                    Color.cyan.opacity(0.07),
+                                                    editorInterfaceSettings.palette.accentPrimary.opacity(0.07),
                                                     Color.white.opacity(0.01)
                                                 ],
                                                 startPoint: .topLeading,
@@ -655,6 +656,7 @@ private struct HelpTopicDetailView: View {
 
 
 private struct HelpTopicNavigationControlView: View {
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     let topics: [HelpTopic]
     @Binding var selectedTopicID: String
     let language: HelpLanguage
@@ -676,13 +678,13 @@ private struct HelpTopicNavigationControlView: View {
                     Text(language.id == "ko" ? "이전" : "Prev")
                 }
                 .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(currentIndex == 0 ? Color.white.opacity(0.25) : Color.cyan)
+                .foregroundStyle(currentIndex == 0 ? Color.white.opacity(0.25) : editorInterfaceSettings.palette.accentPrimary)
                 .padding(.horizontal, 14)
                 .frame(height: 34)
                 .background(Color.white.opacity(0.04))
                 .overlay(
                     Rectangle()
-                        .stroke(currentIndex == 0 ? Color.white.opacity(0.1) : Color.cyan.opacity(0.35), lineWidth: 1)
+                        .stroke(currentIndex == 0 ? Color.white.opacity(0.1) : editorInterfaceSettings.palette.accentPrimary.opacity(0.35), lineWidth: 1)
                 )
             }
             .disabled(currentIndex == 0)
@@ -701,13 +703,13 @@ private struct HelpTopicNavigationControlView: View {
                     Text("->")
                 }
                 .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(currentIndex == (topics.count - 1) ? Color.white.opacity(0.25) : Color.cyan)
+                .foregroundStyle(currentIndex == (topics.count - 1) ? Color.white.opacity(0.25) : editorInterfaceSettings.palette.accentPrimary)
                 .padding(.horizontal, 14)
                 .frame(height: 34)
                 .background(Color.white.opacity(0.04))
                 .overlay(
                     Rectangle()
-                        .stroke(currentIndex == (topics.count - 1) ? Color.white.opacity(0.1) : Color.cyan.opacity(0.35), lineWidth: 1)
+                        .stroke(currentIndex == (topics.count - 1) ? Color.white.opacity(0.1) : editorInterfaceSettings.palette.accentPrimary.opacity(0.35), lineWidth: 1)
                 )
             }
             .disabled(currentIndex == (topics.count - 1))

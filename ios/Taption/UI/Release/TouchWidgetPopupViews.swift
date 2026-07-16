@@ -308,6 +308,7 @@ struct SubtitleSplitPopupView: View {
     let onSplit: (String, String) -> Void
 
     @Environment(\.appUILocalization) private var appUILocalization
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @State private var cursor: Int
 
     init(
@@ -369,7 +370,7 @@ struct SubtitleSplitPopupView: View {
                 .foregroundStyle(Color.black)
                 .padding(.horizontal, TaptionControlMetrics.textButtonHorizontalPadding)
                 .frame(height: TaptionControlMetrics.textButtonVisibleHeight)
-                .background(Color.cyan.opacity(0.95))
+                .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
                 .padding(.vertical, (TaptionControlMetrics.minimumTouchTargetHeight - TaptionControlMetrics.textButtonVisibleHeight) / 2)
                 .disabled(currentParts.left.isEmpty && currentParts.right.isEmpty)
                 .opacity((currentParts.left.isEmpty && currentParts.right.isEmpty) ? 0.55 : 1)
@@ -378,7 +379,7 @@ struct SubtitleSplitPopupView: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(EditorChromePalette.darkPopupSurface)
-        .overlay(RoundedRectangle(cornerRadius: 0).stroke(Color.cyan.opacity(0.74), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.accentPrimaryBorder, lineWidth: 1))
         .shadow(color: Color.black.opacity(0.5), radius: 18, x: 0, y: 10)
         .contentShape(Rectangle())
         .accessibilityElement(children: .contain)
@@ -487,13 +488,15 @@ struct SubtitleMergeProposalPopupView: View {
     let onOverwrite: () -> Void
     let onDelete: () -> Void
 
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
     var body: some View {
         let menuState = SubtitleMergeProposalActionMenuState.resolve(from: proposal)
         VStack(spacing: 8) {
             HStack(spacing: 8) {
                 SubtitleActionGridButton(
                     title: AppUIStrings.mergeProposalMerge1Title,
-                    background: Color.cyan.opacity(0.95),
+                    background: editorInterfaceSettings.palette.accentPrimaryStrongFill,
                     enabled: menuState.mergeEnabled,
                     accessibilityID: "button.subtitle_merge.merge1",
                     action: { onMerge(.singleLine) }
@@ -509,7 +512,7 @@ struct SubtitleMergeProposalPopupView: View {
             HStack(spacing: 8) {
                 SubtitleActionGridButton(
                     title: AppUIStrings.mergeProposalMerge2Title,
-                    background: Color.cyan.opacity(0.95),
+                    background: editorInterfaceSettings.palette.accentPrimaryStrongFill,
                     enabled: menuState.mergeEnabled,
                     accessibilityID: "button.subtitle_merge.merge2",
                     action: { onMerge(.multiLine) }
@@ -536,7 +539,7 @@ struct SubtitleMergeProposalPopupView: View {
     private var borderColor: Color {
         proposal.presentation == .segmentLongPress
             ? Color(red: 1.0, green: 0.04, blue: 0.18).opacity(0.9)
-            : Color.cyan.opacity(0.74)
+            : editorInterfaceSettings.palette.accentPrimaryBorder
     }
 }
 
@@ -560,13 +563,15 @@ struct SubtitleSelectionActionPopupView: View {
     let onOverwrite: () -> Void
     let onDelete: () -> Void
 
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
     var body: some View {
         let menuState = SubtitleSelectionActionMenuState.resolve(from: selection)
         VStack(spacing: 8) {
             HStack(spacing: 8) {
                 SubtitleActionGridButton(
                     title: AppUIStrings.mergeProposalMerge1Title,
-                    background: Color.cyan.opacity(0.95),
+                    background: editorInterfaceSettings.palette.accentPrimaryStrongFill,
                     enabled: menuState.mergeEnabled,
                     accessibilityID: "button.subtitle_selection_action.merge1",
                     action: { onMerge(.singleLine) }
@@ -582,7 +587,7 @@ struct SubtitleSelectionActionPopupView: View {
             HStack(spacing: 8) {
                 SubtitleActionGridButton(
                     title: AppUIStrings.mergeProposalMerge2Title,
-                    background: Color.cyan.opacity(0.95),
+                    background: editorInterfaceSettings.palette.accentPrimaryStrongFill,
                     enabled: menuState.mergeEnabled,
                     accessibilityID: "button.subtitle_selection_action.merge2",
                     action: { onMerge(.multiLine) }
@@ -626,6 +631,8 @@ struct PlayheadSliceActionPopupView: View {
     let onDeleteSubtitle: () -> Void
     let onSplitClip: () -> Void
 
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
     var body: some View {
         VStack(spacing: 8) {
             SubtitleActionGridButton(
@@ -637,7 +644,7 @@ struct PlayheadSliceActionPopupView: View {
             )
             SubtitleActionGridButton(
                 title: AppUIStrings.playheadSliceActionSplitClipTitle,
-                background: Color.cyan.opacity(0.95),
+                background: editorInterfaceSettings.palette.accentPrimaryStrongFill,
                 enabled: actionState.canSplitClip,
                 accessibilityID: "button.playhead_slice_action.split_clip",
                 action: onSplitClip
@@ -646,7 +653,7 @@ struct PlayheadSliceActionPopupView: View {
         .padding(16)
         .frame(maxWidth: 320)
         .background(EditorChromePalette.darkPopupSurface)
-        .overlay(RoundedRectangle(cornerRadius: 0).stroke(Color.cyan.opacity(0.74), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.accentPrimaryBorder, lineWidth: 1))
         .shadow(color: Color.black.opacity(0.5), radius: 18, x: 0, y: 10)
         .contentShape(Rectangle())
         .accessibilityElement(children: .contain)
@@ -659,13 +666,15 @@ struct NLEClipMergeProposalPopupView: View {
     let onMerge: () -> Void
     let onDelete: () -> Void
 
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
     var body: some View {
         let menuState = NLEClipMergeProposalActionMenuState.resolve(from: proposal)
         VStack(spacing: 8) {
             HStack(spacing: 8) {
                 SubtitleActionGridButton(
                     title: AppUIStrings.mergeProposalMerge1Title,
-                    background: Color.cyan.opacity(0.95),
+                    background: editorInterfaceSettings.palette.accentPrimaryStrongFill,
                     enabled: menuState.mergeEnabled,
                     accessibilityID: "button.nle_clip_merge.merge",
                     action: onMerge
@@ -682,7 +691,7 @@ struct NLEClipMergeProposalPopupView: View {
         .padding(16)
         .frame(maxWidth: 360)
         .background(EditorChromePalette.darkPopupSurface)
-        .overlay(RoundedRectangle(cornerRadius: 0).stroke(Color.cyan.opacity(0.74), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.accentPrimaryBorder, lineWidth: 1))
         .shadow(color: Color.black.opacity(0.5), radius: 18, x: 0, y: 10)
         .contentShape(Rectangle())
         .accessibilityElement(children: .contain)
@@ -713,6 +722,7 @@ struct SubtitleTimeEditDraftState: Equatable {
 
 struct SubtitleTimeEditPopupView: View {
     @Environment(\.appUILocalization) private var appUILocalization
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     let draft: SubtitleTimeEditDraftState
     let onApply: (_ startText: String, _ endText: String, _ movesFollowingSegments: Bool) -> Void
 
@@ -795,7 +805,7 @@ struct SubtitleTimeEditPopupView: View {
                 HStack(spacing: 8) {
                     Image(systemName: movesFollowingSegments ? "checkmark.square.fill" : "square")
                         .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(movesFollowingSegments ? Color.cyan : Color.white.opacity(0.6))
+                        .foregroundStyle(movesFollowingSegments ? editorInterfaceSettings.palette.accentPrimary : Color.white.opacity(0.6))
                     Text(appUILocalization.text(AppUIStrings.subtitleTimeEditRippleToggleTitle))
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(Color.white.opacity(0.86))
@@ -818,7 +828,7 @@ struct SubtitleTimeEditPopupView: View {
                 .foregroundStyle(Color.black)
                 .frame(maxWidth: .infinity)
                 .frame(height: 36)
-                .background(Color.cyan.opacity(0.96))
+                .background(editorInterfaceSettings.palette.accentPrimary.opacity(0.96))
             }
         }
         .padding(14)
@@ -826,7 +836,7 @@ struct SubtitleTimeEditPopupView: View {
         .background(EditorChromePalette.darkPopupSurface)
         .overlay(
             RoundedRectangle(cornerRadius: 0)
-                .stroke(Color.cyan.opacity(0.72), lineWidth: 1)
+                .stroke(editorInterfaceSettings.palette.accentPrimary.opacity(0.72), lineWidth: 1)
         )
         .shadow(color: Color.black.opacity(0.5), radius: 16, x: 0, y: 10)
         .contentShape(Rectangle())
@@ -886,13 +896,13 @@ struct SubtitleTimeEditPopupView: View {
 
             TextField(title, text: valueText)
                 .font(.system(size: 12, weight: .bold, design: .monospaced))
-                .foregroundStyle(Color.cyan.opacity(0.96))
+                .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.96))
                 .multilineTextAlignment(.center)
                 .keyboardType(.numberPad)
                 .textFieldStyle(.plain)
                 .frame(width: 48, height: 34)
                 .background(Color.white.opacity(0.045))
-                .overlay(Rectangle().stroke(Color.cyan.opacity(0.24), lineWidth: 1))
+                .overlay(Rectangle().stroke(editorInterfaceSettings.palette.accentPrimary.opacity(0.24), lineWidth: 1))
                 .onChange(of: valueText.wrappedValue) { _, newValue in
                     valueText.wrappedValue = Self.filterNumericInput(newValue, maxDigits: maxDigits)
                 }

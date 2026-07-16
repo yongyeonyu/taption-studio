@@ -17,7 +17,7 @@ extension SubtitleStylePopupView {
                         .minimumScaleFactor(0.72)
                     Text(currentVideoDetailText)
                         .font(.system(size: 11, weight: .medium, design: .monospaced))
-                        .foregroundStyle(Color.cyan.opacity(0.84))
+                        .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.84))
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -85,7 +85,7 @@ extension SubtitleStylePopupView {
                     Spacer()
                 }
                 .frame(height: 38)
-                .background(Color.cyan.opacity(0.95))
+                .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
                 .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 1))
             }
             .buttonStyle(.plain)
@@ -112,7 +112,7 @@ extension SubtitleStylePopupView {
                         Spacer()
                     }
                     .frame(height: 38)
-                    .background(Color.cyan.opacity(0.95))
+                    .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
                     .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 1))
                     .overlay(alignment: .topLeading) {
                         if !isPremiumActive {
@@ -210,7 +210,7 @@ extension SubtitleStylePopupView {
         .frame(width: width, height: 30)
         .background(
             subtitleVideoExportWidthSelection == selection
-                ? Color.cyan.opacity(0.92)
+                ? editorInterfaceSettings.palette.accentPrimaryStrongFill
                 : Color.white.opacity(0.045)
         )
         .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 1))

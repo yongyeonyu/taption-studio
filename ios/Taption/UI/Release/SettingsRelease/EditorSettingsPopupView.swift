@@ -290,7 +290,7 @@ struct EditorSettingsPopupView: View {
                                 .foregroundStyle(Color.black)
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 38)
-                                .background(Color.cyan)
+                                .background(editorInterfaceSettings.palette.accentPrimary)
                         }
                         .buttonStyle(.plain)
                     }

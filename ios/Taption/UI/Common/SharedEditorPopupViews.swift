@@ -5,13 +5,14 @@ struct SubtitleImportRepairPopupView: View {
     let prompt: SubtitleImportRepairPromptState
     let onConfirm: () -> Void
     @Environment(\.appUILocalization) private var appUILocalization
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
                 Image(systemName: "exclamationmark.triangle")
                     .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(Color.cyan.opacity(0.95))
+                    .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.95))
                     .frame(width: 32, height: 32)
 
                 VStack(alignment: .leading, spacing: 4) {
@@ -30,17 +31,17 @@ struct SubtitleImportRepairPopupView: View {
                 Button(uiText(AppUIStrings.subtitleImportRepairOKTitle), action: onConfirm)
                     .buttonStyle(.plain)
                     .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(Color.black)
+                    .foregroundStyle(editorInterfaceSettings.palette.accentOnPrimary)
                     .frame(height: 40)
                     .padding(.horizontal, 24)
-                    .background(Color.cyan.opacity(0.95))
+                    .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
                     .accessibilityIdentifier("button.subtitle_import_repair.ok")
             }
         }
         .padding(18)
         .frame(maxWidth: 430)
         .background(EditorChromePalette.darkPopupSurface)
-        .overlay(Rectangle().stroke(Color.cyan.opacity(0.74), lineWidth: 1))
+        .overlay(Rectangle().stroke(editorInterfaceSettings.palette.accentPrimaryBorder, lineWidth: 1))
         .shadow(color: Color.black.opacity(0.52), radius: 30, x: 0, y: 18)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(uiText(AppUIStrings.subtitleImportRepairTitle))
@@ -66,13 +67,14 @@ struct SubtitleSpeakerSavePopupView: View {
     let onSaveSpeakerColors: () -> Void
     let onCancel: () -> Void
     @Environment(\.appUILocalization) private var appUILocalization
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
                 Image(systemName: "person.3.sequence.fill")
                     .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(Color.cyan.opacity(0.95))
+                    .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.95))
                     .frame(width: 32, height: 32)
 
                 VStack(alignment: .leading, spacing: 4) {
@@ -89,7 +91,7 @@ struct SubtitleSpeakerSavePopupView: View {
             HStack(spacing: 10) {
                 Text(uiText(AppUIStrings.exportAdGateCurrentFileTitle))
                     .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(Color.cyan.opacity(0.78))
+                    .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.78))
                     .frame(width: 90, alignment: .leading)
 
                 Text(prompt.targetFilename)
@@ -144,7 +146,7 @@ struct SubtitleSpeakerSavePopupView: View {
         .padding(18)
         .frame(maxWidth: 450)
         .background(EditorChromePalette.darkPopupSurface)
-        .overlay(Rectangle().stroke(Color.cyan.opacity(0.74), lineWidth: 1))
+        .overlay(Rectangle().stroke(editorInterfaceSettings.palette.accentPrimaryBorder, lineWidth: 1))
         .shadow(color: Color.black.opacity(0.52), radius: 30, x: 0, y: 18)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(uiText(AppUIStrings.subtitleSpeakerSavePromptTitle))
@@ -163,8 +165,12 @@ struct SubtitleSpeakerSavePopupView: View {
         accessibilityIdentifier: String,
         action: @escaping () -> Void
     ) -> some View {
-        let foregroundColor: Color = isSelected ? .black : Color.white.opacity(0.88)
-        let backgroundColor: Color = isSelected ? Color.cyan.opacity(0.95) : Color.white.opacity(0.045)
+        let foregroundColor: Color = isSelected
+            ? editorInterfaceSettings.palette.accentOnPrimary
+            : Color.white.opacity(0.88)
+        let backgroundColor: Color = isSelected
+            ? editorInterfaceSettings.palette.accentPrimaryStrongFill
+            : Color.white.opacity(0.045)
         let borderWidth: CGFloat = isSelected ? 0 : 1
 
         Button(title, action: action)
@@ -200,13 +206,14 @@ struct AV1TranscodingPromptPopupView: View {
     let codecName: String
     let onConfirm: () -> Void
     let onCancel: () -> Void
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
                 Image(systemName: "video.badge.plus")
                     .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(Color.cyan.opacity(0.95))
+                    .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.95))
                     .frame(width: 32, height: 32)
 
                 VStack(alignment: .leading, spacing: 4) {
@@ -235,17 +242,17 @@ struct AV1TranscodingPromptPopupView: View {
                 Button("Transcode", action: onConfirm)
                     .buttonStyle(.plain)
                     .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(Color.black)
+                    .foregroundStyle(editorInterfaceSettings.palette.accentOnPrimary)
                     .frame(height: 40)
                     .padding(.horizontal, 24)
-                    .background(Color.cyan.opacity(0.95))
+                    .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
                     .accessibilityIdentifier("button.av1_transcode.confirm")
             }
         }
         .padding(18)
         .frame(maxWidth: 450)
         .background(EditorChromePalette.darkPopupSurface)
-        .overlay(Rectangle().stroke(Color.cyan.opacity(0.74), lineWidth: 1))
+        .overlay(Rectangle().stroke(editorInterfaceSettings.palette.accentPrimaryBorder, lineWidth: 1))
         .shadow(color: Color.black.opacity(0.52), radius: 30, x: 0, y: 18)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("AV1 Video Transcode Prompt")

@@ -141,6 +141,7 @@ struct VideoInfoDetailPopupView: View {
 
 struct VideoFrameJumpPopupView: View {
     @Environment(\.appUILocalization) private var appUILocalization
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @State private var draft: VideoFrameJumpDraftState
 
     let onPreview: (Int) -> Void
@@ -193,7 +194,7 @@ struct VideoFrameJumpPopupView: View {
 
                 Text("\(draft.timeText) | F \(draft.displayFrame) / \(draft.totalFrames)")
                     .font(.system(size: 12, weight: .bold, design: .monospaced))
-                    .foregroundStyle(Color.cyan.opacity(0.92))
+                    .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.92))
                     .accessibilityIdentifier("label.video.frame_jump_preview")
 
                 FrameJumpNumericPadView(
@@ -223,7 +224,7 @@ struct VideoFrameJumpPopupView: View {
             .padding(18)
             .frame(width: 360)
             .background(Color.black.opacity(0.96))
-            .overlay(RoundedRectangle(cornerRadius: 0).stroke(Color.cyan.opacity(0.34), lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.accentPrimary.opacity(0.34), lineWidth: 1))
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("popup.video.frame_jump")
         }
@@ -242,6 +243,7 @@ struct VideoFrameJumpPopupView: View {
 
 struct FrameJumpValueDisplayView: View {
     @Environment(\.appUILocalization) private var appUILocalization
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     let draft: VideoFrameJumpDraftState
 
     var body: some View {
@@ -252,11 +254,11 @@ struct FrameJumpValueDisplayView: View {
             ? Color.white.opacity(0.42)
             : Color.white
         let background = draft.isPrimedForReplacement
-            ? Color.cyan.opacity(0.18)
+            ? editorInterfaceSettings.palette.accentPrimary.opacity(0.18)
             : Color.white.opacity(0.045)
         let strokeColor = draft.isPrimedForReplacement
-            ? Color.cyan.opacity(0.9)
-            : Color.cyan.opacity(0.42)
+            ? editorInterfaceSettings.palette.accentPrimary.opacity(0.9)
+            : editorInterfaceSettings.palette.accentPrimary.opacity(0.42)
 
         return Text(displayText)
             .font(.system(size: 24, weight: .bold, design: .monospaced))
@@ -400,7 +402,14 @@ struct FrameJumpActionButtonStyle: ButtonStyle {
             .font(.system(size: TaptionControlMetrics.textButtonFontSize, weight: .bold))
             .foregroundStyle(accented ? Color.black : Color.white.opacity(0.92))
             .frame(width: 82, height: TaptionControlMetrics.textButtonVisibleHeight)
-            .background(accented ? Color.cyan.opacity(configuration.isPressed ? 0.72 : 0.92) : Color.white.opacity(configuration.isPressed ? 0.12 : 0.04))
+            // A ButtonStyle is not a View, so @Environment is never populated here;
+            // the accent has to come from the process-wide theme mirror.
+            .background(
+                accented
+                    ? EditorAccentThemeRuntime.currentTheme.darkAccent
+                        .opacity(configuration.isPressed ? 0.72 : 0.92)
+                    : Color.white.opacity(configuration.isPressed ? 0.12 : 0.04)
+            )
             .overlay(RoundedRectangle(cornerRadius: 0).stroke(Color.white.opacity(accented ? 0.08 : 0.22), lineWidth: 1))
     }
 }

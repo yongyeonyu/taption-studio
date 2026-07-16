@@ -16,7 +16,6 @@ struct SubtitleEditorPanelLayoutMetricsTests {
         )
         #expect(SubtitleEditorPanelLayoutMetrics.scrollbarHitWidth == 30)
         #expect(SubtitleEditorPanelLayoutMetrics.scrollbarMinimumThumbHeight == 24)
-        #expect(SubtitleEditorPanelLayoutMetrics.scrollbarThumbHex == "#00C8FF")
     }
 
     @Test func timeTagsReserveSelectionSafeLeadingInset() {

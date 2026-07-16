@@ -1265,7 +1265,7 @@ extension EditorCanvasView {
                     VStack(spacing: 20) {
                         ProgressView(value: visibleProgress, total: 1.0)
                             .progressViewStyle(.linear)
-                            .tint(Color.cyan)
+                            .tint(editorInterfaceSettings.palette.accentPrimary)
                             .frame(width: 260)
 
                         Text(String(format: "Converting video to H.265 (HEVC)... %d%%", Int(visibleProgress * 100)))
