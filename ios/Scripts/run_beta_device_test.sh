@@ -83,6 +83,7 @@ ANALYZE_NLE_TIMELINE_LOG="${ANALYZE_NLE_TIMELINE_LOG:-0}"
 TERMINATE_AFTER_TEST="${TERMINATE_AFTER_TEST:-1}"
 SKIP_MEDIA_COPY="${SKIP_MEDIA_COPY:-0}"
 SKIP_OUTPUT_COPY="${SKIP_OUTPUT_COPY:-0}"
+SKIP_BUILD="${SKIP_BUILD:-0}"
 DEBUG_AV_ONLY_CPU_PROBE="${TAPTION_DEBUG_C100_AV_ONLY_CPU_PROBE:-0}"
 NLE_RENDER_SPINE="${AISS_NLE_RENDER_SPINE:-0}"
 # Reactive-body reeval bench (analyze_reactive_body_reeval_cost.py) needs the
@@ -177,6 +178,14 @@ if [[ "$SKIP_MEDIA_COPY" != "0" && "$SKIP_MEDIA_COPY" != "1" ]]; then
 fi
 if [[ "$SKIP_OUTPUT_COPY" != "0" && "$SKIP_OUTPUT_COPY" != "1" ]]; then
   echo "SKIP_OUTPUT_COPY must be 0 or 1." >&2
+  exit 2
+fi
+if [[ "$SKIP_BUILD" != "0" && "$SKIP_BUILD" != "1" ]]; then
+  echo "SKIP_BUILD must be 0 or 1." >&2
+  exit 2
+fi
+if [[ "$SKIP_MEDIA_COPY" == "1" && "$SKIP_BUILD" != "1" ]]; then
+  echo "SKIP_MEDIA_COPY=1 requires SKIP_BUILD=1 so app installation cannot reset the reused data container." >&2
   exit 2
 fi
 # Validate only PRESENT (explicitly set) LOD flags, and build the JSON fragment
@@ -285,7 +294,7 @@ if [[ -z "${DEVICE_ID:-}" ]]; then
   exit 2
 fi
 
-if [[ "$USE_CURRENT_IPAD_VIDEO" != "1" && ! -f "$MEDIA_PATH" ]]; then
+if [[ "$SKIP_MEDIA_COPY" != "1" && "$USE_CURRENT_IPAD_VIDEO" != "1" && ! -f "$MEDIA_PATH" ]]; then
   if [[ "$MEDIA_PATH" == "/tmp/taption-heydealer-first180s.mp4" ]]; then
     echo "Default test fixture is missing: $MEDIA_PATH" >&2
     echo "Provide the media one of these ways:" >&2
@@ -323,7 +332,38 @@ if device_is_locked; then
   exit 3
 fi
 
-if [[ "${SKIP_BUILD:-0}" != "1" ]]; then
+if [[ "$SKIP_MEDIA_COPY" == "1" ]]; then
+  REUSED_REMOTE_MANIFEST_PATH="$REPORT_DIR/reused-remote-fixture-files.json"
+  REUSED_REMOTE_MANIFEST_LOG_PATH="$REPORT_DIR/reused-remote-fixture-files.log"
+  if ! xcrun devicectl device info files \
+      --device "$DEVICE_ID" \
+      --domain-type appDataContainer \
+      --domain-identifier "$BUNDLE_ID" \
+      --subdirectory "$REMOTE_TEST_DIR" \
+      --json-output "$REUSED_REMOTE_MANIFEST_PATH" \
+      >"$REUSED_REMOTE_MANIFEST_LOG_PATH" 2>&1; then
+    echo "Reused remote fixture directory is not readable: $REMOTE_TEST_DIR" >&2
+    echo "See $REUSED_REMOTE_MANIFEST_LOG_PATH" >&2
+    exit 4
+  fi
+  REUSED_REMOTE_REQUIREMENTS=(
+    python3 "$ROOT_DIR/Scripts/validate_reused_beta_device_fixture.py"
+    --manifest "$REUSED_REMOTE_MANIFEST_PATH"
+  )
+  if [[ "$USE_CURRENT_IPAD_VIDEO" != "1" ]]; then
+    REUSED_REMOTE_REQUIREMENTS+=(--require-file "$MEDIA_FILENAME")
+  fi
+  if [[ "$STAGE_PAIRED_SUBTITLE" == "1" ]]; then
+    REUSED_REMOTE_REQUIREMENTS+=(--require-file "$SUBTITLE_FILENAME")
+  fi
+  if ! "${REUSED_REMOTE_REQUIREMENTS[@]}" \
+      >"$REPORT_DIR/reused-remote-fixture-preflight.json"; then
+    echo "Reused remote fixture preflight failed: $REMOTE_TEST_DIR" >&2
+    exit 4
+  fi
+fi
+
+if [[ "$SKIP_BUILD" != "1" ]]; then
   if [[ -f "$SOURCE_PACKAGES_PATH/workspace-state.json" ]] && ! awk -v expected="\"path\" : \"$SOURCE_PACKAGES_PATH/artifacts/" '
     /"path" : "\// && index($0, expected) == 0 { invalid = 1 }
     END { exit invalid ? 1 : 0 }

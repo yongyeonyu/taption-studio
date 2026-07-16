@@ -160,6 +160,22 @@ class BetaDeviceTestNLEFlagsTests(unittest.TestCase):
         self.assertEqual(completed.returncode, 2, completed.stdout + completed.stderr)
         self.assertIn("EXPECTED_CODEC must be", completed.stderr)
 
+    def test_reused_remote_fixture_requires_skip_build(self) -> None:
+        completed = subprocess.run(
+            ["bash", str(SCRIPT)],
+            check=False,
+            text=True,
+            capture_output=True,
+            env={
+                "PATH": "/usr/bin:/bin",
+                "PRINT_RESOLVED_NLE_FLAGS": "1",
+                "SKIP_MEDIA_COPY": "1",
+                "SKIP_BUILD": "0",
+            },
+        )
+        self.assertEqual(completed.returncode, 2, completed.stdout + completed.stderr)
+        self.assertIn("SKIP_MEDIA_COPY=1 requires SKIP_BUILD=1", completed.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
