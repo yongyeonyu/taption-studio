@@ -23,7 +23,6 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         #expect(widgetsSource.contains("onPrepareNonTextPopupPresentation: prepareNonTextPopupPresentation"))
 
         for token in [
-            #"prepareNonTextPopupPresentation("premium_feature")"#,
             #"prepareNonTextPopupPresentation("video_frame_jump")"#,
             #"prepareNonTextPopupPresentation("video_info")"#,
             #"prepareNonTextPopupPresentation("editor_settings")"#,
@@ -45,11 +44,6 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
     @Test func nonTextPopupCleanupRunsBeforePopupStateIsPublished() throws {
         let source = try sourceFile("Taption/UI/Release/EditorCanvasView+Popups.swift")
 
-        try expect(
-            #"prepareNonTextPopupPresentation("premium_feature")"#,
-            before: "premiumFeaturePrompt = feature",
-            in: try sourceSlice(source, from: "func presentPremiumFeaturePrompt", to: "func dismissPremiumFeaturePrompt")
-        )
         try expect(
             #"prepareNonTextPopupPresentation("video_frame_jump")"#,
             before: "pendingVideoFrameJumpDraft =",

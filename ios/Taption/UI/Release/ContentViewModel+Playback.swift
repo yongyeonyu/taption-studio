@@ -103,16 +103,6 @@ extension ContentViewModel {
         return store.load(defaultSettings: defaultSettings)
     }
 
-    nonisolated static func defaultAdMobAdServing() -> any AdMobAdServing {
-        let env = ProcessInfo.processInfo.environment
-        if env["XCTestConfigurationFilePath"] != nil ||
-           env["AISS_PRELOAD_LOCAL_FIXTURE"] == "1" ||
-           env["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] != nil {
-            return PlaceholderAdMobAdapter()
-        }
-        return DefaultAdMobAdapter()
-    }
-
     static func forcedEditorInterfaceSettingsFromEnvironment() -> EditorInterfaceSettings? {
         guard let json = ProcessInfo.processInfo.environment["AISS_FORCE_EDITOR_INTERFACE_SETTINGS_JSON"],
               let data = json.data(using: .utf8),
@@ -160,22 +150,9 @@ extension ContentViewModel {
             return
         }
 
-        let adDecision = MonetizationPolicy.decision(for: .sessionExit, state: monetizationState)
-        if adDecision.shouldShowAd {
-            let adRequest = AdMobAdUnitCatalog.request(for: adDecision, context: "exit_session")
-            if adRequest.adUnit?.provider == .placeholder {
-                savePendingProjectAndExitEditorSession()
-                return
-            }
-            statusMessage = AppUIStrings.exitSessionAdPresentationMessage
-            let adMobAdServing = adMobAdServing
-            Task { @MainActor [weak self] in
-                _ = await adMobAdServing.showAd(adRequest)
-                self?.savePendingProjectAndExitEditorSession()
-            }
-        } else {
-            savePendingProjectAndExitEditorSession()
-        }
+        // The paid-upfront app shows no session-exit ad; exit routes straight to
+        // the durable project save.
+        savePendingProjectAndExitEditorSession()
     }
 
     /// A normal editor Exit is a durability boundary. Recovery autosave is not
@@ -278,11 +255,9 @@ extension ContentViewModel {
         isSRTExportPresented = false
         isSubtitleVideoExportPickerPresented = false
         srtExportFilename = SRTExport.defaultFilename(for: nil)
-        srtExportAdGatePresentation = nil
         subtitleSpeakerSavePrompt = nil
         pendingSRTSaveAction = nil
         pendingSRTSaveFormat = nil
-        pendingSRTExportAdRequest = nil
         srtExportStatusBeforeRequest = nil
         timelineDragSession = nil
         pendingWhisperProgressiveSnapshot = nil

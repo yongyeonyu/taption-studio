@@ -15,13 +15,6 @@ actor SubtitleVideoExportProgressRelay {
     }
 }
 
-struct PendingSubtitleVideoExportAdGate {
-    let request: AdMobAdapterRequest
-    let styleSettings: SubtitleStyleSettings
-    let widthMode: SubtitleVideoExportWidthMode
-    let customWidth: Int?
-}
-
 // MARK: - Export Video Extension
 extension ContentViewModel {
     func cancelActiveSubtitleVideoExport() {
@@ -36,8 +29,7 @@ extension ContentViewModel {
     func requestSubtitleVideoExport(
         styleSettings: SubtitleStyleSettings,
         widthMode: SubtitleVideoExportWidthMode,
-        customWidth: Int?,
-        bypassesAdGate: Bool = false
+        customWidth: Int?
     ) {
         if isSubtitleVideoExportInProgress {
             statusMessage = inProgressStatusMessage(for: subtitleVideoExportOperation)
@@ -46,17 +38,6 @@ extension ContentViewModel {
                 fields: [
                     "status": .string("ignored"),
                     "reason": .string("already_running")
-                ]
-            )
-            return
-        }
-        if subtitleVideoExportAdGatePresentation != nil, !bypassesAdGate {
-            statusMessage = AppUIStrings.subtitleVideoExportAdGateReadyMessage
-            logAutomation(
-                "subtitle_video_export_requested",
-                fields: [
-                    "status": .string("ignored"),
-                    "reason": .string("ad_gate_already_ready")
                 ]
             )
             return
@@ -95,47 +76,6 @@ extension ContentViewModel {
                 ]
             )
             return
-        }
-
-        if !bypassesAdGate {
-            let adRequest = ExportMonetizationPolicy.request(for: .subtitleVideo, state: monetizationState)
-            logAutomation(
-                "subtitle_video_export_requested",
-                fields: [
-                    "status": .string(adRequest.shouldShowAd ? "ad_gate_ready" : "started"),
-                    "output_format": .string(plan.outputFormat.rawValue),
-                    "width_mode": .string(widthMode.rawValue),
-                    "custom_width": .int(customWidth ?? 0),
-                    "render_width": .int(plan.renderWidth),
-                    "render_height": .int(plan.renderHeight),
-                    "total_frames": .int(plan.totalFrames),
-                    "output_filename": .string(plan.outputFilename),
-                    "ad_placement": .string(adRequest.placement.rawValue),
-                    "purchase_state": .string(adRequest.purchaseState),
-                    "ad_required": .bool(adRequest.shouldShowAd),
-                    "ad_format": .string(adRequest.format.rawValue),
-                    "required_watch_seconds": .int(adRequest.requiredWatchSeconds ?? 0)
-                ]
-            )
-            if adRequest.shouldShowAd {
-                pendingSubtitleVideoExportAdGate = PendingSubtitleVideoExportAdGate(
-                    request: adRequest,
-                    styleSettings: normalizedSettings,
-                    widthMode: widthMode,
-                    customWidth: customWidth
-                )
-                subtitleVideoExportAdGatePresentation = ExportAdGatePresentation.presentation(
-                    for: adRequest,
-                    changedSubtitleCount: unsavedSubtitleChanges.changedSegmentCount,
-                    textChangeCount: unsavedSubtitleChanges.textChangedIDs.count,
-                    timingChangeCount: unsavedSubtitleChanges.timingChangedIDs.count,
-                    currentFilename: AppUIStrings.subtitleVideoExportTitle,
-                    saveAsFilename: plan.outputFilename
-                )
-                statusMessage = AppUIStrings.subtitleVideoExportAdGateReadyMessage
-                preloadAdIfNeeded(adRequest)
-                return
-            }
         }
 
         clearPreparedSubtitleVideoExport(removeFile: true)
@@ -524,8 +464,6 @@ extension ContentViewModel {
         if removeFile, let subtitleVideoExportPreparedURL {
             try? FileManager.default.removeItem(at: subtitleVideoExportPreparedURL)
         }
-        pendingSubtitleVideoExportAdGate = nil
-        subtitleVideoExportAdGatePresentation = nil
         subtitleVideoExportPreparedURL = nil
         subtitleVideoExportOperation = nil
         subtitleVideoExportProgress = 0

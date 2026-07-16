@@ -41,26 +41,11 @@ final class MonetizationManager {
         defaults.removeObject(forKey: PremiumEntitlementBackend.localPremiumUnlockKey)
     }
 
+    // The paid-upfront app has no ads and no purchases, so every runtime state
+    // is fully entitled. The internal `accessMode` toggle is retained only as a
+    // diagnostic surface and no longer affects entitlement.
     func resolvedState(from baseState: MonetizationState) -> MonetizationState {
-        let policyState = FirstPublicReleasePolicy.resolvedMonetizationState(
-            from: baseState,
-            environment: appEnvironment.environment
-        )
-        guard appEnvironment.isInternalBuild else { return policyState }
-        if NSClassFromString("XCTestCase") != nil || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
-            return baseState
-        }
-        switch accessMode {
-        case .free:
-            return MonetizationState(
-                removeAdsStatus: .inactive,
-                source: .testOverride
-            )
-        case .paid:
-            return MonetizationState(
-                removeAdsStatus: .active,
-                source: .testOverride
-            )
-        }
+        _ = baseState
+        return .entitled
     }
 }

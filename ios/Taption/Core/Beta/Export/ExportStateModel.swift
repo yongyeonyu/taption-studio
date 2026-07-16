@@ -3,7 +3,6 @@ import Foundation
 nonisolated enum ExportRunState: String, Codable, CaseIterable, Sendable {
     case idle
     case preparing
-    case adGate = "ad_gate"
     case exporting
     case cancelling
     case completed
@@ -13,7 +12,6 @@ nonisolated enum ExportRunState: String, Codable, CaseIterable, Sendable {
 
 nonisolated enum ExportFailureCategory: String, Codable, CaseIterable, Sendable {
     case validation
-    case adUnavailable = "ad_unavailable"
     case rendererUnavailable = "renderer_unavailable"
     case renderingFailed = "rendering_failed"
     case outputValidationFailed = "output_validation_failed"
@@ -82,13 +80,12 @@ nonisolated struct ExportStateSnapshot: Equatable, Sendable {
     let state: ExportRunState
     let attempt: Int
     let progress: ExportProgress
-    let adRequest: AdMobAdapterRequest?
     let failure: ExportFailure?
     let completedOutputFilenameTail: String?
 
     nonisolated var canCancel: Bool {
         switch state {
-        case .preparing, .adGate, .exporting:
+        case .preparing, .exporting:
             return true
         case .idle, .cancelling, .completed, .failed, .retryReady:
             return false
@@ -113,23 +110,23 @@ struct ExportStateModel: Equatable, Sendable {
             state: .idle,
             attempt: 0,
             progress: ExportProgress(totalFrames: 0),
-            adRequest: nil,
             failure: nil,
             completedOutputFilenameTail: nil
         )
     }
 
+    // The paid-upfront app has no export ad gate; preparation flows straight to
+    // exporting. `monetizationState` is retained for call-site compatibility.
     nonisolated mutating func prepare(
         request: ExportSessionRequest,
-        monetizationState: MonetizationState
+        monetizationState: MonetizationState = .entitled
     ) -> ExportAutomationEvent {
-        let adRequest = ExportMonetizationPolicy.request(for: request.output, state: monetizationState)
+        _ = monetizationState
         snapshot = ExportStateSnapshot(
             request: request,
             state: .preparing,
             attempt: max(1, snapshot.attempt + 1),
             progress: ExportProgress(totalFrames: request.totalFrames),
-            adRequest: adRequest,
             failure: nil,
             completedOutputFilenameTail: nil
         )
@@ -145,24 +142,7 @@ struct ExportStateModel: Equatable, Sendable {
             )
         }
 
-        let nextState: ExportRunState = snapshot.adRequest?.shouldShowAd == true ? .adGate : .exporting
-        snapshot = snapshot.replacing(state: nextState, progress: ExportProgress(totalFrames: request.totalFrames))
-        return stateChangedEvent(status: nextState == .adGate ? "ad_gate_ready" : "exporting")
-    }
-
-    nonisolated mutating func completeAdGate(_ result: AdMobAdapterResult) -> ExportAutomationEvent {
-        guard snapshot.state == .adGate else {
-            return stateChangedEvent(status: "ignored")
-        }
-        guard result.adAllowedToContinue else {
-            return fail(
-                category: .adUnavailable,
-                message: result.message,
-                retryable: true
-            )
-        }
-
-        snapshot = snapshot.replacing(state: .exporting)
+        snapshot = snapshot.replacing(state: .exporting, progress: ExportProgress(totalFrames: request.totalFrames))
         return stateChangedEvent(status: "exporting")
     }
 
@@ -283,14 +263,6 @@ struct ExportStateModel: Equatable, Sendable {
                 fields["source_filename"] = .string(source)
             }
         }
-        if let adRequest = snapshot.adRequest {
-            fields["ad_placement"] = .string(adRequest.placement.rawValue)
-            fields["purchase_state"] = .string(adRequest.purchaseState)
-            fields["ad_required"] = .bool(adRequest.shouldShowAd)
-            fields["ad_format"] = .string(adRequest.format.rawValue)
-            fields["required_watch_seconds"] = .int(adRequest.requiredWatchSeconds ?? 0)
-        }
-
         return fields
     }
 }
@@ -309,7 +281,6 @@ private extension ExportStateSnapshot {
             state: state ?? self.state,
             attempt: attempt,
             progress: progress ?? self.progress,
-            adRequest: adRequest,
             failure: clearFailure ? nil : (failure ?? self.failure),
             completedOutputFilenameTail: clearCompletedOutputFilename
                 ? nil

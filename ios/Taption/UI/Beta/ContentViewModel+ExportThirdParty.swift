@@ -19,20 +19,6 @@ extension ContentViewModel {
             return
         }
 
-        guard PremiumFeatureAccessPolicy.isUnlocked(.finalCutProjectExport, state: monetizationState) else {
-            statusMessage = AppUIStrings.fcpxmlExportPremiumRequiredMessage
-            requestPremiumFeaturePrompt(.finalCutProjectExport)
-            logAutomation(
-                "fcpxml_export_requested",
-                fields: [
-                    "status": .string("premium_required"),
-                    "video_mode": .string(videoMode.rawValue),
-                    "purchase_state": .string(monetizationState.purchaseStateForLogging)
-                ]
-            )
-            return
-        }
-
         if isSubtitleVideoExportInProgress {
             statusMessage = inProgressStatusMessage(for: subtitleVideoExportOperation)
             logAutomation(
@@ -106,8 +92,6 @@ extension ContentViewModel {
         pendingSRTSavePurpose = .regular
         pendingSRTSaveAction = nil
         pendingSRTSaveFormat = .plain
-        pendingSRTExportAdRequest = nil
-        srtExportAdGatePresentation = nil
         subtitleSpeakerSavePrompt = nil
         isSRTExportPresented = false
         statusMessage = AppUIStrings.fcpxmlExportPreparingMessage
@@ -160,20 +144,6 @@ extension ContentViewModel {
                     "status": .string("blocked"),
                     "action": .string(action.rawValue),
                     "reason": .string("hidden_in_current_surface")
-                ]
-            )
-            return
-        }
-
-        guard PremiumFeatureAccessPolicy.isUnlocked(.lumaTools, state: monetizationState) else {
-            statusMessage = AppUIStrings.lumaProjectPremiumRequiredMessage
-            requestPremiumFeaturePrompt(.lumaTools)
-            logAutomation(
-                "luma_export_requested",
-                fields: [
-                    "status": .string("premium_required"),
-                    "action": .string(action.rawValue),
-                    "purchase_state": .string(monetizationState.purchaseStateForLogging)
                 ]
             )
             return

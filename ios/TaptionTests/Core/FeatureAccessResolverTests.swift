@@ -67,7 +67,7 @@ struct FeatureAccessResolverTests {
         let productManager = ProductManager(appEnvironment: appEnv, defaults: UserDefaults.standard)
         // Release channel has default ProductSurfaceMode = .release, meaning voiceTools is not visible.
         
-        let freeState = MonetizationState(removeAdsStatus: .inactive, source: .testOverride)
+        let freeState = MonetizationState(isEntitled: false)
         let resolved = FeatureAccessResolver.resolve(.voiceTools, productManager: productManager, monetizationState: freeState)
         
         #expect(resolved == .hidden)
@@ -100,7 +100,7 @@ struct FeatureAccessResolverTests {
         let productManager = ProductManager(appEnvironment: appEnv, defaults: UserDefaults.standard)
         // Admin mode must be explicitly activated before the internal beta surface is visible.
         
-        let paidState = MonetizationState(removeAdsStatus: .active, source: .testOverride)
+        let paidState = MonetizationState(isEntitled: true)
         let resolved = FeatureAccessResolver.resolve(.voiceTools, productManager: productManager, monetizationState: paidState)
         
         #expect(resolved == .enabled)
@@ -112,7 +112,7 @@ struct FeatureAccessResolverTests {
         let appEnv = AppEnvironment(environment: ["AISS_APP_CHANNEL": "internal"])
         let productManager = ProductManager(appEnvironment: appEnv, defaults: UserDefaults.standard)
         
-        let freeState = MonetizationState(removeAdsStatus: .inactive, source: .testOverride)
+        let freeState = MonetizationState(isEntitled: false)
         let resolved = FeatureAccessResolver.resolve(.voiceTools, productManager: productManager, monetizationState: freeState)
         
         #expect(resolved == .upsell)
@@ -123,7 +123,7 @@ struct FeatureAccessResolverTests {
         AppEnvironment.adminModeOverride = true
         let appEnv = AppEnvironment(environment: ["AISS_APP_CHANNEL": "internal"])
         let productManager = ProductManager(appEnvironment: appEnv, defaults: UserDefaults.standard)
-        let freeState = MonetizationState(removeAdsStatus: .inactive, source: .testOverride)
+        let freeState = MonetizationState(isEntitled: false)
         
         let snapshot = FeatureAccessResolver.snapshot(productManager: productManager, monetizationState: freeState)
         

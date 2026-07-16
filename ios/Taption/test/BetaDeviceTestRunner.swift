@@ -2278,9 +2278,6 @@ extension ContentViewModel {
 
     func betaDeviceTestBlockingSurfaceFields() -> [String: AutomationLogValue] {
         [
-            "launch_interstitial_blocking": .bool(isLaunchInterstitialBlocking),
-            "launch_interstitial_requested": .bool(didRequestLaunchInterstitial),
-            "launch_interstitial_ordering_resolved": .bool(didResolveLaunchInterstitialOrdering),
             "import_repair_prompt_present": .bool(subtitleImportRepairPrompt != nil),
             "speaker_save_prompt_present": .bool(subtitleSpeakerSavePrompt != nil)
         ]
@@ -2290,9 +2287,6 @@ extension ContentViewModel {
         proofLogger: BetaDeviceTestFileEventLogger
     ) {
         let before = betaDeviceTestBlockingSurfaceFields()
-        if isLaunchInterstitialBlocking {
-            resolveLaunchInterstitialOrdering()
-        }
         if subtitleImportRepairPrompt != nil {
             dismissSubtitleImportRepairInfo()
         }

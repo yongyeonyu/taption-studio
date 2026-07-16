@@ -223,7 +223,7 @@ extension ContentViewModelTests {
         var eventNames: [String] = []
         let model = ContentViewModel(
             previewMode: false,
-            monetizationState: .removeAdsActive,
+            monetizationState: .entitled,
             localProjectStore: localProject.store,
             automationLogger: { event, _ in eventNames.append(event) }
         )
@@ -282,7 +282,7 @@ extension ContentViewModelTests {
         var exitedEvents: [[String: AutomationLogValue]] = []
         let model = ContentViewModel(
             previewMode: false,
-            monetizationState: .removeAdsActive,
+            monetizationState: .entitled,
             localProjectStore: localProject.store,
             automationLogger: { event, fields in
                 if event == "editor_session_exit_save_coalesced" { coalescedEvents.append(fields) }
@@ -307,7 +307,7 @@ extension ContentViewModelTests {
         var eventNames: [String] = []
         let model = ContentViewModel(
             previewMode: false,
-            monetizationState: .removeAdsActive,
+            monetizationState: .entitled,
             localProjectStore: LocalAISSProjectStore(
                 projectDirectoryURL: URL(fileURLWithPath: "/dev/null/project", isDirectory: true)
             ),

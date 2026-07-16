@@ -60,7 +60,6 @@ struct EditorSettingsPopupView: View {
     let showsVoiceSettings: Bool
     let showsSpeakerSettings: Bool
     let internalBuildConfiguration: InternalBuildConfiguration?
-    let showsAdPrivacyOptions: Bool
     let showsDiagnosticsLogExport: Bool
     let temporaryWorkspaceUsage: TaptionTemporaryWorkspaceUsage
     // Owner-approved storage-cleanup UI: installed-model usage + delete-unused.
@@ -84,7 +83,6 @@ struct EditorSettingsPopupView: View {
     let onRefreshTemporaryWorkspaceUsage: () -> Void
     let onClearTemporaryWorkspace: () -> Void
     let onPrepareDiagnosticsLogPackage: () -> Void
-    let onOpenAdPrivacyOptions: () -> Void
     let onOpenSubtitleLearning: () -> Void
     let onDismiss: () -> Void
 

@@ -482,18 +482,3 @@ struct CompactPhoneHomeView: View {
         appUILocalization.text(source)
     }
 }
-
-struct HomeBannerAdPlaceholderView: View {
-    let presentation: HomeBannerAdPresentation
-
-    var body: some View {
-        ZStack {
-            Color.clear
-        }
-        .frame(maxWidth: .infinity, minHeight: 52, maxHeight: .infinity)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(AppUIStrings.homeBannerAdTitle)
-        .accessibilityValue(presentation.accessibilityValue)
-        .accessibilityIdentifier("panel.ad.banner")
-    }
-}

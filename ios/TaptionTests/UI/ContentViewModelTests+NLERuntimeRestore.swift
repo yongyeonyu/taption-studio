@@ -1956,7 +1956,7 @@ extension ContentViewModelTests {
         })
     }
 
-    @Test func savingImportedAISSProjectAfterAdGateUpdatesOnlyFinalTrack() async throws {
+    @Test func savingImportedAISSProjectUpdatesOnlyFinalTrack() async throws {
         let recorder = AutomationEventRecorder()
         let localProject = makeLocalProjectStore()
         defer { try? FileManager.default.removeItem(at: localProject.directory.deletingLastPathComponent()) }
@@ -1976,8 +1976,6 @@ extension ContentViewModelTests {
         model.updateSubtitleText(for: firstID, to: "Mobile final saved")
 
         model.requestSRTExport()
-        #expect(model.srtExportAdGatePresentation?.placement == .srtExport)
-        model.continueSRTExportAfterAdGate()
         await waitForViewModelTasks()
 
         let savedFinal = try String(contentsOf: fixture.finalSRTURL, encoding: .utf8)
@@ -1988,7 +1986,6 @@ extension ContentViewModelTests {
         #expect(afterSTT1 == beforeSTT1)
         #expect(afterSTT2 == beforeSTT2)
         #expect(model.isSRTExportPresented == false)
-        #expect(model.srtExportAdGatePresentation == nil)
         let localProjectURL = try #require(model.loadedAISSProjectURL)
         let localFinalURL = try #require(model.projectEditableFinalTrackURL)
         #expect(localProjectURL.deletingLastPathComponent().standardizedFileURL.path == localProject.directory.standardizedFileURL.path)

@@ -6,7 +6,6 @@ import UniformTypeIdentifiers
 
 struct ContentView: View {
     @StateObject private var model: ContentViewModel
-    @StateObject private var adConsentManager = AdMobConsentManager.shared
     @State private var isHelpPresented = false
     @State private var didForceHelpPresentation = false
     @State private var appUILocalization = AppUILocalization.english
@@ -60,15 +59,7 @@ struct ContentView: View {
 
     @ViewBuilder
     private var launchOverlay: some View {
-        if model.isLaunchInterstitialBlocking {
-            Color.black
-                .ignoresSafeArea()
-                .overlay(
-                    ProgressView()
-                        .tint(.white)
-                        .progressViewStyle(.circular)
-                )
-        }
+        EmptyView()
     }
 
     @ViewBuilder
@@ -88,7 +79,7 @@ struct ContentView: View {
     private var helpScreenCover: some View {
         HelpScreenView(
             language: currentAppLanguage,
-            isPremiumActive: model.monetizationState.removesAds,
+            isPremiumActive: model.monetizationState.isEntitled,
             isBetaMode: model.surfaceMode == .beta
         ) {
             isHelpPresented = false
@@ -233,9 +224,6 @@ struct ContentView: View {
     }
 
     private func handleOnAppear() {
-        if FirstPublicReleasePolicy.allowsAdConsentSurfaces(environment: model.appEnvironment.environment) {
-            adConsentManager.refreshConsentStatusIfNeeded()
-        }
         model.onAppear()
         model.runSubtitleLearningDeviceProbeIfRequested()
         Task {
@@ -461,9 +449,6 @@ struct ContentView: View {
             timelineDuration: timelineSnapshot.timelineDurationFrameTime,
             isHomeScreen: model.isHomeScreen,
             recentProjects: model.recentProjects,
-            homeBannerAdPresentation: model.homeBannerAdPresentation,
-            srtExportAdGatePresentation: model.srtExportAdGatePresentation,
-            subtitleVideoExportAdGatePresentation: model.subtitleVideoExportAdGatePresentation,
             subtitleImportRepairPrompt: model.subtitleImportRepairPrompt,
             subtitleSpeakerSavePrompt: model.subtitleSpeakerSavePrompt,
             av1TranscodingPrompt: model.av1TranscodingPrompt,
@@ -635,26 +620,11 @@ struct ContentView: View {
             selectedNLEClipID: model.selectedNLEClipID,
             isPlayheadSnapped: model.isPlayheadSnapped,
             subtitleStyleSettings: model.subtitleStyleSettings,
-            isPremiumActive: model.monetizationState.removesAds,
+            isPremiumActive: model.monetizationState.isEntitled,
             featureAccessSnapshot: model.featureAccessSnapshot,
             internalBuildConfiguration: model.internalBuildConfiguration,
             showsSTT2CandidateControls: model.showsWhisperSTT2CandidateControls,
-            externalPremiumFeaturePrompt: model.requestedPremiumFeaturePrompt,
-            premiumProductPresentation: model.premiumProductPresentation,
-            isPremiumPurchaseInProgress: model.isPremiumPurchaseInProgress,
-            isPremiumRestoreInProgress: model.isPremiumRestoreInProgress,
-            onPurchasePremium: {
-                model.purchaseRemoveAdsEntitlement()
-            },
-            onRestorePremium: {
-                model.restoreRemoveAdsEntitlement()
-            },
-            onDismissExternalPremiumFeaturePrompt: {
-                model.dismissRequestedPremiumFeaturePrompt()
-            },
             editorInterfaceSettings: model.editorInterfaceSettings,
-            isAdPrivacyOptionsRequired: FirstPublicReleasePolicy.allowsAdConsentSurfaces(environment: model.appEnvironment.environment)
-                && adConsentManager.isPrivacyOptionsRequired,
             isVideoLoaded: model.isVideoLoaded,
             isSubtitleVideoExportInProgress: model.isSubtitleVideoExportInProgress,
             subtitleVideoExportOperation: model.subtitleVideoExportOperation,
@@ -765,11 +735,6 @@ struct ContentView: View {
             onSaveSRT: { model.requestSRTExport() },
             onExportFCPXML: { mode in model.requestFCPXMLExport(videoMode: mode) },
             onExportLuma: { isLumaExportActionSheetPresented = true },
-            onContinueSRTExportAdGate: { model.continueSRTExportAfterAdGate() },
-            onContinueSRTSaveAsAdGate: { model.continueSRTSaveAsAfterAdGate() },
-            onCancelSRTExportAdGate: { model.cancelSRTExportAdGate() },
-            onContinueSubtitleVideoExportAdGate: { model.continueSubtitleVideoExportAfterAdGate() },
-            onCancelSubtitleVideoExportAdGate: { model.cancelSubtitleVideoExportAdGate() },
             onCancelSubtitleVideoExport: { model.cancelActiveSubtitleVideoExport() },
             onConfirmSpeakerTaggedSRTSave: { useSpeakerColors in
                 model.confirmSpeakerTaggedSRTSave(useSpeakerColors: useSpeakerColors)
@@ -856,11 +821,6 @@ struct ContentView: View {
             },
             onPrepareDiagnosticsLogPackage: {
                 try model.exportDiagnosticsLogPackageToICloud().destinationURL
-            },
-            onOpenAdPrivacyOptions: {
-                if FirstPublicReleasePolicy.allowsAdConsentSurfaces(environment: model.appEnvironment.environment) {
-                    adConsentManager.presentPrivacyOptionsForm()
-                }
             },
             onHelp: { presentHelp() },
             onExit: { model.handleExitRequest(source: "editor_bottom_menu_exit") },

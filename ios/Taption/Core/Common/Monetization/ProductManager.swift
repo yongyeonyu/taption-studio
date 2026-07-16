@@ -49,7 +49,7 @@ enum PremiumFeatureAccessPolicy {
         _ feature: ProductFeature,
         state: MonetizationState
     ) -> Bool {
-        return state.removesAds
+        return state.isEntitled
     }
 }
 

@@ -72,9 +72,6 @@
             ReferencedContainer = "container:taption.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
-      <StoreKitConfigurationFileReference
-         identifier = "../Taption/Resources/StoreKit/RemoveAds.storekit">
-      </StoreKitConfigurationFileReference>
    </LaunchAction>
    <ProfileAction
       buildConfiguration = "Release"

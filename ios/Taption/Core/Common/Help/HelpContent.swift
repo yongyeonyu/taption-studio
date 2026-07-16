@@ -236,11 +236,11 @@ enum HelpContent {
         topic(
             id: "help-privacy-policy",
             title: "Privacy Policy",
-            summary: "How Taption handles files, purchases, permissions, ads, and local app data.",
+            summary: "How Taption handles files, purchases, permissions, and local app data.",
             slides: [
                 (
                     imageName: nil,
-                    description: "Taption is an iPad and iPhone subtitle editor. Both devices share the same editing workflows and project format; only the screen layout changes. This page explains how the app handles files, purchases, permissions, ads, and local app data."
+                    description: "Taption is an iPad and iPhone subtitle editor. Both devices share the same editing workflows and project format; only the screen layout changes. This page explains how the app handles files, purchases, permissions, and local app data."
                 ),
                 (
                     imageName: nil,
@@ -256,11 +256,11 @@ enum HelpContent {
                 ),
                 (
                     imageName: nil,
-                    description: "4. Purchases: Taption's first public release is a paid upfront app. The initial public build does not include a separate in-app ad-removal purchase."
+                    description: "4. Purchases: Taption's first public release is a paid upfront app with no in-app purchases."
                 ),
                 (
                     imageName: nil,
-                    description: "5. Advertising: The first public release does not show banner, interstitial, rewarded, export-gate, ATT, or ad-consent surfaces."
+                    description: "5. Advertising: Taption contains no advertising and no ad tracking. It integrates no advertising SDK and does not collect data for advertising."
                 ),
                 (
                     imageName: nil,

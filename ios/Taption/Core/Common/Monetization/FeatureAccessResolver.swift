@@ -56,11 +56,11 @@ enum FeatureAccessResolver {
              .customFontImport,
              .speechRecognition,
              .subtitleVideoExport:
-            return monetizationState.removesAds ? .enabled : .upsell
+            return monetizationState.isEntitled ? .enabled : .upsell
         case .speakerSettings:
             return ProductSurfaceGatingPolicy.exposesBetaTools(productManager.surfaceMode)
                 ? .enabled
-                : (monetizationState.removesAds ? .enabled : .upsell)
+                : (monetizationState.isEntitled ? .enabled : .upsell)
         case .iconAlignment:
             return .enabled
         }

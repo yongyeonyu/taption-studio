@@ -41,7 +41,8 @@ struct AppStoreProductPageCopyTests {
         #expect(description.contains("Split a subtitle from the playhead"))
         #expect(description.contains("on-device Auto Caption"))
         #expect(description.contains("paid upfront app"))
-        #expect(description.contains("does not show banner"))
+        #expect(description.contains("no ads"))
+        #expect(description.contains("no advertising"))
         #expect(description.contains("on device"))
     }
 
@@ -52,8 +53,8 @@ struct AppStoreProductPageCopyTests {
         #expect(notes.contains("iPad only"))
         #expect(notes.contains("portrait integrated edit mode"))
         #expect(notes.contains("paid upfront"))
-        #expect(notes.contains("no separate in-app ad-removal product"))
-        #expect(notes.contains("suppresses banner"))
+        #expect(notes.contains("no in-app purchases"))
+        #expect(notes.contains("no advertising SDK"))
         #expect(notes.contains("On-device Auto Caption is included"))
         #expect(notes.contains("local ML resource files"))
         #expect(notes.contains("not executable code"))

@@ -3,7 +3,9 @@ import Testing
 @testable import Taption
 
 struct ExportStateModelTests {
-    @Test func freeSubtitleVideoExportUsesThirtySecondAdGateBeforeRendering() {
+    // The paid-upfront app has no export ad gate: preparation flows straight to
+    // exporting for every output kind.
+    @Test func preparationFlowsDirectlyToExportingAndCompletes() {
         var model = ExportStateModel()
         let request = ExportSessionRequest(
             id: UUID(uuidString: "11111111-1111-1111-1111-111111111111")!,
@@ -13,23 +15,14 @@ struct ExportStateModelTests {
             outputURL: URL(fileURLWithPath: "/tmp/source_subtitle_video.mp4")
         )
 
-        let prepareEvent = model.prepare(request: request, monetizationState: .free)
+        let prepareEvent = model.prepare(request: request)
         #expect(model.snapshot.state == .preparing)
         #expect(model.snapshot.progress.totalFrames == 300)
-        #expect(model.snapshot.adRequest?.placement == .subtitleVideoExport)
-        #expect(model.snapshot.adRequest?.format == MonetizationAdFormat.rewardedThirtySeconds)
-        #expect(model.snapshot.adRequest?.requiredWatchSeconds == 30)
         #expect(prepareEvent.fields["mode"] == .string("subtitle_video"))
-        #expect(prepareEvent.fields["ad_required"] == .bool(true))
 
-        let adGateEvent = model.finishPreparation()
-        #expect(model.snapshot.state == .adGate)
-        #expect(model.snapshot.canCancel == true)
-        #expect(adGateEvent.fields["state"] == .string(ExportRunState.adGate.rawValue))
-
-        let adRequest = model.snapshot.adRequest!
-        let exportingEvent = model.completeAdGate(PlaceholderAdMobAdapter.immediateShowResult(for: adRequest))
+        let exportingEvent = model.finishPreparation()
         #expect(model.snapshot.state == .exporting)
+        #expect(model.snapshot.canCancel == true)
         #expect(exportingEvent.fields["state"] == .string(ExportRunState.exporting.rawValue))
 
         let progressEvent = model.updateProgress(currentFrame: 180)
@@ -47,7 +40,7 @@ struct ExportStateModelTests {
         #expect(completedEvent.fields["output_filename"] == .string("source_subtitle_video.mp4"))
     }
 
-    @Test func removeAdsExportSkipsAdGateAndStartsRenderingAfterPreparation() {
+    @Test func srtPreparationStartsRenderingImmediately() {
         var model = ExportStateModel()
         let request = ExportSessionRequest(
             output: .srtDocument,
@@ -55,14 +48,11 @@ struct ExportStateModelTests {
             outputURL: URL(fileURLWithPath: "/tmp/edited.srt")
         )
 
-        _ = model.prepare(request: request, monetizationState: .removeAdsActive)
+        _ = model.prepare(request: request)
         let event = model.finishPreparation()
 
         #expect(model.snapshot.state == .exporting)
-        #expect(model.snapshot.adRequest?.shouldShowAd == false)
-        #expect(model.snapshot.adRequest?.format == MonetizationAdFormat.none)
-        #expect(event.fields["ad_required"] == .bool(false))
-        #expect(event.fields["purchase_state"] == .string("remove_ads"))
+        #expect(event.fields["mode"] == .string("srt"))
     }
 
     @Test func cancellationKeepsNoAdvertisedOutputAndCanRetrySameRequest() throws {
@@ -75,10 +65,8 @@ struct ExportStateModelTests {
             outputURL: URL(fileURLWithPath: "/tmp/source_export.mp4")
         )
 
-        _ = model.prepare(request: request, monetizationState: .free)
+        _ = model.prepare(request: request)
         _ = model.finishPreparation()
-        let adRequest = try #require(model.snapshot.adRequest)
-        _ = model.completeAdGate(PlaceholderAdMobAdapter.immediateShowResult(for: adRequest))
         _ = model.updateProgress(currentFrame: 72)
 
         let cancellingEvent = model.requestCancel()
@@ -93,7 +81,7 @@ struct ExportStateModelTests {
         #expect(cancelledEvent.name == "export_cancelled")
         #expect(cancelledEvent.fields["failure_category"] == .string(ExportFailureCategory.cancelled.rawValue))
 
-        let retryEvent = model.retry(monetizationState: .free)
+        let retryEvent = model.retry()
         #expect(model.snapshot.state == .preparing)
         #expect(model.snapshot.attempt == 2)
         #expect(model.snapshot.request == request)
@@ -104,7 +92,7 @@ struct ExportStateModelTests {
         var model = ExportStateModel()
         let request = ExportSessionRequest(output: .subtitleVideo, totalFrames: 60)
 
-        _ = model.prepare(request: request, monetizationState: .free)
+        _ = model.prepare(request: request)
         _ = model.finishPreparation()
 
         let failedEvent = model.fail(
@@ -128,7 +116,7 @@ struct ExportStateModelTests {
         var model = ExportStateModel()
         let request = ExportSessionRequest(output: .subtitleVideo, totalFrames: 60)
 
-        _ = model.prepare(request: request, monetizationState: .free)
+        _ = model.prepare(request: request)
         _ = model.fail(category: .validation, message: "Missing media.", retryable: false)
         let event = model.markRetryReady()
 

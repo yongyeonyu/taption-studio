@@ -51,7 +51,7 @@ Built for touch and Apple Pencil:
 
 The black neon interface is designed for long editing sessions, fast scanning, and precise frame-based corrections. Style controls let you preview subtitle text, border, shadow, and background settings before export.
 
-taption's first public release is planned as a paid upfront app. It does not show banner, interstitial, rewarded, export-gate, ATT, or ad-consent surfaces in the initial public build.
+taption's first public release is a paid upfront app with no ads and no in-app purchases. It contains no advertising and no ad tracking.
 
 taption keeps user-selected subtitle and video files on device unless the user shares or saves output through iOS.
 """
@@ -60,8 +60,8 @@ taption keeps user-selected subtitle and video files on device unless the user s
         "The current build is an on-device SRT subtitle editor for iPad. Public release scope is iPad only, landscape plus portrait integrated edit mode.",
         "Open File accepts SRT, supported video files, matching same-basename SRT/video pairs, and staged desktop .aissproj editable final.srt tracks.",
         "Current user-visible export saves edited SRT through the iOS document exporter.",
-        "First public release configuration is paid upfront with no separate in-app ad-removal product.",
-        "First public release policy suppresses banner, interstitial, rewarded, export-gate, ATT, and ad-consent surfaces.",
+        "First public release is a paid upfront app with no in-app purchases.",
+        "The app contains no advertising: it integrates no advertising SDK, shows no ads, and does no ad tracking (no banner, interstitial, rewarded, export-gate, ATT, or ad-consent surfaces exist in the build).",
         "On-device Auto Caption is included in the paid app; model resources are static, checksum-oriented local ML resource files, not executable code, and are removable from the Auto Caption menu.",
         "Auto Caption and editing must not interrupt playback, dragging, playhead timing adjustment, text editing, or active rendering.",
         "The app does not upload user media, subtitle text, waveform data, Auto Caption drafts, or local diagnostics in the current build."

@@ -304,8 +304,7 @@ extension ContentViewModel {
             self.requestSubtitleVideoExport(
                 styleSettings: self.subtitleStyleSettings,
                 widthMode: .matchLoadedVideo,
-                customWidth: nil,
-                bypassesAdGate: true
+                customWidth: nil
             )
         }
     }
@@ -344,74 +343,6 @@ extension ContentViewModel {
         )
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
             self?.confirmAV1Transcoding()
-        }
-    }
-
-    func requestForcedSRTExportAdGateIfNeeded() {
-        guard ProcessInfo.processInfo.environment["AISS_FORCE_SRT_EXPORT_AD_GATE"] == "1",
-              !didForceSRTExportAdGate else {
-            return
-        }
-        didForceSRTExportAdGate = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-            self.requestSRTExport()
-            self.requestForcedSRTExportAdActionIfNeeded()
-        }
-    }
-
-    private func requestForcedSRTExportAdActionIfNeeded(attempt: Int = 0) {
-        let env = ProcessInfo.processInfo.environment
-        guard let action = env["AISS_FORCE_SRT_EXPORT_AD_ACTION"]?.lowercased(),
-              !didForceSRTExportAdAction else {
-            return
-        }
-
-        guard srtExportAdGatePresentation != nil else {
-            guard attempt < 20 else {
-                logAutomation(
-                    "srt_export_ad_gate_forced_action",
-                    fields: [
-                        "status": .string("timeout"),
-                        "attempt": .int(attempt),
-                        "action": .string(action)
-                    ]
-                )
-                return
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
-                self?.requestForcedSRTExportAdActionIfNeeded(attempt: attempt + 1)
-            }
-            return
-        }
-
-        didForceSRTExportAdAction = true
-        logAutomation(
-            "srt_export_ad_gate_forced_action",
-            fields: [
-                "status": .string("triggered"),
-                "attempt": .int(attempt),
-                "action": .string(action)
-            ]
-        )
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-            switch action {
-            case "save":
-                self.continueSRTExportAfterAdGate()
-            case "save_as", "saveas":
-                self.continueSRTSaveAsAfterAdGate()
-            case "cancel":
-                self.cancelSRTExportAdGate()
-            default:
-                self.didForceSRTExportAdAction = false
-                self.logAutomation(
-                    "srt_export_ad_gate_forced_action",
-                    fields: [
-                        "status": .string("unsupported"),
-                        "attempt": .int(attempt),
-                        "action": .string(action)
-                    ]
-                )
-            }
         }
     }
 

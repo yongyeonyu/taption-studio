@@ -447,17 +447,10 @@ final class ContentViewModel: ObservableObject {
     @Published var isSubtitleVideoExportInProgress = false
     @Published var subtitleVideoExportOperation: SubtitleVideoExportProgressOperation?
     @Published var subtitleVideoExportProgress = 0.0
-    @Published var srtExportAdGatePresentation: ExportAdGatePresentation?
-    @Published var subtitleVideoExportAdGatePresentation: ExportAdGatePresentation?
     @Published var monetizationState: MonetizationState
     @Published var featureAccessSnapshot: FeatureAccessSnapshot
     @Published var internalBuildConfiguration: InternalBuildConfiguration?
     @Published private(set) var showsWhisperSTT2CandidateControls: Bool
-    @Published var requestedPremiumFeaturePrompt: PremiumFeature?
-    @Published var premiumProductPresentation: RemoveAdsProductPresentation
-    @Published var isLaunchInterstitialBlocking = false
-    @Published var isPremiumPurchaseInProgress = false
-    @Published var isPremiumRestoreInProgress = false
     @Published var subtitleStyleSettings: SubtitleStyleSettings
     @Published var editorInterfaceSettings: EditorInterfaceSettings
     @Published var projectReferenceTracks: [AISSProjectReferenceTrackSnapshot]
@@ -661,9 +654,6 @@ final class ContentViewModel: ObservableObject {
     var pendingSRTSavePurpose: SRTSavePurpose = .regular
     var pendingFCPXMLVideoMode: FinalCutProjectExportVideoMode?
     var pendingSRTSaveFormat: SRTSpeakerColorMode?
-    var pendingSRTExportAdRequest: AdMobAdapterRequest?
-    var hasPendingSRTSaveAdRequirement = false
-    var pendingSubtitleVideoExportAdGate: PendingSubtitleVideoExportAdGate?
     var fcpxmlExportPreparedSidecarURL: URL?
     var fcpxmlExportPreparedDirectoryURL: URL?
     var lumaProjectPreparationTask: Task<Void, Never>?
@@ -752,13 +742,6 @@ final class ContentViewModel: ObservableObject {
     let photoLibraryAccessOutcomeProvider: @MainActor @Sendable () -> PhotoLibraryAccessOutcome
     let projectEditableTrackLoader: @Sendable (URL) throws -> AISSProjectEditableTrackLoadResult
     let playbackResourceSampler: @MainActor @Sendable () -> PlaybackResourceSample
-    let removeAdsProductLoader: @Sendable () -> Task<RemoveAdsStoreKitProductLoadResult, Never>
-    let removeAdsEntitlementPurchaser: @Sendable () -> Task<RemoveAdsStoreKitResult, Never>
-    let removeAdsEntitlementRestorer: @Sendable () -> Task<RemoveAdsStoreKitResult, Never>
-    let removeAdsPurchaseRestorer: @Sendable () -> Task<RemoveAdsStoreKitResult, Never>
-    let removeAdsTransactionUpdates: @Sendable () -> AsyncStream<RemoveAdsStoreKitResult>
-    let adMobAdServing: any AdMobAdServing
-    let launchInterstitialPresentationOverride: Bool?
     let recentProjectStore: RecentProjectStore
     let localProjectStore: LocalAISSProjectStore
     let companionFolderAccessStore: CompanionFolderAccessStore
@@ -771,7 +754,6 @@ final class ContentViewModel: ObservableObject {
     let voiceSegmentSpeechTranscriber: any VoiceSegmentSpeechTranscribing
     let voiceInputLiveVADCapturer: any VoiceInputLiveVADCapturing
     let automationLogger: @MainActor (String, [String: AutomationLogValue]) -> Void
-    let srtSaveAdGateOverride: Bool?
     let appEnvironment: AppEnvironment
     let productManager: ProductManager
     let monetizationManager: MonetizationManager
@@ -802,28 +784,17 @@ final class ContentViewModel: ObservableObject {
     var photoLibraryProjectRestoreTraceContext: ProjectOpenTraceContext?
     var cutBoundaryDetectionLastStatus = "idle"
     var cutBoundaryDetectionLastSampleCount = 0
-    var launchInterstitialTask: Task<Void, Never>?
     var playbackPerformanceMonitor = PlaybackPerformanceMonitor()
     var waveformSeekCoalescer = TimelineScrubSeekCoalescer()
     var timelineNavigationSeekCoalescer = TimelineScrubSeekCoalescer()
     var timelineNavigationCoalescedPreviewCount = 0
     var activeTimelineScrubPreviewFrame: Int?
     var photoLibraryVideoLoadRequestID = UUID()
-    var removeAdsEntitlementRestoreTask: Task<Void, Never>?
-    var removeAdsTransactionUpdatesTask: Task<Void, Never>?
-    var premiumProductLoadTask: Task<Void, Never>?
     var activeImportSecurityScopedURLs: [URL] = []
     var activeCompanionFolderAccesses: [ResolvedCompanionFolderAccess] = []
     var importAccessBridgeURLByFileKey: [String: URL] = [:]
     var importPickerMode: ImportPickerMode = .files
     var companionImportSession = CompanionImportSession()
-    var didRequestRemoveAdsEntitlementRestore = false
-    var didStartRemoveAdsTransactionUpdates = false
-    var didRequestLaunchInterstitial = false
-    var didResolveLaunchInterstitialOrdering = false
-    var didLoadPremiumProduct = false
-    var didForceSRTExportAdGate = false
-    var didForceSRTExportAdAction = false
     var didForceVideoWithSubtitlesExport = false
     var didForceSubtitleOnlyExport = false
     var didForceFCPXMLExport = false
@@ -891,12 +862,10 @@ final class ContentViewModel: ObservableObject {
     var whisperProgressiveInteractiveEditActiveUntilUptime: TimeInterval?
     let whisperRecognitionRuntime = WhisperKitRecognitionRuntime()
     let whisperSTT2CandidatePrewarmRuntime = WhisperKitRecognitionRuntime()
-    let srtSaveAdRandomValueProvider: @MainActor () -> Double
-    let srtSaveAdIgnoreTestDefault: Bool
 
     init(
         previewMode: Bool = false,
-        monetizationState: MonetizationState = .free,
+        monetizationState: MonetizationState = .entitled,
         subtitleStyleSettings: SubtitleStyleSettings = .desktopDefault,
         editorInterfaceSettings: EditorInterfaceSettings? = nil,
         waveformLoader: @escaping @MainActor @Sendable (WaveformAsyncLoadRequest) -> Task<WaveformAsyncLoadResult, Never> = WaveformAsyncLoader.load,
@@ -912,31 +881,6 @@ final class ContentViewModel: ObservableObject {
         appEnvironment: AppEnvironment = .current,
         productManager: ProductManager? = nil,
         monetizationManager: MonetizationManager? = nil,
-        removeAdsProductLoader: @escaping @Sendable () -> Task<RemoveAdsStoreKitProductLoadResult, Never> = {
-            Task {
-                await PremiumEntitlementBackend.loadProduct()
-            }
-        },
-        removeAdsEntitlementPurchaser: @escaping @Sendable () -> Task<RemoveAdsStoreKitResult, Never> = {
-            Task {
-                await PremiumEntitlementBackend.purchase()
-            }
-        },
-        removeAdsEntitlementRestorer: @escaping @Sendable () -> Task<RemoveAdsStoreKitResult, Never> = {
-            Task {
-                await PremiumEntitlementBackend.currentEntitlement(restored: true)
-            }
-        },
-        removeAdsPurchaseRestorer: @escaping @Sendable () -> Task<RemoveAdsStoreKitResult, Never> = {
-            Task {
-                await PremiumEntitlementBackend.restore()
-            }
-        },
-        removeAdsTransactionUpdates: @escaping @Sendable () -> AsyncStream<RemoveAdsStoreKitResult> = {
-            PremiumEntitlementBackend.transactionUpdates()
-        },
-        adMobAdServing: any AdMobAdServing = ContentViewModel.defaultAdMobAdServing(),
-        launchInterstitialPresentationOverride: Bool? = nil,
         recentProjectStore: RecentProjectStore? = nil,
         localProjectStore: LocalAISSProjectStore? = nil,
         companionFolderAccessStore: CompanionFolderAccessStore? = nil,
@@ -948,11 +892,6 @@ final class ContentViewModel: ObservableObject {
         subtitleAutosaveDebounceInterval: TimeInterval = 0.5,
         voiceSegmentSpeechTranscriber: (any VoiceSegmentSpeechTranscribing)? = nil,
         voiceInputLiveVADCapturer: (any VoiceInputLiveVADCapturing)? = nil,
-        srtSaveAdGateOverride: Bool? = nil,
-        srtSaveAdRandomValueProvider: @escaping @MainActor () -> Double = {
-            Double.random(in: 0..<1)
-        },
-        srtSaveAdIgnoreTestDefault: Bool = false,
         automationLogger: @escaping @MainActor (String, [String: AutomationLogValue]) -> Void = { event, fields in
             AutomationLogger.shared.log(event, fields: fields)
         },
@@ -1040,7 +979,6 @@ final class ContentViewModel: ObservableObject {
             )
             : nil
         self.showsWhisperSTT2CandidateControls = appEnvironment.supportsInternalBuildControls
-        self.premiumProductPresentation = .unavailable
         self.subtitleStyleSettings = initialSubtitleStyleSettings
         self.savedSubtitleStyleBaseline = initialSubtitleStyleSettings
         let storedEditorInterfaceSettings = editorInterfaceSettings
@@ -1104,13 +1042,6 @@ final class ContentViewModel: ObservableObject {
         self.photoLibraryAccessOutcomeProvider = photoLibraryAccessOutcomeProvider
         self.projectEditableTrackLoader = projectEditableTrackLoader
         self.playbackResourceSampler = playbackResourceSampler
-        self.removeAdsProductLoader = removeAdsProductLoader
-        self.removeAdsEntitlementPurchaser = removeAdsEntitlementPurchaser
-        self.removeAdsEntitlementRestorer = removeAdsEntitlementRestorer
-        self.removeAdsPurchaseRestorer = removeAdsPurchaseRestorer
-        self.removeAdsTransactionUpdates = removeAdsTransactionUpdates
-        self.adMobAdServing = adMobAdServing
-        self.launchInterstitialPresentationOverride = launchInterstitialPresentationOverride
         self.recentProjectStore = resolvedRecentProjectStore
         self.localProjectStore = resolvedLocalProjectStore
         self.companionFolderAccessStore = resolvedCompanionFolderAccessStore
@@ -1128,27 +1059,9 @@ final class ContentViewModel: ObservableObject {
         self.voiceSegmentSpeechTranscriber = voiceSegmentSpeechTranscriber ?? VoiceSegmentSpeechTranscriberFactory.makeFromEnvironment()
         self.voiceInputLiveVADCapturer = voiceInputLiveVADCapturer ?? VoiceInputLiveVADCapturerFactory.makeFromEnvironment()
         self.automationLogger = automationLogger
-        self.srtSaveAdGateOverride = srtSaveAdGateOverride
-        self.srtSaveAdRandomValueProvider = srtSaveAdRandomValueProvider
-        self.srtSaveAdIgnoreTestDefault = srtSaveAdIgnoreTestDefault
-        self.hasPendingSRTSaveAdRequirement = Self.isRunningTests()
-            ? false
-            : UserDefaults.standard.bool(forKey: Self.pendingSRTSaveAdRequirementDefaultsKey)
         self.appEnvironment = appEnvironment
         self.productManager = resolvedProductManager
         self.monetizationManager = resolvedMonetizationManager
-        let shouldPresentLaunchInterstitial = Self.shouldAutomaticallyPresentLaunchInterstitial(
-            environment: appEnvironment.environment,
-            override: launchInterstitialPresentationOverride
-        )
-        let launchInterstitialMonetizationState = Self.launchInterstitialMonetizationState(
-            from: resolvedMonetizationState,
-            appEnvironment: appEnvironment,
-            environment: appEnvironment.environment
-        )
-        self.isLaunchInterstitialBlocking = !previewMode
-            && shouldPresentLaunchInterstitial
-            && !launchInterstitialMonetizationState.removesAds
 
         self.progressObserver = NotificationCenter.default.addObserver(
             forName: Notification.Name("WaveformSpeechRegionLoadProgress"),
@@ -1217,14 +1130,10 @@ final class ContentViewModel: ObservableObject {
                 try? FileManager.default.removeItem(at: outputURL)
             }
         }
-        premiumProductLoadTask?.cancel()
-        removeAdsEntitlementRestoreTask?.cancel()
-        removeAdsTransactionUpdatesTask?.cancel()
         voiceScriptRecordingExportTask?.cancel()
         waveformSpeechRegionSession.loadTask?.cancel()
         waveformSpeechRegionSession.deferredStartTask?.cancel()
         waveformSpeechRegionDisplayProgressTask?.cancel()
-        launchInterstitialTask?.cancel()
         nleMultisourceCompositionTask?.cancel()
         nleMultisourceCompositionInFlightRequest = nil
         pendingNLEMultisourcePlaybackGeneration = nil
@@ -2000,25 +1909,9 @@ final class ContentViewModel: ObservableObject {
         logAutomation("screen_viewed", fields: ["screen": .string("editor")])
         reacquireSelectedFileSecurityScopes()
         reacquireCompanionFolderSecurityScopes()
-        loadPremiumProductIfNeeded()
         refreshFeatureAccessSnapshot()
         let environment = appEnvironment.environment
-        let launchEnvironment = Self.launchInterstitialEnvironmentForStart(environment: environment)
-        refreshLaunchInterstitialBlocking(environment: launchEnvironment)
-        if let debugOverride = MonetizationState.debugPremiumOverride(
-            from: environment
-        ) {
-            updateMonetizationState(debugOverride)
-        }
-
-        scheduleLaunchInterstitialIfNeeded(environment: launchEnvironment, context: "launch")
-
-        if Self.shouldAutoRestoreRemoveAdsEntitlementOnLaunch(environment: environment) {
-            startRemoveAdsTransactionUpdatesIfNeeded()
-            restoreRemoveAdsEntitlementIfNeeded()
-        }
         preloadLocalFixturesIfNeeded()
-        requestForcedSRTExportAdGateIfNeeded()
         applyForcedModelStorageFixtureIfNeeded(environment: environment)
         // Whisper model hydration (full-directory SHA-256 of every installed
         // model, GB-scale) is moved off the main actor and chained with the

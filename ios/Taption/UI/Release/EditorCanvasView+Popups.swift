@@ -99,17 +99,11 @@ extension EditorCanvasView {
         }
     }
 
+    // The paid-upfront app entitles every feature, so a premium upsell prompt is
+    // never shown. This no-op keeps the (now unreachable) locked-feature branches
+    // compiling without reintroducing any purchase surface.
     func presentPremiumFeaturePrompt(_ feature: PremiumFeature) {
-        prepareNonTextPopupPresentation("premium_feature")
-        premiumFeaturePrompt = feature
-    }
-
-    func dismissPremiumFeaturePrompt() {
-        if premiumFeaturePrompt != nil {
-            premiumFeaturePrompt = nil
-        } else {
-            onDismissExternalPremiumFeaturePrompt()
-        }
+        _ = feature
     }
 
     func requestSubtitleMergeProposal(_ proposal: SubtitleSegmentMergeProposal) {
@@ -890,7 +884,6 @@ extension EditorCanvasView {
                     showsVoiceSettings: featureAccessSnapshot.voiceTools.isVisible,
                     showsSpeakerSettings: featureAccessSnapshot.speakerSettings.isVisible,
                     internalBuildConfiguration: internalBuildConfiguration,
-                    showsAdPrivacyOptions: isAdPrivacyOptionsRequired,
                     showsDiagnosticsLogExport: true,
                     temporaryWorkspaceUsage: temporaryWorkspaceUsage,
                     whisperModelStorageSummary: whisperModelStorageSummary,
@@ -905,20 +898,11 @@ extension EditorCanvasView {
                     onUpdateInternalProductSurfaceMode: onUpdateInternalProductSurfaceMode,
                     onUpdateInternalAccessMode: onUpdateInternalAccessMode,
                     onResetInternalBuildConfiguration: onResetInternalBuildConfiguration,
-                    onRequestPremiumFeature: { feature in
-                        presentPremiumFeaturePrompt(feature)
-                    },
+                    onRequestPremiumFeature: { _ in },
                     onRefreshTemporaryWorkspaceUsage: onRefreshTemporaryWorkspaceUsage,
                     onClearTemporaryWorkspace: onClearTemporaryWorkspace,
                     onPrepareDiagnosticsLogPackage: {
                         prepareDiagnosticsLogPackageForSharing()
-                    },
-                    onOpenAdPrivacyOptions: {
-                        isEditorSettingsPopupPresented = false
-                        editorSettingsInitialCategory = .control
-                        editorSettingsOpensWaveformVADAdvanced = false
-                        returnsToVideoAnalysisAfterSettings = false
-                        onOpenAdPrivacyOptions()
                     },
                     onOpenSubtitleLearning: {
                         guard SubtitleLearningFeature.isEnabled else {
@@ -962,15 +946,11 @@ extension EditorCanvasView {
                             isPremiumActive: isPremiumActive
                         )
                     }(),
-                    onPurchase: onPurchasePremium,
-                    onRestore: onRestorePremium,
                     onCancel: {
                         liveSubtitleStyleSettings = nil
                         isSubtitleStylePopupPresented = false
                     },
-                    onRequestPremiumFeature: { feature in
-                        presentPremiumFeaturePrompt(feature)
-                    },
+                    onRequestPremiumFeature: { _ in },
                     onExportSubtitleVideo: { settings, widthMode, customWidth in
                         liveSubtitleStyleSettings = nil
                         isSubtitleStylePopupPresented = false
@@ -1159,23 +1139,6 @@ extension EditorCanvasView {
                     onToggleAdminMode: onToggleAdminMode
                 )
             }
-            if let displayedPremiumFeaturePrompt {
-                PremiumFeaturePopupView(
-                    feature: displayedPremiumFeaturePrompt,
-                    product: premiumProductPresentation,
-                    isPurchasing: isPremiumPurchaseInProgress,
-                    isRestoring: isPremiumRestoreInProgress,
-                    onPurchase: {
-                        onPurchasePremium()
-                    },
-                    onRestore: {
-                        onRestorePremium()
-                    },
-                    onDismiss: {
-                        dismissPremiumFeaturePrompt()
-                    }
-                )
-            }
             if let draft = pendingSubtitleTimeEditDraft {
                 ZStack {
                     Color.black.opacity(0.58)
@@ -1197,21 +1160,6 @@ extension EditorCanvasView {
                     .padding(.vertical, 8)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-            if let exportGate = srtExportAdGatePresentation {
-                ExportAdGatePlaceholderView(
-                    presentation: exportGate,
-                    onSave: onContinueSRTExportAdGate,
-                    onSaveAs: onContinueSRTSaveAsAdGate,
-                    onCancel: onCancelSRTExportAdGate
-                )
-            }
-            if let exportGate = subtitleVideoExportAdGatePresentation {
-                TimedExportAdGateView(
-                    presentation: exportGate,
-                    onContinue: onContinueSubtitleVideoExportAdGate,
-                    onCancel: onCancelSubtitleVideoExportAdGate
-                )
             }
             if let speakerSavePrompt = subtitleSpeakerSavePrompt {
                 ZStack {

@@ -113,9 +113,16 @@ struct ContentViewModelTests {
         #expect(model.isHomeScreen == true)
         #expect(model.waveformCache.isEmpty == true)
         #expect(model.waveformLoadState == .idle)
-        #expect(model.monetizationState == .free)
-        #expect(model.purchaseStateLabel == AppUIStrings.purchaseStateFreeTitle)
-        #expect(model.srtExportAdDecision.format == .shortInterstitial)
+        #expect(model.monetizationState == .entitled)
+        #expect(model.monetizationState.isEntitled)
+    }
+
+    // The paid-upfront app saves directly with no ad gate and no Save As chooser.
+    @Test func requestSRTExportRoutesToSaveActionWithoutAdGate() {
+        let model = ContentViewModel(previewMode: false)
+        model.requestSRTExport()
+        #expect(model.pendingSRTSaveAction == .save)
+        #expect(model.isSRTExportPresented == true)
     }
 
     @Test func postSTTPlaybackTimeUpdateDeferralStillPublishesPlayTimeForLightweightSurfaces() {

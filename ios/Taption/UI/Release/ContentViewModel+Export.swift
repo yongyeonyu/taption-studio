@@ -10,17 +10,10 @@ import UIKit
 
 // MARK: - Export Extension
 extension ContentViewModel {
-    static let srtSaveAdProbability: Double = 0.20
-    static let pendingSRTSaveAdRequirementDefaultsKey = "taption_pending_srt_save_ad_requirement"
-
+    // The paid-upfront app has no ads: SRT save proceeds directly (in place /
+    // into the project). There is no separate Save As affordance.
     func requestSRTExport() {
         pendingSRTSavePurpose = .regular
-        let adDecision = requestSRTSaveAdDecision()
-        setPendingSRTSaveAdRequirement(adDecision.shouldShowAd)
-
-        let adRequest = AdMobAdUnitCatalog.request(for: adDecision, context: "srt_export")
-        let currentFilename = activeSRTSaveFilename
-        let saveAsFilename = SRTExport.nextSaveAsFilename(for: activeSRTSaveURL)
         let voiceScriptExportItems = voiceScriptState.recordingExportItems(
             for: subtitles,
             baseName: voiceScriptSaveBaseName
@@ -33,12 +26,6 @@ extension ContentViewModel {
             "srt_export_requested",
             fields: [
                 "subtitle_count": .int(subtitles.count),
-                "ad_placement": .string(adDecision.placement.rawValue),
-                "purchase_state": .string(adDecision.purchaseState),
-                "ad_required": .bool(adDecision.shouldShowAd),
-                "ad_format": .string(adDecision.format.rawValue),
-                "required_watch_seconds": .int(adDecision.requiredWatchSeconds ?? 0),
-                "decision_reason": .string(adDecision.reason),
                 "voice_script_recording_count": .int(voiceScriptExportItems.count),
                 "status": .string("ready")
             ]
@@ -56,23 +43,7 @@ extension ContentViewModel {
             )
         }
 
-        pendingSRTExportAdRequest = adRequest
-        guard adRequest.shouldShowAd else {
-            routeConfirmedSRTSave(.save)
-            return
-        }
-
-        srtExportAdGatePresentation = ExportAdGatePresentation.presentation(
-            for: adRequest,
-            changedSubtitleCount: unsavedSubtitleChanges.changedSegmentCount,
-            textChangeCount: unsavedSubtitleChanges.textChangedIDs.count,
-            timingChangeCount: unsavedSubtitleChanges.timingChangedIDs.count,
-            currentFilename: currentFilename,
-            saveAsFilename: saveAsFilename
-        )
-        statusMessage = AppUIStrings.srtExportAdGateReadyMessage
-
-        preloadAdIfNeeded(adRequest)
+        routeConfirmedSRTSave(.save)
     }
 
 
@@ -113,7 +84,7 @@ extension ContentViewModel {
         if let previousStatus = srtExportStatusBeforeRequest {
             statusMessage = previousStatus
         } else {
-            statusMessage = AppUIStrings.srtExportAdGateCancelledMessage
+            statusMessage = AppUIStrings.srtExportCancelledMessage
         }
     }
 
@@ -222,7 +193,7 @@ extension ContentViewModel {
 
         var activeSRTSaveFilename: String {
             let filename = activeSRTSaveURL?.lastPathComponent.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            return filename.isEmpty ? AppUIStrings.exportAdGateCurrentFileFallback : filename
+            return filename.isEmpty ? AppUIStrings.exportCurrentFileFallback : filename
         }
 
         var effectiveSRTSaveFormat: SRTSpeakerColorMode {
@@ -250,7 +221,7 @@ extension ContentViewModel {
         }
 
         var canUseSpeakerColorTaggedSRT: Bool {
-            monetizationState.removesAds
+            monetizationState.isEntitled
         }
 
         func srtExportContent(for saveFormat: SRTSpeakerColorMode) -> String {
@@ -334,73 +305,6 @@ extension ContentViewModel {
                 displayStem: subtitleAutosaveDisplayStem,
                 rawIdentity: rawIdentity
             )
-        }
-
-        var purchaseStateLabel: String {
-            switch monetizationState.plan {
-            case .free:
-                return AppUIStrings.purchaseStateFreeTitle
-            case .removeAds:
-                return AppUIStrings.purchaseStateRemoveAdsTitle
-            }
-        }
-
-        var srtExportAdDecision: MonetizationAdDecision {
-            MonetizationPolicy.decision(for: .srtExport, state: monetizationState)
-        }
-
-        func requestSRTSaveAdDecision() -> MonetizationAdDecision {
-            let baseDecision = srtExportAdDecision
-            guard baseDecision.shouldShowAd else {
-                setPendingSRTSaveAdRequirement(false)
-                return baseDecision
-            }
-
-            if hasPendingSRTSaveAdRequirement {
-                return MonetizationAdDecision(
-                    placement: baseDecision.placement,
-                    purchaseState: baseDecision.purchaseState,
-                    shouldShowAd: true,
-                    format: baseDecision.format,
-                    requiredWatchSeconds: baseDecision.requiredWatchSeconds,
-                    reason: "save_requirement_pending"
-                )
-            }
-
-            let shouldShowAd: Bool
-            let reason: String
-
-            if let srtSaveAdGateOverride {
-                shouldShowAd = srtSaveAdGateOverride
-                reason = shouldShowAd ? "save_probability_override_hit" : "save_probability_override_skip"
-            } else if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil && !srtSaveAdIgnoreTestDefault {
-                shouldShowAd = true
-                reason = "save_probability_test_default"
-            } else {
-                shouldShowAd = srtSaveAdRandomValueProvider() < Self.srtSaveAdProbability
-                reason = shouldShowAd ? "save_probability_hit_20_percent" : "save_probability_skip_20_percent"
-            }
-
-            return MonetizationAdDecision(
-                placement: baseDecision.placement,
-                purchaseState: baseDecision.purchaseState,
-                shouldShowAd: shouldShowAd,
-                format: shouldShowAd ? baseDecision.format : .none,
-                requiredWatchSeconds: shouldShowAd ? baseDecision.requiredWatchSeconds : nil,
-                reason: reason
-            )
-        }
-
-        func setPendingSRTSaveAdRequirement(_ isRequired: Bool) {
-            hasPendingSRTSaveAdRequirement = isRequired
-            guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else {
-                return
-            }
-            UserDefaults.standard.set(isRequired, forKey: Self.pendingSRTSaveAdRequirementDefaultsKey)
-        }
-
-        var homeBannerAdPresentation: HomeBannerAdPresentation {
-            HomeBannerAdPresentation.presentation(for: monetizationState)
         }
 
         var importPickerAllowedContentTypes: [UTType] {

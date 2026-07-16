@@ -48,9 +48,6 @@ struct EditorCanvasView: View {
     let timelineDuration: TimeInterval
     let isHomeScreen: Bool
     let recentProjects: [RecentProjectEntry]
-    let homeBannerAdPresentation: HomeBannerAdPresentation
-    let srtExportAdGatePresentation: ExportAdGatePresentation?
-    let subtitleVideoExportAdGatePresentation: ExportAdGatePresentation?
     let subtitleImportRepairPrompt: SubtitleImportRepairPromptState?
     let subtitleSpeakerSavePrompt: SubtitleSpeakerSavePromptState?
     let av1TranscodingPrompt: AV1TranscodingAlertPromptState?
@@ -132,15 +129,7 @@ struct EditorCanvasView: View {
     let featureAccessSnapshot: FeatureAccessSnapshot
     let internalBuildConfiguration: InternalBuildConfiguration?
     let showsSTT2CandidateControls: Bool
-    let externalPremiumFeaturePrompt: PremiumFeature?
-    let premiumProductPresentation: RemoveAdsProductPresentation
-    let isPremiumPurchaseInProgress: Bool
-    let isPremiumRestoreInProgress: Bool
-    let onPurchasePremium: () -> Void
-    let onRestorePremium: () -> Void
-    let onDismissExternalPremiumFeaturePrompt: () -> Void
     let editorInterfaceSettings: EditorInterfaceSettings
-    let isAdPrivacyOptionsRequired: Bool
     let isVideoLoaded: Bool
     let isSubtitleVideoExportInProgress: Bool
     let subtitleVideoExportOperation: SubtitleVideoExportProgressOperation?
@@ -199,11 +188,6 @@ struct EditorCanvasView: View {
     let onSaveSRT: () -> Void
     let onExportFCPXML: (FinalCutProjectExportVideoMode) -> Void
     let onExportLuma: () -> Void
-    let onContinueSRTExportAdGate: () -> Void
-    let onContinueSRTSaveAsAdGate: () -> Void
-    let onCancelSRTExportAdGate: () -> Void
-    let onContinueSubtitleVideoExportAdGate: () -> Void
-    let onCancelSubtitleVideoExportAdGate: () -> Void
     let onCancelSubtitleVideoExport: () -> Void
     let onConfirmSpeakerTaggedSRTSave: (Bool) -> Void
     let onCancelSpeakerTaggedSRTSave: () -> Void
@@ -231,7 +215,6 @@ struct EditorCanvasView: View {
     let onRefreshTemporaryWorkspaceUsage: () -> Void
     let onClearTemporaryWorkspace: () -> Void
     let onPrepareDiagnosticsLogPackage: () throws -> URL
-    let onOpenAdPrivacyOptions: () -> Void
     let onHelp: () -> Void
     let onExit: () -> Void
     let onAdjustSubtitleBoundary: (UUID, SubtitleBoundaryEdge, Int) -> SubtitleSegmentMergeProposal?
@@ -309,7 +292,6 @@ struct EditorCanvasView: View {
     /// settings popup returns to the VAD menu instead of dropping to the editor
     /// (owner: "고급에서 나올 때 VAD 메뉴로 나가게").
     @State var returnsToVideoAnalysisAfterSettings = false
-    @State var premiumFeaturePrompt: PremiumFeature?
     @State var isVoiceInputPanelPresented = false
     @State var voiceInputBoundaryStartFrame: Int?
     @State var isVideoInfoPopupPresented = false
@@ -370,10 +352,6 @@ struct EditorCanvasView: View {
 
     var effectiveSubtitleStyleSettings: SubtitleStyleSettings {
         (liveSubtitleStyleSettings ?? subtitleStyleSettings).normalized
-    }
-
-    var displayedPremiumFeaturePrompt: PremiumFeature? {
-        premiumFeaturePrompt ?? externalPremiumFeaturePrompt
     }
 
     var activeKeyboardNavigationMode: KeyboardNavigationOverlayMode? {
@@ -620,7 +598,6 @@ struct EditorCanvasView: View {
             && pendingTimelineMarkerMemo == nil
             && !isSubtitleStylePopupPresented
             && !isWhisperRecognitionPopupPresented
-            && srtExportAdGatePresentation == nil
     }
 
     var isPendingSliceDraftInteractionPresented: Bool {
@@ -668,7 +645,7 @@ struct EditorCanvasView: View {
             let usesPhonePortraitTopCompaction = baseLayoutMode == .phonePortrait
             let topReservedHeight = EditorTopBannerLayout.paidPublicReservedHeight(
                 safeAreaTop: proxy.safeAreaInsets.top,
-                legacyBannerVisible: homeBannerAdPresentation.isVisible,
+                legacyBannerVisible: false,
                 usesPhonePortraitTopCompaction: usesPhonePortraitTopCompaction
             )
             let layoutKeyboardFocus = EditorWidgetLayoutBuilder.layoutFocusContextForEditorCanvas(
@@ -959,11 +936,6 @@ struct EditorCanvasView: View {
         }
         .onChange(of: isVideoLoaded) { _, _ in
             requestForcedVideoDependentPopupsIfNeeded()
-        }
-        .onChange(of: isPremiumActive) { _, newValue in
-            if newValue {
-                premiumFeaturePrompt = nil
-            }
         }
         .onChange(of: textInputNavigationController.isKeyboardRetentionActive) { oldValue, newValue in
             if oldValue && !newValue {

@@ -3,19 +3,14 @@ import Testing
 @testable import Taption
 
 struct EditorWidgetLayoutTests {
-    @Test func topBannerAdSizingFitsReservedContentSlot() {
+    // The paid-upfront app has no ad banner; only the reserved top-chrome height
+    // survives (the HomeBannerAd* sizing enums were removed with the ad engine).
+    @Test func topBannerReservedHeightFitsContentSlot() {
         let tabletReservedHeight = EditorTopBannerLayout.reservedHeight(for: CGSize(width: 1366, height: 1024))
         let compactReservedHeight = EditorTopBannerLayout.reservedHeight(for: CGSize(width: 1200, height: 800))
 
         #expect(tabletReservedHeight == 102)
         #expect(compactReservedHeight == 84)
-        #expect(HomeBannerAdSizing.standardSize(for: CGSize(width: 1456, height: 180)) == .leaderboard)
-        #expect(HomeBannerAdSizing.standardSize(for: CGSize(width: 1366, height: tabletReservedHeight - 12)) == .fullBanner)
-        #expect(HomeBannerAdSizing.standardSize(for: CGSize(width: 700, height: compactReservedHeight - 12)) == .fullBanner)
-        #expect(HomeBannerAdSizing.standardSize(for: CGSize(width: 280, height: 40)) == .banner)
-        #expect(HomeBannerAdStandardSize.leaderboard.cgSize == CGSize(width: 728, height: 90))
-        #expect(HomeBannerAdStandardSize.fullBanner.cgSize == CGSize(width: 468, height: 60))
-        #expect(HomeBannerAdStandardSize.banner.cgSize == CGSize(width: 320, height: 50))
     }
 
     @Test func padLandscapeLayoutUsesSeparateMovableWidgetSpecs() {

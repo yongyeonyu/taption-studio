@@ -501,7 +501,7 @@ extension ContentViewModelTests {
     }
 
     @Test func loadedExitClosesSessionWithoutRequestingAppTermination() {
-        let model = ContentViewModel(previewMode: false, monetizationState: .removeAdsActive)
+        let model = ContentViewModel(previewMode: false, monetizationState: .entitled)
         let appExitRequester = RecordingAppExitRequester()
         model.subtitles = SubtitleSegment.examples
 
@@ -530,7 +530,7 @@ extension ContentViewModelTests {
         var exitedEvents: [[String: AutomationLogValue]] = []
         let model = ContentViewModel(
             previewMode: false,
-            monetizationState: .removeAdsActive,
+            monetizationState: .entitled,
             automationLogger: { event, fields in
                 if event == "exit_request_routed" { routedEvents.append(fields) }
                 if event == "editor_session_exited" { exitedEvents.append(fields) }
