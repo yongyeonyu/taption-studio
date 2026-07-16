@@ -116,6 +116,14 @@ enum BottomMenuStatusPresentation {
     }
 }
 
+enum BottomMenuSavePresentation {
+    static let dirtyTextHex = "#FF3B30"
+
+    static func dirtyColor() -> Color {
+        SpeakerPalette.color(hex: dirtyTextHex)
+    }
+}
+
 enum WhisperRecognitionMenuPresentation {
     static func canDownloadModel(_ modelID: WhisperRecognitionModelID) -> Bool {
         WhisperRecognitionModelCatalog.runtimeDownloadIsSupported(for: modelID)

@@ -317,6 +317,71 @@ extension ContentViewModelTests {
         #expect(recorder.events.filter { $0.0 == "project_save_duplicate_ignored" }.count == 1)
     }
 
+    @Test func projectSaveUpdatesSubtitleAndCompleteAssetsPackageThenClearsDirtyState() async throws {
+        let recorder = AutomationEventRecorder()
+        let localProject = makeLocalProjectStore()
+        defer { try? FileManager.default.removeItem(at: localProject.directory.deletingLastPathComponent()) }
+        let model = ContentViewModel(
+            previewMode: false,
+            localProjectStore: localProject.store,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+        model.selectedPhotoLibraryVideoIdentifier = "photos-complete-project-save-fixture"
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 3,
+            currentFrame: 0,
+            totalFrames: 90,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080),
+            sourceName: "Complete Project.mov"
+        )
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 0, end: 1.2, text: "Initial project line")
+        ]
+
+        model.requestProjectSave()
+        await waitForViewModelTasks(until: {
+            model.statusMessage.hasPrefix("Project saved:")
+                && model.explicitProjectSaveTask == nil
+        })
+
+        let projectURL = try #require(model.loadedAISSProjectURL)
+        let subtitleID = try #require(model.subtitles.first?.id)
+        model.updateSubtitleText(
+            for: subtitleID,
+            to: "Updated project subtitle\nSpeaker-tagged second line"
+        )
+        model.assignNextSpeaker(to: subtitleID, lineIndex: 0, lineCount: 2)
+        #expect(model.hasUnsavedPersistenceMetadataChanges)
+
+        model.requestProjectSave()
+        await waitForViewModelTasks(until: {
+            model.statusMessage.hasPrefix("Project saved:")
+                && !model.hasUnsavedPersistenceMetadataChanges
+                && model.explicitProjectSaveTask == nil
+        })
+
+        let assetsURL = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: projectURL)
+        let srtURL = TaptionFCPXMLProjectWriter.srtSidecarURL(for: projectURL)
+        let stateURL = TaptionFCPXMLProjectWriter.sidecarURL(for: projectURL)
+        let manifestURL = TaptionFCPXMLProjectWriter.manifestURL(for: projectURL)
+        #expect(FileManager.default.fileExists(atPath: projectURL.path))
+        #expect(FileManager.default.fileExists(atPath: assetsURL.path))
+        #expect(FileManager.default.fileExists(atPath: srtURL.path))
+        #expect(FileManager.default.fileExists(atPath: stateURL.path))
+        #expect(FileManager.default.fileExists(atPath: manifestURL.path))
+        let savedSRT = try String(contentsOf: srtURL, encoding: .utf8)
+        #expect(savedSRT.contains("Updated project subtitle"))
+        #expect(savedSRT.contains("Speaker-tagged second line"))
+        #expect(try TaptionFCPXMLProjectAssetsReader.validatedState(for: projectURL) != nil)
+        #expect(!model.hasUnsavedPersistenceMetadataChanges)
+        #expect(model.subtitleSpeakerSavePrompt == nil)
+        #expect(recorder.events.filter { $0.0 == "fcpxml_project_saved" }.count == 2)
+    }
+
     @Test func directSaveWritesSubtitleMetadataSidecarAndReloadRestoresSpeakerAvatarState() async throws {
         let model = ContentViewModel(previewMode: false)
         let fixture = try makePairedFixture(stem: "direct_save_metadata")

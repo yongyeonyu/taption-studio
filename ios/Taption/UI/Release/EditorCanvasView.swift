@@ -44,6 +44,7 @@ struct EditorCanvasView: View {
     let overlappingSubtitleIDs: Set<UUID>
     let lintedSubtitleIDs: Set<UUID>
     let unsavedSubtitleChanges: SubtitleUnsavedChangeSet
+    let hasUnsavedPersistenceMetadataChanges: Bool
     let timelineTotalFrames: Int
     let timelineDuration: TimeInterval
     let isHomeScreen: Bool
@@ -616,7 +617,7 @@ struct EditorCanvasView: View {
     }
 
     var bottomMenuSelectionID: BottomMenuItemID? {
-        if BottomMenuStatusPresentation.showsProjectSaveFeedback(statusMessage) {
+        if hasUnsavedPersistenceMetadataChanges {
             return .save
         }
         if isEditorSettingsPopupPresented {
@@ -1248,7 +1249,14 @@ struct EditorCanvasView: View {
             onPrepareEnglishTranslation()
         }
         handlers.onEditMode = editSelectedSubtitleForKeyboardShortcut
-        handlers.onSaveProject = onSaveSRT
+        handlers.onSaveProject = {
+            NotificationCenter.default.post(
+                name: .taptionCommitPendingSubtitleTextEdits,
+                object: nil
+            )
+            persistCurrentTimelineWorkspace()
+            onSaveSRT()
+        }
         handlers.onMicrophone = { beginDirectVoiceInputMode() }
         handlers.onUndo = { _ = onUndoSubtitleEdit() }
         handlers.onRedo = { _ = onRedoSubtitleEdit() }

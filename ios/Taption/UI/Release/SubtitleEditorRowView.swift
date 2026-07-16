@@ -272,6 +272,13 @@ struct SubtitleEditorRowView: View, Equatable {
         .onDisappear {
             flushPendingTextCommit()
         }
+        .onReceive(
+            NotificationCenter.default.publisher(
+                for: .taptionCommitPendingSubtitleTextEdits
+            )
+        ) { _ in
+            flushPendingTextCommitForProjectSave()
+        }
         .onChange(of: isTextFocused) { _, focused in
             if !focused {
                 flushPendingTextCommit()
@@ -352,6 +359,11 @@ struct SubtitleEditorRowView: View, Equatable {
         pendingTextCommitTask?.cancel()
         pendingTextCommitTask = nil
         onEditText(segment.id, draftText)
+    }
+
+    func flushPendingTextCommitForProjectSave() {
+        guard pendingTextCommitTask != nil else { return }
+        flushPendingTextCommit()
     }
 
     var isEditingText: Bool {
@@ -440,4 +452,10 @@ struct SubtitleEditorRowView: View, Equatable {
     var hasAnyActiveEditingSession: Bool {
         activeEditingSubtitleEditorID != nil
     }
+}
+
+extension Notification.Name {
+    static let taptionCommitPendingSubtitleTextEdits = Notification.Name(
+        "taption.commit_pending_subtitle_text_edits"
+    )
 }

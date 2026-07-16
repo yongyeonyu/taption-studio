@@ -5175,6 +5175,63 @@ final class TaptionUITests: XCTestCase {
     }
 
     @MainActor
+    func testPadTopActionRailPlacesSubtitleAndVideoControlsAboveContent() throws {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let app = launchAppWithLocalFixture()
+
+        let subtitleSearch = app.buttons["button.subtitle_editor.search"]
+        let subtitleClose = app.buttons["button.subtitle_editor.close_subtitles"]
+        let firstSubtitleRow = app.otherElements["row.subtitle_segment.1"]
+        let canvasSettings = app.buttons["button.video.canvas_settings"]
+        let videoInfo = app.descendants(matching: .any)["button.video.info"]
+        let videoClose = app.buttons["button.video.close"]
+
+        XCTAssertTrue(subtitleSearch.waitForExistence(timeout: 10), "Missing subtitle search action")
+        XCTAssertTrue(subtitleClose.waitForExistence(timeout: 10), "Missing subtitle close action")
+        XCTAssertTrue(firstSubtitleRow.waitForExistence(timeout: 10), "Missing first subtitle row")
+        XCTAssertTrue(canvasSettings.waitForExistence(timeout: 10), "Missing Canvas action")
+        XCTAssertTrue(videoInfo.waitForExistence(timeout: 10), "Missing video source action")
+        XCTAssertTrue(videoClose.waitForExistence(timeout: 10), "Missing video close action")
+
+        XCTAssertTrue(subtitleSearch.isHittable, "Subtitle search must stay hittable in the top rail")
+        XCTAssertTrue(subtitleClose.isHittable, "Subtitle close must stay hittable in the top rail")
+        XCTAssertTrue(canvasSettings.isHittable, "Canvas menu must stay hittable in the top rail")
+        XCTAssertTrue(videoInfo.isHittable, "Video source menu must stay hittable in the top rail")
+        XCTAssertTrue(videoClose.isHittable, "Video close must stay hittable in the top rail")
+
+        XCTAssertLessThanOrEqual(
+            subtitleSearch.frame.maxY,
+            firstSubtitleRow.frame.minY + 1,
+            "Subtitle search must sit above the first subtitle row"
+        )
+        XCTAssertLessThanOrEqual(
+            subtitleClose.frame.maxY,
+            firstSubtitleRow.frame.minY + 1,
+            "Subtitle close must sit above the first subtitle row"
+        )
+        XCTAssertLessThan(
+            subtitleSearch.frame.maxX,
+            subtitleClose.frame.minX,
+            "Subtitle top rail order must be search then close"
+        )
+        XCTAssertLessThan(
+            abs(subtitleSearch.frame.midY - canvasSettings.frame.midY),
+            8,
+            "Subtitle and video left actions must share one top rail"
+        )
+        XCTAssertLessThan(
+            abs(videoInfo.frame.midY - canvasSettings.frame.midY),
+            8,
+            "Video source and Canvas actions must share one top rail"
+        )
+        XCTAssertLessThan(
+            abs(videoClose.frame.midY - canvasSettings.frame.midY),
+            8,
+            "Video close and Canvas actions must share one top rail"
+        )
+    }
+
+    @MainActor
     func testReadOnlySubtitleEditorRowSelectionKeepsPlaybackSynchronized() throws {
         XCUIDevice.shared.orientation = .portrait
         let readOnlyZoomVideoPath = try makeRepeatedReadOnlyZoomVideoFixture()

@@ -498,7 +498,8 @@ extension EditorCanvasView {
                 timelineMarkerFrames: timelineMarkers.map(\.frame),
                 timelineMarkersFPS: videoState.normalizedFPS,
                 onMarkerFlagTap: { frame in onSeekToFrame(frame) },
-                onDeleteMarkersInSegment: deleteMarkersInSegment
+                onDeleteMarkersInSegment: deleteMarkersInSegment,
+                topMenuRailLift: topReservedHeight
             )
             .overlay {
                 if isPendingSliceDraftInteractionPresented {
@@ -556,7 +557,8 @@ extension EditorCanvasView {
                     _ = endSubtitleEditorTextEditingForVideoWidgetTouch()
                     onDeleteNLEClipFromVideoPlayer()
                 },
-                phoneTopMenuOverlay: AnyView(phoneVideoOverlayMainMenuButton())
+                phoneTopMenuOverlay: AnyView(phoneVideoOverlayMainMenuButton()),
+                topMenuRailLift: topReservedHeight
             )
             // .clipped() removed: blocks UIKit gesture delivery to volume slider
             .overlay {
@@ -1027,6 +1029,10 @@ extension EditorCanvasView {
                     )
                 },
                 onSaveSRT: {
+                    NotificationCenter.default.post(
+                        name: .taptionCommitPendingSubtitleTextEdits,
+                        object: nil
+                    )
                     cancelVoiceInputPanels()
                     onStopVoiceScriptAuthoring()
                     pendingSubtitleSelectionAction = nil
@@ -1122,6 +1128,10 @@ extension EditorCanvasView {
                 onOpenProjectFile()
             },
             onSave: {
+                NotificationCenter.default.post(
+                    name: .taptionCommitPendingSubtitleTextEdits,
+                    object: nil
+                )
                 preparePhoneMainMenuAction()
                 persistCurrentTimelineWorkspace()
                 onSaveSRT()

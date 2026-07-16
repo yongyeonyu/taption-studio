@@ -65,6 +65,10 @@ struct BottomMenuPresentationTests {
         )
     }
 
+    @Test func dirtyProjectSaveUsesSystemRedInsteadOfSavedFeedbackPink() {
+        #expect(BottomMenuSavePresentation.dirtyTextHex == "#FF3B30")
+    }
+
     @Test func vadMenuFollowsAutoCaption() throws {
         let allItems = BottomMenuItemID.allCases
         let sttIndex = try #require(allItems.firstIndex(of: .stt))

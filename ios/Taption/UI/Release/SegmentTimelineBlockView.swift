@@ -412,6 +412,13 @@ struct SegmentTimelineBlockView: View, Equatable {
         .onDisappear {
             flushPendingTextCommit()
         }
+        .onReceive(
+            NotificationCenter.default.publisher(
+                for: .taptionCommitPendingSubtitleTextEdits
+            )
+        ) { _ in
+            flushPendingTextCommitForProjectSave()
+        }
     }
 
     @ViewBuilder
@@ -635,6 +642,11 @@ struct SegmentTimelineBlockView: View, Equatable {
         pendingTextCommitTask?.cancel()
         pendingTextCommitTask = nil
         onEditText(block.segment.id, draftText)
+    }
+
+    private func flushPendingTextCommitForProjectSave() {
+        guard pendingTextCommitTask != nil else { return }
+        flushPendingTextCommit()
     }
 
     private var segmentAccessibilityValue: String {

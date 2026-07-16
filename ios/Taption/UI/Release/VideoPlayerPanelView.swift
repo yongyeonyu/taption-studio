@@ -70,6 +70,7 @@ struct VideoPlayerPanelView: View {
     let onCloseVideo: () -> Void
     let onDeleteNLEClip: () -> Void
     var phoneTopMenuOverlay: AnyView? = nil
+    var topMenuRailLift: CGFloat = 0
     @State private var transientCenterOverlaySymbolName: String?
     @State private var transientCenterOverlayVisible = false
     @State private var transientCenterOverlayScale: CGFloat = 0.82
@@ -428,6 +429,11 @@ struct VideoPlayerPanelView: View {
                         }
                         .padding(.top, topChromeInset)
                         .padding(.trailing, compact ? 8 : 10)
+                        .offset(
+                            y: EditorTopChromePresentation.menuRailVerticalOffset(
+                                topReservedHeight: topMenuRailLift
+                            )
+                        )
                         .zIndex(70)
                     }
                 }
@@ -463,6 +469,11 @@ struct VideoPlayerPanelView: View {
                         }
                         .padding(.top, topChromeInset)
                         .padding(.leading, compact ? 8 : 10)
+                        .offset(
+                            y: EditorTopChromePresentation.menuRailVerticalOffset(
+                                topReservedHeight: topMenuRailLift
+                            )
+                        )
                         .zIndex(isPhone ? 20_000 : (isCanvasControlsPresented ? 10_000 : 140))
                     }
                 }

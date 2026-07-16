@@ -72,6 +72,7 @@ struct SubtitleEditorPanelView: View {
     var timelineMarkersFPS: Double = FrameClockSync.defaultFPS
     var onMarkerFlagTap: (Int) -> Void = { _ in }
     var onDeleteMarkersInSegment: (SubtitleSegment) -> Void = { _ in }
+    var topMenuRailLift: CGFloat = 0
     @State private var scrollOffsetY: CGFloat = 0
     @State private var scrollViewportHeight: CGFloat = 0
     @State private var scrollViewportWidth: CGFloat = 0
@@ -287,12 +288,9 @@ struct SubtitleEditorPanelView: View {
                 }
             }
         }
-        .overlay(alignment: .topLeading) {
-            closeSubtitlesButton
-        }
         .overlay(alignment: .topTrailing) {
             if !subtitles.isEmpty && !isSearchPresented {
-                searchToggleButton
+                subtitleEditorTopActions
             }
         }
         .overlay(alignment: .top) {
@@ -430,6 +428,22 @@ struct SubtitleEditorPanelView: View {
     }
 
     @ViewBuilder
+    private var subtitleEditorTopActions: some View {
+        HStack(spacing: 4) {
+            searchToggleButton
+            closeSubtitlesButton
+        }
+        .padding(.top, 6)
+        .padding(.trailing, 6)
+        .offset(
+            y: EditorTopChromePresentation.menuRailVerticalOffset(
+                topReservedHeight: topMenuRailLift
+            )
+        )
+        .zIndex(60)
+    }
+
+    @ViewBuilder
     private var closeSubtitlesButton: some View {
         if !subtitles.isEmpty {
             Button(action: onCloseSubtitles) {
@@ -437,8 +451,6 @@ struct SubtitleEditorPanelView: View {
             }
             .buttonStyle(.plain)
             .contentShape(Circle())
-            .padding(6)
-            .zIndex(60)
             .accessibilityLabel(appUILocalization.text(AppUIStrings.closeSubtitlesButtonTitle))
             .accessibilityIdentifier("button.subtitle_editor.close_subtitles")
         }
@@ -462,11 +474,6 @@ struct SubtitleEditorPanelView: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .padding(.top, 6)
-        // Sit clear of the trailing scrollbar hit column so the toggle never
-        // intercepts a scrollbar drag started in the top corner.
-        .padding(.trailing, SubtitleEditorPanelLayoutMetrics.scrollbarHitWidth + 6)
-        .zIndex(60)
         .accessibilityLabel(appUILocalization.text(AppUIStrings.subtitleSearchTitle))
         .accessibilityIdentifier("button.subtitle_editor.search")
     }

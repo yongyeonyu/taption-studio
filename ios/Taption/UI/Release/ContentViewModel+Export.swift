@@ -53,6 +53,15 @@ extension ContentViewModel {
             )
         }
 
+        // The visible Save action owns the complete native project package when
+        // media is loaded: FCPXML + canonical SRT + the assets directory. Do not
+        // route this through the speaker-tagged SRT export prompt; that prompt is
+        // an export-format choice and must never delay or cancel project saving.
+        if isVideoLoaded {
+            beginExplicitProjectSave(reason: "save_action")
+            return
+        }
+
         routeConfirmedSRTSave(.save)
     }
 
@@ -116,22 +125,7 @@ extension ContentViewModel {
             // project saves as `.fcpxml` (+ sidecar + `.srt`). Subtitle-only work
             // (no video) falls through to the unchanged SRT save chain.
             if isVideoLoaded {
-                guard explicitProjectSaveTask == nil else {
-                    logAutomation(
-                        "project_save_duplicate_ignored",
-                        fields: [
-                            "reason": .string("save_already_in_progress"),
-                            "status": .string("ignored")
-                        ]
-                    )
-                    return
-                }
-                statusMessage = AppUIStrings.localProjectSavingMessage
-                explicitProjectSaveTask = Task { @MainActor [weak self] in
-                    guard let self else { return }
-                    _ = await self.saveCurrentProjectAsFCPXMLForSaveAction(reason: "save_action")
-                    self.explicitProjectSaveTask = nil
-                }
+                beginExplicitProjectSave(reason: "save_action")
                 return
             }
             if saveLoadedAISSProjectFinalTrackIfNeeded() {
@@ -149,6 +143,25 @@ extension ContentViewModel {
                 defaultFilename: SRTExport.nextSaveAsFilename(for: activeSRTSaveURL),
                 action: action
             )
+        }
+    }
+
+    private func beginExplicitProjectSave(reason: String) {
+        guard explicitProjectSaveTask == nil else {
+            logAutomation(
+                "project_save_duplicate_ignored",
+                fields: [
+                    "reason": .string("save_already_in_progress"),
+                    "status": .string("ignored")
+                ]
+            )
+            return
+        }
+        statusMessage = AppUIStrings.localProjectSavingMessage
+        explicitProjectSaveTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            _ = await self.saveCurrentProjectAsFCPXMLForSaveAction(reason: reason)
+            self.explicitProjectSaveTask = nil
         }
     }
 

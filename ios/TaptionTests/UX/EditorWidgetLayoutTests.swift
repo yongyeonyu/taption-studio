@@ -8,6 +8,9 @@ struct EditorWidgetLayoutTests {
         #expect(EditorTopChromePresentation.controlsTopInsetRatio == 0.01)
         #expect(EditorTopChromePresentation.controlsTopInset(forPanelHeight: 400) == 4)
         #expect(EditorTopChromePresentation.controlsTopInset(forPanelHeight: 200) == 2)
+        #expect(EditorTopChromePresentation.menuRailVerticalOffset(topReservedHeight: 44) == -44)
+        #expect(EditorTopChromePresentation.menuRailVerticalOffset(topReservedHeight: 24) == -24)
+        #expect(EditorTopChromePresentation.menuRailVerticalOffset(topReservedHeight: -24) == 0)
     }
 
     // The paid-upfront app has no ad banner; only the reserved top-chrome height

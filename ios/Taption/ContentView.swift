@@ -456,6 +456,7 @@ struct ContentView: View {
             overlappingSubtitleIDs: timelineSnapshot.overlappingSubtitleIDs,
             lintedSubtitleIDs: Set(model.subtitleLintFindings.keys),
             unsavedSubtitleChanges: model.unsavedSubtitleChanges,
+            hasUnsavedPersistenceMetadataChanges: model.hasUnsavedPersistenceMetadataChanges,
             timelineTotalFrames: timelineSnapshot.timelineTotalFrames,
             timelineDuration: timelineSnapshot.timelineDurationFrameTime,
             isHomeScreen: model.isHomeScreen,

@@ -175,7 +175,15 @@ struct PadBottomMenuBarView: View {
             footerButton(.openFiles, AppUIStrings.openFilesMenuTitle, translationKey: MainMenuTranslationKey.file, action: onOpenFiles)
             footerButton(.openVideo, AppUIStrings.openVideoMenuTitle, translationKey: MainMenuTranslationKey.video, action: onOpenVideo)
             footerButton(.openProject, AppUIStrings.openProjectMenuTitle, translationKey: MainMenuTranslationKey.project, action: onOpenProjectFile)
-            footerButton(.save, AppUIStrings.saveMenuTitle, translationKey: MainMenuTranslationKey.save, action: onSaveSRT)
+            footerButton(
+                .save,
+                AppUIStrings.saveMenuTitle,
+                translationKey: MainMenuTranslationKey.save,
+                overrideColor: selectedMenuID == .save
+                    ? BottomMenuSavePresentation.dirtyColor()
+                    : nil,
+                action: onSaveSRT
+            )
             if showsFCPXMLMenu {
                 fcpxmlMenu
             }

@@ -417,6 +417,9 @@ struct PhoneBottomMenuBarView: View {
         if isVideoAnalysisRunning {
             return Color.blue
         }
+        if selectedMenuID == .save {
+            return BottomMenuSavePresentation.dirtyColor()
+        }
         guard let selectedMenuID, selectedMenuID != .exit else { return nil }
         return BottomMenuItemPresentation.selectedColor(
             whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled

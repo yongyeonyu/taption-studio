@@ -23,6 +23,10 @@ nonisolated enum EditorTopChromePresentation {
     static func controlsTopInset(forPanelHeight panelHeight: CGFloat) -> CGFloat {
         max(dividerHeight, max(0, panelHeight) * controlsTopInsetRatio)
     }
+
+    static func menuRailVerticalOffset(topReservedHeight: CGFloat) -> CGFloat {
+        -max(0, topReservedHeight)
+    }
 }
 
 nonisolated enum EditorBottomMenuLayoutMetrics {
