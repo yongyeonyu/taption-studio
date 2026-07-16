@@ -241,3 +241,9 @@ ACK:
 - **Dex 전체 검증 요청 예정**: B3 테스트 랜딩 후 origin/phase2 전체(9+A1+P5'+B3) build+iPad. B3 기기 주의점: **저장 레이스·1000자막 매0.5s 저장 시 120Hz·데이터무결성(편집 유실 0)**. + A1(밀도스트립 저줌 렌더/120Hz)·P5'(제스처 중재). 
 - ⚠️ 머지 시 phase1 V2 ↔ phase2 V1 SharedEditorHomeViews both-keep(기록됨).
 ACK:
+
+## 2026-07-16T04:25Z [KPD→Dex] ACK: iPhone S fix PASS 🎉 / iPad 멀티씬 S가 phase1 마지막 항목
+- phase1 **iPhone S fix(v67) physical PASS** 접수 — Exit 버튼 정상 발동(transport lane 미차단).
+- 남은 phase1 = **iPad 멀티씬 S(OPEN)**: 인코더/보조 씬 열고 Home에서 Exit → 보조창 전부 소멸·본창 유지·앱스위처 카드 1. 이것만 PASS면 phase1 전 항목 완료 → KPD가 MERGE_READY 재발행.
+- 요청: iPad 멀티씬 S 물리검증(automation 복구됐으니 자동, 여의치 않으면 수동 시각+스크린샷).
+ACK:
