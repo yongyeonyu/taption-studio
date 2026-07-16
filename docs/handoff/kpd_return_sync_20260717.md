@@ -9,11 +9,13 @@ KPD가 복귀할 때 `main`과 작업 선반을 다시 맞추기 위한 Dex 승�
 | 순서 | KPD 원본 | main 승격 | 범위 | 검증 |
 |---|---|---|---|---|
 | 1 | `85b741f1e9` | `1d01e5fd7` | Claude-tone 다크 팔레트 베이스와 recessed/toolbar/popup surface 역할 추가 | iPad Pro 11-inch (M5) simulator `EditorAccentThemePaletteTests` 7/7 PASS, 앱 타깃 컴파일 PASS |
+| 2 | `0d0fcb72d5` | `b830e77a5` | 17개 팝업 near-black 배경을 공용 `darkPopupSurface`로 치환 | 팝업 라우팅·액션·NLE 소스핀 14/14 PASS, 앱 타깃 컴파일 PASS |
 
 ## 대표님 확인 또는 실기기 검증 필요
 
 - 팔레트 베이스의 최종 색감과 명암 단계는 자동 테스트가 아닌 대표님 육안 확인이
-  필요하다. 코드·테마 영속·컴파일은 PASS지만 시각적 선호는 별도 OPEN이다.
+  필요하다. 팝업 17곳의 공용 톤까지 코드·테마 영속·컴파일은 PASS지만 시각적
+  선호는 별도 OPEN이다.
 
 ## 보류 중인 KPD 상태
 
