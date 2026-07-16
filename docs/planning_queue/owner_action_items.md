@@ -145,4 +145,31 @@ origin/phase2 미push(자동 브랜치에만) → phase2 세션에 push 요청�
 - 택1: (A) 구현 / (B) 현행 coalescing(인접박스 병합)으로 충분 → 보류.
 
 ---
-*(phase4는 자체검증 PASS·대표님 항목 없음; phase5·8은 자체검증 시점에 추가)*
+
+## 2026-07-16 오후 — 결정 업데이트 (해소 2 + 신규 3)
+
+**✅ 해소**: phase6 **C1** = 오너 확정 "Base A + Set①" → phase6 구현·push(e5ad5ce11).
+phase5 **I2** 트림 의미론 = 오너 "브리프대로 재작성" 확정 → 구현됨.
+
+### ⬜ [결정·우선] phase1 S — Exit 의미 재정의 (공개 API로 Home 복귀 불가 확정)
+- 수정 세션 판정: iOS는 앱이 스스로 Home 복귀하는 **공개 API 없음**(QA1561/HIG). 우회 금지.
+- 택1: **(A)** Exit = "세컨더리 씬 전부 정리 + 앱 자체 홈화면 복귀"(인코더 잔존창 해결,
+  마지막 씬은 앱 홈으로; iOS Home 복귀는 시스템 제스처에 위임, HIG·심사 안전) /
+  **(B)** Exit 버튼 제거 / **(C)** 현행 유지(iPhone 무반응 버튼, 비권장).
+- KPD·수정세션 추천: **A**. 결정 즉시 구현→Dex 재검증. (O2는 별개로 지금 재검증 중.)
+
+### ⬜ [결정] phase10 Batch Studio — 배터리 ≤30% 정지 조건
+- 현재: "충전 중이 아닐 때만 ≤30% 정지"(충전 시작 시 즉시정지 방지). 리터럴 "≤30% 항상
+  정지"로 바꿀지. KPD 추천: **현행(충전 중 예외) 유지**.
+
+### ⬜ [결정] phase11 J1 — 화자분리 모델 채택 (조사 완료)
+- 1순위 **FluidAudio(Apache-2.0)**(순수 Swift+CoreML+ANE, WhisperKit 동형). 2순위
+  sherpa-onnx. 비상업(Rev reverb) 제외. 문서 kpd_j1_diarization_model_candidates.
+- 확정 3건: (1) FluidAudio 1순위 OK? (2) 다운로드=Taption 미러+pinned-checksum(권장) vs
+  HF 자동 (3) NVIDIA Sortformer 배제(권장). KPD 추천 **(1)OK (2)미러 (3)배제**.
+- 확정 전 J1 인프라·J2 착수 불가.
+
+> phase6 cyan 스윕(~125)·K1 토큰 교체는 "phase2/3 land 후"(계획대로) — 별도 결정 아님.
+
+---
+*(phase5/8/9/10/11/12 자체검증은 대시보드=kpd_heartbeat 참조)*

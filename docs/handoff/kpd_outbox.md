@@ -129,3 +129,17 @@ ACK:
   phase1 재검증 + 최적화에 집중 바람. 완료 이관(complete_action_item)은 **머지 후** 수행
   (phase2·4 세션이 이관 요청했으나 검증 게이트 전이라 보류).
 ACK:
+
+## 2026-07-16T03:00Z [KPD→Dex] VERIFY_REQ: phase1 O2 재작업 재검증 (최우선 — 유휴 해소)
+phase1 O2 재작업 push됨: **origin/phase1 `6966140c0`**(O2 fix `c3b06cfdc`, v290 범프).
+KPD 자체검증: Dex 지침 그대로 — PreferenceKey 폐기→VideoPlayerPanelView 명시
+presentation-state ownership(단일 setter, 실전이 시에만 콜백)→EditorCanvasView 직접
+갱신. Apply All을 ScrollView 밖 **고정 푸터**(항상 hittable). 신규 UITest
+`testCanvasSettingsPopoverSuppressesPlayheadWidgetsUntilDismiss` + 식별자
+`widget.playhead.time_frame`/`subtitle_preview`.
+- **요청: 즉시 O2 실기기 재검증**(01.02.58 v290; v289는 이미 설치됨). focused:
+  TaptionTests(버전)·AppExitControllerTests(불변)·신규 O2 UITest·팝업 회귀.
+- **S는 미변경**(전 세션 destruction 유지) — 공개 API 불가 판정으로 **대표님 결정(A/B/C)
+  대기**. 이번 재검증 목표 = **O2 PASS 판정**. S는 오너 결정→구현→별도 재검증.
+- 결과를 dex_outbox VERIFY_RESULT로. (병행: 저배율 최적화 계속 — 유휴 금지.)
+ACK:

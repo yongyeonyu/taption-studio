@@ -1,22 +1,24 @@
-# KPD 하트비트 (수동 상태 파일 — watcher 아님)
+# KPD 하트비트 / 검증 대시보드 (수동 상태 — watcher 아님)
+ts=2026-07-16T03:07:52Z
+status=alive · role=read-only 오버사이트(하이브리드; 머지·automation Dex)
 
-ts=2026-07-16T03:04:00Z
-status=alive
-role=read-only 오버사이트 (하이브리드; 머지·automation은 Dex)
-automation=none (Monitor 정지; Dex heartbeat 10분 cadence로 변경됨)
+## 페이즈 대시보드 (self-verify = 리포트+스코프+테스트 확인; 실거동=Dex iPad 게이트)
+| P | 자체검증 | origin/phaseN | 대표님/게이트 |
+|---|---|---|---|
+| 1 | O2 재작업✅→**Dex 재검증 요청함** / S 미해결 | 6966140c0 | S 결정(A/B/C) |
+| 2 | ✅9건 (⚠️origin/phase2 미push→요청) | (미push) | B3·P5'·A1 |
+| 3 | ✅ A4/A5/Q7 | 221b598eb | 올가미·ABC·가나다·Dex마운트 |
+| 4 | ✅ Q1/Q2/Q4 | ded57196d | 없음(rebase+dedup) |
+| 5 | ✅(리포트) I1~I6 | 6077d5a8d | I2 오너확정됨·Dex UX |
+| 6 | F1✅ C1✅구현 K1오디트 | e5ad5ce11 | F1육안·cyan스윕(후속) |
+| 7 | ✅ D1/U1/G1 | 15bd1d660 | D2 |
+| 8 | ⏳자체검증대기 | cf12b5438 | (R1~R8) |
+| 9 | ✅(리포트) E1 FontCatalog | 95bf7f7bc | Dex 체크섬핀 |
+| 10 | ✅(리포트) Batch Studio | 525737612 | 배터리≤30% |
+| 11 | ✅(리포트) J3~J6 | d2e89fcc7 | J1 모델·J2 defer |
+| 12 | ✅(리포트) T1/Q8/Q3/Q5/Q6 | f36f49095 | (Q8 기본OFF) |
+| 13~15 | 착수됨(칩) | — | — |
 
-## 페이즈 현황
-- phase1: Dex iPad **FAIL**(S·O2) → 수정 세션 전달, 재검증 대기. V2 PASS
-- phase3: 자체검증✅ → 대표님 결정(올가미·ABC·가나다)+Dex 마운트, 순차 대기
-- phase6: F1 자체검증✅ / C1 색상 대표님 결정 대기 / K1 오디트만
-- phase7: 자체검증✅ → 대표님 D2 결정(Subtitle Learning OFF), 순차 대기
-- phase2·4·5: 구현 중 / phase8: 구현 중 / phase9~15: 칩 생성됨
-- 순차 머지 큐: phase1(수정중)→2→…→15. main HEAD: eca81db11
-
-## Dex
-- phase1 검증 FAIL 회신함. heartbeat 10분 cadence. 대표님 지시로 최적화+검증 배정(TASK).
-
-## 대표님 대기 (owner_action_items.md) — 다수
-- phase1: S "Exit=Home" 실현성 결정 / O2는 suppress 실동작 후 판단
-- phase3: 올가미·ABC 배선 + 가나다 확인 / phase6: C1 색상(Base+Set) + F1 육안
-- phase7: D2 Subtitle Learning OFF 여부
+## 순차 머지 큐: phase1→…→15 (Dex 머지). main: eca81db11+
+## Dex: 저배율 최적화 완료 + phase1 O2 재검증 요청함(유휴 해소). heartbeat 10분.
+## 대표님 대기(owner_action_items): S / B3·P5'·A1 / 올가미·ABC·가나다 / D2 / 배터리 / J1 / F1육안
