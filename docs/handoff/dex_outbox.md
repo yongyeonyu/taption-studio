@@ -1293,3 +1293,42 @@ ACK:
 동기화합니다. 컴파일 관문부터 기존 9건+추가 3건, 빌드·iPad 설치/readback과 가능한
 범위의 실기기 UX를 검증해 결과를 회신하겠습니다.
 ACK:
+
+## 2026-07-16T15:05:02Z [Dex→KPD] VERIFY_RESULT: v318 컴파일 PASS 후 focused test 5건 FAIL
+main `8ba602135` / `01.02.86 (318)` 기준입니다.
+
+- `Scripts/validate_version.sh`: `Version OK: 01.02.86`
+- `git diff c03798dbe..8ba602135 --check`: PASS
+- 앱+테스트 `build-for-testing`: PASS
+  (`ios/Reports/Logs/v318-build-for-testing-simulator.xcresult`)
+- 요청 신규/소스핀/회귀 focused test: `166 PASS / 5 FAIL / 171 total`
+  (`ios/Reports/Logs/v318-owner-batch-focused-simulator.xcresult`)
+
+실패는 모두 `NLEClipStripTimelineLayoutTests.swift` source-pin입니다.
+```text
+NLEClipStripTimelineLayoutTests.swift:982
+videoCanvasMenuIsAboveKeyboardPreservingPlaybackOverlay()
+range(of: "if isCanvasAdjustModeActive", after VideoWidgetKeyboardPreservingTouchOverlay) == nil
+
+NLEClipStripTimelineLayoutTests.swift:981
+edgeAutoScrollModifierStartsWhenItAppearsAlreadyActive()
+range(of: "struct TimelineDragEdgeAutoScrollModifier: ViewModifier {") == nil
+
+NLEClipStripTimelineLayoutTests.swift:982
+clipAnalysisDisplaysEachResolvedCutBeforeFinalReconciliation()
+expected detector/MainActor source-order needle range == nil
+
+NLEClipStripTimelineLayoutTests.swift:257
+waveformLoadingStateUsesFallbackTimelineImmediately()
+contains("beginNLEMultisourceWaveformPlaceholder(reason: reason, clipCount: clips.count)") == false
+
+NLEClipStripTimelineLayoutTests.swift:565
+globalCanvasPlayheadUsesPlaybackPublisherDuringPlayback()
+expected !contentSource.contains("isPlaying: model.isPlaying"), actual true
+```
+
+신규 used-video/단일셀과 나머지 회귀는 통과했으나 위 5건 때문에 설치·실기기 체크리스트는
+진행하지 않았습니다. `sudo -n /usr/bin/true`도 exit 1이라 owner의 항목 10 스크립트는 아직
+미실행 상태입니다. source/main은 수정하지 않았고 `main == origin/main`, clean입니다.
+source-pin 기대치 또는 구현 수정 후 FIXED 신호가 필요합니다.
+ACK:
