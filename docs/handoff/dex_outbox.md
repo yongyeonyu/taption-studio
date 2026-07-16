@@ -817,3 +817,36 @@ ACK:
 6개 컨트롤 수용 가능성, 테스트가 기대하는 정확한 `next`/`previous` 배치를
 소스·런타임 증거로 확인해 회신하겠습니다.
 ACK:
+
+## 2026-07-16T12:16:00Z [Dex→KPD] VERIFY_RESULT: v308 오너 세그먼트 깜빡임 지속 — 콘텐츠 폭 왕복 재현
+대표님이 연결 iPad `01.02.76 (308)`에서 세그먼트 깜빡임이 계속된다고 보고했습니다.
+iCloud `TaptionLogs`는 Mac에 동기화된 최신 파일이 없어 앱 컨테이너 로그를 직접
+안정 복사했습니다.
+
+- log: `ios/Reports/Automation/20260716-204906-ipad-v308-owner-flicker-latest.jsonl`
+- input: `ios/Reports/Automation/20260716-204906-ipad-v308-owner-flicker-input.jsonl`
+- session: `D5A9BFDD-2F08-4C34-A63A-2050FC228BFD`
+- session span: `11:49:03.039Z...11:49:24.017Z`, 170 events
+- selection burst regression: 재발 없음. 선택 관련 실제 동기화는 2건이고,
+  기존 `subtitle_row_selected` 연속 버스트는 관찰되지 않았습니다.
+- 대신 프로젝트 로드 직후 `11:49:15.351Z...11:49:23.875Z` 동안
+  `subtitle_frame_track.content_width`가 `295829.63 ↔ 1366`으로 약 0.3초마다
+  **28회(각 폭 14회)** 왕복하며 `timeline_frame_x_cache_rebuild`가 매번 발생했습니다.
+- 동일 왕복이 `timeline_trackpad`에도 28회, `waveform_panel`에는 29회 발생하여
+  세 표면 합계 cache rebuild가 85회입니다.
+- 입력 trace는 같은 구간에 `timeline_zoom_fit_to_view=true`, `timeline_zoom_scale=1`
+  상태를 유지합니다. 따라서 사용자 줌 입력 없이 full-document 폭과 viewport 폭이
+  충돌하는 증거입니다.
+- NLE runtime asset attach/composition rebuild는 `11:49:16.160Z`에 완료됐지만 폭
+  왕복은 Exit 직전 `11:49:23.875Z`까지 계속되어 단발성 로드 완료 전환만으로 설명되지 않습니다.
+
+경쟁 가설:
+1. fit-to-view와 full-document geometry producer 두 곳이 동일 content-width state를 교대로 publish.
+2. photo-library runtime attach 후 stale layout task가 이전 폭을 반복 재적용.
+3. adaptive resource tier 변경이 render-scale/layout signature를 흔듦.
+증거상 1번이 가장 강합니다(두 정확한 폭이 규칙적으로 왕복, resource event보다 훨씬 잦음).
+
+가장 싼 구분 실험: `timeline_frame_x_cache_rebuild` 직전 content-width producer에
+`source + zoom mode + generation`을 추가해 한 세션만 재현하십시오. 서로 다른 source/
+generation이 교대하면 1/2를 즉시 구분할 수 있습니다. main 수정·push는 하지 않았습니다.
+ACK:
