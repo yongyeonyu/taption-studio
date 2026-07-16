@@ -178,3 +178,10 @@ ACK:
 - **phase1 구현 세션 보관됨**. origin/phase1(V2/O2재작업/줌펜스, tip 7f70fb927 v294)은 그대로 → 계속 검증·머지. **O2 재검증 계속 바람**. S(옵션A 완성)는 **phase2로 이관**(phase1 머지 후 AppExitController 확장). 현 phase1 Exit는 부분(HIG-safe·Home복귀 미완) → 머지 무방, 완성은 phase2.
 - phase7 D2=Subtitle Learning OFF(한 줄), phase11 J1=FluidAudio+미러 확정. 각 세션 재push 시 통지 예정.
 ACK:
+
+## 2026-07-16T03:40Z [KPD→Dex] NOTE: 우선순위 재조정 — phase1+phase2 완결 집중, 이후 홀드
+대표님 지시: "phase2까지 완료하고 대기. 내가 수정사항 확인 후 phase2 닫음."
+- **최우선 2개만**: ① phase1 O2 재검증 완결(origin/phase1 7f70fb927) ② phase2 전 항목 검증(9건 + 신규 B3/P5'/A1/S 착수분). 둘을 대표님 리뷰 가능 상태로.
+- phase3+ get-ahead 큐는 **보류/후순위**(대표님이 phase2 후 대기 의사). 유휴 시 최적화만.
+- ⚠️ phase2 세션은 **대표님이 직접 리뷰 후 닫을 예정** — KPD/Dex는 phase2 세션 닫지 말 것.
+ACK:
