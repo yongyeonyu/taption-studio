@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// LumaFusion-style launch splash (owner, 2026-07-16): the app icon's three
-/// capsule bars fly in from the top-left one after another, travelling
-/// left→right into their staircase slots, then "Taption Studio" fades in.
+/// LumaFusion-style launch splash (owner, 2026-07-16, rev.2): the icon's
+/// three capsule bars DROP from above into the centered stack in
+/// blue → green → orange order (building the logo bottom-up), the assembled
+/// logo slides left, and only then "Taption Studio" fades in beside it.
 /// The whole splash then fades out and hands control back via `onFinished`.
 ///
 /// The icon exists only as raster PNGs, so the geometry is recreated here:
@@ -13,8 +14,9 @@ import SwiftUI
 struct TaptionLaunchSplashView: View {
     let onFinished: () -> Void
 
-    @State private var settledBarCount = 0
-    @State private var showsWordmark = false
+    @State private var settledBarIDs: Set<Int> = []
+    @State private var showsWordmarkSpace = false
+    @State private var showsWordmarkText = false
     @State private var isFadingOut = false
 
     /// Warm graphite base from the phase6 default palette (#1B1A18).
@@ -99,16 +101,19 @@ struct TaptionLaunchSplashView: View {
                     }
                 }
 
-                if showsWordmark {
-                    // Owner: the wordmark is as tall as the logo block itself
-                    // (3 bars + 2 gaps). minimumScaleFactor keeps narrow
-                    // (portrait) widths from clipping the line.
+                if showsWordmarkSpace {
+                    // Inserting the (initially invisible) wordmark slides the
+                    // logo left first (owner step 2); the text itself fades in
+                    // afterwards (step 3) at 0.8 × 0.8 of the logo height.
+                    // Weight/design chosen to sit beside the capsule logo
+                    // without the toy-like feel of the rounded design.
                     Text("Taption Studio")
-                        .font(.system(size: logoBlockHeight * 0.8, weight: .bold, design: .rounded))
+                        .font(.system(size: logoBlockHeight * 0.64, weight: .semibold, design: .default))
                         .foregroundStyle(Self.warmPrimaryText)
                         .lineLimit(1)
                         .minimumScaleFactor(0.4)
-                        .transition(.opacity.combined(with: .move(edge: .trailing)))
+                        .opacity(showsWordmarkText ? 1 : 0)
+                        .transition(.move(edge: .trailing))
                 }
             }
         }
@@ -121,7 +126,7 @@ struct TaptionLaunchSplashView: View {
     }
 
     private func logoBarView(_ bar: LogoBar) -> some View {
-        let isSettled = settledBarCount > bar.id
+        let isSettled = settledBarIDs.contains(bar.id)
         return Capsule(style: .continuous)
             .fill(
                 LinearGradient(
@@ -135,32 +140,44 @@ struct TaptionLaunchSplashView: View {
                     .stroke(bar.strokeColor, lineWidth: 2.5)
             )
             .frame(width: barSize.width, height: barSize.height)
-            // Entry ride: from above the layout and left of the slot, so each
-            // bar visibly travels top→down while moving left→right (owner spec).
+            // Entry (owner rev.2): each bar FALLS straight down from above the
+            // center into its slot — no horizontal travel during the drop.
             .offset(
-                x: isSettled ? bar.slotOffsetX : bar.slotOffsetX - 220,
+                x: bar.slotOffsetX,
                 y: isSettled ? 0 : -320
             )
             .opacity(isSettled ? 1 : 0)
     }
 
     private func runSequence() {
-        for bar in Self.bars {
+        // Owner rev.2 drop order: blue (bottom bar) -> green -> orange, so the
+        // logo assembles bottom-up.
+        let dropOrder = Self.bars.sorted { $0.id > $1.id }
+        for (position, bar) in dropOrder.enumerated() {
             DispatchQueue.main.asyncAfter(
-                deadline: .now() + barEntryStagger * Double(bar.id)
+                deadline: .now() + barEntryStagger * Double(position)
             ) {
                 withAnimation(.spring(response: 0.55, dampingFraction: 0.78)) {
-                    settledBarCount = bar.id + 1
+                    _ = settledBarIDs.insert(bar.id)
                 }
             }
         }
         let barsDone = barEntryStagger * Double(Self.bars.count - 1) + 0.55
+        // Step 2: the assembled logo slides left (invisible wordmark reserves
+        // the space).
         DispatchQueue.main.asyncAfter(deadline: .now() + barsDone + wordmarkDelay) {
             withAnimation(.spring(response: 0.6, dampingFraction: 0.85)) {
-                showsWordmark = true
+                showsWordmarkSpace = true
             }
         }
-        let total = barsDone + wordmarkDelay + 0.6 + holdBeforeFadeOut
+        // Step 3: only after the slide settles, the wordmark fades in.
+        let slideDone = barsDone + wordmarkDelay + 0.6
+        DispatchQueue.main.asyncAfter(deadline: .now() + slideDone) {
+            withAnimation(.easeOut(duration: 0.4)) {
+                showsWordmarkText = true
+            }
+        }
+        let total = slideDone + 0.4 + holdBeforeFadeOut
         DispatchQueue.main.asyncAfter(deadline: .now() + total) {
             withAnimation(.easeIn(duration: fadeOutDuration)) {
                 isFadingOut = true
