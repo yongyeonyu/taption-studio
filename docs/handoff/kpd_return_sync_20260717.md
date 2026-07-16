@@ -84,9 +84,41 @@ KPD가 복귀할 때 `main`과 작업 선반을 다시 맞추기 위한 Dex 승�
   `combined_disk` cache hit로 즉시 복원되는지, VAD 설정 변경 시에는 의도대로 새
   분석으로 miss하는지 iPad 로그와 체감 시간으로 확인해야 한다.
 
-## 보류 중인 KPD 상태
+## 감사 완료 — 미승격 결론
 
-- `kpd-main`은 대형 phase 기능을 포함해 현재 `main` 기준 58~59개 고유 커밋 규모다.
-  한 번에 병합하지 않고 `kpd-small-first` 승격 후 재감사한다.
-- `kpd-main`과 `kpd-small-first` 워크트리에 미커밋 변경이 남아 있다. 커밋된 승격
-  후보와 섞지 않고 별도 감사·검증 전까지 보류한다.
+2026-07-17 `git fetch origin` 뒤 `main..origin/kpd-main`은 59개 고유 커밋
+(일반 48, merge 11)이다. 위 표의 검증 승격·기존 main 대체를 제외한 나머지는 아래
+사유로 **현재 main에 넣지 않는다**. KPD 복귀 후에도 원래 브랜치를 통째로 merge하거나
+아래 merge/release 커밋을 재생하지 말고, 대표님이 승인한 행만 최신 main에 다시
+작은 단위로 이식한다.
+
+| KPD 원본/그룹 | 미승격 사유 | 다시 여는 게이트 |
+|---|---|---|
+| `15bd1d660`, `636170190`, merge `60eefc2e0` (Phase 7 registry/log/bench/D2) | 13파일 898+줄의 registry·logging·bench가 한 커밋에 섞였다. D2 Subtitle Learning OFF는 현재 main의 `SubtitleLearningFeature.isEnabled = false`와 전용 테스트로 이미 충족돼 `636170190`을 위한 registry 도입은 중복이다. | registry, lazy logging, touch bench를 각각 분리하고 새 대형 기능의 공개/internal channel 정책을 대표님이 승인 |
+| `95bf7f7bc`, merge `54b7a431b` (Phase 9 fonts) | 844줄의 build-unverified download/store 기반시설이다. 네트워크 다운로드 출처·폰트 재배포 라이선스·용량/삭제/실패 복구와 실제 UI가 함께 검증되지 않았다. | 폰트별 라이선스/URL 재확인, offline/저장공간/손상 복구 테스트, iPad 설치·렌더·export proof |
+| `b1bd0e54f`, `3b66b4d53`, `525737612`, merge `84fe31a01` (Batch Studio) | 1,500줄 이상의 새 queue engine/UI다. first public release 범위 밖이고 A3는 A2에 의존한다. handoff 문서만 단독 승격해도 실행 가능한 증거가 되지 않는다. | 제품 노출 승인, queue 취소/재개/부분실패/저장공간 설계, 실제 다중 파일 iPad proof |
+| `fad2151f2`, `64a51394c`, `d2e89fcc7`, `6c818010d`, merge `88048951e` (Phase 11) | 화자 dash/style, emoji/avatar crop, FluidAudio diarization과 UI가 의존 체인이다. `d2e89fcc7`은 앞선 J3/J5 없이는 독립 적용 불가다. avatar 정규화는 EXIF 회전 사진 crop, diarization은 외부 모델/라이선스/메모리 실기기 증거가 없다. | 대표님 UX 선택, 최신 라이선스·모델 배포 승인, 회전 JPEG/HEIC 시각 테스트, iPad diarization 정확도·메모리·다운로드 proof |
+| `af5e381c1`, `a34d2572b`, `88dfcdbbf`, `932981d58`, `f36f49095`, merge `fa45e26f2` (Phase 12 잔여) | `.taptionproj` migration, iCloud sync, shorts crop, glossary가 서로 다른 고위험 기능으로 한 phase에 묶였다. `f36f49095`는 package/glossary 선행 의존이다. Q3은 UI가 preset을 설정하지 않으면서 `.source` 기본 export의 frame normalization까지 aspect-fill로 바꿔 “기존 export unchanged” 계약을 자동 증명하지 못한다. Q5 audio ducking만 위 22번으로 순수 엔진 승격했다. | 각 기능 별도 승인/커밋; migration rollback·iCloud conflict·entitlement·실제 9:16 export/기본 source 픽셀 비교·glossary timing proof |
+| `6077d5a8d`, merge `73892141d` (Phase 5 clip/subtitle move & boundary) | 27파일 1,174+줄로, AGENTS의 보호 영역인 timeline/gesture/undo/boundary를 동시에 바꾼다. 작은 독립 단위가 아니며 현재 large-project/real-finger 기준선 없이 승격하면 회귀를 분리할 수 없다. | I1~I6 분리, focused unit 후 실제 iPad 손가락 move/trim/snap/overwrite/undo, 대형 프로젝트 touch-to-photon proof |
+| `c53e43a8d`, `15743bc54`, merge `60c4f628b` (Phase 13 script mode) | L3는 외부 TXT provisional timing을 학습 정책으로 자동 변경하며 기존 TXT seed semantics와 다르다. L7은 녹음 mixdown·script asset 저장을 추가해 오디오/프로젝트 저장 proof가 필요하다. | TXT timing 정책 대표님 승인, seed/learned 명시 선택 UX, 녹음 권한·중단·reopen·mixdown 실제 기기 proof |
+| `379956595`, `d5ef2a778`, `19dc71540`, `19b66d31e`, merge `5c958d457` (Phase 14 TTS) | 2,500줄 이상의 새 TTS/dub pipeline과 조사 문서다. 음성 source/라이선스, rate-fit 품질, mix/export 동기, UI가 독립 검증되지 않았다. | provider/voice 라이선스·공개범위 승인, 기능별 분할, 실제 iPad 생성/취소/재개/파형/자막 sync/최종 export 청취 proof |
+| `41c3b6376` (stutter audit doc) | 해당 문서의 실제 소스 수정 3개는 위 4~6번으로 이미 승격·검증됐다. 과거 KPD 측정 계획을 현재 handoff에 중복 반입하지 않는다. | 새 측정이 필요하면 현재 main 기준 별도 evidence 문서로 작성 |
+| `4fd10a7a0`, `a934cc2bd`, `e265329ad`, remote `61ba381e5` 및 late release/theme 후보 | 01.02.93/95/96/97 후보와 KPD 세션 handoff는 현재 main의 01.02.98(330) small-first 승격·후속 기능 커밋보다 오래됐다. 실제 palette/playhead/cyan/keyboard 내용은 위 1~13번에 반영돼 release/version commit만 재생하면 downgrade다. | 재생 금지; 다음 설치 때 현재 main에서 새 patch/build를 단일 bump |
+| merge `417956182`, `1b076827b`, `2e1908cac` 및 나머지 phase merge 8개 | underlying commit 감사용 토폴로지일 뿐, 현재 main에 merge하면 검증 승격과 보류 기능을 다시 한꺼번에 섞는다. | underlying 행만 최신 main에 선택 이식 |
+
+## 미커밋 워크트리 보존
+
+- `kpd-main` 로컬에는 Pencil/palm rejection 관련 수정 9개와 untracked
+  `PencilInputPolicy.swift`, `PalmRejectionGestureLayer.swift`가 남아 있다
+  (tracked diff 237+/40-). 테스트가 없고, 코드 주석은 Settings escape hatch가 있다고
+  하지만 실제 settings 배선은 없으며 한 번 Pencil을 보면 session 전체에서 finger
+  editing을 차단하는 sticky default-ON 정책이다. 커밋/승격하지 않는다. KPD가 복귀하면
+  먼저 patch를 보존한 뒤 setting, timeout/disarm, Pencil+finger 동시 입력과 실제
+  Apple Pencil/palm proof를 갖춘 별도 작업으로 다시 열어야 한다.
+- `kpd-small-first` 로컬에는 27파일 335+/961-의 미커밋 변경이 남아 있다. VAD/settings
+  UI 대량 삭제, subtitle frame track 재작성, diamond policy/test 삭제가 한 diff에
+  섞였고 현재 main 및 원격과 양방향 divergence 상태다. 의도·테스트·commit 경계가
+  없으므로 승격하지 않는다. KPD가 복귀하면 필요한 조각을 새 main 기준으로 다시
+  작성하고, 이 dirty tree를 main에 merge/rebase하지 않는다.
+- 이 감사 종료 시 Dex `main == origin/main`, worktree clean을 유지한다. KPD 두 dirty
+  worktree는 사용자의 작업 자산이므로 수정·정리·삭제하지 않았다.
