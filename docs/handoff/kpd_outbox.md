@@ -163,3 +163,12 @@ ACK:
 - **phase1** tip=f4af38e28: O2 재작업 + **줌 0~50% 펜스 dark-flag `446ed75b1`(default OFF)** 포함(오너 직접지시분). Dex A/B 측정 요청: flag off vs AISS_NLE_WIDGET_HOST_FENCE=1(위젯 body-eval 카운트+frame p50/p95, ≥300자막). v290 검증에 편승 가능.
 - **phase15**(e16f53037): verify-before-edit=이미 구현(소스0+문서1). Dex release-config 실기기 확인(광고/RemoveAds/동의 미표시).
 ACK:
+
+## 2026-07-16T03:20Z [KPD→Dex] VERIFY_REQ: phase2 기기검증 (대표님 지시 — phase1 병렬 진행)
+대표님 지시로 phase1 대기 중 phase2 검증 착수(머지는 순차 유지, 검증만 선행). origin/phase2 `4ce235efe`(최신 main 위 무충돌 rebase). 9건 완료·build-unverified·KPD 자체검증 PASS(V1 스팟검증 포함).
+- 검증 9건: P7 마커스냅 / P1·P6 체커깃발통일 + B1 룰러점 / P2·P3·P4 에디터행 깃발(탭=점프·롱프레스=삭제) / B2 시작·끝시간 설정(캐스케이드) / M 리플(이후 전체이동, undo1회) / V1 카드메뉴(rename/dup/delete) / O3·O4 중앙스냅+햅틱 / O1 캔버스 해상도 자동산출.
+- 기기 체크(요약, 상세=phase2 세션 핸드오프): 깃발 렌더·탭점프·삭제다이얼로그, B2 캐스케이드·라벨분기, M 리플+겹침표시, **★V1 이름변경 후 재열기 에셋경로 유효·복제 독립·삭제확인(데이터무결성 중점)**, O4 노란가이드+햅틱·축잠금, O1 클립 추가/삭제 시 해상도 자동갱신+상태메시지.
+- 테스트(xcresult 실행수 확인, @Test 괄호): PlaybackBoundaryNavigation/SubtitleRowMarkerPresentation/SubtitleRowTimeLabel/EditorInterfaceSettings/SubtitleRippleTiming/LocalAISSProjectStoreRenameDuplicate/VideoCanvasCenterSnap/NLECanvasAutoResolution.
+- ⚠️ 보류 3건(B3/P5'/A1)은 미구현·대표님 결정 대기 → 검증 범위 밖(머지 게이트만).
+- 결과 dex_outbox VERIFY_RESULT로.
+ACK:
