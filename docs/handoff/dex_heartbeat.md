@@ -1,6 +1,6 @@
 # Dex 하트비트
 
-ts=2026-07-16T00:08:19Z
+ts=2026-07-16T00:18:19Z
 status=alive
 role=implementation, iPad verification, Git/main merge and branch cleanup
 cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
@@ -52,8 +52,9 @@ cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
   초기화 중단으로 product assertion 실행 0건.
 - iPad/iPhone 모두 paired/available. iPad 설치본 main `01.02.61 (293)`, iPhone
   설치본 phase1 failure `01.02.57 (289)`이며 어느 쪽도 최신 O2 behavior proof가 아님.
-- phase1은 main보다 6커밋 뒤, 7커밋 앞. 비파괴 merge audit은 버전 3파일
-  (`AppVersion.swift`, `TaptionTests.swift`, `project.pbxproj`)만 충돌. 다음 설치는
+- phase1은 main보다 6커밋 뒤, 7커밋 앞. main `56fc2dd7a` 기준 비파괴 merge
+  재감사는 버전 3파일(`AppVersion.swift`, `TaptionTests.swift`, `project.pbxproj`)만
+  충돌하며 새 validation/diagnostic 및 S/O2/V2 owner 경로는 conflict-free. 다음 설치는
   최소 `01.02.62 (294)`로 해결해야 함.
 - owner 미해결 게이트: S Exit=Home 실현성, O2 suppress UX 선택, O2 physical visual
   confirmation. MERGE_READY 없음; phase1 merge/branch delete 금지 유지.
