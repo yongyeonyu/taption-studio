@@ -349,7 +349,8 @@ struct SubtitleSegmentsPanelView: View {
                         : Double(context.timelineTotalFrames) / context.videoState.normalizedFPS
                     context.zoomState.wrappedValue.setVisibleDuration(
                         seconds: editorInterfaceSettings.zoomWindowDurationSeconds,
-                        totalDuration: totalDuration
+                        totalDuration: totalDuration,
+                    probeSource: "video_timeline_panels.one_frame_scale"
                     )
                 }
             }

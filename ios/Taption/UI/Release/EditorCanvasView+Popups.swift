@@ -243,7 +243,8 @@ extension EditorCanvasView {
                 : Double(max(timelineTotalFrames, 1)) / max(videoState.normalizedFPS, 0.001)
             timelineZoomState.setVisibleDuration(
                 seconds: editorInterfaceSettings.zoomWindowDurationSeconds,
-                totalDuration: duration
+                totalDuration: duration,
+            probeSource: "editor_canvas_popups.zoom_gate"
             )
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
@@ -265,7 +266,8 @@ extension EditorCanvasView {
                 : Double(max(timelineTotalFrames, 1)) / max(videoState.normalizedFPS, 0.001)
             timelineZoomState.setVisibleDuration(
                 seconds: editorInterfaceSettings.zoomWindowDurationSeconds,
-                totalDuration: duration
+                totalDuration: duration,
+            probeSource: "editor_canvas_popups.zoom_gate"
             )
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {

@@ -140,7 +140,8 @@ struct TimelineLandscapeEditingZoomWidgetFrameView: View {
                             : Double(context.timelineTotalFrames) / context.videoState.normalizedFPS
                         context.zoomState.wrappedValue.setVisibleDuration(
                             seconds: editorInterfaceSettings.zoomWindowDurationSeconds,
-                            totalDuration: totalDuration
+                            totalDuration: totalDuration,
+                        probeSource: "landscape_editing_frame_controls.one_frame_scale"
                         )
                     }
                 }

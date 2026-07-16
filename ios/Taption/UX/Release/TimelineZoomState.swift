@@ -152,16 +152,68 @@ struct TimelineZoomState: Equatable, Sendable {
         isPinchInteractionActive = false
     }
 
-    mutating func setVisibleDuration(seconds visibleSeconds: TimeInterval, totalDuration: TimeInterval) {
+    mutating func setVisibleDuration(
+        seconds visibleSeconds: TimeInterval,
+        totalDuration: TimeInterval,
+        // Oscillation probe: this one function writes both observed scales --
+        // the guard falls back to fitToView (scale 1) while the else-branch
+        // yields totalDuration/visibleSeconds (216.57). Attribute each write so
+        // a session shows which caller and which input flips the branch.
+        probeSource: String = "unspecified"
+    ) {
         let safeVisibleSeconds = max(0.001, visibleSeconds.isFinite ? visibleSeconds : 0.001)
         let safeTotalDuration = max(0, totalDuration.isFinite ? totalDuration : 0)
+        let previousScale = scale
         guard safeTotalDuration > safeVisibleSeconds else {
+            Self.logZoomWrite(
+                source: probeSource,
+                branch: "guard_fit_to_view",
+                visibleSeconds: safeVisibleSeconds,
+                totalDuration: safeTotalDuration,
+                previousScale: previousScale,
+                nextScale: Self.fitScale
+            )
             fitToView()
             return
         }
-        scale = Self.clampedScale(safeTotalDuration / safeVisibleSeconds)
+        let nextScale = Self.clampedScale(safeTotalDuration / safeVisibleSeconds)
+        Self.logZoomWrite(
+            source: probeSource,
+            branch: "scaled",
+            visibleSeconds: safeVisibleSeconds,
+            totalDuration: safeTotalDuration,
+            previousScale: previousScale,
+            nextScale: nextScale
+        )
+        scale = nextScale
         interactionStartScale = scale
         isPinchInteractionActive = false
+    }
+
+    private static var zoomWriteGeneration = 0
+
+    private static func logZoomWrite(
+        source: String,
+        branch: String,
+        visibleSeconds: TimeInterval,
+        totalDuration: TimeInterval,
+        previousScale: Double,
+        nextScale: Double
+    ) {
+        zoomWriteGeneration += 1
+        AutomationLogger.shared.log(
+            "timeline_zoom_scale_write_probe",
+            fields: [
+                "probe_generation": .int(zoomWriteGeneration),
+                "probe_source": .string(source),
+                "probe_branch": .string(branch),
+                "probe_visible_seconds": .double((visibleSeconds * 1000).rounded() / 1000),
+                "probe_total_duration": .double((totalDuration * 1000).rounded() / 1000),
+                "probe_previous_scale": .double((previousScale * 100).rounded() / 100),
+                "probe_next_scale": .double((nextScale * 100).rounded() / 100),
+                "probe_changed": .bool(previousScale != nextScale)
+            ]
+        )
     }
 
     mutating func zoomToOneFrameRulerScale(
