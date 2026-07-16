@@ -16,6 +16,7 @@ KPD가 복귀할 때 `main`과 작업 선반을 다시 맞추기 위한 Dex 승�
 | 6 | `f969cf0c3c` | `f0295a27c` | 환경변수와 기기 프로필을 scrub/drag hot path마다 다시 만들지 않고 launch-frozen 정책으로 고정 | playback refresh·edge auto-scroll·NLE trim 집중 테스트 17/17 PASS |
 | 7 | `c55bd9decf` | `5f8952321` + actor/test fix `c5af3ec57` | 테마 전환 시 accent 하나가 아니라 clip/subtitle/silence/info/gap 기능 색상군 전체를 함께 전환 | 테마·가위·글로벌 캔버스·줌·NLE 레이아웃 86/86 PASS, generic iOS build PASS. 확장 첫 실행의 2 FAIL은 제거된 `.frame(...)` 문자열을 찾던 낡은 소스핀으로 확인해 현재 layer 범위로 보정 |
 | 8 | `cfa089641f` | `d0bd7aa9d` + test `c326a45c2` | 플레이헤드 time/frame·subtitle preview 배지를 공용 recessed surface 및 theme info accent에 연결 | 테마·플레이헤드 배치·전용 소스핀 18/18 PASS |
+| 9 | `e4fa1de6bd` | `c5b34b28b` | 19개 view의 잔여 `Color.cyan` CTA/선택/활성 상태와 4개 숫자 cyan을 palette 역할로 치환, `01.02.96 (328)` | `validate_version.sh` PASS, 잔여 hardcoded cyan 0, 관련 UI·스냅샷 124/124 PASS, generic iOS build PASS |
 
 ## 대표님 확인 또는 실기기 검증 필요
 
@@ -23,6 +24,9 @@ KPD가 복귀할 때 `main`과 작업 선반을 다시 맞추기 위한 Dex 승�
   필요하다. 팝업 17곳의 공용 톤과 테마별 clip/subtitle/silence/info/gap 색상군까지
   코드·테마 영속·컴파일은 PASS지만 실제 화면의 시각적 선호는 별도 OPEN이다.
   플레이헤드 time/frame·subtitle preview 배지의 recessed 톤도 같은 육안 확인 범위다.
+- 잔여 cyan 치환은 default blue에서도 일부 CTA가 cyan에서 periwinkle 계열로 바뀐다.
+  기능·소스·스냅샷은 PASS지만 대표님이 실제 화면에서 CTA 대비와 white mode 조합을
+  한 번 확인해야 한다.
 
 ## 보류 중인 KPD 상태
 
