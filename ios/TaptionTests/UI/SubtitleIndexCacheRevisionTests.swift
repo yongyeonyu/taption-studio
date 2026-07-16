@@ -83,11 +83,12 @@ struct SubtitleIndexCacheRevisionTests {
         model.deleteSubtitleRow(for: segments[3].id)
 
         #expect(model.subtitleSourceRevision > previousRevision)
-        #expect(model.subtitleIndexByIDCache?.signature == model.subtitleSourceRevision)
+        #expect(model.subtitleIndexByIDCache == nil)
         // Every surviving row still resolves to its true offset after the rebuild.
         for (offset, segment) in model.subtitles.enumerated() {
             #expect(model.subtitleIndex(for: segment.id) == offset)
         }
+        #expect(model.subtitleIndexByIDCache?.signature == model.subtitleSourceRevision)
     }
 
     @Test func reorderingRowsInvalidatesStaleOffsets() {
@@ -99,8 +100,9 @@ struct SubtitleIndexCacheRevisionTests {
         // Reversing is a pure reorder: no id/count change, but every offset moves.
         model.subtitles = segments.reversed()
 
-        #expect(model.subtitleIndexByIDCache?.signature == model.subtitleSourceRevision)
+        #expect(model.subtitleIndexByIDCache == nil)
         #expect(model.subtitleIndex(for: segments[0].id) == 3)
         #expect(model.subtitleIndex(for: segments[3].id) == 0)
+        #expect(model.subtitleIndexByIDCache?.signature == model.subtitleSourceRevision)
     }
 }
