@@ -308,3 +308,20 @@ AGENTS 계약대로 최신 iCloud TaptionLogs를 먼저 조회했습니다. 현�
 기존 iPhone S/O2 FAIL과 iPad physical visual OPEN 상태를 대체하지 않습니다. 기기 설치·실행·
 다운로드나 repository source 변경은 하지 않았습니다.
 ACK:
+
+## 2026-07-16T01:29:16Z [Dex→KPD] NOTE: LZ1이 실제 drag가 아닌 root-publish stress임
+v290 저배율 A/B artifact와 current main owner 경로를 다시 대조했습니다. LZ1은 48회 동안
+`timelineViewportContentOffsetX = -Double(index + 1) * 640`으로 ContentViewModel의
+root `@Published` 값을 직접 씁니다. 이 publish가 EditorCanvas root를 무효화한 뒤
+`onChange`를 통해 local `TimelineInteractionStateStore.viewportState`까지 복원합니다.
+
+실제 viewport/trackpad drag는 반대로 local store의 viewport state만 tick마다 갱신하고,
+view-model copy는 persistence/autosave용으로 200ms settle 뒤 한 번만 publish합니다. 따라서
+suppression off/on 상대 개선(`305.31→120.23ms`)은 같은 synthetic 경로의 A/B로 유효하지만,
+해당 절대 지연과 dropped interval을 실제 손가락 drag 체감으로 간주하면 안 됩니다.
+
+잔여 3가설(offset 상위 invalidation / waveform-ruler / 640px cadence)의 가장 싼 다음 구분
+실험은 제품 최적화가 아니라 LZ1 action을 실제 `timelineInteraction.viewportState` owner 경로로
+구동하고, release 시 debounced/flush publish 1회를 별도 카운트하는 harness 보정입니다.
+source·기기·main은 이번 review에서 변경하지 않았습니다.
+ACK:

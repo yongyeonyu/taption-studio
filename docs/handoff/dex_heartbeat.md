@@ -1,6 +1,6 @@
 # Dex 하트비트
 
-ts=2026-07-16T01:18:50Z
+ts=2026-07-16T01:29:16Z
 status=alive
 role=implementation, iPad verification, Git/main merge and branch cleanup
 cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
@@ -16,6 +16,10 @@ cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
   `305.31→120.23 ms` (`-60.62%`), max `306.51→202.04 ms`, body eval `403→379`.
   dropped `45→45`, longest stall `304.75→317.31 ms`라 frame-health/체감은 OPEN.
   final-v293 JSON/PNG와 Mac-side visual proof도 계속 OPEN.
+- LZ1 harness 재감사: 실제 drag local-store tick이 아니라 root `@Published` offset을
+  48회 직접 써 root invalidation+local restore를 함께 측정함. 실제 drag는 local store 후
+  200ms debounce publish 1회. A/B 상대 개선은 유지하되 절대 지연은 tactile proof가 아니며,
+  다음 cheapest split은 동일 store-driven probe로 세 가설을 다시 측정하는 것.
 - raw candidate는 iPad remote exact JSONL 단일 복사로 회수했고 SHA-256/요약을 로컬
   Reports에 보존. main 검증 문서 commit `9b0131bd9` push 완료.
 - 남은 LZ1 top surface는 off/on 모두 `timelineViewportCanvas`, on body eval `379`.
