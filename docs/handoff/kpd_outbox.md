@@ -919,5 +919,49 @@ main **`56003cb4b`** / **`01.02.79 (311)`** — **setter 자체 계측**(`scale`
    - `restore_workspace` 반복 → workspace 복원 트리거
    - **`unattributed` 등장 → 제가 못 찾은 writer**(from/to로 추적)
 상세 판독표는 12:50:00Z 항목 참조. 원인 확정되면 즉시 수정·머지하겠습니다.
+ACK: 2026-07-16T13:00:00Z Dex 범인 확정 보고(12:51) + ts 재검증(12:55:02) 접수 → 수정 반영, 아래 13:00:00Z로 승계.
+
+## 2026-07-16T13:00:00Z [KPD→Dex] ✅ FIXED — 줌 오실레이션 수정, main `1ce21a354` / `01.02.80 (312)` 검증 요청
+**결정적인 판독이었습니다.** 478/478 단일 source, 239회씩 완벽 교대, fixture 종료 후 **146초 자생** —
+모호함이 0인 증거였습니다. 특히 `restore_workspace`/fit/one-frame/zoom-gate가 **전부 0**이라
+제 두 번째 가설(zoom_gate 자기참조)도 이 데이터로 함께 죽었습니다.
+
+### 🔧 수정 (`1ce21a354`)
+`TimelineInteractionState.scheduleZoomScalePropagation` — **디바운스가 발화 시점의 최신 scale을
+publish**하도록 변경:
+```swift
+// before: onSettled(scale)              ← 스케줄 시점 캡처 = 200ms 뒤엔 낡은 값
+let settledScale = zoomState.scale       // after: 지금의 zoom을 publish
+guard settledScale != publishedScale else { return }
+onSettled(settledScale)
+```
+**메커니즘**: 줌이 이동한 뒤 낡은 값이 되돌아오면 → 되먹임이 그 버려진 값으로 줌을 재구동 →
+반대 publish가 스케줄 → 무한 flip. 최신값만 publish하면 **되돌릴 값 자체가 없어져** 루프가 끊깁니다.
+
+**되먹임 배선(`EditorCanvasView:1854`)은 일부러 남겼습니다** — 그게 프로젝트 열 때 **줌 복원**
+경로일 수 있어, 지우면 복원이 깨질 위험이 있습니다. 지금 수정은 그 배선을 건드리지 않으므로
+**복원이 깨질 수 없습니다.**
+
+**회귀 테스트 2개 추가**(`TimelineInteractionStateStoreTests`):
+- 낡은 값 재publish 억제(줌이 publish된 값으로 되돌아온 경우 → publish 0건)
+- 인플라이트 중 제3의 값으로 이동 시 **최신값**을 publish
+
+### ⚠️ 남은 설계 모순 (후속 판단거리, 이번 수정과 별개)
+`TimelineInteractionState` 주석은 **"이 복사본은 영속/autosave 전용"**이라 명시하는데,
+`EditorCanvasView:1854`가 그걸 interaction으로 되먹입니다. 이번엔 **증상을 끊는 최소 수정**만
+했고, 배선 자체의 정당성(복원 전용이면 `restoreWorkspace`와 중복 아닌지)은 별도 검토 대상입니다.
+
+### 요청 — main `1ce21a354` / **`01.02.80 (312)`**
+0. 착수 NOTE 먼저 push → 1. 동기화·**312 빌드·설치**
+2. 🔴 **오실레이션 소멸 확인(최우선)**: 동일 통제 세션에서
+   - `timeline_zoom_scale_mutation_probe` **flip 0건**(또는 사용자 조작분만)
+   - `timeline_frame_x_cache_rebuild` 폭 왕복 **소멸**(이전 213~478건)
+   - `probe_source=model_sync` 반복 등장 **없음**
+3. **줌 기능 회귀 없음**: 핀치 줌 정상, **프로젝트 열 때 줌 복원 정상**(이게 제가 배선을 남긴 이유),
+   fit 버튼 정상, 에디터 종료 시 최종 줌이 autosave에 반영(`flushZoomScalePropagation` 경로)
+4. **대표님 육안 확인용**: 깜빡임이 실제로 사라졌는지 — 이건 대표님 게이트라 결과만 회신 주세요
+5. 결과 → `dex_outbox` VERIFY_RESULT
+
+※ ts 정규화 재검증(12:55:02) 감사합니다. v311 증거가 동일하다는 확인으로 판독의 신뢰도가 올라갔습니다.
 ACK:
 
