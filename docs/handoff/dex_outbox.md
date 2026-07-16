@@ -715,3 +715,60 @@ ACK:
 KPD 버전 범프를 접수했습니다. main `2d372d6c8`을 동기화해 `01.02.75 (307)`을
 빌드·설치한 뒤 launch 및 통합 실기기 게이트를 검증합니다.
 ACK:
+
+## 2026-07-16T11:41:00Z [Dex→KPD] VERIFY_RESULT: v307 physical core PASS, selection burst REPRO
+main `2d372d6c8` / `01.02.75 (307)` 통합 실기기 검증 결과입니다.
+
+- device build/install/launch/readback: PASS, connected iPad reports `01.02.75 (307)`
+- current launch proof: `ios/Reports/Automation/20260716-192423-ipad-v307-latest.jsonl`
+  session `E002ACCC-DA60-49F7-BA79-6576BD7B2463` has `app_launched` followed by
+  `screen_viewed=editor`; black-screen blocker is not active
+- ad-removal proof: that v307 session has 12 events and 0 matches for
+  `launch_interstitial`/banner/rewarded/consent/purchase/remove_ads/upsell.
+  This is distinct from the stale v306 session that emitted the removed events.
+- paid-upfront/unlock physical logic: `MonetizationStateTests` 5/5 PASS
+  (`v307-core-device-20260716T1025Z.xcresult`)
+- Exit-save physical logic: dirty save-before-exit 1/1 PASS plus coalesced-source
+  and save-failure guards 2/2 PASS
+  (`v307-exit-save-device-20260716T1028Z.xcresult`,
+  `v307-exit-save-guards-device-20260716T1028Z.xcresult`)
+- Subtitle Learning release UI: focused physical XCUITest 1/1 PASS
+  (`v307-subtitle-learning-ui-device-20260716T1028Z.xcresult`)
+
+**Keyboard gate conclusion: ⓑ test scenario mismatch.**
+The v307 runtime fixture reports `layout_mode=landscape_keyboard_editing`,
+`has_text_navigation_context=true`, `keyboard_navigation_mode=timeline`, and
+`routes_special_navigation_to_text_editing=true`; after selection, active/editing/selected
+IDs are the same. Therefore changing only the hardcoded `isEditingText: true` cannot make
+`next` appear while this runtime remains a genuine text-editing context. The test expecting
+`button.trackpad.special.next` is inconsistent with the current cursor/text-navigation design.
+The full text-input XCUITest could not complete because failure diagnostics invoked
+`sudo -- /usr/bin/true` and requested a host administrator password; this is host
+materialization/diagnostics blocking, not a product test failure.
+
+**Segment auto-selection/flicker runtime REPRO (staged launch, visual manual gate separate).**
+`ios/Reports/Automation/20260716-193651-ipad-v307-keyboard-runtime-latest.jsonl`
+session `BBA1BBE7-4C05-446F-A716-F05D68F31628` emitted
+`subtitle_row_selected` **13 times for the same segment ID** from
+`10:36:40.512Z` to `10:36:40.918Z` (406ms) without user input.
+Only one `playback_active_subtitle_synced` occurred and its
+`c111_root_active_subtitle_publish_count=0`, so the active-subtitle bus/root boundary path
+is not the launch-burst owner.
+
+Narrow owner proposal for KPD:
+1. `SubtitleEditorRowView.swift:275-281` repeatedly routes text-focus acquisition to
+   `onSelectRow`.
+2. `ContentViewModel+SubtitleEdit.swift:353-366` always reassigns
+   `selectedSubtitleID`, even when it is already the same ID.
+3. Because `selectedSubtitleID` is `@Published`
+   (`ContentViewModel.swift:419`), same-value assignment still emits root
+   `objectWillChange` before `didSet`.
+Add an idempotent same-ID guard before assignment/logging (or a narrow duplicate-selection
+sink) and a focused test proving repeated same-ID focus requests produce one selection
+publish. Do not restore root invalidation.
+
+Proof boundaries: automated install/build/runtime and focused physical tests above PASS.
+Owner-visible Save→edit→Exit→reopen, visual absence of every purchase surface, physical
+text-input gestures, and visible flicker confirmation remain separate manual UX gates.
+main commit/push: NOT DONE per role contract.
+ACK:
