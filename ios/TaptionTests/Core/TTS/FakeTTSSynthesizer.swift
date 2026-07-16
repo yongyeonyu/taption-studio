@@ -5,8 +5,9 @@ import Foundation
 /// AVFoundation. `measuredDuration` is a linear function of character count and
 /// utterance rate, so tests can assert exact timings.
 actor FakeTTSSynthesizer: TTSSynthesizing {
-    /// Seconds per character at the default rate (0.5).
-    var secondsPerCharacterAtDefaultRate: Double = 0.1
+    /// Seconds per character at the default rate (0.5). Immutable so the
+    /// `nonisolated` duration predictor can read it.
+    let secondsPerCharacterAtDefaultRate: Double
     private(set) var synthesized: [TTSSynthesisRequest] = []
     private(set) var previewed: [TTSSynthesisRequest] = []
     private(set) var stopCount = 0

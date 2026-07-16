@@ -64,7 +64,7 @@ public final class AVSpeechTTSEngine: NSObject, TTSSynthesizing {
     }
 
     private func utterance(for request: TTSSynthesisRequest) -> AVSpeechUtterance {
-        let utterance = AVSpeechUtterance(string: request.text)
+        let utterance = Self.baseUtterance(for: request)
         if let voiceID = request.voiceID, let voice = AVSpeechSynthesisVoice(identifier: voiceID) {
             utterance.voice = voice
         } else if let language = request.languageBCP47 {
@@ -76,6 +76,27 @@ public final class AVSpeechTTSEngine: NSObject, TTSSynthesizing {
         utterance.preUtteranceDelay = request.preUtteranceDelay
         utterance.postUtteranceDelay = request.postUtteranceDelay
         return utterance
+    }
+
+    /// Build the utterance from a plain string, or an attributed string carrying
+    /// IPA notations (N10) when the request has pronunciation spans.
+    private static func baseUtterance(for request: TTSSynthesisRequest) -> AVSpeechUtterance {
+        guard !request.ipaSpans.isEmpty else {
+            return AVSpeechUtterance(string: request.text)
+        }
+        let attributed = NSMutableAttributedString(string: request.text)
+        let fullLength = attributed.length
+        for span in request.ipaSpans {
+            let range = NSRange(location: span.location, length: span.length)
+            // Guard against spans that fall outside the string (defensive).
+            guard range.location >= 0, range.location + range.length <= fullLength else { continue }
+            attributed.addAttribute(
+                NSAttributedString.Key(rawValue: AVSpeechSynthesisIPANotationAttribute),
+                value: span.ipa,
+                range: range
+            )
+        }
+        return AVSpeechUtterance(attributedString: attributed)
     }
 
     // MARK: - TTSSynthesizing

@@ -26,6 +26,10 @@ public nonisolated struct TTSSynthesisRequest: Equatable, Sendable {
     /// N11 and gap alignment N3).
     public var preUtteranceDelay: TimeInterval
     public var postUtteranceDelay: TimeInterval
+    /// N10 — IPA notations to attach to ranges of `text` (UTF-16 offsets). When
+    /// non-empty the AV adapter synthesizes from an attributed string so the
+    /// voice honors the pronunciation dictionary.
+    public var ipaSpans: [PronunciationIPASpan]
 
     public init(
         text: String,
@@ -35,7 +39,8 @@ public nonisolated struct TTSSynthesisRequest: Equatable, Sendable {
         pitchMultiplier: Float = TTSSynthesisRequest.defaultPitch,
         volume: Float = 1.0,
         preUtteranceDelay: TimeInterval = 0,
-        postUtteranceDelay: TimeInterval = 0
+        postUtteranceDelay: TimeInterval = 0,
+        ipaSpans: [PronunciationIPASpan] = []
     ) {
         self.text = text
         self.voiceID = voiceID
@@ -45,6 +50,7 @@ public nonisolated struct TTSSynthesisRequest: Equatable, Sendable {
         self.volume = TTSMath.clamp(volume, to: 0...1)
         self.preUtteranceDelay = max(0, preUtteranceDelay)
         self.postUtteranceDelay = max(0, postUtteranceDelay)
+        self.ipaSpans = ipaSpans
     }
 }
 
