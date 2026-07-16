@@ -1965,8 +1965,41 @@ struct SubtitleFrameTrackView: View, Equatable {
                     cacheKey: surface.cacheKey
                 )
             }
+            // Owner A1: below the block-materialization threshold the boxes are
+            // suppressed; draw an FCP-style density strip (thin shaded bars over
+            // merged subtitle regions) so the subtitle distribution stays legible.
+            let densityStripBars: [CGRect] = {
+                guard !showsTimelineSegmentBlocks else { return [] }
+                let mergeGap = SubtitleDensityStripPolicy.mergeGapFrames(
+                    contentWidth: layout.contentWidth,
+                    totalFrames: totalFrames,
+                    pixelSpan: 2
+                )
+                let ranges = SubtitleDensityStripPolicy.mergedFrameRanges(
+                    subtitles: displaySubtitles,
+                    fps: fps,
+                    mergeGapFrames: mergeGap
+                )
+                guard !ranges.isEmpty else { return [] }
+                let stripHeight = min(6, segmentBlockHeight)
+                let stripY = segmentCenterY - stripHeight / 2
+                return ranges.map { range in
+                    let startX = layout.contentX(frame: range.lowerBound, totalFrames: totalFrames) - viewportLayerOriginX
+                    let endX = layout.contentX(frame: range.upperBound, totalFrames: totalFrames) - viewportLayerOriginX
+                    return CGRect(x: startX, y: stripY, width: max(1, endX - startX), height: stripHeight)
+                }
+            }()
             ZStack(alignment: .topLeading) {
                 Rectangle().fill(Color.clear)
+                if !densityStripBars.isEmpty {
+                    SubtitleFrameTrackDensityStripLayer(
+                        bars: densityStripBars,
+                        fillColor: editorInterfaceSettings.palette.inactiveSegmentFill.opacity(0.72),
+                        layerWidth: viewportLayerWidth,
+                        layerHeight: size.height
+                    )
+                    .offset(x: viewportLayerOriginX)
+                }
                 // #6 slice-2 (dark-flagged): when the retained spine segment
                 // surface owns the base fills, the SwiftUI fill layer stands
                 // down to avoid double-drawing translucent fills.
