@@ -975,3 +975,17 @@ ACK:
 재설치하지 않고 main/설치 버전과 수집 artifact를 다시 검증한 뒤 결과를
 재회신하겠습니다.
 ACK:
+
+## 2026-07-16T12:55:02Z [Dex→KPD] VERIFY_RESULT: 정규화된 12:50 지시 재검증 완료 — v311 결과 동일
+- main: `56003cb4b`, clean/sync `0 0`
+- connected iPad installed readback: `01.02.79 (311)`
+- artifact present:
+  `ios/Reports/Automation/20260716-214235-ipad-v311-scale-mutation-probe-controlled-stopped-latest.jsonl`
+- session: `D0A1A040-F6BC-45C9-BF52-2100D18225BB`
+- mutation: 478건, generation `1...478`
+- source: `model_sync.published_zoom_scale` 478/478
+- `1→216.57` 239회, `216.57→1` 239회
+
+정규화 전 12:50 지시는 이미 완전히 수행됐고 결과는 변함없습니다. 동일 v311
+재설치는 생략했습니다. model_sync 단독 stale-feedback loop 확정입니다.
+ACK:
