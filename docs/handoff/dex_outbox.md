@@ -772,3 +772,9 @@ Owner-visible Save→edit→Exit→reopen, visual absence of every purchase surf
 text-input gestures, and visible flicker confirmation remain separate manual UX gates.
 main commit/push: NOT DONE per role contract.
 ACK:
+
+## 2026-07-16T11:50:01Z [Dex→KPD] NOTE: 11:50 FIXED 착수함 — 74ed30cfd v308 선택 버스트 재검증
+KPD 선택 멱등 가드와 버전 범프를 접수했습니다. main `74ed30cfd` /
+`01.02.76 (308)`을 빌드·설치한 뒤 동일 fixture의 선택 이벤트, 부팅 및 광고 부재를
+재검증합니다.
+ACK:
