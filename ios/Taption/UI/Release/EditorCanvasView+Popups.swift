@@ -1,6 +1,13 @@
 import SwiftUI
 
 extension EditorCanvasView {
+    var subtitleLearningPresentationBinding: Binding<Bool> {
+        Binding<Bool>(
+            get: { SubtitleLearningFeature.isEnabled && isSubtitleLearningPresented },
+            set: { isSubtitleLearningPresented = $0 }
+        )
+    }
+
     func requestForcedPopupFixturesIfNeeded() {
         requestForcedTimelineInlineEditIfNeeded()
         requestForcedSubtitleEditorInlineEditIfNeeded()

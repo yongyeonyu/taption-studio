@@ -1020,7 +1020,7 @@ struct EditorCanvasView: View {
             isErrorPresented: $isDiagnosticsLogExportErrorPresented
         )
         .sheet(
-            isPresented: $isSubtitleLearningPresented,
+            isPresented: subtitleLearningPresentationBinding,
             onDismiss: onRefreshSubtitleLint
         ) {
             SubtitleLearningHostView(

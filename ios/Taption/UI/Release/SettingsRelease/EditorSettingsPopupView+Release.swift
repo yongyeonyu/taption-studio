@@ -672,7 +672,9 @@ extension EditorSettingsPopupView {
     var systemCategoryContent: some View {
         VStack(alignment: .leading, spacing: Metrics.rowSpacing) {
             voiceInputLocaleRow
-            subtitleLearningRow
+            if SubtitleLearningFeature.isEnabled {
+                subtitleLearningRow
+            }
             temporaryStorageRow
             modelStorageRow
             diagnosticsLogExportRow
