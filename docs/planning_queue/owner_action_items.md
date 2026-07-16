@@ -208,3 +208,13 @@ Dex: **S physical 7/7 PASS** + O2 물리 1/1 PASS + V2 PASS + 줌펜스 PASS. �
 S(옵션A)에 구현·기기검증됨(exitEditorSession 유지). 머지 시 V1/V2 SharedEditorHomeViews 충돌 both-keep.
 phase2: A1·P5' self-verify PASS(→Dex). **B3는 광고삭제 지시로 언블록**(광고 게이트 소멸 → durable
 자동저장 우회 우려 해소; SRT export/공유는 별도 유지). phase2 세션 B3 재개 중.
+
+## 2026-07-16T04:30Z 광고삭제 분업 확정 + Save-As 결정
+- **광고삭제 = phase15 소유**(dedup): 오너가 phase2에도 직접 지시해 중복 → phase2 스탠드다운,
+  phase15가 phase2의 완전 매핑(2레버·gut-not-delete·6단계)으로 실행. phase2=editor만(곧 리뷰·닫음).
+- 참고: 앱 이미 유료·무광고+SDK 미링크 → 삭제=dead-code 정리·런타임 무변경.
+
+### ⬜ [결정] 광고삭제 시 SRT "Save As" 보존
+- SRT "Save vs Save As" 선택지가 **광고게이트 뷰(ExportAdGatePlaceholderView)에만** 존재 →
+  게이트 제거 시 Save-As 소실.
+- (A, 추천) 별도 **비광고 다이얼로그로 Save-As 보존**(기능 유실 방지) / (B) Save만, Save-As 제거.
