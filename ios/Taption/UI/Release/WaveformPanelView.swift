@@ -976,8 +976,8 @@ nonisolated struct WaveformPanelRenderIdentity: Hashable, Sendable {
 /// from the committed playhead frame — the surface syncs to the playhead the
 /// moment playback stops.
 private struct WaveformPlaybackHighlightedDetailView: View {
-    let cache: WaveformCache
-    let speechRanges: [ClosedRange<TimeInterval>]
+    let cache: WaveformLowResolutionCache
+    let speechRanges: [WaveformSpeechRange]
     let visibleRange: ClosedRange<TimeInterval>
     let waveformDuration: TimeInterval
     let nleTimelineClips: [AISSProjectMappedClip]
