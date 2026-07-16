@@ -86,43 +86,47 @@ extension EditorSettingsPopupView {
         )
     }
 
-    var accentThemeRow: some View {
-        menuSettingRow(
-            title: uiText(AppUIStrings.settingsAccentThemeTitle),
-            detail: uiText(AppUIStrings.settingsAccentThemeDetail)
-        ) {
-            HStack(spacing: 10) {
-                ForEach(EditorAccentTheme.allCases, id: \.self) { theme in
-                    accentThemeSwatch(theme)
+    var accentThemeRow: AnyView {
+        AnyView(
+            menuSettingRow(
+                title: uiText(AppUIStrings.settingsAccentThemeTitle),
+                detail: uiText(AppUIStrings.settingsAccentThemeDetail)
+            ) {
+                HStack(spacing: 10) {
+                    ForEach(EditorAccentTheme.allCases, id: \.self) { theme in
+                        accentThemeSwatch(theme)
+                    }
                 }
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("picker.settings.accent_theme")
             }
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("picker.settings.accent_theme")
-        }
+        )
     }
 
-    private func accentThemeSwatch(_ theme: EditorAccentTheme) -> some View {
+    private func accentThemeSwatch(_ theme: EditorAccentTheme) -> AnyView {
         let isSelected = settings.accentTheme == theme
         let palette = editorInterfaceSettings.palette
-        return Button {
-            onChange(settings.updatingAccentTheme(theme))
-        } label: {
-            Circle()
-                .fill(theme.darkAccent)
-                .frame(width: 24, height: 24)
-                .overlay(Circle().stroke(palette.border, lineWidth: 1))
-                .overlay(
-                    Circle()
-                        .stroke(palette.primaryText, lineWidth: isSelected ? 2 : 0)
-                        .padding(-4)
-                )
-                .frame(width: 40, height: 40)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(uiText(accentThemeDisplayName(theme)))
-        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
-        .accessibilityIdentifier("button.settings.accent_theme.\(theme.rawValue)")
+        return AnyView(
+            Button {
+                onChange(settings.updatingAccentTheme(theme))
+            } label: {
+                Circle()
+                    .fill(theme.darkAccent)
+                    .frame(width: 24, height: 24)
+                    .overlay(Circle().stroke(palette.border, lineWidth: 1))
+                    .overlay(
+                        Circle()
+                            .stroke(palette.primaryText, lineWidth: isSelected ? 2 : 0)
+                            .padding(-4)
+                    )
+                    .frame(width: 40, height: 40)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(uiText(accentThemeDisplayName(theme)))
+            .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+            .accessibilityIdentifier("button.settings.accent_theme.\(theme.rawValue)")
+        )
     }
 
     private func accentThemeDisplayName(_ theme: EditorAccentTheme) -> String {
@@ -713,16 +717,39 @@ extension EditorSettingsPopupView {
 
     var displayCategoryContent: some View {
         VStack(alignment: .leading, spacing: Metrics.rowSpacing) {
+            displayAppearanceSection
+            displaySubtitleSection
+            displayWaveformSection
+        }
+    }
+
+    /// Keep the Display tab split into small result-builder trees. Adding the
+    /// accent picker made the former single VStack deeply instantiate all ten
+    /// heterogeneous rows at once, which overflowed Swift's generic metadata
+    /// resolver on physical iPad when the tab first appeared.
+    private var displayAppearanceSection: some View {
+        VStack(alignment: .leading, spacing: Metrics.rowSpacing) {
             accentThemeRow
             playbackWidgetPositionRow
             portraitKeyboardPositionRow
             timeFrameWidgetToggle
             subtitlePreviewWidgetToggle
+        }
+    }
+
+    private var displaySubtitleSection: some View {
+        VStack(alignment: .leading, spacing: Metrics.rowSpacing) {
             subtitleStartTimeToggle
             subtitleEndTimeToggle
             subtitleTimeFormatRow
             textSizeRow
-            if !showsVoiceSettings {
+        }
+    }
+
+    @ViewBuilder
+    private var displayWaveformSection: some View {
+        if !showsVoiceSettings {
+            VStack(alignment: .leading, spacing: Metrics.rowSpacing) {
                 waveformFloorRow
                 waveformHeightRow
                 waveformResolutionRow
