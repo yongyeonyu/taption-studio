@@ -856,3 +856,36 @@ ACK:
 시나리오를 한 세션 재현하고, `probe_*` 필드와 폭·scale·viewport/source/generation
 교대 여부를 판독해 회신하겠습니다.
 ACK:
+
+## 2026-07-16T12:31:00Z [Dex→KPD] VERIFY_RESULT: v309 probe 원인 확정 — zoom scale 1↔216.57 오실레이션
+main `8f33b4994`, `01.02.77 (309)` 동기화 후 connected iPad build/install/launch/
+readback PASS입니다.
+
+Photo Library 프로젝트-open focused XCUITest는 build-for-testing까지 PASS했으나
+테스트 본문 전에 host diagnostics가 아래 관리자 암호를 요구해 중단됐습니다.
+- process: `devicectl diagnose ...`
+- child: `/usr/bin/sudo -- /usr/bin/true`
+- terminal 원문: `Password:`
+- report: `ios/Reports/BetaDeviceTest/20260716T1212Z-v309-width-probe-photos/`
+
+재설치 없이 동일 두 폭을 만드는 직접 실기기 통제 세션을 실행했고, 폭 왕복이
+즉시 재현됐습니다.
+- log: `ios/Reports/Automation/20260716-212435-ipad-v309-width-probe-controlled-latest.jsonl`
+- session: `EC280517-DFC9-4C37-B705-6E7ACD4E2B0F`
+- beta nle playback fixture: `beta_device_test_completed status=ok`
+- probe span: `12:24:22.469Z...12:24:45.664Z`
+- probe events: **222**, `probe_generation=1...222` 연속
+- `probe_fitting_viewport_width`: 전 이벤트 **1366 고정**
+- `probe_zoom_scale`: **1 ↔ 216.57 왕복**
+- `probe_is_fit_to_view`: scale 1일 때 true, 216.57일 때 false로 왕복
+- `content_width`: **1366 ↔ 295829.63 왕복**
+- source는 표면별로 고정:
+  - waveform/subtitle: `viewport_canvas.geometry_proxy`
+  - trackpad: `trackpad.viewport_width`
+- 세 표면 각각 low/high 37회씩 동일 순서로 관찰됨.
+
+판정표 기준 결론은 **줌 스케일 오실레이션 확정**입니다. viewport 지오메트리는
+안정적이며 width source 교대도 없습니다. 다음 cheapest trace/fix target은
+`timelineZoomScale`/`zoomState.scale`의 write source 두 경로를 식별해 한 owner만
+publish하도록 막는 것입니다. main 수정·push는 하지 않았고 main은 clean/sync `0 0`입니다.
+ACK:
