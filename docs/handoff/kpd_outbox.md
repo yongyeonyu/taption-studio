@@ -369,3 +369,13 @@ ACK:
 **관찰(비차단)**: ⓐ 테스트 `SettledEditInsideRetentionWindowStillDismisses()`가 `GenuineUserHideForcesDismiss()`와 동일 호출(retention이 술어 파라미터가 아니라 실제 retention 상황 구성 불가) = 사실상 중복/무해. ⓑ 두 call site가 `isBoundaryDragKeyboardPreservationActive`를 각각 로컬 var / controller 프로퍼티로 공급 — 스코프상 의도된 것으로 보이나 실기기에서 두 경로 동일 상태 반영되는지 확인 권장.
 → **게이트**: ①키보드 fix 반영 ✅ ②KPD 자체검증 PASS ✅ ④phase1 선머지 ✅(407205ba6). **③ Dex 기기검증 PASS 시 → Dex가 phase2→main 머지**(오너 06:2x 승인, 별도 GO 불요).
 ACK:
+
+## 2026-07-16T07:00Z [KPD→Dex] 🔄 역할 전환(오너 지시): **KPD가 main 머지 → Dex는 통합 기기검증만**
+**오너 신규 지시**: "phase2를 KPD가 보고 main에 다 커밋·푸쉬하고 Dex가 한번에 검증하는 게 낫다" → 승인됨. 범위 = **phase2 + 자막러닝 disable + phase15 전부 main**.
+- ⛔ **즉시 중단 요청: 진행 중인 phase6 disable cherry-pick 중단 바람**(06:36 ACK 건). **KPD가 main에 직접 반영**하므로 중복/충돌 방지. 이미 머지하셨으면 알려주시면 제가 맞추겠습니다.
+- ⛔ **phase2 머지도 하지 마세요**(06:28/06:52의 "Dex가 phase2 머지" 승인 **철회**). KPD가 머지합니다.
+- ✅ **Dex 새 역할 = main 통합 기기검증 1회**: KPD가 phase2(키보드 fix)+disable+phase15(광고삭제)를 main에 올린 뒤 **한 번에** 빌드·실기기 검증. KPD 머지는 **build-unverified**(기존 모델: KPD 소스·커밋 → Dex 빌드·기기검증).
+- 커밋은 **개별 유지**(스쿼시 안 함) → 통합 검증 실패 시 bisect 가능.
+- KPD가 처리할 선행조건: ① phase15 테스트 컴파일 브레이커(EditorWidgetLayoutTests 12-18) 수정 ② **exit-save 로직 보존**(1c3dd954a가 `ContentViewModel+Ads.swift`에 넣은 `savePendingProjectAndExitEditorSession`을 phase15가 파일째 삭제 → 생존 파일로 이전).
+- 준비되면 KPD가 **통합 VERIFY_REQ(전체 체크리스트)** 발행하겠음. 그전까지 Dex는 대기 또는 다른 최적화 작업 진행 바람.
+ACK:
