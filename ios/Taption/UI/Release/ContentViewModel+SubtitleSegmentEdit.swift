@@ -126,7 +126,13 @@ extension ContentViewModel {
                 indexByID: previousScriptCache.indexByID
             )
         }
-        subtitleIndexByIDCache = previousSubtitleIndexCache
+        // A text-only edit cannot reorder rows, so the previous id -> offset map is
+        // still valid — but the revision has advanced, so re-stamp it (same pattern
+        // as the script cache above). Without this the map would look stale and be
+        // rebuilt on the next lookup.
+        subtitleIndexByIDCache = previousSubtitleIndexCache.map {
+            SubtitleIndexByIDCache(signature: subtitleSourceRevision, indexByID: $0.indexByID)
+        }
         if let previousSnapCandidateCache {
             let previousSignature = previousSnapCandidateCache.signature
             playheadSnapCandidateCache = PlayheadSnapCandidateCache(

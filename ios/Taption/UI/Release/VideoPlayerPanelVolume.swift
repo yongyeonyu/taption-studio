@@ -97,9 +97,13 @@ final class SystemVolumeBridge {
         }
     }
 
-    private static var isDisabledForCurrentProcess: Bool {
-        ProcessInfo.processInfo.environment[disabledEnvironmentKey] == "1"
-    }
+    /// Launch-frozen: this was a computed `var`, so every access materialized the
+    /// ENTIRE process environment dictionary — on a path reached per volume-pan
+    /// tick. The value cannot change after launch, so read it once via `getenv`.
+    private static let isDisabledForCurrentProcess: Bool = {
+        guard let rawValue = getenv(disabledEnvironmentKey) else { return false }
+        return String(cString: rawValue) == "1"
+    }()
 
     @MainActor
     private func setSystemVolume(attempt: Int, requestID: String) {

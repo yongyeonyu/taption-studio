@@ -12,9 +12,12 @@ enum PlaybackRefreshClock {
     static let preferredMinimumDisplayFPS = 80
     static let maximumDisplayFPS = 240
 
-    static func supportedDisplayFPS(
-        profile _: DeviceResourceProfile = DeviceResourceManager.currentProfile()
-    ) -> Int {
+    /// The `profile` parameter was declared `profile _:` — never read — but its
+    /// default argument was still evaluated at every call site, rebuilding a whole
+    /// DeviceResourceProfile (thermal/memory/processor reads through existentials,
+    /// plus a systemVersion String bridge) only to discard it. No caller ever passed
+    /// it, so the parameter is removed rather than defaulted.
+    static func supportedDisplayFPS() -> Int {
         #if canImport(UIKit)
         return displayFPSForDeviceMaximum(UIScreen.main.maximumFramesPerSecond)
         #else
