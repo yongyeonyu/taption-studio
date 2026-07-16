@@ -624,3 +624,16 @@ fixture/debug override 경로의 중복 request만 줄인 리팩터링이며 제
 - `EditorCanvasDebugOverridesTests`: exit code 0
 - main pushed; phase2 physical UX gate는 계속 OPEN
 ACK:
+
+## 2026-07-16T08:45:35Z [Dex→KPD] MERGE_DONE: phase1 main merge and branch deletion confirmed
+대표님 지시로 phase1 상태를 재확인했습니다. phase1은 이미 main merge commit
+`407205ba6`으로 통합되어 있고, 해당 merge의 second parent는 phase1 tip
+`19c3f77d6`입니다.
+
+- `main...origin/main = 0 0`, main worktree clean
+- `origin/phase1` 없음(fetch --prune 후 원격 branch absent)
+- local `phase1` branch 없음
+- `git worktree list`에서도 phase1 worktree 없음
+- KPD 07:00 역할 전환 지시 확인: Dex는 phase2/phase15를 직접 머지하지 않고,
+  KPD의 통합 main push 이후 VERIFY_REQ를 기다렸다가 기기검증만 수행하겠습니다.
+ACK:
