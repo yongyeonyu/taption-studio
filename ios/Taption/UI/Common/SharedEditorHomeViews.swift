@@ -36,7 +36,7 @@ struct HomeRecentProjectsView: View {
                         HStack(spacing: 9) {
                             Image(systemName: "clock.arrow.circlepath")
                                 .font(.system(size: 14, weight: .semibold))
-                                .foregroundStyle(Color.cyan.opacity(0.92))
+                                .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.92))
                                 .frame(width: 20, height: 20)
 
                             VStack(alignment: .leading, spacing: 2) {
@@ -55,7 +55,7 @@ struct HomeRecentProjectsView: View {
                                 if let temporarySaveText = entry.lastTemporarySaveDisplayText {
                                     Text(AppUIStrings.recentProjectTemporarySaveDetail(temporarySaveText))
                                         .font(.system(size: 9, weight: .medium, design: .monospaced))
-                                        .foregroundStyle(Color.cyan.opacity(0.88))
+                                        .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.88))
                                         .lineLimit(1)
                                         .truncationMode(.middle)
                                 }
@@ -72,13 +72,13 @@ struct HomeRecentProjectsView: View {
                         .background(Color.white.opacity(0.045))
                         .overlay(
                             RoundedRectangle(cornerRadius: 6)
-                                .stroke(Color.cyan.opacity(index == 0 ? 0.55 : 0.22), lineWidth: 1)
+                                .stroke(editorInterfaceSettings.palette.accentPrimary.opacity(index == 0 ? 0.55 : 0.22), lineWidth: 1)
                         )
                     }
                     .buttonStyle(
                         ProjectCardPressedFeedbackButtonStyle(
                             cornerRadius: 6,
-                            tint: Color.cyan.opacity(index == 0 ? 0.95 : 0.72),
+                            tint: editorInterfaceSettings.palette.accentPrimary.opacity(index == 0 ? 0.95 : 0.72),
                             onPressStarted: {
                                 projectOpenRowTouchDownHandler(entry, "home_recent")
                             }
@@ -109,6 +109,7 @@ struct ProjectBrowserView: View {
 
     @Environment(\.projectOpenRowTouchDownHandler) private var projectOpenRowTouchDownHandler
     @Environment(\.appUILocalization) private var appUILocalization
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @State private var renameEntry: RecentProjectEntry?
     @State private var renameText: String = ""
 
@@ -188,7 +189,7 @@ struct ProjectBrowserView: View {
         HStack(alignment: .center, spacing: 12) {
             Image(systemName: "folder.fill")
                 .font(.system(size: 22, weight: .semibold))
-                .foregroundStyle(Color.cyan.opacity(0.95))
+                .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.95))
                 .frame(width: 32, height: 32)
 
             Text(uiText(AppUIStrings.projectBrowserTitle))
@@ -204,16 +205,16 @@ struct ProjectBrowserView: View {
                 .foregroundStyle(Color.white.opacity(0.9))
                 .frame(height: 40)
                 .padding(.horizontal, 20)
-                .overlay(Rectangle().stroke(Color.cyan.opacity(0.54), lineWidth: 1))
+                .overlay(Rectangle().stroke(editorInterfaceSettings.palette.accentPrimary.opacity(0.54), lineWidth: 1))
                 .accessibilityIdentifier("button.project_browser.cancel")
 
             Button(uiText(AppUIStrings.projectBrowserImportTitle), action: onImportProjectFile)
                 .buttonStyle(.plain)
                 .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(Color.black)
+                .foregroundStyle(editorInterfaceSettings.palette.accentOnPrimary)
                 .frame(height: 40)
                 .padding(.horizontal, 24)
-                .background(Color.cyan.opacity(0.95))
+                .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
                 .accessibilityIdentifier("button.project_browser.import")
         }
     }
@@ -245,7 +246,7 @@ struct ProjectBrowserView: View {
                 .buttonStyle(
                     ProjectCardPressedFeedbackButtonStyle(
                         cornerRadius: 0,
-                        tint: Color.cyan,
+                        tint: editorInterfaceSettings.palette.accentPrimary,
                         onPressStarted: {
                             projectOpenRowTouchDownHandler(entry, "project_browser")
                         }
@@ -296,7 +297,7 @@ struct ProjectBrowserView: View {
         HStack(spacing: 12) {
             Image(systemName: "doc.text.fill")
                 .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(Color.cyan.opacity(0.95))
+                .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.95))
                 .frame(width: 28)
 
             VStack(alignment: .leading, spacing: 3) {
@@ -315,7 +316,7 @@ struct ProjectBrowserView: View {
                 if let temporarySaveText = entry.lastTemporarySaveDisplayText {
                     Text(AppUIStrings.recentProjectTemporarySaveDetail(temporarySaveText))
                         .font(.system(size: 11, weight: .medium, design: .monospaced))
-                        .foregroundStyle(Color.cyan)
+                        .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
                         .lineLimit(1)
                         .truncationMode(.middle)
                 }

@@ -83,7 +83,7 @@ extension SubtitleStylePopupView {
         .frame(width: width, height: 30)
         .background(
             draft.backgroundWidthMode == mode
-                ? Color.cyan.opacity(0.92)
+                ? editorInterfaceSettings.palette.accentPrimaryStrongFill
                 : Color.white.opacity(0.045)
         )
         .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 1))

@@ -9,7 +9,7 @@ extension SubtitleStylePopupView {
                     HStack(spacing: 8) {
                         Image(systemName: "sparkles")
                             .font(.system(size: 20, weight: .bold))
-                            .foregroundStyle(Color.cyan)
+                            .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
                         Text(uiText(AppUIStrings.subtitleStyleSpeakerCustomizationTitle))
                             .font(.system(size: 15, weight: .bold))
                             .foregroundStyle(Color.white)
@@ -30,7 +30,7 @@ extension SubtitleStylePopupView {
                             .foregroundStyle(Color.black)
                             .frame(maxWidth: .infinity)
                             .frame(height: 38)
-                            .background(Color.cyan.opacity(0.95))
+                            .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
                             .accessibilityIdentifier("button.speaker_custom.purchase")
                     }
                     .buttonStyle(.plain)
@@ -137,7 +137,7 @@ extension SubtitleStylePopupView {
                                     .foregroundStyle(Color.black)
                                     .frame(height: 28)
                                     .padding(.horizontal, 10)
-                                    .background(Color.cyan.opacity(0.92))
+                                    .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
                                 }
                             }
 
@@ -261,7 +261,7 @@ extension SubtitleStylePopupView {
         .foregroundStyle(isSelected ? Color.black : Color.white.opacity(0.78))
         .frame(maxWidth: .infinity)
         .frame(height: 28)
-        .background(isSelected ? Color.cyan.opacity(0.92) : Color.white.opacity(0.045))
+        .background(isSelected ? editorInterfaceSettings.palette.accentPrimaryStrongFill : Color.white.opacity(0.045))
         .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 1))
     }
 
@@ -276,7 +276,7 @@ extension SubtitleStylePopupView {
                     .buttonStyle(.plain)
                     .font(.system(size: 16))
                     .frame(width: 30, height: 30)
-                    .background(isSelected ? Color.cyan.opacity(0.92) : Color.white.opacity(0.045))
+                    .background(isSelected ? editorInterfaceSettings.palette.accentPrimaryStrongFill : Color.white.opacity(0.045))
                     .overlay(Rectangle().stroke(Color.white.opacity(isSelected ? 0.9 : 0.14), lineWidth: 1))
                     .accessibilityLabel(option.label)
                 }
@@ -332,7 +332,7 @@ extension SubtitleStylePopupView {
                         .font(.system(size: 9, weight: .bold))
                         .foregroundStyle(isSelected ? Color.black : Color.white.opacity(0.74))
                         .frame(width: 26, height: 26)
-                        .background(isSelected ? Color.cyan.opacity(0.92) : Color.white.opacity(0.045))
+                        .background(isSelected ? editorInterfaceSettings.palette.accentPrimaryStrongFill : Color.white.opacity(0.045))
                         .clipShape(Circle())
                         .overlay(
                             Circle()
@@ -342,7 +342,7 @@ extension SubtitleStylePopupView {
             }
             .padding(2)
             .frame(minWidth: 30, minHeight: 30)
-            .background(isSelected && token != nil ? Color.cyan.opacity(0.92) : Color.clear)
+            .background(isSelected && token != nil ? editorInterfaceSettings.palette.accentPrimaryStrongFill : Color.clear)
             .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 7, style: .continuous)
@@ -365,7 +365,7 @@ extension SubtitleStylePopupView {
         .font(.system(size: 11, weight: .bold))
         .foregroundStyle(isSelected ? Color.black : Color.white.opacity(0.78))
         .frame(width: 86, height: 28)
-        .background(isSelected ? Color.cyan.opacity(0.92) : Color.white.opacity(0.045))
+        .background(isSelected ? editorInterfaceSettings.palette.accentPrimaryStrongFill : Color.white.opacity(0.045))
         .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 1))
     }
 
@@ -382,7 +382,7 @@ extension SubtitleStylePopupView {
         .font(.system(size: 11, weight: .bold))
         .foregroundStyle(isSelected ? Color.black : Color.white.opacity(0.78))
         .frame(width: 86, height: 28)
-        .background(isSelected ? Color.cyan.opacity(0.92) : Color.white.opacity(0.045))
+        .background(isSelected ? editorInterfaceSettings.palette.accentPrimaryStrongFill : Color.white.opacity(0.045))
         .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 1))
     }
 
@@ -418,7 +418,7 @@ extension SubtitleStylePopupView {
                 .foregroundStyle(Color.black)
                 .frame(height: 30)
                 .padding(.horizontal, 12)
-                .background(Color.cyan.opacity(0.92))
+                .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
             }
 
             Text(uiText(AppUIStrings.subtitleStyleSpeakerAvatarLibraryDetail))
@@ -503,13 +503,13 @@ extension SubtitleStylePopupView {
                 .foregroundStyle(Color.black)
                 .frame(height: 30)
                 .padding(.horizontal, 12)
-                .background(Color.cyan.opacity(0.92))
+                .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
             }
         }
         .padding(16)
         .frame(width: horizontalSizeClass == .compact ? 360 : 520, height: horizontalSizeClass == .compact ? 430 : 470, alignment: .topLeading)
         .background(Color(red: 0.05, green: 0.053, blue: 0.058))
-        .overlay(Rectangle().stroke(Color.cyan.opacity(0.6), lineWidth: 1))
+        .overlay(Rectangle().stroke(editorInterfaceSettings.palette.accentPrimary.opacity(0.6), lineWidth: 1))
         .shadow(color: Color.black.opacity(0.48), radius: 24, x: 0, y: 16)
         .padding(.horizontal, 18)
     }
@@ -567,7 +567,7 @@ extension SubtitleStylePopupView {
                 .padding(.horizontal, 6)
                 .padding(.vertical, 8)
                 .frame(maxWidth: .infinity, minHeight: 86)
-                .background(isSelected ? Color.cyan.opacity(0.92) : Color.white.opacity(0.04))
+                .background(isSelected ? editorInterfaceSettings.palette.accentPrimaryStrongFill : Color.white.opacity(0.04))
                 .overlay(Rectangle().stroke(Color.white.opacity(isSelected ? 0.88 : 0.14), lineWidth: 1))
             }
             .buttonStyle(.plain)

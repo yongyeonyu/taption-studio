@@ -311,6 +311,8 @@ private func logEditorLayoutLHandleDrag(
 struct LShapeHandle: View {
     let isActive: Bool
 
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
     var body: some View {
         Path { path in
             // Start at top of the 'ㄴ' (local y=6, x=6)
@@ -321,7 +323,7 @@ struct LShapeHandle: View {
             path.addLine(to: CGPoint(x: 24, y: 24))
         }
         .stroke(
-            isActive ? Color(red: 0, green: 200/255, blue: 1.0) : Color.white.opacity(0.85),
+            isActive ? editorInterfaceSettings.palette.infoAccentColor : Color.white.opacity(0.85),
             style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round)
         )
         .frame(width: 30, height: 30)

@@ -4,6 +4,7 @@ struct SubtitleTextSliceControlView: View {
     let originalText: String
     let controlHeight: CGFloat
     @Binding var cursor: Int
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     init(
         originalText: String,
@@ -62,12 +63,12 @@ struct SubtitleTextSliceControlView: View {
                 .position(x: width / 2, y: height / 2)
 
                 Rectangle()
-                    .fill(Color.cyan.opacity(0.88))
+                    .fill(editorInterfaceSettings.palette.accentPrimary.opacity(0.88))
                     .frame(width: 1, height: height - 4)
                     .position(x: separatorX, y: height / 2)
 
                 RoundedRectangle(cornerRadius: 2)
-                    .fill(Color.cyan.opacity(0.96))
+                    .fill(editorInterfaceSettings.palette.accentPrimary.opacity(0.96))
                     .frame(width: 12, height: 12)
                     .rotationEffect(.degrees(45))
                     .overlay(

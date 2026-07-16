@@ -29,7 +29,7 @@ extension SubtitleStylePopupView {
                     .foregroundStyle(Color.black)
                     .frame(height: 30)
                     .padding(.horizontal, 12)
-                    .background(Color.cyan.opacity(0.92))
+                    .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
                     .accessibilityIdentifier("button.subtitle_style.presets.done")
                 }
 
@@ -66,7 +66,7 @@ extension SubtitleStylePopupView {
                 alignment: .topLeading
             )
             .background(Color(red: 0.05, green: 0.053, blue: 0.058))
-            .overlay(Rectangle().stroke(Color.cyan.opacity(0.6), lineWidth: 1))
+            .overlay(Rectangle().stroke(editorInterfaceSettings.palette.accentPrimary.opacity(0.6), lineWidth: 1))
             .shadow(color: Color.black.opacity(0.48), radius: 24, x: 0, y: 16)
             .padding(.horizontal, 18)
         }
@@ -96,7 +96,7 @@ extension SubtitleStylePopupView {
             .foregroundStyle(Color.black)
             .frame(height: 32)
             .padding(.horizontal, 14)
-            .background(Color.cyan.opacity(0.92))
+            .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
             .accessibilityIdentifier("button.subtitle_style.presets.save")
         }
     }
@@ -114,7 +114,7 @@ extension SubtitleStylePopupView {
                     Spacer(minLength: 0)
                     Text("Apply")
                         .font(.system(size: 10, weight: .bold, design: .monospaced))
-                        .foregroundStyle(Color.cyan.opacity(0.9))
+                        .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.9))
                 }
                 .padding(.horizontal, 12)
                 .frame(height: 34)

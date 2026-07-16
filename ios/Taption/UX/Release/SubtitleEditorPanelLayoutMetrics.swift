@@ -105,7 +105,6 @@ enum SubtitleEditorPanelLayoutMetrics {
     static let scrollbarTrailingInset: CGFloat = 1
     // Keep the thumb visible, and maintain exactly a 3px visual margin between row content and visible scrollbar.
     static let scrollbarClearanceFromRows: CGFloat = alwaysVisibleScrollbarWidth + scrollbarTrailingInset + 3
-    static let scrollbarThumbHex = "#00C8FF"
     static let scrollbarTrackOpacity: CGFloat = 0.96
     // Keep the expanded editor fully visible; do not push the time tags
     // outside the panel's clipping bounds.

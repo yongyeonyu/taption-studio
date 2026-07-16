@@ -62,7 +62,7 @@ extension SubtitleStylePopupView {
                                 .font(.system(size: 12, weight: .bold))
                                 .foregroundStyle(isPremiumActive ? Color.black : Color.white.opacity(0.86))
                                 .frame(width: 54, height: 30)
-                                .background(isPremiumActive ? Color.cyan.opacity(0.92) : Color.white.opacity(0.045))
+                                .background(isPremiumActive ? editorInterfaceSettings.palette.accentPrimaryStrongFill : Color.white.opacity(0.045))
                                 .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 1))
                                 .overlay(alignment: .topTrailing) {
                                     if !isPremiumActive {
@@ -100,7 +100,7 @@ extension SubtitleStylePopupView {
                     .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(draft.alignment == alignment ? Color.black : Color.white.opacity(0.78))
                     .frame(width: 70, height: 30)
-                    .background(draft.alignment == alignment ? Color.cyan.opacity(0.92) : Color.white.opacity(0.045))
+                    .background(draft.alignment == alignment ? editorInterfaceSettings.palette.accentPrimaryStrongFill : Color.white.opacity(0.045))
                     .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 1))
                     .accessibilityIdentifier("button.subtitle_style.align.\(alignment.rawValue)")
                 }

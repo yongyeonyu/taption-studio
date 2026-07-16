@@ -292,7 +292,9 @@ struct PadBottomMenuBarView: View {
         borderColor: Color? = nil,
         progressFraction: Double? = nil,
         progressAccessibilityID: String? = nil,
-        progressTint: Color = Color.cyan,
+        // Default argument expressions cannot reach the SwiftUI environment,
+        // so this reads the process-wide theme mirror like BottomMenuTextButton does.
+        progressTint: Color = EditorAccentThemeRuntime.currentTheme.darkAccent,
         action: @escaping () -> Void
     ) -> some View {
         BottomMenuTextButton(

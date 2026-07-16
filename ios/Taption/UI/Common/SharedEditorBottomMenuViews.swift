@@ -678,7 +678,7 @@ private struct STTManagedModelRow: View {
                 HStack(spacing: 8) {
                     Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                         .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(isSelected ? Color.cyan : editorInterfaceSettings.palette.secondaryText)
+                        .foregroundStyle(isSelected ? editorInterfaceSettings.palette.accentPrimary : editorInterfaceSettings.palette.secondaryText)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(title)
                             .font(.system(size: 12, weight: .bold))
@@ -691,7 +691,7 @@ private struct STTManagedModelRow: View {
                     if let trailingText {
                         Text(trailingText)
                             .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(Color.cyan)
+                            .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
                             .lineLimit(1)
                     }
                 }
@@ -722,11 +722,11 @@ private struct STTManagedModelRow: View {
         }
         .padding(.horizontal, 9)
         .frame(height: 46)
-        .background(isSelected ? Color.cyan.opacity(0.13) : Color.white.opacity(0.035))
+        .background(isSelected ? editorInterfaceSettings.palette.accentPrimary.opacity(0.13) : Color.white.opacity(0.035))
         .overlay(
             RoundedRectangle(cornerRadius: 0)
                 .stroke(
-                    isSelected ? Color.cyan.opacity(0.82) : editorInterfaceSettings.palette.popupBorder.opacity(0.55),
+                    isSelected ? editorInterfaceSettings.palette.accentPrimary.opacity(0.82) : editorInterfaceSettings.palette.popupBorder.opacity(0.55),
                     lineWidth: 1
                 )
         )
@@ -1104,10 +1104,12 @@ struct BottomMenuTextLabel: View {
     var showsPremiumBadge = false
     var progressFraction: Double? = nil
     var progressAccessibilityID: String? = nil
-    var progressTint: Color = Color.cyan
+    // Stored-property defaults are evaluated outside the SwiftUI environment,
+    // so these read the process-wide theme mirror instead of `palette.accentPrimary`.
+    var progressTint: Color = EditorAccentThemeRuntime.currentTheme.darkAccent
     var reservesProgressSlot = false
     var showsActivityDot = false
-    var activityDotColor: Color = Color.cyan
+    var activityDotColor: Color = EditorAccentThemeRuntime.currentTheme.darkAccent
 
     var body: some View {
         // Progress is shown by filling the label TEXT itself left→right with the
@@ -1178,7 +1180,8 @@ struct BottomMenuTextButton: View {
     var borderColor: Color? = nil
     var progressFraction: Double? = nil
     var progressAccessibilityID: String? = nil
-    var progressTint: Color = Color.cyan
+    // See `BottomMenuTextLabel.progressTint`: no environment at default-value time.
+    var progressTint: Color = EditorAccentThemeRuntime.currentTheme.darkAccent
     let action: () -> Void
 
     private var isSelected: Bool {

@@ -10,6 +10,7 @@ struct VoiceInputBoundaryPanelView: View {
     let onStartScriptAuthoring: () -> Void
     let onCreateSegment: () -> Void
     @Environment(\.appUILocalization) private var appUILocalization
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     private var helperText: String {
         menuState.helperText
@@ -20,7 +21,7 @@ struct VoiceInputBoundaryPanelView: View {
             HStack(spacing: 10) {
                 Image(systemName: "waveform.badge.mic")
                     .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(Color.cyan.opacity(0.95))
+                    .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.95))
                     .frame(width: 30, height: 30)
 
                 VStack(alignment: .leading, spacing: 2) {
@@ -76,7 +77,7 @@ struct VoiceInputBoundaryPanelView: View {
                         .foregroundStyle(Color.black)
                         .frame(height: 40)
                         .padding(.horizontal, 20)
-                        .background(Color.cyan.opacity(0.95))
+                        .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
                         .accessibilityIdentifier("button.voice_input.open_video")
                 } else if draft.hasMarkedStart {
                     HStack(spacing: 10) {
@@ -86,7 +87,7 @@ struct VoiceInputBoundaryPanelView: View {
                             .foregroundStyle(Color.black)
                             .frame(height: 40)
                             .padding(.horizontal, 20)
-                            .background(Color.cyan.opacity(0.95))
+                            .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
                             .opacity(menuState.canCreateSegment ? 1 : 0.42)
                             .disabled(!menuState.canCreateSegment)
                             .accessibilityIdentifier("button.voice_input.create_segment")
@@ -101,7 +102,7 @@ struct VoiceInputBoundaryPanelView: View {
                             .foregroundStyle(Color.white.opacity(0.84))
                             .frame(height: 38)
                             .padding(.horizontal, 16)
-                            .overlay(Rectangle().stroke(Color.cyan.opacity(0.32), lineWidth: 1))
+                            .overlay(Rectangle().stroke(editorInterfaceSettings.palette.accentPrimary.opacity(0.32), lineWidth: 1))
                             .opacity(menuState.canStartLiveVAD ? 1 : 0.42)
                             .disabled(!menuState.canStartLiveVAD)
                             .accessibilityIdentifier("button.voice_input.live_vad")
@@ -112,7 +113,7 @@ struct VoiceInputBoundaryPanelView: View {
                             .foregroundStyle(Color.black)
                             .frame(height: 40)
                             .padding(.horizontal, 20)
-                            .background(Color.cyan.opacity(0.95))
+                            .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
                             .opacity(menuState.canMarkStart ? 1 : 0.42)
                             .disabled(!menuState.canMarkStart)
                             .accessibilityIdentifier("button.voice_input.mark_start")
@@ -125,7 +126,7 @@ struct VoiceInputBoundaryPanelView: View {
         .padding(16)
         .frame(maxWidth: .infinity)
         .background(EditorChromePalette.darkPopupSurface)
-        .overlay(Rectangle().stroke(Color.cyan.opacity(0.74), lineWidth: 1))
+        .overlay(Rectangle().stroke(editorInterfaceSettings.palette.accentPrimaryBorder, lineWidth: 1))
         .shadow(color: Color.black.opacity(0.52), radius: 24, x: 0, y: 14)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(uiText(AppUIStrings.voiceSegmentPanelTitle))
@@ -177,7 +178,7 @@ struct VoiceInputBoundaryPanelView: View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(title)
                 .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                .foregroundStyle(Color.cyan.opacity(0.78))
+                .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.78))
                 .frame(width: 76, alignment: .leading)
 
             Text(value)
@@ -204,7 +205,7 @@ struct VoiceInputBoundaryPanelView: View {
     private func availabilityForeground(_ availability: VoiceInputMenuState.RouteAvailability) -> Color {
         switch availability {
         case .ready:
-            return Color.cyan.opacity(0.92)
+            return editorInterfaceSettings.palette.accentPrimary.opacity(0.92)
         case .next:
             return Color.white.opacity(0.78)
         case .blocked:
@@ -222,6 +223,7 @@ struct VoiceInputLiveVADPanelView: View {
     let onStartCapture: () -> Void
     let onStopCapture: () -> Void
     @Environment(\.appUILocalization) private var appUILocalization
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     private var helperText: String {
         if let failure = session.failure {
@@ -282,7 +284,7 @@ struct VoiceInputLiveVADPanelView: View {
             HStack(spacing: 10) {
                 Image(systemName: "mic.badge.waveform")
                     .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(Color.cyan.opacity(0.95))
+                    .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.95))
                     .frame(width: 30, height: 30)
 
                 VStack(alignment: .leading, spacing: 2) {
@@ -332,7 +334,7 @@ struct VoiceInputLiveVADPanelView: View {
                     .foregroundStyle(Color.black)
                     .frame(height: 40)
                     .padding(.horizontal, 20)
-                    .background(Color.cyan.opacity(0.95))
+                    .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
                     .opacity(primaryEnabled ? 1 : 0.42)
                     .disabled(!primaryEnabled)
                     .accessibilityIdentifier(
@@ -345,7 +347,7 @@ struct VoiceInputLiveVADPanelView: View {
         .padding(16)
         .frame(maxWidth: .infinity)
         .background(EditorChromePalette.darkPopupSurface)
-        .overlay(Rectangle().stroke(Color.cyan.opacity(0.74), lineWidth: 1))
+        .overlay(Rectangle().stroke(editorInterfaceSettings.palette.accentPrimaryBorder, lineWidth: 1))
         .shadow(color: Color.black.opacity(0.52), radius: 24, x: 0, y: 14)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(uiText(AppUIStrings.voiceInputLiveVADPanelTitle))
@@ -357,7 +359,7 @@ struct VoiceInputLiveVADPanelView: View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(title)
                 .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                .foregroundStyle(Color.cyan.opacity(0.78))
+                .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.78))
                 .frame(width: 76, alignment: .leading)
 
             Text(value)
@@ -460,7 +462,7 @@ struct VoiceInputSpeechPanelView: View {
     }
 
     /// R8 — mic-icon tint for the sustained input-quality warning: clipping is
-    /// red, low volume amber, healthy input keeps the default cyan.
+    /// red, low volume amber, healthy input keeps the themed accent.
     private var recordingQualityWarningColor: Color? {
         switch session.recordingQuality {
         case .ok: return nil
@@ -474,7 +476,7 @@ struct VoiceInputSpeechPanelView: View {
             HStack(spacing: 10) {
                 Image(systemName: "waveform.and.mic")
                     .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(recordingQualityWarningColor ?? Color.cyan.opacity(0.95))
+                    .foregroundStyle(recordingQualityWarningColor ?? editorInterfaceSettings.palette.accentPrimary.opacity(0.95))
                     .frame(width: 30, height: 30)
                     .overlay(alignment: .topTrailing) {
                         if let warningColor = recordingQualityWarningColor {
@@ -515,7 +517,7 @@ struct VoiceInputSpeechPanelView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(uiText(AppUIStrings.voiceInputSpeechTranscriptTitle))
                     .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(Color.cyan.opacity(0.78))
+                    .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.78))
 
                 Text(transcriptText)
                     .font(.system(
@@ -568,7 +570,7 @@ struct VoiceInputSpeechPanelView: View {
                         .foregroundStyle(Color.black)
                         .frame(height: 40)
                         .padding(.horizontal, 20)
-                        .background(Color.cyan.opacity(0.95))
+                        .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
                         .opacity(confirmEnabled ? 1 : 0.42)
                         .disabled(!confirmEnabled)
                         .accessibilityIdentifier("button.voice_input.confirm_speech")
@@ -578,7 +580,7 @@ struct VoiceInputSpeechPanelView: View {
         .padding(16)
         .frame(maxWidth: .infinity)
         .background(EditorChromePalette.darkPopupSurface)
-        .overlay(Rectangle().stroke(Color.cyan.opacity(0.74), lineWidth: 1))
+        .overlay(Rectangle().stroke(editorInterfaceSettings.palette.accentPrimaryBorder, lineWidth: 1))
         .shadow(color: Color.black.opacity(0.52), radius: 24, x: 0, y: 14)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(uiText(AppUIStrings.voiceInputSpeechPanelTitle))
@@ -591,7 +593,7 @@ struct VoiceInputSpeechPanelView: View {
             HStack(alignment: .top, spacing: 8) {
                 Image(systemName: "waveform.and.mic")
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(recordingQualityWarningColor ?? Color.cyan.opacity(0.95))
+                    .foregroundStyle(recordingQualityWarningColor ?? editorInterfaceSettings.palette.accentPrimary.opacity(0.95))
                     .frame(width: 18, height: 18)
 
                 VStack(alignment: .leading, spacing: 1) {
@@ -622,7 +624,7 @@ struct VoiceInputSpeechPanelView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(uiText(AppUIStrings.voiceInputSpeechTranscriptTitle))
                     .font(.system(size: 8, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(Color.cyan.opacity(0.78))
+                    .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.78))
                 Text(transcriptText)
                     .font(.system(
                         size: EditorTextScaleMetrics.voiceInputCompactTranscriptFontSize(for: editorInterfaceSettings),
@@ -669,7 +671,7 @@ struct VoiceInputSpeechPanelView: View {
                         .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(Color.black)
                         .frame(maxWidth: .infinity, minHeight: 28)
-                        .background(Color.cyan.opacity(0.95))
+                        .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
                         .opacity(confirmEnabled ? 1 : 0.42)
                         .disabled(!confirmEnabled)
                         .accessibilityIdentifier("button.voice_input.confirm_speech")
@@ -681,7 +683,7 @@ struct VoiceInputSpeechPanelView: View {
         .padding(.bottom, 4)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(EditorChromePalette.darkPopupSurface)
-        .overlay(Rectangle().stroke(Color.cyan.opacity(0.74), lineWidth: 1))
+        .overlay(Rectangle().stroke(editorInterfaceSettings.palette.accentPrimaryBorder, lineWidth: 1))
         .clipped()
         .accessibilityElement(children: .contain)
         .accessibilityLabel(uiText(AppUIStrings.voiceInputSpeechPanelTitle))
@@ -693,7 +695,7 @@ struct VoiceInputSpeechPanelView: View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(title)
                 .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                .foregroundStyle(Color.cyan.opacity(0.78))
+                .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.78))
                 .frame(width: 76, alignment: .leading)
 
             Text(value)
@@ -710,7 +712,7 @@ struct VoiceInputSpeechPanelView: View {
         VStack(alignment: .leading, spacing: 1) {
             Text(title)
                 .font(.system(size: 7, weight: .semibold, design: .monospaced))
-                .foregroundStyle(Color.cyan.opacity(0.74))
+                .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.74))
                 .lineLimit(1)
             Text(value)
                 .font(.system(size: 8, weight: .medium, design: .monospaced))
@@ -734,6 +736,7 @@ private struct VoiceInputRecordingWaveformView: View {
     let levels: [Float]
     let recordingStartedUptime: TimeInterval?
     let compact: Bool
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     private var displayedLevels: [Float] {
         let source = levels.isEmpty ? VoiceInputMicrophoneWaveformPolicy.placeholderLevels : levels
@@ -760,7 +763,7 @@ private struct VoiceInputRecordingWaveformView: View {
                         ForEach(Array(levels.enumerated()), id: \.offset) { _, level in
                             let amplitude = max(0.05, CGFloat(VoiceInputMicrophoneWaveformPolicy.clampedLevel(level)))
                             Rectangle()
-                                .fill(Color.cyan.opacity(0.84))
+                                .fill(editorInterfaceSettings.palette.accentPrimary.opacity(0.84))
                                 .frame(width: barWidth, height: max(2, availableHeight * amplitude))
                         }
                     }
@@ -779,7 +782,7 @@ private struct VoiceInputRecordingWaveformView: View {
                 }
             }
         }
-        .overlay(Rectangle().stroke(Color.cyan.opacity(0.24), lineWidth: 1))
+        .overlay(Rectangle().stroke(editorInterfaceSettings.palette.accentPrimary.opacity(0.24), lineWidth: 1))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Microphone waveform")
         .accessibilityIdentifier("view.voice_input.microphone_waveform")
