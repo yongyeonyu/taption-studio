@@ -7,4 +7,8 @@ import Foundation
 /// intact so re-enabling is a single flag change.
 enum SubtitleLearningFeature {
     static let isEnabled = false
+
+    static func allowsPresentation(_ isRequested: Bool) -> Bool {
+        isEnabled && isRequested
+    }
 }

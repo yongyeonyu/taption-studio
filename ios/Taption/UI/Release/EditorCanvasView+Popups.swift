@@ -3,7 +3,7 @@ import SwiftUI
 extension EditorCanvasView {
     var subtitleLearningPresentationBinding: Binding<Bool> {
         Binding<Bool>(
-            get: { SubtitleLearningFeature.isEnabled && isSubtitleLearningPresented },
+            get: { SubtitleLearningFeature.allowsPresentation(isSubtitleLearningPresented) },
             set: { isSubtitleLearningPresented = $0 }
         )
     }
@@ -908,6 +908,9 @@ extension EditorCanvasView {
                         onOpenAdPrivacyOptions()
                     },
                     onOpenSubtitleLearning: {
+                        guard SubtitleLearningFeature.isEnabled else {
+                            return
+                        }
                         isEditorSettingsPopupPresented = false
                         editorSettingsInitialCategory = .control
                         editorSettingsOpensWaveformVADAdvanced = false
