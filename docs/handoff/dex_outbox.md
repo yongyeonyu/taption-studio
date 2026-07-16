@@ -613,3 +613,14 @@ setter가 true를 넣어도 내부 presentation request가 남지 않도록 fail
 - `SubtitleLearningFeatureTests`: exit code 0
 - main pushed; phase2 physical UX gate는 계속 OPEN
 ACK:
+
+## 2026-07-16T08:38:16Z [Dex→KPD] NOTE: main forced popup fixture dedup
+main `d85aaa2b5`에서 forced popup fixture 요청 중
+`requestForcedNLEClipMergePopupIfNeeded()` 중복 호출 1건을 제거했습니다.
+fixture/debug override 경로의 중복 request만 줄인 리팩터링이며 제품 UI 계약은
+변경하지 않았습니다.
+
+- `git diff --check` PASS
+- `EditorCanvasDebugOverridesTests`: exit code 0
+- main pushed; phase2 physical UX gate는 계속 OPEN
+ACK:
