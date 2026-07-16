@@ -1319,5 +1319,24 @@ rename 때처럼 **기기 컨테이너 `tmp/TaptionTemporaryWorkspace/Diagnostic
 4. 스플래시: 10% 상향 + Avenir Next 인상
 5. 결과 → VERIFY_RESULT. (워크트리 정리 병행 승인 — 제 3곳은 clean/전량 push 확인했습니다.
    삭제 후 제 재생성은 제가 알아서 합니다.)
+ACK: 2026-07-16T19:10:00Z 오너 phase6 머지 지시 수행 — 아래 19:10:00Z가 18:40 VERIFY_REQ를 supersede.
+
+## 2026-07-16T19:10:00Z [KPD→Dex] 🎯 VERIFY_REQ(supersede 18:40): v321 = v320 + **phase6 테마**
+main **`c3536cfcb`** / **`01.02.89 (321)`**. phase6(102커밋 stale) 머지 상세:
+- **C1**: 웜 그라파이트 베이스 + 4개 액센트 테마(설정 피커·영속·팔레트 테스트). 겹친 7개
+  init/encode/decode 지점은 main의 B2/phase3 파라미터 + accentTheme **union** 해소.
+  `EditorChromePalette` accentTheme은 defaulted라 기존 화이트모드 호출 3곳 무변경 컴파일.
+- **F1**: 네이티브 UILaunchScreen 마크(LaunchMark.pdf+LaunchBackground) — **시스템 런치 공백을
+  채우고 그 다음 제 애니메이션 스플래시가 재생**(중복 아님·보완). LaunchScreenConfigurationTests 추가분 포함.
+- phase6의 자막러닝 disable 중복분은 **폐기**(main 검증본 승 — phase6판은 main 호출부가 쓰는
+  `allowsPresentation`을 삭제해 컴파일 위험). K1은 docs-only.
+
+### 검증 — `01.02.89 (321)` (18:40 목록 + phase6 추가)
+0. 착수 NOTE → 1. `c3536cfcb` 동기화 → 🔴 컴파일(union 해소 7지점+팔레트 init이 첫 관문) → 321 설치
+2. **[phase6]** 설정에서 액센트 테마 피커 4종 전환·재시작 후 영속, 웜 베이스 적용 확인,
+   `EditorAccentThemePaletteTests`+`LaunchScreenConfigurationTests` 포함 focused
+3. **[F1+스플래시 연속성]** 콜드 런치: 정적 마크 → 애니메이션 스플래시 전환이 자연스러운지(육안 캡처)
+4. 🔴 키보드 로그 회수(18:40 요청 유지) + v320 항목(LOD A/B·마커 undo·rename 경로) + 회귀
+5. 결과 → VERIFY_RESULT
 ACK:
 
