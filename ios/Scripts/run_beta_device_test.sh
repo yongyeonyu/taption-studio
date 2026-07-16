@@ -109,7 +109,7 @@ EDITOR_SUBTITLE_VIEWPORT_WINDOWING="${AISS_EDITOR_SUBTITLE_VIEWPORT_WINDOWING:-1
 # a set 0/1 is forwarded to force that state. Previously these defaulted to "0" and
 # were always forwarded, so an "unspecified" run silently forced every flag OFF and
 # could not validate a default-ON promotion. `<name>_PRESENT=1` marks a set var.
-for _nle_lod_flag in AISS_NLE_TEXT_FOCUS_LOD AISS_NLE_STATIC_SURFACE_TRANSFORM AISS_NLE_LOW_ZOOM_LOD AISS_NLE_SEGMENT_SURFACE_LAYER AISS_NLE_EMPTY_TEXT_PASS_FAST_PATH AISS_NLE_HIDE_LOW_ZOOM_BLOCKS; do
+for _nle_lod_flag in AISS_NLE_TEXT_FOCUS_LOD AISS_NLE_STATIC_SURFACE_TRANSFORM AISS_NLE_LOW_ZOOM_LOD AISS_NLE_LOW_ZOOM_STABLE_WINDOW AISS_NLE_SEGMENT_SURFACE_LAYER AISS_NLE_EMPTY_TEXT_PASS_FAST_PATH AISS_NLE_HIDE_LOW_ZOOM_BLOCKS; do
   _nle_lod_var="NLE_${_nle_lod_flag#AISS_NLE_}"
   if [[ -n "${!_nle_lod_flag+x}" ]]; then
     printf -v "$_nle_lod_var" '%s' "${!_nle_lod_flag}"
@@ -193,7 +193,7 @@ fi
 # falls back to the app's compiled default (DEX-105 tri-state contract).
 NLE_LOD_FLAGS_JSON=""
 NLE_LOD_FLAGS_RESOLVED=""
-for _nle_lod_flag in AISS_NLE_TEXT_FOCUS_LOD AISS_NLE_STATIC_SURFACE_TRANSFORM AISS_NLE_LOW_ZOOM_LOD AISS_NLE_SEGMENT_SURFACE_LAYER AISS_NLE_EMPTY_TEXT_PASS_FAST_PATH AISS_NLE_HIDE_LOW_ZOOM_BLOCKS; do
+for _nle_lod_flag in AISS_NLE_TEXT_FOCUS_LOD AISS_NLE_STATIC_SURFACE_TRANSFORM AISS_NLE_LOW_ZOOM_LOD AISS_NLE_LOW_ZOOM_STABLE_WINDOW AISS_NLE_SEGMENT_SURFACE_LAYER AISS_NLE_EMPTY_TEXT_PASS_FAST_PATH AISS_NLE_HIDE_LOW_ZOOM_BLOCKS; do
   _nle_lod_var="NLE_${_nle_lod_flag#AISS_NLE_}"
   _nle_lod_present_var="${_nle_lod_var}_PRESENT"
   if [[ "${!_nle_lod_present_var}" != "1" ]]; then

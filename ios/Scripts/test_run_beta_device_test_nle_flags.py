@@ -115,6 +115,24 @@ class BetaDeviceTestNLEFlagsTests(unittest.TestCase):
             "1",
         )
 
+    def test_low_zoom_stable_window_flag_keeps_tristate_contract(self) -> None:
+        self.assertEqual(
+            resolve_flags()["AISS_NLE_LOW_ZOOM_STABLE_WINDOW"],
+            "unset",
+        )
+        self.assertEqual(
+            resolve_flags(AISS_NLE_LOW_ZOOM_STABLE_WINDOW="0")[
+                "AISS_NLE_LOW_ZOOM_STABLE_WINDOW"
+            ],
+            "0",
+        )
+        self.assertEqual(
+            resolve_flags(AISS_NLE_LOW_ZOOM_STABLE_WINDOW="1")[
+                "AISS_NLE_LOW_ZOOM_STABLE_WINDOW"
+            ],
+            "1",
+        )
+
     def test_explicit_subtitle_path_stages_paired_fixture_by_default(self) -> None:
         self.assertEqual(
             resolve_flags(SUBTITLE_PATH="/tmp/paired.srt")["STAGE_PAIRED_SUBTITLE"],
