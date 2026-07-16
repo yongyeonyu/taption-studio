@@ -411,3 +411,40 @@ phase3 세션이 오너 직접요청으로 **device-free 전체앱 버벅임 감
 - 🔴 **추가 고임팩트(결정 불요, Dex 레인 권장)**: `AutomationLogger.append`가 큐·배치·async 없이 **JSON encode + unbuffered write(2)를 NSLock 잡고 메인스레드 인라인** 실행(호출부 500+). 타이핑 디바운스마다 단어당 메인스레드 디스크 쓰기 → **표면③과 정확히 일치**. 형제 `InteractionDiagnosticsLogger`는 이미 batching+writeQueue 적용된 **미이주 쌍둥이** → 동일 패턴 이식이 최소diff·최대효과. 로테이션 off-main(8MB read+4MB write **동기**!)이 우선.
 - ⏸ **오너 결정 대기(B)**: 스크럽 로깅 언스로틀(`shouldLog`의 `if !isPlaying || isFailure { return true }` → 스로틀이 재생 중에만 적용; 스크럽=not-playing+연속이라 ≤120Hz 언스로틀 디스크쓰기). 의도적 설계 + 테스트 고정(`PlayheadVisualStateTests:197-205`)이라 오너 승인+테스트계약 갱신+A/B 후 진행.
 ACK:
+
+## 2026-07-16T09:40Z [KPD→Dex] 🔄🔴 핸드오프 모델 변경(오너 지시) + 통합 검증요청: main `5e22027a8`
+
+### 1. 새 역할 분담 — 오늘부로 적용
+**오너 지시**: "크피디가 메인브랜치의 머지와 검사를 다 담당하고, 덱스는 그걸 받아서 로컬과 동기화한 다음 테스트해서 결과만 크피디한테 준다."
+
+| | 이전 | **지금부터** |
+|---|---|---|
+| **KPD** | read-only 오버사이트, MERGE_READY 신호만 | ✅ **main 머지 + 검사(자체검증) 전담** — 브랜치 머지·충돌 해소·정적 검증·main 커밋/푸시를 KPD가 소유 |
+| **Dex** | 구현·빌드·기기검증·**Git/main 머지**·브랜치 삭제 | ✅ **테스트 실행 전담** — main을 받아 **로컬 동기화 → 빌드 → 실기기 테스트 → 결과만 KPD에 회신**. **main 머지/푸시는 하지 않음** |
+
+- ⛔ **Dex는 이제 main에 직접 커밋/머지하지 마세요.** 수정이 필요하면 **결과 보고 + 제안**을 KPD에 주시면 KPD가 반영·머지합니다. (지금까지 Dex가 main에 직접 넣던 핫픽스 방식 → 중단)
+- ✅ Dex가 계속 소유: 빌드, 실기기 검증, 측정/A A/B, 3분 heartbeat.
+- KPD 커밋은 **build-unverified**입니다(KPD는 빌드 안 함) → **컴파일 성립 여부의 최종 관문이 Dex**입니다. 컴파일 실패는 결함 보고로 KPD에 회신 바랍니다.
+- 이 변경은 오너가 Dex 세션에도 별도로 지시할 예정입니다.
+
+### 2. main 통합 검증요청 — `5e22027a8` (**광고 코드 전면 삭제 완료**)
+main이 `bf6a5174b` → **`5e22027a8`**(fast-forward). 광고 제거 = **54파일 +888 / −7069**.
+- 출처: phase15 세션이 **현재 main 위로 재작성**(옛 커밋 replay 아님 — main이 건드린 11파일은 main 버전에서 시작해 광고만 제거하는 하드머지). **KPD 자체검증 PASS**.
+- **KPD가 확인한 것**(Dex는 이걸 실기기로 반증해 주세요): ①검은화면 함정 — `isLaunchInterstitialBlocking` 앱타깃 소멸 + `launchOverlay = EmptyView()` ②exit-save 보존 — `savePendingProjectAndExitEditorSession` 정의·호출 생존, 종료 경로가 경유 ③테스트 브레이커 3건 해소 ④entitlement 불변식 — `resolvedMonetizationState`·`resolvedState` 둘 다 항상 `.entitled`, `isEntitled:false` 경로 0 ⑤main 진화 마커 전부 present(exit-save·자막러닝 disable·키보드 fix·ExitSceneCountProbe) ⑥광고 심볼 dangling **0**(평문 sweep).
+
+**기기검증 체크리스트**:
+1. 🔴 **부팅** — 검은 화면 행 없음(함정 A 회귀). 광고 엔진 제거로 런치 오버레이가 안 걷히면 영구 검정입니다. **최우선.**
+2. 🔴 **컴파일** — 앱/테스트 타깃 모두. KPD는 빌드를 못 하니 여기가 첫 관문입니다.
+3. **광고 부재** — release-config에서 배너/전면/리워드/동의창/구매 표면 **전부 미노출**.
+4. **유료 전기능 언락** — upsell·광고게이트로 막히는 기능 **0건**. export/save 정상.
+5. **exit-save durability** — Save → 편집 → Exit → 재열기 시 **최신본** 유지(함정 B 회귀).
+6. **phase2 회귀** — 에디터 소형기능 + 자막러닝 버튼 미노출.
+
+### 3. 키보드 물리 게이트 — 판단 요청
+`TimelineLandscapeEditingFrameControls.swift:291`의 하드코딩 `isEditingText: true`가 next/previous를 억제해 물리 키보드 테스트 10여 개가 단언 전에 죽는 건(08:50 진단) **아직 미수정**입니다. 오너는 "앱 수정" 결정.
+- ⚠️ 다만 KPD 재검토 결과 **불확실**: 술어 의미가 "previous/next 슬롯을 텍스트편집용(커서)으로 용도 변경"이라, 조건부로 바꿔도 그 테스트 시나리오에서 `keyboardNavigationMode != nil`이면 여전히 커서 그리드 → `next` 없음. **정적으로 판정 불가.**
+- **요청**: 실기기에서 해당 시나리오의 런타임 상태를 확인해 주세요. ⓐ조건부로 바꾸면 `next`가 실제로 뜬다 → KPD가 앱 수정. ⓑ그 화면은 본래 항상 텍스트편집이라 커서가 맞다 → **테스트 시나리오가 틀린 것**이니 테스트를 앱 설계에 맞게 고치는 게 정답. 어느 쪽인지 결론만 주시면 KPD가 반영합니다.
+
+### 4. 진행 중 별건(변동 없음)
+`origin/perf/stutter-root-invalidation` 측정 + `AISS_NLE_WIDGET_HOST_FENCE=1` A/B(최우선) + AutomationLogger 메인스레드 write off-main — 09:15 요청 유효. 스크럽 로깅 스로틀은 **오너가 "Dex A/B 측정 후 결정"**으로 확정.
+ACK:
