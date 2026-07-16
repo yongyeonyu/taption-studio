@@ -92,6 +92,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         case showsSubtitleStartTime
         case showsSubtitleEndTime
         case subtitleTimeDisplayFormat
+        case specialButtonPlacements
+        case specialButtonKeyBindings
     }
 
     static let displayedTextSizeBaselineOffset = 2
@@ -133,6 +135,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     static let defaultWaveformVADNoiseSuppressionEnabled = false
     static let defaultWaveformVADSelectionMode: WaveformVADSelectionMode = .preset
     static let defaultWaveformVADPresetLevel = WaveformVADSensitivitySettings.defaultPresetLevel
+    static let defaultSpecialButtonPlacements: [SpecialButtonCatalog] = SpecialButtonCatalog.defaultPlacements
+    static let defaultSpecialButtonKeyBindings: [SpecialButtonKeyBinding] = []
 
     var invertsTrackpadDirection = true
     var whiteModeEnabled: Bool { false }
@@ -166,6 +170,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     var showsSubtitleStartTime = true
     var showsSubtitleEndTime = true
     var subtitleTimeDisplayFormat: SubtitleTimeDisplayFormat = .clock
+    var specialButtonPlacements: [SpecialButtonCatalog] = defaultSpecialButtonPlacements
+    var specialButtonKeyBindings: [SpecialButtonKeyBinding] = defaultSpecialButtonKeyBindings
 
     /// Owner B2 cascade: the end time is only meaningful when the start time is
     /// also shown ("끝 단독 불가"), so callers should read this rather than the
@@ -205,7 +211,9 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         rawPlayheadSliceAction: TimelineSliceEditTarget,
         rawShowsSubtitleStartTime: Bool,
         rawShowsSubtitleEndTime: Bool,
-        rawSubtitleTimeDisplayFormat: SubtitleTimeDisplayFormat
+        rawSubtitleTimeDisplayFormat: SubtitleTimeDisplayFormat,
+        rawSpecialButtonPlacements: [SpecialButtonCatalog],
+        rawSpecialButtonKeyBindings: [SpecialButtonKeyBinding]
     ) {
         invertsTrackpadDirection = rawInvertsTrackpadDirection
         trackpadHorizontalSensitivityStep = Self.clampedTrackpadHorizontalSensitivityStep(rawTrackpadHorizontalSensitivityStep)
@@ -238,6 +246,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         showsSubtitleStartTime = rawShowsSubtitleStartTime
         showsSubtitleEndTime = rawShowsSubtitleEndTime
         subtitleTimeDisplayFormat = rawSubtitleTimeDisplayFormat
+        specialButtonPlacements = Self.normalizedSpecialButtonPlacements(rawSpecialButtonPlacements)
+        specialButtonKeyBindings = SpecialButtonShortcutResolver.normalized(rawSpecialButtonKeyBindings)
     }
 
     init(
@@ -271,7 +281,9 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         playheadSliceAction: TimelineSliceEditTarget = .clip,
         showsSubtitleStartTime: Bool = true,
         showsSubtitleEndTime: Bool = true,
-        subtitleTimeDisplayFormat: SubtitleTimeDisplayFormat = .clock
+        subtitleTimeDisplayFormat: SubtitleTimeDisplayFormat = .clock,
+        specialButtonPlacements: [SpecialButtonCatalog] = defaultSpecialButtonPlacements,
+        specialButtonKeyBindings: [SpecialButtonKeyBinding] = defaultSpecialButtonKeyBindings
     ) {
         self = EditorInterfaceSettings(
             rawInvertsTrackpadDirection: invertsTrackpadDirection,
@@ -304,7 +316,9 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawPlayheadSliceAction: playheadSliceAction,
             rawShowsSubtitleStartTime: showsSubtitleStartTime,
             rawShowsSubtitleEndTime: showsSubtitleEndTime,
-            rawSubtitleTimeDisplayFormat: subtitleTimeDisplayFormat
+            rawSubtitleTimeDisplayFormat: subtitleTimeDisplayFormat,
+            rawSpecialButtonPlacements: specialButtonPlacements,
+            rawSpecialButtonKeyBindings: specialButtonKeyBindings
         )
     }
 
@@ -340,7 +354,9 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawPlayheadSliceAction: playheadSliceAction,
             rawShowsSubtitleStartTime: showsSubtitleStartTime,
             rawShowsSubtitleEndTime: showsSubtitleEndTime,
-            rawSubtitleTimeDisplayFormat: subtitleTimeDisplayFormat
+            rawSubtitleTimeDisplayFormat: subtitleTimeDisplayFormat,
+            rawSpecialButtonPlacements: specialButtonPlacements,
+            rawSpecialButtonKeyBindings: specialButtonKeyBindings
         )
     }
 
@@ -698,6 +714,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         let showsSubtitleStartTime = try container.decodeIfPresent(Bool.self, forKey: .showsSubtitleStartTime) ?? true
         let showsSubtitleEndTime = try container.decodeIfPresent(Bool.self, forKey: .showsSubtitleEndTime) ?? true
         let subtitleTimeDisplayFormat = try container.decodeIfPresent(SubtitleTimeDisplayFormat.self, forKey: .subtitleTimeDisplayFormat) ?? .clock
+        let specialButtonPlacements = try container.decodeIfPresent([SpecialButtonCatalog].self, forKey: .specialButtonPlacements) ?? Self.defaultSpecialButtonPlacements
+        let specialButtonKeyBindings = try container.decodeIfPresent([SpecialButtonKeyBinding].self, forKey: .specialButtonKeyBindings) ?? Self.defaultSpecialButtonKeyBindings
 
         self = EditorInterfaceSettings(
             rawInvertsTrackpadDirection: invertsTrackpadDirection,
@@ -730,7 +748,9 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawPlayheadSliceAction: playheadSliceAction,
             rawShowsSubtitleStartTime: showsSubtitleStartTime,
             rawShowsSubtitleEndTime: showsSubtitleEndTime,
-            rawSubtitleTimeDisplayFormat: subtitleTimeDisplayFormat
+            rawSubtitleTimeDisplayFormat: subtitleTimeDisplayFormat,
+            rawSpecialButtonPlacements: specialButtonPlacements,
+            rawSpecialButtonKeyBindings: specialButtonKeyBindings
         )
     }
 
@@ -768,6 +788,49 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         try container.encode(normalized.showsSubtitleStartTime, forKey: .showsSubtitleStartTime)
         try container.encode(normalized.showsSubtitleEndTime, forKey: .showsSubtitleEndTime)
         try container.encode(normalized.subtitleTimeDisplayFormat, forKey: .subtitleTimeDisplayFormat)
+        try container.encode(normalized.specialButtonPlacements, forKey: .specialButtonPlacements)
+        try container.encode(normalized.specialButtonKeyBindings, forKey: .specialButtonKeyBindings)
+    }
+
+    /// Deduplicates the rail placement (a button appears at most once) and caps
+    /// it to the fixed slot count, preserving order of first appearance.
+    static func normalizedSpecialButtonPlacements(_ placements: [SpecialButtonCatalog]) -> [SpecialButtonCatalog] {
+        var seen = Set<SpecialButtonCatalog>()
+        var result: [SpecialButtonCatalog] = []
+        result.reserveCapacity(min(placements.count, SpecialButtonCatalog.placementSlotCount))
+        for placement in placements where !seen.contains(placement) {
+            seen.insert(placement)
+            result.append(placement)
+            if result.count == SpecialButtonCatalog.placementSlotCount {
+                break
+            }
+        }
+        return result
+    }
+
+    func updatingSpecialButtonPlacements(_ placements: [SpecialButtonCatalog]) -> EditorInterfaceSettings {
+        var copy = self
+        copy.specialButtonPlacements = Self.normalizedSpecialButtonPlacements(placements)
+        return copy.normalized
+    }
+
+    func updatingSpecialButtonKeyBindings(_ bindings: [SpecialButtonKeyBinding]) -> EditorInterfaceSettings {
+        var copy = self
+        copy.specialButtonKeyBindings = SpecialButtonShortcutResolver.normalized(bindings)
+        return copy.normalized
+    }
+
+    /// Assigns (or reassigns) one action's keyboard chord; an empty chord clears
+    /// the binding. Convenience over rebuilding the whole binding list.
+    func updatingSpecialButtonKeyBinding(
+        _ action: SpecialButtonCatalog,
+        chord: SpecialButtonKeyChord?
+    ) -> EditorInterfaceSettings {
+        var bindings = specialButtonKeyBindings.filter { $0.action != action }
+        if let chord, !chord.isEmpty {
+            bindings.append(SpecialButtonKeyBinding(action: action, chord: chord))
+        }
+        return updatingSpecialButtonKeyBindings(bindings)
     }
 
     private static func normalizedVoiceInputLocaleIdentifier(_ localeIdentifier: String?) -> String? {

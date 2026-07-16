@@ -470,6 +470,45 @@ extension EditorCanvasView {
         }
     }
 
+    /// Phase 3 (A4 #9 올가미): enters the multi-segment selection interaction from
+    /// the special button. Seeds a range selection anchored at the current
+    /// selection (or the first real subtitle) extended to the next segment, then
+    /// surfaces the existing selection-action popup (cover / merge / delete).
+    /// Reuses `SubtitleSegmentSelectionActionState.resolve` +
+    /// `requestSubtitleSelectionAction`, mirroring the long-press multi-select path.
+    func beginLassoSelectionFromSpecialButton() {
+        let realSubtitles = timelineSubtitles.filter { !$0.isGap }.sorted {
+            if $0.start == $1.start { return $0.index < $1.index }
+            return $0.start < $1.start
+        }
+        guard realSubtitles.count >= 2 else { return }
+        // Anchor at the current selection when it is a real subtitle, else the first.
+        let anchorID = selectedSubtitleID.flatMap { id in
+            realSubtitles.contains(where: { $0.id == id }) ? id : nil
+        } ?? realSubtitles[0].id
+        guard let anchorIndex = realSubtitles.firstIndex(where: { $0.id == anchorID }) else {
+            return
+        }
+        // Seed a forward pair (anchor → next); step back one if the anchor is last.
+        let baseIndex = min(anchorIndex, realSubtitles.count - 2)
+        let anchorSegment = realSubtitles[baseIndex]
+        let neighbor = realSubtitles[baseIndex + 1]
+        let targetFrame = FrameClockSync.segmentFrameRange(
+            for: neighbor,
+            fps: videoState.normalizedFPS
+        ).lowerBound
+        guard let selection = SubtitleSegmentSelectionActionState.resolve(
+            from: realSubtitles,
+            anchorSegmentID: anchorSegment.id,
+            translationX: SubtitleSegmentLongPressMergeGesturePolicy.minimumHorizontalTranslation + 8,
+            targetFrame: targetFrame,
+            fps: videoState.normalizedFPS
+        ) else {
+            return
+        }
+        requestSubtitleSelectionAction(selection)
+    }
+
     func requestVideoFrameJump() {
         guard videoState.totalFrames > 0 else { return }
         prepareNonTextPopupPresentation("video_frame_jump")

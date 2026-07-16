@@ -204,6 +204,8 @@ struct EditorCanvasView: View {
     let onSaveEditorInterfaceUserSettings: (EditorInterfaceSettings) -> Void
     let onApplyWordCorrections: (String?) -> Void
     let onInstallBilingualSubtitleTrack: ([BilingualCaption], Int, String) -> Bool
+    // Phase 3 (A4 #11): trigger the English bilingual-translation prep (ABC button).
+    let onPrepareEnglishTranslation: () -> Void
     let onRefreshSubtitleLint: () -> Void
     let onUpdateInternalProductSurfaceMode: (ProductSurfaceMode) -> Void
     let onUpdateInternalAccessMode: (InternalAccessMode) -> Void
@@ -1110,7 +1112,11 @@ struct EditorCanvasView: View {
                     pendingTimelineMarkerMemo = marker
                 }
             },
-            onJumpToAdjacentMarker: onJumpToAdjacentTimelineMarker
+            onJumpToAdjacentMarker: onJumpToAdjacentTimelineMarker,
+            specialButtonKeyBindings: editorInterfaceSettings.specialButtonKeyBindings,
+            onSpecialButtonShortcut: { button in
+                SpecialButtonActionDispatcher.dispatch(button, using: specialButtonActionHandlers)
+            }
         )
         .frame(width: 1, height: 1)
         .allowsHitTesting(false)
@@ -1167,6 +1173,72 @@ struct EditorCanvasView: View {
         } else {
             selectAdjacentSubtitle(direction: .down)
         }
+    }
+
+    /// Phase 3 (A4/Q7): binds the special-button catalog to its already-wired
+    /// editor entry points. Shared by the configurable rail (SpecialButtonRailView)
+    /// and the Q7 keyboard shortcuts, so a tap and a shortcut run identical code.
+    /// All 16 catalog actions are wired (owner-confirmed 2026-07-16): lasso enters
+    /// the multi-select cover/merge/delete popup, translate runs the English
+    /// bilingual-prep flow.
+    ///
+    /// Migration note (kpd/phase3-migrated): `onSpellCorrection` and
+    /// `onTranslateEnglish` reach Subtitle Learning capabilities that main
+    /// disabled after this branch was authored (SubtitleLearningFeature, main
+    /// commits 73b17affd/66c24e39c/dbac942d5). Both are gated here with main's
+    /// own guard idiom so a Q7 shortcut cannot reopen a surface the release
+    /// state closed. Re-enabling stays a single flag change.
+    var specialButtonActionHandlers: SpecialButtonActionHandlers {
+        var handlers = SpecialButtonActionHandlers()
+        handlers.onSkipBoundary = { direction in
+            switch direction {
+            case .forward: onJumpForward()
+            case .backward: onJumpBackward()
+            }
+        }
+        handlers.onStepFrame = { direction in
+            switch direction {
+            case .forward: onStepForwardFrame()
+            case .backward: onStepBackwardFrame()
+            }
+        }
+        handlers.onTogglePlayback = onTogglePlayback
+        handlers.onToggleLoopPlayback = onToggleSelectedSubtitleLoopPlayback
+        handlers.onAlignTiming = { handleTabPressed(source: "special_button") }
+        handlers.onCutSubtitle = {
+            _ = performPlayheadSliceGestureAction(
+                .subtitleSplit,
+                playheadFrame: videoState.currentFrame,
+                source: "special_button"
+            )
+        }
+        handlers.onCutClip = {
+            _ = performPlayheadSliceGestureAction(
+                .clipSplit,
+                playheadFrame: videoState.currentFrame,
+                source: "special_button"
+            )
+        }
+        handlers.onEraseSelection = deleteSelectedSubtitleForKeyboardShortcut
+        handlers.onLassoSelection = beginLassoSelectionFromSpecialButton
+        handlers.onSpellCorrection = {
+            guard SubtitleLearningFeature.isEnabled else {
+                return
+            }
+            onApplyWordCorrections(nil)
+        }
+        handlers.onTranslateEnglish = {
+            guard SubtitleLearningFeature.isEnabled else {
+                return
+            }
+            onPrepareEnglishTranslation()
+        }
+        handlers.onEditMode = editSelectedSubtitleForKeyboardShortcut
+        handlers.onSaveProject = onSaveSRT
+        handlers.onMicrophone = { beginDirectVoiceInputMode() }
+        handlers.onUndo = { _ = onUndoSubtitleEdit() }
+        handlers.onRedo = { _ = onRedoSubtitleEdit() }
+        return handlers
     }
 
     private func handleEditorCanvasAppear() {

@@ -793,6 +793,9 @@ struct ContentView: View {
                     targetLanguage: targetLanguage
                 )
             },
+            onPrepareEnglishTranslation: {
+                model.prepareBilingualSubtitleTrack(targetLanguage: "en", sourceLanguage: nil)
+            },
             onRefreshSubtitleLint: {
                 model.refreshSubtitleLintForCurrentDocument()
             },
