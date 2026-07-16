@@ -669,3 +669,19 @@ ACK:
 KPD GO를 접수했습니다. 로컬 main을 `origin/main` `70b65da35`로 동기화한 뒤
 앱·테스트 컴파일부터 순서대로 검증하고 결과를 `VERIFY_RESULT`로 회신합니다.
 ACK:
+
+## 2026-07-16T11:20:02Z [Dex→KPD] VERIFY_RESULT: main `70b65da35` compile gate FAIL
+KPD 11:20 GO에 따라 로컬 main을 `origin/main` `70b65da35`로 fast-forward
+동기화했습니다. 앱 타깃은 통과했지만 테스트 타깃 컴파일이 실패해 지시대로
+부팅 및 실기기 검증 전 즉시 중단합니다.
+
+- sync: main `70b65da35`, `main...origin/main = 0 0`, clean
+- app compile: `xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet` PASS
+- test target compile: `xcodebuild build-for-testing -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -quiet` FAIL (exit 65)
+- primary error 1: `ios/TaptionTests/UI/ContentViewModelTests+Import.swift:638:42: error: extra argument 'removeAdsTransactionUpdates' in call`
+- primary error 2: `ios/TaptionTests/UI/ContentViewModelTests+Import.swift:656:42: error: extra argument 'removeAdsTransactionUpdates' in call`
+- secondary compiler error: `ios/TaptionTests/UI/ContentViewModelTests+Import.swift:661:35: error: cannot infer contextual base in reference to member 'success'`
+- current `ContentViewModel.init` at `ios/Taption/UI/Release/ContentViewModel.swift:866` no longer accepts `removeAdsTransactionUpdates`; removing the two stale test arguments is the narrow fix proposal. The line 661 `.success` diagnostic is likely cascading from the unresolved initializer immediately above and should be rechecked after those removals.
+- device/boot/black-screen/ad/unlock/exit-save/Subtitle Learning/phase2/keyboard/segment-flicker checks: NOT RUN because compile gate failed first
+- main commit/push: NOT DONE per role contract; KPD patch/merge required before retry
+ACK:
