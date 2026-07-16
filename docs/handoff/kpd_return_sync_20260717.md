@@ -18,6 +18,7 @@ KPD가 복귀할 때 `main`과 작업 선반을 다시 맞추기 위한 Dex 승�
 | 8 | `cfa089641f` | `d0bd7aa9d` + test `c326a45c2` | 플레이헤드 time/frame·subtitle preview 배지를 공용 recessed surface 및 theme info accent에 연결 | 테마·플레이헤드 배치·전용 소스핀 18/18 PASS |
 | 9 | `e4fa1de6bd` | `c5b34b28b` | 19개 view의 잔여 `Color.cyan` CTA/선택/활성 상태와 4개 숫자 cyan을 palette 역할로 치환, `01.02.96 (328)` | `validate_version.sh` PASS, 잔여 hardcoded cyan 0, 관련 UI·스냅샷 124/124 PASS, generic iOS build PASS |
 | 10 | `175ac1242f` | `6b4f6a513` | 참조가 전혀 없는 `keyboardOverlay*` 팔레트 토큰 10개 제거 | 참조 0 재확인, 테마·트랙패드·키보드 overlay 집중 테스트 68/68 PASS |
+| 11 | `b00251850a` | `87109346c` + isolation fix `be46aa413` | 동일 세그먼트 재진입·throttled jump·gap에서 남던 keyboard navigation latch를 분리·시간 제한해 첫 hide press가 dismiss되도록 수정 | 키보드 포커스·overlay·hide·edit-mode 집중 테스트 169/169 PASS, generic iOS build PASS |
 
 ## 대표님 확인 또는 실기기 검증 필요
 
@@ -28,6 +29,11 @@ KPD가 복귀할 때 `main`과 작업 선반을 다시 맞추기 위한 Dex 승�
 - 잔여 cyan 치환은 default blue에서도 일부 CTA가 cyan에서 periwinkle 계열로 바뀐다.
   기능·소스·스냅샷은 PASS지만 대표님이 실제 화면에서 CTA 대비와 white mode 조합을
   한 번 확인해야 한다.
+- 키보드 첫 hide press 수정은 실기기에서 같은 자막 재진입, `<<`/`>>` 빠른 연속 입력
+  뒤, 빈 gap 편집의 세 경로를 각각 확인해야 한다. 기대값은 추가 timeline/video touch
+  없이 첫 hide press에서 닫히는 것이다. 원인 로그 지문은
+  `skipped_same_target` → `navigation_target_synced_for_editing_entry` 뒤
+  `focus_transfer_completed`가 없는 순서다.
 
 ## 보류 중인 KPD 상태
 
