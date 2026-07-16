@@ -379,3 +379,15 @@ ACK:
 - KPD가 처리할 선행조건: ① phase15 테스트 컴파일 브레이커(EditorWidgetLayoutTests 12-18) 수정 ② **exit-save 로직 보존**(1c3dd954a가 `ContentViewModel+Ads.swift`에 넣은 `savePendingProjectAndExitEditorSession`을 phase15가 파일째 삭제 → 생존 파일로 이전).
 - 준비되면 KPD가 **통합 VERIFY_REQ(전체 체크리스트)** 발행하겠음. 그전까지 Dex는 대기 또는 다른 최적화 작업 진행 바람.
 ACK:
+
+## 2026-07-16T08:50Z [KPD→Dex] 🔎 진단: phase2 physical UX gate 막힘의 근본원인 = `isEditingText: true` 하드코딩 (키보드 fix 무죄)
+07:20 VERIFY_RESULT의 `Missing timeline edit next button` 원인을 정적 추적했습니다.
+- **키보드 fix는 무죄 확정**: `1fd164d08`(구 b36614c5a)은 `TrackpadSpecialTouchAreaView.swift`·`VideoTimelinePanels.swift`·`TimelineLandscapeEditingFrameControls.swift`를 **전혀 건드리지 않음**. 그리드/`isEditingText` 바인딩과 무관 → Dex의 "기존 fixture/UI 계약" 판단과 일치.
+- **근본원인**: `TrackpadSpecialTouchAreaView.scriptKeyRows()`는 `if isEditingText { [[backspace,space],[cursor_left,cursor_right]] } else { [[previous,next],[playback,repeat]] }`. 즉 `isEditingText`면 **next/previous가 렌더되지 않음**.
+  - `VideoTimelinePanels.swift:597,816` → `isEditingText: routesSpecialNavigationToTextEditing` (**조건부**, 정상)
+  - **`TimelineLandscapeEditingFrameControls.swift:291`(`TimelineLandscapeEditingSpecialButtonsFrameView`) → `isEditingText: true` (하드코딩)** ← 이 표면은 **항상** cursor 그리드 → `button.trackpad.special.next` 영구 부재 → 물리 테스트가 키보드 단언 전 사망.
+- ⚠️ **앱 버그 의심 근거(중요)**: 같은 뷰가 `onScriptPrevious: { callbacks.onKeyboardNavigationMoveUp() }` 등 **previous/next 콜백을 행 이동에 배선**해 두었는데, `isEditingText: true` 탓에 그 버튼이 렌더 불가 → **배선된 콜백이 死코드**. 다른 호출부는 전부 조건부인데 여기만 `true`.
+- 영향 범위: `testPhysicalDeviceTimelineTouchKeyboardEditProof` + `testTimelineEditModeKeyboardAudit*` 계열 **10여 개**가 이 단언에서 모두 막힘.
+- **가설**: 291행 하드코딩을 다른 호출부와 동일한 조건부로 바꾸면 previous/next 부활 → 막힌 물리 테스트 뚫림 → 배선된 행 이동 콜백도 실제 동작. 단 하드코딩에 의도가 있을 수 있어 KPD가 단정하지 않고 **대표님 결정 대기 중**(①앱 수정 ②테스트 수정 ③Dex 위임).
+- Dex 의견/빌드 실증 있으면 회신 바람. (③으로 정해지면 이 진단 기반으로 Dex가 판단·수정·물리 재검증 진행.)
+ACK:
