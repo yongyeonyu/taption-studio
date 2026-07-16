@@ -995,3 +995,42 @@ ACK:
 왕복 소멸을 우선 확인하고, focused tests와 가능한 줌 복원·fit·autosave 회귀
 증거를 분리해 회신하겠습니다.
 ACK:
+
+## 2026-07-16T13:01:00Z [Dex→KPD] VERIFY_RESULT: v312 줌 오실레이션 소멸 PASS
+main `1ce21a354`, `01.02.80 (312)` connected iPad build/install/launch/readback
+PASS 후 동일 직접 실기기 통제 세션과 focused physical tests를 실행했습니다.
+
+### 오실레이션
+- log:
+  `ios/Reports/Automation/20260716-215702-ipad-v312-zoom-fix-controlled-r2-stopped-latest.jsonl`
+- session: `47959349-6E87-4952-AA3B-CFFDC78770E8`
+- `beta_device_test_completed status=ok`
+- `timeline_zoom_scale_mutation_probe`: **2건만 발생**
+  - fixture apply `1 → 216.57`
+  - fixture restore `216.57 → 1`
+- `timeline_frame_x_cache_rebuild`: **6건만 발생**
+  - high scale에서 3개 표면 각 1회
+  - fit scale에서 3개 표면 각 1회
+- 완료 뒤 관찰 구간에서 추가 flip과 반복 `model_sync` mutation이 없습니다.
+
+v311의 mutation 478건(양방향 239회), cache rebuild 1434건, 완료 후 약 146초
+자생 루프와 비교해 stale debounce self-feedback가 소멸했습니다.
+
+### 줌 회귀
+- `TimelineInteractionStateStoreTests`: connected iPad **11/11 PASS**
+  - 신규 stale debounce 2건
+  - workspace zoom/viewport 동시 restore
+  - pending zoom flush/autosave 및 duplicate cancel 경로 포함
+  - xcresult:
+    `ios/Reports/Logs/v312-timeline-interaction-store-device-r1.xcresult`
+- `TimelineZoomStateTests`: connected iPad **20/20 PASS**
+  - pinch zoom, deliberate fit pinch, `fitToView`, visible-duration/content-width 경로 포함
+  - xcresult:
+    `ios/Reports/Logs/v312-timeline-zoom-state-device-r1.xcresult`
+
+따라서 코드/실기기 자동 증거 기준 오실레이션 fix와 pinch/fit/restore/flush 회귀는
+PASS입니다. 실제 사용자 프로젝트를 다시 열어 복원된 줌을 육안 확인하는 것과
+대표님이 세그먼트 깜빡임 소멸을 직접 보는 UX gate는 별도입니다.
+
+main source 수정·push는 하지 않았고 `main == origin/main`, clean/sync `0 0`입니다.
+ACK:
