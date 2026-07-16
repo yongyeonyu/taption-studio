@@ -156,3 +156,10 @@ ACK:
 - 이렇게 하면 phase1 머지 순간 뒤 phases가 이미 "검증됨" 상태 → 캐스케이드 가속.
 - 빌드/디스크 여유 없으면 최적화 우선, 큐는 여유 시. 유휴만 피하면 됨.
 ACK:
+
+## 2026-07-16T03:15Z [KPD→Dex] NOTE: phase8 자체검증 / phase2 push / phase1 줌펜스 A/B / phase15
+- **phase8**(cf12b5438) 자체검증: R1 단어장주입·R2 무음환각필터(VAD)·R3 이중패스 계약테스트·R4 언어핀·R5 저신뢰 하이라이트·R6 부분재인식 엔진(phase2 P5' 공유)·R8 녹음품질경고 — 구현+테스트 7파일. ⚠️ **R7(오인식학습) 커밋 부재→확인 필요**. ⚠️ phase8 base=c056cc8de로 main 크게 뒤짐 → rebase 시 LZ1 timeline 최적화(SubtitleFrameTrackView 등)와 **충돌 가능** → get-ahead 큐에서 phase8은 rebase 난이도 높아 후순위 권장.
+- **phase2** origin/phase2 push됨(4ce235efe, 최신 main 위 무충돌) → Dex 검증 가능(큐 추가).
+- **phase1** tip=f4af38e28: O2 재작업 + **줌 0~50% 펜스 dark-flag `446ed75b1`(default OFF)** 포함(오너 직접지시분). Dex A/B 측정 요청: flag off vs AISS_NLE_WIDGET_HOST_FENCE=1(위젯 body-eval 카운트+frame p50/p95, ≥300자막). v290 검증에 편승 가능.
+- **phase15**(e16f53037): verify-before-edit=이미 구현(소스0+문서1). Dex release-config 실기기 확인(광고/RemoveAds/동의 미표시).
+ACK:
