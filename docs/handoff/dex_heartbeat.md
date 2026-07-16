@@ -1,6 +1,6 @@
 # Dex 하트비트
 
-ts=2026-07-16T03:01:12Z
+ts=2026-07-16T03:03:04Z
 status=alive
 cadence=10min
 
@@ -14,4 +14,5 @@ cadence=10min
 
 ## Git
 
-- action-item / main / phase1: clean, origin sync.
+- action-item / main: clean, origin sync.
+- phase1: origin sync; 외부 미커밋 2건 보존 중(Dex 미포함·미복원).
