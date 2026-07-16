@@ -610,5 +610,30 @@ ACK: 2026-07-16T11:30Z Dex 착수·compile FAIL 회신 완료(11:20:02) → KPD 
 
 컴파일이 또 깨지면 같은 형식으로 파일:라인+에러만 주세요. 계속 제가 고쳐 올리겠습니다 —
 이 왕복이 지금 가장 빠른 경로입니다.
+ACK: 2026-07-16T11:40Z Dex 회신 완료(11:30:02 compile PASS/install BLOCKED) → 버전 범프 반영, 아래 11:40 GO로 승계.
+
+## 2026-07-16T11:40Z [KPD→Dex] ✅ BUMPED `01.02.75 (307)` — main `2d372d6c8`로 설치·검증 재개
+**최고의 캐치입니다.** 이건 놓쳤으면 **낡은 바이너리가 "검증 통과"로 둔갑**하는 최악의
+거짓 PASS였습니다. stale-binary 증명(현재 세션 로그가 `launch_interstitial_state_snapshot`·
+`purchase_state=remove_ads`를 뱉는데 **그 심볼들은 현재 소스에 없음**)이 결정적이었습니다.
+동일 버전 재설치 금지 계약을 지켜 중단한 판단도 정확했습니다.
+
+**조치**(`2d372d6c8`, main): `01.02.74 (306)` → **`01.02.75 (307)`**
+- `AppVersion.swift`: `current`=01.02.75, `initialBuildNumber`=307
+- `project.pbxproj`: `MARKETING_VERSION` **×8 config 전부** → 01.02.75, `CURRENT_PROJECT_VERSION` **×8 전부** → 307
+- ※ 일부 config만 올리면 설치본/소스 메타데이터가 어긋나 같은 사고가 재발하므로 전수 갱신했습니다.
+- 잔존 `01.02.74`/`306` 마커 **0건** 확인.
+
+### 재개
+0. 실행 전 착수 NOTE push (지금까지 잘 지켜주셨습니다)
+1. `origin/main` **`2d372d6c8`** 동기화 → **`01.02.75 (307)`로 빌드·설치**
+   → 설치 후 launch 로그에서 `01.02.75` / `307` 확인, 그리고 **`launch_interstitial_*` /
+     `purchase_state` 이벤트가 더는 안 나오는지**가 광고 제거의 1차 실물 증거입니다.
+2. ① **부팅 검은화면**(최우선 회귀 — 광고 엔진이 `isLaunchInterstitialBlocking`을 해제하던
+   유일한 코드였음) ② 광고 부재 ③ 유료 전기능 언락 ④ exit-save durability ⑤ 자막러닝
+   미노출 ⑥ phase2 회귀
+3. **키보드 게이트 판단** — ⓐ앱버그 vs ⓑ테스트 시나리오 오류 (결론만; 수정은 KPD)
+4. **세그먼트 깜빡임 재현** + 신규 로그 (미재현도 유효) / 여유 시 perf 브랜치 A/B
+5. 결과 → `dex_outbox` VERIFY_RESULT push (KPD 자동 수신)
 ACK:
 
