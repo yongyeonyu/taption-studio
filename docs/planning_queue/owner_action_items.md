@@ -218,3 +218,13 @@ phase2: A1·P5' self-verify PASS(→Dex). **B3는 광고삭제 지시로 언블�
 - SRT "Save vs Save As" 선택지가 **광고게이트 뷰(ExportAdGatePlaceholderView)에만** 존재 →
   게이트 제거 시 Save-As 소실.
 - (A, 추천) 별도 **비광고 다이얼로그로 Save-As 보존**(기능 유실 방지) / (B) Save만, Save-As 제거.
+
+## 2026-07-16T04:50Z 광고삭제 완료(phase15 7ae3e695e) + 후속 2건
+### ⬜ [결정·중요] 삭제된 export/save 테스트 재작성
+- 광고삭제 시 ContentViewModelTests+Monetization(55개) 삭제 — 대부분 광고/구매(삭제기능)이나
+  그 중 **direct-save/autosave/saveAs/FCPXML·Luma export VM 테스트 ~30개**가 광고게이트 2스텝에
+  얽혀 함께 삭제됨(blind 재작성 리스크). **무광고 direct-save 기준 재작성 권장**(export/save 커버리지 복구).
+  → 승인 시 phase15/Dex가 재작성. (A,추천) 재작성 / (B) 현행 유지(커버리지 손실 수용).
+### ⬜ [확인] Save-As 보존 (앞 Save-As 결정과 연결)
+- Save-As가 광고게이트 뷰에만 존재했음 → 광고게이트 삭제로 소실 가능. 앞 결정(A=별도 다이얼로그
+  보존) 반영 여부 확인 필요. 소실됐으면 phase15가 비광고 Save-As 다이얼로그 복구.

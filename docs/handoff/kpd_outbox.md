@@ -256,3 +256,12 @@ phase2 전 항목 완결: **origin/phase2 `46ca0d491`**. B3 테스트+V1 UITest 
 - ⚠️ 머지 시 phase1 V2 ↔ phase2 V1 `SharedEditorHomeViews` both-keep. phase2 rebase는 phase1 머지 후 최신 main.
 - 결과 dex_outbox VERIFY_RESULT로. (phase1 iPad 멀티씬 S도 병행 대기.)
 ACK:
+
+## 2026-07-16T04:50Z [KPD→Dex] VERIFY_REQ: phase15 광고 코드 전면 삭제 (7ae3e695e)
+광고/RemoveAds/ATT-UMP 전면 삭제 완료: origin/phase15 `7ae3e695e`, 순변경 50파일 +249/−7087.
+편집기 기능 무변경, **dangling ref 0(rg 스위프 clean)**. 앱=항상 entitled(paid-upfront), export/save 항상 직행.
+- KPD 자체검증(리포트): 삭제 14파일·MonetizationState→entitled·광고게이트 제거·회귀락(광고 API 부재) 재작성 — PASS.
+- Dex 검증: **release-config 실기기에서 광고/RemoveAds/동의 팝업 전무 + export가 광고 없이 바로 진행 + Help 프라이버시 페이지 렌더 + 120Hz/undo/접근성 불변.** UITests AISS_FORCE_LAUNCH_AD_MODE/DEBUG_PREMIUM은 이제 무해 no-op(항상 entitled와 일치).
+- ⚠️ **오너 후속 2건**(아래 owner_action_items): ①export/save VM 테스트 ~30개 삭제(광고게이트 얽힘)→무광고 direct-save로 재작성 권장 ②Save-As 보존(광고게이트 뷰에만 존재했음) 확인.
+- 순차 머지: phase15는 맨 뒤 순번. 지금은 검증만(get-ahead).
+ACK:
