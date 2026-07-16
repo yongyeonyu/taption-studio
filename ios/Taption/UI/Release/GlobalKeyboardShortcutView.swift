@@ -349,7 +349,8 @@ final class GlobalKeyboardShortcutResponder: UIView {
         switch Self.focusDecision(
             isEditing: isEditingText,
             hasWindow: window != nil,
-            isFirstResponder: isFirstResponder
+            isFirstResponder: isFirstResponder,
+            hasForeignTextInputFirstResponder: foreignTextInputFirstResponder() != nil
         ) {
         case .become:
             attemptBecomeFirstResponder(source: "representable_update")
@@ -367,13 +368,21 @@ final class GlobalKeyboardShortcutResponder: UIView {
     static func focusDecision(
         isEditing: Bool,
         hasWindow: Bool,
-        isFirstResponder: Bool
+        isFirstResponder: Bool,
+        hasForeignTextInputFirstResponder: Bool = false
     ) -> GlobalKeyboardShortcutFocusDecision {
         if isEditing {
             return isFirstResponder ? .resign : .skip(reason: "is_editing")
         }
         guard hasWindow else {
             return .skip(reason: "no_window")
+        }
+        // A system/foreign text field (e.g. the project-card Rename alert) can
+        // hold the keyboard while the editor still reports isEditing=false.
+        // Reacquiring here stole its first responder and closed the keyboard
+        // the instant it appeared (owner report, device log 2026-07-16).
+        if hasForeignTextInputFirstResponder {
+            return .skip(reason: "foreign_text_input_first_responder")
         }
         return isFirstResponder ? .skip(reason: "already_first_responder") : .become
     }
@@ -668,6 +677,31 @@ final class GlobalKeyboardShortcutResponder: UIView {
         super.pressesCancelled(presses, with: event)
     }
 
+    /// A text input that currently owns the keyboard but is not this shortcut
+    /// responder. Alert text fields present in their own window, so every
+    /// window in the scene is scanned, not just our own.
+    private func foreignTextInputFirstResponder() -> UIView? {
+        let windows = window?.windowScene?.windows ?? []
+        for sceneWindow in windows {
+            if let hit = Self.firstResponderTextInput(in: sceneWindow) {
+                return hit
+            }
+        }
+        return nil
+    }
+
+    private static func firstResponderTextInput(in view: UIView) -> UIView? {
+        if view.isFirstResponder, view is UITextField || view is UITextView {
+            return view
+        }
+        for subview in view.subviews {
+            if let hit = firstResponderTextInput(in: subview) {
+                return hit
+            }
+        }
+        return nil
+    }
+
     private func attemptBecomeFirstResponder(source: String) {
         if isFirstResponder {
             logKeyboardResponderLifecycle(
@@ -682,6 +716,14 @@ final class GlobalKeyboardShortcutResponder: UIView {
                 phase: "become_attempt",
                 source: source,
                 skipReason: "no_window"
+            )
+            return
+        }
+        if foreignTextInputFirstResponder() != nil {
+            logKeyboardResponderLifecycle(
+                phase: "become_attempt",
+                source: source,
+                skipReason: "foreign_text_input_first_responder"
             )
             return
         }

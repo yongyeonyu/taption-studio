@@ -770,4 +770,26 @@ struct GlobalKeyboardShortcutResponderTests {
             phase: .cancelled
         )
     }
+    @Test func foreignTextInputVetoesReacquisition() {
+        // Owner bug: the project-card Rename alert's system TextField lost its
+        // keyboard the instant it appeared because the shortcut responder
+        // reacquired first responder (editor reports isEditing=false there).
+        let decision = GlobalKeyboardShortcutResponder.focusDecision(
+            isEditing: false,
+            hasWindow: true,
+            isFirstResponder: false,
+            hasForeignTextInputFirstResponder: true
+        )
+        #expect(decision == .skip(reason: "foreign_text_input_first_responder"))
+
+        // Without a foreign input the reacquisition proceeds as before.
+        let normal = GlobalKeyboardShortcutResponder.focusDecision(
+            isEditing: false,
+            hasWindow: true,
+            isFirstResponder: false,
+            hasForeignTextInputFirstResponder: false
+        )
+        #expect(normal == .become)
+    }
+
 }
