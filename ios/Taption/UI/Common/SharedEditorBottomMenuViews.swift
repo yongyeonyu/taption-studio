@@ -218,7 +218,15 @@ struct STTRecognitionMenuButton: View {
                 activityDotColor: Color.blue
             )
         }
-        .buttonStyle(BottomMenuTextButtonStyle(isEnabled: true, isSelected: selectedMenuID == .stt))
+        .buttonStyle(
+            BottomMenuTextButtonStyle(
+                isEnabled: true,
+                isSelected: selectedMenuID == .stt,
+                textOffsetY: BottomMenuItemPresentation.loweredTextOffsetY(
+                    forControlHeight: compact ? 30 : 34
+                )
+            )
+        )
         // On iPad the progressive blue label fill must remain visible while
         // recognition advances. A solid blue override is reserved for compact
         // layouts that intentionally hide inline progress.
@@ -1190,7 +1198,13 @@ struct BottomMenuTextButton: View {
                 }
             }
         }
-        .buttonStyle(BottomMenuTextButtonStyle(isEnabled: isEnabled, isSelected: isSelected))
+        .buttonStyle(
+            BottomMenuTextButtonStyle(
+                isEnabled: isEnabled,
+                isSelected: isSelected,
+                textOffsetY: BottomMenuItemPresentation.loweredTextOffsetY(forControlHeight: minHeight)
+            )
+        )
         .environment(\.bottomMenuOverrideColor, overrideColor)
         .disabled(!isEnabled)
         .accessibilityElement(children: .ignore)
@@ -1242,6 +1256,7 @@ struct PremiumCrownBadgeView: View {
 private struct BottomMenuTextButtonStyle: ButtonStyle {
     let isEnabled: Bool
     let isSelected: Bool
+    let textOffsetY: CGFloat
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.bottomMenuOverrideColor) private var overrideColor
 
@@ -1256,7 +1271,7 @@ private struct BottomMenuTextButtonStyle: ButtonStyle {
                 ))
                 .opacity(BottomMenuItemPresentation.foregroundOpacity(isEnabled: isEnabled))
             )
-            .offset(y: BottomMenuItemPresentation.loweredTextOffsetY)
+            .offset(y: textOffsetY)
     }
 }
 

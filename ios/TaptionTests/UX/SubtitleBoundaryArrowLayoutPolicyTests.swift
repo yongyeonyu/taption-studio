@@ -48,6 +48,26 @@ struct SubtitleBoundaryArrowLayoutPolicyTests {
         #expect(layout.visualWidth == 2)
     }
 
+    @Test func subtitleTextSafeAreaStartsAfterBoundaryArrows() {
+        let edgeInset = SubtitleSegmentTextSafeAreaPolicy.edgeInset(
+            segmentWidth: 160,
+            arrowInset: 6,
+            arrowWidth: 24
+        )
+
+        #expect(edgeInset == 30)
+    }
+
+    @Test func subtitleTextSafeAreaClampsInsideNarrowSegments() {
+        let edgeInset = SubtitleSegmentTextSafeAreaPolicy.edgeInset(
+            segmentWidth: 24,
+            arrowInset: 3,
+            arrowWidth: 24
+        )
+
+        #expect(edgeInset == 11.5)
+    }
+
     @Test func stackedArrowTouchLayoutExpandsToTopAndBottomSegmentHalves() {
         let top = SubtitleBoundaryArrowTouchLayoutPolicy.resolve(
             segmentCenterY: 100,

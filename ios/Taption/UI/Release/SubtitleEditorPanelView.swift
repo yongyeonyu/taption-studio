@@ -359,52 +359,74 @@ struct SubtitleEditorPanelView: View {
         let isActive = segment.id == effectiveActiveSubtitleID || segment.id == effectiveSelectedSubtitleID
         let isSelected = segment.id == effectiveSelectedSubtitleID
         let isOverlapping = overlappingSubtitleIDs.contains(segment.id)
+        let displayIndex = viewportWindowCache.displayIndex(for: segment.id)
         let markerFramesInSegment = SubtitleRowMarkerPresentationPolicy.markerFrames(
             inSegment: segment,
             allMarkerFrames: timelineMarkerFrames,
             fps: timelineMarkersFPS
         )
-        SubtitleEditorRowView(
-            segment: segment,
-            displayIndex: viewportWindowCache.displayIndex(for: segment.id),
-            textLayoutCache: rowTextLayoutCache,
-            textLayoutWidth: scrollViewportWidth,
-            textLayoutDisplayScale: displayScale,
-            isActive: isActive,
-            isSelected: isSelected,
-            isTimingOverlapping: isOverlapping,
-            hasLintFinding: lintedSubtitleIDs.contains(segment.id),
-            hasUnsavedTimingChange: unsavedSubtitleChanges.hasTimingHighlight(for: segment.id),
-            hasUnsavedTextChange: unsavedSubtitleChanges.hasTextChange(for: segment.id),
-            subtitleStyleSettings: subtitleStyleSettings,
-            isPremiumActive: isPremiumActive,
-            showsSpeakerIcon: showsSpeakerIcon,
-            onSelectRow: onSelectSubtitle,
-            onAssignNextSpeaker: onAssignNextSpeaker,
-            onEditText: onEditText,
-            onEditTiming: onEditTiming,
-            onRequestTimeTagEdit: onRequestTimeTagEdit,
-            onDeleteRow: onDeleteRow,
-            onDeleteSilenceSegment: onDeleteSilenceSegment,
-            onSplitSilenceSegment: onSplitSilenceSegment,
-            onAddSubtitleFromSilenceSegment: onAddSubtitleFromSilenceSegment,
-            activeEditingSubtitleEditorID: activeEditingSubtitleEditorID,
-            forceTextFocus: segment.id == focusedSubtitleEditorID,
-            suppressTextFocus: suppressRowTextFocus,
-            keyboardNavigationController: keyboardNavigationController,
-            onDismissEditingTouch: onDismissEditingTouch,
-            onBeginTextEditing: onBeginTextEditing,
-            onTextFocusChanged: onTextFocusChanged,
-            onKeyboardEscapePressed: onKeyboardEscapePressed,
-            onContextAction: onSegmentContextAction,
-            markerFramesInSegment: markerFramesInSegment,
-            onMarkerFlagTap: onMarkerFlagTap,
-            onMarkerFlagDelete: onDeleteMarkersInSegment,
-            fps: timelineMarkersFPS
-        )
-        .equatable()
+        ZStack {
+            SubtitleEditorRowView(
+                segment: segment,
+                displayIndex: displayIndex,
+                textLayoutCache: rowTextLayoutCache,
+                textLayoutWidth: scrollViewportWidth,
+                textLayoutDisplayScale: displayScale,
+                isActive: isActive,
+                isSelected: isSelected,
+                isTimingOverlapping: isOverlapping,
+                hasLintFinding: lintedSubtitleIDs.contains(segment.id),
+                hasUnsavedTimingChange: unsavedSubtitleChanges.hasTimingHighlight(for: segment.id),
+                hasUnsavedTextChange: unsavedSubtitleChanges.hasTextChange(for: segment.id),
+                subtitleStyleSettings: subtitleStyleSettings,
+                isPremiumActive: isPremiumActive,
+                showsSpeakerIcon: showsSpeakerIcon,
+                onSelectRow: onSelectSubtitle,
+                onAssignNextSpeaker: onAssignNextSpeaker,
+                onEditText: onEditText,
+                onEditTiming: onEditTiming,
+                onRequestTimeTagEdit: onRequestTimeTagEdit,
+                onDeleteRow: onDeleteRow,
+                onDeleteSilenceSegment: onDeleteSilenceSegment,
+                onSplitSilenceSegment: onSplitSilenceSegment,
+                onAddSubtitleFromSilenceSegment: onAddSubtitleFromSilenceSegment,
+                activeEditingSubtitleEditorID: activeEditingSubtitleEditorID,
+                forceTextFocus: segment.id == focusedSubtitleEditorID,
+                suppressTextFocus: suppressRowTextFocus,
+                keyboardNavigationController: keyboardNavigationController,
+                onDismissEditingTouch: onDismissEditingTouch,
+                onBeginTextEditing: onBeginTextEditing,
+                onTextFocusChanged: onTextFocusChanged,
+                onKeyboardEscapePressed: onKeyboardEscapePressed,
+                onContextAction: onSegmentContextAction,
+                markerFramesInSegment: markerFramesInSegment,
+                onMarkerFlagTap: onMarkerFlagTap,
+                onMarkerFlagDelete: onDeleteMarkersInSegment,
+                fps: timelineMarkersFPS
+            )
+            .equatable()
+            .allowsHitTesting(allowsEditing)
+            .accessibilityHidden(!allowsEditing)
+
+            if !allowsEditing {
+                Rectangle()
+                    .fill(Color.clear)
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        onSelectSubtitle(segment.id)
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(AppUIStrings.selectSubtitleRowTitle)
+                    .accessibilityValue(
+                        SubtitleListAutoHighlight.rowAccessibilityValue(
+                            isActive: isActive,
+                            isOverlapping: isOverlapping
+                        )
+                    )
+                    .accessibilityIdentifier("row.subtitle_segment.\(displayIndex)")
+            }
+        }
         .id(segment.id)
-        .allowsHitTesting(allowsEditing)
     }
 
     @ViewBuilder

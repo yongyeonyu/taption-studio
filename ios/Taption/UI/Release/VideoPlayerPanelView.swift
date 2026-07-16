@@ -149,6 +149,9 @@ struct VideoPlayerPanelView: View {
                     )
                     : activeVideoCanvasDisplaySettings
                 let canAdjustVideoCanvas = isCanvasAdjustModeActive || committedCanAdjustVideoCanvas
+                let topChromeInset = EditorTopChromePresentation.controlsTopInset(
+                    forPanelHeight: proxy.size.height
+                )
 
                 ZStack {
                     VideoWidgetEditingDismissOverlay(
@@ -423,7 +426,7 @@ struct VideoPlayerPanelView: View {
                                 }
                             }
                         }
-                        .padding(.top, compact ? 8 : 10)
+                        .padding(.top, topChromeInset)
                         .padding(.trailing, compact ? 8 : 10)
                         .zIndex(70)
                     }
@@ -458,7 +461,7 @@ struct VideoPlayerPanelView: View {
                                 onToggle: toggleCanvasAdjustMode
                             )
                         }
-                        .padding(.top, compact ? 8 : 10)
+                        .padding(.top, topChromeInset)
                         .padding(.leading, compact ? 8 : 10)
                         .zIndex(isPhone ? 20_000 : (isCanvasControlsPresented ? 10_000 : 140))
                     }

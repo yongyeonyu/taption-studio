@@ -12,7 +12,17 @@ import UIKit
 extension ContentViewModel {
     // The paid-upfront app has no ads: SRT save proceeds directly (in place /
     // into the project). There is no separate Save As affordance.
-    func requestSRTExport() {
+    func requestProjectSave() {
+        guard explicitProjectSaveTask == nil else {
+            logAutomation(
+                "project_save_duplicate_ignored",
+                fields: [
+                    "reason": .string("save_already_in_progress"),
+                    "status": .string("ignored")
+                ]
+            )
+            return
+        }
         pendingSRTSavePurpose = .regular
         let voiceScriptExportItems = voiceScriptState.recordingExportItems(
             for: subtitles,
@@ -44,6 +54,13 @@ extension ContentViewModel {
         }
 
         routeConfirmedSRTSave(.save)
+    }
+
+    /// Compatibility entry for the former SRT-named Save action. The visible
+    /// Save button is a project save; subtitle-only sessions retain their
+    /// existing direct-SRT fallback inside `performConfirmedSRTSave`.
+    func requestSRTExport() {
+        requestProjectSave()
     }
 
 
@@ -99,8 +116,21 @@ extension ContentViewModel {
             // project saves as `.fcpxml` (+ sidecar + `.srt`). Subtitle-only work
             // (no video) falls through to the unchanged SRT save chain.
             if isVideoLoaded {
-                Task { [weak self] in
-                    await self?.saveCurrentProjectAsFCPXMLForSaveAction(reason: "save_action")
+                guard explicitProjectSaveTask == nil else {
+                    logAutomation(
+                        "project_save_duplicate_ignored",
+                        fields: [
+                            "reason": .string("save_already_in_progress"),
+                            "status": .string("ignored")
+                        ]
+                    )
+                    return
+                }
+                statusMessage = AppUIStrings.localProjectSavingMessage
+                explicitProjectSaveTask = Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    _ = await self.saveCurrentProjectAsFCPXMLForSaveAction(reason: "save_action")
+                    self.explicitProjectSaveTask = nil
                 }
                 return
             }

@@ -23,9 +23,18 @@ enum BottomMenuItemPresentation {
     static let normalTextHex = "#F5F7FA"
     static let disabledTextOpacity: CGFloat = 0.30
     static let enabledTextOpacity: CGFloat = 0.96
-    static let loweredTextOffsetY: CGFloat = 2
+    static let loweredTextOffsetRatio: CGFloat = 0
+    static let mainMenuVerticalCenterRatio: CGFloat = 0.5
     static let exitChromePolicy = "textOnly"
     static let exitButtonRole: ButtonRole? = nil
+
+    static func loweredTextOffsetY(forControlHeight controlHeight: CGFloat) -> CGFloat {
+        max(0, controlHeight) * loweredTextOffsetRatio
+    }
+
+    static func mainMenuCenterY(forContainerHeight containerHeight: CGFloat) -> CGFloat {
+        max(0, containerHeight) * mainMenuVerticalCenterRatio
+    }
 
     static func selectedColor(whiteModeEnabled: Bool) -> Color {
         if whiteModeEnabled {
@@ -96,6 +105,14 @@ enum BottomMenuProgressPresentation {
         // the 0/off state and never re-enters this indicator.
         _ = isVADSpeechRegionLoading
         return clipAnalysisProgress != nil
+    }
+}
+
+enum BottomMenuStatusPresentation {
+    static func showsProjectSaveFeedback(_ statusMessage: String) -> Bool {
+        statusMessage == AppUIStrings.localProjectSavingMessage
+            || statusMessage.hasPrefix(AppUIStrings.localProjectSavedMessage(""))
+            || statusMessage.hasPrefix(AppUIStrings.localProjectSaveFailed(""))
     }
 }
 

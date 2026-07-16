@@ -1103,13 +1103,19 @@ extension EditorCanvasView {
         }
     }
 
-    /// Owner P4: removes every user marker whose frame sits inside the segment's
-    /// inclusive frame range — the flag's delete confirmation and the row
-    /// context menu's "Delete marker" both route here.
+    /// Owner P4: removes every user marker owned by this subtitle row. Use the
+    /// same half-open boundary rule as the row flag so a marker on an adjacent
+    /// subtitle boundary cannot appear/delete from both rows.
     func deleteMarkersInSegment(_ segment: SubtitleSegment) {
         let fps = videoState.normalizedFPS
-        let range = FrameClockSync.segmentFrameRange(for: segment, fps: fps)
-        for marker in timelineMarkers where range.contains(marker.frame) {
+        let ownedFrames = Set(
+            SubtitleRowMarkerPresentationPolicy.markerFrames(
+                inSegment: segment,
+                allMarkerFrames: timelineMarkers.map(\.frame),
+                fps: fps
+            )
+        )
+        for marker in timelineMarkers where ownedFrames.contains(marker.frame) {
             onRemoveTimelineMarker(marker.id)
         }
     }

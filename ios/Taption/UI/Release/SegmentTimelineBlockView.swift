@@ -49,6 +49,7 @@ struct SegmentTimelineBlockView: View, Equatable {
     let onTextFocusChanged: (UUID, Bool) -> Void
     let onKeyboardEscapePressed: () -> Void
     let displayWidth: CGFloat
+    let textEdgeInset: CGFloat
     let contentWidth: CGFloat
     let contentStartX: CGFloat
     let contentTopY: CGFloat
@@ -115,6 +116,7 @@ struct SegmentTimelineBlockView: View, Equatable {
         onTextFocusChanged: @escaping (UUID, Bool) -> Void,
         onKeyboardEscapePressed: @escaping () -> Void = {},
         displayWidth: CGFloat,
+        textEdgeInset: CGFloat,
         contentWidth: CGFloat,
         contentStartX: CGFloat,
         contentTopY: CGFloat,
@@ -164,6 +166,7 @@ struct SegmentTimelineBlockView: View, Equatable {
         self.onTextFocusChanged = onTextFocusChanged
         self.onKeyboardEscapePressed = onKeyboardEscapePressed
         self.displayWidth = displayWidth
+        self.textEdgeInset = textEdgeInset
         self.contentWidth = contentWidth
         self.contentStartX = contentStartX
         self.contentTopY = contentTopY
@@ -209,6 +212,7 @@ struct SegmentTimelineBlockView: View, Equatable {
             ObjectIdentifier(lhs.keyboardNavigationController) == ObjectIdentifier(rhs.keyboardNavigationController) &&
             lhs.suppressesTextFocusAcquisition == rhs.suppressesTextFocusAcquisition &&
             lhs.displayWidth == rhs.displayWidth &&
+            lhs.textEdgeInset == rhs.textEdgeInset &&
             lhs.contentWidth == rhs.contentWidth &&
             lhs.contentStartX == rhs.contentStartX &&
             lhs.contentTopY == rhs.contentTopY &&
@@ -482,7 +486,7 @@ struct SegmentTimelineBlockView: View, Equatable {
         max(1, block.endFrame - block.startFrame)
     }
 
-    private var blockEdgeInset: CGFloat { 5 }
+    private var blockEdgeInset: CGFloat { textEdgeInset }
 
     private var usesAggressivePhoneSegmentSimplification: Bool {
         UIDevice.current.userInterfaceIdiom == .phone && blockDisplayWidth < 88
@@ -571,6 +575,7 @@ struct SegmentTimelineBlockView: View, Equatable {
                             minHeight: 22,
                             maxHeight: EditorTextScaleMetrics.timelineTextInputMaxHeight(for: editorInterfaceSettings)
                         )
+                        .padding(.horizontal, edgeInset)
                         .onChange(of: draftText) { _, newValue in
                             scheduleTextCommit(for: newValue)
                         }

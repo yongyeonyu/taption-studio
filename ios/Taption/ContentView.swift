@@ -747,7 +747,7 @@ struct ContentView: View {
                     usesGlobalCanvasOverviewSeekThrottle: usesGlobalCanvasOverviewSeekThrottle
                 )
             },
-            onSaveSRT: { model.requestSRTExport() },
+            onSaveSRT: { model.requestProjectSave() },
             onExportFCPXML: { mode in model.requestFCPXMLExport(videoMode: mode) },
             onExportLuma: { isLumaExportActionSheetPresented = true },
             onExportYouTubeChapters: { model.exportYouTubeChapters() },

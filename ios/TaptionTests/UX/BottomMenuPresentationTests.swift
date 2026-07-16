@@ -32,8 +32,37 @@ struct BottomMenuPresentationTests {
         #expect(BottomMenuItemPresentation.foregroundOpacity(isEnabled: false) == 0.30)
     }
 
-    @Test func bottomMenuTextIsLoweredSlightly() {
-        #expect(BottomMenuItemPresentation.loweredTextOffsetY == 2)
+    @Test func bottomMenuTextAndMenuGroupUseTrueVerticalCenter() {
+        #expect(BottomMenuItemPresentation.loweredTextOffsetRatio == 0)
+        #expect(BottomMenuItemPresentation.loweredTextOffsetY(forControlHeight: 34) == 0)
+        #expect(BottomMenuItemPresentation.loweredTextOffsetY(forControlHeight: 30) == 0)
+        #expect(BottomMenuItemPresentation.loweredTextOffsetY(forControlHeight: -34) == 0)
+        #expect(BottomMenuItemPresentation.mainMenuVerticalCenterRatio == 0.5)
+        #expect(BottomMenuItemPresentation.mainMenuCenterY(forContainerHeight: 44) == 22)
+        #expect(BottomMenuItemPresentation.mainMenuCenterY(forContainerHeight: 60) == 30)
+    }
+
+    @Test func projectSaveFeedbackIsVisibleWithoutShowingUnrelatedStatusMessages() {
+        #expect(
+            BottomMenuStatusPresentation.showsProjectSaveFeedback(
+                AppUIStrings.localProjectSavingMessage
+            )
+        )
+        #expect(
+            BottomMenuStatusPresentation.showsProjectSaveFeedback(
+                AppUIStrings.localProjectSavedMessage("Project.fcpxml")
+            )
+        )
+        #expect(
+            BottomMenuStatusPresentation.showsProjectSaveFeedback(
+                AppUIStrings.localProjectSaveFailed("disk full")
+            )
+        )
+        #expect(
+            !BottomMenuStatusPresentation.showsProjectSaveFeedback(
+                AppUIStrings.defaultStatusMessage
+            )
+        )
     }
 
     @Test func vadMenuFollowsAutoCaption() throws {

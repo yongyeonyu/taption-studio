@@ -276,6 +276,47 @@ extension ContentViewModelTests {
         #expect(localSaveEvent?.1["reason"] == .string("save_action"))
     }
 
+    @Test func projectSaveWritesFCPXMLAndCoalescesRepeatedTaps() async throws {
+        let recorder = AutomationEventRecorder()
+        let localProject = makeLocalProjectStore()
+        defer { try? FileManager.default.removeItem(at: localProject.directory.deletingLastPathComponent()) }
+        let model = ContentViewModel(
+            previewMode: false,
+            localProjectStore: localProject.store,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+        model.selectedPhotoLibraryVideoIdentifier = "photos-project-save-fixture"
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 3,
+            currentFrame: 0,
+            totalFrames: 90,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080),
+            sourceName: "Photos Project.mov"
+        )
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 0, end: 1.2, text: "Saved project line")
+        ]
+
+        model.requestProjectSave()
+        model.requestProjectSave()
+        #expect(model.statusMessage == AppUIStrings.localProjectSavingMessage)
+
+        await waitForViewModelTasks(until: {
+            model.statusMessage.hasPrefix("Project saved:")
+        })
+
+        let projectURL = try #require(model.loadedAISSProjectURL)
+        #expect(projectURL.pathExtension == "fcpxml")
+        #expect(FileManager.default.fileExists(atPath: projectURL.path))
+        #expect(recorder.events.filter { $0.0 == "srt_export_requested" }.count == 1)
+        #expect(recorder.events.filter { $0.0 == "fcpxml_project_saved" }.count == 1)
+        #expect(recorder.events.filter { $0.0 == "project_save_duplicate_ignored" }.count == 1)
+    }
+
     @Test func directSaveWritesSubtitleMetadataSidecarAndReloadRestoresSpeakerAvatarState() async throws {
         let model = ContentViewModel(previewMode: false)
         let fixture = try makePairedFixture(stem: "direct_save_metadata")

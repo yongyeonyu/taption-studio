@@ -194,6 +194,9 @@ struct SubtitleSegmentsPanelView: View {
                         }
 
                         subtitleFrameTrack(metrics: metrics)
+                        Color.clear
+                            .frame(height: metrics.trackToGlobalCanvasSpacing)
+                            .accessibilityHidden(true)
                         globalCanvas(metrics: metrics)
 
                         if showsTouchWidgetArea, !putsTouchWidgetAboveTimeline {
@@ -284,7 +287,6 @@ struct SubtitleSegmentsPanelView: View {
         )
         .equatable()
         .frame(height: metrics.globalCanvasHeight)
-        .padding(.top, -2)
         .overlay {
             if isSliceDraftPresented {
                 EditorTapDismissOverlay(onDismiss: cancelPendingSliceDraft)
@@ -2026,6 +2028,7 @@ struct SubtitleSegmentsPanelLayoutMetrics: Equatable {
     static let trackpadToolTopInset: CGFloat = 5
 
     let trackHeight: CGFloat
+    let trackToGlobalCanvasSpacing: CGFloat
     let globalCanvasHeight: CGFloat
     let trackpadHeight: CGFloat
     let playbackTransportLaneHeight: CGFloat
@@ -2035,11 +2038,11 @@ struct SubtitleSegmentsPanelLayoutMetrics: Equatable {
     }
 
     var keyboardLiftVisibleHeight: CGFloat {
-        trackHeight + globalCanvasHeight
+        trackHeight + trackToGlobalCanvasSpacing + globalCanvasHeight
     }
 
     var landscapeEditingControlColumnHeight: CGFloat {
-        trackHeight + globalCanvasHeight + trackpadHeight
+        trackHeight + trackToGlobalCanvasSpacing + globalCanvasHeight + trackpadHeight
     }
 
     var landscapeKeyboardLiftVisibleHeight: CGFloat {
@@ -2055,17 +2058,35 @@ struct SubtitleSegmentsPanelLayoutMetrics: Equatable {
     ) -> SubtitleSegmentsPanelLayoutMetrics {
         let panelHeight = height
         let resolvedGlobalCanvasHeightScale = max(0.1, globalCanvasHeightScale)
-        let desiredGlobalHeight = min(44, max(30, panelHeight * 0.10))
-            * resolvedGlobalCanvasHeightScale
-        let trackHeight = trackHeightOverride ?? min(max(82, panelHeight * 0.25), max(1, panelHeight - desiredGlobalHeight))
-        let globalCanvasHeight = min(desiredGlobalHeight, max(1, panelHeight - trackHeight))
-        let trackpadHeight = max(0, panelHeight - trackHeight - globalCanvasHeight)
+        let trackToGlobalCanvasSpacing = min(
+            EditorWaveformLayoutMetrics.subtitleTrackBottomSpacing,
+            max(0, panelHeight - 2)
+        )
+        let baseDesiredGlobalHeight = min(44, max(30, panelHeight * 0.10))
+        let desiredGlobalHeight = max(
+            24,
+            baseDesiredGlobalHeight - trackToGlobalCanvasSpacing
+        ) * resolvedGlobalCanvasHeightScale
+        let maximumTrackHeight = max(1, panelHeight - trackToGlobalCanvasSpacing - 1)
+        let trackHeight = min(
+            trackHeightOverride ?? min(max(82, panelHeight * 0.25), max(1, panelHeight - desiredGlobalHeight)),
+            maximumTrackHeight
+        )
+        let globalCanvasHeight = min(
+            desiredGlobalHeight,
+            max(1, panelHeight - trackHeight - trackToGlobalCanvasSpacing)
+        )
+        let trackpadHeight = max(
+            0,
+            panelHeight - trackHeight - trackToGlobalCanvasSpacing - globalCanvasHeight
+        )
         let playbackTransportLaneHeight = reservesPlaybackTransportLane && isPlaybackWidgetAtTop
             ? min(TimelineTrackpadSurfaceLayout.phoneTopPlaybackTransportLaneHeight, trackpadHeight)
             : 0
 
         return SubtitleSegmentsPanelLayoutMetrics(
             trackHeight: trackHeight,
+            trackToGlobalCanvasSpacing: trackToGlobalCanvasSpacing,
             globalCanvasHeight: globalCanvasHeight,
             trackpadHeight: trackpadHeight,
             playbackTransportLaneHeight: playbackTransportLaneHeight
@@ -2077,10 +2098,18 @@ struct SubtitleSegmentsPanelLayoutMetrics: Equatable {
         trackHeightOverride: CGFloat
     ) -> SubtitleSegmentsPanelLayoutMetrics {
         let panelHeight = max(1, height)
-        let trackHeight = min(max(1, trackHeightOverride), panelHeight)
+        let trackToGlobalCanvasSpacing = min(
+            EditorWaveformLayoutMetrics.subtitleTrackBottomSpacing,
+            max(0, panelHeight - 2)
+        )
+        let trackHeight = min(
+            max(1, trackHeightOverride),
+            max(1, panelHeight - trackToGlobalCanvasSpacing - 1)
+        )
         return SubtitleSegmentsPanelLayoutMetrics(
             trackHeight: trackHeight,
-            globalCanvasHeight: max(1, panelHeight - trackHeight),
+            trackToGlobalCanvasSpacing: trackToGlobalCanvasSpacing,
+            globalCanvasHeight: max(1, panelHeight - trackHeight - trackToGlobalCanvasSpacing),
             trackpadHeight: 0,
             playbackTransportLaneHeight: 0
         )

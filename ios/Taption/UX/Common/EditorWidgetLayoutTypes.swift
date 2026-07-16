@@ -10,9 +10,19 @@ nonisolated enum EditorLayoutSplitHandleMetrics {
 
 nonisolated enum EditorWaveformLayoutMetrics {
     static let subtitleSegmentsTopSpacing: CGFloat = 8
+    static let subtitleTrackBottomSpacing: CGFloat = subtitleSegmentsTopSpacing
     static let landscapeKeyboardEditingSurfaceHeightScale: CGFloat = 0.9
     static let landscapeKeyboardEditingWaveformHeightScale: CGFloat = landscapeKeyboardEditingSurfaceHeightScale
     static let landscapeKeyboardEditingBottomMenuHeight: CGFloat = 1
+}
+
+nonisolated enum EditorTopChromePresentation {
+    static let dividerHeight: CGFloat = 1
+    static let controlsTopInsetRatio: CGFloat = 0.01
+
+    static func controlsTopInset(forPanelHeight panelHeight: CGFloat) -> CGFloat {
+        max(dividerHeight, max(0, panelHeight) * controlsTopInsetRatio)
+    }
 }
 
 nonisolated enum EditorBottomMenuLayoutMetrics {

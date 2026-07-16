@@ -68,7 +68,6 @@ struct PadBottomMenuBarView: View {
     private let transportVerticalLift: CGFloat = 12 * 0.7 + 12
     private let transportHorizontalSpacing: CGFloat = 6 * 0.7
     private let landscapeKeyboardEditingTransportScale: CGFloat = 0.9
-    private let menuVerticalPadding: CGFloat = 2
     private let menuBottomPadding: CGFloat = 4 + 12
 
     var body: some View {
@@ -99,19 +98,29 @@ struct PadBottomMenuBarView: View {
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(chromeStyle.secondaryText)
                     .lineLimit(1)
-                    .opacity(0)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .opacity(
+                        BottomMenuStatusPresentation.showsProjectSaveFeedback(statusMessage)
+                            ? 1
+                            : 0
+                    )
+                    .allowsHitTesting(false)
                     .accessibilityIdentifier("label.status")
 
                 if !locksPlaybackTransportToKeyboardEdge {
-                    HStack(alignment: .bottom, spacing: 18) {
+                    HStack(alignment: .center, spacing: 18) {
                         leftMenuGroup
                         Spacer(minLength: 20)
                         rightMenuGroup
                     }
                     .padding(.horizontal, 24)
-                    .padding(.top, menuVerticalPadding)
-                    .padding(.bottom, menuBottomPadding)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    .frame(maxWidth: .infinity)
+                    .position(
+                        x: proxy.size.width / 2,
+                        y: BottomMenuItemPresentation.mainMenuCenterY(
+                            forContainerHeight: proxy.size.height
+                        )
+                    )
                 }
 
                 FooterVideoTransportControlsView(
@@ -136,9 +145,6 @@ struct PadBottomMenuBarView: View {
                 .frame(width: transportReservedWidth * transportScale, alignment: .center)
                 .offset(y: transportOffsetY)
             }
-            .padding(.horizontal, 18)
-            .padding(.top, menuVerticalPadding)
-            .padding(.bottom, menuBottomPadding)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(chromeStyle.panelBackground)
         }
@@ -221,7 +227,7 @@ struct PadBottomMenuBarView: View {
                     )
                     .opacity(BottomMenuItemPresentation.enabledTextOpacity)
                 )
-                .offset(y: BottomMenuItemPresentation.loweredTextOffsetY)
+                .offset(y: BottomMenuItemPresentation.loweredTextOffsetY(forControlHeight: 34))
         }
         .accessibilityLabel(uiText(AppUIStrings.fcpxmlExportMenuTitle))
         .accessibilityIdentifier("button.fcpxml")

@@ -210,7 +210,13 @@ struct PhoneBottomMenuBarView: View {
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(chromeStyle.secondaryText)
                     .lineLimit(1)
-                    .opacity(0)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .opacity(
+                        BottomMenuStatusPresentation.showsProjectSaveFeedback(statusMessage)
+                            ? 1
+                            : 0
+                    )
+                    .allowsHitTesting(false)
                     .accessibilityIdentifier("label.status")
 
                 if compact {

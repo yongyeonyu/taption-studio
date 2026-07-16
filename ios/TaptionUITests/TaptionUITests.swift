@@ -5,6 +5,7 @@
 //  Created by 소설가유모씨 on 5/17/26.
 //
 
+import AVFoundation
 import Foundation
 import UIKit
 import XCTest
@@ -37,6 +38,62 @@ final class TaptionUITests: XCTestCase {
             .deletingLastPathComponent()
             .appendingPathComponent("Reports/Fixtures/\(name)")
             .path
+    }
+
+    private func makeRepeatedReadOnlyZoomVideoFixture() throws -> String {
+        let sourceURL = URL(fileURLWithPath: repositoryFixturePath("no_audio_fallback_8s.mp4"))
+        let sourceAsset = AVURLAsset(url: sourceURL)
+        let sourceDuration = sourceAsset.duration
+        let sourceDurationSeconds = CMTimeGetSeconds(sourceDuration)
+        guard sourceDurationSeconds.isFinite, sourceDurationSeconds > 0 else {
+            throw NSError(
+                domain: "TaptionUITests",
+                code: 1,
+                userInfo: [NSLocalizedDescriptionKey: "Invalid source video duration at \(sourceURL.path)"]
+            )
+        }
+
+        let composition = AVMutableComposition()
+        var insertionTime = CMTime.zero
+        let repeatCount = max(2, Int(ceil(16 / sourceDurationSeconds)))
+        for _ in 0..<repeatCount {
+            try composition.insertTimeRange(
+                CMTimeRange(start: .zero, duration: sourceDuration),
+                of: sourceAsset,
+                at: insertionTime
+            )
+            insertionTime = CMTimeAdd(insertionTime, sourceDuration)
+        }
+
+        let outputURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("taption-read-only-selection-\(UUID().uuidString).mp4")
+        guard let exportSession = AVAssetExportSession(
+            asset: composition,
+            presetName: AVAssetExportPresetPassthrough
+        ) else {
+            throw NSError(
+                domain: "TaptionUITests",
+                code: 2,
+                userInfo: [NSLocalizedDescriptionKey: "Could not create repeated-video export session"]
+            )
+        }
+        exportSession.outputURL = outputURL
+        exportSession.outputFileType = .mp4
+
+        let completion = DispatchSemaphore(value: 0)
+        exportSession.exportAsynchronously {
+            completion.signal()
+        }
+        guard completion.wait(timeout: .now() + 30) == .success,
+              exportSession.status == .completed else {
+            exportSession.cancelExport()
+            throw exportSession.error ?? NSError(
+                domain: "TaptionUITests",
+                code: 3,
+                userInfo: [NSLocalizedDescriptionKey: "Repeated-video fixture export failed"]
+            )
+        }
+        return outputURL.path
     }
     private let longScrollbarSrtPath = "/Users/u_mo_c/Documents/taption/ios/Reports/Fixtures/subtitle_editor_scrollbar_long.srt"
     private let ipadBurstReproBenchVideoPath = "/Users/u_mo_c/Downloads/ai_subtitle_studio/.codex_work/bench/subtitle_bench_60s_1080p.mp4"
@@ -5114,6 +5171,50 @@ final class TaptionUITests: XCTestCase {
             nextTextInputID,
             initialTextInputID,
             "Portrait timeline next at triangle edit scale should advance the active inline editor: \(keyboardNavigationDebugSummary(app))"
+        )
+    }
+
+    @MainActor
+    func testReadOnlySubtitleEditorRowSelectionKeepsPlaybackSynchronized() throws {
+        XCUIDevice.shared.orientation = .portrait
+        let readOnlyZoomVideoPath = try makeRepeatedReadOnlyZoomVideoFixture()
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: [
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+                "AISS_PRELOAD_VIDEO_PATH": readOnlyZoomVideoPath,
+                "AISS_PRELOAD_SRT_PATH": longScrollbarSrtPath
+            ]
+        )
+
+        let fitTimelineButton = app.descendants(matching: .any)["button.trackpad.fit_timeline"]
+        let subtitleEditorPanel = app.descendants(matching: .any)["panel.subtitle_editor"]
+        let secondSubtitleEditorRow = app.otherElements["row.subtitle_segment.2"]
+        let videoFrameLabel = app.descendants(matching: .any)["label.video.time-label.video.frame"]
+
+        XCTAssertTrue(fitTimelineButton.waitForExistence(timeout: 8), "Missing portrait fit-timeline button")
+        XCTAssertTrue(subtitleEditorPanel.waitForExistence(timeout: 8), "Missing subtitle-editor panel")
+        XCTAssertTrue(secondSubtitleEditorRow.waitForExistence(timeout: 8), "Missing second subtitle-editor row")
+        XCTAssertTrue(videoFrameLabel.waitForExistence(timeout: 15), "Missing video frame label")
+
+        fitTimelineButton.tap()
+        let readOnly = NSPredicate(format: "value CONTAINS %@", "Read only")
+        expectation(for: readOnly, evaluatedWith: subtitleEditorPanel)
+        waitForExpectations(timeout: 5)
+
+        XCTAssertTrue(
+            secondSubtitleEditorRow.isHittable,
+            "Read-only zoom must still allow subtitle-editor row selection"
+        )
+        secondSubtitleEditorRow.tap()
+
+        let selected = NSPredicate(format: "value CONTAINS %@", "active")
+        expectation(for: selected, evaluatedWith: secondSubtitleEditorRow)
+        let syncedFrame = NSPredicate(format: "label CONTAINS %@", "00:02")
+        expectation(for: syncedFrame, evaluatedWith: videoFrameLabel)
+        waitForExpectations(timeout: 5)
+        XCTAssertFalse(
+            app.keyboards.firstMatch.exists,
+            "Read-only subtitle selection must not enter text editing"
         )
     }
 

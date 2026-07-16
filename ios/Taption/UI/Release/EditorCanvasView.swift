@@ -616,6 +616,9 @@ struct EditorCanvasView: View {
     }
 
     var bottomMenuSelectionID: BottomMenuItemID? {
+        if BottomMenuStatusPresentation.showsProjectSaveFeedback(statusMessage) {
+            return .save
+        }
         if isEditorSettingsPopupPresented {
             return .settings
         }
@@ -819,6 +822,12 @@ struct EditorCanvasView: View {
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
             .background(chromeStyle.appBackground)
+            .overlay(alignment: .top) {
+                Rectangle()
+                    .fill(chromeStyle.divider)
+                    .frame(height: EditorTopChromePresentation.dividerHeight)
+                    .accessibilityHidden(true)
+            }
             .animation(.easeOut(duration: 0.18), value: widgetSpecs)
             .overlay(alignment: .topLeading) {
                 phoneOutsideKeyboardEditDismissOverlay(

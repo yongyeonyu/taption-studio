@@ -657,6 +657,21 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(subtitleEditorSource.contains("scrollFollowSource: subtitleEditorEffectiveScrollFollowSource"))
     }
 
+    @Test func readOnlySubtitleEditorRowsKeepSelectionWhileEditingActionsStayDisabled() throws {
+        let source = try sourceText("Taption/UI/Release/SubtitleEditorPanelView.swift")
+        let rowSource = try sourceSlice(
+            in: source,
+            from: "private func rowView(for segment: SubtitleSegment)",
+            to: "private var closeSubtitlesButton"
+        )
+
+        #expect(rowSource.contains(".allowsHitTesting(allowsEditing)"))
+        #expect(rowSource.contains(".accessibilityHidden(!allowsEditing)"))
+        #expect(rowSource.contains("if !allowsEditing"))
+        #expect(rowSource.contains("onSelectSubtitle(segment.id)"))
+        #expect(rowSource.contains("row.subtitle_segment."))
+    }
+
     @Test func editorCanvasUsesSingleNLETimelineSnapshotForPlaybackHotPath() throws {
         let contentSource = try sourceText("Taption/ContentView.swift")
         let viewModelSource = try sourceText("Taption/UI/Release/ContentViewModel.swift")

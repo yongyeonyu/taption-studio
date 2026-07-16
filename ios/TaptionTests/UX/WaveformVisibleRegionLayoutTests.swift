@@ -2,6 +2,16 @@ import Testing
 @testable import Taption
 
 struct WaveformVisibleRegionLayoutTests {
+    @Test func detailedWaveformUsesSymmetricPercentageInsetsAroundClipCenter() {
+        let bounds = CGRect(x: 0, y: 0, width: 320, height: 100)
+        let drawingRect = DetailedWaveformLayout.drawingRect(in: bounds)
+
+        #expect(DetailedWaveformLayout.verticalInsetRatio == 0.05)
+        #expect(drawingRect.minY == 5)
+        #expect(drawingRect.maxY == 95)
+        #expect(drawingRect.midY == bounds.midY)
+    }
+
     @Test func resolvesFullWidthWhenVisibleRangeStaysInsideVideoDuration() {
         let layout = WaveformVisibleRegionLayout.resolve(
             visibleRange: 10.0...20.0,

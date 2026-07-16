@@ -1693,6 +1693,11 @@ struct SubtitleFrameTrackView: View, Equatable {
                     return nil
                 }
                 let displayWidth = max(1, blockLayout.visualWidth)
+                let textEdgeInset = SubtitleSegmentTextSafeAreaPolicy.edgeInset(
+                    segmentWidth: displayWidth,
+                    arrowInset: blockLayout.arrowInset,
+                    arrowWidth: arrowSize.width
+                )
                 return SegmentTimelineStaticTextPrimitive(
                     id: segment.id,
                     rect: CGRect(
@@ -1704,7 +1709,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                     displayLines: [displayLines.joined(separator: " ")],
                     hasUnsavedTextChange: context.unsavedSubtitleChanges.hasTextChange(for: segment.id),
                     hasRecognizedVoiceInputText: VoiceInputPlaceholderPolicy.isRecognizedTranscript(segment),
-                    edgeInset: 5
+                    edgeInset: textEdgeInset
                 )
             }
             let c116StaticTextRasterResolution = staticTextRasterCache.resolveTiles(
@@ -2078,6 +2083,11 @@ struct SubtitleFrameTrackView: View, Equatable {
                     let isSubtitleEditModeActive = preservesKeyboardOnTouch
                     let allowsSurfacePan = isSubtitleEditModeActive
                     let displayWidth = blockLayout.block.segment.isGap ? blockLayout.width : blockLayout.visualWidth
+                    let textEdgeInset = SubtitleSegmentTextSafeAreaPolicy.edgeInset(
+                        segmentWidth: displayWidth,
+                        arrowInset: blockLayout.arrowInset,
+                        arrowWidth: arrowSize.width
+                    )
                     let contentStartX = blockLayout.block.segment.isGap ? blockLayout.startX : blockLayout.visualX
                     let isSliceDeleteActive = {
                         guard let selectedSubtitleID = renderedSelectedSubtitleID, selectedSubtitleID == segmentID else { return false }
@@ -2132,6 +2142,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                         onTextFocusChanged: callbacks.onTimelineTextFocusChanged,
                         onKeyboardEscapePressed: callbacks.onKeyboardEscapePressed,
                         displayWidth: displayWidth,
+                        textEdgeInset: textEdgeInset,
                         contentWidth: layout.contentWidth,
                         contentStartX: contentStartX,
                         contentTopY: segmentCenterY - segmentBlockHeight / 2,

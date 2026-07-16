@@ -2,18 +2,38 @@ import Testing
 @testable import Taption
 
 struct SubtitleRowMarkerPresentationPolicyTests {
-    // fps 30: a 1s..2s segment spans frames [30, 60] inclusive.
+    // fps 30: FrameClockSync resolves this to 30...60, while row marker
+    // ownership deliberately uses the half-open interval [30, 60).
     private let segment = SubtitleSegment(index: 1, start: 1, end: 2, text: "Hello")
     private let fps = 30.0
 
-    @Test func MarkersInsideTheInclusiveRangeBelongToTheRow() {
+    @Test func MarkersInsideTheHalfOpenRangeBelongToTheRow() {
         let frames = SubtitleRowMarkerPresentationPolicy.markerFrames(
             inSegment: segment,
             allMarkerFrames: [30, 45, 60],
             fps: fps
         )
 
-        #expect(frames == [30, 45, 60])
+        #expect(frames == [30, 45])
+    }
+
+    @Test func SharedBoundaryMarkerBelongsOnlyToTheRowThatStartsThere() {
+        let left = SubtitleSegment(index: 1, start: 1, end: 2, text: "Left")
+        let right = SubtitleSegment(index: 2, start: 2, end: 3, text: "Right")
+
+        let leftFrames = SubtitleRowMarkerPresentationPolicy.markerFrames(
+            inSegment: left,
+            allMarkerFrames: [60],
+            fps: fps
+        )
+        let rightFrames = SubtitleRowMarkerPresentationPolicy.markerFrames(
+            inSegment: right,
+            allMarkerFrames: [60],
+            fps: fps
+        )
+
+        #expect(leftFrames.isEmpty)
+        #expect(rightFrames == [60])
     }
 
     @Test func MarkersOutsideTheRangeAreExcluded() {

@@ -2,9 +2,12 @@ import Foundation
 
 /// Owner P2: decides which user markers a subtitle editor row surfaces.
 ///
-/// A marker belongs to a row when its frame sits inside the segment's inclusive
-/// `[startFrame, endFrame]` range (the same `FrameClockSync.segmentFrameRange`
-/// used everywhere else, so the flag stays consistent with the timeline pin).
+/// A marker belongs to a row when its frame sits inside the segment's half-open
+/// `[startFrame, endFrame)` range. Adjacent subtitles share the same boundary
+/// frame (`left.endFrame == right.startFrame`), so including both endpoints
+/// would surface one timeline marker in two editor rows. The start-inclusive,
+/// end-exclusive rule assigns that boundary marker to the row that starts
+/// there, matching the ruler's one-marker source of truth.
 /// Multiple markers collapse onto a single flag carrying a count badge; a tap
 /// jumps the playhead to the earliest marker in the row (P3).
 nonisolated enum SubtitleRowMarkerPresentationPolicy {
@@ -17,7 +20,9 @@ nonisolated enum SubtitleRowMarkerPresentationPolicy {
     ) -> [Int] {
         guard !segment.isGap, !allMarkerFrames.isEmpty else { return [] }
         let range = FrameClockSync.segmentFrameRange(for: segment, fps: fps)
-        return allMarkerFrames.filter { range.contains($0) }.sorted()
+        return allMarkerFrames.filter {
+            range.lowerBound <= $0 && $0 < range.upperBound
+        }.sorted()
     }
 
     /// The frame a flag tap jumps to: the earliest marker in the row.

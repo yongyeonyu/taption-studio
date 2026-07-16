@@ -444,6 +444,20 @@ enum SubtitleBoundaryArrowLayoutPolicy {
     }
 }
 
+nonisolated enum SubtitleSegmentTextSafeAreaPolicy {
+    static let minimumEdgeInset: CGFloat = 5
+
+    static func edgeInset(
+        segmentWidth: CGFloat,
+        arrowInset: CGFloat,
+        arrowWidth: CGFloat
+    ) -> CGFloat {
+        let requestedInset = max(minimumEdgeInset, arrowInset + arrowWidth)
+        let maximumInset = max(0, (max(1, segmentWidth) - 1) / 2)
+        return min(requestedInset, maximumInset)
+    }
+}
+
 enum SubtitleBoundaryArrowTouchLayoutPolicy {
     static func resolve(
         segmentCenterY: CGFloat,

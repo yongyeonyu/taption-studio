@@ -3,6 +3,13 @@ import Testing
 @testable import Taption
 
 struct EditorWidgetLayoutTests {
+    @Test func topChromePinsDividerFirstAndScalesMenuInsetByPanelHeight() {
+        #expect(EditorTopChromePresentation.dividerHeight == 1)
+        #expect(EditorTopChromePresentation.controlsTopInsetRatio == 0.01)
+        #expect(EditorTopChromePresentation.controlsTopInset(forPanelHeight: 400) == 4)
+        #expect(EditorTopChromePresentation.controlsTopInset(forPanelHeight: 200) == 2)
+    }
+
     // The paid-upfront app has no ad banner; only the reserved top-chrome height
     // survives (the HomeBannerAd* sizing enums were removed with the ad engine).
     @Test func topBannerReservedHeightFitsContentSlot() {
@@ -822,13 +829,26 @@ struct EditorWidgetLayoutTests {
         let metrics = SubtitleSegmentsPanelLayoutMetrics.resolve(for: 240)
 
         #expect(metrics.globalCanvasHeight <= 44)
-        #expect(metrics.keyboardLiftVisibleHeight == metrics.trackHeight + metrics.globalCanvasHeight)
+        #expect(
+            metrics.keyboardLiftVisibleHeight
+                == metrics.trackHeight + metrics.trackToGlobalCanvasSpacing + metrics.globalCanvasHeight
+        )
         #expect(metrics.landscapeKeyboardLiftVisibleHeight == metrics.landscapeEditingControlColumnHeight)
         #expect(metrics.landscapeKeyboardLiftVisibleHeight - metrics.keyboardLiftVisibleHeight == metrics.trackpadHeight)
         #expect(metrics.landscapeEditingControlColumnHeight == 240)
         #expect(metrics.trackpadHeight >= 120)
         #expect(SubtitleSegmentsPanelLayoutMetrics.trackpadToolTopInset == 5)
-        #expect(metrics.trackHeight + metrics.globalCanvasHeight + metrics.trackpadHeight == 240)
+        #expect(
+            metrics.trackHeight
+                + metrics.trackToGlobalCanvasSpacing
+                + metrics.globalCanvasHeight
+                + metrics.trackpadHeight
+                == 240
+        )
+        #expect(
+            metrics.trackToGlobalCanvasSpacing
+                == EditorWaveformLayoutMetrics.subtitleSegmentsTopSpacing
+        )
         #expect(metrics.trackHeight > metrics.globalCanvasHeight)
     }
 
@@ -839,7 +859,13 @@ struct EditorWidgetLayoutTests {
         #expect(metrics.trackpadHeight >= 340)
         #expect(metrics.globalCanvasHeight <= 44)
         #expect(metrics.landscapeEditingControlColumnHeight == 520)
-        #expect(metrics.trackHeight + metrics.globalCanvasHeight + metrics.trackpadHeight == 520)
+        #expect(
+            metrics.trackHeight
+                + metrics.trackToGlobalCanvasSpacing
+                + metrics.globalCanvasHeight
+                + metrics.trackpadHeight
+                == 520
+        )
     }
 
     @Test func subtitleSegmentPanelLandscapeEditingScalesGlobalCanvasWithoutShrinkingRows() {
@@ -858,7 +884,13 @@ struct EditorWidgetLayoutTests {
             ) < 0.001
         )
         #expect(landscapeMetrics.trackpadHeight > regularMetrics.trackpadHeight)
-        #expect(landscapeMetrics.trackHeight + landscapeMetrics.globalCanvasHeight + landscapeMetrics.trackpadHeight == 240)
+        #expect(
+            landscapeMetrics.trackHeight
+                + landscapeMetrics.trackToGlobalCanvasSpacing
+                + landscapeMetrics.globalCanvasHeight
+                + landscapeMetrics.trackpadHeight
+                == 240
+        )
     }
 
     @Test func subtitleSegmentPanelMetricsWithPlaybackWidgetAtTopIdenticalToBottom() {
@@ -868,7 +900,13 @@ struct EditorWidgetLayoutTests {
         #expect(metrics.globalCanvasHeight == normalMetrics.globalCanvasHeight)
         #expect(metrics.trackpadHeight == normalMetrics.trackpadHeight)
         #expect(metrics.trackHeight == normalMetrics.trackHeight)
-        #expect(metrics.trackHeight + metrics.globalCanvasHeight + metrics.trackpadHeight == 240)
+        #expect(
+            metrics.trackHeight
+                + metrics.trackToGlobalCanvasSpacing
+                + metrics.globalCanvasHeight
+                + metrics.trackpadHeight
+                == 240
+        )
     }
 
     @Test func phoneTopPlaybackTransportOwnsASeparateLaneAboveTouchWidget() {
@@ -883,7 +921,13 @@ struct EditorWidgetLayoutTests {
                 == TimelineTrackpadSurfaceLayout.phoneTopPlaybackTransportLaneHeight
         )
         #expect(metrics.touchWidgetHeight == metrics.trackpadHeight - metrics.playbackTransportLaneHeight)
-        #expect(metrics.trackHeight + metrics.globalCanvasHeight + metrics.trackpadHeight == 300)
+        #expect(
+            metrics.trackHeight
+                + metrics.trackToGlobalCanvasSpacing
+                + metrics.globalCanvasHeight
+                + metrics.trackpadHeight
+                == 300
+        )
     }
 
 }

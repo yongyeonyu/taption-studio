@@ -1,10 +1,21 @@
 import SwiftUI
 import os
 
-struct DetailedWaveformView: View {
-    private static let topInset: CGFloat = 0
-    private static let bottomInset: CGFloat = 10
+nonisolated enum DetailedWaveformLayout {
+    static let verticalInsetRatio: CGFloat = 0.05
 
+    static func drawingRect(in bounds: CGRect) -> CGRect {
+        let inset = max(0, bounds.height) * verticalInsetRatio
+        return CGRect(
+            x: bounds.minX,
+            y: bounds.minY + inset,
+            width: bounds.width,
+            height: max(1, bounds.height - inset * 2)
+        )
+    }
+}
+
+struct DetailedWaveformView: View {
     let cache: WaveformLowResolutionCache
     let speechRanges: [WaveformSpeechRange]
     let visibleRange: ClosedRange<TimeInterval>
@@ -23,12 +34,7 @@ struct DetailedWaveformView: View {
         GeometryReader { proxy in
             let rect = CGRect(origin: .zero, size: proxy.size)
             let drawingRect = TimelineCanvasPixelAlignmentPolicy.pixelAlignedRect(
-                CGRect(
-                    x: rect.minX,
-                    y: rect.minY + Self.topInset,
-                    width: rect.width,
-                    height: max(1, rect.height - Self.topInset - Self.bottomInset)
-                ),
+                DetailedWaveformLayout.drawingRect(in: rect),
                 displayScale: displayScale
             )
             let layout = WaveformVisibleRegionLayout.resolve(

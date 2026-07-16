@@ -832,6 +832,8 @@ enum AppUIStrings {
         "Project final.srt save failed: \(reason)"
     }
 
+    static let localProjectSavingMessage = "Saving project..."
+
     static func localProjectSavedMessage(_ filename: String) -> String {
         "Project saved: \(filename)"
     }

@@ -655,6 +655,7 @@ final class ContentViewModel: ObservableObject {
     var savedVideoCanvasDisplaySettings: VideoCanvasDisplaySettings
     var hasUnsavedVideoCanvasDisplaySettingsChanges = false
     var srtExportStatusBeforeRequest: String?
+    var explicitProjectSaveTask: Task<Void, Never>?
     var scriptEditableSegmentsCache: ScriptEditableSegmentsCache?
     var subtitleIndexByIDCache: SubtitleIndexByIDCache?
     var pendingSRTSaveAction: SRTSaveAction?
