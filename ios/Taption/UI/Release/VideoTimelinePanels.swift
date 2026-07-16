@@ -44,11 +44,11 @@ enum NLEClipStripVisualStyle {
     }
 
     static var clipBoxStroke: Color {
-        Color.blue
+        EditorAccentThemeRuntime.currentTheme.subtitleCutTint
     }
 
     nonisolated static var selectedClipBoxStroke: Color {
-        Color.yellow
+        EditorAccentThemeRuntime.currentTheme.clipEmphasis
     }
 
     static let selectedClipBoxStrokeLineWidth: CGFloat = 1.5
