@@ -2,6 +2,7 @@ import SwiftUI
 
 struct KeyboardEditBarView: View {
     @Environment(\.appUILocalization) private var appUILocalization
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     var body: some View {
         HStack(spacing: 10) {
             Button(action: {}) {
@@ -41,7 +42,7 @@ struct KeyboardEditBarView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 7)
-        .background(Color.black.opacity(0.98))
+        .background(editorInterfaceSettings.palette.panelBackground.opacity(0.98))
         .overlay(alignment: .top) {
             DividerLine()
         }

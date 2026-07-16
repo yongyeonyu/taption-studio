@@ -276,6 +276,7 @@ struct SubtitleSegmentsPanelView: View {
             isPlaying: context.playbackClockIsPlaying,
             nleTimelineClips: context.nleTimelineClips,
             selectedNLEClipID: context.selectedNLEClipID,
+            timelineMarkers: context.timelineMarkers,
             showsPlayheadIndicator: true,
             prefersHighPriorityScrubGesture: !context.isTimelineTextEditingOrPreservingKeyboard,
             onUserNavigationStarted: callbacks.onUserNavigationStarted,
@@ -652,7 +653,7 @@ struct SubtitleSegmentsPanelView: View {
         }
         .padding(.top, TimelineTrackpadSurfaceLayout.controlColumnTopInset)
         .frame(width: specialColumnLayout.controlColumnFrame.width, height: specialColumnHeight, alignment: .top)
-        .background(Color.black)
+        .background(editorInterfaceSettings.palette.panelBackground)
         .contentShape(Rectangle())
         // Portrait integrated edit mode extends this control column over the
         // subtitle track edge. Keep it above boundary handles so `<<` / `>>`
@@ -879,7 +880,7 @@ struct SubtitleSegmentsPanelView: View {
             }
             .padding(.top, TimelineTrackpadSurfaceLayout.controlColumnTopInset)
             .frame(width: layout.controlColumnFrame.width, height: effectiveTrackpadHeight, alignment: .top)
-            .background(Color.black)
+            .background(editorInterfaceSettings.palette.panelBackground)
         }
         .onAppear {
             logTrackpadControlLayout(

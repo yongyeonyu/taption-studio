@@ -746,19 +746,11 @@ private struct SubtitleFrameTrackLocalizedPlaybackVisualLayer: View {
     }
 
     private var highlightPrimitives: [SubtitleFrameTrackLocalizedPlaybackVisualPrimitive] {
-        guard isEnabled else {
-            return []
-        }
-        var ids: [UUID] = []
-        if let activeSubtitleID {
-            ids.append(activeSubtitleID)
-        }
-        if let selectedSubtitleID, selectedSubtitleID != activeSubtitleID {
-            ids.append(selectedSubtitleID)
-        }
-        return ids.compactMap { id in
-            primitives.first { $0.id == id }
-        }
+        // Owner directive: paint no segment highlight while playback runs.
+        // The bus/state bookkeeping above must stay — pausing flips
+        // usesLocalizedPlaybackVisualTransaction off and the static canvas
+        // restores the highlight at the playhead row from committed context.
+        []
     }
 }
 

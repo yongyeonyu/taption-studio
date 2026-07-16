@@ -15,6 +15,7 @@ struct SubtitleGlobalCanvasView: View, Equatable {
     let isPlaying: Bool
     var nleTimelineClips: [AISSProjectMappedClip] = []
     var selectedNLEClipID: String?
+    var timelineMarkers: [TimelineMarker] = []
     var showsPlayheadIndicator = true
     var prefersHighPriorityScrubGesture = true
     let onUserNavigationStarted: () -> Void
@@ -55,6 +56,7 @@ struct SubtitleGlobalCanvasView: View, Equatable {
             lhs.isPlaying == rhs.isPlaying &&
             lhs.nleTimelineClips == rhs.nleTimelineClips &&
             lhs.selectedNLEClipID == rhs.selectedNLEClipID &&
+            lhs.timelineMarkers == rhs.timelineMarkers &&
             lhs.showsPlayheadIndicator == rhs.showsPlayheadIndicator &&
             lhs.prefersHighPriorityScrubGesture == rhs.prefersHighPriorityScrubGesture
     }
@@ -273,6 +275,11 @@ struct SubtitleGlobalCanvasView: View, Equatable {
             context: context
         )
         context.fill(Path(CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: markerHeight)), with: .color(markerBgColor))
+        drawTimelineMarkers(
+            in: CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: markerHeight),
+            totalFrames: snapshot.totalFrames,
+            context: context
+        )
         context.fill(Path(silenceRect), with: .color(silenceBgColor))
         context.fill(Path(subtitleRect), with: .color(subtitleBgColor))
         drawDivider(y: laneTop - 1, in: rect, strokeColor: strokeColor, context: context)
@@ -293,6 +300,26 @@ struct SubtitleGlobalCanvasView: View, Equatable {
         )
         drawViewport(snapshot: snapshot, in: rect, context: context)
         context.stroke(Path(rect), with: .color(outerStrokeColor), lineWidth: 1)
+    }
+
+    /// Owner: bookmarks must read on the mini-map — red ticks in the empty
+    /// band above the silence lane, at the marker's timeline fraction.
+    private func drawTimelineMarkers(in bandRect: CGRect, totalFrames: Int, context: GraphicsContext) {
+        guard totalFrames > 0, !timelineMarkers.isEmpty else { return }
+        let tickWidth: CGFloat = 3
+        let markerColor = Color(red: 1.0, green: 0.23, blue: 0.19)
+        for marker in timelineMarkers {
+            let fraction = CGFloat(marker.frame) / CGFloat(totalFrames)
+            guard fraction >= 0, fraction <= 1 else { continue }
+            let x = bandRect.minX + bandRect.width * fraction
+            let tick = CGRect(
+                x: min(max(bandRect.minX, x - tickWidth / 2), bandRect.maxX - tickWidth),
+                y: bandRect.minY + 1,
+                width: tickWidth,
+                height: max(1, bandRect.height - 2)
+            )
+            context.fill(Path(roundedRect: tick, cornerRadius: tickWidth / 2), with: .color(markerColor))
+        }
     }
 
     private func drawClipOverlays(

@@ -194,6 +194,9 @@ struct TimelinePresentationContext {
 
     /// Binding to the viewport layout offset and visible scale
     let viewportState: Binding<TimelineViewportState>
+
+    /// User bookmarks rendered as red ticks on the global mini-map band.
+    var timelineMarkers: [TimelineMarker] = []
 }
 
 /// S1/A4 render lever: the parent regenerates this context on every
@@ -328,6 +331,7 @@ extension TimelinePresentationContext: Equatable {
         lhs.isPlaying == rhs.isPlaying &&
             lhs.playbackClockIsPlaying == rhs.playbackClockIsPlaying &&
             lhs.isSelectedSubtitleLoopPlaybackActive == rhs.isSelectedSubtitleLoopPlaybackActive &&
+            lhs.timelineMarkers == rhs.timelineMarkers &&
             lhs.zoomState.wrappedValue == rhs.zoomState.wrappedValue &&
             lhs.viewportState.wrappedValue == rhs.viewportState.wrappedValue
     }

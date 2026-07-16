@@ -12,6 +12,7 @@ extension EnvironmentValues {
 }
 
 struct HomeRecentProjectsView: View {
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     let entries: [RecentProjectEntry]
     let onOpenProject: (RecentProjectEntry) -> Void
 
@@ -89,7 +90,7 @@ struct HomeRecentProjectsView: View {
             }
         }
         .padding(12)
-        .background(Color.black.opacity(0.86))
+        .background(editorInterfaceSettings.palette.panelBackground.opacity(0.86))
         .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.white.opacity(0.16), lineWidth: 1))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("panel.recent_projects")

@@ -115,7 +115,8 @@ extension EditorCanvasView {
             keyboardNavigationController: textInputNavigationController,
             suppressesInlineTextFocusAcquisition: suppressesInlineTextFocusAcquisition,
             zoomState: timelineInteraction.zoomStateBinding,
-            viewportState: timelineInteraction.viewportStateBinding
+            viewportState: timelineInteraction.viewportStateBinding,
+            timelineMarkers: timelineMarkers
         )
     }
 

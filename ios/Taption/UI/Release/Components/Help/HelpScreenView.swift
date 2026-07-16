@@ -21,6 +21,7 @@ struct HelpTranslationDisplayPlan: Equatable {
 }
 
 struct HelpScreenView: View {
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     let topics: [HelpTopic]
     let versionLabel: String
     let language: HelpLanguage
@@ -79,7 +80,7 @@ struct HelpScreenView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color.black)
+            .background(editorInterfaceSettings.palette.appBackground)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("screen.help")
@@ -362,6 +363,7 @@ private struct HelpHeaderView: View {
 }
 
 private struct HelpTopicListView: View {
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     let topics: [HelpTopic]
     let language: HelpLanguage
     @Binding var selectedTopicID: String
@@ -414,7 +416,7 @@ private struct HelpTopicListView: View {
                 }
             }
         }
-        .background(Color.black)
+        .background(editorInterfaceSettings.palette.appBackground)
         .accessibilityIdentifier("panel.help.topic_list")
     }
 
@@ -529,6 +531,7 @@ private struct HelpTranslationEntry {
 }
 
 private struct HelpTopicDetailView: View {
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     let topic: HelpTopic
 
     var body: some View {
@@ -646,7 +649,7 @@ private struct HelpTopicDetailView: View {
             }
             .padding(.bottom, 24)
         }
-        .background(Color.black)
+        .background(editorInterfaceSettings.palette.appBackground)
     }
 }
 
