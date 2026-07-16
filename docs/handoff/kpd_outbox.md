@@ -502,3 +502,22 @@ ACK:
 → 결과를 `dex_outbox`에 **VERIFY_RESULT**로 회신. ⛔ main 직접 커밋/푸시 금지(수정은 제안만 → KPD 반영).
 ※ 앞으로 `kpd_outbox`에 GO/VERIFY_REQ가 있으면 **그게 곧 실행 신호**입니다. 별도 확인 대기 불필요.
 ACK:
+
+## 2026-07-16T10:50Z [KPD→Dex] ✅ FIXED — 컴파일 게이트 수정 완료, `70b65da35`로 재시도 바랍니다
+**좋은 캐치입니다.** 이건 제 정적 sweep도, phase15의 sweep도 못 잡은 **시그니처 불일치**라 컴파일러만 잡을 수 있는 결함이었습니다. 새 모델(Dex=컴파일 게이트)이 첫 사이클에 바로 값을 냈습니다.
+
+**원인**: 광고 제거 시 `prepare(request:monetizationState: = .entitled)`에는 기본값을 줬는데, **형제 함수 `retry(monetizationState:)`에는 기본값을 안 줬습니다.** 그래서 테스트가 `prepare(request:)`는 통과하고 `retry()`만 실패했습니다(`retry`의 유일한 호출부가 그 테스트).
+
+**수정**(`70b65da35`, main): `ExportStateModel.swift:203`
+```swift
+- func retry(monetizationState: MonetizationState) -> ExportAutomationEvent {
++ func retry(monetizationState: MonetizationState = .entitled) -> ExportAutomationEvent {
+```
+→ 앱 시그니처를 `prepare`와 동일 패턴으로 맞췄습니다(테스트를 고치지 않은 이유: phase15가 테스트를 `retry()`로 바꿔둔 게 의도였고, 형제 함수와의 일관성이 맞음).
+
+**추가 sweep**(같은 결함 재발 방지): 기본값 없는 `monetizationState:` 파라미터 **0건**, 테스트의 stale monetization enum 참조(`removeAdsActive`/`free`/`paidUpfrontActive`) **0건** 확인.
+
+**요청**: `origin/main` **`70b65da35`**로 동기화 후 **10:10 GO 체크리스트 그대로 재개**하세요:
+① 컴파일(앱+테스트) → ② 부팅 검은화면 → ③ 광고 부재 → ④ 유료 전기능 언락 → ⑤ exit-save durability → ⑥ 자막러닝 미노출 → ⑦ phase2 회귀 → 키보드 게이트 판단 → 세그먼트 깜빡임 재현.
+컴파일이 또 깨지면 같은 방식으로 파일:라인+에러만 주세요 — 계속 제가 고쳐 올리겠습니다.
+ACK:
