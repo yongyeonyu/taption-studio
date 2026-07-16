@@ -25,6 +25,7 @@ KPD가 복귀할 때 `main`과 작업 선반을 다시 맞추기 위한 Dex 승�
 | 15 | `d1c2c05fa` | `eca3aba52` | phase11 온디바이스 diarization 후보·라이선스·통합비용 조사 문서 보존 | 문서-only, `git diff --check` PASS. 외부 라이선스·모델 사실은 이번 승격에서 재검증하지 않음 |
 | 16 | `6989329f3` | `4c56292d8` | 단어교정노트의 목표 철자를 언어별·예산 제한 vocabulary prompt로 만들어 WhisperKit `promptTokens`에 주입 | prompt 정책·단어교정 engine/store 25/25 PASS, generic iOS build PASS |
 | 17 | `78613e8d5` | `40683e891` + isolation fix `32d73c1f7` | 명시적 프로젝트 언어를 STT1/STT2에 고정하고 Automatic은 지원되는 기기 언어를 사용, vocabulary scope도 동일 locale로 정렬 | language pin·prompt·selective STT2·settings 56/56 PASS, generic iOS build PASS |
+| 18 | `0c75abfeb` | `d7e49b843` | 최종 STT1 행 중 padded VAD speech 범위와 전혀 겹치지 않는 silence hallucination을 제거하되 VAD 없음·사용자 편집은 fail-open | hallucination filter·selective STT2 집중 테스트 20/20 PASS, generic iOS build PASS |
 
 ## 대표님 확인 또는 실기기 검증 필요
 
@@ -52,6 +53,9 @@ KPD가 복귀할 때 `main`과 작업 선반을 다시 맞추기 위한 Dex 승�
 - R4 language pin은 policy와 STT1/STT2 wiring까지 검증했다. 실제 iPad에서 명시 언어
   (한국어/영어/일본어)와 Automatic의 기기 언어별 인식이 기대 언어로 고정되는지는
   짧은 다국어 음원 behavior proof가 별도로 필요하다.
+- R2 hallucination filter는 삭제 정책이므로 실제 iPad 음원에서 긴 무음의 phantom이
+  사라지는지와, VAD 경계 바로 바깥의 실제 발화가 0.25초 tolerance로 보존되는지 함께
+  확인해야 한다. 자동 정책 PASS만으로 실제 자막 손실 0을 주장하지 않는다.
 
 ## 보류 중인 KPD 상태
 
