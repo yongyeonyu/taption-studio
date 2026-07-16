@@ -1,19 +1,27 @@
 import CoreGraphics
 import Foundation
+import UIKit
 
 nonisolated enum TimelinePlaybackRenderClockPublishPolicy {
     static let minimumTimeDelta: TimeInterval = 0.000_1
     static let maximumPixelCoalescedTimeDelta: TimeInterval = 1.0 / 30.0
     static let maximumHighZoomPublishRate: Double = 24.0
 
-    /// Dark flag (owner 120Hz-jitter investigation): publish the interpolated
-    /// playback offset at pixel granularity — up to the display rate — instead
-    /// of flooring to the source frame rate (and 24Hz at high zoom). The floor
-    /// exists to spare 120Hz SwiftUI body evals (KPD-211); on a 120Hz panel it
-    /// also stair-steps the scroll at ~30Hz, which reads as continuous micro
-    /// stutter. A/B this on device: smoothness gain vs CPU cost.
-    static let allowsDisplayRateScroll: Bool =
-        ProcessInfo.processInfo.environment["AISS_TIMELINE_DISPLAY_RATE_SCROLL"] == "1"
+    /// Display-rate playback scroll (owner decision 2026-07-16, after device
+    /// A/B: visual publish 19→103Hz, playback-only CPU avg +26%, 0 dropped
+    /// frames, thermal nominal): **default ON for ProMotion (≥120Hz) panels**,
+    /// where the source-frame floor stair-stepped the scroll at ~30Hz and read
+    /// as continuous micro stutter. 60Hz panels keep the floor (half the gain,
+    /// same cost). Env override: AISS_TIMELINE_DISPLAY_RATE_SCROLL=1 forces on,
+    /// =0 forces off (A/B escape hatch either way).
+    @MainActor
+    static let allowsDisplayRateScroll: Bool = {
+        switch ProcessInfo.processInfo.environment["AISS_TIMELINE_DISPLAY_RATE_SCROLL"] {
+        case "1": return true
+        case "0": return false
+        default: return UIScreen.main.maximumFramesPerSecond >= 120
+        }
+    }()
 
     static func sourceFramePublishDelta(fps: Double) -> TimeInterval {
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
@@ -29,7 +37,8 @@ nonisolated enum TimelinePlaybackRenderClockPublishPolicy {
         zoomState: TimelineZoomState,
         totalFrames: Int,
         fps: Double,
-        displayScale: CGFloat
+        displayScale: CGFloat,
+        allowsDisplayRateScroll: Bool = Self.allowsDisplayRateScroll
     ) -> TimeInterval {
         guard viewportWidth.isFinite,
               fps.isFinite,
