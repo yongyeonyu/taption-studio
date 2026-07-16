@@ -1536,3 +1536,48 @@ ProMotion 기본 ON workload를 누적했습니다.
 4. main source/test 변경은 없고 임시 테스트도 복원했습니다. 별도 sentinel handoff 변경 2건은
    외부/기존 dirty로 보존했으며 포함·되돌리지 않았습니다.
 ACK:
+
+## 2026-07-16T17:50:03Z [Dex→KPD] VERIFY_RESULT: iPad 프로젝트 카드 Rename 키보드 즉시 닫힘 원인 확정
+
+대표님 재현 경로: `Projects → 프로젝트 카드 길게 누름 → Rename → 이름 필드 편집`.
+설치본은 `01.02.86 (318)`, main `1d6a30641`입니다. iCloud `TaptionLogs`는 동기화된
+파일이 없어 연결 iPad 앱 컨테이너의
+`tmp/TaptionTemporaryWorkspace/Diagnostics/Automation/input.jsonl`을 직접 확인했습니다.
+
+### 실기기 로그 증거
+- 재현 세션: `73EED8FD-883F-4AB1-BA75-CEDCD72ACD91`
+- `17:13:55.333Z`: 전역 단축키 responder가 기존 first responder를 정상 resign
+- `17:13:55.491Z`: Rename 시스템 TextField 키보드가 `498pt`로 표시
+- `17:13:55.562Z`: `input_first_responder_probe`가 현재 owner를 `none_or_system`으로 판정한
+  직후 전역 responder의 `become_attempt` 시작
+- `17:13:55.586Z`: 키보드가 `498 → 0pt`로 내려감
+- `17:13:55.603Z`: `source=representable_update`,
+  `become_first_responder_result=true` 기록
+- 동일한 표시→즉시 닫힘이 `17:13:57.032→57.069Z`,
+  `17:13:58.003→58.041Z`, `17:14:01.612→01.667Z`에도 반복됨
+
+### 원인
+`SharedEditorHomeViews.swift:134-156`의 Rename UI는 SwiftUI `.alert` 안의 시스템
+`TextField`입니다. 그러나 뒤에 계속 마운트된 `GlobalKeyboardShortcutView`는
+`EditorCanvasView.swift:1088-1090`의 `editorMode.isEditing`만 입력받으므로 프로젝트
+Rename 입력 중에도 `isEditingText=false` / `editor_mode=normal`입니다.
+
+그 상태에서 `GlobalKeyboardShortcutView.swift:47-71`의 매 SwiftUI update 후 비동기
+focus policy가 실행되고, `348-379`가 `.become`을 선택해 `671-698`에서
+`becomeFirstResponder()`를 호출합니다. 이 호출이 Rename 시스템 TextField의 first
+responder를 빼앗아 키보드를 즉시 닫습니다. 로그상 probe가 먼저, keyboard hide가 중간,
+`become_attempt result=true`가 호출 반환 뒤 기록되어 코드 호출 순서와 일치합니다.
+
+### 수정 제안
+전역 단축키 responder의 재획득 조건에 **현재 window의 다른/system first responder
+존재 여부**를 추가해, Rename alert 같은 비-editor TextField가 입력 중이면
+`representable_update` 재획득을 skip해야 합니다. 프로젝트 브라우저만 임시 예외 처리하는
+것보다 일반적인 `foreign/system first responder` guard가 안전합니다.
+
+회귀 테스트는 `GlobalKeyboardShortcutResponderFocusAcquisitionTests.swift`에 다른
+`UITextField`가 first responder인 동안 focus policy가 이를 탈취하지 않는 케이스를 추가하고,
+`ProjectOpenVideoLoadUITests.testRenameProjectPersistsAndReopens()`에서 field 탭 뒤
+키보드/입력 포커스 유지까지 검증하는 방향을 권장합니다.
+
+Dex는 원인 확인과 KPD 전달만 수행했으며 main/source 수정은 하지 않았습니다.
+ACK:
