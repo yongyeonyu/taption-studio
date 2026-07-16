@@ -269,6 +269,49 @@ struct RecentProjectStore {
         return load()
     }
 
+    /// Rewrites Recent-list entries whose managed project moved on disk — used when
+    /// a legacy loose `.fcpxml` migrates into a `.taptionproj` document package. The
+    /// open history (`lastOpenedAt`) survives; the stored path/id/bookmark and the
+    /// path-derived autosave context are refreshed to the new location so the Recent
+    /// list stays consistent with the migrated package (and with the disk-derived
+    /// browser grid). No-op when nothing referenced `oldURL`.
+    @discardableResult
+    func remapProjectPath(from oldURL: URL, to newURL: URL) -> [RecentProjectEntry] {
+        let oldPath = normalizedPath(for: oldURL)
+        let newPath = normalizedPath(for: newURL)
+        guard oldPath != newPath else { return load() }
+        let current = load()
+        guard current.contains(where: { $0.path == oldPath }) else { return current }
+
+        let refreshedContext = SubtitleAutosaveBackupStore.projectContext(for: newURL)
+        var seenPaths = Set<String>()
+        var remapped: [RecentProjectEntry] = []
+        for entry in current {
+            guard entry.path == oldPath else {
+                if seenPaths.insert(entry.path).inserted { remapped.append(entry) }
+                continue
+            }
+            guard seenPaths.insert(newPath).inserted else { continue }
+            remapped.append(
+                RecentProjectEntry(
+                    id: newPath,
+                    displayName: entry.displayName,
+                    path: newPath,
+                    bookmarkData: makeBookmarkData(for: newURL),
+                    lastOpenedAt: entry.lastOpenedAt,
+                    sourceKind: entry.sourceKind,
+                    autosaveContext: refreshedContext,
+                    lastTemporarySaveAt: entry.lastTemporarySaveAt,
+                    subtitlePath: entry.subtitlePath,
+                    videoPath: entry.videoPath,
+                    photoLibraryVideoIdentifier: entry.photoLibraryVideoIdentifier
+                )
+            )
+        }
+        save(remapped)
+        return load()
+    }
+
     @discardableResult
     func removeProject(id: String) -> [RecentProjectEntry] {
         let updated = load().filter { $0.id != id }

@@ -81,9 +81,19 @@ extension ContentViewModel {
 
     func importedFileBatch(from urls: [URL]) -> ImportedFileBatch {
         let projectURLs: [URL] = []
-        let fcpxmlURLs = urls.filter(PairedFileResolver.isFCPXMLFile)
+        // A `.taptionproj` document package opened from Files resolves to its inner
+        // `.fcpxml` spine and joins the native-FCPXML open path; a bare `.fcpxml`
+        // (legacy loose / third-party standalone) opens directly.
+        let fcpxmlURLs = urls.flatMap { url -> [URL] in
+            if PairedFileResolver.isFCPXMLFile(url) { return [url] }
+            if TaptionProjectPackage.isPackageURL(url),
+               let inner = TaptionProjectPackage.innerFCPXMLURL(forPackage: url) {
+                return [inner]
+            }
+            return []
+        }
         let remainingURLs = urls.filter {
-            !PairedFileResolver.isFCPXMLFile($0)
+            !PairedFileResolver.isFCPXMLFile($0) && !TaptionProjectPackage.isPackageURL($0)
         }
         let videos = remainingURLs.filter(PairedFileResolver.isVideoFile)
         let srts = remainingURLs.filter(PairedFileResolver.isSRTFile)

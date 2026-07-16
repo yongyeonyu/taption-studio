@@ -454,6 +454,11 @@ final class ContentViewModel: ObservableObject {
     @Published var isSubtitleVideoExportInProgress = false
     @Published var subtitleVideoExportOperation: SubtitleVideoExportProgressOperation?
     @Published var subtitleVideoExportProgress = 0.0
+    /// Q3: crop preset for "video with subtitles" export (9:16 shorts / 1:1 / source).
+    /// Default `.source` keeps existing exports unchanged; the export UI sets this to
+    /// re-frame the output with the subtitle overlay auto-repositioned.
+    /// (phase12's ad-gate presentations dropped — ads were removed app-wide.)
+    @Published var subtitleVideoExportCropPreset: BurnedSubtitleVideoExportCropPreset = .source
     @Published var monetizationState: MonetizationState
     @Published var featureAccessSnapshot: FeatureAccessSnapshot
     @Published var internalBuildConfiguration: InternalBuildConfiguration?
@@ -1648,10 +1653,20 @@ final class ContentViewModel: ObservableObject {
         // decision, no `.aissproj` back-compat), but the Import Project picker still
         // allowed only `.aissproj`, so FCPXML files were greyed out / unselectable.
         // Allow FCPXML so native projects can be opened from Import Project.
-        guard let fcpxmlType = UTType(filenameExtension: "fcpxml") else {
-            return [.item]
+        //
+        // T1: the native project is now a `.taptionproj` document package. Accept it
+        // (by its exported UTType, falling back to the extension) so packages are
+        // selectable from Files/Import Project, plus a bare `.fcpxml` for legacy
+        // loose projects and third-party standalone spines.
+        var result: [UTType] = []
+        if let packageType = UTType("com.taption.app.project")
+            ?? UTType(filenameExtension: TaptionProjectPackage.fileExtension) {
+            result.append(packageType)
         }
-        return [fcpxmlType]
+        if let fcpxmlType = UTType(filenameExtension: "fcpxml") {
+            result.append(fcpxmlType)
+        }
+        return result.isEmpty ? [.item] : result
     }
 
     var companionAccessFileTypes: [UTType] {
@@ -1783,6 +1798,7 @@ final class ContentViewModel: ObservableObject {
     }
 
     func presentProjectBrowser() {
+        migrateLooseProjectsToPackagesIfNeeded()
         refreshManagedProjectEntries()
         clearCompanionFolderImportState()
         isImportPickerPresented = false
@@ -1805,6 +1821,35 @@ final class ContentViewModel: ObservableObject {
 
     func refreshManagedProjectEntries() {
         recentProjects = recentProjectStore.load()
+    }
+
+    /// Migrates any legacy loose `<name>.fcpxml` (+ sibling `<name>.assets/`)
+    /// projects in the managed directory into `<name>.taptionproj` document
+    /// packages, then repoints Recent-list entries — and the currently loaded
+    /// project — at the migrated locations. Idempotent: a no-op once every project
+    /// is packaged. Invoked when the project browser opens (the moment the user
+    /// comes to pick a project), per the T1 "migrate on open" policy.
+    func migrateLooseProjectsToPackagesIfNeeded() {
+        let migrations = localProjectStore.migrateLooseProjectsToPackages()
+        guard !migrations.isEmpty else { return }
+
+        for migration in migrations {
+            recentProjects = recentProjectStore.remapProjectPath(
+                from: migration.previousInnerURL,
+                to: migration.newInnerURL
+            )
+            if loadedAISSProjectURL?.standardizedFileURL == migration.previousInnerURL.standardizedFileURL {
+                loadedAISSProjectURL = migration.newInnerURL
+            }
+        }
+
+        logAutomation(
+            "project_packages_migrated",
+            fields: [
+                "migrated_count": .int(migrations.count),
+                "status": .string("ok")
+            ]
+        )
     }
 
     func deleteProjectBrowserEntry(_ entry: RecentProjectEntry) {
