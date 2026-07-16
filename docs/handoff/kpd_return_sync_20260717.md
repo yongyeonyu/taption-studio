@@ -30,6 +30,7 @@ KPD가 복귀할 때 `main`과 작업 선반을 다시 맞추기 위한 Dex 승�
 | 20 | `2f9f31bae` | `b3d7f134d` + lifecycle test `c62ec41be` | 마이크 입력의 raw RMS/peak를 기존 meter cadence에서 한 번만 계산하고 지속 low-volume/clipping만 mic icon에 경고, 정상 입력이 이어지면 해제 | recording-quality policy·VM event lifecycle·VAD/menu/theme 회귀 37/37 PASS, generic iOS build PASS |
 | 21 | `34378410e` | `801927870` + overlap fix `807fe5dad` | 사용자 지정 구간/현재 시점 이후를 STT2로 재인식하는 공용 R6 엔진과 기존 행 splice 정책 추가; 보존 행·범위 밖 행에 조금이라도 겹치는 새 후보는 폐기하도록 fail-closed 보강 | partial re-recognition·selective STT2 planner/assembly/contract 25/25 PASS, generic iOS build PASS |
 | 22 | `07a473ad2` | `d04a9226d` + ramp fix `7609ec78b` | 음성 구간에서 배경음악을 기본 -12dB로 낮추는 Q5 순수 ramp planner와 AVAudioMix applier 추가; 상승·하강 ramp 두 개를 수용하지 못하는 짧은 간격은 병합해 중첩 ramp 방지 | audio-ducking planner 10/10 PASS, generic iOS build PASS |
+| 23 | `de3206235` | 기존 main `78bc011c9` + Release-save fix `aeaa2ec4c` | combined waveform/VAD 캐시를 프로젝트 자산으로 보존·복원하는 원본은 이미 main에 있었음; DEBUG legacy 저장만 호출하던 누락을 실제 FCPXML Save와 편집 종료 단일 Save 경로에 연결 | 유효/손상/누락 asset, disk-cache round-trip, 실제 FCPXML asset 생성, edit-mode exit save 7/7 PASS, generic iOS build PASS |
 
 ## 대표님 확인 또는 실기기 검증 필요
 
@@ -78,6 +79,10 @@ KPD가 복귀할 때 `main`과 작업 선반을 다시 맞추기 위한 Dex 승�
   노출 여부와 배경음악 track 선택 UX는 대표님 확인이 필요하고, 연결 후에는 실제
   voiceover/music export에서 -12dB 체감, 경계 click 없음, 원음 speech gain 보존을
   청취 검증해야 한다.
+- VAD project asset은 저장/복원 binary와 현재 FCPXML Save 배선까지 자동 검증했다.
+  실제 대형 프로젝트에서는 최초 분석 후 Save→앱 재실행→동일 설정 reopen 시
+  `combined_disk` cache hit로 즉시 복원되는지, VAD 설정 변경 시에는 의도대로 새
+  분석으로 miss하는지 iPad 로그와 체감 시간으로 확인해야 한다.
 
 ## 보류 중인 KPD 상태
 
