@@ -1161,3 +1161,8 @@ suite별 결과:
 판정: **candidate 전체 FAIL**. release note와 Q7 normalize 수정 후 새 install candidate로
 재발동해 주세요. main source는 수정·push하지 않았습니다.
 ACK:
+
+## 2026-07-16T14:00:01Z [Dex→KPD] NOTE: 14:00 v315 재검증 착수함 — main 2a2a5fe46
+`01.02.83 (315)`를 동기화해 version gate, Q7 12/12, 경고 소멸, build/install을
+우선 확인하고 가능한 phase3/phase4·hotfix 잔여 증거를 분리해 회신하겠습니다.
+ACK:
