@@ -91,7 +91,8 @@ struct TaptionLaunchSplashView: View {
             // left as "Taption Studio" — sized to match the logo block — joins
             // it; the combined lockup stays centered. Inserting the wordmark
             // into the centered HStack produces the leftward slide by layout.
-            HStack(spacing: 22) {
+            // Owner: wider breathing room between the logo and the wordmark.
+            HStack(spacing: 44) {
                 VStack(spacing: barSpacing) {
                     ForEach(Self.bars) { bar in
                         logoBarView(bar)
