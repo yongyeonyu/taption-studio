@@ -79,7 +79,15 @@ final class TimelineInteractionStateStore: ObservableObject {
         pendingZoomScalePropagation = Task { @MainActor in
             try? await Task.sleep(nanoseconds: 200_000_000)
             guard !Task.isCancelled else { return }
-            onSettled(scale)
+            // Publish what the zoom is NOW, not what it was when this was
+            // scheduled. EditorCanvasView feeds the published copy back into
+            // this store, so republishing a 200ms-old scale re-drove the zoom
+            // to a value the user had already left, which then scheduled the
+            // opposite publish -- a self-sustaining 1 <-> 216.57 flip every
+            // ~0.3s that survived 146s past the gesture that started it.
+            let settledScale = zoomState.scale
+            guard settledScale != publishedScale else { return }
+            onSettled(settledScale)
         }
     }
 

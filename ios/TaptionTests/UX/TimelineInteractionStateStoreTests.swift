@@ -36,6 +36,50 @@ final class TimelineInteractionStateStoreTests: XCTestCase {
         XCTAssertEqual(settledScales, [5.0])
     }
 
+    func testDebounceSuppressesStaleRepublishThatDroveTheZoomOscillation() async {
+        let store = TimelineInteractionStateStore()
+        var settledScales: [Double] = []
+
+        // On device this published copy is fed back into the store, so a stale
+        // republish re-drove the zoom to a scale the user had already left and
+        // scheduled the opposite publish: a 1 <-> 216.57 flip every ~0.3s that
+        // sustained itself for 146s (478 mutations, all from the model sync).
+        store.zoomToScale(216.57)
+        store.scheduleZoomScalePropagation(
+            scale: 216.57,
+            publishedScale: 1.0,
+            onSettled: { settledScales.append($0) }
+        )
+
+        // The zoom settles back before the debounce fires.
+        store.zoomToScale(1.0)
+
+        try? await Task.sleep(nanoseconds: 400_000_000)
+        XCTAssertEqual(
+            settledScales,
+            [],
+            "must not republish the scheduled 216.57 once the zoom has settled back to the published 1.0"
+        )
+    }
+
+    func testDebouncePublishesTheSettledScaleRatherThanTheScheduledOne() async {
+        let store = TimelineInteractionStateStore()
+        var settledScales: [Double] = []
+
+        store.zoomToScale(216.57)
+        store.scheduleZoomScalePropagation(
+            scale: 216.57,
+            publishedScale: 1.0,
+            onSettled: { settledScales.append($0) }
+        )
+
+        // Zoom moves to a third value while the debounce is in flight.
+        store.zoomToScale(8.0)
+
+        try? await Task.sleep(nanoseconds: 400_000_000)
+        XCTAssertEqual(settledScales, [8.0], "the debounce must publish what the zoom is now")
+    }
+
     func testScheduleSkipsWhenScaleAlreadyPublished() async {
         let store = TimelineInteractionStateStore()
         var settledScales: [Double] = []
