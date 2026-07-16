@@ -735,13 +735,15 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(waveformSource.contains("playheadClipRange: playheadClipWaveformRange("))
         #expect(!waveformRenderSource.contains("selectedClipRange"))
         #expect(waveformRenderSource.contains("playheadClipRange?.contains(columnTime) == true"))
+        // The clip-crossing tick moved off the panel into a leaf host so a
+        // crossing no longer re-evaluates the whole panel body (owner
+        // boundary-hitch fix). Pins encode the leaf wiring.
+        #expect(waveformSource.contains("private struct WaveformPlaybackHighlightedDetailView: View"))
         #expect(waveformSource.contains("@State private var livePlaybackFrame: Int?"))
-        #expect(waveformSource.contains("@State private var livePlaybackRefreshRevision"))
-        #expect(waveformSource.contains("let livePlaybackRevision = livePlaybackRefreshRevision"))
-        #expect(waveformSource.contains("livePlaybackRefreshRevision &+= 1"))
+        #expect(!waveformSource.contains("livePlaybackRefreshRevision"))
         #expect(waveformSource.contains(".onReceive(playTimePublisher)"))
-        #expect(!waveformSource.contains("guard livePlaybackFrame != frame else { return }"))
-        #expect(waveformSource.contains("currentPlaybackFrameForHighlight(totalFrames: totalFrames)"))
+        #expect(waveformSource.contains("guard livePlaybackFrame != frame else { return }"))
+        #expect(waveformSource.contains("livePlaybackFrame ?? committedCurrentFrame"))
         #expect(waveformSource.contains("private func playheadClipWaveformRange(currentFrame: Int)"))
         #expect(waveformSource.contains("NLEMulticlipTimelinePlanner.syncedClipID("))
         #expect(waveformRenderSource.contains("NLEClipStripVisualStyle.playheadFill.opacity"))
