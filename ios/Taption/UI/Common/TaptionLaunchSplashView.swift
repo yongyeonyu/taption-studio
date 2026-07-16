@@ -80,23 +80,24 @@ struct TaptionLaunchSplashView: View {
         ZStack {
             Self.warmGraphiteBackground
 
-            VStack(spacing: 26) {
+            // Final lockup (owner spec): pills assemble, then the logo slides
+            // left as "Taption Studio" — sized to match the logo block — joins
+            // it; the combined lockup stays centered. Inserting the wordmark
+            // into the centered HStack produces the leftward slide by layout.
+            HStack(spacing: 22) {
                 VStack(spacing: barSpacing) {
                     ForEach(Self.bars) { bar in
                         logoBarView(bar)
                     }
                 }
 
-                VStack(spacing: 4) {
+                if showsWordmark {
                     Text("Taption Studio")
-                        .font(.system(size: 30, weight: .bold, design: .rounded))
+                        .font(.system(size: 42, weight: .bold, design: .rounded))
                         .foregroundStyle(Self.warmPrimaryText)
-                    Text("Subtitle Video Studio")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(Self.warmSecondaryText)
+                        .fixedSize()
+                        .transition(.opacity.combined(with: .move(edge: .trailing)))
                 }
-                .opacity(showsWordmark ? 1 : 0)
-                .offset(y: showsWordmark ? 0 : 12)
             }
         }
         .opacity(isFadingOut ? 0 : 1)
@@ -143,11 +144,11 @@ struct TaptionLaunchSplashView: View {
         }
         let barsDone = barEntryStagger * Double(Self.bars.count - 1) + 0.55
         DispatchQueue.main.asyncAfter(deadline: .now() + barsDone + wordmarkDelay) {
-            withAnimation(.easeOut(duration: 0.45)) {
+            withAnimation(.spring(response: 0.6, dampingFraction: 0.85)) {
                 showsWordmark = true
             }
         }
-        let total = barsDone + wordmarkDelay + 0.45 + holdBeforeFadeOut
+        let total = barsDone + wordmarkDelay + 0.6 + holdBeforeFadeOut
         DispatchQueue.main.asyncAfter(deadline: .now() + total) {
             withAnimation(.easeIn(duration: fadeOutDuration)) {
                 isFadingOut = true
