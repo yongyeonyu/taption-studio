@@ -622,7 +622,7 @@ extension EditorCanvasView {
         // false and the existing ladder below runs unchanged.
         let hasEditingSessionAtHide = editingSubtitleEditorID != nil || editingTimelineSubtitleID != nil
         let recentBoundaryJumpForUserHide = hasEditingSessionAtHide
-            && textInputNavigationController.hasRecentBoundaryJumpKeyboardPreservation(maximumAge: 1.5)
+            && textInputNavigationController.hasRecentBoundaryJumpKeyboardPreservation(maximumAge: EditorTextInputNavigationController.boundaryJumpUserHideShieldMaximumAge)
         if KeyboardNavigationOverlayPolicy.isUserInitiatedKeyboardHide(
             hasEditingSession: hasEditingSessionAtHide,
             keyboardWasVisibleDuringTextEditingSession: keyboardWasVisibleDuringTextEditingSession,

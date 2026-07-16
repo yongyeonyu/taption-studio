@@ -69,4 +69,20 @@ struct KeyboardUserInitiatedHidePolicyTests {
         // is deliberately absent from the predicate, so this returns true.
         #expect(evaluate())
     }
+    @Test @MainActor func boundaryJumpShieldIsShortAndClearsOnExplicitHide() {
+        // Owner bug (2026-07-17): a 1.5s window swallowed the hide button for
+        // a second and a half after every <</>> jump. The shield only needs to
+        // absorb the OS's trailing transient will-hide around the jump's
+        // 150ms settle.
+        #expect(EditorTextInputNavigationController.boundaryJumpUserHideShieldMaximumAge <= 0.5)
+
+        let controller = EditorTextInputNavigationController()
+        controller.noteBoundaryJumpKeyboardPreservation()
+        #expect(controller.hasRecentBoundaryJumpKeyboardPreservation(
+            maximumAge: EditorTextInputNavigationController.boundaryJumpUserHideShieldMaximumAge
+        ))
+        controller.clearBoundaryJumpKeyboardPreservation()
+        #expect(!controller.hasRecentBoundaryJumpKeyboardPreservation(maximumAge: 10))
+    }
+
 }

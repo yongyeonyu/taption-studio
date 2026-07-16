@@ -1003,6 +1003,10 @@ final class EditorTextInputNavigationController: ObservableObject {
         lastKeyboardPreservingTouchSegmentID = nil
         lastKeyboardPreservingTouchUptime = 0
         clearBoundaryDragKeyboardPreservation()
+        // The jump window was the one preservation NOT cleared on an explicit
+        // hide (its touch/drag siblings are) — the asymmetry behind the
+        // swallowed hide button.
+        clearBoundaryJumpKeyboardPreservation()
         keyboardNavigationResignShieldSegmentID = nil
         focusAcquisitionShieldSegmentID = nil
         queuedVerticalNavigationTargetID = nil
@@ -1091,6 +1095,17 @@ final class EditorTextInputNavigationController: ObservableObject {
     func noteBoundaryJumpKeyboardPreservation() {
         guard !isExplicitKeyboardHideSuppressionActive else { return }
         lastBoundaryJumpKeyboardPreservationUptime = ProcessInfo.processInfo.systemUptime
+    }
+
+    /// Shield age for a user hide after a <</>> jump. 1.5s swallowed the very
+    /// next hide press for a second and a half after every jump (owner bug,
+    /// 2026-07-17): the window's job is only to absorb the OS's trailing
+    /// transient will-hide around the jump's refocus (settle debounce is
+    /// 150ms), so 0.4s covers it while a settled user press dismisses.
+    static let boundaryJumpUserHideShieldMaximumAge: TimeInterval = 0.4
+
+    func clearBoundaryJumpKeyboardPreservation() {
+        lastBoundaryJumpKeyboardPreservationUptime = 0
     }
 
     func hasRecentBoundaryJumpKeyboardPreservation(maximumAge: TimeInterval) -> Bool {
