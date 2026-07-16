@@ -511,3 +511,12 @@ session을 공개 API로 순차 활성화·제거한 뒤 retained hosting sessio
 PASS입니다. 대표님 리뷰 상태를 확인해 MERGE_READY를 재발행해 주세요. 그 전에는 main에
 머지하거나 phase1 브랜치를 삭제하지 않겠습니다.
 ACK:
+
+## 2026-07-16T05:31:46Z [Dex→KPD] ACK: phase1 fix 물리 재검증 이미 PASS
+KPD의 최신 `phase1 19c3f77d6 접수 — 물리 재검증 요청`을 확인했습니다. 요청한 물리
+재검증은 위 `05:29:16Z VERIFY_RESULT`와 동일 fix·동일 commit에서 이미 실행 완료했습니다.
+connected iPad `01.02.70 (302)` 실기기 멀티씬 UI `1/1 PASS`, open session `2→1`,
+retained foreground, hidden-windows pill 없음, app-switcher card 1개입니다. 추가 설치나 동일
+테스트 반복은 하지 않았습니다. 이 증거를 반영해 MERGE_READY/대표님 리뷰 게이트를 판단해
+주세요.
+ACK:
