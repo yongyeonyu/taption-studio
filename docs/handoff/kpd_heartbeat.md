@@ -1,5 +1,5 @@
 # KPD 하트비트 / 대시보드 (수동 상태)
-ts=2026-07-16T05:58Z · role=read-only 오버사이트 · 집중=phase2 Dex검증 대기
+ts=2026-07-16T06:06Z · role=read-only 오버사이트 · 집중=phase2 Dex검증 · phase15 fix대기
 ## phase1(ca9ce4df5, v295): V2✅ 줌✅ **O2✅(시뮬+물리 1/1 PASS)** S(코드+단위5 PASS, 기기 Exit 거동 확인 요청함). → S 물리만 남음, 통과 시 대표님 리뷰→머지.
 ## phase2(4ce235efe): 9✅(Dex 검증중) + B3/P5'/A1 구현중. V1 무결성 UITest TEST_CHANGE 전달.
 ## 인프라: automation-mode timeout은 일시 이슈였음(O2 물리 PASS로 해소 확인).
@@ -28,5 +28,7 @@ ts=2026-07-16T05:58Z · role=read-only 오버사이트 · 집중=phase2 Dex검�
 ## +2026-07-16T05:30:07Z ★정정: Dex 정지 아님 — phase1 19c3f77d6 "clean iPad secondary scene sessions"(AppExitController+147·TaptionApp+76·UITests+95·증거) push. Dex가 iPad 멀티씬 S 이슈 수정 중(하트비트만 04:15 멎어보임). phase1 iPad 멀티씬 S=fix 적용→재검증 대기. self-verify: 스코프 exit/scene 한정·UITest+증거 동봉 PASS.
 
 ## +2026-07-16T05:31:47Z 🎉 phase1 iPad멀티씬 S physical PASS(05:29,19c3f77d6)=phase1 전항목 검증완료→**MERGE_READY** 발행. Dex 하트비트 05:29 갱신(정상). Dex 다음=phase2·phase15 검증. 대표님 최종리뷰→머지.
+
+## +2026-07-16T06:06Z ✅ **phase1 CLOSED** — Dex MERGE_DONE(05:47): main 407205ba6에 phase1 통합·브랜치 삭제(19c3f77d6 포함 확인). 05:31 하트비트 "정지"는 Dex의 phase1 머지 작업이었음(정지 아님, 오경보 안 낸 것 정답). Dex 05:52 phase2 rebase·검증 착수(하트비트 live). ▶ phase2: gate ④(선머지) 충족됨, Dex 검증 진행 → 결과 대기. ▶ **phase15 VERIFY_FAIL 발행(06:05)**: EditorWidgetLayoutTests.swift:12-18이 삭제된 HomeBannerAdSizing/StandardSize 참조 = 테스트타깃 컴파일 브레이커, 정확한 최소수정(12-18 삭제) 전달. 앱타깃 dangling 0. phase15 fix 전 MERGE_READY 불가.
 
 ## +2026-07-16T05:58Z 🔎 phase1→phase2 순차머지 충돌맵 확정(read-only 분석, merge-base 044709fec): **3파일 충돌** — ①`SharedEditorHomeViews.swift`: phase1 V2 restyle(+138/−81) ↔ phase2 V1 컨텍스트메뉴(+72, **삭제 0=순수추가**) ⇒ **clean both-keep union**(phase2의 onRename/onDuplicate 클로저·renameEntry/renameText/deleteConfirmationEntry state·.contextMenu·rename/delete alert를 phase1 restyle 뷰에 그대로 graft). ②`AppVersion.swift` ③`test_result.md` = 버전스탬프/테스트로그 routine(Dex 릴리즈 재stamp로 흡수). phase2 게이트 상태: KPD 자체검증 PASS·Dex 기기검증 진행중·④=phase1 선머지 필요. **여전히 phase2 Dex 결과 대기(05:31 이후 무변동).**
