@@ -1390,7 +1390,7 @@ struct EditorCanvasView: View {
         // is false and the existing ladder runs unchanged.
         let hasEditingSessionAtHide = editingSubtitleEditorID != nil || editingTimelineSubtitleID != nil
         let recentBoundaryJumpForUserHide = hasEditingSessionAtHide
-            && textInputNavigationController.hasRecentBoundaryJumpKeyboardPreservation(maximumAge: 1.5)
+            && textInputNavigationController.hasRecentBoundaryJumpKeyboardPreservation(maximumAge: EditorTextInputNavigationController.boundaryJumpUserHideShieldMaximumAge)
         if KeyboardNavigationOverlayPolicy.isUserInitiatedKeyboardHide(
             hasEditingSession: hasEditingSessionAtHide,
             keyboardWasVisibleDuringTextEditingSession: keyboardWasVisibleDuringTextEditingSession,
@@ -1470,7 +1470,7 @@ struct EditorCanvasView: View {
         // keyboard preserved for a short grace window after boundary-jump activity.
         let hasRecentBoundaryJumpPreservation =
             hasEditingSession
-            && textInputNavigationController.hasRecentBoundaryJumpKeyboardPreservation(maximumAge: 1.5)
+            && textInputNavigationController.hasRecentBoundaryJumpKeyboardPreservation(maximumAge: EditorTextInputNavigationController.boundaryJumpUserHideShieldMaximumAge)
         let preservesKeyboardForNavigationHide =
             KeyboardNavigationOverlayPolicy.shouldPreserveKeyboardHideForNavigationFocus(
                 isKeyboardRetentionActive: textInputNavigationController.isKeyboardRetentionActive,
