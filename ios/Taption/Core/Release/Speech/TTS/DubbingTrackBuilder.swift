@@ -72,13 +72,13 @@ public nonisolated struct DubbingTrackResult: Equatable, Sendable {
 /// synthesis, then reporting measured durations for timing recalibration (N13).
 /// Depends only on `TTSSynthesizing`, so it is exercisable with a fake engine.
 public nonisolated struct DubbingTrackBuilder: Sendable {
-    public let synthesizer: TTSSynthesizing
+    public let synthesizer: any TTSSynthesizing
     public let rateFitter: TTSRateFitter
     public let pronunciation: PronunciationDictionary
     public let applyProsody: Bool
 
     public init(
-        synthesizer: TTSSynthesizing,
+        synthesizer: any TTSSynthesizing,
         rateFitter: TTSRateFitter = TTSRateFitter(),
         pronunciation: PronunciationDictionary = PronunciationDictionary(),
         applyProsody: Bool = true

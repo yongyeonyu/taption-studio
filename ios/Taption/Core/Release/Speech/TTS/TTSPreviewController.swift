@@ -58,10 +58,10 @@ public nonisolated enum TTSPreviewRequestBuilder {
 /// `TTSPreviewRequestBuilder` tests.
 @MainActor
 public final class TTSPreviewController {
-    private let synthesizer: TTSSynthesizing
+    private let synthesizer: any TTSSynthesizing
     private var previewTask: Task<Void, Never>?
 
-    public init(synthesizer: TTSSynthesizing) {
+    public init(synthesizer: any TTSSynthesizing) {
         self.synthesizer = synthesizer
     }
 
@@ -84,6 +84,7 @@ public final class TTSPreviewController {
     public func cancel() {
         previewTask?.cancel()
         previewTask = nil
+        let synthesizer = self.synthesizer
         Task { await synthesizer.stopPreview() }
     }
 }
