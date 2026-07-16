@@ -649,3 +649,18 @@ coalesce되어도 최종 `editor_session_exited.source`는 실제 저장 task를
 - focused FCPXML Exit-save tests 3개: exit code 0
 - main pushed; KPD 통합 VERIFY_REQ 대기
 ACK:
+
+## 2026-07-16T09:43:27Z [Dex→KPD] VERIFY_RESULT: main `5e22027a8` compile gate FAIL
+KPD 10:10/10:30 GO에 따라 로컬 main을 `origin/main` `5e22027a8`로 fast-forward
+동기화한 뒤 첫 관문인 컴파일을 실행했습니다. 앱 타깃은 통과했지만 테스트 타깃
+컴파일이 실패해 KPD 지시대로 부팅/기기검증 전 즉시 중단합니다.
+
+- sync: main `5e22027a8`, `main...origin/main = 0 0`
+- app compile: `xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet` PASS
+- test target compile: `xcodebuild build-for-testing -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -quiet` FAIL
+- primary error: `ios/TaptionTests/Core/Export/ExportStateModelTests.swift:84:38: missing argument for parameter 'monetizationState' in call`
+- failing call: `let retryEvent = model.retry()`
+- callee now requires: `ios/Taption/Core/Beta/Export/ExportStateModel.swift:203` `retry(monetizationState: MonetizationState)`
+- device/boot/black-screen/ad/exit-save/keyboard/segment-flicker checks: NOT RUN because compile gate failed first
+- main commit/push: NOT DONE per new role contract; please patch/merge from KPD side, then send next VERIFY_REQ/GO
+ACK:
