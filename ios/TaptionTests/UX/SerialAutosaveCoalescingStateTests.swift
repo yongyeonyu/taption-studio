@@ -4,7 +4,8 @@ import Testing
 struct SerialAutosaveCoalescingStateTests {
     @Test func FirstRequestRunsImmediately() {
         var state = SerialAutosaveCoalescingState()
-        #expect(state.requestSave() == .run)
+        let request = state.requestSave()
+        #expect(request == .run)
         #expect(state.isInFlight)
         #expect(!state.hasPendingRerun)
     }
@@ -15,9 +16,12 @@ struct SerialAutosaveCoalescingStateTests {
 
         // No matter how many edits arrive during the save, none start a second
         // concurrent save; they collapse into one pending re-run.
-        #expect(state.requestSave() == .coalesceIntoPending)
-        #expect(state.requestSave() == .coalesceIntoPending)
-        #expect(state.requestSave() == .coalesceIntoPending)
+        let firstCoalescedRequest = state.requestSave()
+        let secondCoalescedRequest = state.requestSave()
+        let thirdCoalescedRequest = state.requestSave()
+        #expect(firstCoalescedRequest == .coalesceIntoPending)
+        #expect(secondCoalescedRequest == .coalesceIntoPending)
+        #expect(thirdCoalescedRequest == .coalesceIntoPending)
         #expect(state.isInFlight)
         #expect(state.hasPendingRerun)
     }
@@ -29,7 +33,8 @@ struct SerialAutosaveCoalescingStateTests {
         _ = state.requestSave() // coalesced
 
         // One reschedule for the whole coalesced batch.
-        #expect(state.finishSave())
+        let shouldReschedule = state.finishSave()
+        #expect(shouldReschedule)
         #expect(!state.isInFlight)
         #expect(!state.hasPendingRerun)
     }
@@ -38,7 +43,8 @@ struct SerialAutosaveCoalescingStateTests {
         var state = SerialAutosaveCoalescingState()
         _ = state.requestSave()
 
-        #expect(!state.finishSave())
+        let shouldReschedule = state.finishSave()
+        #expect(!shouldReschedule)
         #expect(!state.isInFlight)
     }
 
@@ -46,12 +52,15 @@ struct SerialAutosaveCoalescingStateTests {
         var state = SerialAutosaveCoalescingState()
         _ = state.requestSave()   // run
         _ = state.requestSave()   // coalesced
-        #expect(state.finishSave()) // reschedule
+        let shouldReschedule = state.finishSave()
+        #expect(shouldReschedule)
 
         // The rescheduled save runs...
-        #expect(state.requestSave() == .run)
+        let rescheduledRequest = state.requestSave()
+        #expect(rescheduledRequest == .run)
         // ...and with no further edits, finishing settles to idle (no loop).
-        #expect(!state.finishSave())
+        let shouldLoopAgain = state.finishSave()
+        #expect(!shouldLoopAgain)
         #expect(!state.isInFlight)
         #expect(!state.hasPendingRerun)
     }
