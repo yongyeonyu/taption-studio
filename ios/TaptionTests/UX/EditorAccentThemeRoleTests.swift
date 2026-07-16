@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 import Testing
 @testable import Taption
@@ -43,5 +44,29 @@ struct EditorAccentThemeRoleTests {
 
     @Test func runtimeMirrorDefaultsToBlue() {
         #expect(EditorAccentThemeRuntime.currentTheme == .blue)
+    }
+
+    @Test func playheadWidgetsUsePaletteRolesInsteadOfLegacyBlackAndCyan() throws {
+        let source = try sourceText("Taption/UI/Release/TimelinePlayheadView.swift")
+
+        #expect(source.contains(".foregroundStyle(settings.palette.infoAccentColor)"))
+        #expect(
+            source.components(separatedBy: ".background(settings.palette.surfaceRecessed.opacity(0.92))").count
+                == 3
+        )
+        #expect(!source.contains(".foregroundStyle(Color.cyan)"))
+        #expect(!source.contains(".background(Color.black.opacity(0.72))"))
+        #expect(!source.contains(".background(Color.black.opacity(0.85))"))
+    }
+
+    private func sourceText(_ path: String) throws -> String {
+        let iosRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        return try String(
+            contentsOf: iosRoot.appendingPathComponent(path),
+            encoding: .utf8
+        )
     }
 }
