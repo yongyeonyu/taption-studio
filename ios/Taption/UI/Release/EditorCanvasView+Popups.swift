@@ -4,7 +4,7 @@ extension EditorCanvasView {
     var subtitleLearningPresentationBinding: Binding<Bool> {
         Binding<Bool>(
             get: { SubtitleLearningFeature.allowsPresentation(isSubtitleLearningPresented) },
-            set: { isSubtitleLearningPresented = $0 }
+            set: { isSubtitleLearningPresented = SubtitleLearningFeature.allowsPresentation($0) }
         )
     }
 
