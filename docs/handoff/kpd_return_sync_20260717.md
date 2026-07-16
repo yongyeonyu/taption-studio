@@ -28,6 +28,7 @@ KPD가 복귀할 때 `main`과 작업 선반을 다시 맞추기 위한 Dex 승�
 | 18 | `0c75abfeb` | `d7e49b843` | 최종 STT1 행 중 padded VAD speech 범위와 전혀 겹치지 않는 silence hallucination을 제거하되 VAD 없음·사용자 편집은 fail-open | hallucination filter·selective STT2 집중 테스트 20/20 PASS, generic iOS build PASS |
 | 19 | `cf12b5438` | `3ee158156` + lifecycle test `e86fcef1a` | 낮은 confidence 인식 행을 display-only 회색·점선으로 표시하고 사용자 텍스트 편집 시 표시 제거 | confidence 정책·row UI·VM publish/edit-clear 29/29 PASS, generic iOS build PASS |
 | 20 | `2f9f31bae` | `b3d7f134d` + lifecycle test `c62ec41be` | 마이크 입력의 raw RMS/peak를 기존 meter cadence에서 한 번만 계산하고 지속 low-volume/clipping만 mic icon에 경고, 정상 입력이 이어지면 해제 | recording-quality policy·VM event lifecycle·VAD/menu/theme 회귀 37/37 PASS, generic iOS build PASS |
+| 21 | `34378410e` | `801927870` + overlap fix `807fe5dad` | 사용자 지정 구간/현재 시점 이후를 STT2로 재인식하는 공용 R6 엔진과 기존 행 splice 정책 추가; 보존 행·범위 밖 행에 조금이라도 겹치는 새 후보는 폐기하도록 fail-closed 보강 | partial re-recognition·selective STT2 planner/assembly/contract 25/25 PASS, generic iOS build PASS |
 
 ## 대표님 확인 또는 실기기 검증 필요
 
@@ -66,6 +67,11 @@ KPD가 복귀할 때 `main`과 작업 선반을 다시 맞추기 위한 Dex 승�
   작은 목소리/지속 clipping/간헐 peak/정상 복귀를 순서대로 입력해 경고가 깜빡이지
   않고 해제되는지, 현재 theme accent와 amber/red 아이콘 대비가 적절한지는 실기기
   청취·육안 확인이 필요하다.
+- R6는 요청 범위 해석, STT2 runtime wrapper, 기존/신규 행 assembly까지만 승격했다.
+  실제 자막 행 long-press와 playhead knob의 “re-recognize from here” UI trigger는
+  이 커밋에 포함되지 않아 현재 사용자 표면에서는 호출되지 않는다. 해당 UI owner와
+  진행 여부를 대표님이 확인해야 하며, 연결 뒤에는 실제 iPad 모델로 선택 구간만
+  재인식되는지, 수동 편집 행 보존과 최종 overlap 0을 별도 검증해야 한다.
 
 ## 보류 중인 KPD 상태
 
