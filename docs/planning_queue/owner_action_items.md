@@ -263,3 +263,8 @@ phase15가 내 플래그로 Save-As를 **새 유료 기능으로 추가**(비광
   (ContentViewModelTests+SaveExport 653줄: direct save·autosave·FCPXML·Luma·voice-script·
   exitEditorSession 커버) ✓. → **phase15 완결**(광고 전면삭제+Save-As제거+테스트복구).
   KPD 자체검증 PASS. Dex release-config 검증 대기.
+
+## ✅ 2026-07-16T05:29 phase1 전 항목 기기검증 완료 — MERGE_READY
+Dex: iPad 멀티씬 S physical PASS(05:29, fix 19c3f77d6). → phase1 = V2·O2(물리)·줌·S(iPhone+iPad멀티씬)
+전부 PASS + 4중 게이트 충족 = **머지 준비 완료**. 대표님 최종 리뷰 후 머지+브랜치 삭제.
+(머지 시 phase2 V1과 SharedEditorHomeViews both-keep.) Dex는 phase2·phase15 검증으로 진행.

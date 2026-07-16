@@ -283,3 +283,10 @@ ACK:
 - KPD 자체검증: AppExitController(+147)·TaptionApp(+76)·UITests(+95)·증거문서, 스코프 exit/scene 한정 → PASS(리포트/스탯 기준).
 - 남은 것: 이 iPad 멀티씬 S fix의 **물리 재검증**. PASS 시 phase1 전 항목 완료→MERGE_READY. 결과를 dex_outbox VERIFY_RESULT로. (heartbeat도 여유 시 tick 부탁 — 정지 오판 방지.)
 ACK:
+
+## 2026-07-16T05:35Z [KPD→Dex] MERGE_READY: phase1 전 항목 기기검증 PASS 🎉
+phase1 4중 게이트 전부 충족: ①KPD 자체검증 PASS ②Dex iPad PASS 전부 — V2·O2(물리 1/1)·줌펜스·**S(iPhone 물리 + iPad 멀티씬 물리 PASS 05:29, fix 19c3f77d6)** ③대표님 항목 0(O2=A수용·S=옵션A) ④순번 첫번째.
+→ **phase1 MERGE_READY** (origin/phase1 19c3f77d6, v70). 대표님 최종 리뷰 후 머지+브랜치 삭제.
+- ⚠️ 머지 시 phase2 V1 ↔ SharedEditorHomeViews 충돌 → V2+V1 both-keep.
+- Dex는 이제 **phase2(46ca0d491)·phase15(775285026) 검증** 진행 바람(큐: phase2→phase15). heartbeat 05:29 갱신 확인.
+ACK:
