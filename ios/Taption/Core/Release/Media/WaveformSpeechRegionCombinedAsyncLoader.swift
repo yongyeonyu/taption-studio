@@ -295,6 +295,52 @@ nonisolated enum WaveformSpeechRegionCombinedDiskCache {
         try? FileManager.default.removeItem(at: directory)
     }
 
+    /// Copies the validated cache entry for `key` to `destinationURL` so it can
+    /// be persisted as a project asset. Returns false when no valid entry exists.
+    static func exportFile(for key: String, to destinationURL: URL) -> Bool {
+        guard load(for: key) != nil, let url = fileURL(for: key) else { return false }
+        do {
+            try FileManager.default.createDirectory(
+                at: destinationURL.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            try? FileManager.default.removeItem(at: destinationURL)
+            try FileManager.default.copyItem(at: url, to: destinationURL)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    /// Seeds the cache from an exported project asset when no entry exists for
+    /// `key` yet. The seeded file must pass the normal magic/schema/key
+    /// validation via `load(for:)` or it is removed again. The header stores the
+    /// exact key it was cached under, so the caller must pass that same key
+    /// (the project asset sidecar) — a settings change produces a different
+    /// resolved key and correctly falls through to a fresh analysis.
+    @discardableResult
+    static func importFileIfAbsent(from sourceURL: URL, for key: String) -> Bool {
+        if load(for: key) != nil { return true }
+        guard let url = fileURL(for: key),
+              let directory = cacheDirectory(),
+              FileManager.default.fileExists(atPath: sourceURL.path) else {
+            return false
+        }
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try? FileManager.default.removeItem(at: url)
+            try FileManager.default.copyItem(at: sourceURL, to: url)
+        } catch {
+            return false
+        }
+        guard load(for: key) != nil else {
+            try? FileManager.default.removeItem(at: url)
+            return false
+        }
+        prune(in: directory)
+        return true
+    }
+
     #if DEBUG
     static func payloadForTesting(for key: String) -> Data? {
         guard let url = fileURL(for: key) else { return nil }
@@ -695,7 +741,9 @@ enum WaveformSpeechRegionCombinedAsyncLoader {
         return WaveformCachedCombinedExtractionResult(extraction: persisted, source: "combined_disk")
     }
 
-    private nonisolated static func resolvedCacheKey(
+    /// Internal (not private) so the project VAD asset store can persist the
+    /// exact key a result was cached under alongside the exported cache file.
+    nonisolated static func resolvedCacheKey(
         for request: WaveformSpeechRegionCombinedAssetLoadRequest
     ) -> String? {
         guard let base = request.cacheKey, !base.isEmpty else { return nil }

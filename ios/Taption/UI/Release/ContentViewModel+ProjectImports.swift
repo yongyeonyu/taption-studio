@@ -38,6 +38,7 @@ extension ContentViewModel {
             )
             replaceSelectedSrtURL(with: result.finalSRTURL)
             loadedAISSProjectURL = result.projectURL
+            saveWaveformVADProjectAssetIfPossible(projectURL: result.projectURL)
             projectEditableFinalTrackURL = result.finalSRTURL
             syncSubtitleMetadataSidecarIfPossible(
                 to: result.finalSRTURL,
@@ -367,6 +368,7 @@ extension ContentViewModel {
             autoRepairImportedSubtitleErrorsIfNeeded(context: "project_load")
             projectReferenceTracks = result.referenceTracks
             loadedAISSProjectURL = url
+            AISSProjectVADAssetStore.restoreAsset(projectURL: url)
             projectEditableFinalTrackURL = result.trackURL
             reacquireSelectedFileSecurityScopes()
             recentProjects = recentProjectStore.recordProject(
@@ -610,6 +612,7 @@ extension ContentViewModel {
         }
 
         loadedAISSProjectURL = url
+        AISSProjectVADAssetStore.restoreAsset(projectURL: url)
         let canonicalSRTURL = TaptionFCPXMLProjectWriter.srtSidecarURL(for: url)
         if FileManager.default.fileExists(atPath: canonicalSRTURL.path) {
             replaceSelectedSrtURL(with: canonicalSRTURL)

@@ -371,6 +371,10 @@ final class ContentViewModel: ObservableObject {
     @Published var metadataRequestID = UUID()
     @Published var waveformRequestID = UUID()
     let waveformPresentationStore: WaveformPresentationStore
+    /// Resolved combined waveform+VAD cache key of the most recent load request,
+    /// captured so a project save can export the analysis as a project asset
+    /// (`AISSProjectVADAssetStore`). Plain var — not render state.
+    var waveformVADProjectAssetResolvedCacheKey: String?
     var waveformPeaks: [Float] {
         get { waveformPresentationStore.state.peaks }
         set {
