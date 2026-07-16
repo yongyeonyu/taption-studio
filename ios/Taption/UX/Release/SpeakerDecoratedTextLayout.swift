@@ -71,6 +71,12 @@ enum SpeakerDecoratedTextLayout {
             fallbackSpeaker: fallbackSpeaker,
             lineCount: displayLines.count
         )
+        let distinctionStyle = settings.normalized.speakerDistinctionStyle
+        // Dash formatting (J3) is a display-only decorator on multi-speaker cues;
+        // it replaces the emoji/avatar decoration when selected (J4).
+        let dashPrefixes = distinctionStyle == .dash && isPremiumActive
+            ? SubtitleSpeakerDashPolicy.dashPrefixes(forLineSpeakerIDs: assignments)
+            : Array(repeating: String?.none, count: assignments.count)
 
         var previousSpeakerID: String?
         return displayLines.enumerated().map { index, line in
@@ -78,16 +84,30 @@ enum SpeakerDecoratedTextLayout {
             let slot = SpeakerPresentation.slotIfKnown(for: speakerID)
             let shouldShowDecoration = speakerID != nil && speakerID != previousSpeakerID
             previousSpeakerID = speakerID
-            return SpeakerDecoratedTextLine(
-                index: index,
-                text: line,
-                speakerID: speakerID,
-                speakerSlot: slot,
-                prefixText: shouldShowDecoration ? prefix(for: speakerID, settings: settings, isPremiumActive: isPremiumActive) : nil,
-                avatarToken: shouldShowDecoration ? avatar(for: speakerID, settings: settings, isPremiumActive: isPremiumActive) : nil,
-                avatarCropMode: shouldShowDecoration ? avatarCropMode(for: speakerID, settings: settings, isPremiumActive: isPremiumActive) : nil,
-                avatarShowsBorder: shouldShowDecoration ? avatarShowsBorder(for: speakerID, settings: settings, isPremiumActive: isPremiumActive) : nil
-            )
+            switch distinctionStyle {
+            case .dash:
+                return SpeakerDecoratedTextLine(
+                    index: index,
+                    text: line,
+                    speakerID: speakerID,
+                    speakerSlot: slot,
+                    prefixText: dashPrefixes[safe: index] ?? nil,
+                    avatarToken: nil,
+                    avatarCropMode: nil,
+                    avatarShowsBorder: nil
+                )
+            case .decoration:
+                return SpeakerDecoratedTextLine(
+                    index: index,
+                    text: line,
+                    speakerID: speakerID,
+                    speakerSlot: slot,
+                    prefixText: shouldShowDecoration ? prefix(for: speakerID, settings: settings, isPremiumActive: isPremiumActive) : nil,
+                    avatarToken: shouldShowDecoration ? avatar(for: speakerID, settings: settings, isPremiumActive: isPremiumActive) : nil,
+                    avatarCropMode: shouldShowDecoration ? avatarCropMode(for: speakerID, settings: settings, isPremiumActive: isPremiumActive) : nil,
+                    avatarShowsBorder: shouldShowDecoration ? avatarShowsBorder(for: speakerID, settings: settings, isPremiumActive: isPremiumActive) : nil
+                )
+            }
         }
     }
 

@@ -110,6 +110,29 @@ struct SpeakerAvatarLibraryStoreTests {
         #expect(FileManager.default.fileExists(atPath: store.fileURL(forAssetID: asset.id).path))
     }
 
+    @Test func importNormalizesNonSquareSourceToSquareSpecResolution() throws {
+        let tempDirectoryURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("speaker-avatar-store-tests-\(UUID().uuidString)", isDirectory: true)
+        let store = SpeakerAvatarLibraryStore(baseDirectoryURL: tempDirectoryURL)
+        let sourceImageURL = tempDirectoryURL.appendingPathComponent("wide-source.png")
+        try FileManager.default.createDirectory(at: tempDirectoryURL, withIntermediateDirectories: true)
+        try samplePNGData(color: .systemPink, size: CGSize(width: 120, height: 40)).write(to: sourceImageURL)
+
+        let asset = try store.importImage(from: sourceImageURL)
+
+        // J6: any aspect ratio is stored as the fixed square spec.
+        #expect(asset.pixelWidth == SpeakerAvatarImageNormalizer.targetDimension)
+        #expect(asset.pixelHeight == SpeakerAvatarImageNormalizer.targetDimension)
+    }
+
+    @Test func pixelAvatarSetSurfacesEveryPixelBuiltIn() {
+        let pixelAvatars = SpeakerAvatarCatalog.pixelAvatars
+        // Two pixel avatars per category × four categories.
+        #expect(pixelAvatars.count == 8)
+        #expect(pixelAvatars.allSatisfy { $0.renderStyle == .pixel })
+        #expect(SpeakerAvatarCatalog.builtInAvatars(withRenderStyle: .flat).count == 32)
+    }
+
     @Test func importImageRejectsUnsupportedFileData() throws {
         let tempDirectoryURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("speaker-avatar-store-tests-\(UUID().uuidString)", isDirectory: true)
@@ -130,11 +153,13 @@ struct SpeakerAvatarLibraryStoreTests {
         #expect(rejectedInvalidImage)
     }
 
-    private func samplePNGData(color: UIColor) throws -> Data {
-        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 24, height: 24))
+    private func samplePNGData(color: UIColor, size: CGSize = CGSize(width: 24, height: 24)) throws -> Data {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let renderer = UIGraphicsImageRenderer(size: size, format: format)
         let image = renderer.image { context in
             color.setFill()
-            context.fill(CGRect(x: 0, y: 0, width: 24, height: 24))
+            context.fill(CGRect(origin: .zero, size: size))
         }
         guard let data = image.pngData() else {
             throw SpeakerAvatarLibraryStoreError.failedToEncodePNG

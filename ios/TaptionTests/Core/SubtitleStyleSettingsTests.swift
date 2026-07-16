@@ -10,6 +10,7 @@ struct SubtitleStyleSettingsTests {
         #expect(style.fontSize == 42)
         #expect(style.alignment == .center)
         #expect(style.iconAlignmentMode == .off)
+        #expect(style.speakerDistinctionStyle == .decoration)
         #expect(style.lineSpacing == 10)
         #expect(style.verticalOffset == 0)
         #expect(style.isBold == true)
@@ -199,6 +200,18 @@ struct SubtitleStyleSettingsTests {
         let restored = try JSONDecoder().decode(SubtitleStyleSettings.self, from: data)
 
         #expect(restored == original)
+    }
+
+    @Test func speakerDistinctionStyleRoundTripsAndDefaultsForLegacyPayloads() throws {
+        let dashStyle = SubtitleStyleSettings(speakerDistinctionStyle: .dash)
+        let data = try JSONEncoder().encode(dashStyle)
+        let restored = try JSONDecoder().decode(SubtitleStyleSettings.self, from: data)
+        #expect(restored.speakerDistinctionStyle == .dash)
+
+        // A payload predating the field must decode to the behavior-preserving default.
+        let legacyJSON = Data(#"{"fontSize":42}"#.utf8)
+        let legacy = try JSONDecoder().decode(SubtitleStyleSettings.self, from: legacyJSON)
+        #expect(legacy.speakerDistinctionStyle == .decoration)
     }
 
     @Test func speakerColorMapUsesStyleColorsForDirectAssignmentSlots() {

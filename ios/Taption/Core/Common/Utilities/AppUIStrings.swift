@@ -418,6 +418,8 @@ enum AppUIStrings {
     static let subtitleStyleSpeakerTabTitle = "Speaker"
     static let subtitleStyleSpeakerCustomizationTitle = "Premium Speaker Customization"
     static let subtitleStyleSpeakerCustomizationDetail = "Attach custom prefixes or avatar icons to S1, S2, and S3 speakers."
+    static let subtitleStyleSpeakerDistinctionTitle = "Distinction"
+    static let subtitleStyleSpeakerEmojiTitle = "Emoji"
     static let subtitleStyleSpeakerPrefixTitle = "Prefix"
     static let subtitleStyleSpeakerAvatarTitle = "Avatar"
     static let subtitleStyleSpeakerAvatarNoneTitle = "None"

@@ -32,6 +32,23 @@ nonisolated enum SubtitleIconAlignmentMode: String, CaseIterable, Equatable, Cod
     }
 }
 
+nonisolated enum SubtitleSpeakerDistinctionStyle: String, CaseIterable, Equatable, Codable, Sendable {
+    /// Existing behavior: per-speaker emoji/text prefix + avatar image decoration.
+    case decoration
+    /// AISS-style `"- "` dash prefix on the first line of each speaker turn,
+    /// applied only to cues that carry two or more distinct speakers.
+    case dash
+
+    var displayName: String {
+        switch self {
+        case .decoration:
+            return "Emoji / Avatar"
+        case .dash:
+            return "Dash (-)"
+        }
+    }
+}
+
 nonisolated enum SubtitleStyleFontCatalog: Sendable {
     nonisolated static let defaultFontFamily = "Apple SD Gothic Neo"
     nonisolated static let families = [
@@ -106,6 +123,7 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
         case fontSize
         case alignment
         case iconAlignmentMode
+        case speakerDistinctionStyle
         case lineSpacing
         case verticalOffset
         case isBold
@@ -145,6 +163,7 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
     var fontSize: Int
     var alignment: SubtitleStyleAlignment
     var iconAlignmentMode: SubtitleIconAlignmentMode
+    var speakerDistinctionStyle: SubtitleSpeakerDistinctionStyle
     var lineSpacing: Int
     var verticalOffset: Int
     var isBold: Bool
@@ -184,6 +203,7 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
         fontSize: Int = 42,
         alignment: SubtitleStyleAlignment = .center,
         iconAlignmentMode: SubtitleIconAlignmentMode = .off,
+        speakerDistinctionStyle: SubtitleSpeakerDistinctionStyle = .decoration,
         lineSpacing: Int = 10,
         verticalOffset: Int = 0,
         isBold: Bool = true,
@@ -222,6 +242,7 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
         self.fontSize = fontSize
         self.alignment = alignment
         self.iconAlignmentMode = iconAlignmentMode
+        self.speakerDistinctionStyle = speakerDistinctionStyle
         self.lineSpacing = lineSpacing
         self.verticalOffset = verticalOffset
         self.isBold = isBold
@@ -455,6 +476,7 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
             fontSize: try container.decodeIfPresent(Int.self, forKey: .fontSize) ?? 42,
             alignment: try container.decodeIfPresent(SubtitleStyleAlignment.self, forKey: .alignment) ?? .center,
             iconAlignmentMode: try container.decodeIfPresent(SubtitleIconAlignmentMode.self, forKey: .iconAlignmentMode) ?? .off,
+            speakerDistinctionStyle: try container.decodeIfPresent(SubtitleSpeakerDistinctionStyle.self, forKey: .speakerDistinctionStyle) ?? .decoration,
             lineSpacing: try container.decodeIfPresent(Int.self, forKey: .lineSpacing) ?? 10,
             verticalOffset: try container.decodeIfPresent(Int.self, forKey: .verticalOffset) ?? 0,
             isBold: try container.decodeIfPresent(Bool.self, forKey: .isBold) ?? true,
@@ -497,6 +519,7 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
         try container.encode(fontSize, forKey: .fontSize)
         try container.encode(alignment, forKey: .alignment)
         try container.encode(iconAlignmentMode, forKey: .iconAlignmentMode)
+        try container.encode(speakerDistinctionStyle, forKey: .speakerDistinctionStyle)
         try container.encode(lineSpacing, forKey: .lineSpacing)
         try container.encode(verticalOffset, forKey: .verticalOffset)
         try container.encode(isBold, forKey: .isBold)
