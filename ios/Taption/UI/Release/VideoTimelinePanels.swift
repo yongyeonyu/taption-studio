@@ -63,6 +63,21 @@ nonisolated enum NLEClipTrimHandlesVisualPolicy {
     }()
 }
 
+/// XCUI-only probe for the clip-trim edge auto-scroll replay. Launch-frozen: the
+/// probe key was previously read via `ProcessInfo.processInfo.environment[...]`,
+/// which materializes the ENTIRE environment dictionary on every access — and the
+/// reads sit on hot paths (a ViewBuilder beside `ForEach(visibleBlocks)`, and the
+/// auto-scroll display-link tick). The value cannot change after launch, so freeze
+/// it once via `getenv` (same pattern as `NLEClipTrimHandlesVisualPolicy` above).
+nonisolated enum NLEClipEdgeAutoScrollProbePolicy {
+    nonisolated static let isEnabled: Bool = {
+        guard let rawValue = getenv("TAPTION_XCUI_NLE_CLIP_EDGE_AUTO_SCROLL_PROBE") else {
+            return false
+        }
+        return String(cString: rawValue) == "1"
+    }()
+}
+
 struct SubtitleSegmentsPanelView: View {
     fileprivate static let subtitlePlayheadLineEndY: CGFloat = 126
 
@@ -1331,7 +1346,7 @@ struct NLEClipStripView: View {
                 clipButton(block)
             }
 
-            if ProcessInfo.processInfo.environment["TAPTION_XCUI_NLE_CLIP_EDGE_AUTO_SCROLL_PROBE"] == "1",
+            if NLEClipEdgeAutoScrollProbePolicy.isEnabled,
                let selectedTrimBlock {
                 Button {
                     runClipTrimEdgeAutoScrollReplay()
@@ -1686,7 +1701,7 @@ struct NLEClipStripView: View {
 
         trimEdgeAutoScrollSession.isActive = true
         trimEdgeAutoScrollSession.currentFrame = currentFrame
-        if ProcessInfo.processInfo.environment["TAPTION_XCUI_NLE_CLIP_EDGE_AUTO_SCROLL_PROBE"] == "1" {
+        if NLEClipEdgeAutoScrollProbePolicy.isEnabled {
             AutomationLogger.shared.log(
                 "timeline_drag_edge_auto_scroll_probe",
                 fields: [
@@ -1705,7 +1720,7 @@ struct NLEClipStripView: View {
                 dragScreenX: resolvedDragScreenX,
                 viewportWidth: layout.viewportWidth
             )
-            if ProcessInfo.processInfo.environment["TAPTION_XCUI_NLE_CLIP_EDGE_AUTO_SCROLL_PROBE"] == "1" {
+            if NLEClipEdgeAutoScrollProbePolicy.isEnabled {
                 AutomationLogger.shared.log(
                     "timeline_drag_edge_auto_scroll_probe",
                     fields: [
@@ -1752,7 +1767,7 @@ struct NLEClipStripView: View {
             guard consumedDelta != 0 else { return }
 
             consumeClipTrimAutoScroll(consumedDelta)
-            if ProcessInfo.processInfo.environment["TAPTION_XCUI_NLE_CLIP_EDGE_AUTO_SCROLL_PROBE"] == "1" {
+            if NLEClipEdgeAutoScrollProbePolicy.isEnabled {
                 AutomationLogger.shared.log(
                     "timeline_drag_edge_auto_scroll_tick",
                     fields: [
