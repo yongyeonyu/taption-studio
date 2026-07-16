@@ -54,9 +54,6 @@ struct WaveformPanelView: View {
     ) -> Bool = { _, _ in false }
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.displayScale) private var displayScale
-    @State private var livePlaybackFrame: Int?
-    @State private var livePlaybackRefreshRevision = 0
-    @State private var playbackTickScratch = PlaybackTickScratchBox()
     @StateObject private var nleClipStripBlockCache = NLEClipStripBlockCacheOwner()
     @StateObject private var nleClipAvailabilityCache = NLEClipAvailabilityCacheOwner()
     // Owner 2026-07-11 ("클립 경계 그림자 프리뷰"): the selected-clip trim drag's
@@ -92,7 +89,6 @@ struct WaveformPanelView: View {
                     displayScale: displayScale
                 )
                 let totalFrames = max(timelineTotalFrames, 1)
-                let livePlaybackRevision = livePlaybackRefreshRevision
                 let rulerHeight = TimelineWaveformPlayheadMetrics.scaledRulerHeight(verticalScale: verticalScale)
                 let rulerDividerHeight = TimelineWaveformPlayheadMetrics.rulerDividerHeight
                 let waveformPanelHeight = max(1, proxy.size.height - rulerHeight - rulerDividerHeight)
@@ -199,7 +195,6 @@ struct WaveformPanelView: View {
                 }
                 .id(waveformViewportIdentity)
                 .transaction { _ in
-                    _ = livePlaybackRevision
                 }
                 .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
                 .coordinateSpace(name: Self.timelineViewportCoordinateSpaceName)
@@ -212,64 +207,16 @@ struct WaveformPanelView: View {
                 identifier: "panel.timeline"
             )
         }
-        .onReceive(playTimePublisher) { timeInfo in
-            let frame = FrameClockSync.clampedFrame(
-                timeInfo.currentFrame,
-                totalFrames: max(timelineTotalFrames, 1)
-            )
-            if livePlaybackFrame == frame {
-                livePlaybackRefreshRevision &+= 1
-                return
-            }
-            guard PlaybackTickLeafIsolationPolicy.isEnabled else {
-                livePlaybackFrame = frame
-                return
-            }
-            // The live playback frame only drives the NLE clip highlight, so
-            // the panel body needs to re-evaluate only at clip crossings.
-            if let updateFrame = PlaybackTickLeafIsolationPolicy.clipHighlightUpdateFrame(
-                clampedFrame: frame,
-                clips: nleTimelineClips,
-                previousClipID: &playbackTickScratch.lastClipID,
-                hasStoredFrame: livePlaybackFrame != nil
-            ) {
-                livePlaybackFrame = updateFrame
-            }
-        }
-        .onChange(of: isPlaying) { _, playing in
-            if !playing {
-                livePlaybackFrame = nil
-                playbackTickScratch.reset()
-            }
-        }
-        .onChange(of: videoState.currentFrame) { _, newFrame in
-            if !isPlaying {
-                livePlaybackFrame = nil
-            } else if livePlaybackFrame == nil {
-                livePlaybackFrame = FrameClockSync.clampedFrame(
-                    newFrame,
-                    totalFrames: max(timelineTotalFrames, 1)
-                )
-            }
-        }
         .onChange(of: videoState.sourceName) { _, _ in
-            livePlaybackFrame = nil
-            playbackTickScratch.reset()
             clipTrimGhostPreview = nil
         }
         .onChange(of: timelineTotalFrames) { _, _ in
-            livePlaybackFrame = nil
-            playbackTickScratch.reset()
             clipTrimGhostPreview = nil
         }
         .onChange(of: selectedNLEClipID) { _, _ in
             // A different clip (or none) selected mid-drag can't keep a stale
             // shadow anchored to the old boundary.
             clipTrimGhostPreview = nil
-        }
-        .onDisappear {
-            livePlaybackFrame = nil
-            playbackTickScratch.reset()
         }
     }
 
@@ -395,26 +342,34 @@ struct WaveformPanelView: View {
                     // Retained window: placed in content space so the parent's
                     // scroll offset carries it; inputs change only when the
                     // window slides to a new page or zoom/geometry changes.
-                    DetailedWaveformView(
+                    WaveformPlaybackHighlightedDetailView(
                         cache: cache,
                         speechRanges: speechRanges,
                         visibleRange: renderWindow.timeRange,
                         waveformDuration: cache.descriptor.duration,
-                        playheadClipRange: playheadClipWaveformRange(
-                            currentFrame: currentPlaybackFrameForHighlight(totalFrames: totalFrames)
-                        )
+                        nleTimelineClips: nleTimelineClips,
+                        totalFrames: totalFrames,
+                        normalizedFPS: videoState.normalizedFPS,
+                        committedCurrentFrame: videoState.currentFrame,
+                        sourceName: videoState.sourceName,
+                        isPlaying: isPlaying,
+                        playTimePublisher: playTimePublisher
                     )
                     .frame(width: renderWindow.width, height: waveformHeight)
                     .offset(x: renderWindow.startX)
                 } else {
-                    DetailedWaveformView(
+                    WaveformPlaybackHighlightedDetailView(
                         cache: cache,
                         speechRanges: speechRanges,
                         visibleRange: layout.visibleTimeRange(duration: timelineDuration),
                         waveformDuration: cache.descriptor.duration,
-                        playheadClipRange: playheadClipWaveformRange(
-                            currentFrame: currentPlaybackFrameForHighlight(totalFrames: totalFrames)
-                        )
+                        nleTimelineClips: nleTimelineClips,
+                        totalFrames: totalFrames,
+                        normalizedFPS: videoState.normalizedFPS,
+                        committedCurrentFrame: videoState.currentFrame,
+                        sourceName: videoState.sourceName,
+                        isPlaying: isPlaying,
+                        playTimePublisher: playTimePublisher
                     )
                     .frame(width: layout.viewportWidth, height: waveformHeight)
                     .offset(x: -layout.contentOffsetX)
@@ -515,33 +470,6 @@ struct WaveformPanelView: View {
                 widgetHeight: widgetHeight
             )
         }
-    }
-
-    private func currentPlaybackFrameForHighlight(totalFrames: Int) -> Int {
-        FrameClockSync.clampedFrame(
-            livePlaybackFrame ?? videoState.currentFrame,
-            totalFrames: max(totalFrames, 1)
-        )
-    }
-
-    private func playheadClipWaveformRange(currentFrame: Int) -> WaveformClipHighlightRange? {
-        guard nleTimelineClips.count > 1,
-              let playheadClipID = NLEMulticlipTimelinePlanner.syncedClipID(
-                at: currentFrame,
-                in: nleTimelineClips
-              ),
-              let playheadClip = nleTimelineClips.first(where: { $0.id == playheadClipID }) else {
-            return nil
-        }
-        return waveformRange(for: playheadClip)
-    }
-
-    private func waveformRange(for clip: AISSProjectMappedClip) -> WaveformClipHighlightRange? {
-        let fps = videoState.normalizedFPS
-        let start = FrameClockSync.time(for: clip.timelineStartFrame, fps: fps)
-        let end = FrameClockSync.time(for: clip.timelineEndFrame, fps: fps)
-        guard end > start else { return nil }
-        return WaveformClipHighlightRange(start: start, end: end)
     }
 
     private func nleClipTrimHandleScrubExclusionRects(
@@ -1034,5 +962,111 @@ nonisolated struct WaveformPanelRenderIdentity: Hashable, Sendable {
             }
         }
         return hash
+    }
+}
+
+
+/// Leaf host for the playhead-clip waveform highlight (owner boundary-hitch
+/// fix, 2026-07-16). The clip-crossing playback tick used to be panel @State,
+/// so every NLE clip crossing re-evaluated the whole WaveformPanelView body
+/// and rebuilt the viewport content closure (ruler, clip boxes) on top of the
+/// waveform Canvas re-raster. Owning the tick here confines a crossing to
+/// this subtree. Pause contract: isPlaying=false (and any committed-frame
+/// change while paused) drops the live frame, so the highlight re-resolves
+/// from the committed playhead frame — the surface syncs to the playhead the
+/// moment playback stops.
+private struct WaveformPlaybackHighlightedDetailView: View {
+    let cache: WaveformCache
+    let speechRanges: [ClosedRange<TimeInterval>]
+    let visibleRange: ClosedRange<TimeInterval>
+    let waveformDuration: TimeInterval
+    let nleTimelineClips: [AISSProjectMappedClip]
+    let totalFrames: Int
+    let normalizedFPS: Double
+    let committedCurrentFrame: Int
+    let sourceName: String
+    let isPlaying: Bool
+    let playTimePublisher: PassthroughSubject<(currentTime: TimeInterval, currentFrame: Int), Never>
+
+    @State private var livePlaybackFrame: Int?
+    @State private var playbackTickScratch = PlaybackTickScratchBox()
+
+    var body: some View {
+        DetailedWaveformView(
+            cache: cache,
+            speechRanges: speechRanges,
+            visibleRange: visibleRange,
+            waveformDuration: waveformDuration,
+            playheadClipRange: playheadClipWaveformRange(
+                currentFrame: FrameClockSync.clampedFrame(
+                    livePlaybackFrame ?? committedCurrentFrame,
+                    totalFrames: max(totalFrames, 1)
+                )
+            )
+        )
+        .onReceive(playTimePublisher) { timeInfo in
+            let frame = FrameClockSync.clampedFrame(
+                timeInfo.currentFrame,
+                totalFrames: max(totalFrames, 1)
+            )
+            guard livePlaybackFrame != frame else { return }
+            guard PlaybackTickLeafIsolationPolicy.isEnabled else {
+                livePlaybackFrame = frame
+                return
+            }
+            // The live playback frame only drives the clip highlight, so this
+            // subtree needs to re-evaluate only at clip crossings.
+            if let updateFrame = PlaybackTickLeafIsolationPolicy.clipHighlightUpdateFrame(
+                clampedFrame: frame,
+                clips: nleTimelineClips,
+                previousClipID: &playbackTickScratch.lastClipID,
+                hasStoredFrame: livePlaybackFrame != nil
+            ) {
+                livePlaybackFrame = updateFrame
+            }
+        }
+        .onChange(of: committedCurrentFrame) { _, newFrame in
+            if !isPlaying {
+                livePlaybackFrame = nil
+            } else if livePlaybackFrame == nil {
+                livePlaybackFrame = FrameClockSync.clampedFrame(
+                    newFrame,
+                    totalFrames: max(totalFrames, 1)
+                )
+            }
+        }
+        .onChange(of: isPlaying) { _, playing in
+            if !playing {
+                livePlaybackFrame = nil
+                playbackTickScratch.reset()
+            }
+        }
+        .onChange(of: sourceName) { _, _ in
+            livePlaybackFrame = nil
+            playbackTickScratch.reset()
+        }
+        .onChange(of: totalFrames) { _, _ in
+            livePlaybackFrame = nil
+            playbackTickScratch.reset()
+        }
+        .onDisappear {
+            livePlaybackFrame = nil
+            playbackTickScratch.reset()
+        }
+    }
+
+    private func playheadClipWaveformRange(currentFrame: Int) -> WaveformClipHighlightRange? {
+        guard nleTimelineClips.count > 1,
+              let playheadClipID = NLEMulticlipTimelinePlanner.syncedClipID(
+                at: currentFrame,
+                in: nleTimelineClips
+              ),
+              let playheadClip = nleTimelineClips.first(where: { $0.id == playheadClipID }) else {
+            return nil
+        }
+        let start = FrameClockSync.time(for: playheadClip.timelineStartFrame, fps: normalizedFPS)
+        let end = FrameClockSync.time(for: playheadClip.timelineEndFrame, fps: normalizedFPS)
+        guard end > start else { return nil }
+        return WaveformClipHighlightRange(start: start, end: end)
     }
 }
