@@ -85,4 +85,21 @@ struct KeyboardUserInitiatedHidePolicyTests {
         #expect(!controller.hasRecentBoundaryJumpKeyboardPreservation(maximumAge: 10))
     }
 
+    @Test @MainActor func preservingTouchShieldIsShortLikeItsBoundaryJumpTwin() {
+        // The jump shield's sibling: three bare 0.8 literals at the user-hide
+        // call sites swallowed the press for most of a second after ANY
+        // keyboard-preserving touch. Same job as the jump shield (absorb the
+        // OS's trailing transient will-hide), so the same size.
+        #expect(EditorTextInputNavigationController.preservingTouchUserHideShieldMaximumAge <= 0.5)
+    }
+
+    @Test @MainActor func strandedNavigationInteractionLatchCannotOutliveAHandoff() {
+        // The latch has no paired release on a throttled jump or an aborted
+        // deferred focus, so it must age out on its own. It has to outlast a
+        // real focus acquisition (focusAcquisitionShieldReleaseDelay = 1.15s)
+        // and still be long gone before the user's next deliberate hide press.
+        #expect(EditorTextInputNavigationController.keyboardNavigationInteractionLatchMaximumAge > 1.15)
+        #expect(EditorTextInputNavigationController.keyboardNavigationInteractionLatchMaximumAge <= 1.5)
+    }
+
 }

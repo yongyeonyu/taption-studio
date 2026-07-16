@@ -696,6 +696,68 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
             && (editingSubtitleEditorID != nil || editingTimelineSubtitleID != nil)
     }
 
+    /// Sibling of `shouldDismissEmptyTimelineEditingOnKeyboardHide` for the
+    /// NON-empty timeline.
+    ///
+    /// A gap row's input surface is the hidden keyboard-retention field, not a
+    /// `SubtitleMultilineUITextView` — that is intentional and must stay. But it
+    /// means `keyboardRetentionInputSegmentID` is armed for the whole gap edit,
+    /// and `isUserInitiatedKeyboardHide` reads that as
+    /// `hasPendingKeyboardRetentionInput` — a "keyboard must survive" signal — so
+    /// the user's hide is refused and nothing on the hide path can clear it. The
+    /// empty-timeline hatch above rescues that only when the document has no
+    /// rows; a gap in a populated timeline had no hatch at all.
+    ///
+    /// Armed retention on a gap is not a transfer in flight: no text view is
+    /// coming to take focus, so no arrival will ever release it. Once the gap's
+    /// retention is armed for the very segment being edited and nothing else is
+    /// in flight, a hide is a genuine user hide.
+    ///
+    /// This does NOT disarm retention — it ends the editing session, the same
+    /// statement the empty-timeline sibling makes. Typing into a gap posts no
+    /// hide notification and never reaches here.
+    ///
+    /// Two IDENTITY checks are what make this a hatch and not a hole. Both ask
+    /// the same question: is this state an incoming transfer, or is it the gap's
+    /// own stranded bookkeeping?
+    ///
+    /// 1. `keyboardRetentionInputSegmentID == editingSegmentID` — retention armed
+    ///    for a DIFFERENT segment is a real transfer in flight and still blocks.
+    /// 2. `focusAcquisitionShieldSegmentID` is nil or the gap ITSELF. Entering a
+    ///    gap from another row runs `prepareSubtitleEditorTransfer`, which arms
+    ///    the focus shield FOR the gap — and the shield's only release is
+    ///    `completeSubtitleEditorTransferIfNeeded` on focus arrival, which for a
+    ///    gap never comes. So `isBlockingFocusAcquisitionForKeyboardHide` is
+    ///    permanently true for the whole gap edit; gating on it would make this
+    ///    hatch dead code. A shield on the gap being edited is stranded, not an
+    ///    acquisition; a shield on a DIFFERENT segment is a live acquisition and
+    ///    still blocks.
+    static func shouldDismissGapEditingOnKeyboardHide(
+        isEditingGapSegment: Bool,
+        keyboardRetentionInputSegmentID: UUID?,
+        editingSubtitleEditorID: UUID?,
+        editingTimelineSubtitleID: UUID?,
+        focusAcquisitionShieldSegmentID: UUID?,
+        hasPendingSubtitleEditorTransfer: Bool,
+        hasQueuedVerticalNavigation: Bool,
+        isFloatingNavigationInteractionActive: Bool,
+        isBoundaryDragKeyboardPreservationActive: Bool,
+        isKeyboardPersistenceLocked: Bool
+    ) -> Bool {
+        guard isEditingGapSegment,
+              let editingSegmentID = editingTimelineSubtitleID ?? editingSubtitleEditorID,
+              keyboardRetentionInputSegmentID == editingSegmentID,
+              focusAcquisitionShieldSegmentID == nil
+                || focusAcquisitionShieldSegmentID == editingSegmentID else {
+            return false
+        }
+        return !isKeyboardPersistenceLocked
+            && !hasPendingSubtitleEditorTransfer
+            && !hasQueuedVerticalNavigation
+            && !isFloatingNavigationInteractionActive
+            && !isBoundaryDragKeyboardPreservationActive
+    }
+
     static func shouldPreserveKeyboardHideForNavigationFocus(
         isKeyboardRetentionActive: Bool,
         isBlockingFocusAcquisitionForKeyboardHide: Bool,

@@ -315,6 +315,44 @@ struct EditorTextInputNavigationControllerTests {
         #expect(retentionField.isFirstResponder)
     }
 
+    /// An arm whose release never arrives (a throttled boundary jump, an aborted
+    /// deferred focus) must stop holding the keyboard on its own. `maximumAge: 0`
+    /// proves expiry deterministically instead of sleeping, the way
+    /// `boundaryJumpShieldIsShortAndClearsOnExplicitHide` pins its twin.
+    @MainActor
+    @Test func strandedKeyboardNavigationInteractionLatchExpiresOnItsOwn() {
+        let controller = EditorTextInputNavigationController()
+        let segmentID = UUID()
+
+        controller.beginKeyboardNavigationInteraction(from: segmentID)
+
+        #expect(controller.activeKeyboardNavigationInteractionSourceID() == segmentID)
+        #expect(controller.shouldBlockKeyboardResignDuringNavigation(for: segmentID))
+
+        // Aged out: the raw field survives for diagnostics, the keyboard hold does not.
+        #expect(controller.keyboardNavigationInteractionSourceID == segmentID)
+        #expect(controller.activeKeyboardNavigationInteractionSourceID(maximumAge: 0) == nil)
+    }
+
+    /// The blocker the shared setter exists for: `beginFastVerticalNavigation`
+    /// used to assign the latch directly with no stamp, which under a max-age
+    /// gated on `beginKeyboardNavigationInteraction`'s clock would make its latch
+    /// born-expired and silently drop the <</>> timeline shield.
+    @MainActor
+    @Test func fastVerticalNavigationLatchIsStampedAndNotBornExpired() {
+        let controller = EditorTextInputNavigationController()
+        let currentID = UUID()
+        let targetID = UUID()
+
+        controller.beginFastVerticalNavigation(to: targetID, from: currentID)
+
+        #expect(controller.keyboardNavigationInteractionArmedUptime > 0)
+        #expect(controller.activeKeyboardNavigationInteractionSourceID() == targetID)
+        #expect(controller.shouldBlockKeyboardResignDuringNavigation(for: targetID))
+        // The source row's hold is the resign shield, which the max-age never touches.
+        #expect(controller.shouldBlockKeyboardResignDuringNavigation(for: currentID))
+    }
+
     @MainActor
     @Test func endingKeyboardNavigationInteractionReleasesRetentionWithoutPendingTransfer() async {
         let controller = EditorTextInputNavigationController()
@@ -989,8 +1027,16 @@ struct EditorTextInputNavigationControllerTests {
         #expect(controller.queuedVerticalNavigationTargetID == nil)
     }
 
+    /// Sync's contract after the swallowed-hide-press fix: it clears stale
+    /// transfer state and resolves the entry through the CALLER'S FALLBACK —
+    /// every production caller passes one rooted in selectedSubtitleID /
+    /// editingTimelineSubtitleID / editingSubtitleEditorID, and
+    /// `beginSubtitleTextEditingCommon` sets that selection in the same call.
+    /// It must NOT arm an interaction latch: sync is not a touch and has no
+    /// paired release, so the latch it used to arm could only be cleared by an
+    /// unrelated second touch.
     @MainActor
-    @Test func editingEntrySyncMakesSelectedSegmentCurrentNavigationTarget() {
+    @Test func editingEntrySyncClearsStaleTransferStateWithoutArmingInteractionLatch() {
         let controller = EditorTextInputNavigationController()
         let staleTransferID = UUID()
         let staleQueuedID = UUID()
@@ -1003,7 +1049,35 @@ struct EditorTextInputNavigationControllerTests {
 
         #expect(controller.pendingSubtitleEditorTransferTargetID == nil)
         #expect(controller.queuedVerticalNavigationTargetID == nil)
-        #expect(controller.keyboardNavigationCurrentSegmentID(fallback: nil) == selectedEntryID)
         #expect(controller.keyboardRetentionInputSegmentID == nil)
+        #expect(controller.keyboardNavigationCurrentSegmentID(fallback: selectedEntryID) == selectedEntryID)
+
+        #expect(controller.keyboardNavigationInteractionSourceID == nil)
+        #expect(!controller.isKeyboardNavigationInteractionActive)
+        #expect(!controller.shouldBlockKeyboardResignDuringNavigation(for: selectedEntryID))
+    }
+
+    /// The half of the old sync arm that WAS legitimate: a same-segment editing
+    /// re-entry must keep the keyboard alive when SwiftUI replaces the row's
+    /// UITextView. That is now carried by the recent-preserving-touch stamp,
+    /// which feeds the unregister preservation ladder but not the resign block.
+    @MainActor
+    @Test func editingEntrySyncPreservesKeyboardAcrossSameSegmentTextViewReplacement() {
+        let controller = EditorTextInputNavigationController()
+        let segmentID = UUID()
+        let textView = SubtitleMultilineUITextView()
+
+        controller.register(textView: textView, mode: .subtitleEditor, segmentID: segmentID)
+        controller.syncNavigationTargetForEditingEntry(to: segmentID, isGap: false)
+
+        #expect(controller.hadRecentKeyboardPreservingTouch(for: segmentID))
+
+        // SwiftUI replaces the row's text view mid-edit: the recent-preserving-touch
+        // rung of the unregister ladder must catch it and keep the keyboard.
+        #expect(controller.unregister(textView: textView, segmentID: segmentID))
+
+        #expect(controller.isKeyboardRetentionActive)
+        // ...without ever re-arming the resign block that swallowed the hide press.
+        #expect(!controller.shouldBlockKeyboardResignDuringNavigation(for: segmentID))
     }
 }

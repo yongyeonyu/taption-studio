@@ -492,6 +492,12 @@ extension EditorCanvasView {
             ) {
                 return
             }
+            if dismissGapEditingOnKeyboardHideIfNeeded(
+                source: "keyboard_frame_missing",
+                notificationHeight: nil
+            ) {
+                return
+            }
             if preservePendingTimelineFocusAcquisitionKeyboardCollapse(
                 source: "keyboard_frame_missing",
                 notificationHeight: nil
@@ -519,6 +525,13 @@ extension EditorCanvasView {
         }
         if height <= 80,
            dismissEmptyTimelineEditingOnKeyboardHideIfNeeded(
+            source: "keyboard_frame",
+            notificationHeight: height
+           ) {
+            return
+        }
+        if height <= 80,
+           dismissGapEditingOnKeyboardHideIfNeeded(
             source: "keyboard_frame",
             notificationHeight: height
            ) {
@@ -632,7 +645,9 @@ extension EditorCanvasView {
             isBlockingFocusAcquisitionForKeyboardHide: textInputNavigationController.isBlockingFocusAcquisitionForKeyboardHide,
             isBoundaryDragKeyboardPreservationActive: textInputNavigationController.isBoundaryDragKeyboardPreservationActive,
             hasRecentBoundaryJumpPreservation: recentBoundaryJumpForUserHide,
-            hasRecentKeyboardPreservingTouch: textInputNavigationController.hasRecentKeyboardPreservingTouch(maximumAge: 0.8),
+            hasRecentKeyboardPreservingTouch: textInputNavigationController.hasRecentKeyboardPreservingTouch(
+                maximumAge: EditorTextInputNavigationController.preservingTouchUserHideShieldMaximumAge
+            ),
             hasPendingKeyboardRetentionInput: textInputNavigationController.keyboardRetentionInputSegmentID != nil
         ) {
             textInputNavigationController.beginExplicitKeyboardHideRequest(
@@ -645,6 +660,12 @@ extension EditorCanvasView {
             return
         }
         if dismissEmptyTimelineEditingOnKeyboardHideIfNeeded(
+            source: "keyboard_frame_hide_dismiss_check",
+            notificationHeight: keyboardHeight
+        ) {
+            return
+        }
+        if dismissGapEditingOnKeyboardHideIfNeeded(
             source: "keyboard_frame_hide_dismiss_check",
             notificationHeight: keyboardHeight
         ) {
@@ -790,6 +811,63 @@ extension EditorCanvasView {
                 "keyboard_hide_prevented": .bool(false),
                 "keyboard_dismiss_prevented": .bool(false),
                 "keyboard_hide_decision_reason": .string("empty_document_timeline")
+            ],
+            flush: true
+        )
+        dismissActiveSubtitleEditor()
+        return true
+    }
+
+    /// Sibling of `dismissEmptyTimelineEditingOnKeyboardHideIfNeeded` for a gap
+    /// row in a POPULATED timeline, whose armed retention input otherwise refuses
+    /// every user hide with nothing on the hide path able to clear it.
+    /// `beginExplicitKeyboardHideRequest` is what finally releases that retention
+    /// — and only on a hide, so typing into a gap is unaffected.
+    @discardableResult
+    func dismissGapEditingOnKeyboardHideIfNeeded(
+        source: String,
+        notificationHeight: CGFloat?
+    ) -> Bool {
+        let editingSegmentID = editingTimelineSubtitleID ?? editingSubtitleEditorID
+        let subtitles = timelineSubtitles.isEmpty ? editorSubtitles : timelineSubtitles
+        let isEditingGapSegment = editingSegmentID
+            .flatMap { id in subtitles.first(where: { $0.id == id }) }?.isGap == true
+        guard KeyboardNavigationOverlayPolicy.shouldDismissGapEditingOnKeyboardHide(
+            isEditingGapSegment: isEditingGapSegment,
+            keyboardRetentionInputSegmentID: textInputNavigationController.keyboardRetentionInputSegmentID,
+            editingSubtitleEditorID: editingSubtitleEditorID,
+            editingTimelineSubtitleID: editingTimelineSubtitleID,
+            focusAcquisitionShieldSegmentID:
+                textInputNavigationController.focusAcquisitionShieldSegmentID,
+            hasPendingSubtitleEditorTransfer:
+                textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil,
+            hasQueuedVerticalNavigation:
+                textInputNavigationController.queuedVerticalNavigationTargetID != nil,
+            isFloatingNavigationInteractionActive:
+                textInputNavigationController.isKeyboardNavigationInteractionActive,
+            isBoundaryDragKeyboardPreservationActive:
+                textInputNavigationController.isBoundaryDragKeyboardPreservationActive,
+            isKeyboardPersistenceLocked: keepsKeyboardLockedDuringTextEditing
+        ) else {
+            return false
+        }
+        keyboardHeight = 0
+        keyboardHideBeganWithActiveTextInput = false
+        keyboardWasVisibleDuringTextEditingSession = false
+        preservedPendingTimelineFocusSegmentID = nil
+        preservedPendingTimelineFocusUptime = 0
+        textInputNavigationController.beginExplicitKeyboardHideRequest(for: editingSegmentID)
+        cancelDeferredSubtitleEditTextFocusForExplicitKeyboardHide()
+        logEditorInteractionTrace(
+            action: "keyboard_hide",
+            phase: "gap_editing_dismissed",
+            source: source,
+            fields: [
+                "target_segment_id": .string(editingSegmentID?.uuidString ?? ""),
+                "notification_keyboard_height": .double(Double(notificationHeight ?? -1)),
+                "timeline_subtitle_count": .int(timelineSubtitles.count),
+                "keyboard_hide_prevented": .bool(false),
+                "keyboard_hide_decision_reason": .string("gap_editing_user_hide")
             ],
             flush: true
         )

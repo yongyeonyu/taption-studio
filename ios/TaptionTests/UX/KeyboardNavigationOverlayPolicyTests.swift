@@ -882,6 +882,70 @@ struct KeyboardNavigationOverlayPolicyTests {
         )
     }
 
+    /// The empty-timeline hatch's sibling for a gap in a POPULATED timeline.
+    /// A gap's input surface is the hidden retention field, so
+    /// `keyboardRetentionInputSegmentID` stays armed for the whole gap edit and
+    /// `isUserInitiatedKeyboardHide` reads it as "the keyboard must survive" —
+    /// with nothing on the hide path able to clear it.
+    @Test func gapEditingInPopulatedTimelineStillDismissesOnUserHide() {
+        let gapID = UUID()
+
+        enum Surface { case timeline, editor }
+
+        func evaluate(
+            surface: Surface = .timeline,
+            isEditingGapSegment: Bool = true,
+            keyboardRetentionInputSegmentID: UUID? = nil,
+            focusAcquisitionShieldSegmentID: UUID? = nil,
+            hasPendingSubtitleEditorTransfer: Bool = false,
+            hasQueuedVerticalNavigation: Bool = false,
+            isFloatingNavigationInteractionActive: Bool = false,
+            isBoundaryDragKeyboardPreservationActive: Bool = false,
+            isKeyboardPersistenceLocked: Bool = false
+        ) -> Bool {
+            KeyboardNavigationOverlayPolicy.shouldDismissGapEditingOnKeyboardHide(
+                isEditingGapSegment: isEditingGapSegment,
+                keyboardRetentionInputSegmentID: keyboardRetentionInputSegmentID ?? gapID,
+                editingSubtitleEditorID: surface == .editor ? gapID : nil,
+                editingTimelineSubtitleID: surface == .timeline ? gapID : nil,
+                focusAcquisitionShieldSegmentID: focusAcquisitionShieldSegmentID,
+                hasPendingSubtitleEditorTransfer: hasPendingSubtitleEditorTransfer,
+                hasQueuedVerticalNavigation: hasQueuedVerticalNavigation,
+                isFloatingNavigationInteractionActive: isFloatingNavigationInteractionActive,
+                isBoundaryDragKeyboardPreservationActive: isBoundaryDragKeyboardPreservationActive,
+                isKeyboardPersistenceLocked: isKeyboardPersistenceLocked
+            )
+        }
+
+        // The bug: a settled gap edit must dismiss on the first hide press.
+        #expect(evaluate())
+        // ...on either surface — the subtitle editor is where editingSubtitleEditorID
+        // is the non-nil one.
+        #expect(evaluate(surface: .editor))
+
+        // Not a gap — the ordinary text-view path owns that hide.
+        #expect(!evaluate(isEditingGapSegment: false))
+
+        // Retention armed for a DIFFERENT segment is a real transfer in flight:
+        // this is the identity check that makes the hatch a hatch, not a hole.
+        #expect(!evaluate(keyboardRetentionInputSegmentID: UUID()))
+
+        // Entering a gap arms the focus shield FOR the gap and nothing ever
+        // releases it (a gap has no text view to arrive). Gating on that shield
+        // is what would make this hatch dead code, so a shield on the gap itself
+        // must NOT block...
+        #expect(evaluate(focusAcquisitionShieldSegmentID: gapID))
+        // ...while a shield on a different segment is a live acquisition and does.
+        #expect(!evaluate(focusAcquisitionShieldSegmentID: UUID()))
+
+        // Every genuine in-flight signal still blocks.
+        #expect(!evaluate(hasPendingSubtitleEditorTransfer: true))
+        #expect(!evaluate(hasQueuedVerticalNavigation: true))
+        #expect(!evaluate(isFloatingNavigationInteractionActive: true))
+        #expect(!evaluate(isBoundaryDragKeyboardPreservationActive: true))
+        #expect(!evaluate(isKeyboardPersistenceLocked: true))
+    }
+
     @Test func softwareKeyboardHideDismissesOnlyActiveTextEditingSessions() {
         #expect(
             KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(
