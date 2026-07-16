@@ -3,10 +3,23 @@ import Combine
 
 // MARK: - Subtitle Edit & Undo & Autosave Extension
 extension ContentViewModel {
-    func subtitleIndexByIDCache(for subtitles: [SubtitleSegment]) -> SubtitleIndexByIDCache {
-        let signature = Self.timelineSourceFingerprint(for: subtitles)
+    /// Resolves the id -> offset map for `subtitles`, keyed on `subtitleSourceRevision`.
+    ///
+    /// This used to key on `timelineSourceFingerprint`, an O(N) 5-field-per-segment
+    /// hash computed BEFORE the cache lookup — so the "hit" path was O(N) and every
+    /// `subtitle(for:)` in the app paid a full-document hash. `subtitles.didSet`
+    /// already advances `subtitleSourceRevision` and nils this cache, so the content
+    /// hash was re-deriving a fact the revision counter already carries. The revision
+    /// is strictly more conservative (it advances on every mutation), so it can never
+    /// serve a stale map. This matches every sibling cache (see the
+    /// `ScriptEditableSegmentsCache` construction in `ContentViewModel+SubtitleSegmentEdit`).
+    ///
+    /// Takes no array parameter on purpose: the signature describes `self.subtitles`,
+    /// so accepting an arbitrary array could stamp self's revision onto a map built
+    /// from a different array.
+    func resolvedSubtitleIndexByIDCache() -> SubtitleIndexByIDCache {
         if let cache = subtitleIndexByIDCache,
-           cache.signature == signature {
+           cache.signature == subtitleSourceRevision {
             return cache
         }
 
@@ -15,13 +28,13 @@ extension ContentViewModel {
         for (index, segment) in subtitles.enumerated() {
             indexByID[segment.id] = index
         }
-        let cache = SubtitleIndexByIDCache(signature: signature, indexByID: indexByID)
+        let cache = SubtitleIndexByIDCache(signature: subtitleSourceRevision, indexByID: indexByID)
         subtitleIndexByIDCache = cache
         return cache
     }
 
     func subtitleIndex(for segmentID: UUID) -> Int? {
-        return subtitleIndexByIDCache(for: subtitles).indexByID[segmentID]
+        return resolvedSubtitleIndexByIDCache().indexByID[segmentID]
     }
 
     func subtitle(for segmentID: UUID) -> SubtitleSegment? {
