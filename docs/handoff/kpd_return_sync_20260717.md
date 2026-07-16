@@ -23,6 +23,7 @@ KPD가 복귀할 때 `main`과 작업 선반을 다시 맞추기 위한 Dex 승�
 | 13 | `24b51adeb3` | `a13dd6944` | 사용자 waveform resolution low/standard/high 노브를 제거하고 former-low column multiplier `0.7`로 고정, legacy key는 무시하며 decode 유지 | 설정·store·legacy decode·waveform raster cache 78/78 PASS, 사용자 설정/picker 참조 0, generic iOS build PASS |
 | 14 | `bb40b2cd8` | `7725b5e9f` | 기존 selective STT2의 고신뢰 행 제외·사용자 편집 보호·미미한 개선 후보 유지 계약을 보강하는 R3 테스트 | selective STT2 planner·assembly 집중 테스트 13/13 PASS |
 | 15 | `d1c2c05fa` | `eca3aba52` | phase11 온디바이스 diarization 후보·라이선스·통합비용 조사 문서 보존 | 문서-only, `git diff --check` PASS. 외부 라이선스·모델 사실은 이번 승격에서 재검증하지 않음 |
+| 16 | `6989329f3` | `4c56292d8` | 단어교정노트의 목표 철자를 언어별·예산 제한 vocabulary prompt로 만들어 WhisperKit `promptTokens`에 주입 | prompt 정책·단어교정 engine/store 25/25 PASS, generic iOS build PASS |
 
 ## 대표님 확인 또는 실기기 검증 필요
 
@@ -44,6 +45,9 @@ KPD가 복귀할 때 `main`과 작업 선반을 다시 맞추기 위한 Dex 승�
 - `docs/validation_evidence/kpd_j1_diarization_model_candidates_20260716.md`의 FluidAudio
   우선·sherpa-onnx fallback·자체 미러·Sortformer 제외 제안은 역사적 KPD 조사 결과다.
   실제 제품 채택/배포 전에 대표님 결정과 당시 최신 라이선스·모델 조건 재확인이 필요하다.
+- R1 vocabulary prompt는 tokenizer/API와 순수 정책까지 자동 검증했다. 실제 iPad에서
+  단어교정노트의 고유명사가 prompt 미적용 baseline보다 더 잘 인식되는지는 동일 음원
+  A/B가 필요하며, 정확도 개선은 아직 behavior proof로 닫지 않는다.
 
 ## 보류 중인 KPD 상태
 
