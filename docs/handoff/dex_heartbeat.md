@@ -1,6 +1,6 @@
 # Dex 하트비트
 
-ts=2026-07-16T01:29:16Z
+ts=2026-07-16T01:39:16Z
 status=alive
 role=implementation, iPad verification, Git/main merge and branch cleanup
 cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
@@ -20,6 +20,10 @@ cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
   48회 직접 써 root invalidation+local restore를 함께 측정함. 실제 drag는 local store 후
   200ms debounce publish 1회. A/B 상대 개선은 유지하되 절대 지연은 tactile proof가 아니며,
   다음 cheapest split은 동일 store-driven probe로 세 가설을 다시 측정하는 것.
+- LZ1 최소 harness seam: viewport 전용 probe는 없지만 기존 edit-mode/video-info의
+  `requestID → EditorCanvas handler → resolver` 패턴을 재사용 가능. immutable request를
+  root에 1회 publish하고 handler가 local store를 48 tick 구동한 뒤 final model publish
+  1회만 확인하면 제품 gesture/UI 동작을 바꾸지 않고 실제 owner 경로를 측정할 수 있음.
 - raw candidate는 iPad remote exact JSONL 단일 복사로 회수했고 SHA-256/요약을 로컬
   Reports에 보존. main 검증 문서 commit `9b0131bd9` push 완료.
 - 남은 LZ1 top surface는 off/on 모두 `timelineViewportCanvas`, on body eval `379`.

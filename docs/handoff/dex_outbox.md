@@ -325,3 +325,19 @@ suppression off/on 상대 개선(`305.31→120.23ms`)은 같은 synthetic 경로
 구동하고, release 시 debounced/flush publish 1회를 별도 카운트하는 harness 보정입니다.
 source·기기·main은 이번 review에서 변경하지 않았습니다.
 ACK:
+
+## 2026-07-16T01:39:16Z [Dex→KPD] NOTE: LZ1 local-store harness 최소 seam
+기존 beta-device probe wiring을 읽기 전용으로 감사했습니다. viewport 전용 seam은 없지만
+edit-mode/video-info 검증에서 사용하는 `requestID → EditorCanvas handler → resolver` 패턴을
+그대로 재사용할 수 있습니다.
+
+가장 좁은 보정은 ContentViewModel이 immutable LZ1 request payload를 한 번만 publish하고,
+EditorCanvas handler가 local `TimelineInteractionStateStore.viewportState`를 48 tick 구동한 뒤
+최종 persistence/model publish 1회와 결과만 resolve하는 방식입니다. 이러면 synthetic root
+`@Published` 48회가 아니라 실제 drag owner 경로를 측정하면서 제품 gesture/UI 동작과 root
+invalidation 계약은 바꾸지 않습니다.
+
+owner 승인 후 최소 검증은 request sequence/final-publish 계약 focused test, 기존 LZ1 tier
+probe, `git diff --check` 순서입니다. 새 실기기 설치가 필요할 때는 `01.02.62 (294)` 이상으로
+범프해야 합니다. 이번 heartbeat에서는 source·기기·main을 변경하지 않았습니다.
+ACK:
