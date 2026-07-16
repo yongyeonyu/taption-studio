@@ -15,7 +15,6 @@ struct EditorInterfaceUserSettingsStoreTests {
             voiceInputMicrophoneGainDecibels: 4,
             waveformFloor: 0.35,
             waveformHeightScale: 1.25,
-            waveformResolution: .high,
             voiceInputLocaleIdentifier: "ko-KR",
             playbackWidgetPosition: .topOfTouchpad,
             subtitleSaveFormat: .speakerColorTags
@@ -30,7 +29,6 @@ struct EditorInterfaceUserSettingsStoreTests {
         #expect(loaded.voiceInputMicrophoneGainDecibels == 4)
         #expect(abs(loaded.waveformFloor - 0.35) < 0.0001)
         #expect(abs(loaded.waveformHeightScale - 1.25) < 0.0001)
-        #expect(loaded.waveformResolution == .high)
         #expect(loaded.voiceInputLocaleIdentifier == "ko-KR")
         #expect(loaded.playbackWidgetPosition == .topOfTouchpad)
         #expect(loaded.subtitleSaveFormat == .speakerColorTags)
@@ -45,10 +43,10 @@ struct EditorInterfaceUserSettingsStoreTests {
         try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
         try Data("not-json".utf8).write(to: store.settingsURL)
 
-        let fallback = EditorInterfaceSettings(waveformResolution: .low)
+        let fallback = EditorInterfaceSettings(textSizeStep: 3)
         let loaded = store.load(defaultSettings: fallback)
 
-        #expect(loaded.waveformResolution == .low)
+        #expect(loaded.textSizeStep == 3)
         #expect(store.loadSavedSettings() == nil)
     }
 }

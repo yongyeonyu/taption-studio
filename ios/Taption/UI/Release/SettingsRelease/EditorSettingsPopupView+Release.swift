@@ -546,33 +546,6 @@ extension EditorSettingsPopupView {
         )
     }
 
-    var waveformResolutionRow: some View {
-        segmentedSettingRow(
-            title: uiText(AppUIStrings.settingsWaveformResolutionTitle),
-            detail: uiText(AppUIStrings.settingsWaveformResolutionDetail),
-            selection: Binding(
-                get: { settings.waveformResolution },
-                set: { onChange(settings.updatingWaveformResolution($0)) }
-            ),
-            options: [
-                SettingsSegmentedOption(
-                    value: .low,
-                    title: uiText(AppUIStrings.settingsWaveformResolutionLowTitle)
-                ),
-                SettingsSegmentedOption(
-                    value: .standard,
-                    title: uiText(AppUIStrings.settingsWaveformResolutionStandardTitle)
-                ),
-                SettingsSegmentedOption(
-                    value: .high,
-                    title: uiText(AppUIStrings.settingsWaveformResolutionHighTitle)
-                )
-            ],
-            accessibilityID: "picker.settings.waveform_resolution",
-            maxControlWidth: 210
-        )
-    }
-
     var voiceInputLocaleRow: some View {
         menuSettingRow(
             title: uiText(AppUIStrings.settingsVoiceInputLanguageTitle),
@@ -710,7 +683,6 @@ extension EditorSettingsPopupView {
             VStack(alignment: .leading, spacing: Metrics.rowSpacing) {
                 waveformFloorRow
                 waveformHeightRow
-                waveformResolutionRow
             }
         }
     }
@@ -719,7 +691,6 @@ extension EditorSettingsPopupView {
         VStack(alignment: .leading, spacing: Metrics.rowSpacing) {
             waveformFloorRow
             waveformHeightRow
-            waveformResolutionRow
             vadSettingsSection
             voiceSettingsCompactSection
         }

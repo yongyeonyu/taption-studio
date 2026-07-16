@@ -142,7 +142,6 @@
 "settings.video_export_format.title" = "영상 출력 포맷";
 "settings.waveform_floor.title" = "파형 바닥값";
 "settings.waveform_height.title" = "파형 높이";
-"settings.waveform_resolution.title" = "파형 해상도";
 "settings.waveform_vad.advanced" = "고급";
 "settings.waveform_vad.advanced_panel" = "고급 VAD 설정";
 "settings.waveform_vad.custom" = "사용자 설정";

@@ -28,8 +28,7 @@ struct EditorInterfaceSettingsStoreTests {
         let saved = EditorInterfaceSettings(
             voiceInputMicrophoneGainDecibels: 4,
             waveformFloor: 0.35,
-            waveformHeightScale: 1.3,
-            waveformResolution: .high
+            waveformHeightScale: 1.3
         )
 
         store.save(saved)
@@ -38,7 +37,6 @@ struct EditorInterfaceSettingsStoreTests {
         #expect(loaded.voiceInputMicrophoneGainDecibels == 4)
         #expect(abs(loaded.waveformFloor - 0.35) < 0.0001)
         #expect(abs(loaded.waveformHeightScale - 1.3) < 0.0001)
-        #expect(loaded.waveformResolution == .high)
     }
 
     @Test func trackpadHorizontalSensitivityPersistsAcrossSaveAndLoad() throws {

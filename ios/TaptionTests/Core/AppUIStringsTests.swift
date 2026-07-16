@@ -310,7 +310,6 @@ struct AppUIStringsTests {
         #expect(AppUIStrings.settingsVoiceInputMicrophoneGainDetail.contains("0 dB"))
         #expect(AppUIStrings.settingsWaveformFloorTitle == "Waveform Floor")
         #expect(AppUIStrings.settingsWaveformHeightTitle == "Waveform Height")
-        #expect(AppUIStrings.settingsWaveformResolutionTitle == "Waveform Resolution")
         #expect(AppUIStrings.settingsDiamondHandlePositionTitle == "Timeline Diamond Handle Position")
         #expect(AppUIStrings.settingsDiamondHandlePositionAboveTitle == "Above")
         #expect(AppUIStrings.settingsDiamondHandlePositionBelowTitle == "Below")

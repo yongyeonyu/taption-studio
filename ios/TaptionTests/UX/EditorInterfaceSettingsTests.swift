@@ -72,7 +72,6 @@ struct EditorInterfaceSettingsTests {
         #expect(base.updatingSubtitleSaveFormat(.speakerColorTags).subtitleSaveFormat == .speakerColorTags)
         #expect(abs(liftedFloor.waveformFloor - EditorInterfaceSettings.maximumWaveformFloor) < 0.0001)
         #expect(abs(reducedHeight.waveformHeightScale - EditorInterfaceSettings.minimumWaveformHeightScale) < 0.0001)
-        #expect(base.updatingWaveformResolution(.high).waveformResolution == .high)
     }
 
     @Test func legacyWhiteModeValuesDecodeToDisabledAndDoNotReencode() throws {
@@ -101,7 +100,6 @@ struct EditorInterfaceSettingsTests {
         #expect(settings.videoExportFormat == .mp4)
         #expect(abs(settings.waveformFloor - 0.15) < 0.0001)
         #expect(settings.waveformHeightScale == 1)
-        #expect(settings.waveformResolution == .standard)
         #expect(abs(settings.silenceRemovalThreshold - 0.2) < 0.0001)
     }
 
@@ -294,36 +292,57 @@ struct EditorInterfaceSettingsTests {
     @Test func waveformSettingsClampAndPersistThroughCodableRoundTrip() throws {
         let settings = EditorInterfaceSettings(
             waveformFloor: 1.7,
-            waveformHeightScale: -2,
-            waveformResolution: .high
+            waveformHeightScale: -2
         )
         let data = try JSONEncoder().encode(settings)
         let decoded = try JSONDecoder().decode(EditorInterfaceSettings.self, from: data)
 
         #expect(abs(settings.waveformFloor - EditorInterfaceSettings.maximumWaveformFloor) < 0.0001)
         #expect(abs(settings.waveformHeightScale - EditorInterfaceSettings.minimumWaveformHeightScale) < 0.0001)
-        #expect(decoded.waveformResolution == .high)
+        #expect(abs(decoded.waveformFloor - EditorInterfaceSettings.maximumWaveformFloor) < 0.0001)
+        #expect(abs(decoded.waveformHeightScale - EditorInterfaceSettings.minimumWaveformHeightScale) < 0.0001)
     }
 
-    @Test func waveformDisplayHelpersApplyFloorHeightAndResolutionWithoutReloadState() {
+    /// The owner removed the resolution knob, so the column density is fixed at
+    /// the former `.low` value for every device and every stored setting.
+    @Test func waveformColumnDensityIsFixedLowAndIgnoresRetiredStoredResolution() throws {
+        let settings = EditorInterfaceSettings()
+        let legacyHigh = try #require(
+            #"{"waveformResolution":"high","waveformFloor":0.25}"#.data(using: .utf8)
+        )
+        let decoded = try JSONDecoder().decode(EditorInterfaceSettings.self, from: legacyHigh)
+
+        #expect(abs(settings.waveformColumnWidthMultiplier - 0.7) < 0.0001)
+        #expect(abs(decoded.waveformColumnWidthMultiplier - 0.7) < 0.0001)
+    }
+
+    /// A `waveformResolution` key is present in every settings payload written by
+    /// a shipped build; retiring the coding key must not make those undecodable.
+    @Test func legacyWaveformResolutionKeyStillDecodesAndDoesNotReencode() throws {
+        let legacyData = try #require(
+            #"{"waveformResolution":"high","waveformHeightScale":1.4,"textSizeStep":2}"#
+                .data(using: .utf8)
+        )
+
+        let decoded = try JSONDecoder().decode(EditorInterfaceSettings.self, from: legacyData)
+        let encoded = try JSONEncoder().encode(decoded)
+        let jsonObject = try #require(
+            JSONSerialization.jsonObject(with: encoded) as? [String: Any]
+        )
+
+        #expect(abs(decoded.waveformHeightScale - 1.4) < 0.0001)
+        #expect(decoded.textSizeStep == 2)
+        #expect(jsonObject["waveformResolution"] == nil)
+    }
+
+    @Test func waveformDisplayHelpersApplyFloorAndHeightWithoutReloadState() {
         let settings = EditorInterfaceSettings(
             waveformFloor: 0.25,
-            waveformHeightScale: 1.4,
-            waveformResolution: .high
+            waveformHeightScale: 1.4
         )
-        let expectedMultiplier: Double
-        switch settings.effectiveWaveformResolution {
-        case .low:
-            expectedMultiplier = 0.7
-        case .standard:
-            expectedMultiplier = 1
-        case .high:
-            expectedMultiplier = 1.45
-        }
 
         #expect(settings.waveformFloorPercent == 25)
         #expect(settings.waveformHeightPercent == 140)
-        #expect(abs(settings.waveformColumnWidthMultiplier - expectedMultiplier) < 0.0001)
         #expect(abs(settings.adjustedWaveformPeak(0.2) - 0) < 0.0001)
         #expect(settings.adjustedWaveformPeak(0.8) > 0.7)
         #expect(settings.waveformAmplitude(forPeak: 0.1, availableHeight: 80) == 0)

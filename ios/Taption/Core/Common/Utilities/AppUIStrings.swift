@@ -81,11 +81,6 @@ enum AppUIStrings {
     static let settingsWaveformFloorDetail = "Snap very quiet waveform peaks down to the baseline before drawing them."
     static let settingsWaveformHeightTitle = "Waveform Height"
     static let settingsWaveformHeightDetail = "Adjust vertical waveform amplitude without reloading the current media."
-    static let settingsWaveformResolutionTitle = "Waveform Resolution"
-    static let settingsWaveformResolutionDetail = "Change displayed waveform column density only. Higher settings show more detail."
-    static let settingsWaveformResolutionLowTitle = "Low"
-    static let settingsWaveformResolutionStandardTitle = "Standard"
-    static let settingsWaveformResolutionHighTitle = "High"
     static let settingsWaveformVADTitle = "VAD"
     /// Bottom-menu label for the combined video-analysis menu (VAD + cut analysis).
     /// English source; Korean lives in ko.lproj (owner: 영어/한국어 분리 유지).

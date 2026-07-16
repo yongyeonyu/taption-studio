@@ -39,7 +39,6 @@
     { "key": "settings.video_export_format.title", "source": "Video Export Format", "target": "영상 출력 포맷" },
     { "key": "settings.waveform_floor.title", "source": "Waveform Floor", "target": "웨이브폼 바닥값" },
     { "key": "settings.waveform_height.title", "source": "Waveform Height", "target": "웨이브폼 높이" },
-    { "key": "settings.waveform_resolution.title", "source": "Waveform Resolution", "target": "웨이브폼 해상도" },
     { "key": "settings.waveform_vad.title", "source": "VAD", "target": "VAD" },
     { "key": "settings.waveform_vad.detail", "source": "Turn waveform speech detection on or off. Choose a simple preset from 0 to 20, or switch to User Settings and save every advanced detection value.", "target": "음성구간 감지를 켜거나 끄고, 0부터 20까지의 간단한 프리셋을 고르거나 사용자 설정으로 전환해 전체 고급 감도 값을 저장합니다." },
     { "key": "settings.waveform_vad.preset", "source": "Preset", "target": "프리셋" },

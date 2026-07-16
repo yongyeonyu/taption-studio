@@ -1031,7 +1031,6 @@ extension ContentViewModelTests {
         let updated = model.editorInterfaceSettings
             .steppingWaveformFloor(0.3)
             .steppingWaveformHeightScale(0.4)
-            .updatingWaveformResolution(.high)
 
         model.applyEditorInterfaceSettings(updated)
 
@@ -1044,13 +1043,10 @@ extension ContentViewModelTests {
 
         #expect(abs(model.editorInterfaceSettings.waveformFloor - updated.waveformFloor) < 0.0001)
         #expect(abs(model.editorInterfaceSettings.waveformHeightScale - 1.4) < 0.0001)
-        #expect(model.editorInterfaceSettings.waveformResolution == .high)
         #expect(abs(reloaded.editorInterfaceSettings.waveformFloor - updated.waveformFloor) < 0.0001)
         #expect(abs(reloaded.editorInterfaceSettings.waveformHeightScale - 1.4) < 0.0001)
-        #expect(reloaded.editorInterfaceSettings.waveformResolution == .high)
         #expect(event.1["waveform_floor_percent"] == .int(updated.waveformFloorPercent))
         #expect(event.1["waveform_height_percent"] == .int(140))
-        #expect(event.1["waveform_resolution"] == .string("high"))
         #expect(model.statusMessage == AppUIStrings.settingsAppliedMessage)
     }
 
