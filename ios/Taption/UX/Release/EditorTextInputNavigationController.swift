@@ -51,7 +51,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     /// the longest window a legitimate acquisition occupies, so a live transfer
     /// never expires mid-flight — while still being long gone before the user's
     /// next deliberate hide press.
-    static let keyboardNavigationInteractionLatchMaximumAge: TimeInterval = 1.2
+    nonisolated static let keyboardNavigationInteractionLatchMaximumAge: TimeInterval = 1.2
 
     private weak var activeTextView: SubtitleMultilineUITextView?
     private weak var keyboardRetentionTextField: KeyboardRetentionUITextField?
