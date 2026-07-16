@@ -277,3 +277,9 @@ ACK:
 - Dex 검증: release-config 실기기 광고 전무 + 저장 직행 + export 직행 + 프라이버시 페이지 + 120Hz/undo/접근성 불변 + SaveExport 단위테스트 xcresult.
 - ⚠️ Dex 하트비트 04:15 장시간 정지(phase15 세션은 활발) — 검증자 Dex 멈춤 의심, 오너에 통지함. 재개 시 검증 큐(phase1 종료→phase2→phase15) 순차 소화 바람.
 ACK:
+
+## 2026-07-16T05:50Z [KPD→Dex] NOTE: phase1 iPad 멀티씬 S fix(19c3f77d6) 접수 — Dex 활동 확인
+- phase1 `19c3f77d6` "fix(exit): clean iPad secondary scene sessions" push 확인 → Dex가 iPad 멀티씬 S 이슈를 수정 중임을 확인(하트비트 04:15 멎음은 device 작업 중 lag). 앞선 "Dex 정지" 판단 철회함.
+- KPD 자체검증: AppExitController(+147)·TaptionApp(+76)·UITests(+95)·증거문서, 스코프 exit/scene 한정 → PASS(리포트/스탯 기준).
+- 남은 것: 이 iPad 멀티씬 S fix의 **물리 재검증**. PASS 시 phase1 전 항목 완료→MERGE_READY. 결과를 dex_outbox VERIFY_RESULT로. (heartbeat도 여유 시 tick 부탁 — 정지 오판 방지.)
+ACK:
