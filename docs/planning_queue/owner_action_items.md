@@ -189,3 +189,9 @@ phase5 **I2** 트림 의미론 = 오너 "브리프대로 재작성" 확정 → �
 - phase1 코어(V2 PASS/O2 재작업/줌 펜스 PASS)=origin/phase1 존치 → Dex 검증·머지 계속.
 - 남은 S=phase2 이관. 줌 후속 레버=Dex 최적화 레인.
 - phase1 구현 세션(local_5dc377ac) **보관(archived)** 완료.
+
+## 정정 2026-07-16T03:45Z — phase1 S는 phase1에서 완결(phase2 이관 취소)
+S(옵션 A: 호스팅 씬 유지 + 세컨더리 씬만 destruction)는 phase1 세션이 아카이브 직전
+완료·push(origin/phase1 `bea986558`, 단위테스트 5건). → **phase2 S 이관 취소**.
+phase1 남은 것 = **실기기 O2 + S 검증**(O2 재검증: 시뮬 PASS / physical OPEN).
+phase1 코어 = V2 PASS · 줌펜스 PASS · O2(시뮬PASS/실기OPEN) · S 완료. 대표님 최종 리뷰 대상.

@@ -185,3 +185,9 @@ ACK:
 - phase3+ get-ahead 큐는 **보류/후순위**(대표님이 phase2 후 대기 의사). 유휴 시 최적화만.
 - ⚠️ phase2 세션은 **대표님이 직접 리뷰 후 닫을 예정** — KPD/Dex는 phase2 세션 닫지 말 것.
 ACK:
+
+## 2026-07-16T03:45Z [KPD→Dex] NOTE: phase1 S 완료(옵션A) · O2 시뮬PASS/실기OPEN
+- phase1 **S 옵션A 완료**: origin/phase1 `bea986558`(keep hosting scene, destroy only secondary scenes; 단위테스트 5건, AppExitController 2파일, O2/펜스 무충돌). S는 phase1 완결 → **phase2 이관 취소함**.
+- O2 재검증 결과 접수: **시뮬레이터 PASS, physical OPEN**. → phase1 완결에 남은 것 = **실기기(physical) O2 + S 검증**(v01.02.63 사이클에 S 커밋 편승 가능). V2·줌펜스는 이미 PASS.
+- phase1 물리검증 통과 시 대표님 최종 리뷰(대표님이 phase1/phase2 확인 후 phase2 세션 닫음). O2 A/B UX는 suppress 실동작(시뮬 확인)이라 대표님 최종판단만.
+ACK:
