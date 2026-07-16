@@ -6,6 +6,15 @@ nonisolated enum TimelinePlaybackRenderClockPublishPolicy {
     static let maximumPixelCoalescedTimeDelta: TimeInterval = 1.0 / 30.0
     static let maximumHighZoomPublishRate: Double = 24.0
 
+    /// Dark flag (owner 120Hz-jitter investigation): publish the interpolated
+    /// playback offset at pixel granularity — up to the display rate — instead
+    /// of flooring to the source frame rate (and 24Hz at high zoom). The floor
+    /// exists to spare 120Hz SwiftUI body evals (KPD-211); on a 120Hz panel it
+    /// also stair-steps the scroll at ~30Hz, which reads as continuous micro
+    /// stutter. A/B this on device: smoothness gain vs CPU cost.
+    static let allowsDisplayRateScroll: Bool =
+        ProcessInfo.processInfo.environment["AISS_TIMELINE_DISPLAY_RATE_SCROLL"] == "1"
+
     static func sourceFramePublishDelta(fps: Double) -> TimeInterval {
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
         guard normalizedFPS.isFinite, normalizedFPS > 0 else {
@@ -43,6 +52,12 @@ nonisolated enum TimelinePlaybackRenderClockPublishPolicy {
         let secondsPerPoint = duration / TimeInterval(contentWidth)
         let delta = TimeInterval(halfPhysicalPixelInPoints) * secondsPerPoint
         guard delta.isFinite, delta > 0 else { return minimumTimeDelta }
+        if allowsDisplayRateScroll {
+            // Pixel-visibility gating only: publish whenever the content has
+            // moved half a physical pixel, letting 120Hz panels scroll
+            // continuously. Both frame-rate floors are bypassed.
+            return max(minimumTimeDelta, min(delta, maximumPixelCoalescedTimeDelta))
+        }
         let pixelPublishDelta = max(
             sourceFramePublishDelta(fps: normalizedFPS),
             min(delta, maximumPixelCoalescedTimeDelta)
