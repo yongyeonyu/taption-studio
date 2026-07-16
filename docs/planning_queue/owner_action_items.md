@@ -234,3 +234,13 @@ Save/Save-As를 비광고 confirmationDialog로 복구(Save=제자리 / Save As=
 requestSRTSaveAs 추가, 라우팅 테스트). 대표님 추천 (A) 그대로 → **Save-As 결정 해소**.
 남은 것: **export/save VM 테스트 ~30개 재작성**은 아직 열림(위 Save/Save-As 라우팅 테스트로
 일부만 커버). (A,추천)전면 재작성 / (B)수용 — 대표님 확정 필요.
+
+## 정정 2026-07-16 — Save-As는 "보존"이 아니라 "신규 추가"였음
+phase15 재확인: SRT Save-As는 **광고게이트(무료티어) 뷰에만** 존재. 유료(paidUpfrontActive)에선
+shouldShowAd=false라 **원래도 Save 직행** → **유료 릴리즈엔 Save-As가 원래 없었음**(삭제 회귀 아님).
+phase15가 내 플래그로 Save-As를 **새 유료 기능으로 추가**(비광고 다이얼로그+requestSRTSaveAs+테스트, 27fcf6187).
+### ⬜ [결정] Save-As 신규 기능 여부·UX
+- (A) 추가 유지 + UX: 매 저장 시 다이얼로그(Save/Save As/Cancel) — phase15 현 구현.
+- (B) 추가 유지 + UX: 기본 Save 직행 + Save As는 별도 버튼/롱프레스.
+- (C) 추가 안 함(원래 유료 동작=Save 직행으로 되돌림). 
+- KPD 의견: 원래 없던 기능이니 대표님 선호대로. 유지하면 (B)가 방해 적음.

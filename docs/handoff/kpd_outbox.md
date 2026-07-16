@@ -265,3 +265,9 @@ ACK:
 - ⚠️ **오너 후속 2건**(아래 owner_action_items): ①export/save VM 테스트 ~30개 삭제(광고게이트 얽힘)→무광고 direct-save로 재작성 권장 ②Save-As 보존(광고게이트 뷰에만 존재했음) 확인.
 - 순차 머지: phase15는 맨 뒤 순번. 지금은 검증만(get-ahead).
 ACK:
+
+## 2026-07-16T05:00Z [KPD→Dex] NOTE: phase15 Save-As 신규 + export 머지 조율
+- phase15 27fcf6187 Save-As(비광고 다이얼로그) 자체검증 PASS(requestSRTExport 계약 불변→기존 저장/오토세이브 무영향). ★단 Save-As는 원래 유료엔 없던 신규 기능 — 대표님 UX 결정 대기(owner_action_items).
+- ⚠️ **머지 조율**: phase15가 `ContentViewModel+ExportAdGate.swift` **삭제** + SRT save 경로 재작성. phase2 B3는 +Export/+ExportAdGate 미터치(additive)라 무충돌 예상이나, **phase4 Q2 유튜브 챕터 export(하단 메뉴·export UI)와는 표면 겹침** 가능 → land 시 확인. 순차 머지(phase15 맨 뒤)라 앞 phase 머지 후 phase15 rebase 시점에 재조정.
+- Dex 검증: 저장 버튼→다이얼로그→Save/Save As 각 동작 + 광고 전무.
+ACK:
