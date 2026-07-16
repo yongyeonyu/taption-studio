@@ -69,8 +69,23 @@ final class LightweightPlayerLayerView: UIView {
         updatePlayerLayerGeometry()
     }
 
+    private var lastAppliedDisplaySettings: VideoCanvasDisplaySettings?
+    private var lastAppliedRenderTargetRect: CGRect?
+    private var lastAppliedBounds: CGRect = .null
+
     func apply(_ displaySettings: VideoCanvasDisplaySettings, renderTargetRect: CGRect? = nil) {
-        self.renderTargetRect = renderTargetRect?.standardized
+        // updateUIView re-invokes this on every unrelated SwiftUI pass (playback
+        // ticks included); skip the CATransaction when nothing it reads changed.
+        let standardizedTarget = renderTargetRect?.standardized
+        if displaySettings == lastAppliedDisplaySettings,
+           standardizedTarget == lastAppliedRenderTargetRect,
+           bounds == lastAppliedBounds {
+            return
+        }
+        lastAppliedDisplaySettings = displaySettings
+        lastAppliedRenderTargetRect = standardizedTarget
+        lastAppliedBounds = bounds
+        self.renderTargetRect = standardizedTarget
         transform = .identity
         CATransaction.begin()
         CATransaction.setDisableActions(true)

@@ -155,7 +155,9 @@ struct EditorCanvasView: View {
     let onPreviewFrameJump: (Int) -> Void
     let onCancelPreviewedFrameJump: (Int) -> Void
     let onSeekToFrame: (Int) -> Void
+    var projectDisplayName: String = ""
     let onUpdateVideoCanvasDisplaySettings: (VideoCanvasDisplaySettings) -> Void
+    var onCommitCanvasAdjustment: ((VideoCanvasDisplaySettings) -> Void)? = nil
     let onApplyVideoCanvasDisplaySettingsToAllClips: (VideoCanvasDisplaySettings) -> Void
     let onSelectNLEClip: (String) -> Void
     let onClearNLEClipSelection: () -> Void

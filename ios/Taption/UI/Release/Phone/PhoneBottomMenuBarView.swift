@@ -54,14 +54,13 @@ struct PhoneVideoOverlayMainMenuButton: View {
             Button(text(AppUIStrings.styleMenuTitle, key: "menu.caption"), action: onStyle)
             Button(text(AppUIStrings.sttMenuTitle, key: "menu.stt"), action: onAutoCaption)
             Button(text(AppUIStrings.videoAnalysisMenuTitle), action: onVideoAnalysis)
-            Button(text(AppUIStrings.settingsMenuTitle, key: "menu.settings"), action: onSettings)
-            Button(text(AppUIStrings.helpMenuTitle, key: "menu.help"), action: onHelp)
-            Divider()
             Button(
-                text(AppUIStrings.exitMenuTitle, key: "menu.exit"),
-                role: BottomMenuItemPresentation.exitButtonRole,
+                text(AppUIStrings.editorHomeMenuTitle, key: "menu.home"),
                 action: onExit
             )
+            Divider()
+            Button(text(AppUIStrings.settingsMenuTitle, key: "menu.settings"), action: onSettings)
+            Button(text(AppUIStrings.helpMenuTitle, key: "menu.help"), action: onHelp)
         } label: {
             Image(systemName: "line.3.horizontal")
                 .font(.system(size: 17, weight: .bold))
@@ -95,6 +94,7 @@ struct PhoneBottomMenuBarView: View {
         static let settings = "menu.settings"
         static let help = "menu.help"
         static let exit = "menu.exit"
+        static let home = "menu.home"
     }
 
     let statusMessage: String
@@ -342,14 +342,13 @@ struct PhoneBottomMenuBarView: View {
             Button(uiText(AppUIStrings.styleMenuTitle, key: MainMenuTranslationKey.caption), action: onStyle)
             Button(uiText(AppUIStrings.sttMenuTitle, key: "menu.stt"), action: onSTTRecognitionMenu)
             Button(uiText(AppUIStrings.videoAnalysisMenuTitle), action: onVADMenu)
-            Button(uiText(AppUIStrings.settingsMenuTitle, key: MainMenuTranslationKey.settings), action: onSettings)
-            Button(uiText(AppUIStrings.helpMenuTitle, key: MainMenuTranslationKey.help), action: onHelp)
-            Divider()
             Button(
-                uiText(AppUIStrings.exitMenuTitle, key: MainMenuTranslationKey.exit),
-                role: BottomMenuItemPresentation.exitButtonRole,
+                uiText(AppUIStrings.editorHomeMenuTitle, key: MainMenuTranslationKey.home),
                 action: onExit
             )
+            Divider()
+            Button(uiText(AppUIStrings.settingsMenuTitle, key: MainMenuTranslationKey.settings), action: onSettings)
+            Button(uiText(AppUIStrings.helpMenuTitle, key: MainMenuTranslationKey.help), action: onHelp)
         } label: {
             VStack(spacing: 1) {
                 Image(systemName: "folder")
@@ -382,7 +381,7 @@ struct PhoneBottomMenuBarView: View {
     private var footerExitButton: some View {
         BottomMenuTextButton(
             itemID: .exit,
-            title: uiText(AppUIStrings.exitMenuTitle, key: MainMenuTranslationKey.exit),
+            title: uiText(AppUIStrings.editorHomeMenuTitle, key: MainMenuTranslationKey.home),
             selectedMenuID: selectedMenuID,
             accessibilityID: "button.exit",
             compactMenuFontSize: 15,

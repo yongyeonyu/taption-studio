@@ -50,7 +50,11 @@ struct VideoPlayerPanelView: View {
     let onTogglePlayback: () -> Void
     let onSeekZero: () -> Void
     let onRequestFrameJump: () -> Void
+    var projectDisplayName: String = ""
     let onUpdateVideoCanvasDisplaySettings: (VideoCanvasDisplaySettings) -> Void
+    // Lighter model path for adjust-gesture commits (no status toast, no
+    // per-gesture autosave schedule). Menu edits keep the full path.
+    var onCommitCanvasAdjustment: ((VideoCanvasDisplaySettings) -> Void)? = nil
     let onApplyVideoCanvasDisplaySettingsToAllClips: (VideoCanvasDisplaySettings) -> Void
     let onPrepareNonTextPopupPresentation: (String) -> Void
     /// Explicit presentation-state ownership handoff for the canvas-settings
@@ -186,7 +190,10 @@ struct VideoPlayerPanelView: View {
                         VideoPlayerLocalizedSubtitleOverlay(
                             sourceName: videoState.sourceName,
                             isPlaying: isPlaying,
-                            videoContentRect: canvasGuideRect,
+                            // Committed-derived on purpose: the adjust gesture never
+                            // changes the presets that feed guideRect, and a live-preview
+                            // input re-laid the styled subtitle text out at 60Hz.
+                            videoContentRect: committedCanvasGuideRect,
                             activeSubtitleText: activeSubtitleText,
                             activeSubtitleSegment: activeSubtitleSegment,
                             subtitleStyleSettings: subtitleStyleSettings,
@@ -194,15 +201,15 @@ struct VideoPlayerPanelView: View {
                             isPremiumActive: isPremiumActive
                         )
 
-                        if isVideoLoaded && canvasGuideRect.width > 0 && canvasGuideRect.height > 0 {
+                        if isVideoLoaded && committedCanvasGuideRect.width > 0 && committedCanvasGuideRect.height > 0 {
                             VideoCanvasGuideOverlay(
                                 showsFillMovementGuides: isCanvasAdjustModeActive
-                                    && activeVideoCanvasDisplaySettings.fitMethod == .fill,
+                                    && videoCanvasDisplaySettings.fitMethod == .fill,
                                 snappedHorizontal: canvasCenterSnap.snappedHorizontal,
                                 snappedVertical: canvasCenterSnap.snappedVertical
                             )
-                                .frame(width: canvasGuideRect.width, height: canvasGuideRect.height)
-                                .position(x: canvasGuideRect.midX, y: canvasGuideRect.midY)
+                                .frame(width: committedCanvasGuideRect.width, height: committedCanvasGuideRect.height)
+                                .position(x: committedCanvasGuideRect.midX, y: committedCanvasGuideRect.midY)
                                 .allowsHitTesting(false)
                                 .accessibilityHidden(true)
                         }
@@ -404,6 +411,7 @@ struct VideoPlayerPanelView: View {
                                         isVideoLoaded: isVideoLoaded,
                                         availableWidth: statusWidth,
                                         compact: compact,
+                                        projectDisplayName: projectDisplayName,
                                         onRequestVideoInfo: onRequestVideoInfo
                                     )
                                     .frame(width: statusWidth, alignment: .trailing)
@@ -432,6 +440,13 @@ struct VideoPlayerPanelView: View {
                                 settings: videoCanvasDisplaySettings,
                                 onUpdate: onUpdateVideoCanvasDisplaySettings,
                                 onApplyAll: onApplyVideoCanvasDisplaySettingsToAllClips,
+                                // Owner: tapping the custom preset enters adjust mode
+                                // directly instead of routing through a numeric menu.
+                                onRequestCanvasAdjustMode: {
+                                    if !isCanvasAdjustModeActive {
+                                        toggleCanvasAdjustMode()
+                                    }
+                                },
                                 compact: compact,
                                 isPresented: canvasControlsPresentedBinding
                             )
@@ -569,7 +584,14 @@ struct VideoPlayerPanelView: View {
         let nextValue = !isCanvasAdjustModeActive
         if !nextValue {
             flushPendingCanvasAdjustmentCommit()
-            liveCanvasAdjustmentPreview = nil
+            // Dropping the preview synchronously raced the committed value's
+            // round-trip through the parent (@Published -> let prop), rendering
+            // one frame at the pre-gesture transform on exit (owner-reported
+            // shift). Keep the preview until .onChange(of: videoCanvasDisplaySettings)
+            // clears it; drop now only when nothing is actually in flight.
+            if liveCanvasAdjustmentPreview == videoCanvasDisplaySettings {
+                liveCanvasAdjustmentPreview = nil
+            }
         }
         isCanvasAdjustModeActive = nextValue
         AutomationLogger.shared.log(
@@ -592,7 +614,7 @@ struct VideoPlayerPanelView: View {
                 return
             }
             pendingCanvasAdjustmentCommitSettings = nil
-            onUpdateVideoCanvasDisplaySettings(pendingSettings)
+            commitCanvasAdjustment(pendingSettings)
         }
     }
 
@@ -600,7 +622,13 @@ struct VideoPlayerPanelView: View {
         pendingCanvasAdjustmentCommitSequence += 1
         guard let pendingSettings = pendingCanvasAdjustmentCommitSettings else { return }
         pendingCanvasAdjustmentCommitSettings = nil
-        onUpdateVideoCanvasDisplaySettings(pendingSettings)
+        commitCanvasAdjustment(pendingSettings)
+    }
+
+    /// Gesture commits ride a lighter model path than menu edits when the host
+    /// provides one (no status toast, no per-gesture autosave schedule).
+    private func commitCanvasAdjustment(_ settings: VideoCanvasDisplaySettings) {
+        (onCommitCanvasAdjustment ?? onUpdateVideoCanvasDisplaySettings)(settings)
     }
 
     private func cancelPendingCanvasAdjustmentCommit() {

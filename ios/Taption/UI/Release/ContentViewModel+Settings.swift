@@ -26,6 +26,29 @@ extension ContentViewModel {
             )
         }
 
+        /// Adjust-gesture commits: same settings write as
+        /// `updateVideoCanvasDisplaySettings`, minus the status toast and the
+        /// per-gesture autosave schedule — a drag emits a commit every ~0.1s
+        /// on release and each one was scheduling a full FCPXML autosave and
+        /// two extra @Published writes (owner: adjustment too slow). Unsaved
+        /// tracking stays; the exit save and later autosaves cover durability.
+        func commitVideoCanvasDisplaySettingsFromAdjustGesture(_ settings: VideoCanvasDisplaySettings) {
+            guard settings != videoCanvasDisplaySettings else { return }
+            videoCanvasDisplaySettings = settings
+            refreshVideoCanvasDisplaySettingsUnsavedChanges(scheduleAutosave: false)
+            logAutomation(
+                "video_canvas_display_settings_updated",
+                fields: [
+                    "fit_method": .string(settings.fitMethod.rawValue),
+                    "linked_scale": .double(settings.linkedScale),
+                    "position_x": .double(settings.positionX),
+                    "position_y": .double(settings.positionY),
+                    "source": .string("adjust_gesture"),
+                    "status": .string("ok")
+                ]
+            )
+        }
+
         /// Owner O1: re-derives the canvas resolution + fps from the highest
         /// clip in the timeline. Invoked when clips are added or removed. The
         /// resolution locks to a custom size equal to the max clip; `postsStatus`

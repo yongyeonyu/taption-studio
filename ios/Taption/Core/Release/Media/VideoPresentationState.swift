@@ -705,14 +705,93 @@ struct VideoPresentationState: Equatable {
                 }
                 return lhs.timelineTrackOrder < rhs.timelineTrackOrder
             }
-        guard orderedVideoClips.count > 1 else { return videoInfoDetailSections }
-        return orderedVideoClips.enumerated().map { index, clip in
-            VideoInfoDetailSection(
-                id: "clip_\(clip.id)",
-                title: String(format: AppUIStrings.videoInfoMulticlipSectionTitleFormat, index + 1),
-                rows: multiclipVideoInfoRows(for: clip)
+        // Owner: the popup lists the videos actually used, not every timeline
+        // piece — one source split into five clips used to render five
+        // near-identical "Clip N" sections. Dedupe by source identity and
+        // aggregate the per-piece usage.
+        struct UsedVideo {
+            let representative: AISSProjectMappedClip
+            var pieceCount: Int
+            var usedSeconds: Double
+            var usedFrames: Int
+        }
+        var orderedKeys: [String] = []
+        var usedVideosByKey: [String: UsedVideo] = [:]
+        for clip in orderedVideoClips {
+            let key = clip.sourceURL?.standardizedFileURL.path ?? clip.displayName
+            let pieceSeconds = max(0, clip.timelineEnd - clip.timelineStart)
+            let pieceFrames = max(0, clip.timelineEndFrame - clip.timelineStartFrame)
+            if var existing = usedVideosByKey[key] {
+                existing.pieceCount += 1
+                existing.usedSeconds += pieceSeconds
+                existing.usedFrames += pieceFrames
+                usedVideosByKey[key] = existing
+            } else {
+                orderedKeys.append(key)
+                usedVideosByKey[key] = UsedVideo(
+                    representative: clip,
+                    pieceCount: 1,
+                    usedSeconds: pieceSeconds,
+                    usedFrames: pieceFrames
+                )
+            }
+        }
+        guard orderedKeys.count > 1 else { return videoInfoDetailSections }
+        return orderedKeys.compactMap { key in
+            guard let video = usedVideosByKey[key] else { return nil }
+            let clip = video.representative
+            let title = nonEmpty(clip.displayName)
+                ?? clip.sourceURL?.lastPathComponent
+                ?? AppUIStrings.videoInfoUnknownValue
+            return VideoInfoDetailSection(
+                id: "used_video_\(clip.id)",
+                title: title,
+                rows: usedVideoInfoRows(for: video.representative, pieceCount: video.pieceCount, usedSeconds: video.usedSeconds, usedFrames: video.usedFrames)
             )
         }
+    }
+
+    private func usedVideoInfoRows(
+        for clip: AISSProjectMappedClip,
+        pieceCount: Int,
+        usedSeconds: Double,
+        usedFrames: Int
+    ) -> [VideoInfoDetailRow] {
+        [
+            VideoInfoDetailRow(
+                id: "used_video_\(clip.id)_file",
+                title: AppUIStrings.videoInfoFileTitle,
+                value: nonEmpty(clip.displayName) ?? clip.sourceURL?.lastPathComponent ?? AppUIStrings.videoInfoUnknownValue
+            ),
+            VideoInfoDetailRow(
+                id: "used_video_\(clip.id)_used_duration",
+                title: AppUIStrings.videoInfoClipDurationTitle,
+                value: durationText(
+                    seconds: usedSeconds,
+                    frameCount: usedFrames,
+                    fps: normalizedFPS
+                ) + (pieceCount > 1 ? " (\(pieceCount))" : "")
+            ),
+            VideoInfoDetailRow(
+                id: "used_video_\(clip.id)_source_duration",
+                title: AppUIStrings.videoInfoSourceDurationTitle,
+                value: durationText(
+                    seconds: clip.sourceDuration,
+                    frameCount: clip.sourceFrameCount,
+                    fps: clip.fps
+                )
+            ),
+            VideoInfoDetailRow(
+                id: "used_video_\(clip.id)_resolution",
+                title: AppUIStrings.videoInfoResolutionTitle,
+                value: resolutionText(clip.sourceSize)
+            ),
+            VideoInfoDetailRow(
+                id: "used_video_\(clip.id)_fps",
+                title: AppUIStrings.videoInfoFPSTitle,
+                value: fpsText(clip.fps)
+            )
+        ]
     }
 
     private var timelinePosition: TimelinePlayerPosition {
@@ -722,70 +801,6 @@ struct VideoPresentationState: Equatable {
             totalFrames: totalFrames,
             fps: fps
         )
-    }
-
-    private func multiclipVideoInfoRows(for clip: AISSProjectMappedClip) -> [VideoInfoDetailRow] {
-        [
-            VideoInfoDetailRow(
-                id: "clip_\(clip.id)_file",
-                title: AppUIStrings.videoInfoFileTitle,
-                value: nonEmpty(clip.displayName) ?? clip.sourceURL?.lastPathComponent ?? AppUIStrings.videoInfoUnknownValue
-            ),
-            VideoInfoDetailRow(
-                id: "clip_\(clip.id)_timeline_range",
-                title: AppUIStrings.videoInfoTimelineRangeTitle,
-                value: frameRangeText(
-                    startFrame: clip.timelineStartFrame,
-                    endFrame: clip.timelineEndFrame,
-                    fps: normalizedFPS
-                )
-            ),
-            VideoInfoDetailRow(
-                id: "clip_\(clip.id)_clip_duration",
-                title: AppUIStrings.videoInfoClipDurationTitle,
-                value: durationText(
-                    seconds: max(
-                        0,
-                        clip.timelineEnd - clip.timelineStart
-                    ),
-                    frameCount: max(0, clip.timelineEndFrame - clip.timelineStartFrame),
-                    fps: normalizedFPS
-                )
-            ),
-            VideoInfoDetailRow(
-                id: "clip_\(clip.id)_source_range",
-                title: AppUIStrings.videoInfoSourceRangeTitle,
-                value: frameRangeText(
-                    startFrame: clip.sourceStartFrame,
-                    endFrame: clip.sourceEndFrame,
-                    fps: clip.fps
-                )
-            ),
-            VideoInfoDetailRow(
-                id: "clip_\(clip.id)_source_duration",
-                title: AppUIStrings.videoInfoSourceDurationTitle,
-                value: durationText(
-                    seconds: clip.sourceDuration,
-                    frameCount: clip.sourceFrameCount,
-                    fps: clip.fps
-                )
-            ),
-            VideoInfoDetailRow(
-                id: "clip_\(clip.id)_resolution",
-                title: AppUIStrings.videoInfoResolutionTitle,
-                value: resolutionText(clip.sourceSize)
-            ),
-            VideoInfoDetailRow(
-                id: "clip_\(clip.id)_fps",
-                title: AppUIStrings.videoInfoFPSTitle,
-                value: fpsText(clip.fps)
-            ),
-            VideoInfoDetailRow(
-                id: "clip_\(clip.id)_track",
-                title: AppUIStrings.videoInfoTrackTitle,
-                value: "\(clip.timelineTrackType) #\(clip.timelineTrackOrder + 1)"
-            )
-        ]
     }
 
     private func frameRangeText(startFrame: Int, endFrame: Int, fps: Double) -> String {

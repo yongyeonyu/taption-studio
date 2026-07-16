@@ -10,6 +10,7 @@ struct PadBottomMenuBarView: View {
         static let settings = "menu.settings"
         static let help = "menu.help"
         static let exit = "menu.exit"
+        static let home = "menu.home"
     }
 
     let statusMessage: String
@@ -155,6 +156,14 @@ struct PadBottomMenuBarView: View {
 
     private var leftMenuGroup: some View {
         HStack(spacing: 14) {
+            // Owner: leftmost-first "Home" (was rightmost "Exit"); the action
+            // still routes handleExitRequest -> the durable save-then-home path.
+            footerButton(
+                .exit,
+                AppUIStrings.editorHomeMenuTitle,
+                translationKey: MainMenuTranslationKey.home,
+                action: onExit
+            )
             footerButton(.openFiles, AppUIStrings.openFilesMenuTitle, translationKey: MainMenuTranslationKey.file, action: onOpenFiles)
             footerButton(.openVideo, AppUIStrings.openVideoMenuTitle, translationKey: MainMenuTranslationKey.video, action: onOpenVideo)
             footerButton(.openProject, AppUIStrings.openProjectMenuTitle, translationKey: MainMenuTranslationKey.project, action: onOpenProjectFile)
@@ -267,12 +276,6 @@ struct PadBottomMenuBarView: View {
             )
             footerButton(.settings, AppUIStrings.settingsMenuTitle, translationKey: MainMenuTranslationKey.settings, action: onSettings)
             footerButton(.help, AppUIStrings.helpMenuTitle, translationKey: MainMenuTranslationKey.help, action: onHelp)
-            footerButton(
-                .exit,
-                AppUIStrings.exitMenuTitle,
-                translationKey: MainMenuTranslationKey.exit,
-                action: onExit
-            )
         }
     }
 

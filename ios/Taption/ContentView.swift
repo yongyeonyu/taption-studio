@@ -660,8 +660,12 @@ struct ContentView: View {
             onPreviewFrameJump: { frame in model.previewFrameJump(to: frame) },
             onCancelPreviewedFrameJump: { frame in model.rollbackPreviewedFrameJump(to: frame) },
             onSeekToFrame: { frame in model.jumpToFrame(frame) },
+            projectDisplayName: model.savedProjectDisplayName,
             onUpdateVideoCanvasDisplaySettings: { settings in
                 model.updateVideoCanvasDisplaySettings(settings)
+            },
+            onCommitCanvasAdjustment: { settings in
+                model.commitVideoCanvasDisplaySettingsFromAdjustGesture(settings)
             },
             onApplyVideoCanvasDisplaySettingsToAllClips: { settings in
                 model.applyVideoCanvasDisplaySettingsToAllClips(settings)

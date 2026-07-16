@@ -126,7 +126,9 @@ extension EditorCanvasView {
                 }
             }
 
-            landscapeEditingVideoResizeHandle(layout: layout)
+            if !isVideoCanvasSettingsPopoverPresented {
+                landscapeEditingVideoResizeHandle(layout: layout)
+            }
 
             // The absolute-frame edit surface bypasses the normal widget host,
             // so it must mount the shared playhead overlay explicitly. Without

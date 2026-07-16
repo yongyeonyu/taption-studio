@@ -174,6 +174,10 @@ enum AppUIStrings {
     static let clearCacheMenuTitle = "Clear Cache"
     static let autoMenuTitle = "Auto"
     static let exitMenuTitle = "Exit"
+    /// Editor bottom-menu label: pressing it saves and returns to Home
+    /// (owner: "종료" read as quit; the action is really go-home-with-save).
+    /// The Home screen's own app-exit button keeps `exitMenuTitle`.
+    static let editorHomeMenuTitle = "Home"
     static let recentProjectsTitle = "Recent Projects"
     static let projectBrowserTitle = "Projects"
     static let projectBrowserEmptyTitle = "No projects yet"
@@ -210,7 +214,6 @@ enum AppUIStrings {
     static let videoCanvasResolutionSectionTitle = "Resolution"
     static let videoCanvasAspectSectionTitle = "Aspect Ratio"
     static let videoCanvasFitSectionTitle = "Fit Method"
-    static let videoCanvasCustomAdjustSectionTitle = "Custom Adjust"
     static let videoCanvasResolutionSourceTitle = "Source Resolution"
     static let videoCanvasAspectSourceTitle = "Source Aspect"
     static let videoCanvasFitTitle = "Fit"
@@ -227,11 +230,6 @@ enum AppUIStrings {
     static let videoCanvasHeightTitle = "Height"
     static let videoCanvasAspectWidthTitle = "Aspect W"
     static let videoCanvasAspectHeightTitle = "Aspect H"
-    static let videoCanvasScaleTitle = "Scale"
-    static let videoCanvasScaleXTitle = "Scale X"
-    static let videoCanvasScaleYTitle = "Scale Y"
-    static let videoCanvasPositionXTitle = "X"
-    static let videoCanvasPositionYTitle = "Y"
     static let videoCanvasScaleUpTitle = "Scale Up"
     static let videoCanvasScaleDownTitle = "Scale Down"
     static let videoCanvasScaleXUpTitle = "Scale X Up"

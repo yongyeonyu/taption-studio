@@ -250,20 +250,16 @@ struct VideoCanvasControlsMenuView: View {
     let settings: VideoCanvasDisplaySettings
     let onUpdate: (VideoCanvasDisplaySettings) -> Void
     let onApplyAll: (VideoCanvasDisplaySettings) -> Void
+    // Owner: tapping the custom preset enters on-video adjust mode directly.
+    var onRequestCanvasAdjustMode: () -> Void = {}
     var compact = false
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Binding var isPresented: Bool
     @State private var isCanvasSizeEditorPresented = false
-    @State private var isCustomAdjustEditorPresented = false
     @State private var customWidthText = ""
     @State private var customHeightText = ""
     @State private var customAspectWidthText = ""
     @State private var customAspectHeightText = ""
-    @State private var linkedScaleText = ""
-    @State private var scaleXText = ""
-    @State private var scaleYText = ""
-    @State private var positionXText = ""
-    @State private var positionYText = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: compact ? 6 : 8) {
@@ -376,6 +372,7 @@ struct VideoCanvasControlsMenuView: View {
                                     systemImage: rowIcon(preset == settings.aspectRatioPreset)
                                 ) {
                                     update { $0.aspectRatioPreset = preset }
+                                    onRequestCanvasAdjustMode()
                                 }
                                 editButton(action: beginCanvasSizeEditor)
                             }
@@ -403,24 +400,10 @@ struct VideoCanvasControlsMenuView: View {
                             update { $0.fitMethod = method }
                         }
                     }
-                }
 
-                settingsSection(AppUIStrings.videoCanvasCustomAdjustSectionTitle) {
-                    HStack(alignment: .center, spacing: compact ? 8 : 10) {
-                        Text(customAdjustSummaryText)
-                            .font(.system(size: compact ? 10 : 11, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(editorInterfaceSettings.palette.primaryText.opacity(0.86))
-                            .lineLimit(2)
-                            .minimumScaleFactor(0.78)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-
-                        editButton(action: beginCustomAdjustEditor)
-                    }
-
-                    if isCustomAdjustEditorPresented {
-                        customAdjustEditor
-                    }
-
+                    // Owner deleted the numeric custom-adjust menu (adjust now
+                    // enters directly from the custom preset); Reset survives as
+                    // the only way to undo a non-identity adjust from the menu.
                     settingsButton(title: AppUIStrings.videoCanvasResetTitle, systemImage: "arrow.counterclockwise") {
                         updateCustom { $0.resetCustomAdjust() }
                     }
@@ -429,12 +412,6 @@ struct VideoCanvasControlsMenuView: View {
             .padding(compact ? 10 : 12)
         }
         .accessibilityIdentifier("panel.video.canvas_settings")
-    }
-
-    private var customAdjustSummaryText: String {
-        let xText = offsetText(settings.positionX)
-        let yText = offsetText(settings.positionY)
-        return "Scale \(scaleText(settings.linkedScale)) / X \(xText) / Y \(yText)"
     }
 
     private var canvasSizeEditor: some View {
@@ -462,30 +439,6 @@ struct VideoCanvasControlsMenuView: View {
                 .stroke(editorInterfaceSettings.palette.border.opacity(0.9), lineWidth: 1)
         )
         .accessibilityIdentifier("panel.video.canvas_size_editor")
-    }
-
-    private var customAdjustEditor: some View {
-        VStack(alignment: .leading, spacing: compact ? 6 : 8) {
-            HStack(spacing: compact ? 6 : 8) {
-                numericField(AppUIStrings.videoCanvasScaleTitle, text: $linkedScaleText, decimal: true)
-                numericField(AppUIStrings.videoCanvasScaleXTitle, text: $scaleXText, decimal: true)
-                numericField(AppUIStrings.videoCanvasScaleYTitle, text: $scaleYText, decimal: true)
-            }
-
-            HStack(spacing: compact ? 6 : 8) {
-                numericField(AppUIStrings.videoCanvasPositionXTitle, text: $positionXText, decimal: true)
-                numericField(AppUIStrings.videoCanvasPositionYTitle, text: $positionYText, decimal: true)
-            }
-
-            applyEditorButton(action: applyCustomAdjustEditor)
-        }
-        .padding(compact ? 7 : 8)
-        .background(Color.black.opacity(0.26))
-        .overlay(
-            RoundedRectangle(cornerRadius: 0)
-                .stroke(editorInterfaceSettings.palette.border.opacity(0.9), lineWidth: 1)
-        )
-        .accessibilityIdentifier("panel.video.canvas_adjust_editor")
     }
 
     private func settingsSection<Content: View>(
@@ -586,7 +539,6 @@ struct VideoCanvasControlsMenuView: View {
         mutate(&next)
         isPresented = false
         isCanvasSizeEditorPresented = false
-        isCustomAdjustEditorPresented = false
         AutomationLogger.shared.log(
             "video_canvas_settings_updated",
             fields: [
@@ -624,8 +576,7 @@ struct VideoCanvasControlsMenuView: View {
         isPresented.toggle()
         if !isPresented {
             isCanvasSizeEditorPresented = false
-            isCustomAdjustEditorPresented = false
-        }
+            }
         AutomationLogger.shared.log(
             "video_canvas_settings_presented",
             fields: [
@@ -640,31 +591,12 @@ struct VideoCanvasControlsMenuView: View {
         selected ? "checkmark" : "circle"
     }
 
-    private func scaleText(_ value: Double) -> String {
-        String(format: "%.2fx", VideoCanvasDisplaySettings.clampedScale(value))
-    }
-
-    private func offsetText(_ value: Double) -> String {
-        String(format: "%.1f", VideoCanvasDisplaySettings.clampedPosition(value))
-    }
-
     private func beginCanvasSizeEditor() {
         customWidthText = "\(settings.customWidth)"
         customHeightText = "\(settings.customHeight)"
         customAspectWidthText = "\(settings.customAspectWidth)"
         customAspectHeightText = "\(settings.customAspectHeight)"
         isCanvasSizeEditorPresented.toggle()
-        isCustomAdjustEditorPresented = false
-    }
-
-    private func beginCustomAdjustEditor() {
-        linkedScaleText = String(format: "%.2f", settings.linkedScale)
-        scaleXText = String(format: "%.2f", settings.scaleX)
-        scaleYText = String(format: "%.2f", settings.scaleY)
-        positionXText = String(format: "%.1f", settings.positionX)
-        positionYText = String(format: "%.1f", settings.positionY)
-        isCustomAdjustEditorPresented.toggle()
-        isCanvasSizeEditorPresented = false
     }
 
     private func applyCanvasSizeEditor() {
@@ -682,36 +614,9 @@ struct VideoCanvasControlsMenuView: View {
         }
     }
 
-    private func applyCustomAdjustEditor() {
-        updateCustom {
-            $0.linkedScale = VideoCanvasDisplaySettings.clampedScale(
-                parsedDouble(linkedScaleText, defaultValue: settings.linkedScale)
-            )
-            $0.scaleX = VideoCanvasDisplaySettings.clampedScale(
-                parsedDouble(scaleXText, defaultValue: settings.scaleX)
-            )
-            $0.scaleY = VideoCanvasDisplaySettings.clampedScale(
-                parsedDouble(scaleYText, defaultValue: settings.scaleY)
-            )
-            $0.positionX = VideoCanvasDisplaySettings.clampedPosition(
-                parsedDouble(positionXText, defaultValue: settings.positionX)
-            )
-            $0.positionY = VideoCanvasDisplaySettings.clampedPosition(
-                parsedDouble(positionYText, defaultValue: settings.positionY)
-            )
-        }
-    }
-
     private func parsedInt(_ text: String, defaultValue: Int) -> Int {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         return max(1, Int(trimmed) ?? defaultValue)
-    }
-
-    private func parsedDouble(_ text: String, defaultValue: Double) -> Double {
-        let trimmed = text
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .replacingOccurrences(of: ",", with: ".")
-        return Double(trimmed) ?? defaultValue
     }
 }
 
@@ -802,6 +707,10 @@ struct VideoSourceStatusView: View {
     let isVideoLoaded: Bool
     let availableWidth: CGFloat
     var compact = false
+    // Owner: the label shows the project name, not the media source label
+    // (a multiclip source label is literally "N clips"). Empty falls back to
+    // the source-name policy text.
+    var projectDisplayName: String = ""
     let onRequestVideoInfo: () -> Void
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
@@ -820,8 +729,8 @@ struct VideoSourceStatusView: View {
                         .accessibilityIdentifier("label.video.info")
                 }
 
-                if !displayContent.sourceNameText.isEmpty {
-                    Text(displayContent.sourceNameText)
+                if !resolvedTitleText.isEmpty {
+                    Text(resolvedTitleText)
                         .font(.system(size: 10, weight: .bold, design: .default))
                         .foregroundStyle(isVideoLoaded ? editorInterfaceSettings.palette.primaryText.opacity(0.94) : editorInterfaceSettings.palette.mutedText)
                         .lineLimit(compact ? 3 : 2)
@@ -853,6 +762,11 @@ struct VideoSourceStatusView: View {
 
     private func uiText(_ source: String) -> String {
         appUILocalization.text(source)
+    }
+
+    private var resolvedTitleText: String {
+        let trimmedProject = projectDisplayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmedProject.isEmpty ? displayContent.sourceNameText : trimmedProject
     }
 
     private var displayContent: VideoSourceStatusDisplayContent {

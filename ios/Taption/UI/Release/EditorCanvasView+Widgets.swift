@@ -340,6 +340,7 @@ extension EditorCanvasView {
                     layout: padLandscapeLayout,
                     topReservedHeight: topReservedHeight,
                     isEditing: editorMode.isEditing,
+                    hidesCornerHandle: isVideoCanvasSettingsPopoverPresented,
                     onPreferenceChanged: { preference in
                         activeEditorLayoutPreference = preference
                     }
@@ -534,7 +535,9 @@ extension EditorCanvasView {
                 },
                 onSeekZero: onSeekZero,
                 onRequestFrameJump: requestVideoFrameJump,
+                projectDisplayName: projectDisplayName,
                 onUpdateVideoCanvasDisplaySettings: onUpdateVideoCanvasDisplaySettings,
+                onCommitCanvasAdjustment: onCommitCanvasAdjustment,
                 onApplyVideoCanvasDisplaySettingsToAllClips: onApplyVideoCanvasDisplaySettingsToAllClips,
                 onPrepareNonTextPopupPresentation: prepareNonTextPopupPresentation,
                 onCanvasControlsPresentationChanged: { presented in

@@ -464,7 +464,10 @@ extension SubtitleEditorRowView {
     }
 
     var timeTagCellWidth: CGFloat {
-        max(46, (timeTagColumnWidth - timeTagCellSpacing - timeTagDividerWidth) / 2)
+        guard visibleTimeTagCellCount > 1 else {
+            return max(46, timeTagColumnWidth)
+        }
+        return max(46, (timeTagColumnWidth - timeTagCellSpacing - timeTagDividerWidth) / 2)
     }
 
     func timeTagTextCell(_ text: String) -> some View {
@@ -500,13 +503,22 @@ extension SubtitleEditorRowView {
         EditorTextScaleMetrics.editorFontSize(for: editorInterfaceSettings)
     }
 
+    var visibleTimeTagCellCount: Int {
+        let display = timeLabelDisplay
+        return [display.startText, display.endText].compactMap { $0 }.count
+    }
+
     var timeTagColumnWidth: CGFloat {
         // Owner B2: when the user hides both start and end, the time column
-        // collapses so the text/edit lane reclaims the space.
-        guard timeLabelDisplay.showsAnyLabel else { return 0 }
+        // collapses so the text/edit lane reclaims the space. Follow-up: with
+        // only one cell shown the column narrows to a single cell instead of
+        // leaving the hidden cell's width as a dead gap.
+        let cellCount = visibleTimeTagCellCount
+        guard cellCount > 0 else { return 0 }
         return SubtitleEditorSpeakerLaneLayout.timeTagColumnWidth(
             fontSize: timeTagFontSize,
-            hidesCentiseconds: shouldHideTimeTagCentiseconds
+            hidesCentiseconds: shouldHideTimeTagCentiseconds,
+            visibleCellCount: cellCount
         )
     }
 

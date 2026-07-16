@@ -94,6 +94,10 @@ struct EditorLayoutSplitHandleLayer: View {
     let layout: EditorPadLandscapeLayout
     let topReservedHeight: CGFloat
     let isEditing: Bool
+    // The canvas-settings popup opens over the video player's bottom-left
+    // corner; the L-handle rides a .overlay layer that no inner zIndex can
+    // sink below the popup, so it hides while the popup is open (owner).
+    var hidesCornerHandle: Bool = false
     let onPreferenceChanged: (EditorWidgetLayoutPreference?) -> Void
 
     @State private var dragStartSubtitleWidth: CGFloat?
@@ -102,7 +106,7 @@ struct EditorLayoutSplitHandleLayer: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            if !isEditing {
+            if !isEditing, !hidesCornerHandle {
                 cornerHandleView
             }
         }

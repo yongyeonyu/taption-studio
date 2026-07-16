@@ -472,13 +472,53 @@ struct VideoPresentationStateTests {
 
         let sections = state.multiclipVideoInfoDetailSections(for: clips)
 
-        #expect(sections.map(\.title) == ["Clip 1", "Clip 2"])
-        #expect(sections[0].rows.first(where: { $0.id == "clip_first_file" })?.value == "First.mov")
-        #expect(sections[1].rows.first(where: { $0.id == "clip_second_file" })?.value == "Second.mov")
-        #expect(sections[0].rows.first(where: { $0.id == "clip_first_timeline_range" })?.value == "00:00 | F 0 - 00:03 | F 90")
-        #expect(sections[1].rows.first(where: { $0.id == "clip_second_timeline_range" })?.value == "00:03 | F 90 - 00:05 | F 150")
-        #expect(sections[0].rows.first(where: { $0.id == "clip_first_resolution" })?.value == "1920x1080")
-        #expect(sections[1].rows.first(where: { $0.id == "clip_second_resolution" })?.value == "1280x720")
+        // Owner: sections list the videos actually used (titled by file),
+        // in timeline order — not per timeline piece.
+        #expect(sections.map(\.title) == ["First.mov", "Second.mov"])
+        #expect(sections[0].rows.first(where: { $0.id == "used_video_first_file" })?.value == "First.mov")
+        #expect(sections[1].rows.first(where: { $0.id == "used_video_second_file" })?.value == "Second.mov")
+        #expect(sections[0].rows.first(where: { $0.id == "used_video_first_resolution" })?.value == "1920x1080")
+        #expect(sections[1].rows.first(where: { $0.id == "used_video_second_resolution" })?.value == "1280x720")
+    }
+
+    @Test func multiclipVideoInfoSectionsCollapseSplitPiecesOfOneSource() {
+        let state = VideoPresentationState(
+            currentTime: 0,
+            duration: 5,
+            currentFrame: 0,
+            totalFrames: 150,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080),
+            sourceName: "2 clips"
+        )
+        // One source video split into two timeline pieces: the popup must
+        // describe ONE used video, not two "Clip N" sections.
+        let clips = [
+            mappedClip(
+                id: "piece_a",
+                order: 0,
+                displayName: "Single.mov",
+                timelineStartFrame: 0,
+                timelineEndFrame: 90,
+                sourceFrameCount: 150,
+                sourceSize: CGSize(width: 1920, height: 1080)
+            ),
+            mappedClip(
+                id: "piece_b",
+                order: 1,
+                displayName: "Single.mov",
+                timelineStartFrame: 90,
+                timelineEndFrame: 150,
+                sourceFrameCount: 150,
+                sourceSize: CGSize(width: 1920, height: 1080)
+            )
+        ]
+
+        let sections = state.multiclipVideoInfoDetailSections(for: clips)
+
+        // Single used video falls back to the whole-state sections rather than
+        // per-source sections.
+        #expect(sections == state.videoInfoDetailSections)
     }
 }
 

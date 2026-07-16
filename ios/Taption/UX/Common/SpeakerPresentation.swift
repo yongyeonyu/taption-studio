@@ -129,10 +129,19 @@ enum SubtitleEditorSpeakerLaneLayout {
 
     nonisolated static func timeTagColumnWidth(
         fontSize: CGFloat,
-        hidesCentiseconds: Bool
+        hidesCentiseconds: Bool,
+        visibleCellCount: Int = 2
     ) -> CGFloat {
-        let textUnits: CGFloat = hidesCentiseconds ? 6.0 : 9.4
-        return max(112, ceil(fontSize * textUnits + 28))
+        // The two-cell arithmetic is pinned by layout tests — keep it
+        // byte-identical. Owner B2 follow-up: with only one time cell rendered
+        // (end time hidden) the full two-cell column left a dead gap, so the
+        // width now follows how many cells actually render.
+        guard visibleCellCount == 1 else {
+            let textUnits: CGFloat = hidesCentiseconds ? 6.0 : 9.4
+            return max(112, ceil(fontSize * textUnits + 28))
+        }
+        let textUnits: CGFloat = hidesCentiseconds ? 3.0 : 4.7
+        return max(56, ceil(fontSize * textUnits + 14))
     }
 
     nonisolated static func speakerIconWidth(fontSize: CGFloat) -> CGFloat {
