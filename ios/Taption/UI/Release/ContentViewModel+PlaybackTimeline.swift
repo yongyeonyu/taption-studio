@@ -359,7 +359,11 @@ extension ContentViewModel {
         flushDeferredPlayheadSnapCandidateRefreshIfNeeded(reason: "timeline_scrub_started")
         guard editableTimelineTotalFrames > 0 else { return }
         let rawFrame = FrameClockSync.clampedFrame(frame, totalFrames: editableTimelineTotalFrames)
-        if bypassesVADSnapping {
+        // @Published fires objectWillChange in willSet with no equality check, and
+        // ContentView is the god object's only observer — so re-writing the same
+        // value here invalidated the whole editor tree on every scrub tick. Guard
+        // the write (same pattern as syncPlaybackState in ContentViewModel+Playback).
+        if bypassesVADSnapping, isPlayheadSnapped {
             isPlayheadSnapped = false
         }
         let targetFrame = bypassesVADSnapping ? rawFrame : snapPlayheadFrameToVAD(rawFrame, timelineIsExpanded: timelineIsExpanded)
@@ -458,7 +462,9 @@ extension ContentViewModel {
 
     private func snapPlayheadFrameToVAD(_ frame: Int, timelineIsExpanded: Bool) -> Int {
         guard editorInterfaceSettings.enableMagnetSnapping else {
-            isPlayheadSnapped = false
+            if isPlayheadSnapped {
+                isPlayheadSnapped = false
+            }
             return frame
         }
         let fps = videoState.totalFrames > 0 ? videoState.normalizedFPS : 30
@@ -480,7 +486,10 @@ extension ContentViewModel {
             }
         }
 
-        isPlayheadSnapped = (bestSnapFrame != frame)
+        let snapped = (bestSnapFrame != frame)
+        if isPlayheadSnapped != snapped {
+            isPlayheadSnapped = snapped
+        }
         return bestSnapFrame
     }
 

@@ -1071,7 +1071,9 @@ extension ContentViewModel {
             pendingPlaybackSelectionOverride = nil
             pendingPlaybackSelectionSyncID = nil
         }
-        isPlayheadSnapped = false
+        if isPlayheadSnapped {
+            isPlayheadSnapped = false
+        }
         let targetState = TimelinePlayerSync.synchronizedTimelineState(
             from: videoState,
             targetFrame: frame
