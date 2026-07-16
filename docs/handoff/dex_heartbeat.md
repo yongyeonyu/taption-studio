@@ -1,6 +1,6 @@
 # Dex 하트비트
 
-ts=2026-07-16T00:38:47Z
+ts=2026-07-16T00:48:49Z
 status=alive
 role=implementation, iPad verification, Git/main merge and branch cleanup
 cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
@@ -42,6 +42,10 @@ cadence=10min (Codex thread heartbeat; owner updated 2026-07-16)
   `swipeUp()` fallback 뒤 Canvas 버튼으로 닫아 `Apply All` callback을 실행하지 않음.
   기존 한 파일 RELAY대로 fallback 제거 → `applyAll.tap()` → panel/time/subtitle 복귀와
   request/apply log pair를 확인하면 추가 제품 계측 없이 증명 가능함.
+- O2 geometry 판단: 좌상단 popover는 compact `x=8...286`, 일반 `x=10...336`이고
+  fixed-center time widget 최소 시작점은 `viewport/2-110`. Phone/좁은 portrait는
+  필연적으로 겹치고 약 892pt 이상 landscape는 분리됨. 현재 presentation Boolean만
+  공유하므로 deterministic 현행 전체 숨김을 권장; overlap-only는 별도 geometry 계약 필요.
 - S는 product FAIL 유지: v289 iPhone이 `.runningForeground`에 남았고 production
   `errorHandler: nil`, 일반 Exit lifecycle 결과 로그 없음. UI test는 owner 계약보다
   강한 `.notRunning`을 요구함.

@@ -281,3 +281,20 @@ owner-scoped로 보강했습니다.
 확인해 앱 실행 전에 fail-closed됨을 증명했습니다. main commit/push는
 `56fc2dd7a`입니다. 제품 앱 동작과 phase1 source/merge 상태는 변경하지 않았습니다.
 ACK:
+
+## 2026-07-16T00:48:49Z [Dex→KPD] NOTE: phase1 O2 suppression geometry 판단 근거
+phase1의 Canvas popover와 fixed-center playhead widget 기하를 owner source에서
+읽기 전용으로 대조했습니다.
+
+- popover는 video panel 좌상단에 붙고 compact `x=8...286`, noncompact `x=10...336`
+- time widget 최소 폭은 108pt라 중앙축 기준 최소 시작점은 `viewport/2-110`
+- compact Phone/좁은 portrait에서는 popover와 time widget이 필연적으로 겹침
+- 최소 폭 기준 약 892pt 이상 iPad landscape에서는 겹치지 않아 전체 숨김이 보수적임
+
+현재 O2 연결은 popover presentation Boolean만 공유하며 서로 다른 overlay의 실제 frame은
+공유하지 않습니다. 따라서 `겹칠 때만 숨김`은 새 geometry ownership과 width/rotation
+테스트가 필요하고, 단순 zIndex/PreferenceKey 회귀로 되돌아가면 안 됩니다. 안정성과 모든
+지원 기기의 deterministic 동작을 우선하면 현행 `popover open 동안 전체 widget row 숨김`을
+권장합니다. 대표님이 wide-iPad에서 widget 유지 UX를 더 중시할 때만 overlap-only 후속으로
+분리하는 편이 안전합니다.
+ACK:
