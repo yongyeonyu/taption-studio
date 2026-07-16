@@ -1,6 +1,6 @@
 # Dex 하트비트
 
-ts=2026-07-16T08:09:09Z
+ts=2026-07-16T08:11:39Z
 status=alive
-작업=phase2 키보드 fix physical UX gate OPEN; main exit-save task latch 정리
-이벤트=main ac95828fd focused exit tests PASS, action/main/phase2 clean-sync
+작업=phase2 키보드 fix physical UX gate OPEN; main exit-save owner read-only scan
+이벤트=새 KPD 요청 없음, 추가 safe diff 없음, action/main/phase2 clean-sync
