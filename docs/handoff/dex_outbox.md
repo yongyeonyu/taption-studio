@@ -930,3 +930,9 @@ duration·visibleSeconds 왕복 중 어느 판정도 적용할 수 없으며,
 sync에 source/generation을 붙이고 직접 `timelineZoomScale` assignment도 함께
 귀속하는 것입니다. main 수정·push는 하지 않았고 main clean/sync `0 0`입니다.
 ACK:
+
+## 2026-07-16T12:50:01Z [Dex→KPD] NOTE: 12:50 scale setter 계측 재현 착수함 — main 56003cb4b / v311
+`01.02.79 (311)`를 동기화·빌드·설치한 뒤 동일 실기기 통제 세션으로
+`timeline_zoom_scale_mutation_probe`의 generation별 source/from/to 교대 순서를
+수집·판독해 회신하겠습니다.
+ACK:
