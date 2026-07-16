@@ -98,6 +98,7 @@ struct EditorCanvasView: View {
     let onSplitSubtitleSegment: (UUID, Int, String, String) -> Void
     let onAddSubtitleFromSilenceSegment: (SubtitleSegment) -> Void
     let onCloseSubtitlesForRegeneration: () -> Void
+    let onEditingModeChanged: (Bool) -> Void
     let editorCanvasActions: EditorCanvasActions
     let canUndoSubtitleEdit: Bool
     let onUndoSubtitleEdit: () -> Bool
@@ -948,6 +949,9 @@ struct EditorCanvasView: View {
         .onChange(of: editorSubtitles.count) { _, _ in
             requestForcedPopupFixturesIfNeeded()
         }
+        .onChange(of: editorMode.isEditing) { _, isEditing in
+            onEditingModeChanged(isEditing)
+        }
         .onChange(of: videoState.totalFrames) { _, _ in
             requestForcedVideoDependentPopupsIfNeeded()
         }
@@ -1268,6 +1272,7 @@ struct EditorCanvasView: View {
         if !editorMode.isEditing {
             editorMode = .normal(selectedID: selectedSubtitleID)
         }
+        onEditingModeChanged(editorMode.isEditing)
         logEditorInteractionTrace(
             action: "editor_canvas",
             phase: "appeared",
@@ -1305,6 +1310,9 @@ struct EditorCanvasView: View {
     }
 
     private func handleEditorCanvasDisappear() {
+        if editorMode.isEditing {
+            onEditingModeChanged(false)
+        }
         cancelDeferredSubtitleEditTextFocus()
         subtitleEditTextFocusTargetID = nil
         preservedPendingTimelineFocusSegmentID = nil

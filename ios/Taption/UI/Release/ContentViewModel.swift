@@ -118,6 +118,7 @@ final class ContentViewModel: ObservableObject {
         case debounce
         case background
         case exitSession = "exit_session"
+        case editModeExit = "edit_mode_exit"
         case explicitSave = "explicit_save"
         case importReplace = "import_replace"
     }
@@ -830,6 +831,7 @@ final class ContentViewModel: ObservableObject {
     var dismissedSubtitleImportRepairFingerprint: Int?
     var needsPostMetadataImportedSubtitleNormalization = false
     var subtitleAutosaveTask: Task<Void, Never>?
+    var isSubtitleEditingSessionActive = false
     // Owner B3: serialize the instant durable autosave so writes never overlap;
     // edits arriving mid-save coalesce into one pending re-run (see the state
     // machine for the guarantee).

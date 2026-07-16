@@ -589,6 +589,9 @@ struct ContentView: View {
             onCloseSubtitlesForRegeneration: {
                 model.closeCurrentSubtitlesForRegeneration()
             },
+            onEditingModeChanged: { isEditing in
+                model.setSubtitleEditingSessionActive(isEditing)
+            },
             editorCanvasActions: EditorCanvasActions.make(router: model),
             canUndoSubtitleEdit: model.canUndoSubtitleEdit,
             onUndoSubtitleEdit: {

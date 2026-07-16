@@ -382,6 +382,63 @@ extension ContentViewModelTests {
         #expect(recorder.events.filter { $0.0 == "fcpxml_project_saved" }.count == 2)
     }
 
+    @Test func editModeDefersAutosaveAndSavesExactlyOnceWhenEditingEnds() async throws {
+        let recorder = AutomationEventRecorder()
+        let localProject = makeLocalProjectStore()
+        defer { try? FileManager.default.removeItem(at: localProject.directory.deletingLastPathComponent()) }
+        let model = ContentViewModel(
+            previewMode: false,
+            localProjectStore: localProject.store,
+            subtitleAutosaveDebounceInterval: 0,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+        model.selectedPhotoLibraryVideoIdentifier = "photos-edit-mode-autosave-fixture"
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 3,
+            currentFrame: 0,
+            totalFrames: 90,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080),
+            sourceName: "Edit Mode Autosave.mov"
+        )
+        let subtitle = SubtitleSegment(
+            index: 1,
+            start: 0,
+            end: 1.2,
+            text: "Initial edit-mode line"
+        )
+        model.subtitles = [subtitle]
+        model.resetSubtitleSaveBaseline()
+
+        model.setSubtitleEditingSessionActive(true)
+        model.updateSubtitleText(for: subtitle.id, to: "First live edit")
+        model.updateSubtitleText(for: subtitle.id, to: "Second live edit")
+        await waitForViewModelTasks()
+
+        #expect(model.hasUnsavedPersistenceMetadataChanges)
+        #expect(recorder.events.filter { $0.0 == "fcpxml_project_saved" }.isEmpty)
+
+        model.setSubtitleEditingSessionActive(false)
+        await waitForViewModelTasks(until: {
+            recorder.events.contains {
+                $0.0 == "fcpxml_project_saved"
+                    && $0.1["reason"] == .string("edit_mode_exit")
+            }
+        })
+
+        let saveEvents = recorder.events.filter { $0.0 == "fcpxml_project_saved" }
+        #expect(saveEvents.count == 1)
+        #expect(saveEvents.first?.1["reason"] == .string("edit_mode_exit"))
+        #expect(!model.hasUnsavedPersistenceMetadataChanges)
+
+        model.setSubtitleEditingSessionActive(false)
+        await waitForViewModelTasks()
+        #expect(recorder.events.filter { $0.0 == "fcpxml_project_saved" }.count == 1)
+    }
+
     @Test func directSaveWritesSubtitleMetadataSidecarAndReloadRestoresSpeakerAvatarState() async throws {
         let model = ContentViewModel(previewMode: false)
         let fixture = try makePairedFixture(stem: "direct_save_metadata")

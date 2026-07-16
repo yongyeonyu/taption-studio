@@ -8,6 +8,7 @@ extension ContentViewModel {
         subtitleAutosaveTask = nil
 
         guard !previewMode,
+              !isSubtitleEditingSessionActive,
               hasUnsavedPersistenceMetadataChanges else {
             return
         }
@@ -28,6 +29,28 @@ extension ContentViewModel {
         }
     }
 
+    func setSubtitleEditingSessionActive(_ isActive: Bool) {
+        guard isSubtitleEditingSessionActive != isActive else { return }
+        isSubtitleEditingSessionActive = isActive
+        subtitleAutosaveTask?.cancel()
+        subtitleAutosaveTask = nil
+
+        logAutomation(
+            "subtitle_edit_mode_autosave_state_changed",
+            fields: [
+                "editing_active": .bool(isActive),
+                "has_unsaved_changes": .bool(hasUnsavedPersistenceMetadataChanges),
+                "status": .string(isActive ? "autosave_suspended" : "exit_save_requested")
+            ]
+        )
+
+        guard !isActive, hasUnsavedPersistenceMetadataChanges else { return }
+        subtitleAutosaveTask = Task { [weak self] in
+            guard let self else { return }
+            await self.runInstantDurableAutosave(reason: SubtitleAutosaveTrigger.editModeExit.rawValue)
+        }
+    }
+
     /// Owner B3: the debounced edit commit promotes the autosave to a durable
     /// FCPXML project save (LumaFusion-style — invisible, only a message on
     /// failure). Serialized so writes never overlap: an edit that lands while a
@@ -37,8 +60,14 @@ extension ContentViewModel {
     /// saved baseline always matches exactly what was written (no lost edits).
     /// (The ad gate that formerly fronted the manual save is being removed in the
     /// paid/no-ads conversion, so the durable project save is unconditional.)
-    func runInstantDurableAutosave() async {
-        guard !previewMode, hasUnsavedPersistenceMetadataChanges else { return }
+    func runInstantDurableAutosave(
+        reason: String = SubtitleAutosaveTrigger.debounce.rawValue
+    ) async {
+        guard !previewMode,
+              !isSubtitleEditingSessionActive,
+              hasUnsavedPersistenceMetadataChanges else {
+            return
+        }
         guard instantAutosaveCoalescing.requestSave() == .run else {
             // A save is already in flight; this edit coalesced into the single
             // pending re-run.
@@ -46,7 +75,7 @@ extension ContentViewModel {
         }
         _ = await saveProjectAsFCPXML(
             to: fcpxmlProjectSaveURL(),
-            reason: SubtitleAutosaveTrigger.debounce.rawValue,
+            reason: reason,
             silent: true
         )
         if instantAutosaveCoalescing.finishSave() {

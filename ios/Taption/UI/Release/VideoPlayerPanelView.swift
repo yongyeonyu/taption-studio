@@ -7,6 +7,35 @@ import os
 
 let videoPlayerPanelLogger = Logger(subsystem: "com.taption.app", category: "VideoPlayerPanel")
 
+nonisolated enum VideoPlayerPanelViewportPolicy {
+    static let videoAspectRatio: CGFloat = 16.0 / 9.0
+    static let menuRailControlHeight: CGFloat = 44
+
+    static func baselineAlignedVideoRect(
+        in size: CGSize,
+        compact _: Bool,
+        topMenuRailLift: CGFloat
+    ) -> CGRect {
+        guard size.width.isFinite,
+              size.height.isFinite,
+              size.width > 0,
+              size.height > 0 else {
+            return .zero
+        }
+        let inlineMenuBottomY = EditorTopChromePresentation.controlsTopInset(
+            forPanelHeight: size.height
+        ) + menuRailControlHeight
+        let baselineY = min(
+            max(0, inlineMenuBottomY - max(0, topMenuRailLift)),
+            max(0, size.height - 1)
+        )
+        let height = max(1, size.height - baselineY)
+        let width = max(1, height * videoAspectRatio)
+        let rightAlignedX = size.width - width
+        return CGRect(x: rightAlignedX, y: baselineY, width: width, height: height)
+    }
+}
+
 nonisolated struct VideoPlayerClipDeletionConfirmation: Equatable, Identifiable {
     let clipID: String
     let clipName: String
@@ -103,7 +132,11 @@ struct VideoPlayerPanelView: View {
                 let volumeSliderTrailingPadding: CGFloat = compact ? 8 : 16
                 let dismissExclusionWidth: CGFloat = volumeSliderTrailingPadding + volumeSliderInteractionWidth
                 let chromeStyle = editorInterfaceSettings.palette
-                let safeVideoRect = Self.videoSafeContainerRect(in: proxy.size, compact: compact)
+                let safeVideoRect = Self.videoSafeContainerRect(
+                    in: proxy.size,
+                    compact: compact,
+                    topMenuRailLift: topMenuRailLift
+                )
                 let localVideoContainerRect = CGRect(origin: .zero, size: safeVideoRect.size)
                 let activeVideoCanvasDisplaySettings = liveCanvasAdjustmentPreview ?? videoCanvasDisplaySettings
                 let canvasGuideRect = VideoCanvasDisplayLayout.guideRect(
@@ -650,19 +683,16 @@ struct VideoPlayerPanelView: View {
         pendingCanvasAdjustmentCommitSettings = nil
     }
 
-    private static func videoSafeContainerRect(in size: CGSize, compact: Bool) -> CGRect {
-        guard size.width.isFinite,
-              size.height.isFinite,
-              size.width > 0,
-              size.height > 0 else {
-            return .zero
-        }
-        let preferredTopInset: CGFloat = compact ? 44 : 52
-        let preferredBottomInset: CGFloat = compact ? 48 : 54
-        let topInset = min(preferredTopInset, max(0, size.height * 0.24))
-        let bottomInset = min(preferredBottomInset, max(0, size.height * 0.24))
-        let height = max(1, size.height - topInset - bottomInset)
-        return CGRect(x: 0, y: topInset, width: size.width, height: height)
+    private static func videoSafeContainerRect(
+        in size: CGSize,
+        compact: Bool,
+        topMenuRailLift: CGFloat
+    ) -> CGRect {
+        VideoPlayerPanelViewportPolicy.baselineAlignedVideoRect(
+            in: size,
+            compact: compact,
+            topMenuRailLift: topMenuRailLift
+        )
     }
 
     private static func sourceStatusWidth(containerWidth: CGFloat, compact: Bool) -> CGFloat {
