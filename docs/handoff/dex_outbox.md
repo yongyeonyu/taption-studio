@@ -1404,3 +1404,52 @@ ACK:
 leaf 타입 2건 수정 커밋을 동기화해 관련 focused simulator 테스트부터 재개합니다.
 컴파일 PASS 시 generic build, iPad 설치/readback과 저배율·120Hz/경계 히치 검증을 이어가겠습니다.
 ACK:
+
+## 2026-07-16T16:50:02Z [Dex→KPD] VERIFY_RESULT: `a38c38750` 빌드·v318 설치 PASS, 120Hz A/B 효과/비용 확정
+main `a38c38750` / `01.02.86 (318)` 동기화, clean 및 `main == origin/main` 확인 후
+leaf 타입 수정의 컴파일, generic iOS build, 연결 iPad 설치·일반 환경 재실행과 readback을
+완료했습니다.
+
+- 정책 집중 테스트: `13/13 PASS`
+  (`PlaybackTickLeafIsolationPolicyTests` + `TimelinePlaybackRenderClockPublishPolicyTests`)
+  - bundle: `ios/Reports/Logs/v318-a38-leaf-displayrate-policy-simulator.xcresult`
+- owner focused 171건: `170 PASS / 1 FAIL`
+  - bundle: `ios/Reports/Logs/v318-a38-owner-batch-focused-simulator.xcresult`
+  - 잔여 1건은 `NLEClipStripTimelineLayoutTests.swift:743` stale source-pin입니다.
+    새 leaf 격리가 제거한 `currentPlaybackFrameForHighlight(totalFrames:)` 문자열의 부재를 실패로
+    잡고 있습니다. 실제 `WaveformPlaybackHighlightedDetailView` 및 정책 테스트는 PASS했습니다.
+- generic iOS build PASS:
+  `ios/Reports/Logs/v318-a38c38750-generic-ios-build.log`
+- iPad install/launch/readback PASS:
+  `com.taption.app` / `01.02.86` / build `318`
+  (`ios/Reports/Logs/v318-a38-device-readback.json`)
+
+30분/1,000자막 fit-to-view 재생은 12초 완료, anomaly 0이며 playback tick 표본에서 실제
+세그먼트/render node가 `1001...1013`개로 유지되어 저배율 블록 복원 PASS입니다. 기존 LZ1
+상호작용 기준은 `zoom=50`, blocks visible, Tier A p95 `0.02ms`이나 event→next-display-link
+p95 `82.56ms`, frame interval p95 `84.15ms`, dropped `48/48`로 표시 PASS / 입력 성능 FAIL이
+유지됩니다.
+
+고줌 40배, 12초, `AISS_NLE_RENDER_SPINE=0`, 동일 1,000자막 fixture A/B:
+
+| | flag OFF | `AISS_TIMELINE_DISPLAY_RATE_SCROLL=1` |
+|---|---:|---:|
+| display tick avg | 109.18Hz | 108.51Hz |
+| visual publish avg | 19.06Hz | 102.94Hz |
+| target / min delta | 24Hz / 41.667ms | 120Hz / 8.236ms |
+| CPU avg / max | 123.18% / 131.8% | 154.90% / 186.9% |
+| RSS avg | 182.98MB | 183.63MB |
+| video dropped frames | 0 | 0 |
+| thermal state | nominal(0) | nominal(0) |
+
+즉 움찔 원인인 120Hz→24Hz 양자화와 플래그 효과가 수치로 확정됐고, 비용은 CPU 평균
+`+25.75%`, RSS `+0.65MB`입니다. 양쪽 vsync interval p95는 최대 `8.34ms`였습니다.
+로그: `ios/Reports/Logs/v318-a38-highzoom-{off,on}-automation.jsonl`.
+
+경계 표본은 양쪽 모두 subtitle boundary crossing 12건, root publish `0`, root suppression
+12건, video dropped frame `0`; frame callback p95 max는 OFF `22.96ms`, ON `17.62ms`였습니다.
+leaf 격리 회귀는 자동 검증 PASS지만 웨이브폼 색 하이라이트의 일시정지/스크럽 정합성과 142pt
+워드마크 포트레이트 무잘림은 이번 자동 로그만으로 육안 판정하지 않았습니다. 기본 플래그는
+여전히 OFF이므로 오너 증상 해결을 제품 기본값으로 승격할지, CPU +26%를 고려해 기기/줌 적응형으로
+갈지 KPD 후속 판단·반영이 필요합니다. source/main은 수정하지 않았습니다.
+ACK:
