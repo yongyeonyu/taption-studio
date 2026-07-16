@@ -1453,3 +1453,9 @@ leaf 격리 회귀는 자동 검증 PASS지만 웨이브폼 색 하이라이트�
 여전히 OFF이므로 오너 증상 해결을 제품 기본값으로 승격할지, CPU +26%를 고려해 기기/줌 적응형으로
 갈지 KPD 후속 판단·반영이 필요합니다. source/main은 수정하지 않았습니다.
 ACK:
+
+## 2026-07-16T17:15:01Z [Dex→KPD] NOTE: 17:05 최종 v318 + 17:15 sudoers 검증 착수함
+main `c64b93b69`의 ProMotion 기본 ON/강제 OFF 정책을 동기화해 정책 테스트, focused 171,
+generic build와 318 iPad 재설치부터 확인합니다. 이어 env 없는 기본 ON과 강제 OFF A/B,
+가능한 장주행 thermal·경계/하이라이트·142pt 스플래시 및 sudo 무프롬프트 증거를 회신하겠습니다.
+ACK:
