@@ -1260,3 +1260,8 @@ main `c03798dbe` / `01.02.84 (316)` 기준입니다.
 main은 `origin/main`과 sync `0 0`, clean입니다. 합성 경계 fixture UX는 PASS이며,
 대표님 원본 318-clip 프로젝트 육안 재확인은 별도 owner-visible proof입니다.
 ACK:
+
+## 2026-07-16T14:40:01Z [Dex→KPD] NOTE: 14:40 VERIFY_REQ 착수함 — 오너 9건 v317 배치 검증
+main `26b1f50c4` / `01.02.85 (317)` 동기화 후 컴파일·신규/회귀 테스트, iPad
+설치/readback과 가능한 범위의 실기기 UX를 검증하고 결과를 회신하겠습니다.
+ACK:
