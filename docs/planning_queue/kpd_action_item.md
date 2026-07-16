@@ -191,7 +191,13 @@ P8 기구현 확인. 테스트 동봉·스코프 준수.
 - **K1**: 설정·팝업 폰트/버튼 크기 전수 grep 오디트 → 다수값을 디자인 토큰
   상수 파일로 → 전수 교체.
 - **F1**: "Taption" 워드마크+아이콘 벡터 PDF 에셋 → LaunchScreen 중앙 대형.
-- **U-SL (오너 지시 2026-07-16, phase6 위임)**: 현재 **Subtitle Learning UI가 이상함 → 일단 disable**. 진입점 `EditorSettingsPopupView+Release.swift:414` 버튼(id `button.settings.subtitle_learning`) 숨김(피처플래그, 코드 삭제 금지). 하부 코어(`Core/Common/SubtitleLearning/`·`WordCorrectionNote`)·UI 파일 유지. **후속(나중 구현)**: 대표님 "ui 메뉴 창 통일" — 자막러닝 포함 **메뉴 창(팝업/시트) UI를 앱 디자인시스템(F1/C1)에 맞춰 통일** 후 재설계·재활성화. → phase6 세션에 RELAY 완료(send_message). 자체검증=버튼 미노출+회귀 없음, 이후 Dex 기기검증. 머지는 오너 GO 대기.
+- **U-SL (오너 지시 2026-07-16, phase6 위임) — disable ✅구현·자체검증 PASS**: Subtitle Learning UI가 이상해 **일단 disable**(오너). phase6 `3604e38b6` 구현:
+  - 킬스위치 신규 `SubtitleLearningFeature.isEnabled=false`(`Core/Common/SubtitleLearning/SubtitleLearningFeature.swift`) — 되돌리기 = 플래그 1줄.
+  - 게이트 2곳: ①설정행 `subtitleLearningRow`를 `if isEnabled`로 감쌈(버튼 `button.settings.subtitle_learning` 미노출) ②`EditorCanvasView` 시트 `isPresented` get에 `isEnabled &&`(방어 이중가드).
+  - 코어·뷰 삭제 0(전부 보존, 재활성=플래그 true). 트립와이어 `SubtitleLearningFeatureTests`(isEnabled==false 고정). 문서 `docs/design/subtitle_learning_disable.md`.
+  - **KPD 자체검증(코드리뷰) PASS**: 유일 진입점+표시경로 둘 다 동일 플래그 가드, 삭제 없음, 회귀 위험 없음. → Dex 기기검증(버튼 미노출 시각확인)만 남음.
+  - **후속(phase6 정식 아이템, 지금 X)**: 대표님 "ui 메뉴 창 통일" = 메뉴 창(팝업/시트)을 phase6 디자인시스템(웜그레이 base+C1 accent+F1 브랜딩)에 통일 → 그 위에서 자막러닝 재설계·재활성화. **시퀀스**: C1 cyan 스윕 + K1 토큰 통일(둘 다 phase2/3 랜딩 후) → 자막러닝 재설계. (phase6 요청으로 등록)
+  - ⚠️ **머지 시퀀싱 미정(오너 결정 필요)**: disable 커밋이 phase6 브랜치(F1/C1/K1과 번들, 보류·오너게이트)에 있음. main의 이상한 UI를 **릴리즈 전 숨기려면 disable만 패스트트랙(cherry-pick)** vs **phase6와 함께 나중 머지** — 오너 확정 대기.
 
 ### Phase 7 — 인프라·게이팅 (phase7)
 - **D1**: `FeatureAvailability` enum+정적 플래그(릴리즈 채널별) — UI 진입점만
