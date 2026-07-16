@@ -80,6 +80,34 @@ struct WhisperRecognitionPartialReRecognitionPolicyTests {
         #expect(result.finalRows.map(\.text) == ["mine"])
     }
 
+    @Test func preservesUserEditWhenFreshRowOnlyPartiallyOverlaps() {
+        let existing = [row(5, 7, text: "mine", state: .userEdited)]
+        let fresh = [row(6.5, 8.5, text: "partial override")]
+        let result = WhisperRecognitionPartialReRecognitionAssemblyPolicy.assemble(
+            existingRows: existing,
+            freshRows: fresh,
+            range: 4...9,
+            preservesUserEdits: true
+        )
+        #expect(result.removedRowCount == 0)
+        #expect(result.insertedRowCount == 0)
+        #expect(result.finalRows.map(\.text) == ["mine"])
+    }
+
+    @Test func keepsOutsideRowUntouchedWhenFreshRowCrossesRangeBoundary() {
+        let existing = [row(8, 10, text: "outside")]
+        let fresh = [row(7, 9, text: "crosses boundary")]
+        let result = WhisperRecognitionPartialReRecognitionAssemblyPolicy.assemble(
+            existingRows: existing,
+            freshRows: fresh,
+            range: 4...8,
+            preservesUserEdits: true
+        )
+        #expect(result.removedRowCount == 0)
+        #expect(result.insertedRowCount == 0)
+        #expect(result.finalRows.map(\.text) == ["outside"])
+    }
+
     @Test func overwritesUserEditsWhenNotPreserving() {
         let existing = [row(5, 7, text: "mine", state: .userEdited)]
         let fresh = [row(5, 7, text: "override")]

@@ -59,10 +59,6 @@ nonisolated struct WhisperRecognitionPartialReRecognitionResult: Equatable, Send
 /// span are removed and replaced by the fresh rows; preserved (user-edited) rows
 /// survive and fresh rows that would collide with them are dropped.
 nonisolated enum WhisperRecognitionPartialReRecognitionAssemblyPolicy {
-    /// A fresh row overlapping a preserved row by at least this fraction is
-    /// treated as a duplicate and dropped, so a preserved edit is not shadowed.
-    static let preservedCollisionOverlapRatio = 0.5
-
     static func assemble(
         existingRows: [WhisperRecognitionDraftRow],
         freshRows: [WhisperRecognitionDraftRow],
@@ -70,7 +66,6 @@ nonisolated enum WhisperRecognitionPartialReRecognitionAssemblyPolicy {
         preservesUserEdits: Bool
     ) -> WhisperRecognitionPartialReRecognitionResult {
         var kept: [WhisperRecognitionDraftRow] = []
-        var preservedInRange: [WhisperRecognitionDraftRow] = []
         var removedCount = 0
 
         for row in existingRows {
@@ -80,7 +75,6 @@ nonisolated enum WhisperRecognitionPartialReRecognitionAssemblyPolicy {
             }
             if preservesUserEdits, row.state == .userEdited {
                 kept.append(row)
-                preservedInRange.append(row)
             } else {
                 removedCount += 1
             }
@@ -90,10 +84,11 @@ nonisolated enum WhisperRecognitionPartialReRecognitionAssemblyPolicy {
         for candidate in freshRows {
             let text = candidate.text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !text.isEmpty, overlapsRange(candidate, range: range) else { continue }
-            let collidesWithPreserved = preservedInRange.contains {
-                overlapRatio($0, candidate) >= preservedCollisionOverlapRatio
-            }
-            guard !collidesWithPreserved else { continue }
+            // Any positive overlap would violate the preservation contract,
+            // even when it covers less than half of either row. Also keep rows
+            // outside the requested range untouched at both boundaries.
+            let collidesWithKeptRow = kept.contains { rangesOverlap($0, candidate) }
+            guard !collidesWithKeptRow else { continue }
             kept.append(candidate)
             insertedCount += 1
         }
@@ -113,13 +108,11 @@ nonisolated enum WhisperRecognitionPartialReRecognitionAssemblyPolicy {
         min(row.end, range.upperBound) > max(row.start, range.lowerBound)
     }
 
-    private static func overlapRatio(
+    private static func rangesOverlap(
         _ lhs: WhisperRecognitionDraftRow,
         _ rhs: WhisperRecognitionDraftRow
-    ) -> Double {
-        let overlap = max(0, min(lhs.end, rhs.end) - max(lhs.start, rhs.start))
-        let span = max(0.001, min(lhs.end - lhs.start, rhs.end - rhs.start))
-        return min(1, overlap / span)
+    ) -> Bool {
+        min(lhs.end, rhs.end) > max(lhs.start, rhs.start)
     }
 
     private static func rowOrder(
