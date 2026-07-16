@@ -9,8 +9,10 @@
   `SubtitleLearningFeature.isEnabled == false`; core and view files remain.
 - `git diff --check`: PASS; M5 simulator tripwire `1/1 PASS`; generic iOS
   build-for-testing PASS.
-- Connected-iPad install/visual confirmation is pending. TestFlight upload was
-  not requested or performed.
+- Connected iPad `01.02.72 (304)` Debug install/launch/readback PASS and the
+  Settings → System hidden-entry UI test is `1/1 PASS`. The runner's auxiliary
+  CoreDevice diagnostics warning does not change the passing test result.
+- TestFlight upload was not requested or performed.
 - Evidence: `docs/validation_evidence/subtitle_learning_disable_20260716.md`.
 
 ### `01.02.71 (303)` durable Exit-save hotfix

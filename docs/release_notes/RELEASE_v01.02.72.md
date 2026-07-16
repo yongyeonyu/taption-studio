@@ -18,5 +18,8 @@ Status: `DEVICE_VALIDATION_CANDIDATE` / `NOT_UPLOADED`
 - Subtitle Learning feature tripwire: `1/1 PASS` on iPad Pro 11-inch M5
   simulator.
 - Generic iOS build-for-testing: PASS.
-- Connected-iPad install/runtime visual confirmation: pending.
+- Connected-iPad `01.02.72 (304)` Debug install/launch/readback: PASS.
+- Connected-iPad Subtitle Learning hidden-settings UI test: `1/1 PASS`.
+- The test's auxiliary CoreDevice diagnostics collection emitted a tool warning;
+  the UI test itself completed PASS.
 - TestFlight upload was not requested or performed.

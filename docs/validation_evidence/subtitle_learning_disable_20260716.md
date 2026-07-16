@@ -9,5 +9,7 @@ Validation:
 
 - M5 simulator tripwire: `1/1 PASS`.
 - Generic iOS build-for-testing: PASS.
-- Physical install/visual proof is a separate gate and is targeted at
-  `01.02.72 (304)`.
+- Connected iPad `01.02.72 (304)` Debug install/launch/readback: PASS.
+- Connected-iPad Settings → System hidden-entry UI test: `1/1 PASS`.
+- The runner reported a CoreDevice auxiliary diagnostics collection warning after
+  the test; the test result itself is PASS.
