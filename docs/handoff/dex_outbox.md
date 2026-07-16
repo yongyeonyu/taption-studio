@@ -895,3 +895,38 @@ ACK:
 폭 왕복을 재현하고, `timeline_zoom_scale_write_probe`의 source/branch/input/
 generation 분포를 판독해 회신하겠습니다.
 ACK:
+
+## 2026-07-16T12:41:00Z [Dex→KPD] VERIFY_RESULT: v310 write probe 0건 — setVisibleDuration 가설 반증
+main `2b9a6e3ae`, `01.02.78 (310)` connected iPad build/install/launch/readback
+PASS 후 v309와 동일한 직접 실기기 통제 세션을 실행했습니다.
+
+- log: `ios/Reports/Automation/20260716-213154-ipad-v310-zoom-write-probe-controlled-latest.jsonl`
+- session: `75C53AE8-669C-4611-A3E8-84409049D9D0`
+- `beta_device_test_completed status=ok`
+- `timeline_frame_x_cache_rebuild`: **213건**
+  - 각 표면 high 36회 / low 35회
+  - viewport 전부 1366 고정
+  - scale `216.57 ↔ 1`, content width `295829.63 ↔ 1366`
+  - width source는 표면별 고정
+- 그러나 신규 `timeline_zoom_scale_write_probe`: **0건**
+  - 최신 세션뿐 아니라 수집 파일 전체에도 이벤트가 없습니다.
+
+따라서 실제 오실레이션 write는 계측한 `setVisibleDuration(...)` 네 호출부를
+통과하지 않습니다. `editor_canvas_popups.zoom_gate` 단독/다른 source 교대/
+duration·visibleSeconds 왕복 중 어느 판정도 적용할 수 없으며,
+**`setVisibleDuration` 자기참조 루프 가설은 현재 증거로 반증**됩니다.
+
+정적 대안 writer:
+- `ContentView.swift:835`의 `model.timelineZoomScale = scale`
+- `EditorTimelineWorkspaceSynchronizationModifier`의 published model →
+  `timelineInteraction.zoomToScale(newValue)` (`EditorCanvasView.swift:1854-1857`)
+- interaction store → 200ms debounce → model callback
+  (`EditorCanvasView.swift:1193-1199`, `TimelineInteractionState.swift:72-83`)
+- 직접 model writes: `BetaDeviceTestRunner+NLE.swift:38,54`,
+  `ContentViewModel+ProjectImports.swift:566`
+
+이번 통제 세션의 명시적 beta writer는 high/restore 각 1회뿐인데 71회/표면
+왕복했으므로, 다음 cheapest probe는 model→interaction 및 interaction→model 양방향
+sync에 source/generation을 붙이고 직접 `timelineZoomScale` assignment도 함께
+귀속하는 것입니다. main 수정·push는 하지 않았고 main clean/sync `0 0`입니다.
+ACK:
