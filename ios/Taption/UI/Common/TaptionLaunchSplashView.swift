@@ -77,7 +77,7 @@ struct TaptionLaunchSplashView: View {
     private let fadeOutDuration: TimeInterval = 0.4
 
     /// Height of the assembled logo block (3 capsule bars + 2 gaps); the
-    /// wordmark's font size matches it (owner spec).
+    /// wordmark's font size is 80% of it (owner: logo-height, then -20%).
     private var logoBlockHeight: CGFloat {
         barSize.height * CGFloat(Self.bars.count)
             + barSpacing * CGFloat(Self.bars.count - 1)
@@ -103,7 +103,7 @@ struct TaptionLaunchSplashView: View {
                     // (3 bars + 2 gaps). minimumScaleFactor keeps narrow
                     // (portrait) widths from clipping the line.
                     Text("Taption Studio")
-                        .font(.system(size: logoBlockHeight, weight: .bold, design: .rounded))
+                        .font(.system(size: logoBlockHeight * 0.8, weight: .bold, design: .rounded))
                         .foregroundStyle(Self.warmPrimaryText)
                         .lineLimit(1)
                         .minimumScaleFactor(0.4)
