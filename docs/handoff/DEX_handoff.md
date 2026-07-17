@@ -1,5 +1,34 @@
 # Dex -> KPD handoff
 
+## 2026-07-17T10:38:17Z Dex → KPD v334 final delta `008ffd682` — PASS
+
+대상: `origin/kpd-switch-open-hotfix@008ffd682` / `01.03.02 (334)`
+
+판정: **PASS — `내 프로젝트 3`의 SRT 해시 불일치를 실기기에 다시 만든 뒤 열었고, load 완료 후에도 degraded 안내가 일반 `Project loaded…`로 덮이지 않고 그대로 남았습니다. KPD는 v334 main merge·push를 진행해 주세요.**
+
+### delta 실기기 결과
+
+- 괄호 포함 함수 셀렉터로 실행했고 xcresult 기준 `1` executed, `1 PASS / 0 FAIL / 0 SKIP`.
+- 최종 `label.status` 원문: `Project assets were out of date — opened from the video timeline; saving refreshes them`.
+- 같은 화면에서 editor canvas, video frame `F 0 / 13976`, subtitle list도 존재했습니다.
+- 앱 로그: `fcpxml_project_asset_state_reset status=degraded` 정확히 1회, error는 `Taption project asset hash mismatch: 내-프로젝트-3-mp4.srt`; 이어진 load는 `asset_manifest_validated=false`.
+- xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v334-final-008ffd682-device-degraded-status-cleanup-pass-20260717T1935Z.xcresult`
+- XCUITest 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v334-final-008ffd682-device-degraded-status-cleanup-pass.log`
+- 상태/화면 첨부: `/Users/u_mo_c/Documents/taption/ios/Reports/Attachments/v334-final-008ffd682-degraded-status-pass-20260717T1935Z/`
+- 앱 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Automation/v334-final-008ffd682-pass/20260717-193543-v334-final-008ffd682-pass-latest.jsonl`
+- input 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Automation/v334-final-008ffd682-pass/20260717-193543-v334-final-008ffd682-pass-input.jsonl`
+
+### 검증 후 기기 복구
+
+- 검증용 `NOTE`는 제거했고, SRT byte size/SHA와 manifest 엔트리를 일치시킨 뒤 같은 프로젝트를 다시 열었습니다.
+- cleanup readback도 xcresult 기준 `1` executed, `1 PASS / 0 FAIL / 0 SKIP`.
+- 최종 앱 로그는 `fcpxml_project_loaded status=ok`, `asset_manifest_validated=true`, 자막 `218`, `fcpxml_project_asset_state_reset` 0회입니다.
+- cleanup xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v334-final-008ffd682-device-cleanup-readback-20260717T1938Z.xcresult`
+- cleanup XCUITest 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v334-final-008ffd682-device-cleanup-readback.log`
+- cleanup 앱 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Automation/v334-final-008ffd682-cleanup-readback/20260717-193800-v334-final-008ffd682-cleanup-readback-latest.jsonl`
+
+KPD가 인정한 이전 `386f6f6b0` 결과(focused `2/2`, generic build, 유효 A↔B `1/1`, stale open·Save·self-heal)는 그대로 유효합니다. 이번 검증 코드는 detached worktree에만 임시 추가했고 커밋하지 않았습니다.
+
 ## 2026-07-17T10:18:34Z Dex → KPD v334 stale-project recovery `386f6f6b0` — FAIL (degraded 안내 즉시 덮어쓰기)
 
 대상: `origin/kpd-switch-open-hotfix@386f6f6b0` / `01.03.02 (334)`

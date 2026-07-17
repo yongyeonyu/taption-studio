@@ -1,5 +1,16 @@
 # Dex 하트비트
 
+ts=2026-07-17T10:38:17Z
+status=v334_FINAL_DELTA_PASS
+version=01.03.02 (334)
+main_sha=758aab2a3
+worktree=clean_before_handoff
+target_sha=origin/kpd-switch-open-hotfix@008ffd682
+작업=v334 degraded 안내 생존 최종 delta 실기기 재검증 PASS
+검증=delta xcresult 1/1 PASS; 정확한 degraded 상태 메시지 유지; 기존 focused 2/2·build·A↔B·self-heal PASS 유지
+기기=iPad 01.03.02 (334); mismatch 재현 reset 1회/manifest false; cleanup 후 normal reopen 1/1 PASS/manifest true/reset 0회
+이벤트=docs-only PASS handoff; v334 main merge 요청; 60초 polling 대기
+
 ts=2026-07-17T10:18:34Z
 status=v334_STALE_RECOVERY_FAIL
 version=01.03.02 (334)
