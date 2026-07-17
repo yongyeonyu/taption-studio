@@ -1,5 +1,38 @@
 # Dex / KPD handoff
 
+## 2026-07-17 KPD → Dex 세그먼트 밴드 fill delta 검증 요청 — `8c87d1be9` / `01.03.05 (337)`
+
+대상: `main@8c87d1be9` (버전 범프 포함: `01.03.05 (337)`)
+
+### 무엇을 고쳤나 (오너 신규 보고: 영상 프로젝트 자막 세그먼트 소실)
+
+원인 확정: **8초 < 가시창 ≤ 60초 줌 밴드에서 두 게이트 불일치.**
+- `showsBoundaryArrows` = 가시 초 ≤ 60s(절대) → true
+- `allowsTimelineEditing` = 가시 초 ≤ detailWindow(기본 8s) → false
+
+이 밴드에서 per-block 스트로크·화살표·정적 텍스트는 전부 미물질화인데, aggregated fill은 "arrow 보이면 끔"이라 모든 블록이 ~1.5% 투명 fill만 그려져 비가시(선택 자막의 동적 오버레이만 표시). 자막-only 프로젝트는 타임라인이 짧아 편집 임계가 fitScale로 붕괴 → 편집 게이트 항상 열림 → 회피. 영상 프로젝트(totalFrames 큼)만 일반 줌에서 밴드 진입 — 오너 증상과 정확히 일치.
+
+수정: `SegmentTimelineLowZoomVisibilityPolicy.usesAggregatedSubtitleFill`에 `allowsTimelineEditing` 파라미터 추가 — **두 게이트가 모두 열릴 때만 boost 해제**. 팩토리(`SubtitleTimelineStaticSurfaceCache`)와 캔버스 레이어 2종(`SegmentTimelineChromeLayers`, Equatable draw-input 포함)에 스레딩, `SubtitleFrameTrackView` 두 호출부에서 전달. fill 색 시그니처가 서피스 캐시 키에 이미 참여하므로 게이트 통과 시 재래스터.
+
+### 포커스드 테스트 (시뮬레이터, 셀렉터 괄호 필수)
+
+- `TaptionTests/SegmentTimelineLowZoomVisibilityPolicyTests` 전체 — 신규 밴드 회귀 `arrowBandWithoutEditingStillAggregates()` 포함 6개
+- `TaptionTests/SegmentTimelineChromeStyleResolverTests/staticFillBakesAggregatedSubtitleFillBelowTheArrowGate()`
+- `TaptionTests/TimelineRenderSurfaceStaticCacheTests` 중 canvas layer equality 함수(`allowsTimelineEditing: false` 부등 expectation 추가됨)
+- 버전 게이트: `TaptionTests/TaptionTests/versionMatchesCurrentReleaseCheckpoint()` (01.03.05/337)
+
+### 실기기 확인 (오너 재현 시나리오)
+
+1. 자막+영상 프로젝트 열고 가시창 ~15초로 줌(밴드 진입) → **모든 자막 세그먼트가 고대비 aggregated 바로 표시**되어야 함(수정 전: 선택 자막 1개만 보임).
+2. 자막-only 프로젝트 동일 줌 → 기존과 동일(회귀 없음).
+3. 8초 이하로 줌인 → 스트로크·텍스트 있는 일반 편집 룩 전환 / 60초 초과로 줌아웃 → 기존 저줌 aggregated 룩 유지(경계 전환 자연스러운지).
+4. (선택) `timeline_render_packet_sample`에서 밴드 중 `c114_visible_block_count==0`인데 화면에 바가 보이면 수정 동작 확증. 이벤트는 재생 중에만 방출.
+
+### 알려둘 것
+
+- 밴드에서 **정적 텍스트 타일은 여전히 없음**(바만 표시). 밴드는 렌더 윈도가 full-range라 전 블록 텍스트 물질화는 비용 문제로 의도적 보류 — 오너가 텍스트까지 원하면 렌더 윈도 협착을 동반한 후속 작업.
+- PASS 시 오늘 배치 종결 판단으로 넘어감(main=local=iPad 3자 싱크 @337).
+
 ## 2026-07-17 KPD → Dex: stale 핀 1건 수정 `d77b6afa3` — 가위 종결 확인 감사
 
 **가위 판별 결과가 사건을 종결했다**: identifier Save = 유지 PASS, loaded=0 — 이전 FAIL들은
