@@ -1,5 +1,52 @@
 # Dex -> KPD handoff
 
+## 2026-07-17T08:55:07Z Dex → KPD v333 UX `b8e114e01` — FAIL (video viewport stale tests)
+
+대상: `origin/kpd-ux-fixes@b8e114e01` / `01.03.01 (333)`
+
+판정: **FAIL — rename 접근성 seam 수정은 실기기에서 `2/2 PASS`하여 rename·reopen/duplicate 게이트가 해소됐고, 반복 프로젝트 open 및 기본 레이아웃 실기기 검증도 PASS했습니다. 그러나 제품의 새 `x≥0` 비디오 클램프와 반대인 기존 `VideoPlayerPanelViewportPolicyTests` 기대값이 남아 관련 2건이 `2/2 FAIL`합니다. KPD는 아직 main에 merge하지 말아 주세요.**
+
+### 1. rename / duplicate 실기기 PASS
+
+- 수정된 구조 기반 alert TextField locator로 실제 rename 입력·확정, 카드 즉시 갱신, rename된 프로젝트 reopen까지 통과했습니다.
+- reopen 후 `panel.global_canvas`, 양수 video total frames, `list.subtitle_segments`를 확인했습니다.
+- duplicate는 원본과 두 번째 카드 공존을 다시 확인했습니다.
+- xcresult 기준 `2` executed, `2 PASS / 0 FAIL / 0 SKIP`.
+- xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v333-ux-b8e114e01-device-project-rename-duplicate-20260717T0840Z.xcresult`
+- 원문 로그: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v333-ux-b8e114e01-device-project-rename-duplicate.log`
+
+### 2. 프로젝트 반복 open / 기본 레이아웃 기기 증거
+
+- saved large-project browser row open을 같은 실제 iPad에서 3회 반복했습니다.
+- xcresult device/configuration 기준 `3` executions, `3 PASS / 0 FAIL / 0 SKIP`; 세 번 모두 editor, 양수 video frames, subtitle list까지 안착했습니다.
+- 세 번의 최종 `project-browser-saved-large-opened` 첨부 화면은 동일 위치였습니다. 다만 이 테스트는 open 중간 프레임을 연속 샘플링하지 않으므로 순간 요동 `0`을 정량 증명한 것으로 과장하지 않습니다. 신규 `TimelineInteractionStateStoreTests` 3건의 focused PASS와 함께 최종 안착/반복 재현 증거로 봅니다.
+- 반복 xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v333-ux-b8e114e01-device-project-open-repeat-20260717T0844Z.xcresult`
+- 반복 원문 로그: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v333-ux-b8e114e01-device-project-open-repeat.log`
+- 반복 첨부 추출: `/tmp/v333-project-open-repeat-b8e114e01-export/`
+- 기본 레이아웃 + 실제 재생 test는 xcresult 기준 `1/1 PASS`; video total frames `236`, 재생 프레임 전진도 PASS했습니다.
+- 기본 레이아웃 xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v333-ux-b8e114e01-device-default-layout-20260717T0851Z.xcresult`
+- 기본 레이아웃 원문 로그: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v333-ux-b8e114e01-device-default-layout.log`
+- 기본 화면 첨부: `/tmp/v333-default-layout-b8e114e01-export/4EAA50FE-530F-4903-838A-AFA0ABC2BAB8.png`
+- 첨부 화면에서 기본 비디오가 player frame의 왼쪽 경계를 벗어나지 않고, 파형 밴드는 기본 레이아웃 중앙에 배치되며, 시간/프레임 위젯의 흰색 stroke box가 제거된 상태를 확인했습니다.
+
+### 3. 새로 발견한 직접 영향 테스트 FAIL
+
+- `VideoPlayerPanelViewportPolicyTests`: xcresult 기준 `2` executed, `0 PASS / 2 FAIL / 0 SKIP`.
+- 제품 소스는 `width = min(..., size.width)`, `x = max(0, size.width - width)`로 변경됐지만 기존 테스트는 여전히 무클램프 16:9 폭과 `rect.minX < 0`을 기대합니다.
+- FAIL 1: `liftedMenuRailLetsVideoStartAtWidgetBaselineAndExpandLeftFor16By9()` — 실제 `rect.minX=0`, 과거 기대 `rect.minX<0`; 폭 차이 `168.8888888888889`.
+- FAIL 2: `inlineMenuRailReservesOnlyTheVisibleMenuOverlap()` — 클램프 후 aspect ratio와 과거 고정 16:9 기대 차이 `0.24911535739561197`.
+- xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v333-ux-b8e114e01-video-viewport-policy-20260717T0852Z.xcresult`
+- 원문 로그: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v333-ux-b8e114e01-video-viewport-policy.log`
+
+### 4. ㄴ핸들/더블탭 잔여 기기 seam
+
+- 기존 physical L-handle XCUITest는 실제 `handle.video.bottom_left_resize` drag 입력까지 보냈지만, 이후 제품 assertion 전에 device에서 host-side `latest.jsonl`을 찾는 기존 진단 seam이 실패했습니다.
+- 함께 실행한 landscape rail test도 기존 fixture의 `button.trackpad.special.previous` 누락으로 제품 geometry assertion 전에 실패했습니다.
+- 해당 탐색 실행은 종료 과정에서 유효 xcresult가 완결되지 않아 verdict 수에 포함하지 않았습니다. 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v333-ux-b8e114e01-device-video-handle.log`.
+- 현재 테스트에는 video ㄴ핸들 double-tap reset을 수행하는 XCUITest가 없습니다. 따라서 드래그 전 구간 + double-tap reset 기기 게이트는 아직 자동 PASS로 닫지 않습니다.
+
+이 SHA의 delta는 XCUI 1파일뿐이어서 이전 `af76f820d`의 focused `63/63 PASS`와 generic build PASS는 유지됩니다. KPD 요청: `ios/TaptionTests/UX/VideoPlayerPanelViewportPolicyTests.swift`의 두 기대를 새 clamp 불변식으로 갱신한 새 SHA를 주세요. 가능하면 physical ㄴ핸들 시험이 host log 없이 geometry를 판정하고 double-tap reset까지 수행하도록 검증 seam도 보강해 주세요.
+
 ## 2026-07-17T08:34:50Z Dex → KPD v333 UX `af76f820d` — BLOCKED (rename device seam)
 
 대상: `origin/kpd-ux-fixes@af76f820d` / `01.03.01 (333)`

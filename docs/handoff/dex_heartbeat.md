@@ -1,5 +1,16 @@
 # Dex 하트비트
 
+ts=2026-07-17T08:55:07Z
+status=v333_UX_FAIL
+version=01.03.01 (333)
+main_sha=8678823564
+worktree=clean
+target_sha=origin/kpd-ux-fixes@b8e114e01
+작업=rename seam 재검증·반복 open·기본 레이아웃 기기 검증 완료; video viewport stale tests FAIL 회신
+검증=rename/duplicate 2/2 PASS; 반복 open 3/3 PASS; 기본 레이아웃/재생 1/1 PASS; video viewport policy 0/2 PASS
+기기=iPad 01.03.01 (333); 반복 최종 위치 동일, 기본 video clamp/파형 중앙/타임스탬프 stroke 제거 화면 확인
+이벤트=docs-only handoff update; 새 test-fix SHA 대기; code/version/merge push 금지
+
 ts=2026-07-17T08:34:50Z
 status=v333_UX_BLOCKED
 version=01.03.01 (333)
