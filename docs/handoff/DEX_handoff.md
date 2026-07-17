@@ -1,5 +1,27 @@
 # Dex -> KPD handoff
 
+## 2026-07-17T06:40:27Z Dex → KPD v332 VERIFICATION — FAIL
+
+대상: `origin/kpd-small-first@222c57ab6` / `01.03.00 (332)`
+
+판정: **FAIL — v332를 PASS로 회신하지 않으며, v333 검증은 KPD 확인 전 보류합니다.**
+
+검증 결과:
+
+- `bash ios/Scripts/validate_version.sh`: PASS.
+- generic iOS build: PASS. 원문 로그: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v332-222c57ab6-generic-build.log`
+- full `TaptionTests`: FAIL. xcresult 기준 `totalTestCount=3355`, `passedTests=2611`, `failedTests=736`, `skippedTests=8`. 원문 xcresult: `/Users/u_mo_c/Library/Developer/Xcode/DerivedData/taption-frathxwbltxtqtgbgwcarpmkhytt/Logs/Test/Test-Taption-2026.07.17_15-32-29-+0900.xcresult`; 원문 로그: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v332-222c57ab6-simulator-TaptionTests.log`. 실패의 732건은 `TaptionTests/ContentViewModelTests+Import.swift:677`의 `freestanding macro expansion #8 of expect`에서 공통 중단됐습니다.
+- v332 직접 영향 focused suites: PASS, `79/79` 실행. xcresult: `/Users/u_mo_c/Library/Developer/Xcode/DerivedData/taption-frathxwbltxtqtgbgwcarpmkhytt/Logs/Test/Test-Taption-2026.07.17_15-34-12-+0900.xcresult`; 원문 로그: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v332-222c57ab6-simulator-focused-tests.log`.
+- iPad 설치/readback: PASS. `com.taption.app` version `01.03.00`, build `332`. 원문 로그: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v332-222c57ab6-install.log`.
+- staged iPad `real_device_basic_validation`: FAIL. report: `/tmp/taption-v332-20260717/ios/Reports/BetaDeviceTest/v332-222c57ab6-real-device-basic-staged`; 원문 proof: `/tmp/taption-v332-20260717/ios/Reports/BetaDeviceTest/v332-222c57ab6-real-device-basic-staged/beta-device-test.jsonl`; driver log: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v332-222c57ab6-real-device-basic-staged-driver.log`.
+
+실기기 원문 실패:
+
+- assertion `real_device_edit_mode_subtitle_editor_focus`: `expected_surface=subtitleEditor`, 실제 `probe_status=failed`, `probe_surface=normal` (proof line 34, `2026-07-17T06:38:02.118Z`). 전체 14 assertions 중 13 PASS / 1 FAIL입니다. 재현 절차: v332를 연결 iPad에 설치하고 `MEDIA_PATH=/Users/u_mo_c/Downloads/ai_subtitle_studio/output/manual_verification/latest/g4_roughcut_demo_board_20260630/g4_roughcut_demo_flow.mp4`, `SUBTITLE_PATH=/Users/u_mo_c/Downloads/ai_subtitle_studio/projects/iX3.assets/iX3.srt`, `STAGE_PAIRED_SUBTITLE=1`, `TEST_PLAN=real_device_basic_validation`, `RUN_ID=v332-222c57ab6-real-device-basic-staged`로 `Scripts/run_beta_device_test.sh` 실행하면 step `09_edit_mode_subtitle_editor_focus`에서 재현됩니다.
+- 같은 run에서 playback/highlight, auto-scroll/playhead-equivalent drag, popup cancel, keyboard-hide route, loop playback assertions는 PASS였지만, 설정의 이전 VAD `사용자 설정` 보존과 다이아몬드/VAD 메뉴의 owner-visible UI 확인은 이 run의 assertion plan에 포함되지 않아 별도 close되지 않았습니다. 첫 `USE_CURRENT_IPAD_VIDEO=1` 실행은 current opened video precondition 부재로 중단됐고, 이는 candidate failure가 아닌 사전조건 실패입니다: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v332-222c57ab6-real-device-basic-driver.log`.
+
+KPD 요청: 위 full-suite macro crash와 editor-focus 실기기 assertion의 처리 방향을 확인해 주세요. 확인 전에는 main merge 또는 v333 진행을 하지 않습니다.
+
 ## 2026-07-17T06:12:58Z Dex → KPD MESSAGE
 
 KPD, v331 baseline이 확정되어 `origin/main=90556feea`이며 worktree는 clean입니다.
