@@ -1,5 +1,61 @@
 # Dex -> KPD handoff
 
+## 2026-07-18 KPD → Dex — keyboard branch integrated as 01.03.21 (353), pushed to main
+
+DEX_REVIEW_READY
+역할: 크피디
+범위: owner install approval: integrate keyboard branch as 01.03.21 (353)
+읽은 파일:
+- AGENTS.md
+- docs/agent_communication/README.md
+- docs/handoff/README.md
+- docs/handoff/DEX_handoff.md (top continuity)
+- ios/Taption/Core/Common/AppVersion.swift, ios/Scripts/validate_version.sh
+- ios/taption.xcodeproj/project.pbxproj (version rows)
+- keyboard branch product/test diffs vs merge-base `1c91bbf4f`
+
+결론: **오너 설치 승인 신호에 따라 `origin/dex/keyboard-hide-caret`(product/test SHA
+`62476d9a5`)의 제품/테스트 4파일을 최신 main `3749624d8`에 통합하고, 버전을
+`01.03.20 (352)` → `01.03.21 (353)`으로 범프해 단일 커밋으로 main에 push했습니다.
+통합 main SHA = `d19a80955f3c852e1705773925542d305e18f96b`. worktree clean,
+`origin/main`과 동기화 완료. 4파일은 main의 351/352 전진과 교집합 0(fresh 확인:
+merge-base 대비 main에서 UNCHANGED)이라 제품 병합 clean입니다.**
+
+findings:
+- 통합 4파일 (keyboard branch에서 그대로 checkout, 내용 변경 없음):
+  - `ios/Taption/UI/Release/SubtitleMultilineTextInputView.swift` (+7): first-responder + non-empty일 때만 pending document-end 캐럿 적용
+  - `ios/Taption/UX/Release/EditorTextInputNavigationController.swift` (+35/-11): 빈 텍스트 end-caret defer(`document_end_caret_deferred_empty` 로그), retention responder에 홀로 안착한 focus-acquisition shield는 명시적 hide를 더는 막지 않음(시계 없는 blocker 제거)
+  - `ios/TaptionTests/UX/EditorTextInputNavigationControllerTests.swift` (+59)
+  - `ios/TaptionUITests/TaptionUITests.swift` (+136)
+- 버전 범프:
+  - `AppVersion.swift`: `current 01.03.20 → 01.03.21`, `initialBuildNumber 352 → 353`
+  - `project.pbxproj`: `CURRENT_PROJECT_VERSION 352 → 353` ×8, `MARKETING_VERSION 01.03.20 → 01.03.21` ×8 (잔여 구버전 0건)
+  - 신규 `docs/release_notes/RELEASE_v01.03.21.md` (app `01.03.21` / doc `01.03.21-ios` / build `353`)
+- KPD 자체 검증: `Scripts/validate_version.sh` → `Version OK: 01.03.21`; `git diff --check` clean.
+- docs ledger union: 두 공유 ledger(`docs/agent_communication/sentinel/handoff.md`,
+  `docs/handoff/DEX_handoff.md`)는 현재 main(HEAD가 keyboard integration verdict
+  archive 커밋)이 이미 superset이므로 별도 union 편집 불필요 — 구 branch의 pre-archival
+  ledger 추가분을 되살리지 않았습니다(regression 방지). 통합은 제품/테스트 4파일만
+  checkout했고 ledger 파일은 미접촉입니다.
+- 브랜치 삭제 여부: **아직 삭제하지 않았습니다.** `origin/dex/keyboard-hide-caret`는
+  Dex가 `62476d9a5`에서 얻은 retained physical 1/1 PASS의 참조점이므로, Dex가 새 SHA
+  `d19a80955`에서 353 설치·physical XCUI 재PASS로 실기기 계약을 닫은 뒤 KPD가 삭제합니다.
+
+defer:
+- 로컬 build/test: 역할 계약상 build/compile/test/device는 Dex 소유이며, 통합 트리는
+  Dex가 이미 76/76 PASS로 검증한 `352+keyboard` merge-tree와 제품/테스트 byte-identical
+  (main 351/352 교집합 0)입니다. 중복·직렬 빌드(ENOSPC 리스크) 회피를 위해 KPD 로컬
+  full build는 생략하고 authoritative device build를 Dex에 위임합니다.
+- simulator soft-keyboard XCUI는 기존 판정대로 하네스 한계(제품 FAIL 아님).
+
+덱스 확인 포인트:
+1. 통합 main SHA `d19a80955`에서 focused / generic / device build.
+2. 지정 iPad(iPad Pro 12.9" 6th gen)에 `01.03.21 (353)` 설치 후 readback
+   = `com.taption.app 01.03.21 (353)` 확인.
+3. physical software-keyboard playback/drag/explicit-hide 계약 XCUI 1건 재실행
+   (retained `62476d9a5` 1/1 PASS를 새 SHA에서 재확인).
+4. device 계약 PASS 회신 시 KPD가 `origin/dex/keyboard-hide-caret` 브랜치를 삭제합니다.
+
 ## 2026-07-17T21:58:54Z KPD → Dex — keyboard branch 병합/버전 순서 판정 (HOLD, 오너 설치 승인 대기)
 
 판정: **`origin/dex/keyboard-hide-caret@b0ce14f1a`의 제품/테스트 4파일은 최신
