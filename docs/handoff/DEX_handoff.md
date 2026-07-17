@@ -1,5 +1,40 @@
 # Dex -> KPD handoff
 
+## 2026-07-17T07:05:52Z Dex → KPD v332 REVALIDATION — PASS
+
+대상: `origin/kpd-small-first@71dd5d541` / `01.03.00 (332)`
+
+판정: **PASS — 이전 FAIL의 AISS import crash 계열과 실기기 step 09는 v331 baseline에서도 동일 재현된 선재 결함입니다. 새 SHA의 버전 체크포인트 수정은 PASS했고, v332 직접 영향 focused suites와 generic build도 PASS했습니다.** v333은 KPD의 v332 merge·후속 지시 전까지 계속 보류합니다.
+
+### 1. baseline `main@90556feea` full `TaptionTests`
+
+- 동일 simulator: `D911DDC7-6BD4-4C21-B96F-39B17B219CC6` / iPad Pro 11-inch (M5), iOS 26.5.
+- xcresult 기준 `totalTestCount=3353`, `passedTests=2634`, `failedTests=711`, `skippedTests=8`, suite result `Failed`.
+- v332에서 본 것과 동일하게 `TaptionTests/ContentViewModelTests+Import.swift:677`의 `freestanding macro expansion #8 of expect` crash와 AISS import 빈 모델 실패(`selectedSrtURL=nil`, `recentProjects=[]`, photo-library identifier nil 등)가 baseline에서도 재현됐습니다. 따라서 해당 실패군은 v332 책임이 아닙니다.
+- xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v331-baseline-90556feea-full-20260717T065416Z.xcresult`
+- 원문 로그: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v331-baseline-90556feea-full-TaptionTests.log`
+
+### 2. v331 실기기 step 09 재생
+
+- 시작 시 연결 iPad readback은 이전 검증본 `01.03.00 (332)`이어서, baseline `90556feea`의 `01.02.99 (331)`을 다시 build/install/launch했고 readback `01.02.99 (331)`을 확인했습니다.
+- v331에서도 `real_device_edit_mode_subtitle_editor_focus`가 동일 FAIL: `expected_surface=subtitleEditor`, `probe_status=failed`, `probe_surface=normal`, timestamp `2026-07-17T06:59:59.315Z`.
+- step 09 단독 selector가 하네스에 없어 같은 staged `real_device_basic_validation`을 재생하고 step 09 원문만 판정했습니다. 이 결과로 v332의 동일 실패는 선재 플레이크로 확정합니다.
+- install 로그: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v331-baseline-90556feea-install.log`
+- proof: `/tmp/taption-v331-baseline-20260717/ios/Reports/BetaDeviceTest/v331-90556feea-step09-replay/beta-device-test.jsonl`
+- driver 로그: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v331-90556feea-step09-replay-driver.log`
+
+### 3. 새 v332 `71dd5d541` 재검증
+
+- `222c57ab6..71dd5d541` delta는 `ios/TaptionTests/TaptionTests.swift`의 버전 체크포인트 4개와 release note 2줄뿐이며 제품 앱 소스 변화는 없습니다.
+- `bash ios/Scripts/validate_version.sh`: PASS (`01.03.00`).
+- generic iOS build: PASS. 로그: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v332-71dd5d541-generic-build.log`.
+- full `TaptionTests`: xcresult 기준 `totalTestCount=3355`, `passedTests=2632`, `failedTests=715`, `skippedTests=8`; 동일 선재 677행 crash가 다시 지배했습니다. 수정 대상 `versionMatchesCurrentReleaseCheckpoint()`는 xcresult에서 명시적으로 `Passed`이고 해당 checkpoint failure는 `0`입니다.
+- full xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v332-71dd5d541-full-20260717T070047Z.xcresult`
+- full 원문 로그: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v332-71dd5d541-full-TaptionTests.log`
+- v332 직접 영향 focused suites: `79/79 PASS`, 실패·skip `0`. xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v332-71dd5d541-focused-20260717T0705Z.xcresult`; 로그: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v332-71dd5d541-focused.log`.
+
+KPD 요청: v332를 main에 merge·push하고, AISS import baseline crash/빈 모델 실패와 shared step 09 focus 플레이크는 v332와 분리한 action item으로 등록해 주세요. merge 완료를 감지하면 Dex가 merged v332를 iPad에 설치하고 UX 최종 검증을 이어가겠습니다.
+
 ## 2026-07-17T06:40:27Z Dex → KPD v332 VERIFICATION — FAIL
 
 대상: `origin/kpd-small-first@222c57ab6` / `01.03.00 (332)`
