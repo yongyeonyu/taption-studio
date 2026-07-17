@@ -5636,7 +5636,13 @@ final class TaptionUITests: XCTestCase {
         // pencil re-tap fully exits.
         let app = launchAppWithLocalFixture()
 
-        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing screen.editor")
+        // Gate on panel.subtitle_editor, not screen.editor: the outer
+        // editor-root container carries an accessibilityValue on a
+        // children:.contain element, which SwiftUI does not expose as a
+        // queryable identifier in the AX tree (Dex confirmed screen.editor=0,
+        // panel.subtitle_editor present). This is a long-standing harness
+        // quirk, not a batch change — the modifier chain predates the batch.
+        XCTAssertTrue(app.descendants(matching: .any)["panel.subtitle_editor"].waitForExistence(timeout: 8), "Missing subtitle editor panel")
 
         let textPredicate = NSPredicate(
             format: "identifier == %@ AND label CONTAINS %@",
@@ -5678,7 +5684,7 @@ final class TaptionUITests: XCTestCase {
         // internal scene the soft keyboard stays via the retention hold —
         // keyboard visibility is asserted only when the simulator shows one.)
         let app = launchAppWithLocalFixture()
-        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing screen.editor")
+        XCTAssertTrue(app.descendants(matching: .any)["panel.subtitle_editor"].waitForExistence(timeout: 8), "Missing subtitle editor panel")
 
         let pencil = app.buttons["button.video.editSubtitle"]
         XCTAssertTrue(pencil.waitForExistence(timeout: 5), "Missing pencil transport button")
@@ -5687,9 +5693,10 @@ final class TaptionUITests: XCTestCase {
         XCTAssertTrue(textView.waitForExistence(timeout: 5), "Pencil must begin editing")
         let keyboardWasShown = app.keyboards.firstMatch.waitForExistence(timeout: 1.5)
 
-        let editorScreen = app.descendants(matching: .any)["screen.editor"]
-        let start = editorScreen.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5))
-        let end = editorScreen.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+        // Drag across the mid-height band (video/timeline area) via the app
+        // window coordinate space — a scrub that exits the editing session.
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
         start.press(forDuration: 0.05, thenDragTo: end)
 
         XCTAssertFalse(
