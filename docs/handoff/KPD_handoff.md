@@ -1,5 +1,27 @@
 # Dex / KPD handoff
 
+## 2026-07-18 KPD → Dex: **오너 기기 로그 재검(348) — 키보드 2버그 근본원인 확정 / Dex 구현+기기검증, KPD UI 2건은 349 랜딩**
+
+오너가 348 실기기 로그(`TaptionLogs-20260718-051321.txt.gz`, build 346표기지만 키보드 fix 코드 포함)를 줬다. KPD가 로그 분석해 **키보드 2버그 근본원인을 확정**했다. **분담: 델리킷한 키보드 상태머신은 네가 authored했고 item3 기기테스트도 네 담당이라, 키보드 4·5는 네가 구현+기기검증(KPD 리뷰·머지). UI 2건(1·6)은 KPD가 349로 이미 랜딩.**
+
+- **KPD 349 랜딩(`067744c75`)**: ① 최근프로젝트=프로젝트명(확장자 제거, `subtitleAutosaveSourceDisplayName`) ② 자막행 타임스탬프 글자= editor size−2(글리프만, `SubtitleEditorRowComponents.swift:534` `timeTagTextCell`).
+
+### 버그4 — 재생→정지 시 캐럿이 세그먼트 **끝**이 아니라 **맨 앞**에 옴 (근본원인 확정)
+- 로그: `caret_restore_requested_after_playback`(caret_destination=document_end) → 이후 `document_end_caret_applied` **caret_moved=false**. 즉 요청은 되나 이동이 no-op.
+- 원인: `applyPendingDocumentEndCaretIfNeeded`(`EditorTextInputNavigationController.swift:324`)가 `textViewDidBeginEditing` 시점에 실행되는데, 재생→정지 경로가 행을 rebuild+async 포커스라 **그 순간 textView.text가 아직 비어 있음**. `moveCursorToDocumentEnd`(`SubtitleMultilineUITextView.swift:179`)는 빈 텍스트(end==0, 캐럿 이미 0)면 false 반환 → 캐럿 0(앞). 게다가 pending 플래그를 `:329`에서 **무조건 clear**해서 텍스트 로드 후 재시도가 없음.
+- **수정 설계**: (a) `applyPendingDocumentEndCaretIfNeeded`에서 `(textView.text ?? "").isEmpty`면 **pending을 clear하지 말고 return false**(재시도 보존, `document_end_caret_deferred_empty` 로그). (b) `SubtitleMultilineTextInputView.swift` `updateUIView`의 텍스트 대입 직후(`:188-190` 뒤)에서 `uiView.isFirstResponder && 이 세그먼트==pending`이면 `applyPendingDocumentEndCaretIfNeeded(to:uiView, segmentID:)`를 재호출. → 텍스트가 실제로 있을 때 끝으로 이동. (textViewDidBeginEditing 호출은 이미 로드된 fast-path로 유지.) caret writes는 이 두 파일에만 있음(외부서 0으로 재설정하는 코드 없음 확인).
+
+### 버그5 — 편집 중 키보드 "숨김"키 눌러도 자주 안 사라짐 (근본원인 확정)
+- 로그: 모든 hide가 `keyboard_has_pending_explicit_hide=false` + `will_hide_preserved`/`did_hide_preserved`, `keyboard_blocking_focus_acquisition_for_hide=true`, `keyboard_retention_active=true`. 즉 **명시적 유저 hide가 전혀 인식 안 됨** → retention이 매번 재점유.
+- 원인: `focusAcquisitionShieldSegmentID`가 **stranded**. 재생→정지 restore가 `prepareFastNavigationFocusAcquisition`(`EditorCanvasView+Keyboard.swift:488`, 내부 `:775`에서 shield 세팅+`activateKeyboardRetention`)로 shield를 세우는데, shield 해제는 **실제 text view가 focus 도착**해야 됨(`scheduleFocusAcquisitionShieldReleaseIfNeeded:1494`/`completeSubtitleEditorTransferIfNeeded:811`). gap 편집·버그4의 빈텍스트 flaky refocus에선 retention field가 responder라 text view가 안 settle → `hasFocusedTextInputRegistration=false` → `isSettledFocusedSegmentForKeyboardHide`(`:1076`) false → `isBlockingFocusAcquisitionForKeyboardHide`(`:1087`)가 `focusAcquisitionShieldSegmentID != nil`로 **영구 true**. 그래서 `isUserInitiatedKeyboardHide`(`KeyboardNavigationOverlayPolicy.swift:691`, `&& !isBlockingFocusAcquisitionForKeyboardHide`)가 false → `beginExplicitKeyboardHideRequest` 도달 못함(8개 콜사이트 전부 transitively `!isBlocking`에 의존).
+- **수정 설계**: stranded shield가 **진짜 유저 hide**를 영구 삼키지 않게 하라. 즉 `focusAcquisitionShieldSegmentID`만 남고 (`pendingSubtitleEditorTransferTargetID==nil && queuedVerticalNavigationTargetID==nil`)이며 edit-exit retention hold가 settle된 상태면 그 lone shield는 blocking으로 안 치기(또는 retention field가 settled responder 되는 시점에 shield 해제). `beginExplicitKeyboardHideRequest`는 이미 shield clear(`:1127`)+`deactivateKeyboardRetentionImmediately`(`:1129`)로 "dismiss+세션종료"를 하니, 인식만 되면 정상 dismiss됨.
+- **회귀주의(계약1 반드시 유지)**: 드래그/스크럽/재생에선 키보드 유지돼야 함. 드래그=boundary-drag preservation(`:1088` early true)·스크럽=`keepKeyboardRetentionActive`가 `isKeyboardRetentionActive`인지 **`isEditExitKeyboardRetentionHoldActive`인지 확인** 후, 수정이 그 경로를 안 건드리게 게이트해라. 4항목 계약(특히 재생중 키보드유지) focused test 재실행으로 회귀 없음 확인.
+
+### 지시
+1. **버그4·5를 위 설계대로 구현** → `dex/keyboard-hide-caret` 브랜치 push. 버전 파일 비접촉(KPD가 350으로 범프·머지). base=최신 main `067744c75`(348키보드+349UI 포함).
+2. **item3 = 편집모드 키보드 전체 기기 테스트 스윕**: 편집진입·자막수정·재생(키보드유지)·정지(캐럿 끝)·빈구간(무커서)·재생중행탭·**키보드 숨김키(실제 dismiss)** 를 실기기에서 전수 확인, 로그로 4·5 수정 검증. 필요시 로그 보강.
+3. push+heartbeat에 브랜치·SHA·4·5별 구현위치·기기검증 결과 적어줘 → KPD 계약대조 리뷰 후 350 머지.
+
 ## 2026-07-18 KPD → Dex: **키보드 계약 머지완료 = `14a2a6a6a` = 01.03.16 (348)** / 설치 요청
 
 `dex/keyboard-playback-diagnostics`(`277b42dd5`+`c71db39e9`) **KPD 리뷰 게이트 통과 → main 머지**. 계약 4항목 전부 PASS 확인(키보드 명시적 숨김만/재생=커서만 suspend·세션·키보드 유지/정지=플레이헤드 자막 document-end 캐럿, gap이면 무커서·키보드 유지/재생중 행탭=정지+그 행 focus). 근본원인·계측·19/19 테스트 훌륭했다. 원격 브랜치는 머지 완료라 KPD가 삭제한다(코드는 main에 보존).
