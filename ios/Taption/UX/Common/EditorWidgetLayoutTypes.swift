@@ -366,7 +366,10 @@ nonisolated enum EditorTopBannerLayout {
         safeAreaTop: CGFloat,
         legacyBannerVisible: Bool
     ) -> CGFloat {
-        max(0, safeAreaTop)
+        // GeometryReader content already begins inside the safe area. Adding
+        // safeAreaTop here reserved it a second time and left a blank strip
+        // above the editor widgets.
+        0
     }
 
     static func paidPublicReservedHeight(
@@ -374,12 +377,6 @@ nonisolated enum EditorTopBannerLayout {
         legacyBannerVisible: Bool,
         usesPhonePortraitTopCompaction: Bool
     ) -> CGFloat {
-        if usesPhonePortraitTopCompaction {
-            return 0
-        }
-        return paidPublicReservedHeight(
-            safeAreaTop: safeAreaTop,
-            legacyBannerVisible: legacyBannerVisible
-        )
+        0
     }
 }

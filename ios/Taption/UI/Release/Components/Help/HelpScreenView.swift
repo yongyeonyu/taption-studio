@@ -356,7 +356,7 @@ private struct HelpHeaderView: View {
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 14)
-        .background(Color(red: 0.02, green: 0.022, blue: 0.026))
+        .background(editorInterfaceSettings.palette.appBackground)
         .overlay(alignment: .bottom) {
             DividerLine()
         }
@@ -717,7 +717,7 @@ private struct HelpTopicNavigationControlView: View {
         }
         .padding(.horizontal, 24)
         .padding(.vertical, 8)
-        .background(Color(red: 0.02, green: 0.022, blue: 0.026))
+        .background(editorInterfaceSettings.palette.appBackground)
         .overlay(alignment: .top) {
             DividerLine()
         }

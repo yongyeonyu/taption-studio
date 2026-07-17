@@ -613,12 +613,12 @@ struct EditorWidgetLayoutTests {
         #expect(videoPlayerFrame?.width ?? 0 > size.width * 0.38)
     }
 
-    @Test func paidPublicReservedHeightIgnoresLegacyBannerVisibility() {
+    @Test func paidPublicLayoutDoesNotDoubleReserveTheSafeArea() {
         #expect(
             EditorTopBannerLayout.paidPublicReservedHeight(
                 safeAreaTop: 24,
                 legacyBannerVisible: true
-            ) == 24
+            ) == 0
         )
         #expect(
             EditorTopBannerLayout.paidPublicReservedHeight(
@@ -647,7 +647,7 @@ struct EditorWidgetLayoutTests {
                 safeAreaTop: 59,
                 legacyBannerVisible: true,
                 usesPhonePortraitTopCompaction: false
-            ) == 59
+            ) == 0
         )
     }
 

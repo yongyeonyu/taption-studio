@@ -717,8 +717,8 @@ struct PlaybackPositionBadgeView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityIdentifier("label.video.frame")
         }
-        .padding(.horizontal, compact ? 6 : 8)
-        .frame(width: compact ? 88 : 112, height: 34, alignment: .topLeading)
+        .padding(.horizontal, 6)
+        .frame(width: compact ? 82 : 98, height: 30, alignment: .topLeading)
         .background(Color.black.opacity(0.5))
         .overlay(
             RoundedRectangle(cornerRadius: 0)

@@ -27,9 +27,10 @@ nonisolated enum VideoPlayerPanelViewportPolicy {
               size.height > 0 else {
             return .zero
         }
-        let inlineMenuBottomY = EditorTopChromePresentation.controlsTopInset(
-            forPanelHeight: size.height
-        ) + (compact ? compactMenuRailControlHeight : menuRailControlHeight)
+        // The menu rail owns the entire top band. Starting the stage after an
+        // additional proportional inset produced a visible empty strip between
+        // the Canvas button and the video.
+        let inlineMenuBottomY = compact ? compactMenuRailControlHeight : menuRailControlHeight
         let baselineY = min(
             max(0, inlineMenuBottomY - max(0, topMenuRailLift)),
             max(0, size.height - 1)
@@ -414,8 +415,6 @@ struct VideoPlayerPanelView: View {
                             compact: compact,
                             onRequestFrameJump: onRequestFrameJump
                         )
-                        .padding(.leading, 1)
-                        .padding(.bottom, 1)
                     }
                 }
                 .overlay(alignment: .trailing) {

@@ -201,6 +201,46 @@ struct EditorLayoutSplitHandleLayer: View {
     }
 }
 
+/// One non-interactive chrome layer owns the pad-landscape panel boundaries,
+/// so the center divider and the full-width waveform boundary cannot drift in
+/// color, opacity, or thickness between individual widgets.
+struct EditorPanelBoundaryLayer: View {
+    let layout: EditorPadLandscapeLayout
+    let topReservedHeight: CGFloat
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Rectangle()
+                .fill(editorInterfaceSettings.palette.divider)
+                .frame(
+                    width: EditorTopChromePresentation.interWidgetDividerThickness,
+                    height: layout.topHeight
+                )
+                .offset(
+                    x: layout.horizontalSplitX
+                        - EditorTopChromePresentation.interWidgetDividerThickness / 2,
+                    y: topReservedHeight
+                )
+
+            Rectangle()
+                .fill(editorInterfaceSettings.palette.divider)
+                .frame(
+                    width: layout.canvasSize.width,
+                    height: EditorTopChromePresentation.interWidgetDividerThickness
+                )
+                .offset(
+                    x: 0,
+                    y: topReservedHeight + layout.verticalSplitY
+                        - EditorTopChromePresentation.interWidgetDividerThickness / 2
+                )
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 struct EditorLayoutEditingBottomLeftHandleView: View {
     let layout: EditorPadLandscapeLayout
     let onPreferenceChanged: (EditorWidgetLayoutPreference?) -> Void

@@ -221,6 +221,12 @@ extension EditorCanvasView {
         containerHeight: CGFloat
     ) -> some View {
         ZStack(alignment: .topLeading) {
+            if let padLandscapeLayout {
+                EditorPanelBoundaryLayer(
+                    layout: padLandscapeLayout,
+                    topReservedHeight: topReservedHeight
+                )
+            }
             if let waveformWidgetFrame,
                let subtitleSegmentsWidgetFrame,
                let playheadBridge = timelinePlayheadBridge(
