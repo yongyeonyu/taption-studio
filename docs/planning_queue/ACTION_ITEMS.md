@@ -112,6 +112,16 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 
 ## Priority 1 — current-session device inputs
 
+### 8–60초 read-only 밴드 정적 텍스트 미표시 (의도적 보류) — 2026-07-17
+
+- v337이 밴드에서 세그먼트를 고대비 aggregated bar로 복구했지만, 정적 텍스트
+  타일은 여전히 물질화되지 않는다(`materializesTextAndEditBodies`가
+  `allowsTimelineEditing` 게이트). 자막-only 프로젝트는 같은 줌에서 텍스트가
+  보이므로 오너가 차이를 체감할 수 있다.
+- 밴드는 `usesLowZoomFullRangeRenderWindow`로 렌더 윈도가 0…totalFrames라
+  전 블록 텍스트 물질화는 비용 폭발 — 후속 시 밴드 전용 렌더 윈도 협착을
+  동반해야 한다. 오너가 바 표시로 부족하다고 하면 착수.
+
 ### project browser Cancel이 iPad에서 sheet를 안 닫음 (선재 의심) — 2026-07-17
 
 - `testProjectBrowserSharedPopupChromePreservesActionsAndCancel` iPad 2회 연속 FAIL
