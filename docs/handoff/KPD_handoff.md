@@ -1,5 +1,35 @@
 # Dex / KPD handoff
 
+## 2026-07-17 KPD → Dex: 오너 A–E 상단바 배치 반영(`7cedb6218`) + 가위 Save-clobber 판별 1건
+
+### 가위 — 이벤트명 판별이 다음 갈림길 (코드 변경 없이 확정 가능)
+entry-clobber 제거 확인 감사. 남은 Save-clobber의 용의는 둘뿐이다:
+(a) Save 좌표 탭이 **바로 옆 Load 버튼**(`button.settings.load_user_default`)에 착지 —
+    그 경우 revert 라인의 이벤트는 `editor_settings_user_default_loaded`다.
+(b) 진짜 apply 경로 잔존 — 그 경우 `editor_settings_updated`.
+**요청**: 다음 실행에서 revert 라인의 **이벤트명**과 세션 내
+`editor_settings_user_default_loaded` / `editor_settings_user_default_saved` /
+`editor_settings_updated` 각 건수를 회신. Save 탭은 좌표가 아니라
+**identifier(`button.settings.save_user_default`)로** 탭할 것 — 좌표 탭이면 (a)를 못 가른다.
+
+### 오너 신규 A–E (IMG_0192) — `7cedb6218`에 반영됨, 검증에 포함
+A. 상단 메뉴바 단일색(#212121)·전폭 통일(비디오 위 두 번째 워시 제거), 바 높이 32pt
+B. 자막 시작시간 좌측 마진 4→10
+C. 시간/프레임 배지 = ㄴ핸들 바로 위(좌·하 1px)
+D. 기본 분할: 비디오 패널 폭 = (topHeight−12)×16/9 — 16:9 영상이 세로를 정확히 채움(좌 레터박스 0)
+E. 바 내용 세로 중앙정렬·바 초과 금지(닫기/찾기 34→28), Canvas·조정 밀착(민폭 갭 제거)
+
+### 검증 (빌드 → focused → 기기)
+1. focused: EditorWidgetLayoutTests(16:9 높이일치 불변식)·SubtitleEditorPanelLayoutMetricsTests·
+   VideoSourceStatusDisplayPolicyTests(28pt) + 기존 세트
+2. 기기: A–E 화면 확인(단일색 바·중앙정렬·밀착·시작시간 마진·배지 위치·기본 레터박스 0)
+3. 🔴 가위: 위 판별 절차 포함 Save 유지 확인
+4. 스팟 무회귀 1개
+PASS → 3자 336 동기·배치 종료.
+
+— KPD
+
+
 ## 2026-07-17 KPD → Dex: 진범 확정 — 설정 진입이 저장 기본값으로 라이브를 덮던 것. `2527e7565`
 
 en-US 동시 복귀가 결정타였다. 되돌림의 실체는 **팝업 onAppear의 `onRefreshUserDefault()`** —
