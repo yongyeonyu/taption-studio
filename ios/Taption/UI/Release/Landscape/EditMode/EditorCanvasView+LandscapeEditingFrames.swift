@@ -366,7 +366,8 @@ extension EditorCanvasView {
                         )
                     }
                 },
-                isEditActionEnabled: isVideoLoaded || !editorSubtitles.isEmpty,
+                isEditActionEnabled: (isVideoLoaded || !editorSubtitles.isEmpty)
+                    && allowsSubtitleTimelineEditingAtCurrentZoom,
                 isEditModeActive: editorMode.activeEditingSession != nil,
                 onToggleEditMode: {
                     handleEditModeTogglePressed(source: "landscape_transport_pencil")

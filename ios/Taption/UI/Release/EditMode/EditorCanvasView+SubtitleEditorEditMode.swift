@@ -162,6 +162,19 @@ extension EditorCanvasView {
         case .exitEditing:
             commitAndExitSubtitleEditing(source: source)
         case .enterEditing:
+            // The editing gate is zoom-dependent; bail BEFORE pausing or
+            // creating a gap subtitle so a blocked pencil press has no side
+            // effects (review finding: low zoom paused + inserted silently).
+            guard allowsSubtitleTimelineEditingAtCurrentZoom else {
+                logEditorInteractionTrace(
+                    action: "edit_mode_toggle",
+                    phase: "blocked_zoom_gate",
+                    source: source,
+                    fields: ["input_scene": .string(editorInputScene.rawValue)],
+                    flush: true
+                )
+                return
+            }
             if isPlaying {
                 // 재생 중 연필 = 일시정지 후 진입 (커서는 재생과 공존 금지).
                 onTogglePlayback()

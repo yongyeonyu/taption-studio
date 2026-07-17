@@ -1189,6 +1189,21 @@ extension EditorCanvasView {
             // acquisition shield drains.
             return
         } else if textInputNavigationController.isKeyboardRetentionActive {
+            // Owner (07-18): after a deliberate exit (pencil re-tap, soft
+            // return, drag) the edit-exit hold keeps retention active with NO
+            // session — the deferred blur from the torn-down text view must
+            // not resurrect `.editing` here (it re-latched the pencil, killed
+            // play, and revived the drag flicker).
+            guard editorMode.activeEditingSession != nil else {
+                logEditorInteractionTrace(
+                    action: "text_focus",
+                    phase: "blur_ignored_edit_exit_hold",
+                    source: "\(mode)",
+                    fields: ["target_segment_id": .string(segmentID.uuidString)],
+                    flush: true
+                )
+                return
+            }
             let preservedSegmentID = textInputNavigationController.keyboardNavigationCurrentSegmentID(
                 fallback: selectedSubtitleID ?? segmentID
             ) ?? segmentID
@@ -1422,6 +1437,10 @@ extension EditorCanvasView {
         let shouldLogTransition = !isHardwareKeyboardConnected || keyboardHeight > 0
         isHardwareKeyboardConnected = true
         keyboardHeight = 0
+        // Owner (07-18): a hardware keyboard makes the soft-keyboard hold
+        // meaningless, and the hidden field would starve the shortcut
+        // responder (Space/F2 dead) — end the hold, keep session retention.
+        textInputNavigationController.endEditExitKeyboardRetentionHoldForHardwareKeyboard()
         guard shouldLogTransition else { return }
         logEditorInteractionTrace(
             action: "hardware_keyboard_activity",

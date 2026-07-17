@@ -319,8 +319,15 @@ struct SegmentTimelineBlockView: View, Equatable {
                                 }
                             },
                             onDoubleTap: {
-                                // 삭제 금지: 더블클릭으로 텍스트 편집 진입
-                                onBeginTextEditing(segment.id)
+                                // Owner (07-18, KEYBOARD_INPUT_SCENES.md):
+                                // entry is pencil/F2-only. A double tap
+                                // retargets an ACTIVE session; without one it
+                                // selects, exactly like a single tap.
+                                if shouldTransferEditingSessionOnSingleTap {
+                                    onBeginTextEditing(segment.id)
+                                } else {
+                                    onSelectSegment(segment.id, nil)
+                                }
                             },
                             onLongPressBegan: { startX in
                                 guard allowsLongPressMerge else { return }

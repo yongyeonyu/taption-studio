@@ -25,6 +25,10 @@ extension SegmentTimelineBlockView {
         TapGesture(count: 2)
             .onEnded {
                 guard !isInteractionLocked, !isTextEditing, !block.segment.isGap else { return }
+                // Owner (07-18): entry is pencil/F2-only — double tap only
+                // retargets an active session (selection was already primed
+                // by the touch-selection gesture).
+                guard shouldTransferEditingSessionOnSingleTap else { return }
                 onBeginTextEditing(block.segment.id)
             }
     }
@@ -187,6 +191,7 @@ extension SegmentTimelineBlockView {
             timestamp: value.time.timeIntervalSinceReferenceDate
         )
         guard isDoubleTap else { return }
+        guard shouldTransferEditingSessionOnSingleTap else { return }
         onBeginTextEditing(block.segment.id)
     }
 

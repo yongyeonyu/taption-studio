@@ -434,7 +434,14 @@ extension EditorCanvasView {
         case .subtitleEditor:
             let suppressSubtitleEditorRowTextFocus = editingTimelineSubtitleID != nil
                 || isTimelineSubtitleTextFocused
-            let subtitleEditorPlaybackTargetID = isPlaying ? (activeSubtitleID ?? selectedSubtitleID) : nil
+            // Owner (07-18, KEYBOARD_INPUT_SCENES.md): playback never
+            // centers the list — only pencil-editing scenes do. This is the
+            // second scroll path (visibleTarget .playback); the allowsFollow
+            // gate alone did not cover it.
+            let subtitleEditorPlaybackTargetID =
+                isPlaying && editorInputScene.allowsActiveSubtitleCentering
+                ? (activeSubtitleID ?? selectedSubtitleID)
+                : nil
             // Owner directive: the playback row must not reach the panel's
             // selection chrome while playing. `subtitleEditorPlaybackTargetID`
             // stays live for the scroll-follow `visibleTarget:` below.
@@ -494,7 +501,13 @@ extension EditorCanvasView {
                 onEditorLayoutResizePreferenceChanged: { preference in
                     activeEditorLayoutPreference = preference
                 },
-                onDismissEditingTouch: dismissActiveSubtitleEditor,
+                onDismissEditingTouch: {
+                    if editorMode.activeEditingSession != nil {
+                        commitAndExitSubtitleEditing(source: "editing_dismiss_touch")
+                    } else {
+                        dismissActiveSubtitleEditor()
+                    }
+                },
                 onBeginTextEditing: beginSubtitleEditorTextEditing,
                 onTextFocusChanged: handleSubtitleEditorTextFocusChanged,
                 onKeyboardEscapePressed: handleKeyboardEscapePressed,
@@ -770,10 +783,22 @@ extension EditorCanvasView {
                 callbacks: TimelineInteractionCallbacks(
                     onTouchSelectSubtitleSegment: touchSelectTimelineSubtitleSegment,
                     onSelectSubtitleSegment: selectTimelineSubtitleSegment,
-                    onDismissEditingTouch: dismissActiveSubtitleEditor,
+                    onDismissEditingTouch: {
+                        // Owner (07-18): a session-ending touch exits with the
+                        // scene's style (internal keeps the keyboard); without
+                        // a session the legacy dismiss still sweeps stray state.
+                        if editorMode.activeEditingSession != nil {
+                            commitAndExitSubtitleEditing(source: "editing_dismiss_touch")
+                        } else {
+                            dismissActiveSubtitleEditor()
+                        }
+                    },
                     onAddSubtitleFromSilenceSegment: onAddSubtitleFromSilenceSegment,
                     onRequestSilencePlayheadAdd: requestSilencePlayheadAdd,
                     onBeginSubtitleTextEditing: beginTimelineSubtitleTextEditing,
+                    onKeyboardReturnCommit: {
+                        commitAndExitSubtitleEditing(source: "return_key_embedded_timeline")
+                    },
                     onEditSubtitleText: onEditSubtitleText,
                     onTimelineTextFocusChanged: handleTimelineTextFocusChanged,
                     onRequestSubtitleSplit: requestSubtitleSplit,
@@ -1049,7 +1074,8 @@ extension EditorCanvasView {
                             : AppUIStrings.clipScissorsSelectedMessage
                     )
                 },
-                isEditActionEnabled: isVideoLoaded || !editorSubtitles.isEmpty,
+                isEditActionEnabled: (isVideoLoaded || !editorSubtitles.isEmpty)
+                    && allowsSubtitleTimelineEditingAtCurrentZoom,
                 isEditModeActive: editorMode.activeEditingSession != nil,
                 onToggleEditMode: {
                     handleEditModeTogglePressed(source: "transport_pencil")

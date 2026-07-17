@@ -330,7 +330,12 @@ final class EditorTextInputNavigationController: ObservableObject {
         let hadRetentionInput = keyboardRetentionInputSegmentID != nil
         let hadFocusAcquisitionShield = focusAcquisitionShieldSegmentID != nil
         let hadBoundaryDragKeyboardPreservation = boundaryDragKeyboardPreservationSegmentID != nil
-        let hadKeyboardRetention = isKeyboardRetentionActive
+        // Owner (07-18): the edit-exit hold is the residual-keyboard
+        // substate — ordinary navigation must leave it alone (only the hide
+        // key / new session / HW connect end it).
+        let releasesKeyboardRetention =
+            isKeyboardRetentionActive && !isEditExitKeyboardRetentionHoldActive
+        let hadKeyboardRetention = releasesKeyboardRetention
         let hadTransientState =
             hadActiveRegistration
             || hadPendingTransfer
@@ -355,7 +360,9 @@ final class EditorTextInputNavigationController: ObservableObject {
         keyboardRetentionInputSegmentID = nil
         focusAcquisitionShieldSegmentID = nil
         clearBoundaryDragKeyboardPreservation()
-        deactivateKeyboardRetentionImmediately()
+        if releasesKeyboardRetention {
+            deactivateKeyboardRetentionImmediately()
+        }
         logLifecycle(
             phase: "normal_timeline_navigation_state_released",
             fields: [
@@ -1276,6 +1283,9 @@ final class EditorTextInputNavigationController: ObservableObject {
         let wasActive = isKeyboardRetentionActive
         cancelPendingKeyboardRetentionRelease()
         isKeyboardRetentionActive = true
+        // A session-driven transfer owns retention again — the post-exit hold
+        // semantics end here.
+        isEditExitKeyboardRetentionHoldActive = false
         if !wasActive {
             logLifecycle(phase: "keyboard_retention_activated", flush: true)
         }
@@ -1297,11 +1307,18 @@ final class EditorTextInputNavigationController: ObservableObject {
     /// holds it until the system hide key or the next pencil entry takes
     /// over. Unlike transfer retention this hold has NO auto-release timer;
     /// call before the session teardown resigns the text view.
+    /// True while the retention field holds the keyboard AFTER an edit-exit
+    /// (KEYBOARD_INPUT_SCENES.md residual-keyboard substate). Ordinary
+    /// navigation must not tear this hold down — only the hide key, a new
+    /// editing session, or a hardware-keyboard connect ends it.
+    private(set) var isEditExitKeyboardRetentionHoldActive = false
+
     func beginEditExitKeyboardRetentionHold() {
         guard !isExplicitKeyboardHideSuppressionActive else { return }
         cancelPendingKeyboardRetentionRelease()
         let wasActive = isKeyboardRetentionActive
         isKeyboardRetentionActive = true
+        isEditExitKeyboardRetentionHoldActive = true
         if let keyboardRetentionTextField,
            keyboardRetentionTextField.window != nil,
            !keyboardRetentionTextField.isFirstResponder {
@@ -1317,6 +1334,15 @@ final class EditorTextInputNavigationController: ObservableObject {
         } else {
             logLifecycle(phase: "keyboard_retention_edit_exit_hold", flush: true)
         }
+    }
+
+    /// A hardware keyboard just became active: the soft-keyboard hold has
+    /// nothing to hold any more, and leaving the hidden field as first
+    /// responder would starve the global shortcut responder (Space/F2 dead).
+    func endEditExitKeyboardRetentionHoldForHardwareKeyboard() {
+        guard isEditExitKeyboardRetentionHoldActive else { return }
+        deactivateKeyboardRetentionImmediately()
+        logLifecycle(phase: "keyboard_retention_edit_exit_hold_ended_hardware", flush: true)
     }
 
     /// Hands responder ownership to the stable hidden field immediately before
@@ -1400,6 +1426,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     private func deactivateKeyboardRetentionImmediately() {
         cancelPendingKeyboardRetentionRelease()
         isKeyboardRetentionActive = false
+        isEditExitKeyboardRetentionHoldActive = false
         guard let keyboardRetentionTextField,
               keyboardRetentionTextField.isFirstResponder else {
             return

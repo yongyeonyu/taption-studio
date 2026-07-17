@@ -218,6 +218,14 @@ final class SubtitleMultilineUITextView: UITextView {
             return
         }
 
+        // Owner (07-18, KEYBOARD_INPUT_SCENES.md): F2 is a toggle — while the
+        // global responder is resigned during editing, the text view itself
+        // routes F2 to the same save-and-exit as Enter.
+        if key.keyCode == .keyboardF2 {
+            onReturnWithoutShift?()
+            return
+        }
+
         if key.keyCode == .keyboardLeftShift || key.keyCode == .keyboardRightShift {
             guard !isShiftOnlyPressActive else { return }
             isShiftOnlyPressActive = true

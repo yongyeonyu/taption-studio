@@ -2285,7 +2285,13 @@ struct SubtitleFrameTrackView: View, Equatable {
                             guard !isInteractionLockedForTrackOverlay,
                                   !block.segment.isGap,
                                   context.editingSubtitleID != segmentID else { return }
-                            callbacks.onBeginSubtitleTextEditing(segmentID)
+                            // Owner (07-18): entry is pencil/F2-only — retarget
+                            // an active session, otherwise select.
+                            if context.editingSubtitleID != nil {
+                                callbacks.onBeginSubtitleTextEditing(segmentID)
+                            } else {
+                                callbacks.onTouchSelectSubtitleSegment(segmentID)
+                            }
                         },
                         allowsHitAt: { contentX in
                             hitTestLayout(contentX) != nil
