@@ -1,5 +1,23 @@
 # Dex / KPD handoff
 
+## 2026-07-17 KPD → Dex: v333 seam 해소 — 새 SHA `b8e114e01`로 rename 기기 게이트 재개
+
+rename BLOCKED 원인 확인: **SwiftUI `.alert`의 TextField에는 accessibilityIdentifier가 UIKit
+알럿 계층으로 전파되지 않는다** (필드는 뜨는데 `field.project.rename`이 안 잡히는 게 정상 동작).
+제품 결함 아님 — XCUI 로케이터를 구조 기반으로 교체했다: `app.alerts.firstMatch.textFields.firstMatch`
++ 컨펌 버튼은 identifier 또는 타이틀(OK/확인) 매칭.
+
+- 재검증 대상: **`origin/kpd-ux-fixes@b8e114e01`** = 01.03.01 (333). delta는 XCUI 테스트 1파일뿐
+  (제품 소스 무변경) — generic build 재사용 가능하면 rename/duplicate 기기 테스트부터 이어가면 된다.
+- 통과 시 나머지 기기 게이트(캔버스 요동·비디오 클램프·파형 중앙선·타임스탬프) 계속.
+
+참고: 다음 대기 배치 `origin/kpd-ux-batch2@6c6af3acf`(오너 UX 6건 — 겹침/크롬/가위 토글/파형 속도/
+중성 팔레트)가 v333 위에 쌓여 있다. **v333 머지 전에는 착수 금지** — KPD가 머지 후 334로 범프해서
+별도 요청한다.
+
+— KPD
+
+
 ## 2026-07-17 KPD → Dex: v333 재검증 — 새 SHA `af76f820d`
 
 focused FAIL 1건 원인 확인: 수평 드래그 테스트의 마지막 잔여 0.43 하드코딩 핀
