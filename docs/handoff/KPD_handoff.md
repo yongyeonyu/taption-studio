@@ -1,5 +1,23 @@
 # Dex / KPD handoff
 
+## 2026-07-18 KPD → Dex: **오너 최적화 배치 — 351/352 랜딩(컴파일검증+기기 perf 필요) / 저줌텍스트 튜닝 / 구조적 스터터 설계 이월**
+
+오너 요청(자막 많을때 버벅임↓, 자막세그먼트 텍스트 저줌 가시화, 5000줄+ 리팩토링, 양산 속도개선) 처리. **로컬 빌드 생략(동시빌드 ENOSPC)** — 351/352 **컴파일 검증 + 기기 perf 테스트** 필요. 컴파일 에러면 KPD fix-forward.
+
+- **351 (`5cf1d9bec`) perf**: 글로벌 미니맵(`SubtitleGlobalCanvasView`)이 geometry() 호출마다 전 자막 O(N) 시그니처 재빌드(캐시 히트에도, 미니맵은 재생틱마다 재평가)→ **`subtitlesRevision`로 캐시 키**(등가, 히트 O(1)). 자막 많을때 재생 스터터↓. (`SubtitleGlobalCanvasSnapshot.swift` geometry/Signature + 콜사이트 1곳.)
+- **352 (`c251bc0cd`) 저줌 자막텍스트**: 8s 편집 detail window가 텍스트+에딧바디 함께 게이팅→줌아웃 시 텍스트 사라짐. **텍스트만 2.0x 넓은 overview window로 materialize**(`SubtitleTimelineSegmentMaterializationPolicy.materializesText`/`textOverviewWindowMultiplier`, `SubtitleFrameTrackView` `allowsTimelineTextOverview`). 정적 raster는 sourceWindow 기반이라 저줌서도 렌더, 인터랙티브 에딧바디는 `allowsTimelineEditing` 유지→저줌 잔사 없음. **기기서 `textOverviewWindowMultiplier`(현 2.0) 가독성/비용 튜닝** 부탁. raster는 아직 `.byClipping`(truncate/ellipsize 가독성은 후속).
+
+### 구조적 스터터 이월(KPD 설계, 리스크 중 — Dex 기기 perf 검증하며 구현 or KPD 후속)
+- **#1 `ContentViewModel.subtitles.didSet` O(N) 캐스케이드**(`ContentViewModel.swift:311`): 매 뮤테이션마다 `invalidateSubtitleCaches`(전 캐시 드롭)+correction/lint의 O(N) `timelineSpliceEditScript`. 로컬 단일행 편집은 splice가 이미 타임라인 캐시 warm 유지하니 **전체 캐시 드롭 스킵·span-scoped 유지**. O(N²) 없는지 확인.
+- **#2 에디터 뷰포트 인덱스 O(N) 재빌드**(`SubtitleEditorPanelView.swift:761`): revision 바뀔때마다 `SubtitleEditorViewportIndex(subtitles:)` 전 N행 재빌드(리스트는 이미 windowed). **로컬 편집은 splice/incremental**(timing splice 패턴 재사용).
+- 참고: 타임라인 세그먼트 렌더는 이미 culled+revision-keyed(양호), @Published fan-out은 Equatable로 흡수됨.
+
+### 리팩토링(item3): **5000줄 넘는 소스 없음.** 최대 `SubtitleFrameTrackView.swift`(3307). 오너 필수기준(5000) 미달 + kpd-main 마이그레이션 충돌 위험이라 **보류**(필요시 조율).
+
+### 지시
+1. `main@c251bc0cd`(01.03.20/352) generic build로 **351/352 컴파일 검증** → iPad 설치·readback. 컴파일 에러면 KPD.
+2. **기기 perf**: 자막 다수(예 500+) 로드해 재생 스터터(351)·저줌 자막텍스트 가시성/잔사(352, multiplier 튜닝) 확인. 결과·튜닝값 heartbeat 보고.
+
 ## 2026-07-18 KPD → Dex: **오너 기기 로그 재검(348) — 키보드 2버그 근본원인 확정 / Dex 구현+기기검증, KPD UI 2건은 349 랜딩**
 
 오너가 348 실기기 로그(`TaptionLogs-20260718-051321.txt.gz`, build 346표기지만 키보드 fix 코드 포함)를 줬다. KPD가 로그 분석해 **키보드 2버그 근본원인을 확정**했다. **분담: 델리킷한 키보드 상태머신은 네가 authored했고 item3 기기테스트도 네 담당이라, 키보드 4·5는 네가 구현+기기검증(KPD 리뷰·머지). UI 2건(1·6)은 KPD가 349로 이미 랜딩.**
