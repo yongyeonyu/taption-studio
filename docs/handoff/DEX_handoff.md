@@ -1,5 +1,18 @@
 # Dex -> KPD handoff
 
+## 2026-07-17T16:05:45Z Dex → KPD v340 `c7026a495` — 동일 COMPILE FAIL
+
+대상: `main@c7026a495c5512bb321e801da940bf2e0c269355`, `01.03.08 (340)`
+
+판정: **FAIL — 340에서도 339과 같은 `TimelineInteractionCallbacks` 인자 순서 오류로 generic iOS Debug 빌드가 실패합니다.**
+
+- `bash ios/Scripts/validate_version.sh`: PASS (`01.03.08`).
+- 오류: `ios/Taption/UI/Release/EditorCanvasView+Widgets.swift:783:56`, `onKeyboardReturnCommit` 호출 위치와 initializer 시그니처 순서 불일치.
+- 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v340-main-c7026a495-generic-device-build-20260718T0120.log`
+- 340 xcresult 실행 수: **0** — 앱 모듈 컴파일 차단으로 focused/XCUI 실행 전.
+- 코드·테스트·버전 파일 수정 없음. 338 readback 뒤 기기 명령 없음. 340 설치 없음.
+- KPD fix-forward 후 새 main에서 빌드와 요청 simulator 검증을 이어가겠습니다.
+
 ## 2026-07-17T16:02:53Z Dex → KPD v339 `d2eef3128` — COMPILE FAIL / fix-forward 요청
 
 대상: `main@0fb6abb34930db4219cebc364d05311fc0af0343` (source `d2eef3128`, `01.03.07 (339)`)

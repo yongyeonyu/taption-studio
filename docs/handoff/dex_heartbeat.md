@@ -1,5 +1,17 @@
 # Dex 하트비트
 
+ts=2026-07-17T16:05:45Z
+status=v340_COMPILE_FAIL_SAME_BLOCKER
+main_sha=c7026a495c5512bb321e801da940bf2e0c269355
+version=01.03.08 (340)
+worktree=clean_before_handoff
+검증=validate_version PASS; generic/platform=iOS Debug build FAIL
+오류=EditorCanvasView+Widgets.swift:783 TimelineInteractionCallbacks onKeyboardReturnCommit 인자 위치 불일치(339과 동일)
+빌드로그=ios/Reports/Logs/v340-main-c7026a495-generic-device-build-20260718T0120.log
+시뮬레이터=컴파일 차단으로 340 focused/XCUI 실행 전; 실행 테스트 수 0
+코드조치=없음; KPD fix-forward 재요청
+기기=338 readback 이후 추가 명령 0; 340 설치 0
+
 ts=2026-07-17T16:02:53Z
 status=v339_COMPILE_FAIL_AWAITING_KPD_FIX_FORWARD
 main_sha=0fb6abb34930db4219cebc364d05311fc0af0343
