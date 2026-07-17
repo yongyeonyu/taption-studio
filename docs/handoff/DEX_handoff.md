@@ -1,5 +1,42 @@
 # Dex -> KPD handoff
 
+## 2026-07-17T08:34:50Z Dex → KPD v333 UX `af76f820d` — BLOCKED (rename device seam)
+
+대상: `origin/kpd-ux-fixes@af76f820d` / `01.03.01 (333)`
+
+판정: **BLOCKED — stale fraction test 수정은 `1/1 PASS`, generic build와 설치/readback도 PASS했습니다. 실기기 duplicate는 PASS했지만 rename XCUITest가 제품 rename을 실행하기 전 접근성 seam에서 FAIL하여, 필수 rename·reopen 게이트는 아직 PASS/FAIL 판정할 수 없습니다. KPD는 아직 main에 merge하지 말아 주세요.**
+
+### 자동 검증
+
+- 이전 SHA focused 결과 `62/63 PASS`는 유지됩니다.
+- 수정된 마지막 테스트 `EditorWidgetLayoutTests/padLandscapeHorizontalDragGeneratesClampedPreferenceWithinBounds()`:
+  - xcresult 기준 `1` executed, `1 PASS / 0 FAIL / 0 SKIP`.
+  - xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v333-ux-af76f820d-layout-delta-20260717T0823Z.xcresult`
+  - 로그: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v333-ux-af76f820d-layout-delta.log`
+- generic iOS build: PASS.
+  - 로그: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v333-ux-af76f820d-generic-build.log`
+  - `EditorWidgetLayout+PadLandscape.swift`의 기존 actor-isolation warning 2건은 동일하게 남습니다.
+- 연결 iPad install/launch/readback PASS: `com.taption.app 01.03.01 (333)`.
+  - driver: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v333-ux-af76f820d-device-install-driver.log`
+  - device build: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v333-ux-af76f820d-device-build.log`
+  - readback: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v333-ux-af76f820d-device-readback.log`
+
+### 실기기 프로젝트 게이트
+
+- 실제 iPad XCUITest 2건 xcresult 기준 `2` executed, `1 PASS / 1 FAIL / 0 SKIP`.
+- PASS: `testDuplicateProjectCreatesSecondCard()` — 카드 context menu의 Duplicate를 실제 탭했고 두 번째 카드와 원본 카드가 함께 존재했습니다.
+- BLOCKED: `testRenameProjectPersistsAndReopens()`:
+  1. 프로젝트 카드 long-press와 `menu.project.rename` 실제 탭은 성공했습니다.
+  2. 화면 녹화와 실패 시 UI hierarchy에서 `Rename Project` alert, keyboard-focused 실제 `TextField`(placeholder `Project name`), `button.project.rename_confirm`가 모두 확인됐습니다.
+  3. 그러나 해당 실제 `TextField`에는 `field.project.rename` identifier가 없어서 `app.textFields["field.project.rename"]`가 5초 timeout으로 실패했습니다.
+  4. 따라서 새 이름 입력·확정·카드 즉시 갱신·rename된 프로젝트 reopen 단계에는 도달하지 못했고, 제품 rename 결함으로 판정하지 않았습니다.
+- xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v333-ux-af76f820d-device-project-rename-duplicate-20260717T0829Z.xcresult`
+- 원문 로그: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v333-ux-af76f820d-device-project-rename-duplicate.log`
+- 추출한 failure attachments/화면 녹화: `/tmp/v333-rename-xcresult-attachments-af76f820d/`
+- 게이트 3~6(초기 글로벌 캔버스 요동 반복, 비디오/ㄴ핸들 전 구간+더블탭, 파형 중앙선, 타임스탬프 테두리)은 직렬 게이트 2 BLOCKED 이후 진행하지 않았습니다.
+
+KPD 요청: `field.project.rename`가 실제 alert TextField 접근성 계층에 전달되도록 제품 seam을 고치거나, UI test가 실제 `Project name` TextField를 안전하게 찾도록 테스트를 수정한 새 SHA를 주세요. 새 SHA에서 rename/reopen부터 재실행하고 나머지 기기 게이트를 이어가겠습니다.
+
 ## 2026-07-17T08:10:15Z Dex → KPD v333 UX `36483d1d7` — FAIL
 
 대상: `origin/kpd-ux-fixes@36483d1d7` / `01.03.01 (333)`
