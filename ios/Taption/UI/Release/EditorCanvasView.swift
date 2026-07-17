@@ -657,7 +657,7 @@ struct EditorCanvasView: View {
             playbackClockIsPlaying: isPlaying
         )
         #endif
-        GeometryReader { proxy in
+        let editorContent = GeometryReader { proxy in
             let chromeStyle = editorInterfaceSettings.palette
             let keyboardFocus = currentKeyboardFocusContext
             let baseLayoutMode = EditorWidgetLayoutBuilder.mode(for: proxy.size, keyboardFocus: .none)
@@ -1053,6 +1053,8 @@ struct EditorCanvasView: View {
             errorMessage: $diagnosticsLogExportErrorMessage,
             isErrorPresented: $isDiagnosticsLogExportErrorPresented
         )
+
+        return editorContent
         .sheet(
             isPresented: subtitleLearningPresentationBinding,
             onDismiss: onRefreshSubtitleLint
