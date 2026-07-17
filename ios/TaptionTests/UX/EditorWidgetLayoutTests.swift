@@ -38,7 +38,15 @@ struct EditorWidgetLayoutTests {
             .subtitleSegments,
             .bottomMenu
         ])
-        #expect(abs((subtitleEditorFrame?.width ?? 0) - 720) < 0.001)
+        // Owner default: the video panel height-matches a 16:9 video
+        // (width = (topHeight − 12) × 16/9); the subtitle editor takes the
+        // remainder — no hardcoded 60% width anymore.
+        #expect(
+            abs(
+                (videoPlayerFrame?.width ?? 0)
+                    - ((videoPlayerFrame?.height ?? 0) - 12) * 16.0 / 9.0
+            ) < 0.5
+        )
         #expect(videoPlayerFrame?.minX == (subtitleEditorFrame?.maxX ?? 0) + EditorLayoutSplitHandleMetrics.thickness)
         #expect(specs.first(where: { $0.kind == .waveform })?.frame.height == 96)
         #expect((subtitleSegmentsFrame?.minY ?? 0) - (waveformFrame?.maxY ?? 0) == EditorWaveformLayoutMetrics.subtitleSegmentsTopSpacing)
