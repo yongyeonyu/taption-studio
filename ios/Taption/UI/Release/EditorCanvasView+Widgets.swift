@@ -501,7 +501,14 @@ extension EditorCanvasView {
                 onSegmentContextAction: handleSubtitleEditorRowContextAction,
                 timelineMarkerFrames: timelineMarkers.map(\.frame),
                 timelineMarkersFPS: videoState.normalizedFPS,
-                onMarkerFlagTap: { frame in onSeekToFrame(frame) },
+                // Owner 07-17: the row flag edits the marker's memo (the
+                // playhead jump it used to perform is removed). The frame is
+                // the row's primary (earliest) marker per the row policy.
+                onMarkerFlagTap: { frame in
+                    if let marker = timelineMarkers.first(where: { $0.frame == frame }) {
+                        pendingTimelineMarkerMemo = marker
+                    }
+                },
                 onDeleteMarkersInSegment: deleteMarkersInSegment,
                 topMenuRailLift: topReservedHeight
             )

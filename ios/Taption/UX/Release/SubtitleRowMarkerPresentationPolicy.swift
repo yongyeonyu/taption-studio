@@ -9,7 +9,8 @@ import Foundation
 /// end-exclusive rule assigns that boundary marker to the row that starts
 /// there, matching the ruler's one-marker source of truth.
 /// Multiple markers collapse onto a single flag carrying a count badge; a tap
-/// jumps the playhead to the earliest marker in the row (P3).
+/// opens the memo of the earliest marker in the row (owner 07-17 — replaced
+/// the original P3 playhead jump).
 nonisolated enum SubtitleRowMarkerPresentationPolicy {
     /// Marker frames that fall within `segment`, sorted ascending. Gap rows and
     /// the empty-marker case short-circuit to no work.
@@ -25,8 +26,11 @@ nonisolated enum SubtitleRowMarkerPresentationPolicy {
         }.sorted()
     }
 
-    /// The frame a flag tap jumps to: the earliest marker in the row.
-    nonisolated static func jumpFrame(forMarkerFrames markerFrames: [Int]) -> Int? {
+    /// The marker a flag tap targets: the earliest marker in the row. The tap
+    /// opened this marker's memo since 07-17 (owner: jump removed); earlier it
+    /// was the jump destination — either way the earliest marker is the row's
+    /// primary one.
+    nonisolated static func primaryMarkerFrame(forMarkerFrames markerFrames: [Int]) -> Int? {
         markerFrames.min()
     }
 

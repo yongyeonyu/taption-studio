@@ -191,10 +191,11 @@ extension SubtitleEditorRowView {
         }
     }
 
-    /// Owner P2/P3/P4: a checkered-flag badge shown on the trailing edge of a
-    /// subtitle row that contains one or more markers. A tap jumps the playhead
-    /// to the earliest marker (P3); a long-press opens the delete confirmation
-    /// (P4). Multiple markers collapse onto one flag with a count badge (P2).
+    /// Owner P2/P4 + 07-17: a checkered-flag badge shown on the trailing edge
+    /// of a subtitle row that contains one or more markers. A tap opens the
+    /// earliest marker's memo (owner 07-17 — replaced the P3 playhead jump);
+    /// a long-press opens the delete confirmation (P4). Multiple markers
+    /// collapse onto one flag with a count badge (P2).
     @ViewBuilder
     var markerFlagBadge: some View {
         if !markerFramesInSegment.isEmpty {
@@ -219,7 +220,7 @@ extension SubtitleEditorRowView {
             .frame(minHeight: 30)
             .contentShape(Rectangle())
             .onTapGesture {
-                guard let frame = SubtitleRowMarkerPresentationPolicy.jumpFrame(
+                guard let frame = SubtitleRowMarkerPresentationPolicy.primaryMarkerFrame(
                     forMarkerFrames: markerFramesInSegment
                 ) else { return }
                 onMarkerFlagTap(frame)

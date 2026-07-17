@@ -77,9 +77,9 @@ struct SubtitleRowMarkerPresentationPolicyTests {
         #expect(frames.isEmpty)
     }
 
-    @Test func JumpFrameIsTheEarliestMarker() {
-        #expect(SubtitleRowMarkerPresentationPolicy.jumpFrame(forMarkerFrames: [60, 30, 45]) == 30)
-        #expect(SubtitleRowMarkerPresentationPolicy.jumpFrame(forMarkerFrames: []) == nil)
+    @Test func PrimaryMarkerFrameIsTheEarliestMarker() {
+        #expect(SubtitleRowMarkerPresentationPolicy.primaryMarkerFrame(forMarkerFrames: [60, 30, 45]) == 30)
+        #expect(SubtitleRowMarkerPresentationPolicy.primaryMarkerFrame(forMarkerFrames: []) == nil)
     }
 
     @Test func BadgeCountOnlyShowsForMultipleMarkers() {
