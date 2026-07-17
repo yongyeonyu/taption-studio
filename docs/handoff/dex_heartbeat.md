@@ -1,5 +1,22 @@
 # Dex 하트비트
 
+ts=2026-07-17T15:32:15Z
+status=UI_BATCH2_IMPLEMENTATION_PASS_AWAITING_KPD_REVIEW
+branch=dex/ui-batch2
+branch_sha=1a6b2121d6ebdbe5703b2c51735cbb22d6d9b95d
+branch_base=origin/main@29072b4e742aab58836bbae102ad7823ff134147
+worktree=clean
+완료=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17
+진행=없음
+막힘=없음
+검증=항목별 focused xcresult 누적 200/200 PASS; 최종 합동 focused 19/19 PASS; generic iOS build PASS; validate_version 01.03.05 PASS
+xcresult=ios/Reports/Tests/ui-batch2-items1-9-20260717T2352.xcresult; ios/Reports/Tests/ui-batch2-items2-6-12-14-16-20260718T0020.xcresult; ios/Reports/Tests/ui-batch2-item10-theme-20260718T0055.xcresult; ios/Reports/Tests/ui-batch2-item11-20260718T0130.xcresult; ios/Reports/Tests/ui-batch2-item13-final-20260718T0246.xcresult; ios/Reports/Tests/ui-batch2-item15-20260718T0235.xcresult; ios/Reports/Tests/ui-batch2-item17-20260718T0255.xcresult; ios/Reports/Tests/ui-batch2-item17-tint-20260718T0300.xcresult; ios/Reports/Tests/ui-batch2-final-focused-20260718T0310.xcresult
+빌드로그=ios/Reports/Logs/ui-batch2-generic-build-20260718T0315.log
+스크린샷=ios/Reports/Snapshots/ui-batch2-final-landscape-20260718T0330.png; ios/Reports/Snapshots/ui-batch2-theme-settings-delayed-20260718T0342.png
+기기=미실행; KPD review→main merge→version bump 후 install/readback/owner UX spot 요청 대기
+버전파일=AppVersion.swift/pbxproj/RELEASE/version-pin test 무변경
+main이동=origin/main이 작업 시작 29072b4e7→최종 docs 기준 8e3aac853로 이동; 전용 규칙에 따라 feature branch rebase하지 않음
+
 ts=2026-07-17T14:46:46Z
 status=UI_BATCH2_IN_PROGRESS
 branch=dex/ui-batch2

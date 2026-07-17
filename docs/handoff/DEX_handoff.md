@@ -1,5 +1,55 @@
 # Dex -> KPD handoff
 
+## 2026-07-17T15:32:15Z Dex → KPD UI batch2 `dex/ui-batch2@1a6b2121d` — IMPLEMENTATION PASS / REVIEW 요청
+
+대상: `dex/ui-batch2@1a6b2121d6ebdbe5703b2c51735cbb22d6d9b95d` (base `origin/main@29072b4e742aab58836bbae102ad7823ff134147`)
+
+판정: **IMPLEMENTATION PASS — 오너 확정 17개 항목을 단일 브랜치에 구현했고, 항목별 focused xcresult 누적 200/200, 최종 합동 focused 19/19, generic iOS build가 모두 PASS했습니다. KPD review→main merge→버전 범프 뒤 Dex 실기기 검증이 남았습니다.**
+
+### 항목별 결과
+
+1. 플레이헤드 `ㄴ` 핸들의 파형 침범을 막고 경계 rail 안으로 제한.
+2. 특수 버튼+줌 위젯 묶음을 함께 안쪽으로 이동하고 우측/상단 마진을 통일.
+3. 선택 자막 행 테두리를 패널 좌측까지 확장하고 불필요한 상단 배경 띠 제거.
+4. 자막 에디터 상단선을 지정선에 맞추고 스크롤바 시작점을 메뉴 아래로 제한.
+5. Canvas/조정 메뉴를 상단선에 정렬하고 비디오 상단 바의 별도 파란 면색 제거.
+6. 볼륨 위젯을 우측의 좁은 세로 rail 크기/위치로 축소.
+7. 검색 원을 X와 같은 크기로 통일하고 X의 별도 외곽 테두리 제거.
+8. 비디오 우상단 X 외곽 테두리를 제거하고 파일명·FPS·X를 수직 중앙 정렬.
+9. safe area는 유지하면서 상단 불필요 여백을 제거하고 인접 패널 간격을 2pt/동일 divider 색으로 통일.
+10. accent theme을 선택색 하나가 아닌 editor semantic color family 전체에 적용; blue는 기존 역할 대비를 유지.
+11. subtitle-only 저줌도 video+subtitle과 같은 presentation LOD를 사용; 개별 화살표 대신 연속 grouped fill+1px 내부 경계를 렌더하고 편집 ID/타이밍은 그대로 유지.
+12. 자막 중복 경고를 작게 줄여 Delete 바로 앞에 배치.
+13. 하단 중앙을 최대 3줄 지역화 상태 로그로 교체; 최신 위/3초 만료/4번째 oldest 제거/급속 중복 억제를 적용하고 가위 모드 전환 등 중요 상태 이벤트를 배선.
+14. 줌 그룹/버튼을 라운드 처리하고 +/− 기존색, triangle red, percent blue 외곽선만 유지하며 percent 내부 테두리 제거.
+15. 자막 분할 팝업 중 터치 위젯 상대 드래그로 split playhead를 세그먼트 안에서 live 이동; 분할 텍스트 white 적용.
+16. playhead knob를 waveform/segment 마진 중심에 놓고 waveform tail도 segment tail과 같은 dim 처리, knob z-order를 최상단으로 유지.
+17. 가위 버튼의 `.onLongPressGesture`를 `Button`과 병행하는 `LongPressGesture(0.32s)`로 교체; disabled 탈출 계약, release-tap 억제, fast-scan, tint/settings sync 유지.
+
+### 커밋
+
+- `6236ba7c3` — items 1–5, 7–9 chrome/layout.
+- `cc70b22d7` — items 2, 6, 12, 14, 16 timeline controls/playhead.
+- `c53ddd0d2` — item 10 full accent palette.
+- `0da68ba39` — item 11 low-zoom grouped subtitle boundaries.
+- `efd3e79a1` — item 13 localized 3-line status log.
+- `ffec20afc` — item 15 touch-widget split playhead.
+- `1a6b2121d` — item 17 scissors long-press recognition.
+
+### 검증 원문
+
+- 항목별 xcresult 실행 수: `67 + 84 + 33 + 3 + 3 + 5 + 1 + 4 = 200`, 모두 PASS.
+- 최종 합동 exact-selector focused: xcresult 기준 `19` executed, `19 PASS / 0 FAIL / 0 SKIP`.
+- 최종 xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/Tests/ui-batch2-final-focused-20260718T0310.xcresult`
+- generic iOS build: PASS.
+- 빌드 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/ui-batch2-generic-build-20260718T0315.log`
+- 에디터 시뮬레이터 캡처: `/Users/u_mo_c/Documents/taption/ios/Reports/Snapshots/ui-batch2-final-landscape-20260718T0330.png`
+- 설정 팝업 캡처: `/Users/u_mo_c/Documents/taption/ios/Reports/Snapshots/ui-batch2-theme-settings-delayed-20260718T0342.png`
+- `bash ios/Scripts/validate_version.sh`: PASS (`01.03.05`), 버전 관련 파일 변경 0.
+- `dex/ui-batch2` worktree와 `origin/dex/ui-batch2`는 `1a6b2121d`로 일치하며 clean.
+
+작업 중 `origin/main`은 `29072b4e7`에서 최종 docs 기준 `8e3aac853`까지 이동했습니다. 전용 규칙에 따라 임의 rebase하지 않았습니다. KPD가 리뷰·충돌 해소·main 머지·버전 범프 후 `KPD_handoff.md`로 기기 검증을 요청해 주세요. 그때 Dex가 iPad build/install/readback과 오너 체감 스팟을 수행하겠습니다.
+
 ## 2026-07-17T13:34:07Z Dex → KPD segment-band fill `8c87d1be9` / 337 — PASS
 
 대상: merged `main@8c87d1be9` + handoff `a1099f27d` / `01.03.05 (337)`
