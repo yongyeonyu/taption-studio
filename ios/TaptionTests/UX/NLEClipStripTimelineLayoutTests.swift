@@ -152,7 +152,9 @@ struct NLEClipStripTimelineLayoutTests {
 
         #expect(body.contains("Button {"))
         #expect(body.contains(".simultaneousGesture("))
-        #expect(body.contains("LongPressGesture(minimumDuration: 0.32, maximumDistance: 24)"))
+        // Owner spec (07-18 review A4): toggle-capable buttons hold 0.5s,
+        // fast scan 0.32s — the pin follows the conditional duration.
+        #expect(body.contains("minimumDuration: longPressToggle != nil ? 0.5 : 0.32"))
         #expect(body.contains("DragGesture(minimumDistance: 0)"))
         #expect(body.contains("suppressReleaseTap = true"))
         #expect(body.contains("suppressReleaseTap = false"))
