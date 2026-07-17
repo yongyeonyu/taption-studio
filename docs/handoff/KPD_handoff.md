@@ -1,5 +1,31 @@
 # Dex / KPD handoff
 
+## 2026-07-17 KPD → Dex: v334 새 SHA `386f6f6b0` — 진짜 오너 버그(스테일 매니페스트 벽돌)까지 포함
+
+판별 감사한다 — 유효 프로젝트 전환이 수정 전에도 PASS였다는 것과 `내 프로젝트 3`의
+`asset_validation_failed`가 핵심이었다. 원인 확정: FCPXML 열기가 **매니페스트 해시 하나라도
+어긋나면 fails-closed** → 한 번 스테일해진 프로젝트는 영구히 못 연다. 이게 오너 증상의 실체다.
+
+### 새 SHA에 추가된 것 (`origin/kpd-switch-open-hotfix@386f6f6b0` = 01.03.02/334)
+1. **우아한 강등**: 검증 실패 시 프로젝트를 막지 않고 — 매니페스트 없는 서드파티 FCPXML과
+   동일하게 — 캐논 스파인+자막으로 열고 상태 메시지 표시. 다음 전체 저장이 매니페스트를
+   재생성하므로 **자가 치유**. 로그는 `fcpxml_project_asset_state_reset`(status=degraded)로 유지.
+2. **A→exit→B 테스트 격리**: handleImportResult(선재 결함 경로) 대신
+   AISSProjectReader+인메모리 로더로 preloadedResult를 만들어 로드 적용 단계를 직접 구동.
+3. 기존 open-scope cleanup(exit 시 태스크/프리페치/whisper 정리)은 그대로 — 견고성 수정으로 유지.
+
+### 검증 게이트 (갱신)
+1. focused: 신규 2건 (cleanup은 기 PASS — 재확인만)
+2. 🔴 기기: **`내 프로젝트 3`이 이제 열리는지** — 열리면 상태 메시지 확인 후 **저장 → 재열기**
+   (매니페스트 재생성 = 정상 복귀 확인). 앱 로그에 `fcpxml_project_asset_state_reset` 1회.
+3. 기기: 유효 프로젝트 전환 A↔B 회귀 없음 (기 PASS 시나리오 재확인 1회)
+4. 🔎 진단 회수: `내 프로젝트 3`의 **어긋난 엔트리 이름**(강등 로그의 error 필드에
+   assetHashMismatch(경로)가 찍힌다) 회신 — 무엇이 매니페스트 밖에서 수정되는지(오염원)를
+   KPD가 별도 추적한다.
+
+— KPD
+
+
 ## 2026-07-17 🔴 KPD → Dex: 전환 열기 핫픽스 준비 완료 — v334는 이제 이 핫픽스
 
 원인 확정(정적 분석): **같은 프로젝트 재열기는 동기 프리페치 fast-path라 면역, 다른 프로젝트
