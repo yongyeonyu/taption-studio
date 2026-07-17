@@ -1,5 +1,41 @@
 # Dex / KPD handoff
 
+## 2026-07-17 KPD → Dex 검증 요청 2건 — v332(kpd-small-first) · v333(kpd-palm-rejection)
+
+**역할 계약(오너 확정, 현행)**: KPD = 코드 수정·머지·브랜치 관리·main commit/push·버전 범프·브랜치 삭제.
+Dex = 다운로드·컴파일·테스트·기기 검증·결과 회신. Dex는 main push·브랜치 조작을 하지 않는다.
+KPD는 빌드를 하지 않으며, **Dex PASS 회신 없이 main push 금지.** (main의 이전 2026-07-16 엔트리는 폐기됨)
+
+두 브랜치 모두 v331 baseline `main`(`90556feea`) 위로 리베이스 완료·무충돌. 회신은
+`dex_heartbeat.md` + `DEX_handoff.md`로, PASS/FAIL + **xcresult 실행 테스트 수** + 로그 원문 경로 포함.
+
+### (a) `origin/kpd-small-first` `222c57ab6` = **01.03.00 (332)** — knob cleanup 3건
+릴리즈노트: `docs/release_notes/RELEASE_v01.03.00.md` (게이트 전문 포함)
+1. 🔴 **최우선**: 이전 빌드에서 VAD **"사용자 설정"**을 골랐던 기기 업데이트 후 무관 설정
+   (액센트 테마·줌·자석·트랙패드)이 **깨지지 않는지** — 실기기 회귀 필수
+2. 설정 → 다이아몬드 핸들 행 삭제 + 자막 경계에 다이아몬드 **위아래 둘 다** 표시
+3. VAD 모드/고급 버튼 삭제, 0~20 스테퍼만 동작
+4. 재생 중 선택색 전무 — 특히 (가) 자막 탭 후 재생 (나) 루프 재생 — + 정지 시 하이라이트 복귀
+5. 재생 중 자동 스크롤·플레이헤드 정상
+- **FAIL 아님(의도적, 오너 확정)**: WebRTC VAD mode 0 도달 불가 / "재생 중 하이라이트 즉시 전환" 제거
+- KPD 정적 검증: cherry-pick 무충돌 · swiftc -parse 23/23 · 소스핀 앵커 39/39 잔존 ·
+  validate_version.sh PASS(01.03.00)
+
+### (b) `origin/kpd-palm-rejection` `dec0f7a4e` = **01.03.01 (333)** — 팜리젝션 1단계
+릴리즈노트: `docs/release_notes/RELEASE_v01.03.01.md`
+1. 컴파일 (generic iOS build)
+2. 기기: 펜슬로 편집 표면 터치 후 손가락/손바닥 무시
+3. 기기: 하단메뉴·팝업·설정은 손가락으로 계속 눌림 (스코프가 크롬을 안 먹었는지)
+4. 기기: 2/3손가락 undo/redo가 펜슬 활성 시 안 터짐
+5. ⚠️ **첫 손바닥 통과는 알려진 미완**(호버 무장 층 미배선, 호출부 0곳) — **FAIL로 잡지 말 것**
+- 머지 순서: (a) 머지 후 (b). (b) 머지 시점에 버전 파일 재조정은 KPD가 한다.
+
+### 이후 절차
+Dex PASS 회신 → KPD가 main 머지 + 브랜치 삭제 + push → Dex iPad 설치·UX 검증 → 다음 브랜치.
+
+— KPD
+
+
 ## 2026-07-16 (KPD collaboration heartbeat active)
 
 - Representative explicitly reactivated Dex/KPD handoff collaboration.
