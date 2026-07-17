@@ -495,7 +495,10 @@ struct SubtitleEditorPanelView: View {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
-                .frame(width: 30, height: 30)
+                .frame(
+                    width: EditorCloseIndicatorVisualContract.hitTargetSize,
+                    height: EditorCloseIndicatorVisualContract.hitTargetSize
+                )
                 .background(editorInterfaceSettings.palette.popupBackground.opacity(0.85))
                 .overlay(Circle().stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
                 .clipShape(Circle())

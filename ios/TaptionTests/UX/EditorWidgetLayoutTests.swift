@@ -5,6 +5,7 @@ import Testing
 struct EditorWidgetLayoutTests {
     @Test func topChromePinsDividerFirstAndScalesMenuInsetByPanelHeight() {
         #expect(EditorTopChromePresentation.dividerHeight == 1)
+        #expect(EditorTopChromePresentation.interWidgetDividerThickness == 2)
         #expect(EditorTopChromePresentation.controlsTopInsetRatio == 0.01)
         #expect(EditorTopChromePresentation.controlsTopInset(forPanelHeight: 400) == 4)
         #expect(EditorTopChromePresentation.controlsTopInset(forPanelHeight: 200) == 2)
@@ -706,9 +707,9 @@ struct EditorWidgetLayoutTests {
         #expect(layout.verticalSplitY == layout.topHeight)
         #expect(layout.cornerHandleFrame.width == EditorLayoutLHandleTouchTarget.normalSize.width)
         #expect(layout.cornerHandleFrame.height == EditorLayoutLHandleTouchTarget.normalSize.height)
-        // The handle frame is shifted outward so the visible L strokes sit
-        // left of and below the video's bottom-left corner, not painted
-        // over the video.
+        // The touch frame can extend below the split, but the visible four-point
+        // stroke itself ends exactly at the video bottom and never enters the
+        // waveform/ruler widget.
         #expect(
             layout.cornerHandleFrame.minX
                 == layout.topHorizontalInset + layout.subtitleWidth + layout.splitHandleReservedWidth
@@ -719,6 +720,10 @@ struct EditorWidgetLayoutTests {
                 == layout.topHeight - EditorLayoutSplitHandleMetrics.cornerHandleOutwardShiftY
         )
         #expect(layout.cornerHandleFrame.maxY > layout.topHeight)
+        let visibleCorner = EditorLayoutLHandleTouchTarget.visibleCorner(
+            inTouchTargetFrame: layout.cornerHandleFrame
+        )
+        #expect(visibleCorner.y + 2 == layout.topHeight)
         #expect(layout.preference.subtitleWidthFraction < 0.60)
         // Owner default: the waveform track's horizontal midline (below the
         // ruler block at the band's top) sits at exactly half the canvas.

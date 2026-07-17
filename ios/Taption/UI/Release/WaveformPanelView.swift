@@ -149,7 +149,7 @@ struct WaveformPanelView: View {
                             // topmost zIndex) passes in front of it.
                             Rectangle()
                                 .fill(editorInterfaceSettings.palette.divider)
-                                .frame(height: 1)
+                                .frame(height: EditorTopChromePresentation.interWidgetDividerThickness)
                                 .accessibilityHidden(true)
                             rulerLayer(
                                 layout: layout,

@@ -29,6 +29,10 @@ struct SubtitleEditorPanelLayoutMetricsTests {
         #expect(SubtitleEditorPanelLayoutMetrics.timeTagColumnWidth == 110)
         #expect(SubtitleEditorPanelLayoutMetrics.selectionSafeHorizontalInset == 0)
         #expect(SubtitleEditorPanelLayoutMetrics.selectionSafeVerticalInset == 3)
+        #expect(
+            SubtitleEditorPanelLayoutMetrics.selectionChromeLeadingOverflow
+                == SubtitleEditorPanelLayoutMetrics.rowContentLeadingPadding
+        )
         #expect(SubtitleEditorPanelLayoutMetrics.subtitleLineSpacing == 2)
     }
 

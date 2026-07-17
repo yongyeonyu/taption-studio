@@ -213,6 +213,7 @@ struct SubtitleEditorRowView: View, Equatable {
                             ? editorInterfaceSettings.palette.selectedGapFill
                             : editorInterfaceSettings.palette.rowSelectionFill
                     )
+                    .padding(.leading, -SubtitleEditorPanelLayoutMetrics.selectionChromeLeadingOverflow)
                     .padding(.horizontal, SubtitleEditorPanelLayoutMetrics.selectionSafeHorizontalInset)
                     .padding(.vertical, SubtitleEditorPanelLayoutMetrics.selectionSafeVerticalInset)
             }
@@ -224,6 +225,7 @@ struct SubtitleEditorRowView: View, Equatable {
                         overlapAccent.opacity(selectionChromeRole == .overlapSelected ? 1.0 : 0.5),
                         lineWidth: 2
                     )
+                    .padding(.leading, -SubtitleEditorPanelLayoutMetrics.selectionChromeLeadingOverflow)
                     .padding(.horizontal, SubtitleEditorPanelLayoutMetrics.selectionSafeHorizontalInset)
                     .padding(.vertical, SubtitleEditorPanelLayoutMetrics.selectionSafeVerticalInset)
             } else if selectionChromeRole == .selected {
@@ -234,6 +236,7 @@ struct SubtitleEditorRowView: View, Equatable {
                             : editorInterfaceSettings.palette.accentPrimary.opacity(0.95),
                         lineWidth: 2
                     )
+                    .padding(.leading, -SubtitleEditorPanelLayoutMetrics.selectionChromeLeadingOverflow)
                     .padding(.horizontal, SubtitleEditorPanelLayoutMetrics.selectionSafeHorizontalInset)
                     .padding(.vertical, SubtitleEditorPanelLayoutMetrics.selectionSafeVerticalInset)
             }

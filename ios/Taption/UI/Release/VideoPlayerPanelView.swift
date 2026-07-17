@@ -457,7 +457,7 @@ struct VideoPlayerPanelView: View {
                 .overlay(alignment: .topTrailing) {
                     if isVideoLoaded {
                         Group {
-                            HStack(alignment: .top, spacing: compact ? 6 : 8) {
+                            HStack(alignment: .center, spacing: compact ? 6 : 8) {
                                 let closeActionSpacing: CGFloat = compact ? 6 : 8
                                 let closeActionWidth = showsTopRightCloseAction
                                     ? EditorCloseIndicatorVisualContract.hitTargetSize + closeActionSpacing
@@ -483,11 +483,13 @@ struct VideoPlayerPanelView: View {
 
                                 if showsTopRightCloseAction {
                                     topRightCloseActionButton(palette: chromeStyle)
-                                        .padding(.top, compact ? 0 : 1)
                                 }
                             }
+                            .frame(
+                                height: EditorTopChromePresentation.topMenuBarHeight,
+                                alignment: .center
+                            )
                         }
-                        .padding(.top, 1)
                         .padding(.trailing, compact ? 8 : 10)
                         .offset(
                             y: EditorTopChromePresentation.menuRailVerticalOffset(
@@ -528,7 +530,10 @@ struct VideoPlayerPanelView: View {
                                 onToggle: toggleCanvasAdjustMode
                             )
                         }
-                        .padding(.top, (EditorTopChromePresentation.topMenuBarHeight - 24) / 2)
+                        .frame(
+                            height: EditorTopChromePresentation.topMenuBarHeight,
+                            alignment: .center
+                        )
                         .padding(.leading, compact ? 8 : 10)
                         .offset(
                             y: EditorTopChromePresentation.menuRailVerticalOffset(
@@ -898,8 +903,7 @@ private struct VideoCanvasAdjustModeButton: View {
                 RoundedRectangle(cornerRadius: 0)
                     .stroke(borderColor, lineWidth: 1)
             )
-            // Slim visual, 44pt hit target — see VideoCanvasControlsMenuView.
-            .frame(minHeight: 44, alignment: .leading)
+            .frame(height: compact ? 22 : 24, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
