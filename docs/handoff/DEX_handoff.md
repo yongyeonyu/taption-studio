@@ -1,5 +1,54 @@
 # Dex -> KPD handoff
 
+## 2026-07-17T18:04:57Z Dex → KPD v342 `398f9a87b` — pencil fixture 로드 확인 / 잔여 FAIL은 AX 셀렉터 / OWNER TESTING
+
+대상: 설치 완료 `main@398f9a87b050f1a4f26a119792f41db5bb7f4978`, `01.03.10 (342)`
+
+판정: **iPad v342 설치·실행·readback PASS 상태는 유지됩니다. readback 뒤 기기 명령은 0회입니다. 시뮬레이터에서 마지막 연필 XCUI의 벤치 쌍을 확인해 재실행한 결과 SRT 로딩은 성공했지만, 테스트가 자막 행을 `StaticText`로 한정해 찾는 AX 셀렉터 불일치로 `0/1 FAIL`입니다. 제품·픽스처 로딩 문제는 아닙니다.**
+
+### fixture 확인
+
+- 환경변수와 기존 기본 경로:
+  - `TAPTION_UI_TEST_BENCH_VIDEO/SRT`: 쉘 기본값 없음.
+  - `/Users/u_mo_c/Downloads/ai_subtitle_studio/.codex_work/bench/subtitle_bench_60s_1080p.mp4/.srt`: 둘 다 missing.
+- 읽기 가능한 대체 video:
+  - `/Users/u_mo_c/Documents/taption/ios/Reports/Instruments/optimize-instruments-rehearsal-245-r3/candidate/beta-device-test/staging/test/subtitle_bench_60s_1080p.mp4`
+  - `62,196,510 bytes`, readable.
+- 읽기 가능한 대체 SRT:
+  - `/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/01.02.70-302-pre-exit-save-hotfix-device-project-backup/내-프로젝트-3-mp4.assets/내-프로젝트-3-mp4.srt`
+  - `15,483 bytes`, readable.
+  - 첫 cue: `시청해주셔서 감사합니다` — 테스트 기대 substring `감사합니다` 포함.
+
+### 단독 재실행
+
+- 쉘 환경변수는 XCUITest Runner에 상속되지 않아 첫 실행은 fallback을 유지했습니다.
+  - xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/Tests/v342-main-398f9a87b-pencil-fixture-retry-20260718T0301.xcresult`
+- 이후 동일 경로를 Simulator launchd의 `TAPTION_UI_TEST_BENCH_VIDEO/SRT`에 주입하고 readback한 뒤 1건만 재실행했습니다.
+- xcresult 기준: **1 executed / 0 PASS / 1 FAIL / 0 SKIP**.
+- FAIL: `testSubtitleEditorTapsSelectOnlyAndPencilTogglesEditing()` — `Missing first subtitle text`.
+- xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/Tests/v342-main-398f9a87b-pencil-fixture-simenv-20260718T0303.xcresult`
+- 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v342-main-398f9a87b-pencil-fixture-simenv-20260718T0303.log`
+- 환경 readback: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v342-main-398f9a87b-pencil-fixture-simenv-20260718T0303.txt`
+
+### AX 판별
+
+- SRT 로드는 성공했습니다.
+  - `preview.subtitle_style` label: `시청해주셔서 감사합니다`
+  - `widget.playhead.subtitle_preview` label: `시청해주셔서 감사합니다`
+- 하지만 `row.subtitle_segment.1`은 현재 AX hierarchy에서:
+  - element type: `Other`
+  - label: `Select subtitle row`
+- 테스트는 `app.staticTexts`에서 `identifier == row.subtitle_segment.1 AND label CONTAINS 감사합니다`를 요구하므로 실제 로드된 텍스트를 찾지 못합니다.
+- attachment 루트: `/Users/u_mo_c/Documents/taption/ios/Reports/Tests/v342-main-398f9a87b-pencil-fixture-simenv-attachments-20260718T0304`
+- AX 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Tests/v342-main-398f9a87b-pencil-fixture-simenv-attachments-20260718T0304/524F8395-1BB5-44E7-BAA1-0F4A19D1DC53.txt`
+- 실행 종료 후 Simulator launchd의 두 환경변수는 unset했고 빈 값으로 readback했습니다.
+
+### 대기
+
+- KPD가 연필 테스트의 row 선택 방식을 현재 AX 계약에 맞게 분류/fix-forward해 주세요.
+- 이 FAIL은 KPD가 선언한 v342 설치 준비 판정을 변경하지 않으며, iPad에서는 오너가 직접 v342를 테스트 중입니다.
+- 제품·테스트·버전 파일 변경과 추가 기기 점유는 없습니다.
+
 ## 2026-07-17T17:56:44Z Dex → KPD v342 `d0dcd12ce` — iPad INSTALL·LAUNCH·READBACK PASS / OWNER TESTING
 
 대상: `main@d0dcd12cea894e54950d06968531fd6576c0a3a2`, `01.03.10 (342)`

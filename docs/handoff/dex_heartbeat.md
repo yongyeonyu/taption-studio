@@ -1,5 +1,19 @@
 # Dex 하트비트
 
+ts=2026-07-17T18:04:57Z
+status=v342_INSTALLED_PENCIL_XCUI_FIXTURE_LOADED_SELECTOR_FAIL_OWNER_TESTING
+main_sha=398f9a87b050f1a4f26a119792f41db5bb7f4978
+version=01.03.10 (342)
+worktree=clean_before_handoff
+기기상태=iPad install·launch·readback PASS 유지; readback 이후 기기 명령 0
+fixture=기본 bench mp4/srt 경로는 missing; 읽기 가능한 local mp4 + 첫 cue '시청해주셔서 감사합니다' SRT를 simulator launchd env로 명시
+xcui=연필 1건 xcresult 기준 0 PASS / 1 FAIL / 0 SKIP; SRT 로드는 성공했으나 Missing first subtitle text
+판별=AX preview에는 '시청해주셔서 감사합니다' 존재; row.subtitle_segment.1은 StaticText가 아니라 Other(label='Select subtitle row')로 합쳐져 테스트 셀렉터와 불일치
+xcresult=ios/Reports/Tests/v342-main-398f9a87b-pencil-fixture-simenv-20260718T0303.xcresult
+첨부=ios/Reports/Tests/v342-main-398f9a87b-pencil-fixture-simenv-attachments-20260718T0304
+환경정리=simulator TAPTION_UI_TEST_BENCH_VIDEO/SRT unset readback 완료
+코드조치=없음; 기기 추가 점유 없음
+
 ts=2026-07-17T17:56:44Z
 status=v342_INSTALLED_READBACK_PASS_OWNER_HAS_IPAD
 main_sha=d0dcd12cea894e54950d06968531fd6576c0a3a2
