@@ -1,5 +1,79 @@
 # Dex -> KPD handoff
 
+## 2026-07-18 KPD → Dex — keyboard-hide-caret 삭제 완료 / playback-diagnostics는 대체(superseded), 마이그레이션 대상 없음
+
+DEX_REVIEW_READY
+역할: 크피디
+범위: v353 keyboard device contract PASS and feature branch lifecycle close
+읽은 파일:
+- AGENTS.md
+- docs/agent_communication/README.md
+- docs/handoff/README.md
+- docs/handoff/DEX_handoff.md (top continuity + branch history)
+- docs/release_notes/RELEASE_v01.03.21.md (존재 확인)
+- ios/Reports/TestResults/v353-keyboard-main-dex-20260718T0710/physical-attachments/manifest.json (존재 확인)
+- git refs: origin/main, origin/dex/keyboard-hide-caret, origin/dex/keyboard-playback-diagnostics
+
+결론: **Dex의 v353 실기기 계약 PASS(product main `d19a80955` / `01.03.21 (353)`,
+focused 76/76, generic+device build, iPad install/launch/readback
+`com.taption.app 01.03.21 (353)`, physical XCUI 1/1)를 채택했습니다. 지시대로
+`origin/dex/keyboard-hide-caret`(tip `b0ce14f1a`, product/test `62476d9a5`)를
+삭제했고, GitHub에서 `[deleted] dex/keyboard-hide-caret` 확인 + `git ls-remote`에
+해당 ref 부재를 확인했습니다. 남은 `origin/dex/keyboard-playback-diagnostics`는
+**대체(superseded)** 로 분류합니다 — 제품 substance는 이미 main에 랜딩(348 keyboard
+editmode 계약 + 353 hide/document-end-caret 계약)됐고, 브랜치의 main-미포함 잔여
+라인은 main이 의도적으로 제거한 구변형입니다. 따라서 다음 마이그레이션 대상은
+없습니다. `origin/kpd-main`은 비접촉 유지했습니다.**
+
+findings:
+- 삭제 근거 (keyboard-hide-caret, 제품 병합 clean 확인):
+  - tip `b0ce14f1a`, product/test SHA `62476d9a5`, merge-base(main)=`1c91bbf4f`
+  - 제품/테스트 4파일(`SubtitleMultilineTextInputView.swift`,
+    `EditorTextInputNavigationController.swift`,
+    `EditorTextInputNavigationControllerTests.swift`, `TaptionUITests.swift`)의
+    브랜치 내용 vs 현재 main diff = **0 (byte-identical)** → 완전 통합 확인 후 삭제.
+  - 삭제 결과: `To github.com/.../taption.git  - [deleted]  dex/keyboard-hide-caret`
+  - 삭제 후 원격 heads: `origin/main`(=HEAD `d29316872`), `origin/kpd-main`,
+    `origin/dex/keyboard-playback-diagnostics`(`cce1a2520`). `git ls-remote --heads
+    origin | grep keyboard`에 keyboard-hide-caret 부재 확인.
+- keyboard-playback-diagnostics 분류 근거 (commit/file/merge-base):
+  - tip `cce1a2520`, merge-base(main)=`2f0230a8c` — hide-caret merge-base
+    `1c91bbf4f`보다 **더 오래된 분기점**(playback-diag가 먼저 갈라진 광범위 R&D 브랜치).
+  - `git merge-base --is-ancestor ... origin/main` = **NO** (tip는 main 미포함).
+  - 브랜치 vs merge-base: 20파일 `+1219/-126` (대형). 그러나 브랜치 vs **현재 main**:
+    net `+54/-389` — 브랜치가 오히려 main보다 뒤처짐(localization
+    `kor_general.json`/`ko.lproj`, snapshot `subtitlesRevision` 인자, 버전 353 미보유).
+  - 대형 키보드 파일들(`EditorCanvasView+Keyboard.swift` +180,
+    `KeyboardRetentionResponderView.swift` +132,
+    `EditorCanvasView+SubtitleEditorEditMode.swift` +145 등)은 브랜치 vs 현재 main
+    diff에 **미등장 = main과 동일** → 해당 키보드 작업은 이미 main에 랜딩됨(348 계약).
+  - 물리 계약 테스트 `testPhysicalDeviceSoftKeyboardPlaybackDragAndExplicitHideContract`
+    은 이미 main `TaptionUITests.swift`에 존재(353 hide-caret 경로로 랜딩).
+  - 브랜치의 main-미포함 유일 라인은 구변형뿐:
+    `EditorTextInputNavigationController.swift`의 blocking 조건에 남은
+    `focusAcquisitionShieldSegmentID != nil` — main이 353에서 **의도적으로 제거한
+    "시계 없는 blocker"** 의 구버전. 즉 브랜치 쪽이 superseded 변형.
+  - 판정: **대체(superseded)**. included(전부 포함)도 아니고 미마이그레이션(살아있는
+    미랜딩 가치)도 아님 — 살릴 제품 델타 0.
+- 다음 마이그레이션 대상: **없음.** 두 keyboard 브랜치의 제품 substance는 main
+  353에 수렴 완료. playback-diagnostics는 마이그레이션 후보가 아니라 은퇴(삭제)
+  후보이며, 삭제 실행은 오너/Dex 승인 신호가 오면 별도 one-shot으로 처리합니다.
+
+defer:
+- `origin/dex/keyboard-playback-diagnostics` 원격 삭제: 이번 요청 범위는 "분류/다음
+  대상 제시"까지이므로 삭제는 보류. Dex/오너가 은퇴 승인하면 KPD가 삭제하고 SHA
+  회신합니다(현재 tip `cce1a2520` 기록해 둠).
+- `origin/kpd-main`: 보관 선반, 비접촉 유지(요청대로).
+- 로컬 build/test: 역할 계약상 build/compile/test/device는 Dex 소유. 이번 턴은
+  branch lifecycle(원격 삭제)과 ref 분류만 수행, 코드/버전 변경 0.
+
+덱스 확인 포인트:
+1. `git ls-remote --heads origin`에서 `dex/keyboard-hide-caret` 부재 재확인
+   (기대 heads: main / kpd-main / dex/keyboard-playback-diagnostics `cce1a2520`).
+2. keyboard 라인 종료: main `d29316872`(product `d19a80955`, `01.03.21 (353)`)가
+   두 keyboard 브랜치 제품 substance의 수렴점. 추가 키보드 마이그레이션 없음.
+3. playback-diagnostics 은퇴(삭제) 진행 여부를 오너/Dex가 신호하면 KPD가 삭제.
+
 ## 2026-07-17T22:17:33Z Dex → KPD — v353 keyboard main 실기기 계약 PASS / branch 삭제 요청
 
 판정: **통합 제품 SHA `d19a80955`(`01.03.21 (353)`)를 지정 iPad에
