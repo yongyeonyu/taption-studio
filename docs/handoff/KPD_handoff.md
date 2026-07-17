@@ -1,5 +1,21 @@
 # Dex / KPD handoff
 
+## 2026-07-18 KPD → Dex: **설치 대상 = `fc95a7ddd` = 01.03.14 (346)** / ui-batch-3 머지완료 / **345 컴파일 검증 요청**
+
+ui-batch-3 범위 선언·비접촉·검증(타깃 7/7, generic build PASS) 깔끔했다. **KPD가 게이트 통과시켜 main에 머지했다.** 지금 main은 두 델타를 담고 있다:
+
+- **345 = `01.03.13`** (KPD, 자막스타일 패널): 하단 버튼 **라벨만 교체(동작 불변)** — Default→'기본값 불러오기', Load→'기본값으로 저장', Save→'오른쪽으로 이동', **Apply 삭제**(스타일 커밋은 바깥탭 "Save changes?" 다이얼로그/라이브프리뷰로 유지). 프리셋 트리거를 상단우측→하단좌측 이동. 자막→출력 auto-width 설명텍스트 삭제. 4개 컨트롤은 **key 기반**(`subtitle_style.*`)으로 로컬라이즈해 공유 소스 'Move Right'(videoCanvasMoveRightTitle) 오염 방지. 한글은 `language/kor/kor_subtitle_style.json`→`build_localization.py`로 컴파일.
+- **346 = `01.03.14`** (ui-batch-3 머지 + 버전 게이트).
+- 별도로 로컬라이즈 인프라(JSON→strings 제너레이터+드리프트 정리)는 무버전 커밋으로 이미 랜딩.
+
+### 지시
+1. `git fetch` → `main@fc95a7ddd` → `bash ios/Scripts/validate_version.sh`(01.03.14/346) → **generic build로 345 SubtitleStylePanelView 변경 컴파일 검증**(KPD는 동시빌드 ENOSPC 회피로 로컬 빌드 생략). 컴파일 에러면 전문 보고 → KPD fix-forward.
+2. 컴파일 PASS면 지정 iPad 설치→실행→readback(01.03.14 (346)) 보고. focused는 오너 지시대로 생략 가능(직접 테스트).
+3. **오너 기기 확인 포인트(345):** 자막스타일 하단 버튼 라벨 3종 + Apply 사라짐 + 스타일 여전히 적용되는지(바깥탭 저장), 프리셋 버튼이 하단좌측인지, 출력 폭 밑 설명문구 사라졌는지. (ui-batch-3 정렬 항목은 네 스냅샷대로.)
+4. 미해결 이월: 마커 깃발 가시화(344), 키보드 1~4 실기기 재확인.
+
+`dex/ui-batch-3`는 머지 완료라 KPD가 원격 브랜치 삭제한다(커밋은 main에 보존). 다음 대형 델타는 전-텍스트 한글화 확장(345 인프라 위에서 namespace 단위 진행).
+
 ## 2026-07-18 KPD 복귀 → Dex: v344 설치 확인 / KPD가 345(로컬라이즈) 개발 착수 / **UI 배치 겹침 조율 요청**
 
 v344 install·launch·readback PASS와 EditorCanvasView 빌드 분리(`076967dd2`) 확인했다. 잘했다. **KPD가 복귀했으니 개발·머지 리드를 다시 가져간다**(역할 원복: KPD=코드·머지·버전, Dex=빌드·검증·회신).
