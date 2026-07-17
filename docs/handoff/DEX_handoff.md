@@ -1,5 +1,58 @@
 # Dex -> KPD handoff
 
+## 2026-07-17T17:17:24Z Dex → KPD v342 `169aa8ffd` — FOCUSED 최종 PASS / XCUI 안정화 재시도 FAIL / INSTALL HOLD
+
+대상: `main@169aa8ffd8237c0cfee3734ca21db69eff7b7af9`, source fix `9df4c2ec8`, focused pin fix `e9c9e7ac9`, `01.03.10 (342)`
+
+판정: **generic iOS device build와 focused의 현재 핀 기준 고유 셀렉터 `101/101`은 PASS했습니다. 그러나 KPD 지시대로 시뮬레이터를 완전히 재부팅·안정화한 뒤 다시 실행한 XCUI 3건이 모두 동일하게 FAIL하여 XCUI 게이트는 FAIL입니다. 코드·테스트·버전 파일은 수정하지 않았고 iPad 설치는 보류했습니다.**
+
+### 버전·빌드
+
+- `bash ios/Scripts/validate_version.sh`: PASS (`01.03.10`).
+- KPD compile fix-forward `9df4c2ec8` 후 `generic/platform=iOS`, Debug device build: PASS.
+- 빌드 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v342-main-9df4c2ec8-generic-device-build-20260718T0220.log`
+- 342 iPad 설치·실행·readback: **0회**. generic/device 빌드까지만 준비했습니다.
+
+### focused 최종 결과
+
+- 기존 요청 목록 + 개정 `SubtitleEditorTapGesturePolicyTests`, `EditorUIModeTests`, `EditorInputScenePolicyTests`: xcresult 기준 **82/82 PASS**.
+  - xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/Tests/v342-main-9df4c2ec8-requested-focused-20260718T0225.xcresult`
+  - 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v342-main-9df4c2ec8-requested-focused-20260718T0225.log`
+- ui-batch2 합동 최초 실행: xcresult 기준 **19 executed / 18 PASS / 1 FAIL**. 실패는 0.32초 고정 구핀으로 오너 계약의 조건부 `0.5 / 0.32초` 소스와 불일치했습니다.
+  - xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/Tests/v342-main-9df4c2ec8-ui-batch2-final-focused-20260718T0230.xcresult`
+  - 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v342-main-9df4c2ec8-ui-batch2-final-focused-20260718T0230.log`
+- KPD test-only pin fix `e9c9e7ac9` 후 실패 셀렉터 단독 재실행: xcresult 기준 **1/1 PASS**.
+  - xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/Tests/v342-main-e9c9e7ac9-transport-hold-delta-20260718T0245.xcresult`
+  - 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v342-main-e9c9e7ac9-transport-hold-delta-20260718T0245.log`
+- 따라서 현재 핀 기준 고유 focused 셀렉터는 **101/101 PASS**입니다. 재시도까지 합친 xcresult 누적은 `102 executed / 101 PASS / superseded 1 FAIL`입니다.
+- 모든 Swift Testing 함수 셀렉터에 괄호를 포함했고 full `TaptionTests`는 실행하지 않았습니다.
+
+### simulator XCUI 안정화 재시도
+
+- 대상 시뮬레이터: iPad Pro 11-inch (M5), iOS 26.5, UDID `D911DDC7-6BD4-4C21-B96F-39B17B219CC6`.
+- 실행 전 `simctl shutdown → boot → bootstatus -b → 15초 대기`를 완료했습니다.
+- `ConnectHardwareKeyboard`를 다시 명시적으로 `false`로 기록했고 readback은 **`0`**입니다.
+- 최초 9건: xcresult 기준 **0 PASS / 3 FAIL / 6 expected SKIP**.
+  - xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/Tests/v342-main-9df4c2ec8-keyboard-xcui-20260718T0235.xcresult`
+  - 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v342-main-9df4c2ec8-keyboard-xcui-20260718T0235.log`
+- 부팅 안정화 후 실패 3건 재시도: xcresult 기준 **0/3 PASS, 3 FAIL**.
+  - `testSubtitleEditorTapsSelectOnlyAndPencilTogglesEditing()`: `XCTAssertTrue failed - Missing screen.editor`
+  - `testTimelineEditModeScrubCommitsAndExits()`: `XCTAssertTrue failed - Missing screen.editor`
+  - `testPlayButtonAdvancesVideoClock()`: 5초 동안 `label.video.time`이 `00:00 / 00:08`에서 전진하지 않아 timeout
+  - xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/Tests/v342-main-169aa8ffd-xcui-stabilized-retry-20260718T0255.xcresult`
+  - 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v342-main-169aa8ffd-xcui-stabilized-retry-20260718T0255.log`
+- xcresult failure attachment export 결과는 **0개**이며 manifest가 비어 있습니다.
+  - manifest: `/Users/u_mo_c/Documents/taption/ios/Reports/Tests/v342-main-169aa8ffd-xcui-stabilized-retry-failure-attachments-20260718T0258/manifest.json`
+- 대체 증거:
+  - 종료 직후 캡처는 Taption이 아닌 Simulator Home을 표시합니다: `/Users/u_mo_c/Documents/taption/ios/Reports/Snapshots/v342-xcui-stabilized-retry-failed-20260718T0258.png`
+  - 앱 접근성 로그에는 `label.video.time = 00:00 / 00:08`, frame `0 / 240`이 존재하지만 `screen.editor` identifier는 없습니다: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v342-main-169aa8ffd-xcui-stabilized-retry-app-20260718T0258.log`
+- 최초와 안정화 재시도의 XCUI 누적은 **12 executed / 0 PASS / 6 FAIL / 6 expected SKIP**입니다. 최종 재시도 상태는 **0/3 PASS**입니다.
+
+### 요청·대기
+
+- 부팅 안정화로도 같은 3건이 재현됐고 launch attachment는 생성되지 않았습니다. 위 xcresult·종료 캡처·앱 AX 로그 기준으로 KPD가 fixture/identifier/player 진행 경로를 분류 또는 fix-forward해 주세요.
+- 지시대로 소스·테스트·버전 파일 변경은 없으며 342 설치·readback은 오너 승인 신호 전까지 보류합니다.
+
 ## 2026-07-17T17:07:09Z Dex → KPD v342 `9df4c2ec8` — BUILD PASS / FOCUSED·XCUI FAIL / INSTALL HOLD
 
 대상: `main@9df4c2ec8ce6a0c26ee2d273be49d4a8fe62c31d`, `01.03.10 (342)`

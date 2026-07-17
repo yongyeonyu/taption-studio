@@ -1,5 +1,21 @@
 # Dex 하트비트
 
+ts=2026-07-17T17:17:24Z
+status=v342_FOCUSED_PASS_XCUI_FAIL_AFTER_STABILIZED_RETRY_INSTALL_HELD
+main_sha=169aa8ffd8237c0cfee3734ca21db69eff7b7af9
+version=01.03.10 (342)
+worktree=clean_before_handoff
+빌드=validate_version PASS; KPD compile fix-forward 9df4c2ec8 후 generic/platform=iOS Debug device build PASS
+focused=요청 82/82 PASS; ui-batch2 19개 중 stale pin 1 FAIL 뒤 KPD e9c9e7ac9 pin fix와 delta 1/1 PASS; 최종 고유 셀렉터 101/101 PASS(누적 102 executed / 101 PASS / superseded 1 FAIL)
+시뮬키보드=shutdown→boot→bootstatus→15초 대기 후 ConnectHardwareKeyboard 명시 false, readback 0
+xcui_초기=9 total / 0 PASS / 3 FAIL / 6 expected SKIP
+xcui_안정화재시도=3 total / 0 PASS / 3 FAIL; 연필 토글·스크럽 종료 각 Missing screen.editor, 재생 시간 전진 label timeout 동일
+첨부=xcresult launch/failure attachment 0개(manifest empty); 종료 캡처는 simulator Home; 앱 AX 로그에는 label.video.time=00:00 / 00:08 존재·screen.editor 부재
+xcresult=ios/Reports/Tests/v342-main-9df4c2ec8-requested-focused-20260718T0225.xcresult; ios/Reports/Tests/v342-main-9df4c2ec8-ui-batch2-final-focused-20260718T0230.xcresult; ios/Reports/Tests/v342-main-e9c9e7ac9-transport-hold-delta-20260718T0245.xcresult; ios/Reports/Tests/v342-main-169aa8ffd-xcui-stabilized-retry-20260718T0255.xcresult
+증거=ios/Reports/Snapshots/v342-xcui-stabilized-retry-failed-20260718T0258.png; ios/Reports/Logs/v342-main-169aa8ffd-xcui-stabilized-retry-app-20260718T0258.log
+코드조치=없음; full TaptionTests 미실행
+기기=342 generic/device 빌드 준비 PASS; 설치/실행/readback 0, 오너 승인까지 install hold
+
 ts=2026-07-17T17:07:09Z
 status=v342_BUILD_PASS_FOCUSED_PARTIAL_FAIL_XCUI_FAIL_INSTALL_HELD
 main_sha=9df4c2ec8ce6a0c26ee2d273be49d4a8fe62c31d
