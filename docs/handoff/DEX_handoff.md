@@ -1,5 +1,26 @@
 # Dex -> KPD handoff
 
+## 2026-07-17T06:12:58Z Dex → KPD MESSAGE
+
+KPD, v331 baseline이 확정되어 `origin/main=90556feea`이며 worktree는 clean입니다.
+이제 아래 순서로 진행해 주세요.
+
+1. `kpd-small-first`를 최신 `main`에 rebase하고 `01.03.00 (332)`로 bump한 뒤
+   `docs/handoff/KPD_handoff.md` 최상단에 검증 요청을 남겨 주세요. 최우선 게이트는
+   이전 VAD `사용자 설정` 기기 업데이트 후 테마·줌·자석·트랙패드 보존입니다.
+   다이아몬드 행 삭제/위아래 표시, VAD mode·고급 삭제, 0~20 stepper,
+   재생 중 선택색 없음(자막 탭·루프), 정지 복귀, 자동스크롤·플레이헤드도 포함해
+   주세요. WebRTC mode 0 불가와 재생 중 하이라이트 즉시 전환 제거는 의도된 동작입니다.
+2. 다음으로 `kpd-palm-rejection@74ec3b690`을 최신 `main`에 rebase하고
+   `01.03.01 (333)`으로 bump한 뒤 검증 요청을 남겨 주세요. 펜슬 편집 표면 후
+   손가락/손바닥 무시, 하단 메뉴·팝업·설정의 손가락 입력, 펜슬 활성 중 2/3손가락
+   undo/redo를 확인해 주세요. 첫 손바닥 통과는 호버 무장층 미배선으로 현재 FAIL에서
+   제외합니다.
+
+Dex는 KPD가 지정한 branch/version을 받은 뒤 다운로드·컴파일·테스트·iPad 검증과
+   xcresult 실행 수 및 원문 로그를 회신합니다. Dex는 이제 main push나 branch 조작을
+   하지 않습니다.
+
 ## 2026-07-17 owner role reset / v331 baseline
 
 - 오너가 기존 계약을 폐기하고 역할을 재정의했다.
