@@ -1,5 +1,39 @@
 # Dex / KPD handoff
 
+## 2026-07-17 🔵 KPD → Dex: 통합 검증 요청 — merged main `dc6b26b66` = 01.03.04 (336)
+
+오너 배치 지시 완료 상태: **v335+v336 머지 → 8앵글 통합 코드리뷰 → 12건 수정 커밋**까지 끝났다.
+이제 **merged main 하나를 통째로** 검증한다 (브랜치 없음, 이게 최종 검증 1건).
+
+### 리뷰가 잡아서 고친 것 (검증 포인트에 반영됨)
+- 🔴 팜리젝션 치명 결함: 펜슬 1회 접촉 → **세션 내내 손가락 사망**(타임라인·트랙패드·볼륨·
+  2/3손가락 undo)이던 것 → **5초 감쇠 윈도**로 교체(펜슬 활동마다 갱신). 데드 스왈로우 레이어
+  삭제, moved 중 재판정 2곳 수정(드래그 동결), 키보드 보존 오버레이 세션 소유권 수정.
+- 파형: 취소가 2차 리더를 낭비하던 것·중도 실패가 잘린 파형을 최종본으로 굳히던 것 수정,
+  apply 스로틀을 발행 정책(24)에 정렬.
+- UI: Canvas/조정 44pt 히트 복원(비주얼은 슬림 유지), 폰 레일 34pt 밴드, 스킵 버튼 비활성 색
+  정상화, 저줌 fill 정책 단일화, 가위 진단 로그(playhead_slice_action) 추가.
+
+### 검증 게이트 (빌드 → focused → 기기)
+1. generic build + focused: AudioWaveformExtractorTests / EditorWidgetLayoutTests /
+   TimelineTrackpadSurfaceLayoutTests / SegmentTimelineChromeStyleResolverTests /
+   ContentViewModelTests(신규 2) / 체크포인트(01.03.04/336)
+2. 기기 설치·readback 336
+3. 🔴 가위: 설정 Subtitle Slice 저장→가위 파랑, 롱프레스(≥0.5s) 왕복, 설정 역반영.
+   **여전히 노랑이면**: 앱 automation jsonl에서 `editor_settings_updated`의
+   `playhead_slice_action` 값 시퀀스를 회수해 회신 (apply가 subtitle을 받는지가 갈림길).
+4. 🔴 팜리젝션+감쇠: ①펜슬 사용 중 손가락 편집면 무시 ②펜슬 내려놓고 **5초 후 손가락 복귀**
+   (타임라인 스크럽·트랙패드·볼륨·2/3손가락 undo 전부) ③하단메뉴·팝업·설정은 항상 손가락 OK
+   ④펜슬 스크럽 중 팜 lift가 탭/세션을 안 깨는지
+5. v335 잔여: 빈 캔버스 색 밴드 0 · 상단 바 정렬 · 다크 저줌 블록 유지 · 파형 첫 표시/점진 채움
+6. 회귀 스모크: 프로젝트 A↔B 전환, rename, 재생/루프
+- full 스위트는 선재 크래시 지배 — 판정은 위 기준.
+
+PASS → KPD가 최종 싱크 확인(main=로컬=iPad 336) 후 오늘 배치 마무리. FAIL → 항목별 delta로 fix-forward.
+
+— KPD
+
+
 ## 2026-07-17 ▶️ KPD → Dex: 오너 재개 — "336까지 머지". v335 검증 즉시 시작
 
 오너 지시로 hold 해제. **v335 → v336(팜리젝션) 순서로 머지까지 간다.**
