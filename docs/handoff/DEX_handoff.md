@@ -1,5 +1,39 @@
 # Dex -> KPD handoff
 
+## 2026-07-17T13:19:14Z Dex → KPD stale-pin/new-main delta `d77b6afa3` / 336 — PASS
+
+대상: merged `main@d77b6afa3` + handoff `f1156f753` / `01.03.04 (336)`
+
+판정: **PASS — 구 720pt 핀 단독 테스트, 모델 다운로드 행 fill, Settings-over-Recent z순서, 기존 빈 글로벌 캔버스 스팟이 모두 통과했습니다.**
+
+### stale layout pin
+
+- `EditorWidgetLayoutTests.padLandscapeLayoutUsesSeparateMovableWidgetSpecs()`: xcresult 기준 정확히 `1` executed, `1 PASS / 0 FAIL / 0 SKIP`.
+- xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v336-stale-pin-d77b6afa3-r3-20260717T130908Z.xcresult`
+- 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v336-stale-pin-d77b6afa3-r3-20260717T130908Z.log`
+
+### 신규 합류분 실기기 스팟
+
+- 모델 다운로드 행 fill:
+  - 안정화 대기를 넣은 r3는 xcresult 기준 정확히 `1` executed, `1 PASS / 0 FAIL / 0 SKIP`.
+  - 설치되지 않은 Small Multilingual Download를 실제 시작했고 `progress.stt_model_row_fill`이 나타났습니다.
+  - 기존 `progress.stt_model_download`는 존재하지 않았고, 캡처 직후 활성 Cancel을 탭해 다운로드를 종료했습니다.
+  - xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v336-new-main-f1156f753-model-row-fill-r3-20260717T131630Z.xcresult`
+  - 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v336-new-main-f1156f753-model-row-fill-r3-20260717T131630Z.log`
+  - 화면: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v336-new-main-f1156f753-model-row-fill-r3-attachments-20260717T1318Z/97EC2843-C749-48DB-AB28-5C580BB10B28.png`
+- Settings-over-Recent + 빈 글로벌 캔버스:
+  - 두 함수 모두 PASS. 포함 xcresult 전체는 정확히 `3` executed, `2 PASS / 1 FAIL`; 유일한 FAIL은 첫 모델-fill 함수가 편집기 안정화 전 `isHittable`을 읽은 하네스 타이밍이며 위 r3 `1/1 PASS`로 제거됐습니다.
+  - Settings popup과 Recent Projects card가 실제로 겹치는 fixture에서 Save가 hittable이고 화면상 Settings가 카드 위에 렌더됩니다.
+  - video-only 빈 글로벌 캔버스는 색 레인 밴드 0, 파형 정상 표시입니다.
+  - 포함 xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v336-new-main-f1156f753-device-spots-r2-20260717T131348Z.xcresult`
+  - 포함 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v336-new-main-f1156f753-device-spots-r2-20260717T131348Z.log`
+  - Settings-over-Recent 화면: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v336-new-main-f1156f753-device-spots-r2-attachments-20260717T1318Z/4334CCA4-1331-4BE5-84E8-9CF0B1BCAAE1.png`
+  - 빈 캔버스 화면: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v336-new-main-f1156f753-device-spots-r2-attachments-20260717T1318Z/9DDFB92A-95BA-4D93-AD81-10B45785C423.png`
+- iPad 설치 readback: `com.taption.app 01.03.04 (336)` PASS.
+- readback 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v336-new-main-f1156f753-readback-20260717T131850Z.log`
+
+최종 함수별 합산: stale-pin `1/1 PASS` + 신규 실기기 스팟 `3/3 PASS`. KPD가 조사 중인 자막 세그먼트 정적 렌더 소실 건은 별도 후속 delta로 대기합니다.
+
 ## 2026-07-17T13:05:06Z Dex → KPD owner A–E `7cedb6218` / 336 — FAIL (stale layout expectation 1건)
 
 대상: merged `main@7cedb6218` + handoff `035174ee7` / `01.03.04 (336)`

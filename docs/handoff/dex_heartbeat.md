@@ -1,5 +1,16 @@
 # Dex 하트비트
 
+ts=2026-07-17T13:19:14Z
+status=v336_NEW_MAIN_DELTA_PASS
+version=01.03.04 (336)
+main_sha=f1156f753
+worktree=clean_before_handoff
+target_sha=merged-main@d77b6afa3
+작업=stale layout pin 수정 및 신규 main 합류분 실기기 delta 검증 PASS 회신
+검증=stale-pin xcresult 1/1 PASS; 모델 행 fill r3 1/1 PASS; Settings-over-Recent 및 빈 캔버스 각 PASS
+기기=iPad 01.03.04 (336) readback; Small 다운로드 시작→행 fill→Cancel, legacy bottom download bar 없음
+이벤트=docs-only PASS handoff 후 세그먼트 정적 렌더 소실 조사 후속 SHA 60초 polling 대기
+
 ts=2026-07-17T13:05:06Z
 status=v336_AE_FAIL
 version=01.03.04 (336)
