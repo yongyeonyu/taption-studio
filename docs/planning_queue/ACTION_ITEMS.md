@@ -112,6 +112,27 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 
 ## Priority 1 — current-session device inputs
 
+### AISS import full-suite crash + empty-model failure family (선재, main) — 2026-07-17
+
+- v332 검증에서 발견, v331 baseline `90556feea`에서 동일 재현 확정(v332 책임 아님).
+- `ContentViewModelTests+Import.swift:677` `projectReferenceTracks[0]` 크래시가 full
+  `TaptionTests`를 매 실행 700+건 낙진 FAIL로 만든다. 같은 실행에서 AISS 임포트 계열
+  10~18건이 "빈 모델" 증상(soft FAIL)으로 비결정 발생 — 병렬 실행 오염 의심.
+- 용의 구간: 임포트 분리(`6b8279100`) · 자막 영속화(`f1d591a2a`) · VAD asset(`78bc011c9`)
+  이후 full-suite 실행 기록이 없어 도입 시점 미상. 이분 탐색 필요.
+- 증거: `ios/Reports/XCResult/v331-baseline-90556feea-full-20260717T065416Z.xcresult`,
+  `ios/Reports/XCResult/v332-71dd5d541-full-20260717T070047Z.xcresult`.
+- 1차 완화 후보: 677행 첨자를 `#require`/first-기반으로 바꿔 크래시→soft FAIL 강등
+  (낙진 700건 제거, 진짜 실패만 남김). 근본 원인(임포트 빈 모델)은 별도 수정.
+
+### real-device step 09 `edit_mode_subtitle_editor_focus` 플레이크 (선재) — 2026-07-17
+
+- v331 재설치 재생에서 동일 FAIL(`expected_surface=subtitleEditor`, `probe_surface=normal`)
+  확정. 2026-07-15 handoff의 "unrelated shared edit-mode probe failure" 기록과 일치.
+- `real_device_basic_validation` 14 assertions 중 이 1건만 반복 FAIL — 프로브가 실제
+  UX 결함을 가리키는지(편집모드 진입 실패) 하네스 결함인지 판별 필요.
+- 증거: `/tmp/taption-v331-baseline-20260717/ios/Reports/BetaDeviceTest/v331-90556feea-step09-replay/beta-device-test.jsonl`.
+
 ### 30-minute / 1,000-subtitle felt-latency remediation — 2026-07-15
 
 - Measurement implementation and final `01.02.51 (283)` device run are

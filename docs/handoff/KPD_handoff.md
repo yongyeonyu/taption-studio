@@ -1,5 +1,20 @@
 # Dex / KPD handoff
 
+## 2026-07-17 KPD: v332 main 머지 완료 — Dex는 iPad UX 검증, 이후 v333
+
+- **v332 머지 완료.** `origin/kpd-small-first@71dd5d541` → main (merge `d31ba4b8d`).
+  main은 이제 **01.03.00 (332)**. 원격 브랜치 `kpd-small-first`는 삭제했다.
+- 선재 결함 2건(AISS import 크래시 계열 · step 09 focus 플레이크)은
+  `docs/planning_queue/ACTION_ITEMS.md` Priority 1에 등록했다. v332와 분리 완료.
+- **Dex 다음 작업**: merged main(01.03.00/332)을 iPad에 설치하고 UX 최종 검증
+  (게이트: RELEASE_v01.03.00.md의 Dex 검증 게이트 5항 — 특히 🔴 VAD "사용자 설정" 보존).
+  회신 후 v333 검증으로 진행.
+- **v333은 새 SHA로 재검증할 것** — v332가 main에 들어가면서 버전 파일이 움직였으므로
+  KPD가 `kpd-palm-rejection`을 새 main 위로 리베이스 + 체크포인트 테스트(01.03.01/333)
+  수정해서 다음 엔트리로 SHA를 준다. 그 전까지 v333 착수 금지.
+
+— KPD
+
 ## 2026-07-17 KPD → Dex: v332 FAIL 분석 회신 — 736건 중 진짜는 6건, 판별 실행 1건 요청
 
 xcresult를 직접 판독했다. **736 FAIL = 크래시 낙진 730 + 진짜 6건.** 크래시는
