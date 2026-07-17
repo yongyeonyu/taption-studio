@@ -133,6 +133,7 @@ struct TouchWidgetEditPopupLayer: View {
             ) {
                 SubtitleSplitPopupView(
                     draft: draft,
+                    onCancel: onCancelSubtitleSplit,
                     onCursorChanged: onSubtitleSplitCursorChanged,
                     onSplit: onConfirmSubtitleSplit
                 )
@@ -220,6 +221,7 @@ private struct TouchWidgetPopupContainer<Content: View>: View {
                 Color.black.opacity(0.58)
                     .contentShape(Rectangle())
                     .onTapGesture(perform: onCancel)
+                    .allowsHitTesting(kind != "split")
 
                 content()
                     .padding(.horizontal, TouchWidgetPopupPlacementPolicy.horizontalInset)
@@ -304,6 +306,7 @@ private struct TouchWidgetPopupContainer<Content: View>: View {
 
 struct SubtitleSplitPopupView: View {
     let draft: SubtitleSplitDraftState
+    let onCancel: () -> Void
     let onCursorChanged: (Int) -> Void
     let onSplit: (String, String) -> Void
 
@@ -313,10 +316,12 @@ struct SubtitleSplitPopupView: View {
 
     init(
         draft: SubtitleSplitDraftState,
+        onCancel: @escaping () -> Void,
         onCursorChanged: @escaping (Int) -> Void,
         onSplit: @escaping (String, String) -> Void
     ) {
         self.draft = draft
+        self.onCancel = onCancel
         self.onCursorChanged = onCursorChanged
         self.onSplit = onSplit
         _cursor = State(initialValue: draft.textCursor)
@@ -329,6 +334,18 @@ struct SubtitleSplitPopupView: View {
                     .font(.system(size: TaptionControlMetrics.popupTitleFontSize, weight: .bold))
                     .foregroundStyle(Color.white)
                 Spacer()
+                Button(action: onCancel) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(Color.white.opacity(0.88))
+                        .frame(
+                            width: TaptionControlMetrics.minimumTouchTargetHeight,
+                            height: TaptionControlMetrics.minimumTouchTargetHeight
+                        )
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(appUILocalization.text("Cancel"))
+                .accessibilityIdentifier("button.subtitle_split.cancel")
             }
 
             SubtitleTextSliceControlView(
@@ -503,7 +520,7 @@ struct SubtitleMergeProposalPopupView: View {
                 )
                 SubtitleActionGridButton(
                     title: AppUIStrings.segmentSelectionActionOverwriteTitle,
-                    background: Color(red: 1.0, green: 0.9, blue: 0.0).opacity(0.92),
+                    background: editorInterfaceSettings.palette.accentWarning.opacity(0.92),
                     enabled: menuState.overwriteEnabled,
                     accessibilityID: "button.subtitle_merge.overwrite",
                     action: onOverwrite
@@ -519,7 +536,7 @@ struct SubtitleMergeProposalPopupView: View {
                 )
                 SubtitleActionGridButton(
                     title: AppUIStrings.segmentSelectionActionDeleteTitle,
-                    background: Color(red: 1.0, green: 0.18, blue: 0.34).opacity(0.92),
+                    background: editorInterfaceSettings.palette.destructiveAccent.opacity(0.92),
                     enabled: menuState.deleteEnabled,
                     accessibilityID: "button.subtitle_merge.delete",
                     action: onDelete
@@ -538,7 +555,7 @@ struct SubtitleMergeProposalPopupView: View {
 
     private var borderColor: Color {
         proposal.presentation == .segmentLongPress
-            ? Color(red: 1.0, green: 0.04, blue: 0.18).opacity(0.9)
+            ? editorInterfaceSettings.palette.accentAlert.opacity(0.9)
             : editorInterfaceSettings.palette.accentPrimaryBorder
     }
 }
@@ -578,7 +595,7 @@ struct SubtitleSelectionActionPopupView: View {
                 )
                 SubtitleActionGridButton(
                     title: AppUIStrings.segmentSelectionActionOverwriteTitle,
-                    background: Color(red: 1.0, green: 0.9, blue: 0.0).opacity(0.92),
+                    background: editorInterfaceSettings.palette.accentWarning.opacity(0.92),
                     enabled: menuState.overwriteEnabled,
                     accessibilityID: "button.subtitle_selection_action.overwrite",
                     action: onOverwrite
@@ -594,7 +611,7 @@ struct SubtitleSelectionActionPopupView: View {
                 )
                 SubtitleActionGridButton(
                     title: AppUIStrings.segmentSelectionActionDeleteTitle,
-                    background: Color(red: 1.0, green: 0.24, blue: 0.32).opacity(0.92),
+                    background: editorInterfaceSettings.palette.destructiveAccent.opacity(0.92),
                     enabled: menuState.deleteEnabled,
                     accessibilityID: "button.subtitle_selection_action.delete",
                     action: onDelete
@@ -604,7 +621,7 @@ struct SubtitleSelectionActionPopupView: View {
         .padding(16)
         .frame(maxWidth: 360)
         .background(EditorChromePalette.darkPopupSurface)
-        .overlay(RoundedRectangle(cornerRadius: 0).stroke(Color(red: 1.0, green: 0.04, blue: 0.18).opacity(0.9), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.accentAlert.opacity(0.9), lineWidth: 1))
         .shadow(color: Color.black.opacity(0.5), radius: 18, x: 0, y: 10)
         .contentShape(Rectangle())
         .accessibilityElement(children: .contain)
@@ -637,7 +654,7 @@ struct PlayheadSliceActionPopupView: View {
         VStack(spacing: 8) {
             SubtitleActionGridButton(
                 title: AppUIStrings.playheadSliceActionDeleteSubtitleTitle,
-                background: Color(red: 1.0, green: 0.24, blue: 0.32).opacity(0.92),
+                background: editorInterfaceSettings.palette.destructiveAccent.opacity(0.92),
                 enabled: true,
                 accessibilityID: "button.playhead_slice_action.delete_subtitle",
                 action: onDeleteSubtitle
@@ -681,7 +698,7 @@ struct NLEClipMergeProposalPopupView: View {
                 )
                 SubtitleActionGridButton(
                     title: AppUIStrings.segmentSelectionActionDeleteTitle,
-                    background: Color(red: 1.0, green: 0.24, blue: 0.32).opacity(0.92),
+                    background: editorInterfaceSettings.palette.destructiveAccent.opacity(0.92),
                     enabled: menuState.deleteEnabled,
                     accessibilityID: "button.nle_clip_merge.delete",
                     action: onDelete

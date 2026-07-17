@@ -1,4 +1,5 @@
 import UIKit
+import SwiftUI
 
 enum SubtitleMultilineTextPolicy {
     nonisolated static let maxExplicitLineCount = 20
@@ -199,7 +200,9 @@ final class SubtitleMultilineUITextView: UITextView {
               caret.size.height.isFinite,
               !caret.isNull else { return }
         caret.size.width = max(2, caret.width)
-        UIColor(red: 1, green: 0.1, blue: 0.1, alpha: 0.95).setFill()
+        UIColor(EditorAccentThemeRuntime.currentTheme.alertAccent)
+            .withAlphaComponent(0.95)
+            .setFill()
         UIRectFill(caret)
     }
 

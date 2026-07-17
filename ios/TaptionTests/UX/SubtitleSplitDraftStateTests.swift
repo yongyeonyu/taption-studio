@@ -50,4 +50,25 @@ struct SubtitleSplitDraftStateTests {
         #expect(updated.preview.leftText == "Hello")
         #expect(updated.preview.rightText == "world again")
     }
+
+    @Test func trackpadPlayheadDragUpdatesOnlySplitFrameInsideSegment() {
+        let segment = SubtitleSegment(index: 0, start: 2, end: 6, text: "Hello world")
+        let draft = SubtitleSplitDraftState(
+            segment: segment,
+            splitFrame: 90,
+            fps: 30,
+            previewRightSegmentID: UUID()
+        )
+
+        let moved = draft.updatingSplitFrame(
+            150,
+            segmentFrameRange: 60...180
+        )
+        #expect(moved.splitFrame == 150)
+        #expect(moved.segmentID == draft.segmentID)
+        #expect(moved.textCursor == draft.textCursor)
+        #expect(moved.id == draft.id)
+        #expect(draft.updatingSplitFrame(20, segmentFrameRange: 60...180).splitFrame == 61)
+        #expect(draft.updatingSplitFrame(300, segmentFrameRange: 60...180).splitFrame == 179)
+    }
 }

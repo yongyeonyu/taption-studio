@@ -23,7 +23,7 @@ enum NLEClipStripVisualStyle {
     static let playheadFillHex = "#FFD84A"
 
     static var playheadFill: Color {
-        Color(red: 1.0, green: 216.0 / 255.0, blue: 74.0 / 255.0)
+        EditorAccentThemeRuntime.currentTheme.clipPlayheadAccent
     }
 
     static var filenameForeground: Color {
@@ -317,7 +317,10 @@ struct SubtitleSegmentsPanelView: View {
     }
 
     private var touchWidgetPopupInteractionState: TouchWidgetPopupInteractionState {
-        isTouchWidgetPopupPresented ? .popupPresented : .idle
+        if context.subtitleSplitDraft != nil {
+            return .subtitleSplitPresented
+        }
+        return isTouchWidgetPopupPresented ? .popupPresented : .idle
     }
 
     private var isTouchWidgetPopupPresented: Bool {
@@ -333,7 +336,17 @@ struct SubtitleSegmentsPanelView: View {
     }
 
     private func segmentToolButtons(viewportWidth: CGFloat) -> some View {
-        HStack(spacing: 10) {
+        let percent: Int = {
+            let minScale = TimelineZoomState.fitScale
+            let maxScale = TimelineZoomState.maximumScale
+            let currentScale = max(minScale, min(maxScale, context.zoomState.wrappedValue.scale))
+            let logMin = log(minScale)
+            let logMax = log(maxScale)
+            let logCurrent = log(currentScale)
+            let progress = logMax > logMin ? (logCurrent - logMin) / (logMax - logMin) : 0.0
+            return Int((progress * 100).rounded())
+        }()
+        return HStack(spacing: 10) {
             SegmentToolButton(
                 systemName: "plus",
                 accessibilityID: "button.trackpad.zoom_in",
@@ -358,7 +371,8 @@ struct SubtitleSegmentsPanelView: View {
                 systemName: "triangle",
                 accessibilityID: "button.trackpad.one_frame_scale",
                 accessibilityLabel: "Show \(Int(editorInterfaceSettings.zoomWindowDurationSeconds.rounded())) seconds zoom scale",
-                iconAccentColor: zoomToolIconColor(for: .oneFrameScale)
+                iconAccentColor: editorInterfaceSettings.palette.accentAlert,
+                borderAccentColor: editorInterfaceSettings.palette.accentAlert
             ) {
                 dismissPortraitEditingForTouchpadInput()
                 updateZoom(viewportWidth: viewportWidth, tool: "one_frame_scale", forceCenterPlayhead: true) {
@@ -372,52 +386,24 @@ struct SubtitleSegmentsPanelView: View {
                     )
                 }
             }
-            ZStack {
-                SegmentToolButton(
-                    systemName: "rectangle",
-                    accessibilityID: "button.trackpad.fit_timeline",
-                    accessibilityLabel: "Fit timeline",
-                    // Owner: same 28pt box as the +/−/magnet neighbors — this
-                    // was the lone 32.2pt frame in the row.
-                    size: 28,
-                    iconSizeOverride: 21,
-                    fontWeightOverride: .light
-                ) {
-                    dismissPortraitEditingForTouchpadInput()
-                    beginZoomToolInteractionIfNeeded()
-                    context.zoomState.wrappedValue.fitToView(probeSource: "video_timeline_panels.fit_button")
-                    context.viewportState.wrappedValue.resetToFit()
-                    logTrackpadToolInteraction("fit_timeline")
-                }
-
-                let percent: Int = {
-                    let minScale = TimelineZoomState.fitScale
-                    let maxScale = TimelineZoomState.maximumScale
-                    let currentScale = max(minScale, min(maxScale, context.zoomState.wrappedValue.scale))
-                    let logMin = log(minScale)
-                    let logMax = log(maxScale)
-                    let logCurrent = log(currentScale)
-                    let progress = logMax > logMin ? (logCurrent - logMin) / (logMax - logMin) : 0.0
-                    return Int((progress * 100).rounded())
-                }()
-
-                Text("\(percent)%")
-                    .font(.system(size: 8, weight: .heavy, design: .monospaced))
-                    .foregroundStyle(
-                        editorInterfaceSettings.whiteModeEnabled
-                            ? editorInterfaceSettings.palette.accentPrimary
-                            : editorInterfaceSettings.palette.infoAccentColor
-                    )
-                    .allowsHitTesting(false)
+            SegmentTextToolButton(
+                title: "\(percent)%",
+                accessibilityID: "button.trackpad.fit_timeline",
+                accessibilityLabel: "Fit timeline",
+                accentColor: editorInterfaceSettings.palette.infoAccentColor,
+                borderColor: editorInterfaceSettings.palette.infoAccentColor,
+                size: 28,
+                fontSize: 8
+            ) {
+                dismissPortraitEditingForTouchpadInput()
+                beginZoomToolInteractionIfNeeded()
+                context.zoomState.wrappedValue.fitToView(probeSource: "video_timeline_panels.fit_button")
+                context.viewportState.wrappedValue.resetToFit()
+                logTrackpadToolInteraction("fit_timeline")
             }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("toolbar.trackpad.zoom")
-    }
-
-    private func zoomToolIconColor(for tool: TrackpadZoomToolGlyphColorPolicy.Tool) -> Color? {
-        guard let rgb = TrackpadZoomToolGlyphColorPolicy.glyphRGB(for: tool) else { return nil }
-        return Color(red: rgb.red, green: rgb.green, blue: rgb.blue)
     }
 
     private func updateZoom(
@@ -675,7 +661,7 @@ struct SubtitleSegmentsPanelView: View {
         .padding(.top, TimelineTrackpadSurfaceLayout.controlColumnTopInset)
         // Owner: the zoom/special column keeps a right margin equal to its
         // top inset instead of hugging the screen edge.
-        .padding(.trailing, TimelineTrackpadSurfaceLayout.controlColumnTopInset)
+        .padding(.trailing, TimelineTrackpadSurfaceLayout.controlColumnTrailingInset)
         .frame(width: specialColumnLayout.controlColumnFrame.width, height: specialColumnHeight, alignment: .top)
         .background(editorInterfaceSettings.palette.panelBackground)
         .contentShape(Rectangle())
@@ -2205,14 +2191,18 @@ private struct WhisperRecognitionMenuButton: View {
     }
 
     private var progressTint: Color {
-        state.phase == .downloading ? Color.pink : Color.blue
+        state.phase == .downloading
+            ? editorInterfaceSettings.palette.menuSelectionAccent
+            : editorInterfaceSettings.palette.accentPrimary
     }
 
     private var iconTint: Color {
         if state.phase == .downloading {
-            return Color.pink
+            return editorInterfaceSettings.palette.menuSelectionAccent
         }
-        return state.isRecognitionRunning ? Color.blue : editorInterfaceSettings.palette.primaryText
+        return state.isRecognitionRunning
+            ? editorInterfaceSettings.palette.accentPrimary
+            : editorInterfaceSettings.palette.primaryText
     }
 
     var body: some View {

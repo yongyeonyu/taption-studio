@@ -8,6 +8,7 @@ nonisolated enum EditorCloseIndicatorVisualContract {
     static let redDimDiameter: CGFloat = 24
     static let redDimOpacity = 0.50
     static let symbolSize: CGFloat = 13
+    static let drawsOuterBorder = false
 }
 
 struct EditorCloseIndicatorView: View {
@@ -18,7 +19,7 @@ struct EditorCloseIndicatorView: View {
             Circle()
                 .fill(palette.surfaceRecessed.opacity(0.92))
             Circle()
-                .fill(Color.red.opacity(EditorCloseIndicatorVisualContract.redDimOpacity))
+                .fill(palette.destructiveAccent.opacity(EditorCloseIndicatorVisualContract.redDimOpacity))
                 .frame(
                     width: EditorCloseIndicatorVisualContract.redDimDiameter,
                     height: EditorCloseIndicatorVisualContract.redDimDiameter
@@ -32,10 +33,6 @@ struct EditorCloseIndicatorView: View {
             height: EditorCloseIndicatorVisualContract.hitTargetSize
         )
         .clipShape(Circle())
-        .overlay(
-            Circle()
-                .stroke(palette.border.opacity(0.75), lineWidth: 1)
-        )
     }
 }
 
@@ -317,11 +314,9 @@ struct VideoCanvasControlsMenuView: View {
                 RoundedRectangle(cornerRadius: 0)
                     .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
             )
-            // Slim 22/24pt visual, 44pt hit target (HIG minimum) — the
-            // transparent outer frame is the tappable area. No minWidth:
-            // the old 96/112pt floor left a dead gap that pushed 조정 away
-            // (owner: the two buttons sit flush).
-            .frame(minHeight: 44, alignment: .leading)
+            // The visual and layout frame both stay inside the 32pt rail so
+            // Canvas and Adjust share one exact baseline.
+            .frame(height: compact ? 22 : 24, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -769,9 +764,8 @@ struct VideoSourceStatusView: View {
                 }
             }
             .padding(.horizontal, compact ? 8 : 10)
-            .padding(.vertical, compact ? 5 : 6)
-            .background(editorInterfaceSettings.palette.surfaceRecessed.opacity(0.92))
-            .cornerRadius(3)
+            .padding(.vertical, 1)
+            .background(Color.clear)
             .frame(maxWidth: .infinity, alignment: .trailing)
             .shadow(
                 color: Color.black.opacity(VideoSourceStatusChromePolicy.textShadowOpacity),
@@ -782,7 +776,12 @@ struct VideoSourceStatusView: View {
         }
         .buttonStyle(.plain)
         .disabled(!isVideoLoaded)
-        .frame(maxWidth: .infinity, minHeight: compact ? 30 : 36, alignment: .trailing)
+        .frame(
+            maxWidth: .infinity,
+            minHeight: EditorCloseIndicatorVisualContract.hitTargetSize,
+            maxHeight: EditorCloseIndicatorVisualContract.hitTargetSize,
+            alignment: .trailing
+        )
         .contentShape(Rectangle())
         .accessibilityElement(children: .contain)
         .accessibilityLabel(uiText(AppUIStrings.videoInfoTitle))

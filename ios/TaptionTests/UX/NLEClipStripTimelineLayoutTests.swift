@@ -4,6 +4,19 @@ import Testing
 @testable import Taption
 
 struct NLEClipStripTimelineLayoutTests {
+    @Test func subtitleSplitPopupKeepsWhiteTextAndLiveTrackpadRouting() throws {
+        let sliceSource = try sourceText("Taption/UI/Release/SubtitleTextSliceControlView.swift")
+        let navigationSource = try sourceText(
+            "Taption/UI/Release/NormalMode/EditorCanvasView+NormalTimelineNavigation.swift"
+        )
+        let popupSource = try sourceText("Taption/UI/Release/TouchWidgetPopupViews.swift")
+
+        #expect(sliceSource.components(separatedBy: "textColorOverride: .white").count == 3)
+        #expect(navigationSource.contains("scrubSubtitleSplitDraftPlayhead(toFrame: frame"))
+        #expect(popupSource.contains(".allowsHitTesting(kind != \"split\")"))
+        #expect(popupSource.contains("button.subtitle_split.cancel"))
+    }
+
     @Test func clipStripMaterializesOnlyPaddedVisibleWindow() {
         var blocks: [NLEMulticlipTimelinePlanner.ClipStripBlock] = []
         blocks.reserveCapacity(300)
@@ -127,6 +140,25 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(!source.contains("button.nle_clip.leading.lengthen"))
         #expect(!source.contains("button.nle_clip.trailing.lengthen"))
         #expect(!source.contains("diamond.fill"))
+    }
+
+    @Test func videoTransportLongPressRunsAlongsideButtonAndSuppressesReleaseTap() throws {
+        let source = try sourceText("Taption/UI/Common/SharedEditorBottomMenuViews.swift")
+        let body = try sourceSlice(
+            in: source,
+            from: "struct VideoTransportButton: View",
+            to: "struct BottomMenuTextLabel: View"
+        )
+
+        #expect(body.contains("Button {"))
+        #expect(body.contains(".simultaneousGesture("))
+        #expect(body.contains("LongPressGesture(minimumDuration: 0.32, maximumDistance: 24)"))
+        #expect(body.contains("DragGesture(minimumDistance: 0)"))
+        #expect(body.contains("suppressReleaseTap = true"))
+        #expect(body.contains("suppressReleaseTap = false"))
+        #expect(body.contains(".disabled(!isEnabled && longPressToggle == nil)"))
+        #expect(body.contains("ScissorsTintPolicy.color(for: editorInterfaceSettings.playheadSliceAction)"))
+        #expect(!body.contains(".onLongPressGesture("))
     }
 
     @Test func clipTrimDragChangedUsesStagedPreviewAndBoundedCommitOnlyOnEnd() throws {
@@ -397,7 +429,11 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(!panelSource.contains("sourceVideoContentRect"))
         #expect(panelSource.contains("VideoCanvasDisplayLayout.contentOverflowsContainer("))
         #expect(panelSource.contains("private static func videoSafeContainerRect"))
-        #expect(panelSource.contains(".stroke(Color.blue.opacity(0.50), lineWidth: 1)"))
+        #expect(
+            panelSource.contains(
+                ".stroke(editorInterfaceSettings.palette.accentPrimary.opacity(0.50), lineWidth: 1)"
+            )
+        )
         #expect(panelSource.contains(".frame(width: safeVideoRect.width, height: safeVideoRect.height)"))
         #expect(panelSource.contains("videoContentRect: committedCanvasGuideRect"))
         #expect(panelSource.contains("let videoPlayerHostRect = isCanvasAdjustModeActive"))
@@ -441,7 +477,7 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(overlaySource.contains(".accessibilityAction(named: Text(AppUIStrings.videoCanvasMenuTitle), togglePresented)"))
         // Owner: the Canvas/조정 buttons shed their 44pt minimum height —
         // the visible box height (22/24) is the whole footprint now.
-        #expect(overlaySource.contains(".frame(minWidth: compact ? 96 : 112, alignment: .leading)"))
+        #expect(!overlaySource.contains(".frame(minWidth: compact ? 96 : 112"))
         #expect(overlaySource.contains(".frame(height: compact ? 22 : 24)"))
         #expect(overlaySource.contains("button.video.canvas_apply_all"))
         #expect(!overlaySource.contains("videoCanvasScaleUpTitle"))

@@ -516,7 +516,8 @@ enum SubtitleSegmentTrackStaticFillPrimitiveFactory {
         usesWhiteMode: Bool,
         showsBoundaryArrows: Bool,
         allowsTimelineEditing: Bool,
-        palette: EditorChromePalette
+        palette: EditorChromePalette,
+        displayScale: CGFloat = 1
     ) -> [SegmentTimelineStaticFillPrimitive] {
         let _ = overlappingSubtitleIDs
         let _ = boundaryDragAdjustedSegmentIDs
@@ -542,9 +543,17 @@ enum SubtitleSegmentTrackStaticFillPrimitiveFactory {
         let mergePreviewFillSignature = mergePreviewFillColor.rgbaDiagnosticsSignature + signatureModeSuffix
         let aggregatedFillSignature = aggregatedFillColor.rgbaDiagnosticsSignature + signatureModeSuffix
         let plainInactiveFillSignature = plainInactiveFillColor.rgbaDiagnosticsSignature + signatureModeSuffix
+        let separatorColor = UIColor(palette.panelBackgroundAlt.opacity(0.92))
+            .resolvedColor(with: traitCollection)
+        let separatorFillSignature = separatorColor.rgbaDiagnosticsSignature
+            + signatureModeSuffix
+            + ":group-separator"
 
         var primitives: [SegmentTimelineStaticFillPrimitive] = []
-        primitives.reserveCapacity(renderBlocks.count)
+        primitives.reserveCapacity(
+            renderBlocks.count + renderBlocks.reduce(0) { $0 + $1.internalSeparatorXs.count }
+        )
+        let separatorWidth = 1 / max(1, displayScale)
         for block in renderBlocks {
             let fillColor: UIColor
             let fillColorSignature: String
@@ -578,6 +587,21 @@ enum SubtitleSegmentTrackStaticFillPrimitiveFactory {
                 fillColor: fillColor,
                 fillColorSignature: fillColorSignature
             ))
+            for separatorX in block.internalSeparatorXs where separatorX.isFinite {
+                primitives.append(
+                    SegmentTimelineStaticFillPrimitive(
+                        id: block.id,
+                        rect: CGRect(
+                            x: separatorX - separatorWidth / 2,
+                            y: block.rect.minY,
+                            width: separatorWidth,
+                            height: block.rect.height
+                        ),
+                        fillColor: separatorColor,
+                        fillColorSignature: separatorFillSignature
+                    )
+                )
+            }
         }
         return primitives
     }
@@ -1085,4 +1109,3 @@ final class SubtitleTimelineStaticFillSurfaceCache: ObservableObject {
         .joined(separator: ",")
     }
 }
-

@@ -134,7 +134,6 @@ struct VideoPlayerPanelView: View {
     @State private var liveCanvasAdjustmentPreview: VideoCanvasDisplaySettings?
     @State private var pendingCanvasAdjustmentCommitSettings: VideoCanvasDisplaySettings?
     @State private var pendingCanvasAdjustmentCommitSequence = 0
-    private let volumeSliderInteractionWidth: CGFloat = 132
     private let canvasAdjustmentCommitDelay: TimeInterval = 0.10
 
     var body: some View {
@@ -142,8 +141,9 @@ struct VideoPlayerPanelView: View {
             GeometryReader { proxy in
                 let compact = proxy.size.width < 520
                 let isPhone = UIDevice.current.userInterfaceIdiom == .phone
-                let volumeSliderTrailingPadding: CGFloat = compact ? 8 : 16
-                let dismissExclusionWidth: CGFloat = volumeSliderTrailingPadding + volumeSliderInteractionWidth
+                let volumeSliderTrailingPadding = VideoVolumeSliderLayoutMetrics.trailingInset
+                let dismissExclusionWidth = volumeSliderTrailingPadding
+                    + VideoVolumeSliderLayoutMetrics.interactionExclusionWidth
                 let chromeStyle = editorInterfaceSettings.palette
                 let safeVideoRect = Self.videoSafeContainerRect(
                     in: proxy.size,
@@ -457,7 +457,7 @@ struct VideoPlayerPanelView: View {
                 .overlay(alignment: .topTrailing) {
                     if isVideoLoaded {
                         Group {
-                            HStack(alignment: .top, spacing: compact ? 6 : 8) {
+                            HStack(alignment: .center, spacing: compact ? 6 : 8) {
                                 let closeActionSpacing: CGFloat = compact ? 6 : 8
                                 let closeActionWidth = showsTopRightCloseAction
                                     ? EditorCloseIndicatorVisualContract.hitTargetSize + closeActionSpacing
@@ -483,11 +483,13 @@ struct VideoPlayerPanelView: View {
 
                                 if showsTopRightCloseAction {
                                     topRightCloseActionButton(palette: chromeStyle)
-                                        .padding(.top, compact ? 0 : 1)
                                 }
                             }
+                            .frame(
+                                height: EditorTopChromePresentation.topMenuBarHeight,
+                                alignment: .center
+                            )
                         }
-                        .padding(.top, 1)
                         .padding(.trailing, compact ? 8 : 10)
                         .offset(
                             y: EditorTopChromePresentation.menuRailVerticalOffset(
@@ -528,7 +530,10 @@ struct VideoPlayerPanelView: View {
                                 onToggle: toggleCanvasAdjustMode
                             )
                         }
-                        .padding(.top, (EditorTopChromePresentation.topMenuBarHeight - 24) / 2)
+                        .frame(
+                            height: EditorTopChromePresentation.topMenuBarHeight,
+                            alignment: .center
+                        )
                         .padding(.leading, compact ? 8 : 10)
                         .offset(
                             y: EditorTopChromePresentation.menuRailVerticalOffset(
@@ -898,8 +903,7 @@ private struct VideoCanvasAdjustModeButton: View {
                 RoundedRectangle(cornerRadius: 0)
                     .stroke(borderColor, lineWidth: 1)
             )
-            // Slim visual, 44pt hit target — see VideoCanvasControlsMenuView.
-            .frame(minHeight: 44, alignment: .leading)
+            .frame(height: compact ? 22 : 24, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -914,11 +918,11 @@ private struct VideoCanvasAdjustModeButton: View {
     }
 
     private var backgroundColor: Color {
-        isActive ? Color.blue.opacity(0.72) : Color.black.opacity(0.50)
+        isActive ? editorInterfaceSettings.palette.accentPrimary.opacity(0.72) : Color.black.opacity(0.50)
     }
 
     private var borderColor: Color {
-        isActive ? Color.blue.opacity(0.92) : editorInterfaceSettings.palette.border
+        isActive ? editorInterfaceSettings.palette.accentPrimary.opacity(0.92) : editorInterfaceSettings.palette.border
     }
 }
 
@@ -928,11 +932,12 @@ private struct VideoCanvasGuideOverlay: View {
     // solid yellow; the other stays the resting blue dashed guide.
     var snappedHorizontal: Bool = false
     var snappedVertical: Bool = false
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
         ZStack {
             Rectangle()
-                .stroke(Color.blue.opacity(0.50), lineWidth: 1)
+                .stroke(editorInterfaceSettings.palette.accentPrimary.opacity(0.50), lineWidth: 1)
 
             if showsFillMovementGuides {
                 GeometryReader { proxy in
@@ -956,7 +961,9 @@ private struct VideoCanvasGuideOverlay: View {
     }
 
     private func guideColor(snapped: Bool) -> Color {
-        snapped ? Color.yellow.opacity(0.95) : Color.blue.opacity(0.32)
+        snapped
+            ? editorInterfaceSettings.palette.accentWarning.opacity(0.95)
+            : editorInterfaceSettings.palette.accentPrimary.opacity(0.32)
     }
 
     private func guideStyle(snapped: Bool) -> StrokeStyle {

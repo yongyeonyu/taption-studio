@@ -8,12 +8,12 @@ nonisolated enum EditorLayoutSplitHandleMetrics {
     static let horizontalHandleLength: CGFloat = 92 * 0.7
     /// Owner directive: the "ㄴ" corner handle must sit OUTSIDE the video
     /// player frame, not painted over the video's bottom-left corner. The
-    /// L strokes live at local x 6±2 / y 24±2 inside the 44pt touch frame,
-    /// so shifting the frame origin left by 12 and up by 18 (instead of the
-    /// old 30) parks the visible strokes just left of and just below the
-    /// video corner. Render offset, hit frame, and tests share these.
+    /// L strokes live at local x 6±2 / y 24±2 inside the 44pt touch frame.
+    /// The visible corner is parked two points above the video bottom so the
+    /// four-point rounded stroke ends exactly on that boundary and never
+    /// paints into the waveform/ruler widget below it.
     static let cornerHandleOutwardShiftX: CGFloat = 12
-    static let cornerHandleOutwardShiftY: CGFloat = 18
+    static let cornerHandleOutwardShiftY: CGFloat = 26
 }
 
 nonisolated enum EditorWaveformLayoutMetrics {
@@ -29,6 +29,8 @@ nonisolated enum EditorTopChromePresentation {
     /// center vertically inside it and must not exceed it.
     static let topMenuBarHeight: CGFloat = 32
     static let dividerHeight: CGFloat = 1
+    /// Adjacent editor widgets share one two-point divider band.
+    static let interWidgetDividerThickness: CGFloat = 2
     static let controlsTopInsetRatio: CGFloat = 0.01
 
     static func controlsTopInset(forPanelHeight panelHeight: CGFloat) -> CGFloat {

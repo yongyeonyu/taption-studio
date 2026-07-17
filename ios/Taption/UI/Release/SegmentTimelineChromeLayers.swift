@@ -42,15 +42,10 @@ enum SegmentTimelineChromeStyleResolver {
 
         let stroke: Color = {
             if isOverlap {
-                return Color.red.opacity(overlapStrokeOpacity)
+                return palette.destructiveAccent.opacity(overlapStrokeOpacity)
             }
             if isBoundaryAdjusted {
-                return (
-                    palette.isWhiteModeEnabled
-                        ? palette.accentAlert
-                        : Color(red: 1.0, green: 0.02, blue: 0.38)
-                )
-                .opacity(0.95)
+                return palette.accentAlert.opacity(0.95)
             }
             if isGap {
                 return active ? palette.selectedGapStroke : palette.gapStroke
@@ -293,4 +288,3 @@ struct SubtitleSegmentTrackCanvasLayer: View {
         let fill: Color
     }
 }
-

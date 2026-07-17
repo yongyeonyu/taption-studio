@@ -16,6 +16,21 @@ nonisolated struct SegmentTimelineRenderBlock: Identifiable, Equatable {
     let id: UUID
     let segment: SubtitleSegment
     let rect: CGRect
+    /// Presentation-only boundaries retained when dense, read-only subtitle
+    /// blocks share one static fill. Editing still uses the original blocks.
+    let internalSeparatorXs: [CGFloat]
+
+    init(
+        id: UUID,
+        segment: SubtitleSegment,
+        rect: CGRect,
+        internalSeparatorXs: [CGFloat] = []
+    ) {
+        self.id = id
+        self.segment = segment
+        self.rect = rect
+        self.internalSeparatorXs = internalSeparatorXs
+    }
 }
 
 struct SegmentTimelineStaticTextPrimitive: Identifiable, Equatable {

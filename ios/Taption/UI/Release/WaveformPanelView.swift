@@ -109,6 +109,7 @@ struct WaveformPanelView: View {
                     allowsPan: false,
                     allowsPinch: false,
                     showsPlayheadMarker: false,
+                    playheadLineOpacity: PlayheadVisualState.subtitleTrackSegmentTailOpacity,
                     playheadVisualState: playheadVisualState,
                     isPlayheadSnapped: isPlayheadSnapped,
                     scrubGesturePriority: .highPriority,
@@ -149,7 +150,7 @@ struct WaveformPanelView: View {
                             // topmost zIndex) passes in front of it.
                             Rectangle()
                                 .fill(editorInterfaceSettings.palette.divider)
-                                .frame(height: 1)
+                                .frame(height: EditorTopChromePresentation.interWidgetDividerThickness)
                                 .accessibilityHidden(true)
                             rulerLayer(
                                 layout: layout,

@@ -230,6 +230,7 @@ struct TimelineTrackHostView: UIViewRepresentable {
     let playheadColor: UIColor
     let playheadTopY: CGFloat
     let playheadHeight: CGFloat
+    let playheadOpacity: CGFloat
 
     func makeUIView(context: Context) -> TimelineTrackHostUIView {
         let view = TimelineTrackHostUIView()
@@ -237,7 +238,8 @@ struct TimelineTrackHostView: UIViewRepresentable {
         view.configurePlayhead(
             color: playheadColor,
             topY: playheadTopY,
-            height: playheadHeight
+            height: playheadHeight,
+            opacity: playheadOpacity
         )
         renderClock.setConsumer { [weak view] snapshot, frameInput in
             view?.applyFrame(snapshot: snapshot, frameInput: frameInput)
@@ -252,7 +254,8 @@ struct TimelineTrackHostView: UIViewRepresentable {
         view.configurePlayhead(
             color: playheadColor,
             topY: playheadTopY,
-            height: playheadHeight
+            height: playheadHeight,
+            opacity: playheadOpacity
         )
     }
 
@@ -277,7 +280,8 @@ final class TimelineTrackHostUIView: UIView {
         playheadLayer.actions = [
             "position": NSNull(),
             "bounds": NSNull(),
-            "hidden": NSNull()
+            "hidden": NSNull(),
+            "opacity": NSNull()
         ]
         layer.addSublayer(playheadLayer)
     }
@@ -287,8 +291,14 @@ final class TimelineTrackHostUIView: UIView {
         fatalError("init(coder:) is not supported")
     }
 
-    func configurePlayhead(color: UIColor, topY: CGFloat, height: CGFloat) {
+    func configurePlayhead(
+        color: UIColor,
+        topY: CGFloat,
+        height: CGFloat,
+        opacity: CGFloat = CGFloat(PlayheadVisualState.playheadLineOpacity)
+    ) {
         playheadLayer.backgroundColor = color.cgColor
+        playheadLayer.opacity = Float(max(0, min(1, opacity)))
         configuredTopY = topY
         configuredHeight = max(1, height)
         playheadLayer.bounds = CGRect(

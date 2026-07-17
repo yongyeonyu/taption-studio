@@ -1504,7 +1504,8 @@ struct SubtitleFrameTrackView: View, Equatable {
                     usesWhiteMode: editorInterfaceSettings.whiteModeEnabled,
                     showsBoundaryArrows: showsSegmentBoundaryArrows,
                     allowsTimelineEditing: allowsTimelineEditing,
-                    palette: editorInterfaceSettings.palette
+                    palette: editorInterfaceSettings.palette,
+                    displayScale: displayScale
                 )
                 return SubtitleFrameTrackStaticRenderPreparationPayload(
                     visibleRenderBlocks: visibleRenderBlocks,
@@ -1915,7 +1916,8 @@ struct SubtitleFrameTrackView: View, Equatable {
                 SegmentTimelineRenderBlock(
                     id: block.id,
                     segment: block.segment,
-                    rect: block.rect.offsetBy(dx: -viewportLayerOriginX, dy: 0)
+                    rect: block.rect.offsetBy(dx: -viewportLayerOriginX, dy: 0),
+                    internalSeparatorXs: block.internalSeparatorXs.map { $0 - viewportLayerOriginX }
                 )
             }
             let viewportLocalizedPlaybackVisualPrimitives = localizedPlaybackVisualPrimitives.map { primitive in

@@ -513,7 +513,11 @@ extension SubtitleStylePopupView {
             } label: {
                 Image(systemName: isFavorite ? "checkmark.square.fill" : "square")
                     .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(isFavorite ? Color.yellow.opacity(0.96) : Color.white.opacity(0.72))
+                    .foregroundStyle(
+                        isFavorite
+                            ? editorInterfaceSettings.palette.accentWarning.opacity(0.96)
+                            : Color.white.opacity(0.72)
+                    )
                     .frame(width: 22, height: 22)
                     .background(Color.black.opacity(0.58))
                     .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))

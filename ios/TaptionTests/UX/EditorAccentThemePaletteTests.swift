@@ -41,6 +41,34 @@ struct EditorAccentThemePaletteTests {
         }
     }
 
+    @Test func eachThemeDrivesAWholePaletteInsteadOfOnlyTheSelectionColor() {
+        let palettes = EditorAccentTheme.allCases.map {
+            EditorInterfaceSettings().updatingAccentTheme($0).palette
+        }
+        let signatures = palettes.map { palette in
+            [
+                palette.accentPrimary,
+                palette.panelBackground,
+                palette.toolbarBackground,
+                palette.menuSelectionAccent,
+                palette.clipEmphasisAccent,
+                palette.destructiveAccent,
+                palette.timingEditAccent,
+                palette.playheadRestingAccent,
+                palette.playheadMovingAccent,
+                palette.waveformAccent
+            ]
+            .map(String.init(describing:))
+            .joined(separator: "|")
+        }
+
+        #expect(Set(signatures).count == EditorAccentTheme.allCases.count)
+        for palette in palettes.dropFirst() {
+            #expect(palette.panelBackground != palettes[0].panelBackground)
+            #expect(palette.toolbarBackground != palettes[0].toolbarBackground)
+        }
+    }
+
     @Test func codableRoundTripPreservesAccentTheme() throws {
         for theme in EditorAccentTheme.allCases {
             let original = EditorInterfaceSettings().updatingAccentTheme(theme)

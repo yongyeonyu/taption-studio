@@ -325,11 +325,12 @@ struct SubtitleBoundarySnapFeedbackView: View {
     let xPosition: CGFloat
     let topY: CGFloat
     let bottomY: CGFloat
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
         let quality = AdaptiveResourceGovernor.shared.currentBudget.editorPresentationQuality
         let height = max(1, bottomY - topY)
-        let accent = Color(red: 1.0, green: 0.08, blue: 0.12).opacity(0.94)
+        let accent = editorInterfaceSettings.palette.accentAlert.opacity(0.94)
         Path { path in
             path.move(to: CGPoint(x: 0.4, y: 0))
             path.addLine(to: CGPoint(x: 0.4, y: height))

@@ -42,27 +42,32 @@ struct BottomMenuPresentationTests {
         #expect(BottomMenuItemPresentation.mainMenuCenterY(forContainerHeight: 60) == 30)
     }
 
-    @Test func projectSaveFeedbackIsVisibleWithoutShowingUnrelatedStatusMessages() {
-        #expect(
-            BottomMenuStatusPresentation.showsProjectSaveFeedback(
-                AppUIStrings.localProjectSavingMessage
-            )
-        )
-        #expect(
-            BottomMenuStatusPresentation.showsProjectSaveFeedback(
-                AppUIStrings.localProjectSavedMessage("Project.fcpxml")
-            )
-        )
-        #expect(
-            BottomMenuStatusPresentation.showsProjectSaveFeedback(
-                AppUIStrings.localProjectSaveFailed("disk full")
-            )
-        )
-        #expect(
-            !BottomMenuStatusPresentation.showsProjectSaveFeedback(
-                AppUIStrings.defaultStatusMessage
-            )
-        )
+    @Test func statusLogAcceptsUsefulMessagesAndSuppressesIdleText() {
+        #expect(BottomMenuStatusPresentation.shouldEnqueue(AppUIStrings.localProjectSavingMessage))
+        #expect(BottomMenuStatusPresentation.shouldEnqueue(AppUIStrings.subtitleUndoAppliedMessage))
+        #expect(!BottomMenuStatusPresentation.shouldEnqueue(AppUIStrings.defaultStatusMessage))
+        #expect(!BottomMenuStatusPresentation.shouldEnqueue(AppUIStrings.previewStatusMessage))
+        #expect(!BottomMenuStatusPresentation.shouldEnqueue("  \n"))
+    }
+
+    @Test func statusLogKeepsNewestFirstCapsAtThreeAndSuppressesRapidDuplicates() {
+        var state = BottomMenuStatusLogState()
+        #expect(state.enqueue("One", now: 1) != nil)
+        #expect(state.enqueue("Two", now: 1.1) != nil)
+        #expect(state.enqueue("Two", now: 1.2) == nil)
+        #expect(state.enqueue("Three", now: 1.3) != nil)
+        #expect(state.enqueue("Four", now: 1.4) != nil)
+        #expect(state.entries.map(\.message) == ["Four", "Three", "Two"])
+    }
+
+    @Test func statusLogExpiresEntriesAfterThreeSeconds() {
+        var state = BottomMenuStatusLogState()
+        let id = state.enqueue("Ready", now: 10)
+        #expect(id != nil)
+        state.prune(now: 12.99)
+        #expect(state.entries.count == 1)
+        state.prune(now: 13)
+        #expect(state.entries.isEmpty)
     }
 
     @Test func dirtyProjectSaveUsesSystemRedInsteadOfSavedFeedbackPink() {

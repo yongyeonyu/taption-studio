@@ -149,8 +149,8 @@ struct DetailedWaveformView: View {
             return
         }
 
-        let overlayColor = Color.red.opacity(0.20)
-        let overlayStrokeColor = Color.red.opacity(0.55)
+        let overlayColor = editorInterfaceSettings.palette.destructiveAccent.opacity(0.20)
+        let overlayStrokeColor = editorInterfaceSettings.palette.destructiveAccent.opacity(0.55)
         for slice in slices {
             let x = rect.minX + rect.width * CGFloat(slice.leadingFraction)
             let width = max(1, ceil(rect.width * CGFloat(slice.widthFraction)))
@@ -223,7 +223,7 @@ struct DetailedWaveformView: View {
                     : (0.54 + 0.32 * Double(peak))
             )
         }
-        return editorInterfaceSettings.palette.accentPrimary.opacity(
+        return editorInterfaceSettings.palette.waveformAccent.opacity(
             editorInterfaceSettings.whiteModeEnabled
                 ? (0.42 + 0.26 * Double(peak))
                 : (0.38 + 0.48 * Double(peak))

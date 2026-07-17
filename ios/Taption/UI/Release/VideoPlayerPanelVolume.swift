@@ -264,6 +264,28 @@ final class SystemVolumeBridge {
     }
 }
 
+nonisolated enum VideoVolumeSliderLayoutMetrics {
+    static let trailingInset: CGFloat = 6
+    static let interactionExclusionWidth: CGFloat = 44
+    static let trackWidth: CGFloat = 16
+    static let trackSideInset: CGFloat = 2
+    static let iconDimension: CGFloat = 20
+    static let spacing: CGFloat = 6
+    static let trackHorizontalPadding: CGFloat = 2
+    static let trackVerticalPadding: CGFloat = 6
+    static let trackTopPadding: CGFloat = 0
+    static let outerPadding: CGFloat = 3
+    static let cornerRadius: CGFloat = 8
+
+    static func trackHeight(compact: Bool) -> CGFloat {
+        compact ? 104 : 150
+    }
+
+    static var visibleWidgetWidth: CGFloat {
+        trackWidth + (trackSideInset * 2) + (outerPadding * 2)
+    }
+}
+
 struct VerticalVolumeSlider: View {
     let player: AVPlayer?
     @Binding var volume: Float
@@ -273,15 +295,23 @@ struct VerticalVolumeSlider: View {
     let onKeyboardPreservingTouchBegan: () -> Void
     let onKeyboardPreservingTouchEnded: () -> Void
 
-    private var volumeTrackHeight: CGFloat { compact ? 112 : 180 }
-    private var volumeTrackWidth: CGFloat { compact ? 30 : 36 }
-    private var volumeTrackSideInset: CGFloat { compact ? 6 : 10 }
-    private var volumeSliderIconHeight: CGFloat { compact ? 22 : 24 }
-    private var volumeSliderIconWidth: CGFloat { compact ? 22 : 24 }
-    private var volumeSliderSpacing: CGFloat { compact ? 6 : 8 }
-    private var volumeSliderTrackHorizontalPadding: CGFloat { compact ? 8 : 10 }
-    private var volumeSliderTrackVerticalPadding: CGFloat { 6 }
-    private var volumeSliderTrackTopPadding: CGFloat { compact ? 4 : 6 }
+    private var volumeTrackHeight: CGFloat {
+        VideoVolumeSliderLayoutMetrics.trackHeight(compact: compact)
+    }
+    private var volumeTrackWidth: CGFloat { VideoVolumeSliderLayoutMetrics.trackWidth }
+    private var volumeTrackSideInset: CGFloat { VideoVolumeSliderLayoutMetrics.trackSideInset }
+    private var volumeSliderIconHeight: CGFloat { VideoVolumeSliderLayoutMetrics.iconDimension }
+    private var volumeSliderIconWidth: CGFloat { VideoVolumeSliderLayoutMetrics.iconDimension }
+    private var volumeSliderSpacing: CGFloat { VideoVolumeSliderLayoutMetrics.spacing }
+    private var volumeSliderTrackHorizontalPadding: CGFloat {
+        VideoVolumeSliderLayoutMetrics.trackHorizontalPadding
+    }
+    private var volumeSliderTrackVerticalPadding: CGFloat {
+        VideoVolumeSliderLayoutMetrics.trackVerticalPadding
+    }
+    private var volumeSliderTrackTopPadding: CGFloat {
+        VideoVolumeSliderLayoutMetrics.trackTopPadding
+    }
 
     @State private var isDraggingVolume = false
     @State private var isKeyboardPreservingTouchActive = false
@@ -299,7 +329,7 @@ struct VerticalVolumeSlider: View {
     }
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: volumeSliderSpacing) {
             Image(systemName: volume == 0 ? "speaker.slash.fill" : (volume < 0.33 ? "speaker.1.fill" : (volume < 0.66 ? "speaker.2.fill" : "speaker.3.fill")))
                 .font(.system(size: 13, weight: .bold))
                 .foregroundStyle(.white)
@@ -327,9 +357,9 @@ struct VerticalVolumeSlider: View {
         }
         .frame(width: volumeTrackWidth + volumeTrackSideInset * 2, height: volumeSliderInteractionAreaHeight)
         .contentShape(Rectangle())
-        .padding(6)
+        .padding(VideoVolumeSliderLayoutMetrics.outerPadding)
         .background(
-            RoundedRectangle(cornerRadius: 12)
+            RoundedRectangle(cornerRadius: VideoVolumeSliderLayoutMetrics.cornerRadius)
                 .fill(Color.black.opacity(0.3))
         )
         .opacity(isInteracting ? 1.0 : 0.3)
@@ -416,7 +446,6 @@ struct VerticalVolumeSlider: View {
         .accessibilityLabel("Volume slider track")
         .accessibilityValue("\(Int(volume * 100))%")
         .padding(.top, volumeSliderTrackTopPadding)
-        .padding(.horizontal, 6)
         .onAppear {
             AutomationLogger.shared.log(
                 "video_panel_volume_slider_track_appear",

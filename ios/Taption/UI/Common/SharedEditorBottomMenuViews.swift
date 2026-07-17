@@ -1,6 +1,66 @@
 import SwiftUI
 import UIKit
 
+struct BottomMenuStatusLogView: View {
+    let statusMessage: String
+
+    @Environment(\.appUILocalization) private var appUILocalization
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @State private var logState = BottomMenuStatusLogState()
+
+    var body: some View {
+        VStack(alignment: .center, spacing: 1) {
+            ForEach(logState.entries) { entry in
+                Text(appUILocalization.text(entry.message))
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                    .lineLimit(1)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+        .frame(maxWidth: 420, maxHeight: .infinity, alignment: .top)
+        .allowsHitTesting(false)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("label.status_log")
+        .onAppear {
+            enqueue(statusMessage)
+        }
+        .onChange(of: statusMessage) { _, message in
+            enqueue(message)
+        }
+        .onReceive(
+            NotificationCenter.default.publisher(for: .taptionEditorStatusEvent)
+        ) { notification in
+            guard let message = notification.userInfo?[EditorStatusEventCenter.messageKey] as? String else {
+                return
+            }
+            enqueue(message)
+        }
+    }
+
+    private func enqueue(_ message: String) {
+        let now = Date.timeIntervalSinceReferenceDate
+        var updated = logState
+        guard let entryID = updated.enqueue(message, now: now) else {
+            if updated != logState {
+                logState = updated
+            }
+            return
+        }
+        withAnimation(.easeOut(duration: 0.16)) {
+            logState = updated
+        }
+        Task { @MainActor in
+            try? await Task.sleep(
+                for: .seconds(BottomMenuStatusPresentation.visibleDuration)
+            )
+            withAnimation(.easeOut(duration: 0.20)) {
+                logState.remove(id: entryID)
+            }
+        }
+    }
+}
+
 struct BottomMenuBarView: View {
     let statusMessage: String
     let onOpenFiles: () -> Void
@@ -205,7 +265,7 @@ struct STTRecognitionMenuButton: View {
         return state.progressFraction
     }
 
-    private var progressTint: Color { Color.blue }
+    private var progressTint: Color { editorInterfaceSettings.palette.accentPrimary }
 
     var body: some View {
         Button(action: onPresentMenu) {
@@ -219,7 +279,7 @@ struct STTRecognitionMenuButton: View {
                 progressTint: progressTint,
                 reservesProgressSlot: showsInlineProgress,
                 showsActivityDot: isRecognizing && !showsInlineProgress,
-                activityDotColor: Color.blue
+                activityDotColor: editorInterfaceSettings.palette.accentPrimary
             )
         }
         .buttonStyle(
@@ -239,7 +299,7 @@ struct STTRecognitionMenuButton: View {
             BottomMenuProgressPresentation.usesSolidSTTActivityTint(
                 isRecognizing: isRecognizing,
                 showsInlineProgress: showsInlineProgress
-            ) ? Color.blue : nil
+            ) ? editorInterfaceSettings.palette.accentPrimary : nil
         )
         .accessibilityLabel("Auto Caption")
         .accessibilityValue(accessibilityValue)
@@ -570,11 +630,11 @@ struct STTRecognitionPopupView: View {
             if state.isRecognitionRunning {
                 ProgressView(value: min(max(state.progressFraction, 0.02), 1))
                     .progressViewStyle(.linear)
-                    .tint(Color.blue)
+                    .tint(editorInterfaceSettings.palette.accentPrimary)
                     .accessibilityIdentifier("progress.stt_popup_recognition")
                 Text("\(Int((state.progressFraction * 100).rounded()))%")
                     .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(Color.blue)
+                    .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
             }
         }
         .padding(10)
@@ -767,7 +827,7 @@ private struct STTManagedModelRow: View {
             }
             .foregroundStyle(
                 enabled
-                    ? (destructive ? Color(red: 1, green: 0.22, blue: 0.30) : editorInterfaceSettings.palette.primaryText)
+                    ? (destructive ? editorInterfaceSettings.palette.destructiveAccent : editorInterfaceSettings.palette.primaryText)
                     : editorInterfaceSettings.palette.mutedText.opacity(0.58)
             )
             .frame(width: 50, height: 32)
@@ -817,7 +877,7 @@ private struct STTPopupCommandButton: View {
             return editorInterfaceSettings.palette.mutedText.opacity(0.58)
         }
         if isDestructive {
-            return Color(red: 1.0, green: 0.22, blue: 0.30)
+            return editorInterfaceSettings.palette.destructiveAccent
         }
         return editorInterfaceSettings.palette.primaryText
     }
@@ -827,7 +887,7 @@ private struct STTPopupCommandButton: View {
             return editorInterfaceSettings.palette.popupBorder.opacity(0.28)
         }
         if isDestructive {
-            return Color(red: 1.0, green: 0.22, blue: 0.30).opacity(0.55)
+            return editorInterfaceSettings.palette.destructiveAccent.opacity(0.55)
         }
         return editorInterfaceSettings.palette.popupBorder.opacity(0.65)
     }
@@ -1051,6 +1111,7 @@ struct VideoTransportButton: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @State private var repeatTask: Task<Void, Never>?
     @State private var suppressReleaseTap = false
+    @State private var pressLifecycleIsActive = false
 
     var body: some View {
         Button {
@@ -1082,24 +1143,36 @@ struct VideoTransportButton: View {
             .accessibilityIdentifier(accessibilityID)
         }
         .buttonStyle(.plain)
-        .onLongPressGesture(
-            minimumDuration: longPressToggle != nil ? 0.5 : 0.32,
-            maximumDistance: 24,
-            pressing: { pressing in
-                if pressing {
-                    // A stale latch can survive a cancelled gesture (finger
-                    // slid past maximumDistance, so no release tap arrived
-                    // to consume it). It belongs to the previous
-                    // interaction — clear it when a new press begins.
+        // A Button's internal tap recognizer can win over
+        // `.onLongPressGesture` on a physical device. Keep Button semantics,
+        // but recognize the hold alongside it so the scissors mode toggle
+        // and frame-step fast scan both fire reliably.
+        .simultaneousGesture(
+            LongPressGesture(minimumDuration: 0.32, maximumDistance: 24)
+                .onEnded { _ in
+                    handleLongPress()
+                },
+            including: .all
+        )
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { _ in
+                    guard !pressLifecycleIsActive else { return }
+                    pressLifecycleIsActive = true
+                    // A cancelled hold can leave a latch with no Button
+                    // release action to consume it. A new contact always
+                    // starts a clean interaction.
                     suppressReleaseTap = false
-                } else {
+                }
+                .onEnded { _ in
+                    pressLifecycleIsActive = false
                     repeatTask?.cancel()
                     repeatTask = nil
-                }
-            },
-            perform: handleLongPress
+                },
+            including: .all
         )
         .onDisappear {
+            pressLifecycleIsActive = false
             repeatTask?.cancel()
             repeatTask = nil
         }

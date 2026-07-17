@@ -38,7 +38,7 @@ extension SubtitleStylePopupView {
                 if let presetErrorMessage {
                     Text(presetErrorMessage)
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(Color(red: 1.0, green: 0.42, blue: 0.42))
+                        .foregroundStyle(editorInterfaceSettings.palette.destructiveAccent)
                 }
 
                 if presets.isEmpty {

@@ -210,6 +210,11 @@ extension EditorCanvasView {
     }
 
     func scrubTrackpadPlayheadTimelineNavigation(toFrame frame: Int, finished: Bool) {
+        // ui15: an active split draft owns the playhead scrub — it is its own
+        // interaction mode, not a text-editing session, so it routes first.
+        if scrubSubtitleSplitDraftPlayhead(toFrame: frame, finished: finished) {
+            return
+        }
         // Owner (07-18, KEYBOARD_INPUT_SCENES.md): a drag is navigation — an
         // active editing session commits and exits the moment the scrub
         // starts. This also retires the old blur/refocus loop that flashed

@@ -12,6 +12,7 @@ struct PlayheadKnobActionPopupView: View {
     let onDismiss: () -> Void
 
     @Environment(\.appUILocalization) private var appUILocalization
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
         ZStack {
@@ -24,7 +25,7 @@ struct PlayheadKnobActionPopupView: View {
                 HStack(spacing: 10) {
                     Image(systemName: TimelineMarker.iconSystemName)
                         .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(Color.red)
+                        .foregroundStyle(editorInterfaceSettings.palette.destructiveAccent)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(appUILocalization.text(AppUIStrings.playheadKnobActionTitle))
                             .font(.system(size: TaptionControlMetrics.popupTitleFontSize, weight: .bold))
@@ -42,7 +43,9 @@ struct PlayheadKnobActionPopupView: View {
                         ? appUILocalization.text(AppUIStrings.segmentContextMenuDeleteMarkerTitle)
                         : appUILocalization.text(AppUIStrings.segmentContextMenuAddMarkerTitle),
                     systemImage: TimelineMarker.iconSystemName,
-                    tint: hasMarkerAtPlayhead ? Color.red : Color.white,
+                    tint: hasMarkerAtPlayhead
+                        ? editorInterfaceSettings.palette.destructiveAccent
+                        : Color.white,
                     action: onToggleMarker,
                     identifier: "button.playhead_knob.toggle_marker"
                 )
@@ -66,7 +69,7 @@ struct PlayheadKnobActionPopupView: View {
             .padding(16)
             .frame(maxWidth: 340)
             .background(EditorChromePalette.darkPopupSurface)
-            .overlay(Rectangle().stroke(Color.yellow.opacity(0.72), lineWidth: 1))
+            .overlay(Rectangle().stroke(editorInterfaceSettings.palette.accentWarning.opacity(0.72), lineWidth: 1))
             .shadow(color: Color.black.opacity(0.52), radius: 26, x: 0, y: 16)
             .padding(.horizontal, 20)
         }

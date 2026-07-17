@@ -383,11 +383,13 @@ struct TimelineRulerView: View {
 /// drawn at the top of the timeline ruler. Owner P6 unifies every marker
 /// surface on the `flag.checkered` glyph; P1 keeps the tint red.
 private struct TimelineMarkerPin: View {
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
     var body: some View {
         let quality = AdaptiveResourceGovernor.shared.currentBudget.editorPresentationQuality
         Image(systemName: TimelineMarker.iconSystemName)
             .font(.system(size: 11, weight: .bold))
-            .foregroundStyle(Color(red: 1.0, green: 0.23, blue: 0.19))
+            .foregroundStyle(editorInterfaceSettings.palette.destructiveAccent)
             .frame(width: 12, height: 12)
             .shadow(
                 color: quality.decorativeOverlayEffectsEnabled
@@ -528,9 +530,11 @@ private struct TimelineRulerCutBoundaryPin: View {
     private var fillColor: Color {
         switch kind {
         case .exact:
-            return isActive ? Color.yellow : Color.white
+            return isActive ? editorInterfaceSettings.palette.clipEmphasisAccent : Color.white
         case .detected:
-            return isActive ? editorInterfaceSettings.palette.accentPrimary : Color.blue.opacity(0.86)
+            return isActive
+                ? editorInterfaceSettings.palette.accentPrimary
+                : editorInterfaceSettings.palette.infoAccentColor.opacity(0.86)
         }
     }
 }

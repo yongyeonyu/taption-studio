@@ -14,6 +14,19 @@ nonisolated struct SegmentTimelineStaticRenderSignature: Equatable {
         let id: UUID
         let rect: CGRect
         let isGap: Bool
+        let internalSeparatorXs: [CGFloat]
+
+        init(
+            id: UUID,
+            rect: CGRect,
+            isGap: Bool,
+            internalSeparatorXs: [CGFloat] = []
+        ) {
+            self.id = id
+            self.rect = rect
+            self.isGap = isGap
+            self.internalSeparatorXs = internalSeparatorXs
+        }
     }
 
     let blocks: [Block]
@@ -30,6 +43,9 @@ nonisolated struct SegmentTimelineStaticRenderSignature: Equatable {
             Self.append(block.id.uuidString, to: &hash)
             Self.append(Self.roundedRectKey(block.rect), to: &hash)
             Self.append(block.isGap ? "gap" : "subtitle", to: &hash)
+            for separatorX in block.internalSeparatorXs {
+                Self.append("separator:\(Self.rounded(separatorX))", to: &hash)
+            }
         }
         for id in mergePreviewCandidateSegmentIDs.map(\.uuidString).sorted() {
             Self.append("merge:\(id)", to: &hash)
@@ -60,7 +76,8 @@ nonisolated struct SegmentTimelineStaticRenderSignature: Equatable {
                 Block(
                     id: block.id,
                     rect: block.rect,
-                    isGap: block.segment.isGap
+                    isGap: block.segment.isGap,
+                    internalSeparatorXs: block.internalSeparatorXs
                 )
             },
             activeSubtitleID: activeSubtitleID,
@@ -254,7 +271,9 @@ nonisolated enum SegmentTimelineStaticRenderCoalescingPolicy {
         guard previousBlocks.count == currentBlocks.count else { return .structural }
         var sawRectShift = false
         for (lhs, rhs) in zip(previousBlocks, currentBlocks) {
-            if lhs.id != rhs.id || lhs.isGap != rhs.isGap {
+            if lhs.id != rhs.id ||
+                lhs.isGap != rhs.isGap ||
+                lhs.internalSeparatorXs != rhs.internalSeparatorXs {
                 return .structural
             }
             if lhs.rect != rhs.rect {
@@ -426,6 +445,7 @@ nonisolated enum SegmentTimelineLowZoomBlockCoalescingPolicy {
         let ids: [UUID]
         let rect: CGRect
         let isGap: Bool
+        let internalSeparatorXs: [CGFloat]
     }
 
     static func coalesce(
@@ -436,7 +456,14 @@ nonisolated enum SegmentTimelineLowZoomBlockCoalescingPolicy {
     ) -> [AggregateBlock] {
         guard !blocks.isEmpty else { return [] }
         guard minRenderWidth.isFinite, minRenderWidth > 0 else {
-            return blocks.map { AggregateBlock(ids: [$0.id], rect: $0.rect, isGap: $0.isGap) }
+            return blocks.map {
+                AggregateBlock(
+                    ids: [$0.id],
+                    rect: $0.rect,
+                    isGap: $0.isGap,
+                    internalSeparatorXs: $0.internalSeparatorXs
+                )
+            }
         }
 
         var aggregates: [AggregateBlock] = []
@@ -448,6 +475,7 @@ nonisolated enum SegmentTimelineLowZoomBlockCoalescingPolicy {
         var runMinY: CGFloat = 0
         var runMaxY: CGFloat = 0
         var runIsGap = false
+        var runSeparatorXs: [CGFloat] = []
 
         func flushRun() {
             guard !runIDs.isEmpty else { return }
@@ -460,10 +488,12 @@ nonisolated enum SegmentTimelineLowZoomBlockCoalescingPolicy {
                         width: max(0, runMaxX - runMinX),
                         height: max(0, runMaxY - runMinY)
                     ),
-                    isGap: runIsGap
+                    isGap: runIsGap,
+                    internalSeparatorXs: runSeparatorXs
                 )
             )
             runIDs = []
+            runSeparatorXs = []
         }
 
         let resolvedMaxVisualGap = maxVisualGap.isFinite ? max(0, maxVisualGap) : 0
@@ -471,11 +501,20 @@ nonisolated enum SegmentTimelineLowZoomBlockCoalescingPolicy {
             let isSubThreshold = block.rect.width <= minRenderWidth
             if !isSubThreshold || preservedIDs.contains(block.id) {
                 flushRun()
-                aggregates.append(AggregateBlock(ids: [block.id], rect: block.rect, isGap: block.isGap))
+                aggregates.append(
+                    AggregateBlock(
+                        ids: [block.id],
+                        rect: block.rect,
+                        isGap: block.isGap,
+                        internalSeparatorXs: block.internalSeparatorXs
+                    )
+                )
                 continue
             }
             let touchesRun = block.rect.minX <= runMaxX + resolvedMaxVisualGap
             if !runIDs.isEmpty, touchesRun, runIsGap == block.isGap {
+                runSeparatorXs.append((runMaxX + block.rect.minX) / 2)
+                runSeparatorXs.append(contentsOf: block.internalSeparatorXs)
                 runIDs.append(block.id)
                 runMinX = min(runMinX, block.rect.minX)
                 runMaxX = max(runMaxX, block.rect.maxX)
@@ -489,6 +528,7 @@ nonisolated enum SegmentTimelineLowZoomBlockCoalescingPolicy {
                 runMinY = block.rect.minY
                 runMaxY = block.rect.maxY
                 runIsGap = block.isGap
+                runSeparatorXs = block.internalSeparatorXs
             }
         }
         flushRun()
@@ -586,7 +626,10 @@ nonisolated enum SegmentTimelineLowZoomLODWiring {
             SegmentTimelineRenderBlock(
                 id: block.id,
                 segment: block.segment,
-                rect: SegmentTimelineStaticRenderQuantizationPolicy.quantizedRect(block.rect, bucket: bucket)
+                rect: SegmentTimelineStaticRenderQuantizationPolicy.quantizedRect(block.rect, bucket: bucket),
+                internalSeparatorXs: block.internalSeparatorXs.map {
+                    SegmentTimelineStaticRenderQuantizationPolicy.quantize($0, bucket: bucket)
+                }
             )
         }
         guard !disablesCoalescing else { return quantized }
@@ -595,7 +638,8 @@ nonisolated enum SegmentTimelineLowZoomLODWiring {
             SegmentTimelineStaticRenderSignature.Block(
                 id: block.id,
                 rect: block.rect,
-                isGap: block.segment.isGap
+                isGap: block.segment.isGap,
+                internalSeparatorXs: block.internalSeparatorXs
             )
         }
         let aggregates = SegmentTimelineLowZoomBlockCoalescingPolicy.coalesce(
@@ -622,7 +666,8 @@ nonisolated enum SegmentTimelineLowZoomLODWiring {
             return SegmentTimelineRenderBlock(
                 id: firstID,
                 segment: representative.segment,
-                rect: aggregate.rect
+                rect: aggregate.rect,
+                internalSeparatorXs: aggregate.internalSeparatorXs
             )
         }
     }

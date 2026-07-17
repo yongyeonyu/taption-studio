@@ -40,7 +40,7 @@ enum BottomMenuItemPresentation {
         if whiteModeEnabled {
             return EditorChromePalette(isWhiteModeEnabled: true).accentPrimary
         }
-        return SpeakerPalette.color(hex: selectedTextHex)
+        return EditorAccentThemeRuntime.currentTheme.menuSelectionAccent
     }
 
     static func foregroundHex(isEnabled: Bool, isSelected: Bool, isPressed: Bool = false) -> String {
@@ -108,11 +108,80 @@ enum BottomMenuProgressPresentation {
     }
 }
 
-enum BottomMenuStatusPresentation {
-    static func showsProjectSaveFeedback(_ statusMessage: String) -> Bool {
-        statusMessage == AppUIStrings.localProjectSavingMessage
-            || statusMessage.hasPrefix(AppUIStrings.localProjectSavedMessage(""))
-            || statusMessage.hasPrefix(AppUIStrings.localProjectSaveFailed(""))
+nonisolated enum BottomMenuStatusPresentation {
+    static let maximumVisibleEntryCount = 3
+    static let visibleDuration: TimeInterval = 3
+    static let rapidDuplicateInterval: TimeInterval = 0.75
+    private static let suppressedIdleMessages = [
+        "Sample iPad UI inside the red frame.",
+        "iPad preview sample."
+    ]
+
+    static func shouldEnqueue(_ statusMessage: String) -> Bool {
+        let trimmed = statusMessage.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !trimmed.isEmpty
+            && !suppressedIdleMessages.contains(trimmed)
+    }
+}
+
+nonisolated struct BottomMenuStatusLogState: Equatable {
+    struct Entry: Identifiable, Equatable {
+        let id: UInt64
+        let message: String
+        let insertedAt: TimeInterval
+    }
+
+    private(set) var entries: [Entry] = []
+    private var nextID: UInt64 = 0
+
+    @discardableResult
+    mutating func enqueue(
+        _ message: String,
+        now: TimeInterval
+    ) -> UInt64? {
+        prune(now: now)
+        guard BottomMenuStatusPresentation.shouldEnqueue(message) else { return nil }
+        if let newest = entries.first,
+           newest.message == message,
+           now - newest.insertedAt < BottomMenuStatusPresentation.rapidDuplicateInterval {
+            return nil
+        }
+        nextID &+= 1
+        let entry = Entry(id: nextID, message: message, insertedAt: now)
+        entries.insert(entry, at: 0)
+        if entries.count > BottomMenuStatusPresentation.maximumVisibleEntryCount {
+            entries.removeLast(
+                entries.count - BottomMenuStatusPresentation.maximumVisibleEntryCount
+            )
+        }
+        return entry.id
+    }
+
+    mutating func remove(id: UInt64) {
+        entries.removeAll { $0.id == id }
+    }
+
+    mutating func prune(now: TimeInterval) {
+        entries.removeAll {
+            now - $0.insertedAt >= BottomMenuStatusPresentation.visibleDuration
+        }
+    }
+}
+
+extension Notification.Name {
+    static let taptionEditorStatusEvent = Notification.Name("TaptionEditorStatusEvent")
+}
+
+enum EditorStatusEventCenter {
+    static let messageKey = "message"
+
+    @MainActor
+    static func post(_ message: String) {
+        NotificationCenter.default.post(
+            name: .taptionEditorStatusEvent,
+            object: nil,
+            userInfo: [messageKey: message]
+        )
     }
 }
 

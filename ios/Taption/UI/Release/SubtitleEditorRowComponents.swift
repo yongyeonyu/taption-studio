@@ -183,6 +183,22 @@ extension SubtitleEditorRowView {
 
             markerFlagBadge
 
+            if !segment.isGap && (isTimingOverlapping || hasLintFinding) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(
+                        size: SubtitleEditorRowWarningPresentation.iconPointSize,
+                        weight: .bold
+                    ))
+                    .foregroundStyle(editorInterfaceSettings.palette.clipEmphasisAccent)
+                    .frame(width: SubtitleEditorRowWarningPresentation.reservedWidth)
+                    .accessibilityLabel(
+                        isTimingOverlapping
+                            ? "Overlapping subtitle timing warning"
+                            : "Learned subtitle style warning"
+                    )
+                    .accessibilityIdentifier("warning.subtitle_segment.\(displayIndex)")
+            }
+
             OutlineButton(
                 title: AppUIStrings.silenceSegmentDeleteTitle,
                 isEnabled: selectionChromeRole == .selected || selectionChromeRole == .overlapSelected,
@@ -210,7 +226,7 @@ extension SubtitleEditorRowView {
             HStack(spacing: 2) {
                 Image(systemName: TimelineMarker.iconSystemName)
                     .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(Color.red)
+                    .foregroundStyle(editorInterfaceSettings.palette.destructiveAccent)
                 if let badgeCount {
                     Text("\(badgeCount)")
                         .font(.system(size: 10, weight: .bold, design: .rounded))
@@ -218,7 +234,7 @@ extension SubtitleEditorRowView {
                         .foregroundStyle(Color.white)
                         .padding(.horizontal, 4)
                         .padding(.vertical, 1)
-                        .background(Capsule().fill(Color.red))
+                        .background(Capsule().fill(editorInterfaceSettings.palette.destructiveAccent))
                 }
             }
             .padding(.horizontal, 4)
@@ -440,21 +456,15 @@ extension SubtitleEditorRowView {
     }
 
     var overlapAccent: Color {
-        editorInterfaceSettings.whiteModeEnabled
-            ? editorInterfaceSettings.palette.accentAlert
-            : Color(red: 1.0, green: 0.27, blue: 0.23)
+        editorInterfaceSettings.palette.destructiveAccent
     }
 
     var unsavedTimingAccent: Color {
-        editorInterfaceSettings.whiteModeEnabled
-            ? editorInterfaceSettings.palette.accentSecondary
-            : Color(red: 1.0, green: 0.10, blue: 0.78)
+        editorInterfaceSettings.palette.timingEditAccent
     }
 
     var unsavedTextAccent: Color {
-        editorInterfaceSettings.whiteModeEnabled
-            ? editorInterfaceSettings.palette.accentWarning
-            : Color(red: 1.0, green: 0.93, blue: 0.0)
+        editorInterfaceSettings.palette.accentWarning
     }
 
     var selectionChromeRole: SubtitleEditorRowSelectionChromeRole {
