@@ -531,7 +531,12 @@ extension SubtitleEditorRowView {
 
     func timeTagTextCell(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: timeTagFontSize, weight: .semibold, design: .monospaced))
+            // Render the timestamp 2pt smaller than the editor row text so the
+            // start/end times fit their reserved column instead of truncating
+            // to "…" (owner 349). The -2 is applied only to the glyph; the cell
+            // width still derives from the full timeTagFontSize, so the smaller
+            // digits gain headroom.
+            .font(.system(size: timeTagFontSize - 2, weight: .semibold, design: .monospaced))
             .monospacedDigit()
             .foregroundStyle(timeTagColor)
             .frame(width: timeTagCellWidth, alignment: .leading)

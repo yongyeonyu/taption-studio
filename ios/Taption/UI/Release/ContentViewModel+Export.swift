@@ -314,14 +314,18 @@ extension ContentViewModel {
         }
 
         var subtitleAutosaveSourceDisplayName: String {
+            // Recent-project / autosave display name = the PROJECT name, not the
+            // raw video/SRT file name. Strip the extension so a media session
+            // reads as "MyClip" instead of "MyClip.mp4"/"MyClip.srt" (owner 349),
+            // matching how managed projects already display.
             if let projectURL = loadedAISSProjectURL {
-                return projectURL.lastPathComponent
+                return projectURL.deletingPathExtension().lastPathComponent
             }
             if let srtURL = activeSRTSaveURL {
-                return srtURL.lastPathComponent
+                return srtURL.deletingPathExtension().lastPathComponent
             }
             if let videoURL = selectedVideoURL {
-                return videoURL.lastPathComponent
+                return videoURL.deletingPathExtension().lastPathComponent
             }
             if !videoState.sourceName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 return videoState.sourceName
