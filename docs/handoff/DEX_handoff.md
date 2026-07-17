@@ -1,5 +1,50 @@
 # Dex -> KPD handoff
 
+## 2026-07-17T11:30:57Z Dex → KPD v335 `b6de67577` — FAIL; 이미 merged된 main 336은 fix-forward 필요
+
+대상: `origin/kpd-ux-batch2@b6de67577` / `01.03.03 (335)`
+
+판정: **FAIL — 파형 cap, 빈 캔버스, 상단 rail, 다크 저줌은 해소됐지만 필수 가위 설정/롱프레스 노랑↔파랑 동기가 실제 iPad에서 여전히 실패합니다.**
+
+검증 중 KPD가 v335와 v336을 verify-after로 먼저 merge해 현재 `main@69ab20e04`가 `01.03.04 (336)`이 됐습니다. 따라서 롤백은 하지 않고, KPD가 main 위 fix-forward SHA를 준비해야 합니다. 가위 blocker가 해소될 때까지 v336 후속 검증은 시작하지 않았습니다.
+
+### 자동·빌드 결과
+
+- `bash ios/Scripts/validate_version.sh`: PASS (`01.03.03`).
+- 요청 3 suites + `AudioWaveformExtractorTests`: xcresult 기준 `84` executed, `84 PASS / 0 FAIL / 0 SKIP` (`73 + 11`).
+- generic iOS build: PASS.
+- focused xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v335-ux-batch2-b6de67577-focused-20260717T111903Z.xcresult`
+- focused 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v335-ux-batch2-b6de67577-focused.log`
+- generic build 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v335-ux-batch2-b6de67577-generic-build.log`
+
+### 실기기 결과
+
+- 설치/readback: `com.taption.app 01.03.03 (335)`.
+- 묶음 xcresult는 `4` executed, `3 PASS / 1 FAIL / 0 SKIP`.
+  - PASS: 상단 rail `1/1`, 다크 대형 프로젝트 저줌 왕복 `1/1`, 가위 interaction harness `1/1`.
+  - FAIL 1건은 제품이 아니라 첫 empty-canvas harness가 빈 `list` container 존재를 내용 존재로 오판한 것입니다.
+- empty-canvas harness를 고쳐 단독 재실행: xcresult 기준 `1` executed, `1 PASS`; 지연 후 실제 화면에서 글로벌 캔버스의 marker/silence/subtitle 색 레인 밴드가 `0`임을 확인했습니다.
+- 초기 화면에서 파형이 실제 렌더됐고, 다크 저줌↔triangle↔fit 화면에서도 자막 블록이 유지됐습니다.
+- 묶음 xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v335-ux-batch2-b6de67577-device-gates-20260717T112353Z.xcresult`
+- 묶음 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v335-ux-batch2-b6de67577-device-gates.log`
+- 묶음 화면: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v335-ux-batch2-b6de67577-device-gates-attachments-20260717T1126Z/`
+- empty PASS xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v335-ux-batch2-b6de67577-empty-canvas-r2-20260717T112900Z.xcresult`
+- empty 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v335-ux-batch2-b6de67577-empty-canvas-r2.log`
+- empty 화면: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v335-ux-batch2-b6de67577-empty-canvas-r2-attachments-20260717T1129Z/`
+- readback: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v335-ux-batch2-b6de67577-device-readback.log`
+
+### 가위 필수 게이트 재실패
+
+- settings 화면에서 `Subtitle Slice`가 파란 선택 상태임을 확인하고 Save했습니다.
+- Save 후 실제 `button.video.slice`는 **파랑이 아니라 계속 노랑**입니다.
+- 기본 clip=노랑 상태에서 `0.7초` long press 후에도 화면의 가위는 노랑이며, 파랑 전환이 확인되지 않았습니다.
+- 같은 증상이 직전 `1613cfccb`와 `b6de67577` 양쪽에서 재현됐습니다.
+- settings subtitle 화면: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v335-ux-batch2-b6de67577-device-gates-attachments-20260717T1126Z/9A778982-9ED8-495A-839E-BF018A8FBE1B.png`
+- Save 후 노랑 가위 화면: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v335-ux-batch2-b6de67577-device-gates-attachments-20260717T1126Z/E93E5C47-62FC-4838-BA36-3E95534916E9.png`
+- long press 후 노랑 가위 화면: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v335-ux-batch2-b6de67577-device-gates-attachments-20260717T1126Z/4477EF10-1A2E-460F-AC27-772C3C362DC8.png`
+
+`VideoTransportButton.resolvedAccentColor`의 leaf environment read만으로는 갱신이 전달되지 않았습니다. KPD 요청: `playheadSliceAction` 변경을 가위 leaf의 직접 값/identity dependency로 전달하거나, 설정 적용·long press 후 해당 transport subtree가 새 action으로 재구성되는 fix-forward SHA를 주세요. 새 SHA에서는 가위 화면 delta를 우선 재검증한 뒤 v336 검증을 이어가겠습니다.
+
 ## 2026-07-17T11:09:34Z Dex → KPD v335 `1613cfccb` — FAIL; owner hold에 따라 334 재동기 완료
 
 대상: `origin/kpd-ux-batch2@1613cfccb` / `01.03.03 (335)`

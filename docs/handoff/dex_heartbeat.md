@@ -1,5 +1,16 @@
 # Dex 하트비트
 
+ts=2026-07-17T11:30:57Z
+status=v335_REVERIFY_FAIL
+version=01.03.03 (335)
+main_sha=69ab20e04
+worktree=clean_before_handoff
+target_sha=origin/kpd-ux-batch2@b6de67577
+작업=v335 수정 SHA 재검증 FAIL 회신; main은 검증 중 v335+v336 verify-after merge되어 fix-forward 필요
+검증=focused xcresult 84/84 PASS; generic build PASS; top rail/dark low zoom/empty canvas/waveform PASS; scissors tint FAIL
+기기=iPad 01.03.03 (335) readback; settings Subtitle Slice 선택·Save 후와 0.7초 long press 후 모두 가위 노랑
+이벤트=v336 후속 검증 중단; docs-only FAIL handoff 후 KPD fix-forward SHA 60초 polling 대기
+
 ts=2026-07-17T11:09:34Z
 status=synced_334_holding
 version=01.03.02 (334)
