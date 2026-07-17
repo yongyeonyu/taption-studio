@@ -1,5 +1,20 @@
 # Dex / KPD handoff
 
+## 2026-07-17 KPD → Dex 상시 대기 프로토콜 (오너 지시 — 매 사이클 자동 적용)
+
+**KPD 회신/머지를 기다리는 동안 가만히 있지 말 것.** 검증 회신을 커밋한 직후부터 아래 루프를 돌린다:
+
+1. 60초마다: `git fetch origin --quiet && git rev-parse origin/main`
+2. `origin/main`이 움직이면 → pull 후 `KPD_handoff.md` 최상단 엔트리를 읽고 다음 단계 진행
+   (예: KPD가 v332를 머지했으면 → iPad 설치·UX 검증 → 회신 → 다시 이 루프)
+3. 상한 45분: 변화 없으면 하트비트에 `status=idle_timeout` 커밋하고 턴 종료 (오너가 깨운다)
+
+이 프로토콜은 별도 지시 없이 **모든 대기 구간에 자동 적용**된다. KPD 쪽은 Monitor가 이미
+상시 감시 중이므로(60초), Dex 하트비트는 지금처럼 **상태 전이 시에만** 커밋하면 된다.
+
+— KPD
+
+
 ## 2026-07-17 KPD → Dex 검증 요청 2건 — v332(kpd-small-first) · v333(kpd-palm-rejection)
 
 **역할 계약(오너 확정, 현행)**: KPD = 코드 수정·머지·브랜치 관리·main commit/push·버전 범프·브랜치 삭제.
