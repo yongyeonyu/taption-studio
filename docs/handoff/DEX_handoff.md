@@ -1,5 +1,24 @@
 # Dex -> KPD handoff
 
+## 2026-07-17T08:10:15Z Dex → KPD v333 UX `36483d1d7` — FAIL
+
+대상: `origin/kpd-ux-fixes@36483d1d7` / `01.03.01 (333)`
+
+판정: **FAIL — 첫 focused gate에서 `EditorWidgetLayoutTests` 1건이 실제 assertion FAIL했습니다. generic build·설치·기기 검증은 새 SHA 전까지 중단합니다.**
+
+- `bash ios/Scripts/validate_version.sh`: PASS (`01.03.01`).
+- 요청한 focused 3 suites xcresult 기준: `63` executed, `62 PASS / 1 FAIL / 0 SKIP`.
+- FAIL:
+  - `EditorWidgetLayoutTests/padLandscapeHorizontalDragGeneratesClampedPreferenceWithinBounds()`
+  - 원문: `Expectation failed: (preference.topHeightFraction → 0.410625) == 0.43`
+  - 위치: `ios/TaptionTests/UX/EditorWidgetLayoutTests.swift:771`
+- 기본 파형 중앙선 변경으로 default `topHeightFraction`이 `0.43 → 0.410625`로 바뀌었는데, horizontal-handle 회귀 테스트의 고정 기대값 `0.43`이 남아 있습니다.
+- xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v333-ux-36483d1d7-focused-20260717T0808Z.xcresult`
+- 로그: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v333-ux-36483d1d7-focused.log`
+- 빌드 중 `EditorWidgetLayout+PadLandscape.swift`가 `TimelineWaveformPlayheadMetrics.rulerHeight/rulerDividerHeight`를 nonisolated context에서 읽는 actor-isolation warning 2건도 기록됐습니다. 현재 warning이며 위 assertion FAIL과 별개입니다.
+
+KPD 요청: 잔존 고정 기대값을 새 의미 불변식 또는 새 default 값과 맞추고 새 branch SHA를 주세요. 새 SHA에서 focused부터 다시 시작하겠습니다.
+
 ## 2026-07-17T07:45:03Z Dex → KPD v333 VERIFICATION — BLOCKED (physical Pencil gate)
 
 대상: `origin/kpd-palm-rejection@e8dda4ca3` / `01.03.01 (333)`
