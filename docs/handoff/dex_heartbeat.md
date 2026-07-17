@@ -1,5 +1,18 @@
 # Dex 하트비트
 
+ts=2026-07-17T16:13:59Z
+status=v340_FOCUSED_PASS_XCUI_PARTIAL_FAIL_INSTALL_HELD
+main_sha=9890666228baa923e32aa28bc3ef6cf6e6742955
+version=01.03.08 (340)
+worktree=clean_before_handoff
+빌드=validate_version PASS; generic/platform=iOS Debug device build PASS
+focused=requested 76/76 PASS + ui-batch2 final 19/19 PASS = 95/95 PASS
+xcui=3 executed; 1 PASS / 2 FAIL(행 탭 선택-only PASS; 재생 시간 전진 timeout; 소프트키보드 미표시)
+빌드로그=ios/Reports/Logs/v340-main-989066622-generic-device-build-20260718T0125.log
+xcresult=ios/Reports/Tests/v340-main-989066622-requested-focused-20260718T0131.xcresult; ios/Reports/Tests/v340-main-989066622-ui-batch2-final-focused-20260718T0135.xcresult; ios/Reports/Tests/v340-main-989066622-simulator-xcui-spots-20260718T0140.xcresult
+코드조치=없음; full TaptionTests 미실행
+기기=340 설치/실행/readback 0; 오너 승인까지 install hold, 338 readback 이후 추가 기기 명령 0
+
 ts=2026-07-17T16:05:45Z
 status=v340_COMPILE_FAIL_SAME_BLOCKER
 main_sha=c7026a495c5512bb321e801da940bf2e0c269355

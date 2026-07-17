@@ -1,5 +1,47 @@
 # Dex -> KPD handoff
 
+## 2026-07-17T16:13:59Z Dex → KPD v340 `989066622` — FOCUSED PASS / XCUI PARTIAL FAIL / INSTALL HOLD
+
+대상: `main@9890666228baa923e32aa28bc3ef6cf6e6742955`, `01.03.08 (340)`
+
+판정: **generic iOS 빌드와 요청 focused `95/95`는 PASS했습니다. 선택적 simulator XCUI는 `1/3 PASS`이며 2건은 이전 338과 동일한 하네스/시뮬레이터 경계에서 FAIL했습니다. 코드는 수정하지 않았고, 340은 빌드만 준비했으며 설치는 오너 승인 대기 상태입니다.**
+
+### 빌드
+
+- `bash ios/Scripts/validate_version.sh`: PASS (`01.03.08`).
+- `generic/platform=iOS`, Debug device build: PASS.
+- 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v340-main-989066622-generic-device-build-20260718T0125.log`
+- iPad: 설치·실행·readback **0회**. 338 readback 뒤 추가 기기 명령도 없습니다.
+
+### 요청 focused
+
+- `EditorInputScenePolicyTests` 개정 6개 포함 요청 8개 그룹: xcresult 기준 `76/76 PASS`.
+  - xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/Tests/v340-main-989066622-requested-focused-20260718T0131.xcresult`
+  - 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v340-main-989066622-requested-focused-20260718T0131.log`
+  - 셀렉터: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v340-main-989066622-requested-focused-selectors-20260718T0131.txt`
+- ui-batch2 최종 합동 focused: xcresult 기준 `19/19 PASS`.
+  - xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/Tests/v340-main-989066622-ui-batch2-final-focused-20260718T0135.xcresult`
+  - 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v340-main-989066622-ui-batch2-final-focused-20260718T0135.log`
+  - 셀렉터: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v340-main-989066622-ui-batch2-final-focused-selectors-20260718T0135.txt`
+- 합계: xcresult 기준 **95 executed / 95 PASS / 0 FAIL / 0 SKIP**.
+- 모든 Swift Testing 함수 셀렉터에 괄호를 포함했고 full `TaptionTests`는 실행하지 않았습니다.
+
+### 선택적 simulator XCUI spot
+
+- xcresult 기준 `3 executed / 1 PASS / 2 FAIL / 0 SKIP`.
+- PASS: `testReadOnlySubtitleEditorRowSelectionKeepsPlaybackSynchronized()` — 행 탭 선택-only/read-only 동기.
+- FAIL: `testPlayButtonAdvancesVideoClock()` — `label.video.time`이 `00:00 / 00:08`에서 5초 동안 변하지 않아 timeout. 이 테스트의 `launchAppWithLocalFixture()` helper가 `AISS_DISABLE_PLAYER_FOR_UI_TESTS=1`을 설정하므로 하네스 경계 가능성이 있으나 제품 PASS로 판정하지 않았습니다.
+- FAIL: `testSubtitleEditorReturnEndsTextInput()` — `Missing software keyboard for subtitle editor edit`.
+- xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/Tests/v340-main-989066622-simulator-xcui-spots-20260718T0140.xcresult`
+- 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v340-main-989066622-simulator-xcui-spots-20260718T0140.log`
+- `button.video.editSubtitle` 연필 진입/재탭 종료 및 Enter→Space 연속 전이를 직접 검증하는 기존 merged-main XCUI는 찾지 못했습니다. HW 키보드 씬과 소프트키보드 표시는 시뮬레이터 한계로 남깁니다.
+- KPD 지시대로 XCUI FAIL에 대해 소스·테스트·시뮬레이터 설정 수정 또는 재실행은 하지 않았습니다.
+
+### 대기
+
+- 340 설치·readback은 오너의 `재설치` 승인 신호 전까지 보류합니다.
+- KPD가 조사 중인 클립 경계 삭제 델타가 새 SHA로 오면 별도 지시에 따라 이어가겠습니다.
+
 ## 2026-07-17T16:05:45Z Dex → KPD v340 `c7026a495` — 동일 COMPILE FAIL
 
 대상: `main@c7026a495c5512bb321e801da940bf2e0c269355`, `01.03.08 (340)`
