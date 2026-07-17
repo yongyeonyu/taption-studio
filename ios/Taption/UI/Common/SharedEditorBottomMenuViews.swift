@@ -896,10 +896,13 @@ struct FooterVideoTransportControlsView: View {
                 symbolName: "scissors",
                 accessibilityID: "button.video.slice",
                 isEnabled: isSliceEnabled,
-                // A5: tint the cut button by the current cut target —
-                // subtitle=blue / clip=yellow (ScissorsTintPolicy).
-                accentColor: ScissorsTintPolicy.color(for: editorInterfaceSettings.playheadSliceAction),
+                // A5: subtitle=blue / clip=yellow. The button resolves the
+                // tint from its OWN environment (flag below) instead of a
+                // parent-computed color: a device run showed the passed color
+                // not tracking a settings change, and a leaf environment read
+                // re-renders regardless of which ancestor re-evaluated.
                 showsAccent: true,
+                tintFollowsPlayheadSliceAction: true,
                 compact: compact,
                 size: size ?? (compact ? 30 : 32),
                 iconFontSize: iconFontSize,
@@ -988,6 +991,10 @@ struct VideoTransportButton: View {
     let isEnabled: Bool
     var accentColor: Color? = nil
     var showsAccent = false
+    /// Resolve the accent from this button's own environment settings
+    /// (scissors: playheadSliceAction → blue/yellow) so the tint tracks
+    /// settings changes even when an ancestor's body did not re-evaluate.
+    var tintFollowsPlayheadSliceAction = false
     let compact: Bool
     let size: CGFloat
     let iconFontSize: CGFloat
@@ -1087,8 +1094,15 @@ struct VideoTransportButton: View {
         }
     }
 
+    private var resolvedAccentColor: Color? {
+        if tintFollowsPlayheadSliceAction {
+            return ScissorsTintPolicy.color(for: editorInterfaceSettings.playheadSliceAction)
+        }
+        return accentColor
+    }
+
     private var iconColor: Color {
-        if showsAccent, let accentColor {
+        if showsAccent, let accentColor = resolvedAccentColor {
             // The accent IS the mode indicator (scissors: yellow=clip cut,
             // blue=subtitle cut). It must survive the disabled state — the
             // long-press mode switch stays available there, and a colorless
