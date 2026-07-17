@@ -366,13 +366,19 @@ final class SubtitleGlobalCanvasSnapshotGeometryCacheOwner: ObservableObject {
 
     func geometry(
         subtitles: [SubtitleSegment],
+        subtitlesRevision: Int,
         totalFrames: Int,
         fps: Double,
         overlappingSubtitleIDs: Set<UUID>,
         nleTimelineClips: [AISSProjectMappedClip]
     ) -> SubtitleGlobalCanvasGeometry {
+        // Key the cache on the monotonic subtitlesRevision instead of hashing all
+        // N subtitles on every call. This ran O(N) even on cache HITS — and the
+        // mini-map re-evaluates per playback tick — so with many subtitles it was
+        // a per-frame O(N) allocation. Revision changes iff the subtitles change,
+        // so this is equivalent but O(1) on the hot (hit) path.
         let signature = SubtitleGlobalCanvasGeometrySignature(
-            subtitles: subtitles,
+            subtitlesRevision: subtitlesRevision,
             totalFrames: totalFrames,
             fps: fps,
             overlappingSubtitleIDs: overlappingSubtitleIDs,
@@ -405,20 +411,20 @@ final class SubtitleGlobalCanvasSnapshotGeometryCacheOwner: ObservableObject {
 }
 
 private nonisolated struct SubtitleGlobalCanvasGeometrySignature: Hashable, Sendable {
-    private let subtitles: [SubtitleSignature]
+    private let subtitlesRevision: Int
     private let totalFrames: Int
     private let fpsMilliframe: Int64
     private let overlappingSubtitleIDs: [UUID]
     private let clips: [ClipSignature]
 
     init(
-        subtitles: [SubtitleSegment],
+        subtitlesRevision: Int,
         totalFrames: Int,
         fps: Double,
         overlappingSubtitleIDs: Set<UUID>,
         nleTimelineClips: [AISSProjectMappedClip]
     ) {
-        self.subtitles = subtitles.map(SubtitleSignature.init)
+        self.subtitlesRevision = subtitlesRevision
         self.totalFrames = totalFrames
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
         fpsMilliframe = Int64((normalizedFPS * 1_000).rounded())

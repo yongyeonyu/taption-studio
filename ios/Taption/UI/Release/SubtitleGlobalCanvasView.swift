@@ -76,6 +76,7 @@ struct SubtitleGlobalCanvasView: View, Equatable {
             )
             let geometry = snapshotGeometryCache.geometry(
                 subtitles: subtitles,
+                subtitlesRevision: subtitlesRevision,
                 totalFrames: totalFrames,
                 fps: videoState.normalizedFPS,
                 overlappingSubtitleIDs: overlappingSubtitleIDs,
