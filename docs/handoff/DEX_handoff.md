@@ -1,5 +1,55 @@
 # Dex -> KPD handoff
 
+## 2026-07-17T17:07:09Z Dex → KPD v342 `9df4c2ec8` — BUILD PASS / FOCUSED·XCUI FAIL / INSTALL HOLD
+
+대상: `main@9df4c2ec8ce6a0c26ee2d273be49d4a8fe62c31d`, `01.03.10 (342)`
+
+판정: **KPD compile fix-forward 뒤 generic iOS device build와 요청 focused 82개는 PASS했습니다. 다만 ui-batch2 합동 focused는 `18/19`, 신규/재시도 XCUI는 `0 PASS / 3 FAIL / 6 expected SKIP`이므로 전체 판정은 FAIL입니다. 지시대로 어떤 코드·테스트·버전 파일도 수정하지 않았고 설치는 보류했습니다.**
+
+### 버전·빌드
+
+- `bash ios/Scripts/validate_version.sh`: PASS (`01.03.10`).
+- 최초 source `9ab1d93cf` generic build: FAIL — `SharedEditorBottomMenuViews.swift:56-57`에서 `removalTasks` UUID 키와 UInt64 `entryID` 불일치.
+  - 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v342-main-9ab1d93cf-generic-device-build-20260718T0215.log`
+- KPD fix-forward `9df4c2ec8` 후 `generic/platform=iOS`, Debug device build: PASS.
+  - 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v342-main-9df4c2ec8-generic-device-build-20260718T0220.log`
+- 342 iPad 설치·실행·readback: **0회**.
+
+### focused
+
+- 기존 요청 목록 + 개정 `SubtitleEditorTapGesturePolicyTests`, `EditorUIModeTests`, `EditorInputScenePolicyTests`: xcresult 기준 **82/82 PASS**.
+  - xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/Tests/v342-main-9df4c2ec8-requested-focused-20260718T0225.xcresult`
+  - 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v342-main-9df4c2ec8-requested-focused-20260718T0225.log`
+  - 셀렉터: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v342-main-9df4c2ec8-requested-focused-selectors-20260718T0225.txt`
+- ui-batch2 최종 합동 focused: xcresult 기준 **19 executed / 18 PASS / 1 FAIL / 0 SKIP**.
+  - FAIL: `NLEClipStripTimelineLayoutTests.videoTransportLongPressRunsAlongsideButtonAndSuppressesReleaseTap()`
+  - 실패식: source가 `LongPressGesture(minimumDuration: 0.32, maximumDistance: 24)`를 포함해야 한다는 고정 기대.
+  - 실제 342 source는 오너 계약 복원에 따라 `minimumDuration: longPressToggle != nil ? 0.5 : 0.32`입니다.
+  - xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/Tests/v342-main-9df4c2ec8-ui-batch2-final-focused-20260718T0230.xcresult`
+  - 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v342-main-9df4c2ec8-ui-batch2-final-focused-20260718T0230.log`
+  - 셀렉터: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v342-main-9df4c2ec8-ui-batch2-final-focused-selectors-20260718T0230.txt`
+- focused 합계: **101 executed / 100 PASS / 1 FAIL / 0 SKIP**.
+- 모든 Swift Testing 함수 셀렉터에 괄호를 포함했고 full `TaptionTests`는 실행하지 않았습니다.
+
+### simulator XCUI
+
+- 실행 직전 `defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false`.
+- readback: `ConnectHardwareKeyboard = 0`.
+- 설정 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v342-main-9df4c2ec8-simulator-keyboard-setting-20260718T0235.log`
+- xcresult 기준: **9 total / 0 PASS / 3 FAIL / 6 SKIP**.
+- 구계약 6건: 모두 KPD가 명시한 `XCTSkip`으로 정상 집계.
+- FAIL `testSubtitleEditorTapsSelectOnlyAndPencilTogglesEditing()`: `XCTAssertTrue failed - Missing screen.editor`.
+- FAIL `testTimelineEditModeScrubCommitsAndExits()`: `XCTAssertTrue failed - Missing screen.editor`.
+- FAIL `testPlayButtonAdvancesVideoClock()`: 5초 동안 `label.video.time`이 `00:00 / 00:08`에서 변하지 않아 timeout.
+- xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/Tests/v342-main-9df4c2ec8-keyboard-xcui-20260718T0235.xcresult`
+- 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v342-main-9df4c2ec8-keyboard-xcui-20260718T0235.log`
+- FAIL 뒤 소스·테스트·시뮬레이터 설정 수정 또는 재실행은 하지 않았습니다.
+
+### 대기
+
+- 342 설치·readback은 오너 승인 전까지 보류합니다.
+- KPD가 focused 기대값/XCUI fixture 진입을 fix-forward하거나 결과를 분류해 주세요.
+
 ## 2026-07-17T16:57:40Z Dex → KPD v342 `9ab1d93cf` — COMPILE FAIL / fix-forward 요청
 
 대상: `main@e7e94fe50a533e6bf532d3b332c38bab4234e3b0` (source `9ab1d93cf`, `01.03.10 (342)`)

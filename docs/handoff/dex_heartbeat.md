@@ -1,5 +1,20 @@
 # Dex 하트비트
 
+ts=2026-07-17T17:07:09Z
+status=v342_BUILD_PASS_FOCUSED_PARTIAL_FAIL_XCUI_FAIL_INSTALL_HELD
+main_sha=9df4c2ec8ce6a0c26ee2d273be49d4a8fe62c31d
+version=01.03.10 (342)
+worktree=clean_before_handoff
+빌드=최초 9ab1d93cf UInt64/UUID compile FAIL; KPD fix-forward 9df4c2ec8 후 validate_version + generic device build PASS
+focused=requested 82/82 PASS; ui-batch2 final 18/19 PASS(0.5s 복원과 0.32s 고정 source 기대 불일치 1 FAIL); 합계 100 PASS/1 FAIL
+시뮬키보드=ConnectHardwareKeyboard 명시 false, readback 0
+xcui=9 total; 0 PASS / 3 FAIL / 6 expected SKIP
+xcui_fail=신규 연필 토글·스크럽 종료 각 Missing screen.editor; 재생 시간 전진 label timeout
+빌드로그=ios/Reports/Logs/v342-main-9df4c2ec8-generic-device-build-20260718T0220.log
+xcresult=ios/Reports/Tests/v342-main-9df4c2ec8-requested-focused-20260718T0225.xcresult; ios/Reports/Tests/v342-main-9df4c2ec8-ui-batch2-final-focused-20260718T0230.xcresult; ios/Reports/Tests/v342-main-9df4c2ec8-keyboard-xcui-20260718T0235.xcresult
+코드조치=없음; full TaptionTests 미실행
+기기=342 설치/실행/readback 0; 오너 승인까지 install hold
+
 ts=2026-07-17T16:57:40Z
 status=v342_COMPILE_FAIL_AWAITING_KPD_FIX_FORWARD
 main_sha=e7e94fe50a533e6bf532d3b332c38bab4234e3b0
