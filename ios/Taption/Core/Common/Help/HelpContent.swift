@@ -23,7 +23,9 @@ struct HelpTopic: Identifiable, Codable, Equatable, Sendable {
 
 enum HelpContent {
     static var versionLabel: String {
-        "\(AppVersion.bundleReleaseTag) · \(SubtitleLearningPolicyLibrary.helpVersionLabel)"
+        // Owner (07-18): the help version row shows the build number too, so
+        // a device screenshot alone identifies the exact install.
+        "\(AppVersion.bundleReleaseTag) (\(AppVersion.bundleBuildNumber)) · \(SubtitleLearningPolicyLibrary.helpVersionLabel)"
     }
 
     // Edit guide:
