@@ -203,7 +203,10 @@ final class AudioWaveformExtractorTests: XCTestCase {
             publishedFractions.count,
             WaveformProgressPublishPolicy.maximumPublishCount
         )
-        XCTAssertLessThanOrEqual(publishedFractions.count, 8)
+        // Owner: the cap is intentionally 24 now — the old 0.75s/2s throttles
+        // made waveform loading FEEL slow, so partials publish early and
+        // often. The policy constant above is the contract; no second
+        // literal ceiling.
         XCTAssertGreaterThan(publishedFractions.count, 0)
         XCTAssertTrue(publishedFractions.allSatisfy { $0 < WaveformProgressPublishPolicy.nearCompletionFraction })
         XCTAssertGreaterThanOrEqual(

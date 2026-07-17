@@ -6,6 +6,14 @@ nonisolated enum EditorLayoutSplitHandleMetrics {
     static let handleSize: CGFloat = 30
     static let verticalHandleLength: CGFloat = 92
     static let horizontalHandleLength: CGFloat = 92 * 0.7
+    /// Owner directive: the "ㄴ" corner handle must sit OUTSIDE the video
+    /// player frame, not painted over the video's bottom-left corner. The
+    /// L strokes live at local x 6±2 / y 24±2 inside the 44pt touch frame,
+    /// so shifting the frame origin left by 12 and up by 18 (instead of the
+    /// old 30) parks the visible strokes just left of and just below the
+    /// video corner. Render offset, hit frame, and tests share these.
+    static let cornerHandleOutwardShiftX: CGFloat = 12
+    static let cornerHandleOutwardShiftY: CGFloat = 18
 }
 
 nonisolated enum EditorWaveformLayoutMetrics {
@@ -115,8 +123,8 @@ nonisolated struct EditorPadLandscapeLayout: Equatable {
         let videoPlayerMaxY = topHeight
         return EditorLayoutLHandleTouchTarget.normalFrame(
             at: CGPoint(
-                x: videoPlayerMinX,
-                y: videoPlayerMaxY - EditorLayoutSplitHandleMetrics.handleSize
+                x: videoPlayerMinX - EditorLayoutSplitHandleMetrics.cornerHandleOutwardShiftX,
+                y: videoPlayerMaxY - EditorLayoutSplitHandleMetrics.cornerHandleOutwardShiftY
             )
         )
     }

@@ -439,7 +439,10 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(overlaySource.contains("let onApplyAll: (VideoCanvasDisplaySettings) -> Void"))
         #expect(overlaySource.contains(".buttonStyle(.plain)"))
         #expect(overlaySource.contains(".accessibilityAction(named: Text(AppUIStrings.videoCanvasMenuTitle), togglePresented)"))
-        #expect(overlaySource.contains(".frame(minWidth: compact ? 96 : 112, minHeight: 44, alignment: .leading)"))
+        // Owner: the Canvas/조정 buttons shed their 44pt minimum height —
+        // the visible box height (22/24) is the whole footprint now.
+        #expect(overlaySource.contains(".frame(minWidth: compact ? 96 : 112, alignment: .leading)"))
+        #expect(overlaySource.contains(".frame(height: compact ? 22 : 24)"))
         #expect(overlaySource.contains("button.video.canvas_apply_all"))
         #expect(!overlaySource.contains("videoCanvasScaleUpTitle"))
         #expect(!overlaySource.contains("videoCanvasMoveDownTitle"))

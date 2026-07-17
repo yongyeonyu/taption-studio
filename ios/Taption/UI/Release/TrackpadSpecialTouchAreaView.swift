@@ -2,7 +2,8 @@ import SwiftUI
 import Combine
 
 nonisolated enum TrackpadSpecialTouchAreaStyle {
-    static let solidBlackBackgroundOpacity: Double = 1.0
+    /// Owner: the special touch widget reads as a rounded card.
+    static let cardCornerRadius: CGFloat = 12
 }
 
 struct SegmentToolButtonStyle: ButtonStyle {
@@ -119,12 +120,14 @@ struct TrackpadSpecialTouchAreaView: View {
     }
 
     private var specialBackgroundFill: Color {
-        editorInterfaceSettings.palette.surfaceRecessed.opacity(TrackpadSpecialTouchAreaStyle.solidBlackBackgroundOpacity)
+        // Owner: card styling — neutral toolbar tone instead of the recessed
+        // near-black well, with rounded corners (below).
+        editorInterfaceSettings.palette.toolbarBackground
     }
 
     var body: some View {
         ZStack {
-            Rectangle()
+            RoundedRectangle(cornerRadius: TrackpadSpecialTouchAreaStyle.cardCornerRadius, style: .continuous)
                 .fill(specialBackgroundFill)
 
             switch mode {
@@ -135,8 +138,9 @@ struct TrackpadSpecialTouchAreaView: View {
                 specialGrid(isRecording: isRecording)
             }
         }
+        .clipShape(RoundedRectangle(cornerRadius: TrackpadSpecialTouchAreaStyle.cardCornerRadius, style: .continuous))
         .overlay(
-            Rectangle()
+            RoundedRectangle(cornerRadius: TrackpadSpecialTouchAreaStyle.cardCornerRadius, style: .continuous)
                 .stroke(
                     editorInterfaceSettings.palette.divider.opacity(TimelineTrackpadSurfaceLayout.specialAreaStrokeOpacity),
                     lineWidth: 1
@@ -264,7 +268,7 @@ struct TrackpadFloatingTextNavigationWidgetView: View {
     }
 
     private var backgroundFill: Color {
-        editorInterfaceSettings.palette.surfaceRecessed.opacity(TrackpadSpecialTouchAreaStyle.solidBlackBackgroundOpacity)
+        editorInterfaceSettings.palette.toolbarBackground
     }
 
     private var buttonFontSize: CGFloat {
@@ -273,7 +277,7 @@ struct TrackpadFloatingTextNavigationWidgetView: View {
 
     var body: some View {
         ZStack {
-            Rectangle()
+            RoundedRectangle(cornerRadius: TrackpadSpecialTouchAreaStyle.cardCornerRadius, style: .continuous)
                 .fill(backgroundFill)
 
             VStack(spacing: 0) {
@@ -317,8 +321,9 @@ struct TrackpadFloatingTextNavigationWidgetView: View {
             }
         }
         .frame(width: sideLength, height: sideLength)
+        .clipShape(RoundedRectangle(cornerRadius: TrackpadSpecialTouchAreaStyle.cardCornerRadius, style: .continuous))
         .overlay(
-            Rectangle()
+            RoundedRectangle(cornerRadius: TrackpadSpecialTouchAreaStyle.cardCornerRadius, style: .continuous)
                 .stroke(
                     editorInterfaceSettings.palette.divider.opacity(TimelineTrackpadSurfaceLayout.specialAreaStrokeOpacity),
                     lineWidth: 1

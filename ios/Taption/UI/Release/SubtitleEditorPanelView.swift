@@ -114,6 +114,16 @@ struct SubtitleEditorPanelView: View {
         )
         BorderPanel(title: AppUIStrings.subtitleEditorPanelTitle, showsTitle: false, drawsBorder: false) {
             VStack(spacing: 0) {
+                // Non-scrolling reservation for the floating search/close
+                // rail: rows start below it instead of sliding underneath,
+                // and never climb into the reserved top strip.
+                Color.clear
+                    .frame(
+                        height: SubtitleEditorPanelLayoutMetrics.topActionRailReservation(
+                            topMenuRailLift: topMenuRailLift
+                        )
+                    )
+                    .accessibilityHidden(true)
                 Group {
                     if subtitles.isEmpty {
                         Text(appUILocalization.text(AppUIStrings.emptySubtitlesMessage))
@@ -447,7 +457,9 @@ struct SubtitleEditorPanelView: View {
             searchToggleButton
             closeSubtitlesButton
         }
-        .padding(.top, 6)
+        // Owner: the rail sits inside the slim top menu-bar band, bottom
+        // aligned to the content line together with the video-side controls.
+        .padding(.top, 2)
         .padding(.trailing, 6)
         .offset(
             y: EditorTopChromePresentation.menuRailVerticalOffset(

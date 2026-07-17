@@ -127,8 +127,8 @@ struct EditorLayoutSplitHandleLayer: View {
             )
             .contentShape(Rectangle())
             .offset(
-                x: videoPlayerMinX,
-                y: videoPlayerMaxY - 30
+                x: videoPlayerMinX - EditorLayoutSplitHandleMetrics.cornerHandleOutwardShiftX,
+                y: videoPlayerMaxY - EditorLayoutSplitHandleMetrics.cornerHandleOutwardShiftY
             )
             .zIndex(EditorLayoutLHandleTouchTarget.topmostZIndex)
             .accessibilityElement(children: .ignore)

@@ -896,10 +896,13 @@ struct FooterVideoTransportControlsView: View {
                 symbolName: "scissors",
                 accessibilityID: "button.video.slice",
                 isEnabled: isSliceEnabled,
-                // A5: tint the cut button by the current cut target —
-                // subtitle=blue / clip=yellow (ScissorsTintPolicy).
-                accentColor: ScissorsTintPolicy.color(for: editorInterfaceSettings.playheadSliceAction),
+                // A5: subtitle=blue / clip=yellow. The button resolves the
+                // tint from its OWN environment (flag below) instead of a
+                // parent-computed color: a device run showed the passed color
+                // not tracking a settings change, and a leaf environment read
+                // re-renders regardless of which ancestor re-evaluated.
                 showsAccent: true,
+                tintFollowsPlayheadSliceAction: true,
                 compact: compact,
                 size: size ?? (compact ? 30 : 32),
                 iconFontSize: iconFontSize,
@@ -988,6 +991,10 @@ struct VideoTransportButton: View {
     let isEnabled: Bool
     var accentColor: Color? = nil
     var showsAccent = false
+    /// Resolve the accent from this button's own environment settings
+    /// (scissors: playheadSliceAction → blue/yellow) so the tint tracks
+    /// settings changes even when an ancestor's body did not re-evaluate.
+    var tintFollowsPlayheadSliceAction = false
     let compact: Bool
     let size: CGFloat
     let iconFontSize: CGFloat
@@ -1003,7 +1010,10 @@ struct VideoTransportButton: View {
         Button {
             if suppressReleaseTap {
                 suppressReleaseTap = false
-            } else {
+            } else if isEnabled {
+                // Mode-toggle buttons stay interactive while the tap action
+                // is unavailable (see .disabled below), so the tap itself is
+                // gated here instead.
                 action()
             }
         } label: {
@@ -1027,10 +1037,16 @@ struct VideoTransportButton: View {
         }
         .buttonStyle(.plain)
         .onLongPressGesture(
-            minimumDuration: 0.32,
+            minimumDuration: longPressToggle != nil ? 0.5 : 0.32,
             maximumDistance: 24,
             pressing: { pressing in
-                if !pressing {
+                if pressing {
+                    // A stale latch can survive a cancelled gesture (finger
+                    // slid past maximumDistance, so no release tap arrived
+                    // to consume it). It belongs to the previous
+                    // interaction — clear it when a new press begins.
+                    suppressReleaseTap = false
+                } else {
                     repeatTask?.cancel()
                     repeatTask = nil
                 }
@@ -1041,19 +1057,29 @@ struct VideoTransportButton: View {
             repeatTask?.cancel()
             repeatTask = nil
         }
-        .disabled(!isEnabled)
+        // A button with a mode toggle must never disable itself: the owner
+        // hit a deadlock where switching the scissors to a mode with no
+        // target at the playhead turned isEnabled false, which killed the
+        // very long-press needed to switch back. Toggle-capable buttons keep
+        // their gestures alive and gate only the tap action (above).
+        .disabled(!isEnabled && longPressToggle == nil)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
         .accessibilityIdentifier(accessibilityID)
     }
 
     private func handleLongPress() {
-        guard isEnabled else { return }
         if let longPressToggle {
+            // Mode switching is always allowed — it is how the user escapes
+            // a mode whose tap action currently has no target. The release
+            // tap after this hold must not fire a cut; the latch is armed
+            // here and cleared either by the swallowed release (Button
+            // action) or on the next long-press cycle.
             suppressReleaseTap = true
             longPressToggle()
             return
         }
+        guard isEnabled else { return }
         startFastScan()
     }
 
@@ -1068,9 +1094,20 @@ struct VideoTransportButton: View {
         }
     }
 
+    private var resolvedAccentColor: Color? {
+        if tintFollowsPlayheadSliceAction {
+            return ScissorsTintPolicy.color(for: editorInterfaceSettings.playheadSliceAction)
+        }
+        return accentColor
+    }
+
     private var iconColor: Color {
-        if isEnabled, showsAccent, let accentColor {
-            return accentColor
+        if showsAccent, let accentColor = resolvedAccentColor {
+            // The accent IS the mode indicator (scissors: yellow=clip cut,
+            // blue=subtitle cut). It must survive the disabled state — the
+            // long-press mode switch stays available there, and a colorless
+            // icon would hide which mode the button is about to leave.
+            return isEnabled ? accentColor : accentColor.opacity(0.45)
         }
         if editorInterfaceSettings.whiteModeEnabled {
             return isEnabled

@@ -17,7 +17,9 @@ nonisolated struct TimelineTrackpadSurfaceLayout: Equatable {
     static let phoneTopPlaybackTransportLaneHeight: CGFloat = 64
 
     static var controlColumnWidth: CGFloat {
-        (3 * toolButtonSize) + 32.2
+        // All four zoom tools share the 28pt box now (the fit button's old
+        // 32.2pt one-off is gone with it).
+        (CGFloat(toolButtonCount) * toolButtonSize)
             + (CGFloat(max(0, toolButtonCount - 1)) * toolButtonSpacing)
     }
 

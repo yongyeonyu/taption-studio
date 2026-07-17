@@ -377,8 +377,10 @@ struct SubtitleSegmentsPanelView: View {
                     systemName: "rectangle",
                     accessibilityID: "button.trackpad.fit_timeline",
                     accessibilityLabel: "Fit timeline",
-                    size: 32.2,
-                    iconSizeOverride: 24,
+                    // Owner: same 28pt box as the +/−/magnet neighbors — this
+                    // was the lone 32.2pt frame in the row.
+                    size: 28,
+                    iconSizeOverride: 21,
                     fontWeightOverride: .light
                 ) {
                     dismissPortraitEditingForTouchpadInput()
@@ -449,9 +451,11 @@ struct SubtitleSegmentsPanelView: View {
         totalWidth: CGFloat,
         showsControlColumn: Bool = true
     ) -> some View {
+        // Owner: the special touch widget fills the column down to the
+        // bottom menu instead of capping at 112pt and leaving a dead strip.
         let layout = TimelineTrackpadSurfaceLayout(
             totalSize: CGSize(width: totalWidth, height: trackpadHeight),
-            stretchesSpecialArea: false
+            stretchesSpecialArea: true
         )
         let routesSpecialNavigationToTextEditing = shouldRouteSpecialPreviousNextToTextEditing
         let specialColumnBottomExtension = showsControlColumn
@@ -464,7 +468,7 @@ struct SubtitleSegmentsPanelView: View {
         let touchWidgetVisibleHeight = max(trackpadHeight, specialColumnHeight)
         let specialColumnLayout = TimelineTrackpadSurfaceLayout(
             totalSize: CGSize(width: totalWidth, height: specialColumnHeight),
-            stretchesSpecialArea: false
+            stretchesSpecialArea: true
         )
         let voiceSurfaceState = TimelineTrackpadVoiceSurfaceState.resolve(
             voiceScriptIsActive: context.voiceScriptState.isActive,

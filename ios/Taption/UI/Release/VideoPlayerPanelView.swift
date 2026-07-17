@@ -9,7 +9,10 @@ let videoPlayerPanelLogger = Logger(subsystem: "com.taption.app", category: "Vid
 
 nonisolated enum VideoPlayerPanelViewportPolicy {
     static let videoAspectRatio: CGFloat = 16.0 / 9.0
-    static let menuRailControlHeight: CGFloat = 44
+    // Owner: the top controls live in a slim menu-bar band; the video's top
+    // edge (the owner's red line) sits flush under the 22/24pt controls
+    // instead of reserving the old 44pt touch band.
+    static let menuRailControlHeight: CGFloat = 28
 
     static func baselineAlignedVideoRect(
         in size: CGSize,
@@ -210,9 +213,12 @@ struct VideoPlayerPanelView: View {
                         .fill(chromeStyle.panelBackgroundAlt)
 
                     ZStack {
-                        Rectangle()
-                            .fill(chromeStyle.panelBackgroundAlt)
-
+                        // No second panelBackgroundAlt fill here: the color
+                        // is a translucent white wash, so stacking it only
+                        // over the video body rendered the ~45pt menu-rail
+                        // band above baselineY visibly darker than the rest
+                        // of the widget. The outer rectangle already backs
+                        // the full widget in one uniform coat.
                         if let player {
                             LightweightVideoPlayerView(
                                 player: player,
@@ -480,7 +486,7 @@ struct VideoPlayerPanelView: View {
                 }
                 .overlay(alignment: .topLeading) {
                     if isVideoLoaded {
-                        HStack(alignment: .top, spacing: compact ? 6 : 8) {
+                        HStack(alignment: .top, spacing: 2) {
                             if isPhone, let phoneTopMenuOverlay {
                                 phoneTopMenuOverlay
                                     .zIndex(20_000)
@@ -872,13 +878,13 @@ private struct VideoCanvasAdjustModeButton: View {
             }
             .foregroundStyle(foregroundColor)
             .padding(.horizontal, compact ? 8 : 10)
-            .frame(height: compact ? 30 : 34)
+            .frame(height: compact ? 22 : 24)
             .background(backgroundColor)
             .overlay(
                 RoundedRectangle(cornerRadius: 0)
                     .stroke(borderColor, lineWidth: 1)
             )
-            .frame(minWidth: compact ? 84 : 96, minHeight: 44, alignment: .leading)
+            .frame(minWidth: compact ? 84 : 96, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
