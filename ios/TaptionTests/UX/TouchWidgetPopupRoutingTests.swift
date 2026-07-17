@@ -5,11 +5,13 @@ import Testing
 struct TouchWidgetPopupRoutingTests {
     @Test func popupStateBlocksTrackpadGestures() {
         #expect(TouchWidgetPopupInteractionState.idle.allowsTrackpadGestures)
+        #expect(TouchWidgetPopupInteractionState.subtitleSplitPresented.allowsTrackpadGestures)
         #expect(!TouchWidgetPopupInteractionState.popupPresented.allowsTrackpadGestures)
     }
 
     @Test func popupStateAlsoBlocksSubtitleTrackGestures() {
         #expect(TouchWidgetPopupInteractionState.idle.allowsSubtitleTrackGestures)
+        #expect(!TouchWidgetPopupInteractionState.subtitleSplitPresented.allowsSubtitleTrackGestures)
         #expect(!TouchWidgetPopupInteractionState.popupPresented.allowsSubtitleTrackGestures)
     }
 
@@ -19,5 +21,13 @@ struct TouchWidgetPopupRoutingTests {
 
         #expect(value.contains(AppUIStrings.timelineTrackpadHint))
         #expect(value.contains("Editing popup active"))
+    }
+
+    @Test func splitPopupExplainsItsLiveTrackpadRoute() {
+        let value = TouchWidgetPopupInteractionState.subtitleSplitPresented
+            .trackpadAccessibilityValue(baseHint: AppUIStrings.timelineTrackpadHint)
+
+        #expect(value.contains(AppUIStrings.timelineTrackpadHint))
+        #expect(value.contains("Subtitle split playhead active"))
     }
 }

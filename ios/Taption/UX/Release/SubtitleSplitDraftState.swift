@@ -3,7 +3,7 @@ import Foundation
 struct SubtitleSplitDraftState: Identifiable, Equatable, Sendable {
     let id: UUID
     let segmentID: UUID
-    let splitFrame: Int
+    var splitFrame: Int
     let originalText: String
     var textCursor: Int
 
@@ -45,5 +45,28 @@ struct SubtitleSplitDraftState: Identifiable, Equatable, Sendable {
         var draft = self
         draft.textCursor = SubtitleTextSlice.nearestSplitIndex(in: originalText, near: cursor)
         return draft
+    }
+
+    func updatingSplitFrame(
+        _ frame: Int,
+        segmentFrameRange: ClosedRange<Int>
+    ) -> SubtitleSplitDraftState {
+        var draft = self
+        draft.splitFrame = SubtitleSplitPlayheadDragPolicy.clampedSplitFrame(
+            frame,
+            segmentFrameRange: segmentFrameRange
+        )
+        return draft
+    }
+}
+
+nonisolated enum SubtitleSplitPlayheadDragPolicy {
+    static func clampedSplitFrame(
+        _ requestedFrame: Int,
+        segmentFrameRange: ClosedRange<Int>
+    ) -> Int {
+        let minimum = segmentFrameRange.lowerBound + 1
+        let maximum = max(minimum, segmentFrameRange.upperBound - 1)
+        return min(max(requestedFrame, minimum), maximum)
     }
 }

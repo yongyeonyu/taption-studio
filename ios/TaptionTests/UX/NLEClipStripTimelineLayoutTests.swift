@@ -4,6 +4,19 @@ import Testing
 @testable import Taption
 
 struct NLEClipStripTimelineLayoutTests {
+    @Test func subtitleSplitPopupKeepsWhiteTextAndLiveTrackpadRouting() throws {
+        let sliceSource = try sourceText("Taption/UI/Release/SubtitleTextSliceControlView.swift")
+        let navigationSource = try sourceText(
+            "Taption/UI/Release/NormalMode/EditorCanvasView+NormalTimelineNavigation.swift"
+        )
+        let popupSource = try sourceText("Taption/UI/Release/TouchWidgetPopupViews.swift")
+
+        #expect(sliceSource.components(separatedBy: "textColorOverride: .white").count == 3)
+        #expect(navigationSource.contains("scrubSubtitleSplitDraftPlayhead(toFrame: frame"))
+        #expect(popupSource.contains(".allowsHitTesting(kind != \"split\")"))
+        #expect(popupSource.contains("button.subtitle_split.cancel"))
+    }
+
     @Test func clipStripMaterializesOnlyPaddedVisibleWindow() {
         var blocks: [NLEMulticlipTimelinePlanner.ClipStripBlock] = []
         blocks.reserveCapacity(300)

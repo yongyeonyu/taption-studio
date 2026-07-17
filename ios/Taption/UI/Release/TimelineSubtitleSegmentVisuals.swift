@@ -7,6 +7,7 @@ struct TimelineSubtitleSegmentTextContentView: View {
     let hasRecognizedVoiceInputText: Bool
     let edgeInset: CGFloat
     var softWrapLineLimit: Int? = nil
+    var textColorOverride: Color? = nil
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
@@ -26,7 +27,10 @@ struct TimelineSubtitleSegmentTextContentView: View {
     }
 
     private var timelineTextColor: Color {
-        hasUnsavedTextChange
+        if let textColorOverride {
+            return textColorOverride
+        }
+        return hasUnsavedTextChange
             ? (hasRecognizedVoiceInputText
                 ? editorInterfaceSettings.palette.recognizedVoiceInputTextAccent
                 : editorInterfaceSettings.palette.accentWarning)
@@ -40,6 +44,7 @@ struct TimelineSubtitleSegmentStaticTileView: View {
     let hasUnsavedTextChange: Bool
     let edgeInset: CGFloat
     var softWrapLineLimit: Int? = nil
+    var textColorOverride: Color? = nil
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
@@ -63,7 +68,8 @@ struct TimelineSubtitleSegmentStaticTileView: View {
             hasUnsavedTextChange: hasUnsavedTextChange,
             hasRecognizedVoiceInputText: false,
             edgeInset: edgeInset,
-            softWrapLineLimit: softWrapLineLimit
+            softWrapLineLimit: softWrapLineLimit,
+            textColorOverride: textColorOverride
         )
         .background(style.fill)
         .overlay {

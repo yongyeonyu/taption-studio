@@ -317,7 +317,10 @@ struct SubtitleSegmentsPanelView: View {
     }
 
     private var touchWidgetPopupInteractionState: TouchWidgetPopupInteractionState {
-        isTouchWidgetPopupPresented ? .popupPresented : .idle
+        if context.subtitleSplitDraft != nil {
+            return .subtitleSplitPresented
+        }
+        return isTouchWidgetPopupPresented ? .popupPresented : .idle
     }
 
     private var isTouchWidgetPopupPresented: Bool {

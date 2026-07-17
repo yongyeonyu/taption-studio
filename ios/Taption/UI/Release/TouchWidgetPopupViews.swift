@@ -133,6 +133,7 @@ struct TouchWidgetEditPopupLayer: View {
             ) {
                 SubtitleSplitPopupView(
                     draft: draft,
+                    onCancel: onCancelSubtitleSplit,
                     onCursorChanged: onSubtitleSplitCursorChanged,
                     onSplit: onConfirmSubtitleSplit
                 )
@@ -220,6 +221,7 @@ private struct TouchWidgetPopupContainer<Content: View>: View {
                 Color.black.opacity(0.58)
                     .contentShape(Rectangle())
                     .onTapGesture(perform: onCancel)
+                    .allowsHitTesting(kind != "split")
 
                 content()
                     .padding(.horizontal, TouchWidgetPopupPlacementPolicy.horizontalInset)
@@ -304,6 +306,7 @@ private struct TouchWidgetPopupContainer<Content: View>: View {
 
 struct SubtitleSplitPopupView: View {
     let draft: SubtitleSplitDraftState
+    let onCancel: () -> Void
     let onCursorChanged: (Int) -> Void
     let onSplit: (String, String) -> Void
 
@@ -313,10 +316,12 @@ struct SubtitleSplitPopupView: View {
 
     init(
         draft: SubtitleSplitDraftState,
+        onCancel: @escaping () -> Void,
         onCursorChanged: @escaping (Int) -> Void,
         onSplit: @escaping (String, String) -> Void
     ) {
         self.draft = draft
+        self.onCancel = onCancel
         self.onCursorChanged = onCursorChanged
         self.onSplit = onSplit
         _cursor = State(initialValue: draft.textCursor)
@@ -329,6 +334,18 @@ struct SubtitleSplitPopupView: View {
                     .font(.system(size: TaptionControlMetrics.popupTitleFontSize, weight: .bold))
                     .foregroundStyle(Color.white)
                 Spacer()
+                Button(action: onCancel) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(Color.white.opacity(0.88))
+                        .frame(
+                            width: TaptionControlMetrics.minimumTouchTargetHeight,
+                            height: TaptionControlMetrics.minimumTouchTargetHeight
+                        )
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(appUILocalization.text("Cancel"))
+                .accessibilityIdentifier("button.subtitle_split.cancel")
             }
 
             SubtitleTextSliceControlView(

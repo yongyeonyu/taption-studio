@@ -205,6 +205,9 @@ extension EditorCanvasView {
     }
 
     func scrubTrackpadPlayheadTimelineNavigation(toFrame frame: Int, finished: Bool) {
+        if scrubSubtitleSplitDraftPlayhead(toFrame: frame, finished: finished) {
+            return
+        }
         let followDispatchStarted = ProcessInfo.processInfo.systemUptime
         let beforeVideoFrame = videoState.currentFrame
         let beforeViewportOffsetX = timelineViewportState.contentOffsetX
