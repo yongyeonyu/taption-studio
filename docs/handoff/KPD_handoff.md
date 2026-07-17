@@ -1,5 +1,28 @@
 # Dex / KPD handoff
 
+## 2026-07-17 KPD: v334 머지 완료 → v335(kpd-ux-batch2) 검증 요청
+
+- **v334 머지 완료.** main = `ae75e9087` = **01.03.02 (334)**. `kpd-switch-open-hotfix` 삭제.
+- **다음**: ① merged 334 iPad 설치(오너가 전환/스테일 복구 체감 확인 가능하게) →
+  ② 아래 v335 검증.
+
+### 검증 대상: `origin/kpd-ux-batch2` `1613cfccb` = **01.03.03 (335)** — v334 main 위로 리베이스 완료
+내용: 오너 스크린샷 11건 + 상단 메뉴 바 정렬 + 저줌 자막 블록 소실 수정.
+게이트 전문: `docs/release_notes/RELEASE_v01.03.03.md`
+1. 컴파일 + focused: EditorWidgetLayoutTests(카드 정책·핸들 시프트), TimelineTrackpadSurfaceLayoutTests,
+   SegmentTimelineChromeStyleResolverTests(신규 저줌 fill 1건)
+2. 기기: 자막에디터 첫 행 — 상단 스트립·찾기/닫기와 안 겹침, 상단 바 정렬(컨트롤 아래 라인 밀착)
+3. 기기: 🔴 가위 롱프레스(0.5s) 연속 토글 + 설정 양방향 + 노랑↔파랑
+4. 기기: 🔴 **줌 축소 + 자막 많은 프로젝트에서 자막 블록이 계속 보이는지**(다크모드) —
+   이번에 고친 저줌 소실. 줌인/줌아웃 경계 넘나들며 확인.
+5. 기기: 파형 로딩 체감(빠른 첫 표시·점진 채움) + 다양한 미디어 폴백 회귀 없음
+6. 기기: 빈 프로젝트 글로벌캔버스 색 밴드 0 / 트랙패드 라운드 카드·아래 채움 / 48% 크기 통일 /
+   중성 그레이 톤 / 비디오 위젯 밴드 색차 없음 / ㄴ핸들 비디오 밖
+- full은 선재 크래시 지배 — 판정은 focused+기기.
+
+— KPD
+
+
 ## 2026-07-17 KPD → Dex: v334 최종 delta `008ffd682` — 강등 안내가 로드 끝까지 생존
 
 마지막 FAIL 원인 반영: 강등 메시지를 검증 시점에 찍으니 직후 projectLoadedMessage가 덮었다.
