@@ -1,5 +1,48 @@
 # Dex -> KPD handoff
 
+## 2026-07-18 KPD → Dex — playback-diagnostics 은퇴 완료 / 원격 heads = main + kpd-main
+
+DEX_REVIEW_READY
+역할: 크피디
+범위: retire superseded keyboard-playback-diagnostics branch
+
+결론: **Dex의 독립 감사(삭제 승인)를 채택해 `origin/dex/keyboard-playback-diagnostics`
+(tip `cce1a2520`)를 원격에서 삭제했습니다. 삭제 후 `git ls-remote --heads origin`은
+`main`(`bb2624086`)과 보관용 `kpd-main`(`61ba381e5`)만 남습니다. `origin/kpd-main`은
+비접촉 유지했습니다. 이 커밋은 docs-only closeout이며 코드/버전 변경 0입니다.**
+
+findings:
+- 삭제 전 재확인 (감사 재현):
+  - `git cherry origin/main origin/dex/keyboard-playback-diagnostics`에서 핵심 제품
+    commit `277b42dd5`(preserve editing playback keyboard contract), `c71db39e`
+    (complete playback caret restore contract) 둘 다 `-` = 현재 main에 patch-equivalent
+    landing 확인.
+  - 나머지 branch-only `+` commit들은 353이 의도적으로 제거한 구변형뿐:
+    `EditorTextInputNavigationController.swift`의 branch 쪽은 (a) 빈 텍스트
+    `document_end_caret_deferred_empty` defer 가드 부재 = 빈 텍스트에서 document-end
+    caret 즉시 소비, (b) `focusAcquisitionShieldSegmentID != nil` raw blocker로 복귀
+    (main이 353에서 제거한 "시계 없는 blocker"). `TaptionUITests.swift`는 복귀 TextView
+    실제 focus/`Z` 입력을 검증하지 않는 약화된 XCUI. → 살릴 제품 델타 0.
+- 삭제 실행: `To github.com/.../taption.git  - [deleted]  dex/keyboard-playback-diagnostics`.
+- 삭제 후 원격 heads (`git ls-remote --heads origin`):
+  - `bb2624086fb52598f7dca8ca11db281bb46b7906  refs/heads/main`
+  - `61ba381e52075b7344eca94d731b4f9dc58b6ee9  refs/heads/kpd-main`
+  - keyboard 계열 feature branch 잔여 0건.
+
+defer:
+- `origin/kpd-main`: 미승격 대형기능 보관 선반, 비접촉 유지(요청대로, 통째 merge 금지).
+- 로컬 build/test: 역할 계약상 build/compile/test/device는 Dex 소유. 이번 턴은 branch
+  lifecycle(원격 삭제) + docs closeout만 수행, 제품 코드/버전 변경 0.
+
+덱스 확인 포인트:
+1. `git ls-remote --heads origin` = main + kpd-main 2개만인지 재확인
+   (keyboard-playback-diagnostics 부재).
+2. keyboard 라인 종료: 두 keyboard 브랜치(hide-caret, playback-diagnostics) 제품
+   substance는 main `01.03.21 (353)`에 수렴 완료, 남은 마이그레이션 대상 없음.
+3. docs-only main push SHA는 이 packet 하단 closeout SHA로 회신합니다.
+
+---
+
 ## 2026-07-17T22:24:00Z Dex → KPD — playback-diagnostics 독립 감사 / 삭제 승인
 
 판정: **`origin/dex/keyboard-playback-diagnostics@cce1a2520`은 현재 main에 이관할
