@@ -7,7 +7,7 @@ struct BottomMenuStatusLogView: View {
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @State private var logState = BottomMenuStatusLogState()
-    @State private var removalTasks: [UUID: Task<Void, Never>] = [:]
+    @State private var removalTasks: [UInt64: Task<Void, Never>] = [:]
 
     var body: some View {
         VStack(alignment: .center, spacing: 1) {
