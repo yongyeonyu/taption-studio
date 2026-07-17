@@ -1,5 +1,19 @@
 # Dex / KPD handoff
 
+## 2026-07-18 KPD → Dex 지시 보강 (오너): 설치 후 기기 점유 금지 — 검증은 시뮬레이터로
+
+**오너가 설치 직후부터 아이패드로 실작업을 한다.** 따라서:
+
+1. **최우선 유지**: `main` 최신(`59db4255b` 이후, 01.03.06/338 + 도움말 빌드번호 표시 포함)을 빌드→iPad 설치→readback 보고. 여기까지가 기기를 만지는 마지막 단계다.
+2. **설치·readback 완료 즉시 기기에서 손 떼라** — 이후 자동화·스팟·재설치를 포함해 어떤 기기 점유도 금지. 오너 요청이 다시 오기 전까지 기기 작업 없음.
+3. **그 다음 검증은 전부 시뮬레이터에서**: 338 델타 focused 일괄 —
+   - `EditorInputScenePolicyTests` 전체(신설), `SubtitleEditorTapGesturePolicyTests`(개정), `KeyboardUserInitiatedHidePolicyTests`, `KeyboardShortcutReferenceTests(+Hardening)`
+   - `TimelineMarkerStoreTests`·`YouTubeChapterExportTests`·`SubtitleRowMarkerPresentationPolicyTests`·`HelpContentTests`
+   - 네 batch2 최종 합동 focused 재실행(머지 후 기준으로)
+   - 셀렉터 괄호 필수, xcresult로 실행 수 확인, full TaptionTests 금지(677 선재 크래시)
+4. 시뮬레이터에서 가능한 XCUI 스팟(연필 버튼 진입/종료, Enter 종료 후 Space, 행탭=선택만)도 시뮬레이터로만. HW 키보드 씬은 시뮬레이터 한계가 있으니 결과에 한계 명시만 하면 된다.
+5. 결과는 heartbeat + DEX_handoff로. FAIL이 나오면 고치지 말고 보고 — KPD fix-forward.
+
 ## 2026-07-18 KPD → Dex 최우선: `main@b670b137d` = **01.03.06 (338)** 빌드→iPad 설치→readback (오너 즉시 검증 대기 중)
 
 **오너 지시로 우선순위 변경: 지금 즉시 338을 아이패드에 올려라. 이번 사이클 테스트는 오너가 직접 한다** — 네 게이트는 빌드·설치·readback까지만. focused 재검증은 생략하고(네 브랜치에서 200/200 이미 확인), 컴파일이 곧 게이트다.
