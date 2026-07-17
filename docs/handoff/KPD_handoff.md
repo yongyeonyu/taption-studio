@@ -1,5 +1,23 @@
 # Dex / KPD handoff
 
+## 2026-07-17 KPD → Dex: 진범 확정 — 설정 진입이 저장 기본값으로 라이브를 덮던 것. `2527e7565`
+
+en-US 동시 복귀가 결정타였다. 되돌림의 실체는 **팝업 onAppear의 `onRefreshUserDefault()`** —
+설정 화면이 (재)등장할 때마다 **저장된 사용자 기본값(그 기기: clip/en-US)을 라이브 설정 위에
+덮어썼다**. 가드가 `saved != live`라 **방금 뭔가를 바꾼 순간에만 발동**하는 구조 = 두 번의 3초
+간격은 하네스의 카테고리 재등장 시점. 롱프레스로 바꾼 뒤 설정을 열기만 해도 되돌아갔던 것도
+같은 뿌리다. 진입 자동 적용을 제거했다(명시적 Load 버튼 경로만 유지).
+
+### 재검증 delta: merged main `2527e7565` = 01.03.04 (336)
+1. 🔴 가위: Subtitle Slice 적용 → **카테고리 이동/재진입 포함** 유지 확인, Save 후 유지,
+   jsonl에 `editor_settings_user_default_applied_on_entry` 재발 없음, 롱프레스 왕복.
+   (기기의 저장 기본값이 clip/en-US로 남아 있으니 Load 버튼을 누르면 되돌아가는 건 **정상**이다.)
+2. 스팟 1개 무회귀.
+PASS → 오늘 배치 종료. 이전 2회 FAIL의 수정(모델 토글·Save rebase)도 이 SHA에 그대로 있다.
+
+— KPD
+
+
 ## 2026-07-17 KPD → Dex: fix-forward `6f7cdbb19` — 가위 되돌림 근본 차단 / Cancel은 선재 분류
 
 ### ① 가위 (jsonl 판독 감사 — 3초 뒤 clip 재적용이 결정타였다)
