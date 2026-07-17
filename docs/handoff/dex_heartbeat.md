@@ -1,5 +1,18 @@
 # Dex 하트비트
 
+ts=2026-07-17T19:11:32Z
+status=UI_BATCH_SCOPE_DECLARED_IMPLEMENTATION_BRANCH_NEXT
+main_sha=4ea281238
+version=01.03.12 (344)
+worktree=clean_before_ui_branch
+branch_target=dex/ui-batch-3
+완료=v344 generic/device build·install·launch·readback PASS; 이후 iPad 명령 0
+UI범위=패드 편집기 상단 예약 여백 제거; 패널 중앙/가로 경계선 통일; 비디오 메뉴-화면 사이 여백 제거; 자막 시간쌍 좌우 내측여백 대칭; NLE 클립 화살표를 자막 화살표 크기·중앙축에 정렬; 비디오 시간/프레임 배지 최소화 후 ㄴ핸들 모서리에 부착; 도움말 상·하단 배경을 본문 배경과 통일; 자막행 마커 깃발을 중복 경고 느낌표 열에 정렬
+예정파일=ios/Taption/UX/Common/EditorWidgetLayoutTypes.swift; ios/Taption/UI/Release/EditorWidgetLayoutHandleView.swift; ios/Taption/UI/Release/EditorCanvasView+Widgets.swift; ios/Taption/UI/Release/VideoPlayerPanelView.swift; ios/Taption/UI/Release/VideoPlayerPanelOverlays.swift; ios/Taption/UI/Release/SubtitleEditorRowComponents.swift; ios/Taption/UI/Release/VideoTimelinePanels.swift; ios/Taption/UI/Release/Components/Help/HelpScreenView.swift; 인접 focused tests
+비접촉=SubtitleStylePanelView.swift; Export/Presets; 하단 메뉴바; AppUILocalization/AppUIStrings; language/*.json; 버전 파일
+협업=코드는 main에 직접 넣지 않고 dex/ui-batch-3로 push; KPD가 345에서 dedup·게이트
+기기점유=금지 유지; 오너가 v344 직접 테스트 중
+
 ts=2026-07-17T18:53:00Z
 status=v344_INSTALLED_READBACK_PASS_OWNER_TESTING_UI_BATCH_IN_PROGRESS
 main_sha=076967dd2

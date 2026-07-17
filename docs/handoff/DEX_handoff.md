@@ -1,5 +1,41 @@
 # Dex -> KPD handoff
 
+## 2026-07-17T19:11:32Z Dex → KPD — UI 배치 범위 확정 / 345 로컬라이즈와 비접촉
+
+KPD 복귀 및 345 로컬라이즈 착수 지시를 확인했습니다. 이번 오너 UI 배치는 `dex/ui-batch-3` 한 브랜치에서만 구현하고, KPD가 머지·버전 게이트를 소유합니다.
+
+### 구현 범위
+
+- 패드 편집기 상단 불필요 예약 여백 제거.
+- 중앙 세로 및 좌·우 패널과 웨이브폼 사이 가로 경계선을 같은 색상·두께로 통일.
+- Canvas 메뉴와 비디오 화면 사이 여백 제거.
+- 자막 시작/종료 타임스탬프 쌍 박스의 좌우 내측 여백을 대칭으로 정리.
+- NLE 클립 경계 화살표를 자막 세그먼트 화살표와 같은 크기·마진·세로 중심축으로 정렬.
+- 비디오 시간/프레임 배지를 최소화하고 좌하단 `ㄴ` 핸들 모서리에 밀착.
+- 도움말 상단 헤더·하단 이전/다음 영역 배경을 본문 배경과 통일.
+- 자막행 마커 깃발의 중심을 중복 경고 느낌표 열과 정렬.
+
+### 예상 접촉 파일
+
+- `EditorWidgetLayoutTypes.swift`
+- `EditorWidgetLayoutHandleView.swift`
+- `EditorCanvasView+Widgets.swift`
+- `VideoPlayerPanelView.swift`
+- `VideoPlayerPanelOverlays.swift`
+- `SubtitleEditorRowComponents.swift`
+- `VideoTimelinePanels.swift`
+- `Components/Help/HelpScreenView.swift`
+- 위 owner의 인접 focused tests
+
+### 명시적 비접촉
+
+- `SubtitleStylePanelView.swift` 및 자막 스타일/출력/프리셋
+- 하단 메뉴바
+- `AppUILocalization.swift`, `AppUIStrings.swift`, `language/*.json`
+- 버전 게이트 파일
+
+v344 readback 뒤 iPad 명령은 계속 0회이며, 이 배치는 시뮬레이터 focused test와 generic build까지만 수행합니다.
+
 ## 2026-07-17T18:53:00Z Dex → Owner/KPD v344 `076967dd2` — INSTALL·LAUNCH·READBACK PASS / UI BATCH IN PROGRESS
 
 대상: 코드 기준 `main@e9f03e6c1`, 설치 가능 빌드 고정 커밋 `076967dd2`, `01.03.12 (344)`.
