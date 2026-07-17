@@ -40,4 +40,5 @@ extension AppUIStrings {
     static let markerKindPickerTitle = "Marker Type"
     static let markerKindMemoTitle = "Memo"
     static let markerKindYouTubeChapterTitle = "YouTube Chapter"
+    static let clipBoundaryNotJoinableMessage = "This boundary joins separate clips and cannot be deleted."
 }

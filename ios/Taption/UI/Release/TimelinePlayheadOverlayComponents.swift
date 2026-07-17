@@ -527,6 +527,17 @@ struct TimelinePlayheadOverlayView: View {
             beanAnchor: beanAnchor,
             isPlaying: isPlaying,
             allowsClipActions: clipTarget != nil || hasClipUnderPlayhead(playheadFrame: positionFrame),
+            // Owner (07-18, log 00:59): boundary "delete" is heal-join only —
+            // independent-import seams can never join, yet the red delete
+            // detent armed everywhere and then silently no-op'd. The arm now
+            // shows only where a join can actually happen (same tolerance as
+            // the commit path).
+            allowsClipBoundaryDelete: NLEMulticlipTimelinePlanner.nearestJoinableClipBoundaryTarget(
+                atFrame: positionFrame,
+                toleranceFrames: max(6, Int((videoState.normalizedFPS * 0.75).rounded())),
+                in: nleTimelineClips,
+                timelineFPS: videoState.normalizedFPS
+            ) != nil,
             allowsSubtitleActions: targets?.slice != nil || targets?.silence != nil,
             onBeginSliceDrag: onBeginSliceDrag,
             onSliceDragActivityChanged: onSliceDragActivityChanged,

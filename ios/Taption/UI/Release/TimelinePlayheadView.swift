@@ -762,6 +762,9 @@ struct PlayheadInteractiveSliceOverlay: View {
     let beanAnchor: PlayheadSelectionBeanAnchor?
     let isPlaying: Bool
     let allowsClipActions: Bool
+    /// KEYBOARD/UX honesty (07-18): the clip-boundary delete detent may only
+    /// arm where the planner can actually heal-join the seam.
+    var allowsClipBoundaryDelete: Bool = true
     let allowsSubtitleActions: Bool
     let onBeginSliceDrag: () -> Void
     let onSliceDragActivityChanged: (Bool) -> Void
@@ -1068,6 +1071,11 @@ struct PlayheadInteractiveSliceOverlay: View {
             subtitleBottomY: subtitleBottomY
         )
         guard let action = resolution.action else { return resolution }
+        if action == .clipBoundaryDelete, !allowsClipBoundaryDelete {
+            // Non-joinable seam: no red delete arm — the gesture resolves to
+            // nothing rather than promising a delete that will be ignored.
+            return PlayheadSliceGuideResolution(action: nil, centerY: gripRestingCenterY)
+        }
         switch action.target {
         case .clip:
             return allowsClipActions ? resolution : PlayheadSliceGuideResolution(action: nil, centerY: gripRestingCenterY)
@@ -1177,6 +1185,7 @@ struct PlayheadInteractiveSliceOverlay: View {
                             onCommitClipSlice(clipTarget)
                         }
                     case .clipBoundaryDelete:
+                        guard allowsClipBoundaryDelete else { break }
                         onCommitClipBoundaryDelete()
                     case .subtitleSplit:
                         if let target {
