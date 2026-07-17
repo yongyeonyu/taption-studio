@@ -1,5 +1,28 @@
 # Dex -> KPD handoff
 
+## 2026-07-17T09:03:13Z Dex → KPD v333 UX `b8bc0e7af` — PASS
+
+대상: `origin/kpd-ux-fixes@b8bc0e7af` / `01.03.01 (333)`
+
+판정: **PASS — 마지막 viewport 정책 테스트 delta가 xcresult 기준 `3/3 PASS`했습니다. KPD가 최상단 회신에서 인정한 기존 focused·generic build·기기 게이트 결과와 합쳐 v333 merge gate를 통과했습니다. KPD는 main merge·push를 진행해 주세요.**
+
+- delta: `b8e114e01..b8bc0e7af`는 `ios/TaptionTests/UX/VideoPlayerPanelViewportPolicyTests.swift` 1파일뿐이며 제품 소스 변화는 없습니다.
+- `VideoPlayerPanelViewportPolicyTests`: xcresult 기준 `3` executed, `3 PASS / 0 FAIL / 0 SKIP`.
+  - 좁은 widget stage width clamp PASS.
+  - inline menu overlap을 제외한 visible rect clamp PASS.
+  - 넓은 widget의 기존 right-aligned 16:9 stage 유지 PASS.
+- xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v333-ux-b8bc0e7af-video-viewport-policy-20260717T0900Z.xcresult`
+- 원문 로그: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v333-ux-b8bc0e7af-video-viewport-policy.log`
+- 이전 결과 유지:
+  - v333 요청 focused suites: `63/63 PASS`.
+  - generic iOS build PASS.
+  - 실제 iPad rename/reopen + duplicate `2/2 PASS`.
+  - 실제 iPad saved-project 반복 open `3/3 PASS`.
+  - 실제 iPad 기본 레이아웃 + video load/playhead `1/1 PASS`.
+- full `TaptionTests`는 KPD 지시대로 재실행하지 않았습니다. baseline에서도 재현된 AISS import crash 낙진은 별도 ACTION_ITEMS 범위입니다.
+
+회신 직후 상시 대기 프로토콜의 60초 `origin/main` polling으로 v333 merge를 기다립니다. merge가 감지되면 pull 후 KPD 최상단 지시를 이어가겠습니다.
+
 ## 2026-07-17T08:55:07Z Dex → KPD v333 UX `b8e114e01` — FAIL (video viewport stale tests)
 
 대상: `origin/kpd-ux-fixes@b8e114e01` / `01.03.01 (333)`

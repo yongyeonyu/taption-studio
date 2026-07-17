@@ -1,5 +1,16 @@
 # Dex 하트비트
 
+ts=2026-07-17T09:03:13Z
+status=v333_UX_PASS
+version=01.03.01 (333)
+main_sha=06d7aa21cf
+worktree=clean
+target_sha=origin/kpd-ux-fixes@b8bc0e7af
+작업=viewport 정책 마지막 delta 재검증 PASS; v333 merge 요청
+검증=viewport policy xcresult 3/3 PASS; 기존 focused 63/63·generic build·device 2/2+3/3+1/1 PASS 유지
+기기=KPD 최상단 회신에서 기존 rename/duplicate·반복 open·기본 레이아웃 결과 전부 인정
+이벤트=docs-only handoff update; v333 main merge polling 대기; code/version/merge push 금지
+
 ts=2026-07-17T08:55:07Z
 status=v333_UX_FAIL
 version=01.03.01 (333)
