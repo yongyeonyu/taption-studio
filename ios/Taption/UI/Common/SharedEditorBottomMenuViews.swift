@@ -38,6 +38,9 @@ struct BottomMenuBarView: View {
     var onSlice: () -> Void = {}
     var isSliceEnabled: Bool = false
     var onToggleSliceTarget: (() -> Void)? = nil
+    var isEditActionEnabled: Bool = false
+    var isEditModeActive: Bool = false
+    var onToggleEditMode: (() -> Void)? = nil
     let onSaveSRT: () -> Void
     let onExportFCPXML: (FinalCutProjectExportVideoMode) -> Void
     let onExportLuma: () -> Void
@@ -104,6 +107,9 @@ struct BottomMenuBarView: View {
                     onSlice: onSlice,
                     isSliceEnabled: isSliceEnabled,
                     onToggleSliceTarget: onToggleSliceTarget,
+                    isEditActionEnabled: isEditActionEnabled,
+                    isEditModeActive: isEditModeActive,
+                    onToggleEditMode: onToggleEditMode,
                     onSaveSRT: onSaveSRT,
                     onExportFCPXML: onExportFCPXML,
                     onExportLuma: onExportLuma,
@@ -149,6 +155,9 @@ struct BottomMenuBarView: View {
                     onSlice: onSlice,
                     isSliceEnabled: isSliceEnabled,
                     onToggleSliceTarget: onToggleSliceTarget,
+                    isEditActionEnabled: isEditActionEnabled,
+                    isEditModeActive: isEditModeActive,
+                    onToggleEditMode: onToggleEditMode,
                     onSaveSRT: onSaveSRT,
                     onExportFCPXML: onExportFCPXML,
                     onExportLuma: onExportLuma,
@@ -880,6 +889,12 @@ struct FooterVideoTransportControlsView: View {
     var onSlice: () -> Void = {}
     var isSliceEnabled: Bool = false
     var onToggleSliceTarget: (() -> Void)? = nil
+    /// Owner (07-18, KEYBOARD_INPUT_SCENES.md): the pencil button right of
+    /// the scissors is the ONLY editing entry (with hardware F2) — tap to
+    /// edit the playhead segment, tap again to commit and exit.
+    var isEditActionEnabled: Bool = false
+    var isEditModeActive: Bool = false
+    var onToggleEditMode: (() -> Void)? = nil
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
@@ -927,6 +942,19 @@ struct FooterVideoTransportControlsView: View {
                 iconScale: 0.64,
                 longPressToggle: onToggleSliceTarget,
                 action: onSlice
+            )
+            VideoTransportButton(
+                title: "✎",
+                symbolName: "pencil",
+                accessibilityID: "button.video.editSubtitle",
+                isEnabled: isEditActionEnabled,
+                accentColor: Color.orange,
+                showsAccent: isEditModeActive,
+                compact: compact,
+                size: size ?? (compact ? 30 : 32),
+                iconFontSize: iconFontSize,
+                iconScale: 0.66,
+                action: { onToggleEditMode?() }
             )
             VideoTransportButton(
                 title: isPlaying ? "||" : "▶",

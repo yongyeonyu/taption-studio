@@ -45,6 +45,9 @@ struct SubtitleEditorRowView: View, Equatable {
     let onBeginTextEditing: (UUID) -> Void
     let onTextFocusChanged: (UUID, Bool) -> Void
     let onKeyboardEscapePressed: () -> Void
+    /// Owner (07-18, KEYBOARD_INPUT_SCENES.md): Enter commits AND fully
+    /// exits the session, symmetric with ESC.
+    let onKeyboardReturnCommit: () -> Void
     let onTabPressed: (() -> Void)?
     // Owner-approved commercial-NLE UX candidate: segment context menu.
     var onContextAction: (SubtitleSegment, SubtitleEditorRowContextAction) -> Void = { _, _ in }
@@ -100,6 +103,7 @@ struct SubtitleEditorRowView: View, Equatable {
         onBeginTextEditing: @escaping (UUID) -> Void,
         onTextFocusChanged: @escaping (UUID, Bool) -> Void,
         onKeyboardEscapePressed: @escaping () -> Void = {},
+        onKeyboardReturnCommit: @escaping () -> Void = {},
         onTabPressed: (() -> Void)? = nil,
         onContextAction: @escaping (SubtitleSegment, SubtitleEditorRowContextAction) -> Void = { _, _ in },
         markerFramesInSegment: [Int] = [],
@@ -139,6 +143,7 @@ struct SubtitleEditorRowView: View, Equatable {
         self.onBeginTextEditing = onBeginTextEditing
         self.onTextFocusChanged = onTextFocusChanged
         self.onKeyboardEscapePressed = onKeyboardEscapePressed
+        self.onKeyboardReturnCommit = onKeyboardReturnCommit
         self.onTabPressed = onTabPressed
         self.onContextAction = onContextAction
         self.markerFramesInSegment = markerFramesInSegment

@@ -18,6 +18,12 @@ nonisolated enum SubtitleEditorAccessoryIntent: Equatable, Sendable {
 }
 
 nonisolated enum SubtitleEditorTapGesturePolicy {
+    /// Owner (07-18, KEYBOARD_INPUT_SCENES.md): outside an editing session a
+    /// row tap SELECTS — never edits, never summons a keyboard. Editing is
+    /// entered only via the pencil transport button / hardware F2. Inside an
+    /// active session a single tap retargets the session to the tapped row
+    /// (continuous editing); the old double-tap entry from normal mode is
+    /// retired along with the trackpad double-tap.
     static func intent(
         target: SubtitleEditorTapTarget,
         tapCount: Int,
@@ -37,7 +43,7 @@ nonisolated enum SubtitleEditorTapGesturePolicy {
         }
 
         if tapCount >= 2 && (target == .rowChrome || target == .subtitleText) {
-            return .beginTextEditing
+            return hasActiveEditingSession && !isGap ? .beginTextEditing : .select
         }
 
         return .none

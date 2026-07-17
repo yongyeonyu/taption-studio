@@ -275,8 +275,12 @@ extension ContentViewModel {
         )
     }
 
-    func addSubtitleFromSilenceSegment(_ silence: SubtitleSegment) {
-        guard silence.isGap else { return }
+    /// Returns the created segment's ID so callers that immediately begin
+    /// editing it (pencil entry on a gap — KEYBOARD_INPUT_SCENES.md) don't
+    /// have to re-resolve it from stale view props after the publish.
+    @discardableResult
+    func addSubtitleFromSilenceSegment(_ silence: SubtitleSegment) -> UUID? {
+        guard silence.isGap else { return nil }
         let before = subtitles
         let newSegment = SubtitleSegment(
             index: silence.index,
@@ -323,5 +327,6 @@ extension ContentViewModel {
                 "status": .string("ok")
             ]
         )
+        return newSegment.id
     }
 }

@@ -48,6 +48,7 @@ struct SegmentTimelineBlockView: View, Equatable {
     let onEditText: (UUID, String) -> Void
     let onTextFocusChanged: (UUID, Bool) -> Void
     let onKeyboardEscapePressed: () -> Void
+    let onKeyboardReturnCommit: () -> Void
     let displayWidth: CGFloat
     let textEdgeInset: CGFloat
     let contentWidth: CGFloat
@@ -115,6 +116,7 @@ struct SegmentTimelineBlockView: View, Equatable {
         onEditText: @escaping (UUID, String) -> Void,
         onTextFocusChanged: @escaping (UUID, Bool) -> Void,
         onKeyboardEscapePressed: @escaping () -> Void = {},
+        onKeyboardReturnCommit: @escaping () -> Void = {},
         displayWidth: CGFloat,
         textEdgeInset: CGFloat,
         contentWidth: CGFloat,
@@ -165,6 +167,7 @@ struct SegmentTimelineBlockView: View, Equatable {
         self.onEditText = onEditText
         self.onTextFocusChanged = onTextFocusChanged
         self.onKeyboardEscapePressed = onKeyboardEscapePressed
+        self.onKeyboardReturnCommit = onKeyboardReturnCommit
         self.displayWidth = displayWidth
         self.textEdgeInset = textEdgeInset
         self.contentWidth = contentWidth
@@ -566,7 +569,9 @@ struct SegmentTimelineBlockView: View, Equatable {
                             scheduleTextCommit(for: newValue)
                         },
                         onReturnWithoutShift: {
-                            isTextFocused = false
+                            // Owner (07-18): Enter = save + full exit.
+                            flushPendingTextCommit()
+                            onKeyboardReturnCommit()
                         },
                         onMoveUp: {
                             keyboardNavigationController.onMoveUp?()

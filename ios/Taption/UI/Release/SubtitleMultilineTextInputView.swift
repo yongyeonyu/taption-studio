@@ -1,9 +1,27 @@
 import SwiftUI
 import UIKit
 
+/// Owner (07-18, KEYBOARD_INPUT_SCENES.md): true while a hardware keyboard is
+/// attached — every editor text input (and the hidden retention field) swaps
+/// in an empty `inputView` so the software keyboard can never appear, while
+/// the caret and hardware keys keep working. Set once at the editor canvas
+/// root from `GCKeyboard` connectivity.
+private struct HardwareKeyboardSoftInputSuppressionKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var suppressesSoftwareKeyboardForHardwareKeyboard: Bool {
+        get { self[HardwareKeyboardSoftInputSuppressionKey.self] }
+        set { self[HardwareKeyboardSoftInputSuppressionKey.self] = newValue }
+    }
+}
+
 struct SubtitleMultilineTextInputView: UIViewRepresentable {
     @Binding var text: String
     @Binding var isFocused: Bool
+    @Environment(\.suppressesSoftwareKeyboardForHardwareKeyboard)
+    private var suppressesSoftwareKeyboard
 
     let font: UIFont
     let textColor: Color
@@ -93,6 +111,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         textView.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         textView.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
         textView.accessibilityIdentifier = accessibilityIdentifier
+        textView.suppressesSoftwareKeyboard = suppressesSoftwareKeyboard
         textView.onReturnWithoutShift = {
             context.coordinator.parent.onReturnWithoutShift()
         }
@@ -118,6 +137,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         uiView.textColor = UIColor(textColor)
         uiView.textAlignment = textAlignment
         uiView.accessibilityIdentifier = accessibilityIdentifier
+        uiView.suppressesSoftwareKeyboard = suppressesSoftwareKeyboard
         uiView.onReturnWithoutShift = {
             context.coordinator.parent.onReturnWithoutShift()
         }

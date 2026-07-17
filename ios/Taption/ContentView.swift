@@ -587,6 +587,9 @@ struct ContentView: View {
             onAddSubtitleFromSilenceSegment: { silence in
                 model.addSubtitleFromSilenceSegment(silence)
             },
+            onAddSubtitleFromSilenceSegmentReturningID: { silence in
+                model.addSubtitleFromSilenceSegment(silence)
+            },
             onCloseSubtitlesForRegeneration: {
                 model.closeCurrentSubtitlesForRegeneration()
             },

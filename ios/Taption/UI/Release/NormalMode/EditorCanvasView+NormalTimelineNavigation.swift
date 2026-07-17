@@ -130,6 +130,11 @@ extension EditorCanvasView {
     }
 
     func scrubGlobalCanvasTimelineNavigation(toFrame frame: Int, finished: Bool) {
+        // Owner (07-18, KEYBOARD_INPUT_SCENES.md): a drag is navigation — an
+        // active editing session commits and exits the moment the scrub
+        // starts. This also retires the old blur/refocus loop that flashed
+        // the keyboard while dragging across segments.
+        commitAndExitSubtitleEditing(source: "global_canvas_scrub")
         let followDispatchStarted = ProcessInfo.processInfo.systemUptime
         let beforeVideoFrame = videoState.currentFrame
         let beforeViewportOffsetX = timelineViewportState.contentOffsetX
@@ -205,6 +210,11 @@ extension EditorCanvasView {
     }
 
     func scrubTrackpadPlayheadTimelineNavigation(toFrame frame: Int, finished: Bool) {
+        // Owner (07-18, KEYBOARD_INPUT_SCENES.md): a drag is navigation — an
+        // active editing session commits and exits the moment the scrub
+        // starts. This also retires the old blur/refocus loop that flashed
+        // the keyboard while dragging across segments.
+        commitAndExitSubtitleEditing(source: "trackpad_playhead_scrub")
         let followDispatchStarted = ProcessInfo.processInfo.systemUptime
         let beforeVideoFrame = videoState.currentFrame
         let beforeViewportOffsetX = timelineViewportState.contentOffsetX

@@ -76,7 +76,9 @@ nonisolated struct KeyboardShortcutReference: Equatable, Sendable {
                     id: "edit_text",
                     keys: ["F2"],
                     localizationKey: "shortcuts.edit_text",
-                    fallbackLabel: "Edit the selected subtitle text"
+                    // Owner (07-18, KEYBOARD_INPUT_SCENES.md): F2 mirrors the
+                    // pencil transport button — a toggle, not entry-only.
+                    fallbackLabel: "Toggle subtitle editing at the playhead (pause first; Enter/ESC saves and exits)"
                 ),
                 Entry(
                     id: "delete_subtitle",

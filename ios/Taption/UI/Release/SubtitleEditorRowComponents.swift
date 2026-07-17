@@ -102,7 +102,12 @@ extension SubtitleEditorRowView {
                                 scheduleTextCommit(for: newValue)
                             },
                             onReturnWithoutShift: {
-                                isTextFocused = false
+                                // Owner (07-18): Enter = save + full exit
+                                // (KEYBOARD_INPUT_SCENES.md). The local flush
+                                // guarantees the draft lands even before the
+                                // commit broadcast reaches this row.
+                                flushPendingTextCommit()
+                                onKeyboardReturnCommit()
                             },
                             onMoveUp: {
                                 keyboardNavigationController.onMoveUp?()

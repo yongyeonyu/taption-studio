@@ -505,7 +505,10 @@ extension EditorCanvasView {
                 return
             }
             if !textInputNavigationController.isExplicitKeyboardHideSuppressionActive, preserveKeyboardForLockedEditingIfNeeded() {
-                keyboardHeight = max(keyboardHeight, KeyboardNavigationOverlayPolicy.simulatedKeyboardHeight)
+                keyboardHeight = KeyboardNavigationOverlayPolicy.retainedSoftwareKeyboardHeight(
+                current: keyboardHeight,
+                isHardwareKeyboardActive: isHardwareKeyboardConnected
+            )
                 return
             }
             keyboardHeight = 0
@@ -545,7 +548,10 @@ extension EditorCanvasView {
             return
         }
         if height <= 80, !textInputNavigationController.isExplicitKeyboardHideSuppressionActive, preserveKeyboardForLockedEditingIfNeeded() {
-            keyboardHeight = max(keyboardHeight, KeyboardNavigationOverlayPolicy.simulatedKeyboardHeight)
+            keyboardHeight = KeyboardNavigationOverlayPolicy.retainedSoftwareKeyboardHeight(
+                current: keyboardHeight,
+                isHardwareKeyboardActive: isHardwareKeyboardConnected
+            )
             logEditorInteractionTrace(
                 action: "keyboard_frame",
                 phase: "preserved_locked_editing",
@@ -691,7 +697,10 @@ extension EditorCanvasView {
             || textInputNavigationController.hasFocusedTextInputRegistration
         if hasFocusedTextInput,
            !textInputNavigationController.isExplicitKeyboardHideSuppressionActive {
-            keyboardHeight = max(keyboardHeight, KeyboardNavigationOverlayPolicy.simulatedKeyboardHeight)
+            keyboardHeight = KeyboardNavigationOverlayPolicy.retainedSoftwareKeyboardHeight(
+                current: keyboardHeight,
+                isHardwareKeyboardActive: isHardwareKeyboardConnected
+            )
             keyboardHideBeganWithActiveTextInput = false
             logEditorInteractionTrace(
                 action: "keyboard_frame_hide_dismiss_check",
@@ -895,7 +904,10 @@ extension EditorCanvasView {
         guard isPendingTimelineFocus else {
             return false
         }
-        keyboardHeight = max(keyboardHeight, KeyboardNavigationOverlayPolicy.simulatedKeyboardHeight)
+        keyboardHeight = KeyboardNavigationOverlayPolicy.retainedSoftwareKeyboardHeight(
+                current: keyboardHeight,
+                isHardwareKeyboardActive: isHardwareKeyboardConnected
+            )
         keyboardHideBeganWithActiveTextInput = false
         preservedPendingTimelineFocusSegmentID = targetSegmentID
         preservedPendingTimelineFocusUptime = ProcessInfo.processInfo.systemUptime
@@ -950,7 +962,10 @@ extension EditorCanvasView {
         guard shouldRestorePendingTimelineFocusAfterPreservedKeyboardHide(for: segmentID) else {
             return false
         }
-        keyboardHeight = max(keyboardHeight, KeyboardNavigationOverlayPolicy.simulatedKeyboardHeight)
+        keyboardHeight = KeyboardNavigationOverlayPolicy.retainedSoftwareKeyboardHeight(
+                current: keyboardHeight,
+                isHardwareKeyboardActive: isHardwareKeyboardConnected
+            )
         keyboardHideBeganWithActiveTextInput = false
         let shouldRearmFocus = !textInputNavigationController.isBoundaryDragKeyboardPreservationActive
         if shouldRearmFocus {
@@ -1474,7 +1489,10 @@ extension EditorCanvasView {
         guard ProcessInfo.processInfo.systemUptime <= keyboardHideSuppressedByEscapeUntil else {
             return false
         }
-        keyboardHeight = max(keyboardHeight, KeyboardNavigationOverlayPolicy.simulatedKeyboardHeight)
+        keyboardHeight = KeyboardNavigationOverlayPolicy.retainedSoftwareKeyboardHeight(
+                current: keyboardHeight,
+                isHardwareKeyboardActive: isHardwareKeyboardConnected
+            )
         keyboardHideBeganWithActiveTextInput = false
         textInputNavigationController.keepKeyboardRetentionActive()
         logEditorInteractionTrace(

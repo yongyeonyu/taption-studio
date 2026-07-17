@@ -179,12 +179,9 @@ extension EditorCanvasView {
             },
             onFocusViewportCenterFrame: scrubGlobalCanvasTimelineNavigation,
             onTrackpadTouchShouldDismissEditing: endInlineTextEditingForTouchWidgetTouch,
-                    onTrackpadDoubleTap: { frame in
-                        handleTrackpadDoubleTapTextEntry(
-                            at: frame,
-                            source: "timeline_context"
-                        )
-                    },
+                    // Owner (07-18, KEYBOARD_INPUT_SCENES.md): double-tap
+                    // editing entry retired — pencil button / F2 only.
+                    onTrackpadDoubleTap: { _ in },
             onTrackpadTwoFingerSliceTriggered: requestTrackpadTwoFingerSlice,
             onTrackpadTwoFingerTapTriggered: requestTrackpadTabTiming,
             onTrackpadTwoFingerSliceVisualOffsetChanged: updateTrackpadSliceVisualOffset,
@@ -205,6 +202,9 @@ extension EditorCanvasView {
             onKeyboardNavigationMoveLeft: moveKeyboardNavigationLeft,
             onKeyboardNavigationMoveRight: moveKeyboardNavigationRight,
             onKeyboardEscapePressed: handleKeyboardEscapePressed,
+            onKeyboardReturnCommit: {
+                commitAndExitSubtitleEditing(source: "return_key_timeline")
+            },
             onTogglePortraitKeyboardPosition: {
                 onApplyEditorInterfaceSettings(editorInterfaceSettings.toggledPortraitKeyboardPosition())
             },

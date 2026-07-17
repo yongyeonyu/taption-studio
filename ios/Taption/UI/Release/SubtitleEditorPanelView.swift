@@ -65,6 +65,7 @@ struct SubtitleEditorPanelView: View {
     let onBeginTextEditing: (UUID) -> Void
     let onTextFocusChanged: (UUID, Bool) -> Void
     let onKeyboardEscapePressed: () -> Void
+    var onKeyboardReturnCommit: () -> Void = {}
     // Owner-approved commercial-NLE UX candidate: segment context menu.
     var onSegmentContextAction: (SubtitleSegment, SubtitleEditorRowContextAction) -> Void = { _, _ in }
     // Owner P2/P3/P4: user marker frames + the fps to map them onto segment
@@ -422,6 +423,7 @@ struct SubtitleEditorPanelView: View {
                 onBeginTextEditing: onBeginTextEditing,
                 onTextFocusChanged: onTextFocusChanged,
                 onKeyboardEscapePressed: onKeyboardEscapePressed,
+                onKeyboardReturnCommit: onKeyboardReturnCommit,
                 onContextAction: onSegmentContextAction,
                 markerFramesInSegment: markerFramesInSegment,
                 onMarkerFlagTap: onMarkerFlagTap,

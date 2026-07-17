@@ -105,6 +105,27 @@ final class SubtitleMultilineUITextView: UITextView {
         isUserInteractionEnabled = true
     }
 
+    /// Owner (07-18, KEYBOARD_INPUT_SCENES.md): with a hardware keyboard
+    /// attached the on-screen keyboard must never appear. Swapping in a
+    /// zero-frame input view keeps first responder, the caret, and hardware
+    /// key input while removing only the software keyboard; toggling reloads
+    /// the input views so mid-session connect/disconnect switches instantly.
+    var suppressesSoftwareKeyboard = false {
+        didSet {
+            guard suppressesSoftwareKeyboard != oldValue else { return }
+            if isFirstResponder {
+                reloadInputViews()
+            }
+        }
+    }
+
+    private let softwareKeyboardSuppressionView = UIView(frame: .zero)
+
+    override var inputView: UIView? {
+        get { suppressesSoftwareKeyboard ? softwareKeyboardSuppressionView : super.inputView }
+        set { super.inputView = newValue }
+    }
+
     @objc func handleEscapeKeyCommand() {
         handleEscapePress()
     }

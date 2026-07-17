@@ -265,7 +265,10 @@ final class EditorTextInputNavigationController: ObservableObject {
         return true
     }
 
-    func clear(preservingExplicitKeyboardHide: Bool = false) {
+    func clear(
+        preservingExplicitKeyboardHide: Bool = false,
+        preservingKeyboardRetentionHold: Bool = false
+    ) {
         cancelPendingKeyboardRetentionRelease()
         cancelPendingBoundaryDragKeyboardPreservationRelease()
         cancelPendingFocusAcquisitionShieldRelease()
@@ -281,7 +284,12 @@ final class EditorTextInputNavigationController: ObservableObject {
             clearExplicitKeyboardHideRequest()
             isExplicitKeyboardHideLatched = false
         }
-        deactivateKeyboardRetentionImmediately()
+        // Owner (07-18): an internal-keyboard edit exit keeps the soft
+        // keyboard via the retention hold — the session state above is torn
+        // down either way, but the hidden field stays first responder.
+        if !preservingKeyboardRetentionHold {
+            deactivateKeyboardRetentionImmediately()
+        }
         textSynchronizationStore.clear()
     }
 
@@ -1281,6 +1289,34 @@ final class EditorTextInputNavigationController: ObservableObject {
         }
         keyboardRetentionTextField.becomeFirstResponder()
         logLifecycle(phase: "keyboard_retention_first_responder_claimed", flush: true)
+    }
+
+    /// Owner (07-18, KEYBOARD_INPUT_SCENES.md): an internal-keyboard edit
+    /// exit keeps the soft keyboard up — the hidden retention field claims
+    /// first responder while the session's text view is still focused, and
+    /// holds it until the system hide key or the next pencil entry takes
+    /// over. Unlike transfer retention this hold has NO auto-release timer;
+    /// call before the session teardown resigns the text view.
+    func beginEditExitKeyboardRetentionHold() {
+        guard !isExplicitKeyboardHideSuppressionActive else { return }
+        cancelPendingKeyboardRetentionRelease()
+        let wasActive = isKeyboardRetentionActive
+        isKeyboardRetentionActive = true
+        if let keyboardRetentionTextField,
+           keyboardRetentionTextField.window != nil,
+           !keyboardRetentionTextField.isFirstResponder {
+            let claimed = keyboardRetentionTextField.becomeFirstResponder()
+            logLifecycle(
+                phase: "keyboard_retention_edit_exit_hold",
+                fields: [
+                    "first_responder_claimed": .bool(claimed),
+                    "was_active": .bool(wasActive)
+                ],
+                flush: true
+            )
+        } else {
+            logLifecycle(phase: "keyboard_retention_edit_exit_hold", flush: true)
+        }
     }
 
     /// Hands responder ownership to the stable hidden field immediately before

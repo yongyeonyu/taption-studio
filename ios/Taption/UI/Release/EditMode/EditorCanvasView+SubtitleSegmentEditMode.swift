@@ -39,12 +39,6 @@ extension EditorCanvasView {
         )
     }
 
-    func beginTrackpadSubtitleTextEditing(at frame: Int? = nil) {
-        let segmentID = trackpadEditableSubtitleID(at: frame)
-        guard let segmentID else { return }
-        beginTimelineSubtitleTextEditing(segmentID)
-    }
-
     func endInlineTextEditingForTouchWidgetTouch() -> Bool {
         TimelineTrackpadGesturePolicy.shouldConsumeTouchForEditingDismiss(
             isSubtitleEditorTextFocused: isSubtitleEditorTextFocused,
@@ -81,22 +75,6 @@ extension EditorCanvasView {
         focusSubtitleSliceEditTarget(source: "subtitle_segment_select")
         prepareForTimelineSubtitleSelection()
         onSelectSubtitleWithPlayhead(segmentID, preferredFrame)
-    }
-
-    var trackpadEditableSubtitleID: UUID? {
-        trackpadEditableSubtitleID(at: nil)
-    }
-
-    func trackpadEditableSubtitleID(at frame: Int?) -> UUID? {
-        let subtitles = timelineSubtitles.isEmpty ? editorSubtitles : timelineSubtitles
-        return TimelineTrackpadEditTarget.segmentID(
-            in: subtitles,
-            selectedSubtitleID: selectedSubtitleID,
-            activeSubtitleID: activeSubtitleID,
-            currentFrame: frame ?? videoState.currentFrame,
-            fps: videoState.normalizedFPS,
-            preferredFrame: frame
-        )
     }
 
     func handleTimelineTextFocusChanged(segmentID: UUID, focused: Bool) {

@@ -37,6 +37,18 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
     static let excludedRectPadding: CGFloat = 12
     static let controlTouchSafeExpansion: CGFloat = 10
     static let simulatedKeyboardHeight: CGFloat = 320
+
+    /// Owner (07-18, KEYBOARD_INPUT_SCENES.md): the keyboard-preservation
+    /// branches synthesize a 320pt lift so layout holds while iOS momentarily
+    /// reports no keyboard. With a hardware keyboard attached there is no
+    /// software keyboard to hold space for — the synthetic lift was exactly
+    /// what pushed panels around in external scenes, so it stands down.
+    static func retainedSoftwareKeyboardHeight(
+        current: CGFloat,
+        isHardwareKeyboardActive: Bool
+    ) -> CGFloat {
+        isHardwareKeyboardActive ? current : max(current, simulatedKeyboardHeight)
+    }
     static let moveArmLongPressDuration: TimeInterval = 0.3
     static let fixedWidgetVerticalPadding: CGFloat = 20
     static let fixedWidgetMinimumSide: CGFloat = 78

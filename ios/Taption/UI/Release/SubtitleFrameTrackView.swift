@@ -2165,6 +2165,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                         onEditText: callbacks.onEditSubtitleText,
                         onTextFocusChanged: callbacks.onTimelineTextFocusChanged,
                         onKeyboardEscapePressed: callbacks.onKeyboardEscapePressed,
+                        onKeyboardReturnCommit: callbacks.onKeyboardReturnCommit,
                         displayWidth: displayWidth,
                         textEdgeInset: textEdgeInset,
                         contentWidth: layout.contentWidth,

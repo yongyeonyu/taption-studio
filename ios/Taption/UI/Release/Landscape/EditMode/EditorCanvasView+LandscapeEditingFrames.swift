@@ -365,6 +365,11 @@ extension EditorCanvasView {
                             )
                         )
                     }
+                },
+                isEditActionEnabled: isVideoLoaded || !editorSubtitles.isEmpty,
+                isEditModeActive: editorMode.activeEditingSession != nil,
+                onToggleEditMode: {
+                    handleEditModeTogglePressed(source: "landscape_transport_pencil")
                 }
             )
             .frame(width: min(transportReservedWidth, max(1, proxy.size.width)), alignment: .center)

@@ -14,7 +14,9 @@ struct SubtitleEditorTapGesturePolicyTests {
         #expect(intent == .select)
     }
 
-    @Test func doubleTapOnSubtitleTextBeginsTextEditing() {
+    @Test func doubleTapOutsideASessionSelectsOnly() {
+        // Owner (07-18, KEYBOARD_INPUT_SCENES.md): editing is entered only
+        // via the pencil button / F2 — the old double-tap entry is retired.
         let intent = SubtitleEditorTapGesturePolicy.intent(
             target: .subtitleText,
             tapCount: 2,
@@ -23,7 +25,7 @@ struct SubtitleEditorTapGesturePolicyTests {
             hasActiveEditingSession: false
         )
 
-        #expect(intent == .beginTextEditing)
+        #expect(intent == .select)
     }
 
     @Test func singleTapOnTimeTagSelectsOnly() {
@@ -38,7 +40,7 @@ struct SubtitleEditorTapGesturePolicyTests {
         #expect(intent == .select)
     }
 
-    @Test func doubleTapOnRowChromeBeginsTextEditing() {
+    @Test func doubleTapOnRowChromeOutsideASessionSelectsOnly() {
         let intent = SubtitleEditorTapGesturePolicy.intent(
             target: .rowChrome,
             tapCount: 2,
@@ -47,10 +49,22 @@ struct SubtitleEditorTapGesturePolicyTests {
             hasActiveEditingSession: false
         )
 
+        #expect(intent == .select)
+    }
+
+    @Test func doubleTapDuringASessionRetargetsEditing() {
+        let intent = SubtitleEditorTapGesturePolicy.intent(
+            target: .rowChrome,
+            tapCount: 2,
+            isGap: false,
+            isTextEditing: false,
+            hasActiveEditingSession: true
+        )
+
         #expect(intent == .beginTextEditing)
     }
 
-    @Test func gapRowsCanAlsoEnterTextEditingWhileEditingRowsStillIgnoreTaps() {
+    @Test func gapDoubleTapsSelectAndActiveTextEditingIgnoresTaps() {
         let gapIntent = SubtitleEditorTapGesturePolicy.intent(
             target: .subtitleText,
             tapCount: 2,
@@ -66,7 +80,7 @@ struct SubtitleEditorTapGesturePolicyTests {
             hasActiveEditingSession: true
         )
 
-        #expect(gapIntent == .beginTextEditing)
+        #expect(gapIntent == .select)
         #expect(editingIntent == .none)
     }
 

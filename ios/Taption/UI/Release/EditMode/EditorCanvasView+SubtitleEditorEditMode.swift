@@ -52,7 +52,29 @@ extension EditorCanvasView {
         )
     }
 
+    /// Owner (07-18, KEYBOARD_INPUT_SCENES.md): the four input scenes,
+    /// resolved from hardware-keyboard presence and the active editing
+    /// session. Every keyboard-adjacent gate answers through this.
+    var editorInputScene: EditorInputScene {
+        EditorInputScene.resolve(
+            hardwareKeyboardConnected: isHardwareKeyboardConnected,
+            hasActiveEditingSession: editorMode.activeEditingSession != nil
+        )
+    }
+
     func togglePlaybackFromSubtitleEditingTimeline() {
+        // Owner (07-18, KEYBOARD_INPUT_SCENES.md): playback controls are
+        // inert during an editing session — exit via pencil/Enter/ESC first.
+        guard editorInputScene.allowsPlaybackToggle else {
+            logEditorInteractionTrace(
+                action: "timeline_playback_toggle",
+                phase: "ignored_editing_session",
+                source: "timeline",
+                fields: ["input_scene": .string(editorInputScene.rawValue)],
+                flush: true
+            )
+            return
+        }
         let willStartPlayback = !isPlaying
         clearTimelineNavigationFocusForPlaybackIfNeeded(
             willStartPlayback: willStartPlayback,
@@ -98,7 +120,96 @@ extension EditorCanvasView {
         }
     }
 
+    /// Owner (07-18, KEYBOARD_INPUT_SCENES.md): commit the draft and end the
+    /// editing session with the scene's exit style — internal editing keeps
+    /// the soft keyboard up via the retention hold (only the system hide key
+    /// dismisses it), external editing releases the whole responder chain so
+    /// global shortcuts (Space) rearm immediately.
+    func commitAndExitSubtitleEditing(source: String) {
+        guard editorMode.activeEditingSession != nil else { return }
+        let keepsKeyboard = editorInputScene.exitKeepsSoftwareKeyboard
+        logEditorInteractionTrace(
+            action: "editor_mode_transition",
+            phase: "commit_and_exit_requested",
+            source: source,
+            fields: [
+                "input_scene": .string(editorInputScene.rawValue),
+                "keeps_software_keyboard": .bool(keepsKeyboard)
+            ],
+            flush: true
+        )
+        NotificationCenter.default.post(
+            name: .taptionCommitPendingSubtitleTextEdits,
+            object: nil
+        )
+        if keepsKeyboard {
+            // Claim the hidden retention field while the session's text view
+            // is still first responder so the keyboard never blinks.
+            textInputNavigationController.beginEditExitKeyboardRetentionHold()
+            dismissActiveSubtitleEditor(keepsSoftwareKeyboard: true)
+        } else {
+            dismissActiveSubtitleEditor()
+        }
+    }
+
+    /// Owner (07-18, KEYBOARD_INPUT_SCENES.md): the pencil transport button
+    /// and hardware F2 share this toggle. Outside a session it pauses
+    /// playback if needed and begins editing the playhead segment,
+    /// converting a gap into a fresh subtitle first; inside a session it
+    /// commits and exits with the scene's exit style.
+    func handleEditModeTogglePressed(source: String) {
+        switch editorInputScene.pencilAction {
+        case .exitEditing:
+            commitAndExitSubtitleEditing(source: source)
+        case .enterEditing:
+            if isPlaying {
+                // 재생 중 연필 = 일시정지 후 진입 (커서는 재생과 공존 금지).
+                onTogglePlayback()
+            }
+            let subtitles = timelineSubtitles.isEmpty ? editorSubtitles : timelineSubtitles
+            let fps = videoState.normalizedFPS
+            let frame = videoState.currentFrame
+            let segmentAtPlayhead = subtitles.first { segment in
+                let range = FrameClockSync.segmentFrameRange(for: segment, fps: fps)
+                return range.lowerBound <= frame && frame < range.upperBound
+            }
+            logEditorInteractionTrace(
+                action: "edit_mode_toggle",
+                phase: "enter_requested",
+                source: source,
+                fields: [
+                    "input_scene": .string(editorInputScene.rawValue),
+                    "playhead_frame": .int(frame),
+                    "target_is_gap": .bool(segmentAtPlayhead?.isGap ?? false),
+                    "target_segment_id": .string(segmentAtPlayhead?.id.uuidString ?? "")
+                ],
+                flush: true
+            )
+            if let segmentAtPlayhead, segmentAtPlayhead.isGap {
+                // 갭에서 연필 = 새 자막 생성 후 편집 (오너 확정). The model
+                // returns the created ID; begin editing on the next runloop
+                // turn so the new row exists in the published tree first.
+                guard let createdID = onAddSubtitleFromSilenceSegmentReturningID(segmentAtPlayhead) else {
+                    return
+                }
+                DispatchQueue.main.async {
+                    beginSubtitleEditorTextEditing(createdID)
+                }
+            } else if let segmentAtPlayhead {
+                beginSubtitleEditorTextEditing(segmentAtPlayhead.id)
+            } else if let selectedID = selectedSubtitleID {
+                // Playhead outside the subtitle span — the auto-selected
+                // first/last row is the target.
+                beginSubtitleEditorTextEditing(selectedID)
+            }
+        }
+    }
+
     func dismissActiveSubtitleEditor() {
+        dismissActiveSubtitleEditor(keepsSoftwareKeyboard: false)
+    }
+
+    func dismissActiveSubtitleEditor(keepsSoftwareKeyboard: Bool) {
         let previousSession = editorMode.activeEditingSession
         logEditorInteractionTrace(
             action: "editor_mode_transition",
@@ -132,7 +243,8 @@ extension EditorCanvasView {
             source: "subtitle_editor"
         )
         textInputNavigationController.clear(
-            preservingExplicitKeyboardHide: textInputNavigationController.isExplicitKeyboardHideSuppressionActive
+            preservingExplicitKeyboardHide: textInputNavigationController.isExplicitKeyboardHideSuppressionActive,
+            preservingKeyboardRetentionHold: keepsSoftwareKeyboard
         )
         editorMode = .normal(selectedID: selectedSubtitleID)
         timelineNavigationFocusFrame = nil
@@ -154,7 +266,12 @@ extension EditorCanvasView {
             ],
             flush: true
         )
-        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        // Owner (07-18): an internal-keyboard exit keeps the soft keyboard —
+        // the retention field already holds first responder, and a global
+        // resign would yank it down.
+        if !keepsSoftwareKeyboard {
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        }
     }
 
     func subtitleEditorWidgetFrame(

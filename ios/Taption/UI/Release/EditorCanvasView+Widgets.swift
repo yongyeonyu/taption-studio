@@ -498,6 +498,9 @@ extension EditorCanvasView {
                 onBeginTextEditing: beginSubtitleEditorTextEditing,
                 onTextFocusChanged: handleSubtitleEditorTextFocusChanged,
                 onKeyboardEscapePressed: handleKeyboardEscapePressed,
+                onKeyboardReturnCommit: {
+                    commitAndExitSubtitleEditing(source: "return_key_subtitle_editor")
+                },
                 onSegmentContextAction: handleSubtitleEditorRowContextAction,
                 timelineMarkerFrames: timelineMarkers.map(\.frame),
                 timelineMarkersFPS: videoState.normalizedFPS,
@@ -822,12 +825,11 @@ extension EditorCanvasView {
                     },
                     onFocusViewportCenterFrame: scrubGlobalCanvasTimelineNavigation,
                     onTrackpadTouchShouldDismissEditing: endInlineTextEditingForTouchWidgetTouch,
-                    onTrackpadDoubleTap: { frame in
-                        handleTrackpadDoubleTapTextEntry(
-                            at: frame,
-                            source: "embedded_timeline_widget"
-                        )
-                    },
+                    // Owner (07-18, KEYBOARD_INPUT_SCENES.md): trackpad
+                    // double-tap no longer enters text editing — drags were
+                    // misread as taps and flashed the keyboard. Editing is
+                    // entered only via the pencil button / F2.
+                    onTrackpadDoubleTap: { _ in },
                     onTrackpadTwoFingerSliceTriggered: requestTrackpadTwoFingerSlice,
                     onTrackpadTwoFingerTapTriggered: requestTrackpadTabTiming,
                     onTrackpadTwoFingerSliceVisualOffsetChanged: updateTrackpadSliceVisualOffset,
@@ -1040,6 +1042,11 @@ extension EditorCanvasView {
                             )
                         )
                     }
+                },
+                isEditActionEnabled: isVideoLoaded || !editorSubtitles.isEmpty,
+                isEditModeActive: editorMode.activeEditingSession != nil,
+                onToggleEditMode: {
+                    handleEditModeTogglePressed(source: "transport_pencil")
                 },
                 onSaveSRT: {
                     NotificationCenter.default.post(

@@ -3,14 +3,18 @@ import UIKit
 
 struct KeyboardRetentionResponderView: UIViewRepresentable {
     @ObservedObject var controller: EditorTextInputNavigationController
+    @Environment(\.suppressesSoftwareKeyboardForHardwareKeyboard)
+    private var suppressesSoftwareKeyboard
 
     func makeUIView(context: Context) -> KeyboardRetentionUITextField {
         let textField = KeyboardRetentionUITextField()
+        textField.suppressesSoftwareKeyboard = suppressesSoftwareKeyboard
         controller.registerKeyboardRetentionTextField(textField)
         return textField
     }
 
     func updateUIView(_ uiView: KeyboardRetentionUITextField, context: Context) {
+        uiView.suppressesSoftwareKeyboard = suppressesSoftwareKeyboard
         controller.registerKeyboardRetentionTextField(uiView)
         uiView.onInsertedText = { [weak controller] text in
             controller?.handleKeyboardRetentionTextInput(text)
@@ -46,6 +50,25 @@ struct KeyboardRetentionResponderView: UIViewRepresentable {
 
 final class KeyboardRetentionUITextField: UITextField {
     var onInsertedText: ((String) -> Void)?
+
+    /// Mirrors `SubtitleMultilineUITextView.suppressesSoftwareKeyboard` —
+    /// with a hardware keyboard attached, retention transfers must not flash
+    /// the software keyboard either (KEYBOARD_INPUT_SCENES.md).
+    var suppressesSoftwareKeyboard = false {
+        didSet {
+            guard suppressesSoftwareKeyboard != oldValue else { return }
+            if isFirstResponder {
+                reloadInputViews()
+            }
+        }
+    }
+
+    private let softwareKeyboardSuppressionView = UIView(frame: .zero)
+
+    override var inputView: UIView? {
+        get { suppressesSoftwareKeyboard ? softwareKeyboardSuppressionView : super.inputView }
+        set { super.inputView = newValue }
+    }
 
     override init(frame: CGRect) {
         super.init(frame: frame)

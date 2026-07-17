@@ -98,6 +98,10 @@ struct EditorCanvasView: View {
     let onSplitSilenceSegmentAtFrame: (SubtitleSegment, Int) -> Void
     let onSplitSubtitleSegment: (UUID, Int, String, String) -> Void
     let onAddSubtitleFromSilenceSegment: (SubtitleSegment) -> Void
+    /// Pencil entry on a gap needs the created row's ID back immediately
+    /// (KEYBOARD_INPUT_SCENES.md) — the void variant above keeps its wide
+    /// existing fan-out untouched.
+    var onAddSubtitleFromSilenceSegmentReturningID: (SubtitleSegment) -> UUID? = { _ in nil }
     let onCloseSubtitlesForRegeneration: () -> Void
     let onEditingModeChanged: (Bool) -> Void
     let editorCanvasActions: EditorCanvasActions
@@ -595,10 +599,11 @@ struct EditorCanvasView: View {
     }
 
     var subtitleListAllowsActiveAutoScroll: Bool {
-        !isSubtitleEditorTextFocused
-            && !isTimelineSubtitleTextFocused
-            && editingSubtitleEditorID == nil
-            && editingTimelineSubtitleID == nil
+        // Owner (07-18, KEYBOARD_INPUT_SCENES.md): the list auto-centers the
+        // active row ONLY during a pencil editing session — ordinary playback
+        // never scrolls the list (the pre-redesign predicate was the exact
+        // inverse: centering everywhere EXCEPT editing).
+        editorInputScene.allowsActiveSubtitleCentering
             && pendingSubtitleSplitDraft == nil
             && pendingSilencePlayheadAddDraft == nil
             && pendingSubtitleMergeProposal == nil
@@ -928,6 +933,13 @@ struct EditorCanvasView: View {
         .overlay {
             globalKeyboardShortcutOverlay
         }
+        // Owner (07-18, KEYBOARD_INPUT_SCENES.md): with a hardware keyboard
+        // attached, every editor text input swaps in an empty inputView —
+        // the software keyboard can never appear in external scenes.
+        .environment(
+            \.suppressesSoftwareKeyboardForHardwareKeyboard,
+            isHardwareKeyboardConnected
+        )
         .ignoresSafeArea(.container, edges: .bottom)
         .modifier(
             SubtitleEditorKeyboardOverlayModifier(
@@ -1162,8 +1174,10 @@ struct EditorCanvasView: View {
     }
 
     private func editSelectedSubtitleForKeyboardShortcut() {
-        guard let selectedID = selectedSubtitleID else { return }
-        beginSubtitleEditorTextEditing(selectedID)
+        // Owner (07-18, KEYBOARD_INPUT_SCENES.md): F2 and the pencil
+        // transport button are the same toggle — enter (pausing playback,
+        // creating a subtitle on a gap) or commit-and-exit.
+        handleEditModeTogglePressed(source: "keyboard_f2")
     }
 
     private func adjustSelectedSubtitleStartForKeyboardShortcut(push: Bool) {

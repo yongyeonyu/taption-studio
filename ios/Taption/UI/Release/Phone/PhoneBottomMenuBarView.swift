@@ -133,6 +133,9 @@ struct PhoneBottomMenuBarView: View {
     var onSlice: () -> Void = {}
     var isSliceEnabled: Bool = false
     var onToggleSliceTarget: (() -> Void)? = nil
+    var isEditActionEnabled: Bool = false
+    var isEditModeActive: Bool = false
+    var onToggleEditMode: (() -> Void)? = nil
     let onSaveSRT: () -> Void
     let onExportFCPXML: (FinalCutProjectExportVideoMode) -> Void
     let onExportLuma: () -> Void
@@ -250,7 +253,10 @@ struct PhoneBottomMenuBarView: View {
                             onJumpForward: onJumpForward,
                             onSlice: onSlice,
                             isSliceEnabled: isSliceEnabled,
-                            onToggleSliceTarget: onToggleSliceTarget
+                            onToggleSliceTarget: onToggleSliceTarget,
+                            isEditActionEnabled: isEditActionEnabled,
+                            isEditModeActive: isEditModeActive,
+                            onToggleEditMode: onToggleEditMode
                         )
                         .frame(width: transportReservedWidth, alignment: .center)
                         .offset(y: -transportVerticalLift)
@@ -285,7 +291,10 @@ struct PhoneBottomMenuBarView: View {
                             onJumpForward: onJumpForward,
                             onSlice: onSlice,
                             isSliceEnabled: isSliceEnabled,
-                            onToggleSliceTarget: onToggleSliceTarget
+                            onToggleSliceTarget: onToggleSliceTarget,
+                            isEditActionEnabled: isEditActionEnabled,
+                            isEditModeActive: isEditModeActive,
+                            onToggleEditMode: onToggleEditMode
                         )
                         .frame(width: transportReservedWidth, alignment: .center)
                         .offset(y: -transportVerticalLift)
