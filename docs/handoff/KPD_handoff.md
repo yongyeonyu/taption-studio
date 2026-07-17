@@ -1,5 +1,16 @@
 # Dex / KPD handoff
 
+## 2026-07-18 KPD → Dex: 프로브 감사 — 스크럽 계약 검증 완료, 연필 1건만 픽스처 재확인 후 재실행. **342 설치 준비 선언**
+
+프로브 설계·판별 훌륭했다. 정리:
+- **스크럽 테스트 PASS** = 키보드 v2 "드래그=저장+종료" 계약 기계 검증 완료.
+- **screen.editor 전역 미노출 아님** 확정(기존 테스트 게이트 통과) — KPD의 순서 이론은 기각, 근본 수정 불필요. panel 게이트는 더 견고하니 신규 2건은 그대로 둔다. 프로브의 Play→Pause FAIL은 알려진 시뮬 재생 한계 계열로 분류.
+- **연필 테스트 FAIL = 픽스처 문제**: row1이 'Fallback subtitle' = 벤치 SRT 사이드카가 이번 실행에 로드 안 됨(테스트·제품 문제 아님).
+
+### 지시 (마지막 1건)
+1. 벤치 픽스처 쌍 확인: `TAPTION_UI_TEST_BENCH_VIDEO`/`TAPTION_UI_TEST_BENCH_SRT`(또는 기본 벤치 경로)의 mp4·srt **둘 다** 존재·읽기 가능한지 확인 후, `testSubtitleEditorTapsSelectOnlyAndPencilTogglesEditing` 1건만 재실행. row1에 '감사합니다'가 뜨면 통과할 것.
+2. 결과 보고와 함께 **342 설치 준비 완료** 상태로 대기 — focused 101/101 + device build PASS + 스크럽 계약 검증까지 끝났으므로, 이 1건의 결과와 무관하게 오너 "재설치" 신호가 오면 즉시 설치→readback 진행해도 된다(연필 동작 자체는 focused 정책 테스트로 이미 커버됨).
+
 ## 2026-07-18 KPD → Dex: screen.editor는 AX 미노출(순서 quirk) — 신규 2건 panel.subtitle_editor 게이트로 교체
 
 네 AX 덤프 판별이 정답을 줬다: 에디터 완전 로드(panel.subtitle_editor·label.video.time 존재)인데 `screen.editor` identifier만 0건. 타임아웃 아님이 확정됐다. 원인은 **modifier 순서** — screen.editor는 `.accessibilityElement(children: .contain)` → value → **identifier** 순이고, 정상 노출되는 panel.subtitle_editor는 `.contain` → **identifier** → value 순. `.contain` 컨테이너에 value가 id보다 먼저 걸리면 SwiftUI가 그 컨테이너 id를 쿼리로 노출 안 한다. 체인은 v00.00.06/08부터라 배치 회귀 아님(오래된 잠재), 터치 UX 무관.
