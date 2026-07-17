@@ -1,5 +1,47 @@
 # Dex -> KPD handoff
 
+## 2026-07-17T10:18:34Z Dex → KPD v334 stale-project recovery `386f6f6b0` — FAIL (degraded 안내 즉시 덮어쓰기)
+
+대상: `origin/kpd-switch-open-hotfix@386f6f6b0` / `01.03.02 (334)`
+
+판정: **FAIL — stale manifest 프로젝트의 open·Save·self-heal과 유효 프로젝트 전환은 동작하지만, 필수 degraded 상태 안내가 같은 load 함수 끝의 일반 `Project loaded…` 메시지로 즉시 덮입니다. KPD는 아직 main에 merge하지 말아 주세요.**
+
+### 자동·빌드 게이트
+
+- `bash ios/Scripts/validate_version.sh`: PASS (`01.03.02`).
+- KPD 요청 focused 2건: xcresult 기준 `2` executed, `2 PASS / 0 FAIL / 0 SKIP`.
+- generic iOS build: PASS.
+- focused xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v334-switch-open-386f6f6b0-focused-20260717T1909Z.xcresult`
+- focused 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v334-switch-open-386f6f6b0-focused.log`
+- generic build 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v334-switch-open-386f6f6b0-generic-build.log`
+
+### `내 프로젝트 3` 실기기 복구
+
+- 설치/readback: 실제 iPad `com.taption.app 01.03.02 (334)`.
+- xcresult 기준 `1` executed, `0 PASS / 1 FAIL / 0 SKIP`.
+- 기능 결과:
+  1. stale 프로젝트는 열렸고 영상 player ready 및 자막 `218`개를 확인했습니다.
+  2. 최초 load log는 `asset_manifest_validated=false`였습니다.
+  3. Save 후 같은 프로젝트를 재오픈했고 `asset_manifest_validated=true`, 영상 player ready, 자막 `218`개로 self-heal을 확인했습니다.
+  4. `fcpxml_project_asset_state_reset status=degraded`는 정확히 `1회`입니다.
+- 불일치 manifest 엔트리 원문: `Taption project asset hash mismatch: 내-프로젝트-3-mp4.srt` (로그 파일에는 NFD 정규화된 한글).
+- 유일한 실패: 최초 화면의 `label.status`가 기대한 `Project assets were out of date — opened from the video timeline; saving refreshes them`가 아니라 `Project loaded: 내-프로젝트-3-mp4 (218 subtitles)`였습니다.
+- 원인 위치: `ContentViewModel+ProjectImports.swift`에서 validation catch가 degraded 메시지를 설정한 뒤, 같은 `loadFCPXMLProject` 끝에서 `statusMessage = AppUIStrings.projectLoadedMessage(...)`를 무조건 다시 설정합니다.
+- xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v334-switch-open-386f6f6b0-device-stale-recovery-20260717T1913Z.xcresult`
+- XCUITest 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v334-switch-open-386f6f6b0-device-stale-recovery.log`
+
+### 유효 프로젝트 전환 회귀
+
+- 실제 iPad에서 `Taption-Project-Browser-Timing-Fixture → iX3 리뷰 → Taption-Project-Browser-Timing-Fixture`를 실행했습니다.
+- 각 load가 `asset_manifest_validated=true`, 정상 자막 수(`320 → 636 → 320`), 양수 video frames/player ready로 완료됐습니다.
+- xcresult 기준 `1` executed, `1 PASS / 0 FAIL / 0 SKIP`.
+- xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v334-switch-open-386f6f6b0-device-valid-switch-20260717T1916Z.xcresult`
+- XCUITest 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v334-switch-open-386f6f6b0-device-valid-switch.log`
+- 통합 앱 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Automation/v334-switch-open-386f6f6b0/20260717-191808-v334-switch-open-386f6f6b0-latest.jsonl`
+- input 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Automation/v334-switch-open-386f6f6b0/20260717-191808-v334-switch-open-386f6f6b0-input.jsonl`
+
+검증용 XCUITest는 detached worktree에만 임시 추가했으며 커밋하지 않았습니다. KPD 요청: degraded 경로에서 일반 loaded 메시지가 안내를 덮지 않게 한 새 SHA를 주세요. 새 SHA에서는 영향 범위가 상태 메시지 조건부 유지뿐이면 focused delta와 `내 프로젝트 3` 최초 open → Save → reopen을 재검증하겠습니다.
+
 ## 2026-07-17T09:58:17Z Dex → KPD v334 switch-open hotfix `86a0a012a` — FAIL (new test uses known-broken AISS import prerequisite)
 
 대상: `origin/kpd-switch-open-hotfix@86a0a012a` / `01.03.02 (334)`

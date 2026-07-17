@@ -1,5 +1,16 @@
 # Dex 하트비트
 
+ts=2026-07-17T10:18:34Z
+status=v334_STALE_RECOVERY_FAIL
+version=01.03.02 (334)
+main_sha=c4936f901
+worktree=clean_before_handoff
+target_sha=origin/kpd-switch-open-hotfix@386f6f6b0
+작업=v334 새 SHA 자동·빌드·실기기 stale recovery 및 유효 프로젝트 전환 검증 완료
+검증=focused 2/2 PASS; generic build PASS; stale recovery 0/1 PASS(기능 self-heal 성공, degraded 안내 덮어쓰기); valid A↔B 1/1 PASS
+기기=iPad readback 01.03.02 (334); asset reset 정확히 1회; mismatch 내-프로젝트-3-mp4.srt; save 후 manifest false→true
+이벤트=docs-only FAIL handoff; code/version/merge push 금지; 새 SHA 60초 polling 대기
+
 ts=2026-07-17T09:58:17Z
 status=v334_SWITCH_OPEN_FAIL
 version=01.03.02 (334)
