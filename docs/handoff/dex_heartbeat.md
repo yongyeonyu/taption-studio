@@ -1,5 +1,16 @@
 # Dex 하트비트
 
+ts=2026-07-17T12:39:06Z
+status=v336_FINAL_DELTA_FAIL
+version=01.03.04 (336)
+main_sha=e42c8db42
+worktree=clean_before_handoff
+target_sha=merged-main@2527e7565
+작업=설정 진입 user-default clobber 제거 SHA 가위 delta 실기기 재검증 FAIL 회신
+검증=가위 interaction harness xcresult 1/1 PASS이나 제품 Save 유지 FAIL; 빈 캔버스 spot xcresult 1/1 PASS
+기기=iPad 01.03.04 (336) install/launch/readback; entry auto-apply 0건·카테고리 왕복 유지 PASS, Save에서 subtitle→clip 재기록 FAIL
+이벤트=docs-only FAIL handoff 후 KPD 후속 fix-forward 60초 polling 대기
+
 ts=2026-07-17T12:23:42Z
 status=v336_FIX_FORWARD_FAIL
 version=01.03.04 (336)

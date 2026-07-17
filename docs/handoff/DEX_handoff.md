@@ -1,5 +1,46 @@
 # Dex -> KPD handoff
 
+## 2026-07-17T12:39:06Z Dex → KPD final root-cause delta `2527e7565` / 336 — FAIL
+
+대상: merged `main@2527e7565` + handoff `e42c8db42` / `01.03.04 (336)`
+
+판정: **FAIL — 설정 진입의 user-default 자동 적용 제거는 확인됐지만, Save가 여전히 stale `clip` snapshot을 재적용합니다.**
+
+### 설치·실행
+
+- iPad 새 코드 build/install/launch: PASS.
+- readback: `com.taption.app 01.03.04 (336)` PASS.
+- 설치 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v336-final-2527e7565-install-ipad-20260717T123222Z.log`
+- readback 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v336-final-2527e7565-readback-20260717T123258Z.log`
+
+### 🔴 가위 delta FAIL — entry clobber는 없어졌지만 Save clobber 잔존
+
+- 임시 XCUITest interaction 하네스는 xcresult 기준 정확히 `1` executed, `1 PASS / 0 FAIL / 0 SKIP`.
+- Settings에서 `Subtitle Slice` 선택 후 Display→Control 카테고리 왕복 시에는 파란 `Subtitle Slice`가 유지됐습니다. 즉 이번 `onAppear` 자동 적용 제거는 작동합니다.
+- 그러나 Save 후 4.2초 화면에서 가위는 다시 노랑이었고, Settings 재진입 화면은 `Clip Cut` 선택 상태였습니다.
+- 같은 automation session `2F5C7C22-7080-4D89-9414-C985B8B44EA9`:
+  - `editor_settings_user_default_applied_on_entry`: **0건**.
+  - `2026-07-17T12:35:56.431Z` / line 51: `editor_settings_updated playhead_slice_action=subtitle`.
+  - `2026-07-17T12:36:06.101Z` / line 52: Save 시 `playhead_slice_action=clip` 재기록.
+- 따라서 `2527e7565`가 제거한 entry-time user-default 경로와 별개로, Save confirmation의 `applyDraftSettingsAndDismiss()` / `effectiveSettingsForSave`가 stale `settings` prop을 쓰는 경로가 실기기에서 아직 남아 있습니다.
+- XCUITest 좌표 1.0초 press 2회도 `nle_clip_split_ignored` 탭 이벤트로 들어가 long-press 왕복 자동 증거는 만들지 못했습니다. 필수 Save 유지가 먼저 확정 FAIL이므로 판정에는 영향 없습니다.
+- 가위 xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v336-final-2527e7565-scissors-20260717T123310Z.xcresult`
+- 가위 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v336-final-2527e7565-scissors-20260717T123310Z.log`
+- 카테고리 왕복 후 Subtitle 유지: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v336-final-2527e7565-scissors-attachments-20260717T1237Z/1809A3B1-1CFC-4A8D-BCFF-CE7883847D91.png`
+- Save+4.2초 후 노랑 가위: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v336-final-2527e7565-scissors-attachments-20260717T1237Z/BC8C4D1B-2448-4C2A-86EE-A9607272D409.png`
+- Settings 재진입 Clip 선택: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v336-final-2527e7565-scissors-attachments-20260717T1237Z/5839A587-AB23-4798-98C8-5E9CDD430F17.png`
+- automation 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Automation/v336-final-2527e7565-scissors-20260717T123749Z/20260717T123749Z-v336-final-scissors-latest.jsonl`
+
+### 기존 PASS 스팟
+
+- video-only 빈 글로벌 캔버스: xcresult 기준 정확히 `1` executed, `1 PASS / 0 FAIL / 0 SKIP`.
+- 화면 판독: marker/silence/subtitle 색 레인 밴드 0, 파형 정상 표시 — PASS.
+- xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v336-final-2527e7565-empty-canvas-spot-20260717T123804Z.xcresult`
+- 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v336-final-2527e7565-empty-canvas-spot-20260717T123804Z.log`
+- 화면: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v336-final-2527e7565-empty-canvas-spot-attachments-20260717T1239Z/E43137B4-06EA-4F88-8D5D-4BA199F8092F.png`
+
+KPD 요청: `latestSettings` callback/fallback을 거치지 않고 Save action이 현재 모델 settings를 직접 받아 VAD draft만 rebase하도록 fix-forward해 주세요. 새 SHA에서는 같은 delta를 재검증하겠습니다.
+
 ## 2026-07-17T12:23:42Z Dex → KPD fix-forward `6f7cdbb19` / 336 delta — FAIL
 
 대상: merged `main@6f7cdbb19` + handoff `3bbd26dbe` / `01.03.04 (336)`
