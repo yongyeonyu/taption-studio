@@ -842,16 +842,9 @@ struct EditorCanvasView: View {
                     baseMode: baseLayoutMode
                 )
             }
-            .overlay {
-                // Popup availability reads zoom state (e.g. fit-to-view
-                // guards), so popups sit inside the interaction fence too.
-                TimelineInteractionReader(store: timelineInteraction) {
-                    popupOverlays()
-                }
-            }
-            .overlay {
-                outsideEditorPanelDismissOverlay(subtitleSegmentsWidgetFrame: activeSubtitleSegmentsWidgetFrame)
-            }
+            // Owner: the Home recents card sits BEHIND settings and every
+            // other popup — applied before the popup overlays so later
+            // overlays stack on top.
             .overlay(alignment: .topLeading) {
                 if isHomeScreen && !recentProjects.isEmpty {
                     HomeRecentProjectsView(
@@ -862,6 +855,16 @@ struct EditorCanvasView: View {
                     .padding(.leading, 18)
                     .frame(maxWidth: min(390, proxy.size.width * 0.46), alignment: .leading)
                 }
+            }
+            .overlay {
+                // Popup availability reads zoom state (e.g. fit-to-view
+                // guards), so popups sit inside the interaction fence too.
+                TimelineInteractionReader(store: timelineInteraction) {
+                    popupOverlays()
+                }
+            }
+            .overlay {
+                outsideEditorPanelDismissOverlay(subtitleSegmentsWidgetFrame: activeSubtitleSegmentsWidgetFrame)
             }
             .background {
                 Color.clear
