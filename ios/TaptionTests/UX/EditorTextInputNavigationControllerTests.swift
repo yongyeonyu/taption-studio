@@ -1154,4 +1154,63 @@ struct EditorTextInputNavigationControllerTests {
             )
         )
     }
+
+    @MainActor
+    @Test func emptyTextDefersRequestedDocumentEndCaretUntilTextLoads() {
+        let controller = EditorTextInputNavigationController()
+        let targetID = UUID()
+        let textView = SubtitleMultilineUITextView()
+        textView.text = ""
+        textView.selectedRange = NSRange(location: 0, length: 0)
+
+        controller.requestDocumentEndCaretOnNextFocus(for: targetID)
+
+        #expect(
+            !controller.applyPendingDocumentEndCaretIfNeeded(
+                to: textView,
+                segmentID: targetID
+            )
+        )
+        #expect(controller.pendingDocumentEndFocusSegmentID == targetID)
+
+        textView.text = "재생 후 커서는 문서 끝"
+
+        #expect(
+            controller.applyPendingDocumentEndCaretIfNeeded(
+                to: textView,
+                segmentID: targetID
+            )
+        )
+        #expect(controller.pendingDocumentEndFocusSegmentID == nil)
+        #expect(textView.selectedRange == NSRange(location: textView.text.utf16.count, length: 0))
+    }
+
+    @MainActor
+    @Test func loneFocusShieldOnRetentionResponderDoesNotBlockExplicitKeyboardHide() {
+        let controller = EditorTextInputNavigationController()
+        let segmentID = UUID()
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 240))
+        let rootViewController = UIViewController()
+        let retentionField = KeyboardRetentionUITextField(
+            frame: CGRect(x: 0, y: 100, width: 20, height: 20)
+        )
+
+        window.rootViewController = rootViewController
+        rootViewController.view.addSubview(retentionField)
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+
+        controller.registerKeyboardRetentionTextField(retentionField)
+        controller.prepareFastNavigationFocusAcquisition(to: segmentID)
+
+        #expect(retentionField.isFirstResponder)
+        #expect(controller.focusAcquisitionShieldSegmentID == segmentID)
+        #expect(controller.pendingSubtitleEditorTransferTargetID == nil)
+        #expect(controller.queuedVerticalNavigationTargetID == nil)
+        #expect(!controller.isBlockingFocusAcquisitionForKeyboardHide)
+
+        controller.prepareSubtitleEditorTransfer(to: UUID())
+
+        #expect(controller.isBlockingFocusAcquisitionForKeyboardHide)
+    }
 }

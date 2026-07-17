@@ -1282,22 +1282,28 @@ final class TaptionUITests: XCTestCase {
         let nextButton = specialElement(app, id: "button.trackpad.special.next")
         let cursorLeftButton = specialElement(app, id: "button.trackpad.special.cursor_left")
         let cursorRightButton = specialElement(app, id: "button.trackpad.special.cursor_right")
-        let previousCount = app.buttons.matching(identifier: "button.trackpad.special.previous").count
-        let nextCount = app.buttons.matching(identifier: "button.trackpad.special.next").count
+        func elementSummary(_ element: XCUIElement) -> String {
+            guard element.exists else {
+                return "false/false/frame=nil"
+            }
+            return "true/\(element.isHittable)/frame=\(NSCoder.string(for: element.frame))"
+        }
         let editorValue = editorDebugValue(app) ?? "nil"
         return [
             "keyboard=\(app.keyboards.firstMatch.exists)",
-            "previous=\(previousButton.exists)/\(previousButton.isHittable)/count=\(previousCount)/frame=\(NSCoder.string(for: previousButton.frame))",
-            "next=\(nextButton.exists)/\(nextButton.isHittable)/count=\(nextCount)/frame=\(NSCoder.string(for: nextButton.frame))",
-            "cursorLeft=\(cursorLeftButton.exists)/\(cursorLeftButton.isHittable)",
-            "cursorRight=\(cursorRightButton.exists)/\(cursorRightButton.isHittable)",
+            "previous=\(elementSummary(previousButton))",
+            "next=\(elementSummary(nextButton))",
+            "cursorLeft=\(elementSummary(cursorLeftButton))",
+            "cursorRight=\(elementSummary(cursorRightButton))",
             "editorValue=\(editorValue)",
             "textInputs=[\(textInputs)]"
         ].joined(separator: " ")
     }
 
     private func specialElement(_ app: XCUIApplication, id: String) -> XCUIElement {
-        app.buttons[id].firstMatch
+        app.descendants(matching: .any)
+            .matching(identifier: id)
+            .firstMatch
     }
 
     private func tapSpecialElement(_ element: XCUIElement, failureMessage: String) {
@@ -6337,6 +6343,122 @@ final class TaptionUITests: XCTestCase {
             ].joined(separator: "\n")
         )
         attachment.name = "physical-touch-keyboard-edit-proof-summary"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    @MainActor
+    func testPhysicalDeviceSoftKeyboardPlaybackDragAndExplicitHideContract() throws {
+        // KEYBOARD_INPUT_SCENES.md (07-18 owner contract):
+        // trackpad drag and playback may suspend/move the caret, but only the
+        // software-keyboard hide key may dismiss the keyboard and edit session.
+        let app = launchAppWithStagedTouchKeyboardFixture(
+            extraEnvironment: [
+                "AISS_FORCE_PLAYHEAD_MOVEMENT_LOCK": "1",
+                "AISS_FORCE_EDITOR_INTERFACE_SETTINGS_JSON": #"{"invertsTrackpadDirection":false}"#
+            ]
+        )
+
+        func timelineTrackpad() -> XCUIElement {
+            app.descendants(matching: .any)
+                .matching(
+                    NSPredicate(
+                        format: "identifier == %@ OR label == %@",
+                        "trackpad.timeline",
+                        "Timeline Trackpad"
+                    )
+                )
+                .firstMatch
+        }
+
+        let trackpad = timelineTrackpad()
+        let playPauseButton = app.buttons["button.video.playPause"].firstMatch
+        XCTAssertTrue(trackpad.waitForExistence(timeout: 30), "Missing timeline trackpad")
+        XCTAssertTrue(playPauseButton.waitForExistence(timeout: 30), "Missing footer play button")
+        XCTAssertTrue(
+            app.keyboards.firstMatch.waitForExistence(timeout: 20),
+            "Missing software keyboard for playback/drag contract"
+        )
+
+        let initialTextInput = app.textViews
+            .matching(
+                NSPredicate(
+                    format: "identifier BEGINSWITH %@ OR identifier BEGINSWITH %@",
+                    "field.subtitle_timeline_text.",
+                    "field.subtitle_segment_text."
+                )
+            )
+            .firstMatch
+        XCTAssertTrue(
+            initialTextInput.waitForExistence(timeout: 20),
+            "Missing active subtitle text input for playback/drag contract"
+        )
+        let initialTextInputID = initialTextInput.identifier
+        let initialHideCount = keyboardHideCount(app)
+
+        let dragStart = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.18, dy: 0.5))
+        let dragEnd = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.82, dy: 0.5))
+        dragStart.press(forDuration: 0.25, thenDragTo: dragEnd)
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "physical-keyboard-contract-after-trackpad-drag"
+        )
+
+        playPauseButton.tap()
+        XCTAssertTrue(
+            waitForElementLabel(playPauseButton, equals: "Pause", timeout: 5),
+            "Playback must start while the software keyboard remains visible"
+        )
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "physical-keyboard-contract-during-playback"
+        )
+
+        RunLoop.current.run(until: Date().addingTimeInterval(0.8))
+        playPauseButton.tap()
+        XCTAssertTrue(
+            waitForElementLabel(playPauseButton, equals: "Play", timeout: 5),
+            "Playback must stop without dismissing the software keyboard"
+        )
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "physical-keyboard-contract-after-playback-stop"
+        )
+
+        let restoredTextInput = app.textViews
+            .matching(NSPredicate(format: "hasKeyboardFocus == true"))
+            .firstMatch
+        XCTAssertTrue(
+            restoredTextInput.waitForExistence(timeout: 5),
+            "Stopping playback over a subtitle must restore an editable caret target"
+        )
+        let restoredTextInputID = restoredTextInput.identifier
+        restoredTextInput.typeText("Z")
+
+        let hideButton = keyboardHideButton(app)
+        XCTAssertTrue(hideButton.waitForExistence(timeout: 5), "Missing software keyboard hide button")
+        hideButton.tap()
+        XCTAssertFalse(
+            app.keyboards.firstMatch.waitForExistence(timeout: 2),
+            "Only the keyboard hide button should dismiss the software keyboard"
+        )
+        XCTAssertFalse(
+            restoredTextInput.waitForExistence(timeout: 2) && restoredTextInput.isHittable,
+            "Explicit keyboard hide must finish the active editing session"
+        )
+
+        let attachment = XCTAttachment(
+            string: [
+                "initialTextInputID=\(initialTextInputID)",
+                "restoredTextInputID=\(restoredTextInputID)",
+                "initialKeyboardHideCount=\(initialHideCount)",
+                "finalKeyboardVisible=\(app.keyboards.firstMatch.exists)"
+            ].joined(separator: "\n")
+        )
+        attachment.name = "physical-soft-keyboard-playback-drag-hide-contract"
         attachment.lifetime = .keepAlways
         add(attachment)
     }

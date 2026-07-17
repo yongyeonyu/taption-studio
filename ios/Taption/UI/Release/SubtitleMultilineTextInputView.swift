@@ -188,6 +188,13 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         if uiView.text != clampedText {
             uiView.text = clampedText
         }
+        if uiView.isFirstResponder,
+           let keyboardNavigationSegmentID {
+            keyboardNavigationController.applyPendingDocumentEndCaretIfNeeded(
+                to: uiView,
+                segmentID: keyboardNavigationSegmentID
+            )
+        }
         uiView.mirroredCaretRange = uiView.isFirstResponder ? nil : synchronizedState?.selectedRange
         if synchronizedState == nil, text != clampedText {
             DispatchQueue.main.async {

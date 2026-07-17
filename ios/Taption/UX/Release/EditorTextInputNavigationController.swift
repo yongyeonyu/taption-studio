@@ -326,11 +326,23 @@ final class EditorTextInputNavigationController: ObservableObject {
         segmentID: UUID
     ) -> Bool {
         guard pendingDocumentEndFocusSegmentID == segmentID else { return false }
+        let currentText = textView.text ?? ""
+        guard !currentText.isEmpty else {
+            logLifecycle(
+                phase: "document_end_caret_deferred_empty",
+                fields: [
+                    "target_segment_id": .string(segmentID.uuidString),
+                    "is_first_responder": .bool(textView.isFirstResponder)
+                ],
+                flush: true
+            )
+            return false
+        }
         pendingDocumentEndFocusSegmentID = nil
         let moved = textView.moveCursorToDocumentEnd()
         synchronizeTextState(
             segmentID: segmentID,
-            text: textView.text ?? "",
+            text: currentText,
             selectedRange: textView.selectedRange
         )
         logLifecycle(
@@ -1091,9 +1103,24 @@ final class EditorTextInputNavigationController: ObservableObject {
         guard !isSettledFocusedSegmentForKeyboardHide else {
             return false
         }
-        return pendingSubtitleEditorTransferTargetID != nil
-            || queuedVerticalNavigationTargetID != nil
-            || focusAcquisitionShieldSegmentID != nil
+        if pendingSubtitleEditorTransferTargetID != nil
+            || queuedVerticalNavigationTargetID != nil {
+            return true
+        }
+        guard focusAcquisitionShieldSegmentID != nil else {
+            return false
+        }
+        return !isLoneFocusAcquisitionShieldSettledOnRetentionResponderForKeyboardHide
+    }
+
+    private var isLoneFocusAcquisitionShieldSettledOnRetentionResponderForKeyboardHide: Bool {
+        pendingSubtitleEditorTransferTargetID == nil
+            && queuedVerticalNavigationTargetID == nil
+            && activeKeyboardNavigationInteractionSourceID() == nil
+            && keyboardNavigationResignShieldSegmentID == nil
+            && keyboardRetentionInputSegmentID == nil
+            && isKeyboardRetentionActive
+            && keyboardRetentionTextField?.isFirstResponder == true
     }
 
     var isKeyboardNavigationInteractionActive: Bool {
