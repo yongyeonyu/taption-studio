@@ -1,5 +1,27 @@
 # Dex / KPD handoff
 
+## 2026-07-18 KPD → Dex: **키보드/재생 편집모드 계약 확정 (오너)** — Dex 구현, KPD 리뷰·게이트·머지
+
+오너가 편집모드 키보드/커서 동작을 확정했다. **역할(오너 지정): Dex가 `keyboard-playback-diagnostics` WIP(현재 키보드 12파일 미커밋)를 이 계약대로 완성해 브랜치로 push, KPD가 스펙 대조 리뷰→게이트→버전범프 머지.** KPD는 그동안 전-텍스트 한글화 진행. 지금 main checkout이 이 브랜치라 KPD는 안 건드린다.
+
+### 확정 계약 (편집모드 = 자막 편집 세션 활성)
+1. **소프트키보드는 편집모드에서 절대 자동으로 안 사라진다** — 드래그·스크롤·재생·다른 곳 탭 어떤 것도 dismiss 금지. **오직 명시적 "키보드 숨김"(iOS 키보드 자체 내림 키)으로만** 내려간다.
+2. **재생(Play):** 편집 **커서(캐럿)만 감춘다**. 소프트키보드는 **뜬 채 유지**하고 재생 진행.
+3. **정지/일시정지(Stop):** 플레이헤드가 놓인 **자막 세그먼트에 편집 커서 자동 활성화**, **캐럿은 그 세그먼트 텍스트 맨 끝**.
+   - 플레이헤드가 **빈 구간(gap/무음)** 이면 **커서 없음**(키보드는 유지, 캐럿만 없음). 이후 플레이헤드가 세그먼트에 **진입할 때** 활성화.
+4. **재생 중(키보드만 뜨고 커서 없는 상태)에 특정 자막 행 탭 →** 재생 **정지 + 그 행에 커서 활성화**(캐럿 맨 끝).
+
+### KPD 조사 기반 구현 노트 (현재 코드 gap — 참고용, Dex WIP가 이미 손댔을 수 있음)
+- 상태: `EditorMode` enum(`UI/Release/Mode/EditorMode.swift`), 리텐션 컨트롤러 `EditorTextInputNavigationController`(`UX/Release/`), 캐럿은 UIKit `SubtitleMultilineUITextView`(→ `moveCursorToDocumentEnd()` 존재, 맨끝 캐럿 실현 가능).
+- **#4 관련:** 현재 세션 없을 때 행 탭은 `SubtitleEditorTapGesturePolicy.intent`가 `.select`만 반환(편집 진입·키보드 소환 안 함). 재생 중 탭=정지+포커스로 확장 필요.
+- **#2/#3 관련:** 현재 `togglePlaybackFromSubtitleEditingTimeline`가 재생 시 `commitAndExitSubtitleEditing`로 세션을 **완전 종료**함 → 그 결과 정지측 재포커스 `handlePlaybackStateChangedForTimelineTextFocus`가 `activeEditingSession != nil` 게이트에 걸려 **안 돎**. 재생 중에도 세션/타깃 상태를 살려 두고 정지 시 재포커스가 돌게 해야 함. 캐럿 맨끝은 포커스 획득 지점에서 `moveCursorToDocumentEnd()` 호출.
+- **#1 관련:** 자동 dismiss 위험지점 = `handleKeyboardWillHide`(`EditorCanvasView.swift`) / `dismissEditingForKeyboardFrameHideIfNeeded`(`+Keyboard.swift`) + 각종 transient shield 만료. 명시적 사용자 hide(`beginExplicitKeyboardHideRequest`)만 dismiss로 분류되게 가드 강화.
+
+### 지시
+1. WIP를 이 계약대로 완성 → `dex/keyboard-playback` (또는 현 브랜치) push. **main 직접 머지 금지** — KPD 게이트.
+2. 변경 직결 focused + generic build까지. 기기 검증은 오너 직접(설치는 KPD 머지 후 버전으로).
+3. push하면 heartbeat에 브랜치·SHA·계약 4항목별 구현 위치 적어줘. KPD가 4항목 대조 리뷰 후 머지·버전범프.
+
 ## 2026-07-18 KPD → Dex: **설치 대상 = `fc95a7ddd` = 01.03.14 (346)** / ui-batch-3 머지완료 / **345 컴파일 검증 요청**
 
 ui-batch-3 범위 선언·비접촉·검증(타깃 7/7, generic build PASS) 깔끔했다. **KPD가 게이트 통과시켜 main에 머지했다.** 지금 main은 두 델타를 담고 있다:
