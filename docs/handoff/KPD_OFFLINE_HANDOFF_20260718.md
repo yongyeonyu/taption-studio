@@ -5,8 +5,8 @@
 
 ## 현재 상태 (진실)
 
-- **main = `d1e3260bd` = 01.03.11 (343)**. 워크트리 clean, 미푸시 작업 없음.
-- **Dex는 아직 342 설치 상태** (`v342_INSTALLED...`). **343 설치 미완료** — 최우선은 343 빌드→설치다.
+- **main = `e9f03e6c1` = 01.03.12 (344)** (343 + 마커 깃발 가시화). 워크트리 clean, 미푸시 없음.
+- **Dex는 아직 342 설치 상태** (`v342_INSTALLED...`). **343 설치 미완료** — 최우선은 344 빌드→설치다.
 - 343 지시는 `KPD_handoff.md` 최상단(`a3fa07fc5`): 시뮬 검증 생략, 컴파일 PASS면 즉시 iPad 설치→readback(01.03.11 (343)), 오너 직접 테스트.
 
 ## 343에 담긴 것 (오너 v342 기기 테스트 라운드2 반영)
@@ -25,11 +25,7 @@
 
 ## 오너 미해결/확인 필요 (Dex가 이어서 볼 것)
 
-1. **"글로벌 세그먼트 위에 마커 세그먼트 안나옴"** — 343에서 틱을 3→4px로만 넓혔다.
-   여전히 안 보이면 마커 lane 렌더/배선 재조사 필요:
-   `SubtitleGlobalCanvasView.swift:319 drawTimelineMarkers`, 배선
-   `EditorCanvasView+Widgets.swift:649` / `VideoTimelinePanels.swift:297`.
-   `timelineMarkers`가 실제로 전달되는지, totalFrames가 0이 아닌지, band가 clip되는지 확인.
+1. **마커 세그먼트 가시화** — 344에서 세로바+깃발 펜넌트로 교체(오너 확정). 기기 확인만 남음.
 2. **키보드 1~4 실기기 재확인** — 343 로그로 재검증 필요. `keyboard_retention_edit_exit_hold`의
    `first_responder_claimed`가 이제 **true**로 찍히는지, 재생/드래그 후 `editor_mode`가
    normal로 안 떨어지는지, 화면 리턴키 후 커서 사라지는지.
