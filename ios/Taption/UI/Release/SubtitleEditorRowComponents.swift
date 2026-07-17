@@ -19,8 +19,10 @@ struct SubtitleEditorTextTapRecognizerOverlay: UIViewRepresentable {
 
         let singleTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleSingleTap(_:)))
         singleTap.numberOfTapsRequired = 1
+        singleTap.delegate = context.coordinator
         let doubleTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleDoubleTap(_:)))
         doubleTap.numberOfTapsRequired = 2
+        doubleTap.delegate = context.coordinator
         singleTap.require(toFail: doubleTap)
 
         view.addGestureRecognizer(singleTap)
@@ -33,7 +35,7 @@ struct SubtitleEditorTextTapRecognizerOverlay: UIViewRepresentable {
         context.coordinator.onDoubleTap = onDoubleTap
     }
 
-    final class Coordinator: NSObject {
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var onSingleTap: () -> Void
         var onDoubleTap: () -> Void
 
@@ -43,6 +45,19 @@ struct SubtitleEditorTextTapRecognizerOverlay: UIViewRepresentable {
         ) {
             self.onSingleTap = onSingleTap
             self.onDoubleTap = onDoubleTap
+        }
+
+        // A palm resting on a row arrives as `.direct`, byte-identical to a
+        // deliberate finger tap, so touch type is the only thing that separates
+        // them — double tap opens text editing, which a palm must never do.
+        // Asked per touch rather than pinned via `allowedTouchTypes`, because the
+        // policy can arm mid-session and a static array would not hear about it.
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldReceive touch: UITouch
+        ) -> Bool {
+            PencilInputPolicy.noteTouches([touch])
+            return !PencilInputPolicy.shouldIgnore(touch)
         }
 
         @objc func handleSingleTap(_ recognizer: UITapGestureRecognizer) {

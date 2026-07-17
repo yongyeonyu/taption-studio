@@ -220,6 +220,19 @@ extension VolumeSliderTrackUIView: UIGestureRecognizerDelegate {
         return true
     }
 
+    /// pan/tap이 window에 직접 붙어 있어(위 didMoveToWindow) 손바닥이 화면 어디에 닿든
+    /// 이 제스처까지 도달합니다. iOS에는 palm 터치 타입이 없어 손바닥은 손가락과 똑같은
+    /// `.direct`로 들어오므로 모양으로 걸러낼 방법이 없고, Pencil이 살아있는 동안
+    /// non-Pencil 터치를 받지 않는 것만이 유일한 방어입니다. 터치 단위로 판정하므로
+    /// 세션 도중 정책이 켜져도 무효화할 상태가 없습니다.
+    /// 정책이 잠들어 있으면 `shouldIgnore`가 false → 기존과 동일하게 모두 통과합니다.
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldReceive touch: UITouch
+    ) -> Bool {
+        return !PencilInputPolicy.shouldIgnore(touch)
+    }
+
     func gestureRecognizer(
         _ gestureRecognizer: UIGestureRecognizer,
         shouldRequireFailureOf otherGestureRecognizer: UIGestureRecognizer

@@ -88,6 +88,10 @@ final class TimelineTrackpadUIView: UIView {
         case none
         case doubleTap
         case editingDismiss
+        // A resting palm arrives as several `.direct` touches, which this
+        // surface's count-based branching reads as a deliberate two-finger
+        // slice. Latching the sequence keeps it out of every mode.
+        case palm
     }
 
     enum InteractionMode {
@@ -353,15 +357,35 @@ final class TimelineTrackpadUIView: UIView {
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        for touch in touches {
+        // The policy arms itself from real Pencil contact, so it has to see the
+        // whole set — including the touches filtered out on the next line.
+        PencilInputPolicy.noteTouches(touches)
+        let editingTouches = PencilInputPolicy.admissible(touches)
+        guard !editingTouches.isEmpty else {
+            // A rejected touch must never reach activeTouches/startTouchPoints:
+            // every mode here branches on `count`, so one tracked palm contact is
+            // already enough to read as a two-finger slice and cut the timeline.
+            // Latch only when nothing admissible is in flight — a Pencil already
+            // mid-drag owns suppressedTouchSequence and must keep moving.
+            if activeTouches.isEmpty {
+                suppressedTouchSequence = .palm
+            }
+            return
+        }
+        // The Pencil owns the sequence now; a palm that landed first cannot go on
+        // suppressing it.
+        if suppressedTouchSequence == .palm {
+            suppressedTouchSequence = .none
+        }
+        for touch in editingTouches {
             let point = touch.location(in: self)
             activeTouches[touch] = point
             startTouchPoints[touch] = point
         }
-        if activeTouches.count == touches.count {
+        if activeTouches.count == editingTouches.count {
             beginTouchLatencySequence()
         }
-        logTouchInput(phase: "began", touches: touches, event: event)
+        logTouchInput(phase: "began", touches: editingTouches, event: event)
         beginKeyboardPreservingTouchIfNeeded()
         refreshTouchPoints(immediate: true)
         guard suppressedTouchSequence == .none else {
@@ -371,7 +395,7 @@ final class TimelineTrackpadUIView: UIView {
             suppressedTouchSequence = .editingDismiss
             return
         }
-        if handlePossibleDoubleTap(touches) {
+        if handlePossibleDoubleTap(editingTouches) {
             return
         }
         beginModeIfNeeded()
@@ -379,14 +403,20 @@ final class TimelineTrackpadUIView: UIView {
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard suppressedTouchSequence == .none else { return }
+        // PencilInputPolicy arms mid-gesture, so it cannot be re-asked here without
+        // freezing a finger it admitted while dormant. Membership in activeTouches
+        // is the durable record of what touchesBegan admitted, and a palm was never
+        // written there — tracked-ness rejects its `.direct` moves on its own.
+        let editingTouches = touches.filter { activeTouches[$0] != nil }
+        guard !editingTouches.isEmpty else { return }
         let moveBeganUptime = CACurrentMediaTime()
         currentMoveBeganUptime = moveBeganUptime
-        recordDragMove(touches: touches, event: event, at: moveBeganUptime)
-        for touch in touches {
+        recordDragMove(touches: editingTouches, event: event, at: moveBeganUptime)
+        for touch in editingTouches {
             activeTouches[touch] = touch.location(in: self)
         }
-        projectedSingleFingerVisualPoint = projectedSingleFingerPoint(for: touches, event: event)
-        projectedTwoFingerVisualSample = projectedTwoFingerSample(for: touches, event: event)
+        projectedSingleFingerVisualPoint = projectedSingleFingerPoint(for: editingTouches, event: event)
+        projectedTwoFingerVisualSample = projectedTwoFingerSample(for: editingTouches, event: event)
         defer {
             projectedSingleFingerVisualPoint = nil
             projectedTwoFingerVisualSample = nil
@@ -646,32 +676,52 @@ final class TimelineTrackpadUIView: UIView {
     }
 
     private func finishEndedTouches(_ touches: Set<UITouch>, phase: String, event: UIEvent?) {
+        // Teardown answers to tracked-ness, never to the policy. PencilInputPolicy
+        // arms mid-gesture, so a finger admitted while dormant reports itself
+        // inadmissible by the time it lifts; releasing only what the policy still
+        // likes would strand that finger in activeTouches with its mode, keyboard
+        // session and latency sequence open for the rest of the process. Whatever
+        // touchesBegan admitted, this releases — cancelled included, since
+        // PalmRejectionSwallowGestureRecognizer's cancelsTouchesInView routes the
+        // most easily-mistaken touches through exactly this path.
+        let editingTouches = touches.filter { activeTouches[$0] != nil }
+        guard !editingTouches.isEmpty else {
+            // Nothing tracked is lifting, so nothing here owns a mode, a latency
+            // sequence or an entry to release — and the teardown below would end a
+            // Pencil drag still on the glass. A swallowed palm only owes the latch
+            // back, whether it ends or is cancelled.
+            if suppressedTouchSequence == .palm {
+                suppressedTouchSequence = .none
+            }
+            return
+        }
         let now = CACurrentMediaTime()
         // Prediction is presentation-only. Commit/cancel always resolves from
         // UIKit's actual terminal touch locations.
-        for touch in touches where activeTouches[touch] != nil {
+        for touch in editingTouches {
             activeTouches[touch] = touch.location(in: self)
         }
         markMultiTouchInteractionTimestampIfNeeded(now: now)
-        if handleSystemDoubleTap(touches, currentTime: now) {
-            logTouchInput(phase: phase, touches: touches, event: event, flush: true)
+        if handleSystemDoubleTap(editingTouches, currentTime: now) {
+            logTouchInput(phase: phase, touches: editingTouches, event: event, flush: true)
             return
         }
         if suppressedTouchSequence != .none {
-            finishSuppressedTap(touches)
-            logTouchInput(phase: phase, touches: touches, event: event, flush: true)
+            finishSuppressedTap(editingTouches)
+            logTouchInput(phase: phase, touches: editingTouches, event: event, flush: true)
             return
         }
         updateSingleTapCandidateIfNeeded()
-        let endingAllActiveTouches = touches.allSatisfy { activeTouches[$0] != nil }
-            && touches.count >= activeTouches.count
+        // editingTouches is a subset of activeTouches by construction above, so the
+        // counts alone settle whether the whole gesture is lifting.
+        let endingAllActiveTouches = editingTouches.count >= activeTouches.count
         finishCurrentMode(endingAllActiveTouches: endingAllActiveTouches)
-        for touch in touches {
+        for touch in editingTouches {
             activeTouches.removeValue(forKey: touch)
             startTouchPoints.removeValue(forKey: touch)
         }
         refreshTouchPoints(immediate: true)
-        logTouchInput(phase: phase, touches: touches, event: event, flush: activeTouches.isEmpty)
+        logTouchInput(phase: phase, touches: editingTouches, event: event, flush: activeTouches.isEmpty)
         if activeTouches.isEmpty {
             endKeyboardPreservingTouchIfNeeded()
             mode = .none
@@ -1159,6 +1209,11 @@ final class TimelineTrackpadUIView: UIView {
         let summaryTouchCount = activeTouches.isEmpty
             ? max(activeTouches.count, diagnostic.maxChangedTouchCount)
             : activeTouches.count
+        // Deliberately NOT diagnosticInputKind(): analyze_nle_perceived_delay.py
+        // requires input_kind == "touch" on this event and
+        // analyze_device_timeline_log.py drops any drag summary outside
+        // {touch, multi_touch}, so a "pencil" here would silently delete Pencil
+        // drags from the perf gate. The per-touch events below carry the type.
         let summaryInputKind = summaryTouchCount >= 2
             || summaryTouchWindowKind == "two_finger_slice"
             || summaryTouchWindowKind == "pinch"
@@ -1202,7 +1257,7 @@ final class TimelineTrackpadUIView: UIView {
             coalescedTouchCount: coalescedTouchCount(for: touches, event: event),
             predictedTouchCount: predictedTouchCount(for: touches, event: event),
             mode: String(describing: mode),
-            inputKind: activeTouches.count >= 2 ? "multi_touch" : "touch",
+            inputKind: diagnosticInputKind(),
             screenMode: preservesKeyboardOnTouch ? "editor_text_editing" : "editor",
             location: location,
             allowsTwoFingerSlice: allowsTwoFingerSlice,
@@ -1230,7 +1285,7 @@ final class TimelineTrackpadUIView: UIView {
             coalescedTouchCount: 0,
             predictedTouchCount: 0,
             mode: modeName,
-            inputKind: activeTouches.count >= 2 ? "multi_touch" : "touch",
+            inputKind: diagnosticInputKind(),
             screenMode: preservesKeyboardOnTouch ? "editor_text_editing" : "editor",
             location: location,
             allowsTwoFingerSlice: allowsTwoFingerSlice,
@@ -1279,7 +1334,7 @@ final class TimelineTrackpadUIView: UIView {
             coalescedTouchCount: 0,
             predictedTouchCount: 0,
             mode: modeName,
-            inputKind: activeTouches.count >= 2 ? "multi_touch" : "touch",
+            inputKind: diagnosticInputKind(),
             screenMode: preservesKeyboardOnTouch ? "editor_text_editing" : "editor",
             location: location,
             allowsTwoFingerSlice: allowsTwoFingerSlice,
@@ -1332,6 +1387,19 @@ final class TimelineTrackpadUIView: UIView {
         touches.reduce(0) { count, touch in
             count + (event?.predictedTouches(for: touch)?.count ?? 0)
         }
+    }
+
+    /// `.pencil` is the one touch type this surface can tell apart — and it is
+    /// exactly the one palm rejection turns on — so reporting it makes a rejected
+    /// palm provable on-device: an armed session logs Pencil sequences and no
+    /// `.direct` ones at all. Only `.pencil` is new; `.direct` keeps reporting
+    /// "touch" and 2+ touches keep reporting "multi_touch", because both strings
+    /// are already parsed by the log analyzers.
+    private func diagnosticInputKind() -> String {
+        if activeTouches.count >= 2 {
+            return "multi_touch"
+        }
+        return activeTouches.keys.first?.type == .pencil ? "pencil" : "touch"
     }
 
     private func diagnosticTouchLocation() -> CGPoint {

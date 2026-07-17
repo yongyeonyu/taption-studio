@@ -1933,6 +1933,13 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
         var onTouchPhaseChanged: ((TouchPhase, CGPoint) -> Void)?
         var touchExclusionRects: [CGRect] = []
 
+        // The record of what `.began` forwarded, and the only thing the terminal
+        // phases may consult. Admissibility is decided once, at `.began`: the
+        // policy arms mid-gesture, so re-asking it here would let a touch we
+        // already opened a scrub for report itself inadmissible on the way out,
+        // and the downstream handler has no other way out of a drag.
+        private var trackedTouches: Set<UITouch> = []
+
         override init(frame: CGRect) {
             super.init(frame: frame)
             isOpaque = false
@@ -1949,29 +1956,47 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
             return !touchExclusionRects.contains { $0.contains(point) }
         }
 
+        // Scrubbing is an editing surface, so a resting palm must never reach the
+        // playhead while the Pencil is live. `Set` has no defined order, so an
+        // unfiltered `first` lets a palm outrank the Pencil in the same event.
         override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-            guard let point = touches.first?.location(in: self) else { return }
+            PencilInputPolicy.noteTouches(touches)
+            let admitted = PencilInputPolicy.admissible(touches)
+            guard let point = admitted.first?.location(in: self) else { return }
+            trackedTouches.formUnion(admitted)
             onTouchPhaseChanged?(.began, point)
         }
 
         override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
-            guard let point = touches.first?.location(in: self) else { return }
+            guard let point = PencilInputPolicy.admissible(touches).first?.location(in: self) else { return }
             onTouchPhaseChanged?(.moved, point)
         }
 
         override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
-            guard let point = touches.first?.location(in: self) else { return }
-            onTouchPhaseChanged?(.ended, point)
+            forwardTerminalPhase(.ended, for: touches)
         }
 
+        // PalmRejectionSwallowGestureRecognizer's cancelsTouchesInView makes this
+        // the delivery path for exactly the touches a naive filter would drop, so
+        // it is the worst possible place to consult the policy.
         override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
-            let point = touches.first?.location(in: self) ?? .zero
-            onTouchPhaseChanged?(.cancelled, point)
+            forwardTerminalPhase(.cancelled, for: touches)
+        }
+
+        // A palm lifting or being cancelled mid-stroke must not end the scrub the
+        // Pencil is still driving. Tracked-ness already encodes that: the palm was
+        // refused at `.began`, so it is absent here and terminates nothing.
+        private func forwardTerminalPhase(_ phase: TouchPhase, for touches: Set<UITouch>) {
+            let terminating = touches.intersection(trackedTouches)
+            guard !terminating.isEmpty else { return }
+            trackedTouches.subtract(terminating)
+            onTouchPhaseChanged?(phase, terminating.first?.location(in: self) ?? .zero)
         }
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
             if window == nil {
+                trackedTouches.removeAll()
                 onTouchPhaseChanged?(.cancelled, .zero)
             }
         }

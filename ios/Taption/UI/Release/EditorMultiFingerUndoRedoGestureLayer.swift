@@ -207,6 +207,21 @@ struct EditorMultiFingerUndoRedoGestureLayer: UIViewRepresentable {
             true
         }
 
+        /// These recognizers live on the `UIWindow`, so their reach is the whole
+        /// display, and a multi-finger tap is precisely the shape of a resting palm:
+        /// several simultaneous contacts that iOS reports as `.direct`, identical to
+        /// deliberate fingers (there is no palm touch type to test for). Filtering
+        /// per touch — rather than disabling the recognizers — is what lets the gate
+        /// take effect the instant the policy arms mid-session, with nothing to
+        /// invalidate. `shouldIgnore` is false while the policy is dormant, so every
+        /// touch is admitted exactly as before.
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldReceive touch: UITouch
+        ) -> Bool {
+            !PencilInputPolicy.shouldIgnore(touch)
+        }
+
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
             guard let tapRecognizer = gestureRecognizer as? UITapGestureRecognizer else {
                 return true
