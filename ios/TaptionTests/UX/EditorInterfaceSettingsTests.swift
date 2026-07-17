@@ -66,8 +66,6 @@ struct EditorInterfaceSettingsTests {
         #expect(base.updatingPortraitKeyboardPosition(.aboveTrackpad).portraitKeyboardPosition == .aboveTrackpad)
         #expect(base.toggledPortraitKeyboardPosition().portraitKeyboardPosition == .aboveTrackpad)
         #expect(!base.whiteModeEnabled)
-        #expect(base.updatingDiamondHandlePosition(.below).diamondHandlePosition == .below)
-        #expect(base.updatingDiamondHandlePosition(.both).diamondHandlePosition == .both)
         #expect(base.updatingVideoExportFormat(.mp4).videoExportFormat == .mp4)
         #expect(base.updatingSubtitleSaveFormat(.speakerColorTags).subtitleSaveFormat == .speakerColorTags)
         #expect(abs(liftedFloor.waveformFloor - EditorInterfaceSettings.maximumWaveformFloor) < 0.0001)
@@ -119,21 +117,6 @@ struct EditorInterfaceSettingsTests {
         #expect(invalid.voiceInputMicrophoneGainDecibels == 0)
         #expect(stepped.voiceInputMicrophoneGainDecibels == 12)
         #expect(decoded.voiceInputMicrophoneGainDecibels == 6)
-    }
-
-    @Test func diamondHandlePositionDefaultsBothAndPersistsBelowOrAbove() throws {
-        let below = EditorInterfaceSettings(diamondHandlePosition: .below)
-        let above = EditorInterfaceSettings(diamondHandlePosition: .above)
-        let belowData = try JSONEncoder().encode(below)
-        let aboveData = try JSONEncoder().encode(above)
-        let belowDecoded = try JSONDecoder().decode(EditorInterfaceSettings.self, from: belowData)
-        let aboveDecoded = try JSONDecoder().decode(EditorInterfaceSettings.self, from: aboveData)
-
-        #expect(EditorInterfaceSettings().diamondHandlePosition == .both)
-        #expect(below.diamondHandlePosition == .below)
-        #expect(above.diamondHandlePosition == .above)
-        #expect(belowDecoded.diamondHandlePosition == .below)
-        #expect(aboveDecoded.diamondHandlePosition == .above)
     }
 
     @Test func trackpadToolColumnSideDefaultsRightAndPersistsLeft() throws {
@@ -335,6 +318,26 @@ struct EditorInterfaceSettingsTests {
         #expect(jsonObject["waveformResolution"] == nil)
     }
 
+    /// A `diamondHandlePosition` key is present in every settings payload written
+    /// by a shipped build, including the `above`/`below` values the owner retired;
+    /// dropping the coding key must not make those undecodable.
+    @Test func legacyDiamondHandlePositionKeyStillDecodesAndDoesNotReencode() throws {
+        let legacyData = try #require(
+            #"{"diamondHandlePosition":"above","waveformHeightScale":1.4,"textSizeStep":2}"#
+                .data(using: .utf8)
+        )
+
+        let decoded = try JSONDecoder().decode(EditorInterfaceSettings.self, from: legacyData)
+        let encoded = try JSONEncoder().encode(decoded)
+        let jsonObject = try #require(
+            JSONSerialization.jsonObject(with: encoded) as? [String: Any]
+        )
+
+        #expect(abs(decoded.waveformHeightScale - 1.4) < 0.0001)
+        #expect(decoded.textSizeStep == 2)
+        #expect(jsonObject["diamondHandlePosition"] == nil)
+    }
+
     @Test func waveformDisplayHelpersApplyFloorAndHeightWithoutReloadState() {
         let settings = EditorInterfaceSettings(
             waveformFloor: 0.25,
@@ -349,45 +352,43 @@ struct EditorInterfaceSettingsTests {
         #expect(settings.waveformAmplitude(forPeak: 0.8, availableHeight: 80) > 20)
     }
 
-    @Test func waveformVADPresetLevelClampsAndForcesPresetMode() {
+    @Test func waveformVADPresetLevelClampsToTheZeroToTwentyRange() {
         let base = EditorInterfaceSettings()
         let low = base.updatingWaveformVADPresetLevel(-99)
         let high = base.updatingWaveformVADPresetLevel(99)
 
-        #expect(low.waveformVADSelectionMode == .preset)
         #expect(low.waveformVADPresetLevel == WaveformVADSensitivitySettings.minimumPresetLevel)
-        #expect(high.waveformVADSelectionMode == .preset)
         #expect(high.waveformVADPresetLevel == WaveformVADSensitivitySettings.maximumPresetLevel)
+        #expect(WaveformVADSensitivitySettings.minimumPresetLevel == 0)
+        #expect(WaveformVADSensitivitySettings.maximumPresetLevel == 20)
+        #expect(EditorInterfaceSettings().waveformVADPresetLevel == 10)
     }
 
-    @Test func waveformVADEffectiveSettingsUsePresetOrCustomMode() {
-        let presetSettings = EditorInterfaceSettings(
-            waveformVADSelectionMode: .preset,
-            waveformVADPresetLevel: 9
-        )
-        let customSettings = presetSettings.updatingWaveformVADCustomSettings(
-            WaveformVADSensitivitySettings(
-                mode: 1,
-                frameDurationMilliseconds: 30,
-                minimumSpeechDuration: 0.44,
-                silenceHoldDuration: 0.12,
-                leadingPadding: 0.01,
-                trailingPadding: 0.03,
-                mergeGapTolerance: 0.01,
-                energyThreshold: 0.09,
-                energyMinimumSpeechDuration: 0.16,
-                energySilenceHoldDuration: 0.03,
-                energyLeadingPadding: 0.0,
-                energyTrailingPadding: 0.01,
-                minimumIntersectionDuration: 0.08,
-                dynamicNoiseMultiplier: 2.9,
-                dynamicPeakFactor: 0.31
-            )
-        )
+    /// VAD tuning is one 0...20 preset (owner), so the preset curve is the only
+    /// thing that resolves to the engine — there is no longer a custom override.
+    @Test func waveformVADEffectiveSettingsAlwaysResolveThroughThePreset() {
+        for level in 0...20 {
+            let settings = EditorInterfaceSettings(waveformVADPresetLevel: level)
+            #expect(settings.effectiveWaveformVADSettings == WaveformVADSensitivitySettings.preset(level: level))
+        }
+    }
 
-        #expect(presetSettings.effectiveWaveformVADSettings == WaveformVADSensitivitySettings.preset(level: 9))
-        #expect(customSettings.waveformVADSelectionMode == .custom)
-        #expect(customSettings.effectiveWaveformVADSettings == customSettings.waveformVADCustomSettings.normalized)
+    /// `preset(level:)` is the inverse of `presetLevel(matching:)` across the whole
+    /// range, which is what lets a project restore the level it was saved with.
+    @Test func waveformVADPresetLevelRoundTripsThroughTheResolvedBlob() {
+        for level in 0...20 {
+            let resolved = WaveformVADSensitivitySettings.preset(level: level)
+            #expect(WaveformVADSensitivitySettings.presetLevel(matching: resolved) == level)
+        }
+    }
+
+    /// A blob the preset curve cannot express came from the retired custom path;
+    /// it has no faithful level, so a project carrying one restores to the default.
+    @Test func waveformVADOffCurveBlobHasNoMatchingPresetLevel() {
+        var offCurve = WaveformVADSensitivitySettings.preset(level: 10)
+        offCurve.mode = 0
+
+        #expect(WaveformVADSensitivitySettings.presetLevel(matching: offCurve) == nil)
     }
 
     @Test func waveformVADPresetTwentyMapsToHighestSensitivity() {
@@ -408,34 +409,42 @@ struct EditorInterfaceSettingsTests {
         let settings = EditorInterfaceSettings(
             waveformVADEnabled: false,
             waveformVADNoiseSuppressionEnabled: true,
-            waveformVADSelectionMode: .custom,
-            waveformVADPresetLevel: 2,
-            waveformVADCustomSettings: WaveformVADSensitivitySettings(
-                mode: 2,
-                frameDurationMilliseconds: 10,
-                minimumSpeechDuration: 0.18,
-                silenceHoldDuration: 0.09,
-                leadingPadding: 0.01,
-                trailingPadding: 0.04,
-                mergeGapTolerance: 0.012,
-                energyThreshold: 0.05,
-                energyMinimumSpeechDuration: 0.10,
-                energySilenceHoldDuration: 0.04,
-                energyLeadingPadding: 0.01,
-                energyTrailingPadding: 0.02,
-                minimumIntersectionDuration: 0.04,
-                dynamicNoiseMultiplier: 2.2,
-                dynamicPeakFactor: 0.20
-            )
+            waveformVADPresetLevel: 2
         )
         let data = try JSONEncoder().encode(settings)
         let decoded = try JSONDecoder().decode(EditorInterfaceSettings.self, from: data)
 
         #expect(decoded.waveformVADEnabled == false)
         #expect(decoded.waveformVADNoiseSuppressionEnabled == true)
-        #expect(decoded.waveformVADSelectionMode == .custom)
         #expect(decoded.waveformVADPresetLevel == 2)
-        #expect(decoded.waveformVADCustomSettings == settings.waveformVADCustomSettings.normalized)
+    }
+
+    /// Every settings payload written by a shipped build carries
+    /// `waveformVADSelectionMode` — including the `custom` value the owner retired,
+    /// and `waveformVADCustomSettings` alongside it. Neither is a coding key now.
+    /// Decoding must ignore both rather than throw: `decodeIfPresent` on a retired
+    /// enum case throws `dataCorrupted`, which would fail the WHOLE settings decode
+    /// and silently reset every unrelated preference to its default.
+    @Test func legacyWaveformVADCustomModePayloadStillDecodesAndDoesNotReencode() throws {
+        let legacyData = try #require(
+            #"{"waveformVADSelectionMode":"custom","waveformVADCustomSettings":{"mode":0,"frameDurationMilliseconds":30,"minimumSpeechDuration":0.44,"silenceHoldDuration":0.12,"leadingPadding":0.01,"trailingPadding":0.03,"mergeGapTolerance":0.01,"energyThreshold":0.09,"energyMinimumSpeechDuration":0.16,"energySilenceHoldDuration":0.03,"energyLeadingPadding":0,"energyTrailingPadding":0.01,"minimumIntersectionDuration":0.08,"dynamicNoiseMultiplier":2.9,"dynamicPeakFactor":0.31},"waveformVADPresetLevel":7,"textSizeStep":2,"accentTheme":"green"}"#
+                .data(using: .utf8)
+        )
+
+        let decoded = try JSONDecoder().decode(EditorInterfaceSettings.self, from: legacyData)
+        let encoded = try JSONEncoder().encode(decoded)
+        let jsonObject = try #require(
+            JSONSerialization.jsonObject(with: encoded) as? [String: Any]
+        )
+
+        // The stored level keeps its meaning: the range was already 0...20.
+        #expect(decoded.waveformVADPresetLevel == 7)
+        #expect(decoded.effectiveWaveformVADSettings == WaveformVADSensitivitySettings.preset(level: 7))
+        // Unrelated preferences survive a payload that names the retired mode.
+        #expect(decoded.textSizeStep == 2)
+        #expect(decoded.accentTheme == .green)
+        #expect(jsonObject["waveformVADSelectionMode"] == nil)
+        #expect(jsonObject["waveformVADCustomSettings"] == nil)
     }
 
     @Test func waveformVADTogglePersistsInNormalizedSettings() {

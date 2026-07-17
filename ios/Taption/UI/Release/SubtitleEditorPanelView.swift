@@ -346,6 +346,18 @@ struct SubtitleEditorPanelView: View {
         )
     }
 
+    /// Owner directive: while playback runs the panel paints NO selection
+    /// chrome; the highlight returns on pause. Paint only — the follow path
+    /// (`effectiveActiveSubtitleID`, `blocksActiveAutoScroll`, `visibleTarget`)
+    /// keeps reading the bus value so auto-scroll still tracks the playhead.
+    private var renderedActiveSubtitleID: UUID? {
+        isPlaying ? nil : effectiveActiveSubtitleID
+    }
+
+    private var renderedSelectedSubtitleID: UUID? {
+        isPlaying ? nil : effectiveSelectedSubtitleID
+    }
+
     private var blocksActiveAutoScroll: Bool {
         SubtitleEditorPlaybackBusFollowPolicy.blocksActiveAutoScroll(
             parameterSelectedSubtitleID: selectedSubtitleID,
@@ -355,8 +367,8 @@ struct SubtitleEditorPanelView: View {
 
     @ViewBuilder
     private func rowView(for segment: SubtitleSegment) -> some View {
-        let isActive = segment.id == effectiveActiveSubtitleID || segment.id == effectiveSelectedSubtitleID
-        let isSelected = segment.id == effectiveSelectedSubtitleID
+        let isActive = segment.id == renderedActiveSubtitleID || segment.id == renderedSelectedSubtitleID
+        let isSelected = segment.id == renderedSelectedSubtitleID
         let isOverlapping = overlappingSubtitleIDs.contains(segment.id)
         let displayIndex = viewportWindowCache.displayIndex(for: segment.id)
         let markerFramesInSegment = SubtitleRowMarkerPresentationPolicy.markerFrames(

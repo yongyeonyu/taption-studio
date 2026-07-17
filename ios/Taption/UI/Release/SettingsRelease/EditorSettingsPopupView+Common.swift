@@ -304,31 +304,6 @@ extension EditorSettingsPopupView {
         }
     }
 
-    func waveformVADSelectionButton(
-        title: String,
-        isSelected: Bool,
-        accessibilityID: String,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                Image(systemName: isSelected ? "checkmark.square.fill" : "square")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(
-                        isSelected
-                            ? editorInterfaceSettings.palette.accentPrimaryStroke
-                            : editorInterfaceSettings.palette.mutedText
-                    )
-                Text(title)
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-            }
-            .frame(minHeight: Metrics.footerButtonHeight, alignment: .leading)
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier(accessibilityID)
-    }
-
     func uiText(_ source: String) -> String {
         appUILocalization.text(source)
     }

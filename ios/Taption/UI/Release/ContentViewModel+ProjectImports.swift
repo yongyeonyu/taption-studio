@@ -561,8 +561,13 @@ extension ContentViewModel {
             restoredSettings.waveformVADEnabled = assetState.waveformVADEnabled
             restoredSettings.waveformVADNoiseSuppressionEnabled =
                 assetState.waveformVADNoiseSuppressionEnabled
-            restoredSettings.waveformVADSelectionMode = .custom
-            restoredSettings.waveformVADCustomSettings = assetState.waveformVADSettings
+            // A project stores the resolved VAD blob, not the level it came from.
+            // VAD tuning is one 0...20 preset now (owner), so recover the level the
+            // project was saved with; a blob the preset curve cannot express came
+            // from the retired custom path and restores to the default level.
+            restoredSettings.waveformVADPresetLevel =
+                WaveformVADSensitivitySettings.presetLevel(matching: assetState.waveformVADSettings)
+                ?? WaveformVADSensitivitySettings.defaultPresetLevel
             editorInterfaceSettings = restoredSettings.normalized
         }
 

@@ -297,33 +297,6 @@ extension EditorSettingsPopupView {
         )
     }
 
-    var diamondHandlePositionRow: some View {
-        segmentedSettingRow(
-            title: uiText(AppUIStrings.settingsDiamondHandlePositionTitle),
-            detail: uiText(AppUIStrings.settingsDiamondHandlePositionDetail),
-            selection: Binding(
-                get: { settings.diamondHandlePosition },
-                set: { onChange(settings.updatingDiamondHandlePosition($0)) }
-            ),
-            options: [
-                SettingsSegmentedOption(
-                    value: .above,
-                    title: uiText(AppUIStrings.settingsDiamondHandlePositionAboveTitle)
-                ),
-                SettingsSegmentedOption(
-                    value: .below,
-                    title: uiText(AppUIStrings.settingsDiamondHandlePositionBelowTitle)
-                ),
-                SettingsSegmentedOption(
-                    value: .both,
-                    title: uiText(AppUIStrings.settingsDiamondHandlePositionBothTitle)
-                )
-            ],
-            accessibilityID: "picker.settings.diamond_handle_position",
-            maxControlWidth: 210
-        )
-    }
-
     var playheadSliceActionRow: some View {
         segmentedSettingRow(
             title: uiText(AppUIStrings.settingsPlayheadSliceActionTitle),
@@ -641,7 +614,6 @@ extension EditorSettingsPopupView {
             trackpadHorizontalSensitivityRow
             trackpadToolColumnSideRow
             zoomWindowDurationRow
-            diamondHandlePositionRow
             playheadSliceActionRow
         }
     }

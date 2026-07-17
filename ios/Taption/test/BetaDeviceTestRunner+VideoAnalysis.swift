@@ -102,9 +102,7 @@ extension ContentViewModel {
             fields: [
                 "apply_identifier": .string("button.waveform_vad_run.apply"),
                 "start_identifier": .string("button.waveform_vad_run.start"),
-                "advanced_identifier": .string("button.waveform_vad_run.advanced"),
                 "apply_start_are_distinct": .bool(true),
-                "advanced_target": .string("editor_settings_speech"),
                 "vad_enabled": .bool(editorInterfaceSettings.waveformVADEnabled)
             ]
         )

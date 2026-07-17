@@ -71,7 +71,6 @@ struct EditorSettingsPopupView: View {
     var onDeleteUnusedWhisperModels: () -> Void = {}
     let waveformSpeechRegionLoadState: WaveformSpeechRegionLoadState
     let initialCategory: SettingsCategory
-    let opensWaveformVADAdvancedOnAppear: Bool
     let onChange: (EditorInterfaceSettings) -> Void
     let onRefreshUserDefault: () -> Void
     let onLoadUserDefault: () -> Void
@@ -95,14 +94,11 @@ struct EditorSettingsPopupView: View {
     // Declared unconditionally (like `isInternalSettingsPresented`); only the
     // internal-channel entry and the sheet below read it, both under `#if DEBUG`.
     @State var isTestConsolePresented = false
-    @State var isWaveformVADAdvancedPresented = false
     @State var originalSettingsSnapshot: EditorInterfaceSettings?
     @State var isSaveConfirmationPresented = false
     @State var shouldResyncWaveformVADDraftFromSettings = false
     @State var waveformVADDraftEnabled = EditorInterfaceSettings.defaultWaveformVADEnabled
-    @State var waveformVADDraftSelectionMode = EditorInterfaceSettings.defaultWaveformVADSelectionMode
     @State var waveformVADDraftPresetLevel = EditorInterfaceSettings.defaultWaveformVADPresetLevel
-    @State var waveformVADDraftSettings = WaveformVADSensitivitySettings.default
     @State var selectedCategory: SettingsCategory = .control
     @State var didApplyInitialNavigation = false
     // Owner-approved commercial-NLE UX candidate: keyboard shortcuts help.
@@ -113,21 +109,6 @@ struct EditorSettingsPopupView: View {
         } else {
             return SettingsCategory.allCases.filter { $0 != .speech }
         }
-    }
-
-    /// True while Advanced (entered from the video-analysis popup) is the only
-    /// thing the user should see; closing the advanced sheet then dismisses the
-    /// whole settings popup so the flow returns straight to the VAD menu.
-    var hidesBaseSettingsCard: Bool {
-        opensWaveformVADAdvancedOnAppear && isWaveformVADAdvancedPresented
-    }
-
-    /// In advanced-only mode there is no visible settings card to return to, so
-    /// closing the advanced sheet closes the whole settings popup (which routes
-    /// back to the video-analysis popup via `returnsToVideoAnalysisAfterSettings`).
-    func dismissSettingsIfAdvancedOnly() {
-        guard opensWaveformVADAdvancedOnAppear else { return }
-        onDismiss()
     }
 
     private var normalizedSelectedCategory: SettingsCategory {
@@ -252,20 +233,12 @@ struct EditorSettingsPopupView: View {
             .background(chromeStyle.popupBackground)
             .overlay(RoundedRectangle(cornerRadius: 0).stroke(chromeStyle.popupBorder, lineWidth: 1))
             .shadow(color: chromeStyle.badgeShadow, radius: 22, x: 0, y: 12)
-            // Advanced entered from the video-analysis popup shows ONLY the VAD
-            // advanced sheet — the base settings card stays hidden behind it
-            // (owner: "고급을 누르면 설정 팝업이 같이 뜨는데 뜨지 않게").
-            .opacity(hidesBaseSettingsCard ? 0 : 1)
-            .allowsHitTesting(!hidesBaseSettingsCard)
 
             if let activeInfoPopup {
                 infoPopupOverlay(activeInfoPopup)
             }
             if isInternalSettingsPresented, let internalBuildConfiguration {
                 internalSettingsOverlay(internalBuildConfiguration)
-            }
-            if isWaveformVADAdvancedPresented {
-                waveformVADAdvancedOverlay
             }
 
             if isSaveConfirmationPresented {
@@ -315,7 +288,6 @@ struct EditorSettingsPopupView: View {
             restoreWaveformVADDraft(from: settings)
             if !didApplyInitialNavigation {
                 selectedCategory = initialCategory
-                isWaveformVADAdvancedPresented = opensWaveformVADAdvancedOnAppear
                 didApplyInitialNavigation = true
             }
             normalizeSelectedCategory()

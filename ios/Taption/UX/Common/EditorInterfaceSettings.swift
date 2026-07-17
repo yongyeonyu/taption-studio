@@ -30,12 +30,6 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         case high
     }
 
-    enum DiamondHandlePosition: String, CaseIterable, Codable, Sendable {
-        case above
-        case below
-        case both
-    }
-
     enum TrackpadToolColumnSide: String, CaseIterable, Codable, Sendable {
         case left
         case right
@@ -77,7 +71,6 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         case waveformHeightScale
         case silenceRemovalThreshold
         case voiceInputLocaleIdentifier
-        case diamondHandlePosition
         case trackpadToolColumnSide
         case playbackWidgetPosition
         case portraitKeyboardPosition
@@ -87,9 +80,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         case showsSubtitlePreviewWidget
         case waveformVADEnabled
         case waveformVADNoiseSuppressionEnabled
-        case waveformVADSelectionMode
         case waveformVADPresetLevel
-        case waveformVADCustomSettings
         case enableMagnetSnapping
         case magnetSnappingStrengthStep
         case playheadSliceAction
@@ -137,7 +128,6 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     nonisolated static let defaultVoiceInputMicrophoneGainDecibels: Double = 0
     static let defaultWaveformVADEnabled = true
     static let defaultWaveformVADNoiseSuppressionEnabled = false
-    static let defaultWaveformVADSelectionMode: WaveformVADSelectionMode = .preset
     static let defaultWaveformVADPresetLevel = WaveformVADSensitivitySettings.defaultPresetLevel
     static let defaultSpecialButtonPlacements: [SpecialButtonCatalog] = SpecialButtonCatalog.defaultPlacements
     static let defaultSpecialButtonKeyBindings: [SpecialButtonKeyBinding] = []
@@ -155,7 +145,6 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     var waveformHeightScale: Double = defaultWaveformHeightScale
     var silenceRemovalThreshold: Double = defaultSilenceRemovalThreshold
     var voiceInputLocaleIdentifier: String? = nil
-    var diamondHandlePosition: DiamondHandlePosition = .both
     var trackpadToolColumnSide: TrackpadToolColumnSide = .right
     var playbackWidgetPosition: PlaybackWidgetPosition = .topOfTouchpad
     var portraitKeyboardPosition: PortraitKeyboardPosition = .belowTrackpad
@@ -165,9 +154,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     var showsSubtitlePreviewWidget = true
     var waveformVADEnabled = defaultWaveformVADEnabled
     var waveformVADNoiseSuppressionEnabled = defaultWaveformVADNoiseSuppressionEnabled
-    var waveformVADSelectionMode: WaveformVADSelectionMode = defaultWaveformVADSelectionMode
     var waveformVADPresetLevel = defaultWaveformVADPresetLevel
-    var waveformVADCustomSettings: WaveformVADSensitivitySettings = .default
     var enableMagnetSnapping = true
     var magnetSnappingStrengthStep = defaultMagnetSnappingStrengthStep
     var playheadSliceAction: TimelineSliceEditTarget = .clip
@@ -196,7 +183,6 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         rawWaveformHeightScale: Double,
         rawSilenceRemovalThreshold: Double,
         rawVoiceInputLocaleIdentifier: String?,
-        rawDiamondHandlePosition: DiamondHandlePosition,
         rawTrackpadToolColumnSide: TrackpadToolColumnSide,
         rawPlaybackWidgetPosition: PlaybackWidgetPosition,
         rawPortraitKeyboardPosition: PortraitKeyboardPosition,
@@ -206,9 +192,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         rawShowsSubtitlePreviewWidget: Bool,
         rawWaveformVADEnabled: Bool,
         rawWaveformVADNoiseSuppressionEnabled: Bool,
-        rawWaveformVADSelectionMode: WaveformVADSelectionMode,
         rawWaveformVADPresetLevel: Int,
-        rawWaveformVADCustomSettings: WaveformVADSensitivitySettings,
         rawEnableMagnetSnapping: Bool,
         rawMagnetSnappingStrengthStep: Int,
         rawPlayheadSliceAction: TimelineSliceEditTarget,
@@ -230,7 +214,6 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         waveformHeightScale = Self.clampedWaveformHeightScale(rawWaveformHeightScale)
         silenceRemovalThreshold = rawSilenceRemovalThreshold
         voiceInputLocaleIdentifier = Self.normalizedVoiceInputLocaleIdentifier(rawVoiceInputLocaleIdentifier)
-        diamondHandlePosition = rawDiamondHandlePosition
         trackpadToolColumnSide = rawTrackpadToolColumnSide
         playbackWidgetPosition = rawPlaybackWidgetPosition
         portraitKeyboardPosition = rawPortraitKeyboardPosition
@@ -240,9 +223,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         showsSubtitlePreviewWidget = rawShowsSubtitlePreviewWidget
         waveformVADEnabled = rawWaveformVADEnabled
         waveformVADNoiseSuppressionEnabled = rawWaveformVADNoiseSuppressionEnabled
-        waveformVADSelectionMode = rawWaveformVADSelectionMode
         waveformVADPresetLevel = Self.clampedWaveformVADPresetLevel(rawWaveformVADPresetLevel)
-        waveformVADCustomSettings = rawWaveformVADCustomSettings.normalized
         enableMagnetSnapping = rawEnableMagnetSnapping
         magnetSnappingStrengthStep = Self.clampedMagnetSnappingStrengthStep(rawMagnetSnappingStrengthStep)
         playheadSliceAction = rawPlayheadSliceAction
@@ -266,7 +247,6 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         waveformHeightScale: Double = defaultWaveformHeightScale,
         silenceRemovalThreshold: Double = defaultSilenceRemovalThreshold,
         voiceInputLocaleIdentifier: String? = nil,
-        diamondHandlePosition: DiamondHandlePosition = .both,
         trackpadToolColumnSide: TrackpadToolColumnSide = .right,
         playbackWidgetPosition: PlaybackWidgetPosition = .topOfTouchpad,
         portraitKeyboardPosition: PortraitKeyboardPosition = .belowTrackpad,
@@ -276,9 +256,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         showsSubtitlePreviewWidget: Bool = true,
         waveformVADEnabled: Bool = defaultWaveformVADEnabled,
         waveformVADNoiseSuppressionEnabled: Bool = defaultWaveformVADNoiseSuppressionEnabled,
-        waveformVADSelectionMode: WaveformVADSelectionMode = defaultWaveformVADSelectionMode,
         waveformVADPresetLevel: Int = defaultWaveformVADPresetLevel,
-        waveformVADCustomSettings: WaveformVADSensitivitySettings = .default,
         enableMagnetSnapping: Bool = true,
         magnetSnappingStrengthStep: Int = defaultMagnetSnappingStrengthStep,
         playheadSliceAction: TimelineSliceEditTarget = .clip,
@@ -301,7 +279,6 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawWaveformHeightScale: Self.clampedWaveformHeightScale(waveformHeightScale),
             rawSilenceRemovalThreshold: Self.clampedSilenceRemovalThreshold(silenceRemovalThreshold),
             rawVoiceInputLocaleIdentifier: voiceInputLocaleIdentifier,
-            rawDiamondHandlePosition: diamondHandlePosition,
             rawTrackpadToolColumnSide: trackpadToolColumnSide,
             rawPlaybackWidgetPosition: playbackWidgetPosition,
             rawPortraitKeyboardPosition: portraitKeyboardPosition,
@@ -311,9 +288,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawShowsSubtitlePreviewWidget: showsSubtitlePreviewWidget,
             rawWaveformVADEnabled: waveformVADEnabled,
             rawWaveformVADNoiseSuppressionEnabled: waveformVADNoiseSuppressionEnabled,
-            rawWaveformVADSelectionMode: waveformVADSelectionMode,
             rawWaveformVADPresetLevel: waveformVADPresetLevel,
-            rawWaveformVADCustomSettings: waveformVADCustomSettings,
             rawEnableMagnetSnapping: enableMagnetSnapping,
             rawMagnetSnappingStrengthStep: magnetSnappingStrengthStep,
             rawPlayheadSliceAction: playheadSliceAction,
@@ -339,7 +314,6 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawWaveformHeightScale: Self.clampedWaveformHeightScale(waveformHeightScale),
             rawSilenceRemovalThreshold: Self.clampedSilenceRemovalThreshold(silenceRemovalThreshold),
             rawVoiceInputLocaleIdentifier: voiceInputLocaleIdentifier,
-            rawDiamondHandlePosition: diamondHandlePosition,
             rawTrackpadToolColumnSide: trackpadToolColumnSide,
             rawPlaybackWidgetPosition: playbackWidgetPosition,
             rawPortraitKeyboardPosition: portraitKeyboardPosition,
@@ -349,9 +323,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawShowsSubtitlePreviewWidget: showsSubtitlePreviewWidget,
             rawWaveformVADEnabled: waveformVADEnabled,
             rawWaveformVADNoiseSuppressionEnabled: waveformVADNoiseSuppressionEnabled,
-            rawWaveformVADSelectionMode: waveformVADSelectionMode,
             rawWaveformVADPresetLevel: waveformVADPresetLevel,
-            rawWaveformVADCustomSettings: waveformVADCustomSettings,
             rawEnableMagnetSnapping: enableMagnetSnapping,
             rawMagnetSnappingStrengthStep: magnetSnappingStrengthStep,
             rawPlayheadSliceAction: playheadSliceAction,
@@ -404,13 +376,11 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         CGFloat(Self.trackpadHorizontalSensitivityMultiplier(for: trackpadHorizontalSensitivityStep))
     }
 
+    /// VAD tuning is one 0...20 preset (owner: the preset/custom mode selector and
+    /// the advanced 15-field editor are gone), so the preset curve is the only thing
+    /// that can reach the engine.
     var effectiveWaveformVADSettings: WaveformVADSensitivitySettings {
-        switch waveformVADSelectionMode {
-        case .preset:
-            return WaveformVADSensitivitySettings.preset(level: waveformVADPresetLevel)
-        case .custom:
-            return waveformVADCustomSettings.normalized
-        }
+        WaveformVADSensitivitySettings.preset(level: waveformVADPresetLevel)
     }
 
     static func trackpadHorizontalSensitivityMultiplier(for step: Double) -> Double {
@@ -495,12 +465,6 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     func updatingVoiceInputLocaleIdentifier(_ localeIdentifier: String?) -> EditorInterfaceSettings {
         var copy = self
         copy.voiceInputLocaleIdentifier = Self.normalizedVoiceInputLocaleIdentifier(localeIdentifier)
-        return copy.normalized
-    }
-
-    func updatingDiamondHandlePosition(_ position: DiamondHandlePosition) -> EditorInterfaceSettings {
-        var copy = self
-        copy.diamondHandlePosition = position
         return copy.normalized
     }
 
@@ -616,23 +580,9 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         return copy.normalized
     }
 
-    func updatingWaveformVADSelectionMode(_ mode: WaveformVADSelectionMode) -> EditorInterfaceSettings {
-        var copy = self
-        copy.waveformVADSelectionMode = mode
-        return copy.normalized
-    }
-
     func updatingWaveformVADPresetLevel(_ level: Int) -> EditorInterfaceSettings {
         var copy = self
-        copy.waveformVADSelectionMode = .preset
         copy.waveformVADPresetLevel = level
-        return copy.normalized
-    }
-
-    func updatingWaveformVADCustomSettings(_ customSettings: WaveformVADSensitivitySettings) -> EditorInterfaceSettings {
-        var copy = self
-        copy.waveformVADSelectionMode = .custom
-        copy.waveformVADCustomSettings = customSettings.normalized
         return copy.normalized
     }
 
@@ -686,7 +636,9 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         // for, so those payloads still decode and simply drop the value.
         let silenceRemovalThreshold = try container.decodeIfPresent(Double.self, forKey: .silenceRemovalThreshold) ?? Self.defaultSilenceRemovalThreshold
         let voiceInputLocaleIdentifier = try container.decodeIfPresent(String.self, forKey: .voiceInputLocaleIdentifier)
-        let diamondHandlePosition = try container.decodeIfPresent(DiamondHandlePosition.self, forKey: .diamondHandlePosition) ?? .both
+        // Settings written by shipped builds also carry a `diamondHandlePosition`
+        // key. Same reasoning as above: it is no longer requested, so an `above`
+        // or `below` payload still decodes and the retired choice drops.
         let trackpadToolColumnSide = try container.decodeIfPresent(TrackpadToolColumnSide.self, forKey: .trackpadToolColumnSide) ?? .right
         let playbackWidgetPosition = try container.decodeIfPresent(PlaybackWidgetPosition.self, forKey: .playbackWidgetPosition) ?? .topOfTouchpad
         let portraitKeyboardPosition = try container.decodeIfPresent(PortraitKeyboardPosition.self, forKey: .portraitKeyboardPosition) ?? .belowTrackpad
@@ -696,9 +648,13 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         let showsSubtitlePreviewWidget = try container.decodeIfPresent(Bool.self, forKey: .showsSubtitlePreviewWidget) ?? true
         let waveformVADEnabled = try container.decodeIfPresent(Bool.self, forKey: .waveformVADEnabled) ?? Self.defaultWaveformVADEnabled
         let waveformVADNoiseSuppressionEnabled = try container.decodeIfPresent(Bool.self, forKey: .waveformVADNoiseSuppressionEnabled) ?? Self.defaultWaveformVADNoiseSuppressionEnabled
-        let waveformVADSelectionMode = try container.decodeIfPresent(WaveformVADSelectionMode.self, forKey: .waveformVADSelectionMode) ?? Self.defaultWaveformVADSelectionMode
+        // Settings written by shipped builds carry `waveformVADSelectionMode` (whose
+        // "custom" case no longer exists) and `waveformVADCustomSettings`. Neither is
+        // a coding key now, and a keyed container only reads what it is asked for, so
+        // those payloads still decode and simply drop the values on the next save.
+        // Asking for the retired mode key would instead THROW on "custom" and take
+        // every unrelated preference down with it.
         let waveformVADPresetLevel = try container.decodeIfPresent(Int.self, forKey: .waveformVADPresetLevel) ?? Self.defaultWaveformVADPresetLevel
-        let waveformVADCustomSettings = try container.decodeIfPresent(WaveformVADSensitivitySettings.self, forKey: .waveformVADCustomSettings) ?? .default
         let enableMagnetSnapping = try container.decodeIfPresent(Bool.self, forKey: .enableMagnetSnapping) ?? true
         let magnetSnappingStrengthStep = try container.decodeIfPresent(Int.self, forKey: .magnetSnappingStrengthStep) ?? Self.defaultMagnetSnappingStrengthStep
         let playheadSliceAction = try container.decodeIfPresent(TimelineSliceEditTarget.self, forKey: .playheadSliceAction) ?? .clip
@@ -721,7 +677,6 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawWaveformHeightScale: waveformHeightScale,
             rawSilenceRemovalThreshold: Self.clampedSilenceRemovalThreshold(silenceRemovalThreshold),
             rawVoiceInputLocaleIdentifier: voiceInputLocaleIdentifier,
-            rawDiamondHandlePosition: diamondHandlePosition,
             rawTrackpadToolColumnSide: trackpadToolColumnSide,
             rawPlaybackWidgetPosition: playbackWidgetPosition,
             rawPortraitKeyboardPosition: portraitKeyboardPosition,
@@ -731,9 +686,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawShowsSubtitlePreviewWidget: showsSubtitlePreviewWidget,
             rawWaveformVADEnabled: waveformVADEnabled,
             rawWaveformVADNoiseSuppressionEnabled: waveformVADNoiseSuppressionEnabled,
-            rawWaveformVADSelectionMode: waveformVADSelectionMode,
             rawWaveformVADPresetLevel: waveformVADPresetLevel,
-            rawWaveformVADCustomSettings: waveformVADCustomSettings,
             rawEnableMagnetSnapping: enableMagnetSnapping,
             rawMagnetSnappingStrengthStep: magnetSnappingStrengthStep,
             rawPlayheadSliceAction: playheadSliceAction,
@@ -761,7 +714,6 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         try container.encode(normalized.waveformHeightScale, forKey: .waveformHeightScale)
         try container.encode(normalized.silenceRemovalThreshold, forKey: .silenceRemovalThreshold)
         try container.encodeIfPresent(normalized.voiceInputLocaleIdentifier, forKey: .voiceInputLocaleIdentifier)
-        try container.encode(normalized.diamondHandlePosition, forKey: .diamondHandlePosition)
         try container.encode(normalized.trackpadToolColumnSide, forKey: .trackpadToolColumnSide)
         try container.encode(normalized.playbackWidgetPosition, forKey: .playbackWidgetPosition)
         try container.encode(normalized.playheadSliceAction, forKey: .playheadSliceAction)
@@ -772,9 +724,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         try container.encode(normalized.showsSubtitlePreviewWidget, forKey: .showsSubtitlePreviewWidget)
         try container.encode(normalized.waveformVADEnabled, forKey: .waveformVADEnabled)
         try container.encode(normalized.waveformVADNoiseSuppressionEnabled, forKey: .waveformVADNoiseSuppressionEnabled)
-        try container.encode(normalized.waveformVADSelectionMode, forKey: .waveformVADSelectionMode)
         try container.encode(normalized.waveformVADPresetLevel, forKey: .waveformVADPresetLevel)
-        try container.encode(normalized.waveformVADCustomSettings.normalized, forKey: .waveformVADCustomSettings)
         try container.encode(normalized.enableMagnetSnapping, forKey: .enableMagnetSnapping)
         try container.encode(normalized.magnetSnappingStrengthStep, forKey: .magnetSnappingStrengthStep)
         try container.encode(normalized.showsSubtitleStartTime, forKey: .showsSubtitleStartTime)

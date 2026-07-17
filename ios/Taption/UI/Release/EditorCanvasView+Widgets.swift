@@ -435,7 +435,10 @@ extension EditorCanvasView {
             let suppressSubtitleEditorRowTextFocus = editingTimelineSubtitleID != nil
                 || isTimelineSubtitleTextFocused
             let subtitleEditorPlaybackTargetID = isPlaying ? (activeSubtitleID ?? selectedSubtitleID) : nil
-            let subtitleEditorEffectiveSelectedID = subtitleEditorPlaybackTargetID ?? selectedSubtitleID
+            // Owner directive: the playback row must not reach the panel's
+            // selection chrome while playing. `subtitleEditorPlaybackTargetID`
+            // stays live for the scroll-follow `visibleTarget:` below.
+            let subtitleEditorEffectiveSelectedID = selectedSubtitleID
             let subtitleEditorEffectiveScrollFollowSource: SubtitleEditorScrollFollowSource = isPlaying
                 ? .playback
                 : subtitleEditorScrollFollowSource
@@ -976,8 +979,6 @@ extension EditorCanvasView {
                     isWhisperRecognitionPopupPresented = false
                     isWaveformVADPopupPresented = false
                     editorSettingsInitialCategory = .control
-                    editorSettingsOpensWaveformVADAdvanced = false
-                    returnsToVideoAnalysisAfterSettings = false
                     onRefreshTemporaryWorkspaceUsage()
                     isEditorSettingsPopupPresented = true
                 },
@@ -1203,8 +1204,6 @@ extension EditorCanvasView {
                 preparePhoneMainMenuAction()
                 prepareNonTextPopupPresentation("editor_settings")
                 editorSettingsInitialCategory = .control
-                editorSettingsOpensWaveformVADAdvanced = false
-                returnsToVideoAnalysisAfterSettings = false
                 onRefreshTemporaryWorkspaceUsage()
                 isEditorSettingsPopupPresented = true
             },
