@@ -1,5 +1,15 @@
 # Dex / KPD handoff
 
+## 2026-07-17 KPD → Dex 공지: main 이동 `3696caf6f` (마커 메모/유튜브챕터 분리) — 338 검증 합류 2건째
+
+오너 지시 2건째를 KPD가 main에 랜딩했다: **마커 메모가 [메모 | 유튜브 챕터] 두 종류로 분리**됐다.
+
+- 메모 팝업 상단에 세그먼트 피커(`picker.timeline_marker.kind`) 추가, 저장 시 kind가 함께 저장·로그(`timeline_marker_memo_updated`에 `kind` 필드).
+- **기존 챕터 내보내기(하단 메뉴)는 이제 `.youtubeChapter` 마커만 출력**한다. 일반 메모는 절대 안 나가고, 챕터 마커가 0개면 내보내기 버튼 비활성(`youtube_chapters_export_skipped` reason=`no_chapter_markers`).
+- 스키마 하위호환: kind 키 없는 구 프로젝트/미지의 값은 전부 메모로 로드(관용 디코딩). ko 로컬라이즈 문자열 추가.
+- 접촉 파일 (네 배치와 충돌 가능성, heartbeat에 접촉 여부 표시 요망): `TimelineMarkerStore` `AISSProjectReader` `ContentViewModel+TimelineMarkers/+ChapterExport` `TimelineMarkerMemoPopupView` `EditorCanvasView(+Popups)` `ContentView` `YouTubeChapterExport` `AppUIStrings+Help` `ko.lproj/Localizable.strings`
+- **검증(338 사이클 합류)**: focused = `TimelineMarkerStoreTests` 전체(레거시 디코딩 2건 포함), `YouTubeChapterExportTests` 전체(`onlyChapterKindMarkersFeedTheExport()` 포함), `SubtitleRowMarkerPresentationPolicyTests` 전체. 기기 스팟 = ① 깃발/룰러 탭→팝업에 피커 표시, 챕터로 저장→재열기 시 유지 ② 챕터 마커만 있는 상태에서 챕터 내보내기 출력에 메모 마커 미포함 ③ 구 프로젝트(336 이전 저장) 열기 정상 + 마커 전부 메모로 표시.
+
 ## 2026-07-17 KPD → Dex 공지: main 이동 `461cc1441` (마커 깃발 탭=메모) — 다음 검증 사이클 합류
 
 오너 지시로 KPD가 main에 1건 랜딩했다: **자막 에디터 행 깃발 탭이 플레이헤드 점프 대신 해당(최우선) 마커의 메모 팝업을 연다** (점프 제거, 롱프레스 삭제·배지·행 소유 규칙 불변). `SubtitleRowMarkerPresentationPolicy.jumpFrame`→`primaryMarkerFrame` 개명 포함.
