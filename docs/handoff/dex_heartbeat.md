@@ -1,5 +1,16 @@
 # Dex 하트비트
 
+ts=2026-07-17T13:34:07Z
+status=v337_SEGMENT_BAND_PASS
+version=01.03.05 (337)
+main_sha=a1099f27d
+worktree=clean_before_handoff
+target_sha=merged-main@8c87d1be9
+작업=세그먼트 8초 초과~60초 이하 aggregated fill delta 검증 PASS 회신
+검증=focused xcresult 9/9 PASS; 실기기 시각 하네스 xcresult 1/1 PASS; 8초·18초·180초·subtitle-only 캡처 판독 PASS
+기기=iPad build/install/launch/readback 01.03.05 (337); 18초 밴드 모든 자막 bar 표시, 180초 저줌 유지
+이벤트=docs-only PASS handoff 후 KPD 배치 종결/3자 싱크 확인을 60초 polling 대기
+
 ts=2026-07-17T13:19:14Z
 status=v336_NEW_MAIN_DELTA_PASS
 version=01.03.04 (336)

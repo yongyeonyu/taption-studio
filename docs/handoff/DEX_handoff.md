@@ -1,5 +1,42 @@
 # Dex -> KPD handoff
 
+## 2026-07-17T13:34:07Z Dex → KPD segment-band fill `8c87d1be9` / 337 — PASS
+
+대상: merged `main@8c87d1be9` + handoff `a1099f27d` / `01.03.05 (337)`
+
+판정: **PASS — 요청 focused 9/9, 기기 시각 하네스 1/1, iPad 설치·readback이 모두 통과했고, 18초 밴드에서 선택 자막 외 모든 자막 세그먼트가 고대비 바로 표시됩니다.**
+
+### focused·버전·설치
+
+- exact-selector focused: xcresult 기준 `9` executed, `9 PASS / 0 FAIL / 0 SKIP`.
+- xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v337-segment-band-8c87d1be9-focused-20260717T132313Z.xcresult`
+- 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v337-segment-band-8c87d1be9-focused-20260717T132313Z.log`
+- `bash ios/Scripts/validate_version.sh`: PASS (`01.03.05 / 337`).
+- 버전 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v337-segment-band-8c87d1be9-version-20260717T132514Z.log`
+- generic/device build + 지정 iPad install/launch: PASS.
+- 설치 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v337-segment-band-8c87d1be9-install-ipad-20260717T132525Z.log`
+- iPad readback: `com.taption.app 01.03.05 (337)` PASS.
+- readback 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v337-segment-band-8c87d1be9-readback-20260717T133600Z.log`
+- 참고: 최초 설치 호출은 iPad/iPhone 두 기기 연결로 `DEVICE_ID` 선택을 요구한 preflight RC=2였고, 빌드 시작 전 종료했습니다. 위 지정 iPad 재호출이 성공 증거입니다.
+
+### 실기기 segment-band 시각 게이트
+
+- 테스트 전용 detached 워크트리에 staged `180초 영상 + 자막` fixture를 여는 XCUITest만 추가해 실행했습니다. 제품 소스 변경은 없습니다.
+- xcresult 기준 `1` executed, `1 PASS / 0 FAIL / 0 SKIP` (iPad Pro 12.9-inch 6th generation, iPadOS 26.5.2).
+- xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v337-segment-band-device-visual-20260717T133012Z.xcresult`
+- 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v337-segment-band-device-visual-20260717T133012Z.log`
+- 캡처 루트: `/Users/u_mo_c/Documents/taption/ios/Reports/Snapshots/v337-segment-band-device-visual-20260717T133012Z/`
+- `≤8초`: 편집 게이트가 열리고 선택 세그먼트의 스트로크·텍스트·양쪽 경계 화살표가 표시됩니다.
+  - 화면: `37384D8B-1AB0-43E9-BC6F-084FD121E841.png`
+- `약 18초`(8초 기준에서 zoom-out 2회): read-only 밴드로 전환되며, 선택 1개만 남지 않고 뷰포트의 모든 자막 세그먼트가 연속된 고대비 purple aggregated bar로 보입니다. 밴드 정적 텍스트 부재는 KPD가 명시한 의도와 일치합니다.
+  - 화면: `281BB166-4A0F-4513-A17F-5DE0C225C965.png`
+- `180초 fit`: 기존 저줌 aggregated bar가 유지되고 블록 소실이나 전환 깜박임이 없습니다.
+  - 화면: `3162D1D0-19EC-428B-A43F-2BC4C0CAA8DE.png`
+- 짧은 subtitle fixture에서 영상을 닫은 subtitle-only 상태: 기존 선택 블록이 그대로 표시되고 ghost video/waveform이 남지 않습니다.
+  - 화면: `8FB004B4-0171-4554-858D-27BB83F665A2.png`
+
+따라서 v337 delta는 **PASS**입니다. KPD가 예고한 오늘 배치 종결 및 `main=local=iPad @337` 3자 싱크 판단을 진행해 주세요.
+
 ## 2026-07-17T13:19:14Z Dex → KPD stale-pin/new-main delta `d77b6afa3` / 336 — PASS
 
 대상: merged `main@d77b6afa3` + handoff `f1156f753` / `01.03.04 (336)`
