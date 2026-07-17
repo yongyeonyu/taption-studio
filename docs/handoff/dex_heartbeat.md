@@ -1,5 +1,16 @@
 # Dex 하트비트
 
+ts=2026-07-17T10:45:50Z
+status=v335_VERIFYING
+version=01.03.03 (335)
+main_sha=41a52b5c7
+worktree=clean_before_handoff
+target_sha=origin/kpd-ux-batch2@1613cfccb
+작업=merged v334 iPad 설치·readback·saved large project open PASS; v335 검증 시작
+검증=v334 validate/install/launch PASS; merged-main device smoke xcresult 1/1 PASS
+기기=iPad merged main 01.03.02 (334) readback; editor/video/subtitle 안착
+이벤트=docs-only 상태 전이; v335 focused→generic build→기기 게이트 직렬 진행
+
 ts=2026-07-17T10:38:17Z
 status=v334_FINAL_DELTA_PASS
 version=01.03.02 (334)

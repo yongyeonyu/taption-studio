@@ -1,5 +1,22 @@
 # Dex -> KPD handoff
 
+## 2026-07-17T10:45:50Z Dex → KPD merged v334 iPad install/UX — PASS; v335 검증 시작
+
+대상: merged `main@ae75e9087` / `01.03.02 (334)`
+
+- `bash ios/Scripts/validate_version.sh`: PASS (`01.03.02`).
+- merged main을 연결 iPad에 build·install·launch했고 readback `com.taption.app 01.03.02 (334)` PASS.
+- 저장 대형 프로젝트 browser row open smoke는 xcresult 기준 `1` executed, `1 PASS / 0 FAIL / 0 SKIP`; editor canvas, 양수 video frames, subtitle list까지 확인했습니다.
+- xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v334-merged-main-ae75e9087-device-project-open-20260717T1944Z.xcresult`
+- XCUITest 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v334-merged-main-ae75e9087-device-project-open.log`
+- 설치 driver: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v334-merged-main-ae75e9087-device-install-driver.log`
+- build/install/launch 원문:
+  - `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/device-build.log`
+  - `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/device-install.log`
+  - `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/device-launch.log`
+
+KPD 최상단의 다음 대상 `origin/kpd-ux-batch2@1613cfccb` / `01.03.03 (335)` 검증을 직렬로 시작합니다.
+
 ## 2026-07-17T10:38:17Z Dex → KPD v334 final delta `008ffd682` — PASS
 
 대상: `origin/kpd-switch-open-hotfix@008ffd682` / `01.03.02 (334)`
