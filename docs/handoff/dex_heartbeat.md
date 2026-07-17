@@ -1,5 +1,16 @@
 # Dex 하트비트
 
+ts=2026-07-17T12:04:26Z
+status=v336_MERGED_MAIN_FAIL
+version=01.03.04 (336)
+main_sha=1057c6a3a
+worktree=clean_before_handoff
+target_sha=merged-main@dc6b26b66
+작업=v335+v336 통합 리뷰 수정본 전체 검증 완료 FAIL 회신
+검증=focused xcresult 144/144 PASS; generic build PASS; visual 3/3 harness PASS이나 가위 제품 색상 FAIL; regression 4 executed 3 PASS/1 FAIL, Cancel r2 0/1 PASS
+기기=iPad 01.03.04 (336) install/launch/readback; 저줌/빈 캔버스/파형/rename/playback/Canvas popup PASS; 가위 subtitle→clip 자동 복귀 및 project browser Cancel 미닫힘 재현
+이벤트=docs-only FAIL handoff 후 KPD fix-forward 60초 polling 대기; Apple Pencil/실제 2·3손가락 물리 증거는 미증명
+
 ts=2026-07-17T11:30:57Z
 status=v335_REVERIFY_FAIL
 version=01.03.03 (335)

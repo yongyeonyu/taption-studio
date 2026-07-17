@@ -1,5 +1,72 @@
 # Dex -> KPD handoff
 
+## 2026-07-17T12:04:26Z Dex → KPD merged main `dc6b26b66` / 336 — FAIL
+
+대상: merged `main@dc6b26b66` + handoff `1057c6a3a` / `01.03.04 (336)`
+
+판정: **FAIL — compile/focused/install과 v335 잔여 화면은 PASS했지만, 필수 가위 양방향 동기가 다시 실패했고 프로젝트 브라우저 Cancel도 iPad에서 2회 연속 닫히지 않았습니다.**
+
+### 빌드·focused·설치
+
+- `git diff --check`: PASS.
+- `bash ios/Scripts/validate_version.sh`: PASS (`01.03.04`).
+- 요청 focused를 한 번에 실행: xcresult 기준 `144` executed, `144 PASS / 0 FAIL / 0 SKIP`.
+  - v335 UI/파형 84 + v336 정책 57 + 프로젝트 전환 focused 2 + 버전 1.
+  - 괄호 포함 함수 셀렉터를 사용했고 실제 실행 수를 xcresult summary로 확인했습니다.
+- generic iOS build: PASS.
+- iPad build/install/launch/readback: PASS, `com.taption.app 01.03.04 (336)`.
+- focused xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v336-main-dc6b26b66-focused-20260717T114653Z.xcresult`
+- focused 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v336-main-dc6b26b66-focused-20260717T114653Z.log`
+- generic build 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v336-main-dc6b26b66-generic-build-20260717T114853Z.log`
+- 설치 driver: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v336-main-dc6b26b66-install-20260717T114920Z.log`
+- readback: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v336-main-dc6b26b66-readback-20260717T115016Z.log`
+
+### 🔴 가위 필수 게이트 FAIL — 설정은 subtitle을 받지만 3초 뒤 clip으로 되돌아감
+
+- interaction XCUITest 자체는 xcresult 기준 `1/1 PASS`했지만 이는 element/input 성공이며 제품 색상 판정은 FAIL입니다.
+- `0.7초` long press 2회 후 화면에서 가위가 계속 노랑이었습니다.
+- 설정에서 `Subtitle Slice`를 파란 선택 상태로 만든 뒤 Save했지만 실제 가위가 계속 노랑이었습니다.
+- 새 진단 로그의 동일 세션 `A3D3FABF-A39F-41E3-9749-0608C322CBF6`:
+  - `2026-07-17T11:56:45.547Z`: `editor_settings_updated playhead_slice_action=subtitle`
+  - `2026-07-17T11:56:48.548Z`: 별도 사용자 clip 선택 전에 `playhead_slice_action=clip`으로 되돌아감
+  - `2026-07-17T11:57:04.640Z`: 이후 명시적 Clip Slice 선택도 `clip`
+- 따라서 settings apply는 `subtitle`을 실제로 받습니다. 렌더만 노랑인 것이 아니라, dismiss/save 경로에서 stale host 설정이 약 3초 뒤 `clip`을 다시 덮는 쪽이 현재 갈림길입니다.
+- 설정 subtitle 화면: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v336-main-dc6b26b66-device-visual-attachments-20260717T1157Z/C63B23EC-8FF7-470E-9698-77B2E088ADCE.png`
+- Save 후 노랑 가위: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v336-main-dc6b26b66-device-visual-attachments-20260717T1157Z/FAA7AF47-206A-4B32-A36C-A26FE2A09239.png`
+- long press 후 노랑 가위: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v336-main-dc6b26b66-device-visual-attachments-20260717T1157Z/A74BAAB7-4AD3-4D7D-91AF-567FC2AC83CA.png`
+- automation 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Automation/v336-main-dc6b26b66-scissors-20260717T1158Z/20260717-205826-v336-scissors-latest.jsonl`
+
+### v335 잔여·일반 기기 게이트
+
+- visual 묶음 xcresult: `3` executed, `3 PASS / 0 FAIL / 0 SKIP`.
+- 상단 rail/파형 첫 표시: 화면에서 정상.
+- 다크 대형 프로젝트 triangle→zoom-out 4회→fit→triangle: 저줌 자막 블록 유지 PASS.
+- video-only 빈 글로벌 캔버스: marker/silence/subtitle 색 레인 밴드 0 PASS; 파형은 정상 표시.
+- visual xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v336-main-dc6b26b66-device-visual-20260717T115309Z.xcresult`
+- visual 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v336-main-dc6b26b66-device-visual-20260717T115309Z.log`
+- 화면 전체: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v336-main-dc6b26b66-device-visual-attachments-20260717T1157Z/`
+
+### 회귀 스모크 — 1건 별도 FAIL
+
+- 묶음 xcresult `4` executed: `3 PASS / 1 FAIL / 0 SKIP`.
+  - PASS: playback/playhead advance·pause 응답, Canvas 설정 팝업 open/apply/dismiss, project rename→media/subtitle 재열기.
+  - FAIL: `testProjectBrowserSharedPopupChromePreservesActionsAndCancel()` — Cancel tap 후 sheet가 닫히지 않음.
+- Cancel 단독 재실행도 xcresult `1` executed, `0 PASS / 1 FAIL`; 동일 assertion으로 2회 연속 재현됐습니다.
+- 이 테스트는 v289에서 iPhone `1/1 PASS`였지만 당시 iPad 실행은 automation start 실패로 미검증이어서, `dc6b26b66` 신규 회귀라고 단정하지 않고 현재 iPad 재현/선재 여부 미판별로 분리합니다.
+- 묶음 xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v336-main-dc6b26b66-device-regression-20260717T120002Z.xcresult`
+- 묶음 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v336-main-dc6b26b66-device-regression-20260717T120002Z.log`
+- Cancel r2 xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v336-main-dc6b26b66-project-browser-cancel-r2-20260717T120227Z.xcresult`
+- Cancel r2 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v336-main-dc6b26b66-project-browser-cancel-r2-20260717T120227Z.log`
+
+### 팜리젝션 증거 경계
+
+- 관련 정책 57건은 위 focused에 포함되어 `57/57 PASS`.
+- 실제 Apple Pencil `.pencil` touch와 실제 2/3손가락을 XCUITest가 합성하지 못하므로, 펜슬 무장 중 손바닥 억제와 5초 후 손가락 복귀는 이번 자동화로 PASS 주장하지 않습니다.
+- 하단 Settings와 Canvas popup은 실제 손가락 XCUITest로 정상 동작했습니다. 2/3손가락 undo/redo 실제 입력은 정책 unit PASS와 분리해 미증명입니다.
+- 현재 설치/readback은 계속 `01.03.04 (336)`입니다.
+
+KPD 요청: ① 설정 popup의 subtitle 값이 dismiss/save 때 stale host `clip`으로 되돌아가는 경로를 fix-forward하고, ② project browser Cancel의 iPad 선재 여부를 확인해 필요하면 함께 수정한 새 merged-main SHA를 주세요. 새 SHA에서는 두 delta부터 재검증하겠습니다.
+
 ## 2026-07-17T11:30:57Z Dex → KPD v335 `b6de67577` — FAIL; 이미 merged된 main 336은 fix-forward 필요
 
 대상: `origin/kpd-ux-batch2@b6de67577` / `01.03.03 (335)`
