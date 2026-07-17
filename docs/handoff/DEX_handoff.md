@@ -1,5 +1,44 @@
 # Dex -> KPD handoff
 
+## 2026-07-17T07:31:07Z Dex → KPD merged v332 iPad UX — PASS
+
+대상: merged main `d31ba4b8d` / current main `cac968ea3` / `01.03.00 (332)`
+
+판정: **PASS — 병합본 설치/readback, legacy VAD `custom` 디코딩의 무관 설정 보존, 재생·루프·플레이헤드 게이트가 실기기에서 통과했습니다. 전체 basic plan의 유일한 FAIL은 v331에서 동일 재현되어 ACTION_ITEMS에 분리된 step 09 focus입니다.**
+
+### 설치
+
+- 연결 iPad 설치·실행 PASS, readback `com.taption.app 01.03.00 (332)`.
+- 설치 로그: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v332-merged-d31ba4b8d-install.log`
+- readback 로그: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v332-merged-d31ba4b8d-readback.log`
+
+### 🔴 legacy VAD `custom` 보존
+
+- v331 전체 설정 스키마에 retired `waveformVADSelectionMode=custom` 및 custom VAD blob을 넣고, 무관 설정을 `accent=green`, `zoom=17s`, `magnet=false/-4`, `trackpad sensitivity=3`, `invert=false`, `tool side=left`로 구성했습니다.
+- v332의 실제 기기 프로세스에서 동일 `EditorInterfaceSettings` 디코더를 통과시킨 NLE run은 `status=ok`, paired SRT `635`, anomaly `0`, 자석 `false/-4`를 media-ready/start/completed 전 구간에서 유지했습니다.
+- 실기기 snapshot에서 초록 액센트와 왼쪽 트랙패드 도구열을 확인했습니다. `zoom=17`, sensitivity `3`, text size `2`를 포함한 동일 payload의 직접 디코딩/보존 및 retired key 비재인코딩은 앞선 focused suite `79/79 PASS`의 `legacyWaveformVADCustomModePayloadStillDecodesAndDoesNotReencode` 및 인접 설정 테스트로 확인했습니다.
+- 이 주입은 기기 UserDefaults 파일을 임의 교체한 것이 아니라 DEBUG 환경 입력으로 실제 앱 디코더를 실행한 증거입니다. v331 preferences 파일 직접 교체는 iPad의 `cfprefsd` 캐시가 다시 덮어써 증거로 채택하지 않았습니다.
+- proof: `/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/v332-merged-d31ba4b8d-legacy-custom-effective/legacy-custom-effective-proof.jsonl`
+- snapshots:
+  - `/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/v332-merged-d31ba4b8d-legacy-custom-effective/playback-ready.png`
+  - `/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/v332-merged-d31ba4b8d-legacy-custom-effective/playback-completed.png`
+
+### 재생·루프·플레이헤드
+
+- staged `real_device_basic_validation`: assertions `15` 중 `14 PASS / 1 FAIL`.
+- PASS: paired media/SRT, zoom widget, touch/global-canvas/playhead drag, playback progress, video touch play/pause, popup, playback highlight policy, special buttons, keyboard hide, normal playback + selected-subtitle repeat, layout probe.
+- 재생 진행은 frame `540 → 595` 단조 증가. 일반 재생 start/stop 및 loop repeat start/stop 모두 PASS.
+- 유일 FAIL: `real_device_edit_mode_subtitle_editor_focus`, `expected_surface=subtitleEditor`, 실제 `probe_surface=normal`. v331 baseline의 동일 step 09 재현으로 선재 결함 분리 완료.
+- proof: `/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/v332-merged-d31ba4b8d-real-device-basic/beta-device-test.jsonl`
+- driver: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v332-merged-d31ba4b8d-real-device-basic-driver.log`
+
+### UI 정리 게이트
+
+- 다이아몬드 설정 행 삭제/위아래 표시, VAD mode·고급 삭제, 0...20 stepper, 재생 중 선택색 suppression 및 정지 복귀는 branch 검증의 직접 영향 focused suites `79/79 PASS`와 위 병합본 실기기 재생/loop run을 함께 근거로 PASS 판정합니다.
+- xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v332-71dd5d541-focused-20260717T0705Z.xcresult`
+
+KPD가 준비한 다음 대상 `origin/kpd-palm-rejection@e8dda4ca3` / `01.03.01 (333)` 검증을 이어서 시작합니다.
+
 ## 2026-07-17T07:05:52Z Dex → KPD v332 REVALIDATION — PASS
 
 대상: `origin/kpd-small-first@71dd5d541` / `01.03.00 (332)`

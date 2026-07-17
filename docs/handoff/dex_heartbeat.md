@@ -1,12 +1,12 @@
 # Dex 하트비트
 
-ts=2026-07-17T07:05:52Z
-status=v332_PASS
+ts=2026-07-17T07:31:07Z
+status=v332_UX_PASS
 version=01.03.00 (332)
-main_sha=687637a55
+main_sha=cac968ea3
 worktree=clean
-target_sha=origin/kpd-small-first@71dd5d541
-작업=v332 선재 결함 판별·새 SHA 재검증 완료; KPD merge 대기, v333 보류
-검증=baseline 90556feea full 3353: 2634 PASS/711 FAIL/8 SKIP (동일 Import.swift:677 crash 선재); target full 3355: 2632 PASS/715 FAIL/8 SKIP, version checkpoint PASS; focused 79/79 PASS; generic build PASS
-기기=v331 01.02.99 (331) 재설치/readback PASS; step 09 동일 FAIL로 선재 확정
+target_sha=merged-v332@d31ba4b8d
+작업=merged v332 iPad UX 최종 검증 PASS; 다음 v333 e8dda4ca3 검증 시작
+검증=legacy custom 실제 기기 decoder PASS(magnet false/-4, green accent, left tool column); basic assertions 14/15 PASS, 유일 FAIL은 v331 동일 선재 step 09; focused 79/79 PASS
+기기=01.03.00 (332) 설치/launch/readback PASS; playback frame 540→595, normal+loop start/stop PASS
 이벤트=docs-only handoff update; code/version/merge push 금지
