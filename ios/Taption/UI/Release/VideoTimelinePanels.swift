@@ -2196,9 +2196,8 @@ private struct WhisperRecognitionMenuButton: View {
     }
 
     private var visibleProgressFraction: Double? {
-        if state.phase == .downloading {
-            return min(max(state.progressFraction, 0.02), 1)
-        }
+        // Owner: model download progress lives on the popup's model row (the
+        // whole box fills) — this mini bar shows recognition only.
         if state.isRecognitionRunning {
             return min(max(state.progressFraction, 0.12), 1)
         }
@@ -2317,7 +2316,7 @@ private struct WhisperRecognitionMenuButton: View {
                         .progressViewStyle(.linear)
                         .tint(progressTint)
                         .frame(width: 30)
-                        .accessibilityIdentifier(state.isRecognitionRunning ? "progress.stt_recognition" : "progress.stt_model_download")
+                        .accessibilityIdentifier("progress.stt_recognition")
                 }
             }
             .frame(width: 38, height: 38)

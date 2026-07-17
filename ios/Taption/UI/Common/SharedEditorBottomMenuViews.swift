@@ -190,16 +190,13 @@ struct STTRecognitionMenuButton: View {
     }
 
     private var visibleProgressFraction: Double? {
-        guard showsInlineProgress else { return nil }
-        if isDownloadingSelectedModel || isRecognizing {
-            return state.progressFraction
-        }
-        return nil
+        // Owner: model DOWNLOAD progress lives on the model row itself (the
+        // whole box fills) — the main-menu bar shows recognition only.
+        guard showsInlineProgress, isRecognizing else { return nil }
+        return state.progressFraction
     }
 
-    private var progressTint: Color {
-        isDownloadingSelectedModel ? Color.pink : Color.blue
-    }
+    private var progressTint: Color { Color.blue }
 
     var body: some View {
         Button(action: onPresentMenu) {
@@ -209,9 +206,7 @@ struct STTRecognitionMenuButton: View {
                 minWidth: compact ? 44 : 56,
                 minHeight: compact ? 30 : 34,
                 progressFraction: visibleProgressFraction,
-                progressAccessibilityID: isDownloadingSelectedModel
-                    ? "progress.stt_model_download"
-                    : "progress.stt_recognition",
+                progressAccessibilityID: "progress.stt_recognition",
                 progressTint: progressTint,
                 reservesProgressSlot: showsInlineProgress,
                 showsActivityDot: isRecognizing && !showsInlineProgress,
@@ -403,7 +398,12 @@ struct STTRecognitionPopupView: View {
                     onDelete: {
                         onSelectModel(descriptor.id)
                         onDeleteModel()
-                    }
+                    },
+                    downloadProgress: state.phase == .downloading
+                        && !isDownloadingSTT2Turbo
+                        && descriptor.id == state.selectedModelID
+                        ? state.progressFraction
+                        : nil
                 )
             }
         }
@@ -465,7 +465,8 @@ struct STTRecognitionPopupView: View {
             onDownload: onDownloadSTT2TurboModel,
             onUpdate: {},
             onCancel: onCancelDownload,
-            onDelete: onDeleteSTT2TurboModel
+            onDelete: onDeleteSTT2TurboModel,
+            downloadProgress: isDownloadingSTT2Turbo ? state.progressFraction : nil
         )
     }
 
@@ -661,6 +662,10 @@ private struct STTManagedModelRow: View {
     let onUpdate: () -> Void
     let onCancel: () -> Void
     let onDelete: () -> Void
+    /// 0…1 while THIS row's model is downloading — the whole row box fills
+    /// left-to-right as the progress bar (owner request; replaces the
+    /// main-menu download bar).
+    var downloadProgress: Double? = nil
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
@@ -715,6 +720,19 @@ private struct STTManagedModelRow: View {
         .padding(.horizontal, 9)
         .frame(height: 46)
         .background(isSelected ? editorInterfaceSettings.palette.accentPrimary.opacity(0.13) : Color.white.opacity(0.035))
+        .background(
+            GeometryReader { proxy in
+                if isDownloading, let downloadProgress {
+                    Rectangle()
+                        .fill(Color.white.opacity(0.28))
+                        .frame(
+                            width: proxy.size.width
+                                * CGFloat(min(max(downloadProgress, 0), 1))
+                        )
+                        .accessibilityIdentifier("progress.stt_model_row_fill")
+                }
+            }
+        )
         .overlay(
             RoundedRectangle(cornerRadius: 0)
                 .stroke(
