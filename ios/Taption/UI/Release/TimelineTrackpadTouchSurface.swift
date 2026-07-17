@@ -110,7 +110,36 @@ final class TimelineTrackpadUIView: UIView {
     }
 
     var onTouchPointsChanged: ([TimelineTrackpadTouchPoint]) -> Void = { _ in }
-    var preservesKeyboardOnTouch = false
+    var preservesKeyboardOnTouch = false {
+        didSet {
+            guard preservesKeyboardOnTouch != oldValue else { return }
+            InteractionDiagnosticsLogger.shared.log(
+                "input_touch_trackpad_surface_state",
+                fields: [
+                    "input_kind": .string("touch"),
+                    "phase": .string("keyboard_preservation_changed"),
+                    "trackpad_surface_lifecycle_id": .string(
+                        diagnosticSurfaceLifecycleID.uuidString
+                    ),
+                    "touch_sequence_id": .int(touchLatencySequenceID),
+                    "active_touch_count": .int(activeTouches.count),
+                    "interaction_mode": .string(String(describing: mode)),
+                    "preserves_keyboard_before": .bool(oldValue),
+                    "preserves_keyboard_after": .bool(preservesKeyboardOnTouch),
+                    "preserves_keyboard_at_sequence_begin": .bool(
+                        touchSequencePreservesKeyboardAtBegan ?? oldValue
+                    ),
+                    "keyboard_preservation_changed_mid_sequence": .bool(
+                        !activeTouches.isEmpty
+                    ),
+                    "is_keyboard_preserving_touch_active": .bool(
+                        isKeyboardPreservingTouchActive
+                    )
+                ],
+                flush: true
+            )
+        }
+    }
     var onKeyboardPreservingTouchBegan: () -> Void = {}
     var onKeyboardPreservingTouchEnded: () -> Void = {}
     var onTouchShouldDismissEditing: () -> Bool = { false }
@@ -157,6 +186,8 @@ final class TimelineTrackpadUIView: UIView {
     private var pendingTouchPoints: [TimelineTrackpadTouchPoint] = []
     private var hasPendingTouchPointPublish = false
     private var touchLatencySequenceID = 0
+    private let diagnosticSurfaceLifecycleID = UUID()
+    private var touchSequencePreservesKeyboardAtBegan: Bool?
     private var touchSequenceBeganUptime: CFTimeInterval?
     private var didLogFirstModeLockLatency = false
     private var didLogFirstPreviewLatency = false
@@ -1160,6 +1191,7 @@ final class TimelineTrackpadUIView: UIView {
 
     private func beginTouchLatencySequence() {
         touchLatencySequenceID += 1
+        touchSequencePreservesKeyboardAtBegan = preservesKeyboardOnTouch
         let beganUptime = CACurrentMediaTime()
         touchSequenceBeganUptime = beganUptime
         dragSummaryDiagnostic = TimelineTrackpadDragSummaryDiagnostic(
@@ -1177,6 +1209,7 @@ final class TimelineTrackpadUIView: UIView {
         currentMoveBeganUptime = nil
         didLogFirstModeLockLatency = false
         didLogFirstPreviewLatency = false
+        touchSequencePreservesKeyboardAtBegan = nil
     }
 
     private func recordDragMove(touches: Set<UITouch>, event: UIEvent?, at uptime: CFTimeInterval) {
@@ -1358,6 +1391,21 @@ final class TimelineTrackpadUIView: UIView {
     private func markPhysicalUITouchSource(_ fields: inout [String: AutomationLogValue]) {
         fields["touch_event_source"] = .string(Self.physicalUITouchEventSource)
         fields["touch_surface_event_path"] = .string(Self.physicalUITouchEventPath)
+        fields["trackpad_surface_lifecycle_id"] = .string(
+            diagnosticSurfaceLifecycleID.uuidString
+        )
+        fields["preserves_keyboard_at_sequence_begin"] = .bool(
+            touchSequencePreservesKeyboardAtBegan ?? preservesKeyboardOnTouch
+        )
+        fields["preserves_keyboard_now"] = .bool(preservesKeyboardOnTouch)
+        fields["keyboard_preservation_changed_during_sequence"] = .bool(
+            touchSequencePreservesKeyboardAtBegan.map {
+                $0 != preservesKeyboardOnTouch
+            } ?? false
+        )
+        fields["is_keyboard_preserving_touch_active"] = .bool(
+            isKeyboardPreservingTouchActive
+        )
     }
 
     private func touchWindowKind(for modeName: String? = nil) -> String {

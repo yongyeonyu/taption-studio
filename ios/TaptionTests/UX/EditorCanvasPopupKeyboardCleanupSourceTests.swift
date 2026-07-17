@@ -165,17 +165,25 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         #expect(!jumpBody.contains("selectedClipTransportJumpEdgeTarget"))
     }
 
-    @Test func playbackStopAndFinishedScrubsReleaseStaleEditingBeforeFocusReacquisition() throws {
+    @Test func playbackAndFinishedScrubsPreserveKeyboardEditingContinuity() throws {
         let keyboardSource = try sourceFile("Taption/UI/Release/EditorCanvasView+Keyboard.swift")
+        let editModeSource = try sourceFile(
+            "Taption/UI/Release/EditMode/EditorCanvasView+SubtitleEditorEditMode.swift"
+        )
         let navigationSource = try sourceFile("Taption/UI/Release/NormalMode/EditorCanvasView+NormalTimelineNavigation.swift")
         let playbackBody = try sourceSlice(
             keyboardSource,
             from: "func handlePlaybackStateChangedForTimelineTextFocus",
             to: "func activeTextEditingTransferTargetID"
         )
+        let playToggleBody = try sourceSlice(
+            editModeSource,
+            from: "func togglePlaybackFromSubtitleEditingTimeline",
+            to: "func suspendSubtitleEditingCursorForPlayback"
+        )
         let globalScrubBody = try sourceSlice(
             navigationSource,
-            from: "self.suppressTimelineInlineTextFocusDuringUserNavigation = false",
+            from: "func scrubGlobalCanvasTimelineNavigation",
             to: "func scrubTrackpadPlayheadTimelineNavigation"
         )
         let trackpadScrubBody = try sourceSlice(
@@ -184,21 +192,54 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
             to: "private func logTimelineVisibleFollowSample"
         )
 
-        try expect(
-            "releaseStaleTextEditingStateForNonTextInteractionIfNeeded(",
-            before: "prepareFastNavigationFocusAcquisition",
-            in: playbackBody
+        #expect(playToggleBody.contains("suspendSubtitleEditingCursorForPlayback"))
+        #expect(!playToggleBody.contains(#"commitAndExitSubtitleEditing(source: "play_button")"#))
+        #expect(playbackBody.contains("editableSubtitleAtCurrentPlayheadID()"))
+        #expect(
+            playbackBody.contains(
+                "textInputNavigationController.prepareFastNavigationFocusAcquisition(to: targetID)"
+            )
         )
-        try expect(
-            "releaseStaleTextEditingStateForNonTextInteractionIfNeeded(",
-            before: #"self.synchronizeTimelineEditingTargetAfterPlayheadScrub(source: "global_canvas")"#,
-            in: globalScrubBody
+        #expect(playbackBody.contains("beginSubtitleEditorTextEditing("))
+        #expect(playbackBody.contains("beginTimelineSubtitleTextEditing("))
+        #expect(playbackBody.contains(#"phase: "caret_restore_requested_after_playback""#))
+
+        for scrubBody in [globalScrubBody, trackpadScrubBody] {
+            #expect(scrubBody.contains("textInputNavigationController.keepKeyboardRetentionActive()"))
+            #expect(scrubBody.contains(#""editing_session_preserved": .bool(editorMode.isEditing)"#))
+            #expect(scrubBody.contains(#""keyboard_dismiss_allowed": .bool(false)"#))
+            #expect(!scrubBody.contains("commitAndExitSubtitleEditing("))
+        }
+    }
+
+    @Test func keyboardAndTrackpadDiagnosticsCarryStableLifecycleCorrelation() throws {
+        let actionsSource = try sourceFile("Taption/UI/Release/EditorCanvasView+Actions.swift")
+        let textInputSource = try sourceFile(
+            "Taption/UI/Release/SubtitleMultilineTextInputView.swift"
         )
-        try expect(
-            "releaseStaleTextEditingStateForNonTextInteractionIfNeeded(",
-            before: #"self.synchronizeTimelineEditingTargetAfterPlayheadScrub(source: "timeline_trackpad")"#,
-            in: trackpadScrubBody
+        let retentionSource = try sourceFile(
+            "Taption/UI/Release/KeyboardRetentionResponderView.swift"
         )
+        let controllerSource = try sourceFile(
+            "Taption/UX/Release/EditorTextInputNavigationController.swift"
+        )
+        let trackpadSource = try sourceFile(
+            "Taption/UI/Release/TimelineTrackpadTouchSurface.swift"
+        )
+
+        #expect(actionsSource.contains(#""keyboard_lifecycle_id""#))
+        #expect(actionsSource.contains(#""playback_editing_suspension_id""#))
+        #expect(textInputSource.contains(#""text_input_lifecycle_id""#))
+        #expect(textInputSource.contains(#"phase: "text_view_created""#))
+        #expect(textInputSource.contains(#"phase: "should_begin_editing""#))
+        #expect(textInputSource.contains(#"phase: "become_first_responder_attempt_completed""#))
+        #expect(retentionSource.contains(#"phase: "keyboard_retention_field_created""#))
+        #expect(retentionSource.contains(#"phase: "keyboard_retention_field_async_claim_completed""#))
+        #expect(controllerSource.contains("let diagnosticLifecycleID = UUID()"))
+        #expect(controllerSource.contains(#""is_edit_exit_keyboard_retention_hold_active""#))
+        #expect(trackpadSource.contains(#""trackpad_surface_lifecycle_id""#))
+        #expect(trackpadSource.contains(#""preserves_keyboard_at_sequence_begin""#))
+        #expect(trackpadSource.contains(#""keyboard_preservation_changed_during_sequence""#))
     }
 
     @Test func globalCanvasScrubAlwaysUsesOverviewSeekThrottle() throws {

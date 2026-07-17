@@ -71,6 +71,27 @@ extension EditorCanvasView {
             "keyboard_hide_began_with_active_text_input": .bool(keyboardHideBeganWithActiveTextInput),
             "keyboard_was_visible_during_text_editing": .bool(keyboardWasVisibleDuringTextEditingSession),
             "keyboard_retention_active": .bool(textInputNavigationController.isKeyboardRetentionActive),
+            "keyboard_lifecycle_id": .string(
+                textInputNavigationController.diagnosticLifecycleID.uuidString
+            ),
+            "keyboard_active_text_view_first_responder": .bool(
+                textInputNavigationController.activeTextViewIsFirstResponderForDiagnostics
+            ),
+            "keyboard_active_text_view_window_attached": .bool(
+                textInputNavigationController.activeTextViewIsWindowAttachedForDiagnostics
+            ),
+            "keyboard_retention_field_first_responder": .bool(
+                textInputNavigationController.keyboardRetentionTextFieldIsFirstResponderForDiagnostics
+            ),
+            "keyboard_retention_field_window_attached": .bool(
+                textInputNavigationController.keyboardRetentionTextFieldIsWindowAttachedForDiagnostics
+            ),
+            "playback_editing_suspension_id": .string(
+                playbackEditingSuspensionID?.uuidString ?? ""
+            ),
+            "playback_suspended_editing_surface": .string(
+                playbackSuspendedEditingSurface.map { "\($0)" } ?? ""
+            ),
             "keyboard_navigation_interaction_active": .bool(textInputNavigationController.isKeyboardNavigationInteractionActive),
             "keyboard_route_special_to_text_editing": .bool(textInputNavigationController.shouldRouteSpecialNavigationToTextEditing),
             "keyboard_focus_transition_state": .bool(textInputNavigationController.shouldPreserveFocusTransitionState),

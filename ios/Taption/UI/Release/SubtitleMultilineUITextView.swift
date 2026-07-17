@@ -70,6 +70,10 @@ enum SubtitleMultilineTextPolicy {
 }
 
 final class SubtitleMultilineUITextView: UITextView {
+    var diagnosticLifecycleID: UUID?
+    var diagnosticTextInputID: UUID?
+    var onFirstResponderTransition: ((String, Bool) -> Void)?
+    var onSoftwareKeyboardSuppressionChanged: ((Bool) -> Void)?
     var onReturnWithoutShift: (() -> Void)?
     var shouldBlockResignFirstResponder: (() -> Bool)?
     var onMoveUp: (() -> Void)?
@@ -114,6 +118,7 @@ final class SubtitleMultilineUITextView: UITextView {
     var suppressesSoftwareKeyboard = false {
         didSet {
             guard suppressesSoftwareKeyboard != oldValue else { return }
+            onSoftwareKeyboardSuppressionChanged?(suppressesSoftwareKeyboard)
             if isFirstResponder {
                 reloadInputViews()
             }
@@ -330,11 +335,20 @@ final class SubtitleMultilineUITextView: UITextView {
         return (lineRange.location + lineRange.length) >= totalLength
     }
 
+    override func becomeFirstResponder() -> Bool {
+        let result = super.becomeFirstResponder()
+        onFirstResponderTransition?("become_first_responder_forwarded", result)
+        return result
+    }
+
     override func resignFirstResponder() -> Bool {
         if shouldBlockResignFirstResponder?() == true {
+            onFirstResponderTransition?("resign_first_responder_blocked", false)
             return false
         }
-        return super.resignFirstResponder()
+        let result = super.resignFirstResponder()
+        onFirstResponderTransition?("resign_first_responder_forwarded", result)
+        return result
     }
 
     private func handleEscapePress() {
@@ -357,6 +371,8 @@ final class SubtitleMultilineUITextView: UITextView {
         onMoveDown = nil
         onEscapePressed = nil
         onTabPressed = nil
+        onFirstResponderTransition = nil
+        onSoftwareKeyboardSuppressionChanged = nil
     }
 
     @discardableResult

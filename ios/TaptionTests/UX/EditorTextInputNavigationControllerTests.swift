@@ -1080,4 +1080,41 @@ struct EditorTextInputNavigationControllerTests {
         // ...without ever re-arming the resign block that swallowed the hide press.
         #expect(!controller.shouldBlockKeyboardResignDuringNavigation(for: segmentID))
     }
+
+    @MainActor
+    @Test func playbackRetentionHoldHandsResponderBackToEditingTextView() {
+        let controller = EditorTextInputNavigationController()
+        let segmentID = UUID()
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 240))
+        let rootViewController = UIViewController()
+        let textView = SubtitleMultilineUITextView(
+            frame: CGRect(x: 0, y: 0, width: 240, height: 80)
+        )
+        let retentionField = KeyboardRetentionUITextField(
+            frame: CGRect(x: 0, y: 100, width: 20, height: 20)
+        )
+
+        window.rootViewController = rootViewController
+        rootViewController.view.addSubview(textView)
+        rootViewController.view.addSubview(retentionField)
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+
+        controller.registerKeyboardRetentionTextField(retentionField)
+        controller.register(textView: textView, mode: .subtitleEditor, segmentID: segmentID)
+        #expect(textView.becomeFirstResponder())
+
+        #expect(controller.beginEditExitKeyboardRetentionHold())
+        #expect(controller.isEditExitKeyboardRetentionHoldActive)
+        #expect(retentionField.isFirstResponder)
+        #expect(!textView.isFirstResponder)
+
+        controller.prepareFastNavigationFocusAcquisition(to: segmentID)
+
+        #expect(!controller.isEditExitKeyboardRetentionHoldActive)
+        #expect(controller.shouldIgnoreFocusLossDuringSubtitleEditorAcquisition(for: segmentID))
+        #expect(textView.becomeFirstResponder())
+        #expect(textView.isFirstResponder)
+        #expect(!retentionField.isFirstResponder)
+    }
 }

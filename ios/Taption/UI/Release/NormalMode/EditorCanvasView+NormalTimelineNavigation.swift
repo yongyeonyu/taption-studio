@@ -130,11 +130,12 @@ extension EditorCanvasView {
     }
 
     func scrubGlobalCanvasTimelineNavigation(toFrame frame: Int, finished: Bool) {
-        // Owner (07-18, KEYBOARD_INPUT_SCENES.md): a drag is navigation — an
-        // active editing session commits and exits the moment the scrub
-        // starts. This also retires the old blur/refocus loop that flashed
-        // the keyboard while dragging across segments.
-        commitAndExitSubtitleEditing(source: "global_canvas_scrub")
+        // Owner (07-18 final): timeline navigation never exits an active
+        // software-keyboard editing session. Retention bridges transient row
+        // replacement while the playhead target changes.
+        if editorMode.isEditing {
+            textInputNavigationController.keepKeyboardRetentionActive()
+        }
         let followDispatchStarted = ProcessInfo.processInfo.systemUptime
         let beforeVideoFrame = videoState.currentFrame
         let beforeViewportOffsetX = timelineViewportState.contentOffsetX
@@ -145,7 +146,7 @@ extension EditorCanvasView {
             reason: "global_canvas_scrub",
             source: "global_canvas"
         )
-        if editingTimelineSubtitleID != nil || isTimelineSubtitleTextFocused {
+        if editorMode.isEditing {
             suppressTimelineInlineTextFocusDuringUserNavigation = !finished
         }
         logEditorInteractionTrace(
@@ -158,7 +159,10 @@ extension EditorCanvasView {
                 "uses_zoomed_viewport": .bool(!timelineZoomState.isFitToView),
                 "uses_overview_seek_throttle": .bool(usesOverviewSeekThrottle),
                 "nle_drag_surface": .string("global_canvas_mini_overview"),
-                "frame_mapping": .string("overview_fraction")
+                "frame_mapping": .string("overview_fraction"),
+                "editing_session_preserved": .bool(editorMode.isEditing),
+                "keyboard_dismiss_allowed": .bool(false),
+                "keyboard_drag_contract": .string("preserve_until_explicit_user_hide")
             ],
             flush: finished
         )
@@ -215,11 +219,12 @@ extension EditorCanvasView {
         if scrubSubtitleSplitDraftPlayhead(toFrame: frame, finished: finished) {
             return
         }
-        // Owner (07-18, KEYBOARD_INPUT_SCENES.md): a drag is navigation — an
-        // active editing session commits and exits the moment the scrub
-        // starts. This also retires the old blur/refocus loop that flashed
-        // the keyboard while dragging across segments.
-        commitAndExitSubtitleEditing(source: "trackpad_playhead_scrub")
+        // Owner (07-18 final): touch-widget scrubbing preserves the active
+        // editing session and software keyboard.
+        if editorMode.isEditing {
+            textInputNavigationController.keepKeyboardRetentionActive()
+            suppressTimelineInlineTextFocusDuringUserNavigation = !finished
+        }
         let followDispatchStarted = ProcessInfo.processInfo.systemUptime
         let beforeVideoFrame = videoState.currentFrame
         let beforeViewportOffsetX = timelineViewportState.contentOffsetX
@@ -236,7 +241,10 @@ extension EditorCanvasView {
             fields: [
                 "target_frame": .int(frame),
                 "finished": .bool(finished),
-                "uses_zoomed_viewport": .bool(!timelineZoomState.isFitToView)
+                "uses_zoomed_viewport": .bool(!timelineZoomState.isFitToView),
+                "editing_session_preserved": .bool(editorMode.isEditing),
+                "keyboard_dismiss_allowed": .bool(false),
+                "keyboard_drag_contract": .string("preserve_until_explicit_user_hide")
             ],
             flush: finished
         )

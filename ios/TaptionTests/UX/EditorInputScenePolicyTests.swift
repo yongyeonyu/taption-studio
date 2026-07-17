@@ -21,8 +21,8 @@ struct EditorInputScenePolicyTests {
     }
 
     @Test func spaceShortcutWorksOnlyOutsideEditing() {
-        // Owner (07-18 v2): the play BUTTON now saves+exits+plays during a
-        // session, so the scene no longer gates it; Space still types a
+        // Owner (07-18 final): the play BUTTON suspends only the caret while
+        // preserving the session and software keyboard; Space still types a
         // space while editing.
         for scene in [EditorInputScene.externalPlayback, .internalPlayback] {
             #expect(scene.spacePlaysMedia)

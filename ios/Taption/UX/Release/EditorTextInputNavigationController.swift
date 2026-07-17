@@ -25,6 +25,9 @@ final class EditorTextSynchronizationStore: ObservableObject {
 
 @MainActor
 final class EditorTextInputNavigationController: ObservableObject {
+    /// Stable correlation key shared by editor, text-view, retention-field,
+    /// keyboard-notification, and trackpad diagnostics for one canvas lifetime.
+    let diagnosticLifecycleID = UUID()
     static let keyboardRetentionReleaseDelayNanoseconds: UInt64 = 1_350_000_000
     static let boundaryDragKeyboardPreservationReleaseDelayNanoseconds: UInt64 = 650_000_000
     static let focusAcquisitionShieldReleaseDelayNanoseconds: UInt64 = 1_150_000_000
@@ -1511,6 +1514,7 @@ final class EditorTextInputNavigationController: ObservableObject {
             "input_kind": .string("text_input_navigation_lifecycle"),
             "screen": .string("editor"),
             "phase": .string(phase),
+            "keyboard_lifecycle_id": .string(diagnosticLifecycleID.uuidString),
             "active_mode": .string(activeMode.map { "\($0)" } ?? ""),
             "active_segment_id": .string(activeSegmentID?.uuidString ?? ""),
             "pending_transfer_id": .string(pendingSubtitleEditorTransferTargetID?.uuidString ?? ""),
@@ -1535,6 +1539,9 @@ final class EditorTextInputNavigationController: ObservableObject {
             "blocking_focus_acquisition_for_keyboard_hide": .bool(isBlockingFocusAcquisitionForKeyboardHide),
             "settled_focus_segment_for_keyboard_hide": .bool(isSettledFocusedSegmentForKeyboardHide),
             "is_keyboard_retention_active": .bool(isKeyboardRetentionActive),
+            "is_edit_exit_keyboard_retention_hold_active": .bool(
+                isEditExitKeyboardRetentionHoldActive
+            ),
             "has_active_text_input_registration": .bool(hasAnyActiveTextInputRegistration),
             "has_focused_text_input_registration": .bool(hasFocusedTextInputRegistration),
             "active_text_view_is_first_responder": .bool(activeTextViewIsFirstResponder),
@@ -1554,5 +1561,13 @@ final class EditorTextInputNavigationController: ObservableObject {
             fields: fields,
             flush: flush
         )
+    }
+
+    func logKeyboardResponderLifecycle(
+        phase: String,
+        fields: [String: AutomationLogValue] = [:],
+        flush: Bool = false
+    ) {
+        logLifecycle(phase: phase, fields: fields, flush: flush)
     }
 }

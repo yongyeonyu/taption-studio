@@ -375,64 +375,114 @@ extension EditorCanvasView {
         )
     }
 
-    func handlePlaybackStateChangedForTimelineTextFocus(isPlaying playing: Bool) {
-        guard !playing else { return }
-        // Owner (07-18, review B2): the pause-side focus restore exists for
-        // ACTIVE sessions. During the residual keyboard hold (no session) it
-        // re-armed retention/shields and downgraded the hold.
-        guard editorMode.activeEditingSession != nil else { return }
-        let hadSuppressedInlineFocus = suppressTimelineInlineTextFocusDuringUserNavigation
-        suppressTimelineInlineTextFocusDuringUserNavigation = false
-        guard !releaseStaleTextEditingStateForNonTextInteractionIfNeeded(
-            reason: "playback_stop",
-            source: "playback"
-        ) else {
-            return
-        }
-        let stopTargetID = editableTimelineTextTargetID(selectedSubtitleID) ?? editingTimelineSubtitleID
-        guard let targetID = stopTargetID,
-              !textInputNavigationController.isExplicitKeyboardHideSuppressionActive else {
-            if hadSuppressedInlineFocus {
-                logEditorInteractionTrace(
-                    action: "playback_text_focus",
-                    phase: "inline_focus_suppression_cleared",
-                    source: "playback",
-                    fields: [
-                        "had_suppressed_inline_focus": .bool(hadSuppressedInlineFocus),
-                        "target_segment_id": .string(editingTimelineSubtitleID?.uuidString ?? ""),
-                        "selected_subtitle_id": .string(selectedSubtitleID?.uuidString ?? ""),
-                        "has_pending_explicit_keyboard_hide": .bool(
-                            textInputNavigationController.hasPendingExplicitKeyboardHide
-                        )
-                    ],
-                    flush: true
-                )
-            }
-            return
-        }
-        let previousEditingID = editingTimelineSubtitleID
-        if previousEditingID != targetID {
-            editorMode = editorMode
-                .updatingEditingTarget(targetID, focusState: .pendingAcquisition)
-                .updatingKeyboardNavigation(active: textInputNavigationController.isKeyboardNavigationInteractionActive)
-        }
-        textInputNavigationController.prepareFastNavigationFocusAcquisition(to: targetID)
-        scheduleDeferredSubtitleEditTextFocus(to: targetID)
+    func handlePlaybackStateChangedForTimelineTextFocus(
+        wasPlaying: Bool,
+        isPlaying playing: Bool
+    ) {
+        guard wasPlaying != playing else { return }
         logEditorInteractionTrace(
             action: "playback_text_focus",
-            phase: previousEditingID == targetID
-                ? "restored_after_playback"
-                : "retargeted_and_restored_after_playback",
-            source: "playback",
+            phase: playing ? "playback_started_observed" : "playback_stopped_observed",
+            source: "playback_state",
             fields: [
-                "target_segment_id": .string(targetID.uuidString),
-                "previous_editing_id": .string(previousEditingID?.uuidString ?? ""),
-                "selected_subtitle_id": .string(selectedSubtitleID?.uuidString ?? ""),
-                "had_suppressed_inline_focus": .bool(hadSuppressedInlineFocus),
-                "keyboard_retention_active": .bool(textInputNavigationController.isKeyboardRetentionActive)
+                "was_playing": .bool(wasPlaying),
+                "is_playing_after_transition": .bool(playing),
+                "has_playback_editing_suspension": .bool(playbackEditingSuspensionID != nil)
             ],
             flush: true
         )
+        guard !playing,
+              let suspensionID = playbackEditingSuspensionID,
+              let suspendedSurface = playbackSuspendedEditingSurface else {
+            return
+        }
+        let previousSession = editorMode.activeEditingSession
+        let hadSuppressedInlineFocus = suppressTimelineInlineTextFocusDuringUserNavigation
+        playbackEditingSuspensionID = nil
+        playbackSuspendedEditingSurface = nil
+        suppressTimelineInlineTextFocusDuringUserNavigation = false
+
+        guard previousSession != nil,
+              !textInputNavigationController.isExplicitKeyboardHideSuppressionActive else {
+            logEditorInteractionTrace(
+                action: "playback_text_focus",
+                phase: "restore_cancelled_no_live_editing_session",
+                source: "playback",
+                fields: [
+                    "completed_playback_editing_suspension_id": .string(suspensionID.uuidString),
+                    "had_live_editing_session": .bool(previousSession != nil),
+                    "explicit_keyboard_hide_active": .bool(
+                        textInputNavigationController.isExplicitKeyboardHideSuppressionActive
+                    )
+                ],
+                flush: true
+            )
+            return
+        }
+
+        let targetID =
+            editableSubtitleAtCurrentPlayheadID()
+            ?? editableTimelineTextTargetID(activeSubtitleID)
+            ?? editableTimelineTextTargetID(selectedSubtitleID)
+            ?? previousSession.flatMap { editableTimelineTextTargetID($0.targetSegmentID) }
+        guard let targetID else {
+            logEditorInteractionTrace(
+                action: "playback_text_focus",
+                phase: "restore_cancelled_no_editable_playhead_target",
+                source: "playback",
+                fields: [
+                    "completed_playback_editing_suspension_id": .string(suspensionID.uuidString),
+                    "playhead_frame": .int(videoState.currentFrame)
+                ],
+                flush: true
+            )
+            return
+        }
+
+        // Playback suspension uses the stable retention field as an edit-exit
+        // hold. Re-arm it as a session-driven acquisition before rebuilding
+        // the visible editor, so the caret's text view can reclaim responder.
+        textInputNavigationController.prepareFastNavigationFocusAcquisition(to: targetID)
+        switch suspendedSurface {
+        case .subtitleEditor:
+            beginSubtitleEditorTextEditing(
+                targetID,
+                syncPlayback: false,
+                recenterSelection: false
+            )
+        case .timeline:
+            beginTimelineSubtitleTextEditing(
+                targetID,
+                syncPlayback: false,
+                recenterSelection: false
+            )
+        }
+        logEditorInteractionTrace(
+            action: "playback_text_focus",
+            phase: "caret_restore_requested_after_playback",
+            source: "playback",
+            fields: [
+                "completed_playback_editing_suspension_id": .string(suspensionID.uuidString),
+                "target_segment_id": .string(targetID.uuidString),
+                "restored_editing_surface": .string("\(suspendedSurface)"),
+                "had_suppressed_inline_focus": .bool(hadSuppressedInlineFocus),
+                "keyboard_retention_active": .bool(
+                    textInputNavigationController.isKeyboardRetentionActive
+                )
+            ],
+            flush: true
+        )
+    }
+
+    func editableSubtitleAtCurrentPlayheadID() -> UUID? {
+        let subtitles = timelineSubtitles.isEmpty ? editorSubtitles : timelineSubtitles
+        let frame = videoState.currentFrame
+        let fps = videoState.normalizedFPS
+        return subtitles.first { segment in
+            guard !segment.isGap else { return false }
+            let range = FrameClockSync.segmentFrameRange(for: segment, fps: fps)
+            return range.lowerBound <= frame && frame < range.upperBound
+        }?.id
     }
 
     func activeTextEditingTransferTargetID(fallback segmentID: UUID) -> UUID {

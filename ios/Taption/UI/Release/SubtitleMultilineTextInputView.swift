@@ -112,6 +112,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         textView.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
         textView.accessibilityIdentifier = accessibilityIdentifier
         textView.suppressesSoftwareKeyboard = suppressesSoftwareKeyboard
+        context.coordinator.installDiagnostics(on: textView)
         textView.onReturnWithoutShift = {
             context.coordinator.parent.onReturnWithoutShift()
         }
@@ -127,6 +128,16 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         textView.onTabPressed = {
             context.coordinator.parent.onTabPressed?()
         }
+        context.coordinator.logTextFocusEvent(
+            phase: "text_view_created",
+            textView: textView,
+            fields: [
+                "allows_focus_acquisition": .bool(allowsFocusAcquisition),
+                "keeps_keyboard_locked": .bool(keepsKeyboardLocked),
+                "suppresses_software_keyboard": .bool(suppressesSoftwareKeyboard)
+            ],
+            flush: true
+        )
         return textView
     }
 
@@ -138,6 +149,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         uiView.textAlignment = textAlignment
         uiView.accessibilityIdentifier = accessibilityIdentifier
         uiView.suppressesSoftwareKeyboard = suppressesSoftwareKeyboard
+        context.coordinator.installDiagnostics(on: uiView)
         uiView.onReturnWithoutShift = {
             context.coordinator.parent.onReturnWithoutShift()
         }
@@ -183,19 +195,31 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
             }
         }
 
+        context.coordinator.logRepresentableUpdateIfNeeded(textView: uiView)
         if !allowsFocusAcquisition {
             context.coordinator.cancelPendingFocusRetry()
         } else if isFocused, !uiView.isFirstResponder {
             context.coordinator.requestFocus(for: uiView)
         } else if !isFocused, uiView.isFirstResponder {
             context.coordinator.cancelPendingFocusRetry()
-            _ = uiView.resignFirstResponder()
+            let resigned = uiView.resignFirstResponder()
+            context.coordinator.logTextFocusEvent(
+                phase: "representable_requested_resign",
+                textView: uiView,
+                fields: ["resign_result": .bool(resigned)],
+                flush: true
+            )
         } else {
             context.coordinator.cancelPendingFocusRetry()
         }
     }
 
     static func dismantleUIView(_ uiView: SubtitleMultilineUITextView, coordinator: Coordinator) {
+        coordinator.logTextFocusEvent(
+            phase: "text_view_dismantling",
+            textView: uiView,
+            flush: true
+        )
         coordinator.isDismantled = true
         coordinator.cancelPendingFocusRetry()
         uiView.clearKeyboardCallbacks()
@@ -213,14 +237,70 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
 
         var parent: SubtitleMultilineTextInputView
         var isDismantled = false
+        let diagnosticTextInputID = UUID()
         private var pendingFocusRetryWorkItem: DispatchWorkItem?
+        private var lastRepresentableFocusState: Bool?
+        private var lastAllowsFocusAcquisition: Bool?
+        private var lastSuppressesSoftwareKeyboard: Bool?
+        private var lastFirstResponderState: Bool?
+        private var focusAttemptSequence = 0
 
         init(parent: SubtitleMultilineTextInputView) {
             self.parent = parent
         }
 
+        func installDiagnostics(on textView: SubtitleMultilineUITextView) {
+            textView.diagnosticLifecycleID =
+                parent.keyboardNavigationController.diagnosticLifecycleID
+            textView.diagnosticTextInputID = diagnosticTextInputID
+            textView.onFirstResponderTransition = { [weak self, weak textView] phase, result in
+                guard let self, let textView else { return }
+                self.logTextFocusEvent(
+                    phase: phase,
+                    textView: textView,
+                    fields: ["responder_transition_result": .bool(result)],
+                    flush: true
+                )
+            }
+            textView.onSoftwareKeyboardSuppressionChanged = { [weak self, weak textView] suppressed in
+                guard let self, let textView else { return }
+                self.logTextFocusEvent(
+                    phase: "software_keyboard_suppression_changed",
+                    textView: textView,
+                    fields: ["suppresses_software_keyboard": .bool(suppressed)],
+                    flush: true
+                )
+            }
+        }
+
+        func logRepresentableUpdateIfNeeded(textView: SubtitleMultilineUITextView) {
+            let changed =
+                lastRepresentableFocusState != parent.isFocused
+                || lastAllowsFocusAcquisition != parent.allowsFocusAcquisition
+                || lastSuppressesSoftwareKeyboard != parent.suppressesSoftwareKeyboard
+                || lastFirstResponderState != textView.isFirstResponder
+            guard changed else { return }
+            lastRepresentableFocusState = parent.isFocused
+            lastAllowsFocusAcquisition = parent.allowsFocusAcquisition
+            lastSuppressesSoftwareKeyboard = parent.suppressesSoftwareKeyboard
+            lastFirstResponderState = textView.isFirstResponder
+            logTextFocusEvent(
+                phase: "representable_update_focus_policy",
+                textView: textView,
+                fields: [
+                    "allows_focus_acquisition": .bool(parent.allowsFocusAcquisition),
+                    "keeps_keyboard_locked": .bool(parent.keepsKeyboardLocked),
+                    "suppresses_software_keyboard": .bool(
+                        parent.suppressesSoftwareKeyboard
+                    ),
+                    "has_pending_focus_retry": .bool(pendingFocusRetryWorkItem != nil)
+                ]
+            )
+        }
+
         func requestFocus(for textView: SubtitleMultilineUITextView) {
             cancelPendingFocusRetry()
+            focusAttemptSequence += 1
             guard !shouldSuppressFocusForExplicitKeyboardHide(textView: textView) else {
                 parent.isFocused = false
                 logTextFocusEvent(
@@ -259,10 +339,34 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
                     return
                 }
                 self.pendingFocusRetryWorkItem = nil
-                guard let textView,
-                      self.parent.isFocused,
+                guard let textView else {
+                    return
+                }
+                let attemptNumber =
+                    Self.maximumFocusRetryAttempts - remainingAttempts + 1
+                self.logTextFocusEvent(
+                    phase: "focus_retry_attempt",
+                    textView: textView,
+                    fields: [
+                        "focus_attempt_sequence": .int(self.focusAttemptSequence),
+                        "focus_retry_attempt": .int(attemptNumber),
+                        "remaining_retry_attempts": .int(remainingAttempts),
+                        "parent_focus_still_requested": .bool(self.parent.isFocused),
+                        "coordinator_dismantled": .bool(self.isDismantled)
+                    ]
+                )
+                guard self.parent.isFocused,
                       !self.isDismantled,
                       !textView.isFirstResponder else {
+                    self.logTextFocusEvent(
+                        phase: "focus_retry_cancelled_by_state",
+                        textView: textView,
+                        fields: [
+                            "focus_attempt_sequence": .int(self.focusAttemptSequence),
+                            "focus_retry_attempt": .int(attemptNumber)
+                        ],
+                        flush: true
+                    )
                     return
                 }
                 guard !self.shouldSuppressFocusForExplicitKeyboardHide(textView: textView) else {
@@ -275,7 +379,21 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
                     )
                     return
                 }
-                if textView.window != nil, textView.becomeFirstResponder() {
+                let wasWindowAttached = textView.window != nil
+                let becameFirstResponder =
+                    wasWindowAttached && textView.becomeFirstResponder()
+                self.logTextFocusEvent(
+                    phase: "become_first_responder_attempt_completed",
+                    textView: textView,
+                    fields: [
+                        "focus_attempt_sequence": .int(self.focusAttemptSequence),
+                        "focus_retry_attempt": .int(attemptNumber),
+                        "window_attached_before_attempt": .bool(wasWindowAttached),
+                        "become_first_responder_result": .bool(becameFirstResponder)
+                    ],
+                    flush: !becameFirstResponder && remainingAttempts == 0
+                )
+                if becameFirstResponder {
                     self.logTextFocusEvent(
                         phase: "focus_acquired",
                         textView: textView,
@@ -320,7 +438,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
             )
         }
 
-        private func logTextFocusEvent(
+        func logTextFocusEvent(
             phase: String,
             textView: UITextView,
             fields additionalFields: [String: AutomationLogValue] = [:],
@@ -330,6 +448,10 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
                 "input_kind": .string("text_focus"),
                 "phase": .string(phase),
                 "screen": .string("editor"),
+                "keyboard_lifecycle_id": .string(
+                    parent.keyboardNavigationController.diagnosticLifecycleID.uuidString
+                ),
+                "text_input_lifecycle_id": .string(diagnosticTextInputID.uuidString),
                 "screen_mode": .string(parent.isFocused ? "editor_text_editing" : "editor"),
                 "accessibility_id": .string(textView.accessibilityIdentifier ?? ""),
                 "segment_id": .string(parent.keyboardNavigationSegmentID?.uuidString ?? ""),
@@ -496,7 +618,18 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         }
 
         func textViewShouldBeginEditing(_ textView: UITextView) -> Bool {
-            guard !parent.isFocused else { return true }
+            let acceptsImmediately = parent.isFocused
+            logTextFocusEvent(
+                phase: "should_begin_editing",
+                textView: textView,
+                fields: [
+                    "accepts_immediately": .bool(acceptsImmediately),
+                    "will_request_editor_mode_entry": .bool(!acceptsImmediately),
+                    "allows_focus_acquisition": .bool(parent.allowsFocusAcquisition)
+                ],
+                flush: true
+            )
+            guard !acceptsImmediately else { return true }
             parent.onFocusRequested?()
             return false
         }

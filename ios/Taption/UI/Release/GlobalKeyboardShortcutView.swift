@@ -13,6 +13,7 @@ extension Notification.Name {
 struct GlobalKeyboardShortcutView: UIViewRepresentable {
     let isEditing: Bool
     let editorModeDescription: String
+    var keyboardLifecycleID: UUID?
     var firstResponderProbe: () -> GlobalKeyboardFirstResponderProbe = {
         .unavailable
     }
@@ -41,12 +42,14 @@ struct GlobalKeyboardShortcutView: UIViewRepresentable {
     func makeUIView(context: Context) -> GlobalKeyboardShortcutResponder {
         let view = GlobalKeyboardShortcutResponder()
         view.backgroundColor = .clear
+        view.keyboardLifecycleID = keyboardLifecycleID
         return view
     }
 
     func updateUIView(_ uiView: GlobalKeyboardShortcutResponder, context: Context) {
         uiView.isEditingText = isEditing
         uiView.editorModeDescription = editorModeDescription
+        uiView.keyboardLifecycleID = keyboardLifecycleID
         uiView.firstResponderProbe = firstResponderProbe
         uiView.onPlayPause = onPlayPause
         uiView.onDeleteSelected = onDeleteSelected
@@ -228,6 +231,7 @@ nonisolated enum GlobalKeyboardShortcutRouteClassifier {
 }
 
 final class GlobalKeyboardShortcutResponder: UIView {
+    var keyboardLifecycleID: UUID?
     var onPlayPause: (() -> Void)?
     var onDeleteSelected: (() -> Void)?
     var onEditSelected: (() -> Void)?
@@ -767,6 +771,12 @@ final class GlobalKeyboardShortcutResponder: UIView {
             "phase": .string(phase),
             "screen": .string("editor"),
             "input_kind": .string("keyboard"),
+            "keyboard_lifecycle_id": .string(
+                keyboardLifecycleID?.uuidString ?? ""
+            ),
+            "shortcut_responder_identity": .string(
+                String(ObjectIdentifier(self).hashValue)
+            ),
             "window_attached": .bool(window != nil),
             "can_become_first_responder": .bool(canBecomeFirstResponder),
             "was_first_responder": .bool(wasFirstResponder),
@@ -797,6 +807,9 @@ final class GlobalKeyboardShortcutResponder: UIView {
                 "trigger": .string(trigger),
                 "screen": .string("editor"),
                 "input_kind": .string("keyboard"),
+                "keyboard_lifecycle_id": .string(
+                    keyboardLifecycleID?.uuidString ?? ""
+                ),
                 "shortcut_responder_is_first_responder": .bool(probe.shortcutResponderIsFirstResponder),
                 "retention_field_is_first_responder": .bool(probe.retentionFieldIsFirstResponder),
                 "active_text_view_is_first_responder": .bool(probe.activeTextViewIsFirstResponder),

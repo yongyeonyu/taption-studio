@@ -323,6 +323,12 @@ struct EditorCanvasView: View {
     @State var keyboardHideBeganWithActiveTextInput = false
     @State var keyboardWasVisibleDuringTextEditingSession = false
     @State var keyboardHideEventCount = 0
+    // Owner (07-18): playback temporarily hands first responder from the
+    // visible subtitle text view to the hidden retention field. The editing
+    // session itself stays alive so playback stop can restore the caret on the
+    // subtitle under the playhead without recreating the software keyboard.
+    @State var playbackSuspendedEditingSurface: EditorEditingSurface?
+    @State var playbackEditingSuspensionID: UUID?
     @State var keyboardHideSuppressedByEscapeUntil: TimeInterval = 0
     @State var editorInteractionDebugSummary = ""
     @State var preservedPendingTimelineFocusSegmentID: UUID?
@@ -989,6 +995,12 @@ struct EditorCanvasView: View {
         .onChange(of: editorMode.isEditing) { _, isEditing in
             onEditingModeChanged(isEditing)
         }
+        .onChange(of: isPlaying) { oldValue, newValue in
+            handlePlaybackStateChangedForTimelineTextFocus(
+                wasPlaying: oldValue,
+                isPlaying: newValue
+            )
+        }
         .onChange(of: videoState.totalFrames) { _, _ in
             requestForcedVideoDependentPopupsIfNeeded()
         }
@@ -1141,6 +1153,7 @@ struct EditorCanvasView: View {
         GlobalKeyboardShortcutView(
             isEditing: editorMode.isEditing && pendingSubtitleSplitDraft == nil,
             editorModeDescription: editorMode.keyboardShortcutDiagnosticsDescription,
+            keyboardLifecycleID: textInputNavigationController.diagnosticLifecycleID,
             firstResponderProbe: {
                 GlobalKeyboardFirstResponderProbe(
                     shortcutResponderIsFirstResponder: false,

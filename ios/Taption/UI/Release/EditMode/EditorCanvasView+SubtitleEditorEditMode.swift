@@ -16,6 +16,21 @@ extension EditorCanvasView {
         syncPlayback: Bool,
         recenterSelection: Bool
     ) {
+        guard playbackEditingSuspensionID == nil else {
+            logEditorInteractionTrace(
+                action: "text_editing",
+                phase: "blocked_playback_cursor_suspended",
+                source: "subtitle-editor-edit",
+                fields: [
+                    "target_segment_id": .string(segmentID.uuidString),
+                    "playback_editing_suspension_id": .string(
+                        playbackEditingSuspensionID?.uuidString ?? ""
+                    )
+                ],
+                flush: true
+            )
+            return
+        }
         guard allowsSubtitleTimelineEditingAtCurrentZoom else { return }
         focusSubtitleSliceEditTarget(source: "subtitle_editor_text_edit")
         beginSubtitleTextEditingCommon(
@@ -63,13 +78,13 @@ extension EditorCanvasView {
     }
 
     func togglePlaybackFromSubtitleEditingTimeline() {
-        // Owner (07-18 v2): play during an editing session saves, exits the
-        // session (internal scene keeps the soft keyboard via the hold), and
-        // starts playback in the same press.
-        if editorMode.activeEditingSession != nil {
-            commitAndExitSubtitleEditing(source: "play_button")
-        }
         let willStartPlayback = !isPlaying
+        // Owner (07-18 final): play saves the current draft and removes only
+        // the caret. The edit session and software keyboard stay alive; pause
+        // restores the caret on the subtitle under the playhead.
+        if willStartPlayback, editorMode.activeEditingSession != nil {
+            suspendSubtitleEditingCursorForPlayback(source: "play_button")
+        }
         clearTimelineNavigationFocusForPlaybackIfNeeded(
             willStartPlayback: willStartPlayback,
             source: "timeline"
@@ -105,13 +120,63 @@ extension EditorCanvasView {
             onTogglePlayback()
         }
         if !willStartPlayback {
-            handlePlaybackStateChangedForTimelineTextFocus(isPlaying: false)
+            handlePlaybackStateChangedForTimelineTextFocus(
+                wasPlaying: true,
+                isPlaying: false
+            )
         }
         if shouldOpenKeyboardNavigationInteraction {
             DispatchQueue.main.async {
                 endKeyboardNavigationInteraction()
             }
         }
+    }
+
+    func suspendSubtitleEditingCursorForPlayback(source: String) {
+        guard let session = editorMode.activeEditingSession else { return }
+        if playbackEditingSuspensionID != nil {
+            logEditorInteractionTrace(
+                action: "playback_text_focus",
+                phase: "suspension_already_active",
+                source: source,
+                flush: true
+            )
+            return
+        }
+        NotificationCenter.default.post(
+            name: .taptionCommitPendingSubtitleTextEdits,
+            object: nil
+        )
+        cancelDeferredSubtitleEditTextFocus()
+        subtitleEditTextFocusTargetID = nil
+        suppressTimelineInlineTextFocusDuringUserNavigation = true
+        preservedPendingTimelineFocusSegmentID = session.targetSegmentID
+        preservedPendingTimelineFocusUptime = ProcessInfo.processInfo.systemUptime
+
+        let suspensionID = UUID()
+        playbackEditingSuspensionID = suspensionID
+        playbackSuspendedEditingSurface = session.surface
+        let claimedRetention =
+            textInputNavigationController.beginEditExitKeyboardRetentionHold()
+        editorMode = editorMode
+            .updatingFocusState(.keyboardRetained)
+            .updatingKeyboardNavigation(
+                active: textInputNavigationController.isKeyboardNavigationInteractionActive
+            )
+        logEditorInteractionTrace(
+            action: "playback_text_focus",
+            phase: "cursor_suspended_for_playback",
+            source: source,
+            fields: [
+                "playback_editing_suspension_id": .string(suspensionID.uuidString),
+                "suspended_editing_surface": .string("\(session.surface)"),
+                "suspended_target_segment_id": .string(session.targetSegmentID.uuidString),
+                "software_keyboard_retention_claimed": .bool(claimedRetention),
+                "editing_session_preserved": .bool(true),
+                "cursor_visible_after_transition": .bool(false)
+            ],
+            flush: true
+        )
     }
 
     /// Owner (07-18, KEYBOARD_INPUT_SCENES.md): commit the draft and end the
@@ -128,6 +193,8 @@ extension EditorCanvasView {
         keepsSoftwareKeyboardOverride: Bool?
     ) {
         guard editorMode.activeEditingSession != nil else { return }
+        playbackEditingSuspensionID = nil
+        playbackSuspendedEditingSurface = nil
         let keepsKeyboard = keepsSoftwareKeyboardOverride
             ?? editorInputScene.exitKeepsSoftwareKeyboard
         logEditorInteractionTrace(
@@ -164,11 +231,10 @@ extension EditorCanvasView {
     func handleEditModeTogglePressed(source: String) {
         switch editorInputScene.pencilAction {
         case .exitEditing:
-            // Owner (07-18 v2): the pencil re-tap is the FULL exit — save,
-            // end the session, and drop the soft keyboard (playback mode
-            // without keyboard). Soft-return/drag/play keep the keyboard;
-            // only the pencil and the hide key take it down.
-            commitAndExitSubtitleEditing(source: source, keepsSoftwareKeyboardOverride: false)
+            // Owner (07-18 final): ending the caret session must not lower the
+            // software keyboard. Only the keyboard's explicit hide control
+            // may do that.
+            commitAndExitSubtitleEditing(source: source)
         case .enterEditing:
             // The editing gate is zoom-dependent; bail BEFORE pausing or
             // creating a gap subtitle so a blocked pencil press has no side
@@ -232,6 +298,8 @@ extension EditorCanvasView {
 
     func dismissActiveSubtitleEditor(keepsSoftwareKeyboard: Bool) {
         let previousSession = editorMode.activeEditingSession
+        playbackEditingSuspensionID = nil
+        playbackSuspendedEditingSurface = nil
         logEditorInteractionTrace(
             action: "editor_mode_transition",
             phase: "dismiss_active_subtitle_editor_requested",
@@ -291,7 +359,19 @@ extension EditorCanvasView {
         // the retention field already holds first responder, and a global
         // resign would yank it down.
         if !keepsSoftwareKeyboard {
-            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+            let dispatched = UIApplication.shared.sendAction(
+                #selector(UIResponder.resignFirstResponder),
+                to: nil,
+                from: nil,
+                for: nil
+            )
+            logEditorInteractionTrace(
+                action: "keyboard_responder",
+                phase: "global_resign_action_dispatched",
+                source: "dismiss_active_subtitle_editor",
+                fields: ["send_action_result": .bool(dispatched)],
+                flush: true
+            )
         }
     }
 

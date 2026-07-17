@@ -440,6 +440,8 @@ extension EditorCanvasView {
         case .subtitleEditor:
             let suppressSubtitleEditorRowTextFocus = editingTimelineSubtitleID != nil
                 || isTimelineSubtitleTextFocused
+                || isPlaying
+                || playbackEditingSuspensionID != nil
             // Owner (07-18 v3): keyboard-less playback centers again;
             // keyboard-up non-editing playback stays still.
             let subtitleEditorPlaybackTargetID =
