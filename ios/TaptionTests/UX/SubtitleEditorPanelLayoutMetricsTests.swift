@@ -27,6 +27,7 @@ struct SubtitleEditorPanelLayoutMetricsTests {
                 == SubtitleEditorPanelLayoutMetrics.alwaysVisibleScrollbarWidth + SubtitleEditorPanelLayoutMetrics.scrollbarTrailingInset + 3
         )
         #expect(SubtitleEditorPanelLayoutMetrics.timeTagColumnWidth == 110)
+        #expect(SubtitleEditorPanelLayoutMetrics.timeTagPairHorizontalInset == 7)
         #expect(SubtitleEditorPanelLayoutMetrics.selectionSafeHorizontalInset == 0)
         #expect(SubtitleEditorPanelLayoutMetrics.selectionSafeVerticalInset == 3)
         #expect(
@@ -34,6 +35,24 @@ struct SubtitleEditorPanelLayoutMetricsTests {
                 == SubtitleEditorPanelLayoutMetrics.rowContentLeadingPadding
         )
         #expect(SubtitleEditorPanelLayoutMetrics.subtitleLineSpacing == 2)
+    }
+
+    @Test func timeTagCellsKeepSymmetricOuterInsets() {
+        let twoCellWidth = SubtitleEditorPanelLayoutMetrics.timeTagCellWidth(
+            columnWidth: 110,
+            visibleCellCount: 2,
+            spacing: 8,
+            dividerWidth: 0.8
+        )
+        let oneCellWidth = SubtitleEditorPanelLayoutMetrics.timeTagCellWidth(
+            columnWidth: 110,
+            visibleCellCount: 1,
+            spacing: 8,
+            dividerWidth: 0.8
+        )
+
+        #expect(abs(twoCellWidth - 43.6) < 0.001)
+        #expect(oneCellWidth == 96)
     }
 
     @Test func rowContentHeightMatchesSubtitleRows() {

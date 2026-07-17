@@ -1288,6 +1288,9 @@ struct NLEClipStripView: View {
     @Binding var viewportState: TimelineViewportState
     let dragCoordinateSpaceName: String
     let currentFrame: Int
+    /// The filename rail stays 34pt tall, while trim arrows center within the
+    /// full waveform clip surface to match subtitle-segment arrow placement.
+    var trimHandleSurfaceHeight: CGFloat = Self.height
     let onEdgeAutoScrollFrameNudge: (Int, Bool) -> Void
     let onSelectClip: (String) -> Void
     let onMoveClip: (
@@ -1329,6 +1332,7 @@ struct NLEClipStripView: View {
         ZStack(alignment: .leading) {
             Rectangle()
                 .fill(Color.clear)
+                .allowsHitTesting(false)
                 .overlay(alignment: .top) {
                     Rectangle()
                         .fill(editorInterfaceSettings.palette.primaryText.opacity(0.10))
@@ -1353,12 +1357,15 @@ struct NLEClipStripView: View {
                 .accessibilityIdentifier("button.nle_clip.edge_auto_scroll_replay")
                 .position(
                     x: contentX(forFrame: selectedTrimBlock.timelineStartFrame),
-                    y: Self.height / 2
+                    y: trimHandleSurfaceHeight / 2
                 )
                 .zIndex(20)
             }
         }
-        .frame(width: max(layout.contentWidth, layout.viewportWidth), height: Self.height)
+        .frame(
+            width: max(layout.contentWidth, layout.viewportWidth),
+            height: trimHandleSurfaceHeight
+        )
         .clipped()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("strip.nle_clips")
@@ -1378,7 +1385,7 @@ struct NLEClipStripView: View {
         let visualWidth = max(1, endX - startX)
         let hitWidth = max(block.isSelected ? Self.selectedMinimumWidth : 22, visualWidth)
         let blockX = startX + (visualWidth / 2)
-        return ZStack {
+        return ZStack(alignment: .top) {
             Button {
                 onSelectClip(block.id)
             } label: {
@@ -1423,12 +1430,16 @@ struct NLEClipStripView: View {
                     totalFrames: max(totalFrames, block.timelineEndFrame),
                     visualWidth: visualWidth
                 )
-                .frame(width: visualWidth, height: Self.height, alignment: .center)
+                .frame(
+                    width: visualWidth,
+                    height: trimHandleSurfaceHeight,
+                    alignment: .center
+                )
                 .zIndex(2)
             }
         }
-        .frame(width: hitWidth, height: Self.height)
-        .position(x: blockX, y: Self.height / 2)
+        .frame(width: hitWidth, height: trimHandleSurfaceHeight, alignment: .top)
+        .position(x: blockX, y: trimHandleSurfaceHeight / 2)
     }
 
     private func clipTrimDragHandles(totalFrames: Int, visualWidth: CGFloat) -> some View {
@@ -1437,7 +1448,7 @@ struct NLEClipStripView: View {
             Spacer(minLength: 0)
             clipTrimDragHandle(edge: .trailing, totalFrames: totalFrames)
         }
-        .frame(width: visualWidth, height: Self.height, alignment: .center)
+        .frame(width: visualWidth, height: trimHandleSurfaceHeight, alignment: .center)
         .padding(.horizontal, 1)
     }
 

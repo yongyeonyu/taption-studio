@@ -222,6 +222,8 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(waveformSource.contains("private func nleClipOverlay("))
         #expect(waveformSource.contains("private func nleClipWidgetSegmentBoxes("))
         #expect(waveformSource.contains("NLEClipStripView("))
+        #expect(waveformSource.contains("trimHandleSurfaceHeight: waveformHeight"))
+        #expect(waveformSource.contains(".frame(width: layout.contentWidth, height: waveformHeight)"))
         #expect(waveformSource.contains("nleClipSegmentBoxes("))
         #expect(waveformSource.contains("clipSegmentBorderLineWidth = 1 / max(displayScale, 1)"))
         #expect(waveformSource.contains("NLEClipStripVisualStyle.clipBoxStroke"))
@@ -241,6 +243,23 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(!timelineSource.contains("nle_clip_leading_drag_snap"))
         #expect(timelineSource.contains("guard let commit = resolveClipTrimGhost("))
         #expect(timelineSource.contains("_ = onAdjustClip(commit.edge, commit.direction, commit.frameDelta)"))
+    }
+
+    @Test func uiBatch3OwnerChromeMetricsStayPinned() throws {
+        let boundarySource = try sourceText("Taption/UI/Release/EditorWidgetLayoutHandleView.swift")
+        let rowSource = try sourceText("Taption/UI/Release/SubtitleEditorRowComponents.swift")
+        let badgeSource = try sourceText("Taption/UI/Release/VideoPlayerPanelOverlays.swift")
+        let playerSource = try sourceText("Taption/UI/Release/VideoPlayerPanelView.swift")
+        let helpSource = try sourceText("Taption/UI/Release/Components/Help/HelpScreenView.swift")
+
+        #expect(boundarySource.contains("struct EditorPanelBoundaryLayer: View"))
+        #expect(boundarySource.contains("EditorTopChromePresentation.interWidgetDividerThickness"))
+        #expect(rowSource.contains(".frame(width: SubtitleEditorRowWarningPresentation.reservedWidth)"))
+        #expect(rowSource.contains("SubtitleEditorPanelLayoutMetrics.timeTagPairHorizontalInset"))
+        #expect(badgeSource.contains(".frame(width: compact ? 82 : 98, height: 30"))
+        #expect(!playerSource.contains(".padding(.leading, 1)"))
+        #expect(!playerSource.contains(".padding(.bottom, 1)"))
+        #expect(!helpSource.contains("Color(red: 0.02, green: 0.022, blue: 0.026)"))
     }
 
     @Test func waveformClipSegmentBoxesRenderAsSingleCanvasPrimitive() throws {

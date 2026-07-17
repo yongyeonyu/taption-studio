@@ -242,7 +242,10 @@ extension SubtitleEditorRowView {
                         .background(Capsule().fill(editorInterfaceSettings.palette.destructiveAccent))
                 }
             }
-            .padding(.horizontal, 4)
+            // The flag owns the same fixed trailing column as the overlap/lint
+            // warning, so either icon lands on one vertical center line.
+            .fixedSize(horizontal: true, vertical: false)
+            .frame(width: SubtitleEditorRowWarningPresentation.reservedWidth)
             .frame(minHeight: 30)
             .contentShape(Rectangle())
             .onTapGesture {
@@ -292,12 +295,13 @@ extension SubtitleEditorRowView {
                     .accessibilityIdentifier("button.subtitle_gap_end_select.\(displayIndex)")
                 }
             }
+            .padding(.horizontal, SubtitleEditorPanelLayoutMetrics.timeTagPairHorizontalInset)
+            .frame(width: timeTagColumnWidth, alignment: .center)
             .overlay {
                 if display.showsAnyLabel {
                     timeTagPairFrameBorder
                 }
             }
-            .frame(width: timeTagColumnWidth, alignment: .leading)
 
             Spacer(minLength: 8)
 
@@ -517,10 +521,12 @@ extension SubtitleEditorRowView {
     }
 
     var timeTagCellWidth: CGFloat {
-        guard visibleTimeTagCellCount > 1 else {
-            return max(46, timeTagColumnWidth)
-        }
-        return max(46, (timeTagColumnWidth - timeTagCellSpacing - timeTagDividerWidth) / 2)
+        SubtitleEditorPanelLayoutMetrics.timeTagCellWidth(
+            columnWidth: timeTagColumnWidth,
+            visibleCellCount: visibleTimeTagCellCount,
+            spacing: timeTagCellSpacing,
+            dividerWidth: timeTagDividerWidth
+        )
     }
 
     func timeTagTextCell(_ text: String) -> some View {
@@ -545,6 +551,8 @@ extension SubtitleEditorRowView {
                 timeTagTextCell(endText)
             }
         }
+        .padding(.horizontal, SubtitleEditorPanelLayoutMetrics.timeTagPairHorizontalInset)
+        .frame(width: timeTagColumnWidth, alignment: .center)
         .overlay {
             if display.showsAnyLabel {
                 timeTagPairFrameBorder

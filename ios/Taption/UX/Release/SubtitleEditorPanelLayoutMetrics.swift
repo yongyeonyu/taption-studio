@@ -128,6 +128,8 @@ enum SubtitleEditorPanelLayoutMetrics {
     static let rowContentLeadingPadding: CGFloat = 10
     static let rowContentTrailingPadding: CGFloat = 1
     static let timeTagColumnWidth: CGFloat = 110
+    /// Symmetric breathing room inside the start/end time-pair border.
+    static let timeTagPairHorizontalInset: CGFloat = 7
     static let selectionSafeHorizontalInset: CGFloat = 0
     static let selectionSafeVerticalInset: CGFloat = 3
     /// Content keeps its readable inset while selection chrome reaches the
@@ -136,6 +138,19 @@ enum SubtitleEditorPanelLayoutMetrics {
     nonisolated static let singleLineRowHeight: CGFloat = 32
     static let multilineRowHeight: CGFloat = 54
     static let subtitleLineSpacing: CGFloat = 2
+
+    static func timeTagCellWidth(
+        columnWidth: CGFloat,
+        visibleCellCount: Int,
+        spacing: CGFloat,
+        dividerWidth: CGFloat
+    ) -> CGFloat {
+        let contentWidth = max(0, columnWidth - timeTagPairHorizontalInset * 2)
+        guard visibleCellCount > 1 else {
+            return max(42, contentWidth)
+        }
+        return max(42, (contentWidth - spacing - dividerWidth) / 2)
+    }
 
     static func rowHeight(
         for segment: SubtitleSegment,

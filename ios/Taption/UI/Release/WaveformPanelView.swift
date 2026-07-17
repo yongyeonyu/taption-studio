@@ -419,6 +419,7 @@ struct WaveformPanelView: View {
                     viewportState: $viewportState,
                     dragCoordinateSpaceName: Self.timelineViewportCoordinateSpaceName,
                     currentFrame: videoState.currentFrame,
+                    trimHandleSurfaceHeight: waveformHeight,
                     onEdgeAutoScrollFrameNudge: { frame, finished in
                         onClipSliceEditTargetFocusedAtFrame(frame)
                         onScrubToFrame?(frame, finished)
@@ -454,8 +455,7 @@ struct WaveformPanelView: View {
                         }
                     }
                 )
-                .frame(width: layout.contentWidth, height: NLEClipStripView.height)
-                .offset(y: 4)
+                .frame(width: layout.contentWidth, height: waveformHeight)
                 .zIndex(1)
             }
             .frame(width: layout.contentWidth, height: waveformHeight, alignment: .topLeading)
