@@ -72,6 +72,9 @@ struct EditorSettingsPopupView: View {
     let waveformSpeechRegionLoadState: WaveformSpeechRegionLoadState
     let initialCategory: SettingsCategory
     let onChange: (EditorInterfaceSettings) -> Void
+    /// Call-time read of the model's settings (stale-prop immunity for
+    /// save/dismiss). nil falls back to the view prop.
+    var latestSettings: (() -> EditorInterfaceSettings)? = nil
     let onRefreshUserDefault: () -> Void
     let onLoadUserDefault: () -> Void
     let onSaveUserDefault: (EditorInterfaceSettings) -> Void
@@ -397,7 +400,11 @@ struct EditorSettingsPopupView: View {
     }
 
     var effectiveSettingsForSave: EditorInterfaceSettings {
-        settingsApplyingWaveformVADDraft(to: settings)
+        // Rebase the VAD draft onto the LATEST model settings, not this
+        // view's prop: a stale prop at save/dismiss re-applied old values
+        // over rows the user had just changed (device jsonl: the scissors
+        // mode reverted subtitle→clip ~3s after apply, at the Save tap).
+        settingsApplyingWaveformVADDraft(to: latestSettings?() ?? settings)
     }
 
     func applyDraftSettingsAndDismiss() {

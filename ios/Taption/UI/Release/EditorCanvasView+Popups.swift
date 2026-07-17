@@ -933,6 +933,7 @@ extension EditorCanvasView {
                     waveformSpeechRegionLoadState: waveformSpeechRegionLoadState,
                     initialCategory: editorSettingsInitialCategory,
                     onChange: onApplyEditorInterfaceSettings,
+                    latestSettings: latestEditorInterfaceSettings,
                     onRefreshUserDefault: onRefreshEditorInterfaceUserSettings,
                     onLoadUserDefault: onLoadEditorInterfaceUserSettings,
                     onSaveUserDefault: onSaveEditorInterfaceUserSettings,

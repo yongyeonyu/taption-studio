@@ -792,6 +792,8 @@ struct ContentView: View {
             onApplyEditorInterfaceSettings: { settings in
                 model.applyEditorInterfaceSettings(settings)
             },
+            latestEditorInterfaceSettings: { model.editorInterfaceSettings },
+            onTogglePlayheadSliceAction: { model.togglePlayheadSliceAction() },
             onRefreshEditorInterfaceUserSettings: {
                 model.refreshEditorInterfaceUserSettingsForSettingsEntry()
             },

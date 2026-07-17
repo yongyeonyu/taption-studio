@@ -1024,11 +1024,15 @@ extension EditorCanvasView {
                 onSlice: performPlayheadSlice,
                 isSliceEnabled: playheadSliceEnabled,
                 onToggleSliceTarget: {
-                    onApplyEditorInterfaceSettings(
-                        editorInterfaceSettings.updatingPlayheadSliceAction(
-                            editorInterfaceSettings.playheadSliceAction.toggled
+                    if let onTogglePlayheadSliceAction {
+                        onTogglePlayheadSliceAction()
+                    } else {
+                        onApplyEditorInterfaceSettings(
+                            editorInterfaceSettings.updatingPlayheadSliceAction(
+                                editorInterfaceSettings.playheadSliceAction.toggled
+                            )
                         )
-                    )
+                    }
                 },
                 onSaveSRT: {
                     NotificationCenter.default.post(
