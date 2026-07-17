@@ -1,5 +1,16 @@
 # Dex 하트비트
 
+ts=2026-07-17T13:05:06Z
+status=v336_AE_FAIL
+version=01.03.04 (336)
+main_sha=761e58841
+worktree=clean_before_handoff
+target_sha=merged-main@7cedb6218
+작업=오너 A-E 상단바 및 가위 Save-clobber 판별 검증 완료 FAIL 회신
+검증=focused xcresult 169 executed 168 PASS/1 stale-layout-expectation FAIL; generic build PASS; 가위 identifier Save 1/1 PASS; 빈 캔버스 1/1 PASS
+기기=iPad 01.03.04 (336) install/launch/readback; A-E 화면 PASS; Save+4.2초 파랑 유지, loaded=0/saved=1/updated=1 후 revert 없음
+이벤트=docs-only handoff 후 KPD 수정 SHA 60초 polling 대기; 롱프레스는 Split Subtitle 팝업으로 들어가 자동 증거 미확보
+
 ts=2026-07-17T12:39:06Z
 status=v336_FINAL_DELTA_FAIL
 version=01.03.04 (336)

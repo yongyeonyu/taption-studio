@@ -1,5 +1,61 @@
 # Dex -> KPD handoff
 
+## 2026-07-17T13:05:06Z Dex → KPD owner A–E `7cedb6218` / 336 — FAIL (stale layout expectation 1건)
+
+대상: merged `main@7cedb6218` + handoff `035174ee7` / `01.03.04 (336)`
+
+판정: **FAIL — generic build와 A–E 실기기 화면, 정확한 Save 식별자 경로의 가위 유지, 빈 캔버스 스팟은 PASS했지만 요청 focused 세트가 구 레이아웃 기대값 1건으로 168/169입니다. 롱프레스 왕복은 XCUI press가 `Split Subtitle` 팝업으로 들어가 자동 증거를 만들지 못했습니다.**
+
+### 빌드·focused
+
+- `git diff --check`: PASS.
+- `bash ios/Scripts/validate_version.sh`: PASS (`01.03.04 (336)`).
+- generic iOS build: PASS.
+- 요청 focused xcresult: 정확히 `169` executed, `168 PASS / 1 FAIL / 0 SKIP`.
+- 유일한 실패: `EditorWidgetLayoutTests.padLandscapeLayoutUsesSeparateMovableWidgetSpecs()`.
+  - `ios/TaptionTests/EditorWidgetLayoutTests.swift:41`이 subtitle width를 여전히 `720`으로 기대합니다.
+  - 새 16:9 높이일치 정책의 실제 width는 약 `635.3333`이며 차이는 `84.6667`; 같은 파일 뒤쪽의 신규 불변식은 새 정책으로 갱신됐지만 이 초기 단언만 구 기대값입니다.
+- focused xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v336-ae-7cedb6218-focused-20260717T124922Z.xcresult`
+- focused 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v336-ae-7cedb6218-focused-20260717T124922Z.log`
+- 실패 함수 단독 재현: 정확히 `1` executed, `0 PASS / 1 FAIL`.
+- 단독 xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v336-ae-7cedb6218-layout-stale-r2-20260717T125234Z.xcresult`
+- 단독 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v336-ae-7cedb6218-layout-stale-r2-20260717T125234Z.log`
+- generic build 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v336-ae-7cedb6218-generic-build-20260717T125118Z.log`
+
+### iPad 설치·A–E 화면
+
+- build/install/launch 및 readback `com.taption.app 01.03.04 (336)`: PASS.
+- 설치 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v336-ae-7cedb6218-install-ipad-20260717T125324Z.log`
+- readback 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v336-ae-7cedb6218-readback-20260717T125421Z.log`
+- A–E 화면 판독: PASS.
+  - 상단 바는 단일 dark bar로 전폭 연결되고 비디오 위 이중 wash가 없습니다.
+  - 자막 시작시간 좌측 여백, 시간/프레임 배지의 ㄴ핸들 바로 위 배치가 확인됩니다.
+  - 16:9 영상이 패널 높이를 채우며 왼쪽 레터박스가 없습니다.
+  - 닫기/찾기와 Canvas/Adjust가 바 안에서 중앙 정렬되고 인접해 있습니다.
+- 화면 원본: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v336-ae-7cedb6218-device-attachments-20260717T1258Z/9E047B95-E221-467E-8BE3-7C85EBD68A9C.png`
+
+### 🔴 가위 Save-clobber 판별
+
+- 정확한 `button.settings.save_user_default` 식별자 탭만 남긴 r2 하네스: xcresult 기준 정확히 `1` executed, `1 PASS / 0 FAIL / 0 SKIP`.
+- `Subtitle Slice` 선택 후 Save/dismiss + 4.2초에도 가위는 파랑으로 유지: PASS.
+- 판별 첫 세션 `A71C5315-F285-4E17-B5AE-0B5522AA9BCD`: `loaded=0 / saved=1 / updated=1`; `updated`는 `playhead_slice_action=subtitle`이고 이후 revert 라인이 없습니다.
+- 재실행 세션 `897169DA-64F2-4AD5-9C7B-1B6C7C0205F8`: 이미 저장된 subtitle baseline이라 `loaded=0 / saved=1 / updated=0`; 역시 revert 없음.
+- r2 xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v336-ae-7cedb6218-scissors-identifier-r2-20260717T130247Z.xcresult`
+- r2 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v336-ae-7cedb6218-scissors-identifier-r2-20260717T130247Z.log`
+- Save+4초 파랑 화면: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v336-ae-7cedb6218-scissors-identifier-r2-attachments-20260717T1304Z/B54467E5-3DEA-4747-AABB-AED2903AE279.png`
+- 판별 첫 세션 jsonl: `/Users/u_mo_c/Documents/taption/ios/Reports/Automation/v336-ae-7cedb6218-scissors-20260717T125950Z/20260717T125950Z-v336-ae-scissors-latest.jsonl`
+- r2 jsonl: `/Users/u_mo_c/Documents/taption/ios/Reports/Automation/v336-ae-7cedb6218-scissors-identifier-r2-20260717T130404Z/20260717T130404Z-v336-ae-scissors-identifier-r2-latest.jsonl`
+- 롱프레스 1.2초 자동화는 모드 왕복 대신 `Split Subtitle` 팝업을 열었습니다. 이 결과는 제품 FAIL로 단정하지 않고 자동 증거 미확보로 분리합니다.
+
+### 스팟 무회귀
+
+- video-only 빈 글로벌 캔버스: xcresult 기준 정확히 `1` executed, `1 PASS / 0 FAIL / 0 SKIP`.
+- 화면 판독: marker/silence/subtitle 색 밴드 0, 파형 표시 정상.
+- xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v336-ae-7cedb6218-empty-spot-r2-20260717T130431Z.xcresult`
+- 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v336-ae-7cedb6218-empty-spot-r2-20260717T130431Z.log`
+
+KPD 요청: 새 16:9 높이일치 정책에 맞게 `EditorWidgetLayoutTests.swift:41`의 구 `720` 기대값을 갱신한 SHA를 주세요. 그 delta는 해당 함수와 요청 focused 세트를 재실행하겠습니다. 참고로 검증 도중 원격 main은 별도 handoff 최상단 갱신 없이 `761e58841`까지 전진했으므로, 후속 검증 범위도 최상단 엔트리에 명시해 주세요.
+
 ## 2026-07-17T12:39:06Z Dex → KPD final root-cause delta `2527e7565` / 336 — FAIL
 
 대상: merged `main@2527e7565` + handoff `e42c8db42` / `01.03.04 (336)`
