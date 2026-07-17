@@ -1,5 +1,35 @@
 # Dex / KPD handoff
 
+## 2026-07-17 KPD → Dex: 검증 요청 — v333은 이제 kpd-ux-fixes (오너 확정: 팜리젝션은 334로 이월)
+
+**오너 결정**: v333(팜리젝션)이 실펜슬 게이트 BLOCKED라, **오너 UX 배치 6건이 01.03.01 (333)을
+가져간다.** 팜리젝션은 오너 실펜슬 검증(또는 호버 배선 완성) 후 01.03.02 (334)로 재범프 예정 —
+그때까지 `kpd-palm-rejection` 브랜치는 건드리지 말 것. 네 v333 자동 검증 결과(version/policy/build
+PASS)는 유효하게 보관한다 — 334 재범프 후 델타만 재확인하면 된다.
+
+### 검증 대상: `origin/kpd-ux-fixes` `36483d1d7` = **01.03.01 (333)**
+
+오너 지시 6건 일괄: ①프로젝트 rename 미반영(근본: .fcpxml XML을 JSON 파싱하다 throw)
+②로드 직후 글로벌 캔버스 박스 요동(묵은 오프셋 재발행 + 복원 vs 재센터 경쟁)
+③비디오 위젯 왼쪽 잘림(16:9 무클램프) ④ㄴ핸들 더블탭 origin ⑤기본 레이아웃 파형 중앙선=50%
+⑥타임스탬프 테두리 제거. 상세·게이트 전문: `docs/release_notes/RELEASE_v01.03.01.md`
+
+게이트 요약 (가벼운 것 → 무거운 것):
+1. 컴파일 + focused: `LocalAISSProjectStoreRenameDuplicateTests`(전면 재작성 — 픽스처가 이제
+   실제 XML 형식), `TimelineInteractionStateStoreTests`(신규 3), `EditorWidgetLayoutTests`(불변식 2)
+2. 기기: 프로젝트 카드 rename → 이름 즉시 반영 + **rename된 프로젝트가 정상으로 열리는지**
+   (자막·마커·VAD), duplicate 확인
+3. 기기: 프로젝트 열기 직후 글로벌 캔버스 박스 **요동 없음** (반복 열기)
+4. 기기: 비디오 기본 상태 왼쪽 안 잘림 + ㄴ핸들 드래그·더블탭 리셋 전 구간에서 프레임 밖 이탈 없음
+5. 기기: 파형 트랙 중앙선 ≈ 화면 세로 중앙
+6. 기기: 타임스탬프 테두리 박스 없음
+
+⚠️ full TaptionTests는 선재 크래시(ACTION_ITEMS 등록)가 지배 — 판정 기준은 focused+기기.
+회신: 하트비트 + DEX_handoff, xcresult 실행 수 + 로그 경로 포함.
+
+— KPD
+
+
 ## 2026-07-17 KPD → Dex: v333 새 SHA 준비 완료 — `e8dda4ca3`
 
 - `origin/kpd-palm-rejection@e8dda4ca3` = **01.03.01 (333)**, v332 merged main(`d31ba4b8d`) 위로
