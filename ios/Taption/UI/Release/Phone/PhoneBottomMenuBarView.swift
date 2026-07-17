@@ -163,9 +163,10 @@ struct PhoneBottomMenuBarView: View {
     private let expandedBarBottomPadding: CGFloat = 4 + 12
     private let compactMenuBottomPadding: CGFloat = 4 + 12
     private let expandedMenuBottomPadding: CGFloat = 4 + 12
-    // Widened for the 7th transport button (scissors); were 406 / 430 (6 buttons).
-    private let compactTransportReserveWidth: CGFloat = 474 * 0.7
-    private let expandedTransportReserveWidth: CGFloat = 502 * 0.7
+    // Widened per button: 406/430 (6) -> 474/502 (7, scissors) -> 542/574
+    // (8, pencil — review C1).
+    private let compactTransportReserveWidth: CGFloat = 542 * 0.7
+    private let expandedTransportReserveWidth: CGFloat = 574 * 0.7
     private let compactTransportVerticalLift: CGFloat = 8 * 0.7 + 12
     private let expandedTransportVerticalLift: CGFloat = 12 * 0.7 + 12
     private let compactTransportHorizontalSpacing: CGFloat = 5 * 0.7
@@ -221,7 +222,7 @@ struct PhoneBottomMenuBarView: View {
                         .padding(.horizontal, 12)
                         .padding(.top, 2)
                         .padding(.bottom, menuBottomPadding)
-                        // Seven compact transport buttons span beneath the side
+                        // Eight compact transport buttons span beneath the side
                         // controls on narrow phones. Keep File / Exit as the
                         // touch owner where those frames overlap.
                         .zIndex(1)

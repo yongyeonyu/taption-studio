@@ -253,6 +253,22 @@ struct SubtitleSegmentTrackCanvasLayer: View {
             fill = style.fill
         }
         context.fill(path, with: .color(fill))
+        // ui11 parity (review A7): the rasterized path bakes grouped-run
+        // separators; the per-block fallback must draw them too or grouped
+        // bands flash separator-less until the surface lands.
+        if !block.internalSeparatorXs.isEmpty {
+            let separatorWidth = 1 / max(1, displayScale)
+            let separatorColor = editorInterfaceSettings.palette.appBackground.opacity(0.92)
+            for separatorX in block.internalSeparatorXs where separatorX.isFinite {
+                let separatorRect = CGRect(
+                    x: separatorX - separatorWidth / 2,
+                    y: fillRect.minY,
+                    width: separatorWidth,
+                    height: fillRect.height
+                )
+                context.fill(Path(separatorRect), with: .color(separatorColor))
+            }
+        }
     }
 
     private func draw(

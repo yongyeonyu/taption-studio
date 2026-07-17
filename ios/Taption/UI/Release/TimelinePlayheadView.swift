@@ -784,6 +784,10 @@ struct PlayheadInteractiveSliceOverlay: View {
     var onKnobLongPress: () -> Void = {}
 
     @State private var isDragging = false
+    /// Review B9: arm capability is frozen when the slice drag begins so the
+    /// guide and the release commit answer from the same clock (the live
+    /// planner scan can flip mid-gesture as the playhead moves).
+    @State private var clipBoundaryDeleteArmedAtDragStart = true
     @State private var dragIntent: PlayheadHandleDragIntentDecision = .pending
     @State private var dragStartLocY: CGFloat = 0
     @State private var dragCurrentLocY: CGFloat = 0
@@ -1071,7 +1075,8 @@ struct PlayheadInteractiveSliceOverlay: View {
             subtitleBottomY: subtitleBottomY
         )
         guard let action = resolution.action else { return resolution }
-        if action == .clipBoundaryDelete, !allowsClipBoundaryDelete {
+        if action == .clipBoundaryDelete,
+           !(isDragging ? clipBoundaryDeleteArmedAtDragStart : allowsClipBoundaryDelete) {
             // Non-joinable seam: no red delete arm — the gesture resolves to
             // nothing rather than promising a delete that will be ignored.
             return PlayheadSliceGuideResolution(action: nil, centerY: gripRestingCenterY)
@@ -1094,6 +1099,7 @@ struct PlayheadInteractiveSliceOverlay: View {
                     case .slice:
                         dragIntent = .slice
                         isDragging = true
+                        clipBoundaryDeleteArmedAtDragStart = allowsClipBoundaryDelete
                         dragStartLocY = gripRestingCenterY
                         sliceTemporalDetentTask?.cancel()
                         sliceTemporalDetentState.reset()
@@ -1185,7 +1191,7 @@ struct PlayheadInteractiveSliceOverlay: View {
                             onCommitClipSlice(clipTarget)
                         }
                     case .clipBoundaryDelete:
-                        guard allowsClipBoundaryDelete else { break }
+                        guard clipBoundaryDeleteArmedAtDragStart else { break }
                         onCommitClipBoundaryDelete()
                     case .subtitleSplit:
                         if let target {

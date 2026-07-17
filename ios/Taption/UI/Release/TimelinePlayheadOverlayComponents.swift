@@ -532,6 +532,11 @@ struct TimelinePlayheadOverlayView: View {
             // detent armed everywhere and then silently no-op'd. The arm now
             // shows only where a join can actually happen (same tolerance as
             // the commit path).
+            // NOTE (review C4): this arm gate and the commit path must keep
+            // feeding the SAME joinability inputs. timelineFPS currently only
+            // affects the overwrite branch (join requires allowsMerge, fps-
+            // independent) — if clipMergeProposal ever uses fps for merge,
+            // thread the model's primary timeline fps here too.
             allowsClipBoundaryDelete: NLEMulticlipTimelinePlanner.nearestJoinableClipBoundaryTarget(
                 atFrame: positionFrame,
                 toleranceFrames: max(6, Int((videoState.normalizedFPS * 0.75).rounded())),

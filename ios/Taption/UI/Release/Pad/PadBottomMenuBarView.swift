@@ -67,7 +67,7 @@ struct PadBottomMenuBarView: View {
     private let transportButtonSize: CGFloat = 62 * 0.7
     private let transportIconSize: CGFloat = 44 * 0.7
     // Widened for the 7th transport button (scissors); was 430 (6 buttons).
-    private let transportReservedWidth: CGFloat = 502 * 0.7
+    private let transportReservedWidth: CGFloat = 574 * 0.7 // 8 buttons incl. pencil (review C1)
     private let transportVerticalLift: CGFloat = 12 * 0.7 + 12
     private let transportHorizontalSpacing: CGFloat = 6 * 0.7
     private let landscapeKeyboardEditingTransportScale: CGFloat = 0.9

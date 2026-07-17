@@ -904,7 +904,10 @@ private struct VideoCanvasAdjustModeButton: View {
                     .stroke(borderColor, lineWidth: 1)
             )
             .frame(height: compact ? 22 : 24, alignment: .leading)
-            .contentShape(Rectangle())
+            // Review A8: the slim visual keeps the flush baseline, but the
+            // TOUCH target stays at the 44pt HIG minimum — the shape extends
+            // past the frame without affecting layout.
+            .contentShape(Rectangle().inset(by: compact ? -11 : -10))
         }
         .buttonStyle(.plain)
         .disabled(!isEnabled)

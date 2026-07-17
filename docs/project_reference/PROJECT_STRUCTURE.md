@@ -90,7 +90,6 @@ taption/
 │   │   │       ├── TimelineSubtitleSegmentTouchSelectionPolicy.swift
 │   │   │       ├── TimelineTrackpadCompletionPolicy.swift
 │   │   │       ├── TimelineTrackpadDotPattern.swift
-│   │   │       ├── TimelineTrackpadEditTarget.swift
 │   │   │       ├── TimelineTrackpadGesturePolicy.swift
 │   │   │       ├── TimelineTrackpadSurfaceLayout.swift
 │   │   │       ├── TimelineViewportState.swift

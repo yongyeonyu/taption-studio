@@ -377,6 +377,10 @@ extension EditorCanvasView {
 
     func handlePlaybackStateChangedForTimelineTextFocus(isPlaying playing: Bool) {
         guard !playing else { return }
+        // Owner (07-18, review B2): the pause-side focus restore exists for
+        // ACTIVE sessions. During the residual keyboard hold (no session) it
+        // re-armed retention/shields and downgraded the hold.
+        guard editorMode.activeEditingSession != nil else { return }
         let hadSuppressedInlineFocus = suppressTimelineInlineTextFocusDuringUserNavigation
         suppressTimelineInlineTextFocusDuringUserNavigation = false
         guard !releaseStaleTextEditingStateForNonTextInteractionIfNeeded(
@@ -1170,6 +1174,19 @@ extension EditorCanvasView {
         } else if textInputNavigationController.shouldIgnoreFocusLossDuringSubtitleEditorAcquisition(
             for: segmentID
         ) {
+            // Review B2: a shield armed during the residual keyboard hold has
+            // no session to preserve — rebuilding `.editing` here resurrected
+            // dismissed sessions (same family as the 339 retention guard).
+            guard editorMode.activeEditingSession != nil else {
+                logEditorInteractionTrace(
+                    action: "text_focus",
+                    phase: "blur_ignored_acquisition_shield_no_session",
+                    source: "\(mode)",
+                    fields: ["target_segment_id": .string(segmentID.uuidString)],
+                    flush: true
+                )
+                return
+            }
             let preservedSegmentID = textInputNavigationController.keyboardNavigationCurrentSegmentID(
                 fallback: selectedSubtitleID ?? segmentID
             ) ?? segmentID

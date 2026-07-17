@@ -322,7 +322,7 @@ extension EditorCanvasView {
         GeometryReader { proxy in
             let transportButtonSize: CGFloat = 62 * 0.7
             let transportIconSize: CGFloat = 44 * 0.7
-            let transportReservedWidth: CGFloat = 502 * 0.7 // 7 buttons incl. scissors (was 430)
+            let transportReservedWidth: CGFloat = 574 * 0.7 // 8 buttons incl. pencil (review C1; was 502/7-btn)
             let transportHorizontalSpacing: CGFloat = 6 * 0.7
 
             FooterVideoTransportControlsView(
@@ -356,15 +356,23 @@ extension EditorCanvasView {
                 onSlice: performPlayheadSlice,
                 isSliceEnabled: playheadSliceEnabled,
                 onToggleSliceTarget: {
+                    let nextAction = editorInterfaceSettings.playheadSliceAction.toggled
                     if let onTogglePlayheadSliceAction {
                         onTogglePlayheadSliceAction()
                     } else {
                         onApplyEditorInterfaceSettings(
                             editorInterfaceSettings.updatingPlayheadSliceAction(
-                                editorInterfaceSettings.playheadSliceAction.toggled
+                                nextAction
                             )
                         )
                     }
+                    // ui13 parity (review A9): same toggle feedback as the
+                    // portrait transport.
+                    EditorStatusEventCenter.post(
+                        nextAction == .subtitle
+                            ? AppUIStrings.subtitleScissorsSelectedMessage
+                            : AppUIStrings.clipScissorsSelectedMessage
+                    )
                 },
                 isEditActionEnabled: (isVideoLoaded || !editorSubtitles.isEmpty)
                     && allowsSubtitleTimelineEditingAtCurrentZoom,

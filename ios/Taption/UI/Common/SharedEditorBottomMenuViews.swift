@@ -7,6 +7,7 @@ struct BottomMenuStatusLogView: View {
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @State private var logState = BottomMenuStatusLogState()
+    @State private var removalTasks: [UUID: Task<Void, Never>] = [:]
 
     var body: some View {
         VStack(alignment: .center, spacing: 1) {
@@ -50,10 +51,15 @@ struct BottomMenuStatusLogView: View {
         withAnimation(.easeOut(duration: 0.16)) {
             logState = updated
         }
-        Task { @MainActor in
+        // Review A10: keyed + cancellable so rapid status churn doesn't pile
+        // up sleepers that outlive the view.
+        removalTasks[entryID]?.cancel()
+        removalTasks[entryID] = Task { @MainActor in
+            defer { removalTasks[entryID] = nil }
             try? await Task.sleep(
                 for: .seconds(BottomMenuStatusPresentation.visibleDuration)
             )
+            guard !Task.isCancelled else { return }
             withAnimation(.easeOut(duration: 0.20)) {
                 logState.remove(id: entryID)
             }
@@ -123,9 +129,10 @@ struct BottomMenuBarView: View {
     private let expandedBarVerticalPadding: CGFloat = 2
     private let compactBarBottomPadding: CGFloat = 1
     private let expandedBarBottomPadding: CGFloat = 1
-    // Widened for the 7th transport button (scissors); were 406 / 430 (6 buttons).
-    private let compactTransportReserveWidth: CGFloat = 474 * 0.7
-    private let expandedTransportReserveWidth: CGFloat = 502 * 0.7
+    // Widened per button: 406/430 (6) -> 474/502 (7, scissors) -> 542/574
+    // (8, pencil — review C1: the 07-18 pencil overflowed the 7-button box).
+    private let compactTransportReserveWidth: CGFloat = 542 * 0.7
+    private let expandedTransportReserveWidth: CGFloat = 574 * 0.7
     private let compactTransportVerticalLift: CGFloat = 8 * 0.7
     private let expandedTransportVerticalLift: CGFloat = 12 * 0.7
     private let compactTransportHorizontalSpacing: CGFloat = 5 * 0.7
@@ -1148,7 +1155,14 @@ struct VideoTransportButton: View {
         // but recognize the hold alongside it so the scissors mode toggle
         // and frame-step fast scan both fire reliably.
         .simultaneousGesture(
-            LongPressGesture(minimumDuration: 0.32, maximumDistance: 24)
+            // Owner spec: the scissors MODE TOGGLE is a deliberate 0.5s hold;
+            // only the frame-step fast scan uses the quicker 0.32s (review A4
+            // caught ui17 flattening both to 0.32 — a hesitant 0.35s press
+            // toggled the cut target instead of cutting).
+            LongPressGesture(
+                minimumDuration: longPressToggle != nil ? 0.5 : 0.32,
+                maximumDistance: 24
+            )
                 .onEnded { _ in
                     handleLongPress()
                 },
@@ -1173,6 +1187,18 @@ struct VideoTransportButton: View {
         )
         .onDisappear {
             pressLifecycleIsActive = false
+            repeatTask?.cancel()
+            repeatTask = nil
+        }
+        // Review A3: SwiftUI drops DragGesture.onEnded on touch CANCELLATION
+        // (control center, incoming call) — the fast scan kept stepping and
+        // the stale latch swallowed the next tap. App resign is the reliable
+        // cancel signal available to a plain view.
+        .onReceive(
+            NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)
+        ) { _ in
+            pressLifecycleIsActive = false
+            suppressReleaseTap = false
             repeatTask?.cancel()
             repeatTask = nil
         }

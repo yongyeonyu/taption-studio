@@ -602,6 +602,10 @@ extension EditorCanvasView {
     }
 
     func requestTrackpadTwoFingerSlice() {
+        guard pendingSubtitleSplitDraft == nil else { return }
+        // Review B6: while the pencil is live, two contact patches from a
+        // resting palm must not commit a destructive cut.
+        guard !PencilInputPolicy.isActive else { return }
         guard isVideoLoaded, timelineTotalFrames > 0 else { return }
         let playheadFrame = FrameClockSync.clampedFrame(videoState.currentFrame, totalFrames: timelineTotalFrames)
         let sliceVisualOffsetY = trackpadSliceVisualOffsetY
@@ -1227,6 +1231,10 @@ extension EditorCanvasView {
     }
 
     func performPlayheadSlice() {
+        // Review A2: the split scrim leaves the transport hittable — a
+        // scissors press must not replace the open draft or cut under the
+        // modal (the keyboard shortcut already guards exactly this).
+        guard pendingSubtitleSplitDraft == nil else { return }
         let frame = videoState.currentFrame
         switch editorInterfaceSettings.playheadSliceAction {
         case .clip:

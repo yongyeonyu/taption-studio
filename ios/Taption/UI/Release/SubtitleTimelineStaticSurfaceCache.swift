@@ -543,7 +543,7 @@ enum SubtitleSegmentTrackStaticFillPrimitiveFactory {
         let mergePreviewFillSignature = mergePreviewFillColor.rgbaDiagnosticsSignature + signatureModeSuffix
         let aggregatedFillSignature = aggregatedFillColor.rgbaDiagnosticsSignature + signatureModeSuffix
         let plainInactiveFillSignature = plainInactiveFillColor.rgbaDiagnosticsSignature + signatureModeSuffix
-        let separatorColor = UIColor(palette.panelBackgroundAlt.opacity(0.92))
+        let separatorColor = UIColor(palette.appBackground.opacity(0.92))
             .resolvedColor(with: traitCollection)
         let separatorFillSignature = separatorColor.rgbaDiagnosticsSignature
             + signatureModeSuffix

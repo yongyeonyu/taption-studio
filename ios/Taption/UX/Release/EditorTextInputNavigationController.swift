@@ -990,13 +990,19 @@ final class EditorTextInputNavigationController: ObservableObject {
 
     var shouldRouteSpecialNavigationToTextEditing: Bool {
         guard !isExplicitKeyboardHideLatched else { return false }
+        // Owner (07-18): the edit-exit hold is residual-keyboard PLAYBACK,
+        // not an editing route — counting it here re-lit editing chrome,
+        // re-routed the play button, and let the keyboard-navigation
+        // interaction destroy the hold it was standing on (review B1/B4).
+        let sessionRetention = isKeyboardRetentionActive
+            && !isEditExitKeyboardRetentionHoldActive
         return pendingSubtitleEditorTransferTargetID != nil
             || queuedVerticalNavigationTargetID != nil
             || keyboardNavigationInteractionSourceID != nil
             || keyboardNavigationResignShieldSegmentID != nil
             || keyboardRetentionInputSegmentID != nil
             || focusAcquisitionShieldSegmentID != nil
-            || isKeyboardRetentionActive
+            || sessionRetention
             || hasAnyActiveTextInputRegistration
     }
 
@@ -1336,6 +1342,15 @@ final class EditorTextInputNavigationController: ObservableObject {
         }
     }
 
+    /// The system hide key was pressed while only the residual hold kept
+    /// the keyboard up (no session): end the hold so the keyboard stays
+    /// down instead of resurrecting on the next play/pause press.
+    func endEditExitKeyboardRetentionHoldForUserHide() {
+        guard isEditExitKeyboardRetentionHoldActive else { return }
+        deactivateKeyboardRetentionImmediately()
+        logLifecycle(phase: "keyboard_retention_edit_exit_hold_ended_user_hide", flush: true)
+    }
+
     /// A hardware keyboard just became active: the soft-keyboard hold has
     /// nothing to hold any more, and leaving the hidden field as first
     /// responder would starve the global shortcut responder (Space/F2 dead).
@@ -1373,7 +1388,8 @@ final class EditorTextInputNavigationController: ObservableObject {
                   self.activeKeyboardNavigationInteractionSourceID() == nil,
                   self.pendingSubtitleEditorTransferTargetID == nil,
                   self.keyboardRetentionInputSegmentID == nil,
-                  self.boundaryDragKeyboardPreservationSegmentID == nil else {
+                  self.boundaryDragKeyboardPreservationSegmentID == nil,
+                  !self.isEditExitKeyboardRetentionHoldActive else {
                 return
             }
             self.deactivateKeyboardRetentionImmediately()

@@ -77,7 +77,13 @@ struct TimelineLandscapeEditingTouchpadFrameView: View {
     }
 
     private var touchWidgetPopupInteractionState: TouchWidgetPopupInteractionState {
-        isTouchWidgetPopupPresented ? .popupPresented : .idle
+        // ui15 parity (review C2): a split draft keeps the trackpad live for
+        // the split-playhead scrub in landscape too — .popupPresented froze
+        // the whole pad until confirm/cancel.
+        if context.subtitleSplitDraft != nil {
+            return .subtitleSplitPresented
+        }
+        return isTouchWidgetPopupPresented ? .popupPresented : .idle
     }
 
     private var isTouchWidgetPopupPresented: Bool {

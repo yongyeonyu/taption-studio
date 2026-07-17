@@ -1361,6 +1361,13 @@ struct EditorCanvasView: View {
         if suppressKeyboardHideForEscapeIfNeeded() {
             return
         }
+        // Review B3: with only the residual hold up (no session) the
+        // user-initiated-hide classifier can't fire (it requires a session),
+        // leaving a zombie hold that re-summoned the keyboard on the next
+        // play press. The hide key always ends the hold.
+        if editorMode.activeEditingSession == nil {
+            textInputNavigationController.endEditExitKeyboardRetentionHoldForUserHide()
+        }
         keyboardHideEventCount += 1
         let boundaryDragKeyboardPreservationActive =
             textInputNavigationController.isBoundaryDragKeyboardPreservationActive

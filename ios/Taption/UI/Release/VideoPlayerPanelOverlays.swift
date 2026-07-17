@@ -188,6 +188,13 @@ struct VideoWidgetKeyboardPreservingTouchOverlay: UIViewRepresentable {
             }
             guard sessionTouch == nil,
                   let admitted = touches.first else { return }
+            // Review B7: under v2 this tap COMMITS AND EXITS the editing
+            // session — a palm brush must not do that while the pencil is
+            // live. Session bookkeeping stays; only the destructive action
+            // is gated (checked again at lift via the stored touch).
+            if PencilInputPolicy.shouldIgnore(admitted) {
+                return
+            }
             sessionTouch = admitted
             initialTouchPoint = admitted.location(in: self)
             didExceedTapMovementTolerance = false

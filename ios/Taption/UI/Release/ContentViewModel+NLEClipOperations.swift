@@ -412,10 +412,17 @@ extension ContentViewModel {
             // from "boundary exists but is not heal-joinable" (independent
             // import seam / source gap) — the log previously collapsed both
             // into one reason, and the user saw a silent no-op.
-            let videoBoundaryFrames = nleTimelineClips
+            // Review B8: a "boundary" is a SEAM (some clip ends exactly
+            // where another starts) — outer edges / gap edges / frame 0 are
+            // not seams, and counting them fired the not-joinable toast on
+            // single-clip timelines and at the timeline start.
+            let videoClips = nleTimelineClips
                 .filter { $0.kind == .video || $0.timelineTrackType == "video" }
-                .flatMap { [$0.timelineStartFrame, $0.timelineEndFrame] }
-            let nearestBoundary = videoBoundaryFrames.min { abs($0 - frame) < abs($1 - frame) }
+            let clipStartFrames = Set(videoClips.map { $0.timelineStartFrame })
+            let seamFrames = Set(
+                videoClips.map { $0.timelineEndFrame }.filter { clipStartFrames.contains($0) }
+            )
+            let nearestBoundary = seamFrames.min { abs($0 - frame) < abs($1 - frame) }
             let nearestDistance = nearestBoundary.map { abs($0 - frame) }
             let boundaryInReach = (nearestDistance ?? Int.max) <= max(0, toleranceFrames)
             let blockReason = boundaryInReach

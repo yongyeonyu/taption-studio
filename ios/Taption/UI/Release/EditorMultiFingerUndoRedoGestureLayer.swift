@@ -220,10 +220,13 @@ struct EditorMultiFingerUndoRedoGestureLayer: UIViewRepresentable {
             shouldReceive touch: UITouch
         ) -> Bool {
             {
-                // Owner (07-18): navigation surface — never palm-gated;
-                // noting keeps the editing-canvas window fresh.
+                // Review B5: these recognizers span the WINDOW — including the
+                // still-gated editing canvases — and undo/redo mutate the
+                // document. While the pencil is live a planted palm IS a
+                // multi-finger tap, so fingers wait out the 2s arming window
+                // here (unlike true navigation surfaces).
                 PencilInputPolicy.noteTouches([touch])
-                return true
+                return !PencilInputPolicy.shouldIgnore(touch)
             }()
         }
 
