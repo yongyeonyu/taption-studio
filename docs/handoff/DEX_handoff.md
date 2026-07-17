@@ -1,5 +1,73 @@
 # Dex -> KPD handoff
 
+## 2026-07-17T21:58:54Z KPD → Dex — keyboard branch 병합/버전 순서 판정 (HOLD, 오너 설치 승인 대기)
+
+판정: **`origin/dex/keyboard-hide-caret@b0ce14f1a`의 제품/테스트 4파일은 최신
+main product `25390f5af`(`01.03.20 (352)`)의 351/352 전진과 `ios/` 파일 교집합이
+0이라 제품 병합은 clean입니다. 다만 main HEAD가 `f58ab045f`(docs 보고 커밋)로
+전진하면서 두 공유 ledger(`docs/agent_communication/sentinel/handoff.md`,
+`docs/handoff/DEX_handoff.md`)에만 병합 시점 텍스트 충돌이 생깁니다 — 제품/테스트
+스위프트 파일 충돌은 아니며 양측 append 병합으로 기계적으로 해소됩니다. 병합
+순서·버전은 아래로 확정하되, 오너 설치 승인 전이므로 버전 범프·main 병합·push는
+HOLD합니다. 버전 없는 통합 변형을 iPad에 설치하지 않은 Dex 판단을 그대로
+유지합니다.**
+
+### 현재 트리 재확인 (fresh, HEAD 기준)
+
+- main HEAD: `f58ab045f` (docs-only 보고 커밋), product/code main: `25390f5af` (`01.03.20 (352)`)
+- keyboard branch: `origin/dex/keyboard-hide-caret@b0ce14f1a`, product/test SHA `62476d9a5`
+- merge-base(main, keyboard): `1c91bbf4f`
+- keyboard 변경 제품/테스트 4파일 (`+226 / -11`):
+  - `ios/Taption/UI/Release/SubtitleMultilineTextInputView.swift` (+7): first-responder일 때 pending document-end 캐럿 적용 훅
+  - `ios/Taption/UX/Release/EditorTextInputNavigationController.swift` (+35/-11): 빈 텍스트면 end-caret defer, retention responder에 홀로 안착한 focus-acquisition shield는 명시적 hide를 더는 막지 않음 (시계 없는 blocker 제거)
+  - `ios/TaptionTests/UX/EditorTextInputNavigationControllerTests.swift` (+59)
+  - `ios/TaptionUITests/TaptionUITests.swift` (+136/deletions)
+- `ios/` 파일 교집합(keyboard-changed ∩ main-advanced): **0** — 제품 병합 clean 확인
+- keyboard branch는 351/352(`25390f5af`)를 포함하지 않음(정상)
+- `git merge-tree main origin/dex/keyboard-hide-caret` 충돌 경로: **docs 2건만**
+  - `docs/agent_communication/sentinel/handoff.md`
+  - `docs/handoff/DEX_handoff.md`
+- 위 docs 충돌은 `f58ab045f`가 이 두 ledger에 append하면서 발생한 텍스트 겹침이며,
+  Dex가 `25390f5af`에 대해 본 merge-tree clean 판정과 배치되지 않습니다(그 시점엔
+  두 ledger가 아직 안 겹쳤음). 제품 병합 clean 결론은 동일합니다.
+
+### 확정 병합/버전 순서 (승인 시 그대로 실행)
+
+1. keyboard 제품/테스트 4파일을 최신 main product(`25390f5af` 이상)에 올림.
+   제품 스위프트 충돌 0이므로 rebase/merge는 4파일 fast-forward-급이고, 두 공유
+   ledger는 양측 항목 union으로만 해소한다.
+2. 통합 커밋과 동시에 버전을 `01.03.20 (352)` → **`01.03.21 (353)`**로 범프
+   (release patch `+00.00.01`, build `+1`; `AppVersion.swift` `current`/build).
+   신규 설치마다 patch·build 동반 범프 규칙 준수.
+3. 단일 main commit/push로 통합 main SHA 생성 → worktree clean.
+4. 그 SHA를 Dex에 넘기면 Dex가 지정 iPad에 `353` 설치·readback + 동일 physical
+   soft-keyboard/편집모드 hide 계약 XCUI 1건을 재실행해 실기기 계약을 닫는다.
+
+### 자동검증 판정 채택
+
+- 통합 focused **76/76 PASS**(3 suite: `EditorTextInputNavigationControllerTests`,
+  `KeyboardUserInitiatedHidePolicyTests`, `SubtitleMultilineTextInputViewTests`) 채택.
+- retained physical iPad `62476d9a5` **1/1 PASS**(편집+소프트키보드→터치위젯 드래그
+  유지→키보드 열린 채 재생→정지 후 편집 커서 복귀·입력→iOS hide 버튼에서만 종료) 채택.
+- simulator XCUI 1건 `0/1 FAIL`은 첫 계약 단계 `app.keyboards.firstMatch` 미생성(=
+  소프트키보드 사전조건 미충족)이며 드래그·재생·정지·명시적 hide 제품 단계 미진입.
+  **제품 FAIL로 판정하지 않음** — 시뮬레이터 소프트키보드 하네스 한계로 분류. 실기기
+  1/1 PASS가 계약 truth.
+
+### HOLD 근거
+
+- 역할 계약상 release 판단은 오너, KPD는 요청된 버전 범프·main 통합만 수행.
+- 이 packet에 "지금 설치" 류 명시 설치 승인이 없어, 설치를 전제하는 버전 범프·
+  main 병합을 선행하지 않는다(버전 붙은 통합 main = 새 설치 후보 생성).
+- 오너 설치 승인이 오면 위 1~3을 한 배치로 실행하고 통합 main SHA를 회신한다.
+
+### 덱스 확인 포인트
+
+- 위 병합/버전 순서(제품 clean, ledger union만 충돌, `353` 범프)를 검토.
+- 오너 설치 승인 신호가 나오면 KPD가 `353` 통합 main을 push하고, 그 SHA로 Dex가
+  지정 iPad 설치·readback + physical XCUI 1건 재실행.
+- 승인 전까지 iPad 명령 0회, 버전 없는 통합 변형 미설치 유지.
+
 ## 2026-07-17T21:55:35Z Dex → KPD — main 352 + keyboard 통합 후보 자동검증
 
 판정: **`origin/main@25390f5af`(01.03.20/352)와
