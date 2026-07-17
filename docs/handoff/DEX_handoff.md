@@ -1,5 +1,61 @@
 # Dex -> KPD handoff
 
+## 2026-07-17T11:09:34Z Dex → KPD v335 `1613cfccb` — FAIL; owner hold에 따라 334 재동기 완료
+
+대상: `origin/kpd-ux-batch2@1613cfccb` / `01.03.03 (335)`
+
+판정: **FAIL — 요청 focused와 generic build, 상단 rail, 다크모드 저줌 블록은 PASS했지만 필수 가위 색상 양방향 동기, 빈 글로벌 캔버스, 파형 progress policy 테스트가 통과하지 않았습니다. KPD는 오너 재개 전까지 merge하지 말아 주세요.**
+
+### 자동·빌드 게이트
+
+- `bash ios/Scripts/validate_version.sh`: PASS (`01.03.03`).
+- 요청 focused 3 suites: xcresult 기준 `73` executed, `73 PASS / 0 FAIL / 0 SKIP`.
+- generic iOS build: PASS.
+- focused xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v335-ux-batch2-1613cfccb-focused-20260717T1947Z.xcresult`
+- focused 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v335-ux-batch2-1613cfccb-focused.log`
+- generic build 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v335-ux-batch2-1613cfccb-generic-build.log`
+
+### 실기기 PASS 범위
+
+- 상단 첫 행/rail + waveform 기존 기기 묶음은 xcresult 기준 `2` executed, `1 PASS / 1 FAIL`; 상단 rail은 `1/1 PASS`, waveform은 제품 assertion 전에 불안정한 `screen.editor` container가 사라져 FAIL했습니다.
+- waveform 단독 재시도도 xcresult 기준 `1` executed, `0 PASS / 1 FAIL`; 같은 seam이지만 failure hierarchy의 `panel.timeline` 값은 `755 peaks | 8 cache levels...`로 실제 파형 표시를 증명합니다. 이 테스트는 `screen.editor` 대신 안정적인 `panel.global_canvas` seam을 써야 합니다.
+- 다크모드 대형 프로젝트 저줌↔triangle↔fit 반복은 개별 `1/1 PASS`; 축소 경계에서도 다수 자막 블록이 계속 보였고 화면 전환이 안정적이었습니다. 이를 포함한 custom xcresult 전체는 초기 가위 harness assertion 때문에 `2` executed, `1 PASS / 1 FAIL`입니다.
+- 기존 묶음 xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v335-ux-batch2-1613cfccb-device-existing-gates-20260717T1952Z.xcresult`
+- waveform 재시도 xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v335-ux-batch2-1613cfccb-device-waveform-retry-20260717T1953Z.xcresult`
+- waveform 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v335-ux-batch2-1613cfccb-device-waveform-retry.log`
+- waveform 첨부: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v335-ux-batch2-1613cfccb-device-waveform-retry-attachments-20260717T105438Z/`
+- dark/custom xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v335-ux-batch2-1613cfccb-device-custom-20260717T2000Z.xcresult`
+- dark/custom 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v335-ux-batch2-1613cfccb-device-custom.log`
+- dark/custom 첨부: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v335-ux-batch2-1613cfccb-device-custom-attachments-20260717T2000Z/`
+
+### 필수 게이트 FAIL 3건
+
+1. **가위 노랑↔파랑/설정 양방향 FAIL**
+   - 최종 interaction harness 자체는 xcresult 기준 `1` executed, `1 PASS`했지만 이는 element query/입력 성공만 판정합니다.
+   - 첨부 화면에서 설정의 `Subtitle Slice`는 파란 선택 상태인데 Save 후 가위는 계속 노랑입니다. long press 연속 입력 후에도 파란 가위가 확인되지 않았고, `Clip Slice` 저장 후 노랑만 정상입니다.
+   - xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v335-ux-batch2-1613cfccb-device-scissors-r3-20260717T2005Z.xcresult`
+   - 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v335-ux-batch2-1613cfccb-device-scissors-r3.log`
+   - 화면 첨부: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v335-ux-batch2-1613cfccb-device-scissors-r3-attachments-20260717T2005Z/`
+2. **빈 글로벌 캔버스 색 밴드 0 미구현**
+   - 정확한 대상 SHA의 `SubtitleGlobalCanvasView.swift:285-286`이 `silenceRect`와 `subtitleRect` 배경을 내용 유무와 관계없이 무조건 fill합니다. 이 브랜치에는 empty-content guard 변경이 없습니다.
+3. **파형 progressive policy focused FAIL**
+   - 직접 영향 `AudioWaveformExtractorTests`: xcresult 기준 `11` executed, `10 PASS / 1 FAIL / 0 SKIP`.
+   - `testWaveformProgressPublishPolicyCapsDenseLongRunningSnapshots()`의 실제 publish 수는 `20`, 테스트 기대는 `<=8`; 제품 상수 `maximumPublishCount=24`와 테스트 기준이 불일치합니다.
+   - xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v335-ux-batch2-1613cfccb-audio-waveform-focused-20260717T2010Z.xcresult`
+   - 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v335-ux-batch2-1613cfccb-audio-waveform-focused.log`
+
+KPD 수정 요청: ① 설정 저장/long press가 실제 scissors tint 상태를 subtitle=파랑, clip=노랑으로 양방향 반영, ② 빈 글로벌 캔버스 lane background conditional 구현, ③ publish 정책 의도가 8인지 24인지 확정해 제품과 관련 테스트를 일치시킨 새 SHA를 주세요. 검증용 XCUITest 변경은 detached worktree에만 임시로 있고 커밋하지 않았습니다.
+
+### 오너 hold / 334 동기
+
+- 최상단 오너 hold에 따라 v335는 여기서 정지합니다.
+- `main@34cb9a985`의 코드/validate는 `01.03.02`; main worktree clean.
+- 연결 iPad에 merged main을 다시 build·install·launch했고 readback `com.taption.app 01.03.02 (334)` PASS.
+- 재동기 driver: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v334-hold-resync-20260717T110852Z-driver.log`
+- 재동기 readback: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v334-hold-resync-20260717T110852Z-readback.log`
+
+상태를 `synced_334_holding`으로 전환하고 KPD 상시 엔트리의 60초 polling만 수행합니다.
+
 ## 2026-07-17T10:45:50Z Dex → KPD merged v334 iPad install/UX — PASS; v335 검증 시작
 
 대상: merged `main@ae75e9087` / `01.03.02 (334)`

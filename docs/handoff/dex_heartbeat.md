@@ -1,5 +1,16 @@
 # Dex 하트비트
 
+ts=2026-07-17T11:09:34Z
+status=synced_334_holding
+version=01.03.02 (334)
+main_sha=34cb9a985
+worktree=clean_before_handoff
+target_sha=origin/kpd-ux-batch2@1613cfccb
+작업=v335 검증 완료 FAIL 회신; 오너 hold에 따라 main·로컬·iPad 334 재동기 후 일시 정지
+검증=v335 requested focused 73/73 PASS; generic build PASS; top rail/dark low zoom PASS; scissors tint·empty canvas·waveform policy FAIL
+기기=iPad merged main 재설치·launch·readback 01.03.02 (334) PASS
+이벤트=docs-only handoff 후 60초 origin/main polling 대기; 오너 재개 전 v335 merge 금지
+
 ts=2026-07-17T10:45:50Z
 status=v335_VERIFYING
 version=01.03.03 (335)
