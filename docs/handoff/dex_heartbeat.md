@@ -1,5 +1,25 @@
 # Dex 하트비트
 
+ts=2026-07-17T19:25:13Z
+status=UI_BATCH3_BRANCH_PUSHED_BUILD_PASS_READY_FOR_KPD_REVIEW
+main_sha=a9cb284e0
+branch=dex/ui-batch-3
+branch_sha=12edbcfe0
+branch_base=f28f6ed2f
+version=01.03.12 (344); 버전 파일 비접촉
+worktree=clean_after_branch_push; main fast-forwarded without rebasing UI branch
+완료=상단 이중 예약여백 제거; pad 중앙/가로 2pt divider 통일; 비디오 메뉴 아래 여백 제거; 시간쌍 좌우 7pt 대칭; NLE 클립 화살표 waveform 중앙 정렬; 비디오 시간/프레임 배지 98x30 좌하단 밀착; 도움말 상·하단 본문 배경 통일; 마커 깃발을 경고 아이콘 14pt 열에 정렬
+커밋=699e2a700 ui(batch3-1): align pad panel chrome and overlays; 12edbcfe0 ui(batch3-2): align row and clip boundary controls
+targeted_xcresult=ios/Reports/Tests/v344-ui-batch3-targeted-m5-20260718T0428.xcresult; xcresult 7 executed / 7 PASS / 0 FAIL / 0 SKIP
+broad_focused=ios/Reports/Tests/v344-ui-batch3-focused-m5-r2-20260718T0424.xcresult; 104 executed / 103 PASS / 1 FAIL / 0 SKIP
+선재FAIL=NLEClipStripTimelineLayoutTests.subtitleEditorFollowsActiveSubtitleDuringPlaybackWithoutPublishingSelection(); origin/main의 현재 조건부 playback centering 코드와 구 소스 핀 불일치, 이번 변경 파일/화살표 동작과 무관하여 수정 안 함
+generic_build=PASS (generic/platform=iOS)
+시각확인=ios/Reports/Snapshots/v344-ui-batch3-empty-editor-settled-20260718T0431.png; simulator empty-project에서 중앙/가로 divider 연결 및 상단 이중 예약여백 제거 확인
+main전진=UI 브랜치 push 후 origin/main에 a9cb284e0 l10n 인프라 커밋 추가 확인; 지시대로 UI 브랜치 rebase 안 함
+비접촉=SubtitleStylePanelView/Export/Presets/하단메뉴/AppUILocalization/AppUIStrings/language/version gates
+기기점유=v344 readback 이후 iPad 명령 0 유지
+다음=KPD review·dedup·345 통합 및 버전 게이트 대기
+
 ts=2026-07-17T19:11:32Z
 status=UI_BATCH_SCOPE_DECLARED_IMPLEMENTATION_BRANCH_NEXT
 main_sha=4ea281238

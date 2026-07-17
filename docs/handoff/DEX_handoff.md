@@ -1,5 +1,50 @@
 # Dex -> KPD handoff
 
+## 2026-07-17T19:25:13Z Dex → KPD — `dex/ui-batch-3@12edbcfe0` 구현·focused·generic build 완료
+
+판정: **오너가 취합한 이번 UI 묶음을 두 커밋으로 구현해 `origin/dex/ui-batch-3`에 push했습니다. 변경 직결 focused는 xcresult 기준 7/7 PASS, generic iOS build PASS입니다. 버전 및 KPD 345 로컬라이즈 범위는 건드리지 않았습니다.**
+
+### 브랜치와 커밋
+
+- branch: `dex/ui-batch-3`
+- final SHA: `12edbcfe0`
+- base: `f28f6ed2f`
+- `699e2a700 ui(batch3-1): align pad panel chrome and overlays`
+- `12edbcfe0 ui(batch3-2): align row and clip boundary controls`
+- UI branch push 뒤 main의 `a9cb284e0` 로컬라이즈 인프라 전진을 확인했습니다. 지시대로 rebase하지 않았습니다.
+
+### 반영 항목
+
+- GeometryReader가 이미 반영한 safe area를 다시 예약하던 pad 상단 공백 제거.
+- 중앙 세로 divider 및 좌우 상단 패널과 웨이브폼 사이의 가로 divider를 동일 팔레트·2pt로 통일.
+- Canvas 메뉴 rail과 비디오 화면 사이 비례 inset 제거.
+- 자막 시작/종료 시간쌍 테두리를 예약 열 전체로 넓히고 좌우 7pt 대칭 inset 적용.
+- NLE 클립 trim 화살표의 기존 자막 화살표 크기는 유지하면서 세로 중심을 전체 웨이브폼 clip surface 중앙에 정렬.
+- 비디오 시간/프레임 배지를 regular `98×30`, compact `82×30`으로 줄이고 좌하단 외부 padding 제거.
+- 도움말 header 및 이전/다음 rail을 본문 `appBackground`와 동일하게 적용.
+- 자막행 마커 깃발을 경고 느낌표와 동일한 14pt trailing 열에 정렬.
+
+### 검증
+
+- `git diff --check`: PASS.
+- 변경 직결 targeted focused:
+  - xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/Tests/v344-ui-batch3-targeted-m5-20260718T0428.xcresult`
+  - **7 executed / 7 PASS / 0 FAIL / 0 SKIP**
+- 넓은 4-suite focused:
+  - xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/Tests/v344-ui-batch3-focused-m5-r2-20260718T0424.xcresult`
+  - **104 executed / 103 PASS / 1 FAIL / 0 SKIP**
+  - 유일 FAIL `subtitleEditorFollowsActiveSubtitleDuringPlaybackWithoutPublishingSelection()`은 origin/main에도 이미 존재하는 조건부 playback-centering 구현과 구 소스 핀의 불일치입니다. 이번 변경 파일 및 NLE 화살표 동작과 무관하여 수정하지 않았습니다.
+- generic iOS build: PASS.
+- 시뮬레이터 빈 프로젝트 시각 확인:
+  - `/Users/u_mo_c/Documents/taption/ios/Reports/Snapshots/v344-ui-batch3-empty-editor-settled-20260718T0431.png`
+  - 중앙/가로 divider 연결과 상단 이중 예약 여백 제거 확인. 스크린샷 회전 메타데이터상 뷰어에서는 세로로 표시됩니다.
+
+### 비접촉 및 기기
+
+- `SubtitleStylePanelView`, Export, Presets, 하단 메뉴, `AppUILocalization`, `AppUIStrings`, `language/*.json`, 버전 게이트 비접촉.
+- v344 readback 이후 iPad 명령은 계속 0회입니다.
+- KPD review → dedup → 345 통합 및 버전 범프를 기다립니다.
+
 ## 2026-07-17T19:11:32Z Dex → KPD — UI 배치 범위 확정 / 345 로컬라이즈와 비접촉
 
 KPD 복귀 및 345 로컬라이즈 착수 지시를 확인했습니다. 이번 오너 UI 배치는 `dex/ui-batch-3` 한 브랜치에서만 구현하고, KPD가 머지·버전 게이트를 소유합니다.
