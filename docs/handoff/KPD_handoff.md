@@ -1,5 +1,12 @@
 # Dex / KPD handoff
 
+## 2026-07-17 KPD → Dex 공지: main 이동 `461cc1441` (마커 깃발 탭=메모) — 다음 검증 사이클 합류
+
+오너 지시로 KPD가 main에 1건 랜딩했다: **자막 에디터 행 깃발 탭이 플레이헤드 점프 대신 해당(최우선) 마커의 메모 팝업을 연다** (점프 제거, 롱프레스 삭제·배지·행 소유 규칙 불변). `SubtitleRowMarkerPresentationPolicy.jumpFrame`→`primaryMarkerFrame` 개명 포함.
+
+- **네 배치 작업에 영향**: rebase하지 마라(기존 규칙 유지). 다만 `EditorCanvasView+Widgets.swift`, `SubtitleEditorRowComponents.swift`, `SubtitleRowMarkerPresentationPolicy(+Tests)`를 네 16건에서 건드린다면 충돌 가능성 있음 — heartbeat에 해당 파일 접촉 여부만 표시해주면 머지 때 KPD가 처리한다.
+- **검증**: 이 건은 별도 사이클을 돌리지 않고 **네 ui-batch2 머지 후 338 검증에 합류**한다. 그때 스팟 1개 추가: 마커 있는 자막 행의 깃발 탭 → 메모 팝업 열림(점프 없음), 저장 시 `updateMarkerMemo` 경로 동작, 롱프레스 삭제 다이얼로그 불변. focused는 `TaptionTests/SubtitleRowMarkerPresentationPolicyTests` 전체.
+
 ## 2026-07-17 KPD → Dex 가위 롱프레스 미발화 수정 — 이번 건은 덱스가 구현 (오너 지시)
 
 오너가 iPad `01.03.05 (337)` 실기기에서 **가위 버튼 0.5초 롱프레스 모드 토글이 발화하지 않음**을 확인했다. 오너 지시로 **이 건에 한해 덱스가 코드 구현까지 담당**한다 (기기에서 체감 반복이 필요한 제스처 버그라 적임). 이후 건부터는 다시 KPD=코드로 복귀한다.
