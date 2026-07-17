@@ -897,6 +897,13 @@ struct SubtitleFrameTrackView: View, Equatable {
                 totalDuration: timelineDuration,
                 detailWindowDuration: editorInterfaceSettings.zoomWindowDurationSeconds
             )
+        // Owner 349: text stays visible at a wider (lower-zoom) window than editing.
+        let allowsTimelineTextOverview = showsTimelineSegmentBlocks &&
+            context.zoomState.wrappedValue.allowsTimelineEditing(
+                totalDuration: timelineDuration,
+                detailWindowDuration: editorInterfaceSettings.zoomWindowDurationSeconds
+                    * SubtitleTimelineSegmentMaterializationPolicy.textOverviewWindowMultiplier
+            )
         let enforceTimelineEditingAvailability: (Bool) -> Void = { isEditingAllowed in
             guard !isEditingAllowed else { return }
             if TimelineEditingAvailabilityPolicy.shouldDismissEditor(
@@ -1581,7 +1588,7 @@ struct SubtitleFrameTrackView: View, Equatable {
             }()
             let timelineFontSize = EditorTextScaleMetrics.timelineFontSize(for: editorInterfaceSettings)
             let textLayoutPassCacheResolution = SubtitleTimelineSegmentMaterializationPolicy
-                .materializesTextAndEditBodies(allowsTimelineEditing: allowsTimelineEditing)
+                .materializesText(allowsTextOverview: allowsTimelineTextOverview)
                 ? cachedTextLayoutPassResolution(
                     visibleLayoutRevision: visibleLayoutResolution.generation,
                     visibleBlockLayouts: visibleBlockLayouts,
