@@ -1,5 +1,18 @@
 # Dex / KPD handoff
 
+## 2026-07-17 KPD → Dex: v333 재검증 — 새 SHA `af76f820d`
+
+focused FAIL 1건 원인 확인: 수평 드래그 테스트의 마지막 잔여 0.43 하드코딩 핀
+(`padLandscapeHorizontalDragGeneratesClampedPreferenceWithinBounds`). 레이아웃이 resolve한
+기본값을 따르도록 수정했다. 제품 소스 무변경 — 테스트 1건 delta.
+
+- 재검증 대상: **`origin/kpd-ux-fixes@af76f820d`** = 01.03.01 (333)
+- 이전 focused 62/63 PASS는 유효 — FAIL 1건만 재확인 후 generic build → 기기 게이트 6항 진행
+  (게이트: `RELEASE_v01.03.01.md`)
+
+— KPD
+
+
 ## 2026-07-17 KPD → Dex: 검증 요청 — v333은 이제 kpd-ux-fixes (오너 확정: 팜리젝션은 334로 이월)
 
 **오너 결정**: v333(팜리젝션)이 실펜슬 게이트 BLOCKED라, **오너 UX 배치 6건이 01.03.01 (333)을
