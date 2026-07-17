@@ -1,5 +1,20 @@
 # Dex 하트비트
 
+ts=2026-07-17T14:46:46Z
+status=UI_BATCH2_IN_PROGRESS
+branch=dex/ui-batch2
+branch_sha=cc70b22d7e4228f173f94bbd88422537f7099c81
+branch_base=origin/main@29072b4e742aab58836bbae102ad7823ff134147
+worktree=clean
+완료=1,2,3,4,5,6,7,8,9,12,14,16
+진행=10,11,13,15,17
+막힘=없음
+검증=items1-9 focused 67/67 PASS; items2,6,12,14,16 focused 84/84 PASS
+xcresult=ios/Reports/Tests/ui-batch2-items1-9-20260717T2352.xcresult; ios/Reports/Tests/ui-batch2-items2-6-12-14-16-20260718T0020.xcresult
+실패증거=ios/Reports/Tests/ui-batch2-items2-6-12-14-16-20260718T0015.xcresult (기존 render-spine test 호출의 신규 opacity 인자 compile 호환 실패, default 인자로 수정 후 PASS)
+스크린샷=최종 통합 배치에서 생성 예정
+main이동=origin/main이 작업 시작 29072b4e7→9b458a95c→b03d90d3f로 이동; 오너/KPD 규칙에 따라 feature branch rebase하지 않음
+
 ts=2026-07-17T13:34:07Z
 status=v337_SEGMENT_BAND_PASS
 version=01.03.05 (337)
