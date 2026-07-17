@@ -52,6 +52,8 @@ v322가 이미 평범한 재생 경로에서 했고, 오너의 "**~도** 삭제"
 오너에게 **이전 지시(편집모드 하이라이트 즉시 전환)를 뒤집는다**고 알렸고, 그래도 진행을 택했다.
 
 ## 검증
+- 게이트 5(추가 발견): `TaptionTests.swift`의 `versionMatchesCurrentReleaseCheckpoint`가 버전을 핀함 —
+  01.03.00/332로 갱신 (v332 1차 검증에서 FAIL로 발견, 이후 버전 범프 체크리스트에 편입)
 - KPD 정적: 변경 파일 전체 `swiftc -parse` PASS · JSON/plist lint PASS · `Color.cyan` 0 ·
   `validate_version.sh` PASS(01.03.00) · 삭제한 심볼의 잔존 참조 0(주석·레거시 테스트만 정당하게 남음)
 - **build-unverified** — 빌드/기기 검증은 Dex
