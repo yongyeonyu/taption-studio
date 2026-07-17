@@ -457,7 +457,9 @@ struct SubtitleEditorPanelView: View {
             searchToggleButton
             closeSubtitlesButton
         }
-        .padding(.top, 6)
+        // Owner: the rail sits inside the slim top menu-bar band, bottom
+        // aligned to the content line together with the video-side controls.
+        .padding(.top, 2)
         .padding(.trailing, 6)
         .offset(
             y: EditorTopChromePresentation.menuRailVerticalOffset(

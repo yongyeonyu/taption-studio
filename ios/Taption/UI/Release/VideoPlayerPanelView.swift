@@ -9,7 +9,10 @@ let videoPlayerPanelLogger = Logger(subsystem: "com.taption.app", category: "Vid
 
 nonisolated enum VideoPlayerPanelViewportPolicy {
     static let videoAspectRatio: CGFloat = 16.0 / 9.0
-    static let menuRailControlHeight: CGFloat = 44
+    // Owner: the top controls live in a slim menu-bar band; the video's top
+    // edge (the owner's red line) sits flush under the 22/24pt controls
+    // instead of reserving the old 44pt touch band.
+    static let menuRailControlHeight: CGFloat = 28
 
     static func baselineAlignedVideoRect(
         in size: CGSize,
