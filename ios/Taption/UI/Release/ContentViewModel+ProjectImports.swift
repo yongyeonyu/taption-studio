@@ -483,11 +483,12 @@ extension ContentViewModel {
         // a manifest-less import, and say so. The next full save rewrites the
         // manifest, so the project heals itself.
         let assetState: TaptionFCPXMLProjectAssetState?
+        var projectAssetStateWasReset = false
         do {
             assetState = try TaptionFCPXMLProjectAssetsReader.validatedState(for: url)
         } catch {
             assetState = nil
-            statusMessage = AppUIStrings.projectAssetStateResetMessage
+            projectAssetStateWasReset = true
             logAutomation(
                 "fcpxml_project_asset_state_reset",
                 fields: [
@@ -667,7 +668,12 @@ extension ContentViewModel {
         )
 
         let displayTitle = url.deletingPathExtension().lastPathComponent
-        statusMessage = AppUIStrings.projectLoadedMessage(displayTitle, subtitleCount: subtitles.count)
+        // The degraded-open notice must survive to the end of the load —
+        // stamping it at validation time got overwritten by this loaded
+        // message before the user could read it (Dex device run).
+        statusMessage = assetState == nil && projectAssetStateWasReset
+            ? AppUIStrings.projectAssetStateResetMessage
+            : AppUIStrings.projectLoadedMessage(displayTitle, subtitleCount: subtitles.count)
         logAutomation(
             "fcpxml_project_loaded",
             fields: [
