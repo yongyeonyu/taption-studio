@@ -128,19 +128,26 @@ def load_language_entries(root: Path, lang_folder: str) -> "list[dict]":
 
 
 def emit_lines_for_entry(entry: dict) -> "list[tuple[str, str]]":
-    """(lookup_key, target) lines this entry contributes."""
+    """(lookup_key, target) lines this entry contributes to the .strings file.
+
+    An entry with ``"emitSource": false`` contributes only the ``key`` line: the
+    English source is shared with another control, so it must NOT be written as a
+    source-keyed translation (that would clobber the other control). Views localize
+    such entries by key via ``text(key:source:)``, which falls back to the Swift
+    ``source:`` argument for English — no source line needed in .strings.
+    """
     target = entry.get("target")
     if target is None:
         return []
     lines: list[tuple[str, str]] = []
     key = entry.get("key")
     source = entry.get("source")
-    if key:
-        lines.append((key, target))
-    if source and source != key:
-        lines.append((source, target))
     if not key and not source:
         raise ValueError(f"entry needs key or source: {entry}")
+    if key:
+        lines.append((key, target))
+    if source and source != key and entry.get("emitSource", True):
+        lines.append((source, target))
     return lines
 
 
@@ -179,6 +186,36 @@ def authored_languages(root: Path) -> "list[str]":
     )
 
 
+def overlay_for(root: Path, lang_folder: str) -> "dict[str, str]":
+    overlay: dict[str, str] = {}
+    for e in load_language_entries(root, lang_folder):
+        for k, v in emit_lines_for_entry(e):
+            overlay[k] = v
+    return overlay
+
+
+def rewrite_preserving(existing: str, overlay: "dict[str, str]") -> str:
+    """Update overridden values in place, preserve comments/blank lines/order, append new keys."""
+    out: list[str] = []
+    seen: set[str] = set()
+    for line in existing.splitlines():
+        m = STRINGS_LINE.match(line)
+        if m:
+            key = _unescape(m.group(1))
+            if key in overlay:
+                out.append(f'"{_escape(key)}" = "{_escape(overlay[key])}";')
+                seen.add(key)
+                continue
+        out.append(line)  # comment, blank, or non-overridden entry preserved verbatim
+    new_keys = [k for k in overlay if k not in seen]
+    if new_keys:
+        if out and out[-1].strip():
+            out.append("")
+        for k in new_keys:
+            out.append(f'"{_escape(k)}" = "{_escape(overlay[k])}";')
+    return "\n".join(out) + "\n"
+
+
 def cmd_write(root: Path, only: "str | None") -> int:
     langs = [only] if only else authored_languages(root)
     for lang in langs:
@@ -188,7 +225,8 @@ def cmd_write(root: Path, only: "str | None") -> int:
         lproj = LANG_FOLDER_TO_LPROJ[lang]
         out_path = resources_dir(root) / f"{lproj}.lproj" / "Localizable.strings"
         out_path.parent.mkdir(parents=True, exist_ok=True)
-        out_path.write_text(render_strings(merged_pairs(root, lang)), encoding="utf-8")
+        existing = out_path.read_text(encoding="utf-8") if out_path.exists() else ""
+        out_path.write_text(rewrite_preserving(existing, overlay_for(root, lang)), encoding="utf-8")
         print(f"wrote {out_path.relative_to(root)}")
     return 0
 

@@ -285,21 +285,27 @@ struct SubtitleStylePopupView: View {
                 .font(.system(size: 18, weight: .bold))
                 .foregroundStyle(Color.white)
             Spacer()
-            Button("Presets") {
-                presetErrorMessage = nil
-                presetNameDraft = ""
-                reloadPresetLibrary()
-                isPresetOverlayPresented = true
-            }
-            .buttonStyle(.plain)
-            .font(.system(size: 12, weight: .bold))
-            .foregroundStyle(Color.white.opacity(0.86))
-            .frame(height: 30)
-            .padding(.horizontal, 12)
-            .background(Color.white.opacity(0.05))
-            .overlay(Rectangle().stroke(Color.white.opacity(0.16), lineWidth: 1))
-            .accessibilityIdentifier("button.subtitle_style.presets")
         }
+    }
+
+    // Preset library trigger. Moved from the top-right header to the footer's
+    // bottom-left (owner 345). Behavior unchanged: opens the preset overlay
+    // which provides save/load (apply-a-preset).
+    private var presetsButton: some View {
+        Button(uiText(key: "subtitle_style.presets", source: AppUIStrings.subtitleStylePresetsTitle)) {
+            presetErrorMessage = nil
+            presetNameDraft = ""
+            reloadPresetLibrary()
+            isPresetOverlayPresented = true
+        }
+        .buttonStyle(.plain)
+        .font(.system(size: 12, weight: .bold))
+        .foregroundStyle(Color.white.opacity(0.86))
+        .frame(height: 34)
+        .padding(.horizontal, 12)
+        .background(Color.white.opacity(0.05))
+        .overlay(Rectangle().stroke(Color.white.opacity(0.16), lineWidth: 1))
+        .accessibilityIdentifier("button.subtitle_style.presets")
     }
 
     private var styleTabs: some View {
@@ -466,7 +472,9 @@ struct SubtitleStylePopupView: View {
 
     var footer: some View {
         HStack(spacing: 10) {
-            Button(uiText(AppUIStrings.subtitleStyleResetTitle)) {
+            presetsButton
+
+            Button(uiText(key: "subtitle_style.load_defaults", source: AppUIStrings.subtitleStyleResetTitle)) {
                 draft = SubtitleStyleSettings.desktopDefault.normalized
             }
             .buttonStyle(.plain)
@@ -477,7 +485,7 @@ struct SubtitleStylePopupView: View {
             .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 1))
             .accessibilityIdentifier("button.subtitle_style.reset")
 
-            Button("Load") {
+            Button(uiText(key: "subtitle_style.save_as_default", source: AppUIStrings.subtitleStyleLoadUserDefaultTitle)) {
                 draft = onLoadUserDefault().normalized
             }
             .buttonStyle(.plain)
@@ -488,7 +496,7 @@ struct SubtitleStylePopupView: View {
             .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 1))
             .accessibilityIdentifier("button.subtitle_style.load")
 
-            Button(uiText(AppUIStrings.subtitleStyleSaveTitle)) {
+            Button(uiText(key: "subtitle_style.move_right", source: AppUIStrings.subtitleStyleSaveTitle)) {
                 onSaveUserDefault(draft.normalized)
             }
             .buttonStyle(.plain)
@@ -501,17 +509,6 @@ struct SubtitleStylePopupView: View {
             .accessibilityIdentifier("button.subtitle_style.save_user_default")
 
             Spacer()
-
-            Button(uiText(AppUIStrings.subtitleStyleApplyTitle)) {
-                onApply(draft.normalized)
-            }
-            .buttonStyle(.plain)
-            .font(.system(size: 15, weight: .bold))
-            .foregroundStyle(Color.black)
-            .frame(height: 36)
-            .padding(.horizontal, 24)
-            .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
-            .accessibilityIdentifier("button.subtitle_style.apply")
         }
     }
 
@@ -717,6 +714,13 @@ struct SubtitleStylePopupView: View {
 
     func uiText(_ source: String) -> String {
         appUILocalization.text(source)
+    }
+
+    // Key-based localization for controls whose English source is (or may be)
+    // shared with other controls, so they must not collide in the flat .strings
+    // source keyspace. English falls back to `source`.
+    func uiText(key: String, source: String) -> String {
+        appUILocalization.text(key: key, source: source)
     }
 }
 

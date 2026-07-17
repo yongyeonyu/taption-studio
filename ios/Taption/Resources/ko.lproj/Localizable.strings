@@ -689,3 +689,8 @@
 "YouTube Chapters" = "유튜브 챕터";
 "Copy" = "복사";
 "Close" = "닫기";
+
+"subtitle_style.presets" = "프리셋";
+"subtitle_style.load_defaults" = "기본값 불러오기";
+"subtitle_style.save_as_default" = "기본값으로 저장";
+"subtitle_style.move_right" = "오른쪽으로 이동";

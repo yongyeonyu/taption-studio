@@ -55,11 +55,6 @@ extension SubtitleStylePopupView {
                 }
             }
 
-            Text(uiText(AppUIStrings.subtitleVideoExportAutoWidthDetail))
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(Color.white.opacity(0.56))
-                .fixedSize(horizontal: false, vertical: true)
-
             Button {
                 if selectedSubtitleVideoExportRequiresPremium && !isPremiumActive {
                     onRequestPremiumFeature(.subtitleVideoExport)

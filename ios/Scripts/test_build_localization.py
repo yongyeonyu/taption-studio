@@ -62,6 +62,13 @@ class BuildLocalizationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             bl.emit_lines_for_entry({"target": "파일"})
 
+    def test_emit_source_false_emits_key_line_only(self) -> None:
+        # 'Move Right' source is shared with another control -> key-only.
+        lines = bl.emit_lines_for_entry(
+            {"key": "subtitle_style.move_right", "source": "Move Right", "target": "오른쪽으로 이동", "emitSource": False}
+        )
+        self.assertEqual(lines, [("subtitle_style.move_right", "오른쪽으로 이동")])
+
     # --- overlay merge ---------------------------------------------------
     def test_overlay_overrides_base_and_preserves_legacy(self) -> None:
         self.write_strings("ko", '"legacy" = "레거시";\n"File" = "OLD";\n"menu.file" = "OLD";\n')
@@ -104,6 +111,28 @@ class BuildLocalizationTests(unittest.TestCase):
             [{"key": "menu.file", "source": "File", "target": "파일"}],
         )
         self.assertEqual(bl.cmd_check(self.root), 0)
+
+    def test_write_preserves_comments_and_updates_in_place(self) -> None:
+        self.write_strings(
+            "ko",
+            '/* section A */\n"File" = "OLD";\n\n/* keep me */\n"Move Right" = "오른쪽 이동";\n',
+        )
+        write_json(
+            self.lang / "kor" / "kor_a.json", "a", "ko",
+            [
+                {"key": "menu.file", "source": "File", "target": "파일"},  # updates "File" in place
+                {"key": "s.move_right", "source": "Move Right", "target": "오른쪽으로 이동", "emitSource": False},
+            ],
+        )
+        bl.cmd_write(self.root, "kor")
+        text = (self.res / "ko.lproj" / "Localizable.strings").read_text(encoding="utf-8")
+        self.assertIn("/* section A */", text)      # comments preserved
+        self.assertIn("/* keep me */", text)
+        pairs = dict(bl.parse_strings(self.res / "ko.lproj" / "Localizable.strings"))
+        self.assertEqual(pairs["File"], "파일")               # in-place value update
+        self.assertEqual(pairs["Move Right"], "오른쪽 이동")   # shared source NOT clobbered
+        self.assertEqual(pairs["s.move_right"], "오른쪽으로 이동")  # keyed line appended
+        self.assertEqual(pairs["menu.file"], "파일")          # new key appended
 
     def test_write_is_noop_on_reconciled_pairs(self) -> None:
         self.write_strings("ko", '"File" = "파일";\n"menu.file" = "파일";\n')

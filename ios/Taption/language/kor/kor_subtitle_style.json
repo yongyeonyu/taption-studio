@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "languageID": "ko",
+  "namespace": "subtitle.style",
+  "comment": "Footer/preset controls localize by KEY (emitSource=false) because their English sources are or may be shared with other controls (e.g. 'Move Right' == videoCanvasMoveRightTitle). English fallback comes from the Swift source: argument via text(key:source:).",
+  "entries": [
+    { "key": "subtitle_style.presets", "source": "Presets", "target": "프리셋", "emitSource": false },
+    { "key": "subtitle_style.load_defaults", "source": "Load Defaults", "target": "기본값 불러오기", "emitSource": false },
+    { "key": "subtitle_style.save_as_default", "source": "Save as Default", "target": "기본값으로 저장", "emitSource": false },
+    { "key": "subtitle_style.move_right", "source": "Move Right", "target": "오른쪽으로 이동", "emitSource": false }
+  ]
+}
