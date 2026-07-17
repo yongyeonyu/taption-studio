@@ -3461,6 +3461,7 @@ final class TaptionUITests: XCTestCase {
 
     @MainActor
     func testLandscapeEditModeKeyboardAuditKeepsKeyboardAfterRowNavigationThenGlobalCanvasScrub() throws {
+        throw XCTSkip("KEYBOARD_INPUT_SCENES v2 (07-18): a scrub now saves and EXITS the session, so the pre-v2 \"scrub keeps editing/navigation context\" contract is retired. Replacement: testTimelineEditModeScrubCommitsAndExits.")
         let app = launchAppWithLocalFixture(
             extraEnvironment: [
                 "AISS_FORCE_SUBTITLE_EDITOR_INLINE_EDIT": "1",
@@ -3941,6 +3942,7 @@ final class TaptionUITests: XCTestCase {
 
     @MainActor
     func testTimelineEditModeKeyboardAuditKeepsKeyboardAfterNextBurstThenGlobalCanvasScrub() throws {
+        throw XCTSkip("KEYBOARD_INPUT_SCENES v2 (07-18): a scrub now saves and EXITS the session, so the pre-v2 \"scrub keeps editing/navigation context\" contract is retired. Replacement: testTimelineEditModeScrubCommitsAndExits.")
         let app = launchAppWithLocalFixture(
             extraEnvironment: [
                 "AISS_FORCE_TIMELINE_INLINE_EDIT": "1",
@@ -3984,6 +3986,7 @@ final class TaptionUITests: XCTestCase {
 
     @MainActor
     func testTimelineEditModeKeyboardAuditKeepsNavigationContextAfterGlobalCanvasScrubThenNext() throws {
+        throw XCTSkip("KEYBOARD_INPUT_SCENES v2 (07-18): a scrub now saves and EXITS the session, so the pre-v2 \"scrub keeps editing/navigation context\" contract is retired. Replacement: testTimelineEditModeScrubCommitsAndExits.")
         let app = launchAppWithLocalFixture(
             extraEnvironment: [
                 "AISS_FORCE_TIMELINE_INLINE_EDIT": "1",
@@ -4354,6 +4357,7 @@ final class TaptionUITests: XCTestCase {
 
     @MainActor
     func testTimelineEditModeKeyboardAuditIpadDerivedBurstThenDelayedGlobalCanvasScrub() throws {
+        throw XCTSkip("KEYBOARD_INPUT_SCENES v2 (07-18): a scrub now saves and EXITS the session, so the pre-v2 \"scrub keeps editing/navigation context\" contract is retired. Replacement: testTimelineEditModeScrubCommitsAndExits.")
         XCUIDevice.shared.orientation = .portrait
         let isolatedVideoPath = isolatedFixtureVideoPath(
             sourcePath: ipadBurstReproBenchVideoPath,
@@ -4515,6 +4519,7 @@ final class TaptionUITests: XCTestCase {
 
     @MainActor
     func testTimelineEditModeKeyboardAuditAfterNextBurstVolumeOverlayAndDelayedGlobalCanvasScrub() throws {
+        throw XCTSkip("KEYBOARD_INPUT_SCENES v2 (07-18): a scrub now saves and EXITS the session, so the pre-v2 \"scrub keeps editing/navigation context\" contract is retired. Replacement: testTimelineEditModeScrubCommitsAndExits.")
         let app = launchAppWithLocalFixture(
             maxPreloadSegments: "120",
             extraEnvironment: [
@@ -4644,6 +4649,7 @@ final class TaptionUITests: XCTestCase {
 
     @MainActor
     func testTimelineEditModeKeyboardAuditAfterNextBurstVolumeOverlayAndDelayedTrackpadScrub() throws {
+        throw XCTSkip("KEYBOARD_INPUT_SCENES v2 (07-18): a scrub now saves and EXITS the session, so the pre-v2 \"scrub keeps editing/navigation context\" contract is retired. Replacement: testTimelineEditModeScrubCommitsAndExits.")
         let app = launchAppWithLocalFixture(
             maxPreloadSegments: "120",
             extraEnvironment: [
@@ -5624,7 +5630,10 @@ final class TaptionUITests: XCTestCase {
     }
 
     @MainActor
-    func testSubtitleEditorSingleTapSelectsAndDoubleTapEdits() throws {
+    func testSubtitleEditorTapsSelectOnlyAndPencilTogglesEditing() throws {
+        // KEYBOARD_INPUT_SCENES.md (07-18): row taps and double taps select
+        // only; editing enters via the pencil transport button (or F2) and a
+        // pencil re-tap fully exits.
         let app = launchAppWithLocalFixture()
 
         XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 5), "Missing screen.editor")
@@ -5641,18 +5650,58 @@ final class TaptionUITests: XCTestCase {
         XCTAssertFalse(textView.exists, "Subtitle text view should not be editing before a tap")
 
         subtitleText.tap()
-        XCTAssertFalse(textView.waitForExistence(timeout: 0.8), "Single tap should select only and must not open the keyboard text field")
+        XCTAssertFalse(textView.waitForExistence(timeout: 0.8), "Single tap must select only")
 
         subtitleText.doubleTap()
-        XCTAssertTrue(textView.waitForExistence(timeout: 2), "Double tap should open subtitle editor text mode")
-        XCTAssertTrue(app.buttons[saveTitle].waitForExistence(timeout: 1), "Subtitle editor edit mode should keep the bottom menu visible")
-        XCTAssertTrue(app.buttons[seekZeroTitle].waitForExistence(timeout: 1), "Subtitle editor edit mode should keep the video player controls visible")
+        XCTAssertFalse(textView.waitForExistence(timeout: 0.8), "Double tap without a session must select only — editing enters via the pencil button")
+
+        let pencil = app.buttons["button.video.editSubtitle"]
+        XCTAssertTrue(pencil.waitForExistence(timeout: 2), "Missing pencil transport button")
+        pencil.tap()
+        XCTAssertTrue(textView.waitForExistence(timeout: 2), "Pencil must begin editing the selected/playhead subtitle")
+        XCTAssertTrue(app.buttons[saveTitle].waitForExistence(timeout: 1), "Edit mode should keep the bottom menu visible")
+
+        pencil.tap()
+        XCTAssertFalse(textView.waitForExistence(timeout: 1.5) && textView.isHittable, "Pencil re-tap must save and fully exit editing")
 
         let screenshot = XCUIScreen.main.screenshot()
         let attachment = XCTAttachment(screenshot: screenshot)
-        attachment.name = "subtitle-editor-double-tap-edit"
+        attachment.name = "subtitle-editor-pencil-toggle"
         attachment.lifetime = .keepAlways
         add(attachment)
+    }
+
+    @MainActor
+    func testTimelineEditModeScrubCommitsAndExits() throws {
+        // KEYBOARD_INPUT_SCENES.md v2 (07-18): a timeline/global-canvas drag
+        // during an editing session saves and exits at drag start. (In the
+        // internal scene the soft keyboard stays via the retention hold —
+        // keyboard visibility is asserted only when the simulator shows one.)
+        let app = launchAppWithLocalFixture()
+        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 5), "Missing screen.editor")
+
+        let pencil = app.buttons["button.video.editSubtitle"]
+        XCTAssertTrue(pencil.waitForExistence(timeout: 2), "Missing pencil transport button")
+        pencil.tap()
+        let textView = app.textViews.firstMatch
+        XCTAssertTrue(textView.waitForExistence(timeout: 2), "Pencil must begin editing")
+        let keyboardWasShown = app.keyboards.firstMatch.waitForExistence(timeout: 1.5)
+
+        let editorScreen = app.descendants(matching: .any)["screen.editor"]
+        let start = editorScreen.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5))
+        let end = editorScreen.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: end)
+
+        XCTAssertFalse(
+            textView.waitForExistence(timeout: 1.5) && textView.isHittable,
+            "A drag during editing must save and exit the session"
+        )
+        if keyboardWasShown {
+            XCTAssertTrue(
+                app.keyboards.firstMatch.exists,
+                "The soft keyboard must survive a drag exit (only the hide key dismisses it)"
+            )
+        }
     }
 
     @MainActor

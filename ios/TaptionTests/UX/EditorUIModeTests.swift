@@ -154,8 +154,6 @@ struct EditorUIModeTests {
             isHardwareKeyboardActive: true
         ) == .hardwareKeyboardEditing)
 
-        #expect(EditorTextEntryMode.softwareKeyboardEditing.allowsTouchWidgetDoubleTapEditingEntry)
-        #expect(!EditorTextEntryMode.hardwareKeyboardEditing.allowsTouchWidgetDoubleTapEditingEntry)
         #expect(EditorTextEntryMode.softwareKeyboardEditing.usesSoftwareKeyboardLayout)
         #expect(!EditorTextEntryMode.hardwareKeyboardEditing.usesSoftwareKeyboardLayout)
     }

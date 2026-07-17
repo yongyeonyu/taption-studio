@@ -62,12 +62,21 @@ extension EditorCanvasView {
     }
 
     func isEditingOrRetainingKeyboard(editorUIMode: EditorUIMode?) -> Bool {
+        // Owner (07-18): the edit-exit hold keeps the soft keyboard up AFTER
+        // a deliberate exit — that residual state is playback, not editing,
+        // so it must not light up editing chrome / keyboard-navigation
+        // overlays / the editing playback route. Session-driven retention
+        // (transfers, << >> navigation) still counts.
+        let retentionCountsAsEditing =
+            textInputNavigationController.isKeyboardRetentionActive
+            && !(textInputNavigationController.isEditExitKeyboardRetentionHoldActive
+                && editorMode.activeEditingSession == nil)
         let hasLiveTextInputRoute =
             isSubtitleEditorTextFocused
             || isTimelineSubtitleTextFocused
             || textInputNavigationController.hasFocusedTextInputRegistration
             || textInputNavigationController.hasAnyActiveTextInputRegistration
-            || textInputNavigationController.isKeyboardRetentionActive
+            || retentionCountsAsEditing
             || textInputNavigationController.shouldRouteSpecialNavigationToTextEditing
         guard editorMode.isEditing || editorUIMode?.isEditing == true else {
             return hasLiveTextInputRoute

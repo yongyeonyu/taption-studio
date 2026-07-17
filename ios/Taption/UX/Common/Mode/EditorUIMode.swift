@@ -23,10 +23,6 @@ nonisolated enum EditorTextEntryMode: String, Equatable, Sendable {
         return isHardwareKeyboardActive ? .hardwareKeyboardEditing : .softwareKeyboardEditing
     }
 
-    var allowsTouchWidgetDoubleTapEditingEntry: Bool {
-        self != .hardwareKeyboardEditing
-    }
-
     var usesSoftwareKeyboardLayout: Bool {
         self == .softwareKeyboardEditing
     }
