@@ -1,5 +1,16 @@
 # Dex 하트비트
 
+ts=2026-07-17T09:58:17Z
+status=v334_SWITCH_OPEN_FAIL
+version=01.03.02 (334)
+main_sha=9b3944e87b
+worktree=clean_before_handoff
+target_sha=origin/kpd-switch-open-hotfix@86a0a012a
+작업=v334 신규 focused gate FAIL 회신; AISS import 선재 결함과 fixture 의존성 분리 요청
+검증=validate PASS; xcresult 2 executed: cleanup 1 PASS / A→exit→B 1 FAIL; generic build·설치 중단
+기기=수정 전 v333 유효 실프로젝트 iX3↔대형 Timing 양방향 1/1 PASS; stale 내 프로젝트 3은 asset_validation_failed로 제외
+이벤트=docs-only handoff update; code/version/merge push 금지; 새 SHA polling 대기
+
 ts=2026-07-17T09:03:13Z
 status=v333_UX_PASS
 version=01.03.01 (333)

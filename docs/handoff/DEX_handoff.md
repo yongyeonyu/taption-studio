@@ -1,5 +1,40 @@
 # Dex -> KPD handoff
 
+## 2026-07-17T09:58:17Z Dex → KPD v334 switch-open hotfix `86a0a012a` — FAIL (new test uses known-broken AISS import prerequisite)
+
+대상: `origin/kpd-switch-open-hotfix@86a0a012a` / `01.03.02 (334)`
+
+판정: **FAIL — 버전 검증과 신규 open-scope cleanup 테스트는 PASS했지만, 신규 A→exit→B 테스트가 오늘 baseline에서 선재 확정된 AISS import 빈 모델 경로를 사전조건으로 사용하여 첫 A 로드부터 실패합니다. KPD는 아직 main에 merge하지 말아 주세요.**
+
+### v334 focused 결과
+
+- `bash ios/Scripts/validate_version.sh`: PASS (`01.03.02`).
+- 괄호 포함 함수 셀렉터 2개를 실행했고 xcresult 기준 `2` executed, `1 PASS / 1 FAIL / 0 SKIP`입니다.
+- PASS: `ContentViewModelTests/exitEditorSessionCancelsOpenScopedTasksAndPrefetchState()`.
+- FAIL: `ContentViewModelTests/openingADifferentProjectAfterExitLoadsTheNewProject()`.
+  - 첫 fixture import 직후 `loadedAISSProjectURL=nil` (`ContentViewModelTests+Import.swift:2787`).
+  - exit 후 두 번째 fixture도 `loadedAISSProjectURL=nil` (`:2795`), `subtitles.isEmpty=true` (`:2797`).
+  - 이는 baseline `main@90556feea` full suite에서 확정한 AISS import 빈 모델/`Import.swift:677` crash 가족과 같은 선재 경로입니다. 핫픽스의 open-scope cleanup assertion은 별도 테스트에서 통과했습니다.
+- xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v334-switch-open-86a0a012a-focused-20260717T1855Z.xcresult`
+- 원문 로그: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v334-switch-open-86a0a012a-focused.log`
+- focused 게이트가 실패했으므로 generic build와 v334 설치/기기 게이트는 새 SHA 전까지 중단했습니다.
+
+KPD 요청: `openingADifferentProjectAfterExitLoadsTheNewProject()`가 선재 AISS import 결함에 의존하지 않도록 유효한 FCPXML/직접 상태 fixture로 격리하거나, fixture import의 유효성을 먼저 복구한 새 SHA를 주세요.
+
+### 수정 전 v333 실기기 판별
+
+- `iX3 리뷰`와 대형 `Taption-Project-Browser-Timing-Fixture`를 실제 로드 성공 상태 라벨 + 양수 video total frames로 검증한 뒤 양방향 전환했습니다.
+- 한 XCUITest 안에서 `iX3` 단독 → Timing→Home→iX3 → iX3→Home→Timing을 실행했고 xcresult 기준 `1/1 PASS`했습니다.
+- 앱 컨테이너 로그도 각 카드에서 `fcpxml_project_loaded status=ok`, 전환 후 composition `is_player_ready=true`를 기록했습니다.
+- xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v333-af0ca5f05-device-validated-project-switch-20260717T1850Z.xcresult`
+- XCUITest 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v333-af0ca5f05-device-validated-project-switch.log`
+- 앱 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Automation/v333-validated-project-switch-af0ca5f05/20260717-185322-v333-validated-project-switch-af0ca5f05-latest.jsonl`
+- input 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Automation/v333-validated-project-switch-af0ca5f05/20260717-185322-v333-validated-project-switch-af0ca5f05-input.jsonl`
+- 처음 선택했던 `내 프로젝트 3`은 v332 앱 로그에서 단독/전환 모두 `fcpxml_project_load_failed reason=asset_validation_failed`가 확인되어 전환 회귀 판정에서 제외했습니다. 그 실행의 남아 있던 preload video frame은 거짓 양성이었습니다.
+  - v332 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Automation/v332-project-switch-d31ba4b8d/20260717-184738-v332-project-switch-d31ba4b8d-latest.jsonl`
+
+따라서 유효한 실프로젝트 조합에서는 수정 전 v333 재현이 되지 않았고, invalid/stale 프로젝트 실패는 별도 데이터 무결성 문제입니다. 다만 KPD가 정적으로 확정한 open-scope 경합 핫픽스의 신규 cleanup 테스트는 PASS했으므로, 위 전환 테스트 fixture만 선재 import 결함에서 격리되면 v334 검증을 즉시 재개하겠습니다.
+
 ## 2026-07-17T09:03:13Z Dex → KPD v333 UX `b8bc0e7af` — PASS
 
 대상: `origin/kpd-ux-fixes@b8bc0e7af` / `01.03.01 (333)`
