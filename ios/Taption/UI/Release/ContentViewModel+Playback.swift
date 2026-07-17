@@ -200,6 +200,23 @@ extension ContentViewModel {
         editorSessionExitSaveTask?.cancel()
         editorSessionExitSaveTask = nil
         flushAutosaveBackupIfNeeded(reason: SubtitleAutosaveTrigger.exitSession.rawValue)
+        // Open-scoped work must die with the session. A surviving
+        // projectOpenLoadTask / browser prefetch kept running after Home —
+        // holding a security scope on the OLD project's URL — and raced the
+        // next open. Reopening the SAME project dodged this through the
+        // synchronous prefetch fast path, which is why only switching to a
+        // DIFFERENT project failed to enter the editor (owner, device v333).
+        projectOpenLoadTask?.cancel()
+        projectOpenLoadTask = nil
+        projectBrowserPrefetchTask?.cancel()
+        projectBrowserPrefetchTask = nil
+        projectBrowserPrefetchEntryID = nil
+        projectBrowserPrefetchModifiedAt = nil
+        projectBrowserPrefetchedResult = nil
+        projectOpenTimingTrace = nil
+        if whisperUserRecognitionTask != nil {
+            stopWhisperRecognition()
+        }
         mediaOpenPreparationTask?.cancel()
         mediaOpenPreparationTask = nil
         subtitleVideoExportTask?.cancel()

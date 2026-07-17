@@ -149,6 +149,18 @@ extension ContentViewModel {
             ], context: currentProjectOpenTraceContext())
         )
         projectOpenLoadTask?.cancel()
+        if projectBrowserPrefetchEntryID != entry.id {
+            // A prefetch armed for a DIFFERENT card must not outlive this
+            // open: it holds its own security scope on the other project's
+            // URL and can still publish a stale result against the loader
+            // this open is about to start. Same-entry prefetches are
+            // consumed by the fast path below instead.
+            projectBrowserPrefetchTask?.cancel()
+            projectBrowserPrefetchTask = nil
+            projectBrowserPrefetchEntryID = nil
+            projectBrowserPrefetchModifiedAt = nil
+            projectBrowserPrefetchedResult = nil
+        }
         if projectBrowserPrefetchEntryID == entry.id,
            projectBrowserPrefetchModifiedAt == entry.lastOpenedAt,
            let prefetchedResult = projectBrowserPrefetchedResult {

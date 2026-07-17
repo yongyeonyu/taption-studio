@@ -475,23 +475,29 @@ extension ContentViewModel {
 
         // Taption-authored projects validate every `<name>.assets` hash before
         // using app-only state. A third-party standalone FCPXML has no manifest
-        // and opens with reset app state; a present but corrupt asset tree fails
-        // closed instead of silently mixing stale JSON with the canonical spine.
+        // and opens with reset app state. A present-but-stale asset tree used
+        // to fail CLOSED here — one out-of-date hash bricked the project
+        // forever (owner: "내 프로젝트 3" never opened again,
+        // asset_validation_failed on v332/v333). Degrade instead: open from
+        // the canonical FCPXML spine with reset app-only state, exactly like
+        // a manifest-less import, and say so. The next full save rewrites the
+        // manifest, so the project heals itself.
         let assetState: TaptionFCPXMLProjectAssetState?
+        var projectAssetStateWasReset = false
         do {
             assetState = try TaptionFCPXMLProjectAssetsReader.validatedState(for: url)
         } catch {
-            statusMessage = AppUIStrings.projectLoadFailed(error.localizedDescription)
+            assetState = nil
+            projectAssetStateWasReset = true
             logAutomation(
-                "fcpxml_project_load_failed",
+                "fcpxml_project_asset_state_reset",
                 fields: [
                     "filename": .string(AutomationLogger.pathTail(url)),
-                    "status": .string("error"),
+                    "status": .string("degraded"),
                     "reason": .string("asset_validation_failed"),
                     "error": .string(error.localizedDescription)
                 ]
             )
-            return
         }
         let editEnvironment = assetState?.editEnvironment
         let restoredWorkspace = editEnvironment?.editor?.workspace
@@ -662,7 +668,12 @@ extension ContentViewModel {
         )
 
         let displayTitle = url.deletingPathExtension().lastPathComponent
-        statusMessage = AppUIStrings.projectLoadedMessage(displayTitle, subtitleCount: subtitles.count)
+        // The degraded-open notice must survive to the end of the load —
+        // stamping it at validation time got overwritten by this loaded
+        // message before the user could read it (Dex device run).
+        statusMessage = assetState == nil && projectAssetStateWasReset
+            ? AppUIStrings.projectAssetStateResetMessage
+            : AppUIStrings.projectLoadedMessage(displayTitle, subtitleCount: subtitles.count)
         logAutomation(
             "fcpxml_project_loaded",
             fields: [

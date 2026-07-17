@@ -415,6 +415,7 @@
 "None" = "없음";
 "Not Now" = "나중에";
 "OK" = "확인";
+"Project assets were out of date — opened from the video timeline; saving refreshes them" = "프로젝트 보조 데이터가 오래되어 영상 타임라인 기준으로 열었습니다. 저장하면 갱신됩니다";
 "Off" = "끄기";
 "On" = "켜기";
 "One finger pans, double tap edits the selected subtitle, press and hold to arm playhead movement, or pinch zoom" = "한 손가락으로 이동, 두 번 탭으로 선택한 자막 편집, 길게 눌러 재생헤드 이동 활성화, 오므려서 확대/축소";

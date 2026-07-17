@@ -2757,4 +2757,61 @@ extension ContentViewModelTests {
         #expect(model.subtitles.map(\.text) == ["Hello from SRT"])
     }
 
+
+    /// Owner device bug (v333): reopening the SAME project worked (synchronous
+    /// prefetch fast path) while switching to a DIFFERENT project never
+    /// entered the editor — open-scoped tasks survived the trip Home.
+    @Test func exitEditorSessionCancelsOpenScopedTasksAndPrefetchState() throws {
+        let model = ContentViewModel(previewMode: false)
+        let openTask = Task<Void, Never> { try? await Task.sleep(nanoseconds: 60_000_000_000) }
+        let prefetchTask = Task<Void, Never> { try? await Task.sleep(nanoseconds: 60_000_000_000) }
+        model.projectOpenLoadTask = openTask
+        model.projectBrowserPrefetchTask = prefetchTask
+        model.projectBrowserPrefetchEntryID = "stale-entry"
+        model.projectBrowserPrefetchedResult = nil
+
+        model.exitEditorSession()
+
+        #expect(openTask.isCancelled)
+        #expect(prefetchTask.isCancelled)
+        #expect(model.projectOpenLoadTask == nil)
+        #expect(model.projectBrowserPrefetchTask == nil)
+        #expect(model.projectBrowserPrefetchEntryID == nil)
+        #expect(model.projectBrowserPrefetchedResult == nil)
+    }
+
+    @Test func openingADifferentProjectAfterExitLoadsTheNewProject() throws {
+        // Drives the preloaded-result application step (the same one the
+        // recent-open loader feeds) instead of handleImportResult: the
+        // fixture-import prerequisite belongs to the known pre-existing
+        // AISS-import empty-model family and must not gate this transition
+        // regression (Dex: first fixture import already yields nil).
+        let model = ContentViewModel(previewMode: false)
+        let first = try makePreloadedAISSProjectLoad()
+        model.loadAISSProject(from: first.url, preloadedResult: first.result)
+        #expect(model.loadedAISSProjectURL?.standardizedFileURL == first.url.standardizedFileURL)
+
+        model.exitEditorSession()
+        #expect(model.loadedAISSProjectURL == nil)
+
+        let second = try makePreloadedAISSProjectLoad()
+        model.loadAISSProject(from: second.url, preloadedResult: second.result)
+
+        #expect(model.loadedAISSProjectURL?.standardizedFileURL == second.url.standardizedFileURL)
+        #expect(model.loadedAISSProjectURL?.standardizedFileURL != first.url.standardizedFileURL)
+        #expect(model.subtitles.isEmpty == false)
+    }
+
+    private func makePreloadedAISSProjectLoad() throws -> (url: URL, result: AISSProjectEditableTrackLoadResult) {
+        let fixture = try makeAISSProjectFixture()
+        let document = try AISSProjectReader.read(
+            data: Data(contentsOf: fixture.projectURL),
+            sourceURL: fixture.projectURL
+        )
+        let result = try AISSProjectEditableTrackLoader.loadEditableFinalTrack(from: document) { url in
+            (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+        }
+        return (fixture.projectURL, result)
+    }
 }
+
