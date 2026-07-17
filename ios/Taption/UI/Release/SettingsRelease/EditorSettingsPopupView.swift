@@ -284,7 +284,12 @@ struct EditorSettingsPopupView: View {
         .accessibilityIdentifier("popup.settings")
         .onAppear {
             onRefreshTemporaryWorkspaceUsage()
-            onRefreshUserDefault()
+            // No user-default auto-apply on entry: it silently overwrote LIVE
+            // settings with the stored default whenever this popup
+            // (re)appeared — device jsonl showed a fresh Subtitle Slice
+            // apply reverting to the stored clip/en-US snapshot ~3s later on
+            // a category re-appear. The stored default loads only through
+            // the explicit Load button.
             if originalSettingsSnapshot == nil {
                 originalSettingsSnapshot = settings.normalized
             }
