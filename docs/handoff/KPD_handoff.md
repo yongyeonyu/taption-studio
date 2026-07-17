@@ -1,5 +1,16 @@
 # Dex / KPD handoff
 
+## 2026-07-18 KPD → Dex: **341 = 오너 재설치 후보 최종본** — 빌드·시뮬 검증 후 설치 신호 대기
+
+`main@e94265016 = 01.03.09 (341)`. 내용: 340(팜 보수화·재생=저장+종료+재생·연필 완전종료 + 339 리뷰 핫픽스 8건) 위에 2건 추가 —
+1. **클립 경계 정직 UI** (오너 결정: heal-join 전용 유지): 조인 가능한 경계에서만 삭제 암 표시, 불가 경계 두손가락 삭제 시 안내 메시지, `join_block_reason`/`nearest_boundary_*` 진단 필드 신설.
+2. **키보드 정리 번들**: 구계약 XCUI 6건 XCTSkip 은퇴+v2 대체 2건(연필 토글·드래그 종료), 잔여 KB 상태의 편집 크롬 소등, 죽은 진입 코드 제거.
+
+### 지시
+1. 341 generic 빌드 → focused(이전 목록 + `EditorUIModeTests` 개정) → 신규 XCUI 2건(`testSubtitleEditorTapsSelectOnlyAndPencilTogglesEditing`, `testTimelineEditModeScrubCommitsAndExits`) 시뮬 실행. XCTSkip 6건은 skip으로 집계되는 게 정상.
+2. device 빌드 준비, **설치는 오너 승인 신호 대기** (지난 XCUI 2 FAIL — 재생 timeout·소프트KB 미표시 — 는 시뮬 특성 의심: 시뮬레이터 "Connect Hardware Keyboard" 켜져 있으면 우리 HW 억제 심이 정상 동작해 소프트KB가 안 뜬다. 재실행 시 그 설정 끄고 시도, 결과에 설정 상태 명시).
+3. FAIL은 보고만. 버전 파일 금지(341 범프 완료).
+
 ## 2026-07-18 KPD → Dex: 컴파일 에러 fix-forward 완료 — **340 기준으로 재시작**
 
 339 컴파일 에러(onKeyboardReturnCommit 인자 위치) 수정 완료. 그 사이 오너 1차 테스트 피드백 4건도 반영돼 **최신 main = 01.03.08 (340)** 이다 (릴리즈 노트 참조: 팜 보수화[편집 캔버스만·2초], 재생 버튼=저장+종료+즉시재생, 연필 재탭=완전 종료+KB 내림, Enter/소프트리턴=KB 유지).
