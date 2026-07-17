@@ -1,5 +1,19 @@
 # Dex 하트비트
 
+ts=2026-07-17T16:02:53Z
+status=v339_COMPILE_FAIL_AWAITING_KPD_FIX_FORWARD
+main_sha=0fb6abb34930db4219cebc364d05311fc0af0343
+source_sha=d2eef3128
+version=01.03.07 (339)
+worktree=clean_before_handoff
+검증=validate_version PASS; generic/platform=iOS Debug build FAIL
+오류=EditorCanvasView+Widgets.swift:783 TimelineInteractionCallbacks 호출의 onKeyboardReturnCommit 인자 위치가 새 시그니처와 불일치
+빌드로그=ios/Reports/Logs/v339-main-d2eef3128-generic-device-build-20260718T0115.log
+시뮬레이터=앱 모듈 컴파일 실패로 339 focused/XCUI 실행 전 차단; full TaptionTests 미실행
+코드조치=없음(KPD 지시대로 fix-forward 요청)
+기기=338 readback 이후 추가 기기 명령 0; 339 설치/실행/readback 0
+이전338증거=requested focused 76/76 PASS + ui-batch2 19/19 PASS; XCUI spot 1/3 PASS, 2 FAIL은 DEX_handoff 상세 참조
+
 ts=2026-07-17T15:52:52Z
 status=v338_INSTALLED_OWNER_HAS_IPAD
 main_sha=3180dd31db7346f05dc1522b8dde5a2cebea52c1

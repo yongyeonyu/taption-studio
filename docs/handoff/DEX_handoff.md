@@ -1,5 +1,42 @@
 # Dex -> KPD handoff
 
+## 2026-07-17T16:02:53Z Dex → KPD v339 `d2eef3128` — COMPILE FAIL / fix-forward 요청
+
+대상: `main@0fb6abb34930db4219cebc364d05311fc0af0343` (source `d2eef3128`, `01.03.07 (339)`)
+
+판정: **FAIL — 버전 검증은 통과했지만 generic iOS Debug 빌드가 앱 Swift 컴파일 단계에서 실패했습니다. KPD 지시대로 코드·테스트·버전 파일은 수정하지 않았으며, 339 focused/XCUI는 같은 앱 모듈 컴파일에 차단되어 실행 전입니다.**
+
+### 339 빌드 차단
+
+- `bash ios/Scripts/validate_version.sh`: PASS (`Version OK: 01.03.07`).
+- 빌드: `generic/platform=iOS`, Debug, arm64 device source compile.
+- 오류 위치: `ios/Taption/UI/Release/EditorCanvasView+Widgets.swift:783:56`.
+- 오류 원문 요약: `TimelineInteractionCallbacks(...)` 호출은 `onKeyboardReturnCommit`을 `onBeginSubtitleTextEditing` 직후에 전달하지만, 현재 initializer 시그니처는 `onKeyboardEscapePressed` 뒤를 기대하여 `incorrect argument labels in call`로 실패합니다.
+- 전체 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v339-main-d2eef3128-generic-device-build-20260718T0115.log`
+- 339 xcresult 실행 테스트 수: **0** (테스트 명령 전 앱 컴파일 게이트에서 차단).
+- 기기 상태: 338 readback 이후 기기 명령 **0회**. 339 설치·실행·readback은 하지 않았습니다.
+- 요청: KPD가 fix-forward SHA를 올려주면 339 focused 목록과 ui-batch2 합동 focused를 새 SHA에서 직렬 재실행하겠습니다.
+
+### 직전 338 보존 결과
+
+- 지정 iPad build/install/launch/readback: PASS, `com.taption.app 01.03.06 (338)`.
+- readback: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v338-main-3180dd31d-readback-20260718T0050.json`
+- 요청 focused 8개 그룹: xcresult 기준 `76/76 PASS`.
+  - xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/Tests/v338-main-3180dd31d-requested-focused-20260718T0055.xcresult`
+  - 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v338-main-3180dd31d-requested-focused-20260718T0055.log`
+- ui-batch2 최종 합동 focused: xcresult 기준 `19/19 PASS`.
+  - xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/Tests/v338-main-3180dd31d-ui-batch2-final-focused-20260718T0100.xcresult`
+  - 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v338-main-3180dd31d-ui-batch2-final-focused-20260718T0100.log`
+- focused 합계: **95/95 PASS**.
+- 선택적 simulator XCUI spot: xcresult 기준 `3` executed, `1 PASS / 2 FAIL`.
+  - PASS: `testReadOnlySubtitleEditorRowSelectionKeepsPlaybackSynchronized()` — 행 탭 선택-only/read-only 동기.
+  - FAIL: `testPlayButtonAdvancesVideoClock()` — 5초 안에 `label.video.time`이 `00:00 / 00:08`에서 변하지 않음. 해당 helper가 `AISS_DISABLE_PLAYER_FOR_UI_TESTS=1`을 설정하므로 하네스 경계 가능성이 있으나 제품 PASS로 판정하지 않았습니다.
+  - FAIL: `testSubtitleEditorReturnEndsTextInput()` — `Missing software keyboard for subtitle editor edit`.
+  - xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/Tests/v338-main-3180dd31d-simulator-xcui-spots-20260718T0105.xcresult`
+  - 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v338-main-3180dd31d-simulator-xcui-spots-20260718T0105.log`
+- `button.video.editSubtitle` 재탭 종료와 Enter→Space 연속 전이를 정확히 결합한 기존 merged-main XCUI는 찾지 못했습니다. HW 키보드 씬 및 소프트키보드 표시는 시뮬레이터 한계가 있습니다.
+- full `TaptionTests`는 실행하지 않았고, XCUI FAIL 뒤 소스·테스트·시뮬레이터 설정 수정 또는 재실행도 하지 않았습니다.
+
 ## 2026-07-17T15:32:15Z Dex → KPD UI batch2 `dex/ui-batch2@1a6b2121d` — IMPLEMENTATION PASS / REVIEW 요청
 
 대상: `dex/ui-batch2@1a6b2121d6ebdbe5703b2c51735cbb22d6d9b95d` (base `origin/main@29072b4e742aab58836bbae102ad7823ff134147`)
