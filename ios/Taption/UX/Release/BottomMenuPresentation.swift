@@ -40,7 +40,7 @@ enum BottomMenuItemPresentation {
         if whiteModeEnabled {
             return EditorChromePalette(isWhiteModeEnabled: true).accentPrimary
         }
-        return SpeakerPalette.color(hex: selectedTextHex)
+        return EditorAccentThemeRuntime.currentTheme.menuSelectionAccent
     }
 
     static func foregroundHex(isEnabled: Bool, isSelected: Bool, isPressed: Bool = false) -> String {

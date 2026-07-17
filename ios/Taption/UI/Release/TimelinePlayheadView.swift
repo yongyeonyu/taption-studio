@@ -35,7 +35,7 @@ enum PlayheadSubtitlePreviewColorPolicy {
     static let activeSubtitleForegroundHex = "#FFF200"
 
     static var activeSubtitleForeground: Color {
-        Color(red: 1.0, green: 242.0 / 255.0, blue: 0.0)
+        EditorAccentThemeRuntime.currentTheme.subtitlePreviewAccent
     }
 
     static func usesActiveSubtitleForeground(for text: String) -> Bool {
@@ -693,6 +693,7 @@ struct TimelineViewportPlayheadView: View {
     // 신규 추가: 시간/프레임 및 실시간 자막 프리뷰 연동을 위한 프로퍼티
     let videoState: VideoPresentationState
     let activeSubtitleText: String
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     /// Help-screenshot force-state seam. DEBUG + internal-channel gated so release
     /// builds are provably inert (this evaluates to `false` outside DEBUG).
@@ -722,7 +723,7 @@ struct TimelineViewportPlayheadView: View {
                 whiteModeEnabled: whiteModeEnabled
             )
             let lineColor = isPlayheadSnapped
-                ? Color(red: 1.0, green: 0.1, blue: 0.1)
+                ? editorInterfaceSettings.palette.destructiveAccent
                 : accent
 
             ZStack(alignment: .topLeading) {
@@ -839,7 +840,7 @@ struct PlayheadInteractiveSliceOverlay: View {
                 .zIndex(2)
 
             Circle()
-                .fill(Color(red: 1.0, green: 0.24, blue: 0.16))
+                .fill(editorInterfaceSettings.palette.destructiveAccent)
                 .frame(width: gripDiameter, height: gripDiameter)
                 .overlay(
                     Circle()
@@ -1039,10 +1040,10 @@ struct PlayheadInteractiveSliceOverlay: View {
 
     private var currentGuideColor: Color {
         if currentGuideAction?.isDelete == true {
-            return Color(red: 1.0, green: 0.08, blue: 0.08)
+            return editorInterfaceSettings.palette.destructiveAccent
         }
         if currentGuideAction != nil {
-            return Color(red: 1.0, green: 0.95, blue: 0.0)
+            return editorInterfaceSettings.palette.accentWarning
         }
         return Color.playheadAccent(
             for: ovalHandleVisualState,

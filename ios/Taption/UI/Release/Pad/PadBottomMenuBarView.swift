@@ -287,7 +287,7 @@ struct PadBottomMenuBarView: View {
                 // so the fill reads (a solid-blue base would hide it).
                 progressFraction: clipAnalysisProgress,
                 progressAccessibilityID: "progress.video_analysis",
-                progressTint: Color.blue,
+                progressTint: editorInterfaceSettings.palette.accentPrimary,
                 action: onVADMenu
             )
             footerButton(.settings, AppUIStrings.settingsMenuTitle, translationKey: MainMenuTranslationKey.settings, action: onSettings)
@@ -337,9 +337,7 @@ struct PadBottomMenuBarView: View {
 
     private var voiceIndicatorColor: Color? {
         guard isVoiceScriptModeActive else { return nil }
-        let base = editorInterfaceSettings.whiteModeEnabled
-            ? editorInterfaceSettings.palette.accentAlert
-            : Color(red: 1.0, green: 0.12, blue: 0.35)
+        let base = editorInterfaceSettings.palette.accentAlert
         guard isVoiceScriptRecordingActive else {
             return base
         }

@@ -19,7 +19,7 @@ struct EditorCloseIndicatorView: View {
             Circle()
                 .fill(palette.surfaceRecessed.opacity(0.92))
             Circle()
-                .fill(Color.red.opacity(EditorCloseIndicatorVisualContract.redDimOpacity))
+                .fill(palette.destructiveAccent.opacity(EditorCloseIndicatorVisualContract.redDimOpacity))
                 .frame(
                     width: EditorCloseIndicatorVisualContract.redDimDiameter,
                     height: EditorCloseIndicatorVisualContract.redDimDiameter

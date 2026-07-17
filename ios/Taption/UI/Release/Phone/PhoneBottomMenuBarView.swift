@@ -401,9 +401,7 @@ struct PhoneBottomMenuBarView: View {
 
     private var voiceIndicatorColor: Color? {
         guard isVoiceScriptModeActive else { return nil }
-        let base = editorInterfaceSettings.whiteModeEnabled
-            ? editorInterfaceSettings.palette.accentAlert
-            : Color(red: 1.0, green: 0.12, blue: 0.35)
+        let base = editorInterfaceSettings.palette.accentAlert
         guard isVoiceScriptRecordingActive else {
             return base
         }
@@ -415,7 +413,7 @@ struct PhoneBottomMenuBarView: View {
             return voiceIndicatorColor
         }
         if isVideoAnalysisRunning {
-            return Color.blue
+            return editorInterfaceSettings.palette.accentPrimary
         }
         if selectedMenuID == .save {
             return BottomMenuSavePresentation.dirtyColor()

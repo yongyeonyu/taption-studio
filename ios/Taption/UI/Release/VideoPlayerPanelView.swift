@@ -918,11 +918,11 @@ private struct VideoCanvasAdjustModeButton: View {
     }
 
     private var backgroundColor: Color {
-        isActive ? Color.blue.opacity(0.72) : Color.black.opacity(0.50)
+        isActive ? editorInterfaceSettings.palette.accentPrimary.opacity(0.72) : Color.black.opacity(0.50)
     }
 
     private var borderColor: Color {
-        isActive ? Color.blue.opacity(0.92) : editorInterfaceSettings.palette.border
+        isActive ? editorInterfaceSettings.palette.accentPrimary.opacity(0.92) : editorInterfaceSettings.palette.border
     }
 }
 
@@ -932,11 +932,12 @@ private struct VideoCanvasGuideOverlay: View {
     // solid yellow; the other stays the resting blue dashed guide.
     var snappedHorizontal: Bool = false
     var snappedVertical: Bool = false
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
         ZStack {
             Rectangle()
-                .stroke(Color.blue.opacity(0.50), lineWidth: 1)
+                .stroke(editorInterfaceSettings.palette.accentPrimary.opacity(0.50), lineWidth: 1)
 
             if showsFillMovementGuides {
                 GeometryReader { proxy in
@@ -960,7 +961,9 @@ private struct VideoCanvasGuideOverlay: View {
     }
 
     private func guideColor(snapped: Bool) -> Color {
-        snapped ? Color.yellow.opacity(0.95) : Color.blue.opacity(0.32)
+        snapped
+            ? editorInterfaceSettings.palette.accentWarning.opacity(0.95)
+            : editorInterfaceSettings.palette.accentPrimary.opacity(0.32)
     }
 
     private func guideStyle(snapped: Bool) -> StrokeStyle {

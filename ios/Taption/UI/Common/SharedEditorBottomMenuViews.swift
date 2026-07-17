@@ -196,7 +196,7 @@ struct STTRecognitionMenuButton: View {
         return state.progressFraction
     }
 
-    private var progressTint: Color { Color.blue }
+    private var progressTint: Color { editorInterfaceSettings.palette.accentPrimary }
 
     var body: some View {
         Button(action: onPresentMenu) {
@@ -210,7 +210,7 @@ struct STTRecognitionMenuButton: View {
                 progressTint: progressTint,
                 reservesProgressSlot: showsInlineProgress,
                 showsActivityDot: isRecognizing && !showsInlineProgress,
-                activityDotColor: Color.blue
+                activityDotColor: editorInterfaceSettings.palette.accentPrimary
             )
         }
         .buttonStyle(
@@ -230,7 +230,7 @@ struct STTRecognitionMenuButton: View {
             BottomMenuProgressPresentation.usesSolidSTTActivityTint(
                 isRecognizing: isRecognizing,
                 showsInlineProgress: showsInlineProgress
-            ) ? Color.blue : nil
+            ) ? editorInterfaceSettings.palette.accentPrimary : nil
         )
         .accessibilityLabel("Auto Caption")
         .accessibilityValue(accessibilityValue)
@@ -561,11 +561,11 @@ struct STTRecognitionPopupView: View {
             if state.isRecognitionRunning {
                 ProgressView(value: min(max(state.progressFraction, 0.02), 1))
                     .progressViewStyle(.linear)
-                    .tint(Color.blue)
+                    .tint(editorInterfaceSettings.palette.accentPrimary)
                     .accessibilityIdentifier("progress.stt_popup_recognition")
                 Text("\(Int((state.progressFraction * 100).rounded()))%")
                     .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(Color.blue)
+                    .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
             }
         }
         .padding(10)
@@ -758,7 +758,7 @@ private struct STTManagedModelRow: View {
             }
             .foregroundStyle(
                 enabled
-                    ? (destructive ? Color(red: 1, green: 0.22, blue: 0.30) : editorInterfaceSettings.palette.primaryText)
+                    ? (destructive ? editorInterfaceSettings.palette.destructiveAccent : editorInterfaceSettings.palette.primaryText)
                     : editorInterfaceSettings.palette.mutedText.opacity(0.58)
             )
             .frame(width: 50, height: 32)
@@ -808,7 +808,7 @@ private struct STTPopupCommandButton: View {
             return editorInterfaceSettings.palette.mutedText.opacity(0.58)
         }
         if isDestructive {
-            return Color(red: 1.0, green: 0.22, blue: 0.30)
+            return editorInterfaceSettings.palette.destructiveAccent
         }
         return editorInterfaceSettings.palette.primaryText
     }
@@ -818,7 +818,7 @@ private struct STTPopupCommandButton: View {
             return editorInterfaceSettings.palette.popupBorder.opacity(0.28)
         }
         if isDestructive {
-            return Color(red: 1.0, green: 0.22, blue: 0.30).opacity(0.55)
+            return editorInterfaceSettings.palette.destructiveAccent.opacity(0.55)
         }
         return editorInterfaceSettings.palette.popupBorder.opacity(0.65)
     }

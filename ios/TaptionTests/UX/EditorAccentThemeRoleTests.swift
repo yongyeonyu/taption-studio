@@ -17,6 +17,10 @@ struct EditorAccentThemeRoleTests {
         #expect(blue.selectedGapStrokeBase == Color(red: 1.0, green: 0.95, blue: 0.0))
         #expect(blue.silenceLane == Color(red: 191.0 / 255.0, green: 90.0 / 255.0, blue: 242.0 / 255.0))
         #expect(blue.infoAccent == Color(red: 0.000, green: 0.920, blue: 1.000))
+        #expect(blue.menuSelectionAccent == Color(red: 1.0, green: 10.0 / 255.0, blue: 168.0 / 255.0))
+        #expect(blue.subtitlePreviewAccent == Color(red: 1.0, green: 242.0 / 255.0, blue: 0.0))
+        #expect(blue.clipPlayheadAccent == Color(red: 1.0, green: 216.0 / 255.0, blue: 74.0 / 255.0))
+        #expect(blue.playheadRestingAccent == Color(red: 68.0 / 255.0, green: 1.0, blue: 136.0 / 255.0))
     }
 
     @Test func everyThemeContrastsClipEmphasisAgainstPrimary() {
@@ -29,8 +33,12 @@ struct EditorAccentThemeRoleTests {
     @Test func familiesAreDistinctAcrossThemes() {
         let clips = EditorAccentTheme.allCases.map(\.clipEmphasis)
         let silences = EditorAccentTheme.allCases.map(\.silenceLane)
+        let destructive = EditorAccentTheme.allCases.map(\.destructiveAccent)
+        let menuSelections = EditorAccentTheme.allCases.map(\.menuSelectionAccent)
         #expect(Set(clips.map(String.init(describing:))).count == clips.count)
         #expect(Set(silences.map(String.init(describing:))).count == silences.count)
+        #expect(Set(destructive.map(String.init(describing:))).count == destructive.count)
+        #expect(Set(menuSelections.map(String.init(describing:))).count == menuSelections.count)
     }
 
     @Test func paletteRoutesFamiliesThroughTheme() {
@@ -39,6 +47,10 @@ struct EditorAccentThemeRoleTests {
             #expect(palette.accentSecondary == theme.silenceLane)
             #expect(palette.recognizedVoiceInputTextAccent == theme.infoAccent)
             #expect(palette.clipEmphasisAccent == theme.clipEmphasis)
+            #expect(palette.destructiveAccent == theme.destructiveAccent)
+            #expect(palette.menuSelectionAccent == theme.menuSelectionAccent)
+            #expect(palette.timingEditAccent == theme.timingEditAccent)
+            #expect(palette.playheadRestingAccent == theme.playheadRestingAccent)
         }
     }
 

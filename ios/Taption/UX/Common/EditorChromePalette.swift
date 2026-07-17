@@ -60,6 +60,85 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
         }
     }
 
+    /// Existing hot-pink menu selection family.
+    var menuSelectionAccent: Color {
+        switch self {
+        case .blue:   return Color(red: 1.0, green: 10.0 / 255.0, blue: 168.0 / 255.0) // #FF0AA8
+        case .orange: return Color(red: 115.0 / 255.0, green: 218.0 / 255.0, blue: 202.0 / 255.0)
+        case .green:  return Color(red: 187.0 / 255.0, green: 154.0 / 255.0, blue: 247.0 / 255.0)
+        case .yellow: return Color(red: 255.0 / 255.0, green: 158.0 / 255.0, blue: 100.0 / 255.0)
+        }
+    }
+
+    /// Error/destructive family. Blue preserves the existing iOS-red tone.
+    var destructiveAccent: Color {
+        switch self {
+        case .blue:   return Color(red: 1.0, green: 0.27, blue: 0.23)
+        case .orange: return Color(red: 247.0 / 255.0, green: 118.0 / 255.0, blue: 142.0 / 255.0)
+        case .green:  return Color(red: 255.0 / 255.0, green: 122.0 / 255.0, blue: 110.0 / 255.0)
+        case .yellow: return Color(red: 214.0 / 255.0, green: 101.0 / 255.0, blue: 120.0 / 255.0)
+        }
+    }
+
+    /// Attention/boundary-adjustment family.
+    var alertAccent: Color {
+        switch self {
+        case .blue:   return Color(red: 1.0, green: 0.12, blue: 0.35)
+        case .orange: return Color(red: 247.0 / 255.0, green: 118.0 / 255.0, blue: 142.0 / 255.0)
+        case .green:  return Color(red: 255.0 / 255.0, green: 158.0 / 255.0, blue: 100.0 / 255.0)
+        case .yellow: return Color(red: 187.0 / 255.0, green: 86.0 / 255.0, blue: 143.0 / 255.0)
+        }
+    }
+
+    /// Existing fluorescent-yellow message/unsaved-text family.
+    var warningAccent: Color {
+        switch self {
+        case .blue:   return Color(red: 1.0, green: 0.93, blue: 0.0)
+        case .orange: return Color(red: 224.0 / 255.0, green: 175.0 / 255.0, blue: 104.0 / 255.0)
+        case .green:  return Color(red: 255.0 / 255.0, green: 196.0 / 255.0, blue: 104.0 / 255.0)
+        case .yellow: return Color(red: 255.0 / 255.0, green: 202.0 / 255.0, blue: 113.0 / 255.0)
+        }
+    }
+
+    /// Existing subtitle-preview fluorescent yellow is slightly brighter than
+    /// the generic warning family in the default blue table.
+    var subtitlePreviewAccent: Color {
+        self == .blue
+            ? Color(red: 1.0, green: 242.0 / 255.0, blue: 0.0)
+            : warningAccent
+    }
+
+    /// Existing selected-clip playhead highlight (#FFD84A) is retained for blue.
+    var clipPlayheadAccent: Color {
+        self == .blue
+            ? Color(red: 1.0, green: 216.0 / 255.0, blue: 74.0 / 255.0)
+            : clipEmphasis
+    }
+
+    /// Existing magenta dirty-timing family.
+    var timingEditAccent: Color {
+        switch self {
+        case .blue:   return Color(red: 1.0, green: 0.10, blue: 0.78)
+        case .orange: return Color(red: 187.0 / 255.0, green: 154.0 / 255.0, blue: 247.0 / 255.0)
+        case .green:  return Color(red: 125.0 / 255.0, green: 207.0 / 255.0, blue: 255.0 / 255.0)
+        case .yellow: return Color(red: 115.0 / 255.0, green: 218.0 / 255.0, blue: 202.0 / 255.0)
+        }
+    }
+
+    /// Resting/moving playhead colors keep their blue-theme green/purple identity.
+    var playheadRestingAccent: Color {
+        switch self {
+        case .blue:   return Color(red: 68.0 / 255.0, green: 1.0, blue: 136.0 / 255.0)
+        case .orange: return Color(red: 125.0 / 255.0, green: 207.0 / 255.0, blue: 255.0 / 255.0)
+        case .green:  return Color(red: 115.0 / 255.0, green: 218.0 / 255.0, blue: 202.0 / 255.0)
+        case .yellow: return Color(red: 42.0 / 255.0, green: 195.0 / 255.0, blue: 222.0 / 255.0)
+        }
+    }
+
+    var playheadMovingAccent: Color {
+        silenceLane
+    }
+
     /// Selected-gap (silence gap chosen for cut) bases — clipEmphasis family.
     var selectedGapFillBase: Color {
         self == .blue ? Color(red: 1.0, green: 0.93, blue: 0.0) : clipEmphasis
@@ -106,23 +185,48 @@ struct EditorChromePalette {
     // MARK: - Warm graphite dark base ("Claude tone", owner-confirmed C1 Base A)
 
     private var neutralAppBackground: Color {
-        Color(red: 37.0 / 255.0, green: 37.0 / 255.0, blue: 37.0 / 255.0) // #252525 (neutral gray, owner: Procreate tone)
+        switch accentTheme {
+        case .blue:   return Color(red: 37.0 / 255.0, green: 37.0 / 255.0, blue: 37.0 / 255.0)
+        case .orange: return Color(red: 40.0 / 255.0, green: 37.0 / 255.0, blue: 35.0 / 255.0)
+        case .green:  return Color(red: 36.0 / 255.0, green: 40.0 / 255.0, blue: 36.0 / 255.0)
+        case .yellow: return Color(red: 40.0 / 255.0, green: 39.0 / 255.0, blue: 33.0 / 255.0)
+        }
     }
 
     private var neutralPanelBackground: Color {
-        Color(red: 47.0 / 255.0, green: 47.0 / 255.0, blue: 47.0 / 255.0) // #2F2F2F
+        switch accentTheme {
+        case .blue:   return Color(red: 47.0 / 255.0, green: 47.0 / 255.0, blue: 47.0 / 255.0)
+        case .orange: return Color(red: 50.0 / 255.0, green: 46.0 / 255.0, blue: 43.0 / 255.0)
+        case .green:  return Color(red: 45.0 / 255.0, green: 50.0 / 255.0, blue: 46.0 / 255.0)
+        case .yellow: return Color(red: 50.0 / 255.0, green: 48.0 / 255.0, blue: 42.0 / 255.0)
+        }
     }
 
     private var neutralElevatedBackground: Color {
-        Color(red: 58.0 / 255.0, green: 58.0 / 255.0, blue: 58.0 / 255.0) // #3A3A3A
+        switch accentTheme {
+        case .blue:   return Color(red: 58.0 / 255.0, green: 58.0 / 255.0, blue: 58.0 / 255.0)
+        case .orange: return Color(red: 61.0 / 255.0, green: 55.0 / 255.0, blue: 51.0 / 255.0)
+        case .green:  return Color(red: 55.0 / 255.0, green: 61.0 / 255.0, blue: 56.0 / 255.0)
+        case .yellow: return Color(red: 61.0 / 255.0, green: 58.0 / 255.0, blue: 49.0 / 255.0)
+        }
     }
 
     private var neutralRecessedBackground: Color {
-        Color(red: 30.0 / 255.0, green: 30.0 / 255.0, blue: 30.0 / 255.0) // #1E1E1E
+        switch accentTheme {
+        case .blue:   return Color(red: 30.0 / 255.0, green: 30.0 / 255.0, blue: 30.0 / 255.0)
+        case .orange: return Color(red: 32.0 / 255.0, green: 29.0 / 255.0, blue: 27.0 / 255.0)
+        case .green:  return Color(red: 28.0 / 255.0, green: 32.0 / 255.0, blue: 29.0 / 255.0)
+        case .yellow: return Color(red: 32.0 / 255.0, green: 31.0 / 255.0, blue: 26.0 / 255.0)
+        }
     }
 
     private var neutralToolbarBackground: Color {
-        Color(red: 42.0 / 255.0, green: 42.0 / 255.0, blue: 42.0 / 255.0) // #2A2A2A
+        switch accentTheme {
+        case .blue:   return Color(red: 42.0 / 255.0, green: 42.0 / 255.0, blue: 42.0 / 255.0)
+        case .orange: return Color(red: 45.0 / 255.0, green: 41.0 / 255.0, blue: 38.0 / 255.0)
+        case .green:  return Color(red: 41.0 / 255.0, green: 45.0 / 255.0, blue: 41.0 / 255.0)
+        case .yellow: return Color(red: 45.0 / 255.0, green: 43.0 / 255.0, blue: 37.0 / 255.0)
+        }
     }
 
     private var neutralPrimaryText: Color {
@@ -151,9 +255,15 @@ struct EditorChromePalette {
     /// Owner: the top menu-bar band is ONE unified slightly-darker gray
     /// across the whole width (no second wash over the video panel).
     var topMenuBarBackground: Color {
-        isWhiteModeEnabled
-            ? Color(red: 0.905, green: 0.910, blue: 0.918)
-            : Color(red: 33.0 / 255.0, green: 33.0 / 255.0, blue: 33.0 / 255.0) // #212121
+        if isWhiteModeEnabled {
+            return Color(red: 0.905, green: 0.910, blue: 0.918)
+        }
+        switch accentTheme {
+        case .blue:   return Color(red: 33.0 / 255.0, green: 33.0 / 255.0, blue: 33.0 / 255.0)
+        case .orange: return Color(red: 36.0 / 255.0, green: 32.0 / 255.0, blue: 30.0 / 255.0)
+        case .green:  return Color(red: 31.0 / 255.0, green: 36.0 / 255.0, blue: 32.0 / 255.0)
+        case .yellow: return Color(red: 36.0 / 255.0, green: 35.0 / 255.0, blue: 29.0 / 255.0)
+        }
     }
 
     var panelBackground: Color {
@@ -247,9 +357,7 @@ struct EditorChromePalette {
     }
 
     var accentWarning: Color {
-        isWhiteModeEnabled
-            ? whiteModeAmber
-            : Color(red: 1.0, green: 0.93, blue: 0.0)
+        isWhiteModeEnabled ? whiteModeAmber : accentTheme.warningAccent
     }
 
     var recognizedVoiceInputTextAccent: Color {
@@ -269,9 +377,31 @@ struct EditorChromePalette {
     }
 
     var accentAlert: Color {
-        isWhiteModeEnabled
-            ? whiteModeOrange
-            : Color(red: 1.0, green: 0.12, blue: 0.35)
+        isWhiteModeEnabled ? whiteModeOrange : accentTheme.alertAccent
+    }
+
+    var destructiveAccent: Color {
+        isWhiteModeEnabled ? whiteModeOrange : accentTheme.destructiveAccent
+    }
+
+    var menuSelectionAccent: Color {
+        isWhiteModeEnabled ? whiteModeTeal : accentTheme.menuSelectionAccent
+    }
+
+    var timingEditAccent: Color {
+        isWhiteModeEnabled ? accentSecondary : accentTheme.timingEditAccent
+    }
+
+    var playheadRestingAccent: Color {
+        isWhiteModeEnabled ? accentPrimary : accentTheme.playheadRestingAccent
+    }
+
+    var playheadMovingAccent: Color {
+        isWhiteModeEnabled ? accentSecondary : accentTheme.playheadMovingAccent
+    }
+
+    var waveformAccent: Color {
+        accentPrimary
     }
 
     var accentOnPrimary: Color {

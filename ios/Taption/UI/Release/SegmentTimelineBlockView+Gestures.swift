@@ -358,7 +358,10 @@ struct SilencePlayheadInlineArrowView: View {
             onAdd(direction)
         } label: {
             SubtitleBoundaryArrowShape(edge: edge)
-                .fill(Color(red: 1.0, green: 0.04, blue: 0.66).opacity(isEnabled ? 0.98 : 0.24))
+                .fill(
+                    EditorAccentThemeRuntime.currentTheme.menuSelectionAccent
+                        .opacity(isEnabled ? 0.98 : 0.24)
+                )
                 .overlay(
                     SubtitleBoundaryArrowShape(edge: edge)
                         .stroke(Color.black.opacity(0.94), lineWidth: 1.2)

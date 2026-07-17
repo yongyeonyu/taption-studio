@@ -6,6 +6,7 @@ struct TimelineMarkerMemoPopupView: View {
     let onSave: (_ memo: String) -> Void
 
     @Environment(\.appUILocalization) private var appUILocalization
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @State private var memo: String
     @FocusState private var isMemoFocused: Bool
 
@@ -84,7 +85,7 @@ struct TimelineMarkerMemoPopupView: View {
                             .font(.system(size: TaptionControlMetrics.textButtonFontSize, weight: .bold))
                             .foregroundStyle(Color.black)
                             .frame(minWidth: 82, minHeight: TaptionControlMetrics.textButtonVisibleHeight)
-                            .background(Color.yellow)
+                            .background(editorInterfaceSettings.palette.accentWarning)
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("button.timeline_marker.memo.save")
@@ -93,7 +94,7 @@ struct TimelineMarkerMemoPopupView: View {
             .padding(16)
             .frame(maxWidth: 420)
             .background(EditorChromePalette.darkPopupSurface)
-            .overlay(Rectangle().stroke(Color.yellow.opacity(0.72), lineWidth: 1))
+            .overlay(Rectangle().stroke(editorInterfaceSettings.palette.accentWarning.opacity(0.72), lineWidth: 1))
             .shadow(color: Color.black.opacity(0.52), radius: 26, x: 0, y: 16)
             .padding(.horizontal, 20)
         }
@@ -112,7 +113,7 @@ struct TimelineMarkerMemoPopupView: View {
         // flag; P1 keeps the tint red.
         Image(systemName: TimelineMarker.iconSystemName)
             .font(.system(size: 18, weight: .bold))
-            .foregroundStyle(Color.red)
+            .foregroundStyle(editorInterfaceSettings.palette.destructiveAccent)
             .frame(width: 30, height: 30)
     }
 }

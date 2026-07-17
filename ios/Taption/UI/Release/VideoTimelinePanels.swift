@@ -23,7 +23,7 @@ enum NLEClipStripVisualStyle {
     static let playheadFillHex = "#FFD84A"
 
     static var playheadFill: Color {
-        Color(red: 1.0, green: 216.0 / 255.0, blue: 74.0 / 255.0)
+        EditorAccentThemeRuntime.currentTheme.clipPlayheadAccent
     }
 
     static var filenameForeground: Color {
@@ -2188,14 +2188,18 @@ private struct WhisperRecognitionMenuButton: View {
     }
 
     private var progressTint: Color {
-        state.phase == .downloading ? Color.pink : Color.blue
+        state.phase == .downloading
+            ? editorInterfaceSettings.palette.menuSelectionAccent
+            : editorInterfaceSettings.palette.accentPrimary
     }
 
     private var iconTint: Color {
         if state.phase == .downloading {
-            return Color.pink
+            return editorInterfaceSettings.palette.menuSelectionAccent
         }
-        return state.isRecognitionRunning ? Color.blue : editorInterfaceSettings.palette.primaryText
+        return state.isRecognitionRunning
+            ? editorInterfaceSettings.palette.accentPrimary
+            : editorInterfaceSettings.palette.primaryText
     }
 
     var body: some View {

@@ -7,12 +7,12 @@ extension Color {
             if whiteModeEnabled {
                 return EditorChromePalette(isWhiteModeEnabled: true).accentPrimary
             }
-            return Color(red: 68.0 / 255.0, green: 1.0, blue: 136.0 / 255.0)
+            return EditorAccentThemeRuntime.currentTheme.playheadRestingAccent
         case .moving:
             if whiteModeEnabled {
                 return EditorChromePalette(isWhiteModeEnabled: true).accentSecondary
             }
-            return Color(red: 191.0 / 255.0, green: 90.0 / 255.0, blue: 242.0 / 255.0)
+            return EditorAccentThemeRuntime.currentTheme.playheadMovingAccent
         }
     }
 }

@@ -319,7 +319,7 @@ struct SubtitleGlobalCanvasView: View, Equatable {
     private func drawTimelineMarkers(in bandRect: CGRect, totalFrames: Int, context: GraphicsContext) {
         guard totalFrames > 0, !timelineMarkers.isEmpty else { return }
         let tickWidth: CGFloat = 3
-        let markerColor = Color(red: 1.0, green: 0.23, blue: 0.19)
+        let markerColor = editorInterfaceSettings.palette.destructiveAccent
         for marker in timelineMarkers {
             let fraction = CGFloat(marker.frame) / CGFloat(totalFrames)
             guard fraction >= 0, fraction <= 1 else { continue }
@@ -460,14 +460,14 @@ struct SubtitleGlobalCanvasView: View, Equatable {
     private var overlapFill: Color {
         (editorInterfaceSettings.whiteModeEnabled
             ? editorInterfaceSettings.palette.accentAlert
-            : Color(red: 1.0, green: 0.27, blue: 0.23))
+            : editorInterfaceSettings.palette.destructiveAccent)
         .opacity(0.48)
     }
 
     private var overlapStroke: Color {
         (editorInterfaceSettings.whiteModeEnabled
             ? editorInterfaceSettings.palette.accentAlert
-            : Color(red: 1.0, green: 0.12, blue: 0.08))
+            : editorInterfaceSettings.palette.accentAlert)
         .opacity(0.98)
     }
 
@@ -494,7 +494,7 @@ struct SubtitleGlobalCanvasView: View, Equatable {
             with: .color(
                 (editorInterfaceSettings.whiteModeEnabled
                     ? editorInterfaceSettings.palette.accentAlert
-                    : Color(red: 1.0, green: 0.22, blue: 0.18))
+                    : editorInterfaceSettings.palette.destructiveAccent)
                 .opacity(0.96)
             ),
             lineWidth: 1.5

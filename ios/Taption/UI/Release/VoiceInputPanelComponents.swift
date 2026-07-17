@@ -141,7 +141,7 @@ struct VoiceInputBoundaryPanelView: View {
             .foregroundStyle(Color.white.opacity(0.9))
             .frame(height: 38)
             .padding(.horizontal, 16)
-            .overlay(Rectangle().stroke(Color(red: 1.0, green: 0.2, blue: 0.42).opacity(0.42), lineWidth: 1))
+            .overlay(Rectangle().stroke(editorInterfaceSettings.palette.accentAlert.opacity(0.42), lineWidth: 1))
             .accessibilityIdentifier("button.voice_input.script_authoring")
     }
 
@@ -466,8 +466,8 @@ struct VoiceInputSpeechPanelView: View {
     private var recordingQualityWarningColor: Color? {
         switch session.recordingQuality {
         case .ok: return nil
-        case .lowVolume: return Color.orange
-        case .clipping: return Color.red
+        case .lowVolume: return editorInterfaceSettings.palette.accentWarning
+        case .clipping: return editorInterfaceSettings.palette.destructiveAccent
         }
     }
 
@@ -781,7 +781,7 @@ private struct VoiceInputRecordingWaveformView: View {
                         currentUptime: ProcessInfo.processInfo.systemUptime
                     ))
                     .font(.system(size: compact ? 9 : 11, weight: .bold, design: .monospaced))
-                    .foregroundStyle(Color(red: 1.0, green: 0.04, blue: 0.18))
+                    .foregroundStyle(editorInterfaceSettings.palette.accentAlert)
                     .padding(.leading, compact ? 4 : 6)
                     .padding(.top, compact ? 2 : 4)
                     .accessibilityIdentifier("label.voice_input.recording_timer")
