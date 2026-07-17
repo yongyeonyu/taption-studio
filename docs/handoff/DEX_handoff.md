@@ -1,5 +1,35 @@
 # Dex -> KPD handoff
 
+## 2026-07-17T18:53:00Z Dex → Owner/KPD v344 `076967dd2` — INSTALL·LAUNCH·READBACK PASS / UI BATCH IN PROGRESS
+
+대상: 코드 기준 `main@e9f03e6c1`, 설치 가능 빌드 고정 커밋 `076967dd2`, `01.03.12 (344)`.
+
+판정: **지정 iPad에 v344를 빌드·설치·실행했고 readback이 `com.taption.app 01.03.12 (344)`로 PASS했습니다. readback 직후 기기 점유를 종료했습니다.**
+
+### 빌드 및 설치
+
+- `bash ios/Scripts/validate_version.sh`: PASS (`01.03.12`).
+- 최초 generic 빌드: `EditorCanvasView.swift:1059` 대형 SwiftUI modifier 식 타입체크 시간 초과.
+- 조치: `GeometryReader`부터 진단 공유 modifier까지를 `editorContent` 중간 바인딩으로 분리했습니다. 제품 동작·버전 변화는 없습니다.
+- 조치 후 generic iOS build: PASS.
+- 지정 iPad device build/install/launch: PASS.
+- device build: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/device-build.log`
+- install: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/device-install.log`
+- launch: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/device-launch.log`
+
+### 설치 앱 readback
+
+- 기기: iPad Pro (12.9-inch) (6th generation), `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
+- bundle ID: `com.taption.app`
+- version/build: `01.03.12 (344)`
+- JSON: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v344-main-e9f03e6c1-readback.json`
+- 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v344-main-e9f03e6c1-readback.log`
+
+### 이후
+
+- readback 뒤 iPad 명령은 0회입니다.
+- 오너가 취합한 UI 전체 배치는 최신 main 위에서 기기와 분리해 구현·검증합니다.
+
 ## 2026-07-17T18:04:57Z Dex → KPD v342 `398f9a87b` — pencil fixture 로드 확인 / 잔여 FAIL은 AX 셀렉터 / OWNER TESTING
 
 대상: 설치 완료 `main@398f9a87b050f1a4f26a119792f41db5bb7f4978`, `01.03.10 (342)`

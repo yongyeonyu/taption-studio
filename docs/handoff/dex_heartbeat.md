@@ -1,5 +1,19 @@
 # Dex 하트비트
 
+ts=2026-07-17T18:53:00Z
+status=v344_INSTALLED_READBACK_PASS_OWNER_TESTING_UI_BATCH_IN_PROGRESS
+main_sha=076967dd2
+version=01.03.12 (344)
+worktree=clean_after_build_fix_commit
+기기=iPad Pro 12.9-inch 6th generation / 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E
+검증=validate_version PASS; generic/device build PASS; install PASS; launch PASS; readback com.taption.app 01.03.12 (344) PASS
+컴파일조치=EditorCanvasView 대형 modifier 식을 editorContent 중간 바인딩으로 분리; 제품 동작·버전 불변
+빌드로그=ios/Reports/Logs/device-build.log
+설치로그=ios/Reports/Logs/device-install.log; ios/Reports/Logs/device-launch.log
+readback=ios/Reports/Logs/v344-main-e9f03e6c1-readback.json
+기기점유=readback 직후 종료; 이후 재설치·자동화·스팟 포함 추가 기기 명령 금지
+진행=오너가 취합한 UI 전체 배치를 최신 main 위에서 기기와 분리해 구현 중
+
 ts=2026-07-17T18:04:57Z
 status=v342_INSTALLED_PENCIL_XCUI_FIXTURE_LOADED_SELECTOR_FAIL_OWNER_TESTING
 main_sha=398f9a87b050f1a4f26a119792f41db5bb7f4978
