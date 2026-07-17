@@ -25,6 +25,9 @@ nonisolated enum EditorWaveformLayoutMetrics {
 }
 
 nonisolated enum EditorTopChromePresentation {
+    /// Owner: unified top menu-bar band height (regular width). Controls
+    /// center vertically inside it and must not exceed it.
+    static let topMenuBarHeight: CGFloat = 32
     static let dividerHeight: CGFloat = 1
     static let controlsTopInsetRatio: CGFloat = 0.01
 

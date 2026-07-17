@@ -13,7 +13,7 @@ nonisolated enum VideoPlayerPanelViewportPolicy {
     // edge (the owner's red line) sits flush under the 22/24pt controls
     // instead of reserving the old 44pt touch band. The phone rail still
     // hosts 34pt controls (menu/close), so compact keeps the taller band.
-    static let menuRailControlHeight: CGFloat = 28
+    static let menuRailControlHeight: CGFloat = EditorTopChromePresentation.topMenuBarHeight
     static let compactMenuRailControlHeight: CGFloat = 34
 
     static func baselineAlignedVideoRect(
@@ -196,7 +196,7 @@ struct VideoPlayerPanelView: View {
                     )
                     : activeVideoCanvasDisplaySettings
                 let canAdjustVideoCanvas = isCanvasAdjustModeActive || committedCanAdjustVideoCanvas
-                let topChromeInset = EditorTopChromePresentation.controlsTopInset(
+                let _ = EditorTopChromePresentation.controlsTopInset(
                     forPanelHeight: proxy.size.height
                 )
 
@@ -213,6 +213,17 @@ struct VideoPlayerPanelView: View {
 
                     Rectangle()
                         .fill(chromeStyle.panelBackgroundAlt)
+
+                    // Owner: the band above the video is the SAME unified top
+                    // menu-bar color as the rest of the strip — the second
+                    // (lighter) wash tone is gone.
+                    VStack(spacing: 0) {
+                        Rectangle()
+                            .fill(chromeStyle.topMenuBarBackground)
+                            .frame(height: max(0, safeVideoRect.minY))
+                        Spacer(minLength: 0)
+                    }
+                    .allowsHitTesting(false)
 
                     ZStack {
                         // No second panelBackgroundAlt fill here: the color
@@ -403,8 +414,8 @@ struct VideoPlayerPanelView: View {
                             compact: compact,
                             onRequestFrameJump: onRequestFrameJump
                         )
-                        .padding(.leading, compact ? 8 : 10)
-                        .padding(.bottom, compact ? 8 : 10)
+                        .padding(.leading, 1)
+                        .padding(.bottom, 1)
                     }
                 }
                 .overlay(alignment: .trailing) {
@@ -476,7 +487,7 @@ struct VideoPlayerPanelView: View {
                                 }
                             }
                         }
-                        .padding(.top, topChromeInset)
+                        .padding(.top, 1)
                         .padding(.trailing, compact ? 8 : 10)
                         .offset(
                             y: EditorTopChromePresentation.menuRailVerticalOffset(
@@ -488,7 +499,8 @@ struct VideoPlayerPanelView: View {
                 }
                 .overlay(alignment: .topLeading) {
                     if isVideoLoaded {
-                        HStack(alignment: .top, spacing: 2) {
+                        // Vertically centered inside the unified top bar.
+                        HStack(alignment: .center, spacing: 2) {
                             if isPhone, let phoneTopMenuOverlay {
                                 phoneTopMenuOverlay
                                     .zIndex(20_000)
@@ -516,7 +528,7 @@ struct VideoPlayerPanelView: View {
                                 onToggle: toggleCanvasAdjustMode
                             )
                         }
-                        .padding(.top, topChromeInset)
+                        .padding(.top, (EditorTopChromePresentation.topMenuBarHeight - 24) / 2)
                         .padding(.leading, compact ? 8 : 10)
                         .offset(
                             y: EditorTopChromePresentation.menuRailVerticalOffset(
@@ -887,7 +899,7 @@ private struct VideoCanvasAdjustModeButton: View {
                     .stroke(borderColor, lineWidth: 1)
             )
             // Slim visual, 44pt hit target — see VideoCanvasControlsMenuView.
-            .frame(minWidth: compact ? 84 : 96, minHeight: 44, alignment: .leading)
+            .frame(minHeight: 44, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

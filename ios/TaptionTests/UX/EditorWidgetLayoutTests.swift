@@ -691,7 +691,10 @@ struct EditorWidgetLayoutTests {
         let size = CGSize(width: 1200, height: 800)
         let layout = try #require(EditorWidgetLayoutBuilder.padLandscapeLayout(for: size))
 
-        #expect(abs(layout.horizontalSplitX - 721) < 0.001)
+        // Owner default: the video panel width height-matches a 16:9 video
+        // (displayHeight = topHeight − 12pt band remainder), so no left
+        // letterbox at the default split.
+        #expect(abs(layout.videoWidth - (layout.topHeight - 12) * 16.0 / 9.0) < 0.5)
         #expect(layout.verticalSplitY == layout.topHeight)
         #expect(layout.cornerHandleFrame.width == EditorLayoutLHandleTouchTarget.normalSize.width)
         #expect(layout.cornerHandleFrame.height == EditorLayoutLHandleTouchTarget.normalSize.height)
@@ -708,7 +711,7 @@ struct EditorWidgetLayoutTests {
                 == layout.topHeight - EditorLayoutSplitHandleMetrics.cornerHandleOutwardShiftY
         )
         #expect(layout.cornerHandleFrame.maxY > layout.topHeight)
-        #expect(layout.preference.subtitleWidthFraction == 0.60)
+        #expect(layout.preference.subtitleWidthFraction < 0.60)
         // Owner default: the waveform track's horizontal midline (below the
         // ruler block at the band's top) sits at exactly half the canvas.
         let rulerBlock = TimelineWaveformPlayheadMetrics.rulerHeight
@@ -726,7 +729,12 @@ struct EditorWidgetLayoutTests {
                 topReservedHeight: EditorTopBannerLayout.reservedHeight(for: size)
             )
         )
-        #expect(layoutWithBanner.preference.subtitleWidthFraction == 0.60)
+        #expect(
+            abs(
+                layoutWithBanner.videoWidth
+                    - (layoutWithBanner.topHeight - 12) * 16.0 / 9.0
+            ) < 0.5
+        )
         // The waveform-centered default holds against the banner-reduced
         // canvas height, not the raw screen height.
         let rulerBlock = TimelineWaveformPlayheadMetrics.rulerHeight
@@ -825,7 +833,7 @@ struct EditorWidgetLayoutTests {
         let layout = try #require(EditorWidgetLayoutBuilder.padLandscapeLayout(for: size))
         let preference = layout.preference(forVerticalHandleCenterY: -100)
 
-        #expect(preference.subtitleWidthFraction == 0.60)
+        #expect(preference.subtitleWidthFraction == layout.preference.subtitleWidthFraction)
         #expect(preference.topHeightFraction == 0.3)
     }
 

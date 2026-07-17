@@ -3,7 +3,8 @@ import SwiftUI
 import UIKit
 
 nonisolated enum EditorCloseIndicatorVisualContract {
-    static let hitTargetSize: CGFloat = 34
+    // Owner: rail controls must not exceed the 32pt top menu bar.
+    static let hitTargetSize: CGFloat = 28
     static let redDimDiameter: CGFloat = 24
     static let redDimOpacity = 0.50
     static let symbolSize: CGFloat = 13
@@ -317,8 +318,10 @@ struct VideoCanvasControlsMenuView: View {
                     .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
             )
             // Slim 22/24pt visual, 44pt hit target (HIG minimum) — the
-            // transparent outer frame is the tappable area.
-            .frame(minWidth: compact ? 96 : 112, minHeight: 44, alignment: .leading)
+            // transparent outer frame is the tappable area. No minWidth:
+            // the old 96/112pt floor left a dead gap that pushed 조정 away
+            // (owner: the two buttons sit flush).
+            .frame(minHeight: 44, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

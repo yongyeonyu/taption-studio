@@ -105,7 +105,12 @@ struct VideoSourceStatusDisplayPolicyTests {
     }
 
     @Test func closeIndicatorKeepsRedDimBehindOnlyTheXInsideExistingHitTarget() {
-        #expect(EditorCloseIndicatorVisualContract.hitTargetSize == 34)
+        // Owner: shrunk to sit inside the 32pt top menu bar.
+        #expect(EditorCloseIndicatorVisualContract.hitTargetSize == 28)
+        #expect(
+            EditorCloseIndicatorVisualContract.hitTargetSize
+                <= EditorTopChromePresentation.topMenuBarHeight
+        )
         #expect(EditorCloseIndicatorVisualContract.redDimDiameter == 24)
         #expect(EditorCloseIndicatorVisualContract.redDimOpacity == 0.50)
         #expect(EditorCloseIndicatorVisualContract.symbolSize == 13)

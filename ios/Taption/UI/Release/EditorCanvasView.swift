@@ -738,8 +738,12 @@ struct EditorCanvasView: View {
                 } else {
                     VStack(spacing: 0) {
                         if topReservedHeight > 0 {
-                            Color.clear
+                            // Owner: the reserved strip is part of the ONE
+                            // unified top menu-bar color.
+                            Rectangle()
+                                .fill(editorInterfaceSettings.palette.topMenuBarBackground)
                                 .frame(height: topReservedHeight)
+                                .ignoresSafeArea(edges: .top)
                         }
 
                         if EditorWidgetHostInteractionFencePolicy.isEnabled {

@@ -148,6 +148,14 @@ struct EditorChromePalette {
             : neutralAppBackground
     }
 
+    /// Owner: the top menu-bar band is ONE unified slightly-darker gray
+    /// across the whole width (no second wash over the video panel).
+    var topMenuBarBackground: Color {
+        isWhiteModeEnabled
+            ? Color(red: 0.905, green: 0.910, blue: 0.918)
+            : Color(red: 33.0 / 255.0, green: 33.0 / 255.0, blue: 33.0 / 255.0) // #212121
+    }
+
     var panelBackground: Color {
         isWhiteModeEnabled
             ? Color(red: 0.972, green: 0.976, blue: 0.982)

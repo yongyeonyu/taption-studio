@@ -116,8 +116,10 @@ struct SubtitleEditorPanelView: View {
             VStack(spacing: 0) {
                 // Non-scrolling reservation for the floating search/close
                 // rail: rows start below it instead of sliding underneath,
-                // and never climb into the reserved top strip.
-                Color.clear
+                // and never climb into the reserved top strip. Painted in the
+                // unified top menu-bar color (owner: one tone across the bar).
+                Rectangle()
+                    .fill(editorInterfaceSettings.palette.topMenuBarBackground)
                     .frame(
                         height: SubtitleEditorPanelLayoutMetrics.topActionRailReservation(
                             topMenuRailLift: topMenuRailLift

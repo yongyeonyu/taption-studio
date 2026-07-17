@@ -19,7 +19,8 @@ struct SubtitleEditorPanelLayoutMetricsTests {
     }
 
     @Test func timeTagsReserveSelectionSafeLeadingInset() {
-        #expect(SubtitleEditorPanelLayoutMetrics.rowContentLeadingPadding == 4)
+        // Owner: start-time column no longer sits flush against the edge.
+        #expect(SubtitleEditorPanelLayoutMetrics.rowContentLeadingPadding == 10)
         #expect(SubtitleEditorPanelLayoutMetrics.rowContentTrailingPadding == 1)
         #expect(
             SubtitleEditorPanelLayoutMetrics.scrollbarClearanceFromRows

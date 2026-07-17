@@ -55,8 +55,23 @@ extension EditorWidgetLayoutBuilder {
         let waveformCenteredTopHeightFraction = Double(
             0.5 - (waveformHeight / 2 + waveformRulerBlock / 2) / max(1, size.height)
         )
+        // Owner: the default video panel width makes a 16:9 video fill its
+        // display height EXACTLY (no left letterbox) — the panel grows
+        // leftward from the old 40% split until width == displayHeight×16/9.
+        // Display height ≈ topHeight minus the in-panel band remainder
+        // (bar 32 − typical safe-area lift 24 + ~4pt inset ≈ 12pt).
+        let defaultTopHeight = min(
+            max(size.height * CGFloat(waveformCenteredTopHeightFraction), minimumTopHeight),
+            maximumTopHeight
+        )
+        let defaultVideoDisplayHeight = max(1, defaultTopHeight - 12)
+        let defaultVideoWidth = defaultVideoDisplayHeight * 16.0 / 9.0
+        let heightMatchedSubtitleFraction = Double(
+            max(0, topContentWidth - splitHandleReservedWidth - defaultVideoWidth)
+                / max(1, topContentWidth)
+        )
         let defaultPreference = EditorWidgetLayoutPreference(
-            subtitleWidthFraction: usesPhoneLandscapeBudget ? 0.52 : 0.60,
+            subtitleWidthFraction: usesPhoneLandscapeBudget ? 0.52 : heightMatchedSubtitleFraction,
             topHeightFraction: waveformCenteredTopHeightFraction
         )
         let resolvedPreference = layoutPreference ?? defaultPreference

@@ -108,12 +108,9 @@ enum SubtitleEditorPanelLayoutMetrics {
     static let topActionRailTopPadding: CGFloat = 2
 
     static func topActionRailReservation(topMenuRailLift: CGFloat) -> CGFloat {
-        max(
-            0,
-            topActionRailTopPadding
-                + EditorCloseIndicatorVisualContract.hitTargetSize
-                - max(0, topMenuRailLift)
-        )
+        // The rail band IS the unified top menu bar: reserve exactly the bar
+        // height below the lifted strip so the whole band reads as one bar.
+        max(0, EditorTopChromePresentation.topMenuBarHeight - max(0, topMenuRailLift))
     }
 
     static let systemScrollbarWidth: CGFloat = 4
@@ -127,7 +124,8 @@ enum SubtitleEditorPanelLayoutMetrics {
     static let scrollbarTrackOpacity: CGFloat = 0.96
     // Keep the expanded editor fully visible; do not push the time tags
     // outside the panel's clipping bounds.
-    static let rowContentLeadingPadding: CGFloat = 4
+    // Owner: the start-time column sat flush against the panel edge.
+    static let rowContentLeadingPadding: CGFloat = 10
     static let rowContentTrailingPadding: CGFloat = 1
     static let timeTagColumnWidth: CGFloat = 110
     static let selectionSafeHorizontalInset: CGFloat = 0
