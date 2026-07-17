@@ -250,6 +250,7 @@ struct SubtitleGlobalCanvasSnapshotTests {
 
         let firstGeometry = cache.geometry(
             subtitles: [subtitle],
+            subtitlesRevision: 4,
             totalFrames: 180,
             fps: 30,
             overlappingSubtitleIDs: [],
@@ -264,8 +265,11 @@ struct SubtitleGlobalCanvasSnapshotTests {
             viewportWidth: 900,
             followsPlaybackCentered: true
         )
+        // Same subtitlesRevision (and identical clip/frame signature) → the O(1)
+        // hot path must serve the cached geometry without a rebuild.
         let secondGeometry = cache.geometry(
             subtitles: [subtitle],
+            subtitlesRevision: 4,
             totalFrames: 180,
             fps: 30,
             overlappingSubtitleIDs: [],
@@ -308,20 +312,27 @@ struct SubtitleGlobalCanvasSnapshotTests {
 
         _ = cache.geometry(
             subtitles: [subtitle],
+            subtitlesRevision: 1,
             totalFrames: 180,
             fps: 30,
             overlappingSubtitleIDs: [],
             nleTimelineClips: clips
         )
+        // Subtitle geometry moved → the document bumps subtitlesRevision, which is
+        // the sole signal that invalidates the cache (content is no longer hashed).
         _ = cache.geometry(
             subtitles: [movedSubtitle],
+            subtitlesRevision: 2,
             totalFrames: 180,
             fps: 30,
             overlappingSubtitleIDs: [],
             nleTimelineClips: clips
         )
+        // Subtitles unchanged (same revision) but clips trimmed → still rebuilds,
+        // because clip geometry stays part of the signature.
         let rebuiltForClip = cache.geometry(
             subtitles: [movedSubtitle],
+            subtitlesRevision: 2,
             totalFrames: 180,
             fps: 30,
             overlappingSubtitleIDs: [],
@@ -340,6 +351,52 @@ struct SubtitleGlobalCanvasSnapshotTests {
         #expect(snapshot.clipOverlays[0].endFrame == 60)
         #expect(cache.rebuildCount == 3)
         #expect(cache.hitCount == 0)
+    }
+
+    @Test @MainActor func geometryCacheKeysOnRevisionNotSubtitleContent() {
+        // Locks the v351 optimization contract: the cache invalidates on
+        // subtitlesRevision alone and never re-hashes subtitle content on the hot
+        // path. A stale revision paired with changed content is a cache HIT that
+        // returns the previously built geometry; only a revision bump rebuilds.
+        let cache = SubtitleGlobalCanvasSnapshotGeometryCacheOwner()
+        let subtitleID = UUID(uuidString: "AAAAAAAA-BBBB-CCCC-DDDD-000000000010")!
+        let subtitle = SubtitleSegment(id: subtitleID, index: 1, start: 0, end: 3, text: "A")
+        let movedSubtitle = SubtitleSegment(id: subtitleID, index: 1, start: 1, end: 4, text: "A")
+
+        let firstGeometry = cache.geometry(
+            subtitles: [subtitle],
+            subtitlesRevision: 7,
+            totalFrames: 180,
+            fps: 30,
+            overlappingSubtitleIDs: [],
+            nleTimelineClips: []
+        )
+        // Same revision, different content → HIT: returns the cached geometry,
+        // proving the hot path skipped the O(N) content hash.
+        let staleGeometry = cache.geometry(
+            subtitles: [movedSubtitle],
+            subtitlesRevision: 7,
+            totalFrames: 180,
+            fps: 30,
+            overlappingSubtitleIDs: [],
+            nleTimelineClips: []
+        )
+        #expect(firstGeometry == staleGeometry)
+        #expect(cache.rebuildCount == 1)
+        #expect(cache.hitCount == 1)
+
+        // Bumped revision → REBUILD, and now the moved geometry is reflected.
+        let refreshedGeometry = cache.geometry(
+            subtitles: [movedSubtitle],
+            subtitlesRevision: 8,
+            totalFrames: 180,
+            fps: 30,
+            overlappingSubtitleIDs: [],
+            nleTimelineClips: []
+        )
+        #expect(refreshedGeometry != firstGeometry)
+        #expect(cache.rebuildCount == 2)
+        #expect(cache.hitCount == 1)
     }
 }
 
