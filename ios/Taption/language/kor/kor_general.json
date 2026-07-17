@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "languageID": "ko",
+  "namespace": "general",
+  "comment": "346 한글화 sweep — 남은 미번역 소스 문자열(브랜드 'taption', 코덱/해상도 라벨, 기술 라벨, 프리뷰 샘플, key기반 subtitle_style.* 는 제외). 모두 source-keyed(uiText(source)).",
+  "entries": [
+    { "key": "youtube.chapters", "source": "Chapters", "target": "챕터" },
+
+    { "source": "Accent Theme", "target": "강조 색상" },
+    { "source": "Choose the accent color used for selection highlights, active controls, and timeline chrome. The dark base stays the same.", "target": "선택 강조, 활성 컨트롤, 타임라인 요소에 쓰이는 강조 색상을 선택합니다. 어두운 기본 배경은 그대로 유지됩니다." },
+    { "source": "Blue", "target": "파랑" },
+    { "source": "Orange", "target": "주황" },
+    { "source": "Green", "target": "초록" },
+    { "source": "Yellow", "target": "노랑" },
+
+    { "source": "Show Subtitle Start Time", "target": "자막 시작 시간 표시" },
+    { "source": "Show the start time on each subtitle editor row. Hiding it also hides the end time.", "target": "자막 편집 행마다 시작 시간을 표시합니다. 숨기면 종료 시간도 함께 숨겨집니다." },
+    { "source": "Show Subtitle End Time", "target": "자막 종료 시간 표시" },
+    { "source": "Show the end time on each subtitle editor row. Only available while the start time is shown.", "target": "자막 편집 행마다 종료 시간을 표시합니다. 시작 시간이 표시된 경우에만 사용할 수 있습니다." },
+    { "source": "Subtitle Time Format", "target": "자막 시간 형식" },
+    { "source": "Show subtitle row times as a clock (mm:ss) or as absolute frame numbers.", "target": "자막 행 시간을 시계(mm:ss) 또는 절대 프레임 번호로 표시합니다." },
+    { "source": "Time", "target": "시간" },
+
+    { "source": "Home", "target": "홈" },
+    { "source": "Rename", "target": "이름 변경" },
+    { "source": "Duplicate", "target": "복제" },
+    { "source": "Rename Project", "target": "프로젝트 이름 변경" },
+    { "source": "Project name", "target": "프로젝트 이름" },
+    { "source": "Delete Project", "target": "프로젝트 삭제" },
+    { "source": "This permanently deletes the project and its media. This cannot be undone.", "target": "이 프로젝트와 미디어를 영구히 삭제합니다. 되돌릴 수 없습니다." },
+    { "source": "Project rename failed.", "target": "프로젝트 이름 변경에 실패했습니다." },
+    { "source": "Project duplicate failed.", "target": "프로젝트 복제에 실패했습니다." },
+
+    { "source": "Subtitle Timing", "target": "자막 타이밍" },
+    { "source": "Align Cuts & Gaps", "target": "컷·공백 정렬" },
+    { "source": "Load a video and subtitles first.", "target": "먼저 영상과 자막을 불러오세요." },
+    { "source": "Subtitle timing is already aligned.", "target": "자막 타이밍이 이미 정렬되어 있습니다." },
+
+    { "source": "Search Subtitles", "target": "자막 검색" },
+    { "source": "Search subtitles", "target": "자막 검색" },
+    { "source": "Clear search", "target": "검색 지우기" },
+    { "source": "No matching subtitles.", "target": "일치하는 자막이 없습니다." },
+
+    { "source": "New subtitle", "target": "새 자막" },
+    { "source": "Move all subsequent subtitles", "target": "이후 자막 모두 이동" },
+    { "source": "Saving project...", "target": "프로젝트 저장 중..." }
+  ]
+}
