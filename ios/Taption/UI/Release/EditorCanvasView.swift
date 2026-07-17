@@ -123,7 +123,7 @@ struct EditorCanvasView: View {
     var onAddMarkerAtFrame: (_ frame: Int) -> Void = { _ in }
     var onCreateTimelineMarkerAtFrame: (_ frame: Int) -> TimelineMarker? = { _ in nil }
     var onRemoveTimelineMarker: (_ markerID: String) -> Void = { _ in }
-    var onUpdateTimelineMarkerMemo: (_ markerID: String, _ memo: String, _ kind: TimelineMarkerKind) -> Void = { _, _, _ in }
+    var onUpdateTimelineMarkerMemo: (_ markerID: String, _ memo: String, _ chapterTitle: String) -> Void = { _, _, _ in }
     var cutBoundaryEditingEnabled = false
     var onCutBoundaryDragEnded: (_ fromFrame: Int, _ toFrame: Int) -> Void = { _, _ in }
     var onCutBoundaryAdd: (_ frame: Int) -> Void = { _ in }
@@ -363,6 +363,8 @@ struct EditorCanvasView: View {
     @State var isDiagnosticsLogExportErrorPresented = false
     @StateObject var textInputNavigationController = EditorTextInputNavigationController()
     @Environment(\.appUILocalization) var appUILocalization
+    @State var centerToastMessage: String?
+    @State var centerToastDismissTask: Task<Void, Never>?
 
     var effectiveSubtitleStyleSettings: SubtitleStyleSettings {
         (liveSubtitleStyleSettings ?? subtitleStyleSettings).normalized
@@ -599,11 +601,10 @@ struct EditorCanvasView: View {
     }
 
     var subtitleListAllowsActiveAutoScroll: Bool {
-        // Owner (07-18, KEYBOARD_INPUT_SCENES.md): the list auto-centers the
-        // active row ONLY during a pencil editing session — ordinary playback
-        // never scrolls the list (the pre-redesign predicate was the exact
-        // inverse: centering everywhere EXCEPT editing).
-        editorInputScene.allowsActiveSubtitleCentering
+        // Owner (07-18 v3): editing always centers; ordinary KEYBOARD-LESS
+        // playback centers again (round-2 feedback restored it); only
+        // keyboard-up non-editing playback stays still.
+        (editorInputScene.allowsActiveSubtitleCentering || layoutKeyboardHeight <= 80)
             && pendingSubtitleSplitDraft == nil
             && pendingSilencePlayheadAddDraft == nil
             && pendingSubtitleMergeProposal == nil
@@ -932,6 +933,22 @@ struct EditorCanvasView: View {
         }
         .overlay {
             globalKeyboardShortcutOverlay
+        }
+        .overlay {
+            // Owner (07-18): scissors mode toggle needs an unmissable cue —
+            // a centered 1s toast in addition to the bottom status log.
+            if let message = centerToastMessage {
+                Text(appUILocalization.text(message))
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(Color.white)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 10)
+                    .background(EditorChromePalette.darkPopupSurface.opacity(0.94))
+                    .overlay(Rectangle().stroke(Color.white.opacity(0.22), lineWidth: 1))
+                    .transition(.opacity)
+                    .allowsHitTesting(false)
+                    .accessibilityIdentifier("toast.editor_center")
+            }
         }
         // Owner (07-18, KEYBOARD_INPUT_SCENES.md): with a hardware keyboard
         // attached, every editor text input swaps in an empty inputView —

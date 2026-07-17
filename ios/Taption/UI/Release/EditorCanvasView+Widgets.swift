@@ -434,12 +434,10 @@ extension EditorCanvasView {
         case .subtitleEditor:
             let suppressSubtitleEditorRowTextFocus = editingTimelineSubtitleID != nil
                 || isTimelineSubtitleTextFocused
-            // Owner (07-18, KEYBOARD_INPUT_SCENES.md): playback never
-            // centers the list — only pencil-editing scenes do. This is the
-            // second scroll path (visibleTarget .playback); the allowsFollow
-            // gate alone did not cover it.
+            // Owner (07-18 v3): keyboard-less playback centers again;
+            // keyboard-up non-editing playback stays still.
             let subtitleEditorPlaybackTargetID =
-                isPlaying && editorInputScene.allowsActiveSubtitleCentering
+                isPlaying && (editorInputScene.allowsActiveSubtitleCentering || layoutKeyboardHeight <= 80)
                 ? (activeSubtitleID ?? selectedSubtitleID)
                 : nil
             // Owner directive: the playback row must not reach the panel's
@@ -1068,11 +1066,11 @@ extension EditorCanvasView {
                             )
                         )
                     }
-                    EditorStatusEventCenter.post(
-                        nextAction == .subtitle
-                            ? AppUIStrings.subtitleScissorsSelectedMessage
-                            : AppUIStrings.clipScissorsSelectedMessage
-                    )
+                    let toggleMessage = nextAction == .subtitle
+                        ? AppUIStrings.subtitleScissorsSelectedMessage
+                        : AppUIStrings.clipScissorsSelectedMessage
+                    EditorStatusEventCenter.post(toggleMessage)
+                    presentCenterToast(toggleMessage)
                 },
                 isEditActionEnabled: (isVideoLoaded || !editorSubtitles.isEmpty)
                     && allowsSubtitleTimelineEditingAtCurrentZoom,

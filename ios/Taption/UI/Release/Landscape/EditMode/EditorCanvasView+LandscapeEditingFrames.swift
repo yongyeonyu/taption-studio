@@ -368,11 +368,11 @@ extension EditorCanvasView {
                     }
                     // ui13 parity (review A9): same toggle feedback as the
                     // portrait transport.
-                    EditorStatusEventCenter.post(
-                        nextAction == .subtitle
-                            ? AppUIStrings.subtitleScissorsSelectedMessage
-                            : AppUIStrings.clipScissorsSelectedMessage
-                    )
+                    let toggleMessage = nextAction == .subtitle
+                        ? AppUIStrings.subtitleScissorsSelectedMessage
+                        : AppUIStrings.clipScissorsSelectedMessage
+                    EditorStatusEventCenter.post(toggleMessage)
+                    presentCenterToast(toggleMessage)
                 },
                 isEditActionEnabled: (isVideoLoaded || !editorSubtitles.isEmpty)
                     && allowsSubtitleTimelineEditingAtCurrentZoom,

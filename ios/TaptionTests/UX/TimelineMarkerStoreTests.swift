@@ -44,16 +44,19 @@ struct TimelineMarkerStoreTests {
         #expect(store.markerBefore(frame: 5)?.id == "b")
     }
 
-    @Test func updatingMemoCanRetypeTheMarkerKind() {
+    @Test func updatingMemoWritesBothFieldsIndependently() {
+        // Owner (07-18 round 2): a marker holds a memo AND a chapter title.
         let store = TimelineMarkerStore(markers: [TimelineMarker(id: "a", frame: 10)])
-            .updatingMemo(id: "a", memo: "Intro", kind: .youtubeChapter)
+            .updatingMemo(id: "a", memo: "private note", chapterTitle: "Intro")
 
-        #expect(store.marker(withID: "a")?.kind == .youtubeChapter)
-        #expect(store.marker(withID: "a")?.label == "Intro")
+        #expect(store.marker(withID: "a")?.label == "private note")
+        #expect(store.marker(withID: "a")?.chapterTitle == "Intro")
+        #expect(store.marker(withID: "a")?.hasChapterTitle == true)
 
-        // Omitting the kind keeps the existing one (memo-only edits).
-        let memoEdited = store.updatingMemo(id: "a", memo: "Intro v2")
-        #expect(memoEdited.marker(withID: "a")?.kind == .youtubeChapter)
+        // Omitting the chapter keeps it (memo-only edits).
+        let memoEdited = store.updatingMemo(id: "a", memo: "note v2")
+        #expect(memoEdited.marker(withID: "a")?.chapterTitle == "Intro")
+        #expect(memoEdited.marker(withID: "a")?.label == "note v2")
     }
 
     @Test func markersPersistedBeforeTheKindSplitDecodeAsMemos() throws {
@@ -66,8 +69,16 @@ struct TimelineMarkerStoreTests {
         #expect(decoded.kind == .memo)
         #expect(decoded.label == "old")
 
-        // And a chapter marker round-trips through Codable unchanged.
-        let chapter = TimelineMarker(id: "b", frame: 20, label: "Topic", kind: .youtubeChapter)
+        // A kind-split chapter marker migrates its label into chapterTitle.
+        let splitEra = Data(
+            #"{"id":"b","frame":20,"label":"Topic","kind":"youtube_chapter"}"#.utf8
+        )
+        let migrated = try JSONDecoder().decode(TimelineMarker.self, from: splitEra)
+        #expect(migrated.chapterTitle == "Topic")
+        #expect(migrated.label.isEmpty)
+
+        // And the current two-field form round-trips unchanged.
+        let chapter = TimelineMarker(id: "c", frame: 30, label: "note", chapterTitle: "Topic")
         let reencoded = try JSONDecoder().decode(
             TimelineMarker.self,
             from: try JSONEncoder().encode(chapter)

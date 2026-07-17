@@ -550,6 +550,22 @@ extension EditorCanvasView {
         selectPlayheadSyncedNLEClipIfNeeded(playheadFrame: resolvedFrame, source: source)
     }
 
+    /// Owner (07-18): 1-second centered toast for mode toggles that need
+    /// an unmissable cue (scissors subtitle/clip switch).
+    func presentCenterToast(_ message: String) {
+        centerToastDismissTask?.cancel()
+        withAnimation(.easeOut(duration: 0.12)) {
+            centerToastMessage = message
+        }
+        centerToastDismissTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.2)) {
+                centerToastMessage = nil
+            }
+        }
+    }
+
     func focusSubtitleSliceEditTarget(source: String) {
         setTimelineSliceEditTarget(.subtitle, source: source, playheadFrame: nil)
     }

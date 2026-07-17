@@ -189,13 +189,13 @@ nonisolated enum GlobalKeyboardShortcutRouteClassifier {
 
         let hasNoRelevantModifiers = modifiers.intersection([.shift, .control, .alternate, .command]).isEmpty
 
+        // Owner (07-18): Shift+Arrow removed — start-time nudges are
+        // Ctrl/Cmd+Arrow only (Option+Arrow adjusts the end).
         if keyCode == .keyboardLeftArrow {
             if modifiers.contains(.control) || modifiers.contains(.command) {
                 return .handled("adjust_start_pull")
             } else if modifiers.contains(.alternate) {
                 return .handled("adjust_end_pull")
-            } else if modifiers.contains(.shift) {
-                return .handled("adjust_start_pull")
             } else if hasNoRelevantModifiers {
                 return .handled("step_frame_left")
             }
@@ -206,8 +206,6 @@ nonisolated enum GlobalKeyboardShortcutRouteClassifier {
                 return .handled("adjust_start_push")
             } else if modifiers.contains(.alternate) {
                 return .handled("adjust_end_push")
-            } else if modifiers.contains(.shift) {
-                return .handled("adjust_start_push")
             } else if hasNoRelevantModifiers {
                 return .handled("step_frame_right")
             }

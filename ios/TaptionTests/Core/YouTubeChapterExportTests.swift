@@ -72,9 +72,9 @@ struct YouTubeChapterExportTests {
         // Owner (07-17): plain memos stay private; only YouTube-chapter
         // markers appear in the exported block.
         let markers = [
-            TimelineMarker(id: "a", frame: 0, label: "Private note", kind: .memo),
-            TimelineMarker(id: "b", frame: 900, label: "Intro", kind: .youtubeChapter),
-            TimelineMarker(id: "c", frame: 3_690, label: "Topic", kind: .youtubeChapter)
+            TimelineMarker(id: "a", frame: 0, label: "Private note"),
+            TimelineMarker(id: "b", frame: 900, label: "note b", chapterTitle: "Intro"),
+            TimelineMarker(id: "c", frame: 3_690, chapterTitle: "Topic")
         ]
         let chapterOnly = YouTubeChapterExport.chapterMarkers(markers)
         #expect(chapterOnly.map(\.id) == ["b", "c"])

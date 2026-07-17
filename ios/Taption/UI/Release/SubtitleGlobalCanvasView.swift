@@ -318,7 +318,7 @@ struct SubtitleGlobalCanvasView: View, Equatable {
     /// band above the silence lane, at the marker's timeline fraction.
     private func drawTimelineMarkers(in bandRect: CGRect, totalFrames: Int, context: GraphicsContext) {
         guard totalFrames > 0, !timelineMarkers.isEmpty else { return }
-        let tickWidth: CGFloat = 3
+        let tickWidth: CGFloat = 4
         let markerColor = editorInterfaceSettings.palette.destructiveAccent
         for marker in timelineMarkers {
             let fraction = CGFloat(marker.frame) / CGFloat(totalFrames)

@@ -22,8 +22,15 @@ nonisolated enum TimelineMarkerKind: String, Equatable, Sendable, Codable {
 nonisolated struct TimelineMarker: Equatable, Sendable, Identifiable, Codable {
     let id: String
     let frame: Int
+    /// The private memo text (owner 07-18 round 2: a marker holds BOTH a
+    /// memo and a chapter title — separate fields, no type tabs).
     let label: String
     let colorHex: String
+    /// The YouTube chapter title; only markers with a non-empty title feed
+    /// the chapter export.
+    let chapterTitle: String
+    /// Legacy decode hint from the short-lived kind split; new writes derive
+    /// it from `chapterTitle` so pre-split readers keep classifying sanely.
     let kind: TimelineMarkerKind
 
     nonisolated init(
@@ -31,28 +38,40 @@ nonisolated struct TimelineMarker: Equatable, Sendable, Identifiable, Codable {
         frame: Int,
         label: String = "",
         colorHex: String = TimelineMarker.defaultColorHex,
+        chapterTitle: String = "",
         kind: TimelineMarkerKind = .memo
     ) {
         self.id = id
         self.frame = max(0, frame)
         self.label = label
         self.colorHex = colorHex
-        self.kind = kind
+        self.chapterTitle = chapterTitle
+        self.kind = chapterTitle.isEmpty ? kind : .youtubeChapter
     }
 
-    /// Markers persisted before the kind split carry no `kind` key — they
-    /// decode as plain memos instead of failing the whole project load.
+    nonisolated var hasChapterTitle: Bool {
+        !chapterTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// Tolerant decode across all three generations: pre-kind (label only),
+    /// kind-split (label + kind — a chapter kind migrates its label into
+    /// `chapterTitle`), and the current two-field form.
     nonisolated init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
+        let label = try container.decodeIfPresent(String.self, forKey: .label) ?? ""
+        let kind = TimelineMarkerKind(
+            rawValueOrMemo: try container.decodeIfPresent(String.self, forKey: .kind)
+        )
+        let storedChapterTitle = try container.decodeIfPresent(String.self, forKey: .chapterTitle) ?? ""
+        let migratesLabelToChapter = storedChapterTitle.isEmpty && kind == .youtubeChapter
         self.init(
             id: try container.decode(String.self, forKey: .id),
             frame: try container.decode(Int.self, forKey: .frame),
-            label: try container.decodeIfPresent(String.self, forKey: .label) ?? "",
+            label: migratesLabelToChapter ? "" : label,
             colorHex: try container.decodeIfPresent(String.self, forKey: .colorHex)
                 ?? TimelineMarker.defaultColorHex,
-            kind: TimelineMarkerKind(
-                rawValueOrMemo: try container.decodeIfPresent(String.self, forKey: .kind)
-            )
+            chapterTitle: migratesLabelToChapter ? label : storedChapterTitle,
+            kind: kind
         )
     }
 
@@ -105,9 +124,10 @@ nonisolated struct TimelineMarkerStore: Equatable, Sendable {
     nonisolated func updatingMemo(
         id: String,
         memo: String,
-        kind: TimelineMarkerKind? = nil
+        chapterTitle: String? = nil
     ) -> TimelineMarkerStore {
         let boundedMemo = String(memo.prefix(2_000))
+        let boundedChapter = chapterTitle.map { String($0.prefix(200)) }
         return TimelineMarkerStore(
             markers: markers.map { marker in
                 guard marker.id == id else { return marker }
@@ -116,7 +136,7 @@ nonisolated struct TimelineMarkerStore: Equatable, Sendable {
                     frame: marker.frame,
                     label: boundedMemo,
                     colorHex: marker.colorHex,
-                    kind: kind ?? marker.kind
+                    chapterTitle: boundedChapter ?? marker.chapterTitle
                 )
             }
         )

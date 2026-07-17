@@ -3,24 +3,24 @@ import SwiftUI
 struct TimelineMarkerMemoPopupView: View {
     let marker: TimelineMarker
     let onCancel: () -> Void
-    let onSave: (_ memo: String, _ kind: TimelineMarkerKind) -> Void
+    let onSave: (_ memo: String, _ chapterTitle: String) -> Void
 
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @State private var memo: String
-    @State private var kind: TimelineMarkerKind
+    @State private var chapterTitle: String
     @FocusState private var isMemoFocused: Bool
 
     init(
         marker: TimelineMarker,
         onCancel: @escaping () -> Void,
-        onSave: @escaping (_ memo: String, _ kind: TimelineMarkerKind) -> Void
+        onSave: @escaping (_ memo: String, _ chapterTitle: String) -> Void
     ) {
         self.marker = marker
         self.onCancel = onCancel
         self.onSave = onSave
         _memo = State(initialValue: marker.label)
-        _kind = State(initialValue: marker.kind)
+        _chapterTitle = State(initialValue: marker.chapterTitle)
     }
 
     var body: some View {
@@ -43,20 +43,33 @@ struct TimelineMarkerMemoPopupView: View {
                     }
                 }
 
-                // Owner (07-17): a marker memo is either a private note or a
-                // YouTube chapter title; chapter markers alone feed the future
-                // auto-generated chapter list.
-                Picker(
-                    appUILocalization.text(AppUIStrings.markerKindPickerTitle),
-                    selection: $kind
-                ) {
-                    Text(appUILocalization.text(AppUIStrings.markerKindMemoTitle))
-                        .tag(TimelineMarkerKind.memo)
-                    Text(appUILocalization.text(AppUIStrings.markerKindYouTubeChapterTitle))
-                        .tag(TimelineMarkerKind.youtubeChapter)
+                // Owner (07-18 round 2): no type tabs — a marker holds BOTH
+                // a chapter title and a memo, in two separate fields. Only
+                // markers with a chapter title feed the YouTube export.
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(appUILocalization.text(AppUIStrings.markerChapterFieldTitle))
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Color.white.opacity(0.72))
+                    TextField(
+                        appUILocalization.text(AppUIStrings.markerChapterPlaceholder),
+                        text: $chapterTitle
+                    )
+                    .font(.system(size: 14, weight: .regular))
+                    .foregroundStyle(Color.white)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 8)
+                    .background(Color.white.opacity(0.055))
+                    .overlay(Rectangle().stroke(Color.white.opacity(0.16), lineWidth: 1))
+                    .onChange(of: chapterTitle) { _, value in
+                        guard value.count > 200 else { return }
+                        chapterTitle = String(value.prefix(200))
+                    }
+                    .accessibilityIdentifier("field.timeline_marker.chapter")
                 }
-                .pickerStyle(.segmented)
-                .accessibilityIdentifier("picker.timeline_marker.kind")
+
+                Text(appUILocalization.text(AppUIStrings.markerKindMemoTitle))
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Color.white.opacity(0.72))
 
                 ZStack(alignment: .topLeading) {
                     if memo.isEmpty {
@@ -96,7 +109,7 @@ struct TimelineMarkerMemoPopupView: View {
                         .accessibilityIdentifier("button.timeline_marker.memo.cancel")
 
                     Button {
-                        onSave(memo, kind)
+                        onSave(memo, chapterTitle)
                     } label: {
                         Text(appUILocalization.text(AppUIStrings.markerMemoSaveTitle))
                             .font(.system(size: TaptionControlMetrics.textButtonFontSize, weight: .bold))

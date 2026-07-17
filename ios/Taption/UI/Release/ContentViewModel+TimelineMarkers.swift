@@ -41,7 +41,8 @@ extension ContentViewModel {
                 fps: fps,
                 label: marker.label,
                 color: marker.colorHex,
-                kind: marker.kind.rawValue
+                kind: marker.kind.rawValue,
+                chapterTitle: marker.chapterTitle
             )
         }
     }
@@ -55,6 +56,7 @@ extension ContentViewModel {
                     frame: marker.frame,
                     label: marker.label,
                     colorHex: marker.color.isEmpty ? TimelineMarker.defaultColorHex : marker.color,
+                    chapterTitle: marker.chapterTitle,
                     kind: TimelineMarkerKind(rawValueOrMemo: marker.kind)
                 )
             }
@@ -123,20 +125,24 @@ extension ContentViewModel {
         refreshMarkerUnsavedChanges()
     }
 
-    func updateMarkerMemo(id: String, memo: String, kind: TimelineMarkerKind? = nil) {
+    func updateMarkerMemo(id: String, memo: String, chapterTitle: String? = nil) {
         guard let marker = timelineMarkers.marker(withID: id) else { return }
         let boundedMemo = String(memo.prefix(2_000))
-        let resolvedKind = kind ?? marker.kind
-        guard marker.label != boundedMemo || marker.kind != resolvedKind else { return }
+        let boundedChapter = chapterTitle.map { String($0.prefix(200)) } ?? marker.chapterTitle
+        guard marker.label != boundedMemo || marker.chapterTitle != boundedChapter else { return }
         let markersBeforeEdit = timelineMarkers.markers
-        timelineMarkers = timelineMarkers.updatingMemo(id: id, memo: boundedMemo, kind: resolvedKind)
+        timelineMarkers = timelineMarkers.updatingMemo(
+            id: id,
+            memo: boundedMemo,
+            chapterTitle: boundedChapter
+        )
         logAutomation(
             "timeline_marker_memo_updated",
             fields: [
                 "marker_id": .string(id),
                 "frame": .int(marker.frame),
                 "memo_length": .int(boundedMemo.count),
-                "kind": .string(resolvedKind.rawValue)
+                "chapter_title_length": .int(boundedChapter.count)
             ]
         )
         registerMarkerEdit(before: markersBeforeEdit)
@@ -146,6 +152,7 @@ extension ContentViewModel {
     func jumpToMarker(id: String) {
         guard let marker = timelineMarkers.marker(withID: id) else { return }
         jumpToFrame(marker.frame)
+        announceMarkerContent(marker)
     }
 
     func jumpToAdjacentMarker(forward: Bool) {
@@ -155,5 +162,49 @@ extension ContentViewModel {
             : timelineMarkers.markerBefore(frame: frame)
         guard let target else { return }
         jumpToFrame(target.frame)
+        announceMarkerContent(target)
+    }
+
+    // MARK: - Owner (07-18 #9): marker content in the bottom status log
+
+    /// "🏁 chapter · 📝 memo" (whichever fields are filled), or nil when the
+    /// marker carries no text at all.
+    nonisolated static func markerAnnouncementText(for marker: TimelineMarker) -> String? {
+        var parts: [String] = []
+        let chapter = marker.chapterTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !chapter.isEmpty {
+            parts.append("🏁 " + chapter)
+        }
+        let memo = marker.label.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !memo.isEmpty {
+            parts.append("📝 " + memo.replacingOccurrences(of: "\n", with: " "))
+        }
+        guard !parts.isEmpty else { return nil }
+        return parts.joined(separator: " · ")
+    }
+
+    func announceMarkerContent(_ marker: TimelineMarker) {
+        guard let text = Self.markerAnnouncementText(for: marker) else { return }
+        statusMessage = text
+    }
+
+    /// Called from the playback subtitle sync tick: when the playhead crosses
+    /// a marker frame while playing, its chapter/memo shows in the status
+    /// log. Large jumps (seeks routed through the same tick) only move the
+    /// baseline so a scrub does not spray every marker it flies over.
+    func announcePlaybackMarkersIfCrossed(currentFrame: Int) {
+        guard isPlaying else {
+            lastMarkerAnnouncementCheckedFrame = nil
+            return
+        }
+        let previous = lastMarkerAnnouncementCheckedFrame
+        lastMarkerAnnouncementCheckedFrame = currentFrame
+        guard let previous, currentFrame > previous else { return }
+        let fps = max(1, videoState.normalizedFPS)
+        guard Double(currentFrame - previous) <= fps * 2 else { return }
+        guard let crossed = timelineMarkers.markers.last(where: {
+            $0.frame > previous && $0.frame <= currentFrame
+        }) else { return }
+        announceMarkerContent(crossed)
     }
 }

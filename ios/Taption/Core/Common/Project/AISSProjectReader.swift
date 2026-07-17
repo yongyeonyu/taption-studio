@@ -151,6 +151,7 @@ nonisolated struct AISSProjectMarker: Codable, Equatable, Sendable {
     let label: String
     let color: String
     let kind: String
+    let chapterTitle: String
 
     nonisolated init(
         id: String,
@@ -159,7 +160,8 @@ nonisolated struct AISSProjectMarker: Codable, Equatable, Sendable {
         fps: Double,
         label: String,
         color: String,
-        kind: String = AISSProjectMarker.defaultKind
+        kind: String = AISSProjectMarker.defaultKind,
+        chapterTitle: String = ""
     ) {
         self.id = id
         self.frame = frame
@@ -168,21 +170,29 @@ nonisolated struct AISSProjectMarker: Codable, Equatable, Sendable {
         self.label = label
         self.color = color
         self.kind = kind
+        self.chapterTitle = chapterTitle
     }
 
-    /// Projects saved before the kind split decode as plain memos.
+    /// Tolerant across generations: pre-kind files decode as plain memos;
+    /// kind-split chapter markers migrate their label into `chapterTitle`
+    /// (owner 07-18 round 2: memo and chapter are separate fields).
     nonisolated init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
+        let label = try container.decodeIfPresent(String.self, forKey: .label) ?? ""
+        let kind = try container.decodeIfPresent(String.self, forKey: .kind)
+            ?? AISSProjectMarker.defaultKind
+        let storedChapterTitle = try container.decodeIfPresent(String.self, forKey: .chapterTitle) ?? ""
+        let migrates = storedChapterTitle.isEmpty && kind == "youtube_chapter"
         self.init(
             id: try container.decode(String.self, forKey: .id),
             frame: try container.decode(Int.self, forKey: .frame),
             time: try container.decode(TimeInterval.self, forKey: .time),
             fps: try container.decode(Double.self, forKey: .fps),
-            label: try container.decodeIfPresent(String.self, forKey: .label) ?? "",
+            label: migrates ? "" : label,
             color: try container.decodeIfPresent(String.self, forKey: .color)
                 ?? AISSProjectMarker.defaultColor,
-            kind: try container.decodeIfPresent(String.self, forKey: .kind)
-                ?? AISSProjectMarker.defaultKind
+            kind: kind,
+            chapterTitle: migrates ? label : storedChapterTitle
         )
     }
 }
@@ -601,7 +611,8 @@ nonisolated enum AISSProjectReader {
                     fps: fps,
                     label: string(row["label"]),
                     color: string(row["color"], default: AISSProjectMarker.defaultColor),
-                    kind: string(row["kind"], default: AISSProjectMarker.defaultKind)
+                    kind: string(row["kind"], default: AISSProjectMarker.defaultKind),
+                    chapterTitle: string(row["chapter_title"])
                 )
             )
         }

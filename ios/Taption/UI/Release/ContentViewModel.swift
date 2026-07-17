@@ -418,6 +418,9 @@ final class ContentViewModel: ObservableObject {
     }
     // Owner-approved commercial-NLE UX candidate: user timeline markers.
     @Published var timelineMarkers: TimelineMarkerStore = .empty
+    /// Owner (07-18 #9): playback announces marker content in the bottom
+    /// status log when the playhead crosses a marker frame.
+    var lastMarkerAnnouncementCheckedFrame: Int?
     // Q2 YouTube chapter export: non-nil drives the share-sheet presentation
     // (the text is also copied to the clipboard when the export is triggered).
     @Published var pendingChapterExportShare: ChapterExportShareItem?

@@ -81,6 +81,7 @@ extension ContentViewModel {
 
     @discardableResult
     func syncPlaybackActiveSubtitleIfNeeded(currentFrame: Int) -> Bool {
+        announcePlaybackMarkersIfCrossed(currentFrame: currentFrame)
         let previousProjection = lastPlaybackActiveSubtitleProjection
         if let projection = previousProjection,
            timelineDragSession == nil,

@@ -15,7 +15,7 @@ extension ContentViewModel {
 
     /// Whether there is at least one chapter-kind marker to export.
     var canExportYouTubeChapters: Bool {
-        timelineMarkers.markers.contains { $0.kind == .youtubeChapter }
+        timelineMarkers.markers.contains { $0.hasChapterTitle }
     }
 
     /// Copies the chapter block to the clipboard and presents the share sheet.
@@ -26,7 +26,6 @@ extension ContentViewModel {
             logAutomation("youtube_chapters_export_skipped", fields: ["reason": .string("no_chapter_markers")])
             return false
         }
-        UIPasteboard.general.string = text
         pendingChapterExportShare = ChapterExportShareItem(text: text)
         logAutomation(
             "youtube_chapters_exported",

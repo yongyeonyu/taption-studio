@@ -144,12 +144,14 @@ extension EditorCanvasView {
             name: .taptionCommitPendingSubtitleTextEdits,
             object: nil
         )
-        if keepsKeyboard {
-            // Claim the hidden retention field while the session's text view
-            // is still first responder so the keyboard never blinks.
-            textInputNavigationController.beginEditExitKeyboardRetentionHold()
+        if keepsKeyboard,
+           textInputNavigationController.beginEditExitKeyboardRetentionHold() {
+            // The hidden retention field now holds first responder — the
+            // keyboard survives the session teardown.
             dismissActiveSubtitleEditor(keepsSoftwareKeyboard: true)
         } else {
+            // Claim failed (or external scene): exit honestly with a full
+            // release instead of a hold that dies on the next system hide.
             dismissActiveSubtitleEditor()
         }
     }

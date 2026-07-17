@@ -13,9 +13,10 @@ nonisolated enum YouTubeChapterExport {
     nonisolated static let defaultTitlePrefix = "Chapter"
     nonisolated static let maximumTitleLength = 100
 
-    /// The subset of markers that participate in the chapter export.
+    /// The subset of markers that participate in the chapter export —
+    /// owner 07-18 round 2: any marker whose chapter field is filled.
     static func chapterMarkers(_ markers: [TimelineMarker]) -> [TimelineMarker] {
-        markers.filter { $0.kind == .youtubeChapter }
+        markers.filter { $0.hasChapterTitle }
     }
 
     /// The chapter block, one `timestamp title` line per marker in chronological
@@ -46,7 +47,11 @@ nonisolated enum YouTubeChapterExport {
             let seconds = index == 0
                 ? 0
                 : FrameClockSync.time(for: marker.frame, fps: normalizedFPS)
-            let title = chapterTitle(marker.label, index: index, titlePrefix: titlePrefix)
+            let title = chapterTitle(
+                marker.hasChapterTitle ? marker.chapterTitle : marker.label,
+                index: index,
+                titlePrefix: titlePrefix
+            )
             return "\(timestamp(forSeconds: seconds)) \(title)"
         }
     }

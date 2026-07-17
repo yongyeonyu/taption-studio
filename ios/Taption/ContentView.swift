@@ -328,7 +328,10 @@ struct ContentView: View {
                 } message: {
                     Text(appUILocalization.text(AppUIStrings.lumaExportConfirmMessage))
                 }
-                .chapterExportSharePresentation(shareItem: $model.pendingChapterExportShare)
+                .chapterExportSharePresentation(
+                    shareItem: $model.pendingChapterExportShare,
+                    onCopy: { text in UIPasteboard.general.string = text }
+                )
                 .alert(
                     appUILocalization.text(AppUIStrings.photoLibraryAccessDeniedAlertTitle),
                     isPresented: photoLibraryAccessDeniedPromptBinding
@@ -622,8 +625,8 @@ struct ContentView: View {
             onRemoveTimelineMarker: { markerID in
                 model.removeMarker(id: markerID)
             },
-            onUpdateTimelineMarkerMemo: { markerID, memo, kind in
-                model.updateMarkerMemo(id: markerID, memo: memo, kind: kind)
+            onUpdateTimelineMarkerMemo: { markerID, memo, chapterTitle in
+                model.updateMarkerMemo(id: markerID, memo: memo, chapterTitle: chapterTitle)
             },
             cutBoundaryEditingEnabled: TimelineRulerCutBoundaryEditingPolicy.isEnabled,
             onCutBoundaryDragEnded: { fromFrame, toFrame in

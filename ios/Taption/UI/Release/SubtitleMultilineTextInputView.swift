@@ -518,6 +518,15 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
             guard replacement.contains("\n") || replacement.contains("\r") || replacement.contains("\u{2028}") else {
                 return true
             }
+            // Owner (07-18, device log): the ON-SCREEN return key arrives
+            // here as a plain "\n" insertion — hardware Enter/Shift+Enter
+            // complete inside pressesBegan and never reach this delegate.
+            // Soft return = save + exit (KEYBOARD_INPUT_SCENES.md); it must
+            // not fall through to the line-break clamp below.
+            if replacement == "\n" {
+                parent.onReturnWithoutShift()
+                return false
+            }
             let existing = textView.text ?? ""
             if SubtitleMultilineTextPolicy.canReplace(range: range, in: existing, with: replacement) {
                 return true

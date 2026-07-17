@@ -928,8 +928,16 @@ final class EditorTextInputNavigationController: ObservableObject {
     /// the SOURCE row of a transfer — the row UIKit asks to resign — and is
     /// released by focus arrival on the target, so ageing it would drop the
     /// <</>> source shield mid-transfer.
+    /// True only while `beginEditExitKeyboardRetentionHold` is handing the
+    /// first responder to the hidden field — the resign shield exists to keep
+    /// the keyboard alive DURING navigation, and blocking this hand-off made
+    /// the shield defeat the very keyboard it protects (device log 07-18:
+    /// `first_responder_claimed=false` → system hide → hold killed).
+    private var isPerformingEditExitRetentionClaim = false
+
     func shouldBlockKeyboardResignDuringNavigation(for segmentID: UUID) -> Bool {
-        pendingSubtitleEditorTransferTargetID == nil
+        guard !isPerformingEditExitRetentionClaim else { return false }
+        return pendingSubtitleEditorTransferTargetID == nil
             && (
                 activeKeyboardNavigationInteractionSourceID() == segmentID
                 || keyboardNavigationResignShieldSegmentID == segmentID
@@ -1319,27 +1327,52 @@ final class EditorTextInputNavigationController: ObservableObject {
     /// editing session, or a hardware-keyboard connect ends it.
     private(set) var isEditExitKeyboardRetentionHoldActive = false
 
-    func beginEditExitKeyboardRetentionHold() {
-        guard !isExplicitKeyboardHideSuppressionActive else { return }
+    /// Returns whether the hidden field actually holds first responder —
+    /// callers fall back to a full-release exit when the claim fails, so the
+    /// user never sees a keyboard that LOOKS held but dies on the next
+    /// system hide.
+    @discardableResult
+    func beginEditExitKeyboardRetentionHold() -> Bool {
+        guard !isExplicitKeyboardHideSuppressionActive else { return false }
         cancelPendingKeyboardRetentionRelease()
         let wasActive = isKeyboardRetentionActive
         isKeyboardRetentionActive = true
         isEditExitKeyboardRetentionHoldActive = true
-        if let keyboardRetentionTextField,
-           keyboardRetentionTextField.window != nil,
-           !keyboardRetentionTextField.isFirstResponder {
-            let claimed = keyboardRetentionTextField.becomeFirstResponder()
+        guard let keyboardRetentionTextField,
+              keyboardRetentionTextField.window != nil else {
             logLifecycle(
                 phase: "keyboard_retention_edit_exit_hold",
-                fields: [
-                    "first_responder_claimed": .bool(claimed),
-                    "was_active": .bool(wasActive)
-                ],
+                fields: ["first_responder_claimed": .bool(false), "was_active": .bool(wasActive)],
                 flush: true
             )
-        } else {
-            logLifecycle(phase: "keyboard_retention_edit_exit_hold", flush: true)
+            isEditExitKeyboardRetentionHoldActive = false
+            return false
         }
+        if keyboardRetentionTextField.isFirstResponder {
+            logLifecycle(phase: "keyboard_retention_edit_exit_hold", flush: true)
+            return true
+        }
+        // The hand-off resigns the editing text view; its resign shield must
+        // stand down for exactly this transfer.
+        isPerformingEditExitRetentionClaim = true
+        var claimed = keyboardRetentionTextField.becomeFirstResponder()
+        if !claimed, activeTextView?.isFirstResponder == true {
+            _ = activeTextView?.resignFirstResponder()
+            claimed = keyboardRetentionTextField.becomeFirstResponder()
+        }
+        isPerformingEditExitRetentionClaim = false
+        logLifecycle(
+            phase: "keyboard_retention_edit_exit_hold",
+            fields: [
+                "first_responder_claimed": .bool(claimed),
+                "was_active": .bool(wasActive)
+            ],
+            flush: true
+        )
+        if !claimed {
+            isEditExitKeyboardRetentionHoldActive = false
+        }
+        return claimed
     }
 
     /// The system hide key was pressed while only the residual hold kept

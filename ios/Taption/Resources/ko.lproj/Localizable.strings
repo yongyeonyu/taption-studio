@@ -684,3 +684,8 @@
 "Subtitle scissors selected." = "자막 가위로 전환했습니다.";
 "Clip scissors selected." = "클립 가위로 전환했습니다.";
 "This boundary joins separate clips and cannot be deleted." = "서로 다른 클립 사이 경계는 삭제할 수 없습니다.";
+"Chapter" = "챕터";
+"YouTube chapter title" = "유튜브 챕터 제목";
+"YouTube Chapters" = "유튜브 챕터";
+"Copy" = "복사";
+"Close" = "닫기";
