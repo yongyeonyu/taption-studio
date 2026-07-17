@@ -754,17 +754,19 @@ private struct SubtitleFrameTrackLocalizedPlaybackVisualLayer: View {
     }
 }
 
-/// Strip-highlight source for the edit-mode editing segment (owner: 재생 중
-/// 하이라이트 즉시 전환). While playback runs, the keyboard/typing target stays
-/// pinned to the editing row, but its highlight chrome must hand off to the
-/// active/selected subtitle at each boundary instead of holding the
-/// edit-cursor row (editing/selected/active resolve to IDENTICAL chrome in
-/// `SegmentTimelineChromeStyleResolver.isActive`, so a pinned editing ID reads
-/// as a stuck highlight). Paused — or during selected-subtitle loop playback,
-/// where the loop row IS the editing row — the editing chrome renders as
-/// before. This feeds only the PAINT sites (fill/chrome/static signature);
-/// structural uses (inline text editor mount, critical-segment partition, tap
-/// routing) keep the real editing ID so the keyboard never drops.
+/// Strip-highlight source for the edit-mode editing segment. Owner directive
+/// (재생할 때 웨이브폼 선택되서 색상 바뀌는 부분도 삭제 / 재생 멈추면 하이라이트):
+/// while playback runs NO selection chrome is painted at all, and the
+/// highlight returns on pause. This enum still resolves the editing row for
+/// the paused case, but its call site suppresses every id while `isPlaying`,
+/// so the loop-playback branch below no longer reaches paint — the earlier
+/// "hand off to the active/selected subtitle at each boundary" behaviour is
+/// deliberately gone (editing/selected/active resolve to IDENTICAL chrome in
+/// `SegmentTimelineChromeStyleResolver.isActive`).
+///
+/// This feeds only the PAINT sites (fill/chrome/static signature); structural
+/// uses (inline text editor mount, critical-segment partition, tap routing)
+/// keep the real editing ID so the keyboard never drops.
 nonisolated enum SubtitleTimelineEditingHighlightPolicy {
     static func renderedEditingHighlightID(
         editingSubtitleID: UUID?,
@@ -775,6 +777,21 @@ nonisolated enum SubtitleTimelineEditingHighlightPolicy {
             return editingSubtitleID
         }
         return nil
+    }
+
+    /// What the strip actually paints. Owner directive: playing ⇒ no chrome,
+    /// whatever the editing session or loop state says; pause restores it.
+    static func paintedEditingHighlightID(
+        editingSubtitleID: UUID?,
+        isPlaying: Bool,
+        isSelectedSubtitleLoopPlaybackActive: Bool
+    ) -> UUID? {
+        guard !isPlaying else { return nil }
+        return renderedEditingHighlightID(
+            editingSubtitleID: editingSubtitleID,
+            isPlaying: isPlaying,
+            isSelectedSubtitleLoopPlaybackActive: isSelectedSubtitleLoopPlaybackActive
+        )
     }
 }
 
@@ -1030,11 +1047,6 @@ struct SubtitleFrameTrackView: View, Equatable {
             let segmentCenterY: CGFloat = size.height / 2
             let segmentTopY = segmentCenterY - segmentBlockHeight / 2
             let segmentBottomY = segmentCenterY + segmentBlockHeight / 2
-            let diamondHandlePresentation = DiamondHandlePresentationPolicy.resolve(
-                position: editorInterfaceSettings.diamondHandlePosition
-            )
-            let showsDiamondHandlesAbove = diamondHandlePresentation.showsAbove
-            let showsDiamondHandlesBelow = diamondHandlePresentation.showsBelow
             let topDiamondGuideHeight = max(1, segmentTopY)
             let topDiamondGuideCenterY = topDiamondGuideHeight / 2
             let bottomDiamondGuideHeight = max(1, size.height - segmentBottomY)
@@ -1065,9 +1077,18 @@ struct SubtitleFrameTrackView: View, Equatable {
                 gestureManager.activeBoundaryDragKey == nil &&
                 gestureManager.activeSegmentMoveDragKey == nil &&
                 gestureManager.activeSelectionMoveDragKey == nil
-            let renderedActiveSubtitleID = usesLocalizedPlaybackVisualTransaction ? nil : context.activeSubtitleID
-            let renderedSelectedSubtitleID = usesLocalizedPlaybackVisualTransaction ? nil : context.selectedSubtitleID
-            let renderedEditingHighlightSubtitleID = SubtitleTimelineEditingHighlightPolicy.renderedEditingHighlightID(
+            // Owner directive: while playback runs the strip paints NO selection
+            // chrome — not for an open editing session, not for loop playback.
+            // The highlight returns on pause. Paint only: the model, the
+            // scroll-follow and the materialization caches keep the real ids.
+            let suppressesPlaybackHighlightChrome = context.isPlaying
+            let renderedActiveSubtitleID = (usesLocalizedPlaybackVisualTransaction || suppressesPlaybackHighlightChrome)
+                ? nil
+                : context.activeSubtitleID
+            let renderedSelectedSubtitleID = (usesLocalizedPlaybackVisualTransaction || suppressesPlaybackHighlightChrome)
+                ? nil
+                : context.selectedSubtitleID
+            let renderedEditingHighlightSubtitleID = SubtitleTimelineEditingHighlightPolicy.paintedEditingHighlightID(
                 editingSubtitleID: context.editingSubtitleID,
                 isPlaying: context.isPlaying,
                 isSelectedSubtitleLoopPlaybackActive: context.isSelectedSubtitleLoopPlaybackActive
@@ -2393,66 +2414,62 @@ struct SubtitleFrameTrackView: View, Equatable {
                         isStacked: blockLayout.arrowStackOffset > 0
                     )
                     if supportsDirectBoundaryEditing && blockLayout.showsStartDiamond {
-                        if showsDiamondHandlesAbove {
-                            DiamondGuideLineView()
-                                .frame(height: topDiamondGuideHeight)
-                                .position(x: startSnapBoundaryX, y: topDiamondGuideCenterY)
-                            DiamondHandleView(
-                                segmentID: block.segment.id,
-                                edge: .start,
-                                isSelectedSegment: block.segment.id == renderedSelectedSubtitleID,
-                                isMergePreviewActive: gestureManager.isMergePreviewActive(segmentID: block.segment.id, edge: .start),
-                                originX: startSnapBoundaryX,
-                                contentWidth: layout.contentWidth,
-                                totalFrames: totalFrames,
-                                preservesKeyboardOnTouch: preservesKeyboardOnTouch,
-                                isPlaying: context.isPlaying,
-                                onTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
-                                onTouchEnded: callbacks.onKeyboardNavigationTouchEnded,
-                                onBeginDrag: {
-                                    gestureManager.beginBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: .pairedBoundary, subtitles: context.subtitles, videoState: context.videoState)
-                                },
-                                onDragChanged: { targetFrame in
-                                    gestureManager.updateBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: .pairedBoundary, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, cutCandidates: context.cutBoundaryCandidates, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
-                                },
-                                onDragEnded: { targetFrame in
-                                    gestureManager.finishBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: .pairedBoundary, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, cutCandidates: context.cutBoundaryCandidates, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
-                                }
-                             )
-                            .id("\(block.segment.id)-start-diamond-above")
-                            .position(x: startDiamondCenterX, y: segmentTopY)
-                            .zIndex(block.segment.id == renderedSelectedSubtitleID ? 27 : 26)
-                        }
-                        if showsDiamondHandlesBelow {
-                            DiamondGuideLineView()
-                                .frame(height: bottomDiamondGuideHeight)
-                                .position(x: startSnapBoundaryX, y: bottomDiamondGuideCenterY)
-                            DiamondHandleView(
-                                segmentID: block.segment.id,
-                                edge: .start,
-                                isSelectedSegment: block.segment.id == renderedSelectedSubtitleID,
-                                isMergePreviewActive: gestureManager.isMergePreviewActive(segmentID: block.segment.id, edge: .start),
-                                originX: startSnapBoundaryX,
-                                contentWidth: layout.contentWidth,
-                                totalFrames: totalFrames,
-                                preservesKeyboardOnTouch: preservesKeyboardOnTouch,
-                                isPlaying: context.isPlaying,
-                                onTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
-                                onTouchEnded: callbacks.onKeyboardNavigationTouchEnded,
-                                onBeginDrag: {
-                                    gestureManager.beginBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: .pairedBoundary, subtitles: context.subtitles, videoState: context.videoState)
-                                },
-                                onDragChanged: { targetFrame in
-                                    gestureManager.updateBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: .pairedBoundary, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, cutCandidates: context.cutBoundaryCandidates, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
-                                },
-                                onDragEnded: { targetFrame in
-                                    gestureManager.finishBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: .pairedBoundary, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, cutCandidates: context.cutBoundaryCandidates, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
-                                }
-                            )
-                            .id("\(block.segment.id)-start-diamond-below")
-                            .position(x: startDiamondCenterX, y: segmentBottomY)
-                            .zIndex(block.segment.id == renderedSelectedSubtitleID ? 27 : 26)
-                        }
+                        DiamondGuideLineView()
+                            .frame(height: topDiamondGuideHeight)
+                            .position(x: startSnapBoundaryX, y: topDiamondGuideCenterY)
+                        DiamondHandleView(
+                            segmentID: block.segment.id,
+                            edge: .start,
+                            isSelectedSegment: block.segment.id == renderedSelectedSubtitleID,
+                            isMergePreviewActive: gestureManager.isMergePreviewActive(segmentID: block.segment.id, edge: .start),
+                            originX: startSnapBoundaryX,
+                            contentWidth: layout.contentWidth,
+                            totalFrames: totalFrames,
+                            preservesKeyboardOnTouch: preservesKeyboardOnTouch,
+                            isPlaying: context.isPlaying,
+                            onTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
+                            onTouchEnded: callbacks.onKeyboardNavigationTouchEnded,
+                            onBeginDrag: {
+                                gestureManager.beginBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: .pairedBoundary, subtitles: context.subtitles, videoState: context.videoState)
+                            },
+                            onDragChanged: { targetFrame in
+                                gestureManager.updateBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: .pairedBoundary, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, cutCandidates: context.cutBoundaryCandidates, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
+                            },
+                            onDragEnded: { targetFrame in
+                                gestureManager.finishBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: .pairedBoundary, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, cutCandidates: context.cutBoundaryCandidates, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
+                            }
+                         )
+                        .id("\(block.segment.id)-start-diamond-above")
+                        .position(x: startDiamondCenterX, y: segmentTopY)
+                        .zIndex(block.segment.id == renderedSelectedSubtitleID ? 27 : 26)
+                        DiamondGuideLineView()
+                            .frame(height: bottomDiamondGuideHeight)
+                            .position(x: startSnapBoundaryX, y: bottomDiamondGuideCenterY)
+                        DiamondHandleView(
+                            segmentID: block.segment.id,
+                            edge: .start,
+                            isSelectedSegment: block.segment.id == renderedSelectedSubtitleID,
+                            isMergePreviewActive: gestureManager.isMergePreviewActive(segmentID: block.segment.id, edge: .start),
+                            originX: startSnapBoundaryX,
+                            contentWidth: layout.contentWidth,
+                            totalFrames: totalFrames,
+                            preservesKeyboardOnTouch: preservesKeyboardOnTouch,
+                            isPlaying: context.isPlaying,
+                            onTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
+                            onTouchEnded: callbacks.onKeyboardNavigationTouchEnded,
+                            onBeginDrag: {
+                                gestureManager.beginBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: .pairedBoundary, subtitles: context.subtitles, videoState: context.videoState)
+                            },
+                            onDragChanged: { targetFrame in
+                                gestureManager.updateBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: .pairedBoundary, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, cutCandidates: context.cutBoundaryCandidates, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
+                            },
+                            onDragEnded: { targetFrame in
+                                gestureManager.finishBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: .pairedBoundary, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, cutCandidates: context.cutBoundaryCandidates, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
+                            }
+                        )
+                        .id("\(block.segment.id)-start-diamond-below")
+                        .position(x: startDiamondCenterX, y: segmentBottomY)
+                        .zIndex(block.segment.id == renderedSelectedSubtitleID ? 27 : 26)
                     }
 
                     if SubtitleSegmentEditingPresentationPolicy.showsBoundaryArrows(
@@ -2516,66 +2533,62 @@ struct SubtitleFrameTrackView: View, Equatable {
                         .zIndex(24)
                     }
                     if supportsDirectBoundaryEditing && blockLayout.showsEndDiamond {
-                        if showsDiamondHandlesAbove {
-                            DiamondGuideLineView()
-                                .frame(height: topDiamondGuideHeight)
-                                .position(x: endSnapBoundaryX, y: topDiamondGuideCenterY)
-                            DiamondHandleView(
-                                segmentID: block.segment.id,
-                                edge: .end,
-                                isSelectedSegment: block.segment.id == renderedSelectedSubtitleID,
-                                isMergePreviewActive: gestureManager.isMergePreviewActive(segmentID: block.segment.id, edge: .end),
-                                originX: endSnapBoundaryX,
-                                contentWidth: layout.contentWidth,
-                                totalFrames: totalFrames,
-                                preservesKeyboardOnTouch: preservesKeyboardOnTouch,
-                                isPlaying: context.isPlaying,
-                                onTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
-                                onTouchEnded: callbacks.onKeyboardNavigationTouchEnded,
-                                onBeginDrag: {
-                                    gestureManager.beginBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: .pairedBoundary, subtitles: context.subtitles, videoState: context.videoState)
-                                },
-                                onDragChanged: { targetFrame in
-                                    gestureManager.updateBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: .pairedBoundary, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, cutCandidates: context.cutBoundaryCandidates, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
-                                },
-                                onDragEnded: { targetFrame in
-                                    gestureManager.finishBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: .pairedBoundary, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, cutCandidates: context.cutBoundaryCandidates, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
-                                }
-                            )
-                            .id("\(block.segment.id)-end-diamond-above")
-                            .position(x: endDiamondCenterX, y: segmentTopY)
-                            .zIndex(block.segment.id == renderedSelectedSubtitleID ? 27 : 26)
-                        }
-                        if showsDiamondHandlesBelow {
-                            DiamondGuideLineView()
-                                .frame(height: bottomDiamondGuideHeight)
-                                .position(x: endSnapBoundaryX, y: bottomDiamondGuideCenterY)
-                            DiamondHandleView(
-                                segmentID: block.segment.id,
-                                edge: .end,
-                                isSelectedSegment: block.segment.id == renderedSelectedSubtitleID,
-                                isMergePreviewActive: gestureManager.isMergePreviewActive(segmentID: block.segment.id, edge: .end),
-                                originX: endSnapBoundaryX,
-                                contentWidth: layout.contentWidth,
-                                totalFrames: totalFrames,
-                                preservesKeyboardOnTouch: preservesKeyboardOnTouch,
-                                isPlaying: context.isPlaying,
-                                onTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
-                                onTouchEnded: callbacks.onKeyboardNavigationTouchEnded,
-                                onBeginDrag: {
-                                    gestureManager.beginBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: .pairedBoundary, subtitles: context.subtitles, videoState: context.videoState)
-                                },
-                                onDragChanged: { targetFrame in
-                                    gestureManager.updateBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: .pairedBoundary, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, cutCandidates: context.cutBoundaryCandidates, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
-                                },
-                                onDragEnded: { targetFrame in
-                                    gestureManager.finishBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: .pairedBoundary, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, cutCandidates: context.cutBoundaryCandidates, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
-                                }
-                            )
-                            .id("\(block.segment.id)-end-diamond-below")
-                            .position(x: endDiamondCenterX, y: segmentBottomY)
-                            .zIndex(block.segment.id == renderedSelectedSubtitleID ? 27 : 26)
-                        }
+                        DiamondGuideLineView()
+                            .frame(height: topDiamondGuideHeight)
+                            .position(x: endSnapBoundaryX, y: topDiamondGuideCenterY)
+                        DiamondHandleView(
+                            segmentID: block.segment.id,
+                            edge: .end,
+                            isSelectedSegment: block.segment.id == renderedSelectedSubtitleID,
+                            isMergePreviewActive: gestureManager.isMergePreviewActive(segmentID: block.segment.id, edge: .end),
+                            originX: endSnapBoundaryX,
+                            contentWidth: layout.contentWidth,
+                            totalFrames: totalFrames,
+                            preservesKeyboardOnTouch: preservesKeyboardOnTouch,
+                            isPlaying: context.isPlaying,
+                            onTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
+                            onTouchEnded: callbacks.onKeyboardNavigationTouchEnded,
+                            onBeginDrag: {
+                                gestureManager.beginBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: .pairedBoundary, subtitles: context.subtitles, videoState: context.videoState)
+                            },
+                            onDragChanged: { targetFrame in
+                                gestureManager.updateBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: .pairedBoundary, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, cutCandidates: context.cutBoundaryCandidates, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
+                            },
+                            onDragEnded: { targetFrame in
+                                gestureManager.finishBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: .pairedBoundary, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, cutCandidates: context.cutBoundaryCandidates, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
+                            }
+                        )
+                        .id("\(block.segment.id)-end-diamond-above")
+                        .position(x: endDiamondCenterX, y: segmentTopY)
+                        .zIndex(block.segment.id == renderedSelectedSubtitleID ? 27 : 26)
+                        DiamondGuideLineView()
+                            .frame(height: bottomDiamondGuideHeight)
+                            .position(x: endSnapBoundaryX, y: bottomDiamondGuideCenterY)
+                        DiamondHandleView(
+                            segmentID: block.segment.id,
+                            edge: .end,
+                            isSelectedSegment: block.segment.id == renderedSelectedSubtitleID,
+                            isMergePreviewActive: gestureManager.isMergePreviewActive(segmentID: block.segment.id, edge: .end),
+                            originX: endSnapBoundaryX,
+                            contentWidth: layout.contentWidth,
+                            totalFrames: totalFrames,
+                            preservesKeyboardOnTouch: preservesKeyboardOnTouch,
+                            isPlaying: context.isPlaying,
+                            onTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
+                            onTouchEnded: callbacks.onKeyboardNavigationTouchEnded,
+                            onBeginDrag: {
+                                gestureManager.beginBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: .pairedBoundary, subtitles: context.subtitles, videoState: context.videoState)
+                            },
+                            onDragChanged: { targetFrame in
+                                gestureManager.updateBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: .pairedBoundary, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, cutCandidates: context.cutBoundaryCandidates, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
+                            },
+                            onDragEnded: { targetFrame in
+                                gestureManager.finishBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: .pairedBoundary, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, cutCandidates: context.cutBoundaryCandidates, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
+                            }
+                        )
+                        .id("\(block.segment.id)-end-diamond-below")
+                        .position(x: endDiamondCenterX, y: segmentBottomY)
+                        .zIndex(block.segment.id == renderedSelectedSubtitleID ? 27 : 26)
                     }
                     if SubtitleSegmentEditingPresentationPolicy.showsBoundaryArrows(
                         arrowsVisible: showsBoundaryArrowsForBlock,

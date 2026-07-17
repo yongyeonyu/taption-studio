@@ -45,20 +45,11 @@ extension EditorSettingsPopupView {
                     .accessibilityValue(waveformVADDraftEnabled ? "on" : "off")
                     .accessibilityIdentifier("toggle.settings.waveform_vad_enabled")
 
-                    waveformVADSelectionButton(
-                        title: uiText(AppUIStrings.settingsWaveformVADPresetTitle),
-                        isSelected: waveformVADDraftSelectionMode == .preset,
-                        accessibilityID: "button.settings.waveform_vad.preset"
-                    ) {
-                        waveformVADDraftSelectionMode = .preset
-                    }
-
                     sizeStepButton(
                         title: "-",
                         accessibilityID: "button.settings.waveform_vad.preset.decrease",
                         isEnabled: waveformVADDraftPresetLevel > WaveformVADSensitivitySettings.minimumPresetLevel
                     ) {
-                        waveformVADDraftSelectionMode = .preset
                         waveformVADDraftPresetLevel -= 1
                     }
 
@@ -74,25 +65,7 @@ extension EditorSettingsPopupView {
                         accessibilityID: "button.settings.waveform_vad.preset.increase",
                         isEnabled: waveformVADDraftPresetLevel < WaveformVADSensitivitySettings.maximumPresetLevel
                     ) {
-                        waveformVADDraftSelectionMode = .preset
                         waveformVADDraftPresetLevel += 1
-                    }
-
-                    waveformVADSelectionButton(
-                        title: uiText(AppUIStrings.settingsWaveformVADCustomTitle),
-                        isSelected: waveformVADDraftSelectionMode == .custom,
-                        accessibilityID: "button.settings.waveform_vad.custom"
-                    ) {
-                        waveformVADDraftSelectionMode = .custom
-                    }
-
-                    settingsFooterButton(
-                        title: uiText(AppUIStrings.settingsWaveformVADAdvancedTitle),
-                        accessibilityID: "button.settings.waveform_vad.advanced",
-                        isProminent: false
-                    ) {
-                        waveformVADDraftSettings = waveformVADDraftSettings.normalized
-                        isWaveformVADAdvancedPresented = true
                     }
                 }
             }
@@ -145,17 +118,13 @@ extension EditorSettingsPopupView {
 
     func restoreWaveformVADDraft(from settings: EditorInterfaceSettings) {
         waveformVADDraftEnabled = settings.waveformVADEnabled
-        waveformVADDraftSelectionMode = settings.waveformVADSelectionMode
         waveformVADDraftPresetLevel = settings.waveformVADPresetLevel
-        waveformVADDraftSettings = settings.waveformVADCustomSettings.normalized
     }
 
     func settingsApplyingWaveformVADDraft(to settings: EditorInterfaceSettings) -> EditorInterfaceSettings {
         var copy = settings
         copy.waveformVADEnabled = waveformVADDraftEnabled
-        copy.waveformVADSelectionMode = waveformVADDraftSelectionMode
         copy.waveformVADPresetLevel = waveformVADDraftPresetLevel
-        copy.waveformVADCustomSettings = waveformVADDraftSettings.normalized
         return copy.normalized
     }
 

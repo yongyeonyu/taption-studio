@@ -1,10 +1,5 @@
 import Foundation
 
-nonisolated enum WaveformVADSelectionMode: String, CaseIterable, Codable, Sendable {
-    case preset
-    case custom
-}
-
 nonisolated struct WaveformVADSensitivitySettings: Equatable, Codable, Sendable {
     nonisolated static let minimumPresetLevel = 0
     nonisolated static let maximumPresetLevel = 20
@@ -50,6 +45,19 @@ nonisolated struct WaveformVADSensitivitySettings: Equatable, Codable, Sendable 
     }
 
     nonisolated static let `default` = preset(level: defaultPresetLevel)
+
+    /// Inverse of `preset(level:)`. VAD tuning is one 0...20 preset (owner), but a
+    /// `.taptionproj` stores only the resolved 15-field blob, never the level, so
+    /// the level a project was saved with must be recovered by matching the blob
+    /// against the 21 reachable points. Exact: `preset(level:)` is deterministic
+    /// and every field survives the project's JSON round trip unchanged.
+    ///
+    /// `nil` means the blob is off-curve — it came from the retired custom path,
+    /// which no preset can express.
+    nonisolated static func presetLevel(matching settings: WaveformVADSensitivitySettings) -> Int? {
+        let normalized = settings.normalized
+        return (minimumPresetLevel...maximumPresetLevel).first { preset(level: $0) == normalized }
+    }
 
     nonisolated var normalized: WaveformVADSensitivitySettings {
         WaveformVADSensitivitySettings(

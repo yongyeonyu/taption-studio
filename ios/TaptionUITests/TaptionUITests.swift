@@ -2990,7 +2990,7 @@ final class TaptionUITests: XCTestCase {
         let categoryChecks: [(buttonID: String, representativeID: String)] = [
             ("button.settings.category.control", "slider.settings.zoom_window_duration"),
             ("button.settings.category.display", "picker.settings.accent_theme"),
-            ("button.settings.category.speech", "button.settings.waveform_vad.advanced"),
+            ("button.settings.category.speech", "button.settings.waveform_vad.preset.increase"),
             ("button.settings.category.system", "picker.settings.voice_input_locale")
         ]
 
@@ -6468,13 +6468,11 @@ final class TaptionUITests: XCTestCase {
         let cutTab = app.buttons["button.video_analysis.tab.cut"].firstMatch
         let applyButton = app.buttons["button.waveform_vad_run.apply"].firstMatch
         let startButton = app.buttons["button.waveform_vad_run.start"].firstMatch
-        let advancedButton = app.buttons["button.waveform_vad_run.advanced"].firstMatch
         let autoCutToggle = app.buttons["toggle.waveform_vad_run.auto_cut"].firstMatch
 
         XCTAssertTrue(popup.waitForExistence(timeout: 5), "Missing video-analysis popup")
         XCTAssertTrue(vadTab.exists && cutTab.exists, "Missing VAD/Cut Analysis tabs")
         XCTAssertTrue(applyButton.exists && startButton.exists, "Apply and Start must be separate controls")
-        XCTAssertTrue(advancedButton.exists, "Missing VAD Advanced button")
         XCTAssertTrue(autoCutToggle.exists, "Missing automatic cut-boundary toggle")
         attachDeviceScreenshot(name: "kpd069-a1-a2-vad-tab")
 
@@ -6482,11 +6480,6 @@ final class TaptionUITests: XCTestCase {
         XCTAssertTrue(popup.waitForExistence(timeout: 2), "Apply should save settings without starting or dismissing")
         XCTAssertFalse(app.descendants(matching: .any)["popup.waveform_vad_progress"].exists, "Apply unexpectedly started VAD")
 
-        advancedButton.tap()
-        let advancedPopup = app.descendants(matching: .any)["popup.settings.waveform_vad.advanced"].firstMatch
-        XCTAssertTrue(advancedPopup.waitForExistence(timeout: 5), "Advanced VAD settings did not open")
-        attachDeviceScreenshot(name: "kpd069-a2-vad-advanced")
-        app.buttons["button.settings.waveform_vad.advanced.close"].firstMatch.tap()
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.08)).tap()
 
         videoAnalysisButton.tap()

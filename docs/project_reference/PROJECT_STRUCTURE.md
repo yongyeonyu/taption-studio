@@ -98,7 +98,6 @@ taption/
 │   │   │       ├── # Overlay / Presentation
 │   │   │       ├── SubtitleGlobalCanvasSnapshot.swift
 │   │   │       ├── SubtitleOverlayPresentationMetrics.swift
-│   │   │       ├── DiamondHandlePresentationPolicy.swift
 │   │   │       ├── TouchWidgetPopupRouting.swift
 │   │   │       ├── # Playback
 │   │   │       ├── FrameClockSync.swift

@@ -297,11 +297,6 @@ struct EditorCanvasView: View {
     @State var isWhisperRecognitionPopupPresented = false
     @State var isWaveformVADPopupPresented = false
     @State var editorSettingsInitialCategory: EditorSettingsPopupView.SettingsCategory = .control
-    @State var editorSettingsOpensWaveformVADAdvanced = false
-    /// Set when Advanced was entered FROM the video-analysis popup so closing the
-    /// settings popup returns to the VAD menu instead of dropping to the editor
-    /// (owner: "고급에서 나올 때 VAD 메뉴로 나가게").
-    @State var returnsToVideoAnalysisAfterSettings = false
     @State var isVoiceInputPanelPresented = false
     @State var voiceInputBoundaryStartFrame: Int?
     @State var isVideoInfoPopupPresented = false

@@ -242,9 +242,7 @@ extension ContentViewModel {
                     "waveform_height_percent": .int(normalized.waveformHeightPercent),
                     "waveform_vad_enabled": .bool(normalized.waveformVADEnabled),
                     "waveform_vad_noise_suppression_enabled": .bool(normalized.waveformVADNoiseSuppressionEnabled),
-                    "waveform_vad_selection_mode": .string(normalized.waveformVADSelectionMode.rawValue),
                     "waveform_vad_preset_level": .int(normalized.waveformVADPresetLevel),
-                    "diamond_handle_position": .string(normalized.diamondHandlePosition.rawValue),
                     "silence_removal_threshold_sec": .double(normalized.silenceRemovalThreshold),
                     "voice_input_locale_identifier": .string(
                         normalized.voiceInputLocaleIdentifier ?? AppUIStrings.settingsVoiceInputLanguageAutomaticTitle
@@ -351,9 +349,7 @@ extension ContentViewModel {
                 "waveform_height_percent": .int(normalized.waveformHeightPercent),
                 "waveform_vad_enabled": .bool(normalized.waveformVADEnabled),
                 "waveform_vad_noise_suppression_enabled": .bool(normalized.waveformVADNoiseSuppressionEnabled),
-                "waveform_vad_selection_mode": .string(normalized.waveformVADSelectionMode.rawValue),
                 "waveform_vad_preset_level": .int(normalized.waveformVADPresetLevel),
-                "diamond_handle_position": .string(normalized.diamondHandlePosition.rawValue),
                 "silence_removal_threshold_sec": .double(normalized.silenceRemovalThreshold),
                 "voice_input_locale_identifier": .string(
                     normalized.voiceInputLocaleIdentifier ?? AppUIStrings.settingsVoiceInputLanguageAutomaticTitle

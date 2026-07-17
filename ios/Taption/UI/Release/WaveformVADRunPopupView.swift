@@ -23,7 +23,6 @@ struct WaveformVADRunPopupView: View {
     let onApply: (EditorInterfaceSettings, Bool) -> Void
     /// Apply settings and start the VAD run.
     let onStart: (EditorInterfaceSettings, Bool) -> Void
-    let onOpenAdvanced: (EditorInterfaceSettings) -> Void
     let onChangePrecision: (Int) -> Void
     let onChangeAutoCut: (Bool) -> Void
     let onChangeSubtitleAutoSnap: (Bool) -> Void
@@ -33,7 +32,6 @@ struct WaveformVADRunPopupView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
     @State private var selectedTab: Tab = .vad
-    @State private var draftSelectionMode: WaveformVADSelectionMode
     @State private var draftPresetLevel: Int
     @State private var draftNoiseSuppressionEnabled: Bool
     @State private var draftStartFresh: Bool
@@ -48,7 +46,6 @@ struct WaveformVADRunPopupView: View {
         clipAnalysisProgress: Double? = nil,
         onApply: @escaping (EditorInterfaceSettings, Bool) -> Void = { _, _ in },
         onStart: @escaping (EditorInterfaceSettings, Bool) -> Void,
-        onOpenAdvanced: @escaping (EditorInterfaceSettings) -> Void,
         onChangePrecision: @escaping (Int) -> Void = { _ in },
         onChangeAutoCut: @escaping (Bool) -> Void = { _ in },
         onChangeSubtitleAutoSnap: @escaping (Bool) -> Void = { _ in },
@@ -65,13 +62,11 @@ struct WaveformVADRunPopupView: View {
         self.clipAnalysisProgress = clipAnalysisProgress
         self.onApply = onApply
         self.onStart = onStart
-        self.onOpenAdvanced = onOpenAdvanced
         self.onChangePrecision = onChangePrecision
         self.onChangeAutoCut = onChangeAutoCut
         self.onChangeSubtitleAutoSnap = onChangeSubtitleAutoSnap
         self.onStartClipAnalysis = onStartClipAnalysis
         self.onDismiss = onDismiss
-        _draftSelectionMode = State(initialValue: normalized.waveformVADSelectionMode)
         _draftPresetLevel = State(initialValue: normalized.waveformVADPresetLevel)
         _draftNoiseSuppressionEnabled = State(initialValue: normalized.waveformVADNoiseSuppressionEnabled)
         _draftStartFresh = State(initialValue: hasExistingClipSplits)
@@ -92,7 +87,6 @@ struct WaveformVADRunPopupView: View {
         // so starting always enables detection.
         copy.waveformVADEnabled = true
         copy.waveformVADNoiseSuppressionEnabled = draftNoiseSuppressionEnabled
-        copy.waveformVADSelectionMode = draftSelectionMode
         copy.waveformVADPresetLevel = draftPresetLevel
         return copy.normalized
     }
@@ -182,7 +176,6 @@ struct WaveformVADRunPopupView: View {
                 freshRow
             }
             presetRow
-            modeRow
             noiseSuppressionRow
             autoCutRow
             vadFooter
@@ -244,7 +237,6 @@ struct WaveformVADRunPopupView: View {
                 accessibilityID: "button.waveform_vad_run.preset.decrease",
                 isEnabled: draftPresetLevel > WaveformVADSensitivitySettings.minimumPresetLevel
             ) {
-                draftSelectionMode = .preset
                 draftPresetLevel -= 1
             }
             Text("\(draftPresetLevel)")
@@ -258,7 +250,6 @@ struct WaveformVADRunPopupView: View {
                 accessibilityID: "button.waveform_vad_run.preset.increase",
                 isEnabled: draftPresetLevel < WaveformVADSensitivitySettings.maximumPresetLevel
             ) {
-                draftSelectionMode = .preset
                 draftPresetLevel += 1
             }
         }
@@ -267,35 +258,8 @@ struct WaveformVADRunPopupView: View {
         .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
     }
 
-    private var modeRow: some View {
-        HStack(spacing: 8) {
-            modeButton(
-                title: uiText(AppUIStrings.settingsWaveformVADPresetTitle),
-                isSelected: draftSelectionMode == .preset,
-                accessibilityID: "button.waveform_vad_run.mode.preset"
-            ) {
-                draftSelectionMode = .preset
-            }
-            modeButton(
-                title: uiText(AppUIStrings.settingsWaveformVADCustomTitle),
-                isSelected: draftSelectionMode == .custom,
-                accessibilityID: "button.waveform_vad_run.mode.custom"
-            ) {
-                draftSelectionMode = .custom
-            }
-        }
-    }
-
     private var vadFooter: some View {
         HStack(spacing: 8) {
-            footerButton(
-                title: uiText(AppUIStrings.settingsWaveformVADAdvancedTitle),
-                accessibilityID: "button.waveform_vad_run.advanced",
-                isProminent: false,
-                isEnabled: true
-            ) {
-                onOpenAdvanced(appliedSettings)
-            }
             Spacer(minLength: 0)
             footerButton(
                 title: uiText(AppUIStrings.commonApplyTitle),
@@ -480,30 +444,6 @@ struct WaveformVADRunPopupView: View {
         .padding(10)
         .background(editorInterfaceSettings.palette.panelBackgroundAlt)
         .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
-    }
-
-    private func modeButton(
-        title: String,
-        isSelected: Bool,
-        accessibilityID: String,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                Image(systemName: isSelected ? "checkmark.square.fill" : "square")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(isSelected ? editorInterfaceSettings.palette.accentPrimaryStroke : editorInterfaceSettings.palette.mutedText)
-                Text(title)
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-            }
-            .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
-            .padding(.horizontal, 10)
-            .background(editorInterfaceSettings.palette.panelBackgroundAlt)
-            .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier(accessibilityID)
     }
 
     private func stepButton(

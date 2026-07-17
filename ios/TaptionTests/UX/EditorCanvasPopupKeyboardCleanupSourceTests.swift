@@ -325,11 +325,6 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
             from: "func requestForcedEditorSettingsPopupIfNeeded",
             to: "func requestForcedSubtitleStylePopupIfNeeded"
         )
-        let waveformVADAdvancedSource = try sourceSlice(
-            popupsSource,
-            from: "onOpenAdvanced: { settings in",
-            to: "onDismiss:"
-        )
         let settingsButtonSource = try sourceSlice(
             widgetsSource,
             from: "onSettings: {",
@@ -339,7 +334,6 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         #expect(initSource.contains("self.temporaryWorkspaceUsage = .empty"))
         #expect(!initSource.contains("TaptionTemporaryWorkspace.usage()"))
         try expect("onRefreshTemporaryWorkspaceUsage()", before: "isEditorSettingsPopupPresented = true", in: forcedSettingsSource)
-        try expect("onRefreshTemporaryWorkspaceUsage()", before: "isEditorSettingsPopupPresented = true", in: waveformVADAdvancedSource)
         try expect("onRefreshTemporaryWorkspaceUsage()", before: "isEditorSettingsPopupPresented = true", in: settingsButtonSource)
     }
 

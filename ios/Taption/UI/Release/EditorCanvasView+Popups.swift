@@ -582,7 +582,6 @@ extension EditorCanvasView {
             editorSettingsInitialCategory = KeyboardConfig.shared.forcedEditorSettingsCategoryRawValue
                 .flatMap(EditorSettingsPopupView.SettingsCategory.init(rawValue:))
                 ?? .control
-            editorSettingsOpensWaveformVADAdvanced = false
             onRefreshTemporaryWorkspaceUsage()
             isEditorSettingsPopupPresented = true
         }
@@ -933,7 +932,6 @@ extension EditorCanvasView {
                     onDeleteUnusedWhisperModels: onDeleteUnusedWhisperModels,
                     waveformSpeechRegionLoadState: waveformSpeechRegionLoadState,
                     initialCategory: editorSettingsInitialCategory,
-                    opensWaveformVADAdvancedOnAppear: editorSettingsOpensWaveformVADAdvanced,
                     onChange: onApplyEditorInterfaceSettings,
                     onRefreshUserDefault: onRefreshEditorInterfaceUserSettings,
                     onLoadUserDefault: onLoadEditorInterfaceUserSettings,
@@ -953,20 +951,11 @@ extension EditorCanvasView {
                         }
                         isEditorSettingsPopupPresented = false
                         editorSettingsInitialCategory = .control
-                        editorSettingsOpensWaveformVADAdvanced = false
-                        returnsToVideoAnalysisAfterSettings = false
                         isSubtitleLearningPresented = true
                     },
                     onDismiss: {
                         isEditorSettingsPopupPresented = false
                         editorSettingsInitialCategory = .control
-                        editorSettingsOpensWaveformVADAdvanced = false
-                        // Advanced was entered from the video-analysis popup:
-                        // closing settings returns there (owner request).
-                        if returnsToVideoAnalysisAfterSettings {
-                            returnsToVideoAnalysisAfterSettings = false
-                            isWaveformVADPopupPresented = true
-                        }
                     }
                 )
             }
@@ -1073,15 +1062,6 @@ extension EditorCanvasView {
                         }
                         onStartWaveformVADDetection()
                         isWaveformVADPopupPresented = false
-                    },
-                    onOpenAdvanced: { settings in
-                        onApplyEditorInterfaceSettings(settings)
-                        isWaveformVADPopupPresented = false
-                        editorSettingsInitialCategory = .speech
-                        editorSettingsOpensWaveformVADAdvanced = true
-                        returnsToVideoAnalysisAfterSettings = true
-                        onRefreshTemporaryWorkspaceUsage()
-                        isEditorSettingsPopupPresented = true
                     },
                     onChangePrecision: onChangeClipAnalysisPrecision,
                     onChangeAutoCut: onChangeAutoCutBoundaryDuringVAD,
