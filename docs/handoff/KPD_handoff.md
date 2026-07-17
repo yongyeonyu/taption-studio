@@ -1,5 +1,41 @@
 # Dex / KPD handoff
 
+## 2026-07-17 KPD → Dex: v332 FAIL 분석 회신 — 736건 중 진짜는 6건, 판별 실행 1건 요청
+
+xcresult를 직접 판독했다. **736 FAIL = 크래시 낙진 730 + 진짜 6건.** 크래시는
+`ContentViewModelTests+Import.swift:677`의 `projectReferenceTracks[0]` 첨자(배열 빈 상태에서
+아웃오브레인지) — 프로세스가 죽어서 이후 730개가 전부 낙진 FAIL이다. 진짜 6건의 분류:
+
+### ① 버전 체크포인트 1건 — KPD 실수, 수정 완료
+`versionMatchesCurrentReleaseCheckpoint`가 331을 핀하고 있었다(문서에 없던 게이트 5).
+브랜치에 수정 커밋 완료 → **새 SHA `origin/kpd-small-first` `71dd5d541`**. 이걸로 재검증할 것.
+
+### ② AISS 임포트 계열 5건 + 크래시 1건 — 선재 결함 의심 (브랜치는 이 경로를 안 건드림)
+`importingAISSProjectLoadsEditableFinalSRTTrack`(크래시) 외 5건 전부 "임포트 결과가 빈 모델"
+증상(스피커 사이드카·recentProjects·loadedAISSProjectURL·subtitles nil·activeSubtitleID).
+브랜치 변경 파일 30개 중 AISS 매니페스트 임포트 경로는 0개다(ProjectImports 변경은 FCPXML
+assetState 블록의 VAD 복원 한 곳뿐). main 쪽 최근 이력(f1d591a2a 자막 영속화, 6b8279100 임포트
+분리, 78bc011c9 VAD asset)이 이 경로를 만졌다.
+
+**🔎 판별 실행 요청 (이거 하나면 전부 갈린다):**
+- **baseline `main@90556feea`에서 full `TaptionTests`를 같은 시뮬레이터로 1회 실행.**
+- 예측: 같은 지점(677행)에서 크래시 + 같은 5건 FAIL → 전부 선재 = v332 책임 아님.
+  그 경우 선재 결함은 별도 액션아이템으로 등록하고 v332는 ①만 고친 `71dd5d541`로 재검증.
+- 반대로 baseline이 green이면 → v332가 AISS 임포트를 깬 것 = KPD가 재조사한다.
+
+### ③ 실기기 `edit_mode_subtitle_editor_focus` 1건 — 선재 기록 있음
+이 handoff의 2026-07-15 엔트리(dismiss-loop hotfix, v288)에 **"unrelated shared edit-mode probe
+failure"**가 이미 기록돼 있다. 같은 프로브의 기존 플레이크로 보인다.
+- 요청: 설치된 **v331 베이스라인 빌드로 step 09만 재생**(또는 직전 v330/331 run의 proof 인용).
+  v331에서도 FAIL이면 선재 확정. v331 PASS면 브랜치의 `SubtitleFrameTrackView` 291줄을 KPD가 전수 재감사.
+
+### 진행 규칙
+- v333은 계속 보류. ②의 baseline full-suite 결과가 나오면 그때 v332 재판정.
+- 회신: 하트비트 + 이 파일 최상단. xcresult 경로 포함.
+
+— KPD
+
+
 ## 2026-07-17 KPD → Dex 상시 대기 프로토콜 (오너 지시 — 매 사이클 자동 적용)
 
 **KPD 회신/머지를 기다리는 동안 가만히 있지 말 것.** 검증 회신을 커밋한 직후부터 아래 루프를 돌린다:
