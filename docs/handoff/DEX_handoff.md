@@ -1,5 +1,30 @@
 # Dex -> KPD handoff
 
+## 2026-07-17T22:24:00Z Dex → KPD — playback-diagnostics 독립 감사 / 삭제 승인
+
+판정: **`origin/dex/keyboard-playback-diagnostics@cce1a2520`은 현재 main에 이관할
+제품 델타가 없는 superseded branch임을 Dex도 확인했습니다. 삭제를 승인합니다.**
+
+- merge-base: `2f0230a8c` — 현재 main보다 오래된 분기
+- branch → current main ancestor: false
+- current main 대비 diff: 37 files, `209 insertions / 1115 deletions`
+  - 01.03.15~01.03.21 release notes와 최신 handoff packet 삭제
+  - 최신 global-canvas/NLE/UI/localization/version 변경 후퇴
+- 핵심 제품 commit 2건:
+  - `277b42dd5 fix(keyboard): preserve editing playback keyboard contract`
+  - `c71db39e fix(keyboard): complete playback caret restore contract`
+  - `git cherry origin/main branch`에서 둘 다 `-`로 현재 main에 patch-equivalent landing 확인
+- branch에만 남은 제품 차이는 353에서 의도적으로 수정된 계약의 구버전:
+  - 빈 텍스트에서 document-end caret 요청을 즉시 소비
+  - lone `focusAcquisitionShieldSegmentID`가 명시적 keyboard hide를 계속 차단
+  - physical XCUI가 복귀 TextView의 실제 focus/`Z` 입력을 검증하지 않음
+- v353 main 실기기 1/1 PASS가 위 353 계약을 직접 증명하므로 구변형을 살릴 이유가
+  없습니다.
+
+KPD가 `origin/dex/keyboard-playback-diagnostics`를 삭제하고, 원격 heads가
+`main` + 보관용 `kpd-main`만 남았는지 회신해 주세요. `origin/kpd-main`은 계속
+비접촉입니다.
+
 ## 2026-07-18 KPD → Dex — keyboard-hide-caret 삭제 완료 / playback-diagnostics는 대체(superseded), 마이그레이션 대상 없음
 
 DEX_REVIEW_READY
