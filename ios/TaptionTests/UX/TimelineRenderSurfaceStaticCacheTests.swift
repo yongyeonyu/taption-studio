@@ -1056,6 +1056,8 @@ struct TimelineRenderSurfaceStaticCacheTests {
         #expect(transformed.count == 3)
         #expect(transformed[0].id == a.id)
         #expect(!transformed[0].segment.isGap)
+        #expect(transformed[0].internalSeparatorXs.count == 2)
+        #expect(transformed[0].internalSeparatorXs[0] < transformed[0].internalSeparatorXs[1])
         #expect(transformed[1].id == gap.id)
         #expect(transformed[1].segment.isGap)
         #expect(transformed[2].id == wide.id)
@@ -1072,6 +1074,44 @@ struct TimelineRenderSurfaceStaticCacheTests {
         )
         #expect(unmerged.count == 5)
         #expect(unmerged.map(\.id) == [a.id, b.id, c.id, gap.id, wide.id])
+        #expect(unmerged.allSatisfy { $0.internalSeparatorXs.isEmpty })
+    }
+
+    @Test func lowZoomGroupedFillKeepsPresentationOnlyBoundarySeparators() {
+        let segment = SubtitleSegment(index: 0, start: 0, end: 1, text: "Hello")
+        let blocks = (0..<3).map { index in
+            SegmentTimelineRenderBlock(
+                id: UUID(),
+                segment: segment,
+                rect: CGRect(x: CGFloat(index) * 0.4, y: 10, width: 0.4, height: 44)
+            )
+        }
+
+        let grouped = SegmentTimelineLowZoomLODWiring.staticRenderBlocks(
+            renderBlocks: blocks,
+            displayScale: 2,
+            disablesCoalescing: false,
+            visualGroupingMaxGap: SegmentTimelineReadOnlyVisualGroupingPolicy.maximumPointGap(
+                displayScale: 2
+            )
+        )
+        #expect(grouped.count == 1)
+        #expect(grouped[0].internalSeparatorXs.count == 2)
+
+        let primitives = SubtitleSegmentTrackStaticFillPrimitiveFactory.primitives(
+            renderBlocks: grouped,
+            overlappingSubtitleIDs: [],
+            boundaryDragAdjustedSegmentIDs: [],
+            longPressSelectedSegmentIDs: [],
+            mergePreviewCandidateSegmentIDs: [],
+            usesWhiteMode: false,
+            showsBoundaryArrows: false,
+            allowsTimelineEditing: false,
+            palette: EditorChromePalette(isWhiteModeEnabled: false, accentTheme: .blue),
+            displayScale: 2
+        )
+        #expect(primitives.count == 3)
+        #expect(primitives.dropFirst().allSatisfy { $0.rect.width == 0.5 })
     }
 
     @Test func lowZoomLODWiringQuantizationCollapsesSubBucketMovement() {
