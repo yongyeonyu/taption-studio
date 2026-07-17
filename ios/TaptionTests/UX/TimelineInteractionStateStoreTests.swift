@@ -209,6 +209,10 @@ final class TimelineInteractionStateStoreTests: XCTestCase {
         XCTAssertEqual(store.zoomState.scale, 18)
         XCTAssertEqual(store.viewportState.contentOffsetX, -420)
         XCTAssertEqual(store.viewportState.panStartContentOffsetX, -420)
+        XCTAssertTrue(
+            store.viewportState.holdsRestoredOffset,
+            "load-time automatic recenters must yield to the restored offset"
+        )
     }
 
     func testViewportPropagationCoalescesToLatestOffset() async {
@@ -216,6 +220,9 @@ final class TimelineInteractionStateStoreTests: XCTestCase {
         var settledOffsets: [Double] = []
 
         for offset in [-20.0, -80.0, -160.0] {
+            var viewport = store.viewportState
+            viewport.beginPan(resolvedContentOffsetX: CGFloat(offset))
+            store.viewportStateBinding.wrappedValue = viewport
             store.scheduleViewportOffsetPropagation(
                 offsetX: CGFloat(offset),
                 publishedOffsetX: 0,
@@ -226,6 +233,52 @@ final class TimelineInteractionStateStoreTests: XCTestCase {
 
         try? await Task.sleep(nanoseconds: 400_000_000)
         XCTAssertEqual(settledOffsets, [-160])
+    }
+
+    func testViewportPropagationPublishesFireTimeOffsetNotScheduledOffset() async {
+        let store = TimelineInteractionStateStore()
+        var viewport = store.viewportState
+        viewport.beginPan(resolvedContentOffsetX: -100)
+        store.viewportStateBinding.wrappedValue = viewport
+        var settledOffsets: [Double] = []
+
+        store.scheduleViewportOffsetPropagation(
+            offsetX: -100,
+            publishedOffsetX: 0,
+            onSettled: { settledOffsets.append($0) }
+        )
+        // The viewport moves again before the debounce fires. Re-publishing
+        // the 200ms-old offset re-drove the store to a value already left
+        // behind — the self-sustaining post-load global-canvas box flip.
+        viewport = store.viewportState
+        viewport.beginPan(resolvedContentOffsetX: -640)
+        store.viewportStateBinding.wrappedValue = viewport
+
+        try? await Task.sleep(nanoseconds: 400_000_000)
+        XCTAssertEqual(settledOffsets, [-640])
+    }
+
+    func testRestoreCancelsPendingViewportPropagation() async {
+        let store = TimelineInteractionStateStore()
+        var viewport = store.viewportState
+        viewport.beginPan(resolvedContentOffsetX: -100)
+        store.viewportStateBinding.wrappedValue = viewport
+        var settledOffsets: [Double] = []
+
+        store.scheduleViewportOffsetPropagation(
+            offsetX: -100,
+            publishedOffsetX: 0,
+            onSettled: { settledOffsets.append($0) }
+        )
+        store.restoreViewportContentOffsetX(-900)
+
+        try? await Task.sleep(nanoseconds: 400_000_000)
+        XCTAssertEqual(
+            settledOffsets, [],
+            "a queued pre-restore offset must not fire over the restored value"
+        )
+        XCTAssertEqual(store.viewportState.contentOffsetX, -900)
+        XCTAssertTrue(store.viewportState.holdsRestoredOffset)
     }
 
     func testViewportFlushPersistsCurrentStoreOffsetOnce() async {

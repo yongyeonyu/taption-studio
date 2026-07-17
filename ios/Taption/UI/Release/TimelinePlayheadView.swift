@@ -349,10 +349,6 @@ struct PlayheadTimeFrameWidget: View {
         .padding(.vertical, 3)
         .background(settings.palette.surfaceRecessed.opacity(0.92))
         .cornerRadius(3)
-        .overlay(
-            RoundedRectangle(cornerRadius: 3)
-                .stroke(Color.white.opacity(0.16), lineWidth: 1)
-        )
         .contentShape(Rectangle())
         .onTapGesture {
             onTap?()

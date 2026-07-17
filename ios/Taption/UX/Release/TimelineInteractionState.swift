@@ -43,8 +43,14 @@ final class TimelineInteractionStateStore: ObservableObject {
 
     func restoreWorkspace(zoomScale: Double, viewportContentOffsetX: Double) {
         zoomState.zoomToScale(zoomScale, probeSource: "restore_workspace")
+        // A pending debounced publish still carries the pre-restore offset;
+        // firing it after this write would re-drive the store to the stale
+        // value and restart the restore-vs-recenter ping-pong.
+        pendingViewportOffsetPropagation?.cancel()
+        pendingViewportOffsetPropagation = nil
         viewportState = TimelineViewportState(
-            contentOffsetX: CGFloat(viewportContentOffsetX.isFinite ? viewportContentOffsetX : 0)
+            contentOffsetX: CGFloat(viewportContentOffsetX.isFinite ? viewportContentOffsetX : 0),
+            holdsRestoredOffset: true
         )
     }
 
@@ -68,7 +74,11 @@ final class TimelineInteractionStateStore: ObservableObject {
         guard value.isFinite else { return }
         let offset = CGFloat(value)
         guard abs(viewportState.contentOffsetX - offset) > 0.5 else { return }
-        viewportState = TimelineViewportState(contentOffsetX: offset)
+        // Same stale-publish hazard as restoreWorkspace: drop any queued
+        // pre-restore offset before adopting the model value.
+        pendingViewportOffsetPropagation?.cancel()
+        pendingViewportOffsetPropagation = nil
+        viewportState = TimelineViewportState(contentOffsetX: offset, holdsRestoredOffset: true)
     }
 
     /// Preformed distinct publisher so `onReceive` call sites stay trivially
@@ -133,7 +143,17 @@ final class TimelineInteractionStateStore: ObservableObject {
         pendingViewportOffsetPropagation = Task { @MainActor in
             try? await Task.sleep(nanoseconds: 200_000_000)
             guard !Task.isCancelled else { return }
-            onSettled(value)
+            pendingViewportOffsetPropagation = nil
+            // Publish where the viewport is NOW, not where it was when this
+            // was scheduled — the exact hazard scheduleZoomScalePropagation
+            // documents. The published copy feeds back into this store, so a
+            // 200ms-old offset re-drove the viewport to a value already left
+            // behind, which scheduled the opposite publish: the load-time
+            // restored-offset vs playhead-recenter pair kept alternating
+            // instead of settling (the post-load global-canvas box jitter).
+            let settledValue = Double(viewportState.contentOffsetX)
+            guard settledValue.isFinite, abs(publishedOffsetX - settledValue) > 0.5 else { return }
+            onSettled(settledValue)
         }
     }
 

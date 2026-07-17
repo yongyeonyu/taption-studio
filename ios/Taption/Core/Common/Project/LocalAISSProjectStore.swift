@@ -176,18 +176,35 @@ struct LocalAISSProjectStore {
             .appendingPathComponent("\(newStem).fcpxml")
             .standardizedFileURL
 
-        let rewrittenData = try rewrittenManifestData(
-            at: projectURL,
-            fromAssetStem: oldStem,
-            toAssetStem: newStem
-        )
+        // The project file is FCPXML — XML, not JSON. The previous
+        // implementation JSON-parsed it here and threw before any file
+        // moved, so renaming silently never took effect. The XML references
+        // media by bare filename only (never through "<stem>.assets/"), so
+        // the file moves untouched; everything stem-derived — the assets
+        // directory, the canonical "<stem>.srt", and the manifest's name
+        // fields — is renamed alongside it, with rollback if a move fails.
         let oldAssets = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: projectURL)
         let newAssets = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: destinationURL)
-        if fileManager.fileExists(atPath: oldAssets.path) {
-            try fileManager.moveItem(at: oldAssets, to: newAssets)
+        try fileManager.moveItem(at: projectURL, to: destinationURL)
+        var movedAssets = false
+        do {
+            if fileManager.fileExists(atPath: oldAssets.path) {
+                try fileManager.moveItem(at: oldAssets, to: newAssets)
+                movedAssets = true
+            }
+            try renameStemDerivedAssetFiles(in: newAssets, oldStem: oldStem, newStem: newStem)
+        } catch {
+            if movedAssets {
+                try? fileManager.moveItem(at: newAssets, to: oldAssets)
+            }
+            try? fileManager.moveItem(at: destinationURL, to: projectURL)
+            throw error
         }
-        try rewrittenData.write(to: destinationURL, options: .atomic)
-        try fileManager.removeItem(at: projectURL)
+        rewriteManifestAfterStemChange(
+            projectURL: destinationURL,
+            oldStem: oldStem,
+            newStem: newStem
+        )
         return destinationURL
     }
 
@@ -209,56 +226,87 @@ struct LocalAISSProjectStore {
             .appendingPathComponent("\(newStem).fcpxml")
             .standardizedFileURL
 
-        let rewrittenData = try rewrittenManifestData(
-            at: projectURL,
-            fromAssetStem: oldStem,
-            toAssetStem: newStem
-        )
+        // Same FCPXML reality as renameProject: copy the XML file byte-for-
+        // byte and re-stem the copied sidecars instead of JSON-rewriting the
+        // project file (which is not JSON and used to throw here).
         let oldAssets = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: projectURL)
         let newAssets = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: destinationURL)
-        if fileManager.fileExists(atPath: oldAssets.path) {
-            try fileManager.copyItem(at: oldAssets, to: newAssets)
+        try fileManager.copyItem(at: projectURL, to: destinationURL)
+        do {
+            if fileManager.fileExists(atPath: oldAssets.path) {
+                try fileManager.copyItem(at: oldAssets, to: newAssets)
+            }
+            try renameStemDerivedAssetFiles(in: newAssets, oldStem: oldStem, newStem: newStem)
+        } catch {
+            try? fileManager.removeItem(at: newAssets)
+            try? fileManager.removeItem(at: destinationURL)
+            throw error
         }
-        try rewrittenData.write(to: destinationURL, options: .atomic)
+        rewriteManifestAfterStemChange(
+            projectURL: destinationURL,
+            oldStem: oldStem,
+            newStem: newStem
+        )
         return destinationURL
     }
 
     /// Reads the project manifest and rewrites every asset-directory reference
     /// from `<fromAssetStem>.assets` to `<toAssetStem>.assets`.
-    private func rewrittenManifestData(
-        at projectURL: URL,
-        fromAssetStem: String,
-        toAssetStem: String
-    ) throws -> Data {
-        let data = try Data(contentsOf: projectURL)
-        let json = try JSONSerialization.jsonObject(with: data)
-        let rewritten = Self.rewritingAssetDirectory(
-            in: json,
-            from: "\(fromAssetStem).assets",
-            to: "\(toAssetStem).assets"
-        )
-        return try JSONSerialization.data(
-            withJSONObject: rewritten,
-            options: [.prettyPrinted, .sortedKeys]
-        )
+    /// Renames the stem-derived files inside an assets directory. Today that
+    /// is the canonical `<stem>.srt`; per-track subtitle files and the VAD
+    /// asset use fixed names and stay put. A missing file is not an error —
+    /// older projects may predate the sidecar.
+    private func renameStemDerivedAssetFiles(
+        in assetsURL: URL,
+        oldStem: String,
+        newStem: String
+    ) throws {
+        let oldSRT = assetsURL.appendingPathComponent("\(oldStem).srt")
+        let newSRT = assetsURL.appendingPathComponent("\(newStem).srt")
+        if fileManager.fileExists(atPath: oldSRT.path) {
+            try fileManager.moveItem(at: oldSRT, to: newSRT)
+        }
     }
 
-    /// Recursively rewrites strings that name the asset directory: an exact
-    /// `base_dir` match or a `"<old>.assets/…"` path prefix. Media paths outside
-    /// the asset tree (absolute / `ph://`) are left untouched.
-    private static func rewritingAssetDirectory(in json: Any, from oldBase: String, to newBase: String) -> Any {
-        if let dict = json as? [String: Any] {
-            return dict.mapValues { rewritingAssetDirectory(in: $0, from: oldBase, to: newBase) }
+    /// Rewrites the real manifest schema (`taption.fcpxml_project_assets.v1`):
+    /// `project_filename` plus each entry's stem-prefixed `relative_path`.
+    /// Entry hashes stay valid — the contents did not change, only names.
+    /// Best-effort by design: no reader resolves paths through the manifest
+    /// (it is an identity/hash ledger), and the renamed project must not be
+    /// rolled back over unreadable ledger metadata.
+    private func rewriteManifestAfterStemChange(
+        projectURL: URL,
+        oldStem: String,
+        newStem: String
+    ) {
+        let manifestURL = TaptionFCPXMLProjectWriter.manifestURL(for: projectURL)
+        guard let data = try? Data(contentsOf: manifestURL),
+              let manifest = try? JSONDecoder().decode(TaptionFCPXMLProjectManifest.self, from: data) else {
+            return
         }
-        if let array = json as? [Any] {
-            return array.map { rewritingAssetDirectory(in: $0, from: oldBase, to: newBase) }
+        func renamedRelativePath(_ path: String) -> String {
+            if path == "../\(oldStem).fcpxml" { return "../\(newStem).fcpxml" }
+            if path.hasPrefix("\(oldStem).") { return newStem + path.dropFirst(oldStem.count) }
+            return path
         }
-        if let string = json as? String {
-            if string == oldBase { return newBase }
-            if string.hasPrefix(oldBase + "/") { return newBase + string.dropFirst(oldBase.count) }
-            return string
+        let renamed = TaptionFCPXMLProjectManifest(
+            projectFilename: projectURL.lastPathComponent,
+            policyVersion: manifest.policyVersion,
+            policySHA256: manifest.policySHA256,
+            entries: manifest.entries.map {
+                TaptionFCPXMLProjectManifest.Entry(
+                    relativePath: renamedRelativePath($0.relativePath),
+                    role: $0.role,
+                    sha256: $0.sha256,
+                    byteSize: $0.byteSize
+                )
+            }
+        )
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        if let encoded = try? encoder.encode(renamed) {
+            try? encoded.write(to: manifestURL, options: .atomic)
         }
-        return json
     }
 
     /// A project-directory filename stem that does not collide with an existing
