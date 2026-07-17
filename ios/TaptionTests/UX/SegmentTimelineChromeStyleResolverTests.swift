@@ -193,6 +193,7 @@ struct SegmentTimelineChromeStyleResolverTests {
             longPressSelectedSegmentIDs: [subtitle.id],
             mergePreviewCandidateSegmentIDs: [mergePreview.id],
             usesWhiteMode: false,
+            showsBoundaryArrows: true,
             palette: palette
         )
         let primitiveByID = Dictionary(uniqueKeysWithValues: primitives.map { ($0.id, $0) })
@@ -212,6 +213,62 @@ struct SegmentTimelineChromeStyleResolverTests {
             mergePreviewCandidateSegmentIDs: [mergePreview.id],
             palette: palette
         ))
+    }
+
+    @Test func staticFillBakesAggregatedSubtitleFillBelowTheArrowGate() {
+        // Owner (device, dark mode): zoomed out with many subtitles the
+        // rasterized surface path baked the near-transparent inactive fill
+        // and the blocks "disappeared", while the per-block fallback swapped
+        // to the aggregated fill. Both paths must agree below the gate.
+        let subtitle = SubtitleSegment(index: 1, start: 0, end: 1, text: "Hello")
+        let gap = SubtitleSegment(index: 2, start: 1, end: 2, text: "", isGap: true)
+        let palette = EditorInterfaceSettings().palette
+        let renderBlocks = [
+            SegmentTimelineRenderBlock(
+                id: subtitle.id,
+                segment: subtitle,
+                rect: CGRect(x: 0, y: 0, width: 40, height: 20)
+            ),
+            SegmentTimelineRenderBlock(
+                id: gap.id,
+                segment: gap,
+                rect: CGRect(x: 40, y: 0, width: 40, height: 20)
+            )
+        ]
+
+        let lowZoom = SubtitleSegmentTrackStaticFillPrimitiveFactory.primitives(
+            renderBlocks: renderBlocks,
+            overlappingSubtitleIDs: [],
+            boundaryDragAdjustedSegmentIDs: [],
+            longPressSelectedSegmentIDs: [],
+            mergePreviewCandidateSegmentIDs: [],
+            usesWhiteMode: false,
+            showsBoundaryArrows: false,
+            palette: palette
+        )
+        let normalZoom = SubtitleSegmentTrackStaticFillPrimitiveFactory.primitives(
+            renderBlocks: renderBlocks,
+            overlappingSubtitleIDs: [],
+            boundaryDragAdjustedSegmentIDs: [],
+            longPressSelectedSegmentIDs: [],
+            mergePreviewCandidateSegmentIDs: [],
+            usesWhiteMode: false,
+            showsBoundaryArrows: true,
+            palette: palette
+        )
+        let lowZoomByID = Dictionary(uniqueKeysWithValues: lowZoom.map { ($0.id, $0) })
+        let normalByID = Dictionary(uniqueKeysWithValues: normalZoom.map { ($0.id, $0) })
+
+        // The subtitle block swaps to the high-contrast aggregated fill at
+        // low zoom; gap blocks keep their fill in both regimes.
+        #expect(
+            lowZoomByID[subtitle.id]?.fillColorSignature
+                != normalByID[subtitle.id]?.fillColorSignature
+        )
+        #expect(
+            lowZoomByID[gap.id]?.fillColorSignature
+                == normalByID[gap.id]?.fillColorSignature
+        )
     }
 
     @Test func staticFillRectPolicyPixelAlignsFractionalEdges() {

@@ -1502,6 +1502,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                     longPressSelectedSegmentIDs: renderedLongPressSelectionIDs,
                     mergePreviewCandidateSegmentIDs: renderedMergePreviewCandidateSegmentIDs,
                     usesWhiteMode: editorInterfaceSettings.whiteModeEnabled,
+                    showsBoundaryArrows: showsSegmentBoundaryArrows,
                     palette: editorInterfaceSettings.palette
                 )
                 return SubtitleFrameTrackStaticRenderPreparationPayload(

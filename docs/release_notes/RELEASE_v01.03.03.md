@@ -13,6 +13,10 @@ Status: `OWNER_UX_BATCH2_CANDIDATE` / `NOT_UPLOADED`
 
 ## 변경 — 오너 지시 11건 + 상단 메뉴 바 정렬
 
+13. 저줌 자막 블록 소실(다크모드·자막 다수): 래스터 서피스 경로가 거의 투명한
+    inactive fill(1.5%)을 굽고, per-block 폴백만 저줌 aggregated fill(14%)로 스왑하던
+    divergence — 서피스 경로에도 같은 스왑을 구움(showsBoundaryArrows 전달). 억제 임계
+    무변경 = 성능 회귀 없음. 회귀 테스트 추가.
 12. 상단 메뉴 바 정렬: menuRailControlHeight 44→28 — 비디오 콘텐츠 상단(빨간 선)이
     22/24pt 컨트롤 바로 아래까지 상승, 컨트롤 3그룹(찾기/닫기·Canvas/조정·fps/파일명/X)이
     슬림 바 안에 정렬. 자막 레일 top 패딩 6→2 + 예약 공식 동기화.

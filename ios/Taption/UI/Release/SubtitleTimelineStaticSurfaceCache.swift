@@ -514,6 +514,7 @@ enum SubtitleSegmentTrackStaticFillPrimitiveFactory {
         longPressSelectedSegmentIDs: Set<UUID>,
         mergePreviewCandidateSegmentIDs: Set<UUID>,
         usesWhiteMode: Bool,
+        showsBoundaryArrows: Bool,
         palette: EditorChromePalette
     ) -> [SegmentTimelineStaticFillPrimitive] {
         let _ = overlappingSubtitleIDs
@@ -524,8 +525,22 @@ enum SubtitleSegmentTrackStaticFillPrimitiveFactory {
             .resolvedColor(with: traitCollection)
         let mergePreviewFillColor = UIColor(palette.accentPrimary.opacity(0.50))
             .resolvedColor(with: traitCollection)
-        let inactiveFillColor = UIColor(palette.inactiveSegmentFill)
-            .resolvedColor(with: traitCollection)
+        // Owner (device, dark mode): zoomed out with many subtitles the
+        // blocks "disappeared" — this rasterized path baked the near-
+        // transparent inactive fill while the per-block fallback (which the
+        // test harness happens to hit) swaps to the high-contrast aggregated
+        // fill below the boundary-arrow zoom gate. Bake the same swap so
+        // both render paths agree; the fill signature already participates
+        // in the surface cache key, so crossing the gate re-rasterizes.
+        let usesAggregatedFill = SegmentTimelineLowZoomVisibilityPolicy.usesAggregatedSubtitleFill(
+            showsBoundaryArrows: showsBoundaryArrows,
+            isGap: false,
+            isMergePreview: false
+        )
+        let inactiveFillColor = UIColor(
+            usesAggregatedFill ? palette.lowZoomAggregatedSubtitleFill : palette.inactiveSegmentFill
+        )
+        .resolvedColor(with: traitCollection)
         let signatureModeSuffix = usesWhiteMode ? ":white" : ":normal"
         let gapFillSignature = gapFillColor.rgbaDiagnosticsSignature + signatureModeSuffix
         let mergePreviewFillSignature = mergePreviewFillColor.rgbaDiagnosticsSignature + signatureModeSuffix
