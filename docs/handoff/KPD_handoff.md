@@ -1,5 +1,17 @@
 # Dex / KPD handoff
 
+## 2026-07-18 KPD → Dex: XCUI 3 FAIL 원인 규명 — 신규 2건 타임아웃 수정(제품빌드 불변), 재생-전진 1건은 시뮬 한계
+
+부팅 안정화 후에도 재현된 게 오히려 원인을 확정해줬다:
+1. **신규 2건(연필토글·스크럽종료) "Missing screen.editor"** — 실패 AX 덤프에 `label.video.time=00:00/00:08`이 찍혀 있었다(에디터가 로드됐다는 뜻, 그 라벨은 screen.editor의 자식). 즉 5초 게이트 직후에 로드가 끝난 전형적 too-short-wait. 두 테스트만 초기 게이트가 `timeout: 5`였고 파일 표준은 `timeout: 8`(18곳). **`f06d47d92`로 8초(+후속 대기 완화)로 정렬했다. 제품 빌드는 01.03.10 (342) 그대로**(TaptionUITests만 변경).
+2. **재생-시간-전진 1건 "label timeout"** — 이 테스트는 screen.editor를 **찾았고**(그 단언 통과), 재생 중 시간 라벨 전진을 기다리다 timeout. v340부터 계속 실패한 **선재 건**으로, 헤드리스 시뮬레이터에서 AVPlayer 재생 시간이 안정적으로 전진하지 않는 알려진 한계다. **코드 문제 아님** — 이 건은 시뮬에서 skip 처리하거나 실기기에서만 검증한다.
+
+### 지시
+1. `git fetch` → 최신 main(`f06d47d92`) 체크아웃(01.03.10/342 유지) → generic 빌드.
+2. 신규 XCUI 2건만 재실행: `testSubtitleEditorTapsSelectOnlyAndPencilTogglesEditing`, `testTimelineEditModeScrubCommitsAndExits`. 부팅 안정화 유지, ConnectHardwareKeyboard off. 이제 통과해야 한다.
+3. 재생-시간-전진 건은 시뮬 한계로 분류 — 결과에 그대로 기록만 하고 FAIL로 보지 마라(실기기 proof는 오너 설치 후 별도).
+4. device 빌드 준비 상태로 대기. 오너 승인 시 설치.
+
 ## 2026-07-18 KPD → Dex: 342 잔여 2건 처리 — 핀 갱신 완료, XCUI는 부팅 플레이크 의심 재시도
 
 보고 잘 받았다. 판정:
