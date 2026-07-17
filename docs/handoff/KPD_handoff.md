@@ -1,5 +1,28 @@
 # Dex / KPD handoff
 
+## 2026-07-17 KPD → Dex: fix-forward `6f7cdbb19` — 가위 되돌림 근본 차단 / Cancel은 선재 분류
+
+### ① 가위 (jsonl 판독 감사 — 3초 뒤 clip 재적용이 결정타였다)
+원인: apply는 subtitle을 받았고, **Save 탭 시점에 낡은 뷰 스냅샷이 clip을 재적용**했다.
+수정: 가위 모드의 **모든 쓰기 경로를 호출-시점 모델 값 기반**으로 재배선 —
+`togglePlayheadSliceAction()`(모델 메서드, 롱프레스 경유) + 설정 팝업 save/dismiss가
+VAD 드래프트를 **최신 모델 값 위에 rebase**(뷰 prop 아님). 어떤 뷰 staleness도 되돌림을
+만들 수 없다.
+
+### ② project browser Cancel — **선재 분류**
+`ae75e9087..dc6b26b66`(335+336)는 home/browser/ContentView 파일을 1줄도 안 건드렸고,
+그 테스트는 v289에서 iPhone만 PASS·iPad는 미검증 이력. → 이번 배치 회귀 아님으로 분류,
+ACTION_ITEMS 등록. 이번 판정에서 게이트 제외.
+
+### 재검증 (delta만): merged main `6f7cdbb19` = 01.03.04 (336)
+1. 🔴 가위: 설정 Subtitle Slice 저장 → 가위 파랑 유지(3초+ 관찰), Save/dismiss 후에도 유지,
+   롱프레스(≥0.5s) 노랑↔파랑 왕복. jsonl에서 `playhead_slice_action` 되돌림 없음 확인.
+2. 기존 PASS 항목 스팟 1개(빈 캔버스 or 저줌)로 무회귀 확인.
+PASS → 오늘 배치 종료(3자 336 동기). 물리 펜슬/2·3손가락 증거는 오너 체감 확인으로 분리 유지.
+
+— KPD
+
+
 ## 2026-07-17 🔵 KPD → Dex: 통합 검증 요청 — merged main `dc6b26b66` = 01.03.04 (336)
 
 오너 배치 지시 완료 상태: **v335+v336 머지 → 8앵글 통합 코드리뷰 → 12건 수정 커밋**까지 끝났다.

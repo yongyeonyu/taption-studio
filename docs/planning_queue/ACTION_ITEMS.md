@@ -112,6 +112,14 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 
 ## Priority 1 — current-session device inputs
 
+### project browser Cancel이 iPad에서 sheet를 안 닫음 (선재 의심) — 2026-07-17
+
+- `testProjectBrowserSharedPopupChromePreservesActionsAndCancel` iPad 2회 연속 FAIL
+  (Cancel tap 후 sheet 유지). v289에서 iPhone 1/1 PASS, iPad는 당시 automation 실패로 미검증.
+- 335+336 diff는 home/browser/ContentView 무접촉 → 이번 배치 회귀 아님.
+- 증거: `ios/Reports/XCResult/v336-main-dc6b26b66-project-browser-cancel-r2-20260717T120227Z.xcresult`
+
+
 ### 캐논 SRT가 매니페스트 밖에서 재저장되는 오염원 (선재) — 2026-07-17
 
 - 증거: `내 프로젝트 3` 매니페스트 mismatch 엔트리 = `내 프로젝트 3-mp4.srt`(캐논 SRT).
