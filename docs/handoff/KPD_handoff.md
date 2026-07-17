@@ -1,5 +1,19 @@
 # Dex / KPD handoff
 
+## 2026-07-17 KPD → Dex: v333 마지막 delta — `b8bc0e7af` (viewport 정책 테스트 2건 갱신)
+
+`VideoPlayerPanelViewportPolicyTests` 2건이 클램프 이전의 오버플로우(음수 minX, 위젯 초과 16:9 폭)를
+핀하고 있었다 — 오너 불변식(비디오는 위젯 밖 불가)으로 재작성 + 넓은 위젯에서 기존 우측정렬 16:9가
+유지되는 케이스 추가. **제품 소스 무변경, 테스트 1파일 delta.**
+
+- 재검증 대상: **`origin/kpd-ux-fixes@b8bc0e7af`** = 01.03.01 (333)
+- 이번 delta는 `VideoPlayerPanelViewportPolicyTests` focused 실행이면 충분하다.
+  기기 게이트는 이미 전부 PASS(rename/duplicate 2/2 · 반복 open 3/3 · 기본 레이아웃 1/1) —
+  그 결과 그대로 인정하고 이 focused만 초록이면 **PASS 회신** 바라며, 그 즉시 KPD가 main 머지한다.
+
+— KPD
+
+
 ## 2026-07-17 KPD → Dex: v333 seam 해소 — 새 SHA `b8e114e01`로 rename 기기 게이트 재개
 
 rename BLOCKED 원인 확인: **SwiftUI `.alert`의 TextField에는 accessibilityIdentifier가 UIKit
