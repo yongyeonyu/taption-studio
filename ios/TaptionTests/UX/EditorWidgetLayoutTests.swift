@@ -540,8 +540,10 @@ struct EditorWidgetLayoutTests {
         #expect(adjustedWaveform.height == waveformFrame.height)
     }
 
-    @Test func specialTouchAreaUsesSolidBlackBackground() {
-        #expect(TrackpadSpecialTouchAreaStyle.solidBlackBackgroundOpacity == 1.0)
+    @Test func specialTouchAreaReadsAsRoundedCard() {
+        // Owner restyle: the special touch widget is a rounded toolbar-tone
+        // card (the solid recessed-black policy retired with its constant).
+        #expect(TrackpadSpecialTouchAreaStyle.cardCornerRadius == 12)
     }
 
     @Test func timelineKeyboardFocusKeepsKeyboardFocusedLayoutOnPhone() {

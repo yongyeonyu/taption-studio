@@ -276,14 +276,24 @@ struct SubtitleGlobalCanvasView: View, Equatable {
             ),
             context: context
         )
-        context.fill(Path(CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: markerHeight)), with: .color(markerBgColor))
+        // Owner: an empty project must not paint colored lane bands. Each
+        // lane's tinted track background appears only when that lane has
+        // content — segments/markers then render on top of it, matching how
+        // the subtitle and silence lanes were always meant to read.
+        if !timelineMarkers.isEmpty {
+            context.fill(Path(CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: markerHeight)), with: .color(markerBgColor))
+        }
         drawTimelineMarkers(
             in: CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: markerHeight),
             totalFrames: snapshot.totalFrames,
             context: context
         )
-        context.fill(Path(silenceRect), with: .color(silenceBgColor))
-        context.fill(Path(subtitleRect), with: .color(subtitleBgColor))
+        if !snapshot.silenceSegments.isEmpty {
+            context.fill(Path(silenceRect), with: .color(silenceBgColor))
+        }
+        if !snapshot.subtitleSegments.isEmpty {
+            context.fill(Path(subtitleRect), with: .color(subtitleBgColor))
+        }
         drawDivider(y: laneTop - 1, in: rect, strokeColor: strokeColor, context: context)
         drawDivider(y: subtitleRect.minY - 1, in: rect, strokeColor: strokeColor, context: context)
         drawSegments(

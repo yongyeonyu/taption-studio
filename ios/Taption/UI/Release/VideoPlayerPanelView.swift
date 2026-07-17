@@ -213,9 +213,12 @@ struct VideoPlayerPanelView: View {
                         .fill(chromeStyle.panelBackgroundAlt)
 
                     ZStack {
-                        Rectangle()
-                            .fill(chromeStyle.panelBackgroundAlt)
-
+                        // No second panelBackgroundAlt fill here: the color
+                        // is a translucent white wash, so stacking it only
+                        // over the video body rendered the ~45pt menu-rail
+                        // band above baselineY visibly darker than the rest
+                        // of the widget. The outer rectangle already backs
+                        // the full widget in one uniform coat.
                         if let player {
                             LightweightVideoPlayerView(
                                 player: player,
