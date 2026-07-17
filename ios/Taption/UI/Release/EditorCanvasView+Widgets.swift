@@ -796,9 +796,6 @@ extension EditorCanvasView {
                     onAddSubtitleFromSilenceSegment: onAddSubtitleFromSilenceSegment,
                     onRequestSilencePlayheadAdd: requestSilencePlayheadAdd,
                     onBeginSubtitleTextEditing: beginTimelineSubtitleTextEditing,
-                    onKeyboardReturnCommit: {
-                        commitAndExitSubtitleEditing(source: "return_key_embedded_timeline")
-                    },
                     onEditSubtitleText: onEditSubtitleText,
                     onTimelineTextFocusChanged: handleTimelineTextFocusChanged,
                     onRequestSubtitleSplit: requestSubtitleSplit,
@@ -875,6 +872,9 @@ extension EditorCanvasView {
                     onKeyboardNavigationMoveLeft: moveKeyboardNavigationLeft,
                     onKeyboardNavigationMoveRight: moveKeyboardNavigationRight,
                     onKeyboardEscapePressed: handleKeyboardEscapePressed,
+                    onKeyboardReturnCommit: {
+                        commitAndExitSubtitleEditing(source: "return_key_embedded_timeline")
+                    },
                     onTogglePortraitKeyboardPosition: {
                         onApplyEditorInterfaceSettings(editorInterfaceSettings.toggledPortraitKeyboardPosition())
                     },
