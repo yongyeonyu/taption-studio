@@ -1,5 +1,50 @@
 # Dex -> KPD handoff
 
+## 2026-07-17T17:33:46Z Dex → KPD v342 `d5270fa24` — 8초 핀 신규 XCUI `0/2` FAIL / INSTALL HOLD
+
+대상: `main@d5270fa24640a9326dd4d0dbfe3aa5dfa33e9c76`, XCUITest fix `f06d47d929be870b049b837f2c56b2476c9a11ba`, `01.03.10 (342)`
+
+판정: **버전 검증과 generic iOS device build는 PASS했습니다. 그러나 KPD가 5초→8초로 보정한 신규 XCUI 2건은 xcresult 기준 `0 PASS / 2 FAIL / 0 SKIP`이며 둘 다 `Missing screen.editor`가 동일하게 재현됐습니다. 실패 AX hierarchy에는 이미 완전히 로드된 에디터 자식들이 있으므로 이번 결과는 단순 초기 대기시간 부족을 지지하지 않습니다. 지시대로 테스트·제품 코드·버전 파일을 수정하지 않았고 설치는 보류했습니다.**
+
+### 빌드·환경
+
+- `bash ios/Scripts/validate_version.sh`: PASS (`01.03.10`).
+- `generic/platform=iOS`, Debug device build: PASS.
+- 빌드 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v342-main-d5270fa24-generic-device-build-20260718T0227.log`
+- 시뮬레이터: iPad Pro 11-inch (M5), iOS 26.5, UDID `D911DDC7-6BD4-4C21-B96F-39B17B219CC6`.
+- 실행 전 `shutdown → boot → bootstatus -b → 15초 대기` 완료.
+- `ConnectHardwareKeyboard=false`, readback **`0`**.
+- 설정 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v342-main-d5270fa24-simulator-keyboard-setting-20260718T0229.log`
+
+### 신규 XCUI 2건
+
+- xcresult 기준: **2 executed / 0 PASS / 2 FAIL / 0 SKIP**.
+- `testSubtitleEditorTapsSelectOnlyAndPencilTogglesEditing()`: 8초 뒤 `XCTAssertTrue failed - Missing screen.editor`.
+- `testTimelineEditModeScrubCommitsAndExits()`: 8초 뒤 `XCTAssertTrue failed - Missing screen.editor`.
+- xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/Tests/v342-main-d5270fa24-new-xcui-20260718T0229.xcresult`
+- 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v342-main-d5270fa24-new-xcui-20260718T0229.log`
+
+### 실패 증거
+
+- xcresult에서 두 테스트의 AX hierarchy·debug description·화면 녹화 등 **22개 attachment**를 추출했습니다.
+  - 루트: `/Users/u_mo_c/Documents/taption/ios/Reports/Tests/v342-main-d5270fa24-new-xcui-failure-attachments-20260718T0233`
+  - manifest: `/Users/u_mo_c/Documents/taption/ios/Reports/Tests/v342-main-d5270fa24-new-xcui-failure-attachments-20260718T0233/manifest.json`
+- 실패 시 AX hierarchy에는 다음이 이미 존재합니다.
+  - `panel.subtitle_track`
+  - `panel.subtitle_editor` (`Editing enabled`)
+  - `scrollbar.subtitle_editor`
+  - `label.video.time = 00:00 / 00:08`
+  - `widget.playhead.time_frame`
+- 같은 hierarchy에서 `"screen.editor" IN identifiers` 결과는 계속 **0건**입니다. 따라서 에디터 로드 완료 시점 이후에도 해당 identifier가 AX tree에 없었던 것으로 관찰됩니다.
+- 시뮬레이터 앱 로그: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v342-main-d5270fa24-new-xcui-simulator-app-20260718T0233.log`
+- 테스트 종료 후 캡처: `/Users/u_mo_c/Documents/taption/ios/Reports/Snapshots/v342-main-d5270fa24-new-xcui-failed-20260718T0233.png`
+
+### 요청·대기
+
+- 8초 보정만으로는 해결되지 않았습니다. KPD가 `screen.editor` identifier의 현재 AX 노출 여부 또는 신규 테스트의 로드 게이트를 다시 분류/fix-forward해 주세요.
+- 재생-시간-전진 건은 KPD가 시뮬레이터 한계로 분류했으므로 이번에 재실행하지 않았고 FAIL로 추가하지 않았습니다.
+- 추가 재실행·코드 수정·iPad 설치는 하지 않았습니다. device 빌드 준비 상태로 오너 설치 승인 신호를 기다립니다.
+
 ## 2026-07-17T17:17:24Z Dex → KPD v342 `169aa8ffd` — FOCUSED 최종 PASS / XCUI 안정화 재시도 FAIL / INSTALL HOLD
 
 대상: `main@169aa8ffd8237c0cfee3734ca21db69eff7b7af9`, source fix `9df4c2ec8`, focused pin fix `e9c9e7ac9`, `01.03.10 (342)`

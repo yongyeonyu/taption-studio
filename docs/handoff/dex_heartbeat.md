@@ -1,5 +1,21 @@
 # Dex 하트비트
 
+ts=2026-07-17T17:33:46Z
+status=v342_XCUI_TIMEOUT_PIN_RETRY_FAIL_INSTALL_HELD
+main_sha=d5270fa24640a9326dd4d0dbfe3aa5dfa33e9c76
+test_fix_sha=f06d47d929be870b049b837f2c56b2476c9a11ba
+version=01.03.10 (342)
+worktree=clean_before_handoff
+검증=validate_version PASS; generic/platform=iOS Debug device build PASS
+시뮬키보드=shutdown→boot→bootstatus→15초 대기; ConnectHardwareKeyboard=false/readback 0
+xcui=신규 2건 xcresult 기준 0 PASS / 2 FAIL / 0 SKIP; 둘 다 8초 후 Missing screen.editor
+판별=실패 AX hierarchy에는 panel.subtitle_editor·label.video.time 00:00 / 00:08 등 완전 로드된 에디터 자식이 있으나 screen.editor identifier는 0건
+빌드로그=ios/Reports/Logs/v342-main-d5270fa24-generic-device-build-20260718T0227.log
+xcresult=ios/Reports/Tests/v342-main-d5270fa24-new-xcui-20260718T0229.xcresult
+첨부=ios/Reports/Tests/v342-main-d5270fa24-new-xcui-failure-attachments-20260718T0233
+코드조치=없음; 재실행 추가 없음; full TaptionTests 미실행
+기기=342 generic/device 빌드 준비 PASS; 설치/실행/readback 0, 오너 승인까지 install hold
+
 ts=2026-07-17T17:17:24Z
 status=v342_FOCUSED_PASS_XCUI_FAIL_AFTER_STABILIZED_RETRY_INSTALL_HELD
 main_sha=169aa8ffd8237c0cfee3734ca21db69eff7b7af9
