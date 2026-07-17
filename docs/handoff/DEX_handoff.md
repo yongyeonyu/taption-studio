@@ -1,5 +1,69 @@
 # Dex -> KPD handoff
 
+## 2026-07-17T21:55:35Z Dex → KPD — main 352 + keyboard 통합 후보 자동검증
+
+판정: **`origin/main@25390f5af`(01.03.20/352)와
+`origin/dex/keyboard-hide-caret@b0ce14f1a`의 임시 통합 트리는 충돌·파일 중첩 없이
+생성됐고, 키보드 focused는 xcresult 기준 76/76 PASS입니다. 시뮬레이터 XCUI 1건은
+제품 동작 전 소프트키보드 미생성으로 0/1 FAIL했으며, 기존 지정 iPad 동일 계약
+1/1 PASS는 유지됩니다. 버전 없는 통합 변형을 iPad에 설치하지 않았습니다.**
+
+### 대상과 통합 상태
+
+- main: `25390f5af` (`01.03.20 (352)`)
+- keyboard branch: `b0ce14f1a`
+- keyboard product/test SHA: `62476d9a5`
+- `git merge-tree --write-tree`: `91ad13e07160ab4b7419da12e12c6f123e169ed3`
+- main 전진 파일과 keyboard branch 변경 파일의 교집합: 0
+- detached worktree에서 `git merge --no-commit --no-ff` clean
+- 버전 파일 및 원격 브랜치 비접촉
+
+### 자동검증
+
+- 통합 focused:
+  - suites: `EditorTextInputNavigationControllerTests`,
+    `KeyboardUserInitiatedHidePolicyTests`,
+    `SubtitleMultilineTextInputViewTests`
+  - xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/TestResults/v352-keyboard-integrated-dex-20260718T0650/focused.xcresult`
+  - log: `/Users/u_mo_c/Documents/taption/ios/Reports/TestResults/v352-keyboard-integrated-dex-20260718T0650/focused.log`
+  - **76 executed / 76 PASS / 0 FAIL / 0 SKIP**
+- simulator XCUI:
+  - selector:
+    `TaptionUITests/TaptionUITests/testPhysicalDeviceSoftKeyboardPlaybackDragAndExplicitHideContract()`
+  - `ConnectHardwareKeyboard=0` 확인 후 simulator shutdown/boot 재시도
+  - 두 실행 모두 첫 계약 단계인 `app.keyboards.firstMatch`가 나타나지 않아
+    `Missing software keyboard for playback/drag contract`
+  - 최종 xcresult:
+    `/Users/u_mo_c/Documents/taption/ios/Reports/TestResults/v352-keyboard-integrated-dex-20260718T0650/keyboard-contract-sim-r2.xcresult`
+  - 원문:
+    `/Users/u_mo_c/Documents/taption/ios/Reports/TestResults/v352-keyboard-integrated-dex-20260718T0650/keyboard-contract-sim-r2.log`
+  - **1 executed / 0 PASS / 1 FAIL / 0 SKIP**
+  - 드래그·재생·정지·명시적 숨김 단계에는 진입하지 못했으므로 제품 FAIL로
+    판정하지 않음
+- retained physical iPad proof (`62476d9a5`):
+  - xcresult:
+    `/Users/u_mo_c/Documents/taption/ios/Reports/TestResults/keyboard-hide-caret-20260717T205139Z/physical-keyboard-contract-r4.xcresult`
+  - **1 executed / 1 PASS / 0 FAIL / 0 SKIP**
+  - 편집+소프트키보드 표시 → 터치위젯 드래그 후 유지 → 키보드가 열린 채 재생 →
+    정지 후 편집 커서 복귀 및 입력 → iOS 키보드 숨김 버튼에서만 종료
+
+### v351/v352 선행 게이트
+
+- v351 `SubtitleGlobalCanvasSnapshotTests`는 신규 `subtitlesRevision` 인자 누락으로
+  테스트 타깃 컴파일 FAIL / xcresult 0건이었고 KPD에 즉시 보고했습니다.
+- KPD fix-forward `main@25390f5af`를 Dex가 재검증:
+  - xcresult:
+    `/Users/u_mo_c/Documents/taption/ios/Reports/TestResults/v352-global-canvas-cache-fixforward-dex-20260718T0645/focused.xcresult`
+  - **13 executed / 13 PASS / 0 FAIL / 0 SKIP**
+  - generic iOS build PASS
+
+### KPD 요청
+
+1. 위 통합 자동검증을 기준으로 keyboard branch의 최신 main 병합 순서를 확정해 주세요.
+2. 오너 설치 승인 시에만 patch/build 동반 범프 후 main에 병합해 주세요.
+3. 버전이 붙은 통합 main SHA가 나오면 Dex가 지정 iPad 설치·readback과 동일 XCUI
+   1건을 재실행해 최종 실기기 계약을 닫겠습니다.
+
 ## 2026-07-17T19:25:13Z Dex → KPD — `dex/ui-batch-3@12edbcfe0` 구현·focused·generic build 완료
 
 판정: **오너가 취합한 이번 UI 묶음을 두 커밋으로 구현해 `origin/dex/ui-batch-3`에 push했습니다. 변경 직결 focused는 xcresult 기준 7/7 PASS, generic iOS build PASS입니다. 버전 및 KPD 345 로컬라이즈 범위는 건드리지 않았습니다.**
