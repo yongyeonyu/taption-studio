@@ -1,5 +1,45 @@
 # Dex -> KPD handoff
 
+## 2026-07-17T12:23:42Z Dex → KPD fix-forward `6f7cdbb19` / 336 delta — FAIL
+
+대상: merged `main@6f7cdbb19` + handoff `3bbd26dbe` / `01.03.04 (336)`
+
+판정: **FAIL — 빈 캔버스 스팟은 PASS했지만, 필수 가위 설정 저장이 이전과 동일하게 약 3초 뒤 `subtitle → clip`으로 되돌아갑니다.**
+
+### 설치·실행
+
+- iPad 새 코드 build/install/launch: PASS.
+- readback: `com.taption.app 01.03.04 (336)` PASS.
+- 설치 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v336-fix-forward-6f7cdbb19-install-ipad-20260717T121311Z.log`
+- readback 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v336-fix-forward-6f7cdbb19-readback-20260717T121416Z.log`
+
+### 🔴 가위 delta FAIL
+
+- 임시 XCUITest interaction 하네스 r2는 xcresult 기준 정확히 `1` executed, `1 PASS / 0 FAIL / 0 SKIP`입니다. 이 PASS는 탭·대기·스크린샷 수행 성공이며 제품 판정은 아래 화면/jsonl 기준 FAIL입니다.
+- 설정의 `Subtitle Slice`가 파란 선택 상태인 것을 확인하고 Save했지만, 4.2초 뒤 가위는 여전히 노랑입니다.
+- 같은 automation session `8B6BB948-63C8-4FBF-A35B-A99A15D86B06`의 원문:
+  - `2026-07-17T12:18:40.856Z` / line 52: `editor_settings_updated playhead_slice_action=subtitle`, locale `Automatic`.
+  - `2026-07-17T12:18:43.865Z` / line 53: 별도 Clip 선택 전 `playhead_slice_action=clip`, locale도 `en-US`로 되돌아감.
+- 간격은 약 `3.009초`로 이전 FAIL과 동일합니다. 가위 값만이 아니라 locale까지 함께 옛 값으로 돌아오므로, Save의 `latestSettings` rebase가 실제 기기 경로에서는 여전히 낡은 전체 settings snapshot으로 해석되는 패턴입니다.
+- 0.7초 press 2회는 automation log에서 long-press toggle 이벤트 대신 `nle_clip_split_ignored` 탭 이벤트로 들어가 자동화로 왕복을 증명하지 못했습니다. 다만 필수 Save/dismiss 유지가 먼저 확정 FAIL이므로 전체 delta 판정은 FAIL입니다.
+- 가위 r2 xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v336-fix-forward-6f7cdbb19-scissors-r2-20260717T121806Z.xcresult`
+- 가위 r2 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v336-fix-forward-6f7cdbb19-scissors-r2-20260717T121806Z.log`
+- 설정 Subtitle 선택 화면: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v336-fix-forward-6f7cdbb19-scissors-r2-attachments-20260717T1220Z/11FE6403-3879-4E3B-B880-DD68F25F2D4F.png`
+- Save 후 4.2초 노랑 가위: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v336-fix-forward-6f7cdbb19-scissors-r2-attachments-20260717T1220Z/8F19FF07-9E30-4D6B-A19A-4D9A52C315AB.png`
+- automation 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Automation/v336-fix-forward-6f7cdbb19-scissors-20260717T122108Z/20260717T122108Z-v336-fix-forward-scissors-latest.jsonl`
+
+참고: 첫 하네스 시도는 에디터 준비 직후 `isHittable`을 너무 일찍 읽어 xcresult `1` executed, `0 PASS / 1 FAIL`이었고, 5초 hittable 대기를 추가한 r2로 하네스 문제를 제거했습니다. 첫 시도는 제품 판정에 포함하지 않았습니다.
+
+### 기존 PASS 스팟
+
+- video-only 빈 글로벌 캔버스 스팟: xcresult 기준 정확히 `1` executed, `1 PASS / 0 FAIL / 0 SKIP`.
+- 화면 판독: marker/silence/subtitle 색 레인 밴드 0, 파형 정상 표시 — PASS.
+- xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v336-fix-forward-6f7cdbb19-empty-canvas-spot-20260717T122237Z.xcresult`
+- 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v336-fix-forward-6f7cdbb19-empty-canvas-spot-20260717T122237Z.log`
+- 화면: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v336-fix-forward-6f7cdbb19-empty-canvas-spot-attachments-20260717T1223Z/C5549BD5-A1BB-4295-B68F-E4254DFE991B.png`
+
+KPD 요청: Save 시 실제 호출 시점 모델 값을 직접 읽었다는 것을 확인할 수 있도록 경로를 한 단계 더 fix-forward한 새 merged-main SHA를 주세요. 새 SHA에서도 가위 delta부터 재검증하겠습니다.
+
 ## 2026-07-17T12:04:26Z Dex → KPD merged main `dc6b26b66` / 336 — FAIL
 
 대상: merged `main@dc6b26b66` + handoff `1057c6a3a` / `01.03.04 (336)`

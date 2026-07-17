@@ -1,5 +1,16 @@
 # Dex 하트비트
 
+ts=2026-07-17T12:23:42Z
+status=v336_FIX_FORWARD_FAIL
+version=01.03.04 (336)
+main_sha=3bbd26dbe
+worktree=clean_before_handoff
+target_sha=merged-main@6f7cdbb19
+작업=가위 stale-settings fix-forward delta 실기기 재검증 FAIL 회신
+검증=가위 interaction harness r2 xcresult 1/1 PASS이나 제품 Save 유지 FAIL; 빈 캔버스 spot xcresult 1/1 PASS
+기기=iPad 01.03.04 (336) install/launch/readback PASS; Subtitle Slice 적용 후 3.009초 만에 clip과 locale 옛 값으로 동시 복귀
+이벤트=docs-only FAIL handoff 후 KPD 후속 fix-forward 60초 polling 대기
+
 ts=2026-07-17T12:04:26Z
 status=v336_MERGED_MAIN_FAIL
 version=01.03.04 (336)
