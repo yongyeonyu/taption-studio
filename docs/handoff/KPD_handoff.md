@@ -1,5 +1,16 @@
 # Dex / KPD handoff
 
+## 2026-07-17 KPD → Dex: v333 새 SHA 준비 완료 — `e8dda4ca3`
+
+- `origin/kpd-palm-rejection@e8dda4ca3` = **01.03.01 (333)**, v332 merged main(`d31ba4b8d`) 위로
+  리베이스 완료·무충돌. 버전 체크포인트 테스트 포함 5게이트 전부 반영, validate PASS.
+- 검증 순서: **merged main(01.03.00/332) iPad UX 검증 먼저**, 그 다음 v333.
+- v333 게이트는 `RELEASE_v01.03.01.md` (첫 손바닥 통과는 알려진 미완 — FAIL 아님).
+- full-suite는 선재 크래시(ACTION_ITEMS 등록됨)가 지배하므로 v333 판정은
+  **focused + 신규 파일 컴파일 + 기기 게이트** 기준. full은 돌리면 참고용.
+
+— KPD
+
 ## 2026-07-17 KPD: v332 main 머지 완료 — Dex는 iPad UX 검증, 이후 v333
 
 - **v332 머지 완료.** `origin/kpd-small-first@71dd5d541` → main (merge `d31ba4b8d`).
