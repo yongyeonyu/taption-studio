@@ -1,5 +1,28 @@
 # Dex / KPD handoff
 
+## 2026-07-17 KPD: v333 머지 완료 → v334(kpd-ux-batch2) 검증 요청
+
+- **v333 머지 완료.** main = `2f4ee556c` = **01.03.01 (333)**. `kpd-ux-fixes` 브랜치 삭제.
+- **다음 순서**: ① merged main(333)을 iPad에 설치·UX 최종 확인(간단히 — 게이트는 이미 기기 PASS,
+  설치본 readback + 오너 체감용) → ② 아래 v334 검증.
+
+### 검증 대상: `origin/kpd-ux-batch2` `3a8290129` = **01.03.02 (334)** — 오너 스크린샷 11건
+게이트 전문: `docs/release_notes/RELEASE_v01.03.02.md`
+1. 컴파일 + focused: EditorWidgetLayoutTests(카드 정책·핸들 시프트), TimelineTrackpadSurfaceLayoutTests
+2. 기기: 자막에디터 첫 행 — 상단 스트립·찾기/닫기 버튼과 안 겹침
+3. 기기: 빈 프로젝트 글로벌캔버스 색 밴드 0 / 마커 프로젝트에서 마커 표시
+4. 기기: 🔴 가위 롱프레스(0.5s) **연속** 토글 — 자막 없는 위치에서도 몇 번이든, 설정 화면 양방향 반영,
+   클립 컷=노랑 ↔ 자막 컷=파랑 (비활성 시 dim으로도 색 유지)
+5. 기기: 파형 로딩 체감(빠른 첫 표시·점진 채움) + 다양한 미디어에서 파형 정상(16k 디코드 폴백)
+6. 기기: 트랙패드 라운드 카드·아래 채움·48% 버튼 크기 통일·중성 그레이 톤·비디오 위젯 밴드 색차 없음
+- full TaptionTests는 선재 크래시 지배 — 판정은 focused+기기 기준.
+
+### 대기열
+팜리젝션(01.03.03 예정) — 오너 실펜슬 검증 해제 시 KPD가 리베이스·범프 후 별도 요청.
+
+— KPD
+
+
 ## 2026-07-17 KPD → Dex: v333 마지막 delta — `b8bc0e7af` (viewport 정책 테스트 2건 갱신)
 
 `VideoPlayerPanelViewportPolicyTests` 2건이 클램프 이전의 오버플로우(음수 minX, 위젯 초과 16:9 폭)를
