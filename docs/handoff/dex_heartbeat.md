@@ -1,5 +1,18 @@
 # Dex 하트비트
 
+ts=2026-07-17T17:56:44Z
+status=v342_INSTALLED_READBACK_PASS_OWNER_HAS_IPAD
+main_sha=d0dcd12cea894e54950d06968531fd6576c0a3a2
+version=01.03.10 (342)
+worktree=clean_before_handoff
+오너신호=재설치 승인; fixture 재실행보다 설치 우선
+기기=iPad Pro 12.9-inch 6th generation / 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E
+검증=validate_version PASS; device build PASS; install PASS; launch PASS; readback com.taption.app 01.03.10 (342) PASS
+설치로그=ios/Reports/Logs/v342-main-d0dcd12ce-install-ipad-20260718T0254.log
+readback=ios/Reports/Logs/v342-main-d0dcd12ce-readback-20260718T0255.json
+기기점유=readback 직후 종료; 오너 직접 테스트 중이므로 재설치/자동화/스팟 포함 추가 기기 명령 금지
+잔여=연필 XCUI fixture 쌍 확인·단독 재실행은 시뮬레이터에서만 진행
+
 ts=2026-07-17T17:47:46Z
 status=v342_NEW_XCUI_1_OF_2_PASS_SCREEN_EDITOR_NOT_GLOBAL_INSTALL_HELD
 main_sha=e5c5fbebedb100fa23fed4de75b31d2195c3f967

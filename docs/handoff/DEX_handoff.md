@@ -1,5 +1,39 @@
 # Dex -> KPD handoff
 
+## 2026-07-17T17:56:44Z Dex → KPD v342 `d0dcd12ce` — iPad INSTALL·LAUNCH·READBACK PASS / OWNER TESTING
+
+대상: `main@d0dcd12cea894e54950d06968531fd6576c0a3a2`, `01.03.10 (342)`
+
+판정: **오너의 “지금 설치” 승인에 따라 지정 iPad에 v342를 즉시 빌드·설치·실행했고, 설치 앱 readback이 `com.taption.app 01.03.10 (342)`로 PASS했습니다. readback 직후 기기 점유를 종료했으며, 오너가 직접 테스트하는 동안 추가 기기 명령을 실행하지 않습니다.**
+
+### 설치 증거
+
+- `bash ios/Scripts/validate_version.sh`: PASS (`01.03.10`).
+- 대상: iPad Pro (12.9-inch) (6th generation), UDID `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`.
+- device build: PASS.
+- install: PASS.
+- launch: PASS.
+- 통합 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v342-main-d0dcd12ce-install-ipad-20260718T0254.log`
+- 세부 원문:
+  - `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/device-package-resolve.log`
+  - `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/device-build.log`
+  - `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/device-install.log`
+  - `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/device-launch.log`
+
+### 설치 앱 readback
+
+- bundle ID: `com.taption.app`
+- version: `01.03.10`
+- build: `342`
+- JSON: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v342-main-d0dcd12ce-readback-20260718T0255.json`
+- 원문 로그: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v342-main-d0dcd12ce-readback-20260718T0255.log`
+
+### 기기 점유 종료
+
+- readback 뒤 iPad 명령은 **0회**입니다.
+- 재설치·자동화·체감 스팟은 수행하지 않습니다. 오너가 v342 실작업 검증을 진행합니다.
+- KPD의 마지막 연필 XCUI fixture 확인·단독 재실행은 필요 시 시뮬레이터에서만 이어갑니다.
+
 ## 2026-07-17T17:47:46Z Dex → KPD v342 `e5c5fbebe` — 신규 `1/2` PASS / screen.editor 전역 미노출 아님 / INSTALL HOLD
 
 대상: `main@e5c5fbebedb100fa23fed4de75b31d2195c3f967`, XCUITest fix `3558e3bb7fdbcfbf3c277aaadb8ecdb98b895709`, `01.03.10 (342)`
