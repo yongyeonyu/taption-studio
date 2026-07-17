@@ -142,6 +142,25 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(!source.contains("diamond.fill"))
     }
 
+    @Test func videoTransportLongPressRunsAlongsideButtonAndSuppressesReleaseTap() throws {
+        let source = try sourceText("Taption/UI/Common/SharedEditorBottomMenuViews.swift")
+        let body = try sourceSlice(
+            in: source,
+            from: "struct VideoTransportButton: View",
+            to: "struct BottomMenuTextLabel: View"
+        )
+
+        #expect(body.contains("Button {"))
+        #expect(body.contains(".simultaneousGesture("))
+        #expect(body.contains("LongPressGesture(minimumDuration: 0.32, maximumDistance: 24)"))
+        #expect(body.contains("DragGesture(minimumDistance: 0)"))
+        #expect(body.contains("suppressReleaseTap = true"))
+        #expect(body.contains("suppressReleaseTap = false"))
+        #expect(body.contains(".disabled(!isEnabled && longPressToggle == nil)"))
+        #expect(body.contains("ScissorsTintPolicy.color(for: editorInterfaceSettings.playheadSliceAction)"))
+        #expect(!body.contains(".onLongPressGesture("))
+    }
+
     @Test func clipTrimDragChangedUsesStagedPreviewAndBoundedCommitOnlyOnEnd() throws {
         let source = try sourceText("Taption/UI/Release/VideoTimelinePanels.swift")
         let dragGestureSource = try sourceSlice(

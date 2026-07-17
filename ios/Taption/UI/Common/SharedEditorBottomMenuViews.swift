@@ -1083,6 +1083,7 @@ struct VideoTransportButton: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @State private var repeatTask: Task<Void, Never>?
     @State private var suppressReleaseTap = false
+    @State private var pressLifecycleIsActive = false
 
     var body: some View {
         Button {
@@ -1114,24 +1115,36 @@ struct VideoTransportButton: View {
             .accessibilityIdentifier(accessibilityID)
         }
         .buttonStyle(.plain)
-        .onLongPressGesture(
-            minimumDuration: longPressToggle != nil ? 0.5 : 0.32,
-            maximumDistance: 24,
-            pressing: { pressing in
-                if pressing {
-                    // A stale latch can survive a cancelled gesture (finger
-                    // slid past maximumDistance, so no release tap arrived
-                    // to consume it). It belongs to the previous
-                    // interaction — clear it when a new press begins.
+        // A Button's internal tap recognizer can win over
+        // `.onLongPressGesture` on a physical device. Keep Button semantics,
+        // but recognize the hold alongside it so the scissors mode toggle
+        // and frame-step fast scan both fire reliably.
+        .simultaneousGesture(
+            LongPressGesture(minimumDuration: 0.32, maximumDistance: 24)
+                .onEnded { _ in
+                    handleLongPress()
+                },
+            including: .all
+        )
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { _ in
+                    guard !pressLifecycleIsActive else { return }
+                    pressLifecycleIsActive = true
+                    // A cancelled hold can leave a latch with no Button
+                    // release action to consume it. A new contact always
+                    // starts a clean interaction.
                     suppressReleaseTap = false
-                } else {
+                }
+                .onEnded { _ in
+                    pressLifecycleIsActive = false
                     repeatTask?.cancel()
                     repeatTask = nil
-                }
-            },
-            perform: handleLongPress
+                },
+            including: .all
         )
         .onDisappear {
+            pressLifecycleIsActive = false
             repeatTask?.cancel()
             repeatTask = nil
         }
