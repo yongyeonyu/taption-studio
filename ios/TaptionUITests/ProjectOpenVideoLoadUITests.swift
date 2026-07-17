@@ -304,11 +304,24 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
         XCTAssertTrue(renameItem.waitForExistence(timeout: 5), "Rename context-menu item missing")
         renameItem.tap()
 
-        let renameField = app.textFields["field.project.rename"].firstMatch
+        // SwiftUI does not propagate .accessibilityIdentifier through an
+        // .alert's UIKit layer (device-confirmed: the field renders but
+        // "field.project.rename" never appears). Locate the alert's single
+        // text field structurally instead.
+        let renameAlert = app.alerts.firstMatch
+        XCTAssertTrue(renameAlert.waitForExistence(timeout: 5), "Rename alert missing")
+        let renameField = renameAlert.textFields.firstMatch
         XCTAssertTrue(renameField.waitForExistence(timeout: 5), "Rename text field missing")
         renameField.tap()
         clearAndType(renameField, text: newName)
-        let renameConfirm = app.buttons["button.project.rename_confirm"].firstMatch
+        // Alert button identifiers share the propagation problem; match the
+        // confirm title in either device language ("OK" / "확인").
+        let renameConfirm = renameAlert.buttons.matching(
+            NSPredicate(
+                format: "identifier == %@ OR label == %@ OR label == %@",
+                "button.project.rename_confirm", "OK", "확인"
+            )
+        ).firstMatch
         XCTAssertTrue(renameConfirm.waitForExistence(timeout: 5), "Rename confirm button missing")
         renameConfirm.tap()
 
