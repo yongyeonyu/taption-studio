@@ -254,7 +254,8 @@ extension EditorCanvasView {
                     onSelectNLEClip: callbacks.onSelectNLEClip,
                     onMoveSelectedNLEClip: callbacks.onMoveSelectedNLEClip,
                     onAdjustSelectedNLEClip: callbacks.onAdjustSelectedNLEClip,
-                    onRequestNLEClipMergeProposal: callbacks.onRequestNLEClipMergeProposal
+                    onRequestNLEClipMergeProposal: callbacks.onRequestNLEClipMergeProposal,
+                    onDeleteNLEClipCutBoundary: callbacks.onDeleteNLEClipCutBoundary
                 )
                 .frame(height: waveformHeight)
 

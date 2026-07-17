@@ -402,6 +402,8 @@ struct TimelineInteractionCallbacks {
         NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
         Int?
     ) -> Bool
+    /// Owner 349: delete a same-source cut boundary (merge the two clips).
+    let onDeleteNLEClipCutBoundary: (Int) -> Void
     let onTrackpadPlayheadMovementModeChanged: (Bool) -> Void
     let onUserNavigationStarted: () -> Void
     let onTimelineInteractionAnchorFrame: () -> Int

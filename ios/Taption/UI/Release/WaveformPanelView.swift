@@ -52,6 +52,8 @@ struct WaveformPanelView: View {
         NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
         Int?
     ) -> Bool = { _, _ in false }
+    /// Owner 349: delete a same-source cut boundary at the given seam frame.
+    var onDeleteNLEClipCutBoundary: (Int) -> Void = { _ in }
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.displayScale) private var displayScale
     @StateObject private var nleClipStripBlockCache = NLEClipStripBlockCacheOwner()
@@ -453,6 +455,10 @@ struct WaveformPanelView: View {
                         } else {
                             clipTrimGhostPreview = nil
                         }
+                    },
+                    onDeleteCutBoundary: { frame in
+                        onClipSliceEditTargetActivated()
+                        onDeleteNLEClipCutBoundary(frame)
                     }
                 )
                 .frame(width: layout.contentWidth, height: waveformHeight)

@@ -1317,6 +1317,10 @@ struct NLEClipStripView: View {
         NLEMulticlipTimelinePlanner.ClipAdjustmentEdge?,
         Int?
     ) -> Void = { _, _ in }
+    /// Owner 349: tap-to-delete a video-analysis cut boundary. Fires with the
+    /// seam frame (a clip's trailing edge) for seams whose two clips are the
+    /// same source video + contiguous; routed to the existing clip-join engine.
+    var onDeleteCutBoundary: (Int) -> Void = { _ in }
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @State private var trimEdgeAutoScrollClock = TimelineDragEdgeAutoScrollClock()
@@ -1341,6 +1345,10 @@ struct NLEClipStripView: View {
 
             ForEach(visibleBlocks) { block in
                 clipButton(block)
+            }
+
+            ForEach(visibleBlocks.filter(\.deletableTrailingBoundary)) { block in
+                cutBoundaryDeleteControl(block)
             }
 
             if NLEClipEdgeAutoScrollProbePolicy.isEnabled,
@@ -1377,6 +1385,26 @@ struct NLEClipStripView: View {
             totalFrames: totalFrames,
             layout: layout
         )
+    }
+
+    // Owner 349: tappable "delete cut boundary" control at a same-source seam.
+    // Merges the two contiguous clips back into one via the existing join engine.
+    private func cutBoundaryDeleteControl(
+        _ block: NLEMulticlipTimelinePlanner.ClipStripBlock
+    ) -> some View {
+        Button {
+            onDeleteCutBoundary(block.timelineEndFrame)
+        } label: {
+            Image(systemName: "xmark")
+                .font(.system(size: 9, weight: .heavy))
+                .foregroundStyle(Color.white)
+                .frame(width: 18, height: 18)
+                .background(Circle().fill(editorInterfaceSettings.palette.destructiveAccent))
+                .overlay(Circle().stroke(Color.white.opacity(0.75), lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .position(x: contentX(forFrame: block.timelineEndFrame), y: Self.height / 2)
+        .accessibilityIdentifier("button.nle_clip.delete_cut_boundary.\(block.timelineEndFrame)")
     }
 
     private func clipButton(_ block: NLEMulticlipTimelinePlanner.ClipStripBlock) -> some View {

@@ -191,6 +191,10 @@ extension EditorCanvasView {
             onAdjustSelectedNLEClip: requestSelectedNLEClipAdjustment,
             onCloseSelectedNLEClipPreviousGap: onCloseSelectedNLEClipPreviousGap,
             onRequestNLEClipMergeProposal: requestSelectedNLEClipMergeProposal,
+            onDeleteNLEClipCutBoundary: { frame in
+                let toleranceFrames = max(6, Int((videoState.normalizedFPS * 0.75).rounded()))
+                _ = onJoinNLEClipBoundaryNearPlayhead(frame, toleranceFrames, "clip_strip_seam")
+            },
             onTrackpadPlayheadMovementModeChanged: { isPlayheadMovementVisualActive = $0 },
             onUserNavigationStarted: handleTimelineUserNavigationStarted,
             onTimelineInteractionAnchorFrame: onTimelineInteractionAnchorFrame,

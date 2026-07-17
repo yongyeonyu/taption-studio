@@ -66,6 +66,11 @@ nonisolated enum NLEMulticlipTimelinePlanner {
         let leadingFraction: CGFloat
         let widthFraction: CGFloat
         let isSelected: Bool
+        /// True when the cut at this clip's trailing edge can be deleted — i.e.
+        /// the next clip is the SAME source video and exactly contiguous
+        /// (`canHealJoin`), so the boundary can be removed to merge them back
+        /// into one clip (owner 349: delete a video-analysis cut boundary).
+        var deletableTrailingBoundary: Bool = false
     }
 
     nonisolated struct SyncedClipIndex: Equatable, Sendable {
@@ -409,7 +414,7 @@ nonisolated enum NLEMulticlipTimelinePlanner {
     ) -> [ClipStripBlock] {
         let resolvedTotalFrames = max(totalFrames, clips.map(\.timelineEndFrame).max() ?? 0)
         guard resolvedTotalFrames > 0 else { return [] }
-        return clips
+        let videoClips = clips
             .filter { $0.kind == .video || $0.timelineTrackType == "video" }
             .sorted { lhs, rhs in
                 if lhs.timelineStartFrame == rhs.timelineStartFrame {
@@ -420,21 +425,30 @@ nonisolated enum NLEMulticlipTimelinePlanner {
                 }
                 return lhs.timelineStartFrame < rhs.timelineStartFrame
             }
-            .compactMap { clip in
-                let startFrame = min(max(0, clip.timelineStartFrame), resolvedTotalFrames)
-                let endFrame = min(max(startFrame, clip.timelineEndFrame), resolvedTotalFrames)
-                guard endFrame > startFrame else { return nil }
-                let total = CGFloat(resolvedTotalFrames)
-                return ClipStripBlock(
-                    id: clip.id,
-                    displayName: clip.displayName,
-                    timelineStartFrame: startFrame,
-                    timelineEndFrame: endFrame,
-                    leadingFraction: CGFloat(startFrame) / total,
-                    widthFraction: CGFloat(endFrame - startFrame) / total,
-                    isSelected: clip.id == selectedClipID
-                )
-            }
+        return videoClips.enumerated().compactMap { index, clip in
+            let startFrame = min(max(0, clip.timelineStartFrame), resolvedTotalFrames)
+            let endFrame = min(max(startFrame, clip.timelineEndFrame), resolvedTotalFrames)
+            guard endFrame > startFrame else { return nil }
+            let total = CGFloat(resolvedTotalFrames)
+            // The trailing cut is deletable when the next clip is the same
+            // source video and exactly contiguous — the join heals them into one.
+            let deletableTrailingBoundary: Bool = {
+                guard index + 1 < videoClips.count else { return false }
+                let next = videoClips[index + 1]
+                return next.timelineStartFrame == clip.timelineEndFrame
+                    && canHealJoin(clip, next)
+            }()
+            return ClipStripBlock(
+                id: clip.id,
+                displayName: clip.displayName,
+                timelineStartFrame: startFrame,
+                timelineEndFrame: endFrame,
+                leadingFraction: CGFloat(startFrame) / total,
+                widthFraction: CGFloat(endFrame - startFrame) / total,
+                isSelected: clip.id == selectedClipID,
+                deletableTrailingBoundary: deletableTrailingBoundary
+            )
+        }
     }
 
     nonisolated static func syncedClipID(
