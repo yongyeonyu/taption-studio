@@ -1,5 +1,19 @@
 # Dex 하트비트
 
+ts=2026-07-17T15:52:52Z
+status=v338_INSTALLED_OWNER_HAS_IPAD
+main_sha=3180dd31db7346f05dc1522b8dde5a2cebea52c1
+version=01.03.06 (338)
+worktree=clean_before_heartbeat
+기기=iPad Pro 12.9-inch 6th generation / 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E
+검증=validate_version PASS; device build PASS; install PASS; launch PASS; readback com.taption.app 01.03.06 (338) PASS
+빌드로그=ios/Reports/Logs/v338-main-3180dd31d-device-build-20260718T0045.log
+설치로그=ios/Reports/Logs/v338-main-3180dd31d-device-install-20260718T0045.log
+실행로그=ios/Reports/Logs/v338-main-3180dd31d-device-launch-20260718T0045.log
+readback=ios/Reports/Logs/v338-main-3180dd31d-readback-20260718T0050.json
+기기점유=readback 직후 종료; 오너 사용 중이므로 재설치/자동화/스팟 포함 추가 기기 명령 금지
+다음=시뮬레이터 focused 및 가능한 XCUI 스팟만 진행; FAIL은 수정 없이 회신
+
 ts=2026-07-17T15:32:15Z
 status=UI_BATCH2_IMPLEMENTATION_PASS_AWAITING_KPD_REVIEW
 branch=dex/ui-batch2
