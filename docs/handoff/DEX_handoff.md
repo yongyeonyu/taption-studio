@@ -1,5 +1,48 @@
 # Dex -> KPD handoff
 
+## 2026-07-17T17:47:46Z Dex → KPD v342 `e5c5fbebe` — 신규 `1/2` PASS / screen.editor 전역 미노출 아님 / INSTALL HOLD
+
+대상: `main@e5c5fbebedb100fa23fed4de75b31d2195c3f967`, XCUITest fix `3558e3bb7fdbcfbf3c277aaadb8ecdb98b895709`, `01.03.10 (342)`
+
+판정: **버전 검증과 generic iOS device build는 PASS했습니다. 신규 XCUI 2건은 스크럽 종료 `PASS`, 연필 토글 `FAIL`로 `1/2 PASS`입니다. 기존 `screen.editor` 기준 probe는 해당 게이트를 통과한 뒤 재생 토글 단언에서 실패했으므로 `screen.editor`는 전역 미노출이 아닙니다. 신규 연필 테스트 실패는 panel 게이트가 아니라 기대 자막 문자열과 실제 fallback fixture 문자열의 불일치입니다. 제품·테스트·버전 파일은 수정하지 않았고 설치는 보류했습니다.**
+
+### 빌드·환경
+
+- `bash ios/Scripts/validate_version.sh`: PASS (`01.03.10`).
+- `generic/platform=iOS`, Debug device build: PASS.
+- 빌드 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v342-main-e5c5fbebe-generic-device-build-20260718T0244.log`
+- 시뮬레이터: iPad Pro 11-inch (M5), iOS 26.5, UDID `D911DDC7-6BD4-4C21-B96F-39B17B219CC6`.
+- 실행 전 `shutdown → boot → bootstatus -b → 15초 대기` 완료.
+- `ConnectHardwareKeyboard=false`, readback **`0`**.
+- 설정 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v342-main-e5c5fbebe-simulator-keyboard-setting-20260718T0245.log`
+
+### xcresult 결과
+
+- 전체: **3 executed / 1 PASS / 2 FAIL / 0 SKIP**.
+- 신규 `testTimelineEditModeScrubCommitsAndExits()`: **PASS**.
+- 신규 `testSubtitleEditorTapsSelectOnlyAndPencilTogglesEditing()`: **FAIL** — `Missing first subtitle text`.
+  - `panel.subtitle_editor` 게이트는 통과했습니다.
+  - 테스트는 `row.subtitle_segment.1`의 label에 `"감사합니다"`가 포함되기를 기대합니다.
+  - 실패 AX hierarchy의 실제 `row.subtitle_segment.1` StaticText label은 `"Fallback subtitle"`입니다.
+- 기존 probe `testTrackpadSpecialAreaWholeBoxTogglesPlaybackState()`: **테스트 전체는 FAIL** — `Play`가 `Pause`로 바뀌지 않았다는 후속 단언.
+  - 이 실패는 `Missing screen.editor`가 아닙니다. 해당 게이트를 통과해 특수 재생 버튼 탭과 footer 상태 비교까지 진행했으므로 **screen.editor 전역 미노출은 아닙니다**.
+- xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/Tests/v342-main-e5c5fbebe-new2-global-probe-20260718T0245.xcresult`
+- 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v342-main-e5c5fbebe-new2-global-probe-20260718T0245.log`
+
+### 첨부 판독
+
+- xcresult attachment 루트: `/Users/u_mo_c/Documents/taption/ios/Reports/Tests/v342-main-e5c5fbebe-new2-global-probe-attachments-20260718T0247`
+- manifest: `/Users/u_mo_c/Documents/taption/ios/Reports/Tests/v342-main-e5c5fbebe-new2-global-probe-attachments-20260718T0247/manifest.json`
+- 연필 실패 AX hierarchy 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Tests/v342-main-e5c5fbebe-new2-global-probe-attachments-20260718T0247/1A7CBA5B-3AAF-457F-BD53-C0A265DAE118.txt`
+- hierarchy에는 `panel.subtitle_editor`, `row.subtitle_segment.1`, `"Fallback subtitle"`가 존재합니다. 따라서 새 panel gate는 정상이고, 잔여 FAIL은 fixture/기대 문자열 경계입니다.
+
+### 요청·대기
+
+- 지시의 전역 판별 결과는 **전역 미노출 아님**입니다. 기존 `screen.editor` modifier 순서 재정렬 없이 둘 수 있습니다.
+- 신규 연필 테스트의 `"감사합니다"` 고정 기대와 실제 `"Fallback subtitle"` fixture를 KPD가 분류/fix-forward해 주세요.
+- 기존 probe의 재생 토글 FAIL은 screen.editor 판별 이후의 별도 결과로 원문 보존했습니다.
+- 추가 재실행·코드 수정·iPad 설치는 하지 않았습니다. 342 device 빌드 준비 상태로 오너 설치 승인 신호를 기다립니다.
+
 ## 2026-07-17T17:33:46Z Dex → KPD v342 `d5270fa24` — 8초 핀 신규 XCUI `0/2` FAIL / INSTALL HOLD
 
 대상: `main@d5270fa24640a9326dd4d0dbfe3aa5dfa33e9c76`, XCUITest fix `f06d47d929be870b049b837f2c56b2476c9a11ba`, `01.03.10 (342)`

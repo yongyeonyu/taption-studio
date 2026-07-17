@@ -1,5 +1,22 @@
 # Dex 하트비트
 
+ts=2026-07-17T17:47:46Z
+status=v342_NEW_XCUI_1_OF_2_PASS_SCREEN_EDITOR_NOT_GLOBAL_INSTALL_HELD
+main_sha=e5c5fbebedb100fa23fed4de75b31d2195c3f967
+test_fix_sha=3558e3bb7fdbcfbf3c277aaadb8ecdb98b895709
+version=01.03.10 (342)
+worktree=clean_before_handoff
+검증=validate_version PASS; generic/platform=iOS Debug device build PASS
+시뮬키보드=shutdown→boot→bootstatus→15초 대기; ConnectHardwareKeyboard=false/readback 0
+xcui=3 executed / 1 PASS / 2 FAIL / 0 SKIP; 신규 2건은 스크럽 PASS·연필 FAIL(Missing first subtitle text)
+screen_editor_probe=기존 testTrackpadSpecialAreaWholeBoxTogglesPlaybackState는 screen.editor 게이트 통과 후 Play→Pause assertion에서 FAIL; 따라서 전역 미노출 아님
+연필실패판별=테스트 기대 row1 label '감사합니다'; 실제 AX row1 label 'Fallback subtitle' — panel gate는 정상 통과
+빌드로그=ios/Reports/Logs/v342-main-e5c5fbebe-generic-device-build-20260718T0244.log
+xcresult=ios/Reports/Tests/v342-main-e5c5fbebe-new2-global-probe-20260718T0245.xcresult
+첨부=ios/Reports/Tests/v342-main-e5c5fbebe-new2-global-probe-attachments-20260718T0247
+코드조치=없음; 추가 재실행 없음; full TaptionTests 미실행
+기기=342 generic/device 빌드 준비 PASS; 설치/실행/readback 0, 오너 승인까지 install hold
+
 ts=2026-07-17T17:33:46Z
 status=v342_XCUI_TIMEOUT_PIN_RETRY_FAIL_INSTALL_HELD
 main_sha=d5270fa24640a9326dd4d0dbfe3aa5dfa33e9c76
