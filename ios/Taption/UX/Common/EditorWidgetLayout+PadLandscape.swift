@@ -45,9 +45,19 @@ extension EditorWidgetLayoutBuilder {
             max(usesPhoneLandscapeBudget ? 120 : 220, size.height * 0.30),
             maximumTopHeight
         )
+        // Owner directive: the default layout parks the waveform track's
+        // horizontal midline at exactly half the canvas height. The waveform
+        // band stacks [ruler][track], so the track midline sits half the
+        // ruler block below the band's own midY — solve
+        // topHeight + waveformHeight/2 + rulerBlock/2 == height/2.
+        let waveformRulerBlock = TimelineWaveformPlayheadMetrics.rulerHeight
+            + TimelineWaveformPlayheadMetrics.rulerDividerHeight
+        let waveformCenteredTopHeightFraction = Double(
+            0.5 - (waveformHeight / 2 + waveformRulerBlock / 2) / max(1, size.height)
+        )
         let defaultPreference = EditorWidgetLayoutPreference(
             subtitleWidthFraction: usesPhoneLandscapeBudget ? 0.52 : 0.60,
-            topHeightFraction: 0.43
+            topHeightFraction: waveformCenteredTopHeightFraction
         )
         let resolvedPreference = layoutPreference ?? defaultPreference
         let subtitleWidth = min(

@@ -690,14 +690,20 @@ struct EditorWidgetLayoutTests {
         let layout = try #require(EditorWidgetLayoutBuilder.padLandscapeLayout(for: size))
 
         #expect(abs(layout.horizontalSplitX - 721) < 0.001)
-        #expect(layout.verticalSplitY == 344)
+        #expect(layout.verticalSplitY == layout.topHeight)
         #expect(layout.cornerHandleFrame.width == EditorLayoutLHandleTouchTarget.normalSize.width)
         #expect(layout.cornerHandleFrame.height == EditorLayoutLHandleTouchTarget.normalSize.height)
         #expect(layout.cornerHandleFrame.minX == layout.topHorizontalInset + layout.subtitleWidth + layout.splitHandleReservedWidth)
         #expect(layout.cornerHandleFrame.minY == layout.topHeight - EditorLayoutSplitHandleMetrics.handleSize)
         #expect(layout.cornerHandleFrame.maxY > layout.topHeight)
         #expect(layout.preference.subtitleWidthFraction == 0.60)
-        #expect(layout.preference.topHeightFraction == 0.43)
+        // Owner default: the waveform track's horizontal midline (below the
+        // ruler block at the band's top) sits at exactly half the canvas.
+        let rulerBlock = TimelineWaveformPlayheadMetrics.rulerHeight
+            + TimelineWaveformPlayheadMetrics.rulerDividerHeight
+        let waveformTrackMidY = layout.topHeight + rulerBlock
+            + (layout.waveformHeight - rulerBlock) / 2
+        #expect(abs(waveformTrackMidY - size.height / 2) < 0.5)
     }
 
     @Test func padLandscapeLayoutHasTopBannerDefaultPreference() throws {
@@ -709,7 +715,13 @@ struct EditorWidgetLayoutTests {
             )
         )
         #expect(layoutWithBanner.preference.subtitleWidthFraction == 0.60)
-        #expect(abs(layoutWithBanner.preference.topHeightFraction - 0.43) < 0.001)
+        // The waveform-centered default holds against the banner-reduced
+        // canvas height, not the raw screen height.
+        let rulerBlock = TimelineWaveformPlayheadMetrics.rulerHeight
+            + TimelineWaveformPlayheadMetrics.rulerDividerHeight
+        let waveformTrackMidY = layoutWithBanner.topHeight + rulerBlock
+            + (layoutWithBanner.waveformHeight - rulerBlock) / 2
+        #expect(abs(waveformTrackMidY - layoutWithBanner.canvasSize.height / 2) < 0.5)
     }
 
     @Test func padLandscapeCornerHandleHitRegions() throws {
@@ -756,7 +768,10 @@ struct EditorWidgetLayoutTests {
         let preference = layout.preference(forHorizontalHandleCenterX: -100)
 
         #expect(preference.subtitleWidthFraction == 0.3)
-        #expect(preference.topHeightFraction == 0.43)
+        // A horizontal drag only changes the width split — the height split
+        // stays at whatever the layout resolved (the waveform-centered
+        // default here), not a hardcoded fraction.
+        #expect(preference.topHeightFraction == layout.preference.topHeightFraction)
     }
 
     @Test func padLandscapeCornerHandleDragClampsWidthAndHeightTogether() throws {

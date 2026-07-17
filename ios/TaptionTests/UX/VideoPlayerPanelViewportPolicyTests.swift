@@ -2,8 +2,12 @@ import CoreGraphics
 import Testing
 @testable import Taption
 
+/// Owner invariant: the video container may prefer a right-aligned 16:9
+/// stage, but it must never exceed the widget frame — the old unclamped
+/// width pushed minX negative and the widget edge cropped the video's left
+/// side on default (narrower-than-16:9) frames.
 struct VideoPlayerPanelViewportPolicyTests {
-    @Test func liftedMenuRailLetsVideoStartAtWidgetBaselineAndExpandLeftFor16By9() {
+    @Test func narrowWidgetClampsTheStageToTheWidgetWidth() {
         let rect = VideoPlayerPanelViewportPolicy.baselineAlignedVideoRect(
             in: CGSize(width: 720, height: 500),
             compact: false,
@@ -12,9 +16,26 @@ struct VideoPlayerPanelViewportPolicyTests {
 
         #expect(rect.minY == 0)
         #expect(rect.height == 500)
-        #expect(abs(rect.maxX - 720) <= 0.0001)
-        #expect(abs(rect.width - 500.0 * 16.0 / 9.0) <= 0.0001)
-        #expect(rect.minX < 0)
+        // 500 * 16/9 ≈ 889 would overflow a 720pt widget: the stage clamps
+        // to the full width and stays inside (no negative x).
+        #expect(rect.minX == 0)
+        #expect(abs(rect.width - 720) <= 0.0001)
+        #expect(rect.maxX <= 720 + 0.0001)
+    }
+
+    @Test func wideWidgetKeepsTheRightAligned16By9Stage() {
+        let size = CGSize(width: 1_200, height: 500)
+        let rect = VideoPlayerPanelViewportPolicy.baselineAlignedVideoRect(
+            in: size,
+            compact: false,
+            topMenuRailLift: 20
+        )
+
+        // Enough horizontal room: the classic behavior survives — a 16:9
+        // stage hugging the right edge.
+        #expect(abs((rect.width / rect.height) - (16.0 / 9.0)) <= 0.0001)
+        #expect(abs(rect.maxX - size.width) <= 0.0001)
+        #expect(rect.minX > 0)
     }
 
     @Test func inlineMenuRailReservesOnlyTheVisibleMenuOverlap() {
@@ -29,6 +50,10 @@ struct VideoPlayerPanelViewportPolicyTests {
         #expect(abs(rect.minY - (topInset + VideoPlayerPanelViewportPolicy.menuRailControlHeight - 20)) <= 0.0001)
         #expect(abs(rect.height - (size.height - rect.minY)) <= 0.0001)
         #expect(abs(rect.maxX - size.width) <= 0.0001)
-        #expect(abs((rect.width / rect.height) - (16.0 / 9.0)) <= 0.0001)
+        // The preferred 16:9 width exceeds this widget, so the stage clamps
+        // to the widget width instead of preserving the aspect ratio (the
+        // video itself aspect-fits inside via the canvas guide rect).
+        #expect(abs(rect.width - min(size.width, rect.height * 16.0 / 9.0)) <= 0.0001)
+        #expect(rect.minX >= 0)
     }
 }

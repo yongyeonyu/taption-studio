@@ -1308,7 +1308,12 @@ struct TimelineViewportCanvas<Content: View>: View {
                     isPlaying: followsPlaybackCentered && !isPlayheadScrubbing
                 )
                 if !syncSelectionFocusIfNeeded(layout) && !syncPlaybackCenterIfNeeded(layout) {
-                    if videoState.totalFrames > 0 {
+                    // A restored workspace offset is where the user actually
+                    // left the viewport; recentering on the playhead here
+                    // fights it and the global-canvas box visibly ping-pongs
+                    // right after load. Peek only — the async sourceName
+                    // arrival below consumes the hold.
+                    if videoState.totalFrames > 0, !viewportState.holdsRestoredOffset {
                         viewportState.centerOnFrame(
                             videoState.currentFrame,
                             totalFrames: totalFrames,
@@ -1334,6 +1339,13 @@ struct TimelineViewportCanvas<Content: View>: View {
                     totalFrames: totalFrames,
                     isPlaying: followsPlaybackCentered && !isPlayheadScrubbing
                 )
+                // Async project metadata lands here during load — the last
+                // automatic recenter of the load window. Consume the restored
+                // hold so a later in-session media swap recenters normally.
+                if viewportState.holdsRestoredOffset {
+                    viewportState.holdsRestoredOffset = false
+                    return
+                }
                 viewportState.centerOnFrame(
                     videoState.currentFrame,
                     totalFrames: totalFrames,

@@ -30,8 +30,16 @@ nonisolated enum VideoPlayerPanelViewportPolicy {
             max(0, size.height - 1)
         )
         let height = max(1, size.height - baselineY)
-        let width = max(1, height * videoAspectRatio)
-        let rightAlignedX = size.width - width
+        // The container prefers a right-aligned 16:9 stage under the menu
+        // rail, but it must never exceed the widget: unclamped, a default
+        // (non-16:9) widget frame pushed x negative and the widget edge cut
+        // off the video's left side. The video itself aspect-fits inside via
+        // VideoCanvasDisplayLayout.guideRect, so a narrower container
+        // letterboxes instead of cropping — the video can never leave the
+        // player frame, at the default size, mid-handle-drag, or after a
+        // double-tap reset.
+        let width = min(max(1, height * videoAspectRatio), size.width)
+        let rightAlignedX = max(0, size.width - width)
         return CGRect(x: rightAlignedX, y: baselineY, width: width, height: height)
     }
 }

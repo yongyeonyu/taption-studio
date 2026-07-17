@@ -2,48 +2,102 @@ import Foundation
 import Testing
 @testable import Taption
 
-/// Owner V1: on-disk rename / duplicate of a managed `.fcpxml` project, covering
-/// the manifest asset-directory rewrite that keeps the reader's relative-path
-/// resolution valid. Runs device-free in a temp directory.
+/// Owner V1: on-disk rename / duplicate of a managed `.fcpxml` project.
+///
+/// The fixture mirrors the REAL disk shape `TaptionFCPXMLProjectWriter`
+/// produces: the project file is FCPXML (XML, not JSON), and the assets
+/// directory carries `manifest.json` (schema `taption.fcpxml_project_assets.v1`),
+/// the stem-derived canonical `<stem>.srt`, `taption-project.json`, and
+/// per-track files under `subtitles/`. The previous fixture wrote JSON into
+/// the `.fcpxml`, which let a JSON-parse of the XML project file pass in
+/// tests while throwing on every real project — hiding the owner-reported
+/// "rename does nothing" defect. Runs device-free in a temp directory.
 struct LocalAISSProjectStoreRenameDuplicateTests {
+    private static let fixtureXML = """
+    <?xml version="1.0" encoding="UTF-8"?>
+    <!DOCTYPE fcpxml>
+    <fcpxml version="1.10">
+      <resources>
+        <asset id="r2" name="video">
+          <media-rep kind="original-media" src="video.mov"/>
+        </asset>
+      </resources>
+    </fcpxml>
+    """
+
     private func makeTempProjectDirectory() -> URL {
         FileManager.default.temporaryDirectory
             .appendingPathComponent("local-project-rename-\(UUID().uuidString)", isDirectory: true)
             .appendingPathComponent("project", isDirectory: true)
     }
 
-    /// Writes a minimal `.fcpxml` manifest plus a `<stem>.assets/subtitles/final.srt`
-    /// asset, mirroring the real project shape (a bare `base_dir` value and a
-    /// slash-prefixed `path`, plus an unrelated absolute media path).
     @discardableResult
     private func writeProject(stem: String, in directory: URL) throws -> URL {
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let assetsSubtitles = directory
-            .appendingPathComponent("\(stem).assets", isDirectory: true)
-            .appendingPathComponent("subtitles", isDirectory: true)
-        try FileManager.default.createDirectory(at: assetsSubtitles, withIntermediateDirectories: true)
+        let fileManager = FileManager.default
+        try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+        let projectURL = directory.appendingPathComponent("\(stem).fcpxml")
+        try Self.fixtureXML.write(to: projectURL, atomically: true, encoding: .utf8)
+
+        let assets = directory.appendingPathComponent("\(stem).assets", isDirectory: true)
+        let subtitles = assets.appendingPathComponent("subtitles", isDirectory: true)
+        try fileManager.createDirectory(at: subtitles, withIntermediateDirectories: true)
         try "1\n00:00:00,000 --> 00:00:01,000\nHello\n".write(
-            to: assetsSubtitles.appendingPathComponent("final.srt"),
+            to: assets.appendingPathComponent("\(stem).srt"),
             atomically: true,
             encoding: .utf8
         )
-        let manifest: [String: Any] = [
-            "assets": ["base_dir": "\(stem).assets"],
-            "tracks": [["path": "\(stem).assets/subtitles/final.srt"]],
-            "media": ["path": "/absolute/external/video.mov"]
-        ]
-        let data = try JSONSerialization.data(withJSONObject: manifest, options: [.prettyPrinted, .sortedKeys])
-        let projectURL = directory.appendingPathComponent("\(stem).fcpxml")
-        try data.write(to: projectURL, options: .atomic)
+        try "1\n00:00:00,000 --> 00:00:01,000\nTrack\n".write(
+            to: subtitles.appendingPathComponent("final.srt"),
+            atomically: true,
+            encoding: .utf8
+        )
+        try #"{"schema":"fixture"}"#.write(
+            to: assets.appendingPathComponent("taption-project.json"),
+            atomically: true,
+            encoding: .utf8
+        )
+
+        let manifest = TaptionFCPXMLProjectManifest(
+            projectFilename: "\(stem).fcpxml",
+            policyVersion: "fixture-policy",
+            policySHA256: "fixture-sha",
+            entries: [
+                TaptionFCPXMLProjectManifest.Entry(
+                    relativePath: "../\(stem).fcpxml",
+                    role: "canonical_fcpxml",
+                    sha256: "aa",
+                    byteSize: 1
+                ),
+                TaptionFCPXMLProjectManifest.Entry(
+                    relativePath: "\(stem).srt",
+                    role: "canonical_srt",
+                    sha256: "bb",
+                    byteSize: 2
+                ),
+                TaptionFCPXMLProjectManifest.Entry(
+                    relativePath: "taption-project.json",
+                    role: "taption_project_state",
+                    sha256: "cc",
+                    byteSize: 3
+                )
+            ]
+        )
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try encoder.encode(manifest).write(
+            to: assets.appendingPathComponent("manifest.json"),
+            options: .atomic
+        )
         return projectURL
     }
 
-    private func manifest(at url: URL) throws -> [String: Any] {
-        let data = try Data(contentsOf: url)
-        return try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
+    private func manifest(forProjectAt projectURL: URL) throws -> TaptionFCPXMLProjectManifest {
+        let manifestURL = TaptionFCPXMLProjectWriter.manifestURL(for: projectURL)
+        let data = try Data(contentsOf: manifestURL)
+        return try JSONDecoder().decode(TaptionFCPXMLProjectManifest.self, from: data)
     }
 
-    @Test func renameMovesFileAndAssetsAndRewritesManifest() throws {
+    @Test func renameMovesFileAssetsAndStemSidecarsAndRewritesManifest() throws {
         let directory = makeTempProjectDirectory()
         defer { try? FileManager.default.removeItem(at: directory.deletingLastPathComponent()) }
         let store = LocalAISSProjectStore(projectDirectoryURL: directory)
@@ -56,18 +110,27 @@ struct LocalAISSProjectStoreRenameDuplicateTests {
         #expect(!FileManager.default.fileExists(atPath: original.path))
         #expect(!FileManager.default.fileExists(atPath: directory.appendingPathComponent("My Project.assets").path))
         #expect(FileManager.default.fileExists(atPath: newURL.path))
-        #expect(FileManager.default.fileExists(
-            atPath: directory.appendingPathComponent("Renamed Project.assets/subtitles/final.srt").path
-        ))
 
-        // Manifest asset references were rewritten; the external media path was not.
-        let json = try manifest(at: newURL)
-        let assets = try #require(json["assets"] as? [String: Any])
-        #expect(assets["base_dir"] as? String == "Renamed Project.assets")
-        let tracks = try #require(json["tracks"] as? [[String: Any]])
-        #expect(tracks.first?["path"] as? String == "Renamed Project.assets/subtitles/final.srt")
-        let media = try #require(json["media"] as? [String: Any])
-        #expect(media["path"] as? String == "/absolute/external/video.mov")
+        // The FCPXML content moved byte-for-byte — no parsing, no rewrite.
+        #expect(try String(contentsOf: newURL, encoding: .utf8) == Self.fixtureXML)
+
+        // Stem-derived canonical SRT was renamed with the project; fixed-name
+        // and per-track files stayed put.
+        let newAssets = directory.appendingPathComponent("Renamed Project.assets")
+        #expect(FileManager.default.fileExists(atPath: newAssets.appendingPathComponent("Renamed Project.srt").path))
+        #expect(!FileManager.default.fileExists(atPath: newAssets.appendingPathComponent("My Project.srt").path))
+        #expect(FileManager.default.fileExists(atPath: newAssets.appendingPathComponent("subtitles/final.srt").path))
+        #expect(FileManager.default.fileExists(atPath: newAssets.appendingPathComponent("taption-project.json").path))
+
+        // Manifest name fields follow the new stem; roles and hashes survive.
+        let rewritten = try manifest(forProjectAt: newURL)
+        #expect(rewritten.projectFilename == "Renamed Project.fcpxml")
+        #expect(rewritten.entries.map(\.relativePath) == [
+            "../Renamed Project.fcpxml",
+            "Renamed Project.srt",
+            "taption-project.json"
+        ])
+        #expect(rewritten.entries.map(\.sha256) == ["aa", "bb", "cc"])
     }
 
     @Test func renameToSameNameIsANoOp() throws {
@@ -108,17 +171,20 @@ struct LocalAISSProjectStoreRenameDuplicateTests {
         let duplicated = try store.duplicateProject(at: original)
 
         let copyURL = try #require(duplicated)
-        // Original is preserved.
+        // Original is fully preserved, canonical SRT included.
         #expect(FileManager.default.fileExists(atPath: original.path))
-        #expect(FileManager.default.fileExists(atPath: directory.appendingPathComponent("Original.assets/subtitles/final.srt").path))
-        // Copy exists with its own assets tree and rewritten manifest.
+        let originalAssets = directory.appendingPathComponent("Original.assets")
+        #expect(FileManager.default.fileExists(atPath: originalAssets.appendingPathComponent("Original.srt").path))
+        #expect(FileManager.default.fileExists(atPath: originalAssets.appendingPathComponent("subtitles/final.srt").path))
+
+        // Copy exists with its own assets tree, re-stemmed SRT and manifest.
         #expect(copyURL.lastPathComponent == "Original copy.fcpxml")
-        #expect(FileManager.default.fileExists(
-            atPath: directory.appendingPathComponent("Original copy.assets/subtitles/final.srt").path
-        ))
-        let json = try manifest(at: copyURL)
-        let tracks = try #require(json["tracks"] as? [[String: Any]])
-        #expect(tracks.first?["path"] as? String == "Original copy.assets/subtitles/final.srt")
+        let copyAssets = directory.appendingPathComponent("Original copy.assets")
+        #expect(FileManager.default.fileExists(atPath: copyAssets.appendingPathComponent("Original copy.srt").path))
+        #expect(FileManager.default.fileExists(atPath: copyAssets.appendingPathComponent("subtitles/final.srt").path))
+        let copyManifest = try manifest(forProjectAt: copyURL)
+        #expect(copyManifest.projectFilename == "Original copy.fcpxml")
+        #expect(copyManifest.entries.map(\.relativePath).contains("Original copy.srt"))
     }
 
     @Test func duplicatingTwiceProducesDistinctSuffixedCopies() throws {

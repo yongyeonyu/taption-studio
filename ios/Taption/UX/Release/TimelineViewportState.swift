@@ -12,13 +12,22 @@ nonisolated struct TimelineViewportState: Equatable, Sendable {
     var isPlaybackCenterLocked: Bool
     private(set) var isPanInteractionActive: Bool
     private var previousNaturalPlaybackScreenX: CGFloat?
+    /// True while a project-restored offset is authoritative: the load-time
+    /// automatic recenters (canvas appear, async media-metadata arrival) must
+    /// yield to the saved offset instead of re-centering on the playhead.
+    /// User gestures are unaffected — they overwrite the offset directly.
+    /// Consumed when the async metadata recenter would have fired (the last
+    /// automatic writer of the load window), so later media swaps recenter
+    /// normally.
+    var holdsRestoredOffset: Bool
 
-    init(contentOffsetX: CGFloat = 0) {
+    init(contentOffsetX: CGFloat = 0, holdsRestoredOffset: Bool = false) {
         self.contentOffsetX = contentOffsetX
         self.panStartContentOffsetX = contentOffsetX
         self.isPlaybackCenterLocked = false
         self.isPanInteractionActive = false
         self.previousNaturalPlaybackScreenX = nil
+        self.holdsRestoredOffset = holdsRestoredOffset
     }
 
     var isSettledAtFit: Bool {
