@@ -91,7 +91,8 @@ struct WaveformPanelView: View {
                 let totalFrames = max(timelineTotalFrames, 1)
                 let rulerHeight = TimelineWaveformPlayheadMetrics.scaledRulerHeight(verticalScale: verticalScale)
                 let rulerDividerHeight = TimelineWaveformPlayheadMetrics.rulerDividerHeight
-                let waveformPanelHeight = max(1, proxy.size.height - rulerHeight - rulerDividerHeight)
+                // −1 for the owner's top boundary line above the ruler.
+                let waveformPanelHeight = max(1, proxy.size.height - rulerHeight - rulerDividerHeight - 1)
                 let waveformPlayheadCenterY = TimelineWaveformPlayheadMetrics.waveformHandleCenterY(
                     canvasHeight: waveformPanelHeight,
                     lineEndY: nil,
@@ -143,6 +144,13 @@ struct WaveformPanelView: View {
                     )
                     ZStack(alignment: .topLeading) {
                         VStack(alignment: .leading, spacing: 0) {
+                            // Owner: a full-width boundary line above the
+                            // ruler; the ㄴ corner handle (canvas-level,
+                            // topmost zIndex) passes in front of it.
+                            Rectangle()
+                                .fill(editorInterfaceSettings.palette.divider)
+                                .frame(height: 1)
+                                .accessibilityHidden(true)
                             rulerLayer(
                                 layout: layout,
                                 totalFrames: totalFrames,

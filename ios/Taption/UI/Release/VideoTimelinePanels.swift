@@ -673,6 +673,9 @@ struct SubtitleSegmentsPanelView: View {
             Spacer(minLength: 0)
         }
         .padding(.top, TimelineTrackpadSurfaceLayout.controlColumnTopInset)
+        // Owner: the zoom/special column keeps a right margin equal to its
+        // top inset instead of hugging the screen edge.
+        .padding(.trailing, TimelineTrackpadSurfaceLayout.controlColumnTopInset)
         .frame(width: specialColumnLayout.controlColumnFrame.width, height: specialColumnHeight, alignment: .top)
         .background(editorInterfaceSettings.palette.panelBackground)
         .contentShape(Rectangle())
