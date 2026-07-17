@@ -515,6 +515,7 @@ enum SubtitleSegmentTrackStaticFillPrimitiveFactory {
         mergePreviewCandidateSegmentIDs: Set<UUID>,
         usesWhiteMode: Bool,
         showsBoundaryArrows: Bool,
+        allowsTimelineEditing: Bool,
         palette: EditorChromePalette
     ) -> [SegmentTimelineStaticFillPrimitive] {
         let _ = overlappingSubtitleIDs
@@ -554,6 +555,7 @@ enum SubtitleSegmentTrackStaticFillPrimitiveFactory {
             // diverge again (the low-zoom "blocks disappeared" family).
             let usesAggregatedFill = SegmentTimelineLowZoomVisibilityPolicy.usesAggregatedSubtitleFill(
                 showsBoundaryArrows: showsBoundaryArrows,
+                allowsTimelineEditing: allowsTimelineEditing,
                 isGap: block.segment.isGap,
                 isMergePreview: isMergePreview
             )

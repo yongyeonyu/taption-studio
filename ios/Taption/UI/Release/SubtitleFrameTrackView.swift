@@ -1503,6 +1503,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                     mergePreviewCandidateSegmentIDs: renderedMergePreviewCandidateSegmentIDs,
                     usesWhiteMode: editorInterfaceSettings.whiteModeEnabled,
                     showsBoundaryArrows: showsSegmentBoundaryArrows,
+                    allowsTimelineEditing: allowsTimelineEditing,
                     palette: editorInterfaceSettings.palette
                 )
                 return SubtitleFrameTrackStaticRenderPreparationPayload(
@@ -2053,6 +2054,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                         mergePreviewCandidateSegmentIDs: renderedMergePreviewCandidateSegmentIDs,
                         usesWhiteMode: editorInterfaceSettings.whiteModeEnabled,
                         showsBoundaryArrows: showsSegmentBoundaryArrows,
+                        allowsTimelineEditing: allowsTimelineEditing,
                         layerWidth: viewportLayerWidth,
                         layerHeight: size.height,
                         layerOriginX: viewportLayerOriginX

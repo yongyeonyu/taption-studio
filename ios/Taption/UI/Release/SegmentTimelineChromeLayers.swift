@@ -146,6 +146,7 @@ struct SubtitleSegmentTrackViewportStaticCanvasLayer: View {
     let mergePreviewCandidateSegmentIDs: Set<UUID>
     let usesWhiteMode: Bool
     let showsBoundaryArrows: Bool
+    let allowsTimelineEditing: Bool
     let layerWidth: CGFloat
     let layerHeight: CGFloat
     let layerOriginX: CGFloat
@@ -162,7 +163,8 @@ struct SubtitleSegmentTrackViewportStaticCanvasLayer: View {
             longPressSelectedSegmentIDs: longPressSelectedSegmentIDs,
             mergePreviewCandidateSegmentIDs: mergePreviewCandidateSegmentIDs,
             usesWhiteMode: usesWhiteMode,
-            showsBoundaryArrows: showsBoundaryArrows
+            showsBoundaryArrows: showsBoundaryArrows,
+            allowsTimelineEditing: allowsTimelineEditing
         )
         .equatable()
         .frame(width: layerWidth, height: layerHeight)
@@ -183,6 +185,7 @@ struct SubtitleSegmentTrackCanvasLayer: View {
     let mergePreviewCandidateSegmentIDs: Set<UUID>
     let usesWhiteMode: Bool
     let showsBoundaryArrows: Bool
+    let allowsTimelineEditing: Bool
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.displayScale) private var displayScale
 
@@ -246,6 +249,7 @@ struct SubtitleSegmentTrackCanvasLayer: View {
         let fill: Color
         if SegmentTimelineLowZoomVisibilityPolicy.usesAggregatedSubtitleFill(
             showsBoundaryArrows: showsBoundaryArrows,
+            allowsTimelineEditing: allowsTimelineEditing,
             isGap: block.segment.isGap,
             isMergePreview: mergePreviewCandidateSegmentIDs.contains(block.segment.id)
         ) {

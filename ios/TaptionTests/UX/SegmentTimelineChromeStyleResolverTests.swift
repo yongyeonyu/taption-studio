@@ -194,6 +194,7 @@ struct SegmentTimelineChromeStyleResolverTests {
             mergePreviewCandidateSegmentIDs: [mergePreview.id],
             usesWhiteMode: false,
             showsBoundaryArrows: true,
+            allowsTimelineEditing: true,
             palette: palette
         )
         let primitiveByID = Dictionary(uniqueKeysWithValues: primitives.map { ($0.id, $0) })
@@ -244,6 +245,7 @@ struct SegmentTimelineChromeStyleResolverTests {
             mergePreviewCandidateSegmentIDs: [],
             usesWhiteMode: false,
             showsBoundaryArrows: false,
+            allowsTimelineEditing: false,
             palette: palette
         )
         let normalZoom = SubtitleSegmentTrackStaticFillPrimitiveFactory.primitives(
@@ -254,6 +256,7 @@ struct SegmentTimelineChromeStyleResolverTests {
             mergePreviewCandidateSegmentIDs: [],
             usesWhiteMode: false,
             showsBoundaryArrows: true,
+            allowsTimelineEditing: true,
             palette: palette
         )
         let lowZoomByID = Dictionary(uniqueKeysWithValues: lowZoom.map { ($0.id, $0) })
@@ -374,7 +377,8 @@ struct SegmentTimelineChromeStyleResolverTests {
         longPressSelectedSegmentIDs: Set<UUID> = [],
         mergePreviewCandidateSegmentIDs: Set<UUID> = [],
         usesWhiteMode: Bool = false,
-        showsBoundaryArrows: Bool = true
+        showsBoundaryArrows: Bool = true,
+        allowsTimelineEditing: Bool = true
     ) -> SubtitleSegmentTrackCanvasLayer {
         SubtitleSegmentTrackCanvasLayer(
             renderBlocks: renderBlocks,
@@ -387,7 +391,8 @@ struct SegmentTimelineChromeStyleResolverTests {
             longPressSelectedSegmentIDs: longPressSelectedSegmentIDs,
             mergePreviewCandidateSegmentIDs: mergePreviewCandidateSegmentIDs,
             usesWhiteMode: usesWhiteMode,
-            showsBoundaryArrows: showsBoundaryArrows
+            showsBoundaryArrows: showsBoundaryArrows,
+            allowsTimelineEditing: allowsTimelineEditing
         )
     }
 }

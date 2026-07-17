@@ -463,7 +463,8 @@ struct TimelineRenderSurfaceStaticCacheTests {
             overlappingSubtitleIDs: Set<UUID> = [],
             boundaryDragAdjustedSegmentIDs: Set<UUID> = [],
             longPressSelectedSegmentIDs: Set<UUID> = [],
-            showsBoundaryArrows: Bool = true
+            showsBoundaryArrows: Bool = true,
+            allowsTimelineEditing: Bool = true
         ) -> SubtitleSegmentTrackCanvasLayer {
             SubtitleSegmentTrackCanvasLayer(
                 renderBlocks: [block],
@@ -476,7 +477,8 @@ struct TimelineRenderSurfaceStaticCacheTests {
                 longPressSelectedSegmentIDs: longPressSelectedSegmentIDs,
                 mergePreviewCandidateSegmentIDs: [],
                 usesWhiteMode: false,
-                showsBoundaryArrows: showsBoundaryArrows
+                showsBoundaryArrows: showsBoundaryArrows,
+                allowsTimelineEditing: allowsTimelineEditing
             )
         }
         let baseSurfaces = [surface(id: "0:a", cacheKey: "a")]
@@ -487,11 +489,12 @@ struct TimelineRenderSurfaceStaticCacheTests {
         // Equal static render signature but different surfaces must differ.
         #expect(base.staticRenderSignature == layer(surfaces: [surface(id: "0:b", cacheKey: "b")]).staticRenderSignature)
         #expect(base != layer(surfaces: [surface(id: "0:b", cacheKey: "b")]))
-        // Stroke-state ID sets and boundary arrows are draw inputs too.
+        // Stroke-state ID sets and both aggregated-fill gates are draw inputs too.
         #expect(base != layer(surfaces: baseSurfaces, overlappingSubtitleIDs: [segment.id]))
         #expect(base != layer(surfaces: baseSurfaces, boundaryDragAdjustedSegmentIDs: [segment.id]))
         #expect(base != layer(surfaces: baseSurfaces, longPressSelectedSegmentIDs: [segment.id]))
         #expect(base != layer(surfaces: baseSurfaces, showsBoundaryArrows: false))
+        #expect(base != layer(surfaces: baseSurfaces, allowsTimelineEditing: false))
     }
 
     @Test func staticSubtitleSurfaceDiagnosticsExposeStableLogFields() {
@@ -2180,7 +2183,8 @@ struct TimelineRenderSurfaceStaticCacheTests {
         longPressSelectedSegmentIDs: Set<UUID> = [],
         mergePreviewCandidateSegmentIDs: Set<UUID> = [],
         usesWhiteMode: Bool = false,
-        showsBoundaryArrows: Bool = true
+        showsBoundaryArrows: Bool = true,
+        allowsTimelineEditing: Bool = true
     ) -> SubtitleSegmentTrackCanvasLayer {
         SubtitleSegmentTrackCanvasLayer(
             renderBlocks: renderBlocks,
@@ -2193,7 +2197,8 @@ struct TimelineRenderSurfaceStaticCacheTests {
             longPressSelectedSegmentIDs: longPressSelectedSegmentIDs,
             mergePreviewCandidateSegmentIDs: mergePreviewCandidateSegmentIDs,
             usesWhiteMode: usesWhiteMode,
-            showsBoundaryArrows: showsBoundaryArrows
+            showsBoundaryArrows: showsBoundaryArrows,
+            allowsTimelineEditing: allowsTimelineEditing
         )
     }
 

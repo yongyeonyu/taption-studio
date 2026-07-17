@@ -291,15 +291,16 @@ extension SubtitleSegmentTrackCanvasLayer: Equatable {
         rhs: SubtitleSegmentTrackCanvasLayer
     ) -> Bool {
         // The body draws `surfaces` and colors fills from the stroke-state
-        // ID sets and showsBoundaryArrows, so equality must cover every
-        // draw input — not just the static render signature (mirrors
+        // ID sets and the two aggregated-fill gates, so equality must cover
+        // every draw input — not just the static render signature (mirrors
         // `SubtitleSegmentTrackStaticTextLayer`).
         lhs.staticRenderSignature == rhs.staticRenderSignature &&
             lhs.surfaces == rhs.surfaces &&
             lhs.overlappingSubtitleIDs == rhs.overlappingSubtitleIDs &&
             lhs.boundaryDragAdjustedSegmentIDs == rhs.boundaryDragAdjustedSegmentIDs &&
             lhs.longPressSelectedSegmentIDs == rhs.longPressSelectedSegmentIDs &&
-            lhs.showsBoundaryArrows == rhs.showsBoundaryArrows
+            lhs.showsBoundaryArrows == rhs.showsBoundaryArrows &&
+            lhs.allowsTimelineEditing == rhs.allowsTimelineEditing
     }
 }
 
