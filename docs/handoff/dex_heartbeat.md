@@ -3,7 +3,7 @@
 ts=2026-07-17T06:40:27Z
 status=v332_FAIL
 version=01.03.00 (332)
-main_sha=50c9926154daeb2b936f2a05cec28dd3281d1139
+main_sha=6bf357d4d
 worktree=clean
 target_sha=origin/kpd-small-first@222c57ab6
 작업=v332 직렬 검증 완료; v333은 KPD 확인 전 보류
