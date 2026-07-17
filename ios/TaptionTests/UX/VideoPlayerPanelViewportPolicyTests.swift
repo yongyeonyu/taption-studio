@@ -7,6 +7,16 @@ import Testing
 /// width pushed minX negative and the widget edge cropped the video's left
 /// side on default (narrower-than-16:9) frames.
 struct VideoPlayerPanelViewportPolicyTests {
+    @Test func volumeWidgetUsesNarrowTrailingRail() {
+        #expect(VideoVolumeSliderLayoutMetrics.visibleWidgetWidth == 26)
+        #expect(VideoVolumeSliderLayoutMetrics.trailingInset == 6)
+        #expect(VideoVolumeSliderLayoutMetrics.interactionExclusionWidth == 44)
+        #expect(
+            VideoVolumeSliderLayoutMetrics.trackHeight(compact: false)
+                > VideoVolumeSliderLayoutMetrics.trackHeight(compact: true)
+        )
+    }
+
     @Test func narrowWidgetClampsTheStageToTheWidgetWidth() {
         let rect = VideoPlayerPanelViewportPolicy.baselineAlignedVideoRect(
             in: CGSize(width: 720, height: 500),

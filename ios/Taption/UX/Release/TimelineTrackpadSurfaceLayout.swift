@@ -6,6 +6,9 @@ nonisolated struct TimelineTrackpadSurfaceLayout: Equatable {
     static let toolButtonSpacing: CGFloat = 10
     static let toolButtonCount = 4
     static let controlColumnTopInset: CGFloat = 5
+    /// Owner: the zoom + special-control stack keeps the same margin from
+    /// the trailing edge as it does from the top edge.
+    static let controlColumnTrailingInset: CGFloat = controlColumnTopInset
     static let controlColumnSpacing: CGFloat = 8
     static let specialAreaBottomInset: CGFloat = 5
     static let specialAreaRowCount = 2
@@ -21,6 +24,10 @@ nonisolated struct TimelineTrackpadSurfaceLayout: Equatable {
         // 32.2pt one-off is gone with it).
         (CGFloat(toolButtonCount) * toolButtonSize)
             + (CGFloat(max(0, toolButtonCount - 1)) * toolButtonSpacing)
+    }
+
+    static var controlColumnOuterWidth: CGFloat {
+        controlColumnWidth + controlColumnTrailingInset
     }
 
     static var compactControlColumnHeight: CGFloat {
@@ -42,8 +49,12 @@ nonisolated struct TimelineTrackpadSurfaceLayout: Equatable {
     init(totalSize: CGSize, stretchesSpecialArea: Bool = true) {
         let width = max(1, totalSize.width)
         let height = max(0, totalSize.height)
-        let controlWidth = min(Self.controlColumnWidth, max(0, width - Self.minimumMainTrackpadWidth))
-        let mainWidth = max(0, width - controlWidth)
+        let controlOuterWidth = min(Self.controlColumnOuterWidth, max(0, width - Self.minimumMainTrackpadWidth))
+        let visibleControlWidth = max(
+            0,
+            controlOuterWidth - min(Self.controlColumnTrailingInset, controlOuterWidth)
+        )
+        let mainWidth = max(0, width - controlOuterWidth)
         let toolbarHeight = Self.toolButtonSize
         let specialAreaY = Self.controlColumnTopInset + toolbarHeight + Self.controlColumnSpacing
         let maxSpecialAreaHeight = max(0, height - specialAreaY)
@@ -55,17 +66,17 @@ nonisolated struct TimelineTrackpadSurfaceLayout: Equatable {
         self.totalSize = CGSize(width: width, height: height)
         self.mainTrackpadFrame = CGRect(x: 0, y: 0, width: mainWidth, height: height)
         self.mainTrackpadSize = CGSize(width: mainWidth, height: height)
-        self.controlColumnFrame = CGRect(x: mainWidth, y: 0, width: controlWidth, height: height)
+        self.controlColumnFrame = CGRect(x: mainWidth, y: 0, width: controlOuterWidth, height: height)
         self.zoomToolbarFrame = CGRect(
             x: mainWidth,
             y: Self.controlColumnTopInset,
-            width: controlWidth,
+            width: visibleControlWidth,
             height: toolbarHeight
         )
         self.specialAreaFrame = CGRect(
             x: mainWidth,
             y: specialAreaY,
-            width: controlWidth,
+            width: visibleControlWidth,
             height: specialAreaHeight
         )
         self.dividerFrame = .zero

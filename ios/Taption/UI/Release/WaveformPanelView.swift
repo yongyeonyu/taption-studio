@@ -109,6 +109,7 @@ struct WaveformPanelView: View {
                     allowsPan: false,
                     allowsPinch: false,
                     showsPlayheadMarker: false,
+                    playheadLineOpacity: PlayheadVisualState.subtitleTrackSegmentTailOpacity,
                     playheadVisualState: playheadVisualState,
                     isPlayheadSnapped: isPlayheadSnapped,
                     scrubGesturePriority: .highPriority,

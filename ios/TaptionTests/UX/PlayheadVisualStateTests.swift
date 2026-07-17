@@ -391,6 +391,14 @@ struct PlayheadVisualStateTests {
         #expect(PlayheadVisualState.subtitleTrackSegmentTailOpacity == 0.36)
     }
 
+    @Test func waveformTailUsesTheSameDimmedOpacityWhileTheGapKnobStaysIndependent() {
+        #expect(PlayheadVisualState.subtitleTrackSegmentTailOpacity == 0.36)
+        #expect(
+            PlayheadVisualState.subtitleTrackSegmentTailOpacity
+                < CGFloat(PlayheadVisualState.playheadLineOpacity)
+        )
+    }
+
     @Test func subtitleTrackSegmentTailLocalXOnlyExistsWhenPlayheadOverlapsSegment() {
         #expect(
             PlayheadVisualState.subtitleTrackSegmentTailLocalX(

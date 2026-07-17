@@ -1,5 +1,10 @@
 import SwiftUI
 
+nonisolated enum SubtitleEditorRowWarningPresentation {
+    static let iconPointSize: CGFloat = 9
+    static let reservedWidth: CGFloat = 14
+}
+
 /// Owner-approved commercial-NLE UX candidate: segment context menu.
 /// Surfaces the per-subtitle actions in one place. Attached to the subtitle
 /// EDITOR list row (not the timeline block) — a non-gesture-contested
@@ -239,16 +244,6 @@ struct SubtitleEditorRowView: View, Equatable {
                     .padding(.leading, -SubtitleEditorPanelLayoutMetrics.selectionChromeLeadingOverflow)
                     .padding(.horizontal, SubtitleEditorPanelLayoutMetrics.selectionSafeHorizontalInset)
                     .padding(.vertical, SubtitleEditorPanelLayoutMetrics.selectionSafeVerticalInset)
-            }
-        }
-        .overlay(alignment: .topTrailing) {
-            if hasLintFinding && !segment.isGap {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(Color.orange)
-                    .padding(.top, 3)
-                    .padding(.trailing, 5)
-                    .accessibilityLabel("Learned subtitle style warning")
             }
         }
         .padding(.leading, SubtitleEditorPanelLayoutMetrics.rowContentLeadingPadding)

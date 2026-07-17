@@ -9,25 +9,28 @@ nonisolated enum TrackpadSpecialTouchAreaStyle {
 struct SegmentToolButtonStyle: ButtonStyle {
     let editorInterfaceSettings: EditorInterfaceSettings
     let accentColor: Color
+    let borderColor: Color?
     let size: CGFloat
 
     func makeBody(configuration: Configuration) -> some View {
         let isPressed = configuration.isPressed
+        let resolvedBorderColor = borderColor ?? editorInterfaceSettings.palette.subtleControlStroke
         configuration.label
             .foregroundStyle(accentColor.opacity(editorInterfaceSettings.whiteModeEnabled ? 0.88 : 0.96))
             .frame(width: size, height: size)
             .background(editorInterfaceSettings.palette.subtleControlFill)
+            .clipShape(RoundedRectangle(cornerRadius: 6))
             .overlay(
-                RoundedRectangle(cornerRadius: 0)
+                RoundedRectangle(cornerRadius: 6)
                     .stroke(
                         isPressed
                             ? Color.white
-                            : editorInterfaceSettings.palette.subtleControlStroke,
+                            : resolvedBorderColor,
                         lineWidth: isPressed ? 1.5 : 1
                     )
             )
             .shadow(color: isPressed ? Color.white.opacity(0.8) : Color.clear, radius: isPressed ? 3 : 0)
-            .contentShape(Rectangle())
+            .contentShape(RoundedRectangle(cornerRadius: 6))
     }
 }
 
@@ -36,6 +39,7 @@ struct SegmentToolButton: View {
     let accessibilityID: String
     let accessibilityLabel: String
     let iconAccentColor: Color?
+    let borderAccentColor: Color?
     let size: CGFloat
     let iconSizeOverride: CGFloat?
     let fontWeightOverride: Font.Weight?
@@ -47,6 +51,7 @@ struct SegmentToolButton: View {
         accessibilityID: String,
         accessibilityLabel: String,
         iconAccentColor: Color? = nil,
+        borderAccentColor: Color? = nil,
         size: CGFloat = 28,
         iconSizeOverride: CGFloat? = nil,
         fontWeightOverride: Font.Weight? = nil,
@@ -56,6 +61,7 @@ struct SegmentToolButton: View {
         self.accessibilityID = accessibilityID
         self.accessibilityLabel = accessibilityLabel
         self.iconAccentColor = iconAccentColor
+        self.borderAccentColor = borderAccentColor
         self.size = size
         self.iconSizeOverride = iconSizeOverride
         self.fontWeightOverride = fontWeightOverride
@@ -80,6 +86,35 @@ struct SegmentToolButton: View {
         .buttonStyle(SegmentToolButtonStyle(
             editorInterfaceSettings: editorInterfaceSettings,
             accentColor: resolvedAccentColor,
+            borderColor: borderAccentColor,
+            size: size
+        ))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityLabel)
+        .accessibilityIdentifier(accessibilityID)
+    }
+}
+
+struct SegmentTextToolButton: View {
+    let title: String
+    let accessibilityID: String
+    let accessibilityLabel: String
+    let accentColor: Color
+    let borderColor: Color
+    let size: CGFloat
+    let fontSize: CGFloat
+    let action: () -> Void
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: fontSize, weight: .heavy, design: .monospaced))
+        }
+        .buttonStyle(SegmentToolButtonStyle(
+            editorInterfaceSettings: editorInterfaceSettings,
+            accentColor: accentColor,
+            borderColor: borderColor,
             size: size
         ))
         .accessibilityElement(children: .ignore)

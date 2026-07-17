@@ -134,7 +134,6 @@ struct VideoPlayerPanelView: View {
     @State private var liveCanvasAdjustmentPreview: VideoCanvasDisplaySettings?
     @State private var pendingCanvasAdjustmentCommitSettings: VideoCanvasDisplaySettings?
     @State private var pendingCanvasAdjustmentCommitSequence = 0
-    private let volumeSliderInteractionWidth: CGFloat = 132
     private let canvasAdjustmentCommitDelay: TimeInterval = 0.10
 
     var body: some View {
@@ -142,8 +141,9 @@ struct VideoPlayerPanelView: View {
             GeometryReader { proxy in
                 let compact = proxy.size.width < 520
                 let isPhone = UIDevice.current.userInterfaceIdiom == .phone
-                let volumeSliderTrailingPadding: CGFloat = compact ? 8 : 16
-                let dismissExclusionWidth: CGFloat = volumeSliderTrailingPadding + volumeSliderInteractionWidth
+                let volumeSliderTrailingPadding = VideoVolumeSliderLayoutMetrics.trailingInset
+                let dismissExclusionWidth = volumeSliderTrailingPadding
+                    + VideoVolumeSliderLayoutMetrics.interactionExclusionWidth
                 let chromeStyle = editorInterfaceSettings.palette
                 let safeVideoRect = Self.videoSafeContainerRect(
                     in: proxy.size,

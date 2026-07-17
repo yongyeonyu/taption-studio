@@ -130,7 +130,8 @@ struct TimelineLandscapeEditingZoomWidgetFrameView: View {
                     systemName: "triangle",
                     accessibilityID: "button.trackpad.one_frame_scale",
                     accessibilityLabel: "Show \(Int(editorInterfaceSettings.zoomWindowDurationSeconds.rounded())) seconds zoom scale",
-                    iconAccentColor: zoomToolIconColor(for: .oneFrameScale),
+                    iconAccentColor: editorInterfaceSettings.palette.accentAlert,
+                    borderAccentColor: editorInterfaceSettings.palette.accentAlert,
                     size: buttonSize,
                     iconSizeOverride: defaultIconSize
                 ) {
@@ -145,29 +146,19 @@ struct TimelineLandscapeEditingZoomWidgetFrameView: View {
                         )
                     }
                 }
-                ZStack {
-                    SegmentToolButton(
-                        systemName: "rectangle",
-                        accessibilityID: "button.trackpad.fit_timeline",
-                        accessibilityLabel: "Fit timeline",
-                        size: buttonSize,
-                        iconSizeOverride: buttonSize * 0.76,
-                        fontWeightOverride: .light
-                    ) {
-                        beginZoomToolInteractionIfNeeded()
-                        context.zoomState.wrappedValue.fitToView(probeSource: "landscape_editing_frame_controls.fit_button")
-                        context.viewportState.wrappedValue.resetToFit()
-                        logTrackpadToolInteraction("fit_timeline")
-                    }
-
-                    Text("\(zoomPercent)%")
-                        .font(.system(size: max(6, buttonSize * 0.28), weight: .heavy, design: .monospaced))
-                        .foregroundStyle(
-                            editorInterfaceSettings.whiteModeEnabled
-                                ? editorInterfaceSettings.palette.accentPrimary
-                                : editorInterfaceSettings.palette.infoAccentColor
-                        )
-                        .allowsHitTesting(false)
+                SegmentTextToolButton(
+                    title: "\(zoomPercent)%",
+                    accessibilityID: "button.trackpad.fit_timeline",
+                    accessibilityLabel: "Fit timeline",
+                    accentColor: editorInterfaceSettings.palette.infoAccentColor,
+                    borderColor: editorInterfaceSettings.palette.infoAccentColor,
+                    size: buttonSize,
+                    fontSize: max(6, buttonSize * 0.28)
+                ) {
+                    beginZoomToolInteractionIfNeeded()
+                    context.zoomState.wrappedValue.fitToView(probeSource: "landscape_editing_frame_controls.fit_button")
+                    context.viewportState.wrappedValue.resetToFit()
+                    logTrackpadToolInteraction("fit_timeline")
                 }
             }
             .padding(.horizontal, horizontalPadding)
@@ -180,11 +171,6 @@ struct TimelineLandscapeEditingZoomWidgetFrameView: View {
 
     private var zoomPercent: Int {
         context.zoomState.wrappedValue.displayPercent
-    }
-
-    private func zoomToolIconColor(for tool: TrackpadZoomToolGlyphColorPolicy.Tool) -> Color? {
-        guard let rgb = TrackpadZoomToolGlyphColorPolicy.glyphRGB(for: tool) else { return nil }
-        return Color(red: rgb.red, green: rgb.green, blue: rgb.blue)
     }
 
     private func updateZoom(

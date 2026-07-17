@@ -178,6 +178,22 @@ extension SubtitleEditorRowView {
 
             markerFlagBadge
 
+            if !segment.isGap && (isTimingOverlapping || hasLintFinding) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(
+                        size: SubtitleEditorRowWarningPresentation.iconPointSize,
+                        weight: .bold
+                    ))
+                    .foregroundStyle(editorInterfaceSettings.palette.clipEmphasisAccent)
+                    .frame(width: SubtitleEditorRowWarningPresentation.reservedWidth)
+                    .accessibilityLabel(
+                        isTimingOverlapping
+                            ? "Overlapping subtitle timing warning"
+                            : "Learned subtitle style warning"
+                    )
+                    .accessibilityIdentifier("warning.subtitle_segment.\(displayIndex)")
+            }
+
             OutlineButton(
                 title: AppUIStrings.silenceSegmentDeleteTitle,
                 isEnabled: selectionChromeRole == .selected || selectionChromeRole == .overlapSelected,

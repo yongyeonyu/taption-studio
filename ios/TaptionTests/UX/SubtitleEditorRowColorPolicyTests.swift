@@ -3,6 +3,11 @@ import Testing
 @testable import Taption
 
 struct SubtitleEditorRowColorPolicyTests {
+    @Test func rowWarningStaysCompactImmediatelyBeforeDeleteControl() {
+        #expect(SubtitleEditorRowWarningPresentation.iconPointSize == 9)
+        #expect(SubtitleEditorRowWarningPresentation.reservedWidth == 14)
+    }
+
     @Test
     func selectedRowKeepsPrimaryContentInBaseColor() {
         #expect(

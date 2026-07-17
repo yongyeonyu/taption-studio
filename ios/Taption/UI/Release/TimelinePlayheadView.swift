@@ -685,6 +685,7 @@ struct TimelineViewportPlayheadView: View {
     let showsMarker: Bool
     let showsLine: Bool
     let lineEndY: CGFloat?
+    let lineOpacity: CGFloat
     let visualState: PlayheadVisualState
     let isPlayheadSnapped: Bool
     let whiteModeEnabled: Bool
@@ -727,7 +728,7 @@ struct TimelineViewportPlayheadView: View {
             ZStack(alignment: .topLeading) {
                 if showsLine {
                     Rectangle()
-                        .fill(lineColor.opacity(PlayheadVisualState.playheadLineOpacity))
+                        .fill(lineColor.opacity(lineOpacity))
                         .frame(width: 1, height: resolvedLineHeight)
                         .position(x: clampedXPosition, y: resolvedLineHeight / 2)
                 }
@@ -846,7 +847,7 @@ struct PlayheadInteractiveSliceOverlay: View {
                 )
                 .position(x: xPosition, y: redKnobCenterY)
                 .allowsHitTesting(false)
-                .zIndex(2)
+                .zIndex(2.4)
                 .opacity(redKnobOpacity)
 
             // "초록콩" remains visible whenever the current slice target is

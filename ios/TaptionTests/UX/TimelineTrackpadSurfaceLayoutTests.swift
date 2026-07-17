@@ -14,7 +14,12 @@ struct TimelineTrackpadSurfaceLayoutTests {
         #expect(layout.zoomToolbarFrame.width == TimelineTrackpadSurfaceLayout.controlColumnWidth)
         #expect(layout.specialAreaFrame.width == layout.zoomToolbarFrame.width)
         #expect(layout.specialAreaFrame.minY >= layout.zoomToolbarFrame.maxY)
-        #expect(layout.mainTrackpadSize.width == 360 - TimelineTrackpadSurfaceLayout.controlColumnWidth)
+        #expect(layout.mainTrackpadSize.width == 360 - TimelineTrackpadSurfaceLayout.controlColumnOuterWidth)
+        #expect(layout.controlColumnFrame.width == TimelineTrackpadSurfaceLayout.controlColumnOuterWidth)
+        #expect(
+            layout.controlColumnFrame.maxX - layout.zoomToolbarFrame.maxX
+                == TimelineTrackpadSurfaceLayout.controlColumnTrailingInset
+        )
         #expect(layout.dividerFrame == .zero)
         #expect(layout.specialAreaFrame.height == availableSpecialAreaHeight)
         #expect(
@@ -25,8 +30,11 @@ struct TimelineTrackpadSurfaceLayoutTests {
     @Test func controlColumnStillLeavesMainTrackpadOnSmallerWidths() {
         let layout = TimelineTrackpadSurfaceLayout(totalSize: CGSize(width: 240, height: 84))
 
-        #expect(layout.controlColumnFrame.width <= TimelineTrackpadSurfaceLayout.controlColumnWidth)
-        #expect(layout.specialAreaFrame.width == layout.controlColumnFrame.width)
+        #expect(layout.controlColumnFrame.width <= TimelineTrackpadSurfaceLayout.controlColumnOuterWidth)
+        #expect(
+            layout.controlColumnFrame.width - layout.specialAreaFrame.width
+                == TimelineTrackpadSurfaceLayout.controlColumnTrailingInset
+        )
         #expect(layout.mainTrackpadSize.width >= TimelineTrackpadSurfaceLayout.minimumMainTrackpadWidth)
     }
 

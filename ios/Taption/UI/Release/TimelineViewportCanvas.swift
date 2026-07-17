@@ -919,6 +919,7 @@ struct TimelineViewportCanvas<Content: View>: View {
     let showsPlayheadMarker: Bool
     let showsPlayheadLine: Bool
     let playheadLineEndY: CGFloat?
+    let playheadLineOpacity: CGFloat
     let playheadVisualState: PlayheadVisualState
     let isPlayheadSnapped: Bool
     let scrubGesturePriority: TimelineViewportScrubPriority
@@ -967,6 +968,7 @@ struct TimelineViewportCanvas<Content: View>: View {
         showsPlayheadMarker: Bool = true,
         showsPlayheadLine: Bool = true,
         playheadLineEndY: CGFloat? = nil,
+        playheadLineOpacity: CGFloat = PlayheadVisualState.playheadLineOpacity,
         playheadVisualState: PlayheadVisualState = .normal,
         isPlayheadSnapped: Bool = false,
         scrubGesturePriority: TimelineViewportScrubPriority = .simultaneous,
@@ -1000,6 +1002,7 @@ struct TimelineViewportCanvas<Content: View>: View {
         self.showsPlayheadMarker = showsPlayheadMarker
         self.showsPlayheadLine = showsPlayheadLine
         self.playheadLineEndY = playheadLineEndY
+        self.playheadLineOpacity = playheadLineOpacity
         self.playheadVisualState = playheadVisualState
         self.isPlayheadSnapped = isPlayheadSnapped
         self.scrubGesturePriority = scrubGesturePriority
@@ -1052,7 +1055,8 @@ struct TimelineViewportCanvas<Content: View>: View {
             renderClock: spineRenderClock,
             playheadColor: playheadUIColor,
             playheadTopY: 0,
-            playheadHeight: playheadLineEndY ?? size.height
+            playheadHeight: playheadLineEndY ?? size.height,
+            playheadOpacity: playheadLineOpacity
         )
         .frame(width: size.width, height: size.height)
         .allowsHitTesting(false)
@@ -1190,6 +1194,7 @@ struct TimelineViewportCanvas<Content: View>: View {
                             showsMarker: true,
                             showsLine: false,
                             lineEndY: playheadLineEndY,
+                            lineOpacity: playheadLineOpacity,
                             visualState: isPlayheadScrubbing ? .moving : playheadVisualState,
                             isPlayheadSnapped: isPlayheadSnapped,
                             whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled,
@@ -1207,6 +1212,7 @@ struct TimelineViewportCanvas<Content: View>: View {
                         showsMarker: showsPlayheadMarker,
                         showsLine: showsPlayheadLine,
                         lineEndY: playheadLineEndY,
+                        lineOpacity: playheadLineOpacity,
                         visualState: isPlayheadScrubbing ? .moving : playheadVisualState,
                         isPlayheadSnapped: isPlayheadSnapped,
                         whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled,
@@ -1510,6 +1516,7 @@ private struct TimelineViewportLocalizedPlayheadView: View {
     let showsMarker: Bool
     let showsLine: Bool
     let lineEndY: CGFloat?
+    let lineOpacity: CGFloat
     let visualState: PlayheadVisualState
     let isPlayheadSnapped: Bool
     let whiteModeEnabled: Bool
@@ -1527,6 +1534,7 @@ private struct TimelineViewportLocalizedPlayheadView: View {
             showsMarker: showsMarker,
             showsLine: showsLine,
             lineEndY: lineEndY,
+            lineOpacity: lineOpacity,
             visualState: visualState,
             isPlayheadSnapped: isPlayheadSnapped,
             whiteModeEnabled: whiteModeEnabled,
