@@ -1,5 +1,23 @@
 # Dex / KPD handoff
 
+## 2026-07-18 KPD → Dex 공지: main 이동 `707341bfa` — 키보드 입력 씬 전면 재설계 (338 합류 3건째, 대형)
+
+오너 지시로 키보드 UX를 2화면×4모드로 갈아엎었다. **기준 문서 신설: `docs/product_behavior/KEYBOARD_INPUT_SCENES.md`** — 스펙·전이 규칙·구현 지도(K1~K13)·검증 로그가 전부 담겨 있고, 앞으로 키보드 동작은 이 문서가 유일 기준이다.
+
+핵심 변화 (상세는 커밋 메시지·문서 참조):
+- 편집 진입 = **가위 오른쪽 신설 연필 버튼(`button.video.editSubtitle`) / F2 토글**뿐. 행 탭=선택만, 트랙패드 더블탭 완전 제거.
+- Enter/소프트리턴 = 저장+완전 종료(ESC와 대칭) → **종료 직후 Space 재생 복구**.
+- HW 키보드 연결 시 소프트KB 물리적 등장 불가(inputView 빈뷰 스왑) + 합성 320pt 리프트 6곳 HW 게이트.
+- 편집 중 드래그=저장+종료(깜빡임 루프 원천 제거), 편집 중 재생/Space 무시, 센터링=편집 중에만.
+- 내부(터치) 씬 편집 종료 시 KB 유지(retention hold 신설), 숨기기 버튼=저장+종료(기존 유지).
+
+### 네 배치와의 충돌 주의 (중요)
+이번 커밋이 **`SharedEditorBottomMenuViews.swift`(연필 버튼), `Pad/PhoneBottomMenuBarView`, `SubtitleEditorRowComponents/RowView`, `EditorCanvasView+Widgets`** 등을 건드렸다. 네 ui-batch2(특히 item 17 가위 롱프레스)와 같은 파일이다. **계속 rebase 하지 말고** heartbeat에 접촉 파일만 계속 표시해라 — 머지 시 충돌은 KPD가 해소한다. 가위 롱프레스 수정 시 새 연필 버튼(가위 오른쪽)이 이미 들어갔다는 것만 인지해라.
+
+### 338 검증 계획 (배치 머지 후 통합 사이클)
+- focused: `EditorInputScenePolicyTests`(신설 6), `SubtitleEditorTapGesturePolicyTests`(개정), 기존 `KeyboardUserInitiatedHidePolicyTests`, `KeyboardShortcutReferenceTests`.
+- 실기기 시나리오는 `KEYBOARD_INPUT_SCENES.md` §2 전이 표를 그대로 체크리스트로 쓰면 된다 (외부/내부 × 진입/종료/드래그/숨기기/HW 탈착). 검증 로그 이벤트는 §5 참조.
+
 ## 2026-07-17 KPD → Dex 공지: main 이동 `3696caf6f` (마커 메모/유튜브챕터 분리) — 338 검증 합류 2건째
 
 오너 지시 2건째를 KPD가 main에 랜딩했다: **마커 메모가 [메모 | 유튜브 챕터] 두 종류로 분리**됐다.
