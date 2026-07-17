@@ -145,4 +145,17 @@ extension VolumeSliderWindowOverlayManager: UIGestureRecognizerDelegate {
         _ gestureRecognizer: UIGestureRecognizer,
         shouldRequireFailureOf otherGestureRecognizer: UIGestureRecognizer
     ) -> Bool { false }
+
+    /// The overlay is a window subview with no SwiftUI hit-testing above it, so a
+    /// palm resting over it drives volume: iOS reports a palm as `.direct`, the same
+    /// as a finger, and there is no palm touch type to test for. While the Pencil is
+    /// live only Pencil touches may move this slider. Per-touch rather than
+    /// `allowedTouchTypes`, which nothing would update when the policy arms
+    /// mid-session. Dormant, `shouldIgnore` is false and every touch passes as before.
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldReceive touch: UITouch
+    ) -> Bool {
+        !PencilInputPolicy.shouldIgnore(touch)
+    }
 }

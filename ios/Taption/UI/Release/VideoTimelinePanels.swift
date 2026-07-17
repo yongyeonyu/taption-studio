@@ -2509,11 +2509,14 @@ struct TimelineSegmentTapRecognizerOverlay: UIViewRepresentable {
 
         let singleTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleSingleTap(_:)))
         singleTap.numberOfTapsRequired = 1
+        singleTap.delegate = context.coordinator
         let doubleTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleDoubleTap(_:)))
         doubleTap.numberOfTapsRequired = 2
+        doubleTap.delegate = context.coordinator
         let longPress = UILongPressGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleLongPress(_:)))
         longPress.minimumPressDuration = SubtitleSegmentLongPressMergeGesturePolicy.activationDuration
         longPress.allowableMovement = SubtitleSegmentLongPressMergeGesturePolicy.maximumTouchTravel
+        longPress.delegate = context.coordinator
         singleTap.require(toFail: doubleTap)
         singleTap.require(toFail: longPress)
 
@@ -2534,7 +2537,7 @@ struct TimelineSegmentTapRecognizerOverlay: UIViewRepresentable {
         context.coordinator.onLongPressCancelled = onLongPressCancelled
     }
 
-    final class Coordinator: NSObject {
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var onSingleTap: (CGFloat) -> Void
         var onDoubleTap: () -> Void
         var onDoubleTapAt: ((CGFloat) -> Void)?
@@ -2563,6 +2566,21 @@ struct TimelineSegmentTapRecognizerOverlay: UIViewRepresentable {
             self.onLongPressChanged = onLongPressChanged
             self.onLongPressEnded = onLongPressEnded
             self.onLongPressCancelled = onLongPressCancelled
+        }
+
+        // A palm arrives as `.direct`, byte-identical to a deliberate finger, so
+        // touch type is the only thing separating them. The long press merges
+        // segments and a resting palm satisfies both `minimumPressDuration` and
+        // `allowableMovement` by doing nothing at all, so an unfiltered palm
+        // destroys subtitle boundaries just by staying still.
+        // Asked per touch rather than pinned via `allowedTouchTypes`, because the
+        // policy can arm mid-session and a static array would not hear about it.
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldReceive touch: UITouch
+        ) -> Bool {
+            PencilInputPolicy.noteTouches([touch])
+            return !PencilInputPolicy.shouldIgnore(touch)
         }
 
         @objc func handleSingleTap(_ recognizer: UITapGestureRecognizer) {

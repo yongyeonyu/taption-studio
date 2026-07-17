@@ -170,17 +170,23 @@ struct VideoWidgetKeyboardPreservingTouchOverlay: UIViewRepresentable {
         private var initialTouchPoint: CGPoint?
         private var didExceedTapMovementTolerance = false
 
+        // Tap-only, so a rejected palm costs nothing here — while a palm that is
+        // let through steals the origin this tap is measured from.
         override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+            PencilInputPolicy.noteTouches(touches)
             super.touchesBegan(touches, with: event)
-            initialTouchPoint = touches.first?.location(in: self)
+            guard !PencilInputPolicy.rejectsAll(touches) else { return }
+            initialTouchPoint = PencilInputPolicy.admissible(touches).first?.location(in: self)
             didExceedTapMovementTolerance = false
             beginTouchIfNeeded()
         }
 
+        // A palm sliding across the panel must not spend the Pencil's movement
+        // tolerance and turn its tap into a drag.
         override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
             super.touchesMoved(touches, with: event)
             guard let initialTouchPoint,
-                  let currentPoint = touches.first?.location(in: self) else {
+                  let currentPoint = PencilInputPolicy.admissible(touches).first?.location(in: self) else {
                 return
             }
             let distance = hypot(
@@ -192,14 +198,24 @@ struct VideoWidgetKeyboardPreservingTouchOverlay: UIViewRepresentable {
             }
         }
 
+        // A palm lifting is not a tap. Only the tap is the policy's to refuse,
+        // though: the policy arms mid-gesture, so a finger admitted while dormant
+        // reports itself inadmissible by the time it lifts, and gating the
+        // teardown on that answer would stick `isTouchActive` true — which
+        // `beginTouchIfNeeded` reads as "already tracking", killing every later
+        // touch on this overlay for the rest of the process. The session is opened
+        // by a lift-or-cancel always closing it, so both must, unconditionally.
         override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
             super.touchesEnded(touches, with: event)
-            if !didExceedTapMovementTolerance {
+            if !PencilInputPolicy.rejectsAll(touches), !didExceedTapMovementTolerance {
                 onTap()
             }
             endTouchIfNeeded()
         }
 
+        // PalmRejectionSwallowGestureRecognizer's cancelsTouchesInView routes the
+        // most easily-mistaken touches through here, so this is the last path that
+        // may refuse to clean up.
         override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
             super.touchesCancelled(touches, with: event)
             endTouchIfNeeded()

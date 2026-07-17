@@ -844,6 +844,11 @@ private struct LandscapeEditingVideoCornerHitSurface: UIViewRepresentable {
         private var didLogPointInside = false
         private var didLogWindowGestureRejected = false
         private var touchStartX: CGFloat?
+        // The touch `touchesBegan` admitted, and the only thing the terminal
+        // phases may consult. The policy arms mid-gesture, so a resize begun while
+        // dormant must still be able to finish: re-asking on the way out would
+        // strand `touchStartX` and leave the coordinator mid-resize permanently.
+        private var trackedTouch: UITouch?
         private var windowPanGR: UIPanGestureRecognizer?
         private var isWindowPanningHandle = false
 
@@ -1050,24 +1055,30 @@ private struct LandscapeEditingVideoCornerHitSurface: UIViewRepresentable {
             return inside
         }
 
+        // This surface is forced topmost, so it sees the palm before anything
+        // beneath it can: without a type filter a palm resting near the handle
+        // starts a resize that the Pencil never asked for.
         override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+            PencilInputPolicy.noteTouches(touches)
             super.touchesBegan(touches, with: event)
-            guard let touch = touches.first else { return }
+            guard let touch = PencilInputPolicy.admissible(touches).first else { return }
+            trackedTouch = touch
             touchStartX = touch.location(in: self).x
             coordinator?.handleTouchBegan(hitSurface: "uikit_raw_touch_overlay")
         }
 
         override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
             super.touchesMoved(touches, with: event)
-            guard let touch = touches.first else { return }
+            guard let touch = PencilInputPolicy.admissible(touches).first else { return }
             let translationX = touch.location(in: self).x - (touchStartX ?? touch.location(in: self).x)
             coordinator?.handleTouchMoved(translationX: translationX)
         }
 
         override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
             super.touchesEnded(touches, with: event)
-            guard let touch = touches.first else { return }
+            guard let touch = trackedTouch, touches.contains(touch) else { return }
             let translationX = touch.location(in: self).x - (touchStartX ?? touch.location(in: self).x)
+            trackedTouch = nil
             coordinator?.handleTouchEnded(
                 translationX: translationX,
                 hitSurface: "uikit_raw_touch_overlay"
@@ -1075,14 +1086,17 @@ private struct LandscapeEditingVideoCornerHitSurface: UIViewRepresentable {
             touchStartX = nil
         }
 
+        // A palm's cancellation must not tear down the resize the Pencil is
+        // driving, nor clear the origin that resize is still measured against —
+        // tracked-ness already says so, since the palm was refused at began.
+        // PalmRejectionSwallowGestureRecognizer's cancelsTouchesInView routes the
+        // most easily-mistaken touches through here, so consulting the policy
+        // again would strand precisely the resize it is meant to protect.
         override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
             super.touchesCancelled(touches, with: event)
-            let translationX: CGFloat
-            if let touch = touches.first {
-                translationX = touch.location(in: self).x - (touchStartX ?? touch.location(in: self).x)
-            } else {
-                translationX = 0
-            }
+            guard let touch = trackedTouch, touches.contains(touch) else { return }
+            let translationX = touch.location(in: self).x - (touchStartX ?? touch.location(in: self).x)
+            trackedTouch = nil
             coordinator?.handleTouchCancelled(
                 translationX: translationX,
                 hitSurface: "uikit_raw_touch_overlay"
