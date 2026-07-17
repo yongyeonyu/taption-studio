@@ -480,7 +480,7 @@ struct VideoPlayerPanelView: View {
                 }
                 .overlay(alignment: .topLeading) {
                     if isVideoLoaded {
-                        HStack(alignment: .top, spacing: compact ? 6 : 8) {
+                        HStack(alignment: .top, spacing: 2) {
                             if isPhone, let phoneTopMenuOverlay {
                                 phoneTopMenuOverlay
                                     .zIndex(20_000)
@@ -872,13 +872,13 @@ private struct VideoCanvasAdjustModeButton: View {
             }
             .foregroundStyle(foregroundColor)
             .padding(.horizontal, compact ? 8 : 10)
-            .frame(height: compact ? 30 : 34)
+            .frame(height: compact ? 22 : 24)
             .background(backgroundColor)
             .overlay(
                 RoundedRectangle(cornerRadius: 0)
                     .stroke(borderColor, lineWidth: 1)
             )
-            .frame(minWidth: compact ? 84 : 96, minHeight: 44, alignment: .leading)
+            .frame(minWidth: compact ? 84 : 96, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

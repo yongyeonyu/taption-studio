@@ -15,7 +15,7 @@ struct EditorCloseIndicatorView: View {
     var body: some View {
         ZStack {
             Circle()
-                .fill(palette.panelBackground.opacity(0.86))
+                .fill(palette.surfaceRecessed.opacity(0.92))
             Circle()
                 .fill(Color.red.opacity(EditorCloseIndicatorVisualContract.redDimOpacity))
                 .frame(
@@ -288,13 +288,13 @@ struct VideoCanvasControlsMenuView: View {
             }
             .foregroundStyle(editorInterfaceSettings.palette.primaryText.opacity(0.96))
             .padding(.horizontal, compact ? 8 : 10)
-            .frame(height: compact ? 30 : 34)
+            .frame(height: compact ? 22 : 24)
             .background(Color.black.opacity(0.50))
             .overlay(
                 RoundedRectangle(cornerRadius: 0)
                     .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
             )
-            .frame(minWidth: compact ? 96 : 112, minHeight: 44, alignment: .leading)
+            .frame(minWidth: compact ? 96 : 112, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -743,6 +743,8 @@ struct VideoSourceStatusView: View {
             }
             .padding(.horizontal, compact ? 8 : 10)
             .padding(.vertical, compact ? 5 : 6)
+            .background(editorInterfaceSettings.palette.surfaceRecessed.opacity(0.92))
+            .cornerRadius(3)
             .frame(maxWidth: .infinity, alignment: .trailing)
             .shadow(
                 color: Color.black.opacity(VideoSourceStatusChromePolicy.textShadowOpacity),

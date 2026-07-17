@@ -97,6 +97,16 @@ final class SubtitleEditorRowTextLayoutCache: ObservableObject {
 }
 
 enum SubtitleEditorPanelLayoutMetrics {
+    /// Height reserved above the first subtitle row for the floating
+    /// search/close rail (34pt close hit target + 6pt top padding). The rail
+    /// is lifted into the reserved status strip by `topMenuRailLift`, so the
+    /// same lift is credited back — mirroring the video panel's baselineY
+    /// reservation. Without this the first rows (and their Del column)
+    /// rendered underneath the rail and climbed into the top strip.
+    static func topActionRailReservation(topMenuRailLift: CGFloat) -> CGFloat {
+        max(0, 6 + 34 - max(0, topMenuRailLift))
+    }
+
     static let systemScrollbarWidth: CGFloat = 4
     static let alwaysVisibleScrollbarWidth: CGFloat = systemScrollbarWidth * 2
     // Expand the touch target by the old editor/video split-handle thickness.

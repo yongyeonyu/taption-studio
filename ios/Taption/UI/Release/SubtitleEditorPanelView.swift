@@ -114,6 +114,16 @@ struct SubtitleEditorPanelView: View {
         )
         BorderPanel(title: AppUIStrings.subtitleEditorPanelTitle, showsTitle: false, drawsBorder: false) {
             VStack(spacing: 0) {
+                // Non-scrolling reservation for the floating search/close
+                // rail: rows start below it instead of sliding underneath,
+                // and never climb into the reserved top strip.
+                Color.clear
+                    .frame(
+                        height: SubtitleEditorPanelLayoutMetrics.topActionRailReservation(
+                            topMenuRailLift: topMenuRailLift
+                        )
+                    )
+                    .accessibilityHidden(true)
                 Group {
                     if subtitles.isEmpty {
                         Text(appUILocalization.text(AppUIStrings.emptySubtitlesMessage))

@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// User-selectable accent theme for the dark editor chrome (C1).
-/// Base surfaces stay a shared warm graphite; only the primary/selection accent
+/// Base surfaces stay a shared neutral graphite; only the primary/selection accent
 /// hue changes. Owner-confirmed shades: Set ① (Tokyo Night family).
 enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
     case blue
@@ -85,7 +85,7 @@ struct EditorChromePalette {
     /// Shared surface for the floating dark popups (touch-widget menus, marker
     /// memo, playhead knob actions) that render dark chrome regardless of white
     /// mode. Retuned from the legacy near-black #090A0B to the Claude-tone ramp.
-    static let darkPopupSurface = Color(red: 59.0 / 255.0, green: 58.0 / 255.0, blue: 55.0 / 255.0) // #3B3A37
+    static let darkPopupSurface = Color(red: 58.0 / 255.0, green: 58.0 / 255.0, blue: 58.0 / 255.0) // #3A3A3A
 
     private var whiteModeTeal: Color {
         Color(red: 0.098, green: 0.616, blue: 0.420)
@@ -105,36 +105,36 @@ struct EditorChromePalette {
 
     // MARK: - Warm graphite dark base ("Claude tone", owner-confirmed C1 Base A)
 
-    private var warmAppBackground: Color {
-        Color(red: 38.0 / 255.0, green: 38.0 / 255.0, blue: 36.0 / 255.0) // #262624 (Claude chat base)
+    private var neutralAppBackground: Color {
+        Color(red: 37.0 / 255.0, green: 37.0 / 255.0, blue: 37.0 / 255.0) // #252525 (neutral gray, owner: Procreate tone)
     }
 
-    private var warmPanelBackground: Color {
-        Color(red: 48.0 / 255.0, green: 48.0 / 255.0, blue: 46.0 / 255.0) // #30302E
+    private var neutralPanelBackground: Color {
+        Color(red: 47.0 / 255.0, green: 47.0 / 255.0, blue: 47.0 / 255.0) // #2F2F2F
     }
 
-    private var warmElevatedBackground: Color {
-        Color(red: 59.0 / 255.0, green: 58.0 / 255.0, blue: 55.0 / 255.0) // #3B3A37
+    private var neutralElevatedBackground: Color {
+        Color(red: 58.0 / 255.0, green: 58.0 / 255.0, blue: 58.0 / 255.0) // #3A3A3A
     }
 
-    private var warmRecessedBackground: Color {
-        Color(red: 31.0 / 255.0, green: 30.0 / 255.0, blue: 28.0 / 255.0) // #1F1E1C
+    private var neutralRecessedBackground: Color {
+        Color(red: 30.0 / 255.0, green: 30.0 / 255.0, blue: 30.0 / 255.0) // #1E1E1E
     }
 
-    private var warmToolbarBackground: Color {
-        Color(red: 43.0 / 255.0, green: 43.0 / 255.0, blue: 41.0 / 255.0) // #2B2B29
+    private var neutralToolbarBackground: Color {
+        Color(red: 42.0 / 255.0, green: 42.0 / 255.0, blue: 42.0 / 255.0) // #2A2A2A
     }
 
-    private var warmPrimaryText: Color {
-        Color(red: 236.0 / 255.0, green: 234.0 / 255.0, blue: 227.0 / 255.0) // #ECEAE3
+    private var neutralPrimaryText: Color {
+        Color(red: 232.0 / 255.0, green: 232.0 / 255.0, blue: 232.0 / 255.0) // #E8E8E8
     }
 
-    private var warmSecondaryText: Color {
-        Color(red: 184.0 / 255.0, green: 180.0 / 255.0, blue: 172.0 / 255.0) // #B8B4AC
+    private var neutralSecondaryText: Color {
+        Color(red: 179.0 / 255.0, green: 179.0 / 255.0, blue: 179.0 / 255.0) // #B3B3B3
     }
 
-    private var warmMutedText: Color {
-        Color(red: 138.0 / 255.0, green: 134.0 / 255.0, blue: 126.0 / 255.0) // #8A867E
+    private var neutralMutedText: Color {
+        Color(red: 133.0 / 255.0, green: 133.0 / 255.0, blue: 133.0 / 255.0) // #858585
     }
 
     /// Active dark-mode accent hue (drives primary/selection chrome + derived fills).
@@ -145,13 +145,13 @@ struct EditorChromePalette {
     var appBackground: Color {
         isWhiteModeEnabled
             ? Color(red: 0.947, green: 0.952, blue: 0.960)
-            : warmAppBackground
+            : neutralAppBackground
     }
 
     var panelBackground: Color {
         isWhiteModeEnabled
             ? Color(red: 0.972, green: 0.976, blue: 0.982)
-            : warmPanelBackground
+            : neutralPanelBackground
     }
 
     /// Recessed working wells (global mini-map, trackpad touch surface) sit a
@@ -159,7 +159,7 @@ struct EditorChromePalette {
     var surfaceRecessed: Color {
         isWhiteModeEnabled
             ? Color(red: 0.958, green: 0.962, blue: 0.968)
-            : warmRecessedBackground
+            : neutralRecessedBackground
     }
 
     /// Floating control strips (transport pill, zoom toolbar, keyboard edit
@@ -167,7 +167,7 @@ struct EditorChromePalette {
     var toolbarBackground: Color {
         isWhiteModeEnabled
             ? Color(red: 0.968, green: 0.972, blue: 0.978)
-            : warmToolbarBackground
+            : neutralToolbarBackground
     }
 
     var panelBackgroundAlt: Color {
@@ -191,19 +191,19 @@ struct EditorChromePalette {
     var primaryText: Color {
         isWhiteModeEnabled
             ? Color(red: 0.094, green: 0.106, blue: 0.137)
-            : warmPrimaryText
+            : neutralPrimaryText
     }
 
     var secondaryText: Color {
         isWhiteModeEnabled
             ? Color(red: 0.286, green: 0.322, blue: 0.392)
-            : warmSecondaryText
+            : neutralSecondaryText
     }
 
     var mutedText: Color {
         isWhiteModeEnabled
             ? Color(red: 0.430, green: 0.468, blue: 0.542)
-            : warmMutedText
+            : neutralMutedText
     }
 
     var faintText: Color {
@@ -221,7 +221,7 @@ struct EditorChromePalette {
     var popupBackground: Color {
         isWhiteModeEnabled
             ? Color(red: 0.977, green: 0.984, blue: 0.992)
-            : warmElevatedBackground
+            : neutralElevatedBackground
     }
 
     var popupBorder: Color {

@@ -5,8 +5,11 @@ import Photos
 import os
 
 struct WaveformProgressApplicationState: Equatable {
-    static let maximumProgressLogCount = 4
-    static let minimumElapsedDeltaMilliseconds = 2_000
+    // Relaxed with WaveformProgressPublishPolicy: partial waveforms apply
+    // early and often so the track fills in visibly instead of appearing
+    // only when extraction completes.
+    static let maximumProgressLogCount = 16
+    static let minimumElapsedDeltaMilliseconds = 500
 
     private(set) var requestID: UUID?
     private(set) var loggedProgressCount = 0

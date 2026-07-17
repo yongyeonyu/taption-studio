@@ -693,8 +693,18 @@ struct EditorWidgetLayoutTests {
         #expect(layout.verticalSplitY == layout.topHeight)
         #expect(layout.cornerHandleFrame.width == EditorLayoutLHandleTouchTarget.normalSize.width)
         #expect(layout.cornerHandleFrame.height == EditorLayoutLHandleTouchTarget.normalSize.height)
-        #expect(layout.cornerHandleFrame.minX == layout.topHorizontalInset + layout.subtitleWidth + layout.splitHandleReservedWidth)
-        #expect(layout.cornerHandleFrame.minY == layout.topHeight - EditorLayoutSplitHandleMetrics.handleSize)
+        // The handle frame is shifted outward so the visible L strokes sit
+        // left of and below the video's bottom-left corner, not painted
+        // over the video.
+        #expect(
+            layout.cornerHandleFrame.minX
+                == layout.topHorizontalInset + layout.subtitleWidth + layout.splitHandleReservedWidth
+                - EditorLayoutSplitHandleMetrics.cornerHandleOutwardShiftX
+        )
+        #expect(
+            layout.cornerHandleFrame.minY
+                == layout.topHeight - EditorLayoutSplitHandleMetrics.cornerHandleOutwardShiftY
+        )
         #expect(layout.cornerHandleFrame.maxY > layout.topHeight)
         #expect(layout.preference.subtitleWidthFraction == 0.60)
         // Owner default: the waveform track's horizontal midline (below the

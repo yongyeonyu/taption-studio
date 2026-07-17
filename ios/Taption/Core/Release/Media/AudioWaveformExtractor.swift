@@ -58,11 +58,46 @@ enum AudioWaveformExtractor {
         extractionPolicy: ExtractionPolicy,
         progressHandler: (@Sendable (WaveformPeakResult) -> Void)?
     ) throws -> WaveformPeakResult {
+        // Display peaks (≤96 points/sec) only need the amplitude envelope,
+        // so decode 16kHz mono instead of the source's native rate/channels
+        // — the AVAssetReader decode volume (the dominant waveform-load
+        // cost) drops ~6-12x on typical 48kHz stereo media. Some readers
+        // reject sample-rate conversion (the pinned reason base
+        // pcmOutputSettings carries no AVSampleRateKey), so fall back to
+        // the native-rate decode rather than losing the waveform.
+        if let downsampled = try? readPeaks(
+            from: asset,
+            track: track,
+            duration: duration,
+            extractionPolicy: extractionPolicy,
+            outputSettings: displayPCMOutputSettings(),
+            progressHandler: progressHandler
+        ), !downsampled.waveform.isEmpty {
+            return downsampled
+        }
+        return try readPeaks(
+            from: asset,
+            track: track,
+            duration: duration,
+            extractionPolicy: extractionPolicy,
+            outputSettings: pcmOutputSettings(),
+            progressHandler: progressHandler
+        )
+    }
+
+    private static func readPeaks(
+        from asset: AVAsset,
+        track: AVAssetTrack,
+        duration: TimeInterval,
+        extractionPolicy: ExtractionPolicy,
+        outputSettings: [String: Any],
+        progressHandler: (@Sendable (WaveformPeakResult) -> Void)?
+    ) throws -> WaveformPeakResult {
         let reader = try AVAssetReader(asset: asset)
         var exceptionMessage: NSString?
         guard let output = AISSAssetReaderOutputFactory.trackOutput(
             for: track,
-            outputSettings: pcmOutputSettings(),
+            outputSettings: outputSettings,
             exceptionMessage: &exceptionMessage
         ) else {
             return WaveformPeakResult(waveform: [], duration: duration)
@@ -144,6 +179,16 @@ enum AudioWaveformExtractor {
             AVLinearPCMIsBigEndianKey: false,
             AVLinearPCMIsNonInterleaved: false
         ]
+    }
+
+    /// Display-waveform decode settings: 16kHz mono. Used as the first
+    /// attempt in `readPeaks` with a native-rate fallback; other extraction
+    /// paths (VAD/combined, speech) own their settings separately.
+    static func displayPCMOutputSettings() -> [String: Any] {
+        var settings = pcmOutputSettings()
+        settings[AVSampleRateKey] = 16_000
+        settings[AVNumberOfChannelsKey] = 1
+        return settings
     }
 
     private static func appendPeaks(
@@ -416,11 +461,15 @@ nonisolated struct WaveformProgressPublishState: Equatable, Sendable {
 }
 
 enum WaveformProgressPublishPolicy {
-    nonisolated static let firstPublishDelay: TimeInterval = 0.75
-    nonisolated static let minimumInterval: TimeInterval = 2.0
-    nonisolated static let minimumFractionDelta: Double = 0.12
+    // Owner: waveform loading FEELS slow — much of that was these throttles
+    // (first paint gated 0.75s, then one update per 2s). The partial apply
+    // is cheap (low-resolution cache path, main-actor apply is measured in
+    // single-digit ms), so publish early and often instead.
+    nonisolated static let firstPublishDelay: TimeInterval = 0.2
+    nonisolated static let minimumInterval: TimeInterval = 0.5
+    nonisolated static let minimumFractionDelta: Double = 0.05
     nonisolated static let nearCompletionFraction: Double = 0.985
-    nonisolated static let maximumPublishCount = 8
+    nonisolated static let maximumPublishCount = 24
 
     nonisolated static func shouldPublish(
         totalPeakCount: Int,
