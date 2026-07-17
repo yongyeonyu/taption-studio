@@ -103,8 +103,17 @@ enum SubtitleEditorPanelLayoutMetrics {
     /// same lift is credited back — mirroring the video panel's baselineY
     /// reservation. Without this the first rows (and their Del column)
     /// rendered underneath the rail and climbed into the top strip.
+    /// The rail's top padding — SubtitleEditorPanelView applies this same
+    /// constant, so the reservation and the view cannot drift.
+    static let topActionRailTopPadding: CGFloat = 2
+
     static func topActionRailReservation(topMenuRailLift: CGFloat) -> CGFloat {
-        max(0, 2 + 34 - max(0, topMenuRailLift))
+        max(
+            0,
+            topActionRailTopPadding
+                + EditorCloseIndicatorVisualContract.hitTargetSize
+                - max(0, topMenuRailLift)
+        )
     }
 
     static let systemScrollbarWidth: CGFloat = 4

@@ -64,25 +64,50 @@ enum AudioWaveformExtractor {
         // cost) drops ~6-12x on typical 48kHz stereo media. Some readers
         // reject sample-rate conversion (the pinned reason base
         // pcmOutputSettings carries no AVSampleRateKey), so fall back to
-        // the native-rate decode rather than losing the waveform.
-        if let downsampled = try? readPeaks(
+        // the native-rate decode on ANY downsampled-reader failure —
+        // including mid-decode failure, which used to ship a silently
+        // truncated waveform. Cancellation is its own outcome so a user
+        // leaving the editor does not pay a pointless second reader.
+        switch try readPeaks(
             from: asset,
             track: track,
             duration: duration,
             extractionPolicy: extractionPolicy,
             outputSettings: displayPCMOutputSettings(),
             progressHandler: progressHandler
-        ), !downsampled.waveform.isEmpty {
-            return downsampled
+        ) {
+        case .completed(let result):
+            return result
+        case .cancelled:
+            return WaveformPeakResult(waveform: [], duration: duration)
+        case .failed:
+            break
         }
-        return try readPeaks(
+        switch try readPeaks(
             from: asset,
             track: track,
             duration: duration,
             extractionPolicy: extractionPolicy,
             outputSettings: pcmOutputSettings(),
             progressHandler: progressHandler
-        )
+        ) {
+        case .completed(let result):
+            return result
+        case .cancelled:
+            return WaveformPeakResult(waveform: [], duration: duration)
+        case .failed(let partial):
+            // Legacy native-path behavior: a mid-decode failure keeps the
+            // decoded prefix rather than dropping the waveform entirely.
+            return partial
+        }
+    }
+
+    private enum PeakReadOutcome {
+        case completed(WaveformPeakResult)
+        case cancelled
+        /// Reader refused the settings before decode, or failed mid-decode;
+        /// carries whatever prefix was decoded (possibly empty).
+        case failed(partial: WaveformPeakResult)
     }
 
     private static func readPeaks(
@@ -92,7 +117,7 @@ enum AudioWaveformExtractor {
         extractionPolicy: ExtractionPolicy,
         outputSettings: [String: Any],
         progressHandler: (@Sendable (WaveformPeakResult) -> Void)?
-    ) throws -> WaveformPeakResult {
+    ) throws -> PeakReadOutcome {
         let reader = try AVAssetReader(asset: asset)
         var exceptionMessage: NSString?
         guard let output = AISSAssetReaderOutputFactory.trackOutput(
@@ -100,16 +125,16 @@ enum AudioWaveformExtractor {
             outputSettings: outputSettings,
             exceptionMessage: &exceptionMessage
         ) else {
-            return WaveformPeakResult(waveform: [], duration: duration)
+            return .failed(partial: WaveformPeakResult(waveform: [], duration: duration))
         }
         output.alwaysCopiesSampleData = false
         guard reader.canAdd(output) else {
-            return WaveformPeakResult(waveform: [], duration: duration)
+            return .failed(partial: WaveformPeakResult(waveform: [], duration: duration))
         }
 
         reader.add(output)
         guard reader.startReading() else {
-            return WaveformPeakResult(waveform: [], duration: duration)
+            return .failed(partial: WaveformPeakResult(waveform: [], duration: duration))
         }
 
         let points = max(1, Int(duration * Double(extractionPolicy.pointsPerSecond)))
@@ -140,13 +165,15 @@ enum AudioWaveformExtractor {
         }
         if Task.isCancelled {
             reader.cancelReading()
-            return WaveformPeakResult(waveform: [], duration: duration)
+            return .cancelled
         }
 
         guard reader.status == .completed || reader.status == .reading else {
-            return WaveformPeakResult(waveform: WaveformPeaks.normalize(peaks), duration: duration)
+            return .failed(
+                partial: WaveformPeakResult(waveform: WaveformPeaks.normalize(peaks), duration: duration)
+            )
         }
-        return WaveformPeakResult(waveform: WaveformPeaks.normalize(peaks), duration: duration)
+        return .completed(WaveformPeakResult(waveform: WaveformPeaks.normalize(peaks), duration: duration))
     }
 
     private static func publishProgressIfNeeded(

@@ -166,7 +166,12 @@ struct VideoWidgetKeyboardPreservingTouchOverlay: UIViewRepresentable {
         var onTouchBegan: () -> Void = {}
         var onTouchEnded: () -> Void = {}
         var onTap: () -> Void = {}
-        private var isTouchActive = false
+        // The touch that OWNS the keyboard-preserving session. Ownership, not
+        // the policy, gates the teardown: a rejected palm lifting mid-stroke
+        // used to close the session out from under the still-down Pencil and
+        // wipe the tap-tolerance state, so the Pencil's eventual lift fired a
+        // spurious tap after a long drag.
+        private weak var sessionTouch: UITouch?
         private var initialTouchPoint: CGPoint?
         private var didExceedTapMovementTolerance = false
 
@@ -175,20 +180,28 @@ struct VideoWidgetKeyboardPreservingTouchOverlay: UIViewRepresentable {
         override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
             PencilInputPolicy.noteTouches(touches)
             super.touchesBegan(touches, with: event)
-            guard !PencilInputPolicy.rejectsAll(touches) else { return }
-            initialTouchPoint = PencilInputPolicy.admissible(touches).first?.location(in: self)
+            if sessionTouch == nil, initialTouchPoint != nil {
+                // The weak owner was reclaimed without our ended/cancelled
+                // running (defensive): close the stale session before a new
+                // one may begin, so onTouchBegan/onTouchEnded stay paired.
+                endSessionIfNeeded()
+            }
+            guard sessionTouch == nil,
+                  let admitted = PencilInputPolicy.admissible(touches).first else { return }
+            sessionTouch = admitted
+            initialTouchPoint = admitted.location(in: self)
             didExceedTapMovementTolerance = false
-            beginTouchIfNeeded()
+            onTouchBegan()
         }
 
         // A palm sliding across the panel must not spend the Pencil's movement
-        // tolerance and turn its tap into a drag.
+        // tolerance and turn its tap into a drag — only the session owner's
+        // movement counts.
         override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
             super.touchesMoved(touches, with: event)
-            guard let initialTouchPoint,
-                  let currentPoint = PencilInputPolicy.admissible(touches).first?.location(in: self) else {
-                return
-            }
+            guard let sessionTouch, touches.contains(sessionTouch),
+                  let initialTouchPoint else { return }
+            let currentPoint = sessionTouch.location(in: self)
             let distance = hypot(
                 currentPoint.x - initialTouchPoint.x,
                 currentPoint.y - initialTouchPoint.y
@@ -198,43 +211,36 @@ struct VideoWidgetKeyboardPreservingTouchOverlay: UIViewRepresentable {
             }
         }
 
-        // A palm lifting is not a tap. Only the tap is the policy's to refuse,
-        // though: the policy arms mid-gesture, so a finger admitted while dormant
-        // reports itself inadmissible by the time it lifts, and gating the
-        // teardown on that answer would stick `isTouchActive` true — which
-        // `beginTouchIfNeeded` reads as "already tracking", killing every later
-        // touch on this overlay for the rest of the process. The session is opened
-        // by a lift-or-cancel always closing it, so both must, unconditionally.
+        // Only the session owner's lift is a tap candidate and only it closes
+        // the session. Ownership is decided once at .began (tracked-ness), so
+        // the policy arming mid-gesture cannot strand the session open, and a
+        // palm's lift cannot close someone else's.
         override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
             super.touchesEnded(touches, with: event)
-            if !PencilInputPolicy.rejectsAll(touches), !didExceedTapMovementTolerance {
+            guard let sessionTouch, touches.contains(sessionTouch) else { return }
+            if !didExceedTapMovementTolerance {
                 onTap()
             }
-            endTouchIfNeeded()
+            endSessionIfNeeded()
         }
 
-        // PalmRejectionSwallowGestureRecognizer's cancelsTouchesInView routes the
+        // System cancellation (gesture takeover, incoming call, etc.) routes the
         // most easily-mistaken touches through here, so this is the last path that
-        // may refuse to clean up.
+        // may refuse to clean up — but still only for the owning touch.
         override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
             super.touchesCancelled(touches, with: event)
-            endTouchIfNeeded()
+            guard let sessionTouch, touches.contains(sessionTouch) else { return }
+            endSessionIfNeeded()
         }
 
         override func removeFromSuperview() {
-            endTouchIfNeeded()
+            endSessionIfNeeded()
             super.removeFromSuperview()
         }
 
-        private func beginTouchIfNeeded() {
-            guard !isTouchActive else { return }
-            isTouchActive = true
-            onTouchBegan()
-        }
-
-        private func endTouchIfNeeded() {
-            guard isTouchActive else { return }
-            isTouchActive = false
+        private func endSessionIfNeeded() {
+            guard sessionTouch != nil || initialTouchPoint != nil else { return }
+            sessionTouch = nil
             initialTouchPoint = nil
             didExceedTapMovementTolerance = false
             onTouchEnded()
@@ -310,7 +316,9 @@ struct VideoCanvasControlsMenuView: View {
                 RoundedRectangle(cornerRadius: 0)
                     .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
             )
-            .frame(minWidth: compact ? 96 : 112, alignment: .leading)
+            // Slim 22/24pt visual, 44pt hit target (HIG minimum) — the
+            // transparent outer frame is the tappable area.
+            .frame(minWidth: compact ? 96 : 112, minHeight: 44, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

@@ -224,6 +224,7 @@ extension ContentViewModel {
             logAutomation(
                 "editor_settings_updated",
                 fields: [
+                    "playhead_slice_action": .string(normalized.playheadSliceAction.rawValue),
                     "invert_trackpad_direction": .bool(normalized.invertsTrackpadDirection),
                     "trackpad_horizontal_sensitivity_step": .double(normalized.trackpadHorizontalSensitivityStep),
                     "trackpad_horizontal_sensitivity_multiplier": .double(

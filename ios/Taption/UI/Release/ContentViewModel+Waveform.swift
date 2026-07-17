@@ -8,8 +8,12 @@ struct WaveformProgressApplicationState: Equatable {
     // Relaxed with WaveformProgressPublishPolicy: partial waveforms apply
     // early and often so the track fills in visibly instead of appearing
     // only when extraction completes.
-    static let maximumProgressLogCount = 16
-    static let minimumElapsedDeltaMilliseconds = 500
+    // Matches WaveformProgressPublishPolicy (24 publishes / >=0.5s spacing):
+    // an apply cap below the publish cap burned full low-res cache builds on
+    // publishes the main actor then dropped, and the equal 500ms spacing lost
+    // boundary races.
+    static let maximumProgressLogCount = WaveformProgressPublishPolicy.maximumPublishCount
+    static let minimumElapsedDeltaMilliseconds = 400
 
     private(set) var requestID: UUID?
     private(set) var loggedProgressCount = 0

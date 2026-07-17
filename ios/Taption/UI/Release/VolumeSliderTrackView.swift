@@ -230,7 +230,7 @@ extension VolumeSliderTrackUIView: UIGestureRecognizerDelegate {
         _ gestureRecognizer: UIGestureRecognizer,
         shouldReceive touch: UITouch
     ) -> Bool {
-        return !PencilInputPolicy.shouldIgnore(touch)
+        return PencilInputPolicy.shouldReceive(touch)
     }
 
     func gestureRecognizer(

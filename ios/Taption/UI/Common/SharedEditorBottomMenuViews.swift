@@ -1103,11 +1103,17 @@ struct VideoTransportButton: View {
 
     private var iconColor: Color {
         if showsAccent, let accentColor = resolvedAccentColor {
-            // The accent IS the mode indicator (scissors: yellow=clip cut,
-            // blue=subtitle cut). It must survive the disabled state — the
-            // long-press mode switch stays available there, and a colorless
-            // icon would hide which mode the button is about to leave.
-            return isEnabled ? accentColor : accentColor.opacity(0.45)
+            if isEnabled {
+                return accentColor
+            }
+            // The accent IS the mode indicator on toggle-capable buttons
+            // (scissors: yellow=clip cut, blue=subtitle cut) and must survive
+            // the disabled state — the long-press mode switch stays available
+            // there. Plain accented buttons (clip skip) fall through to the
+            // standard disabled color instead of a misleading dimmed accent.
+            if longPressToggle != nil {
+                return accentColor.opacity(0.45)
+            }
         }
         if editorInterfaceSettings.whiteModeEnabled {
             return isEnabled

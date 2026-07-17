@@ -56,8 +56,7 @@ struct SubtitleEditorTextTapRecognizerOverlay: UIViewRepresentable {
             _ gestureRecognizer: UIGestureRecognizer,
             shouldReceive touch: UITouch
         ) -> Bool {
-            PencilInputPolicy.noteTouches([touch])
-            return !PencilInputPolicy.shouldIgnore(touch)
+            PencilInputPolicy.shouldReceive(touch)
         }
 
         @objc func handleSingleTap(_ recognizer: UITapGestureRecognizer) {

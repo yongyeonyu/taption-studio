@@ -156,6 +156,6 @@ extension VolumeSliderWindowOverlayManager: UIGestureRecognizerDelegate {
         _ gestureRecognizer: UIGestureRecognizer,
         shouldReceive touch: UITouch
     ) -> Bool {
-        !PencilInputPolicy.shouldIgnore(touch)
+        PencilInputPolicy.shouldReceive(touch)
     }
 }

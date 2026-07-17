@@ -682,7 +682,7 @@ final class TimelineTrackpadUIView: UIView {
         // likes would strand that finger in activeTouches with its mode, keyboard
         // session and latency sequence open for the rest of the process. Whatever
         // touchesBegan admitted, this releases — cancelled included, since
-        // PalmRejectionSwallowGestureRecognizer's cancelsTouchesInView routes the
+        // System cancellation (gesture takeover, incoming call, etc.) routes the
         // most easily-mistaken touches through exactly this path.
         let editingTouches = touches.filter { activeTouches[$0] != nil }
         guard !editingTouches.isEmpty else {

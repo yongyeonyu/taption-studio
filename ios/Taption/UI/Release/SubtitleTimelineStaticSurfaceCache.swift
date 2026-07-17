@@ -532,34 +532,43 @@ enum SubtitleSegmentTrackStaticFillPrimitiveFactory {
         // fill below the boundary-arrow zoom gate. Bake the same swap so
         // both render paths agree; the fill signature already participates
         // in the surface cache key, so crossing the gate re-rasterizes.
-        let usesAggregatedFill = SegmentTimelineLowZoomVisibilityPolicy.usesAggregatedSubtitleFill(
-            showsBoundaryArrows: showsBoundaryArrows,
-            isGap: false,
-            isMergePreview: false
-        )
-        let inactiveFillColor = UIColor(
-            usesAggregatedFill ? palette.lowZoomAggregatedSubtitleFill : palette.inactiveSegmentFill
-        )
-        .resolvedColor(with: traitCollection)
+        let aggregatedFillColor = UIColor(palette.lowZoomAggregatedSubtitleFill)
+            .resolvedColor(with: traitCollection)
+        let plainInactiveFillColor = UIColor(palette.inactiveSegmentFill)
+            .resolvedColor(with: traitCollection)
         let signatureModeSuffix = usesWhiteMode ? ":white" : ":normal"
         let gapFillSignature = gapFillColor.rgbaDiagnosticsSignature + signatureModeSuffix
         let mergePreviewFillSignature = mergePreviewFillColor.rgbaDiagnosticsSignature + signatureModeSuffix
-        let inactiveFillSignature = inactiveFillColor.rgbaDiagnosticsSignature + signatureModeSuffix
+        let aggregatedFillSignature = aggregatedFillColor.rgbaDiagnosticsSignature + signatureModeSuffix
+        let plainInactiveFillSignature = plainInactiveFillColor.rgbaDiagnosticsSignature + signatureModeSuffix
 
         var primitives: [SegmentTimelineStaticFillPrimitive] = []
         primitives.reserveCapacity(renderBlocks.count)
         for block in renderBlocks {
             let fillColor: UIColor
             let fillColorSignature: String
+            let isMergePreview = mergePreviewCandidateSegmentIDs.contains(block.id)
+            // One policy call per block with the REAL classification — the
+            // rasterized path and SegmentTimelineChromeLayers.draw(block:)
+            // must keep answering this identically or the two render paths
+            // diverge again (the low-zoom "blocks disappeared" family).
+            let usesAggregatedFill = SegmentTimelineLowZoomVisibilityPolicy.usesAggregatedSubtitleFill(
+                showsBoundaryArrows: showsBoundaryArrows,
+                isGap: block.segment.isGap,
+                isMergePreview: isMergePreview
+            )
             if block.segment.isGap {
                 fillColor = gapFillColor
                 fillColorSignature = gapFillSignature
-            } else if mergePreviewCandidateSegmentIDs.contains(block.id) {
+            } else if isMergePreview {
                 fillColor = mergePreviewFillColor
                 fillColorSignature = mergePreviewFillSignature
+            } else if usesAggregatedFill {
+                fillColor = aggregatedFillColor
+                fillColorSignature = aggregatedFillSignature
             } else {
-                fillColor = inactiveFillColor
-                fillColorSignature = inactiveFillSignature
+                fillColor = plainInactiveFillColor
+                fillColorSignature = plainInactiveFillSignature
             }
             primitives.append(SegmentTimelineStaticFillPrimitive(
                 id: block.id,

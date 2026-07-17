@@ -11,12 +11,14 @@ nonisolated enum VideoPlayerPanelViewportPolicy {
     static let videoAspectRatio: CGFloat = 16.0 / 9.0
     // Owner: the top controls live in a slim menu-bar band; the video's top
     // edge (the owner's red line) sits flush under the 22/24pt controls
-    // instead of reserving the old 44pt touch band.
+    // instead of reserving the old 44pt touch band. The phone rail still
+    // hosts 34pt controls (menu/close), so compact keeps the taller band.
     static let menuRailControlHeight: CGFloat = 28
+    static let compactMenuRailControlHeight: CGFloat = 34
 
     static func baselineAlignedVideoRect(
         in size: CGSize,
-        compact _: Bool,
+        compact: Bool,
         topMenuRailLift: CGFloat
     ) -> CGRect {
         guard size.width.isFinite,
@@ -27,7 +29,7 @@ nonisolated enum VideoPlayerPanelViewportPolicy {
         }
         let inlineMenuBottomY = EditorTopChromePresentation.controlsTopInset(
             forPanelHeight: size.height
-        ) + menuRailControlHeight
+        ) + (compact ? compactMenuRailControlHeight : menuRailControlHeight)
         let baselineY = min(
             max(0, inlineMenuBottomY - max(0, topMenuRailLift)),
             max(0, size.height - 1)
@@ -884,7 +886,8 @@ private struct VideoCanvasAdjustModeButton: View {
                 RoundedRectangle(cornerRadius: 0)
                     .stroke(borderColor, lineWidth: 1)
             )
-            .frame(minWidth: compact ? 84 : 96, alignment: .leading)
+            // Slim visual, 44pt hit target — see VideoCanvasControlsMenuView.
+            .frame(minWidth: compact ? 84 : 96, minHeight: 44, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

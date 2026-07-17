@@ -1968,7 +1968,10 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
         }
 
         override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
-            guard let point = PencilInputPolicy.admissible(touches).first?.location(in: self) else { return }
+            // Tracked-ness, not the policy, decides moves: admissibility was
+            // decided once at .began. Re-asking here froze a finger scrub the
+            // instant a Pencil touch elsewhere armed the policy mid-drag.
+            guard let point = touches.first(where: { trackedTouches.contains($0) })?.location(in: self) else { return }
             onTouchPhaseChanged?(.moved, point)
         }
 
@@ -1976,7 +1979,7 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
             forwardTerminalPhase(.ended, for: touches)
         }
 
-        // PalmRejectionSwallowGestureRecognizer's cancelsTouchesInView makes this
+        // System cancellation (gesture takeover, incoming call, etc.) makes this
         // the delivery path for exactly the touches a naive filter would drop, so
         // it is the worst possible place to consult the policy.
         override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {

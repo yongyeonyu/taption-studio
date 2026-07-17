@@ -1069,7 +1069,10 @@ private struct LandscapeEditingVideoCornerHitSurface: UIViewRepresentable {
 
         override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
             super.touchesMoved(touches, with: event)
-            guard let touch = PencilInputPolicy.admissible(touches).first else { return }
+            // Tracked-ness, not the policy, decides moves (decided once at
+            // .began) — re-asking froze an admitted resize drag when the
+            // policy armed mid-gesture.
+            guard let touch = trackedTouch, touches.contains(touch) else { return }
             let translationX = touch.location(in: self).x - (touchStartX ?? touch.location(in: self).x)
             coordinator?.handleTouchMoved(translationX: translationX)
         }
@@ -1089,7 +1092,7 @@ private struct LandscapeEditingVideoCornerHitSurface: UIViewRepresentable {
         // A palm's cancellation must not tear down the resize the Pencil is
         // driving, nor clear the origin that resize is still measured against —
         // tracked-ness already says so, since the palm was refused at began.
-        // PalmRejectionSwallowGestureRecognizer's cancelsTouchesInView routes the
+        // System cancellation (gesture takeover, incoming call, etc.) routes the
         // most easily-mistaken touches through here, so consulting the policy
         // again would strand precisely the resize it is meant to protect.
         override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
