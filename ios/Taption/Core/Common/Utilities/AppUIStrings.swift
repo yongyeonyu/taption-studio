@@ -796,6 +796,9 @@ enum AppUIStrings {
         "Project import failed: \(reason)"
     }
 
+    static let projectAssetStateResetMessage =
+        "Project assets were out of date — opened from the video timeline; saving refreshes them"
+
     static func projectFinalTrackSavedMessage(_ filename: String) -> String {
         "Project final.srt saved: \(filename)"
     }

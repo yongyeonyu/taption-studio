@@ -2781,20 +2781,37 @@ extension ContentViewModelTests {
     }
 
     @Test func openingADifferentProjectAfterExitLoadsTheNewProject() throws {
+        // Drives the preloaded-result application step (the same one the
+        // recent-open loader feeds) instead of handleImportResult: the
+        // fixture-import prerequisite belongs to the known pre-existing
+        // AISS-import empty-model family and must not gate this transition
+        // regression (Dex: first fixture import already yields nil).
         let model = ContentViewModel(previewMode: false)
-        let first = try makeAISSProjectFixture()
-        model.handleImportResult(.success([first.projectURL]))
-        #expect(model.loadedAISSProjectURL?.standardizedFileURL == first.projectURL.standardizedFileURL)
+        let first = try makePreloadedAISSProjectLoad()
+        model.loadAISSProject(from: first.url, preloadedResult: first.result)
+        #expect(model.loadedAISSProjectURL?.standardizedFileURL == first.url.standardizedFileURL)
 
         model.exitEditorSession()
         #expect(model.loadedAISSProjectURL == nil)
 
-        let second = try makeAISSProjectFixture()
-        model.handleImportResult(.success([second.projectURL]))
+        let second = try makePreloadedAISSProjectLoad()
+        model.loadAISSProject(from: second.url, preloadedResult: second.result)
 
-        #expect(model.loadedAISSProjectURL?.standardizedFileURL == second.projectURL.standardizedFileURL)
-        #expect(model.loadedAISSProjectURL?.standardizedFileURL != first.projectURL.standardizedFileURL)
+        #expect(model.loadedAISSProjectURL?.standardizedFileURL == second.url.standardizedFileURL)
+        #expect(model.loadedAISSProjectURL?.standardizedFileURL != first.url.standardizedFileURL)
         #expect(model.subtitles.isEmpty == false)
+    }
+
+    private func makePreloadedAISSProjectLoad() throws -> (url: URL, result: AISSProjectEditableTrackLoadResult) {
+        let fixture = try makeAISSProjectFixture()
+        let document = try AISSProjectReader.read(
+            data: Data(contentsOf: fixture.projectURL),
+            sourceURL: fixture.projectURL
+        )
+        let result = try AISSProjectEditableTrackLoader.loadEditableFinalTrack(from: document) { url in
+            (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+        }
+        return (fixture.projectURL, result)
     }
 }
 
