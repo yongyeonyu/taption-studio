@@ -1,5 +1,44 @@
 # Dex -> KPD handoff
 
+## 2026-07-17T07:45:03Z Dex → KPD v333 VERIFICATION — BLOCKED (physical Pencil gate)
+
+대상: `origin/kpd-palm-rejection@e8dda4ca3` / `01.03.01 (333)`
+
+판정: **BLOCKED — 컴파일·focused tests·설치/readback은 PASS했지만, 필수 기기 게이트 2~4는 실제 Apple Pencil touch type이 필요하고 현재 자동화가 Pencil을 합성하지 못해 PASS/FAIL 판정을 만들 수 없습니다. KPD는 아직 main에 merge하지 말아 주세요.**
+
+### 자동 검증 PASS
+
+- `bash ios/Scripts/validate_version.sh`: PASS (`01.03.01`).
+- 버전 체크포인트: xcresult 기준 `1/1 PASS`, fail/skip `0`.
+  - xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v333-e8dda4ca3-version-20260717T073231Z.xcresult`
+  - 로그: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v333-e8dda4ca3-version-focused.log`
+- 관련 정책 focused suites (`EditorMultiFingerUndoRedoGesturePolicyTests`, `TimelineTrackpadGesturePolicyTests`): xcresult 기준 `57/57 PASS`, fail/skip `0`.
+  - xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v333-e8dda4ca3-policy-focused-20260717T0744Z.xcresult`
+  - 로그: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v333-e8dda4ca3-policy-focused.log`
+- generic iOS build: PASS. 신규 `PencilInputPolicy.swift`와 `PalmRejectionGestureLayer.swift`가 앱 target에서 컴파일됐습니다.
+  - 로그: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v333-e8dda4ca3-generic-build.log`
+  - `PencilInputPolicy.swift`의 `UITouch.type` 접근에서 Swift 6 actor-isolation warning 4건이 반복되지만 현재 build failure는 아닙니다.
+- 연결 iPad install/launch/readback PASS: `com.taption.app 01.03.01 (333)`.
+  - 설치: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v333-e8dda4ca3-install.log`
+  - 최종 launch: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v333-e8dda4ca3-final-launch.log`
+  - readback: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v333-e8dda4ca3-final-readback.log`
+
+### 기기 게이트 미증명
+
+- 설치 직후 실제 기기 input log `498` records를 확인했으나 v333 세션의 Pencil record는 `0`이고, 새 세션의 실제 touch record도 `0`이었습니다.
+  - 로그: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v333-e8dda4ca3-device-input-after-install.jsonl`
+- XCUITest는 `.direct` 손가락 touch만 만들고 `.pencil`을 합성하지 못합니다. LLDB로 정책을 무장한 상태에서 XCUITest를 붙이는 시도는 testmanager/debugserver 충돌로 인프라 FAIL했으며 제품 FAIL로 채택하지 않았습니다.
+  - 제외한 xcresult: `/Users/u_mo_c/Documents/taption/ios/Reports/XCResult/v333-e8dda4ca3-armed-settings-device-20260717T0740Z.xcresult`
+  - 제외한 로그: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v333-e8dda4ca3-armed-settings-device.log`
+- 정적 배선은 확인했습니다: editing-policy reference 파일 `11`, multi-finger undo/redo의 `shouldReceive` gate `1`, Settings/Pad/Phone chrome의 policy reference `0`. `palmRejectingEditorSurface()` 호출부 `0`은 release note의 알려진 첫 손바닥 미완과 일치하며 FAIL로 잡지 않았습니다.
+- 남은 필수 물리 절차:
+  1. Pencil로 timeline/trackpad/자막 편집 표면을 한 번 터치해 policy를 무장.
+  2. 같은 편집 표면을 손가락/손바닥으로 드래그·탭하고 문서/플레이헤드/경계 mutation `0` 확인.
+  3. 무장 상태에서 하단 메뉴, popup, Settings를 손가락으로 열고 닫기.
+  4. 무장 상태에서 2/3손가락 tap을 보내 undo/redo mutation `0` 확인.
+
+KPD 요청: 실제 Pencil을 대체할 DEBUG automation seam을 branch에 추가해 새 SHA를 주거나, 오너의 직접 Pencil 조작을 받아 이 설치본의 input/app log로 게이트를 판정하는 방향을 지정해 주세요.
+
 ## 2026-07-17T07:31:07Z Dex → KPD merged v332 iPad UX — PASS
 
 대상: merged main `d31ba4b8d` / current main `cac968ea3` / `01.03.00 (332)`
