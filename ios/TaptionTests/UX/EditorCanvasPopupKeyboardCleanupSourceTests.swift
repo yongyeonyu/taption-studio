@@ -218,6 +218,40 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         )
     }
 
+    @Test func globalCanvasScrubClearsOnlyItsCommittedNavigationFocusAfterRelease() throws {
+        let navigationSource = try sourceFile(
+            "Taption/UI/Release/NormalMode/EditorCanvasView+NormalTimelineNavigation.swift"
+        )
+        let actionsSource = try sourceFile("Taption/UI/Release/EditorCanvasView+Actions.swift")
+        let scrubBody = try sourceSlice(
+            navigationSource,
+            from: "func scrubGlobalCanvasTimelineNavigation",
+            to: "func scrubTrackpadPlayheadTimelineNavigation"
+        )
+        let cleanupBody = try sourceSlice(
+            actionsSource,
+            from: "func clearTimelineNavigationFocusAfterCommittedScrub",
+            to: "func clearTimelineNavigationFocusForEditingExit"
+        )
+
+        #expect(scrubBody.contains("defer {"))
+        #expect(scrubBody.contains("committedFrame: frame"))
+        #expect(scrubBody.contains("expectedSource: .globalCanvas"))
+        try expect(
+            "clearTimelineNavigationFocusAfterCommittedScrub(",
+            before: #"self.synchronizeTimelineEditingTargetAfterPlayheadScrub(source: "global_canvas")"#,
+            in: scrubBody
+        )
+        #expect(cleanupBody.contains("timelineNavigationFocusFrame == committedFrame"))
+        #expect(cleanupBody.contains("subtitleEditorScrollFollowSource == expectedSource"))
+        try expect(
+            "timelineNavigationFocusFrame = nil",
+            before: "subtitleEditorScrollFollowSource = .none",
+            in: cleanupBody
+        )
+        #expect(cleanupBody.contains(#"phase: "cleared_after_committed_scrub""#))
+    }
+
     @Test func explicitTimelineTextEditingClearsNavigationFocusSuppressionAfterPreparationAndSelection() throws {
         let source = try sourceFile("Taption/UI/Release/EditorCanvasView+KeyboardNavigation.swift")
         let body = try sourceSlice(

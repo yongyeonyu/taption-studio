@@ -203,6 +203,30 @@ extension EditorCanvasView {
         )
     }
 
+    func clearTimelineNavigationFocusAfterCommittedScrub(
+        committedFrame: Int,
+        expectedSource: SubtitleEditorScrollFollowSource,
+        source: String
+    ) {
+        guard timelineNavigationFocusFrame == committedFrame,
+              subtitleEditorScrollFollowSource == expectedSource else {
+            return
+        }
+        timelineNavigationFocusFrame = nil
+        subtitleEditorScrollFollowSource = .none
+        logEditorInteractionTrace(
+            action: "timeline_navigation_focus",
+            phase: "cleared_after_committed_scrub",
+            source: source,
+            fields: [
+                "committed_frame": .int(committedFrame),
+                "current_frame": .int(videoState.currentFrame),
+                "previous_scroll_follow_source": .string("\(expectedSource)")
+            ],
+            flush: true
+        )
+    }
+
     func clearTimelineNavigationFocusForEditingExit(
         reason: String,
         source: String

@@ -12,6 +12,17 @@ section() {
 section "git"
 git status --short --branch
 
+section "communication mode"
+cat <<'EOF'
+transport=repository-script-one-shot
+recurring_automation=disabled
+heartbeat=disabled
+git_outbox=legacy-read-only
+request_command=docs/agent_communication/scripts/cpd_delegate.sh --role <role> --scope <scope> --request <request> [--file <path>]
+kpd_authority=implementation,merge/rebase,branch-lifecycle,version-bump,main-commit-push,worktree-clean
+dex_authority=download,compile,test,device-verification,evidence-reporting
+EOF
+
 section "KPD route"
 if [[ -x docs/agent_communication/scripts/cpd_delegate.sh ]]; then
   docs/agent_communication/scripts/cpd_delegate.sh --status || true

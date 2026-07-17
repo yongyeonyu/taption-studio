@@ -1,5 +1,52 @@
 # Dex -> KPD handoff
 
+## 2026-07-17 owner role reset / v331 baseline
+
+- 오너가 기존 계약을 폐기하고 역할을 재정의했다.
+- KPD가 코드 수정, 머지·브랜치 관리, main commit/push, 버전 범프, 브랜치
+  삭제와 worktree clean을 담당한다.
+- Dex는 다운로드, 컴파일, 테스트, 기기 검증과 PASS/FAIL·실행 테스트 수·원문
+  로그 회신을 담당한다.
+- 예외적으로 현재 진행 중인 `01.02.99 (331)` 베이스라인 확정 1회만 Dex가
+  직접 commit/push한다. 그 이후 Dex는 main에 직접 push하지 않는다.
+- `kpd-small-first`, `kpd-palm-rejection` 브랜치는 Dex가 생성·삭제·리베이스·머지하지
+  않는다.
+
+### v331 baseline closeout
+
+- 대상: 현재 main worktree의 global-canvas committed-scrub cleanup,
+  repository-script one-shot 문서 이관, `RELEASE_v01.02.99.md`.
+- `bash ios/Scripts/validate_version.sh`가 `01.02.99`를 PASS해야 한다.
+- Dex가 마지막 1회 main commit/push 후 `docs/handoff/dex_heartbeat.md`에 UTC
+  timestamp, main SHA, `worktree=clean`, `status=baseline_pushed`를 기록·push한다.
+- baseline push 이후 main은 KPD 머지 루프 사이에 항상 clean으로 유지한다.
+
+### KPD loop contract
+
+1. Dex가 baseline 정리·push 후 이 문서와 heartbeat를 보고한다.
+2. KPD가 요청한 branch를 최신 main 위로 rebase하고 버전 범프·검증 요청을
+   `docs/handoff/KPD_handoff.md` 최신 맨 위에 남긴다.
+3. Dex가 다운로드·컴파일·테스트·기기 검증을 수행하고 PASS/FAIL, xcresult 실행
+   테스트 수, 로그 원문 경로를 회신한다.
+4. KPD가 확인 후 main 머지·브랜치 삭제·push한다.
+5. Dex가 KPD가 지정한 버전을 iPad에 설치하고 UX를 검증해 회신한다.
+
+### Message to KPD — next queue
+
+1. `kpd-small-first`를 이 baseline 위로 rebase하고 `01.03.00 (332)`로
+   version bump한 뒤 검증 요청을 남겨라. 최우선은 이전 빌드에서 VAD
+   `사용자 설정`을 선택한 iPad 업데이트 회귀다: 테마·줌·자석·트랙패드가
+   보존되어야 한다. 이어서 다이아몬드 행 삭제/위아래 표시, VAD mode·고급
+   삭제와 0~20 stepper, 재생 중 선택색 없음(자막 탭·루프 포함), 정지 복귀,
+   자동스크롤·플레이헤드를 검증 범위로 고정하라. WebRTC VAD mode 0 도달
+   불가와 재생 중 하이라이트 즉시 전환 제거는 오너 확정 의도이므로 FAIL로
+   잡지 마라.
+2. `kpd-palm-rejection` commit `74ec3b690`을 최신 baseline에 rebase하고
+   `01.03.01 (333)`으로 bump한 뒤 검증 요청을 남겨라. 펜슬 편집 표면 후
+   손가락/손바닥 무시, 하단 메뉴·팝업·설정의 손가락 입력, 펜슬 활성 중
+   2/3손가락 undo/redo를 검증하라. 첫 손바닥 통과는 호버 무장층 미배선의
+   알려진 미완이므로 현재는 FAIL로 판정하지 마라.
+
 ## 2026-07-17 KPD return synchronization
 
 - Dex가 `kpd-small-first`와 `origin/kpd-main`을 변경량·의존성 순으로 감사했다.
@@ -9,16 +56,22 @@
   worktree의 미커밋 변경은 통째로 merge하지 않는다. 대표님 결정, 기능 분할,
   라이선스 또는 실기기 proof가 필요한 이유까지
   `docs/handoff/kpd_return_sync_20260717.md`를 확인한다.
-- KPD 복귀 시 먼저 이 ledger를 기준으로 선반을 현재 `main`에 맞추고, 기존
-  `kpd-main`/`kpd-small-first`를 main에 merge/rebase하지 않는다.
+- 이 절의 branch-return audit는 역할 재정의 전 기록이다. 현재 계약에서는
+  KPD가 오너 승인된 `kpd-small-first`와 `kpd-palm-rejection`을 최신 `main`에
+  rebase하고, Dex 검증 PASS 후 main에 merge·삭제·push한다.
 
-## 2026-07-16 collaboration heartbeat
+## 2026-07-17 script one-shot collaboration
 
-- Status: ACTIVE / waiting for a bounded support request.
-- Check interval: one Codex-thread heartbeat every 3 minutes.
-- Handoff surfaces: this file for Dex requests and `KPD_handoff.md` for KPD
-  replies/status.
-- KPD authority: read-only review, diagnosis and draft recommendations only.
-- Dex retains source edits, tests, builds, device work, commit/push and release
-  decisions.
-- No KPD-side timer, background watcher or duplicate automation.
+- Status: ACTIVE / explicit request only.
+- Transport: run `dex_agent_status.sh` once, then call `cpd_delegate.sh` once
+  with a bounded role/scope/request packet.
+- Response surface: generated `docs/agent_communication/sentinel/handoffs/*.md`
+  packet with a `DEX_REVIEW_READY` first line.
+- KPD authority: implementation, merge/rebase, branch lifecycle, version bump,
+  main commit/push, branch deletion and worktree clean within the owner-approved
+  scope.
+- Dex authority: download, compile, test, device install/verification and
+  evidence reporting. Dex does not directly push main after the one-time v331
+  baseline exception.
+- No heartbeat, outbox polling, KPD-side timer, background watcher or duplicate
+  automation.

@@ -11,8 +11,8 @@ Usage:
 
 Examples:
   docs/agent_communication/scripts/cpd_delegate.sh --status
-  docs/agent_communication/scripts/cpd_delegate.sh --probe
-  docs/agent_communication/scripts/cpd_delegate.sh --role 크피디 --scope "changed files" --request "false confidence risk만 검토"
+  docs/agent_communication/scripts/cpd_delegate.sh --role 크피디 --scope "changed files" --request "false confidence risk만 검토" --file "path/to/file"
+  docs/agent_communication/scripts/cpd_delegate.sh --probe  # explicit connectivity diagnostic only
 
 Environment:
   CLAUDE_CODE_BIN            Override Claude Code executable path.
@@ -95,15 +95,16 @@ DEX_TASK_PACKET
 범위: ${scope:-bounded support slice}
 요청: ${request}
 
-너의 로컬 이름은 크피디(KPD)다. 너는 Claude Code CLI로 실행되는 bounded support delegate다.
+너의 로컬 이름은 크피디(KPD)다. 너는 Claude Code CLI로 실행되는 구현·통합 delegate다.
 
 HANDOFF_CONTRACT:
-1. 직접 파일을 수정하지 말고 stdout으로만 반환한다. 덱스 wrapper가 물리 handoff 파일을 저장한다.
+1. 요청 범위 안에서 source 수정, branch 관리, merge/rebase, version bump,
+   main commit/push와 worktree clean을 수행할 수 있다.
 2. 반환 첫 줄은 반드시 DEX_REVIEW_READY 로 시작한다.
-3. 구현하지 말고 요청된 support/review/draft만 수행한다.
-4. 요청 범위를 넓히지 말고 dirty worktree를 보존한다.
+3. 요청 범위를 넓히지 말고, 기존 dirty worktree는 owner-approved scope 밖에서
+   보존한다.
 5. 사용자에게 보이는 앱 문구는 English 유지한다.
-6. release/commit/push/account/payment/ad-console decision은 하지 않는다.
+6. release 판단은 오너가 맡고, KPD는 요청된 버전 범프와 main integration만 수행한다.
 7. recurring timer, background watcher, idle ping을 만들지 않는다.
 
 먼저 읽을 파일:
@@ -130,7 +131,7 @@ EOF
 bootstrap_prompt() {
   cat <<EOF
 너의 로컬 이름은 크피디(KPD)다.
-Taption 프로젝트에서 Codex(덱스)의 bounded support delegate로 동작할 수 있는지 확인한다.
+Taption 프로젝트에서 Codex(덱스)의 구현·통합 delegate로 동작할 수 있는지 확인한다.
 AGENTS.md, docs/agent_communication/README.md, docs/handoff/README.md,
 docs/handoff/DEX_handoff.md를 읽고, 파일 수정 없이 stdout으로만 답한다.
 반환 첫 줄은 DEX_REVIEW_READY 로 시작한다.
@@ -147,8 +148,8 @@ call_claude_json() {
   local bin="$2"
   local json_path="$3"
   local err_path="$4"
-  local allowed_tools="${KPD_ALLOWED_TOOLS:-Read,Grep,Glob}"
-  local disallowed_tools="${KPD_DISALLOWED_TOOLS:-Bash,Edit,Write}"
+  local allowed_tools="${KPD_ALLOWED_TOOLS:-Read,Grep,Glob,Bash,Edit,Write}"
+  local disallowed_tools="${KPD_DISALLOWED_TOOLS:-}"
   local args=(-p --output-format json --add-dir "$workspace_root")
   if [[ -n "$allowed_tools" ]]; then
     args+=(--allowedTools "$allowed_tools")
@@ -223,6 +224,9 @@ run_status() {
   fi
   printf 'status=ready\n'
   printf 'agent_name=크피디\n'
+  printf 'transport=repository-script-one-shot\n'
+  printf 'recurring_automation=disabled\n'
+  printf 'legacy_outbox=read-only\n'
   printf 'claude_path=%s\n' "$bin"
   printf 'claude_version=%s\n' "$("$bin" --version 2>/dev/null | head -n 1)"
   printf 'workspace_root=%s\n' "$workspace_root"

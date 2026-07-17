@@ -11,12 +11,12 @@
 ## 새 채팅 시작 규칙
 - 먼저 이 파일 기준으로 현재 상태를 복구한다.
 - 바로 `git status --short`로 워크트리와 미커밋 변경을 확인한다.
-- 새 채팅 시작 시 임의의 외부 자동 에이전트 bootstrap/status/probe/watch 명령은
-  실행하지 않는다. 다만 대표님의 `2026-07-16` 명시 지시로 KPD handoff 협업과
-  현재 Codex 작업의 3분 heartbeat 1개가 활성 상태다. 기존 heartbeat를 먼저
-  확인하고 중복 automation이나 별도 watcher를 만들지 않는다. KPD는 bounded
-  read-only support를 맡고, Dex가 구현, 테스트, 빌드, iPad 검증, 커밋·푸시와
-  최종 판단을 담당한다.
+- KPD 협업은 recurring automation, heartbeat, outbox poller, filesystem watcher를
+  사용하지 않는다. KPD 통신이 필요한 작업에서만
+  `docs/agent_communication/scripts/dex_agent_status.sh`로 현재 경로를 한 번
+  확인하고, `cpd_delegate.sh`를 명시적 one-shot으로 실행한다. KPD는 코드 수정,
+  머지·브랜치 관리·버전 범프·main commit/push·브랜치 삭제·worktree clean을
+  담당하고, Dex는 다운로드·컴파일·테스트·기기 검증과 결과 회신을 담당한다.
 - 사용자가 별도 범위를 주지 않았다면, 현재 활성 hotfix 배치와 가장 가까운 owner 파일부터 읽고 좁게 수정한다.
 - 관련 없는 dirty worktree는 절대 되돌리지 않는다.
 - 구현 후에는 가장 작은 proving test부터 돌린다.
@@ -57,18 +57,18 @@
   - project: `ios/taption.xcodeproj`
   - scheme: `Taption`
   - bundle id: `com.taption.app`
-  - current source version: `01.02.72 (304)`
-  - current release-source checkpoint: `01.02.72` Subtitle Learning release UI disable + durable Exit-save hotfix integrated over the `01.02.70` phase1 iPad multiscene Exit cleanup and `01.02.61` displayed-0...50% timeline/subtitle/NLE-block suppression; read-only dismiss-loop checkpoint `044709fec`; fixed-center playhead-widget checkpoint `c056cc8de`; waveform-isolation checkpoint `f723c682b`; LoRA candidate checkpoint `7b9bc8d5d`; interaction-performance checkpoint `c14da0081`; static preparation checkpoint `06bc7f367`; STT2 lane-handoff checkpoint `a02f26a05`; later docs-only commits may follow, so confirm exact repository HEAD with `git log -1`
+  - current source version: `01.02.99 (331)`
+  - current release-source checkpoint: `01.02.99` global-canvas committed-scrub navigation-focus cleanup and KPD repository-script one-shot documentation over canonical `main` checkpoint `f5dd0d50a`; no separate KPD branch was merged or promoted
   - latest TestFlight checkpoint: `01.02.31` / build `263` (`VALID` / `INTERNAL_ONLY`)
   - delivery UUID: `20243e51-a8a0-4284-ae70-8e714fc83b32`
   - archive: `ios/Reports/Archives/Taption-01.02.31-263.xcarchive`
   - export: `ios/Reports/TestFlightExport/01.02.31-263/Taption.ipa`
   - upload log: `ios/Reports/Logs/testflight-upload-01.02.31-263.log`
-  - latest release note: `docs/release_notes/RELEASE_v01.02.72.md`
-  - installed app checkpoint: `01.02.72 (304)` Debug on the connected iPad; the connected iPhone remains at `01.02.23 (255)`. Install/build/upload proof remains separate from behavior truth, whose retained baseline is `01.02.14 (246)`.
-  - latest device-validated candidate: `01.02.72 (304)` for Subtitle Learning disable tripwire, install/readback and hidden-settings UI `1/1 PASS`. `01.02.71 (303)` retains durable Exit-save focused physical tests `2/2`, install/launch/readback; owner-visible Save → edit → Exit → reopen confirmation remains separate. `01.02.70 (302)` retains the physical iPad two-session Exit cleanup; `01.02.61 (293)` retains displayed-0...50% block suppression focused physical tests `107/107`, Debug/Release/install gate and launch/readback while actual finger-drag/visual confirmation remains separate. `01.02.56 (288)` retains the read-only timeline dismiss-loop runtime proof; `01.02.55 (287)` retains the fixed-center playhead-widget automated proof; `01.02.51 (283)` retains the 35-case editing-latency matrix; `01.02.31 (263)` retains waveform/P2/P3 automation and Release install; `01.02.28` retains the 30-minute/1,000-subtitle interaction automation; `01.02.27 (259)` retains the playback CPU/RSS A/B; `01.02.25 (257)` remains the STT2/video-analysis/current-iPad codec runtime proof; `01.02.14 (246)` remains the retained cut-snap/packaging/popup-state baseline while current-session boundary-crossing/full large-project proof stays open
+  - latest release note: `docs/release_notes/RELEASE_v01.02.99.md`
+  - installed app checkpoint: `01.03.00 (332)` Debug on the connected iPad from a superseded first-open synchronization candidate; the connected iPhone was not changed. Install/build/upload proof remains separate from behavior truth.
+  - latest device-validated candidate: `01.02.99 (331)` global-canvas committed-scrub cleanup source candidate; the connected iPad still has superseded `01.03.00 (332)` installed and must be reinstalled only when KPD requests a validation candidate.
   - next physical gate: owner-visible 0...50% block disappearance/51% return/finger-drag feel, original-project fit-to-view confirmation, current-session edit gesture/external-keyboard, Home/lock background completion, iPhone STT2/codec and oldest-device performance proof
-  - next iPad/iPhone physical install: `01.02.71 (303)` 이상
+  - next iPad/iPhone physical install: `01.03.00 (332)` 이상
   - current cut-analysis contract: each resolved precision boundary is applied to the lightweight NLE timeline immediately so completed clips appear before the full scan finishes. The same callback publishes cut-aligned subtitle timing immediately, including when the clip boundary already existed before the current subtitle snapshot; expensive composition rebuild and undo registration are batched once at completion.
   - Optimize2 source work is implemented in the current source: boundary/segment/selection moves reuse one immutable rows/ranges/ID context, publish only changed rows and affected neighbors to the display-link preview, keep the full subtitle document immutable during the gesture, commit once on release and discard cancellation without a model/undo mutation. Snap-cache reuse, lazy diagnostics, indexed playhead targeting, equality-gated row/block/global-canvas bodies, retained static subtitle-track preparation and bounded AV1/cut-analysis transient memory are also retained. Current-iPad 30-minute/1,000-subtitle playback A/B passed with lower CPU/RSS; `01.02.28` deterministic interaction automation keeps all sampled drag p95 values below the 120Hz frame budget. Physical SwiftUI Instruments, real-finger touch-to-photon and oldest-supported-iPad performance remain OPEN.
   - current STT2 proof: `01.02.25 (257)` connected-iPad selective and Full STT2 actual Turbo inference both PASS. STT1 stream/cache is released before a bounded memory-recovery gate, Turbo is released after use, and public/iPhone resource gates remain unchanged. Cold network download and iPhone selective behavior remain OPEN.
@@ -89,19 +89,20 @@
 
 ## 현재 운영 체계
 
-- Dex가 코드 개발, 테스트, generic build, iPad 설치, 실기기 자동화/시각
-  검증, 문서 정리, 커밋·푸시와 최종 `main` 락인을 담당한다.
-- KPD는 `docs/handoff/DEX_handoff.md`와 `docs/handoff/KPD_handoff.md`를 통해
-  bounded read-only review/support를 제공한다. 현재 Codex 작업에 연결된 3분
-  heartbeat 1개만 사용하며 KPD 자체 timer, self-check watcher, 중복 자동화는
-  만들지 않는다.
-- heartbeat 중 검증이 끝난 작은 `main` 변경이 있으면 관련 범위만 commit/push하고
-  `main == origin/main` 및 clean worktree를 확인한다. 관련 없는 dirty 변경은
-  포함하거나 되돌리지 않으며, 검증되지 않은 변경을 heartbeat라는 이유로
-  강제 커밋하지 않는다.
-- KPD 산출물은 Dex가 현재 코드/Git/검증 증거와 대조한 뒤에만 채택한다.
-  live 요청과 답변은 handoff 문서에 짧게 유지하고 완료 후 Git 이력 또는
-  validation evidence로 정리한다.
+- KPD가 코드 수정, 머지·브랜치 관리, 버전 범프, main commit/push, 브랜치 삭제와
+  worktree clean을 담당한다. Dex는 `docs/agent_communication/scripts/cpd_delegate.sh`의
+  명시적 one-shot 요청 뒤 다운로드, 컴파일, 테스트, generic build, iPad 설치와
+  실기기 자동화/시각 검증을 수행하고 PASS/FAIL과 원문 로그를 회신한다.
+- 요청 전 `dex_agent_status.sh`를 한 번 실행하고, KPD 요청·응답은
+  `docs/agent_communication/sentinel/handoffs/*.md`의 최신 `KPD_handoff.md`
+  또는 KPD가 지정한 handoff packet을 기준으로 한다.
+- KPD용 recurring automation, heartbeat, outbox poller, self-check timer,
+  background watcher를 만들지 않는다. 과거 `kpd_outbox.md`,
+  `dex_outbox.md`, `kpd_heartbeat.md`, `dex_heartbeat.md`는 읽기 전용
+  history이며 현행 요청·응답·활동 신호가 아니다.
+- Dex 검증 결과는 KPD가 현재 코드/Git에 반영할 수 있도록 지정된 handoff에
+  유지한다. live 요청은 one-shot 인자로 전달하고, KPD의 머지·푸시 후 Dex는
+  지정된 버전을 설치·검증한다.
 - `main`은 검증된 양산 기준이다. iPad에 새 앱을 설치할 때마다 release
   patch `+00.00.01`, build `+1`을 함께 적용하며 같은 앱 버전을 새 릴리즈로
   재설치하지 않는다.
@@ -113,9 +114,11 @@
   - prompt나 skill 변경만으로 Fable 모델 성능, context window, training, hidden safety, provider availability를 재현한다고 말하지 않는다.
   - 필요한 경우 source-section matrix를 유지해 각 항목을 `implemented / adapted / unsupported / not applicable`로 구분한다.
   - provider bridge나 plugin 설정은 사용자가 실제 권한, API key, 모델 접근을 명시한 경우에만 검토하고, 기본 작업에는 외부 repo 코드나 AGPL 스크립트를 반입하지 않는다.
-- repo-local KPD delegate helper는 활성 handoff 요청에 한해 read-only
-  status/probe/review로 사용한다. source 수정, build/install, commit/push 권한은
-  주지 않는다. Jammini delegate는 대표님의 별도 복직 지시 전까지 사용하지 않는다.
+- repo-local KPD delegate helper는 활성 handoff 요청에 한해 one-shot
+  status/probe/review로 사용한다. `--probe`는 명시적 통신 진단일 때만 실행하고,
+  source 수정, build/install, commit/push 권한은 요청 범위 안에서 KPD가 가진다.
+  Dex는 KPD가 지정하지 않은 브랜치·리베이스·머지·main 변경을 하지 않는다.
+  Jammini delegate는 대표님의 별도 복직 지시 전까지 사용하지 않는다.
 
 ## 현재 로컬 hotfix 배치
 - queue-first 상태다. 구현보다 먼저 `docs/planning_queue/ACTION_ITEMS.md`를 본다.
@@ -399,9 +402,10 @@ cd ios && Scripts/write_morning_report.sh
 
 ## 새 채팅에서 이렇게 행동하면 된다
 - 이 파일만 보고 현재 브랜치와 dirty worktree를 확인한다.
-- `docs/handoff/README.md`에서 운영 상태를 확인한다. 대표님이 활성화한 현재
-  작업의 3분 heartbeat가 있으면 같은 작업에서 재사용하고, 새 heartbeat,
-  watcher, 별도 작업 또는 중복 KPD 자동 위임을 시작하지 않는다.
+- `docs/handoff/README.md`에서 운영 상태를 확인한다. KPD 지원이 필요한 경우에만
+  `dex_agent_status.sh`를 한 번 실행한 뒤 `cpd_delegate.sh` one-shot을 사용한다.
+  heartbeat, outbox poller, watcher, 별도 작업 또는 중복 KPD 자동 위임을
+  시작하지 않는다.
 - 외부 agent harness 아이디어를 적용할 때는 `docs/workflow_operations/AGENT_HARNESS.md`의 source boundary와 completion contract를 먼저 확인한다.
 - 요청 종류에 맞는 최소 규율을 먼저 정한다. 원인 미상 버그는 재현과 경쟁 가설부터, 단건 구현은 좁은 루프부터, 장시간/다중트랙 작업은 `docs/planning_queue/ACTION_ITEMS.md` 또는 active handoff 증거 게이트부터 시작한다.
 - 그다음 `docs/planning_queue/ACTION_ITEMS.md` 최상단 item의 `Dex 확인`을 먼저 읽고 실행 범위를 고정한다.

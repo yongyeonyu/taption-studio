@@ -3,7 +3,8 @@
 Active index is intentionally compact. Keep only current-session routing pointers here.
 Historical packet files and older full indexes are archived under:
 
-- **Latest KPD Handoff**: [docs/agent_communication/sentinel/handoffs/20260717T-kpd-to-dex-lowzoom-stable-window-device-ab.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/20260717T-kpd-to-dex-lowzoom-stable-window-device-ab.md) (2026-07-17 - 저줌 안정 렌더 윈도우 기기 A/B 요청; MERGE_READY, `origin/claude/gifted-spence-c3cbac` @ `99fa6f201`)
+- **Latest KPD Handoff**: [docs/agent_communication/sentinel/handoffs/20260717T052541Z-cpd-cpd-handoff-probe.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/20260717T052541Z-cpd-cpd-handoff-probe.md) (2026-07-17 05:26 UTC - cpd handoff probe; DEX_REVIEW_READY)
+- **Previous KPD Handoff**: [docs/agent_communication/sentinel/handoffs/20260717T-kpd-to-dex-lowzoom-stable-window-device-ab.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/20260717T-kpd-to-dex-lowzoom-stable-window-device-ab.md) (2026-07-17 - 저줌 안정 렌더 윈도우 기기 A/B 요청; MERGE_READY, `origin/claude/gifted-spence-c3cbac` @ `99fa6f201`)
 - Previous KPD handoff: [docs/agent_communication/sentinel/handoffs/20260715T153525Z-cpd-cpd-bootstrap.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/20260715T153525Z-cpd-cpd-bootstrap.md) (2026-07-15 15:35 UTC - cpd bootstrap; DEX_REVIEW_READY)
 - `docs/archive_legacy/handoff_packets_20260628/`
 - `docs/archive_legacy/handoff_packets_20260708/`
@@ -34,8 +35,10 @@ Historical packet files and older full indexes are archived under:
 
 ## Operating Note
 
-KPD is manual-only in the current AGENTS contract: Dex/Codex does not run local
-delegate bootstrap/status/probe/watch commands during normal startup. Owner-pasted
-KPD results, diffs, branches, and handoff docs are review inputs; final commit,
-push, TestFlight, App Store, device proof, and main lock-in remain Dex/owner
-areas.
+KPD uses explicit repository-script one-shot requests in the current AGENTS
+contract. Dex runs `dex_agent_status.sh` once before a request and invokes
+`cpd_delegate.sh` for the owner-approved implementation/integration scope.
+KPD owns source edits, merge/rebase, branch lifecycle, version bump, main
+commit/push and worktree cleanup. Dex owns download, compile, test, device
+proof and evidence reporting. Recurring heartbeat, outbox polling, timers and
+watchers are disabled. Generated handoff packets are the communication record.

@@ -185,6 +185,13 @@ extension EditorCanvasView {
         if finished {
             suppressTextEditingTransferForTimelineNavigationUntil = 0
             DispatchQueue.main.async {
+                defer {
+                    self.clearTimelineNavigationFocusAfterCommittedScrub(
+                        committedFrame: frame,
+                        expectedSource: .globalCanvas,
+                        source: "global_canvas"
+                    )
+                }
                 self.suppressTimelineInlineTextFocusDuringUserNavigation = false
                 guard !self.releaseStaleTextEditingStateForNonTextInteractionIfNeeded(
                     reason: "global_canvas_scrub_finished",

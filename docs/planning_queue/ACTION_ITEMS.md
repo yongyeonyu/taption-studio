@@ -102,8 +102,11 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 - paid-upfront public release, no ads
 - public v1 device scope: iPad + iPhone; algorithms and UX scenarios are
   shared, with device-specific layout only
-- current executor/final integrator: Dex. KPD handoff heartbeat runs every 10
-  minutes in this task only; no duplicate watcher/automation is allowed.
+- current implementation/final integrator: KPD. KPD owns code, merge/rebase,
+  branch lifecycle, version bump, main commit/push and worktree cleanup. Dex
+  uses explicit repository-script one-shot requests for download, compile,
+  tests, device verification and evidence reporting; heartbeat/outbox
+  watcher/automation is disabled.
 - current completed-proof baseline:
   `docs/validation_evidence/current_candidate_proof_v01.01.65.md`
 
