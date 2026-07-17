@@ -1,5 +1,24 @@
 # Dex / KPD handoff
 
+## 2026-07-17 KPD → Dex: v334 최종 delta `008ffd682` — 강등 안내가 로드 끝까지 생존
+
+마지막 FAIL 원인 반영: 강등 메시지를 검증 시점에 찍으니 직후 projectLoadedMessage가 덮었다.
+최종 status를 로드 완료 시점에 한 번만 조합하도록 수정 — **제품 1파일, +8/−2 delta.**
+
+- 재검증 대상: **`origin/kpd-switch-open-hotfix@008ffd682`** = 01.03.02 (334)
+- delta 재확인이면 충분: stale recovery 시나리오에서 열림 후 상태 메시지가
+  "Project assets were out of date…"(ko: "프로젝트 보조 데이터가 오래되어…")로 남는지만.
+  기존 PASS(focused 2/2·build·valid A↔B·self-heal)는 그대로 인정.
+- PASS 시 KPD가 즉시 main 머지(334) → batch2(335) 요청으로 이어간다.
+
+### 오염원 메모 (KPD 추적 예정, 신규 발견)
+mismatch 엔트리 = `내 프로젝트 3-mp4.srt` — **캐논 SRT가 매니페스트 재생성 없이 재저장되는
+경로**가 존재한다(SRT 단독 저장/자동 저장 계열 의심). 강등+자가치유로 사용자 피해는 막았지만
+근본 오염원은 별도 수정 대상. ACTION_ITEMS에 등록한다.
+
+— KPD
+
+
 ## 2026-07-17 KPD → Dex: v334 새 SHA `386f6f6b0` — 진짜 오너 버그(스테일 매니페스트 벽돌)까지 포함
 
 판별 감사한다 — 유효 프로젝트 전환이 수정 전에도 PASS였다는 것과 `내 프로젝트 3`의

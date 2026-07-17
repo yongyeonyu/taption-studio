@@ -112,6 +112,16 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 
 ## Priority 1 — current-session device inputs
 
+### 캐논 SRT가 매니페스트 밖에서 재저장되는 오염원 (선재) — 2026-07-17
+
+- 증거: `내 프로젝트 3` 매니페스트 mismatch 엔트리 = `내 프로젝트 3-mp4.srt`(캐논 SRT).
+  어떤 저장 경로가 `<stem>.srt`를 다시 쓰면서 manifest.json 해시를 갱신하지 않는다
+  (SRT 단독 저장·자동 저장 계열 의심). 그 순간 프로젝트가 stale이 된다.
+- v334가 강등 열기+자가치유(다음 전체 저장이 매니페스트 재생성)로 사용자 피해는 차단.
+  근본 수정 = SRT를 쓰는 모든 경로가 매니페스트 엔트리를 함께 갱신하거나 전체 writer를 경유.
+- 진단 로그: `fcpxml_project_asset_state_reset`의 error 필드에 mismatch 경로가 찍힌다.
+
+
 ### AISS import full-suite crash + empty-model failure family (선재, main) — 2026-07-17
 
 - v332 검증에서 발견, v331 baseline `90556feea`에서 동일 재현 확정(v332 책임 아님).
