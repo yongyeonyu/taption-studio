@@ -318,19 +318,37 @@ struct SubtitleGlobalCanvasView: View, Equatable {
     /// band above the silence lane, at the marker's timeline fraction.
     private func drawTimelineMarkers(in bandRect: CGRect, totalFrames: Int, context: GraphicsContext) {
         guard totalFrames > 0, !timelineMarkers.isEmpty else { return }
-        let tickWidth: CGFloat = 4
-        let markerColor = editorInterfaceSettings.palette.destructiveAccent
+        // Owner (07-18): the 4px tick was invisible on the wide mini-map.
+        // Draw a high-contrast pole + a flag pennant so a marker reads like a
+        // bookmark. A marker carrying a chapter title flies the accent color;
+        // a memo-only marker uses the destructive (red) accent.
+        let poleWidth: CGFloat = 2
+        let flagWidth = max(7, min(11, bandRect.height * 0.7))
+        let flagHeight = max(5, bandRect.height * 0.42)
+        let redAccent = editorInterfaceSettings.palette.destructiveAccent
+        let chapterAccent = editorInterfaceSettings.palette.accentPrimary
         for marker in timelineMarkers {
             let fraction = CGFloat(marker.frame) / CGFloat(totalFrames)
             guard fraction >= 0, fraction <= 1 else { continue }
-            let x = bandRect.minX + bandRect.width * fraction
-            let tick = CGRect(
-                x: min(max(bandRect.minX, x - tickWidth / 2), bandRect.maxX - tickWidth),
+            let rawX = bandRect.minX + bandRect.width * fraction
+            let x = min(max(bandRect.minX + poleWidth / 2, rawX), bandRect.maxX - poleWidth / 2 - flagWidth)
+            let color = marker.hasChapterTitle ? chapterAccent : redAccent
+            // Pole: full band height.
+            let pole = CGRect(
+                x: x - poleWidth / 2,
                 y: bandRect.minY + 1,
-                width: tickWidth,
+                width: poleWidth,
                 height: max(1, bandRect.height - 2)
             )
-            context.fill(Path(roundedRect: tick, cornerRadius: tickWidth / 2), with: .color(markerColor))
+            context.fill(Path(pole), with: .color(color))
+            // Flag pennant at the top, pointing right.
+            var flag = Path()
+            let topY = bandRect.minY + 1.5
+            flag.move(to: CGPoint(x: x + poleWidth / 2, y: topY))
+            flag.addLine(to: CGPoint(x: x + poleWidth / 2 + flagWidth, y: topY + flagHeight / 2))
+            flag.addLine(to: CGPoint(x: x + poleWidth / 2, y: topY + flagHeight))
+            flag.closeSubpath()
+            context.fill(flag, with: .color(color))
         }
     }
 
