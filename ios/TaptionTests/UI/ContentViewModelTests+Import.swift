@@ -2757,4 +2757,44 @@ extension ContentViewModelTests {
         #expect(model.subtitles.map(\.text) == ["Hello from SRT"])
     }
 
+
+    /// Owner device bug (v333): reopening the SAME project worked (synchronous
+    /// prefetch fast path) while switching to a DIFFERENT project never
+    /// entered the editor — open-scoped tasks survived the trip Home.
+    @Test func exitEditorSessionCancelsOpenScopedTasksAndPrefetchState() throws {
+        let model = ContentViewModel(previewMode: false)
+        let openTask = Task<Void, Never> { try? await Task.sleep(nanoseconds: 60_000_000_000) }
+        let prefetchTask = Task<Void, Never> { try? await Task.sleep(nanoseconds: 60_000_000_000) }
+        model.projectOpenLoadTask = openTask
+        model.projectBrowserPrefetchTask = prefetchTask
+        model.projectBrowserPrefetchEntryID = "stale-entry"
+        model.projectBrowserPrefetchedResult = nil
+
+        model.exitEditorSession()
+
+        #expect(openTask.isCancelled)
+        #expect(prefetchTask.isCancelled)
+        #expect(model.projectOpenLoadTask == nil)
+        #expect(model.projectBrowserPrefetchTask == nil)
+        #expect(model.projectBrowserPrefetchEntryID == nil)
+        #expect(model.projectBrowserPrefetchedResult == nil)
+    }
+
+    @Test func openingADifferentProjectAfterExitLoadsTheNewProject() throws {
+        let model = ContentViewModel(previewMode: false)
+        let first = try makeAISSProjectFixture()
+        model.handleImportResult(.success([first.projectURL]))
+        #expect(model.loadedAISSProjectURL?.standardizedFileURL == first.projectURL.standardizedFileURL)
+
+        model.exitEditorSession()
+        #expect(model.loadedAISSProjectURL == nil)
+
+        let second = try makeAISSProjectFixture()
+        model.handleImportResult(.success([second.projectURL]))
+
+        #expect(model.loadedAISSProjectURL?.standardizedFileURL == second.projectURL.standardizedFileURL)
+        #expect(model.loadedAISSProjectURL?.standardizedFileURL != first.projectURL.standardizedFileURL)
+        #expect(model.subtitles.isEmpty == false)
+    }
 }
+
