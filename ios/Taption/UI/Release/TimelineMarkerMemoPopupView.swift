@@ -3,21 +3,23 @@ import SwiftUI
 struct TimelineMarkerMemoPopupView: View {
     let marker: TimelineMarker
     let onCancel: () -> Void
-    let onSave: (_ memo: String) -> Void
+    let onSave: (_ memo: String, _ kind: TimelineMarkerKind) -> Void
 
     @Environment(\.appUILocalization) private var appUILocalization
     @State private var memo: String
+    @State private var kind: TimelineMarkerKind
     @FocusState private var isMemoFocused: Bool
 
     init(
         marker: TimelineMarker,
         onCancel: @escaping () -> Void,
-        onSave: @escaping (_ memo: String) -> Void
+        onSave: @escaping (_ memo: String, _ kind: TimelineMarkerKind) -> Void
     ) {
         self.marker = marker
         self.onCancel = onCancel
         self.onSave = onSave
         _memo = State(initialValue: marker.label)
+        _kind = State(initialValue: marker.kind)
     }
 
     var body: some View {
@@ -39,6 +41,21 @@ struct TimelineMarkerMemoPopupView: View {
                             .foregroundStyle(Color.white.opacity(0.62))
                     }
                 }
+
+                // Owner (07-17): a marker memo is either a private note or a
+                // YouTube chapter title; chapter markers alone feed the future
+                // auto-generated chapter list.
+                Picker(
+                    appUILocalization.text(AppUIStrings.markerKindPickerTitle),
+                    selection: $kind
+                ) {
+                    Text(appUILocalization.text(AppUIStrings.markerKindMemoTitle))
+                        .tag(TimelineMarkerKind.memo)
+                    Text(appUILocalization.text(AppUIStrings.markerKindYouTubeChapterTitle))
+                        .tag(TimelineMarkerKind.youtubeChapter)
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("picker.timeline_marker.kind")
 
                 ZStack(alignment: .topLeading) {
                     if memo.isEmpty {
@@ -78,7 +95,7 @@ struct TimelineMarkerMemoPopupView: View {
                         .accessibilityIdentifier("button.timeline_marker.memo.cancel")
 
                     Button {
-                        onSave(memo)
+                        onSave(memo, kind)
                     } label: {
                         Text(appUILocalization.text(AppUIStrings.markerMemoSaveTitle))
                             .font(.system(size: TaptionControlMetrics.textButtonFontSize, weight: .bold))

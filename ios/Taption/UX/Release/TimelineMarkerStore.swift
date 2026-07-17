@@ -5,17 +5,55 @@ import Foundation
 /// A user-placed marker is a labelled point on the timeline ruler, distinct
 /// from VAD/cut candidates (which are analysis-derived). Markers give the
 /// standard NLE navigation aid: drop a bookmark, jump back to it later.
+/// Owner (07-17): a marker's memo is one of two kinds. A plain memo is a
+/// private working note; a YouTube-chapter memo marks a chapter title that a
+/// future export will collect (chapter markers only) into the standard
+/// "MM:SS Title" chapter list. Raw-string backed so persisted projects stay
+/// forward-readable; unknown raw values decode as `.memo`.
+nonisolated enum TimelineMarkerKind: String, Equatable, Sendable, Codable {
+    case memo
+    case youtubeChapter = "youtube_chapter"
+
+    nonisolated init(rawValueOrMemo raw: String?) {
+        self = raw.flatMap(TimelineMarkerKind.init(rawValue:)) ?? .memo
+    }
+}
+
 nonisolated struct TimelineMarker: Equatable, Sendable, Identifiable, Codable {
     let id: String
     let frame: Int
     let label: String
     let colorHex: String
+    let kind: TimelineMarkerKind
 
-    nonisolated init(id: String, frame: Int, label: String = "", colorHex: String = TimelineMarker.defaultColorHex) {
+    nonisolated init(
+        id: String,
+        frame: Int,
+        label: String = "",
+        colorHex: String = TimelineMarker.defaultColorHex,
+        kind: TimelineMarkerKind = .memo
+    ) {
         self.id = id
         self.frame = max(0, frame)
         self.label = label
         self.colorHex = colorHex
+        self.kind = kind
+    }
+
+    /// Markers persisted before the kind split carry no `kind` key — they
+    /// decode as plain memos instead of failing the whole project load.
+    nonisolated init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            id: try container.decode(String.self, forKey: .id),
+            frame: try container.decode(Int.self, forKey: .frame),
+            label: try container.decodeIfPresent(String.self, forKey: .label) ?? "",
+            colorHex: try container.decodeIfPresent(String.self, forKey: .colorHex)
+                ?? TimelineMarker.defaultColorHex,
+            kind: TimelineMarkerKind(
+                rawValueOrMemo: try container.decodeIfPresent(String.self, forKey: .kind)
+            )
+        )
     }
 
     nonisolated static let defaultColorHex = "#FF3B30"
@@ -64,7 +102,11 @@ nonisolated struct TimelineMarkerStore: Equatable, Sendable {
         TimelineMarkerStore(markers: markers.filter { $0.id != id })
     }
 
-    nonisolated func updatingMemo(id: String, memo: String) -> TimelineMarkerStore {
+    nonisolated func updatingMemo(
+        id: String,
+        memo: String,
+        kind: TimelineMarkerKind? = nil
+    ) -> TimelineMarkerStore {
         let boundedMemo = String(memo.prefix(2_000))
         return TimelineMarkerStore(
             markers: markers.map { marker in
@@ -73,7 +115,8 @@ nonisolated struct TimelineMarkerStore: Equatable, Sendable {
                     id: marker.id,
                     frame: marker.frame,
                     label: boundedMemo,
-                    colorHex: marker.colorHex
+                    colorHex: marker.colorHex,
+                    kind: kind ?? marker.kind
                 )
             }
         )

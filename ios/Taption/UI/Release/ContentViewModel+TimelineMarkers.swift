@@ -40,7 +40,8 @@ extension ContentViewModel {
                 time: FrameClockSync.time(for: frame, fps: fps),
                 fps: fps,
                 label: marker.label,
-                color: marker.colorHex
+                color: marker.colorHex,
+                kind: marker.kind.rawValue
             )
         }
     }
@@ -53,7 +54,8 @@ extension ContentViewModel {
                     id: marker.id,
                     frame: marker.frame,
                     label: marker.label,
-                    colorHex: marker.color.isEmpty ? TimelineMarker.defaultColorHex : marker.color
+                    colorHex: marker.color.isEmpty ? TimelineMarker.defaultColorHex : marker.color,
+                    kind: TimelineMarkerKind(rawValueOrMemo: marker.kind)
                 )
             }
         )
@@ -121,18 +123,20 @@ extension ContentViewModel {
         refreshMarkerUnsavedChanges()
     }
 
-    func updateMarkerMemo(id: String, memo: String) {
+    func updateMarkerMemo(id: String, memo: String, kind: TimelineMarkerKind? = nil) {
         guard let marker = timelineMarkers.marker(withID: id) else { return }
         let boundedMemo = String(memo.prefix(2_000))
-        guard marker.label != boundedMemo else { return }
+        let resolvedKind = kind ?? marker.kind
+        guard marker.label != boundedMemo || marker.kind != resolvedKind else { return }
         let markersBeforeEdit = timelineMarkers.markers
-        timelineMarkers = timelineMarkers.updatingMemo(id: id, memo: boundedMemo)
+        timelineMarkers = timelineMarkers.updatingMemo(id: id, memo: boundedMemo, kind: resolvedKind)
         logAutomation(
             "timeline_marker_memo_updated",
             fields: [
                 "marker_id": .string(id),
                 "frame": .int(marker.frame),
-                "memo_length": .int(boundedMemo.count)
+                "memo_length": .int(boundedMemo.count),
+                "kind": .string(resolvedKind.rawValue)
             ]
         )
         registerMarkerEdit(before: markersBeforeEdit)

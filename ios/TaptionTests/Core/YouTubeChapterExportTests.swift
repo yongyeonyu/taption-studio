@@ -67,4 +67,21 @@ struct YouTubeChapterExportTests {
         #expect(YouTubeChapterExport.timestamp(forSeconds: 83) == "1:23")
         #expect(YouTubeChapterExport.timestamp(forSeconds: 3_723) == "1:02:03")
     }
+
+    @Test func onlyChapterKindMarkersFeedTheExport() {
+        // Owner (07-17): plain memos stay private; only YouTube-chapter
+        // markers appear in the exported block.
+        let markers = [
+            TimelineMarker(id: "a", frame: 0, label: "Private note", kind: .memo),
+            TimelineMarker(id: "b", frame: 900, label: "Intro", kind: .youtubeChapter),
+            TimelineMarker(id: "c", frame: 3_690, label: "Topic", kind: .youtubeChapter)
+        ]
+        let chapterOnly = YouTubeChapterExport.chapterMarkers(markers)
+        #expect(chapterOnly.map(\.id) == ["b", "c"])
+        let lines = YouTubeChapterExport.chapterLines(markers: chapterOnly, fps: fps)
+        #expect(lines == ["0:00 Intro", "2:03 Topic"])
+
+        // All-memo projects export nothing.
+        #expect(YouTubeChapterExport.chapterMarkers([markers[0]]).isEmpty)
+    }
 }

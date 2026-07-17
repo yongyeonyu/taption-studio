@@ -674,3 +674,10 @@
 "merger" = "병합";
 "over write" = "덮어쓰기";
 "taption found one empty overlay row. Confirm the duplicated project should use it for subtitle injection." = "taption이 빈 오버레이 행을 하나 찾았습니다. 복제한 프로젝트가 이 행을 자막 삽입에 사용할지 확인하세요.";
+
+/* Timeline marker memo popup (owner 07-17: memo/YouTube-chapter split) */
+"Marker Memo" = "마커 메모";
+"Add a note for this marker" = "이 마커에 메모를 추가하세요";
+"Marker Type" = "마커 종류";
+"Memo" = "메모";
+"YouTube Chapter" = "유튜브 챕터";

@@ -119,7 +119,7 @@ struct EditorCanvasView: View {
     var onAddMarkerAtFrame: (_ frame: Int) -> Void = { _ in }
     var onCreateTimelineMarkerAtFrame: (_ frame: Int) -> TimelineMarker? = { _ in nil }
     var onRemoveTimelineMarker: (_ markerID: String) -> Void = { _ in }
-    var onUpdateTimelineMarkerMemo: (_ markerID: String, _ memo: String) -> Void = { _, _ in }
+    var onUpdateTimelineMarkerMemo: (_ markerID: String, _ memo: String, _ kind: TimelineMarkerKind) -> Void = { _, _, _ in }
     var cutBoundaryEditingEnabled = false
     var onCutBoundaryDragEnded: (_ fromFrame: Int, _ toFrame: Int) -> Void = { _, _ in }
     var onCutBoundaryAdd: (_ frame: Int) -> Void = { _ in }

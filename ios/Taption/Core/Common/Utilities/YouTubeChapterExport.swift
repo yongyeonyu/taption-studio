@@ -5,9 +5,18 @@ import Foundation
 /// is the title). YouTube requires the first chapter to start at `0:00`, so the
 /// earliest marker is anchored there regardless of its real frame. Pure and
 /// `nonisolated` so the formatting is unit-testable without a view model.
+///
+/// Owner (07-17): memos are split into plain notes and YouTube-chapter titles —
+/// only `.youtubeChapter` markers feed this export (`chapterMarkers`); plain
+/// memos stay private to the editor.
 nonisolated enum YouTubeChapterExport {
     nonisolated static let defaultTitlePrefix = "Chapter"
     nonisolated static let maximumTitleLength = 100
+
+    /// The subset of markers that participate in the chapter export.
+    static func chapterMarkers(_ markers: [TimelineMarker]) -> [TimelineMarker] {
+        markers.filter { $0.kind == .youtubeChapter }
+    }
 
     /// The chapter block, one `timestamp title` line per marker in chronological
     /// order, or `nil` when there are no markers. Timestamps are `m:ss` (or

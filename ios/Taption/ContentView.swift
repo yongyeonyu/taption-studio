@@ -619,8 +619,8 @@ struct ContentView: View {
             onRemoveTimelineMarker: { markerID in
                 model.removeMarker(id: markerID)
             },
-            onUpdateTimelineMarkerMemo: { markerID, memo in
-                model.updateMarkerMemo(id: markerID, memo: memo)
+            onUpdateTimelineMarkerMemo: { markerID, memo, kind in
+                model.updateMarkerMemo(id: markerID, memo: memo, kind: kind)
             },
             cutBoundaryEditingEnabled: TimelineRulerCutBoundaryEditingPolicy.isEnabled,
             onCutBoundaryDragEnded: { fromFrame, toFrame in

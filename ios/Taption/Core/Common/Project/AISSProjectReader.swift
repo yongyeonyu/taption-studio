@@ -140,6 +140,9 @@ nonisolated struct AISSProjectCutBoundary: Codable, Equatable, Sendable {
 /// marker (bookmark). Distinct from analysis-derived cut boundaries.
 nonisolated struct AISSProjectMarker: Codable, Equatable, Sendable {
     static let defaultColor = "#FF9F0A"
+    /// Raw `TimelineMarkerKind` value written before the memo/YouTube-chapter
+    /// split and assumed for any file that lacks the key.
+    static let defaultKind = "memo"
 
     let id: String
     let frame: Int
@@ -147,6 +150,41 @@ nonisolated struct AISSProjectMarker: Codable, Equatable, Sendable {
     let fps: Double
     let label: String
     let color: String
+    let kind: String
+
+    nonisolated init(
+        id: String,
+        frame: Int,
+        time: TimeInterval,
+        fps: Double,
+        label: String,
+        color: String,
+        kind: String = AISSProjectMarker.defaultKind
+    ) {
+        self.id = id
+        self.frame = frame
+        self.time = time
+        self.fps = fps
+        self.label = label
+        self.color = color
+        self.kind = kind
+    }
+
+    /// Projects saved before the kind split decode as plain memos.
+    nonisolated init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            id: try container.decode(String.self, forKey: .id),
+            frame: try container.decode(Int.self, forKey: .frame),
+            time: try container.decode(TimeInterval.self, forKey: .time),
+            fps: try container.decode(Double.self, forKey: .fps),
+            label: try container.decodeIfPresent(String.self, forKey: .label) ?? "",
+            color: try container.decodeIfPresent(String.self, forKey: .color)
+                ?? AISSProjectMarker.defaultColor,
+            kind: try container.decodeIfPresent(String.self, forKey: .kind)
+                ?? AISSProjectMarker.defaultKind
+        )
+    }
 }
 
 nonisolated struct AISSProjectSubtitles: Equatable, Sendable {
@@ -562,7 +600,8 @@ nonisolated enum AISSProjectReader {
                     time: time,
                     fps: fps,
                     label: string(row["label"]),
-                    color: string(row["color"], default: AISSProjectMarker.defaultColor)
+                    color: string(row["color"], default: AISSProjectMarker.defaultColor),
+                    kind: string(row["kind"], default: AISSProjectMarker.defaultKind)
                 )
             )
         }

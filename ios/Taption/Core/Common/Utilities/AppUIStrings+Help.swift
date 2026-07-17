@@ -37,4 +37,7 @@ extension AppUIStrings {
     static let markerMemoPlaceholder = "Add a note for this marker"
     static let markerMemoCancelTitle = "Cancel"
     static let markerMemoSaveTitle = "Save"
+    static let markerKindPickerTitle = "Marker Type"
+    static let markerKindMemoTitle = "Memo"
+    static let markerKindYouTubeChapterTitle = "YouTube Chapter"
 }

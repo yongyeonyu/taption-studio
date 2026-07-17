@@ -904,8 +904,8 @@ extension EditorCanvasView {
                     onCancel: {
                         pendingTimelineMarkerMemo = nil
                     },
-                    onSave: { memo in
-                        onUpdateTimelineMarkerMemo(marker.id, memo)
+                    onSave: { memo, kind in
+                        onUpdateTimelineMarkerMemo(marker.id, memo, kind)
                         pendingTimelineMarkerMemo = nil
                     }
                 )

@@ -43,4 +43,35 @@ struct TimelineMarkerStoreTests {
         #expect(store.markerBefore(frame: 38)?.id == "a")
         #expect(store.markerBefore(frame: 5)?.id == "b")
     }
+
+    @Test func updatingMemoCanRetypeTheMarkerKind() {
+        let store = TimelineMarkerStore(markers: [TimelineMarker(id: "a", frame: 10)])
+            .updatingMemo(id: "a", memo: "Intro", kind: .youtubeChapter)
+
+        #expect(store.marker(withID: "a")?.kind == .youtubeChapter)
+        #expect(store.marker(withID: "a")?.label == "Intro")
+
+        // Omitting the kind keeps the existing one (memo-only edits).
+        let memoEdited = store.updatingMemo(id: "a", memo: "Intro v2")
+        #expect(memoEdited.marker(withID: "a")?.kind == .youtubeChapter)
+    }
+
+    @Test func markersPersistedBeforeTheKindSplitDecodeAsMemos() throws {
+        // A marker JSON written before `kind` existed must load, not fail,
+        // and must classify as a plain memo.
+        let legacyJSON = Data(
+            ##"{"id":"a","frame":10,"label":"old","colorHex":"#FF3B30"}"##.utf8
+        )
+        let decoded = try JSONDecoder().decode(TimelineMarker.self, from: legacyJSON)
+        #expect(decoded.kind == .memo)
+        #expect(decoded.label == "old")
+
+        // And a chapter marker round-trips through Codable unchanged.
+        let chapter = TimelineMarker(id: "b", frame: 20, label: "Topic", kind: .youtubeChapter)
+        let reencoded = try JSONDecoder().decode(
+            TimelineMarker.self,
+            from: try JSONEncoder().encode(chapter)
+        )
+        #expect(reencoded == chapter)
+    }
 }
