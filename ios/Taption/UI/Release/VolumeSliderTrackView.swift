@@ -230,7 +230,9 @@ extension VolumeSliderTrackUIView: UIGestureRecognizerDelegate {
         _ gestureRecognizer: UIGestureRecognizer,
         shouldReceive touch: UITouch
     ) -> Bool {
-        return PencilInputPolicy.shouldReceive(touch)
+        // Owner (07-18): volume is chrome, not an editing surface.
+        PencilInputPolicy.noteTouches([touch])
+        return true
     }
 
     func gestureRecognizer(

@@ -177,6 +177,8 @@ struct VideoWidgetKeyboardPreservingTouchOverlay: UIViewRepresentable {
         // let through steals the origin this tap is measured from.
         override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
             PencilInputPolicy.noteTouches(touches)
+            // Owner (07-18): floating keyboard nav is a navigation surface —
+            // fingers always work here.
             super.touchesBegan(touches, with: event)
             if sessionTouch == nil, initialTouchPoint != nil {
                 // The weak owner was reclaimed without our ended/cancelled
@@ -185,7 +187,7 @@ struct VideoWidgetKeyboardPreservingTouchOverlay: UIViewRepresentable {
                 endSessionIfNeeded()
             }
             guard sessionTouch == nil,
-                  let admitted = PencilInputPolicy.admissible(touches).first else { return }
+                  let admitted = touches.first else { return }
             sessionTouch = admitted
             initialTouchPoint = admitted.location(in: self)
             didExceedTapMovementTolerance = false

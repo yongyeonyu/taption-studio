@@ -20,14 +20,15 @@ struct EditorInputScenePolicyTests {
         #expect(EditorInputScene.internalEditing.allowsSoftwareKeyboard)
     }
 
-    @Test func spaceAndPlaybackToggleWorkOnlyOutsideEditing() {
+    @Test func spaceShortcutWorksOnlyOutsideEditing() {
+        // Owner (07-18 v2): the play BUTTON now saves+exits+plays during a
+        // session, so the scene no longer gates it; Space still types a
+        // space while editing.
         for scene in [EditorInputScene.externalPlayback, .internalPlayback] {
             #expect(scene.spacePlaysMedia)
-            #expect(scene.allowsPlaybackToggle)
         }
         for scene in [EditorInputScene.externalEditing, .internalEditing] {
             #expect(!scene.spacePlaysMedia)
-            #expect(!scene.allowsPlaybackToggle)
         }
     }
 

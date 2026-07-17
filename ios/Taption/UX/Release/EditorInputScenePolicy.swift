@@ -48,12 +48,6 @@ nonisolated enum EditorInputScene: String, Equatable, Sendable {
         !isEditing
     }
 
-    /// Play/pause controls are ignored while editing (owner: editing is
-    /// modal; exit via pencil/Enter/ESC first).
-    nonisolated var allowsPlaybackToggle: Bool {
-        !isEditing
-    }
-
     /// The subtitle list auto-centers the active row only during an editing
     /// session; ordinary playback (either keyboard) never scrolls the list.
     nonisolated var allowsActiveSubtitleCentering: Bool {

@@ -360,7 +360,11 @@ final class TimelineTrackpadUIView: UIView {
         // The policy arms itself from real Pencil contact, so it has to see the
         // whole set — including the touches filtered out on the next line.
         PencilInputPolicy.noteTouches(touches)
-        let editingTouches = PencilInputPolicy.admissible(touches)
+        // Owner (07-18): the trackpad is a navigation surface — palm gating
+        // here made the whole pad feel dead for the arming window. Fingers
+        // are always admitted; the note above only keeps the window fresh
+        // for the editing canvases.
+        let editingTouches = touches
         guard !editingTouches.isEmpty else {
             // A rejected touch must never reach activeTouches/startTouchPoints:
             // every mode here branches on `count`, so one tracked palm contact is

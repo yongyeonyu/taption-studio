@@ -56,7 +56,12 @@ struct SubtitleEditorTextTapRecognizerOverlay: UIViewRepresentable {
             _ gestureRecognizer: UIGestureRecognizer,
             shouldReceive touch: UITouch
         ) -> Bool {
-            PencilInputPolicy.shouldReceive(touch)
+            {
+                // Owner (07-18): navigation surface — never palm-gated;
+                // noting keeps the editing-canvas window fresh.
+                PencilInputPolicy.noteTouches([touch])
+                return true
+            }()
         }
 
         @objc func handleSingleTap(_ recognizer: UITapGestureRecognizer) {

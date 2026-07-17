@@ -63,17 +63,11 @@ extension EditorCanvasView {
     }
 
     func togglePlaybackFromSubtitleEditingTimeline() {
-        // Owner (07-18, KEYBOARD_INPUT_SCENES.md): playback controls are
-        // inert during an editing session — exit via pencil/Enter/ESC first.
-        guard editorInputScene.allowsPlaybackToggle else {
-            logEditorInteractionTrace(
-                action: "timeline_playback_toggle",
-                phase: "ignored_editing_session",
-                source: "timeline",
-                fields: ["input_scene": .string(editorInputScene.rawValue)],
-                flush: true
-            )
-            return
+        // Owner (07-18 v2): play during an editing session saves, exits the
+        // session (internal scene keeps the soft keyboard via the hold), and
+        // starts playback in the same press.
+        if editorMode.activeEditingSession != nil {
+            commitAndExitSubtitleEditing(source: "play_button")
         }
         let willStartPlayback = !isPlaying
         clearTimelineNavigationFocusForPlaybackIfNeeded(
@@ -126,8 +120,16 @@ extension EditorCanvasView {
     /// dismisses it), external editing releases the whole responder chain so
     /// global shortcuts (Space) rearm immediately.
     func commitAndExitSubtitleEditing(source: String) {
+        commitAndExitSubtitleEditing(source: source, keepsSoftwareKeyboardOverride: nil)
+    }
+
+    func commitAndExitSubtitleEditing(
+        source: String,
+        keepsSoftwareKeyboardOverride: Bool?
+    ) {
         guard editorMode.activeEditingSession != nil else { return }
-        let keepsKeyboard = editorInputScene.exitKeepsSoftwareKeyboard
+        let keepsKeyboard = keepsSoftwareKeyboardOverride
+            ?? editorInputScene.exitKeepsSoftwareKeyboard
         logEditorInteractionTrace(
             action: "editor_mode_transition",
             phase: "commit_and_exit_requested",
@@ -160,7 +162,11 @@ extension EditorCanvasView {
     func handleEditModeTogglePressed(source: String) {
         switch editorInputScene.pencilAction {
         case .exitEditing:
-            commitAndExitSubtitleEditing(source: source)
+            // Owner (07-18 v2): the pencil re-tap is the FULL exit — save,
+            // end the session, and drop the soft keyboard (playback mode
+            // without keyboard). Soft-return/drag/play keep the keyboard;
+            // only the pencil and the hide key take it down.
+            commitAndExitSubtitleEditing(source: source, keepsSoftwareKeyboardOverride: false)
         case .enterEditing:
             // The editing gate is zoom-dependent; bail BEFORE pausing or
             // creating a gap subtitle so a blocked pencil press has no side

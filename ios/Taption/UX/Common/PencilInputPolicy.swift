@@ -27,7 +27,12 @@ nonisolated enum PencilInputPolicy {
     /// sticky-for-session, and one Pencil contact killed finger editing
     /// everywhere (timeline, trackpad, volume, 2/3-finger undo) until app
     /// relaunch. Pencil put away → fingers return after this window.
-    static let armingWindowSeconds: TimeInterval = 5
+    /// Owner (07-18, conservative retune): 2s — long enough to cover
+    /// stroke gaps, short enough that fingers come back fast. Palm gating
+    /// also now applies ONLY to the segment editing canvases; navigation
+    /// surfaces (trackpad, rows, volume, undo gestures) always accept
+    /// fingers and merely feed `noteTouches` so the window stays fresh.
+    static let armingWindowSeconds: TimeInterval = 2
 
     nonisolated(unsafe) private static var lastPencilActivityUptime: TimeInterval?
 
