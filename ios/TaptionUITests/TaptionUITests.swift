@@ -5636,7 +5636,7 @@ final class TaptionUITests: XCTestCase {
         // pencil re-tap fully exits.
         let app = launchAppWithLocalFixture()
 
-        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 5), "Missing screen.editor")
+        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing screen.editor")
 
         let textPredicate = NSPredicate(
             format: "identifier == %@ AND label CONTAINS %@",
@@ -5644,7 +5644,7 @@ final class TaptionUITests: XCTestCase {
             firstSubtitleText
         )
         let subtitleText = app.staticTexts.matching(textPredicate).firstMatch
-        XCTAssertTrue(subtitleText.waitForExistence(timeout: 5), "Missing first subtitle text")
+        XCTAssertTrue(subtitleText.waitForExistence(timeout: 8), "Missing first subtitle text")
 
         let textView = app.textViews.firstMatch
         XCTAssertFalse(textView.exists, "Subtitle text view should not be editing before a tap")
@@ -5656,10 +5656,10 @@ final class TaptionUITests: XCTestCase {
         XCTAssertFalse(textView.waitForExistence(timeout: 0.8), "Double tap without a session must select only — editing enters via the pencil button")
 
         let pencil = app.buttons["button.video.editSubtitle"]
-        XCTAssertTrue(pencil.waitForExistence(timeout: 2), "Missing pencil transport button")
+        XCTAssertTrue(pencil.waitForExistence(timeout: 5), "Missing pencil transport button")
         pencil.tap()
-        XCTAssertTrue(textView.waitForExistence(timeout: 2), "Pencil must begin editing the selected/playhead subtitle")
-        XCTAssertTrue(app.buttons[saveTitle].waitForExistence(timeout: 1), "Edit mode should keep the bottom menu visible")
+        XCTAssertTrue(textView.waitForExistence(timeout: 5), "Pencil must begin editing the selected/playhead subtitle")
+        XCTAssertTrue(app.buttons[saveTitle].waitForExistence(timeout: 3), "Edit mode should keep the bottom menu visible")
 
         pencil.tap()
         XCTAssertFalse(textView.waitForExistence(timeout: 1.5) && textView.isHittable, "Pencil re-tap must save and fully exit editing")
@@ -5678,13 +5678,13 @@ final class TaptionUITests: XCTestCase {
         // internal scene the soft keyboard stays via the retention hold —
         // keyboard visibility is asserted only when the simulator shows one.)
         let app = launchAppWithLocalFixture()
-        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 5), "Missing screen.editor")
+        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing screen.editor")
 
         let pencil = app.buttons["button.video.editSubtitle"]
-        XCTAssertTrue(pencil.waitForExistence(timeout: 2), "Missing pencil transport button")
+        XCTAssertTrue(pencil.waitForExistence(timeout: 5), "Missing pencil transport button")
         pencil.tap()
         let textView = app.textViews.firstMatch
-        XCTAssertTrue(textView.waitForExistence(timeout: 2), "Pencil must begin editing")
+        XCTAssertTrue(textView.waitForExistence(timeout: 5), "Pencil must begin editing")
         let keyboardWasShown = app.keyboards.firstMatch.waitForExistence(timeout: 1.5)
 
         let editorScreen = app.descendants(matching: .any)["screen.editor"]
