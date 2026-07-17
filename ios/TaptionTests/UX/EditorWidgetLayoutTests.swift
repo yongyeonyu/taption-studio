@@ -768,7 +768,10 @@ struct EditorWidgetLayoutTests {
         let preference = layout.preference(forHorizontalHandleCenterX: -100)
 
         #expect(preference.subtitleWidthFraction == 0.3)
-        #expect(preference.topHeightFraction == 0.43)
+        // A horizontal drag only changes the width split — the height split
+        // stays at whatever the layout resolved (the waveform-centered
+        // default here), not a hardcoded fraction.
+        #expect(preference.topHeightFraction == layout.preference.topHeightFraction)
     }
 
     @Test func padLandscapeCornerHandleDragClampsWidthAndHeightTogether() throws {
