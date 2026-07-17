@@ -1,6 +1,66 @@
 import SwiftUI
 import UIKit
 
+struct BottomMenuStatusLogView: View {
+    let statusMessage: String
+
+    @Environment(\.appUILocalization) private var appUILocalization
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @State private var logState = BottomMenuStatusLogState()
+
+    var body: some View {
+        VStack(alignment: .center, spacing: 1) {
+            ForEach(logState.entries) { entry in
+                Text(appUILocalization.text(entry.message))
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                    .lineLimit(1)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+        .frame(maxWidth: 420, maxHeight: .infinity, alignment: .top)
+        .allowsHitTesting(false)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("label.status_log")
+        .onAppear {
+            enqueue(statusMessage)
+        }
+        .onChange(of: statusMessage) { _, message in
+            enqueue(message)
+        }
+        .onReceive(
+            NotificationCenter.default.publisher(for: .taptionEditorStatusEvent)
+        ) { notification in
+            guard let message = notification.userInfo?[EditorStatusEventCenter.messageKey] as? String else {
+                return
+            }
+            enqueue(message)
+        }
+    }
+
+    private func enqueue(_ message: String) {
+        let now = Date.timeIntervalSinceReferenceDate
+        var updated = logState
+        guard let entryID = updated.enqueue(message, now: now) else {
+            if updated != logState {
+                logState = updated
+            }
+            return
+        }
+        withAnimation(.easeOut(duration: 0.16)) {
+            logState = updated
+        }
+        Task { @MainActor in
+            try? await Task.sleep(
+                for: .seconds(BottomMenuStatusPresentation.visibleDuration)
+            )
+            withAnimation(.easeOut(duration: 0.20)) {
+                logState.remove(id: entryID)
+            }
+        }
+    }
+}
+
 struct BottomMenuBarView: View {
     let statusMessage: String
     let onOpenFiles: () -> Void

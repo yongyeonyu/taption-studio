@@ -674,3 +674,5 @@
 "merger" = "병합";
 "over write" = "덮어쓰기";
 "taption found one empty overlay row. Confirm the duplicated project should use it for subtitle injection." = "taption이 빈 오버레이 행을 하나 찾았습니다. 복제한 프로젝트가 이 행을 자막 삽입에 사용할지 확인하세요.";
+"Subtitle scissors selected." = "자막 가위로 전환했습니다.";
+"Clip scissors selected." = "클립 가위로 전환했습니다.";

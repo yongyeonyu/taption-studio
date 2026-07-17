@@ -94,18 +94,7 @@ struct PadBottomMenuBarView: View {
             let chromeStyle = editorInterfaceSettings.palette
 
             ZStack {
-                Text(statusMessage)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(chromeStyle.secondaryText)
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                    .opacity(
-                        BottomMenuStatusPresentation.showsProjectSaveFeedback(statusMessage)
-                            ? 1
-                            : 0
-                    )
-                    .allowsHitTesting(false)
-                    .accessibilityIdentifier("label.status")
+                BottomMenuStatusLogView(statusMessage: statusMessage)
 
                 if !locksPlaybackTransportToKeyboardEdge {
                     HStack(alignment: .center, spacing: 18) {
