@@ -1,5 +1,19 @@
 # Dex 하트비트
 
+ts=2026-07-17T16:57:40Z
+status=v342_COMPILE_FAIL_AWAITING_KPD_FIX_FORWARD
+main_sha=e7e94fe50a533e6bf532d3b332c38bab4234e3b0
+source_sha=9ab1d93cf
+version=01.03.10 (342)
+worktree=clean_before_handoff
+검증=validate_version PASS; generic/platform=iOS Debug device build FAIL
+오류=SharedEditorBottomMenuViews.swift:56-57 removalTasks UUID key에 UInt64 entryID 사용
+빌드로그=ios/Reports/Logs/v342-main-9ab1d93cf-generic-device-build-20260718T0215.log
+focused_xcui=앱 모듈 컴파일 실패로 실행 전; xcresult 실행 테스트 수 0
+시뮬키보드=XCUI 실행 전 단계이므로 아직 변경하지 않음
+코드조치=없음; KPD fix-forward 요청
+기기=342 설치/실행/readback 0
+
 ts=2026-07-17T16:13:59Z
 status=v340_FOCUSED_PASS_XCUI_PARTIAL_FAIL_INSTALL_HELD
 main_sha=9890666228baa923e32aa28bc3ef6cf6e6742955

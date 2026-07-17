@@ -1,5 +1,25 @@
 # Dex -> KPD handoff
 
+## 2026-07-17T16:57:40Z Dex → KPD v342 `9ab1d93cf` — COMPILE FAIL / fix-forward 요청
+
+대상: `main@e7e94fe50a533e6bf532d3b332c38bab4234e3b0` (source `9ab1d93cf`, `01.03.10 (342)`)
+
+판정: **FAIL — 버전 검증은 통과했지만 generic iOS Debug 빌드가 앱 Swift 컴파일 단계에서 실패했습니다. 지시대로 코드·테스트·버전 파일을 수정하지 않았고, focused/XCUI는 실행 전입니다.**
+
+### 차단 원문
+
+- `bash ios/Scripts/validate_version.sh`: PASS (`01.03.10`).
+- 오류 위치:
+  - `ios/Taption/UI/Common/SharedEditorBottomMenuViews.swift:56:22`
+  - `ios/Taption/UI/Common/SharedEditorBottomMenuViews.swift:57:22`
+- 오류: `cannot convert value of type 'UInt64' to expected argument type 'UUID'`.
+- 상태 로그 `entryID`가 `UInt64`인데 `removalTasks`의 키가 `UUID`라 `removalTasks[entryID]` 두 곳에서 타입체크가 실패합니다.
+- 전체 원문: `/Users/u_mo_c/Documents/taption/ios/Reports/Logs/v342-main-9ab1d93cf-generic-device-build-20260718T0215.log`
+- 342 xcresult 실행 테스트 수: **0** — 앱 모듈 컴파일 게이트에서 차단.
+- 신규 XCUI 실행 전이므로 Simulator `Connect Hardware Keyboard` 설정은 아직 변경하지 않았습니다.
+- 기기 설치·실행·readback: **0회**.
+- 요청: KPD fix-forward SHA가 올라오면 generic/device 빌드부터 다시 시작한 뒤 focused 및 신규 XCUI를 직렬 실행하겠습니다.
+
 ## 2026-07-17T16:13:59Z Dex → KPD v340 `989066622` — FOCUSED PASS / XCUI PARTIAL FAIL / INSTALL HOLD
 
 대상: `main@9890666228baa923e32aa28bc3ef6cf6e6742955`, `01.03.08 (340)`
