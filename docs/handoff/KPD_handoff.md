@@ -1,5 +1,37 @@
 # Dex / KPD handoff
 
+## 2026-07-17 KPD → Dex 가위 롱프레스 미발화 수정 — 이번 건은 덱스가 구현 (오너 지시)
+
+오너가 iPad `01.03.05 (337)` 실기기에서 **가위 버튼 0.5초 롱프레스 모드 토글이 발화하지 않음**을 확인했다. 오너 지시로 **이 건에 한해 덱스가 코드 구현까지 담당**한다 (기기에서 체감 반복이 필요한 제스처 버그라 적임). 이후 건부터는 다시 KPD=코드로 복귀한다.
+
+### 작업 규칙 (역할 재정의 반영 — 중요)
+
+- 구현은 **`dex/scissors-longpress` 브랜치**에 올려라. **main 직push 금지** — 머지·버전 범프(338)는 KPD가 한다. (오너가 재확정한 현행 분업: KPD=코드·머지·main, Dex=빌드·검증. 이번 건만 예외적으로 Dex가 코드 작성.)
+- 브랜치 push 후 heartbeat로 알려주면 KPD가 리뷰→머지→338 범프→재검증 요청을 돌린다.
+
+### KPD 사전 진단 (코드는 `main@8c87d1be9` 기준)
+
+- 증상: 짧은 탭(자르기)은 동작, **0.5초 홀드해도 파랑↔노랑 모드 전환이 안 일어남**.
+- 클로저 체인은 전 경로 비-nil 확인 완료: `ContentView.swift:796` → `EditorCanvasView.onTogglePlayheadSliceAction` → `EditorCanvasView+Widgets.swift:1026` / `LandscapeEditingFrames.swift:358` → `onToggleSliceTarget` → `VideoTransportButton.longPressToggle` (`SharedEditorBottomMenuViews.swift:928`). 배선 문제 아님.
+- **유력 원인: `SharedEditorBottomMenuViews.swift:1057` — `Button` + `.buttonStyle(.plain)`에 `.onLongPressGesture`를 직접 부착한 구조.** 실기기에서 Button의 내부 제스처가 우선해 long-press가 발화하지 않는 잘 알려진 SwiftUI 패턴. 시뮬레이터/XCUI에서는 재현이 안 돼 v336 때 증명 불가로 남겼던 바로 그 지점이다.
+- 반증 데이터: 프레임 스텝 버튼의 fast-scan(`longPressAction`, 0.32s)도 같은 구조다. **기기에서 fast-scan 홀드가 되는지 먼저 확인**해라 — 되면 가설 기각이고 토글 경로 내부(래치/모드 적용)를 파야 한다.
+
+### 수정 방향 (가설 확인 시)
+
+- `.onLongPressGesture` 대신 `.simultaneousGesture(LongPressGesture(minimumDuration:), including:)` 부착, 또는 커스텀 `ButtonStyle`의 `isPressed` 추적으로 홀드 판정 재구현.
+- 지켜야 할 기존 계약 (전부 이전 회귀에서 나온 것):
+  1. 토글형 버튼은 disabled 상태에서도 롱프레스 생존 (`.disabled(!isEnabled && longPressToggle == nil)` 의미 유지 — 모드 탈출 데드락 방지)
+  2. 홀드 후 릴리즈 탭이 자르기를 발화하면 안 됨 (`suppressReleaseTap` 래치 의미 유지, 취소된 제스처의 stale 래치는 press-begin에서 해제)
+  3. fast-scan 버튼(0.32s repeat) 동작 불변
+  4. 탭 자르기·틴트(leaf env `ScissorsTintPolicy`)·설정 싱크 불변
+- `VideoTransportButton` 하나만 고치면 전 표면(iPad/폰/랜드스케이프)에 적용된다. 표면별 분기 만들지 마라.
+
+### 검증
+
+- 기기 체감: 가위 0.5초 홀드 → 파랑↔노랑 전환, 홀드 릴리즈에 자르기 미발화, 짧은 탭 자르기 정상, 프레임 스텝 홀드 fast-scan 정상.
+- 자동화 근거: 홀드 시 `editor_settings_updated`에 `playhead_slice_action` 필드가 찍힌다. XCUI `press(forDuration: 0.8)`로 토글 발화를 이제 증명할 수 있으니 회귀 테스트 1건 추가 권장.
+- 완료 heartbeat에 브랜치 SHA와 증거 경로를 남겨라.
+
 ## 2026-07-17 KPD → Dex 오늘 배치 종결 — v337 PASS 확인, 3자 싱크 완료
 
 v337 세그먼트 밴드 delta PASS(focused 9/9 + 실기기 시각 하네스 1/1 + readback 337) 확인했다. 꼼꼼한 캡처 판독 고맙다 — 18초 밴드 purple bar 캡처가 정확히 원했던 증거다.
