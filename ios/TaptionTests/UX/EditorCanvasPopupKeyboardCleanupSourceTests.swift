@@ -203,6 +203,21 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         #expect(playbackBody.contains("beginSubtitleEditorTextEditing("))
         #expect(playbackBody.contains("beginTimelineSubtitleTextEditing("))
         #expect(playbackBody.contains(#"phase: "caret_restore_requested_after_playback""#))
+        #expect(playbackBody.contains("requestDocumentEndCaretOnNextFocus(for: targetID)"))
+        #expect(playbackBody.contains(#"phase: "caret_suspended_in_gap_keyboard_retained""#))
+        #expect(!playbackBody.contains("editableTimelineTextTargetID(activeSubtitleID)"))
+        #expect(!playbackBody.contains("editableTimelineTextTargetID(selectedSubtitleID)"))
+        #expect(!playbackBody.contains("previousSession.flatMap"))
+
+        let playbackRowTapBody = try sourceSlice(
+            editModeSource,
+            from: "func handlePlaybackSuspendedSubtitleRowTap",
+            to: "func commitAndExitSubtitleEditing(source:"
+        )
+        #expect(playbackRowTapBody.contains("onTogglePlaybackPreservingEditing()"))
+        #expect(playbackRowTapBody.contains("playbackCaretRestoreOverrideID = targetID"))
+        #expect(playbackRowTapBody.contains("playbackCaretRestoreExplicitlySuppressesCaret = targetID == nil"))
+        #expect(playbackRowTapBody.contains(#""caret_destination": .string(targetID == nil ? "none" : "document_end")"#))
 
         for scrubBody in [globalScrubBody, trackpadScrubBody] {
             #expect(scrubBody.contains("textInputNavigationController.keepKeyboardRetentionActive()"))

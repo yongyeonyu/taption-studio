@@ -485,6 +485,10 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
                     mode: keyboardNavigationMode,
                     segmentID: keyboardNavigationSegmentID
                 )
+                parent.keyboardNavigationController.applyPendingDocumentEndCaretIfNeeded(
+                    to: textView,
+                    segmentID: keyboardNavigationSegmentID
+                )
                 parent.keyboardNavigationController.completeSubtitleEditorTransferIfNeeded(
                     focusedSegmentID: keyboardNavigationSegmentID
                 )

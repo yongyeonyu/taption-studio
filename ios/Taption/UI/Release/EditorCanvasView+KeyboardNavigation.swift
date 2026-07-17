@@ -18,19 +18,12 @@ extension EditorCanvasView {
         mode: EditorMode,
         onPrepare: () -> Void
     ) {
-        guard playbackEditingSuspensionID == nil else {
-            logEditorInteractionTrace(
-                action: "text_editing",
-                phase: "blocked_playback_cursor_suspended",
-                source: focusTokenPrefix,
-                fields: [
-                    "target_segment_id": .string(segmentID.uuidString),
-                    "playback_editing_suspension_id": .string(
-                        playbackEditingSuspensionID?.uuidString ?? ""
-                    )
-                ],
-                flush: true
-            )
+        if let preferredSurface = mode.activeEditingSession?.surface,
+           handlePlaybackSuspendedSubtitleRowTap(
+               segmentID,
+               preferredSurface: preferredSurface,
+               source: focusTokenPrefix
+           ) {
             return
         }
         textInputNavigationController.resumeTextEditingAfterExplicitKeyboardHide()

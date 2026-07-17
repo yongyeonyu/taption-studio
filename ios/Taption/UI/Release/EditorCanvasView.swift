@@ -329,6 +329,9 @@ struct EditorCanvasView: View {
     // subtitle under the playhead without recreating the software keyboard.
     @State var playbackSuspendedEditingSurface: EditorEditingSurface?
     @State var playbackEditingSuspensionID: UUID?
+    @State var playbackCaretRestoreOverrideID: UUID?
+    @State var playbackCaretRestoreSurfaceOverride: EditorEditingSurface?
+    @State var playbackCaretRestoreExplicitlySuppressesCaret = false
     @State var keyboardHideSuppressedByEscapeUntil: TimeInterval = 0
     @State var editorInteractionDebugSummary = ""
     @State var preservedPendingTimelineFocusSegmentID: UUID?

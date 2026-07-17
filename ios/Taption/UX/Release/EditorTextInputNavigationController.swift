@@ -78,6 +78,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     private(set) var keyboardNavigationInteractionSourceID: UUID?
     private(set) var keyboardNavigationResignShieldSegmentID: UUID?
     private(set) var keyboardRetentionInputSegmentID: UUID?
+    private(set) var pendingDocumentEndFocusSegmentID: UUID?
     private(set) var focusAcquisitionShieldSegmentID: UUID?
     private(set) var boundaryDragKeyboardPreservationSegmentID: UUID?
     private(set) var boundaryDragKeyboardPreservationEdge: String?
@@ -281,6 +282,7 @@ final class EditorTextInputNavigationController: ObservableObject {
         armKeyboardNavigationInteractionSource(nil)
         keyboardNavigationResignShieldSegmentID = nil
         keyboardRetentionInputSegmentID = nil
+        pendingDocumentEndFocusSegmentID = nil
         focusAcquisitionShieldSegmentID = nil
         clearBoundaryDragKeyboardPreservation()
         if !preservingExplicitKeyboardHide {
@@ -307,6 +309,40 @@ final class EditorTextInputNavigationController: ObservableObject {
             selectedRange: selectedRange
         )
         textSynchronizationStore.synchronize(state)
+    }
+
+    func requestDocumentEndCaretOnNextFocus(for segmentID: UUID) {
+        pendingDocumentEndFocusSegmentID = segmentID
+        logLifecycle(
+            phase: "document_end_caret_requested",
+            fields: ["target_segment_id": .string(segmentID.uuidString)],
+            flush: true
+        )
+    }
+
+    @discardableResult
+    func applyPendingDocumentEndCaretIfNeeded(
+        to textView: SubtitleMultilineUITextView,
+        segmentID: UUID
+    ) -> Bool {
+        guard pendingDocumentEndFocusSegmentID == segmentID else { return false }
+        pendingDocumentEndFocusSegmentID = nil
+        let moved = textView.moveCursorToDocumentEnd()
+        synchronizeTextState(
+            segmentID: segmentID,
+            text: textView.text ?? "",
+            selectedRange: textView.selectedRange
+        )
+        logLifecycle(
+            phase: "document_end_caret_applied",
+            fields: [
+                "target_segment_id": .string(segmentID.uuidString),
+                "caret_moved": .bool(moved),
+                "selection_location": .int(textView.selectedRange.location)
+            ],
+            flush: true
+        )
+        return true
     }
 
     @discardableResult

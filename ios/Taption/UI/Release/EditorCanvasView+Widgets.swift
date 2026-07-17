@@ -478,7 +478,13 @@ extension EditorCanvasView {
                 showsSpeakerIcon: featureAccessSnapshot.speakerSettings.isVisible,
                 allowsEditing: timelineEditingGateOverride ?? allowsSubtitleTimelineEditingAtCurrentZoom,
                 onSelectSubtitle: { segmentID in
-                    selectSubtitleFromEditor(segmentID)
+                    if !handlePlaybackSuspendedSubtitleRowTap(
+                        segmentID,
+                        preferredSurface: .subtitleEditor,
+                        source: "subtitle_editor_row_select"
+                    ) {
+                        selectSubtitleFromEditor(segmentID)
+                    }
                 },
                 onAssignNextSpeaker: onAssignNextSpeaker,
                 onEditText: onEditSubtitleText,
@@ -508,7 +514,14 @@ extension EditorCanvasView {
                     activeEditorLayoutPreference = preference
                 },
                 onDismissEditingTouch: {
-                    if editorMode.activeEditingSession != nil {
+                    if playbackEditingSuspensionID != nil {
+                        logEditorInteractionTrace(
+                            action: "playback_text_focus",
+                            phase: "editing_dismiss_blocked_during_playback_suspension",
+                            source: "subtitle_editor_row",
+                            flush: true
+                        )
+                    } else if editorMode.activeEditingSession != nil {
                         commitAndExitSubtitleEditing(source: "editing_dismiss_touch")
                     } else {
                         dismissActiveSubtitleEditor()

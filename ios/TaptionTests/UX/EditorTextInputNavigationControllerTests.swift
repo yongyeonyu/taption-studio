@@ -1117,4 +1117,41 @@ struct EditorTextInputNavigationControllerTests {
         #expect(textView.isFirstResponder)
         #expect(!retentionField.isFirstResponder)
     }
+
+    @MainActor
+    @Test func requestedDocumentEndCaretAppliesOnceWhenTargetFocuses() {
+        let controller = EditorTextInputNavigationController()
+        let targetID = UUID()
+        let otherID = UUID()
+        let textView = SubtitleMultilineUITextView()
+        textView.text = "감사합니다"
+        textView.selectedRange = NSRange(location: 0, length: 0)
+
+        controller.requestDocumentEndCaretOnNextFocus(for: targetID)
+
+        #expect(
+            !controller.applyPendingDocumentEndCaretIfNeeded(
+                to: textView,
+                segmentID: otherID
+            )
+        )
+        #expect(controller.pendingDocumentEndFocusSegmentID == targetID)
+        #expect(textView.selectedRange.location == 0)
+
+        #expect(
+            controller.applyPendingDocumentEndCaretIfNeeded(
+                to: textView,
+                segmentID: targetID
+            )
+        )
+        #expect(controller.pendingDocumentEndFocusSegmentID == nil)
+        #expect(textView.selectedRange == NSRange(location: textView.text.utf16.count, length: 0))
+
+        #expect(
+            !controller.applyPendingDocumentEndCaretIfNeeded(
+                to: textView,
+                segmentID: targetID
+            )
+        )
+    }
 }

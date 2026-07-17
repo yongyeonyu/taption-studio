@@ -92,6 +92,18 @@ extension EditorCanvasView {
             "playback_suspended_editing_surface": .string(
                 playbackSuspendedEditingSurface.map { "\($0)" } ?? ""
             ),
+            "playback_caret_restore_override_id": .string(
+                playbackCaretRestoreOverrideID?.uuidString ?? ""
+            ),
+            "playback_caret_restore_surface_override": .string(
+                playbackCaretRestoreSurfaceOverride.map { "\($0)" } ?? ""
+            ),
+            "playback_caret_restore_suppressed_for_gap": .bool(
+                playbackCaretRestoreExplicitlySuppressesCaret
+            ),
+            "keyboard_pending_document_end_focus_id": .string(
+                textInputNavigationController.pendingDocumentEndFocusSegmentID?.uuidString ?? ""
+            ),
             "keyboard_navigation_interaction_active": .bool(textInputNavigationController.isKeyboardNavigationInteractionActive),
             "keyboard_route_special_to_text_editing": .bool(textInputNavigationController.shouldRouteSpecialNavigationToTextEditing),
             "keyboard_focus_transition_state": .bool(textInputNavigationController.shouldPreserveFocusTransitionState),

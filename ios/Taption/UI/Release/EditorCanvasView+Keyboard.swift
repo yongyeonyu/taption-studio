@@ -286,6 +286,10 @@ extension EditorCanvasView {
 
     func synchronizeTimelineEditingTargetAfterPlayheadScrub(source: String) {
         guard editorMode.isEditing else { return }
+        if playbackEditingSuspensionID != nil {
+            resumePlaybackSuspendedCaretIfPossible(source: "\(source)_finished")
+            return
+        }
         let subtitles = timelineSubtitles.isEmpty ? editorSubtitles : timelineSubtitles
         guard let targetID = selectedSubtitleID ?? activeSubtitleID else {
             logEditorInteractionTrace(
@@ -392,22 +396,37 @@ extension EditorCanvasView {
             flush: true
         )
         guard !playing,
+              playbackEditingSuspensionID != nil,
+              playbackSuspendedEditingSurface != nil else {
+            return
+        }
+        resumePlaybackSuspendedCaretIfPossible(source: "playback_stopped")
+    }
+
+    func resumePlaybackSuspendedCaretIfPossible(
+        source: String,
+        preferredTargetID: UUID? = nil,
+        preferredSurface: EditorEditingSurface? = nil
+    ) {
+        guard !isPlaying,
               let suspensionID = playbackEditingSuspensionID,
               let suspendedSurface = playbackSuspendedEditingSurface else {
             return
         }
         let previousSession = editorMode.activeEditingSession
-        let hadSuppressedInlineFocus = suppressTimelineInlineTextFocusDuringUserNavigation
-        playbackEditingSuspensionID = nil
-        playbackSuspendedEditingSurface = nil
-        suppressTimelineInlineTextFocusDuringUserNavigation = false
 
         guard previousSession != nil,
               !textInputNavigationController.isExplicitKeyboardHideSuppressionActive else {
+            playbackEditingSuspensionID = nil
+            playbackSuspendedEditingSurface = nil
+            playbackCaretRestoreOverrideID = nil
+            playbackCaretRestoreSurfaceOverride = nil
+            playbackCaretRestoreExplicitlySuppressesCaret = false
+            suppressTimelineInlineTextFocusDuringUserNavigation = false
             logEditorInteractionTrace(
                 action: "playback_text_focus",
                 phase: "restore_cancelled_no_live_editing_session",
-                source: "playback",
+                source: source,
                 fields: [
                     "completed_playback_editing_suspension_id": .string(suspensionID.uuidString),
                     "had_live_editing_session": .bool(previousSession != nil),
@@ -420,30 +439,54 @@ extension EditorCanvasView {
             return
         }
 
-        let targetID =
-            editableSubtitleAtCurrentPlayheadID()
-            ?? editableTimelineTextTargetID(activeSubtitleID)
-            ?? editableTimelineTextTargetID(selectedSubtitleID)
-            ?? previousSession.flatMap { editableTimelineTextTargetID($0.targetSegmentID) }
+        let requestedTargetID = playbackCaretRestoreExplicitlySuppressesCaret
+            ? nil
+            : (
+                preferredTargetID
+                ?? playbackCaretRestoreOverrideID
+                ?? editableSubtitleAtCurrentPlayheadID()
+            )
+        let targetID = editableTimelineTextTargetID(requestedTargetID)
         guard let targetID else {
+            // A gap-row tap suppresses exactly this restore attempt. Once the
+            // stopped playhead later enters a real segment, the next scrub
+            // completion may acquire its caret.
+            playbackCaretRestoreExplicitlySuppressesCaret = false
             logEditorInteractionTrace(
                 action: "playback_text_focus",
-                phase: "restore_cancelled_no_editable_playhead_target",
-                source: "playback",
+                phase: "caret_suspended_in_gap_keyboard_retained",
+                source: source,
                 fields: [
-                    "completed_playback_editing_suspension_id": .string(suspensionID.uuidString),
-                    "playhead_frame": .int(videoState.currentFrame)
+                    "playback_editing_suspension_id": .string(suspensionID.uuidString),
+                    "playhead_frame": .int(videoState.currentFrame),
+                    "requested_target_segment_id": .string(requestedTargetID?.uuidString ?? ""),
+                    "editing_session_preserved": .bool(true),
+                    "keyboard_retention_active": .bool(
+                        textInputNavigationController.isKeyboardRetentionActive
+                    )
                 ],
                 flush: true
             )
             return
         }
 
+        let restoredSurface =
+            preferredSurface
+            ?? playbackCaretRestoreSurfaceOverride
+            ?? suspendedSurface
+        let hadSuppressedInlineFocus = suppressTimelineInlineTextFocusDuringUserNavigation
+        playbackEditingSuspensionID = nil
+        playbackSuspendedEditingSurface = nil
+        playbackCaretRestoreOverrideID = nil
+        playbackCaretRestoreSurfaceOverride = nil
+        playbackCaretRestoreExplicitlySuppressesCaret = false
+        suppressTimelineInlineTextFocusDuringUserNavigation = false
+        textInputNavigationController.requestDocumentEndCaretOnNextFocus(for: targetID)
         // Playback suspension uses the stable retention field as an edit-exit
         // hold. Re-arm it as a session-driven acquisition before rebuilding
         // the visible editor, so the caret's text view can reclaim responder.
         textInputNavigationController.prepareFastNavigationFocusAcquisition(to: targetID)
-        switch suspendedSurface {
+        switch restoredSurface {
         case .subtitleEditor:
             beginSubtitleEditorTextEditing(
                 targetID,
@@ -460,11 +503,12 @@ extension EditorCanvasView {
         logEditorInteractionTrace(
             action: "playback_text_focus",
             phase: "caret_restore_requested_after_playback",
-            source: "playback",
+            source: source,
             fields: [
                 "completed_playback_editing_suspension_id": .string(suspensionID.uuidString),
                 "target_segment_id": .string(targetID.uuidString),
-                "restored_editing_surface": .string("\(suspendedSurface)"),
+                "restored_editing_surface": .string("\(restoredSurface)"),
+                "caret_destination": .string("document_end"),
                 "had_suppressed_inline_focus": .bool(hadSuppressedInlineFocus),
                 "keyboard_retention_active": .bool(
                     textInputNavigationController.isKeyboardRetentionActive

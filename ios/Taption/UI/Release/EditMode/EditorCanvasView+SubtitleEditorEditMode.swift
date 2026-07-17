@@ -16,19 +16,11 @@ extension EditorCanvasView {
         syncPlayback: Bool,
         recenterSelection: Bool
     ) {
-        guard playbackEditingSuspensionID == nil else {
-            logEditorInteractionTrace(
-                action: "text_editing",
-                phase: "blocked_playback_cursor_suspended",
-                source: "subtitle-editor-edit",
-                fields: [
-                    "target_segment_id": .string(segmentID.uuidString),
-                    "playback_editing_suspension_id": .string(
-                        playbackEditingSuspensionID?.uuidString ?? ""
-                    )
-                ],
-                flush: true
-            )
+        if handlePlaybackSuspendedSubtitleRowTap(
+            segmentID,
+            preferredSurface: .subtitleEditor,
+            source: "subtitle_editor_row"
+        ) {
             return
         }
         guard allowsSubtitleTimelineEditingAtCurrentZoom else { return }
@@ -156,6 +148,9 @@ extension EditorCanvasView {
         let suspensionID = UUID()
         playbackEditingSuspensionID = suspensionID
         playbackSuspendedEditingSurface = session.surface
+        playbackCaretRestoreOverrideID = nil
+        playbackCaretRestoreSurfaceOverride = nil
+        playbackCaretRestoreExplicitlySuppressesCaret = false
         let claimedRetention =
             textInputNavigationController.beginEditExitKeyboardRetentionHold()
         editorMode = editorMode
@@ -179,6 +174,44 @@ extension EditorCanvasView {
         )
     }
 
+    @discardableResult
+    func handlePlaybackSuspendedSubtitleRowTap(
+        _ segmentID: UUID,
+        preferredSurface: EditorEditingSurface,
+        source: String
+    ) -> Bool {
+        guard let suspensionID = playbackEditingSuspensionID else { return false }
+        let targetID = editableTimelineTextTargetID(segmentID)
+        playbackCaretRestoreOverrideID = targetID
+        playbackCaretRestoreSurfaceOverride = preferredSurface
+        playbackCaretRestoreExplicitlySuppressesCaret = targetID == nil
+        logEditorInteractionTrace(
+            action: "playback_text_focus",
+            phase: targetID == nil
+                ? "playback_row_gap_tapped_keyboard_retained"
+                : "playback_row_tapped_stop_and_restore_requested",
+            source: source,
+            fields: [
+                "playback_editing_suspension_id": .string(suspensionID.uuidString),
+                "target_segment_id": .string(segmentID.uuidString),
+                "target_is_editable": .bool(targetID != nil),
+                "will_stop_playback": .bool(isPlaying),
+                "caret_destination": .string(targetID == nil ? "none" : "document_end")
+            ],
+            flush: true
+        )
+        if isPlaying {
+            onTogglePlaybackPreservingEditing()
+        } else {
+            resumePlaybackSuspendedCaretIfPossible(
+                source: source,
+                preferredTargetID: targetID,
+                preferredSurface: preferredSurface
+            )
+        }
+        return true
+    }
+
     /// Owner (07-18, KEYBOARD_INPUT_SCENES.md): commit the draft and end the
     /// editing session with the scene's exit style — internal editing keeps
     /// the soft keyboard up via the retention hold (only the system hide key
@@ -195,6 +228,9 @@ extension EditorCanvasView {
         guard editorMode.activeEditingSession != nil else { return }
         playbackEditingSuspensionID = nil
         playbackSuspendedEditingSurface = nil
+        playbackCaretRestoreOverrideID = nil
+        playbackCaretRestoreSurfaceOverride = nil
+        playbackCaretRestoreExplicitlySuppressesCaret = false
         let keepsKeyboard = keepsSoftwareKeyboardOverride
             ?? editorInputScene.exitKeepsSoftwareKeyboard
         logEditorInteractionTrace(
@@ -300,6 +336,9 @@ extension EditorCanvasView {
         let previousSession = editorMode.activeEditingSession
         playbackEditingSuspensionID = nil
         playbackSuspendedEditingSurface = nil
+        playbackCaretRestoreOverrideID = nil
+        playbackCaretRestoreSurfaceOverride = nil
+        playbackCaretRestoreExplicitlySuppressesCaret = false
         logEditorInteractionTrace(
             action: "editor_mode_transition",
             phase: "dismiss_active_subtitle_editor_requested",
