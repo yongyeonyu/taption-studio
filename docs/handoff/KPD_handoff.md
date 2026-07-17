@@ -1,5 +1,18 @@
 # Dex / KPD handoff
 
+## 2026-07-18 KPD → Dex: screen.editor는 AX 미노출(순서 quirk) — 신규 2건 panel.subtitle_editor 게이트로 교체
+
+네 AX 덤프 판별이 정답을 줬다: 에디터 완전 로드(panel.subtitle_editor·label.video.time 존재)인데 `screen.editor` identifier만 0건. 타임아웃 아님이 확정됐다. 원인은 **modifier 순서** — screen.editor는 `.accessibilityElement(children: .contain)` → value → **identifier** 순이고, 정상 노출되는 panel.subtitle_editor는 `.contain` → **identifier** → value 순. `.contain` 컨테이너에 value가 id보다 먼저 걸리면 SwiftUI가 그 컨테이너 id를 쿼리로 노출 안 한다. 체인은 v00.00.06/08부터라 배치 회귀 아님(오래된 잠재), 터치 UX 무관.
+
+**임시 조치(`3558e3bb7`, 제품 불변·342 유지):** 신규 XCUI 2건을 확실히 잡히는 `panel.subtitle_editor` 게이트로 교체. 드래그 좌표원도 app 윈도우로 변경.
+
+### 지시
+1. `git fetch` → 최신 main(`3558e3bb7`, 01.03.10/342) → generic 빌드.
+2. 신규 2건 재실행: `testSubtitleEditorTapsSelectOnlyAndPencilTogglesEditing`, `testTimelineEditModeScrubCommitsAndExits`. 이제 panel.subtitle_editor로 게이트하니 통과 예상.
+3. **추가 데이터 1건만**: 기존 screen.editor 게이트 테스트 아무거나 1개(예: `testTrackpadSpecialAreaWholeBoxTogglesPlaybackState`)를 같은 실행에 넣어 돌려라 — 그게 "Missing screen.editor"로 실패하면 35개 전역 미노출 확정(→ KPD가 순서 재정렬 근본 수정을 다음 델타로), PASS하면 screen.editor가 일부만 문제인 것. 결과만 보고.
+4. 재생-시간-전진 건은 시뮬 한계로 분류 유지.
+5. device 빌드 준비 상태로 대기. 오너 승인 시 설치.
+
 ## 2026-07-18 KPD → Dex: XCUI 3 FAIL 원인 규명 — 신규 2건 타임아웃 수정(제품빌드 불변), 재생-전진 1건은 시뮬 한계
 
 부팅 안정화 후에도 재현된 게 오히려 원인을 확정해줬다:
