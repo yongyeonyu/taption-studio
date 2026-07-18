@@ -267,7 +267,11 @@ enum SubtitleSegmentRenderWindow {
 }
 
 enum SubtitleTimelineSegmentMaterializationPolicy {
-    static func materializesTextAndEditBodies(allowsTimelineEditing: Bool) -> Bool {
+    /// Interactive edit bodies (segment blocks, boundary handles, per-segment
+    /// SwiftUI text) materialize only within the strict edit-zoom window. Text
+    /// was decoupled from this (see `materializesText`), so this gates edit
+    /// bodies only — hence the name.
+    static func materializesEditBodies(allowsTimelineEditing: Bool) -> Bool {
         allowsTimelineEditing
     }
 

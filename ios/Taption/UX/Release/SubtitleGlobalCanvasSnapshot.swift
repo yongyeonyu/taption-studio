@@ -434,22 +434,6 @@ private nonisolated struct SubtitleGlobalCanvasGeometrySignature: Hashable, Send
         clips = nleTimelineClips.map(ClipSignature.init)
     }
 
-    private nonisolated struct SubtitleSignature: Hashable, Sendable {
-        let id: UUID
-        let index: Int
-        let startMicros: Int64
-        let endMicros: Int64
-        let isGap: Bool
-
-        init(_ subtitle: SubtitleSegment) {
-            id = subtitle.id
-            index = subtitle.index
-            startMicros = Int64((subtitle.start * 1_000_000).rounded())
-            endMicros = Int64((subtitle.end * 1_000_000).rounded())
-            isGap = subtitle.isGap
-        }
-    }
-
     private nonisolated struct ClipSignature: Hashable, Sendable {
         let id: String
         let timelineTrackID: String

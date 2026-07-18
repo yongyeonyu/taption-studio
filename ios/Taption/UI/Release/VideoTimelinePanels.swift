@@ -1396,14 +1396,18 @@ struct NLEClipStripView: View {
             onDeleteCutBoundary(block.timelineEndFrame)
         } label: {
             Image(systemName: "xmark")
-                .font(.system(size: 9, weight: .heavy))
+                .font(.system(size: 8, weight: .heavy))
                 .foregroundStyle(Color.white)
-                .frame(width: 18, height: 18)
+                .frame(width: 15, height: 15)
                 .background(Circle().fill(editorInterfaceSettings.palette.destructiveAccent))
                 .overlay(Circle().stroke(Color.white.opacity(0.75), lineWidth: 1))
         }
         .buttonStyle(.plain)
-        .position(x: contentX(forFrame: block.timelineEndFrame), y: Self.height / 2)
+        // Sit at the TOP of the 34pt rail so the ✕ clears the vertically-centered
+        // clip trim handles + tap-to-seek zone; explicit zIndex keeps it tappable
+        // above the clip buttons.
+        .position(x: contentX(forFrame: block.timelineEndFrame), y: 8)
+        .zIndex(3)
         .accessibilityIdentifier("button.nle_clip.delete_cut_boundary.\(block.timelineEndFrame)")
     }
 

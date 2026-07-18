@@ -258,14 +258,14 @@ struct SubtitleSegmentRenderWindowTests {
         #expect(settled == 3_000...6_000)
     }
 
-    @Test func overviewDoesNotMaterializeTimelineTextOrEditBodies() {
+    @Test func overviewDoesNotMaterializeTimelineEditBodies() {
         #expect(
-            !SubtitleTimelineSegmentMaterializationPolicy.materializesTextAndEditBodies(
+            !SubtitleTimelineSegmentMaterializationPolicy.materializesEditBodies(
                 allowsTimelineEditing: false
             )
         )
         #expect(
-            SubtitleTimelineSegmentMaterializationPolicy.materializesTextAndEditBodies(
+            SubtitleTimelineSegmentMaterializationPolicy.materializesEditBodies(
                 allowsTimelineEditing: true
             )
         )

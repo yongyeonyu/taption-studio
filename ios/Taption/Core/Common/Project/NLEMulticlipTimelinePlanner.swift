@@ -430,11 +430,15 @@ nonisolated enum NLEMulticlipTimelinePlanner {
             let endFrame = min(max(startFrame, clip.timelineEndFrame), resolvedTotalFrames)
             guard endFrame > startFrame else { return nil }
             let total = CGFloat(resolvedTotalFrames)
-            // The trailing cut is deletable when the next clip is the same
-            // source video and exactly contiguous — the join heals them into one.
+            // The trailing cut is deletable when the next clip ON THE SAME TRACK
+            // is the same source video and exactly contiguous — the join heals
+            // them into one. Pair per-track (the merge engine groups per-track);
+            // a cross-track clip that interleaves by start-frame is not the
+            // neighbor. For a single video track this is just `videoClips[index+1]`.
             let deletableTrailingBoundary: Bool = {
-                guard index + 1 < videoClips.count else { return false }
-                let next = videoClips[index + 1]
+                guard let next = videoClips[(index + 1)...].first(where: {
+                    $0.timelineTrackID == clip.timelineTrackID
+                }) else { return false }
                 return next.timelineStartFrame == clip.timelineEndFrame
                     && canHealJoin(clip, next)
             }()

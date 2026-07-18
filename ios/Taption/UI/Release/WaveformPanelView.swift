@@ -781,6 +781,15 @@ private nonisolated struct NLEClipStripBlockCacheSignature: Hashable, Sendable {
         let displayName: String
         let timelineStartFrame: Int
         let timelineEndFrame: Int
+        // Source-identity inputs to `canHealJoin`, so `deletableTrailingBoundary`
+        // refreshes when a source-level change (relink, re-analysis, fps) leaves
+        // the timeline frames untouched.
+        let sourceInstanceID: String
+        let sourceURL: URL?
+        let sourceStartFrame: Int
+        let sourceEndFrame: Int
+        let sourceMediaFrameCount: Int
+        let fpsMilliframe: Int64
 
         init(_ clip: AISSProjectMappedClip) {
             id = clip.id
@@ -792,6 +801,12 @@ private nonisolated struct NLEClipStripBlockCacheSignature: Hashable, Sendable {
             displayName = clip.displayName
             timelineStartFrame = clip.timelineStartFrame
             timelineEndFrame = clip.timelineEndFrame
+            sourceInstanceID = clip.sourceInstanceID
+            sourceURL = clip.sourceURL
+            sourceStartFrame = clip.sourceStartFrame
+            sourceEndFrame = clip.sourceEndFrame
+            sourceMediaFrameCount = clip.sourceMediaFrameCount
+            fpsMilliframe = Int64((clip.fps * 1_000).rounded())
         }
     }
 }
