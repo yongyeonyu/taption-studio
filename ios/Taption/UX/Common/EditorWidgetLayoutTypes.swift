@@ -28,6 +28,7 @@ nonisolated enum EditorTopChromePresentation {
     /// Owner: unified top menu-bar band height (regular width). Controls
     /// center vertically inside it and must not exceed it.
     static let topMenuBarHeight: CGFloat = 32
+    static let compactTopMenuBarHeight: CGFloat = 34
     static let dividerHeight: CGFloat = 1
     /// Adjacent editor widgets share one two-point divider band.
     static let interWidgetDividerThickness: CGFloat = 2

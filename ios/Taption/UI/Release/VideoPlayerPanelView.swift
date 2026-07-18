@@ -14,7 +14,8 @@ nonisolated enum VideoPlayerPanelViewportPolicy {
     // instead of reserving the old 44pt touch band. The phone rail still
     // hosts 34pt controls (menu/close), so compact keeps the taller band.
     static let menuRailControlHeight: CGFloat = EditorTopChromePresentation.topMenuBarHeight
-    static let compactMenuRailControlHeight: CGFloat = 34
+    static let compactMenuRailControlHeight: CGFloat =
+        EditorTopChromePresentation.compactTopMenuBarHeight
 
     /// The loaded source aspect ratio (width / height), or the 16:9 fallback for
     /// an unloaded / zero / non-finite source. ui357-B1 sizes the container to

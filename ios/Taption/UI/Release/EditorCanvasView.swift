@@ -750,9 +750,6 @@ struct EditorCanvasView: View {
                 layoutPreference: effectiveEditorLayoutPreference,
                 sourceAspectRatio: videoSourceAspectRatio
             )
-            let resolvedLandscapeEditingVideoStartX = resolvedLandscapeEditingVideoStartX(
-                padLandscapeLayout: padLandscapeLayout
-            )
             let landscapeEditingFrameLayout = editorUIMode == .landscapeEditing
                 ? EditorFrameLayout.landscapeEditing(
                     containerSize: proxy.size,
@@ -760,7 +757,8 @@ struct EditorCanvasView: View {
                     keyboardHeight: EditorFrameLayout.landscapeEditingVisibleKeyboardHeight(
                         from: layoutKeyboardHeight
                     ),
-                    videoStartX: resolvedLandscapeEditingVideoStartX
+                    videoStartX: activeLandscapeEditingVideoStartX,
+                    sourceAspectRatio: videoSourceAspectRatio
                 )
                 : nil
             let activeSubtitleSegmentsWidgetFrame = landscapeEditingFrameLayout?

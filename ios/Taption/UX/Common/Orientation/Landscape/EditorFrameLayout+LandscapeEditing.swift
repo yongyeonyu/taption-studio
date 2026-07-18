@@ -20,6 +20,7 @@ extension EditorFrameLayout {
     // the control rail — it only guarantees enough room for the full width.
     nonisolated static let landscapeEditingMainPlaybackHalfWidth: CGFloat = 24
     nonisolated static let landscapeEditingMainPlaybackMaxY: CGFloat = 18
+    nonisolated static let landscapeEditingVideoCompactWidthThreshold: CGFloat = 520
 
     // The timeline band (waveform + global segment strip) occupies 30…80 in the
     // percent-up space; the subtitle-editor list sits above it (80…100).
@@ -55,16 +56,6 @@ extension EditorFrameLayout {
         )
     }
 
-    /// The upper ruler/waveform reaches the video-player edge, while the lower
-    /// subtitle-segment/global-canvas surface stops at the leading edge of the
-    /// trailing zoom/special-control rail.
-    nonisolated static func landscapeEditingLowerSurfaceWidth(
-        timelineWidth: CGFloat,
-        trailingControlWidth: CGFloat
-    ) -> CGFloat {
-        max(1, timelineWidth - max(0, trailingControlWidth))
-    }
-
     /// The percent-space approximation of the waveform-bottom line, retained only
     /// to seed the initial `videoPlayer`/`specialButtons`/`zoomWidget` percent
     /// rects. The final frames are re-anchored in `landscapeEditing(...)` to the
@@ -93,7 +84,8 @@ extension EditorFrameLayout {
         containerSize: CGSize,
         topReservedHeight: CGFloat,
         keyboardHeight: CGFloat,
-        videoStartX: CGFloat? = nil
+        videoStartX: CGFloat? = nil,
+        sourceAspectRatio: CGFloat? = nil
     ) -> EditorFrameLayout? {
         guard keyboardHeight > 80,
               containerSize.width > 1,
@@ -102,9 +94,19 @@ extension EditorFrameLayout {
         }
 
         let keyboardTopY = max(topReservedHeight + 1, containerSize.height - keyboardHeight)
-        let resolvedVideoStartX = clampedLandscapeEditingVideoStartX(
-            videoStartX ?? landscapeEditingDefaultVideoStartX
-        )
+        let resolvedVideoStartX: CGFloat
+        if let videoStartX {
+            resolvedVideoStartX = clampedLandscapeEditingVideoStartX(videoStartX)
+        } else if let sourceAspectRatio {
+            resolvedVideoStartX = landscapeEditingAspectMatchedVideoStartX(
+                containerSize: containerSize,
+                frameTopY: topReservedHeight,
+                keyboardTopY: keyboardTopY,
+                sourceAspectRatio: sourceAspectRatio
+            )
+        } else {
+            resolvedVideoStartX = landscapeEditingDefaultVideoStartX
+        }
         let base = make(
             containerSize: containerSize,
             frameTopY: topReservedHeight,
@@ -115,19 +117,17 @@ extension EditorFrameLayout {
         return anchoringVideoAndControlColumnToRenderedWaveformBottom(base)
     }
 
-    /// ui357-C: re-anchor the video widget bottom and the control-column top to
-    /// the timeline stack's REAL rendered waveform bottom
-    /// (`timelineStack.top + landscapeEditingWaveformHeight(stackHeight)`) instead
-    /// of the flat 0.38 percent line, which ignored the 54/72pt clamps and left
-    /// the video widget ending well above the child waveform. The video top and
-    /// all X extents are untouched, so overlap invariants and the centered
-    /// eight-button transport are preserved; the zoom row stays the column cap.
+    /// Re-anchor the video widget bottom to the rendered waveform bottom, then
+    /// place the zoom/special column below the complete global-segment strip.
+    /// The video top and all X extents are untouched, while the controls no
+    /// longer cover or shorten the segment/global-canvas surface.
     nonisolated static func anchoringVideoAndControlColumnToRenderedWaveformBottom(
         _ layout: EditorFrameLayout
     ) -> EditorFrameLayout {
         guard let timeline = layout.slot(for: .timelineStack) else { return layout }
         let waveformBottomY = timeline.frame.minY
             + landscapeEditingWaveformHeight(forTimelineStackHeight: timeline.frame.height)
+        let globalSegmentBottomY = timeline.frame.maxY
         let zoomHeight = max(1, (landscapeEditingZoomWidgetHeight / 100) * layout.frameHeight)
         let keyboardTopY = layout.keyboardTopY
         let adjustedSlots = layout.slots.map { slot -> EditorFrameSlot in
@@ -150,13 +150,13 @@ extension EditorFrameLayout {
                     percentRect: slot.percentRect,
                     frame: CGRect(
                         x: slot.frame.minX,
-                        y: waveformBottomY,
+                        y: globalSegmentBottomY,
                         width: slot.frame.width,
                         height: zoomHeight
                     )
                 )
             case .specialButtons:
-                let top = waveformBottomY + zoomHeight
+                let top = globalSegmentBottomY + zoomHeight
                 return EditorFrameSlot(
                     kind: slot.kind,
                     percentRect: slot.percentRect,
@@ -184,12 +184,8 @@ extension EditorFrameLayout {
     ) -> [EditorFrameKind: EditorFramePercentRect] {
         let videoStartX = clampedLandscapeEditingVideoStartX(videoStartX)
         let controlMinX = videoStartX - landscapeEditingControlRailWidth
-        let playbackWidth = landscapeEditingMainPlaybackHalfWidth * 2
         let touchpadMinX: CGFloat = -50
         let touchpadMaxX = controlMinX
-        let touchpadMidX = (touchpadMinX + touchpadMaxX) / 2
-        let playbackMinX = max(touchpadMinX, touchpadMidX - landscapeEditingMainPlaybackHalfWidth)
-        let playbackMaxX = min(touchpadMaxX, playbackMinX + playbackWidth)
         return [
             .touchpad: EditorFramePercentRect(minX: touchpadMinX, maxX: touchpadMaxX, minY: 0, maxY: 30),
             // Owner ui360: the subtitle editor plus the ruler/waveform band
@@ -199,8 +195,8 @@ extension EditorFrameLayout {
             .timelineStack: EditorFramePercentRect(minX: -50, maxX: videoStartX, minY: 30, maxY: 80),
             .subtitleEditor: EditorFramePercentRect(minX: -50, maxX: videoStartX, minY: 80, maxY: 100),
             .mainPlayback: EditorFramePercentRect(
-                minX: playbackMinX,
-                maxX: playbackMaxX,
+                minX: -landscapeEditingMainPlaybackHalfWidth,
+                maxX: landscapeEditingMainPlaybackHalfWidth,
                 minY: 0,
                 maxY: landscapeEditingMainPlaybackMaxY
             ),
@@ -215,22 +211,60 @@ extension EditorFrameLayout {
                 minY: landscapeEditingSegmentStripTopY,
                 maxY: 100
             ),
-            // ui356-C2: raise the control column's top to the global-segment-
-            // strip-top line (== waveform bottom), keeping the zoom toolbar row
-            // as the cap and the special buttons filling beneath it.
+            // The complete zoom/special column begins below the global segment
+            // strip. It no longer overlays either the waveform or segment rail.
             .specialButtons: EditorFramePercentRect(
                 minX: controlMinX,
                 maxX: videoStartX,
                 minY: 0,
-                maxY: landscapeEditingSegmentStripTopY - landscapeEditingZoomWidgetHeight
+                maxY: landscapeEditingTimelineBottomY - landscapeEditingZoomWidgetHeight
             ),
             .zoomWidget: EditorFramePercentRect(
                 minX: controlMinX,
                 maxX: videoStartX,
-                minY: landscapeEditingSegmentStripTopY - landscapeEditingZoomWidgetHeight,
-                maxY: landscapeEditingSegmentStripTopY
+                minY: landscapeEditingTimelineBottomY - landscapeEditingZoomWidgetHeight,
+                maxY: landscapeEditingTimelineBottomY
             )
         ]
+    }
+
+    /// Sizes the right-anchored edit-mode video panel so the loaded source fills
+    /// the stage without a left black band or crop. The panel includes its menu
+    /// rail, so only the display height below that rail participates in the
+    /// source-aspect width.
+    nonisolated static func landscapeEditingAspectMatchedVideoStartX(
+        containerSize: CGSize,
+        frameTopY: CGFloat,
+        keyboardTopY: CGFloat,
+        sourceAspectRatio: CGFloat
+    ) -> CGFloat {
+        guard containerSize.width.isFinite,
+              containerSize.width > 1,
+              sourceAspectRatio.isFinite,
+              sourceAspectRatio > 0 else {
+            return landscapeEditingDefaultVideoStartX
+        }
+        let frameHeight = max(1, keyboardTopY - frameTopY)
+        let timelineTopY = keyboardTopY
+            - (landscapeEditingTimelineTopY / 100) * frameHeight
+        let timelineHeight = (
+            (landscapeEditingTimelineTopY - landscapeEditingTimelineBottomY) / 100
+        ) * frameHeight
+        let waveformBottomY = timelineTopY
+            + landscapeEditingWaveformHeight(forTimelineStackHeight: timelineHeight)
+        let panelHeight = max(1, waveformBottomY - frameTopY)
+        let compactDisplayHeight = max(
+            1,
+            panelHeight - EditorTopChromePresentation.compactTopMenuBarHeight
+        )
+        let compactWidth = compactDisplayHeight * sourceAspectRatio
+        let menuRailHeight = compactWidth < landscapeEditingVideoCompactWidthThreshold
+            ? EditorTopChromePresentation.compactTopMenuBarHeight
+            : EditorTopChromePresentation.topMenuBarHeight
+        let displayHeight = max(1, panelHeight - menuRailHeight)
+        let panelWidth = displayHeight * sourceAspectRatio
+        let startX = 50 - (panelWidth / containerSize.width) * 100
+        return clampedLandscapeEditingVideoStartX(startX)
     }
 
     nonisolated static func clampedLandscapeEditingVideoStartX(_ value: CGFloat) -> CGFloat {

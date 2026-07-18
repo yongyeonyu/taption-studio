@@ -8,16 +8,6 @@ nonisolated enum EditorPlaybackBoundaryJumpDirection {
 }
 
 extension EditorCanvasView {
-    func resolvedLandscapeEditingVideoStartX(
-        padLandscapeLayout: EditorPadLandscapeLayout?
-    ) -> CGFloat? {
-        if let activeLandscapeEditingVideoStartX {
-            return activeLandscapeEditingVideoStartX
-        }
-        guard let padLandscapeLayout else { return nil }
-        return EditorFrameLayout.landscapeEditingVideoStartX(from: padLandscapeLayout)
-    }
-
     func syncPadLandscapePreferenceFromLandscapeEditingVideoStartX(
         _ videoStartX: CGFloat?,
         padLandscapeLayout: EditorPadLandscapeLayout?,
@@ -89,8 +79,7 @@ extension EditorCanvasView {
                 case .timelineStack:
                     landscapeEditingTimelineStackFrameView(
                         context: timelineContext,
-                        callbacks: callbacks,
-                        trailingControlWidth: layout.slot(for: .specialButtons)?.frame.width ?? 0
+                        callbacks: callbacks
                     )
                 case .subtitleEditor:
                     widgetView(
@@ -208,16 +197,11 @@ extension EditorCanvasView {
     @ViewBuilder
     private func landscapeEditingTimelineStackFrameView(
         context: TimelinePresentationContext,
-        callbacks: TimelineInteractionCallbacks,
-        trailingControlWidth: CGFloat
+        callbacks: TimelineInteractionCallbacks
     ) -> some View {
         GeometryReader { proxy in
             let waveformHeight = landscapeEditingWaveformHeight(for: proxy.size.height)
             let subtitleSegmentsHeight = max(1, proxy.size.height - waveformHeight)
-            let lowerSurfaceWidth = EditorFrameLayout.landscapeEditingLowerSurfaceWidth(
-                timelineWidth: proxy.size.width,
-                trailingControlWidth: trailingControlWidth
-            )
 
             VStack(alignment: .leading, spacing: 0) {
                 WaveformPanelView(
@@ -282,12 +266,10 @@ extension EditorCanvasView {
                     onStartWhisperRecognition: onStartWhisperRecognition,
                     onStopWhisperRecognition: onStopWhisperRecognition
                 )
-                // Owner ui360: the ruler/waveform uses the complete width up
-                // to the video-player edge. The lower subtitle-segment/global-
-                // canvas surface follows the right-moving control rail and
-                // stops at its leading edge, leaving the rail's own hit area
-                // unobstructed.
-                .frame(width: lowerSurfaceWidth, height: subtitleSegmentsHeight, alignment: .leading)
+                // The zoom/special rail now begins below this entire strip, so
+                // the subtitle-segment/global-canvas surface can reach the
+                // video-player edge just like the ruler and waveform above.
+                .frame(width: proxy.size.width, height: subtitleSegmentsHeight, alignment: .leading)
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
             .clipped()
@@ -432,7 +414,9 @@ extension EditorCanvasView {
         let slotWidth = max(1, proxySize.width)
         let resolvedTransportWidth = min(transportReservedWidth, slotWidth)
         let overflowsSlot = transportReservedWidth > slotWidth + 0.5
-        let overlapsVideo = playbackSlot.frame.maxX > videoFrame.minX + 0.5
+        let transportMinX = playbackSlot.frame.midX - resolvedTransportWidth / 2
+        let transportMaxX = playbackSlot.frame.midX + resolvedTransportWidth / 2
+        let overlapsVideo = transportMaxX > videoFrame.minX + 0.5
         AutomationLogger.shared.log(
             "landscape_main_playback_frame",
             fields: [
@@ -443,6 +427,8 @@ extension EditorCanvasView {
                 "slot_height": .double(Double(proxySize.height)),
                 "transport_reserved_width": .double(Double(transportReservedWidth)),
                 "resolved_transport_width": .double(Double(resolvedTransportWidth)),
+                "transport_min_x": .double(Double(transportMinX)),
+                "transport_max_x": .double(Double(transportMaxX)),
                 "transport_overflows_slot": .bool(overflowsSlot),
                 "transport_overlaps_video": .bool(overlapsVideo),
                 "video_min_x": .double(Double(videoFrame.minX)),

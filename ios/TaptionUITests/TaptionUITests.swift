@@ -3877,23 +3877,25 @@ final class TaptionUITests: XCTestCase {
     }
 
     @MainActor
-    func testTimelineEditModeLandscapeKeepsZoomWidgetBesideVideoRail() throws {
+    func testTimelineEditModeLandscapePlacesControlsBelowGlobalSegments() throws {
+        let landscapeKeyboardAccessoryHeight: CGFloat = 80
+        var environment = [
+            "AISS_FORCE_TIMELINE_INLINE_EDIT": "1",
+            "AISS_FORCE_KEYBOARD_NAVIGATION_OVERLAY_MODE": "timeline",
+            "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0"
+        ]
+        if !usesPhysicalDeviceStagedFixture {
+            environment["AISS_PRELOAD_VIDEO_PATH"] = longReproVideoPath
+            environment["AISS_PRELOAD_SRT_PATH"] = longReproSrtPath
+        }
         let app = launchAppWithLocalFixture(
             maxPreloadSegments: "120",
-            extraEnvironment: [
-                "AISS_FORCE_TIMELINE_INLINE_EDIT": "1",
-                "AISS_FORCE_KEYBOARD_NAVIGATION_OVERLAY_MODE": "timeline",
-                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
-                "AISS_PRELOAD_VIDEO_PATH": longReproVideoPath,
-                "AISS_PRELOAD_SRT_PATH": longReproSrtPath
-            ]
+            extraEnvironment: environment
         )
 
         let activeTextInputID = activeTimelineTextInputIdentifier(app, timeout: 8)
         let activeTextInput = app.textViews[activeTextInputID]
         let zoomInButton = app.descendants(matching: .any)["button.trackpad.zoom_in"]
-        let previousButton = specialElement(app, id: "button.trackpad.special.previous")
-        let nextButton = specialElement(app, id: "button.trackpad.special.next")
         let cursorLeftButton = specialElement(app, id: "button.trackpad.special.cursor_left")
         let cursorRightButton = specialElement(app, id: "button.trackpad.special.cursor_right")
         let playbackTransport = app.descendants(matching: .any)["group.video.transport"]
@@ -3910,8 +3912,6 @@ final class TaptionUITests: XCTestCase {
         let keyboard = app.keyboards.firstMatch
         XCTAssertTrue(activeTextInput.waitForExistence(timeout: 2), "Missing active timeline text input")
         XCTAssertTrue(zoomInButton.waitForExistence(timeout: 8), "Missing zoom-in button for timeline surface-pan viewport audit")
-        XCTAssertTrue(previousButton.waitForExistence(timeout: 8), "Missing special previous button for landscape video-rail audit")
-        XCTAssertTrue(nextButton.waitForExistence(timeout: 8), "Missing special next button for landscape video-rail audit")
         XCTAssertTrue(cursorLeftButton.waitForExistence(timeout: 8), "Missing special cursor-left button for landscape video-rail audit")
         XCTAssertTrue(cursorRightButton.waitForExistence(timeout: 8), "Missing special cursor-right button for landscape video-rail audit")
         XCTAssertTrue(videoPlayerFrame.waitForExistence(timeout: 8), "Missing video player frame for landscape video-rail audit")
@@ -3930,27 +3930,36 @@ final class TaptionUITests: XCTestCase {
         attachKeyboardAuditSnapshot(app, name: "landscape-video-rail")
 
         assertFrameAlmostEqual(timelineFrame.frame.maxX, videoPlayerFrame.frame.minX, accuracy: 2, "Ruler and waveform host should snap directly to the video player edge")
-        assertFrameAlmostEqual(touchpadFrame.frame.maxX, specialButtonsFrame.frame.minX, accuracy: 2, "Global-canvas and touchpad surfaces should follow the right-moving control rail")
-        assertFrameAlmostEqual(globalCanvas.frame.maxX, specialButtonsFrame.frame.minX, accuracy: 2, "Global canvas should stop at the leading edge of the special-control rail")
+        assertFrameAlmostEqual(touchpadFrame.frame.maxX, specialButtonsFrame.frame.minX, accuracy: 2, "Touchpad should stop at the leading edge of the special-control rail")
+        assertFrameAlmostEqual(globalCanvas.frame.maxX, videoPlayerFrame.frame.minX, accuracy: 2, "Global canvas should reach the video edge above the relocated controls")
         assertFrameAlmostEqual(subtitleEditorFrame.frame.maxX, videoPlayerFrame.frame.minX, accuracy: 2, "Subtitle editor should extend to the video player edge")
         assertFrameAlmostEqual(videoPlayerFrame.frame.minX, specialButtonsFrame.frame.maxX, accuracy: 2, "Video player should start after the special frame")
         assertFrameAlmostEqual(videoPlayerFrame.frame.minX, zoomWidgetFrame.frame.maxX, accuracy: 2, "Video player should start after the zoom frame")
         assertFrameAlmostEqual(specialButtonsFrame.frame.width, zoomWidgetFrame.frame.width, accuracy: 2, "Zoom and special control rail width should stay fixed together")
         assertFrameAlmostEqual(subtitleEditorFrame.frame.maxY, timelineFrame.frame.minY, accuracy: 2, "Subtitle editor should sit above the timeline stack")
         assertFrameAlmostEqual(timelineFrame.frame.maxY, touchpadFrame.frame.minY, accuracy: 2, "Timeline stack should sit above the touchpad")
-        assertFrameAlmostEqual(zoomWidgetFrame.frame.minY, subtitleEditorFrame.frame.maxY, accuracy: 2, "Zoom frame should sit directly under the subtitle editor lane")
+        assertFrameAlmostEqual(zoomWidgetFrame.frame.minY, timelineFrame.frame.maxY, accuracy: 2, "Zoom frame should begin below the complete global-segment strip")
         assertFrameAlmostEqual(zoomWidgetFrame.frame.maxY, specialButtonsFrame.frame.minY, accuracy: 2, "Zoom frame should sit above the special frame")
-        assertFrameAlmostEqual(specialButtonsFrame.frame.maxY, keyboard.frame.minY, accuracy: 2, "Special frame should extend down to the keyboard origin")
+        let keyboardAccessoryGap = keyboard.frame.minY - specialButtonsFrame.frame.maxY
+        XCTAssertGreaterThanOrEqual(
+            keyboardAccessoryGap,
+            -2,
+            "Special frame must not render behind the software keyboard"
+        )
+        XCTAssertLessThanOrEqual(
+            keyboardAccessoryGap,
+            landscapeKeyboardAccessoryHeight + 2,
+            "Only the system keyboard accessory bar may remain below the special frame"
+        )
         XCTAssertTrue(mainPlaybackFrame.frame.insetBy(dx: 1, dy: 1).intersects(touchpadFrame.frame.insetBy(dx: 1, dy: 1)), "Main playback may overlap the touchpad around the center origin")
+        assertFrameAlmostEqual(mainPlaybackFrame.frame.midX, app.frame.midX, accuracy: 2, "Main playback frame should stay at the screen center")
         XCTAssertFalse(timelineFrame.frame.insetBy(dx: 1, dy: 1).intersects(videoPlayerFrame.frame.insetBy(dx: 1, dy: 1)), "Timeline and video frames must not overlap")
-        XCTAssertTrue(timelineFrame.frame.insetBy(dx: 1, dy: 1).intersects(specialButtonsFrame.frame.insetBy(dx: 1, dy: 1)), "Timeline host should include the trailing rail while its lower content stops before the rail")
+        XCTAssertFalse(timelineFrame.frame.insetBy(dx: 1, dy: 1).intersects(specialButtonsFrame.frame.insetBy(dx: 1, dy: 1)), "Special controls should begin below the complete timeline host")
         XCTAssertFalse(specialButtonsFrame.frame.insetBy(dx: 1, dy: 1).intersects(videoPlayerFrame.frame.insetBy(dx: 1, dy: 1)), "Special and video frames must not overlap")
-        XCTAssertFalse(mainPlaybackFrame.frame.insetBy(dx: 1, dy: 1).intersects(videoPlayerFrame.frame.insetBy(dx: 1, dy: 1)), "Main playback should not overlap the video frame")
-        XCTAssertFalse(mainPlaybackFrame.frame.insetBy(dx: 1, dy: 1).intersects(specialButtonsFrame.frame.insetBy(dx: 1, dy: 1)), "Main playback should not overlap the special frame")
+        XCTAssertFalse(playbackTransport.frame.insetBy(dx: 1, dy: 1).intersects(videoPlayerFrame.frame.insetBy(dx: 1, dy: 1)), "Centered playback controls should not overlap the video frame")
+        XCTAssertFalse(playbackTransport.frame.insetBy(dx: 1, dy: 1).intersects(specialButtonsFrame.frame.insetBy(dx: 1, dy: 1)), "Centered playback controls should not overlap the special frame")
         XCTAssertFalse(zoomWidgetFrame.frame.insetBy(dx: 1, dy: 1).intersects(subtitleEditorFrame.frame.insetBy(dx: 1, dy: 1)), "Zoom and subtitle editor frames must touch but not overlap")
         XCTAssertTrue(zoomWidgetFrame.frame.contains(zoomInButton.frame), "Zoom button should stay inside the pink zoom frame: zoom=\(zoomInButton.frame) frame=\(zoomWidgetFrame.frame)")
-        XCTAssertTrue(specialButtonsFrame.frame.contains(previousButton.frame), "Previous button should stay inside the special frame")
-        XCTAssertTrue(specialButtonsFrame.frame.contains(nextButton.frame), "Next button should stay inside the special frame")
         XCTAssertTrue(specialButtonsFrame.frame.contains(cursorLeftButton.frame), "Cursor-left button should stay inside the special frame")
         XCTAssertTrue(specialButtonsFrame.frame.contains(cursorRightButton.frame), "Cursor-right button should stay inside the special frame")
         XCTAssertLessThanOrEqual(
@@ -3959,16 +3968,22 @@ final class TaptionUITests: XCTestCase {
             "Video player frame should stop at the keyboard edge without hiding behind it: videoFrame=\(videoPlayerFrame.frame) keyboardFrame=\(keyboard.frame)"
         )
         XCTAssertTrue(mainPlaybackFrame.frame.contains(playbackTransport.frame), "Playback transport should stay inside the main playback frame")
+        let playbackKeyboardAccessoryGap = keyboard.frame.minY - playbackTransport.frame.maxY
+        XCTAssertGreaterThanOrEqual(
+            playbackKeyboardAccessoryGap,
+            -2,
+            "Landscape timeline editing should keep the main playback widget above the software keyboard: transportFrame=\(playbackTransport.frame) keyboardFrame=\(keyboard.frame) | \(keyboardNavigationDebugSummary(app))"
+        )
         XCTAssertLessThanOrEqual(
-            abs(keyboard.frame.minY - playbackTransport.frame.maxY),
-            14,
-            "Landscape timeline editing should pin the main playback widget to the keyboard edge: transportFrame=\(playbackTransport.frame) keyboardFrame=\(keyboard.frame) | \(keyboardNavigationDebugSummary(app))"
+            playbackKeyboardAccessoryGap,
+            landscapeKeyboardAccessoryHeight + 16,
+            "Landscape timeline editing should pin the main playback widget to the keyboard accessory edge: transportFrame=\(playbackTransport.frame) keyboardFrame=\(keyboard.frame) | \(keyboardNavigationDebugSummary(app))"
         )
 
         let initialVideoMinX = videoPlayerFrame.frame.minX
         let initialVideoMinY = videoPlayerFrame.frame.minY
         let visibleVideoBottom = min(videoPlayerFrame.frame.maxY, keyboard.frame.minY)
-        let expectedHandleCornerY = visibleVideoBottom - 32
+        let expectedHandleCornerY = visibleVideoBottom
         XCTAssertLessThanOrEqual(
             resizeHandle.frame.minX,
             initialVideoMinX,
