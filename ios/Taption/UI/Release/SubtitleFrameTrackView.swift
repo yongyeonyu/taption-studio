@@ -2146,7 +2146,12 @@ struct SubtitleFrameTrackView: View, Equatable {
 
                     let isActiveBlock = segmentID == renderedActiveSubtitleID || segmentID == renderedSelectedSubtitleID
                     let isSelectedBlock = segmentID == renderedSelectedSubtitleID
-                    let isTextEditingBlock = context.editingSubtitleID == segmentID
+                    let isTextEditingBlock =
+                        KeyboardNavigationOverlayPolicy.shouldRenderTimelineTextInput(
+                            editingSubtitleID: context.editingSubtitleID,
+                            segmentID: segmentID,
+                            keyboardNavigationMode: context.keyboardNavigationMode
+                        )
                     let hasUnsavedTextChangeBlock = context.unsavedSubtitleChanges.hasTextChange(for: segmentID)
                     let isLongPressSelectedBlock = renderedLongPressSelectionIDs.contains(segmentID)
                     let isOverlappingSegmentBlock = renderedOverlapSegmentIDs.contains(segmentID)
@@ -2885,7 +2890,12 @@ struct SubtitleFrameTrackView: View, Equatable {
         for blockLayout in visibleBlockLayouts {
             let segment = blockLayout.block.segment
             let displayWidth = segment.isGap ? blockLayout.width : blockLayout.visualWidth
-            let isTextEditing = context.editingSubtitleID == segment.id
+            let isTextEditing =
+                KeyboardNavigationOverlayPolicy.shouldRenderTimelineTextInput(
+                    editingSubtitleID: context.editingSubtitleID,
+                    segmentID: segment.id,
+                    keyboardNavigationMode: context.keyboardNavigationMode
+                )
             let shouldRenderText = TimelineSubtitleSegmentContentVisibilityPolicy.shouldRenderText(
                 blockDisplayWidth: Double(displayWidth),
                 isTextEditing: isTextEditing,
@@ -3255,7 +3265,12 @@ struct SubtitleFrameTrackView: View, Equatable {
         for blockLayout in visibleBlockLayouts {
             let segment = blockLayout.block.segment
             let displayWidth = segment.isGap ? blockLayout.width : blockLayout.visualWidth
-            let isTextEditing = context.editingSubtitleID == segment.id
+            let isTextEditing =
+                KeyboardNavigationOverlayPolicy.shouldRenderTimelineTextInput(
+                    editingSubtitleID: context.editingSubtitleID,
+                    segmentID: segment.id,
+                    keyboardNavigationMode: context.keyboardNavigationMode
+                )
             let shouldRenderText = TimelineSubtitleSegmentContentVisibilityPolicy.shouldRenderText(
                 blockDisplayWidth: Double(displayWidth),
                 isTextEditing: isTextEditing,

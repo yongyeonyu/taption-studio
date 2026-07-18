@@ -189,6 +189,40 @@ struct KeyboardNavigationOverlayPolicyTests {
         )
     }
 
+    @Test func timelineTextInputExistsOnlyForTimelineOwnedEditingSession() {
+        let editingID = UUID()
+        let otherID = UUID()
+
+        #expect(
+            KeyboardNavigationOverlayPolicy.shouldRenderTimelineTextInput(
+                editingSubtitleID: editingID,
+                segmentID: editingID,
+                keyboardNavigationMode: .timeline
+            )
+        )
+        #expect(
+            !KeyboardNavigationOverlayPolicy.shouldRenderTimelineTextInput(
+                editingSubtitleID: editingID,
+                segmentID: editingID,
+                keyboardNavigationMode: .subtitleEditor
+            )
+        )
+        #expect(
+            !KeyboardNavigationOverlayPolicy.shouldRenderTimelineTextInput(
+                editingSubtitleID: editingID,
+                segmentID: editingID,
+                keyboardNavigationMode: nil
+            )
+        )
+        #expect(
+            !KeyboardNavigationOverlayPolicy.shouldRenderTimelineTextInput(
+                editingSubtitleID: editingID,
+                segmentID: otherID,
+                keyboardNavigationMode: .timeline
+            )
+        )
+    }
+
     @Test func textEditingTransferPreservesKeyboardForExistingEditingTarget() {
         #expect(
             KeyboardNavigationOverlayPolicy.shouldPreserveKeyboardForTextEditingTransfer(

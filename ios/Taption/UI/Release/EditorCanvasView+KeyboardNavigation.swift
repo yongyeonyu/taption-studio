@@ -371,23 +371,4 @@ extension EditorCanvasView {
         timelineSubtitles.isEmpty ? editorSubtitles : timelineSubtitles
     }
 
-    private func adjacentKeyboardNavigationTargetID(
-        in subtitles: [SubtitleSegment],
-        currentID: UUID,
-        direction: KeyboardNavigationOverlayVerticalDirection
-    ) -> UUID? {
-        guard let currentIndex = subtitles.firstIndex(where: { $0.id == currentID }) else {
-            return nil
-        }
-        let step = direction == .up ? -1 : 1
-        var nextIndex = currentIndex + step
-        while subtitles.indices.contains(nextIndex) {
-            let candidate = subtitles[nextIndex]
-            if !candidate.isGap {
-                return candidate.id
-            }
-            nextIndex += step
-        }
-        return nil
-    }
 }

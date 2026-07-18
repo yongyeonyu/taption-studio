@@ -487,6 +487,21 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         }
         #expect(!keyboardNavigationSource.contains("func moveToPreviousSegment"))
         #expect(!keyboardNavigationSource.contains("func moveToNextSegment"))
+        #expect(!keyboardNavigationSource.contains("adjacentKeyboardNavigationTargetID"))
+    }
+
+    @Test func subtitleEditingMaterializesExactlyOneFocusAcquiringTextInputSurface() throws {
+        let timelineSource = try sourceFile("Taption/UI/Release/SubtitleFrameTrackView.swift")
+        let segmentSource = try sourceFile("Taption/UI/Release/SegmentTimelineBlockView.swift")
+
+        #expect(timelineSource.contains("shouldRenderTimelineTextInput("))
+        #expect(
+            segmentSource.contains(
+                "initialValue: isTextEditing && !suppressesTextFocusAcquisition"
+            )
+        )
+        #expect(segmentSource.contains("if suppresses {"))
+        #expect(segmentSource.contains("isTextFocused = false"))
     }
 
     @Test func waveformVADRunPopupDismissesFromScrimWithoutCancelButton() throws {

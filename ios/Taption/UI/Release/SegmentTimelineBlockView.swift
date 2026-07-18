@@ -192,7 +192,9 @@ struct SegmentTimelineBlockView: View, Equatable {
         self.onUpdateSurfacePan = onUpdateSurfacePan
         self.onAssignNextSpeaker = onAssignNextSpeaker
         _draftText = State(initialValue: block.segment.text)
-        _isTextFocused = State(initialValue: isTextEditing)
+        _isTextFocused = State(
+            initialValue: isTextEditing && !suppressesTextFocusAcquisition
+        )
     }
 
     static func == (lhs: Self, rhs: Self) -> Bool {
@@ -402,8 +404,13 @@ struct SegmentTimelineBlockView: View, Equatable {
             }
         }
         .onChange(of: suppressesTextFocusAcquisition) { _, suppresses in
-            guard !suppresses,
-                  isTextEditing else {
+            if suppresses {
+                if isTextFocused {
+                    isTextFocused = false
+                }
+                return
+            }
+            guard isTextEditing else {
                 return
             }
             DispatchQueue.main.async {

@@ -105,6 +105,22 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
             : .requestEditorModeEntry
     }
 
+    /// Exactly one UIKit text input may own a subtitle editing session.
+    ///
+    /// The subtitle-editor list and the timeline both render the active segment,
+    /// but only the surface named by `keyboardNavigationMode` may materialize a
+    /// `SubtitleMultilineTextInputView`. A second, suppressed text view leaves
+    /// another responder candidate alive; row virtualization, playback stop, or
+    /// a fast trackpad drag can then make the two views alternately resign and
+    /// reacquire the software keyboard.
+    static func shouldRenderTimelineTextInput(
+        editingSubtitleID: UUID?,
+        segmentID: UUID,
+        keyboardNavigationMode: KeyboardNavigationOverlayMode?
+    ) -> Bool {
+        editingSubtitleID == segmentID && keyboardNavigationMode == .timeline
+    }
+
     /// A stale timeline `FocusState` may survive for one layout transaction
     /// while the pencil switches the editor into the subtitle-editor surface.
     /// The active editing session is authoritative: that stale flag must not
