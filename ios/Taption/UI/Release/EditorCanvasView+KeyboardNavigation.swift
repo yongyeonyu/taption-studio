@@ -98,8 +98,6 @@ extension EditorCanvasView {
         if isGap {
             textInputNavigationController.armKeyboardRetentionInput(for: segmentID)
         } else if mode.editingTimelineSubtitleID == segmentID {
-            preservedPendingTimelineFocusSegmentID = segmentID
-            preservedPendingTimelineFocusUptime = ProcessInfo.processInfo.systemUptime
             scheduleDeferredSubtitleEditTextFocus(to: segmentID)
         } else if mode.editingSubtitleEditorID == segmentID {
             scheduleDeferredSubtitleEditorTextFocus(to: segmentID)

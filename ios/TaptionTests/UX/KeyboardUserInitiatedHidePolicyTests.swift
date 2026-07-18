@@ -95,41 +95,6 @@ struct KeyboardUserInitiatedHidePolicyTests {
         #expect(evaluate())
     }
 
-    @Test func DetachedTextInputRebuildIsPreservedOnlyWithoutAnExplicitHide() {
-        #expect(
-            KeyboardNavigationOverlayPolicy.shouldPreserveDetachedTextInputKeyboardHide(
-                hasEditingSession: true,
-                keyboardWasVisibleDuringTextEditingSession: true,
-                activeTextViewIsFirstResponder: false,
-                keyboardRetentionTextFieldIsFirstResponder: false,
-                hasAnyActiveTextInputRegistration: false,
-                hasPendingExplicitKeyboardHide: false,
-                isHardwareKeyboardActive: false
-            )
-        )
-        #expect(
-            !KeyboardNavigationOverlayPolicy.shouldPreserveDetachedTextInputKeyboardHide(
-                hasEditingSession: true,
-                keyboardWasVisibleDuringTextEditingSession: true,
-                activeTextViewIsFirstResponder: false,
-                keyboardRetentionTextFieldIsFirstResponder: false,
-                hasAnyActiveTextInputRegistration: false,
-                hasPendingExplicitKeyboardHide: true,
-                isHardwareKeyboardActive: false
-            )
-        )
-        #expect(
-            !KeyboardNavigationOverlayPolicy.shouldPreserveDetachedTextInputKeyboardHide(
-                hasEditingSession: true,
-                keyboardWasVisibleDuringTextEditingSession: true,
-                activeTextViewIsFirstResponder: true,
-                keyboardRetentionTextFieldIsFirstResponder: false,
-                hasAnyActiveTextInputRegistration: true,
-                hasPendingExplicitKeyboardHide: false,
-                isHardwareKeyboardActive: false
-            )
-        )
-    }
     @Test @MainActor func boundaryJumpShieldIsShortAndClearsOnExplicitHide() {
         // Owner bug (2026-07-17): a 1.5s window swallowed the hide button for
         // a second and a half after every <</>> jump. The shield only needs to

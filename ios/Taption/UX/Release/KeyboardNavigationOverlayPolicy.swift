@@ -755,29 +755,6 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
             && !hasRecentSubtitleListScrollRetention
     }
 
-    /// A software keyboard will-hide emitted after SwiftUI has dismantled the
-    /// focused row is lifecycle churn, not the keyboard hide key. The owner
-    /// contract requires the keyboard/editing session to survive and reacquire
-    /// the same row in this state.
-    static func shouldPreserveDetachedTextInputKeyboardHide(
-        hasEditingSession: Bool,
-        keyboardWasVisibleDuringTextEditingSession: Bool,
-        activeTextViewIsFirstResponder: Bool,
-        keyboardRetentionTextFieldIsFirstResponder: Bool,
-        hasAnyActiveTextInputRegistration: Bool,
-        hasPendingExplicitKeyboardHide: Bool,
-        isHardwareKeyboardActive: Bool
-    ) -> Bool {
-        let _ = logKeyboardLifecycleFunction()
-        return hasEditingSession
-            && keyboardWasVisibleDuringTextEditingSession
-            && !activeTextViewIsFirstResponder
-            && !keyboardRetentionTextFieldIsFirstResponder
-            && !hasAnyActiveTextInputRegistration
-            && !hasPendingExplicitKeyboardHide
-            && !isHardwareKeyboardActive
-    }
-
     /// The only safe point to prevent UIKit's keyboard animation during a
     /// SwiftUI row replacement is before the focused UIView is dismantled.
     /// Terminal hide has already armed the explicit-hide latch, so it is

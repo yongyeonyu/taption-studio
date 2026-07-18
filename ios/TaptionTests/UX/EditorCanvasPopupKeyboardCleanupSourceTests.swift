@@ -432,6 +432,41 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         #expect(!source.contains("allowsFocusAcquisition: forceTextFocus && !shouldSuppressTextFocus"))
     }
 
+    @Test func keyboardHideNotificationsNeverRearmTextFocus() throws {
+        let canvasSource = try sourceFile("Taption/UI/Release/EditorCanvasView.swift")
+        let keyboardSource = try sourceFile("Taption/UI/Release/EditorCanvasView+Keyboard.swift")
+        let willHideBody = try sourceSlice(
+            canvasSource,
+            from: "private func handleKeyboardWillHide()",
+            to: "private func handleKeyboardWillShow"
+        )
+        let didHideBody = try sourceSlice(
+            canvasSource,
+            from: "private func finalizeKeyboardDismissIfNeeded()",
+            to: "private func adjustSegmentStart"
+        )
+        let frameBody = try sourceSlice(
+            keyboardSource,
+            from: "func updateKeyboardHeight(from notification: Notification)",
+            to: "@discardableResult\n    func dismissEmptyTimelineEditingOnKeyboardHideIfNeeded"
+        )
+
+        for body in [willHideBody, didHideBody, frameBody] {
+            #expect(!body.contains("scheduleDeferredSubtitleEditTextFocus"))
+            #expect(!body.contains("scheduleDeferredSubtitleEditorTextFocus"))
+            #expect(!body.contains("prepareFastNavigationFocusAcquisition"))
+        }
+        for removedRecovery in [
+            "preserveDetachedTextInputKeyboardHide",
+            "preservePendingTimelineFocusAcquisitionKeyboardCollapse",
+            "preserveRecentTimelineFocusGraceKeyboardCollapse",
+            "shouldRestorePendingTimelineFocusAfterPreservedKeyboardHide"
+        ] {
+            #expect(!canvasSource.contains(removedRecovery))
+            #expect(!keyboardSource.contains(removedRecovery))
+        }
+    }
+
     @Test func waveformVADRunPopupDismissesFromScrimWithoutCancelButton() throws {
         let source = try sourceFile("Taption/UI/Release/WaveformVADRunPopupView.swift")
         let bodySource = try sourceSlice(source, from: "var body: some View", to: "private var header")

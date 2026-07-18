@@ -8,7 +8,7 @@ struct KeyboardLifecycleFunctionDiagnosticsSourceTests {
         "Taption/UI/Release/EditMode/EditorCanvasView+SubtitleEditorEditMode.swift": 13,
         "Taption/UI/Release/EditMode/EditorCanvasView+SubtitleSegmentEditMode.swift": 5,
         "Taption/UI/Release/EditorCanvasView+Actions.swift": 5,
-        "Taption/UI/Release/EditorCanvasView+Keyboard.swift": 21,
+        "Taption/UI/Release/EditorCanvasView+Keyboard.swift": 17,
         "Taption/UI/Release/EditorCanvasView+KeyboardNavigation.swift": 12,
         "Taption/UI/Release/EditorCanvasView+Popups.swift": 2,
         "Taption/UI/Release/EditorCanvasView.swift": 7,
@@ -36,7 +36,7 @@ struct KeyboardLifecycleFunctionDiagnosticsSourceTests {
         "Taption/UX/Release/EditorInputScenePolicy.swift": 3,
         "Taption/UX/Release/EditorTextInputNavigationController.swift": 50,
         "Taption/UX/Release/KeyboardHideContextClassifier.swift": 1,
-        "Taption/UX/Release/KeyboardNavigationOverlayPolicy.swift": 12,
+        "Taption/UX/Release/KeyboardNavigationOverlayPolicy.swift": 11,
         "Taption/UX/Release/SubtitleEditModeCoordinator.swift": 7
     ]
 
@@ -55,7 +55,7 @@ struct KeyboardLifecycleFunctionDiagnosticsSourceTests {
             )
         }
 
-        #expect(observedTotal >= 227)
+        #expect(observedTotal >= 222)
     }
 
     @Test func traceSchemaCarriesCallsiteAndThreadIdentity() throws {

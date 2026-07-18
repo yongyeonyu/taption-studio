@@ -171,8 +171,6 @@ extension EditorCanvasView {
         cancelDeferredSubtitleEditTextFocus()
         subtitleEditTextFocusTargetID = nil
         suppressTimelineInlineTextFocusDuringUserNavigation = true
-        preservedPendingTimelineFocusSegmentID = session.targetSegmentID
-        preservedPendingTimelineFocusUptime = ProcessInfo.processInfo.systemUptime
 
         let suspensionID = UUID()
         playbackEditingSuspensionID = suspensionID
@@ -460,8 +458,6 @@ extension EditorCanvasView {
         cancelDeferredSubtitleEditTextFocus()
         suppressTimelineInlineTextFocusDuringUserNavigation = false
         subtitleEditTextFocusTargetID = nil
-        preservedPendingTimelineFocusSegmentID = nil
-        preservedPendingTimelineFocusUptime = 0
         keyboardWasVisibleDuringTextEditingSession = false
         clearTimelineNavigationFocusForEditingExit(
             reason: "dismiss_active_subtitle_editor",
