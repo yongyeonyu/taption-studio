@@ -829,7 +829,6 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
         editingTimelineSubtitleID: UUID?,
         focusAcquisitionShieldSegmentID: UUID?,
         hasPendingSubtitleEditorTransfer: Bool,
-        hasQueuedVerticalNavigation: Bool,
         isFloatingNavigationInteractionActive: Bool,
         isBoundaryDragKeyboardPreservationActive: Bool,
         isKeyboardPersistenceLocked: Bool
@@ -844,7 +843,6 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
         }
         return !isKeyboardPersistenceLocked
             && !hasPendingSubtitleEditorTransfer
-            && !hasQueuedVerticalNavigation
             && !isFloatingNavigationInteractionActive
             && !isBoundaryDragKeyboardPreservationActive
     }

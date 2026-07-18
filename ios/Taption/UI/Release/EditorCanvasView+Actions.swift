@@ -115,7 +115,6 @@ extension EditorCanvasView {
                 textInputNavigationController.isSettledFocusedSegmentForKeyboardHide
             ),
             "keyboard_pending_transfer_id": .string(textInputNavigationController.pendingSubtitleEditorTransferTargetID?.uuidString ?? ""),
-            "keyboard_queued_vertical_target_id": .string(textInputNavigationController.queuedVerticalNavigationTargetID?.uuidString ?? ""),
             "keyboard_interaction_source_id": .string(textInputNavigationController.keyboardNavigationInteractionSourceID?.uuidString ?? ""),
             "keyboard_resign_shield_id": .string(textInputNavigationController.keyboardNavigationResignShieldSegmentID?.uuidString ?? ""),
             "keyboard_retention_input_id": .string(textInputNavigationController.keyboardRetentionInputSegmentID?.uuidString ?? ""),

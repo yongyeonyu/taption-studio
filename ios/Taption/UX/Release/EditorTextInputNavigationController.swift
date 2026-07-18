@@ -75,7 +75,6 @@ final class EditorTextInputNavigationController: ObservableObject {
     private(set) var activeMode: KeyboardNavigationOverlayMode?
     private(set) var activeSegmentID: UUID?
     private(set) var pendingSubtitleEditorTransferTargetID: UUID?
-    private(set) var queuedVerticalNavigationTargetID: UUID?
     private(set) var keyboardNavigationInteractionSourceID: UUID?
     private(set) var keyboardNavigationResignShieldSegmentID: UUID?
     private(set) var keyboardRetentionInputSegmentID: UUID?
@@ -104,7 +103,6 @@ final class EditorTextInputNavigationController: ObservableObject {
     var onMoveUp: (() -> Void)?
     var onMoveDown: (() -> Void)?
     var onKeyboardRetentionTextInput: ((UUID, String) -> Void)?
-    var onCommitQueuedVerticalNavigation: ((UUID) -> Void)?
 
     func register(
         textView: SubtitleMultilineUITextView,
@@ -298,7 +296,6 @@ final class EditorTextInputNavigationController: ObservableObject {
         cancelPendingFocusAcquisitionShieldRelease()
         clearActiveRegistration()
         pendingSubtitleEditorTransferTargetID = nil
-        queuedVerticalNavigationTargetID = nil
         armKeyboardNavigationInteractionSource(nil)
         keyboardNavigationResignShieldSegmentID = nil
         keyboardRetentionInputSegmentID = nil
@@ -397,7 +394,6 @@ final class EditorTextInputNavigationController: ObservableObject {
 
         let hadActiveRegistration = hasAnyActiveTextInputRegistration
         let hadPendingTransfer = pendingSubtitleEditorTransferTargetID != nil
-        let hadQueuedVerticalTarget = queuedVerticalNavigationTargetID != nil
         let hadKeyboardNavigationSource = keyboardNavigationInteractionSourceID != nil
         let hadKeyboardResignShield = keyboardNavigationResignShieldSegmentID != nil
         let hadRetentionInput = keyboardRetentionInputSegmentID != nil
@@ -412,7 +408,6 @@ final class EditorTextInputNavigationController: ObservableObject {
         let hadTransientState =
             hadActiveRegistration
             || hadPendingTransfer
-            || hadQueuedVerticalTarget
             || hadKeyboardNavigationSource
             || hadKeyboardResignShield
             || hadRetentionInput
@@ -427,7 +422,6 @@ final class EditorTextInputNavigationController: ObservableObject {
         cancelPendingFocusAcquisitionShieldRelease()
         clearActiveRegistration()
         pendingSubtitleEditorTransferTargetID = nil
-        queuedVerticalNavigationTargetID = nil
         armKeyboardNavigationInteractionSource(nil)
         keyboardNavigationResignShieldSegmentID = nil
         keyboardRetentionInputSegmentID = nil
@@ -442,7 +436,6 @@ final class EditorTextInputNavigationController: ObservableObject {
                 "reason": .string(reason),
                 "had_active_registration": .bool(hadActiveRegistration),
                 "had_pending_transfer": .bool(hadPendingTransfer),
-                "had_queued_vertical_target": .bool(hadQueuedVerticalTarget),
                 "had_keyboard_navigation_source": .bool(hadKeyboardNavigationSource),
                 "had_keyboard_resign_shield": .bool(hadKeyboardResignShield),
                 "had_retention_input": .bool(hadRetentionInput),
@@ -459,7 +452,6 @@ final class EditorTextInputNavigationController: ObservableObject {
         onMoveUp = nil
         onMoveDown = nil
         onKeyboardRetentionTextInput = nil
-        onCommitQueuedVerticalNavigation = nil
     }
 
     private func clearActiveRegistration() {
@@ -471,7 +463,6 @@ final class EditorTextInputNavigationController: ObservableObject {
     private func shouldPreserveStateForStaleUnregister(segmentID: UUID) -> Bool {
         let transitionIDs = [
             pendingSubtitleEditorTransferTargetID,
-            queuedVerticalNavigationTargetID,
             keyboardNavigationInteractionSourceID,
             keyboardNavigationResignShieldSegmentID,
             keyboardRetentionInputSegmentID,
@@ -515,7 +506,7 @@ final class EditorTextInputNavigationController: ObservableObject {
             return
         }
         if preserveRetention {
-            if focusAcquisitionShieldSegmentID == nil && queuedVerticalNavigationTargetID == nil {
+            if focusAcquisitionShieldSegmentID == nil {
                 keyboardNavigationResignShieldSegmentID = nil
             }
             activateKeyboardRetention()
@@ -771,7 +762,6 @@ final class EditorTextInputNavigationController: ObservableObject {
         }
         cancelPendingFocusAcquisitionShieldRelease()
         pendingSubtitleEditorTransferTargetID = nil
-        queuedVerticalNavigationTargetID = nil
         keyboardRetentionInputSegmentID = nil
         keyboardNavigationResignShieldSegmentID = sourceSegmentID ?? activeSegmentID
         armKeyboardNavigationInteractionSource(segmentID)
@@ -810,7 +800,6 @@ final class EditorTextInputNavigationController: ObservableObject {
         }
         cancelPendingFocusAcquisitionShieldRelease()
         pendingSubtitleEditorTransferTargetID = nil
-        queuedVerticalNavigationTargetID = nil
         keyboardRetentionInputSegmentID = nil
         markRecentKeyboardPreservingTarget(segmentID)
         focusAcquisitionShieldSegmentID = segmentID
@@ -826,7 +815,6 @@ final class EditorTextInputNavigationController: ObservableObject {
         let _ = logKeyboardLifecycleFunction()
         clearActiveRegistration()
         pendingSubtitleEditorTransferTargetID = nil
-        queuedVerticalNavigationTargetID = nil
         armKeyboardNavigationInteractionSource(nil)
         keyboardNavigationResignShieldSegmentID = nil
         keyboardRetentionInputSegmentID = nil
@@ -862,32 +850,20 @@ final class EditorTextInputNavigationController: ObservableObject {
         if keyboardRetentionInputSegmentID == focusedSegmentID {
             keyboardRetentionInputSegmentID = nil
         }
-        let queuedTargetID = queuedVerticalNavigationTargetID
-        queuedVerticalNavigationTargetID = nil
         scheduleFocusAcquisitionShieldReleaseIfNeeded(for: focusedSegmentID)
         endKeyboardNavigationInteraction()
         logLifecycle(
             phase: "focus_transfer_completed",
             fields: [
-                "focused_segment_id": .string(focusedSegmentID.uuidString),
-                "queued_target_id": .string(queuedTargetID?.uuidString ?? "")
+                "focused_segment_id": .string(focusedSegmentID.uuidString)
             ],
             flush: true
         )
-        guard let queuedTargetID,
-              queuedTargetID != focusedSegmentID else {
-            return
-        }
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            self.onCommitQueuedVerticalNavigation?(queuedTargetID)
-        }
     }
 
     func cancelPendingSubtitleEditorTransfer(preservingKeyboardFor segmentID: UUID? = nil) {
         let _ = logKeyboardLifecycleFunction()
         pendingSubtitleEditorTransferTargetID = nil
-        queuedVerticalNavigationTargetID = nil
         keyboardRetentionInputSegmentID = nil
         cancelPendingFocusAcquisitionShieldRelease()
         if let segmentID {
@@ -943,18 +919,6 @@ final class EditorTextInputNavigationController: ObservableObject {
         onKeyboardRetentionTextInput?(segmentID, text)
     }
 
-    @discardableResult
-    func requestCoalescedVerticalNavigation(to segmentID: UUID) -> Bool {
-        let _ = logKeyboardLifecycleFunction()
-        activateKeyboardRetention()
-        if pendingSubtitleEditorTransferTargetID != nil {
-            queuedVerticalNavigationTargetID = segmentID
-            return false
-        }
-        queuedVerticalNavigationTargetID = nil
-        return true
-    }
-
     func shouldPreserveKeyboardDuringSubtitleEditorTransfer(from segmentID: UUID) -> Bool {
         let _ = logKeyboardLifecycleFunction()
         if let pendingSubtitleEditorTransferTargetID {
@@ -965,8 +929,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     }
 
     func keyboardNavigationCurrentSegmentID(fallback: UUID?) -> UUID? {
-        queuedVerticalNavigationTargetID
-            ?? pendingSubtitleEditorTransferTargetID
+        pendingSubtitleEditorTransferTargetID
             ?? keyboardNavigationInteractionSourceID
             ?? keyboardRetentionInputSegmentID
             ?? fallback
@@ -995,7 +958,6 @@ final class EditorTextInputNavigationController: ObservableObject {
     /// but NOT the resign block, and it expires on its own clock.
     func syncNavigationTargetForEditingEntry(to segmentID: UUID, isGap: Bool) {
         let _ = logKeyboardLifecycleFunction()
-        queuedVerticalNavigationTargetID = nil
         pendingSubtitleEditorTransferTargetID = nil
         markRecentKeyboardPreservingTarget(segmentID)
         if isGap {
@@ -1085,7 +1047,6 @@ final class EditorTextInputNavigationController: ObservableObject {
     var shouldPreserveFocusTransitionState: Bool {
         guard !isExplicitKeyboardHideLatched else { return false }
         return pendingSubtitleEditorTransferTargetID != nil
-            || queuedVerticalNavigationTargetID != nil
             || keyboardNavigationInteractionSourceID != nil
             || keyboardNavigationResignShieldSegmentID != nil
             || keyboardRetentionInputSegmentID != nil
@@ -1103,7 +1064,6 @@ final class EditorTextInputNavigationController: ObservableObject {
         let sessionRetention = isKeyboardRetentionActive
             && !isEditExitKeyboardRetentionHoldActive
         return pendingSubtitleEditorTransferTargetID != nil
-            || queuedVerticalNavigationTargetID != nil
             || keyboardNavigationInteractionSourceID != nil
             || keyboardNavigationResignShieldSegmentID != nil
             || keyboardRetentionInputSegmentID != nil
@@ -1113,7 +1073,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     }
 
     var hasPendingSubtitleEditorFocusAcquisition: Bool {
-        focusAcquisitionShieldSegmentID != nil || queuedVerticalNavigationTargetID != nil
+        focusAcquisitionShieldSegmentID != nil
     }
 
     var hasPendingExplicitKeyboardHide: Bool {
@@ -1150,8 +1110,7 @@ final class EditorTextInputNavigationController: ObservableObject {
         guard !isSettledFocusedSegmentForKeyboardHide else {
             return false
         }
-        if pendingSubtitleEditorTransferTargetID != nil
-            || queuedVerticalNavigationTargetID != nil {
+        if pendingSubtitleEditorTransferTargetID != nil {
             return true
         }
         guard focusAcquisitionShieldSegmentID != nil else {
@@ -1162,7 +1121,6 @@ final class EditorTextInputNavigationController: ObservableObject {
 
     private var isLoneFocusAcquisitionShieldSettledOnRetentionResponderForKeyboardHide: Bool {
         pendingSubtitleEditorTransferTargetID == nil
-            && queuedVerticalNavigationTargetID == nil
             && activeKeyboardNavigationInteractionSourceID() == nil
             && keyboardNavigationResignShieldSegmentID == nil
             && keyboardRetentionInputSegmentID == nil
@@ -1203,7 +1161,6 @@ final class EditorTextInputNavigationController: ObservableObject {
         clearBoundaryJumpKeyboardPreservation()
         keyboardNavigationResignShieldSegmentID = nil
         focusAcquisitionShieldSegmentID = nil
-        queuedVerticalNavigationTargetID = nil
         deactivateKeyboardRetentionImmediately()
         // Do this while `activeTextView` is still registered. `clear()` runs
         // during the subsequent mode transition; clearing the weak pointer
@@ -1421,7 +1378,6 @@ final class EditorTextInputNavigationController: ObservableObject {
 
     func isFastNavigationFocusTarget(_ segmentID: UUID) -> Bool {
         pendingSubtitleEditorTransferTargetID == nil
-            && queuedVerticalNavigationTargetID == nil
             && focusAcquisitionShieldSegmentID == segmentID
             && isKeyboardRetentionActive
     }
@@ -1453,14 +1409,6 @@ final class EditorTextInputNavigationController: ObservableObject {
     func registerKeyboardRetentionTextField(_ textField: KeyboardRetentionUITextField) {
         let _ = logKeyboardLifecycleFunction()
         keyboardRetentionTextField = textField
-    }
-
-    func unregisterKeyboardRetentionTextField(_ textField: KeyboardRetentionUITextField) {
-        let _ = logKeyboardLifecycleFunction()
-        guard keyboardRetentionTextField === textField else {
-            return
-        }
-        keyboardRetentionTextField = nil
     }
 
     private func activateKeyboardRetention() {
@@ -1779,7 +1727,6 @@ final class EditorTextInputNavigationController: ObservableObject {
             "active_mode": .string(activeMode.map { "\($0)" } ?? ""),
             "active_segment_id": .string(activeSegmentID?.uuidString ?? ""),
             "pending_transfer_id": .string(pendingSubtitleEditorTransferTargetID?.uuidString ?? ""),
-            "queued_vertical_target_id": .string(queuedVerticalNavigationTargetID?.uuidString ?? ""),
             "keyboard_navigation_interaction_source_id": .string(keyboardNavigationInteractionSourceID?.uuidString ?? ""),
             "keyboard_resign_shield_id": .string(keyboardNavigationResignShieldSegmentID?.uuidString ?? ""),
             "keyboard_retention_input_id": .string(keyboardRetentionInputSegmentID?.uuidString ?? ""),

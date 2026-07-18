@@ -467,6 +467,28 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         }
     }
 
+    @Test func keyboardNavigationContainsNoDeadQueuedVerticalRoute() throws {
+        let navigationSource = try sourceFile(
+            "Taption/UX/Release/EditorTextInputNavigationController.swift"
+        )
+        let canvasSource = try sourceFile("Taption/UI/Release/EditorCanvasView.swift")
+        let keyboardNavigationSource = try sourceFile(
+            "Taption/UI/Release/EditorCanvasView+KeyboardNavigation.swift"
+        )
+
+        for removedSymbol in [
+            "queuedVerticalNavigationTargetID",
+            "onCommitQueuedVerticalNavigation",
+            "requestCoalescedVerticalNavigation",
+            "unregisterKeyboardRetentionTextField"
+        ] {
+            #expect(!navigationSource.contains(removedSymbol))
+            #expect(!canvasSource.contains(removedSymbol))
+        }
+        #expect(!keyboardNavigationSource.contains("func moveToPreviousSegment"))
+        #expect(!keyboardNavigationSource.contains("func moveToNextSegment"))
+    }
+
     @Test func waveformVADRunPopupDismissesFromScrimWithoutCancelButton() throws {
         let source = try sourceFile("Taption/UI/Release/WaveformVADRunPopupView.swift")
         let bodySource = try sourceSlice(source, from: "var body: some View", to: "private var header")

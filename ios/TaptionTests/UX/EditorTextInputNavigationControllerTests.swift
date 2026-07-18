@@ -572,56 +572,6 @@ struct EditorTextInputNavigationControllerTests {
     }
 
     @MainActor
-    @Test func queuedVerticalNavigationCommitsLatestTargetAfterCurrentFocusArrives() async {
-        let controller = EditorTextInputNavigationController()
-        let firstTargetID = UUID()
-        let finalTargetID = UUID()
-        var committedTargets: [UUID] = []
-
-        controller.onCommitQueuedVerticalNavigation = { targetID in
-            committedTargets.append(targetID)
-        }
-
-        controller.prepareSubtitleEditorTransfer(to: firstTargetID)
-
-        #expect(!controller.requestCoalescedVerticalNavigation(to: finalTargetID))
-        #expect(controller.queuedVerticalNavigationTargetID == finalTargetID)
-        #expect(controller.hasPendingSubtitleEditorFocusAcquisition)
-
-        controller.completeSubtitleEditorTransferIfNeeded(focusedSegmentID: firstTargetID)
-        await Task.yield()
-
-        #expect(committedTargets == [finalTargetID])
-        #expect(controller.queuedVerticalNavigationTargetID == nil)
-    }
-
-    @MainActor
-    @Test func queuedVerticalNavigationTargetBecomesCurrentForRapidRepeatedMoves() {
-        let controller = EditorTextInputNavigationController()
-        let firstTargetID = UUID()
-        let secondTargetID = UUID()
-
-        controller.prepareSubtitleEditorTransfer(to: firstTargetID)
-
-        #expect(!controller.requestCoalescedVerticalNavigation(to: secondTargetID))
-        #expect(controller.keyboardNavigationCurrentSegmentID(fallback: nil) == secondTargetID)
-    }
-
-    @MainActor
-    @Test func focusAcquisitionShieldDoesNotDelayNextVerticalNavigation() {
-        let controller = EditorTextInputNavigationController()
-        let firstTargetID = UUID()
-        let secondTargetID = UUID()
-
-        controller.prepareSubtitleEditorTransfer(to: firstTargetID)
-        controller.completeSubtitleEditorTransferIfNeeded(focusedSegmentID: firstTargetID)
-
-        #expect(controller.shouldIgnoreFocusLossDuringSubtitleEditorAcquisition(for: firstTargetID))
-        #expect(controller.requestCoalescedVerticalNavigation(to: secondTargetID))
-        #expect(controller.queuedVerticalNavigationTargetID == nil)
-    }
-
-    @MainActor
     @Test func fastVerticalNavigationUsesTargetWithoutPendingTransfer() {
         let controller = EditorTextInputNavigationController()
         let targetID = UUID()
@@ -629,7 +579,6 @@ struct EditorTextInputNavigationControllerTests {
         controller.beginFastVerticalNavigation(to: targetID)
 
         #expect(controller.pendingSubtitleEditorTransferTargetID == nil)
-        #expect(controller.queuedVerticalNavigationTargetID == nil)
         #expect(controller.keyboardNavigationCurrentSegmentID(fallback: nil) == targetID)
         #expect(controller.shouldIgnoreFocusLossDuringSubtitleEditorAcquisition(for: targetID))
         #expect(controller.isFastNavigationFocusTarget(targetID))
@@ -638,18 +587,15 @@ struct EditorTextInputNavigationControllerTests {
     }
 
     @MainActor
-    @Test func fastNavigationFocusAcquisitionKeepsTransferQueueClear() {
+    @Test func fastNavigationFocusAcquisitionReplacesPendingTransfer() {
         let controller = EditorTextInputNavigationController()
         let firstTargetID = UUID()
         let finalTargetID = UUID()
 
         controller.prepareSubtitleEditorTransfer(to: firstTargetID)
-        controller.requestCoalescedVerticalNavigation(to: finalTargetID)
-
         controller.prepareFastNavigationFocusAcquisition(to: finalTargetID)
 
         #expect(controller.pendingSubtitleEditorTransferTargetID == nil)
-        #expect(controller.queuedVerticalNavigationTargetID == nil)
         #expect(controller.shouldIgnoreFocusLossDuringSubtitleEditorAcquisition(for: finalTargetID))
         #expect(controller.isFastNavigationFocusTarget(finalTargetID))
     }
@@ -868,7 +814,6 @@ struct EditorTextInputNavigationControllerTests {
 
         #expect(!controller.hasAnyActiveTextInputRegistration)
         #expect(controller.pendingSubtitleEditorTransferTargetID == nil)
-        #expect(controller.queuedVerticalNavigationTargetID == nil)
         #expect(controller.keyboardRetentionInputSegmentID == nil)
         #expect(!controller.hasPendingSubtitleEditorFocusAcquisition)
         #expect(!controller.isKeyboardRetentionActive)
@@ -979,12 +924,10 @@ struct EditorTextInputNavigationControllerTests {
         let targetID = UUID()
 
         controller.prepareSubtitleEditorTransfer(to: targetID)
-        controller.requestCoalescedVerticalNavigation(to: UUID())
 
         controller.beginExplicitKeyboardHideRequest(for: targetID)
 
         #expect(controller.pendingSubtitleEditorTransferTargetID == nil)
-        #expect(controller.queuedVerticalNavigationTargetID == nil)
         #expect(controller.keyboardRetentionInputSegmentID == nil)
         #expect(!controller.isBlockingFocusAcquisitionForKeyboardHide)
         #expect(controller.shouldSuppressRefocusAfterExplicitHide(for: targetID))
@@ -1012,33 +955,21 @@ struct EditorTextInputNavigationControllerTests {
     }
 
     @MainActor
-    @Test func lifecycleCallbackCleanupStopsStaleRouteInvocations() async {
+    @Test func lifecycleCallbackCleanupStopsStaleRetentionInputInvocations() {
         let controller = EditorTextInputNavigationController()
-        let activeID = UUID()
-        let queuedID = UUID()
         let gapID = UUID()
-        var committedTargets: [UUID] = []
         var retainedInputs: [(UUID, String)] = []
 
-        controller.onCommitQueuedVerticalNavigation = { targetID in
-            committedTargets.append(targetID)
-        }
         controller.onKeyboardRetentionTextInput = { segmentID, text in
             retainedInputs.append((segmentID, text))
         }
 
-        controller.prepareSubtitleEditorTransfer(to: activeID)
-        #expect(!controller.requestCoalescedVerticalNavigation(to: queuedID))
         controller.armKeyboardRetentionInput(for: gapID)
         controller.clearLifecycleCallbacks()
 
         controller.handleKeyboardRetentionTextInput("가")
-        controller.completeSubtitleEditorTransferIfNeeded(focusedSegmentID: activeID)
-        await Task.yield()
 
-        #expect(committedTargets.isEmpty)
         #expect(retainedInputs.isEmpty)
-        #expect(controller.queuedVerticalNavigationTargetID == nil)
     }
 
     /// Sync's contract after the swallowed-hide-press fix: it clears stale
@@ -1053,16 +984,13 @@ struct EditorTextInputNavigationControllerTests {
     @Test func editingEntrySyncClearsStaleTransferStateWithoutArmingInteractionLatch() {
         let controller = EditorTextInputNavigationController()
         let staleTransferID = UUID()
-        let staleQueuedID = UUID()
         let selectedEntryID = UUID()
 
         controller.prepareSubtitleEditorTransfer(to: staleTransferID)
-        #expect(!controller.requestCoalescedVerticalNavigation(to: staleQueuedID))
 
         controller.syncNavigationTargetForEditingEntry(to: selectedEntryID, isGap: false)
 
         #expect(controller.pendingSubtitleEditorTransferTargetID == nil)
-        #expect(controller.queuedVerticalNavigationTargetID == nil)
         #expect(controller.keyboardRetentionInputSegmentID == nil)
         #expect(controller.keyboardNavigationCurrentSegmentID(fallback: selectedEntryID) == selectedEntryID)
 
@@ -1220,7 +1148,6 @@ struct EditorTextInputNavigationControllerTests {
         #expect(retentionField.isFirstResponder)
         #expect(controller.focusAcquisitionShieldSegmentID == segmentID)
         #expect(controller.pendingSubtitleEditorTransferTargetID == nil)
-        #expect(controller.queuedVerticalNavigationTargetID == nil)
         #expect(!controller.isBlockingFocusAcquisitionForKeyboardHide)
 
         controller.prepareSubtitleEditorTransfer(to: UUID())

@@ -1016,7 +1016,6 @@ struct KeyboardNavigationOverlayPolicyTests {
             keyboardRetentionInputSegmentID: UUID? = nil,
             focusAcquisitionShieldSegmentID: UUID? = nil,
             hasPendingSubtitleEditorTransfer: Bool = false,
-            hasQueuedVerticalNavigation: Bool = false,
             isFloatingNavigationInteractionActive: Bool = false,
             isBoundaryDragKeyboardPreservationActive: Bool = false,
             isKeyboardPersistenceLocked: Bool = false
@@ -1028,7 +1027,6 @@ struct KeyboardNavigationOverlayPolicyTests {
                 editingTimelineSubtitleID: surface == .timeline ? gapID : nil,
                 focusAcquisitionShieldSegmentID: focusAcquisitionShieldSegmentID,
                 hasPendingSubtitleEditorTransfer: hasPendingSubtitleEditorTransfer,
-                hasQueuedVerticalNavigation: hasQueuedVerticalNavigation,
                 isFloatingNavigationInteractionActive: isFloatingNavigationInteractionActive,
                 isBoundaryDragKeyboardPreservationActive: isBoundaryDragKeyboardPreservationActive,
                 isKeyboardPersistenceLocked: isKeyboardPersistenceLocked
@@ -1058,7 +1056,6 @@ struct KeyboardNavigationOverlayPolicyTests {
 
         // Every genuine in-flight signal still blocks.
         #expect(!evaluate(hasPendingSubtitleEditorTransfer: true))
-        #expect(!evaluate(hasQueuedVerticalNavigation: true))
         #expect(!evaluate(isFloatingNavigationInteractionActive: true))
         #expect(!evaluate(isBoundaryDragKeyboardPreservationActive: true))
         #expect(!evaluate(isKeyboardPersistenceLocked: true))

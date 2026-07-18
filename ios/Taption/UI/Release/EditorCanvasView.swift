@@ -1192,13 +1192,6 @@ struct EditorCanvasView: View {
         textInputNavigationController.onMoveDown = {
             self.moveKeyboardNavigationDown()
         }
-        textInputNavigationController.onCommitQueuedVerticalNavigation = { segmentID in
-            self.beginTimelineSubtitleTextEditing(
-                segmentID,
-                syncPlayback: false,
-                recenterSelection: true
-            )
-        }
         textInputNavigationController.onKeyboardRetentionTextInput = { segmentID, text in
             self.handleKeyboardRetentionTextInput(segmentID: segmentID, text: text)
         }

@@ -979,8 +979,6 @@ extension EditorCanvasView {
                 textInputNavigationController.focusAcquisitionShieldSegmentID,
             hasPendingSubtitleEditorTransfer:
                 textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil,
-            hasQueuedVerticalNavigation:
-                textInputNavigationController.queuedVerticalNavigationTargetID != nil,
             isFloatingNavigationInteractionActive:
                 textInputNavigationController.isKeyboardNavigationInteractionActive,
             isBoundaryDragKeyboardPreservationActive:
