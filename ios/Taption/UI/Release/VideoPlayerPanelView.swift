@@ -455,12 +455,14 @@ struct VideoPlayerPanelView: View {
                             onRequestFrameJump: onRequestFrameJump
                         )
                         // In normal mode the ㄴ resize handle owns the player's
-                        // lower-left corner. Lift the badge immediately above
-                        // it; edit mode uses a mirrored lower-right handle.
+                        // lower-left corner. Align the badge bottom with the
+                        // top of its visible vertical stroke, not with the full
+                        // 30pt handle frame (which left a 10pt visual gap).
+                        // Edit mode uses a mirrored lower-right handle.
                         .padding(
                             .bottom,
                             videoHorizontalAlignment == .leading
-                                ? EditorLayoutSplitHandleMetrics.handleSize
+                                ? EditorLayoutSplitHandleMetrics.videoBadgeBottomInset
                                 : 2
                         )
                     }

@@ -292,6 +292,9 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(badgeSource.contains(".accessibilityIdentifier(\"label.video.position\")"))
         #expect(!playerSource.contains(".padding(.leading, 1)"))
         #expect(!playerSource.contains(".padding(.bottom, 1)"))
+        #expect(playerSource.contains(
+            "EditorLayoutSplitHandleMetrics.videoBadgeBottomInset"
+        ))
         #expect(!helpSource.contains("Color(red: 0.02, green: 0.022, blue: 0.026)"))
     }
 
