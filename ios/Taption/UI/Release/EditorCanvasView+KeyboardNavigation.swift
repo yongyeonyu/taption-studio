@@ -94,6 +94,8 @@ extension EditorCanvasView {
             preservedPendingTimelineFocusSegmentID = segmentID
             preservedPendingTimelineFocusUptime = ProcessInfo.processInfo.systemUptime
             scheduleDeferredSubtitleEditTextFocus(to: segmentID)
+        } else if mode.editingSubtitleEditorID == segmentID {
+            scheduleDeferredSubtitleEditorTextFocus(to: segmentID)
         }
         logEditorInteractionTrace(
             action: "text_editing",

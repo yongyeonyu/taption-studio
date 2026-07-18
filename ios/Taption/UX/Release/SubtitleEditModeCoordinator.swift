@@ -63,6 +63,10 @@ struct SubtitleEditModeNavigationIndex: Equatable {
 
 enum SubtitleEditModeCoordinator {
     static let deferredFocusDelayNanoseconds: UInt64 = 70_000_000
+    // A pencil entry rebuilds the landscape edit layout more than once while
+    // the software-keyboard surface is being installed. Keep the retry window
+    // bounded, but long enough to reach the stable subtitle-editor row.
+    static let subtitleEditorFocusMaximumAttempts = 8
 
     static func navigationIndex(
         subtitles: [SubtitleSegment],
@@ -252,6 +256,95 @@ extension EditorCanvasView {
         textInputNavigationController.prepareFastNavigationFocusAcquisition(to: segmentID)
         subtitleEditTextFocusTargetID = segmentID
         scheduleDeferredSubtitleEditTextFocus(to: segmentID)
+    }
+
+    func scheduleDeferredSubtitleEditorTextFocus(to segmentID: UUID) {
+        pendingSubtitleEditTextFocusTask?.cancel()
+        logEditorInteractionTrace(
+            action: "text_focus",
+            phase: "focus_acquisition_scheduled",
+            source: "subtitle_editor",
+            fields: ["target_segment_id": .string(segmentID.uuidString)],
+            flush: true
+        )
+        pendingSubtitleEditTextFocusTask = Task { @MainActor in
+            for attempt in 1...SubtitleEditModeCoordinator.subtitleEditorFocusMaximumAttempts {
+                try? await Task.sleep(
+                    nanoseconds: SubtitleEditModeCoordinator.deferredFocusDelayNanoseconds
+                )
+                guard !Task.isCancelled,
+                      editingSubtitleEditorID == segmentID,
+                      !textInputNavigationController.isExplicitKeyboardHideSuppressionActive else {
+                    if textInputNavigationController.isExplicitKeyboardHideSuppressionActive {
+                        subtitleEditTextFocusTargetID = nil
+                        logEditorInteractionTrace(
+                            action: "text_focus",
+                            phase: "cancelled_deferred_focus_for_explicit_hide",
+                            source: "subtitle_editor",
+                            fields: [
+                                "target_segment_id": .string(segmentID.uuidString),
+                                "request_stage": .string("layout_retry"),
+                                "attempt": .int(attempt)
+                            ],
+                            flush: true
+                        )
+                    }
+                    return
+                }
+                let hasActiveSubtitleEditorRegistration =
+                    textInputNavigationController.hasActiveTextInputRegistration(
+                        mode: .subtitleEditor,
+                        segmentID: segmentID
+                    )
+                if hasActiveSubtitleEditorRegistration,
+                   textInputNavigationController.hasFocusedTextInputRegistration {
+                    pendingSubtitleEditTextFocusTask = nil
+                    logEditorInteractionTrace(
+                        action: "text_focus",
+                        phase: "focus_acquisition_confirmed",
+                        source: "subtitle_editor",
+                        fields: [
+                            "target_segment_id": .string(segmentID.uuidString),
+                            "attempt": .int(attempt)
+                        ],
+                        flush: true
+                    )
+                    return
+                }
+
+                // Force a real SwiftUI value transition. Keeping the same UUID
+                // set while the row is replaced does not call updateUIView with
+                // a new focus request, which made the first swipe appear to be
+                // required after pressing the pencil.
+                subtitleEditTextFocusTargetID = nil
+                await Task.yield()
+                guard !Task.isCancelled,
+                      editingSubtitleEditorID == segmentID,
+                      !textInputNavigationController.isExplicitKeyboardHideSuppressionActive else {
+                    return
+                }
+                subtitleEditTextFocusTargetID = segmentID
+                logEditorInteractionTrace(
+                    action: "text_focus",
+                    phase: "focus_reasserted_after_layout",
+                    source: "subtitle_editor",
+                    fields: [
+                        "target_segment_id": .string(segmentID.uuidString),
+                        "attempt": .int(attempt),
+                        "had_active_registration": .bool(hasActiveSubtitleEditorRegistration)
+                    ],
+                    flush: true
+                )
+            }
+            logEditorInteractionTrace(
+                action: "text_focus",
+                phase: "focus_acquisition_retry_exhausted",
+                source: "subtitle_editor",
+                fields: ["target_segment_id": .string(segmentID.uuidString)],
+                flush: true
+            )
+            pendingSubtitleEditTextFocusTask = nil
+        }
     }
 
     func scheduleDeferredSubtitleEditTextFocus(to segmentID: UUID) {

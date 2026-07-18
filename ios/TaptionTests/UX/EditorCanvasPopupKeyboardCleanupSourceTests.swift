@@ -364,6 +364,36 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         #expect(!body.contains("resumeTextEditingAfterExplicitKeyboardHide()"))
     }
 
+    @Test func pencilEntryReassertsSubtitleEditorFocusAcrossLayoutReplacement() throws {
+        let entrySource = try sourceFile(
+            "Taption/UI/Release/EditorCanvasView+KeyboardNavigation.swift"
+        )
+        let entryBody = try sourceSlice(
+            entrySource,
+            from: "func beginSubtitleTextEditingCommon",
+            to: "func moveKeyboardNavigationUp"
+        )
+        #expect(entryBody.contains("mode.editingSubtitleEditorID == segmentID"))
+        #expect(entryBody.contains("scheduleDeferredSubtitleEditorTextFocus(to: segmentID)"))
+
+        let coordinatorSource = try sourceFile(
+            "Taption/UX/Release/SubtitleEditModeCoordinator.swift"
+        )
+        let retryBody = try sourceSlice(
+            coordinatorSource,
+            from: "func scheduleDeferredSubtitleEditorTextFocus",
+            to: "func scheduleDeferredSubtitleEditTextFocus"
+        )
+        #expect(retryBody.contains("subtitleEditorFocusMaximumAttempts"))
+        #expect(retryBody.contains("editingSubtitleEditorID == segmentID"))
+        #expect(retryBody.contains("isExplicitKeyboardHideSuppressionActive"))
+        #expect(retryBody.contains("mode: .subtitleEditor"))
+        #expect(retryBody.contains("hasFocusedTextInputRegistration"))
+        #expect(retryBody.contains("subtitleEditTextFocusTargetID = nil"))
+        #expect(retryBody.contains("subtitleEditTextFocusTargetID = segmentID"))
+        #expect(retryBody.contains(#"phase: "focus_reasserted_after_layout""#))
+    }
+
     @Test func pencilRetapUsesTerminalKeyboardHideContract() throws {
         let source = try sourceFile(
             "Taption/UI/Release/EditMode/EditorCanvasView+SubtitleEditorEditMode.swift"
