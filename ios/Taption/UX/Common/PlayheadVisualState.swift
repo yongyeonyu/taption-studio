@@ -122,7 +122,7 @@ nonisolated enum TimelineSliceEditTarget: String, Equatable, Sendable, Codable {
     }
 }
 
-enum TimelineWaveformPlayheadMetrics {
+nonisolated enum TimelineWaveformPlayheadMetrics {
     static let rulerHeight: CGFloat = 46
     static let rulerDividerHeight: CGFloat = 1
 

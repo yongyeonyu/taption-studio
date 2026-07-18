@@ -24,6 +24,40 @@ struct EditorCanvasDebugOverridesTests {
         #expect(overrides.forcedKeyboardNavigationOverlayMode == .timeline)
     }
 
+    @Test func parsesForcedSoftwareKeyboardConnectionContractFlag() {
+        let forced = EditorCanvasDebugOverrides(
+            environment: ["AISS_FORCE_SOFTWARE_KEYBOARD_CONNECTION_CONTRACT": "1"]
+        )
+        #expect(forced.forceSoftwareKeyboardConnectionContract)
+
+        let unset = EditorCanvasDebugOverrides(environment: [:])
+        #expect(!unset.forceSoftwareKeyboardConnectionContract)
+    }
+
+    @Test func forcedSoftwareKeyboardContractReportsNoHardwareKeyboard() {
+        // Default: the coalesced GCKeyboard signal passes through unchanged.
+        #expect(
+            EditorCanvasDebugOverrides.resolvedHardwareKeyboardConnection(
+                coalescedHardwareKeyboardPresent: true,
+                forcesSoftwareKeyboardConnectionContract: false
+            )
+        )
+        #expect(
+            !EditorCanvasDebugOverrides.resolvedHardwareKeyboardConnection(
+                coalescedHardwareKeyboardPresent: false,
+                forcesSoftwareKeyboardConnectionContract: false
+            )
+        )
+        // Forced fixture: hardware keyboard promotion is ignored even when the
+        // simulator reports a coalesced GCKeyboard.
+        #expect(
+            !EditorCanvasDebugOverrides.resolvedHardwareKeyboardConnection(
+                coalescedHardwareKeyboardPresent: true,
+                forcesSoftwareKeyboardConnectionContract: true
+            )
+        )
+    }
+
     @Test func decodesForcedEditorLayoutPreferenceFromJSON() {
         let overrides = EditorCanvasDebugOverrides(
             environment: [

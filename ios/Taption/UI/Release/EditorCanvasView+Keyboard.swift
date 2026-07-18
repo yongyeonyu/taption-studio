@@ -1581,6 +1581,14 @@ extension EditorCanvasView {
     }
 
     func recordHardwareKeyboardActivity(source: String) {
+        // ui358 XCUI fixture (test-only): when the software-keyboard connection
+        // contract is forced, GCKeyboard connect + physical UIPress fallbacks
+        // must not promote the editor to hardware-keyboard mode, so the on-screen
+        // keyboard the two edit-mode contracts drive stays present. Production
+        // default leaves the flag unset and behavior unchanged.
+        guard !EditorCanvasDebugOverrides.current.forceSoftwareKeyboardConnectionContract else {
+            return
+        }
         let shouldLogTransition = !isHardwareKeyboardConnected || keyboardHeight > 0
         isHardwareKeyboardConnected = true
         keyboardHeight = 0

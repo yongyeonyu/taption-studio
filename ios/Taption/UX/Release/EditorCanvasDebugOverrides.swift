@@ -19,6 +19,14 @@ nonisolated struct EditorCanvasDebugOverrides: Equatable, Sendable {
     let forceVideoFrameJumpPopup: Bool
     let forceVideoInfoPopup: Bool
     let forcePlayheadMovementLock: Bool
+    /// ui358 XCUI fixture support (test-only). The simulator reports a coalesced
+    /// `GCKeyboard` — and physical `UIPress` fallbacks fire — even with the
+    /// hardware keyboard preference OFF, which promotes the editor to
+    /// hardware-keyboard mode and suppresses the software keyboard the two
+    /// edit-mode keyboard contracts must drive. When this flag is set, hardware
+    /// keyboard promotion is ignored so the on-screen software keyboard
+    /// materializes. Production/default behavior is unchanged (flag unset).
+    let forceSoftwareKeyboardConnectionContract: Bool
     let forcedKeyboardNavigationOverlayMode: KeyboardNavigationOverlayMode?
     let forcedEditorLayoutPreference: EditorWidgetLayoutPreference?
 
@@ -45,12 +53,27 @@ nonisolated struct EditorCanvasDebugOverrides: Equatable, Sendable {
         forceVideoFrameJumpPopup = Self.boolFlag("AISS_FORCE_VIDEO_FRAME_JUMP_POPUP", in: environment)
         forceVideoInfoPopup = Self.boolFlag("AISS_FORCE_VIDEO_INFO_POPUP", in: environment)
         forcePlayheadMovementLock = Self.boolFlag("AISS_FORCE_PLAYHEAD_MOVEMENT_LOCK", in: environment)
+        forceSoftwareKeyboardConnectionContract = Self.boolFlag(
+            "AISS_FORCE_SOFTWARE_KEYBOARD_CONNECTION_CONTRACT",
+            in: environment
+        )
         forcedKeyboardNavigationOverlayMode = KeyboardNavigationOverlayMode(
             forcedEnvironmentValue: environment["AISS_FORCE_KEYBOARD_NAVIGATION_OVERLAY_MODE"]
         )
         forcedEditorLayoutPreference = Self.layoutPreference(
             json: environment["AISS_FORCE_EDITOR_LAYOUT_PREFERENCE_JSON"]
         )
+    }
+
+    /// Resolves whether the editor should treat a hardware keyboard as
+    /// connected. `forcesSoftwareKeyboardConnectionContract` (ui358 XCUI
+    /// fixture) forces the software-keyboard contract by reporting
+    /// no hardware keyboard regardless of the coalesced `GCKeyboard` signal.
+    nonisolated static func resolvedHardwareKeyboardConnection(
+        coalescedHardwareKeyboardPresent: Bool,
+        forcesSoftwareKeyboardConnectionContract: Bool
+    ) -> Bool {
+        forcesSoftwareKeyboardConnectionContract ? false : coalescedHardwareKeyboardPresent
     }
 
     private static func boolFlag(_ key: String, in environment: [String: String]) -> Bool {

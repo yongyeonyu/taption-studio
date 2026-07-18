@@ -3320,6 +3320,10 @@ final class TaptionUITests: XCTestCase {
                 "AISS_FORCE_TIMELINE_INLINE_EDIT": "1",
                 "AISS_FORCE_KEYBOARD_NAVIGATION_OVERLAY_MODE": "timeline",
                 "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+                // ui358: the simulator's coalesced GCKeyboard / UIPress fallback
+                // would otherwise suppress the software keyboard this contract
+                // drives (hardware keyboard preference OFF is not enough).
+                "AISS_FORCE_SOFTWARE_KEYBOARD_CONNECTION_CONTRACT": "1",
                 "AISS_PRELOAD_VIDEO_PATH": isolatedVideoPath,
                 "AISS_PRELOAD_SRT_PATH": ipadBurstReproSrtPath
             ]
@@ -3565,11 +3569,22 @@ final class TaptionUITests: XCTestCase {
             extraEnvironment: [
                 "AISS_FORCE_SUBTITLE_EDITOR_INLINE_EDIT": "1",
                 "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+                // ui358: the simulator's coalesced GCKeyboard / UIPress fallback
+                // would otherwise suppress the software keyboard this contract
+                // drives (hardware keyboard preference OFF is not enough).
+                "AISS_FORCE_SOFTWARE_KEYBOARD_CONNECTION_CONTRACT": "1",
                 "AISS_PRELOAD_SRT_PATH": longScrollbarSrtPath
             ]
         )
 
-        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing screen.editor")
+        // ui358: `screen.editor` is a `.contain` container that does not
+        // reliably surface while an editing session is active; assert readiness
+        // on the stable subtitle-editor panel contract instead.
+        let subtitleEditorPanel = app.descendants(matching: .any)["panel.subtitle_editor"]
+        XCTAssertTrue(subtitleEditorPanel.waitForExistence(timeout: 8), "Missing subtitle-editor panel")
+        let editingEnabled = NSPredicate(format: "value CONTAINS %@", "Editing enabled")
+        expectation(for: editingEnabled, evaluatedWith: subtitleEditorPanel)
+        waitForExpectations(timeout: 8)
         let focusedRow = app.otherElements["row.subtitle_segment.1"]
         XCTAssertTrue(focusedRow.waitForExistence(timeout: 8), "Missing first subtitle-editor row")
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing landscape software keyboard")

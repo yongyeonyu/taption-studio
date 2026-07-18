@@ -251,7 +251,11 @@ struct EditorCanvasView: View {
     let betaDeviceTestVideoInfoProbeRequestID: UUID?
     let onBetaDeviceTestVideoInfoProbeResolved: (UUID, Bool, String) -> Void
     @State var keyboardHeight: CGFloat = 0
-    @State var isHardwareKeyboardConnected = GCKeyboard.coalesced != nil
+    @State var isHardwareKeyboardConnected = EditorCanvasDebugOverrides.resolvedHardwareKeyboardConnection(
+        coalescedHardwareKeyboardPresent: GCKeyboard.coalesced != nil,
+        forcesSoftwareKeyboardConnectionContract:
+            EditorCanvasDebugOverrides.current.forceSoftwareKeyboardConnectionContract
+    )
     @State var editorMode: EditorMode = .normal(selectedID: nil)
 
     var isSubtitleEditorTextFocused: Bool {
