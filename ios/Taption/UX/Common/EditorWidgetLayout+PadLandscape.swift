@@ -1,6 +1,20 @@
 import CoreGraphics
 
 extension EditorWidgetLayoutBuilder {
+    // ui357-B1: 16:9 fallback for an unloaded / invalid source aspect ratio.
+    nonisolated static let padLandscapeDefaultVideoAspectRatio: CGFloat = 16.0 / 9.0
+
+    nonisolated static func resolvedPadLandscapeVideoAspectRatio(
+        _ sourceAspectRatio: CGFloat?
+    ) -> CGFloat {
+        guard let sourceAspectRatio,
+              sourceAspectRatio.isFinite,
+              sourceAspectRatio > 0 else {
+            return padLandscapeDefaultVideoAspectRatio
+        }
+        return sourceAspectRatio
+    }
+
     nonisolated static func padLandscapeSpecs(for size: CGSize, hasTopBanner: Bool) -> [EditorWidgetSpec] {
         makePadLandscapeLayout(for: size, hasTopBanner: hasTopBanner, layoutPreference: nil).specs
     }
@@ -8,7 +22,8 @@ extension EditorWidgetLayoutBuilder {
     nonisolated static func makePadLandscapeLayout(
         for size: CGSize,
         hasTopBanner: Bool,
-        layoutPreference: EditorWidgetLayoutPreference?
+        layoutPreference: EditorWidgetLayoutPreference?,
+        sourceAspectRatio: CGFloat? = nil
     ) -> EditorPadLandscapeLayout {
         let usesPhoneLandscapeBudget = size.width < 1_000 && size.height < 500
         let bottomHeight = max(
@@ -55,17 +70,21 @@ extension EditorWidgetLayoutBuilder {
         let waveformCenteredTopHeightFraction = Double(
             0.5 - (waveformHeight / 2 + waveformRulerBlock / 2) / max(1, size.height)
         )
-        // Owner: the default video panel width makes a 16:9 video fill its
-        // display height EXACTLY (no left letterbox) — the panel grows
-        // leftward from the old 40% split until width == displayHeight×16/9.
-        // Display height ≈ topHeight minus the in-panel band remainder
-        // (bar 32 − typical safe-area lift 24 + ~4pt inset ≈ 12pt).
+        // Owner: the default video panel width makes the LOADED source frame fill
+        // its display height EXACTLY (no left letterbox / no crop) — the panel
+        // grows leftward from the old 40% split until width == displayHeight ×
+        // source aspect. ui357-B1 replaces the hard-coded 16:9 with the real
+        // source aspect (16:9 fallback while unloaded) so a portrait/square/other
+        // source no longer leaves a left blank band inside the widget. Display
+        // height ≈ topHeight minus the in-panel band remainder (bar 32 − typical
+        // safe-area lift 24 + ~4pt inset ≈ 12pt).
+        let resolvedVideoAspectRatio = resolvedPadLandscapeVideoAspectRatio(sourceAspectRatio)
         let defaultTopHeight = min(
             max(size.height * CGFloat(waveformCenteredTopHeightFraction), minimumTopHeight),
             maximumTopHeight
         )
         let defaultVideoDisplayHeight = max(1, defaultTopHeight - 12)
-        let defaultVideoWidth = defaultVideoDisplayHeight * 16.0 / 9.0
+        let defaultVideoWidth = defaultVideoDisplayHeight * resolvedVideoAspectRatio
         let heightMatchedSubtitleFraction = Double(
             max(0, topContentWidth - splitHandleReservedWidth - defaultVideoWidth)
                 / max(1, topContentWidth)

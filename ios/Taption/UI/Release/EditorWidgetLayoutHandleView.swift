@@ -210,17 +210,24 @@ struct EditorPanelBoundaryLayer: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
+        // ui357-B1: the center divider starts at the panel BODIES' shared top —
+        // below the unified top menu-bar band — instead of at the reserved top.
+        // Its old header-height segment ran up alongside the Canvas bar as a
+        // stray vertical rule interrupting the full-width menu bar; the segment
+        // between the panel bodies (the real subtitle|video boundary) is
+        // unchanged, and the interactive split/scroll rail is a separate layer.
+        let headerBandHeight = EditorTopChromePresentation.topMenuBarHeight
         ZStack(alignment: .topLeading) {
             Rectangle()
                 .fill(editorInterfaceSettings.palette.divider)
                 .frame(
                     width: EditorTopChromePresentation.interWidgetDividerThickness,
-                    height: layout.topHeight
+                    height: max(1, layout.topHeight - headerBandHeight)
                 )
                 .offset(
                     x: layout.horizontalSplitX
                         - EditorTopChromePresentation.interWidgetDividerThickness / 2,
-                    y: topReservedHeight
+                    y: topReservedHeight + headerBandHeight
                 )
 
             Rectangle()

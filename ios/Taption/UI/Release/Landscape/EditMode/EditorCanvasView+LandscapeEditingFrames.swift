@@ -199,7 +199,9 @@ extension EditorCanvasView {
     }
 
     private func landscapeEditingWaveformHeight(for timelineStackHeight: CGFloat) -> CGFloat {
-        min(max(54, timelineStackHeight * 0.38), max(1, timelineStackHeight - 72))
+        // Single source of truth shared with the frame re-anchoring pass so the
+        // video-widget bottom equals this rendered waveform bottom exactly.
+        EditorFrameLayout.landscapeEditingWaveformHeight(forTimelineStackHeight: timelineStackHeight)
     }
 
     @ViewBuilder

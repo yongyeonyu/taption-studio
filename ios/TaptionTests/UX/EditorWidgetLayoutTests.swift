@@ -14,6 +14,46 @@ struct EditorWidgetLayoutTests {
         #expect(EditorTopChromePresentation.menuRailVerticalOffset(topReservedHeight: -24) == 0)
     }
 
+    // ui357-B1: the default pad-landscape video widget width tracks the loaded
+    // source aspect ratio so its chrome hugs the media frame with no left band.
+    @Test func padLandscapeDefaultVideoWidthTracksSourceAspectRatio() {
+        let size = CGSize(width: 1_600, height: 1_000)
+        let landscape = EditorWidgetLayoutBuilder.makePadLandscapeLayout(
+            for: size,
+            hasTopBanner: false,
+            layoutPreference: nil,
+            sourceAspectRatio: 16.0 / 9.0
+        )
+        let portrait = EditorWidgetLayoutBuilder.makePadLandscapeLayout(
+            for: size,
+            hasTopBanner: false,
+            layoutPreference: nil,
+            sourceAspectRatio: 1080.0 / 1920.0
+        )
+        let unknown = EditorWidgetLayoutBuilder.makePadLandscapeLayout(
+            for: size,
+            hasTopBanner: false,
+            layoutPreference: nil,
+            sourceAspectRatio: nil
+        )
+
+        // A portrait source hugs a narrower video widget, so the subtitle column
+        // defaults wider than for a 16:9 source.
+        #expect(portrait.subtitleWidth > landscape.subtitleWidth)
+        // An unloaded / invalid source falls back to the 16:9 default exactly.
+        #expect(unknown.subtitleWidth == landscape.subtitleWidth)
+        #expect(
+            abs(EditorWidgetLayoutBuilder.resolvedPadLandscapeVideoAspectRatio(nil) - 16.0 / 9.0) <= 0.0001
+        )
+        #expect(
+            abs(EditorWidgetLayoutBuilder.resolvedPadLandscapeVideoAspectRatio(0) - 16.0 / 9.0) <= 0.0001
+        )
+        #expect(
+            abs(EditorWidgetLayoutBuilder.resolvedPadLandscapeVideoAspectRatio(0.5625) - 0.5625)
+                <= 0.0001
+        )
+    }
+
     // The paid-upfront app has no ad banner; only the reserved top-chrome height
     // survives (the HomeBannerAd* sizing enums were removed with the ad engine).
     @Test func topBannerReservedHeightFitsContentSlot() {

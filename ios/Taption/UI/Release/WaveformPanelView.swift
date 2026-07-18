@@ -93,8 +93,16 @@ struct WaveformPanelView: View {
                 let totalFrames = max(timelineTotalFrames, 1)
                 let rulerHeight = TimelineWaveformPlayheadMetrics.scaledRulerHeight(verticalScale: verticalScale)
                 let rulerDividerHeight = TimelineWaveformPlayheadMetrics.rulerDividerHeight
-                // −1 for the owner's top boundary line above the ruler.
-                let waveformPanelHeight = max(1, proxy.size.height - rulerHeight - rulerDividerHeight - 1)
+                // ui357-B2: reserve the boundary line's FULL canonical thickness
+                // (it is drawn at `interWidgetDividerThickness`, not 1pt) so the
+                // subtitle-editor-bottom / timeline-top divider lands exactly on
+                // the shared frame boundary instead of overflowing the stack by
+                // 1px and reading as an offset double rule.
+                let waveformPanelHeight = max(
+                    1,
+                    proxy.size.height - rulerHeight - rulerDividerHeight
+                        - EditorTopChromePresentation.interWidgetDividerThickness
+                )
                 let waveformPlayheadCenterY = TimelineWaveformPlayheadMetrics.waveformHandleCenterY(
                     canvasHeight: waveformPanelHeight,
                     lineEndY: nil,

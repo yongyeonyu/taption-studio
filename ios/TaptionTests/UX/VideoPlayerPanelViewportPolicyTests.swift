@@ -75,4 +75,72 @@ struct VideoPlayerPanelViewportPolicyTests {
 
         #expect(rect.minY == VideoPlayerPanelViewportPolicy.menuRailControlHeight)
     }
+
+    // ui357-B1: the container hugs the LOADED source aspect ratio (no crop, no
+    // left band) instead of a hard-coded 16:9 stage.
+
+    @Test func resolvedSourceAspectRatioFallsBackTo16By9ForInvalidSources() {
+        #expect(abs(VideoPlayerPanelViewportPolicy.resolvedSourceAspectRatio(nil) - 16.0 / 9.0) <= 0.0001)
+        #expect(abs(VideoPlayerPanelViewportPolicy.resolvedSourceAspectRatio(.zero) - 16.0 / 9.0) <= 0.0001)
+        #expect(
+            abs(VideoPlayerPanelViewportPolicy.resolvedSourceAspectRatio(
+                CGSize(width: 1920, height: 0)
+            ) - 16.0 / 9.0) <= 0.0001
+        )
+        #expect(
+            abs(VideoPlayerPanelViewportPolicy.resolvedSourceAspectRatio(
+                CGSize(width: 1080, height: 1920)
+            ) - (1080.0 / 1920.0)) <= 0.0001
+        )
+    }
+
+    @Test func portraitSourceHugsItsAspectRectWithNoLeftBand() {
+        let size = CGSize(width: 1_200, height: 500)
+        let rect = VideoPlayerPanelViewportPolicy.baselineAlignedVideoRect(
+            in: size,
+            compact: false,
+            topMenuRailLift: 20,
+            sourceSize: CGSize(width: 1080, height: 1920)
+        )
+
+        // The stage is exactly the source-aspect rectangle, right-aligned and
+        // strictly narrower than a 16:9 stage of the same height — the removed
+        // width is the old left blank band.
+        #expect(abs((rect.width / rect.height) - (1080.0 / 1920.0)) <= 0.0001)
+        #expect(abs(rect.maxX - size.width) <= 0.0001)
+        #expect(rect.width < rect.height * 16.0 / 9.0)
+        #expect(rect.minX > 0)
+    }
+
+    @Test func squareSourceHugsItsAspectRect() {
+        let size = CGSize(width: 1_200, height: 500)
+        let rect = VideoPlayerPanelViewportPolicy.baselineAlignedVideoRect(
+            in: size,
+            compact: false,
+            topMenuRailLift: 20,
+            sourceSize: CGSize(width: 720, height: 720)
+        )
+
+        #expect(abs((rect.width / rect.height) - 1.0) <= 0.0001)
+        #expect(abs(rect.maxX - size.width) <= 0.0001)
+    }
+
+    @Test func landscapeSourceMatchesItsAspectAndInvalidFallsBackTo16By9() {
+        let size = CGSize(width: 1_600, height: 500)
+        let ultraWide = VideoPlayerPanelViewportPolicy.baselineAlignedVideoRect(
+            in: size,
+            compact: false,
+            topMenuRailLift: 20,
+            sourceSize: CGSize(width: 2560, height: 1080)
+        )
+        #expect(abs((ultraWide.width / ultraWide.height) - (2560.0 / 1080.0)) <= 0.0001)
+
+        let unknown = VideoPlayerPanelViewportPolicy.baselineAlignedVideoRect(
+            in: size,
+            compact: false,
+            topMenuRailLift: 20,
+            sourceSize: .zero
+        )
+        #expect(abs((unknown.width / unknown.height) - (16.0 / 9.0)) <= 0.0001)
+    }
 }

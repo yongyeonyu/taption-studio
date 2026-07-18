@@ -34,6 +34,39 @@ struct EditorFrameLayoutTests {
         #expect(zoomWidget.frame.isAlmostEqual(to: CGRect(x: 620, y: 256, width: 100, height: 40)))
     }
 
+    @Test func landscapeEditingAnchorsVideoBottomToClampedWaveformBottomNotFlatPercent() throws {
+        // A short timeline stack drives `landscapeEditingWaveformHeight` into its
+        // point clamp (the 72pt global-segment floor), so the rendered waveform
+        // bottom no longer equals the flat 0.38 percent line. ui357-C requires
+        // the video-widget bottom, the zoom cap top and the control-column top to
+        // follow the REAL rendered line, not the copied fraction.
+        let layout = try #require(EditorFrameLayout.landscapeEditing(
+            containerSize: CGSize(width: 1000, height: 800),
+            topReservedHeight: 100,
+            keyboardHeight: 500
+        ))
+        let timelineStack = try #require(layout.slot(for: .timelineStack))
+        let videoPlayer = try #require(layout.slot(for: .videoPlayer))
+        let zoomWidget = try #require(layout.slot(for: .zoomWidget))
+        let specialButtons = try #require(layout.slot(for: .specialButtons))
+
+        let waveformBottomY = timelineStack.frame.minY
+            + EditorFrameLayout.landscapeEditingWaveformHeight(
+                forTimelineStackHeight: timelineStack.frame.height)
+        // The clamp is genuinely engaged: the real bottom differs from the flat
+        // 0.38 percent approximation this test guards against a regression to.
+        let flatPercentBottomY = layout.keyboardTopY
+            - (EditorFrameLayout.landscapeEditingSegmentStripTopY / 100) * layout.frameHeight
+        #expect(abs(waveformBottomY - flatPercentBottomY) > 1)
+
+        #expect(abs(videoPlayer.frame.maxY - waveformBottomY) <= 0.001)
+        #expect(videoPlayer.frame.minY == layout.frameTopY)
+        #expect(abs(zoomWidget.frame.minY - waveformBottomY) <= 0.001)
+        #expect(abs(specialButtons.frame.minY - zoomWidget.frame.maxY) <= 0.001)
+        #expect(abs(specialButtons.frame.maxY - layout.keyboardTopY) <= 0.001)
+        #expect(layout.validatesNoOverlaps(allowingOverlapFor: [.mainPlayback]))
+    }
+
     @Test func landscapeEditingKeepsPercentContractsAndFrameOrderStable() throws {
         let layout = try #require(EditorFrameLayout.landscapeEditing(
             containerSize: CGSize(width: 1366, height: 1024),

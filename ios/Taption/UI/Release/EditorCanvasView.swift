@@ -642,6 +642,21 @@ struct EditorCanvasView: View {
         KeyboardConfig.shared.forcedEditorLayoutPreference ?? activeEditorLayoutPreference
     }
 
+    /// ui357-B1: the loaded source aspect ratio (width / height) driving the
+    /// default pad-landscape video widget width so its chrome hugs the media
+    /// frame with no left blank band; `nil` while unloaded so the 16:9 fallback
+    /// applies.
+    var loadedVideoSourceAspectRatio: CGFloat? {
+        let resolution = videoState.resolution
+        guard resolution.width.isFinite,
+              resolution.height.isFinite,
+              resolution.width > 0,
+              resolution.height > 0 else {
+            return nil
+        }
+        return resolution.width / resolution.height
+    }
+
     var bottomMenuSelectionID: BottomMenuItemID? {
         if hasUnsavedPersistenceMetadataChanges {
             return .save
@@ -699,11 +714,13 @@ struct EditorCanvasView: View {
                 for: proxy.size,
                 topReservedHeight: topReservedHeight
             )
+            let videoSourceAspectRatio = loadedVideoSourceAspectRatio
             let specs = EditorWidgetLayoutBuilder.specs(
                 for: proxy.size,
                 keyboardFocus: layoutKeyboardFocus,
                 topReservedHeight: topReservedHeight,
-                layoutPreference: effectiveEditorLayoutPreference
+                layoutPreference: effectiveEditorLayoutPreference,
+                sourceAspectRatio: videoSourceAspectRatio
             )
             let widgetSpecs = keyboardLiftedWidgetSpecs(
                 from: specs,
@@ -726,7 +743,8 @@ struct EditorCanvasView: View {
             let padLandscapeLayout = EditorWidgetLayoutBuilder.padLandscapeLayout(
                 for: proxy.size,
                 topReservedHeight: topReservedHeight,
-                layoutPreference: effectiveEditorLayoutPreference
+                layoutPreference: effectiveEditorLayoutPreference,
+                sourceAspectRatio: videoSourceAspectRatio
             )
             let resolvedLandscapeEditingVideoStartX = resolvedLandscapeEditingVideoStartX(
                 padLandscapeLayout: padLandscapeLayout

@@ -16,10 +16,26 @@ nonisolated enum VideoPlayerPanelViewportPolicy {
     static let menuRailControlHeight: CGFloat = EditorTopChromePresentation.topMenuBarHeight
     static let compactMenuRailControlHeight: CGFloat = 34
 
+    /// The loaded source aspect ratio (width / height), or the 16:9 fallback for
+    /// an unloaded / zero / non-finite source. ui357-B1 sizes the container to
+    /// this so the widget chrome hugs the media's aspect-fit rectangle instead of
+    /// pillarboxing a non-16:9 frame inside a hard-coded 16:9 stage.
+    static func resolvedSourceAspectRatio(_ sourceSize: CGSize?) -> CGFloat {
+        guard let sourceSize,
+              sourceSize.width.isFinite,
+              sourceSize.height.isFinite,
+              sourceSize.width > 0,
+              sourceSize.height > 0 else {
+            return videoAspectRatio
+        }
+        return sourceSize.width / sourceSize.height
+    }
+
     static func baselineAlignedVideoRect(
         in size: CGSize,
         compact: Bool,
-        topMenuRailLift: CGFloat
+        topMenuRailLift: CGFloat,
+        sourceSize: CGSize? = nil
     ) -> CGRect {
         guard size.width.isFinite,
               size.height.isFinite,
@@ -36,15 +52,16 @@ nonisolated enum VideoPlayerPanelViewportPolicy {
             max(0, size.height - 1)
         )
         let height = max(1, size.height - baselineY)
-        // The container prefers a right-aligned 16:9 stage under the menu
-        // rail, but it must never exceed the widget: unclamped, a default
-        // (non-16:9) widget frame pushed x negative and the widget edge cut
-        // off the video's left side. The video itself aspect-fits inside via
-        // VideoCanvasDisplayLayout.guideRect, so a narrower container
-        // letterboxes instead of cropping — the video can never leave the
-        // player frame, at the default size, mid-handle-drag, or after a
-        // double-tap reset.
-        let width = min(max(1, height * videoAspectRatio), size.width)
+        // ui357-B1: the container is sized to the LOADED SOURCE aspect ratio and
+        // right-aligned under the menu rail, so the video fills it edge-to-edge
+        // with no left blank band and no crop. It still never exceeds the widget:
+        // when the source-aspect width would overflow, the stage clamps to the
+        // full width and the video aspect-fits (letterboxes) inside via
+        // VideoCanvasDisplayLayout.guideRect rather than leaving the frame. The
+        // pad-landscape default widget width tracks the same aspect, so the
+        // default split hugs the frame instead of pillarboxing a 16:9 stage.
+        let aspect = resolvedSourceAspectRatio(sourceSize)
+        let width = min(max(1, height * aspect), size.width)
         let rightAlignedX = max(0, size.width - width)
         return CGRect(x: rightAlignedX, y: baselineY, width: width, height: height)
     }
@@ -149,7 +166,8 @@ struct VideoPlayerPanelView: View {
                 let safeVideoRect = Self.videoSafeContainerRect(
                     in: proxy.size,
                     compact: compact,
-                    topMenuRailLift: topMenuRailLift
+                    topMenuRailLift: topMenuRailLift,
+                    sourceSize: videoState.resolution
                 )
                 let localVideoContainerRect = CGRect(origin: .zero, size: safeVideoRect.size)
                 let activeVideoCanvasDisplaySettings = liveCanvasAdjustmentPreview ?? videoCanvasDisplaySettings
@@ -718,12 +736,14 @@ struct VideoPlayerPanelView: View {
     private static func videoSafeContainerRect(
         in size: CGSize,
         compact: Bool,
-        topMenuRailLift: CGFloat
+        topMenuRailLift: CGFloat,
+        sourceSize: CGSize
     ) -> CGRect {
         VideoPlayerPanelViewportPolicy.baselineAlignedVideoRect(
             in: size,
             compact: compact,
-            topMenuRailLift: topMenuRailLift
+            topMenuRailLift: topMenuRailLift,
+            sourceSize: sourceSize
         )
     }
 

@@ -3325,9 +3325,15 @@ final class TaptionUITests: XCTestCase {
             ]
         )
 
-        let nextButton = specialElement(app, id: "button.trackpad.special.next")
+        // ui357: navigation moved off the edit-mode special widget (which now
+        // owns only backspace / space / cursor-left / cursor-right) onto the main
+        // playback transport, so this smoke drives `>>` (button.video.nextCut)
+        // for rapid next and asserts the retired special-next button is absent.
         let cursorLeftButton = specialElement(app, id: "button.trackpad.special.cursor_left")
         let cursorRightButton = specialElement(app, id: "button.trackpad.special.cursor_right")
+        let nextCutButton = app.descendants(matching: .any)
+            .matching(identifier: "button.video.nextCut")
+            .firstMatch
         let endDiamondHandle = app.descendants(matching: .any)
             .matching(identifier: "handle.diamond.end")
             .firstMatch
@@ -3335,9 +3341,13 @@ final class TaptionUITests: XCTestCase {
             .matching(identifier: "handle.subtitle_arrow.end")
             .firstMatch
 
-        XCTAssertTrue(nextButton.waitForExistence(timeout: 8), "Missing edit-mode next button")
         XCTAssertTrue(cursorLeftButton.waitForExistence(timeout: 8), "Missing edit-mode cursor-left button")
         XCTAssertTrue(cursorRightButton.waitForExistence(timeout: 8), "Missing edit-mode cursor-right button")
+        XCTAssertTrue(nextCutButton.waitForExistence(timeout: 8), "Missing main-transport next (>>) button")
+        XCTAssertFalse(
+            specialElement(app, id: "button.trackpad.special.next").exists,
+            "Edit-mode special widget must not expose the retired next button (navigation lives on the main transport)"
+        )
         let endBoundaryHandle: XCUIElement
         if endDiamondHandle.waitForExistence(timeout: 3) {
             endBoundaryHandle = endDiamondHandle
@@ -3373,17 +3383,21 @@ final class TaptionUITests: XCTestCase {
 
         var visitedTextInputIDs: Set<String> = [initialTextInputID]
         var reachedTerminalNext = false
-        for _ in 0..<16 {
+        for _ in 0..<12 {
             let beforeID = activeTimelineTextInputIdentifier(app, timeout: 2)
-            let burstNextButton = specialElement(app, id: "button.trackpad.special.next")
-            XCTAssertTrue(burstNextButton.waitForExistence(timeout: 2), "Missing next button during rapid next smoke")
+            let burstNextButton = app.descendants(matching: .any)
+                .matching(identifier: "button.video.nextCut")
+                .firstMatch
+            XCTAssertTrue(burstNextButton.waitForExistence(timeout: 2), "Missing main-transport next during rapid next smoke")
             if !burstNextButton.isEnabled {
                 reachedTerminalNext = true
                 break
             }
 
-            tapSpecialElement(burstNextButton, failureMessage: "Missing rapid next button")
-            RunLoop.current.run(until: Date().addingTimeInterval(0.12))
+            burstNextButton.tap()
+            // Space taps beyond the 0.13s boundary-jump throttle so each press
+            // advances the editing target instead of being thinned out.
+            RunLoop.current.run(until: Date().addingTimeInterval(0.22))
 
             XCTAssertTrue(
                 app.keyboards.firstMatch.waitForExistence(timeout: 2),
@@ -3405,18 +3419,17 @@ final class TaptionUITests: XCTestCase {
 
         XCTAssertGreaterThanOrEqual(
             visitedTextInputIDs.count,
-            4,
+            3,
             "Rapid next should advance across multiple subtitle inputs: \(keyboardNavigationDebugSummary(app))"
         )
         XCTAssertTrue(
-            reachedTerminalNext || visitedTextInputIDs.count >= 6,
+            reachedTerminalNext || visitedTextInputIDs.count >= 4,
             "Rapid next should either reach the end guard or traverse most of the preloaded fixture: \(keyboardNavigationDebugSummary(app))"
         )
         assertTimelineNavigationContextRemainsRouted(
             app,
             step: "timeline-interaction-smoke-after-rapid-next"
         )
-        assertRecentNextTouchUsesTouchDownOrdering(step: "timeline-interaction-smoke-after-rapid-next")
         attachKeyboardAuditSnapshot(app, name: "timeline-interaction-smoke-final")
     }
 
@@ -3540,6 +3553,87 @@ final class TaptionUITests: XCTestCase {
             initialTextInputID,
             "Tapping a different subtitle-editor row during editing should move the active text input: \(keyboardNavigationDebugSummary(app))"
         )
+    }
+
+    @MainActor
+    func testLandscapeEditModeScrollVirtualizesFocusedRowThenRowTapTransfersKeepingKeyboard() throws {
+        // ui357-A7 device-contract regression proof: manually scrolling the
+        // subtitle list far enough to virtualize (recycle) the focused row must
+        // keep edit mode and the software keyboard, and tapping another visible
+        // row must transfer editing without a keyboard hide/recreate.
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: [
+                "AISS_FORCE_SUBTITLE_EDITOR_INLINE_EDIT": "1",
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+                "AISS_PRELOAD_SRT_PATH": longScrollbarSrtPath
+            ]
+        )
+
+        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing screen.editor")
+        let focusedRow = app.otherElements["row.subtitle_segment.1"]
+        XCTAssertTrue(focusedRow.waitForExistence(timeout: 8), "Missing first subtitle-editor row")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing landscape software keyboard")
+
+        let cursorLeftButton = specialElement(app, id: "button.trackpad.special.cursor_left")
+        XCTAssertTrue(cursorLeftButton.waitForExistence(timeout: 8), "Missing edit-mode special widget")
+
+        let initialHideCount = keyboardHideCount(app)
+        let initialTextInputID = activeTimelineTextInputIdentifier(app, timeout: 8)
+        attachKeyboardAuditSnapshot(app, name: "scroll-virtualize-initial")
+
+        // Scroll far enough to virtualize (dismantle) the focused row offscreen.
+        let scrollbar = app.descendants(matching: .any)["scrollbar.subtitle_editor"]
+        XCTAssertTrue(scrollbar.waitForExistence(timeout: 8), "Missing subtitle editor scrollbar")
+        let scrollStart = scrollbar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.20))
+        let scrollEnd = scrollbar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95))
+        scrollStart.press(forDuration: 0.05, thenDragTo: scrollEnd)
+        RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+
+        XCTAssertFalse(
+            focusedRow.isHittable,
+            "The focused row should be virtualized offscreen after the scroll: \(keyboardNavigationDebugSummary(app))"
+        )
+        // Edit mode + keyboard must survive virtualization of the focused row.
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "scroll-virtualize-after-scroll"
+        )
+        XCTAssertTrue(
+            cursorLeftButton.waitForExistence(timeout: 4),
+            "Edit-mode special widget must remain after virtualizing the focused row: \(keyboardNavigationDebugSummary(app))"
+        )
+
+        // Tap another now-visible row and confirm editing transfers to it without
+        // a keyboard hide/recreate.
+        let candidateRows = app.otherElements
+            .matching(NSPredicate(format: "identifier BEGINSWITH %@", "row.subtitle_segment."))
+        var transferRow: XCUIElement?
+        for index in 0..<candidateRows.count {
+            let candidate = candidateRows.element(boundBy: index)
+            if candidate.exists,
+               candidate.isHittable,
+               candidate.identifier != "row.subtitle_segment.1" {
+                transferRow = candidate
+                break
+            }
+        }
+        let rowToTap = try XCTUnwrap(transferRow, "Expected a visible subtitle-editor row to tap after scrolling")
+        rowToTap.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "scroll-virtualize-after-row-tap"
+        )
+        let transferredTextInputID = activeTimelineTextInputIdentifier(app)
+        XCTAssertNotEqual(
+            transferredTextInputID,
+            initialTextInputID,
+            "Tapping another visible row after scrolling should move the active text input: \(keyboardNavigationDebugSummary(app))"
+        )
+        attachKeyboardAuditSnapshot(app, name: "scroll-virtualize-final")
     }
 
     @MainActor

@@ -19,16 +19,41 @@ extension EditorFrameLayout {
     // percent-up space; the subtitle-editor list sits above it (80…100).
     nonisolated static let landscapeEditingTimelineTopY: CGFloat = 80
     nonisolated static let landscapeEditingTimelineBottomY: CGFloat = 30
-    // Mirrors the waveform fraction inside `landscapeEditingWaveformHeight`
-    // (height ≈ stackHeight * 0.38) so the derived line below lands on the
-    // waveform's bottom edge for the common (unclamped) case.
+    // Fraction of the timeline-stack height the waveform sub-panel takes before
+    // the point-based clamps below. This is the SINGLE source of truth shared by
+    // the rendered timeline stack (`landscapeEditingWaveformHeight`) and the
+    // ui357-C re-anchoring pass, so the derived video-widget bottom can never
+    // drift from the child waveform's real rendered bottom.
     nonisolated static let landscapeEditingWaveformHeightFraction: CGFloat = 0.38
+    // Point clamps that the flat percentage cannot express: the waveform never
+    // renders shorter than 54pt and the global-segment strip below it never
+    // renders shorter than 72pt. These are why ui357-C derives the anchor from
+    // the real timeline-stack pixel frame instead of a copied 0.38 fraction.
+    nonisolated static let landscapeEditingWaveformMinimumHeight: CGFloat = 54
+    nonisolated static let landscapeEditingGlobalSegmentMinimumHeight: CGFloat = 72
     // Height (percent) of the zoom toolbar row that caps the control column.
     nonisolated static let landscapeEditingZoomWidgetHeight: CGFloat = 10
 
-    /// The waveform-bottom / global-segment-strip-top line, measured up from the
-    /// keyboard top. ui356-C1 anchors the video widget's bottom here and
-    /// ui356-C2 raises the control column's top to the same line.
+    /// Canonical rendered waveform sub-panel height for a given timeline-stack
+    /// pixel height. Owns the 54pt floor / 72pt global-segment ceiling clamps.
+    /// The landscape-editing timeline stack view and the frame re-anchoring pass
+    /// both call this, so `timelineFrame.minY + landscapeEditingWaveformHeight(...)`
+    /// is the one true waveform-bottom / global-segment-strip-top line.
+    nonisolated static func landscapeEditingWaveformHeight(
+        forTimelineStackHeight timelineStackHeight: CGFloat
+    ) -> CGFloat {
+        min(
+            max(landscapeEditingWaveformMinimumHeight,
+                timelineStackHeight * landscapeEditingWaveformHeightFraction),
+            max(1, timelineStackHeight - landscapeEditingGlobalSegmentMinimumHeight)
+        )
+    }
+
+    /// The percent-space approximation of the waveform-bottom line, retained only
+    /// to seed the initial `videoPlayer`/`specialButtons`/`zoomWidget` percent
+    /// rects. The final frames are re-anchored in `landscapeEditing(...)` to the
+    /// exact pixel line above, so this approximation never reaches the rendered
+    /// video-widget bottom.
     nonisolated static var landscapeEditingSegmentStripTopY: CGFloat {
         landscapeEditingTimelineTopY
             - landscapeEditingWaveformHeightFraction
@@ -64,12 +89,77 @@ extension EditorFrameLayout {
         let resolvedVideoStartX = clampedLandscapeEditingVideoStartX(
             videoStartX ?? landscapeEditingDefaultVideoStartX
         )
-        return make(
+        let base = make(
             containerSize: containerSize,
             frameTopY: topReservedHeight,
             keyboardTopY: keyboardTopY,
             percentRects: landscapeEditingPercentRects(forVideoStartX: resolvedVideoStartX),
             orderedKinds: landscapeEditingOrder
+        )
+        return anchoringVideoAndControlColumnToRenderedWaveformBottom(base)
+    }
+
+    /// ui357-C: re-anchor the video widget bottom and the control-column top to
+    /// the timeline stack's REAL rendered waveform bottom
+    /// (`timelineStack.top + landscapeEditingWaveformHeight(stackHeight)`) instead
+    /// of the flat 0.38 percent line, which ignored the 54/72pt clamps and left
+    /// the video widget ending well above the child waveform. The video top and
+    /// all X extents are untouched, so overlap invariants and the centered
+    /// eight-button transport are preserved; the zoom row stays the column cap.
+    nonisolated static func anchoringVideoAndControlColumnToRenderedWaveformBottom(
+        _ layout: EditorFrameLayout
+    ) -> EditorFrameLayout {
+        guard let timeline = layout.slot(for: .timelineStack) else { return layout }
+        let waveformBottomY = timeline.frame.minY
+            + landscapeEditingWaveformHeight(forTimelineStackHeight: timeline.frame.height)
+        let zoomHeight = max(1, (landscapeEditingZoomWidgetHeight / 100) * layout.frameHeight)
+        let keyboardTopY = layout.keyboardTopY
+        let adjustedSlots = layout.slots.map { slot -> EditorFrameSlot in
+            switch slot.kind {
+            case .videoPlayer:
+                let top = slot.frame.minY
+                return EditorFrameSlot(
+                    kind: slot.kind,
+                    percentRect: slot.percentRect,
+                    frame: CGRect(
+                        x: slot.frame.minX,
+                        y: top,
+                        width: slot.frame.width,
+                        height: max(1, waveformBottomY - top)
+                    )
+                )
+            case .zoomWidget:
+                return EditorFrameSlot(
+                    kind: slot.kind,
+                    percentRect: slot.percentRect,
+                    frame: CGRect(
+                        x: slot.frame.minX,
+                        y: waveformBottomY,
+                        width: slot.frame.width,
+                        height: zoomHeight
+                    )
+                )
+            case .specialButtons:
+                let top = waveformBottomY + zoomHeight
+                return EditorFrameSlot(
+                    kind: slot.kind,
+                    percentRect: slot.percentRect,
+                    frame: CGRect(
+                        x: slot.frame.minX,
+                        y: top,
+                        width: slot.frame.width,
+                        height: max(1, keyboardTopY - top)
+                    )
+                )
+            default:
+                return slot
+            }
+        }
+        return EditorFrameLayout(
+            containerSize: layout.containerSize,
+            frameTopY: layout.frameTopY,
+            keyboardTopY: layout.keyboardTopY,
+            slots: adjustedSlots
         )
     }
 

@@ -757,6 +757,21 @@ struct SubtitleSegmentsPanelView: View {
                     .allowsHitTesting(false)
             }
         }
+        .overlay(alignment: .top) {
+            if !shouldHideLandscapeEditingBoundary {
+                // ui357-B2: the waveform/global-segment bottom ↔ touch-surface top
+                // boundary uses the SAME canonical vertical-divider metric
+                // (palette.divider @ interWidgetDividerThickness, full opacity)
+                // as the center divider, drawn on top of the surface outline's
+                // near-identical top edge so there is no offset double rule. The
+                // segment panel's bottom mask (do-not-delete) still hides its own
+                // border beneath this line.
+                Rectangle()
+                    .fill(editorInterfaceSettings.palette.divider)
+                    .frame(width: totalWidth, height: EditorTopChromePresentation.interWidgetDividerThickness)
+                    .allowsHitTesting(false)
+            }
+        }
         .onAppear {
             logTrackpadControlLayout(
                 source: "touch_widget_area",

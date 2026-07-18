@@ -254,12 +254,47 @@ struct NLEClipStripTimelineLayoutTests {
 
         #expect(boundarySource.contains("struct EditorPanelBoundaryLayer: View"))
         #expect(boundarySource.contains("EditorTopChromePresentation.interWidgetDividerThickness"))
+        // ui357-B1: the center divider no longer runs up into the header band
+        // above the Canvas bar (starts below the top menu-bar height).
+        #expect(boundarySource.contains("let headerBandHeight = EditorTopChromePresentation.topMenuBarHeight"))
+        #expect(boundarySource.contains("height: max(1, layout.topHeight - headerBandHeight)"))
+        #expect(boundarySource.contains("y: topReservedHeight + headerBandHeight"))
         #expect(rowSource.contains(".frame(width: SubtitleEditorRowWarningPresentation.reservedWidth)"))
         #expect(rowSource.contains("SubtitleEditorPanelLayoutMetrics.timeTagPairHorizontalInset"))
-        #expect(badgeSource.contains(".frame(width: compact ? 82 : 98, height: 30"))
+        // ui356-B6a superseded the fixed 82/98 × 30 badge box with a text-hugging
+        // `.fixedSize()` badge; pin the current content-sized contract instead of
+        // the retired fixed frame (stale assertion left by the 356 batch).
+        #expect(!badgeSource.contains(".frame(width: compact ? 82 : 98, height: 30"))
+        #expect(badgeSource.contains(".accessibilityIdentifier(\"label.video.position\")"))
         #expect(!playerSource.contains(".padding(.leading, 1)"))
         #expect(!playerSource.contains(".padding(.bottom, 1)"))
         #expect(!helpSource.contains("Color(red: 0.02, green: 0.022, blue: 0.026)"))
+    }
+
+    // ui357-B2: both owner-marked horizontal dividers use the canonical
+    // vertical-divider metric (palette.divider @ interWidgetDividerThickness).
+    @Test func uiBatch357CanonicalHorizontalDividersStayPinned() throws {
+        let waveformSource = try sourceText("Taption/UI/Release/WaveformPanelView.swift")
+        let timelineSource = try sourceText("Taption/UI/Release/VideoTimelinePanels.swift")
+
+        // (2a) subtitle-editor bottom / timeline top: the top boundary line
+        // reserves its full canonical thickness (no 1px overflow / offset).
+        #expect(waveformSource.contains(
+            "- EditorTopChromePresentation.interWidgetDividerThickness"
+        ))
+        #expect(!waveformSource.contains("- rulerHeight - rulerDividerHeight - 1)"))
+
+        // (2b) waveform/global-segment bottom / touch-surface top: a canonical
+        // divider line at the shared boundary.
+        let touchTopDividerSlice = try sourceSlice(
+            in: timelineSource,
+            from: "ui357-B2: the waveform/global-segment bottom",
+            to: ".onAppear {"
+        )
+        #expect(touchTopDividerSlice.contains(".fill(editorInterfaceSettings.palette.divider)"))
+        #expect(touchTopDividerSlice.contains(
+            "height: EditorTopChromePresentation.interWidgetDividerThickness"
+        ))
     }
 
     @Test func waveformClipSegmentBoxesRenderAsSingleCanvasPrimitive() throws {

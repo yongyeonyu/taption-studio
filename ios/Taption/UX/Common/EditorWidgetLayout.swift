@@ -49,7 +49,8 @@ nonisolated enum EditorWidgetLayoutBuilder {
         for size: CGSize,
         keyboardFocus: EditorKeyboardFocusContext,
         topReservedHeight: CGFloat = 0,
-        layoutPreference: EditorWidgetLayoutPreference? = nil
+        layoutPreference: EditorWidgetLayoutPreference? = nil,
+        sourceAspectRatio: CGFloat? = nil
     ) -> [EditorWidgetSpec] {
         let canvas = availableSize(for: size, topReservedHeight: topReservedHeight)
         switch mode(for: canvas, keyboardFocus: keyboardFocus) {
@@ -57,7 +58,8 @@ nonisolated enum EditorWidgetLayoutBuilder {
             return padLandscapeLayout(
                 for: size,
                 topReservedHeight: topReservedHeight,
-                layoutPreference: layoutPreference
+                layoutPreference: layoutPreference,
+                sourceAspectRatio: sourceAspectRatio
             )?.specs ?? padLandscapeSpecs(for: canvas, hasTopBanner: topReservedHeight > 0)
         case .padPortraitIntegrated:
             return padPortraitIntegratedSpecs(for: canvas)
@@ -71,7 +73,8 @@ nonisolated enum EditorWidgetLayoutBuilder {
     static func padLandscapeLayout(
         for size: CGSize,
         topReservedHeight: CGFloat = 0,
-        layoutPreference: EditorWidgetLayoutPreference? = nil
+        layoutPreference: EditorWidgetLayoutPreference? = nil,
+        sourceAspectRatio: CGFloat? = nil
     ) -> EditorPadLandscapeLayout? {
         let canvas = availableSize(for: size, topReservedHeight: topReservedHeight)
         guard mode(for: canvas, keyboardFocus: .none) == .padLandscape else {
@@ -80,7 +83,8 @@ nonisolated enum EditorWidgetLayoutBuilder {
         return makePadLandscapeLayout(
             for: canvas,
             hasTopBanner: topReservedHeight > 0,
-            layoutPreference: layoutPreference
+            layoutPreference: layoutPreference,
+            sourceAspectRatio: sourceAspectRatio
         )
     }
 
