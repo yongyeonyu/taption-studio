@@ -416,9 +416,18 @@ extension ContentViewModel {
         let fps = videoState.normalizedFPS
         let segmentRange = FrameClockSync.segmentFrameRange(for: segment, fps: fps)
         let upperPlayableFrame = max(segmentRange.lowerBound, segmentRange.upperBound - 1)
-        let targetFrame = preferredFrame.map {
-            min(max($0, segmentRange.lowerBound), upperPlayableFrame)
-        } ?? segmentRange.lowerBound
+        // v360 (device 20260718-164344): a nil-preferredFrame re-anchor of the
+        // already-selected segment (touch-widget relayout / text-focus
+        // reacquisition) snapped the playhead from mid-segment to the segment
+        // start. PlaybackSelectionSyncFramePolicy keeps the current frame for
+        // that case; new-segment selections still land on the segment start.
+        let targetFrame = PlaybackSelectionSyncFramePolicy.targetFrame(
+            preferredFrame: preferredFrame,
+            segmentStartFrame: segmentRange.lowerBound,
+            upperPlayableFrame: upperPlayableFrame,
+            isReanchorOfSelectedSegment: selectedSubtitleID == segmentID,
+            currentFrame: videoState.currentFrame
+        )
 
         selectedSubtitleID = segmentID
         if voiceScriptState.isActive {

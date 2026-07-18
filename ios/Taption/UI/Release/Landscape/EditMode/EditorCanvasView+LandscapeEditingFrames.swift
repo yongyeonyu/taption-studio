@@ -89,7 +89,8 @@ extension EditorCanvasView {
                 case .timelineStack:
                     landscapeEditingTimelineStackFrameView(
                         context: timelineContext,
-                        callbacks: callbacks
+                        callbacks: callbacks,
+                        trailingControlWidth: layout.slot(for: .specialButtons)?.frame.width ?? 0
                     )
                 case .subtitleEditor:
                     widgetView(
@@ -207,13 +208,18 @@ extension EditorCanvasView {
     @ViewBuilder
     private func landscapeEditingTimelineStackFrameView(
         context: TimelinePresentationContext,
-        callbacks: TimelineInteractionCallbacks
+        callbacks: TimelineInteractionCallbacks,
+        trailingControlWidth: CGFloat
     ) -> some View {
         GeometryReader { proxy in
             let waveformHeight = landscapeEditingWaveformHeight(for: proxy.size.height)
             let subtitleSegmentsHeight = max(1, proxy.size.height - waveformHeight)
+            let lowerSurfaceWidth = EditorFrameLayout.landscapeEditingLowerSurfaceWidth(
+                timelineWidth: proxy.size.width,
+                trailingControlWidth: trailingControlWidth
+            )
 
-            VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
                 WaveformPanelView(
                     presentationStore: waveformPresentationStore,
                     speechRegionLoadState: waveformSpeechRegionLoadState,
@@ -276,7 +282,12 @@ extension EditorCanvasView {
                     onStartWhisperRecognition: onStartWhisperRecognition,
                     onStopWhisperRecognition: onStopWhisperRecognition
                 )
-                .frame(height: subtitleSegmentsHeight)
+                // Owner ui360: the ruler/waveform uses the complete width up
+                // to the video-player edge. The lower subtitle-segment/global-
+                // canvas surface follows the right-moving control rail and
+                // stops at its leading edge, leaving the rail's own hit area
+                // unobstructed.
+                .frame(width: lowerSurfaceWidth, height: subtitleSegmentsHeight, alignment: .leading)
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
             .clipped()
@@ -595,9 +606,48 @@ extension EditorCanvasView {
         )
         cancelDeferredSubtitleEditTextFocus()
         subtitleEditTextFocusTargetID = nil
-        editorMode = editorMode.updatingEditingTarget(
-            targetID,
-            focusState: .keyboardRetained
+        // v360 (device 20260718-163012 + owner): this settle moved only the
+        // editing-target id with .keyboardRetained and never armed a focus
+        // acquisition, so after << / >> the caret (first responder) stayed on the
+        // OUTGOING row — navigation looked applied in the controller but the
+        // active text input never moved (row-transfer XCUI: final active input
+        // stayed on row 1). Mirror the proven scrub-settle
+        // (synchronizeTimelineEditingTargetAfterPlayheadScrub): when the target
+        // row does not already hold the focused registration, arm fast-navigation
+        // focus acquisition and defer the text focus so selection, editing
+        // target, focus and caret land together with the keyboard retained.
+        let targetHasFocusedRegistration =
+            textInputNavigationController.hasActiveTextInputRegistration(
+                mode: .timeline,
+                segmentID: targetID
+            )
+            && textInputNavigationController.hasFocusedTextInputRegistration
+        if targetHasFocusedRegistration {
+            editorMode = editorMode.updatingEditingTarget(
+                targetID,
+                focusState: .keyboardRetained
+            )
+        } else {
+            textInputNavigationController.prepareFastNavigationFocusAcquisition(to: targetID)
+            scheduleDeferredSubtitleEditTextFocus(to: targetID)
+            editorMode = editorMode
+                .updatingEditingTarget(targetID, focusState: .pendingAcquisition)
+                .updatingKeyboardNavigation(
+                    active: textInputNavigationController.isKeyboardNavigationInteractionActive
+                )
+        }
+        logEditorInteractionTrace(
+            action: "nle_boundary_jump_editing_sync",
+            phase: targetHasFocusedRegistration
+                ? "settle_kept_focused_target"
+                : "settle_armed_focus_acquisition",
+            source: "boundary_jump",
+            fields: [
+                "target_segment_id": .string(targetID.uuidString),
+                "settle_frame": .int(frame),
+                "target_has_focused_registration": .bool(targetHasFocusedRegistration)
+            ],
+            flush: true
         )
         subtitleEditorScrollFollowSource = .boundaryJump
         timelineNavigationFocusFrame = FrameClockSync.clampedFrame(

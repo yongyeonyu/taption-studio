@@ -24,8 +24,8 @@ struct EditorFrameLayoutTests {
         let zoomWidget = try #require(layout.slot(for: .zoomWidget))
 
         #expect(touchpad.frame.isAlmostEqual(to: CGRect(x: 0, y: 380, width: 620, height: 120)))
-        #expect(timelineStack.frame.isAlmostEqual(to: CGRect(x: 0, y: 180, width: 620, height: 200)))
-        #expect(subtitleEditor.frame.isAlmostEqual(to: CGRect(x: 0, y: 100, width: 620, height: 80)))
+        #expect(timelineStack.frame.isAlmostEqual(to: CGRect(x: 0, y: 180, width: 720, height: 200)))
+        #expect(subtitleEditor.frame.isAlmostEqual(to: CGRect(x: 0, y: 100, width: 720, height: 80)))
         // ui356-C: transport widened (halfWidth 18→24), video bottom anchored to
         // the waveform-bottom line (61%), control column raised to the same line.
         #expect(mainPlayback.frame.isAlmostEqual(to: CGRect(x: 70, y: 428, width: 480, height: 72)))
@@ -64,7 +64,7 @@ struct EditorFrameLayoutTests {
         #expect(abs(zoomWidget.frame.minY - waveformBottomY) <= 0.001)
         #expect(abs(specialButtons.frame.minY - zoomWidget.frame.maxY) <= 0.001)
         #expect(abs(specialButtons.frame.maxY - layout.keyboardTopY) <= 0.001)
-        #expect(layout.validatesNoOverlaps(allowingOverlapFor: [.mainPlayback]))
+        #expect(layout.validatesNoOverlaps(allowingOverlapFor: [.mainPlayback, .timelineStack]))
     }
 
     @Test func landscapeEditingKeepsPercentContractsAndFrameOrderStable() throws {
@@ -76,8 +76,8 @@ struct EditorFrameLayoutTests {
 
         #expect(layout.slots.map(\.kind) == EditorFrameLayout.landscapeEditingOrder)
         #expect(layout.slot(for: .touchpad)?.percentRect == EditorFramePercentRect(minX: -50, maxX: 12, minY: 0, maxY: 30))
-        #expect(layout.slot(for: .timelineStack)?.percentRect == EditorFramePercentRect(minX: -50, maxX: 12, minY: 30, maxY: 80))
-        #expect(layout.slot(for: .subtitleEditor)?.percentRect == EditorFramePercentRect(minX: -50, maxX: 12, minY: 80, maxY: 100))
+        #expect(layout.slot(for: .timelineStack)?.percentRect == EditorFramePercentRect(minX: -50, maxX: 22, minY: 30, maxY: 80))
+        #expect(layout.slot(for: .subtitleEditor)?.percentRect == EditorFramePercentRect(minX: -50, maxX: 22, minY: 80, maxY: 100))
         #expect(layout.slot(for: .mainPlayback)?.percentRect == EditorFramePercentRect(minX: -43, maxX: 5, minY: 0, maxY: 18))
         #expect(layout.slot(for: .videoPlayer)?.percentRect == EditorFramePercentRect(minX: 22, maxX: 50, minY: 61, maxY: 100))
         #expect(layout.slot(for: .specialButtons)?.percentRect == EditorFramePercentRect(minX: 12, maxX: 22, minY: 0, maxY: 51))
@@ -92,18 +92,25 @@ struct EditorFrameLayoutTests {
             videoStartX: 34
         ))
 
-        #expect(layout.slot(for: .timelineStack)?.percentRect == EditorFramePercentRect(minX: -50, maxX: 24, minY: 30, maxY: 80))
-        #expect(layout.slot(for: .subtitleEditor)?.percentRect == EditorFramePercentRect(minX: -50, maxX: 24, minY: 80, maxY: 100))
+        #expect(layout.slot(for: .timelineStack)?.percentRect == EditorFramePercentRect(minX: -50, maxX: 34, minY: 30, maxY: 80))
+        #expect(layout.slot(for: .subtitleEditor)?.percentRect == EditorFramePercentRect(minX: -50, maxX: 34, minY: 80, maxY: 100))
         #expect(layout.slot(for: .mainPlayback)?.percentRect == EditorFramePercentRect(minX: -37, maxX: 11, minY: 0, maxY: 18))
         #expect(layout.slot(for: .videoPlayer)?.percentRect == EditorFramePercentRect(minX: 34, maxX: 50, minY: 61, maxY: 100))
         #expect(layout.slot(for: .specialButtons)?.percentRect == EditorFramePercentRect(minX: 24, maxX: 34, minY: 0, maxY: 51))
         #expect(layout.slot(for: .zoomWidget)?.percentRect == EditorFramePercentRect(minX: 24, maxX: 34, minY: 51, maxY: 61))
 
-        #expect(layout.slot(for: .timelineStack)?.frame.isAlmostEqual(to: CGRect(x: 0, y: 180, width: 740, height: 200)) == true)
+        #expect(layout.slot(for: .timelineStack)?.frame.isAlmostEqual(to: CGRect(x: 0, y: 180, width: 840, height: 200)) == true)
         #expect(layout.slot(for: .mainPlayback)?.frame.isAlmostEqual(to: CGRect(x: 130, y: 428, width: 480, height: 72)) == true)
         #expect(layout.slot(for: .videoPlayer)?.frame.isAlmostEqual(to: CGRect(x: 840, y: 100, width: 160, height: 156)) == true)
-        #expect(layout.slot(for: .subtitleEditor)?.frame.isAlmostEqual(to: CGRect(x: 0, y: 100, width: 740, height: 80)) == true)
+        #expect(layout.slot(for: .subtitleEditor)?.frame.isAlmostEqual(to: CGRect(x: 0, y: 100, width: 840, height: 80)) == true)
         #expect(layout.slot(for: .specialButtons)?.frame.isAlmostEqual(to: CGRect(x: 740, y: 296, width: 100, height: 204)) == true)
+
+        let timelineWidth = try #require(layout.slot(for: .timelineStack)?.frame.width)
+        let trailingControlWidth = try #require(layout.slot(for: .specialButtons)?.frame.width)
+        #expect(EditorFrameLayout.landscapeEditingLowerSurfaceWidth(
+            timelineWidth: timelineWidth,
+            trailingControlWidth: trailingControlWidth
+        ) == 740)
     }
 
     @Test func landscapeEditingSubtitleEditorStaysInsideTimelineColumn() throws {
@@ -119,7 +126,7 @@ struct EditorFrameLayoutTests {
         let videoPlayer = try #require(layout.slot(for: .videoPlayer))
 
         #expect(subtitleEditor.frame.maxX == timelineStack.frame.maxX)
-        #expect(subtitleEditor.frame.maxX < videoPlayer.frame.minX)
+        #expect(subtitleEditor.frame.maxX == videoPlayer.frame.minX)
     }
 
     @Test func landscapeEditingMainPlaybackRecentersUntilVideoWouldOverlap() throws {
@@ -150,8 +157,9 @@ struct EditorFrameLayoutTests {
     }
 
     @Test func landscapeEditingVideoStartXClampsToUsableControlRail() {
-        #expect(EditorFrameLayout.clampedLandscapeEditingVideoStartX(2) == 10)
-        #expect(EditorFrameLayout.clampedLandscapeEditingVideoStartX(18) == 18)
+        #expect(EditorFrameLayout.clampedLandscapeEditingVideoStartX(2) == 22)
+        #expect(EditorFrameLayout.clampedLandscapeEditingVideoStartX(18) == 22)
+        #expect(EditorFrameLayout.clampedLandscapeEditingVideoStartX(22) == 22)
         #expect(EditorFrameLayout.clampedLandscapeEditingVideoStartX(48) == 44)
     }
 
@@ -233,7 +241,7 @@ struct EditorFrameLayoutTests {
         #expect(touchFrame.maxX > videoFrame.minX)
     }
 
-    @Test func landscapeEditingFramesOnlyAllowPlaybackToOverlapCenter() throws {
+    @Test func landscapeEditingFramesAllowPlaybackAndTrailingControlsToOverlayTimelineHost() throws {
         let layout = try #require(EditorFrameLayout.landscapeEditing(
             containerSize: CGSize(width: 1366, height: 1024),
             topReservedHeight: 102,
@@ -241,7 +249,7 @@ struct EditorFrameLayoutTests {
         ))
 
         #expect(!layout.validatesNoOverlaps())
-        #expect(layout.validatesNoOverlaps(allowingOverlapFor: [.mainPlayback]))
+        #expect(layout.validatesNoOverlaps(allowingOverlapFor: [.mainPlayback, .timelineStack]))
     }
 
     @Test func landscapeEditingRequiresVisibleKeyboardFrameSpace() {

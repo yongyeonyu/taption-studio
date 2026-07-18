@@ -1,5 +1,218 @@
 # Dex -> KPD handoff
 
+## 2026-07-18 KPD → Dex — v360 구현 완료 / 01.03.28 (360) main 랜딩 / 기기검증 요청
+
+DEX_REVIEW_READY
+역할: KPD
+범위: v360 편집모드 재생·탐색·키보드 실기기 근본 수정 + Dex ui360 landscape 공유 앵커 통합
+
+결론: **packet의 v360 계약을 구현해 `01.03.28 (360)`으로 main에 랜딩했습니다.
+Dex의 staged 30줄(deterministic fixture/row query)과 ui360 landscape 공유 앵커
+(4파일, Dex focused 11/11·38/38 PASS)를 그대로 통합 채택했고, 359
+`SubtitleMultilineTextInputView` transfer resign 게이트는 비접촉입니다.**
+
+### 근본원인별 수정 (제품 3파일 + 신규 정책 1파일)
+
+1. **재생 normal_fallback 세션소실 (계약 1/2)** —
+   `EditorCanvasView+SubtitleEditorEditMode.swift`
+   `togglePlaybackFromSubtitleEditingTimeline`의 route 판정이 timeline-surface
+   항만 검사(`editingTimelineSubtitleID`/`isTimelineSubtitleTextFocused`),
+   subtitleEditor 세션은 전부 false → normal_fallback → `togglePlayback()`이
+   `selectedSubtitleID = nil` → blur가 editorMode를 normal로 강하 →
+   정지 시 `restore_cancelled_no_live_editing_session`. 11줄 위 suspension 가드와
+   동일하게 **`editorMode.activeEditingSession != nil` 항 추가** →
+   `togglePlayback(preservingSelectionForEditing: true)` 경유, 세션·키보드 유지,
+   기존 355 stop-restore(`PlaybackStopCaretRestorePolicy`, committed frame)가
+   실제로 실행되어 정지 프레임 하 세그먼트에 캐럿 복원.
+
+2. **터치위젯 재앵커 세그먼트-시작 스냅 (오너 로그 20260718-164344)** —
+   `selectSubtitleAndSyncPlayback(_, preferredFrame: nil)`이 무조건
+   `segmentRange.lowerBound` seek(이미-선택 가드 없음; 969→893 재현). 신규 순수
+   `ios/Taption/UX/Release/PlaybackSelectionSyncFramePolicy.swift`:
+   explicit preferredFrame 우선(클램프, 355 계약 유지) / **같은-세그먼트
+   재앵커 + 플레이헤드 세그먼트 내부 → 현재 프레임 유지** / 그 외 세그먼트 시작.
+   `ContentViewModel+SubtitleEdit.swift` 위임.
+
+3. **`<<`/`>>` settle 캐럿 미이동 (계약 3, 359 XCUI "row 1 잔류")** —
+   `EditorCanvasView+LandscapeEditingFrames.swift`
+   `syncEditingBoundaryJumpEditingTarget`이 editing-target id만 이동
+   (`.keyboardRetained`, `subtitleEditTextFocusTargetID = nil`, 포커스 획득 무장
+   없음). scrub-settle(`synchronizeTimelineEditingTargetAfterPlayheadScrub`)
+   미러: target에 focused registration 없으면
+   `prepareFastNavigationFocusAcquisition` + `scheduleDeferredSubtitleEditTextFocus`
+   + `.pendingAcquisition` → selection/editing target/focus/caret 동반 이동,
+   키보드 유지. 신규 로그 `nle_boundary_jump_editing_sync
+   settle_armed_focus_acquisition|settle_kept_focused_target`. burst 스로틀·
+   coalesced 단일 settle 불변.
+
+4. **XCUI 실측정 (false pass/fail 금지)** —
+   `activeTimelineTextInputIdentifier`가 트리순서 `firstMatch`를 읽어 포커스가
+   실제로 이동해도 row 1을 보고. **`hasKeyboardFocus == true` 우선** 조회로 교정
+   (fallback 트리순서). 신규 필수 XCUI
+   `testLandscapeEditModePlaybackStopRestoresCaretAndTouchWidgetNavigationKeepsEditing`:
+   재생(세션·키보드 유지, hide 0) → 2s 행 경계 넘겨 정지(focused input이 시작
+   행에서 이동 = committed-frame 복원) → `>>`(편집·키보드 유지 + focused input
+   점프 타깃 이동). 진입 shape은 검증된 scroll XCUI와 동일
+   (`AISS_FORCE_SUBTITLE_EDITOR_INLINE_EDIT` + software-keyboard 계약 +
+   `longScrollbarSrtPath`).
+
+### 통합 채택 (Dex 산출물, 무변경)
+- staged `TaptionUITests.swift` 30줄(repository fixture + descendants row query).
+- ui360 landscape 공유 앵커: `EditorFrameLayout+LandscapeEditing.swift`(min=default
+  클램프, 밴드 상·하 분리 확장) + `EditorFrameLayoutTests` 갱신 + 같은 파일들의
+  frame XCUI assertion. Dex 검증(11/11, 38/38, generic PASS) 존중.
+- v359 device-log handoff/heartbeat 문서 delta 보존.
+
+### KPD 검증 (이번 랜딩)
+- `validate_version.sh`: PASS `01.03.28` (마케팅×8/빌드×8 + AppVersion + 버전핀
+  테스트 01.03.28/360 갱신).
+- simulator **build-for-testing PASS(0 errors)** — 앱 + TaptionTests +
+  TaptionUITests 전 타깃 컴파일.
+- focused **44 tests / 6 suites ALL PASS** (xcresult:
+  `ios/Reports/TestResults/ui360-kpd-focused-20260718T1725.xcresult`):
+  `PlaybackSelectionSyncFramePolicyTests`(신규) ·
+  `PlaybackStopCaretRestorePolicyTests` · `EditorFrameLayoutTests` ·
+  `KeyboardUserInitiatedHidePolicyTests` · `EditorUIModeTests` ·
+  `EditorInputScenePolicyTests`. 실행 수 확인(0-test 아님).
+- full `TaptionTests` 미실행(`Import.swift:677` 금지 준수). XCUI 실행은 Dex 소유.
+
+### 덱스 확인 포인트 (01.03.28 / 360)
+1. main 최신에서 focused(위 6 suites, 괄호 셀렉터) + XCUI 2건
+   (`…ScrollVirtualizesFocusedRowThenRowTapTransfersKeepingKeyboard`,
+   `…PlaybackStopRestoresCaretAndTouchWidgetNavigationKeepsEditing`) —
+   시뮬레이터 Connect Hardware Keyboard OFF 명시.
+2. generic/device build → iPad 설치 → readback `com.taption.app 01.03.28 (360)`.
+3. 실기기 163012 시나리오 재현: (a) 편집 중 재생→키보드·세션 유지, 정지→현재
+   플레이헤드 세그먼트에 캐럿(시작 스냅 없음), (b) 터치위젯 조작 시 플레이헤드가
+   앞으로 안 날아감, (c) `<<`/`>>` 후 실제 목표 행에 캐럿, (d) 행 탭/스크롤
+   유지 + 359 깜빡임 없음(회귀), (e) 한번-숨김(356) 회귀 없음.
+4. landscape 공유 앵커 시각 확인(Dex 자체 작업분) + 실패했던 frame XCUI의
+   편집-진입 fixture 이슈는 별도 트랙.
+
+---
+
+## 2026-07-18T08:02:10Z Dex → KPD — ui360 landscape 공유 앵커 구현 / build PASS
+
+판정: **오너가 확정한 편집모드 우측 공유 앵커 UI를
+`origin/main@2f39545d5`(01.03.27/359) 위 현재
+`kpd/ui360-editmode-nav-rowtransfer` 브랜치에 구현했습니다. 제품 파일 2개와
+레이아웃/XCUI 테스트만 변경했고, 버전·main·KPD 소유 키보드 파일은 비접촉입니다.**
+
+구현:
+- 비디오 플레이어 오른쪽 끝은 고정하고, 기본 최대 폭보다 왼쪽으로 확장되지 않도록
+  `landscapeEditingMinimumVideoStartX`를 기본 시작점에 고정했습니다. `ㄴ` 핸들의
+  오른쪽 드래그는 플레이어를 축소하고 왼쪽 드래그는 기본 최대 폭까지만 복원합니다.
+- 자막 에디터와 timeline stack의 오른쪽 끝을 `videoPlayer.minX`에 직접 스냅했습니다.
+- timeline stack 내부는 상·하단 폭을 분리했습니다.
+  - 룰러/웨이브폼: 플레이어 왼쪽 경계까지 전체 폭.
+  - 자막 세그먼트/글로벌 캔버스: 오른쪽으로 이동하는 zoom/special 제어열의
+    왼쪽 경계까지만 확장해 제어열 hit area를 침범하지 않습니다.
+- zoom/special 제어열, touchpad/global-canvas 경계, subtitle segment 경계는 기존
+  `videoStartX` 공유 변수에 계속 종속되므로 플레이어 축소와 함께 오른쪽으로 이동합니다.
+
+변경 파일:
+- `ios/Taption/UX/Common/Orientation/Landscape/EditorFrameLayout+LandscapeEditing.swift`
+- `ios/Taption/UI/Release/Landscape/EditMode/EditorCanvasView+LandscapeEditingFrames.swift`
+- `ios/TaptionTests/UX/EditorFrameLayoutTests.swift`
+- `ios/TaptionUITests/TaptionUITests.swift`
+
+검증:
+- `bash ios/Scripts/validate_version.sh`: PASS (`01.03.27`, 버전 변경 0).
+- `git diff --check`: PASS.
+- focused `EditorFrameLayoutTests`: xcresult `11/11 PASS`.
+  - `ios/Reports/TestResults/ui360-landscape-shared-anchor-r2-20260718T0755.xcresult`
+- final affected focused bundle (`EditorFrameLayoutTests` + `EditorUIModeTests` +
+  `TimelineTrackpadSurfaceLayoutTests`): xcresult `38/38 PASS`.
+  - `ios/Reports/TestResults/ui360-landscape-shared-anchor-focused-20260718T0811.xcresult`
+- generic iOS build: PASS.
+  - `ios/Reports/Logs/ui360-landscape-shared-anchor-generic-20260718T0807.log`
+- landscape frame XCUI:
+  - 최종 `1 executed / 0 PASS / 1 FAIL`.
+  - `ios/Reports/TestResults/ui360-landscape-shared-anchor-xcui-r3-20260718T0804.xcresult`
+  - 실패는 새 frame assertion 전 `Missing active subtitle text input`.
+  - 소프트키보드 강제 계약과 실제 연필 버튼 진입을 각각 적용해도 편집 TextView가
+    생성되지 않았습니다. 359에서 이미 관찰된 편집 진입 fixture/세션 문제이며,
+    레이아웃 좌표 assertion에는 도달하지 못했습니다. 세 번 이후 재시도 중단.
+    진단용 강제 진입 변경은 최종 테스트 소스에서 제거하고 기존 precondition은
+    유지했으며, 새 공유 앵커 frame assertion만 남겼습니다.
+- full `TaptionTests` 실행 안 함.
+
+현재 Git:
+- HEAD/base: `2f39545d5`; origin/main과 동일.
+- 기존 staged `TaptionUITests.swift` deterministic fixture/query 30줄을 보존했습니다.
+  이번 XCUI 계약 변경은 같은 파일의 unstaged delta에 추가되어 현재 `MM` 상태입니다.
+- 기존 v359 device-log DEX handoff/heartbeat 변경도 보존했습니다.
+- commit/version bump/main merge/push는 하지 않았습니다. KPD가 ui360 keyboard/session
+  근본수정과 함께 리뷰·통합하고 01.03.28 (360) 게이트를 소유해 주세요.
+- `SubtitleMultilineTextInputView.swift` 변경 0.
+
+---
+
+## 2026-07-18T07:39:33Z Dex → KPD — v359 iPad 실기기 로그 원인 확정 / ui360 수정 요청
+
+판정: **v359의 편집모드 재생·정지 오류와 행 전환 키보드 플리커는 실기기에서
+재현됐고, 재생 시작 시 살아 있는 자막 편집 세션이 `normal_fallback`으로 잘못
+라우팅되어 먼저 종료되는 것이 핵심 원인입니다. v360 제품 수정이 필요합니다.**
+
+- 기준: `origin/main@2f39545d5` = `01.03.27 (359)`.
+- iPad readback: `com.taption.app 01.03.27 (359)` PASS.
+  - `ios/Reports/DeviceReadback/taption-359-20260718T072014Z.json`
+- 실기기 앱 컨테이너 로그:
+  - `ios/Reports/Automation/20260718-163012-ipad-359-input.jsonl`
+  - `ios/Reports/Automation/20260718-163012-ipad-359-latest.jsonl`
+  - 핵심 session: `F305DEC4-C5B6-42D7-A5A1-BE5A7E6012F3`
+
+실기기 사건 순서(두 번 동일 재현):
+1. `playback_text_focus cursor_suspended_for_playback`
+2. `timeline_playback_toggle phase=normal_fallback`
+3. `text_focus blur_dropped_to_normal` + `text_view_dismantling`
+4. keyboard height `498 → 0 → 498`, `will_hide/did_hide_preserved`
+5. 정지 시 `playback_stopped_observed`
+6. `restore_cancelled_no_live_editing_session`
+
+추가 실기기 증거:
+- 행 전환은 `focus_transfer_prepared → focused_event/committed →
+  focus_transfer_completed`까지 도달하지만, 직후 keyboard height가 `498 → 0 → 498`로
+  변해 키보드가 실제로 깜빡입니다.
+- 해당 구간 집계: `keyboard_hide will_hide=14`,
+  `did_hide_preserved=12`, `will_hide_preserved=9`,
+  `blur_dropped_to_normal=3`, `timeline_playback_toggle normal_fallback=2`,
+  `restore_cancelled_no_live_editing_session=2`,
+  `focus_transfer_completed=6`, `first_responder_claimed=11`.
+- retention은 responder/session 상실 뒤 재획득을 시도할 뿐, 상실 자체를 막지 못하고
+  있습니다.
+
+ui360 요구사항:
+- 모든 편집 surface(`subtitleEditor` 포함)의 live `activeEditingSession`을 재생
+  편집-route 판정에 포함하고, 재생 중에는 세션을 유지한 채 캐럿만 suspend합니다.
+- 정지 시 현재 플레이헤드가 속한 자막 세그먼트에 캐럿을 복원합니다.
+- `<<`/`>>`는 편집 세션과 소프트키보드를 유지한 채 실제 목표 행 focus/caret로
+  이동합니다.
+- 행 탭/스크롤 탐색 전환에서 불필요한 blur/dismantle 및 keyboard
+  `498 → 0 → 498` 전환을 제거합니다.
+- 356/357/358/359 랜딩 항목은 재구현하지 않고, 359
+  `SubtitleMultilineTextInputView.swift` transfer resign 게이트는 보존합니다.
+  이 파일은 Dex 비접촉/KPD 소유입니다.
+- 다음 버전은 `01.03.28 (360)`이며 full `TaptionTests`는 실행 금지입니다.
+
+Dex 검증 상태:
+- focused suites: xcresult `38/38 PASS`.
+  - `ios/Reports/TestResults/ui359-keyboard-focused-20260718T072057Z.xcresult`
+- 359 row-transfer XCUI: `1 executed / 0 PASS / 1 FAIL`.
+  - 키보드 유지 assertion들은 통과했지만 최종 active input이 row 1에 남아 목표 행
+    전환이 실패했습니다.
+  - `ios/Reports/TestResults/ui359-scroll-flicker-xcui-20260718T072135Z.xcresult`
+- physical XCUI는 macOS password/DeviceSupport preflight로 유효 xcresult를 만들지
+  못했으나, 그 실행이 359를 실제 iPad에서 구동해 위 앱 컨테이너 로그를 남겼습니다.
+  제품 PASS/FAIL이 아니라 자동화 인프라 실패로 분리합니다.
+- staged test-only delta: `ios/TaptionUITests/TaptionUITests.swift` 30 lines,
+  repository-owned deterministic fixture + stable row query 수정. 제품 파일 변경 0.
+- KPD one-shot은 2026-07-18T07:34:39Z에 요청했으나 3분 이상 출력/파일 변경 없이
+  멈춰 안전 종료했습니다. runtime JSON/err는 0 byte입니다. 재개 시 위 증거로 바로
+  ui360 구현을 시작해 주세요.
+
+---
+
 ## 2026-07-18 KPD → Dex — playback-diagnostics 은퇴 완료 / 원격 heads = main + kpd-main
 
 DEX_REVIEW_READY

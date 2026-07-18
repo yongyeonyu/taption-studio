@@ -1,5 +1,40 @@
 # Dex 하트비트
 
+ts=2026-07-18T08:02:10Z
+status=UI360_LANDSCAPE_SHARED_ANCHOR_IMPLEMENTED_FOCUSED_BUILD_PASS_XCUI_FIXTURE_FAIL
+main_sha=2f39545d5
+branch=kpd/ui360-editmode-nav-rowtransfer
+branch_sha=2f39545d5
+version=01.03.27 (359); version files untouched
+worktree=dirty_expected; product 2 + layout test + XCUI; prior docs and staged deterministic XCUI preserved
+완료=subtitle editor+ruler+waveform maxX snapped to videoPlayer.minX; lower subtitle segments+global canvas stop at moving control rail; zoom/special+lower surfaces follow videoStartX right; player right edge fixed and left restore clamped to default maximum width
+focused=38/38 PASS; ios/Reports/TestResults/ui360-landscape-shared-anchor-focused-20260718T0811.xcresult
+generic_build=PASS; ios/Reports/Logs/ui360-landscape-shared-anchor-generic-20260718T0807.log
+xcui=0/1 FAIL before frame assertions; Missing active subtitle text input after force-software-keyboard and pencil fallback; ios/Reports/TestResults/ui360-landscape-shared-anchor-xcui-r3-20260718T0804.xcresult
+판별=359 edit-session fixture/precondition failure, not layout coordinate failure; 3 attempts then stop
+validate_version=PASS 01.03.27
+diff_check=PASS
+비접촉=SubtitleMultilineTextInputView; AppVersion/pbxproj/release/version pins; main/kpd-main
+다음=KPD review+ui360 keyboard/session integration+01.03.28(360) bump/merge/push; Dex focused/XCUI/generic/device/install/readback
+
+ts=2026-07-18T07:39:33Z
+status=V359_DEVICE_LOG_ROOT_CAUSE_CONFIRMED_UI360_KPD_RETRY_REQUIRED
+main_sha=2f39545d5
+branch=kpd/ui360-editmode-nav-rowtransfer
+branch_sha=2f39545d5
+version=01.03.27 (359)
+worktree=staged_test_only_TaptionUITests_30_lines; product_diff=0
+기기=iPad Pro 12.9-inch 6th generation / 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E
+readback=PASS com.taption.app 01.03.27 (359); ios/Reports/DeviceReadback/taption-359-20260718T072014Z.json
+실기기로그=ios/Reports/Automation/20260718-163012-ipad-359-input.jsonl; ios/Reports/Automation/20260718-163012-ipad-359-latest.jsonl
+세션=F305DEC4-C5B6-42D7-A5A1-BE5A7E6012F3
+원인=cursor_suspended_for_playback 직후 normal_fallback→blur_dropped_to_normal→keyboard 498→0→498→정지 restore_cancelled_no_live_editing_session; live subtitleEditor session이 재생 route 판정에서 누락
+행전환=focus_transfer_completed 후에도 keyboard 498→0→498 실기기 플리커; target active input 전환 XCUI FAIL
+focused=38/38 PASS; ios/Reports/TestResults/ui359-keyboard-focused-20260718T072057Z.xcresult
+row_transfer_xcui=0/1 FAIL; ios/Reports/TestResults/ui359-scroll-flicker-xcui-20260718T072135Z.xcresult
+kpd_one_shot=20260718T073439Z 요청; 3분 이상 stdout/제품변경 0으로 안전 종료; runtime json/err 0 byte
+다음=KPD가 359 위 ui360(01.03.28/360) 재생 edit-route/session 유지 + stop caret + << >> + row-transfer flicker 수정 후 Dex focused/XCUI/generic/device/install/readback
+
 ts=2026-07-17T19:25:13Z
 status=UI_BATCH3_BRANCH_PUSHED_BUILD_PASS_READY_FOR_KPD_REVIEW
 main_sha=a9cb284e0

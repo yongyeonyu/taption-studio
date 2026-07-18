@@ -85,8 +85,18 @@ extension EditorCanvasView {
             willStartPlayback: willStartPlayback,
             source: "timeline"
         )
+        // v360 (device 20260718-163012, session F305DEC4): a live subtitleEditor
+        // session reached this decision with every term below false — the
+        // timeline-surface terms are nil/false for surface == .subtitleEditor and
+        // the suspension above has already moved focusState to .keyboardRetained —
+        // so play routed to normal_fallback, togglePlayback() cleared the
+        // selection, the blur dropped editorMode to normal, and STOP had no live
+        // session to restore (restore_cancelled_no_live_editing_session). Mirror
+        // the suspension guard: ANY live editing session preserves the editing
+        // route (surface-independent, focus-state-independent).
         let shouldPreserveEditingContext =
-            editingTimelineSubtitleID != nil
+            editorMode.activeEditingSession != nil
+            || editingTimelineSubtitleID != nil
             || isTimelineSubtitleTextFocused
             || textInputNavigationController.shouldRouteSpecialNavigationToTextEditing
             || textInputNavigationController.hasAnyActiveTextInputRegistration

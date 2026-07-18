@@ -1647,8 +1647,25 @@ final class TaptionUITests: XCTestCase {
         _ app: XCUIApplication,
         timeout: TimeInterval = 2
     ) -> String {
+        // v360: `.firstMatch` returns the first timeline text view in TREE order,
+        // not the actual first responder — with several rows legible inside the
+        // focus/LOD window it kept reporting row 1 even after focus genuinely
+        // moved (false FAIL on the row-transfer contract), and would equally
+        // report a pass without focus ever moving (false PASS). Prefer the text
+        // view that actually HAS keyboard focus; fall back to tree order only if
+        // the focused query resolves nothing within the timeout.
+        let timelineFieldPredicate = NSPredicate(
+            format: "identifier BEGINSWITH %@", "field.subtitle_timeline_text."
+        )
+        let focusedTimelineTextInput = app.textViews
+            .matching(timelineFieldPredicate)
+            .matching(NSPredicate(format: "hasKeyboardFocus == true"))
+            .firstMatch
+        if focusedTimelineTextInput.waitForExistence(timeout: timeout) {
+            return focusedTimelineTextInput.identifier
+        }
         let timelineTextInput = app.textViews
-            .matching(NSPredicate(format: "identifier BEGINSWITH %@", "field.subtitle_timeline_text."))
+            .matching(timelineFieldPredicate)
             .firstMatch
         XCTAssertTrue(
             timelineTextInput.waitForExistence(timeout: timeout),
@@ -3310,8 +3327,26 @@ final class TaptionUITests: XCTestCase {
 
     @MainActor
     func testLandscapeTimelineEditInteractionSmokeKeepsKeyboardForCursorDiamondAndRapidNext() throws {
+        // ui358→359: drive the repository-owned deterministic fixture pair
+        // (`no_audio_fallback_8s.mp4` + `subtitle_editor_scrollbar_long.srt`)
+        // instead of the machine-local AI Subtitle Studio bench and the missing
+        // `ipad_keyboard_burst_repro.srt`. Those host paths are absent on a clean
+        // checkout, which silently collapses the app to a synthetic one-row state
+        // so rapid next can only ever visit a single input (false product FAIL).
+        // The long SRT has 20 numbered segments; the first four fall inside the
+        // 8s video duration, enough to satisfy the rapid-next traversal contract.
+        let benchVideoPath = repositoryFixturePath("no_audio_fallback_8s.mp4")
+        let benchSrtPath = repositoryFixturePath("subtitle_editor_scrollbar_long.srt")
+        XCTAssertTrue(
+            FileManager.default.isReadableFile(atPath: benchVideoPath),
+            "Missing repository fixture video at \(benchVideoPath)"
+        )
+        XCTAssertTrue(
+            FileManager.default.isReadableFile(atPath: benchSrtPath),
+            "Missing repository fixture SRT at \(benchSrtPath)"
+        )
         let isolatedVideoPath = isolatedFixtureVideoPath(
-            sourcePath: ipadBurstReproBenchVideoPath,
+            sourcePath: benchVideoPath,
             linkName: "ipad-edit-interaction-smoke.mp4"
         )
         let app = launchAppWithLocalFixture(
@@ -3325,7 +3360,7 @@ final class TaptionUITests: XCTestCase {
                 // drives (hardware keyboard preference OFF is not enough).
                 "AISS_FORCE_SOFTWARE_KEYBOARD_CONNECTION_CONTRACT": "1",
                 "AISS_PRELOAD_VIDEO_PATH": isolatedVideoPath,
-                "AISS_PRELOAD_SRT_PATH": ipadBurstReproSrtPath
+                "AISS_PRELOAD_SRT_PATH": benchSrtPath
             ]
         )
 
@@ -3585,7 +3620,11 @@ final class TaptionUITests: XCTestCase {
         let editingEnabled = NSPredicate(format: "value CONTAINS %@", "Editing enabled")
         expectation(for: editingEnabled, evaluatedWith: subtitleEditorPanel)
         waitForExpectations(timeout: 8)
-        let focusedRow = app.otherElements["row.subtitle_segment.1"]
+        // ui358→359: the subtitle-editor row carries its stable identifier on a
+        // Button/TextView, not an Other element, so the previous
+        // `app.otherElements[...]` query was type-stale and never resolved the
+        // row. Query the identifier through `.descendants(matching: .any)`.
+        let focusedRow = app.descendants(matching: .any)["row.subtitle_segment.1"]
         XCTAssertTrue(focusedRow.waitForExistence(timeout: 8), "Missing first subtitle-editor row")
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing landscape software keyboard")
 
@@ -3621,7 +3660,7 @@ final class TaptionUITests: XCTestCase {
 
         // Tap another now-visible row and confirm editing transfers to it without
         // a keyboard hide/recreate.
-        let candidateRows = app.otherElements
+        let candidateRows = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier BEGINSWITH %@", "row.subtitle_segment."))
         var transferRow: XCUIElement?
         for index in 0..<candidateRows.count {
@@ -3649,6 +3688,103 @@ final class TaptionUITests: XCTestCase {
             "Tapping another visible row after scrolling should move the active text input: \(keyboardNavigationDebugSummary(app))"
         )
         attachKeyboardAuditSnapshot(app, name: "scroll-virtualize-final")
+    }
+
+    @MainActor
+    func testLandscapeEditModePlaybackStopRestoresCaretAndTouchWidgetNavigationKeepsEditing() throws {
+        // v360 device contract (log 20260718-163012, session F305DEC4): while a
+        // subtitle edit session is live —
+        //  1. PLAY keeps the edit session and the software keyboard (no
+        //     normal_fallback, no blur-drop, no keyboard hide).
+        //  2. STOP restores the caret on the row under the COMMITTED playhead
+        //     frame (playback crossed a 2s row boundary, so the focused input
+        //     must move off the starting row — never
+        //     restore_cancelled_no_live_editing_session).
+        //  3. A transport << / >> boundary jump keeps edit mode + keyboard and
+        //     moves the focused text input to the target row (the settle arms a
+        //     real focus acquisition; the caret no longer stays on the old row).
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: [
+                "AISS_FORCE_SUBTITLE_EDITOR_INLINE_EDIT": "1",
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+                "AISS_FORCE_SOFTWARE_KEYBOARD_CONNECTION_CONTRACT": "1",
+                "AISS_PRELOAD_SRT_PATH": longScrollbarSrtPath
+            ]
+        )
+
+        let subtitleEditorPanel = app.descendants(matching: .any)["panel.subtitle_editor"]
+        XCTAssertTrue(subtitleEditorPanel.waitForExistence(timeout: 8), "Missing subtitle-editor panel")
+        let editingEnabled = NSPredicate(format: "value CONTAINS %@", "Editing enabled")
+        expectation(for: editingEnabled, evaluatedWith: subtitleEditorPanel)
+        waitForExpectations(timeout: 8)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing landscape software keyboard")
+
+        let playPauseButton = app.buttons["button.video.playPause"].firstMatch
+        XCTAssertTrue(playPauseButton.waitForExistence(timeout: 8), "Missing transport play button")
+
+        let initialHideCount = keyboardHideCount(app)
+        let initialTextInputID = activeTimelineTextInputIdentifier(app, timeout: 8)
+        attachKeyboardAuditSnapshot(app, name: "playback-stop-restore-initial")
+
+        // 1. PLAY — the edit session and keyboard survive playback start.
+        playPauseButton.tap()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.6))
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "playback-stop-restore-playing"
+        )
+        XCTAssertTrue(
+            editingEnabled.evaluate(with: subtitleEditorPanel),
+            "Playback start must keep the live edit session: \(keyboardNavigationDebugSummary(app))"
+        )
+
+        // Let playback cross the 2s row boundary so the stop frame sits in a
+        // DIFFERENT row than the one editing started on.
+        RunLoop.current.run(until: Date().addingTimeInterval(2.2))
+
+        // 2. STOP — caret restores on the row under the committed stop frame.
+        playPauseButton.tap()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.8))
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "playback-stop-restore-stopped"
+        )
+        XCTAssertTrue(
+            editingEnabled.evaluate(with: subtitleEditorPanel),
+            "Playback stop must keep the live edit session: \(keyboardNavigationDebugSummary(app))"
+        )
+        let restoredTextInputID = activeTimelineTextInputIdentifier(app, timeout: 8)
+        XCTAssertNotEqual(
+            restoredTextInputID,
+            initialTextInputID,
+            "Stop must restore the caret on the row under the committed playhead, not the row playback started from: \(keyboardNavigationDebugSummary(app))"
+        )
+        attachKeyboardAuditSnapshot(app, name: "playback-stop-restore-restored")
+
+        // 3. Transport boundary jump (>>) — edit mode + keyboard survive and the
+        // focused text input follows the jump target.
+        let nextCutButton = app.buttons["button.video.nextCut"].firstMatch
+        XCTAssertTrue(nextCutButton.waitForExistence(timeout: 8), "Missing transport next-cut button")
+        nextCutButton.tap()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.9))
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "playback-stop-restore-next-cut"
+        )
+        XCTAssertTrue(
+            editingEnabled.evaluate(with: subtitleEditorPanel),
+            "A transport boundary jump must keep the live edit session: \(keyboardNavigationDebugSummary(app))"
+        )
+        let navigatedTextInputID = activeTimelineTextInputIdentifier(app, timeout: 8)
+        XCTAssertNotEqual(
+            navigatedTextInputID,
+            restoredTextInputID,
+            ">> must move the focused text input to the jump-target row instead of leaving the caret on the previous row: \(keyboardNavigationDebugSummary(app))"
+        )
+        attachKeyboardAuditSnapshot(app, name: "playback-stop-restore-final")
     }
 
     @MainActor
@@ -3793,8 +3929,9 @@ final class TaptionUITests: XCTestCase {
         XCTAssertTrue(keyboard.waitForExistence(timeout: 8), "Missing timeline software keyboard")
         attachKeyboardAuditSnapshot(app, name: "landscape-video-rail")
 
-        assertFrameAlmostEqual(timelineFrame.frame.maxX, specialButtonsFrame.frame.minX, accuracy: 2, "Timeline stack should expand to the fixed control rail")
-        assertFrameAlmostEqual(touchpadFrame.frame.maxX, timelineFrame.frame.maxX, accuracy: 2, "Touchpad should follow the expanded timeline edge")
+        assertFrameAlmostEqual(timelineFrame.frame.maxX, videoPlayerFrame.frame.minX, accuracy: 2, "Ruler and waveform host should snap directly to the video player edge")
+        assertFrameAlmostEqual(touchpadFrame.frame.maxX, specialButtonsFrame.frame.minX, accuracy: 2, "Global-canvas and touchpad surfaces should follow the right-moving control rail")
+        assertFrameAlmostEqual(globalCanvas.frame.maxX, specialButtonsFrame.frame.minX, accuracy: 2, "Global canvas should stop at the leading edge of the special-control rail")
         assertFrameAlmostEqual(subtitleEditorFrame.frame.maxX, videoPlayerFrame.frame.minX, accuracy: 2, "Subtitle editor should extend to the video player edge")
         assertFrameAlmostEqual(videoPlayerFrame.frame.minX, specialButtonsFrame.frame.maxX, accuracy: 2, "Video player should start after the special frame")
         assertFrameAlmostEqual(videoPlayerFrame.frame.minX, zoomWidgetFrame.frame.maxX, accuracy: 2, "Video player should start after the zoom frame")
@@ -3806,6 +3943,7 @@ final class TaptionUITests: XCTestCase {
         assertFrameAlmostEqual(specialButtonsFrame.frame.maxY, keyboard.frame.minY, accuracy: 2, "Special frame should extend down to the keyboard origin")
         XCTAssertTrue(mainPlaybackFrame.frame.insetBy(dx: 1, dy: 1).intersects(touchpadFrame.frame.insetBy(dx: 1, dy: 1)), "Main playback may overlap the touchpad around the center origin")
         XCTAssertFalse(timelineFrame.frame.insetBy(dx: 1, dy: 1).intersects(videoPlayerFrame.frame.insetBy(dx: 1, dy: 1)), "Timeline and video frames must not overlap")
+        XCTAssertTrue(timelineFrame.frame.insetBy(dx: 1, dy: 1).intersects(specialButtonsFrame.frame.insetBy(dx: 1, dy: 1)), "Timeline host should include the trailing rail while its lower content stops before the rail")
         XCTAssertFalse(specialButtonsFrame.frame.insetBy(dx: 1, dy: 1).intersects(videoPlayerFrame.frame.insetBy(dx: 1, dy: 1)), "Special and video frames must not overlap")
         XCTAssertFalse(mainPlaybackFrame.frame.insetBy(dx: 1, dy: 1).intersects(videoPlayerFrame.frame.insetBy(dx: 1, dy: 1)), "Main playback should not overlap the video frame")
         XCTAssertFalse(mainPlaybackFrame.frame.insetBy(dx: 1, dy: 1).intersects(specialButtonsFrame.frame.insetBy(dx: 1, dy: 1)), "Main playback should not overlap the special frame")

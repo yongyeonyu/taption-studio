@@ -4,7 +4,13 @@ extension EditorFrameLayout {
     nonisolated static let landscapeEditingKeyboardAccessoryHeight: CGFloat = 80
     nonisolated static let landscapeEditingControlRailWidth: CGFloat = 10
     nonisolated static let landscapeEditingDefaultVideoStartX: CGFloat = 22
-    nonisolated static let landscapeEditingMinimumVideoStartX: CGFloat = 10
+    // Owner ui360: the edit-mode player starts at its maximum supported width.
+    // The bottom-left handle may move this boundary only to the right (shrink)
+    // and may restore it only as far left as the default. Allowing values below
+    // the default made the player expand into the timeline instead of behaving
+    // as a right-anchored resizable widget.
+    nonisolated static let landscapeEditingMinimumVideoStartX: CGFloat =
+        landscapeEditingDefaultVideoStartX
     nonisolated static let landscapeEditingMaximumVideoStartX: CGFloat = 44
     // ui356-C3: widened from 18 so the reserved eight-button transport
     // (`transportReservedWidth` = 574 * 0.7 ≈ 402pt) always fits without the
@@ -47,6 +53,16 @@ extension EditorFrameLayout {
                 timelineStackHeight * landscapeEditingWaveformHeightFraction),
             max(1, timelineStackHeight - landscapeEditingGlobalSegmentMinimumHeight)
         )
+    }
+
+    /// The upper ruler/waveform reaches the video-player edge, while the lower
+    /// subtitle-segment/global-canvas surface stops at the leading edge of the
+    /// trailing zoom/special-control rail.
+    nonisolated static func landscapeEditingLowerSurfaceWidth(
+        timelineWidth: CGFloat,
+        trailingControlWidth: CGFloat
+    ) -> CGFloat {
+        max(1, timelineWidth - max(0, trailingControlWidth))
     }
 
     /// The percent-space approximation of the waveform-bottom line, retained only
@@ -176,8 +192,12 @@ extension EditorFrameLayout {
         let playbackMaxX = min(touchpadMaxX, playbackMinX + playbackWidth)
         return [
             .touchpad: EditorFramePercentRect(minX: touchpadMinX, maxX: touchpadMaxX, minY: 0, maxY: 30),
-            .timelineStack: EditorFramePercentRect(minX: -50, maxX: controlMinX, minY: 30, maxY: 80),
-            .subtitleEditor: EditorFramePercentRect(minX: -50, maxX: controlMinX, minY: 80, maxY: 100),
+            // Owner ui360: the subtitle editor plus the ruler/waveform band
+            // reaches the player's left edge. The trailing control rail only
+            // reserves the lower subtitle-segment/global-canvas surface; it
+            // must not leave a blank strip beside these upper surfaces.
+            .timelineStack: EditorFramePercentRect(minX: -50, maxX: videoStartX, minY: 30, maxY: 80),
+            .subtitleEditor: EditorFramePercentRect(minX: -50, maxX: videoStartX, minY: 80, maxY: 100),
             .mainPlayback: EditorFramePercentRect(
                 minX: playbackMinX,
                 maxX: playbackMaxX,
