@@ -1726,6 +1726,28 @@ final class TaptionUITests: XCTestCase {
         return Int(canvasValue[range])
     }
 
+    private func globalCanvasTotalFrames(_ app: XCUIApplication) -> Int? {
+        let canvasValue = globalCanvasDebugValue(app)
+        let pattern = #"frame\s+\d+\s*/\s*(\d+)"#
+        guard let regex = try? NSRegularExpression(pattern: pattern),
+              let match = regex.firstMatch(in: canvasValue, range: NSRange(canvasValue.startIndex..., in: canvasValue)),
+              let range = Range(match.range(at: 1), in: canvasValue) else {
+            return nil
+        }
+        return Int(canvasValue[range])
+    }
+
+    private func globalCanvasInteractionElement(_ app: XCUIApplication) -> XCUIElement {
+        let elements = app.descendants(matching: .any)
+            .matching(identifier: "panel.global_canvas")
+        let candidates = elements.allElementsBoundByIndex.filter {
+            $0.exists && $0.frame.width > 4 && $0.frame.height > 4
+        }
+        return candidates.max {
+            ($0.frame.width * $0.frame.height) < ($1.frame.width * $1.frame.height)
+        } ?? elements.firstMatch
+    }
+
     private func globalCanvasViewportPercentRange(_ app: XCUIApplication) -> ClosedRange<Int> {
         let canvasValue = globalCanvasDebugValue(app)
         let pattern = #"viewport\s+(\d+)-(\d+)\s+percent"#
@@ -6137,12 +6159,23 @@ final class TaptionUITests: XCTestCase {
             keyboardDismissed,
             "Pencil re-tap must dismiss the software keyboard like its hide button: \(editorDebugValue(app) ?? "missing-debug-value")"
         )
-        waitForEditorDebugMetric(app, key: "editingSession", equals: 0)
-        waitForEditorDebugMetric(app, key: "route", equals: 0)
         RunLoop.current.run(until: Date().addingTimeInterval(1.2))
         XCTAssertFalse(
             app.keyboards.firstMatch.exists,
             "A stale text-input callback must not reopen the keyboard after pencil exit"
+        )
+        XCTAssertFalse(
+            app.textViews
+                .matching(
+                    NSPredicate(
+                        format: "identifier BEGINSWITH %@ OR identifier BEGINSWITH %@",
+                        "field.subtitle_timeline_text.",
+                        "field.subtitle_segment_text."
+                    )
+                )
+                .firstMatch
+                .exists,
+            "Pencil exit must remove the active subtitle editing surface"
         )
 
         let screenshot = XCUIScreen.main.screenshot()
@@ -6150,6 +6183,68 @@ final class TaptionUITests: XCTestCase {
         attachment.name = "subtitle-editor-pencil-toggle"
         attachment.lifetime = .keepAlways
         add(attachment)
+    }
+
+    @MainActor
+    func testPhysicalDeviceSystemKeyboardHideExitsSubtitleEditingOnce() throws {
+        let app = launchAppWithStagedTouchKeyboardFixture(
+            extraEnvironment: [
+                "AISS_FORCE_PLAYHEAD_MOVEMENT_LOCK": "1",
+                "AISS_FORCE_EDITOR_INTERFACE_SETTINGS_JSON": #"{"invertsTrackpadDirection":false}"#
+            ]
+        )
+
+        XCTAssertTrue(
+            app.keyboards.firstMatch.waitForExistence(timeout: 20),
+            "Missing software keyboard before explicit system hide"
+        )
+        let activeTextInput = app.textViews
+            .matching(
+                NSPredicate(
+                    format: "identifier BEGINSWITH %@ OR identifier BEGINSWITH %@",
+                    "field.subtitle_timeline_text.",
+                    "field.subtitle_segment_text."
+                )
+            )
+            .matching(NSPredicate(format: "hasKeyboardFocus == true"))
+            .firstMatch
+        XCTAssertTrue(
+            activeTextInput.waitForExistence(timeout: 20),
+            "Missing focused subtitle text input before explicit system hide"
+        )
+
+        let hideButton = keyboardHideButton(app)
+        XCTAssertTrue(
+            hideButton.waitForExistence(timeout: 5),
+            "Missing system software-keyboard hide button"
+        )
+        hideButton.tap()
+        XCTAssertTrue(
+            app.keyboards.firstMatch.waitForNonExistence(timeout: 3),
+            "One system hide-button tap must dismiss the software keyboard"
+        )
+        XCTAssertTrue(
+            activeTextInput.waitForNonExistence(timeout: 3),
+            "One system hide-button tap must exit the subtitle editing surface"
+        )
+        RunLoop.current.run(until: Date().addingTimeInterval(1.2))
+        XCTAssertFalse(
+            app.keyboards.firstMatch.exists,
+            "A stale focus callback must not reopen the keyboard after system hide"
+        )
+        XCTAssertFalse(
+            app.textViews
+                .matching(
+                    NSPredicate(
+                        format: "identifier BEGINSWITH %@ OR identifier BEGINSWITH %@",
+                        "field.subtitle_timeline_text.",
+                        "field.subtitle_segment_text."
+                    )
+                )
+                .firstMatch
+                .exists,
+            "System hide must leave the editor in normal mode"
+        )
     }
 
     @MainActor
@@ -6844,8 +6939,10 @@ final class TaptionUITests: XCTestCase {
 
         let trackpad = timelineTrackpad()
         let playPauseButton = app.buttons["button.video.playPause"].firstMatch
+        let timeLabel = app.descendants(matching: .any)["label.video.time"].firstMatch
         XCTAssertTrue(trackpad.waitForExistence(timeout: 30), "Missing timeline trackpad")
         XCTAssertTrue(playPauseButton.waitForExistence(timeout: 30), "Missing footer play button")
+        XCTAssertTrue(timeLabel.waitForExistence(timeout: 30), "Missing video time label")
         XCTAssertTrue(
             app.keyboards.firstMatch.waitForExistence(timeout: 20),
             "Missing software keyboard for playback/drag contract"
@@ -6867,12 +6964,19 @@ final class TaptionUITests: XCTestCase {
         let initialTextInputID = initialTextInput.identifier
         let initialHideCount = keyboardHideCount(app)
 
+        // Fast bidirectional drag: this is the original user reproduction that
+        // used to tear down/recreate the software keyboard.
         let dragStart = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.18, dy: 0.5))
         let dragEnd = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.82, dy: 0.5))
         for pass in 0..<3 {
             let from = pass.isMultiple(of: 2) ? dragStart : dragEnd
             let to = pass.isMultiple(of: 2) ? dragEnd : dragStart
-            from.press(forDuration: 0.05, thenDragTo: to)
+            from.press(
+                forDuration: 0.05,
+                thenDragTo: to,
+                withVelocity: .fast,
+                thenHoldForDuration: 0
+            )
         }
         assertKeyboardRemainsVisibleWithoutHideEvent(
             app,
@@ -6881,6 +6985,187 @@ final class TaptionUITests: XCTestCase {
         )
         assertCurrentRunDiagnosticsHaveNoKeyboardDropSignals(
             step: "physical-keyboard-contract-after-rapid-trackpad-drags"
+        )
+
+        // Slow bidirectional drag uses XCTest's explicit slow gesture velocity,
+        // so this is not merely another fast swipe with a longer touch-down.
+        for pass in 0..<2 {
+            let from = pass.isMultiple(of: 2) ? dragStart : dragEnd
+            let to = pass.isMultiple(of: 2) ? dragEnd : dragStart
+            from.press(
+                forDuration: 0.18,
+                thenDragTo: to,
+                withVelocity: .slow,
+                thenHoldForDuration: 0.15
+            )
+        }
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "physical-keyboard-contract-after-slow-trackpad-drags"
+        )
+        assertCurrentRunDiagnosticsHaveNoKeyboardDropSignals(
+            step: "physical-keyboard-contract-after-slow-trackpad-drags"
+        )
+
+        // Rapid main-transport >> / << jumps must move the editing target
+        // without hiding/recreating the software keyboard. Refetch after every
+        // tap because SwiftUI may replace the button during timeline relayout.
+        func activeMainTransportButton(
+            identifier: String,
+            direction: String
+        ) -> XCUIElement {
+            let query = app.descendants(matching: .any)
+                .matching(identifier: identifier)
+            XCTAssertTrue(
+                query.firstMatch.waitForExistence(timeout: 5),
+                "Missing rapid \(direction) transport button"
+            )
+            return query.allElementsBoundByIndex.first(where: {
+                $0.exists && $0.isEnabled && $0.frame.width > 1 && $0.frame.height > 1
+            }) ?? query.firstMatch
+        }
+
+        var navigationTimeValues: Set<String> = [timeLabel.label]
+        for (buttonID, direction) in [
+            ("button.video.nextCut", "next"),
+            ("button.video.nextCut", "next"),
+            ("button.video.nextCut", "next"),
+            ("button.video.prevCut", "previous"),
+            ("button.video.prevCut", "previous"),
+            ("button.video.prevCut", "previous")
+        ] {
+            let button = activeMainTransportButton(
+                identifier: buttonID,
+                direction: direction
+            )
+            XCTAssertTrue(
+                button.isEnabled,
+                "Rapid \(direction) transport must be enabled for the staged video fixture"
+            )
+            if button.isHittable {
+                button.tap()
+            } else {
+                button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.22))
+            _ = activeTimelineTextInputIdentifier(app, timeout: 5)
+            navigationTimeValues.insert(timeLabel.label)
+            assertKeyboardRemainsVisibleWithoutHideEvent(
+                app,
+                initialHideCount: initialHideCount,
+                step: "physical-keyboard-contract-after-rapid-\(direction)"
+            )
+        }
+        XCTAssertGreaterThanOrEqual(
+            navigationTimeValues.count,
+            2,
+            "Rapid << / >> should move the playhead while retaining the caret and keyboard: \(keyboardNavigationDebugSummary(app))"
+        )
+        assertCurrentRunDiagnosticsHaveNoKeyboardDropSignals(
+            step: "physical-keyboard-contract-after-rapid-transport-navigation"
+        )
+
+        // Scroll the subtitle editor far enough to expose another row, then tap
+        // that row. The focused row may be virtualized, but edit mode and the
+        // software keyboard must remain continuous.
+        let subtitleScrollbar = app.descendants(matching: .any)["scrollbar.subtitle_editor"].firstMatch
+        XCTAssertTrue(subtitleScrollbar.waitForExistence(timeout: 8), "Missing subtitle-editor scrollbar")
+        let beforeScrollTextInputID = activeTimelineTextInputIdentifier(app, timeout: 5)
+        subtitleScrollbar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).press(
+            forDuration: 0.08,
+            thenDragTo: subtitleScrollbar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.82)),
+            withVelocity: .slow,
+            thenHoldForDuration: 0.1
+        )
+        RunLoop.current.run(until: Date().addingTimeInterval(0.35))
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "physical-keyboard-contract-after-subtitle-editor-scroll"
+        )
+
+        // The staged physical fixture's row wrapper is sometimes flattened by
+        // accessibility while its text remains visible. Scope candidate text
+        // by the subtitle-editor panel frame so the identically worded video
+        // subtitle overlay can never win `firstMatch`.
+        let subtitleEditorPanel = app.descendants(matching: .any)["panel.subtitle_editor"].firstMatch
+        XCTAssertTrue(subtitleEditorPanel.waitForExistence(timeout: 5), "Missing subtitle-editor panel")
+        let currentTextValue = (app.textViews[beforeScrollTextInputID].value as? String) ?? ""
+        let betaLabels = app.staticTexts
+            .matching(NSPredicate(format: "label CONTAINS[c] %@", "Beta"))
+            .allElementsBoundByIndex
+        let stagedFixtureRow = try XCTUnwrap(
+            betaLabels.first(where: { candidate in
+                guard candidate.exists,
+                      candidate.frame.width > 1,
+                      candidate.frame.height > 1,
+                      candidate.label.caseInsensitiveCompare(currentTextValue) != .orderedSame
+                else {
+                    return false
+                }
+                return subtitleEditorPanel.frame.contains(
+                    CGPoint(x: candidate.frame.midX, y: candidate.frame.midY)
+                )
+            }),
+            "Expected a visible non-editing subtitle-editor row after scrolling"
+        )
+        stagedFixtureRow.coordinate(
+            withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)
+        ).tap()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.35))
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "physical-keyboard-contract-after-subtitle-row-tap"
+        )
+        let afterRowTapTextInputID = activeTimelineTextInputIdentifier(app, timeout: 5)
+        XCTAssertNotEqual(
+            afterRowTapTextInputID,
+            beforeScrollTextInputID,
+            "Tapping a newly visible subtitle row should move the editing target: \(keyboardNavigationDebugSummary(app))"
+        )
+        assertCurrentRunDiagnosticsHaveNoKeyboardDropSignals(
+            step: "physical-keyboard-contract-after-subtitle-scroll-and-row-tap"
+        )
+
+        // A zero-distance global-canvas drag is the product's tap route
+        // (`DragGesture(minimumDistance: 0)`). Jump far from the current frame
+        // and prove that the keyboard never disappears/reappears.
+        let globalCanvas = globalCanvasInteractionElement(app)
+        XCTAssertTrue(globalCanvas.waitForExistence(timeout: 8), "Missing interactive global canvas")
+        let beforeGlobalTapFrame = try XCTUnwrap(
+            globalCanvasPlayheadFrame(app),
+            "Missing pre-tap global-canvas frame"
+        )
+        let totalGlobalFrames = try XCTUnwrap(
+            globalCanvasTotalFrames(app),
+            "Missing global-canvas total frame count"
+        )
+        let currentFraction = Double(beforeGlobalTapFrame) / Double(max(totalGlobalFrames, 1))
+        let targetFraction: CGFloat = currentFraction < 0.5 ? 0.86 : 0.14
+        let globalCanvasTarget = globalCanvas.coordinate(
+            withNormalizedOffset: CGVector(dx: targetFraction, dy: 0.5)
+        )
+        globalCanvasTarget.tap()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.8))
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "physical-keyboard-contract-after-global-canvas-tap"
+        )
+        let afterGlobalTapFrame = try XCTUnwrap(
+            globalCanvasPlayheadFrame(app),
+            "Missing post-tap global-canvas frame"
+        )
+        XCTAssertGreaterThan(
+            abs(afterGlobalTapFrame - beforeGlobalTapFrame),
+            max(1, totalGlobalFrames / 5),
+            "Global-canvas tap should jump the playhead: before=\(beforeGlobalTapFrame) after=\(afterGlobalTapFrame) total=\(totalGlobalFrames)"
+        )
+        _ = activeTimelineTextInputIdentifier(app, timeout: 8)
+        assertCurrentRunDiagnosticsHaveNoKeyboardDropSignals(
+            step: "physical-keyboard-contract-after-global-canvas-tap"
         )
 
         playPauseButton.tap()
@@ -6939,6 +7224,12 @@ final class TaptionUITests: XCTestCase {
         let attachment = XCTAttachment(
             string: [
                 "initialTextInputID=\(initialTextInputID)",
+                "navigationTimeValues=\(navigationTimeValues.sorted())",
+                "beforeScrollTextInputID=\(beforeScrollTextInputID)",
+                "afterRowTapTextInputID=\(afterRowTapTextInputID)",
+                "beforeGlobalTapFrame=\(beforeGlobalTapFrame)",
+                "afterGlobalTapFrame=\(afterGlobalTapFrame)",
+                "totalGlobalFrames=\(totalGlobalFrames)",
                 "restoredTextInputID=\(restoredTextInputID)",
                 "initialKeyboardHideCount=\(initialHideCount)",
                 "finalKeyboardVisible=\(app.keyboards.firstMatch.exists)"

@@ -4,6 +4,19 @@ import Testing
 @testable import Taption
 
 struct KeyboardNavigationOverlayPolicyTests {
+    @Test func globalCanvasScrubKeepsHighPriorityWhileSoftwareKeyboardEditing() {
+        #expect(
+            GlobalCanvasScrubGesturePriorityPolicy.prefersHighPriority(
+                isTimelineTextEditingOrPreservingKeyboard: false
+            )
+        )
+        #expect(
+            GlobalCanvasScrubGesturePriorityPolicy.prefersHighPriority(
+                isTimelineTextEditingOrPreservingKeyboard: true
+            )
+        )
+    }
+
     @Test func pencilEntrySubtitleEditorSessionOverridesStaleTimelineFocusFlag() {
         #expect(
             !KeyboardNavigationOverlayPolicy.shouldSuppressSubtitleEditorRowTextFocus(
@@ -186,6 +199,25 @@ struct KeyboardNavigationOverlayPolicyTests {
                 hasPendingExplicitKeyboardHide: false,
                 isParentFocused: false
             ) == .requestEditorModeEntry
+        )
+    }
+
+    @Test func liveFirstResponderRepairsTransientParentFocusWithoutReenteringEditorMode() {
+        #expect(
+            KeyboardNavigationOverlayPolicy.subtitleTextFocusAdmissionDecision(
+                allowsFocusAcquisition: true,
+                hasPendingExplicitKeyboardHide: false,
+                isParentFocused: false,
+                isTextViewFirstResponder: true
+            ) == .acceptExistingFocus
+        )
+        #expect(
+            KeyboardNavigationOverlayPolicy.subtitleTextFocusAdmissionDecision(
+                allowsFocusAcquisition: true,
+                hasPendingExplicitKeyboardHide: true,
+                isParentFocused: false,
+                isTextViewFirstResponder: true
+            ) == .rejectExplicitKeyboardHide
         )
     }
 

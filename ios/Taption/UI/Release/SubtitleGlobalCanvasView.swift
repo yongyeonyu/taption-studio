@@ -99,6 +99,7 @@ struct SubtitleGlobalCanvasView: View, Equatable {
             .modifier(
                 GlobalCanvasScrubGestureModifier(
                     scrubGesture: scrubGesture(snapshot: snapshot, width: size.width),
+                    tapGesture: tapGesture(snapshot: snapshot, width: size.width),
                     prefersHighPriorityGesture: prefersHighPriorityScrubGesture
                 )
             )
@@ -223,6 +224,24 @@ struct SubtitleGlobalCanvasView: View, Equatable {
                 )
                 isScrubGestureActive = false
             }
+        )
+    }
+
+    private func tapGesture(
+        snapshot: SubtitleGlobalCanvasSnapshot,
+        width: CGFloat
+    ) -> AnyGesture<SpatialTapGesture.Value> {
+        AnyGesture(
+            SpatialTapGesture(coordinateSpace: .local)
+                .onEnded { value in
+                    onUserNavigationStarted()
+                    navigate(
+                        toViewportX: value.location.x,
+                        snapshot: snapshot,
+                        width: width,
+                        finished: true
+                    )
+                }
         )
     }
 
@@ -532,6 +551,7 @@ struct SubtitleGlobalCanvasView: View, Equatable {
 
 private struct GlobalCanvasScrubGestureModifier: ViewModifier {
     let scrubGesture: AnyGesture<DragGesture.Value>
+    let tapGesture: AnyGesture<SpatialTapGesture.Value>
     let prefersHighPriorityGesture: Bool
 
     func body(content: Content) -> some View {
@@ -539,10 +559,12 @@ private struct GlobalCanvasScrubGestureModifier: ViewModifier {
             content
                 .contentShape(Rectangle())
                 .highPriorityGesture(scrubGesture)
+                .highPriorityGesture(tapGesture)
         } else {
             content
                 .contentShape(Rectangle())
                 .gesture(scrubGesture)
+                .gesture(tapGesture)
         }
     }
 }

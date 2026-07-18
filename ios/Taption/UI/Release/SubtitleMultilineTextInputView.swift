@@ -211,6 +211,15 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
             context.coordinator.requestFocus(for: uiView)
         } else if !isFocused, uiView.isFirstResponder {
             context.coordinator.cancelPendingFocusRetry()
+            let focusAdmissionDecision =
+                context.coordinator.focusAdmissionDecision(for: uiView)
+            if context.coordinator.repairParentFocusFromLiveResponderIfNeeded(
+                uiView,
+                decision: focusAdmissionDecision,
+                requestStage: "representable_update"
+            ) {
+                return
+            }
             // Flicker fix (deep-research 07-18, iPad soft keyboard): during an
             // active row-to-row TRANSFER, do NOT synchronously resign the
             // outgoing view. That resign is synchronous while the incoming row's
@@ -401,6 +410,52 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
             let _ = logKeyboardLifecycleFunction()
             pendingFocusRetryWorkItem?.cancel()
             pendingFocusRetryWorkItem = nil
+        }
+
+        func focusAdmissionDecision(
+            for textView: SubtitleMultilineUITextView
+        ) -> SubtitleTextFocusAdmissionDecision {
+            let hasPendingExplicitKeyboardHide: Bool
+            if let segmentID = parent.keyboardNavigationSegmentID {
+                hasPendingExplicitKeyboardHide =
+                    parent.keyboardNavigationController.shouldSuppressRefocusAfterExplicitHide(
+                        for: segmentID
+                    )
+            } else {
+                hasPendingExplicitKeyboardHide =
+                    parent.keyboardNavigationController.isExplicitKeyboardHideSuppressionActive
+            }
+            return KeyboardNavigationOverlayPolicy.subtitleTextFocusAdmissionDecision(
+                allowsFocusAcquisition: parent.allowsFocusAcquisition,
+                hasPendingExplicitKeyboardHide: hasPendingExplicitKeyboardHide,
+                isParentFocused: parent.isFocused,
+                isTextViewFirstResponder: textView.isFirstResponder
+            )
+        }
+
+        @discardableResult
+        func repairParentFocusFromLiveResponderIfNeeded(
+            _ textView: SubtitleMultilineUITextView,
+            decision: SubtitleTextFocusAdmissionDecision,
+            requestStage: String
+        ) -> Bool {
+            guard decision == .acceptExistingFocus,
+                  textView.isFirstResponder,
+                  !parent.isFocused else {
+                return false
+            }
+            // UIKit still owns the active input. SwiftUI can publish a stale
+            // false FocusState at the end of a preserving trackpad gesture.
+            // Repair that binding before `updateUIView` resigns the only live
+            // responder and starts a keyboard-down animation.
+            parent.isFocused = true
+            logTextFocusEvent(
+                phase: "repaired_parent_focus_from_live_responder",
+                textView: textView,
+                fields: ["request_stage": .string(requestStage)],
+                flush: true
+            )
+            return true
         }
 
         private func scheduleFocusRetry(
@@ -699,26 +754,17 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
 
         func textViewShouldBeginEditing(_ textView: UITextView) -> Bool {
             let _ = logKeyboardLifecycleFunction()
-            let hasPendingExplicitKeyboardHide: Bool
-            if let segmentID = parent.keyboardNavigationSegmentID {
-                hasPendingExplicitKeyboardHide =
-                    parent.keyboardNavigationController.shouldSuppressRefocusAfterExplicitHide(
-                        for: segmentID
-                    )
-            } else {
-                hasPendingExplicitKeyboardHide =
-                    parent.keyboardNavigationController.isExplicitKeyboardHideSuppressionActive
+            guard let subtitleTextView = textView as? SubtitleMultilineUITextView else {
+                return false
             }
-            let decision = KeyboardNavigationOverlayPolicy.subtitleTextFocusAdmissionDecision(
-                allowsFocusAcquisition: parent.allowsFocusAcquisition,
-                hasPendingExplicitKeyboardHide: hasPendingExplicitKeyboardHide,
-                isParentFocused: parent.isFocused
-            )
+            let decision = focusAdmissionDecision(for: subtitleTextView)
             let acceptsImmediately = decision == .acceptExistingFocus
             let requestsEditorModeEntry = decision == .requestEditorModeEntry
+            let hasPendingExplicitKeyboardHide =
+                decision == .rejectExplicitKeyboardHide
             logTextFocusEvent(
                 phase: "should_begin_editing",
-                textView: textView,
+                textView: subtitleTextView,
                 fields: [
                     "accepts_immediately": .bool(acceptsImmediately),
                     "will_request_editor_mode_entry": .bool(requestsEditorModeEntry),
@@ -730,6 +776,11 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
             )
             switch decision {
             case .acceptExistingFocus:
+                repairParentFocusFromLiveResponderIfNeeded(
+                    subtitleTextView,
+                    decision: decision,
+                    requestStage: "should_begin_editing"
+                )
                 return true
             case .requestEditorModeEntry:
                 parent.onFocusRequested?()

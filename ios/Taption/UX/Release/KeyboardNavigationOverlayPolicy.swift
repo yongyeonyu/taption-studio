@@ -22,6 +22,19 @@ nonisolated enum KeyboardNavigationOverlayMode: String, Equatable, Sendable {
     }
 }
 
+nonisolated enum GlobalCanvasScrubGesturePriorityPolicy {
+    /// The global canvas is an explicit timeline navigation surface in both
+    /// normal and software-keyboard editing modes. Downgrading its zero-distance
+    /// drag while editing lets the surrounding timeline gesture win, so taps no
+    /// longer move the playhead. Keyboard preservation is owned by the text-input
+    /// controller and must not be implemented by weakening this gesture.
+    static func prefersHighPriority(
+        isTimelineTextEditingOrPreservingKeyboard: Bool
+    ) -> Bool {
+        true
+    }
+}
+
 nonisolated enum KeyboardNavigationOverlayVerticalDirection: Sendable {
     case up
     case down
@@ -91,7 +104,8 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
     static func subtitleTextFocusAdmissionDecision(
         allowsFocusAcquisition: Bool,
         hasPendingExplicitKeyboardHide: Bool,
-        isParentFocused: Bool
+        isParentFocused: Bool,
+        isTextViewFirstResponder: Bool = false
     ) -> SubtitleTextFocusAdmissionDecision {
         let _ = logKeyboardLifecycleFunction()
         if hasPendingExplicitKeyboardHide {
@@ -100,7 +114,13 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
         guard allowsFocusAcquisition else {
             return .rejectDisallowedAcquisition
         }
-        return isParentFocused
+        // A fast trackpad scrub can publish a transient SwiftUI FocusState=false
+        // while the same UIKit text view still owns first responder. Asking the
+        // editor to enter editing again in that state tears down the responder
+        // surface, emits keyboardWillHide, and can be mistaken for the user's
+        // explicit keyboard-hide action. The live responder is authoritative:
+        // keep it and let the representable repair the parent focus binding.
+        return isParentFocused || isTextViewFirstResponder
             ? .acceptExistingFocus
             : .requestEditorModeEntry
     }

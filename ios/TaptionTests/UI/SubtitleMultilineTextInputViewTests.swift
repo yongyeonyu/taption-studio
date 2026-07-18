@@ -412,4 +412,93 @@ struct SubtitleMultilineTextInputViewTests {
         #expect(focusRequestCount == 0)
         #expect(!focusedValue)
     }
+
+    @MainActor
+    @Test func liveResponderRepairsParentFocusWithoutRequestingEditorEntry() {
+        var textValue = "hello"
+        let bindingText = Binding<String>(
+            get: { textValue },
+            set: { textValue = $0 }
+        )
+        var focusedValue = false
+        let bindingFocused = Binding<Bool>(
+            get: { focusedValue },
+            set: { focusedValue = $0 }
+        )
+        var focusRequestCount = 0
+        let view = SubtitleMultilineTextInputView(
+            text: bindingText,
+            isFocused: bindingFocused,
+            font: .systemFont(ofSize: 16),
+            textColor: .white,
+            accessibilityIdentifier: "test.focus.live_responder",
+            keyboardNavigationController: EditorTextInputNavigationController(),
+            onFocusRequested: { focusRequestCount += 1 }
+        )
+        let coordinator = view.makeCoordinator()
+        let textView = SubtitleMultilineUITextView(
+            frame: CGRect(x: 0, y: 0, width: 240, height: 80)
+        )
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 240))
+        let rootViewController = UIViewController()
+        window.rootViewController = rootViewController
+        rootViewController.view.addSubview(textView)
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+
+        #expect(textView.becomeFirstResponder())
+        textView.delegate = coordinator
+        focusedValue = false
+
+        #expect(coordinator.textViewShouldBeginEditing(textView))
+        #expect(focusedValue)
+        #expect(focusRequestCount == 0)
+        #expect(textView.isFirstResponder)
+    }
+
+    @MainActor
+    @Test func representableUpdateKeepsLiveResponderWhenSwiftUIFocusBrieflyDrops() {
+        var textValue = "hello"
+        let bindingText = Binding<String>(
+            get: { textValue },
+            set: { textValue = $0 }
+        )
+        var focusedValue = false
+        let bindingFocused = Binding<Bool>(
+            get: { focusedValue },
+            set: { focusedValue = $0 }
+        )
+        let view = SubtitleMultilineTextInputView(
+            text: bindingText,
+            isFocused: bindingFocused,
+            font: .systemFont(ofSize: 16),
+            textColor: .white,
+            accessibilityIdentifier: "test.focus.representable_update",
+            keyboardNavigationController: EditorTextInputNavigationController()
+        )
+        let coordinator = view.makeCoordinator()
+        let textView = SubtitleMultilineUITextView(
+            frame: CGRect(x: 0, y: 0, width: 240, height: 80)
+        )
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 240))
+        let rootViewController = UIViewController()
+        window.rootViewController = rootViewController
+        rootViewController.view.addSubview(textView)
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+
+        #expect(textView.becomeFirstResponder())
+        focusedValue = false
+        let decision = coordinator.focusAdmissionDecision(for: textView)
+
+        #expect(
+            coordinator.repairParentFocusFromLiveResponderIfNeeded(
+                textView,
+                decision: decision,
+                requestStage: "representable_update"
+            )
+        )
+        #expect(focusedValue)
+        #expect(textView.isFirstResponder)
+    }
 }

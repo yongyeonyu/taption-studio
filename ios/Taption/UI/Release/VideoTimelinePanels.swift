@@ -303,7 +303,11 @@ struct SubtitleSegmentsPanelView: View {
             selectedNLEClipID: context.selectedNLEClipID,
             timelineMarkers: context.timelineMarkers,
             showsPlayheadIndicator: true,
-            prefersHighPriorityScrubGesture: !context.isTimelineTextEditingOrPreservingKeyboard,
+            prefersHighPriorityScrubGesture:
+                GlobalCanvasScrubGesturePriorityPolicy.prefersHighPriority(
+                    isTimelineTextEditingOrPreservingKeyboard:
+                        context.isTimelineTextEditingOrPreservingKeyboard
+                ),
             onUserNavigationStarted: callbacks.onUserNavigationStarted,
             onScrubFrame: callbacks.onScrubToFrame
         )
