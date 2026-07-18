@@ -256,15 +256,25 @@ enum PlayheadUnifiedOverlayPlacementPolicy {
                 subtitleX = clampedOrigin(width - sideInset - subtitleWidth, widgetWidth: subtitleWidth, viewportWidth: width)
                 timeX = clampedOrigin(subtitleX - widgetGap - timeWidth, widgetWidth: timeWidth, viewportWidth: width)
             } else {
-                // Owner B6b (07-18): the time/frame badge hugs the RIGHT side of the
-                // playhead tail; the subtitle preview follows immediately to its
-                // right (previously the time badge sat to the left of the tail).
-                timeX = clampedOrigin(x + playheadGap, widgetWidth: timeWidth, viewportWidth: width)
-                subtitleX = clampedOrigin(timeX + timeWidth + widgetGap, widgetWidth: subtitleWidth, viewportWidth: width)
+                // Owner 07-18: time/frame hugs the LEFT side of the playhead;
+                // subtitle preview starts immediately on its RIGHT.
+                timeX = clampedOrigin(
+                    x - playheadGap - timeWidth,
+                    widgetWidth: timeWidth,
+                    viewportWidth: width
+                )
+                subtitleX = clampedOrigin(
+                    x + playheadGap,
+                    widgetWidth: subtitleWidth,
+                    viewportWidth: width
+                )
             }
         } else if showTime {
-            // Owner B6b (07-18): time/frame badge sits immediately right of the tail.
-            timeX = clampedOrigin(x + playheadGap, widgetWidth: timeWidth, viewportWidth: width)
+            timeX = clampedOrigin(
+                x - playheadGap - timeWidth,
+                widgetWidth: timeWidth,
+                viewportWidth: width
+            )
         } else if showSubtitle {
             subtitleX = clampedOrigin(x + playheadGap, widgetWidth: subtitleWidth, viewportWidth: width)
         }
@@ -325,7 +335,7 @@ enum PlayheadUnifiedOverlayPlacementPolicy {
     }
 }
 
-// Decoupled Time/Frame Widget (owner B6b: placed on the right of tail line)
+// Decoupled Time/Frame Widget (placed on the left of the tail line)
 struct PlayheadTimeFrameWidget: View {
     let timeText: String
     let frameText: String
@@ -442,6 +452,7 @@ struct PlayheadUnifiedOverlayView: View {
 
     var body: some View {
         let showTime = settings.showsTimeFrameWidget
+            && settings.timeFrameWidgetLocation == .playhead
         let showSub = settings.showsSubtitlePreviewWidget
         let placement = PlayheadUnifiedOverlayPlacementPolicy.resolve(
             showTime: showTime,

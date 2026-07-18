@@ -169,6 +169,33 @@ struct ContentView: View {
         }
     }
 
+    @ViewBuilder
+    private var projectBrowserOverlay: some View {
+        if !model.previewMode, model.isProjectBrowserPresented {
+            GeometryReader { proxy in
+                let panelWidth = min(
+                    max(1, proxy.size.width - 32),
+                    max(360, proxy.size.width * 0.62)
+                )
+                let panelHeight = min(
+                    max(1, proxy.size.height - 32),
+                    max(420, proxy.size.height * 0.76)
+                )
+                ZStack {
+                    Color.black.opacity(0.62)
+                        .ignoresSafeArea()
+
+                    projectBrowserSheet
+                        .frame(width: panelWidth, height: panelHeight)
+                        .shadow(color: Color.black.opacity(0.72), radius: 18, x: 0, y: 10)
+                }
+                .frame(width: proxy.size.width, height: proxy.size.height)
+            }
+            .transition(.opacity)
+            .zIndex(1_000)
+        }
+    }
+
 
 
     private var lumaPromptTitle: String {
@@ -402,11 +429,7 @@ struct ContentView: View {
         )
         #endif
         mainNavigationStack
-            .sheet(
-                isPresented: model.previewMode ? .constant(false) : $model.isProjectBrowserPresented
-            ) {
-                projectBrowserSheet
-            }
+            .overlay { projectBrowserOverlay }
             .onReceive(
                 NotificationCenter.default.publisher(
                     for: .taptionAdaptiveEditorPresentationQualityDidChange

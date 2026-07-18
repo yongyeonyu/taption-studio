@@ -730,3 +730,10 @@
 "New subtitle" = "새 자막";
 "Move all subsequent subtitles" = "이후 자막 모두 이동";
 "Saving project..." = "프로젝트 저장 중...";
+
+"settings.time_frame_widget.detail" = "현재 시간과 프레임 표시 위치를 하나만 선택합니다.";
+"Choose the single location for the current time and frame indicator." = "현재 시간과 프레임 표시 위치를 하나만 선택합니다.";
+"settings.time_frame_widget.playhead" = "플레이해드";
+"Playhead" = "플레이해드";
+"settings.time_frame_widget.video" = "비디오위젯";
+"Video Widget" = "비디오위젯";

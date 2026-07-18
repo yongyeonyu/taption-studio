@@ -607,7 +607,10 @@ extension EditorCanvasView {
                     onDeleteNLEClipFromVideoPlayer()
                 },
                 phoneTopMenuOverlay: AnyView(phoneVideoOverlayMainMenuButton()),
-                topMenuRailLift: topReservedHeight
+                topMenuRailLift: topReservedHeight,
+                videoHorizontalAlignment: editorUIMode == .landscapeEditing
+                    ? .center
+                    : .leading
             )
             // .clipped() removed: blocks UIKit gesture delivery to volume slider
             .overlay {

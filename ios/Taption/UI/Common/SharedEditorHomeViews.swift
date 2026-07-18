@@ -140,7 +140,7 @@ struct ProjectBrowserView: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Self.panelBackground.ignoresSafeArea())
+        .background(Self.panelBackground)
         // Shared-popup archetype (SubtitleImportRepairPopupView): square accent
         // border framing the near-black surface. A drop shadow is part of that
         // archetype for floating cards, but is a no-op for this full-bleed sheet
@@ -148,7 +148,6 @@ struct ProjectBrowserView: View {
         .overlay(
             Rectangle()
                 .stroke(editorInterfaceSettings.palette.accentPrimaryBorder, lineWidth: 1)
-                .ignoresSafeArea()
         )
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("sheet.project_browser")
@@ -306,6 +305,7 @@ struct ProjectBrowserView: View {
         HStack(spacing: 12) {
             ProjectCardThumbnailView(
                 videoPath: entry.videoPath,
+                posterFrame: entry.thumbnailFrame,
                 accent: editorInterfaceSettings.palette.accentPrimary
             )
 
@@ -316,7 +316,7 @@ struct ProjectBrowserView: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
 
-                Text(entry.folderDisplayName)
+                Text(entry.lastEditedDisplayText)
                     .font(.system(size: 12, weight: .medium, design: .monospaced))
                     .foregroundStyle(Color.white.opacity(0.68))
                     .lineLimit(1)
@@ -339,7 +339,7 @@ struct ProjectBrowserView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
         .background(Color.white.opacity(0.045))
         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         .overlay(

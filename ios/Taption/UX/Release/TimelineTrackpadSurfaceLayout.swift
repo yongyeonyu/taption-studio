@@ -3,14 +3,17 @@ import CoreGraphics
 nonisolated struct TimelineTrackpadSurfaceLayout: Equatable {
     static let specialAreaStrokeOpacity: CGFloat = 0.88
     static let toolButtonSize: CGFloat = 28
-    static let toolButtonSpacing: CGFloat = 10
+    /// One shared visual gap owns button-to-button, toolbar-to-card, top,
+    /// trailing and bottom spacing in the control rail.
+    static let controlMargin: CGFloat = 5
+    static let toolButtonSpacing: CGFloat = controlMargin
     static let toolButtonCount = 4
-    static let controlColumnTopInset: CGFloat = 5
+    static let controlColumnTopInset: CGFloat = controlMargin
     /// Owner: the zoom + special-control stack keeps the same margin from
     /// the trailing edge as it does from the top edge.
     static let controlColumnTrailingInset: CGFloat = controlColumnTopInset
-    static let controlColumnSpacing: CGFloat = 8
-    static let specialAreaBottomInset: CGFloat = 5
+    static let controlColumnSpacing: CGFloat = controlMargin
+    static let specialAreaBottomInset: CGFloat = controlMargin
     static let specialAreaRowCount = 2
     static let compactSpecialAreaHeight: CGFloat = 112
     static let playPauseIconSize: CGFloat = 16

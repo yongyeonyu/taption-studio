@@ -7,6 +7,12 @@ import os
 
 let videoPlayerPanelLogger = Logger(subsystem: "com.taption.app", category: "VideoPlayerPanel")
 
+nonisolated enum VideoPlayerPanelHorizontalAlignment: Equatable, Sendable {
+    case leading
+    case center
+    case trailing
+}
+
 nonisolated enum VideoPlayerPanelViewportPolicy {
     static let videoAspectRatio: CGFloat = 16.0 / 9.0
     // Owner: the top controls live in a slim menu-bar band; the video's top
@@ -36,7 +42,8 @@ nonisolated enum VideoPlayerPanelViewportPolicy {
         in size: CGSize,
         compact: Bool,
         topMenuRailLift: CGFloat,
-        sourceSize: CGSize? = nil
+        sourceSize: CGSize? = nil,
+        horizontalAlignment: VideoPlayerPanelHorizontalAlignment = .leading
     ) -> CGRect {
         guard size.width.isFinite,
               size.height.isFinite,
@@ -53,9 +60,10 @@ nonisolated enum VideoPlayerPanelViewportPolicy {
             max(0, size.height - 1)
         )
         let height = max(1, size.height - baselineY)
-        // ui357-B1: the container is sized to the LOADED SOURCE aspect ratio and
-        // right-aligned under the menu rail, so the video fills it edge-to-edge
-        // with no left blank band and no crop. It still never exceeds the widget:
+        // The container is sized to the LOADED SOURCE aspect ratio and aligned
+        // by the owning layout mode: normal mode snaps it leading, while
+        // software-keyboard edit mode centers it in its reserved player box.
+        // It still never exceeds the widget:
         // when the source-aspect width would overflow, the stage clamps to the
         // full width and the video aspect-fits (letterboxes) inside via
         // VideoCanvasDisplayLayout.guideRect rather than leaving the frame. The
@@ -63,8 +71,16 @@ nonisolated enum VideoPlayerPanelViewportPolicy {
         // default split hugs the frame instead of pillarboxing a 16:9 stage.
         let aspect = resolvedSourceAspectRatio(sourceSize)
         let width = min(max(1, height * aspect), size.width)
-        let rightAlignedX = max(0, size.width - width)
-        return CGRect(x: rightAlignedX, y: baselineY, width: width, height: height)
+        let x: CGFloat
+        switch horizontalAlignment {
+        case .leading:
+            x = 0
+        case .center:
+            x = max(0, (size.width - width) / 2)
+        case .trailing:
+            x = max(0, size.width - width)
+        }
+        return CGRect(x: x, y: baselineY, width: width, height: height)
     }
 }
 
@@ -132,6 +148,7 @@ struct VideoPlayerPanelView: View {
     let onDeleteNLEClip: () -> Void
     var phoneTopMenuOverlay: AnyView? = nil
     var topMenuRailLift: CGFloat = 0
+    var videoHorizontalAlignment: VideoPlayerPanelHorizontalAlignment = .leading
     @State private var transientCenterOverlaySymbolName: String?
     @State private var transientCenterOverlayVisible = false
     @State private var transientCenterOverlayScale: CGFloat = 0.82
@@ -168,7 +185,8 @@ struct VideoPlayerPanelView: View {
                     in: proxy.size,
                     compact: compact,
                     topMenuRailLift: topMenuRailLift,
-                    sourceSize: videoState.resolution
+                    sourceSize: videoState.resolution,
+                    horizontalAlignment: videoHorizontalAlignment
                 )
                 let localVideoContainerRect = CGRect(origin: .zero, size: safeVideoRect.size)
                 let activeVideoCanvasDisplaySettings = liveCanvasAdjustmentPreview ?? videoCanvasDisplaySettings
@@ -423,7 +441,9 @@ struct VideoPlayerPanelView: View {
                     .accessibilityIdentifier("button.video.seek_zero")
                 }
                 .overlay(alignment: .bottomLeading) {
-                    if isVideoLoaded {
+                    if isVideoLoaded,
+                       editorInterfaceSettings.showsTimeFrameWidget,
+                       editorInterfaceSettings.timeFrameWidgetLocation == .videoWidget {
                         // Leaf view owns the per-frame playback subscription so
                         // the whole video panel body no longer re-evaluates on
                         // every playback tick.
@@ -433,6 +453,15 @@ struct VideoPlayerPanelView: View {
                             isPlaying: isPlaying,
                             compact: compact,
                             onRequestFrameJump: onRequestFrameJump
+                        )
+                        // In normal mode the ㄴ resize handle owns the player's
+                        // lower-left corner. Lift the badge immediately above
+                        // it; edit mode uses a mirrored lower-right handle.
+                        .padding(
+                            .bottom,
+                            videoHorizontalAlignment == .leading
+                                ? EditorLayoutSplitHandleMetrics.handleSize
+                                : 2
                         )
                     }
                 }
@@ -738,13 +767,15 @@ struct VideoPlayerPanelView: View {
         in size: CGSize,
         compact: Bool,
         topMenuRailLift: CGFloat,
-        sourceSize: CGSize
+        sourceSize: CGSize,
+        horizontalAlignment: VideoPlayerPanelHorizontalAlignment
     ) -> CGRect {
         VideoPlayerPanelViewportPolicy.baselineAlignedVideoRect(
             in: size,
             compact: compact,
             topMenuRailLift: topMenuRailLift,
-            sourceSize: sourceSize
+            sourceSize: sourceSize,
+            horizontalAlignment: horizontalAlignment
         )
     }
 

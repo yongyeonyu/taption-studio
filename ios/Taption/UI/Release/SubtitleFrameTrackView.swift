@@ -1681,7 +1681,9 @@ struct SubtitleFrameTrackView: View, Equatable {
                 dynamicFillOverlayCount: dynamicFillOverlayPrimitives.count,
                 subtitleTailOverlayCount: playheadTailPrimitives.count,
                 playheadOverlayCount: context.showsPlayheadLine ? 1 : 0,
-                frameTimeWidgetOverlayCount: context.showsPlayheadLine && editorInterfaceSettings.showsTimeFrameWidget ? 1 : 0,
+                frameTimeWidgetOverlayCount: context.showsPlayheadLine
+                    && editorInterfaceSettings.showsTimeFrameWidget
+                    && editorInterfaceSettings.timeFrameWidgetLocation == .playhead ? 1 : 0,
                 subtitlePreviewWidgetOverlayCount: context.showsPlayheadLine && editorInterfaceSettings.showsSubtitlePreviewWidget ? 1 : 0
             )
             let localizedPlaybackPrimitiveCount: Int = {

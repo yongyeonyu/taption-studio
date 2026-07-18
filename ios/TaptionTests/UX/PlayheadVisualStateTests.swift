@@ -223,9 +223,9 @@ struct PlayheadVisualStateTests {
         )
     }
 
-    @Test func timeFrameWidgetPlacementStaysRightOfPlayheadWhenSpaceAllows() {
-        // Owner B6b (07-18): the time/frame badge now hugs the RIGHT side of the
-        // playhead tail (previously it sat to the left).
+    @Test func timeFrameWidgetPlacementStaysLeftOfPlayheadWhenSpaceAllows() {
+        // Owner 07-18: the time/frame badge hugs the LEFT side of the
+        // playhead tail.
         let placement = PlayheadUnifiedOverlayPlacementPolicy.resolve(
             showTime: true,
             showSubtitle: false,
@@ -235,8 +235,13 @@ struct PlayheadVisualStateTests {
             measuredSubtitleWidth: 80
         )
 
-        #expect(placement.timeX == 220 + PlayheadUnifiedOverlayPlacementPolicy.playheadGap)
-        #expect(placement.timeX >= 220)
+        #expect(
+            placement.timeX
+                == 220
+                    - PlayheadUnifiedOverlayPlacementPolicy.playheadGap
+                    - placement.timeWidth
+        )
+        #expect(placement.timeX + placement.timeWidth <= 220)
         #expect(placement.timeX + placement.timeWidth <= 640 - PlayheadUnifiedOverlayPlacementPolicy.sideInset)
     }
 

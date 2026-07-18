@@ -353,7 +353,7 @@ struct SubtitleSegmentsPanelView: View {
             let progress = logMax > logMin ? (logCurrent - logMin) / (logMax - logMin) : 0.0
             return Int((progress * 100).rounded())
         }()
-        return HStack(spacing: 10) {
+        return HStack(spacing: TimelineTrackpadSurfaceLayout.toolButtonSpacing) {
             SegmentToolButton(
                 systemName: "plus",
                 accessibilityID: "button.trackpad.zoom_in",
@@ -1310,6 +1310,7 @@ struct NLEClipStripView: View {
     @Binding var viewportState: TimelineViewportState
     let dragCoordinateSpaceName: String
     let currentFrame: Int
+    let isPlaying: Bool
     /// The filename rail stays 34pt tall, while trim arrows center within the
     /// full waveform clip surface to match subtitle-segment arrow placement.
     var trimHandleSurfaceHeight: CGFloat = Self.height
@@ -1476,8 +1477,11 @@ struct NLEClipStripView: View {
             .accessibilityIdentifier("button.nle_clip.\(block.id)")
             .zIndex(0)
 
-            if NLEClipTrimHandlesVisualPolicy.isEnabled,
-               block.isSelected,
+            if NLEClipTrimArrowPlaybackVisibilityPolicy.shows(
+                isFeatureEnabled: NLEClipTrimHandlesVisualPolicy.isEnabled,
+                isSelected: block.isSelected,
+                isPlaying: isPlaying
+            ),
                let selectedAvailability,
                selectedAvailability.clipID == block.id {
                 clipTrimDragHandles(
@@ -2038,6 +2042,20 @@ struct NLEClipStripView: View {
             contentWidth: layout.contentWidth,
             viewportWidth: layout.viewportWidth
         )
+    }
+}
+
+/// Selected clip arrows are interaction chrome, not playback content. Keeping
+/// them out of the 60/120Hz playback body prevents their gesture graph and
+/// shadows from being rebuilt on each clock tick; they return immediately when
+/// playback stops or when a clip is selected while idle.
+nonisolated enum NLEClipTrimArrowPlaybackVisibilityPolicy {
+    static func shows(
+        isFeatureEnabled: Bool,
+        isSelected: Bool,
+        isPlaying: Bool
+    ) -> Bool {
+        isFeatureEnabled && isSelected && !isPlaying
     }
 }
 

@@ -57,6 +57,14 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         case frame
     }
 
+    /// Exactly one owner renders the time/frame badge. This replaces the old
+    /// independent show/hide behavior that could leave duplicate badges on the
+    /// video widget and playhead at the same time.
+    enum TimeFrameWidgetLocation: String, CaseIterable, Codable, Sendable {
+        case playhead
+        case videoWidget
+    }
+
     private enum CodingKeys: String, CodingKey {
         case invertsTrackpadDirection
         case whiteModeEnabled
@@ -77,6 +85,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         case zoomWindowDurationSeconds
         case subtitleSaveFormat
         case showsTimeFrameWidget
+        case timeFrameWidgetLocation
         case showsSubtitlePreviewWidget
         case waveformVADEnabled
         case waveformVADNoiseSuppressionEnabled
@@ -151,6 +160,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     var zoomWindowDurationSeconds = defaultZoomWindowDurationSeconds
     var subtitleSaveFormat: SubtitleSaveFormat = .plain
     var showsTimeFrameWidget = true
+    var timeFrameWidgetLocation: TimeFrameWidgetLocation = .playhead
     var showsSubtitlePreviewWidget = true
     var waveformVADEnabled = defaultWaveformVADEnabled
     var waveformVADNoiseSuppressionEnabled = defaultWaveformVADNoiseSuppressionEnabled
@@ -189,6 +199,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         rawZoomWindowDurationSeconds: Double,
         rawSubtitleSaveFormat: SubtitleSaveFormat,
         rawShowsTimeFrameWidget: Bool,
+        rawTimeFrameWidgetLocation: TimeFrameWidgetLocation,
         rawShowsSubtitlePreviewWidget: Bool,
         rawWaveformVADEnabled: Bool,
         rawWaveformVADNoiseSuppressionEnabled: Bool,
@@ -219,7 +230,12 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         portraitKeyboardPosition = rawPortraitKeyboardPosition
         zoomWindowDurationSeconds = Self.clampedZoomWindowDurationSeconds(rawZoomWindowDurationSeconds)
         subtitleSaveFormat = rawSubtitleSaveFormat
-        showsTimeFrameWidget = rawShowsTimeFrameWidget
+        // The owner replaced the legacy visibility toggle with an exclusive
+        // location choice. Keep decoding the old bit for schema compatibility,
+        // but every normalized setting now renders the badge at exactly one
+        // selected surface.
+        showsTimeFrameWidget = true
+        timeFrameWidgetLocation = rawTimeFrameWidgetLocation
         showsSubtitlePreviewWidget = rawShowsSubtitlePreviewWidget
         waveformVADEnabled = rawWaveformVADEnabled
         waveformVADNoiseSuppressionEnabled = rawWaveformVADNoiseSuppressionEnabled
@@ -253,6 +269,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         zoomWindowDurationSeconds: Double = defaultZoomWindowDurationSeconds,
         subtitleSaveFormat: SubtitleSaveFormat = .plain,
         showsTimeFrameWidget: Bool = true,
+        timeFrameWidgetLocation: TimeFrameWidgetLocation = .playhead,
         showsSubtitlePreviewWidget: Bool = true,
         waveformVADEnabled: Bool = defaultWaveformVADEnabled,
         waveformVADNoiseSuppressionEnabled: Bool = defaultWaveformVADNoiseSuppressionEnabled,
@@ -285,6 +302,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawZoomWindowDurationSeconds: zoomWindowDurationSeconds,
             rawSubtitleSaveFormat: subtitleSaveFormat,
             rawShowsTimeFrameWidget: showsTimeFrameWidget,
+            rawTimeFrameWidgetLocation: timeFrameWidgetLocation,
             rawShowsSubtitlePreviewWidget: showsSubtitlePreviewWidget,
             rawWaveformVADEnabled: waveformVADEnabled,
             rawWaveformVADNoiseSuppressionEnabled: waveformVADNoiseSuppressionEnabled,
@@ -320,6 +338,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawZoomWindowDurationSeconds: zoomWindowDurationSeconds,
             rawSubtitleSaveFormat: subtitleSaveFormat,
             rawShowsTimeFrameWidget: showsTimeFrameWidget,
+            rawTimeFrameWidgetLocation: timeFrameWidgetLocation,
             rawShowsSubtitlePreviewWidget: showsSubtitlePreviewWidget,
             rawWaveformVADEnabled: waveformVADEnabled,
             rawWaveformVADNoiseSuppressionEnabled: waveformVADNoiseSuppressionEnabled,
@@ -526,6 +545,15 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         return copy.normalized
     }
 
+    func updatingTimeFrameWidgetLocation(
+        _ location: TimeFrameWidgetLocation
+    ) -> EditorInterfaceSettings {
+        var copy = self
+        copy.showsTimeFrameWidget = true
+        copy.timeFrameWidgetLocation = location
+        return copy.normalized
+    }
+
     func updatingShowsSubtitlePreviewWidget(_ show: Bool) -> EditorInterfaceSettings {
         var copy = self
         copy.showsSubtitlePreviewWidget = show
@@ -645,6 +673,10 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         let zoomWindowDurationSeconds = try container.decodeIfPresent(Double.self, forKey: .zoomWindowDurationSeconds) ?? Self.defaultZoomWindowDurationSeconds
         let subtitleSaveFormat = try container.decodeIfPresent(SubtitleSaveFormat.self, forKey: .subtitleSaveFormat) ?? .plain
         let showsTimeFrameWidget = try container.decodeIfPresent(Bool.self, forKey: .showsTimeFrameWidget) ?? true
+        let timeFrameWidgetLocation = try container.decodeIfPresent(
+            TimeFrameWidgetLocation.self,
+            forKey: .timeFrameWidgetLocation
+        ) ?? .playhead
         let showsSubtitlePreviewWidget = try container.decodeIfPresent(Bool.self, forKey: .showsSubtitlePreviewWidget) ?? true
         let waveformVADEnabled = try container.decodeIfPresent(Bool.self, forKey: .waveformVADEnabled) ?? Self.defaultWaveformVADEnabled
         let waveformVADNoiseSuppressionEnabled = try container.decodeIfPresent(Bool.self, forKey: .waveformVADNoiseSuppressionEnabled) ?? Self.defaultWaveformVADNoiseSuppressionEnabled
@@ -683,6 +715,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawZoomWindowDurationSeconds: zoomWindowDurationSeconds,
             rawSubtitleSaveFormat: subtitleSaveFormat,
             rawShowsTimeFrameWidget: showsTimeFrameWidget,
+            rawTimeFrameWidgetLocation: timeFrameWidgetLocation,
             rawShowsSubtitlePreviewWidget: showsSubtitlePreviewWidget,
             rawWaveformVADEnabled: waveformVADEnabled,
             rawWaveformVADNoiseSuppressionEnabled: waveformVADNoiseSuppressionEnabled,
@@ -721,6 +754,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         try container.encode(normalized.zoomWindowDurationSeconds, forKey: .zoomWindowDurationSeconds)
         try container.encode(normalized.subtitleSaveFormat, forKey: .subtitleSaveFormat)
         try container.encode(normalized.showsTimeFrameWidget, forKey: .showsTimeFrameWidget)
+        try container.encode(normalized.timeFrameWidgetLocation, forKey: .timeFrameWidgetLocation)
         try container.encode(normalized.showsSubtitlePreviewWidget, forKey: .showsSubtitlePreviewWidget)
         try container.encode(normalized.waveformVADEnabled, forKey: .waveformVADEnabled)
         try container.encode(normalized.waveformVADNoiseSuppressionEnabled, forKey: .waveformVADNoiseSuppressionEnabled)

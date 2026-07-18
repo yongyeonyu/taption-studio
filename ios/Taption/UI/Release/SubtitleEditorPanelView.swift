@@ -474,7 +474,15 @@ struct SubtitleEditorPanelView: View {
         // Owner: the rail sits inside the slim top menu-bar band, bottom
         // aligned to the content line together with the video-side controls.
         .padding(.top, SubtitleEditorPanelLayoutMetrics.topActionRailTopPadding)
-        .padding(.trailing, 6)
+        // Match the Del column's physical trailing edge, leaving the same
+        // clearance for the always-visible scrollbar instead of floating over
+        // the split rail.
+        .padding(
+            .trailing,
+            SubtitleEditorPanelLayoutMetrics.scrollbarClearanceFromRows
+                + SubtitleEditorPanelLayoutMetrics.rowContentTrailingPadding
+                + 2
+        )
         .offset(
             y: EditorTopChromePresentation.menuRailVerticalOffset(
                 topReservedHeight: topMenuRailLift

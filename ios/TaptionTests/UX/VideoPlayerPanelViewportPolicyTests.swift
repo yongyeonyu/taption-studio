@@ -2,7 +2,7 @@ import CoreGraphics
 import Testing
 @testable import Taption
 
-/// Owner invariant: the video container may prefer a right-aligned 16:9
+/// Owner invariant: the normal-mode video container prefers a leading 16:9
 /// stage, but it must never exceed the widget frame — the old unclamped
 /// width pushed minX negative and the widget edge cropped the video's left
 /// side on default (narrower-than-16:9) frames.
@@ -33,7 +33,7 @@ struct VideoPlayerPanelViewportPolicyTests {
         #expect(rect.maxX <= 720 + 0.0001)
     }
 
-    @Test func wideWidgetKeepsTheRightAligned16By9Stage() {
+    @Test func wideWidgetKeepsTheLeading16By9Stage() {
         let size = CGSize(width: 1_200, height: 500)
         let rect = VideoPlayerPanelViewportPolicy.baselineAlignedVideoRect(
             in: size,
@@ -41,11 +41,10 @@ struct VideoPlayerPanelViewportPolicyTests {
             topMenuRailLift: 20
         )
 
-        // Enough horizontal room: the classic behavior survives — a 16:9
-        // stage hugging the right edge.
+        // Enough horizontal room: the normal-mode stage hugs the left edge.
         #expect(abs((rect.width / rect.height) - (16.0 / 9.0)) <= 0.0001)
-        #expect(abs(rect.maxX - size.width) <= 0.0001)
-        #expect(rect.minX > 0)
+        #expect(rect.minX == 0)
+        #expect(rect.maxX < size.width)
     }
 
     @Test func inlineMenuRailReservesOnlyTheVisibleMenuOverlap() {
@@ -58,7 +57,7 @@ struct VideoPlayerPanelViewportPolicyTests {
 
         #expect(abs(rect.minY - (VideoPlayerPanelViewportPolicy.menuRailControlHeight - 20)) <= 0.0001)
         #expect(abs(rect.height - (size.height - rect.minY)) <= 0.0001)
-        #expect(abs(rect.maxX - size.width) <= 0.0001)
+        #expect(rect.minX == 0)
         // The preferred 16:9 width exceeds this widget, so the stage clamps
         // to the widget width instead of preserving the aspect ratio (the
         // video itself aspect-fits inside via the canvas guide rect).
@@ -103,13 +102,12 @@ struct VideoPlayerPanelViewportPolicyTests {
             sourceSize: CGSize(width: 1080, height: 1920)
         )
 
-        // The stage is exactly the source-aspect rectangle, right-aligned and
+        // The stage is exactly the source-aspect rectangle, leading-aligned and
         // strictly narrower than a 16:9 stage of the same height — the removed
         // width is the old left blank band.
         #expect(abs((rect.width / rect.height) - (1080.0 / 1920.0)) <= 0.0001)
-        #expect(abs(rect.maxX - size.width) <= 0.0001)
+        #expect(rect.minX == 0)
         #expect(rect.width < rect.height * 16.0 / 9.0)
-        #expect(rect.minX > 0)
     }
 
     @Test func squareSourceHugsItsAspectRect() {
@@ -122,7 +120,21 @@ struct VideoPlayerPanelViewportPolicyTests {
         )
 
         #expect(abs((rect.width / rect.height) - 1.0) <= 0.0001)
-        #expect(abs(rect.maxX - size.width) <= 0.0001)
+        #expect(rect.minX == 0)
+    }
+
+    @Test func softwareKeyboardEditModeCanCenterTheSourceAspectStage() {
+        let size = CGSize(width: 1_200, height: 500)
+        let rect = VideoPlayerPanelViewportPolicy.baselineAlignedVideoRect(
+            in: size,
+            compact: false,
+            topMenuRailLift: 20,
+            sourceSize: CGSize(width: 720, height: 720),
+            horizontalAlignment: .center
+        )
+
+        #expect(abs(rect.midX - size.width / 2) <= 0.0001)
+        #expect(abs((rect.width / rect.height) - 1.0) <= 0.0001)
     }
 
     @Test func landscapeSourceMatchesItsAspectAndInvalidFallsBackTo16By9() {

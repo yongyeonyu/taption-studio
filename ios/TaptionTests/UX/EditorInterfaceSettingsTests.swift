@@ -3,6 +3,27 @@ import Testing
 
 @MainActor
 struct EditorInterfaceSettingsTests {
+    @Test func timeFrameWidgetLocationIsExclusiveAndPersists() throws {
+        let video = EditorInterfaceSettings()
+            .updatingTimeFrameWidgetLocation(.videoWidget)
+        #expect(video.showsTimeFrameWidget)
+        #expect(video.timeFrameWidgetLocation == .videoWidget)
+
+        let data = try JSONEncoder().encode(video)
+        let decoded = try JSONDecoder().decode(
+            EditorInterfaceSettings.self,
+            from: data
+        )
+        #expect(decoded.timeFrameWidgetLocation == .videoWidget)
+
+        let legacy = try JSONDecoder().decode(
+            EditorInterfaceSettings.self,
+            from: Data(#"{"showsTimeFrameWidget":false}"#.utf8)
+        )
+        #expect(legacy.timeFrameWidgetLocation == .playhead)
+        #expect(legacy.showsTimeFrameWidget)
+    }
+
     @Test func textSizeStepUsesNewDisplayedBaselineWhilePreservingStoredScale() {
         let defaultSettings = EditorInterfaceSettings()
         let currentMinusTwo = EditorInterfaceSettings(textSizeStep: -2)

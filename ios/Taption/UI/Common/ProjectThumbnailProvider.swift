@@ -27,36 +27,44 @@ final class ProjectThumbnailProvider {
     }
 
     /// Synchronous cache peek — safe to call from a view body / `.task` prologue.
-    func cachedThumbnail(forVideoPath path: String) -> UIImage? {
-        cache.object(forKey: path as NSString)
+    func cachedThumbnail(forVideoPath path: String, frame: Int?) -> UIImage? {
+        cache.object(forKey: Self.cacheKey(path: path, frame: frame) as NSString)
     }
 
     /// Returns the cached poster frame, generating (and caching) it off the main
     /// actor on first request. Returns `nil` when the media is absent/unreadable
     /// or generation fails — callers then fall back to the document icon.
-    func thumbnail(forVideoPath path: String) async -> UIImage? {
-        if let cached = cache.object(forKey: path as NSString) {
+    func thumbnail(forVideoPath path: String, frame: Int?) async -> UIImage? {
+        let cacheKey = Self.cacheKey(path: path, frame: frame)
+        if let cached = cache.object(forKey: cacheKey as NSString) {
             return cached
         }
-        if let existing = inFlight[path] {
+        if let existing = inFlight[cacheKey] {
             return await existing.value
         }
         let task = Task<UIImage?, Never> {
-            await Self.generatePoster(forVideoPath: path)
+            await Self.generatePoster(forVideoPath: path, frame: frame)
         }
-        inFlight[path] = task
+        inFlight[cacheKey] = task
         let image = await task.value
-        inFlight[path] = nil
+        inFlight[cacheKey] = nil
         if let image {
-            cache.setObject(image, forKey: path as NSString)
+            cache.setObject(image, forKey: cacheKey as NSString)
         }
         return image
+    }
+
+    nonisolated private static func cacheKey(path: String, frame: Int?) -> String {
+        "\(path)|frame=\(max(0, frame ?? 0))"
     }
 
     /// Decodes a single poster frame. `nonisolated` so the AVFoundation work runs
     /// off the main actor. Returns `nil` on any failure (missing file, no video
     /// track, decode error).
-    nonisolated private static func generatePoster(forVideoPath path: String) async -> UIImage? {
+    nonisolated private static func generatePoster(
+        forVideoPath path: String,
+        frame: Int?
+    ) async -> UIImage? {
         guard !path.isEmpty else { return nil }
         let url = URL(fileURLWithPath: path)
         guard FileManager.default.fileExists(atPath: url.path) else { return nil }
@@ -71,7 +79,23 @@ final class ProjectThumbnailProvider {
         generator.requestedTimeToleranceBefore = tolerance
         generator.requestedTimeToleranceAfter = tolerance
 
-        let time = CMTime(seconds: 0.1, preferredTimescale: 600)
+        let requestedSeconds: Double
+        if let frame, frame > 0,
+           let tracks = try? await asset.loadTracks(withMediaType: .video),
+           let track = tracks.first,
+           let nominalFrameRate = try? await track.load(.nominalFrameRate),
+           nominalFrameRate.isFinite,
+           nominalFrameRate > 0 {
+            requestedSeconds = Double(frame) / Double(nominalFrameRate)
+        } else {
+            requestedSeconds = 0.1
+        }
+        let duration = (try? await asset.load(.duration).seconds) ?? requestedSeconds
+        let latestUsableTime = max(0.1, duration - 0.1)
+        let time = CMTime(
+            seconds: min(max(0.1, requestedSeconds), latestUsableTime),
+            preferredTimescale: 600
+        )
         do {
             let cgImage = try await generator.image(at: time).image
             return UIImage(cgImage: cgImage)
@@ -88,41 +112,76 @@ final class ProjectThumbnailProvider {
 /// document icon). Results are cached by project path + modification time so the
 /// SwiftUI `projectBrowserEntries` computed var never re-reads disk on every
 /// body evaluation.
+nonisolated struct ProjectBrowserMediaDescriptor: Equatable, Sendable {
+    let videoPath: String?
+    let posterFrame: Int?
+}
+
 nonisolated enum ProjectBrowserVideoPathResolver {
     /// Sentinel stored for a negative (no usable video) resolution so repeated
     /// lookups stay off disk.
-    private static let none = "\u{0}none"
-    private static let cache = NSCache<NSString, NSString>()
+    private final class DescriptorBox: NSObject {
+        let value: ProjectBrowserMediaDescriptor
+
+        init(_ value: ProjectBrowserMediaDescriptor) {
+            self.value = value
+        }
+    }
+
+    private static let cache = NSCache<NSString, DescriptorBox>()
 
     private struct SidecarClipsProbe: Decodable {
         struct Clip: Decodable {
             let sourceURL: String?
         }
+        struct EditEnvironment: Decodable {
+            struct Editor: Decodable {
+                let lastPlayheadFrame: Int?
+                enum CodingKeys: String, CodingKey {
+                    case lastPlayheadFrame = "last_playhead_frame"
+                }
+            }
+            let editor: Editor?
+        }
         let clips: [Clip]
+        let editEnvironment: EditEnvironment?
         enum CodingKeys: String, CodingKey {
             case clips = "project_graph_clips"
+            case editEnvironment = "edit_environment"
         }
     }
 
     static func resolveVideoPath(forProjectAt projectPath: String, modifiedAt: Date) -> String? {
+        resolveMediaDescriptor(
+            forProjectAt: projectPath,
+            modifiedAt: modifiedAt
+        ).videoPath
+    }
+
+    static func resolveMediaDescriptor(
+        forProjectAt projectPath: String,
+        modifiedAt: Date
+    ) -> ProjectBrowserMediaDescriptor {
         let key = "\(projectPath)|\(Int64(modifiedAt.timeIntervalSince1970 * 1000))" as NSString
         if let cached = cache.object(forKey: key) {
-            let value = cached as String
-            return value == none ? nil : value
+            return cached.value
         }
-        let resolved = readVideoPath(forProjectAt: projectPath)
-        cache.setObject((resolved ?? none) as NSString, forKey: key)
+        let resolved = readMediaDescriptor(forProjectAt: projectPath)
+        cache.setObject(DescriptorBox(resolved), forKey: key)
         return resolved
     }
 
-    private static func readVideoPath(forProjectAt projectPath: String) -> String? {
+    private static func readMediaDescriptor(
+        forProjectAt projectPath: String
+    ) -> ProjectBrowserMediaDescriptor {
         let sidecarURL = TaptionFCPXMLProjectWriter.sidecarURL(
             for: URL(fileURLWithPath: projectPath)
         )
         guard let data = try? Data(contentsOf: sidecarURL),
               let probe = try? JSONDecoder().decode(SidecarClipsProbe.self, from: data) else {
-            return nil
+            return ProjectBrowserMediaDescriptor(videoPath: nil, posterFrame: nil)
         }
+        let posterFrame = probe.editEnvironment?.editor?.lastPlayheadFrame
         for clip in probe.clips {
             guard let raw = clip.sourceURL,
                   let url = URL(string: raw),
@@ -131,10 +190,13 @@ nonisolated enum ProjectBrowserVideoPathResolver {
             }
             let path = url.standardizedFileURL.path
             if FileManager.default.fileExists(atPath: path) {
-                return path
+                return ProjectBrowserMediaDescriptor(
+                    videoPath: path,
+                    posterFrame: posterFrame
+                )
             }
         }
-        return nil
+        return ProjectBrowserMediaDescriptor(videoPath: nil, posterFrame: posterFrame)
     }
 }
 
@@ -143,8 +205,9 @@ nonisolated enum ProjectBrowserVideoPathResolver {
 /// (kicked off in `.task(id:)`) and never blocks the row's first render.
 struct ProjectCardThumbnailView: View {
     let videoPath: String?
+    var posterFrame: Int? = nil
     let accent: Color
-    var size: CGSize = CGSize(width: 46, height: 30)
+    var size: CGSize = CGSize(width: 96, height: 54)
     var cornerRadius: CGFloat = 5
 
     @State private var image: UIImage?
@@ -165,7 +228,7 @@ struct ProjectCardThumbnailView: View {
             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                 .stroke(Color.white.opacity(0.12), lineWidth: 1)
         )
-        .task(id: videoPath) {
+        .task(id: "\(videoPath ?? "")|\(posterFrame ?? 0)") {
             await loadThumbnail()
         }
     }
@@ -184,10 +247,16 @@ struct ProjectCardThumbnailView: View {
             image = nil
             return
         }
-        if let cached = ProjectThumbnailProvider.shared.cachedThumbnail(forVideoPath: videoPath) {
+        if let cached = ProjectThumbnailProvider.shared.cachedThumbnail(
+            forVideoPath: videoPath,
+            frame: posterFrame
+        ) {
             image = cached
             return
         }
-        image = await ProjectThumbnailProvider.shared.thumbnail(forVideoPath: videoPath)
+        image = await ProjectThumbnailProvider.shared.thumbnail(
+            forVideoPath: videoPath,
+            frame: posterFrame
+        )
     }
 }

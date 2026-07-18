@@ -23,7 +23,7 @@ struct EditorFrameLayoutTests {
         let specialButtons = try #require(layout.slot(for: .specialButtons))
         let zoomWidget = try #require(layout.slot(for: .zoomWidget))
 
-        #expect(touchpad.frame.isAlmostEqual(to: CGRect(x: 240, y: 375.8, width: 660, height: 118.2)))
+        #expect(touchpad.frame.isAlmostEqual(to: CGRect(x: 240, y: 328.52, width: 660, height: 165.48)))
         #expect(timelineStack.frame.isAlmostEqual(to: CGRect(x: 240, y: 100, width: 760, height: 228.52)))
         #expect(subtitleEditor.frame.isAlmostEqual(to: CGRect(x: 0, y: 186.8376, width: 240, height: 307.1624)))
         #expect(mainPlayback.frame.isAlmostEqual(to: CGRect(x: 300, y: 423.08, width: 400, height: 70.92)))
@@ -68,7 +68,7 @@ struct EditorFrameLayoutTests {
         ))
 
         #expect(layout.slots.map(\.kind) == EditorFrameLayout.landscapeEditingOrder)
-        #expect(layout.slot(for: .touchpad)?.percentRect == EditorFramePercentRect(minX: -26, maxX: 40, minY: 0, maxY: 30))
+        #expect(layout.slot(for: .touchpad)?.percentRect == EditorFramePercentRect(minX: -26, maxX: 40, minY: 0, maxY: 42))
         #expect(layout.slot(for: .timelineStack)?.percentRect == EditorFramePercentRect(minX: -26, maxX: 50, minY: 42, maxY: 100))
         let subtitleEditorPercent = try #require(layout.slot(for: .subtitleEditor)?.percentRect)
         #expect(subtitleEditorPercent.minX == -50)

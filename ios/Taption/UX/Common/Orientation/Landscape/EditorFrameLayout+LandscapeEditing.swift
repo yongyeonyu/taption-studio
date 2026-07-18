@@ -205,7 +205,15 @@ extension EditorFrameLayout {
         let touchpadMinX = videoStartX
         let touchpadMaxX = controlMinX
         return [
-            .touchpad: EditorFramePercentRect(minX: touchpadMinX, maxX: touchpadMaxX, minY: 0, maxY: 30),
+            // The touchpad reaches the global-segment bottom. This removes the
+            // dead strip above it while the centered transport remains an
+            // independent overlay in its reserved slot.
+            .touchpad: EditorFramePercentRect(
+                minX: touchpadMinX,
+                maxX: touchpadMaxX,
+                minY: 0,
+                maxY: landscapeEditingTimelineBottomY
+            ),
             .timelineStack: EditorFramePercentRect(
                 minX: videoStartX,
                 maxX: 50,

@@ -1,4 +1,5 @@
 import CoreGraphics
+import CoreText
 import Combine
 import Foundation
 
@@ -64,8 +65,12 @@ final class SubtitleEditorRowTextLayoutCache: ObservableObject {
         }
 
         missCount += 1
-        let displayLines = SubtitleLineDisplayPolicy.displayLines(
+        let displayLines = SubtitleEditorLineWrappingPolicy.displayLines(
             for: text,
+            width: SubtitleEditorPanelLayoutMetrics.subtitleTextWrappingWidth(
+                forPanelWidth: width
+            ),
+            fontSize: fontSize,
             maxLines: key.maxLines
         )
         let value = SubtitleEditorRowTextLayout(
@@ -93,6 +98,74 @@ final class SubtitleEditorRowTextLayoutCache: ObservableObject {
             storage.removeValue(forKey: key)
         }
         insertionOrder.removeFirst(overflow)
+    }
+}
+
+/// Width-aware editor-only line wrapping. Timeline and export text remain
+/// untouched; this policy only materializes display rows for a narrow subtitle
+/// editor panel. CoreText works in UTF-16 offsets, so Korean and mixed-script
+/// text break at valid composed-character boundaries without a per-glyph SwiftUI
+/// measurement pass.
+nonisolated enum SubtitleEditorLineWrappingPolicy {
+    static func displayLines(
+        for text: String,
+        width: CGFloat,
+        fontSize: CGFloat,
+        maxLines: Int
+    ) -> [String] {
+        let limit = max(1, maxLines)
+        let explicitLines = SubtitleLineDisplayPolicy.displayLines(
+            for: text,
+            maxLines: Int.max
+        )
+        guard width.isFinite, width > 1 else {
+            return Array(explicitLines.prefix(limit))
+        }
+
+        var result: [String] = []
+        result.reserveCapacity(min(limit, explicitLines.count))
+        let font = CTFontCreateWithName(
+            "HelveticaNeue" as CFString,
+            max(1, fontSize),
+            nil
+        )
+        let fontKey = NSAttributedString.Key(kCTFontAttributeName as String)
+
+        for explicitLine in explicitLines {
+            guard result.count < limit else { break }
+            if explicitLine.isEmpty {
+                result.append("")
+                continue
+            }
+
+            let attributed = NSAttributedString(
+                string: explicitLine,
+                attributes: [fontKey: font]
+            )
+            let typesetter = CTTypesetterCreateWithAttributedString(attributed)
+            let source = explicitLine as NSString
+            var offset = 0
+
+            while offset < source.length, result.count < limit {
+                let suggested = CTTypesetterSuggestLineBreak(
+                    typesetter,
+                    offset,
+                    Double(width)
+                )
+                let count = max(1, min(suggested, source.length - offset))
+                var line = source.substring(with: NSRange(location: offset, length: count))
+                line = line.trimmingCharacters(in: .whitespaces)
+                result.append(line.isEmpty ? " " : line)
+                offset += count
+                while offset < source.length,
+                      let scalar = Unicode.Scalar(source.character(at: offset)),
+                      CharacterSet.whitespaces.contains(scalar) {
+                    offset += 1
+                }
+            }
+        }
+
+        return result.isEmpty ? [""] : result
     }
 }
 
@@ -128,6 +201,11 @@ enum SubtitleEditorPanelLayoutMetrics {
     static let rowContentLeadingPadding: CGFloat = 10
     static let rowContentTrailingPadding: CGFloat = 1
     static let timeTagColumnWidth: CGFloat = 110
+    /// Fixed lanes surrounding the flexible subtitle text: time tags, row
+    /// spacings, warning/marker lane, Del button and scrollbar clearance.
+    /// Keeping this in the shared metrics file makes viewport row-height
+    /// indexing and the actual row use the same wrap width.
+    static let subtitleTextFixedLaneBudget: CGFloat = 104
     /// Symmetric breathing room inside the start/end time-pair border.
     static let timeTagPairHorizontalInset: CGFloat = 7
     static let selectionSafeHorizontalInset: CGFloat = 0
@@ -138,6 +216,18 @@ enum SubtitleEditorPanelLayoutMetrics {
     nonisolated static let singleLineRowHeight: CGFloat = 32
     static let multilineRowHeight: CGFloat = 54
     static let subtitleLineSpacing: CGFloat = 2
+
+    static func subtitleTextWrappingWidth(forPanelWidth panelWidth: CGFloat) -> CGFloat {
+        max(
+            64,
+            panelWidth
+                - rowContentLeadingPadding
+                - rowContentTrailingPadding
+                - scrollbarClearanceFromRows
+                - timeTagColumnWidth
+                - subtitleTextFixedLaneBudget
+        )
+    }
 
     static func timeTagCellWidth(
         columnWidth: CGFloat,

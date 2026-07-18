@@ -104,7 +104,6 @@ struct WaveformPanelView: View {
                 let waveformPanelHeight = max(
                     1,
                     proxy.size.height - rulerHeight - rulerDividerHeight
-                        - EditorTopChromePresentation.interWidgetDividerThickness
                 )
                 let waveformPlayheadCenterY = TimelineWaveformPlayheadMetrics.waveformHandleCenterY(
                     canvasHeight: waveformPanelHeight,
@@ -159,13 +158,10 @@ struct WaveformPanelView: View {
                     )
                     ZStack(alignment: .topLeading) {
                         VStack(alignment: .leading, spacing: 0) {
-                            // Owner: a full-width boundary line above the
-                            // ruler; the ㄴ corner handle (canvas-level,
-                            // topmost zIndex) passes in front of it.
-                            Rectangle()
-                                .fill(editorInterfaceSettings.palette.divider)
-                                .frame(height: EditorTopChromePresentation.interWidgetDividerThickness)
-                                .accessibilityHidden(true)
+                            // EditorPanelBoundaryLayer is the single owner of
+                            // the full-width subtitle/video-to-timeline rule.
+                            // Drawing the same rule here made only the waveform
+                            // side double-thick.
                             rulerLayer(
                                 layout: layout,
                                 totalFrames: totalFrames,
@@ -433,6 +429,7 @@ struct WaveformPanelView: View {
                     viewportState: $viewportState,
                     dragCoordinateSpaceName: Self.timelineViewportCoordinateSpaceName,
                     currentFrame: videoState.currentFrame,
+                    isPlaying: isPlaying,
                     trimHandleSurfaceHeight: waveformHeight,
                     onEdgeAutoScrollFrameNudge: { frame, finished in
                         onClipSliceEditTargetFocusedAtFrame(frame)

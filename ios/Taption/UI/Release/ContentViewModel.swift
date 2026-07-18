@@ -1781,7 +1781,7 @@ final class ContentViewModel: ObservableObject {
             // Cached by project path + mtime so this stays off disk on repeat
             // body evaluations; nil (missing/Photos-backed media) falls back to
             // the document icon.
-            let videoPath = ProjectBrowserVideoPathResolver.resolveVideoPath(
+            let mediaDescriptor = ProjectBrowserVideoPathResolver.resolveMediaDescriptor(
                 forProjectAt: standardizedURL.path,
                 modifiedAt: project.modifiedAt
             )
@@ -1794,7 +1794,8 @@ final class ContentViewModel: ObservableObject {
                 sourceKind: sourceKind,
                 autosaveContext: autosaveContext,
                 lastTemporarySaveAt: temporarySaveAt,
-                videoPath: videoPath
+                videoPath: mediaDescriptor.videoPath,
+                thumbnailFrame: mediaDescriptor.posterFrame
             )
         }
     }

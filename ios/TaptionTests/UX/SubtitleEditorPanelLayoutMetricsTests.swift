@@ -315,6 +315,28 @@ struct SubtitleEditorPanelLayoutMetricsTests {
         #expect(cache.hitCount == 0)
     }
 
+    @Test func narrowSubtitleEditorWrapsLongKoreanTextWithoutExplicitNewline() {
+        let cache = SubtitleEditorRowTextLayoutCache(capacity: 8)
+        let settings = EditorInterfaceSettings()
+        let layout = cache.resolve(
+            text: "여러 개의 검색 결과가 있습니다 하나를 선택하십시오",
+            width: 360,
+            fontSize: 18,
+            displayScale: 2,
+            maxLines: 20,
+            isGap: false,
+            settings: settings
+        )
+
+        #expect(layout.displayLines.count > 1)
+        #expect(layout.rowHeight > SubtitleEditorPanelLayoutMetrics.singleLineRowHeight)
+        #expect(
+            layout.displayLines.joined()
+                .replacingOccurrences(of: " ", with: "")
+                == "여러개의검색결과가있습니다하나를선택하십시오"
+        )
+    }
+
     @Test func scrollbarThumbTracksClampedScrollOffset() {
         let metrics = SubtitleEditorScrollbarMetrics.resolve(
             contentHeight: 1_000,

@@ -72,4 +72,41 @@ import Testing
             )
         )
     }
+
+    @Test func projectBrowserDescriptorUsesLastEditedPlayheadFrameForPoster() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let projectURL = root.appendingPathComponent("Poster Project.fcpxml")
+        let videoURL = root.appendingPathComponent("linked-video.mp4")
+        try Data().write(to: projectURL)
+        try Data().write(to: videoURL)
+
+        let sidecarURL = TaptionFCPXMLProjectWriter.sidecarURL(for: projectURL)
+        try FileManager.default.createDirectory(
+            at: sidecarURL.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        let sidecar: [String: Any] = [
+            "project_graph_clips": [
+                ["sourceURL": videoURL.absoluteString]
+            ],
+            "edit_environment": [
+                "editor": [
+                    "last_playhead_frame": 12_345
+                ]
+            ]
+        ]
+        try JSONSerialization.data(withJSONObject: sidecar).write(to: sidecarURL)
+
+        let descriptor = ProjectBrowserVideoPathResolver.resolveMediaDescriptor(
+            forProjectAt: projectURL.path,
+            modifiedAt: Date(timeIntervalSince1970: 1)
+        )
+
+        #expect(descriptor.videoPath == videoURL.standardizedFileURL.path)
+        #expect(descriptor.posterFrame == 12_345)
+    }
 }

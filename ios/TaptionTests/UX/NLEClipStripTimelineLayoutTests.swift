@@ -94,7 +94,7 @@ struct NLEClipStripTimelineLayoutTests {
         let waveformSource = try sourceText("Taption/UI/Release/WaveformPanelView.swift")
         let arrowAttachSource = try sourceSlice(
             in: timelineSource,
-            from: "if NLEClipTrimHandlesVisualPolicy.isEnabled,",
+            from: "if NLEClipTrimArrowPlaybackVisibilityPolicy.shows(",
             to: ".zIndex(2)"
         )
         let exclusionSource = try sourceSlice(
@@ -106,6 +106,30 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(timelineSource.contains("AISS_NLE_CLIP_TRIM_HANDLES"))
         #expect(arrowAttachSource.contains("clipTrimDragHandles("))
         #expect(exclusionSource.contains("guard NLEClipTrimHandlesVisualPolicy.isEnabled,"))
+    }
+
+    @Test func selectedClipTrimArrowsDeferUntilPlaybackStops() {
+        #expect(
+            NLEClipTrimArrowPlaybackVisibilityPolicy.shows(
+                isFeatureEnabled: true,
+                isSelected: true,
+                isPlaying: false
+            )
+        )
+        #expect(
+            !NLEClipTrimArrowPlaybackVisibilityPolicy.shows(
+                isFeatureEnabled: true,
+                isSelected: true,
+                isPlaying: true
+            )
+        )
+        #expect(
+            !NLEClipTrimArrowPlaybackVisibilityPolicy.shows(
+                isFeatureEnabled: true,
+                isSelected: false,
+                isPlaying: false
+            )
+        )
     }
 
     @Test func clipStripFilenameLabelStaysOpaqueWhite() throws {
@@ -277,9 +301,10 @@ struct NLEClipStripTimelineLayoutTests {
         let waveformSource = try sourceText("Taption/UI/Release/WaveformPanelView.swift")
         let timelineSource = try sourceText("Taption/UI/Release/VideoTimelinePanels.swift")
 
-        // (2a) subtitle-editor bottom / timeline top: the top boundary line
-        // reserves its full canonical thickness (no 1px overflow / offset).
-        #expect(waveformSource.contains(
+        // (2a) subtitle-editor bottom / timeline top: only the shared outer
+        // boundary layer owns this rule. The waveform no longer subtracts or
+        // draws a second internal copy (which made the right half thicker).
+        #expect(!waveformSource.contains(
             "- EditorTopChromePresentation.interWidgetDividerThickness"
         ))
         #expect(!waveformSource.contains("- rulerHeight - rulerDividerHeight - 1)"))
@@ -556,7 +581,7 @@ struct NLEClipStripTimelineLayoutTests {
         let source = try sourceText("Taption/UI/Release/TimelineViewportCanvas.swift")
 
         #expect(source.contains("scrubTouchExclusionRects: @escaping (TimelineViewportLayout, CGSize) -> [CGRect]"))
-        #expect(source.contains("touchExclusionRects: scrubTouchExclusionRects(layout, proxy.size)"))
+        #expect(source.contains("touchExclusionRects: scrubTouchExclusionRects(layout, laneSize)"))
         #expect(source.contains("uiView.touchExclusionRects = touchExclusionRects"))
         #expect(source.contains("override func point(inside point: CGPoint, with event: UIEvent?) -> Bool"))
         #expect(source.contains("return !touchExclusionRects.contains { $0.contains(point) }"))
@@ -564,7 +589,7 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(source.contains("TimelineViewportContentInvalidationKey"))
         #expect(source.contains("contentWidthPixels"))
         #expect(!source.contains("contentOffsetXPixels"))
-        #expect(source.contains("invalidatingContent(layout: layout, size: proxy.size)"))
+        #expect(source.contains("invalidatingContent(layout: layout, size: laneSize)"))
         #expect(source.contains(".id(invalidationKey)"))
     }
 
@@ -745,7 +770,11 @@ struct NLEClipStripTimelineLayoutTests {
             to: "case .videoPlayer:"
         )
 
-        #expect(subtitleEditorSource.contains("let subtitleEditorPlaybackTargetID = isPlaying ? (activeSubtitleID ?? selectedSubtitleID) : nil"))
+        #expect(subtitleEditorSource.contains("let subtitleEditorPlaybackTargetID ="))
+        #expect(subtitleEditorSource.contains(
+            "isPlaying && (editorInputScene.allowsActiveSubtitleCentering || layoutKeyboardHeight <= 80)"
+        ))
+        #expect(subtitleEditorSource.contains("? (activeSubtitleID ?? selectedSubtitleID)"))
         #expect(subtitleEditorSource.contains("selectedSubtitleID: subtitleEditorEffectiveSelectedID"))
         #expect(subtitleEditorSource.contains("playbackSubtitleID: subtitleEditorPlaybackTargetID"))
         #expect(subtitleEditorSource.contains("? .playback"))

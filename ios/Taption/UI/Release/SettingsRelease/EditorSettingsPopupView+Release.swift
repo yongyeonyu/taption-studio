@@ -203,14 +203,26 @@ extension EditorSettingsPopupView {
     }
 
     var timeFrameWidgetToggle: some View {
-        settingToggleRow(
+        segmentedSettingRow(
             title: uiText(AppUIStrings.settingsTimeFrameWidgetTitle),
             detail: uiText(AppUIStrings.settingsTimeFrameWidgetDetail),
-            isOn: settings.showsTimeFrameWidget,
-            accessibilityID: "toggle.settings.shows_time_frame_widget"
-        ) {
-            onChange(settings.updatingShowsTimeFrameWidget(!settings.showsTimeFrameWidget))
-        }
+            selection: Binding(
+                get: { settings.timeFrameWidgetLocation },
+                set: { onChange(settings.updatingTimeFrameWidgetLocation($0)) }
+            ),
+            options: [
+                SettingsSegmentedOption(
+                    value: .playhead,
+                    title: uiText(AppUIStrings.settingsTimeFrameWidgetPlayheadTitle)
+                ),
+                SettingsSegmentedOption(
+                    value: .videoWidget,
+                    title: uiText(AppUIStrings.settingsTimeFrameWidgetVideoTitle)
+                )
+            ],
+            accessibilityID: "picker.settings.time_frame_widget_location",
+            maxControlWidth: 260
+        )
     }
 
     var subtitlePreviewWidgetToggle: some View {

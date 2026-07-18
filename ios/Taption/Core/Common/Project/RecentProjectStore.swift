@@ -18,6 +18,7 @@ nonisolated struct RecentProjectEntry: Identifiable, Codable, Equatable, Sendabl
     let lastTemporarySaveAt: Date?
     let subtitlePath: String?
     let videoPath: String?
+    let thumbnailFrame: Int?
     let photoLibraryVideoIdentifier: String?
 
     private enum CodingKeys: String, CodingKey {
@@ -31,6 +32,7 @@ nonisolated struct RecentProjectEntry: Identifiable, Codable, Equatable, Sendabl
         case lastTemporarySaveAt
         case subtitlePath
         case videoPath
+        case thumbnailFrame
         case photoLibraryVideoIdentifier
     }
 
@@ -45,6 +47,7 @@ nonisolated struct RecentProjectEntry: Identifiable, Codable, Equatable, Sendabl
         lastTemporarySaveAt: Date? = nil,
         subtitlePath: String? = nil,
         videoPath: String? = nil,
+        thumbnailFrame: Int? = nil,
         photoLibraryVideoIdentifier: String? = nil
     ) {
         self.id = id
@@ -57,6 +60,7 @@ nonisolated struct RecentProjectEntry: Identifiable, Codable, Equatable, Sendabl
         self.lastTemporarySaveAt = lastTemporarySaveAt
         self.subtitlePath = subtitlePath
         self.videoPath = videoPath
+        self.thumbnailFrame = thumbnailFrame
         self.photoLibraryVideoIdentifier = photoLibraryVideoIdentifier
     }
 
@@ -72,6 +76,7 @@ nonisolated struct RecentProjectEntry: Identifiable, Codable, Equatable, Sendabl
         lastTemporarySaveAt = try container.decodeIfPresent(Date.self, forKey: .lastTemporarySaveAt)
         subtitlePath = try container.decodeIfPresent(String.self, forKey: .subtitlePath)
         videoPath = try container.decodeIfPresent(String.self, forKey: .videoPath)
+        thumbnailFrame = try container.decodeIfPresent(Int.self, forKey: .thumbnailFrame)
         photoLibraryVideoIdentifier = try container.decodeIfPresent(String.self, forKey: .photoLibraryVideoIdentifier)
     }
 
@@ -85,12 +90,25 @@ nonisolated struct RecentProjectEntry: Identifiable, Codable, Equatable, Sendabl
         return Self.temporarySaveTimestamp(lastTemporarySaveAt)
     }
 
+    var lastEditedDisplayText: String {
+        Self.lastEditedTimestamp(lastOpenedAt)
+    }
+
     static func temporarySaveTimestamp(_ date: Date) -> String {
         let formatter = DateFormatter()
         formatter.calendar = Calendar(identifier: .gregorian)
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = TimeZone.current
         formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        return formatter.string(from: date)
+    }
+
+    static func lastEditedTimestamp(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone.current
+        formatter.dateFormat = "yyyy-MM-dd HH:mm"
         return formatter.string(from: date)
     }
 }

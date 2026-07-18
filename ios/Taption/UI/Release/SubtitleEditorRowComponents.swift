@@ -542,7 +542,7 @@ extension SubtitleEditorRowView {
             .font(.system(size: timeTagFontSize - 2, weight: .semibold, design: .monospaced))
             .monospacedDigit()
             .foregroundStyle(timeTagColor)
-            .frame(width: timeTagCellWidth, alignment: .leading)
+            .frame(width: timeTagCellWidth, alignment: .center)
             .lineLimit(1)
     }
 
