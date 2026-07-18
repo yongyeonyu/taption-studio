@@ -487,24 +487,10 @@ extension EditorCanvasView {
             ],
             flush: true
         )
-        // Owner (07-18): an internal-keyboard exit keeps the soft keyboard —
-        // the retention field already holds first responder, and a global
-        // resign would yank it down.
-        if !keepsSoftwareKeyboard {
-            let dispatched = UIApplication.shared.sendAction(
-                #selector(UIResponder.resignFirstResponder),
-                to: nil,
-                from: nil,
-                for: nil
-            )
-            logEditorInteractionTrace(
-                action: "keyboard_responder",
-                phase: "global_resign_action_dispatched",
-                source: "dismiss_active_subtitle_editor",
-                fields: ["send_action_result": .bool(dispatched)],
-                flush: true
-            )
-        }
+        // Terminal keyboard release is owned by
+        // beginExplicitKeyboardHideRequest while the registered UITextView is
+        // still available. Do not issue a second responder-chain-wide resign:
+        // it can hit a newly mounted editor or another scene's text input.
     }
 
     func subtitleEditorWidgetFrame(

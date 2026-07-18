@@ -9,7 +9,7 @@ struct KeyboardLifecycleFunctionDiagnosticsSourceTests {
         "Taption/UI/Release/EditMode/EditorCanvasView+SubtitleSegmentEditMode.swift": 5,
         "Taption/UI/Release/EditorCanvasView+Actions.swift": 5,
         "Taption/UI/Release/EditorCanvasView+Keyboard.swift": 17,
-        "Taption/UI/Release/EditorCanvasView+KeyboardNavigation.swift": 12,
+        "Taption/UI/Release/EditorCanvasView+KeyboardNavigation.swift": 10,
         "Taption/UI/Release/EditorCanvasView+Popups.swift": 2,
         "Taption/UI/Release/EditorCanvasView.swift": 7,
         "Taption/UI/Release/GlobalKeyboardShortcutView.swift": 10,
@@ -34,7 +34,7 @@ struct KeyboardLifecycleFunctionDiagnosticsSourceTests {
         "Taption/UI/Release/VideoPlayerPanelView.swift": 2,
         "Taption/UI/Release/VideoPlayerPanelVolume.swift": 2,
         "Taption/UX/Release/EditorInputScenePolicy.swift": 3,
-        "Taption/UX/Release/EditorTextInputNavigationController.swift": 50,
+        "Taption/UX/Release/EditorTextInputNavigationController.swift": 46,
         "Taption/UX/Release/KeyboardHideContextClassifier.swift": 1,
         "Taption/UX/Release/KeyboardNavigationOverlayPolicy.swift": 11,
         "Taption/UX/Release/SubtitleEditModeCoordinator.swift": 7
@@ -55,7 +55,7 @@ struct KeyboardLifecycleFunctionDiagnosticsSourceTests {
             )
         }
 
-        #expect(observedTotal >= 222)
+        #expect(observedTotal >= 216)
     }
 
     @Test func traceSchemaCarriesCallsiteAndThreadIdentity() throws {
@@ -106,6 +106,32 @@ struct KeyboardLifecycleFunctionDiagnosticsSourceTests {
         }
 
         #expect(observedOwners == allowedOwners)
+    }
+
+    @Test func keyboardReleaseHasNoDelayedOrResponderChainWideFallbacks() throws {
+        let controllerSource = try sourceText(
+            "Taption/UX/Release/EditorTextInputNavigationController.swift"
+        )
+        let editModeSource = try sourceText(
+            "Taption/UI/Release/EditMode/EditorCanvasView+SubtitleEditorEditMode.swift"
+        )
+        let retentionSource = try sourceText(
+            "Taption/UI/Release/KeyboardRetentionResponderView.swift"
+        )
+
+        #expect(!controllerSource.contains("pendingExplicitKeyboardHideResponderSweepTask"))
+        #expect(!controllerSource.contains("scheduleExplicitKeyboardHideResponderSweep"))
+        #expect(!controllerSource.contains("explicit_keyboard_hide_responder_sweep"))
+        #expect(!controllerSource.contains("UIApplication.shared.sendAction"))
+        #expect(!editModeSource.contains("UIApplication.shared.sendAction"))
+        #expect(!editModeSource.contains("global_resign_action_dispatched"))
+        #expect(!retentionSource.contains("keyboard_retention_field_async_claim_completed"))
+        #expect(!retentionSource.contains("keyboard_retention_field_async_resign_completed"))
+        #expect(
+            controllerSource.components(separatedBy: "keyboardRetentionTextField.becomeFirstResponder()").count - 1
+                == 1
+        )
+        #expect(retentionSource.contains("let resigned = !wasFirstResponder || uiView.resignFirstResponder()"))
     }
 
     @Test func endedTimelineTextViewCannotRearmItsOwnKeyboardFocus() throws {

@@ -48,48 +48,17 @@ struct KeyboardRetentionResponderView: UIViewRepresentable {
             )
         }
 
-        if controller.isKeyboardRetentionActive {
-            DispatchQueue.main.async {
-                // Keyboard-flicker fix: this async claim is now only a
-                // reconciliation fallback (synchronous claims happen in
-                // prepareKeyboardRetentionForViewReplacement). Key it on
-                // FOCUSED registration (not merely registered) so it can still
-                // bridge the window where the new row has registered but not yet
-                // focused — the exact one-turn gap that caused the flicker.
-                guard controller.isKeyboardRetentionActive,
-                      !controller.hasFocusedTextInputRegistration,
-                      !uiView.isFirstResponder,
-                      uiView.window != nil else { return }
-                let claimed = uiView.becomeFirstResponder()
-                controller.logKeyboardResponderLifecycle(
-                    phase: "keyboard_retention_field_async_claim_completed",
-                    fields: self.retentionFields(uiView).merging(
-                        ["first_responder_claimed": .bool(claimed)],
-                        uniquingKeysWith: { _, new in new }
-                    ),
-                    flush: true
-                )
-            }
-        } else if uiView.isFirstResponder {
-            DispatchQueue.main.async {
-                guard !controller.isKeyboardRetentionActive,
-                      uiView.isFirstResponder else { return }
-                let resigned = uiView.resignFirstResponder()
-                controller.logKeyboardResponderLifecycle(
-                    phase: "keyboard_retention_field_async_resign_completed",
-                    fields: self.retentionFields(uiView).merging(
-                        ["resign_result": .bool(resigned)],
-                        uniquingKeysWith: { _, new in new }
-                    ),
-                    flush: true
-                )
-            }
-        }
+        // The representable only registers the stable field. Responder
+        // ownership is changed synchronously by
+        // EditorTextInputNavigationController at an explicit edit/transfer
+        // boundary. A second async claim/resign loop here used to race the
+        // visible UITextView and recreate the software keyboard.
     }
 
     static func dismantleUIView(_ uiView: KeyboardRetentionUITextField, coordinator: Coordinator) {
         let _ = logKeyboardLifecycleFunction()
-        let resigned = uiView.resignFirstResponder()
+        let wasFirstResponder = uiView.isFirstResponder
+        let resigned = !wasFirstResponder || uiView.resignFirstResponder()
         uiView.onResponderTransition = nil
         uiView.onSoftwareKeyboardSuppressionChanged = nil
         InteractionDiagnosticsLogger.shared.log(
@@ -105,6 +74,7 @@ struct KeyboardRetentionResponderView: UIViewRepresentable {
                 "retention_field_identity": .string(
                     String(ObjectIdentifier(uiView).hashValue)
                 ),
+                "resign_attempted": .bool(wasFirstResponder),
                 "resign_result": .bool(resigned)
             ],
             flush: true
