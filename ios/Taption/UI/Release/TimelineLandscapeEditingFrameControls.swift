@@ -319,6 +319,7 @@ struct TimelineLandscapeEditingSpecialButtonsFrameView: View {
             onScriptRestart: callbacks.onRestartVoiceScriptRecording,
             onScriptRecordToggle: callbacks.onToggleVoiceScriptRecording
         )
+        .padding(.vertical, 2)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("panel.trackpad.special.frame")
     }

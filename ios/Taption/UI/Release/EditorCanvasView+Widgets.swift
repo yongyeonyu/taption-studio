@@ -438,6 +438,10 @@ extension EditorCanvasView {
     ) -> some View {
         switch kind {
         case .subtitleEditor:
+            let hidesSubtitleEditorTopMenu =
+                SubtitleEditorEditingChromePolicy.hidesTopMenu(
+                    editorUIMode: editorUIMode
+                )
             let hidesSoftwareKeyboardEditingChrome =
                 SubtitleEditorEditingChromePolicy.hidesAuxiliaryChrome(
                     editorUIMode: editorUIMode,
@@ -486,7 +490,7 @@ extension EditorCanvasView {
                 isPremiumActive: isPremiumActive,
                 showsSpeakerIcon: featureAccessSnapshot.speakerSettings.isVisible,
                 allowsEditing: timelineEditingGateOverride ?? allowsSubtitleTimelineEditingAtCurrentZoom,
-                hidesTopActions: hidesSoftwareKeyboardEditingChrome,
+                hidesTopActions: hidesSubtitleEditorTopMenu,
                 hidesTimeTags: hidesSoftwareKeyboardEditingChrome,
                 onSelectSubtitle: { segmentID in
                     if !handlePlaybackSuspendedSubtitleRowTap(
@@ -624,6 +628,7 @@ extension EditorCanvasView {
                 },
                 phoneTopMenuOverlay: AnyView(phoneVideoOverlayMainMenuButton()),
                 topMenuRailLift: topReservedHeight,
+                hidesTopMenu: hidesSoftwareKeyboardEditingChrome,
                 videoHorizontalAlignment: editorUIMode == .landscapeEditing
                     ? .center
                     : .leading

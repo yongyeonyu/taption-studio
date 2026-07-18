@@ -278,11 +278,8 @@ struct NLEClipStripTimelineLayoutTests {
 
         #expect(boundarySource.contains("struct EditorPanelBoundaryLayer: View"))
         #expect(boundarySource.contains("EditorTopChromePresentation.interWidgetDividerThickness"))
-        // ui357-B1: the center divider no longer runs up into the header band
-        // above the Canvas bar (starts below the top menu-bar height).
-        #expect(boundarySource.contains("let headerBandHeight = EditorTopChromePresentation.topMenuBarHeight"))
-        #expect(boundarySource.contains("height: max(1, layout.topHeight - headerBandHeight)"))
-        #expect(boundarySource.contains("y: topReservedHeight + headerBandHeight"))
+        #expect(!boundarySource.contains("x: layout.horizontalSplitX"))
+        #expect(boundarySource.contains("y: topReservedHeight + layout.verticalSplitY"))
         #expect(rowSource.contains(".frame(width: SubtitleEditorRowWarningPresentation.reservedWidth)"))
         #expect(rowSource.contains("SubtitleEditorPanelLayoutMetrics.timeTagPairHorizontalInset"))
         // ui356-B6a superseded the fixed 82/98 × 30 badge box with a text-hugging
@@ -804,11 +801,12 @@ struct NLEClipStripTimelineLayoutTests {
         let panelSource = try sourceText("Taption/UI/Release/SubtitleEditorPanelView.swift")
         let rowSource = try sourceText("Taption/UI/Release/SubtitleEditorRowComponents.swift")
 
-        #expect(widgetSource.contains("hidesTopActions: hidesSoftwareKeyboardEditingChrome"))
+        #expect(widgetSource.contains("hidesTopActions: hidesSubtitleEditorTopMenu"))
         #expect(widgetSource.contains("hidesTimeTags: hidesSoftwareKeyboardEditingChrome"))
         #expect(widgetSource.contains(
             "allowsVideoClose: allowsVideoPlayerClose && !hidesSoftwareKeyboardEditingChrome"
         ))
+        #expect(panelSource.contains("if !hidesTopActions {"))
         #expect(panelSource.contains("if !hidesTopActions && !subtitles.isEmpty"))
         #expect(panelSource.contains("showsTimeTags: !hidesTimeTags"))
         #expect(rowSource.contains("if showsTimeTags"))

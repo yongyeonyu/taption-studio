@@ -111,6 +111,7 @@ final class EditorTextInputNavigationController: ObservableObject {
         mode: KeyboardNavigationOverlayMode,
         segmentID: UUID
     ) {
+        let _ = logKeyboardLifecycleFunction()
         activeTextView = textView
         activeMode = mode
         activeSegmentID = segmentID
@@ -134,6 +135,7 @@ final class EditorTextInputNavigationController: ObservableObject {
         textView: SubtitleMultilineUITextView,
         segmentID: UUID
     ) -> Bool {
+        let _ = logKeyboardLifecycleFunction()
         let isMatchingActiveTextView = activeTextView === textView
         let isLingeringRegistrationForSegment = activeTextView == nil && activeSegmentID == segmentID
         guard isMatchingActiveTextView || isLingeringRegistrationForSegment else {
@@ -208,6 +210,7 @@ final class EditorTextInputNavigationController: ObservableObject {
         _ textView: SubtitleMultilineUITextView,
         segmentID: UUID
     ) -> Bool {
+        let _ = logKeyboardLifecycleFunction()
         let isMatchingActiveTextView = activeTextView === textView
         let isLingeringRegistrationForSegment = activeTextView == nil && activeSegmentID == segmentID
         guard isMatchingActiveTextView || isLingeringRegistrationForSegment else {
@@ -289,6 +292,7 @@ final class EditorTextInputNavigationController: ObservableObject {
         preservingExplicitKeyboardHide: Bool = false,
         preservingKeyboardRetentionHold: Bool = false
     ) {
+        let _ = logKeyboardLifecycleFunction()
         cancelPendingKeyboardRetentionRelease()
         cancelPendingBoundaryDragKeyboardPreservationRelease()
         cancelPendingFocusAcquisitionShieldRelease()
@@ -376,6 +380,7 @@ final class EditorTextInputNavigationController: ObservableObject {
 
     @discardableResult
     func releaseTransientStateForNormalTimelineNavigation(reason: String) -> Bool {
+        let _ = logKeyboardLifecycleFunction()
         if isBoundaryDragKeyboardPreservationActive {
             logLifecycle(
                 phase: "normal_timeline_navigation_release_skipped_boundary_drag",
@@ -479,6 +484,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     }
 
     func beginKeyboardNavigationInteraction(from segmentID: UUID?) {
+        let _ = logKeyboardLifecycleFunction()
         guard !isExplicitKeyboardHideLatched else {
             logLifecycle(
                 phase: "keyboard_navigation_interaction_suppressed_explicit_hide_latch",
@@ -503,6 +509,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     }
 
     func endKeyboardNavigationInteraction(preserveRetention: Bool = false) {
+        let _ = logKeyboardLifecycleFunction()
         armKeyboardNavigationInteractionSource(nil)
         guard pendingSubtitleEditorTransferTargetID == nil else {
             return
@@ -531,6 +538,7 @@ final class EditorTextInputNavigationController: ObservableObject {
         edge: String,
         behavior: String
     ) {
+        let _ = logKeyboardLifecycleFunction()
         let previousSegmentID = boundaryDragKeyboardPreservationSegmentID
         let previousSequence = boundaryDragKeyboardPreservationSequence
         let hadPendingReleaseTask = pendingBoundaryDragKeyboardPreservationReleaseTask != nil
@@ -560,6 +568,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     }
 
     func endBoundaryDragKeyboardPreservation(segmentID: UUID?) {
+        let _ = logKeyboardLifecycleFunction()
         guard let activeSegmentID = boundaryDragKeyboardPreservationSegmentID else {
             logLifecycle(
                 phase: "boundary_drag_keyboard_preservation_end_ignored",
@@ -722,6 +731,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     }
 
     func prepareSubtitleEditorTransfer(to segmentID: UUID, preserveKeyboard: Bool = true) {
+        let _ = logKeyboardLifecycleFunction()
         cancelPendingFocusAcquisitionShieldRelease()
         keyboardRetentionInputSegmentID = nil
         pendingSubtitleEditorTransferTargetID = segmentID
@@ -750,6 +760,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     }
 
     func beginFastVerticalNavigation(to segmentID: UUID, from sourceSegmentID: UUID? = nil) {
+        let _ = logKeyboardLifecycleFunction()
         guard !isExplicitKeyboardHideSuppressionActive else {
             logLifecycle(
                 phase: "fast_vertical_navigation_suppressed_explicit_hide_latch",
@@ -778,6 +789,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     }
 
     func prepareFastNavigationFocusAcquisition(to segmentID: UUID) {
+        let _ = logKeyboardLifecycleFunction()
         guard !shouldSuppressRefocusAfterExplicitHide(for: segmentID) else {
             logLifecycle(
                 phase: "suppressed_focus_acquisition_for_explicit_hide",
@@ -811,6 +823,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     }
 
     func prepareSyntheticLateSameSegmentBlurState(for segmentID: UUID) {
+        let _ = logKeyboardLifecycleFunction()
         clearActiveRegistration()
         pendingSubtitleEditorTransferTargetID = nil
         queuedVerticalNavigationTargetID = nil
@@ -831,6 +844,7 @@ final class EditorTextInputNavigationController: ObservableObject {
         currentEditingSegmentID: UUID?,
         targetSegmentID: UUID
     ) -> Bool {
+        let _ = logKeyboardLifecycleFunction()
         if let currentEditingSegmentID {
             return currentEditingSegmentID != targetSegmentID
         }
@@ -838,6 +852,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     }
 
     func completeSubtitleEditorTransferIfNeeded(focusedSegmentID: UUID) {
+        let _ = logKeyboardLifecycleFunction()
         guard pendingSubtitleEditorTransferTargetID == focusedSegmentID
             || focusAcquisitionShieldSegmentID == focusedSegmentID else {
             return
@@ -870,6 +885,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     }
 
     func cancelPendingSubtitleEditorTransfer(preservingKeyboardFor segmentID: UUID? = nil) {
+        let _ = logKeyboardLifecycleFunction()
         pendingSubtitleEditorTransferTargetID = nil
         queuedVerticalNavigationTargetID = nil
         keyboardRetentionInputSegmentID = nil
@@ -895,6 +911,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     }
 
     func armKeyboardRetentionInput(for segmentID: UUID) {
+        let _ = logKeyboardLifecycleFunction()
         keyboardRetentionInputSegmentID = segmentID
         activateKeyboardRetention()
         logLifecycle(
@@ -905,6 +922,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     }
 
     func keepKeyboardRetentionActive() {
+        let _ = logKeyboardLifecycleFunction()
         activateKeyboardRetention()
         logLifecycle(phase: "keyboard_retention_kept_active")
     }
@@ -927,6 +945,7 @@ final class EditorTextInputNavigationController: ObservableObject {
 
     @discardableResult
     func requestCoalescedVerticalNavigation(to segmentID: UUID) -> Bool {
+        let _ = logKeyboardLifecycleFunction()
         activateKeyboardRetention()
         if pendingSubtitleEditorTransferTargetID != nil {
             queuedVerticalNavigationTargetID = segmentID
@@ -937,6 +956,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     }
 
     func shouldPreserveKeyboardDuringSubtitleEditorTransfer(from segmentID: UUID) -> Bool {
+        let _ = logKeyboardLifecycleFunction()
         if let pendingSubtitleEditorTransferTargetID {
             return pendingSubtitleEditorTransferTargetID != segmentID
         }
@@ -974,6 +994,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     /// preservation ladder in `unregisterTextView` / `unregisterDismantledTextView`
     /// but NOT the resign block, and it expires on its own clock.
     func syncNavigationTargetForEditingEntry(to segmentID: UUID, isGap: Bool) {
+        let _ = logKeyboardLifecycleFunction()
         queuedVerticalNavigationTargetID = nil
         pendingSubtitleEditorTransferTargetID = nil
         markRecentKeyboardPreservingTarget(segmentID)
@@ -1009,6 +1030,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     private var isPerformingExplicitKeyboardHideResign = false
 
     func shouldBlockKeyboardResignDuringNavigation(for segmentID: UUID) -> Bool {
+        let _ = logKeyboardLifecycleFunction()
         guard !isPerformingEditExitRetentionClaim,
               !isPerformingExplicitKeyboardHideResign else {
             return false
@@ -1157,6 +1179,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     }
 
     func beginExplicitKeyboardHideRequest(for segmentID: UUID?) {
+        let _ = logKeyboardLifecycleFunction()
         isExplicitKeyboardHideLatched = true
         pendingExplicitKeyboardHideSegmentID = segmentID ?? activeSegmentID
         pendingExplicitKeyboardHideUptime = ProcessInfo.processInfo.systemUptime
@@ -1208,6 +1231,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     }
 
     func shouldSuppressRefocusAfterExplicitHide(for segmentID: UUID) -> Bool {
+        let _ = logKeyboardLifecycleFunction()
         guard isExplicitKeyboardHideSuppressionActive else {
             return false
         }
@@ -1221,6 +1245,7 @@ final class EditorTextInputNavigationController: ObservableObject {
 
     @discardableResult
     func consumeExplicitKeyboardHideIfReady(focusedSegmentID: UUID? = nil) -> Bool {
+        let _ = logKeyboardLifecycleFunction()
         guard hasPendingExplicitKeyboardHide else {
             clearExplicitKeyboardHideRequest()
             return false
@@ -1243,11 +1268,13 @@ final class EditorTextInputNavigationController: ObservableObject {
     }
 
     func clearExplicitKeyboardHideRequest() {
+        let _ = logKeyboardLifecycleFunction()
         pendingExplicitKeyboardHideSegmentID = nil
         pendingExplicitKeyboardHideUptime = 0
     }
 
     func resumeTextEditingAfterExplicitKeyboardHide() {
+        let _ = logKeyboardLifecycleFunction()
         guard isExplicitKeyboardHideLatched else { return }
         cancelExplicitKeyboardHideResponderSweep()
         isExplicitKeyboardHideLatched = false
@@ -1262,6 +1289,7 @@ final class EditorTextInputNavigationController: ObservableObject {
         for segmentID: UUID,
         maximumAge: TimeInterval = 0.35
     ) -> Bool {
+        let _ = logKeyboardLifecycleFunction()
         guard lastKeyboardPreservingTouchSegmentID == segmentID else {
             return false
         }
@@ -1271,7 +1299,8 @@ final class EditorTextInputNavigationController: ObservableObject {
     func hasRecentKeyboardPreservingTouch(
         maximumAge: TimeInterval = 0.35
     ) -> Bool {
-        lastKeyboardPreservingTouchSegmentID != nil
+        let _ = logKeyboardLifecycleFunction()
+        return lastKeyboardPreservingTouchSegmentID != nil
             && (ProcessInfo.processInfo.systemUptime - lastKeyboardPreservingTouchUptime) <= maximumAge
     }
 
@@ -1282,6 +1311,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     /// virtualization/retention owner, contract item 11) and the trailing
     /// will-hide is not misread as an explicit user hide (contract item 7).
     func noteSubtitleListScrollActivity() {
+        let _ = logKeyboardLifecycleFunction()
         guard !isExplicitKeyboardHideSuppressionActive else { return }
         lastSubtitleListScrollUptime = ProcessInfo.processInfo.systemUptime
     }
@@ -1295,7 +1325,8 @@ final class EditorTextInputNavigationController: ObservableObject {
     func hasRecentSubtitleListScroll(
         maximumAge: TimeInterval = EditorTextInputNavigationController.subtitleListScrollRetentionMaximumAge
     ) -> Bool {
-        lastSubtitleListScrollUptime > 0
+        let _ = logKeyboardLifecycleFunction()
+        return lastSubtitleListScrollUptime > 0
             && (ProcessInfo.processInfo.systemUptime - lastSubtitleListScrollUptime) <= maximumAge
     }
 
@@ -1303,6 +1334,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     /// keyboard-will-hide handler keeps the keyboard for a short grace window even
     /// after the shorter-lived focus/retention shields have expired.
     func noteBoundaryJumpKeyboardPreservation() {
+        let _ = logKeyboardLifecycleFunction()
         guard !isExplicitKeyboardHideSuppressionActive else { return }
         lastBoundaryJumpKeyboardPreservationUptime = ProcessInfo.processInfo.systemUptime
     }
@@ -1324,11 +1356,13 @@ final class EditorTextInputNavigationController: ObservableObject {
     static let preservingTouchUserHideShieldMaximumAge: TimeInterval = 0.4
 
     func clearBoundaryJumpKeyboardPreservation() {
+        let _ = logKeyboardLifecycleFunction()
         lastBoundaryJumpKeyboardPreservationUptime = 0
     }
 
     func hasRecentBoundaryJumpKeyboardPreservation(maximumAge: TimeInterval) -> Bool {
-        lastBoundaryJumpKeyboardPreservationUptime > 0
+        let _ = logKeyboardLifecycleFunction()
+        return lastBoundaryJumpKeyboardPreservationUptime > 0
             && (ProcessInfo.processInfo.systemUptime - lastBoundaryJumpKeyboardPreservationUptime) <= maximumAge
     }
 
@@ -1371,6 +1405,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     func activeKeyboardNavigationInteractionSourceID(
         maximumAge: TimeInterval = EditorTextInputNavigationController.keyboardNavigationInteractionLatchMaximumAge
     ) -> UUID? {
+        let _ = logKeyboardLifecycleFunction()
         guard let keyboardNavigationInteractionSourceID,
               keyboardNavigationInteractionArmedUptime > 0,
               (ProcessInfo.processInfo.systemUptime - keyboardNavigationInteractionArmedUptime) <= maximumAge else {
@@ -1380,7 +1415,8 @@ final class EditorTextInputNavigationController: ObservableObject {
     }
 
     func shouldIgnoreFocusLossDuringSubtitleEditorAcquisition(for segmentID: UUID) -> Bool {
-        focusAcquisitionShieldSegmentID == segmentID
+        let _ = logKeyboardLifecycleFunction()
+        return focusAcquisitionShieldSegmentID == segmentID
     }
 
     func isFastNavigationFocusTarget(_ segmentID: UUID) -> Bool {
@@ -1415,10 +1451,12 @@ final class EditorTextInputNavigationController: ObservableObject {
     }
 
     func registerKeyboardRetentionTextField(_ textField: KeyboardRetentionUITextField) {
+        let _ = logKeyboardLifecycleFunction()
         keyboardRetentionTextField = textField
     }
 
     func unregisterKeyboardRetentionTextField(_ textField: KeyboardRetentionUITextField) {
+        let _ = logKeyboardLifecycleFunction()
         guard keyboardRetentionTextField === textField else {
             return
         }
@@ -1426,6 +1464,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     }
 
     private func activateKeyboardRetention() {
+        let _ = logKeyboardLifecycleFunction()
         guard !isExplicitKeyboardHideSuppressionActive else { return }
         let wasActive = isKeyboardRetentionActive
         cancelPendingKeyboardRetentionRelease()
@@ -1470,6 +1509,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     /// system hide.
     @discardableResult
     func beginEditExitKeyboardRetentionHold() -> Bool {
+        let _ = logKeyboardLifecycleFunction()
         guard !isExplicitKeyboardHideSuppressionActive else { return false }
         cancelPendingKeyboardRetentionRelease()
         let wasActive = isKeyboardRetentionActive
@@ -1516,6 +1556,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     /// the keyboard up (no session): end the hold so the keyboard stays
     /// down instead of resurrecting on the next play/pause press.
     func endEditExitKeyboardRetentionHoldForUserHide() {
+        let _ = logKeyboardLifecycleFunction()
         guard isEditExitKeyboardRetentionHoldActive else { return }
         deactivateKeyboardRetentionImmediately()
         logLifecycle(phase: "keyboard_retention_edit_exit_hold_ended_user_hide", flush: true)
@@ -1525,6 +1566,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     /// nothing to hold any more, and leaving the hidden field as first
     /// responder would starve the global shortcut responder (Space/F2 dead).
     func endEditExitKeyboardRetentionHoldForHardwareKeyboard() {
+        let _ = logKeyboardLifecycleFunction()
         guard isEditExitKeyboardRetentionHoldActive else { return }
         deactivateKeyboardRetentionImmediately()
         logLifecycle(phase: "keyboard_retention_edit_exit_hold_ended_hardware", flush: true)
@@ -1534,6 +1576,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     /// a navigation action replaces the active UITextView. Generic touch-down
     /// must not call this because left/right caret buttons keep the same view.
     func prepareKeyboardRetentionForViewReplacement() {
+        let _ = logKeyboardLifecycleFunction()
         guard !isExplicitKeyboardHideSuppressionActive,
               activeTextView?.isFirstResponder == true,
               let keyboardRetentionTextField,
@@ -1550,6 +1593,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     }
 
     private func scheduleKeyboardRetentionReleaseIfNeeded() {
+        let _ = logKeyboardLifecycleFunction()
         guard isKeyboardRetentionActive else { return }
         cancelPendingKeyboardRetentionRelease()
         logLifecycle(phase: "keyboard_retention_release_scheduled")
@@ -1590,6 +1634,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     }
 
     private func cancelPendingKeyboardRetentionRelease() {
+        let _ = logKeyboardLifecycleFunction()
         if pendingKeyboardRetentionReleaseTask != nil {
             logLifecycle(phase: "keyboard_retention_release_cancel_requested")
         }
@@ -1604,6 +1649,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     /// pencil entry cancels it immediately, so a real new edit is never torn
     /// down.
     private func scheduleExplicitKeyboardHideResponderSweep() {
+        let _ = logKeyboardLifecycleFunction()
         cancelExplicitKeyboardHideResponderSweep()
         pendingExplicitKeyboardHideResponderSweepTask =
             Task { @MainActor [weak self] in
@@ -1643,6 +1689,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     }
 
     private func cancelExplicitKeyboardHideResponderSweep() {
+        let _ = logKeyboardLifecycleFunction()
         pendingExplicitKeyboardHideResponderSweepTask?.cancel()
         pendingExplicitKeyboardHideResponderSweepTask = nil
     }
@@ -1662,6 +1709,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     }
 
     private func scheduleFocusAcquisitionShieldReleaseIfNeeded(for segmentID: UUID) {
+        let _ = logKeyboardLifecycleFunction()
         guard focusAcquisitionShieldSegmentID == segmentID else {
             return
         }
@@ -1678,11 +1726,13 @@ final class EditorTextInputNavigationController: ObservableObject {
     }
 
     private func cancelPendingFocusAcquisitionShieldRelease() {
+        let _ = logKeyboardLifecycleFunction()
         pendingFocusAcquisitionShieldReleaseTask?.cancel()
         pendingFocusAcquisitionShieldReleaseTask = nil
     }
 
     private func deactivateKeyboardRetentionImmediately() {
+        let _ = logKeyboardLifecycleFunction()
         cancelPendingKeyboardRetentionRelease()
         isKeyboardRetentionActive = false
         isEditExitKeyboardRetentionHoldActive = false

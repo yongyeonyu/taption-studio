@@ -76,6 +76,7 @@ extension EditorCanvasView {
         containerSize: CGSize,
         baseMode: EditorWidgetLayoutMode
     ) -> some View {
+        let _ = logKeyboardLifecycleFunction()
         if KeyboardNavigationOverlayPolicy.shouldUsePhoneOutsideKeyboardEditDismissOverlay(
             baseMode: baseMode,
             keyboardHeight: layoutKeyboardHeight,
@@ -618,6 +619,7 @@ extension EditorCanvasView {
     }
 
     func prepareNonTextPopupPresentation(_ popupName: String) {
+        let _ = logKeyboardLifecycleFunction()
         releaseStaleTextEditingStateForNonTextInteractionIfNeeded(
             reason: "non_text_popup_presentation:\(popupName)",
             source: "popup"

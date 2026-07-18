@@ -3,20 +3,14 @@ import Combine
 import QuartzCore
 import UIKit
 
-/// Policy for centering a subtitle in the editor list *before* it acquires text
-/// focus on a double-tap edit. The parent publishes the edit target through
-/// `visibleTarget` immediately (reason `.editingSubtitleEditor`) while the actual
-/// first-responder focus is deferred, so centering that target instantly (rather
-/// than animating) guarantees the row is centered before the keyboard/caret
-/// appears — avoiding the "focus first, then jump" glitch. Pure + `nonisolated`
-/// so the decision is unit-testable without the view.
+/// Editing must preserve the user's subtitle-list scroll position. A row tap
+/// selects/focuses that row in place; it must never recenter the list merely
+/// because the software keyboard is active.
 nonisolated enum SubtitleEditorFocusCenteringPolicy {
-    /// True when this visible-target request is a subtitle-editor edit entry that
-    /// must be centered instantly (before focus) rather than animated into view.
-    static func centersImmediatelyBeforeFocus(
+    static func preservesCurrentScrollPosition(
         reason: SubtitleEditorVisibleTargetRequest.Reason
     ) -> Bool {
-        reason == .editingSubtitleEditor
+        reason == .editingSubtitleEditor || reason == .editingTimeline
     }
 }
 
@@ -107,6 +101,7 @@ struct SubtitleEditorPanelView: View {
     @Environment(\.displayScale) private var displayScale
 
     var body: some View {
+        let _ = logKeyboardLifecycleFunction()
         let rowTextLayoutWidth = scrollViewportWidth
             + (hidesTimeTags ? SubtitleEditorPanelLayoutMetrics.timeTagColumnWidth : 0)
         let viewportResolution = viewportWindowCache.resolve(
@@ -123,18 +118,19 @@ struct SubtitleEditorPanelView: View {
         )
         BorderPanel(title: AppUIStrings.subtitleEditorPanelTitle, showsTitle: false, drawsBorder: false) {
             VStack(spacing: 0) {
-                // Non-scrolling reservation for the floating search/close
-                // rail: rows start below it instead of sliding underneath,
-                // and never climb into the reserved top strip. Painted in the
-                // unified top menu-bar color (owner: one tone across the bar).
-                Rectangle()
-                    .fill(editorInterfaceSettings.palette.topMenuBarBackground)
-                    .frame(
-                        height: SubtitleEditorPanelLayoutMetrics.topActionRailReservation(
-                            topMenuRailLift: topMenuRailLift
+                if !hidesTopActions {
+                    // Non-scrolling reservation for the floating search/close
+                    // rail. Edit mode hides the entire rail and reservation so
+                    // the first subtitle row starts directly below the video.
+                    Rectangle()
+                        .fill(editorInterfaceSettings.palette.topMenuBarBackground)
+                        .frame(
+                            height: SubtitleEditorPanelLayoutMetrics.topActionRailReservation(
+                                topMenuRailLift: topMenuRailLift
+                            )
                         )
-                    )
-                    .accessibilityHidden(true)
+                        .accessibilityHidden(true)
+                }
                 Group {
                     if subtitles.isEmpty {
                         Text(appUILocalization.text(AppUIStrings.emptySubtitlesMessage))
@@ -220,20 +216,18 @@ struct SubtitleEditorPanelView: View {
                                         }
                                         .onChange(of: visibleTarget) { _, newValue in
                                             guard let newValue else { return }
-                                            // Double-tap edit centers the selected subtitle before focus:
-                                            // center the edit target instantly so it settles ahead of the
-                                            // deferred first-responder focus, instead of animating into
-                                            // place after the keyboard already appeared.
-                                            let centersBeforeFocus = SubtitleEditorFocusCenteringPolicy
-                                                .centersImmediatelyBeforeFocus(reason: newValue.reason)
+                                            guard !SubtitleEditorFocusCenteringPolicy
+                                                .preservesCurrentScrollPosition(reason: newValue.reason)
+                                            else {
+                                                return
+                                            }
                                             scrollTo(
                                                 id: newValue.id,
-                                                animated: centersBeforeFocus
-                                                    ? false
-                                                    : SubtitleEditorScrollFollowPolicy.shouldAnimateSelectionFollow(
+                                                animated: SubtitleEditorScrollFollowPolicy
+                                                    .shouldAnimateSelectionFollow(
                                                         source: scrollFollowSource
-                                                ),
-                                                source: centersBeforeFocus ? .editorSelection : scrollFollowSource
+                                                    ),
+                                                source: scrollFollowSource
                                             )
                                         }
                                         .onChange(of: navigationFocusFrame) { _, _ in
@@ -519,7 +513,8 @@ struct SubtitleEditorPanelView: View {
     // MARK: - Q1 subtitle search
 
     private var searchToggleButton: some View {
-        Button {
+        let _ = logKeyboardLifecycleFunction()
+        return Button {
             searchQuery = ""
             isSearchPresented = true
             isSearchFieldFocused = true
@@ -542,6 +537,7 @@ struct SubtitleEditorPanelView: View {
     }
 
     private var searchOverlay: some View {
+        let _ = logKeyboardLifecycleFunction()
         let matches = SubtitleEditorSearchPolicy.matches(query: searchQuery, in: subtitles)
         let hasQuery = !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         return VStack(spacing: 0) {
@@ -658,12 +654,17 @@ struct SubtitleEditorPanelView: View {
     }
 
     private func dismissSearch() {
+        let _ = logKeyboardLifecycleFunction()
         isSearchFieldFocused = false
         isSearchPresented = false
         searchQuery = ""
     }
 
     private func scrollToVisibleTarget(animated: Bool) {
+        if let reason = visibleTarget?.reason,
+           SubtitleEditorFocusCenteringPolicy.preservesCurrentScrollPosition(reason: reason) {
+            return
+        }
         guard let targetID = SubtitleEditorPlaybackBusFollowPolicy.visibleTargetID(
             requestedVisibleTargetID: visibleTarget?.id,
             parameterSelectedSubtitleID: selectedSubtitleID,

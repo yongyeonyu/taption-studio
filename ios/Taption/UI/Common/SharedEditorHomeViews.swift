@@ -114,6 +114,7 @@ struct ProjectBrowserView: View {
     @State private var renameText: String = ""
 
     private func applyRename() {
+        let _ = logKeyboardLifecycleFunction()
         if let entry = renameEntry {
             let trimmed = renameText.trimmingCharacters(in: .whitespacesAndNewlines)
             if !trimmed.isEmpty, trimmed != entry.displayName {
@@ -129,6 +130,7 @@ struct ProjectBrowserView: View {
     private static let panelBackground = EditorChromePalette.darkPopupSurface
 
     var body: some View {
+        let _ = logKeyboardLifecycleFunction()
         VStack(alignment: .leading, spacing: 14) {
             header
 

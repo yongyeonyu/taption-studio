@@ -377,7 +377,8 @@ struct TrackpadFloatingTextNavigationWidgetView: View {
         firesActionOnTouchDown: Bool,
         action: @escaping () -> Void
     ) -> some View {
-        SpecialTouchAreaKeyboardPreservingButton(
+        let _ = logKeyboardLifecycleFunction()
+        return SpecialTouchAreaKeyboardPreservingButton(
             enabled: true,
             preservesKeyboardOnTouch: true,
             endsPreservationOnTouchUp: !firesActionOnTouchDown,
@@ -518,6 +519,7 @@ private struct SpecialTouchAreaKeyboardPreservingButton<Label: View>: View {
     }
 
     private func fireDeferredActionAndEndPress() {
+        let _ = logKeyboardLifecycleFunction()
         guard enabled else {
             endKeyboardPreservingPressIfNeeded()
             return
@@ -586,6 +588,7 @@ private struct SpecialTouchAreaKeyboardPreservingButton<Label: View>: View {
     }
 
     private func fireTouchDownActionIfNeeded() {
+        let _ = logKeyboardLifecycleFunction()
         guard enabled, !isPressActive else { return }
         isPressActive = true
         logInteraction(phase: "began")
@@ -596,6 +599,7 @@ private struct SpecialTouchAreaKeyboardPreservingButton<Label: View>: View {
     }
 
     private func endTouchDownActionIfNeeded() {
+        let _ = logKeyboardLifecycleFunction()
         guard isPressActive else { return }
         isPressActive = false
         logInteraction(phase: "ended", flush: true)
@@ -604,6 +608,7 @@ private struct SpecialTouchAreaKeyboardPreservingButton<Label: View>: View {
     }
 
     private func beginKeyboardPreservingPressIfNeeded() {
+        let _ = logKeyboardLifecycleFunction()
         guard preservesKeyboardOnTouch, !isPressActive else { return }
         isPressActive = true
         logInteraction(phase: "began")
@@ -611,6 +616,7 @@ private struct SpecialTouchAreaKeyboardPreservingButton<Label: View>: View {
     }
 
     private func endKeyboardPreservingPressIfNeeded() {
+        let _ = logKeyboardLifecycleFunction()
         guard preservesKeyboardOnTouch, isPressActive else { return }
         isPressActive = false
         logInteraction(phase: "ended", flush: true)
@@ -619,6 +625,7 @@ private struct SpecialTouchAreaKeyboardPreservingButton<Label: View>: View {
     }
 
     private func cancelKeyboardPreservingPressForDisappear() {
+        let _ = logKeyboardLifecycleFunction()
         let wasPressActive = isPressActive
         isPressActive = false
         guard wasPressActive else { return }
@@ -652,6 +659,7 @@ private extension TrackpadSpecialTouchAreaView {
         descriptor: TrackpadScriptKeyDescriptor,
         enabled: Bool
     ) -> some View {
+        let _ = logKeyboardLifecycleFunction()
         let shouldPreserveEditingKeyboardOnPress = isEditingText && {
             switch descriptor.action {
             case .previous, .next, .cursorLeft, .cursorRight, .backspace, .space:

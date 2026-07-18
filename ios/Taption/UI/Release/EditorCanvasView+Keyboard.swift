@@ -33,6 +33,7 @@ extension EditorCanvasView {
     }
 
     func prepareTextEditingTransferIfNeeded(to segmentID: UUID) {
+        let _ = logKeyboardLifecycleFunction()
         let currentEditingID = editingSubtitleEditorID ?? editingTimelineSubtitleID
         guard textInputNavigationController.shouldPrepareSubtitleEditorFocusAcquisition(
             currentEditingSegmentID: currentEditingID,
@@ -73,6 +74,7 @@ extension EditorCanvasView {
     }
 
     func handleSelectedSubtitleIDChange(oldValue: UUID?, newValue: UUID?) {
+        let _ = logKeyboardLifecycleFunction()
         let isPlaybackSelectionChange = isPlaying
         logEditorInteractionTrace(
             action: "selected_subtitle_change",
@@ -200,6 +202,7 @@ extension EditorCanvasView {
     }
 
     func suppressTextFocusTransferDuringPlaybackSelectionChange(_ newValue: UUID?) -> Bool {
+        let _ = logKeyboardLifecycleFunction()
         guard editorMode.isEditing,
               isPlaying,
               let id = newValue else {
@@ -249,6 +252,7 @@ extension EditorCanvasView {
         to targetID: UUID,
         source: String
     ) -> Bool {
+        let _ = logKeyboardLifecycleFunction()
         guard editorMode.isEditing else { return false }
         let subtitles = timelineSubtitles.isEmpty ? editorSubtitles : timelineSubtitles
         let targetSegment = subtitles.first(where: { $0.id == targetID })
@@ -300,6 +304,7 @@ extension EditorCanvasView {
     }
 
     func synchronizeTimelineEditingTargetAfterPlayheadScrub(source: String) {
+        let _ = logKeyboardLifecycleFunction()
         guard editorMode.isEditing else { return }
         if playbackEditingSuspensionID != nil {
             resumePlaybackSuspendedCaretIfPossible(source: "\(source)_finished")
@@ -398,6 +403,7 @@ extension EditorCanvasView {
         wasPlaying: Bool,
         isPlaying playing: Bool
     ) {
+        let _ = logKeyboardLifecycleFunction()
         guard wasPlaying != playing else { return }
         logEditorInteractionTrace(
             action: "playback_text_focus",
@@ -430,6 +436,7 @@ extension EditorCanvasView {
         preferredSurface: EditorEditingSurface? = nil,
         preservesCommittedFrame: Bool = false
     ) {
+        let _ = logKeyboardLifecycleFunction()
         // Owner (07-18, 355): never consume the suspension while it is still
         // being armed for a playback START — the suspension id is set before the
         // retention claim, so a re-entrant callback in that window would restore
@@ -624,6 +631,7 @@ extension EditorCanvasView {
     }
 
     func updateKeyboardHeight(from notification: Notification) {
+        let _ = logKeyboardLifecycleFunction()
         guard let keyboardFrame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else {
             logEditorInteractionTrace(
                 action: "keyboard_frame",
@@ -782,6 +790,7 @@ extension EditorCanvasView {
     }
 
     func dismissEditingForKeyboardFrameHideIfNeeded() {
+        let _ = logKeyboardLifecycleFunction()
         // Owner ABSOLUTE RULE (frame-notification twin of handleKeyboardWillHide):
         // a genuine user-initiated soft-keyboard hide ALWAYS dismisses editing
         // and drops the keyboard, before any preservation branch can defer it or
@@ -948,6 +957,7 @@ extension EditorCanvasView {
         source: String,
         notificationHeight: CGFloat?
     ) -> Bool {
+        let _ = logKeyboardLifecycleFunction()
         let hasEditingSession =
             editingSubtitleEditorID != nil || editingTimelineSubtitleID != nil
         let activeTextViewIsFirstResponder =
@@ -1017,6 +1027,7 @@ extension EditorCanvasView {
         source: String,
         notificationHeight: CGFloat?
     ) -> Bool {
+        let _ = logKeyboardLifecycleFunction()
         guard KeyboardNavigationOverlayPolicy.shouldDismissEmptyTimelineEditingOnKeyboardHide(
             timelineSubtitleCount: timelineSubtitles.count,
             editingSubtitleEditorID: editingSubtitleEditorID,
@@ -1063,6 +1074,7 @@ extension EditorCanvasView {
         source: String,
         notificationHeight: CGFloat?
     ) -> Bool {
+        let _ = logKeyboardLifecycleFunction()
         let editingSegmentID = editingTimelineSubtitleID ?? editingSubtitleEditorID
         let subtitles = timelineSubtitles.isEmpty ? editorSubtitles : timelineSubtitles
         let isEditingGapSegment = editingSegmentID
@@ -1114,6 +1126,7 @@ extension EditorCanvasView {
         source: String,
         notificationHeight: CGFloat?
     ) -> Bool {
+        let _ = logKeyboardLifecycleFunction()
         guard !textInputNavigationController.isExplicitKeyboardHideSuppressionActive,
               let activeSession = editorMode.activeEditingSession,
               activeSession.surface == .timeline,
@@ -1173,6 +1186,7 @@ extension EditorCanvasView {
     }
 
     func shouldRestorePendingTimelineFocusAfterPreservedKeyboardHide(for segmentID: UUID) -> Bool {
+        let _ = logKeyboardLifecycleFunction()
         guard !textInputNavigationController.isExplicitKeyboardHideSuppressionActive,
               preservedPendingTimelineFocusSegmentID == segmentID else {
             return false
@@ -1185,6 +1199,7 @@ extension EditorCanvasView {
         source: String,
         notificationHeight: CGFloat?
     ) -> Bool {
+        let _ = logKeyboardLifecycleFunction()
         guard shouldRestorePendingTimelineFocusAfterPreservedKeyboardHide(for: segmentID) else {
             return false
         }
@@ -1236,6 +1251,7 @@ extension EditorCanvasView {
         focused: Bool,
         mode: KeyboardNavigationOverlayMode
     ) {
+        let _ = logKeyboardLifecycleFunction()
         let eventSurface: EditorEditingSurface =
             mode == .timeline ? .timeline : .subtitleEditor
         let activeSession = editorMode.activeEditingSession
@@ -1707,6 +1723,7 @@ extension EditorCanvasView {
     }
 
     func recordHardwareKeyboardActivity(source: String) {
+        let _ = logKeyboardLifecycleFunction()
         // ui358 XCUI fixture (test-only): when the software-keyboard connection
         // contract is forced, GCKeyboard connect + physical UIPress fallbacks
         // must not promote the editor to hardware-keyboard mode, so the on-screen
@@ -1737,6 +1754,7 @@ extension EditorCanvasView {
     }
 
     func recordHardwareKeyboardDisconnect() {
+        let _ = logKeyboardLifecycleFunction()
         isHardwareKeyboardConnected = false
         keyboardHeight = 0
         logEditorInteractionTrace(
@@ -1749,6 +1767,7 @@ extension EditorCanvasView {
     }
 
     func handleKeyboardEscapePressed() {
+        let _ = logKeyboardLifecycleFunction()
         recordHardwareKeyboardActivity(source: "keyboard_escape")
         keyboardHideSuppressedByEscapeUntil = 0
         logEditorInteractionTrace(
@@ -1786,6 +1805,7 @@ extension EditorCanvasView {
     }
 
     func suppressKeyboardHideForEscapeIfNeeded() -> Bool {
+        let _ = logKeyboardLifecycleFunction()
         guard ProcessInfo.processInfo.systemUptime <= keyboardHideSuppressedByEscapeUntil else {
             return false
         }
@@ -1806,6 +1826,7 @@ extension EditorCanvasView {
 
     @discardableResult
     func preserveKeyboardForLockedEditingIfNeeded() -> Bool {
+        let _ = logKeyboardLifecycleFunction()
         guard keepsKeyboardLockedDuringTextEditing else {
             return false
         }

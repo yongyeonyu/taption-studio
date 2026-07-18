@@ -3,6 +3,7 @@ import SwiftUI
 
 extension EditorCanvasView {
     func applySubtitleEditHistoryFocusTarget(_ target: SubtitleEditHistoryFocusTarget?) {
+        let _ = logKeyboardLifecycleFunction()
         guard let target else { return }
         timelineNavigationFocusFrame = target.frame
         subtitleEditorScrollFollowSource = .historyEdit
@@ -18,6 +19,7 @@ extension EditorCanvasView {
         mode: EditorMode,
         onPrepare: () -> Void
     ) {
+        let _ = logKeyboardLifecycleFunction()
         if let preferredSurface = mode.activeEditingSession?.surface,
            handlePlaybackSuspendedSubtitleRowTap(
                segmentID,
@@ -118,6 +120,7 @@ extension EditorCanvasView {
     }
 
     func moveKeyboardNavigationUp() {
+        let _ = logKeyboardLifecycleFunction()
         guard effectiveKeyboardNavigationMode != nil else {
             logEditorInteractionTrace(
                 action: "keyboard_navigation",
@@ -137,6 +140,7 @@ extension EditorCanvasView {
     }
 
     func moveKeyboardNavigationDown() {
+        let _ = logKeyboardLifecycleFunction()
         guard effectiveKeyboardNavigationMode != nil else {
             logEditorInteractionTrace(
                 action: "keyboard_navigation",
@@ -156,6 +160,7 @@ extension EditorCanvasView {
     }
 
     func moveKeyboardNavigationLeft() {
+        let _ = logKeyboardLifecycleFunction()
         // The floating button's touch lifecycle owns the matching end call.
         // Ending here drops the UITextView resign shield before touch-ended,
         // which can close edit mode when the cursor is already at the edge.
@@ -170,6 +175,7 @@ extension EditorCanvasView {
     }
 
     func moveKeyboardNavigationRight() {
+        let _ = logKeyboardLifecycleFunction()
         // Keep retention active even when the cursor cannot move further.
         // The button touch-ended callback releases it after UIKit settles.
         let didMove = textInputNavigationController.moveCursorRight()
@@ -183,6 +189,7 @@ extension EditorCanvasView {
     }
 
     func moveToPreviousSegment() {
+        let _ = logKeyboardLifecycleFunction()
         logEditorInteractionTrace(
             action: "keyboard_navigation",
             phase: "previous_segment_requested",
@@ -250,6 +257,7 @@ extension EditorCanvasView {
     }
 
     func moveToNextSegment() {
+        let _ = logKeyboardLifecycleFunction()
         logEditorInteractionTrace(
             action: "keyboard_navigation",
             phase: "next_segment_requested",
@@ -317,6 +325,7 @@ extension EditorCanvasView {
     }
 
     func beginKeyboardNavigationInteraction() {
+        let _ = logKeyboardLifecycleFunction()
         logEditorInteractionTrace(
             action: "keyboard_navigation_touch",
             phase: "began",
@@ -346,6 +355,7 @@ extension EditorCanvasView {
     }
 
     func endKeyboardNavigationInteraction() {
+        let _ = logKeyboardLifecycleFunction()
         let shouldPreserveRetention =
             !textInputNavigationController.isExplicitKeyboardHideSuppressionActive
             && (
@@ -422,6 +432,7 @@ extension EditorCanvasView {
     }
 
     func pressKeyboardNavigationEnter() {
+        let _ = logKeyboardLifecycleFunction()
         guard let mode = effectiveKeyboardNavigationMode else {
             logEditorInteractionTrace(
                 action: "keyboard_navigation",
@@ -490,6 +501,7 @@ extension EditorCanvasView {
     private func requestVerticalKeyboardNavigation(
         _ direction: KeyboardNavigationOverlayVerticalDirection
     ) {
+        let _ = logKeyboardLifecycleFunction()
         applySubtitleEditModeVerticalNavigation(direction)
     }
 

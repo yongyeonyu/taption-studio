@@ -199,35 +199,16 @@ struct EditorLayoutSplitHandleLayer: View {
     }
 }
 
-/// One non-interactive chrome layer owns the pad-landscape panel boundaries,
-/// so the center divider and the full-width waveform boundary cannot drift in
-/// color, opacity, or thickness between individual widgets.
+/// One non-interactive chrome layer owns the pad-landscape horizontal boundary.
+/// The retired center vertical divider is intentionally absent in home/normal
+/// mode; the interactive split/scroll rail remains the only vertical affordance.
 struct EditorPanelBoundaryLayer: View {
     let layout: EditorPadLandscapeLayout
     let topReservedHeight: CGFloat
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
-        // ui357-B1: the center divider starts at the panel BODIES' shared top —
-        // below the unified top menu-bar band — instead of at the reserved top.
-        // Its old header-height segment ran up alongside the Canvas bar as a
-        // stray vertical rule interrupting the full-width menu bar; the segment
-        // between the panel bodies (the real subtitle|video boundary) is
-        // unchanged, and the interactive split/scroll rail is a separate layer.
-        let headerBandHeight = EditorTopChromePresentation.topMenuBarHeight
         ZStack(alignment: .topLeading) {
-            Rectangle()
-                .fill(editorInterfaceSettings.palette.divider)
-                .frame(
-                    width: EditorTopChromePresentation.interWidgetDividerThickness,
-                    height: max(1, layout.topHeight - headerBandHeight)
-                )
-                .offset(
-                    x: layout.horizontalSplitX
-                        - EditorTopChromePresentation.interWidgetDividerThickness / 2,
-                    y: topReservedHeight + headerBandHeight
-                )
-
             Rectangle()
                 .fill(editorInterfaceSettings.palette.divider)
                 .frame(

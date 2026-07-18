@@ -188,6 +188,7 @@ struct SubtitleEditorRowView: View, Equatable {
     }
 
     var body: some View {
+        let _ = logKeyboardLifecycleFunction()
         Group {
             if showsIdleSilenceRow {
                 silenceRow
@@ -342,6 +343,7 @@ struct SubtitleEditorRowView: View, Equatable {
     }
 
     func requestTextFocus() {
+        let _ = logKeyboardLifecycleFunction()
         guard !shouldSuppressTextFocus || forceTextFocus else {
             return
         }
@@ -453,6 +455,7 @@ struct SubtitleEditorRowView: View, Equatable {
     }
 
     func dismissActiveEditingIfNeeded() {
+        let _ = logKeyboardLifecycleFunction()
         guard let activeEditingSubtitleEditorID,
               activeEditingSubtitleEditorID != segment.id else {
             return

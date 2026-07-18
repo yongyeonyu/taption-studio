@@ -475,6 +475,7 @@ extension EditorCanvasView {
         layout: EditorFrameLayout? = nil,
         action: () -> Void
     ) {
+        let _ = logKeyboardLifecycleFunction()
         // ipad-boundary-jump-input-throttle (owner: "빠르게 들어온 값은 무시해"):
         // while editing, thin out a rapid << / >> burst so only spaced jumps run —
         // this keeps the keyboard from being churned by a backlog of presses. The
@@ -523,6 +524,7 @@ extension EditorCanvasView {
     }
 
     private func scheduleBoundaryJumpEditingTargetSync(at frame: Int) {
+        let _ = logKeyboardLifecycleFunction()
         pendingBoundaryJumpEditingSyncTask?.cancel()
         pendingBoundaryJumpEditingSyncTask = Task { @MainActor in
             try? await Task.sleep(
@@ -598,6 +600,7 @@ extension EditorCanvasView {
     }
 
     private func syncEditingBoundaryJumpEditingTarget(at frame: Int) {
+        let _ = logKeyboardLifecycleFunction()
         guard editorMode.isEditing else { return }
         let rows = timelineSubtitles.isEmpty ? editorSubtitles : timelineSubtitles
         let index = FrameClockSegmentIndex(

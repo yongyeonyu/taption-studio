@@ -122,6 +122,7 @@ struct VideoWidgetEditingDismissOverlay: View {
     let onDismiss: () -> Void
 
     var body: some View {
+        let _ = logKeyboardLifecycleFunction()
         Rectangle()
             .fill(Color.white.opacity(0.001))
             .contentShape(Rectangle())
@@ -143,6 +144,7 @@ struct VideoWidgetKeyboardPreservingTouchOverlay: UIViewRepresentable {
     let onTap: () -> Void
 
     func makeUIView(context: Context) -> TouchView {
+        let _ = logKeyboardLifecycleFunction()
         let view = TouchView()
         view.backgroundColor = .clear
         view.isOpaque = false
@@ -152,6 +154,7 @@ struct VideoWidgetKeyboardPreservingTouchOverlay: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: TouchView, context: Context) {
+        let _ = logKeyboardLifecycleFunction()
         uiView.isUserInteractionEnabled = isActive
         uiView.onTouchBegan = onTouchBegan
         uiView.onTouchEnded = onTouchEnded
@@ -176,6 +179,7 @@ struct VideoWidgetKeyboardPreservingTouchOverlay: UIViewRepresentable {
         // Tap-only, so a rejected palm costs nothing here — while a palm that is
         // let through steals the origin this tap is measured from.
         override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+            let _ = logKeyboardLifecycleFunction()
             PencilInputPolicy.noteTouches(touches)
             // Owner (07-18): floating keyboard nav is a navigation surface —
             // fingers always work here.
@@ -223,6 +227,7 @@ struct VideoWidgetKeyboardPreservingTouchOverlay: UIViewRepresentable {
         // the policy arming mid-gesture cannot strand the session open, and a
         // palm's lift cannot close someone else's.
         override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+            let _ = logKeyboardLifecycleFunction()
             super.touchesEnded(touches, with: event)
             guard let sessionTouch, touches.contains(sessionTouch) else { return }
             if !didExceedTapMovementTolerance {
@@ -235,17 +240,20 @@ struct VideoWidgetKeyboardPreservingTouchOverlay: UIViewRepresentable {
         // most easily-mistaken touches through here, so this is the last path that
         // may refuse to clean up — but still only for the owning touch.
         override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+            let _ = logKeyboardLifecycleFunction()
             super.touchesCancelled(touches, with: event)
             guard let sessionTouch, touches.contains(sessionTouch) else { return }
             endSessionIfNeeded()
         }
 
         override func removeFromSuperview() {
+            let _ = logKeyboardLifecycleFunction()
             endSessionIfNeeded()
             super.removeFromSuperview()
         }
 
         private func endSessionIfNeeded() {
+            let _ = logKeyboardLifecycleFunction()
             guard sessionTouch != nil || initialTouchPoint != nil else { return }
             sessionTouch = nil
             initialTouchPoint = nil
@@ -542,7 +550,8 @@ struct VideoCanvasControlsMenuView: View {
     }
 
     private func numericField(_ title: String, text: Binding<String>, decimal: Bool = false) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+        let _ = logKeyboardLifecycleFunction()
+        return VStack(alignment: .leading, spacing: 2) {
             Text(title)
                 .font(.system(size: compact ? 8 : 9, weight: .semibold))
                 .foregroundStyle(editorInterfaceSettings.palette.secondaryText)

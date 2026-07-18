@@ -54,7 +54,8 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
         current: CGFloat,
         isHardwareKeyboardActive: Bool
     ) -> CGFloat {
-        isHardwareKeyboardActive ? current : max(current, simulatedKeyboardHeight)
+        let _ = logKeyboardLifecycleFunction()
+        return isHardwareKeyboardActive ? current : max(current, simulatedKeyboardHeight)
     }
     static let moveArmLongPressDuration: TimeInterval = 0.3
     static let fixedWidgetVerticalPadding: CGFloat = 20
@@ -68,7 +69,8 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
         hasCurrentEditingTarget: Bool,
         controllerRoutesSpecialNavigationToTextEditing: Bool
     ) -> Bool {
-        hasCurrentEditingTarget || controllerRoutesSpecialNavigationToTextEditing
+        let _ = logKeyboardLifecycleFunction()
+        return hasCurrentEditingTarget || controllerRoutesSpecialNavigationToTextEditing
     }
 
     static func focusedTimelineSubtitleID(
@@ -91,6 +93,7 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
         hasPendingExplicitKeyboardHide: Bool,
         isParentFocused: Bool
     ) -> SubtitleTextFocusAdmissionDecision {
+        let _ = logKeyboardLifecycleFunction()
         if hasPendingExplicitKeyboardHide {
             return .rejectExplicitKeyboardHide
         }
@@ -132,6 +135,7 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
         isEditingTimelineSegment: Bool,
         hasPendingExplicitKeyboardHide: Bool = false
     ) -> Bool {
+        let _ = logKeyboardLifecycleFunction()
         guard selectedSubtitleID == blurredSegmentID,
               !keyboardHideBeganWithActiveTextInput,
               !hasPendingExplicitKeyboardHide else {
@@ -668,6 +672,7 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
         editingSubtitleEditorID: UUID?,
         editingTimelineSubtitleID: UUID?
     ) -> Bool {
+        let _ = logKeyboardLifecycleFunction()
         if isKeyboardPersistenceLocked {
             return false
         }
@@ -725,7 +730,8 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
         hasPendingKeyboardRetentionInput: Bool,
         hasRecentSubtitleListScrollRetention: Bool
     ) -> Bool {
-        hasEditingSession
+        let _ = logKeyboardLifecycleFunction()
+        return hasEditingSession
             && keyboardWasVisibleDuringTextEditingSession
             // Current iPad evidence distinguishes the keyboard's explicit hide
             // key from a SwiftUI/UIKit surface rebuild: genuine hides arrive
@@ -762,7 +768,8 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
         hasPendingExplicitKeyboardHide: Bool,
         isHardwareKeyboardActive: Bool
     ) -> Bool {
-        hasEditingSession
+        let _ = logKeyboardLifecycleFunction()
+        return hasEditingSession
             && keyboardWasVisibleDuringTextEditingSession
             && !activeTextViewIsFirstResponder
             && !keyboardRetentionTextFieldIsFirstResponder
@@ -781,7 +788,8 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
         allowsFocusAcquisition: Bool,
         hasPendingExplicitKeyboardHide: Bool
     ) -> Bool {
-        isTextViewFirstResponder
+        let _ = logKeyboardLifecycleFunction()
+        return isTextViewFirstResponder
             && isParentFocused
             && allowsFocusAcquisition
             && !hasPendingExplicitKeyboardHide
@@ -796,7 +804,8 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
         editingSubtitleEditorID: UUID?,
         editingTimelineSubtitleID: UUID?
     ) -> Bool {
-        timelineSubtitleCount == 0
+        let _ = logKeyboardLifecycleFunction()
+        return timelineSubtitleCount == 0
             && (editingSubtitleEditorID != nil || editingTimelineSubtitleID != nil)
     }
 
@@ -848,6 +857,7 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
         isBoundaryDragKeyboardPreservationActive: Bool,
         isKeyboardPersistenceLocked: Bool
     ) -> Bool {
+        let _ = logKeyboardLifecycleFunction()
         guard isEditingGapSegment,
               let editingSegmentID = editingTimelineSubtitleID ?? editingSubtitleEditorID,
               keyboardRetentionInputSegmentID == editingSegmentID,
@@ -867,6 +877,7 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
         isBlockingFocusAcquisitionForKeyboardHide: Bool,
         hasRecentKeyboardPreservingTouch: Bool
     ) -> Bool {
+        let _ = logKeyboardLifecycleFunction()
         guard isBlockingFocusAcquisitionForKeyboardHide else {
             return false
         }
@@ -916,7 +927,8 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
         editingSubtitleEditorID: UUID?,
         editingTimelineSubtitleID: UUID?
     ) -> Bool {
-        !isKeyboardPersistenceLocked
+        let _ = logKeyboardLifecycleFunction()
+        return !isKeyboardPersistenceLocked
             && !isKeyboardRetentionActive
             && !hasPendingSubtitleEditorTransfer
             && (!isBlockingFocusAcquisitionForKeyboardHide || hasPendingExplicitKeyboardHide)

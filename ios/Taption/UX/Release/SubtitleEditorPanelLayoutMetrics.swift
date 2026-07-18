@@ -12,6 +12,10 @@ enum EditorViewportWindowingFeature {
 }
 
 nonisolated enum SubtitleEditorEditingChromePolicy {
+    static func hidesTopMenu(editorUIMode: EditorUIMode?) -> Bool {
+        editorUIMode?.isEditing == true
+    }
+
     static func hidesAuxiliaryChrome(
         editorUIMode: EditorUIMode?,
         keyboardHeight: CGFloat
@@ -217,7 +221,8 @@ enum SubtitleEditorPanelLayoutMetrics {
     static let subtitleTextFixedLaneBudget: CGFloat = 104
     /// Symmetric breathing room inside the start/end time-pair border.
     static let timeTagPairHorizontalInset: CGFloat = 7
-    static let selectionSafeHorizontalInset: CGFloat = 0
+    static let selectionSafeHorizontalInset: CGFloat = 1
+    static let timeTagCellSpacing: CGFloat = 5
     static let selectionSafeVerticalInset: CGFloat = 3
     /// Content keeps its readable inset while selection chrome reaches the
     /// physical leading edge of the subtitle editor.

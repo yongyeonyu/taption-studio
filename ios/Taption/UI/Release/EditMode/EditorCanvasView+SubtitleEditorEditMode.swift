@@ -4,6 +4,7 @@ import UIKit
 
 extension EditorCanvasView {
     func beginSubtitleEditorTextEditing(_ segmentID: UUID) {
+        let _ = logKeyboardLifecycleFunction()
         beginSubtitleEditorTextEditing(
             segmentID,
             syncPlayback: false,
@@ -16,6 +17,7 @@ extension EditorCanvasView {
         syncPlayback: Bool,
         recenterSelection: Bool
     ) {
+        let _ = logKeyboardLifecycleFunction()
         if handlePlaybackSuspendedSubtitleRowTap(
             segmentID,
             preferredSurface: .subtitleEditor,
@@ -38,11 +40,13 @@ extension EditorCanvasView {
     }
 
     func handleSubtitleEditorTextFocusChanged(segmentID: UUID, focused: Bool) {
+        let _ = logKeyboardLifecycleFunction()
         handleTextFocusChanged(segmentID: segmentID, focused: focused, mode: .subtitleEditor)
     }
 
     func endSubtitleEditorTextEditingForVideoWidgetTouch() -> Bool {
-        TimelineTrackpadGesturePolicy.shouldConsumeVideoWidgetTouchForSubtitleEditorDismiss(
+        let _ = logKeyboardLifecycleFunction()
+        return TimelineTrackpadGesturePolicy.shouldConsumeVideoWidgetTouchForSubtitleEditorDismiss(
             isSubtitleEditorTextFocused: isSubtitleEditorTextFocused,
             editingSubtitleEditorID: editingSubtitleEditorID,
             isTimelineSubtitleTextFocused: isTimelineSubtitleTextFocused,
@@ -63,13 +67,15 @@ extension EditorCanvasView {
     /// resolved from hardware-keyboard presence and the active editing
     /// session. Every keyboard-adjacent gate answers through this.
     var editorInputScene: EditorInputScene {
-        EditorInputScene.resolve(
+        let _ = logKeyboardLifecycleFunction()
+        return EditorInputScene.resolve(
             hardwareKeyboardConnected: isHardwareKeyboardConnected,
             hasActiveEditingSession: editorMode.activeEditingSession != nil
         )
     }
 
     func togglePlaybackFromSubtitleEditingTimeline() {
+        let _ = logKeyboardLifecycleFunction()
         let willStartPlayback = !isPlaying
         // Owner (07-18 final): play saves the current draft and removes only
         // the caret. The edit session and software keyboard stay alive; pause
@@ -147,6 +153,7 @@ extension EditorCanvasView {
     }
 
     func suspendSubtitleEditingCursorForPlayback(source: String) {
+        let _ = logKeyboardLifecycleFunction()
         guard let session = editorMode.activeEditingSession else { return }
         if playbackEditingSuspensionID != nil {
             logEditorInteractionTrace(
@@ -202,6 +209,7 @@ extension EditorCanvasView {
         preferredSurface: EditorEditingSurface,
         source: String
     ) -> Bool {
+        let _ = logKeyboardLifecycleFunction()
         guard let suspensionID = playbackEditingSuspensionID else { return false }
         let targetID = editableTimelineTextTargetID(segmentID)
         playbackCaretRestoreOverrideID = targetID
@@ -240,6 +248,7 @@ extension EditorCanvasView {
     /// dismisses it), external editing releases the whole responder chain so
     /// global shortcuts (Space) rearm immediately.
     func commitAndExitSubtitleEditing(source: String) {
+        let _ = logKeyboardLifecycleFunction()
         commitAndExitSubtitleEditing(source: source, keepsSoftwareKeyboardOverride: nil)
     }
 
@@ -247,6 +256,7 @@ extension EditorCanvasView {
         source: String,
         keepsSoftwareKeyboardOverride: Bool?
     ) {
+        let _ = logKeyboardLifecycleFunction()
         // A SwiftUI surface transfer can briefly clear the canonical session
         // while its text view, focused flag, or editing target is still live.
         // Treat that state as an editing exit too. Otherwise a pencil re-tap
@@ -311,6 +321,7 @@ extension EditorCanvasView {
     /// converting a gap into a fresh subtitle first; inside a session it
     /// commits and exits with the scene's exit style.
     func handleEditModeTogglePressed(source: String) {
+        let _ = logKeyboardLifecycleFunction()
         // During row virtualization/focus transfer the canonical session can
         // be nil for one SwiftUI turn while a live text view or retention
         // route still renders the editing UI. Resolving from `editorMode`
@@ -411,10 +422,12 @@ extension EditorCanvasView {
     }
 
     func dismissActiveSubtitleEditor() {
+        let _ = logKeyboardLifecycleFunction()
         dismissActiveSubtitleEditor(keepsSoftwareKeyboard: false)
     }
 
     func dismissActiveSubtitleEditor(keepsSoftwareKeyboard: Bool) {
+        let _ = logKeyboardLifecycleFunction()
         let previousSession = editorMode.activeEditingSession
         playbackEditingSuspensionID = nil
         playbackSuspendedEditingSurface = nil

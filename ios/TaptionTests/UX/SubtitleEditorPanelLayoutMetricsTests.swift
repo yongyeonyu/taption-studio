@@ -3,6 +3,15 @@ import Testing
 @testable import Taption
 
 struct SubtitleEditorPanelLayoutMetricsTests {
+    @Test func everyEditingModeHidesTheSubtitleEditorTopMenu() {
+        #expect(SubtitleEditorEditingChromePolicy.hidesTopMenu(
+            editorUIMode: .landscapeEditing
+        ))
+        #expect(!SubtitleEditorEditingChromePolicy.hidesTopMenu(
+            editorUIMode: .landscapeNormal
+        ))
+    }
+
     @Test func softwareKeyboardEditingHidesAuxiliaryEditorChromeOnly() {
         #expect(SubtitleEditorEditingChromePolicy.hidesAuxiliaryChrome(
             editorUIMode: .landscapeEditing,
@@ -43,7 +52,8 @@ struct SubtitleEditorPanelLayoutMetricsTests {
         )
         #expect(SubtitleEditorPanelLayoutMetrics.timeTagColumnWidth == 110)
         #expect(SubtitleEditorPanelLayoutMetrics.timeTagPairHorizontalInset == 7)
-        #expect(SubtitleEditorPanelLayoutMetrics.selectionSafeHorizontalInset == 0)
+        #expect(SubtitleEditorPanelLayoutMetrics.selectionSafeHorizontalInset == 1)
+        #expect(SubtitleEditorPanelLayoutMetrics.timeTagCellSpacing == 5)
         #expect(SubtitleEditorPanelLayoutMetrics.selectionSafeVerticalInset == 3)
         #expect(
             SubtitleEditorPanelLayoutMetrics.selectionChromeLeadingOverflow
@@ -56,17 +66,17 @@ struct SubtitleEditorPanelLayoutMetricsTests {
         let twoCellWidth = SubtitleEditorPanelLayoutMetrics.timeTagCellWidth(
             columnWidth: 110,
             visibleCellCount: 2,
-            spacing: 8,
+            spacing: SubtitleEditorPanelLayoutMetrics.timeTagCellSpacing,
             dividerWidth: 0.8
         )
         let oneCellWidth = SubtitleEditorPanelLayoutMetrics.timeTagCellWidth(
             columnWidth: 110,
             visibleCellCount: 1,
-            spacing: 8,
+            spacing: SubtitleEditorPanelLayoutMetrics.timeTagCellSpacing,
             dividerWidth: 0.8
         )
 
-        #expect(abs(twoCellWidth - 43.6) < 0.001)
+        #expect(abs(twoCellWidth - 45.1) < 0.001)
         #expect(oneCellWidth == 96)
     }
 

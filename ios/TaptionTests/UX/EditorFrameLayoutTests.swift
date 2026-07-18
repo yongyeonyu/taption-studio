@@ -23,41 +23,35 @@ struct EditorFrameLayoutTests {
         let specialButtons = try #require(layout.slot(for: .specialButtons))
         let zoomWidget = try #require(layout.slot(for: .zoomWidget))
 
-        #expect(touchpad.frame.isAlmostEqual(to: CGRect(x: 240, y: 328.52, width: 660, height: 165.48)))
+        #expect(touchpad.frame.isAlmostEqual(to: CGRect(x: 240, y: 328.52, width: 760, height: 165.48)))
         #expect(timelineStack.frame.isAlmostEqual(to: CGRect(x: 240, y: 100, width: 760, height: 228.52)))
-        #expect(subtitleEditor.frame.isAlmostEqual(to: CGRect(x: 0, y: 186.8376, width: 240, height: 307.1624)))
+        #expect(subtitleEditor.frame.isAlmostEqual(to: CGRect(x: 0, y: 328.52, width: 240, height: 165.48)))
         #expect(mainPlayback.frame.isAlmostEqual(to: CGRect(x: 300, y: 423.08, width: 400, height: 70.92)))
-        #expect(videoPlayer.frame.isAlmostEqual(to: CGRect(x: 0, y: 100, width: 240, height: 86.8376)))
+        #expect(videoPlayer.frame.isAlmostEqual(to: CGRect(x: 0, y: 100, width: 240, height: 228.52)))
         #expect(specialButtons.frame.isAlmostEqual(to: CGRect(x: 900, y: 367.92, width: 100, height: 126.08)))
         #expect(zoomWidget.frame.isAlmostEqual(to: CGRect(x: 900, y: 328.52, width: 100, height: 39.4)))
     }
 
-    @Test func landscapeEditingAnchorsVideoBottomToClampedWaveformBottomNotFlatPercent() throws {
-        // A short timeline stack drives `landscapeEditingWaveformHeight` into its
-        // point clamp (the 72pt global-segment floor), so the rendered waveform
-        // bottom no longer equals the flat 0.38 percent line. ui357-C requires
-        // the video-widget bottom, the zoom cap top and the control-column top to
-        // follow the REAL rendered line, not the copied fraction.
+    @Test func landscapeEditingDefaultVideoSpansTheCompleteTimelineStack() throws {
+        // Owner 07-19: in software-keyboard edit mode the video content and the
+        // complete timeline stack share both their top and bottom guide lines.
         let layout = try #require(EditorFrameLayout.landscapeEditing(
             containerSize: CGSize(width: 1000, height: 800),
             topReservedHeight: 100,
-            keyboardHeight: 500
+            keyboardHeight: 300
         ))
         let timelineStack = try #require(layout.slot(for: .timelineStack))
         let videoPlayer = try #require(layout.slot(for: .videoPlayer))
         let zoomWidget = try #require(layout.slot(for: .zoomWidget))
         let specialButtons = try #require(layout.slot(for: .specialButtons))
 
-        let waveformBottomY = timelineStack.frame.minY
-            + EditorFrameLayout.landscapeEditingWaveformHeight(
-                forTimelineStackHeight: timelineStack.frame.height)
-        #expect(abs(videoPlayer.frame.maxY - waveformBottomY) <= 0.001)
+        #expect(abs(videoPlayer.frame.maxY - timelineStack.frame.maxY) <= 0.001)
         #expect(videoPlayer.frame.minY == layout.frameTopY)
-        #expect(abs(try #require(layout.slot(for: .subtitleEditor)).frame.minY - waveformBottomY) <= 0.001)
+        #expect(abs(try #require(layout.slot(for: .subtitleEditor)).frame.minY - timelineStack.frame.maxY) <= 0.001)
         #expect(abs(zoomWidget.frame.minY - timelineStack.frame.maxY) <= 0.001)
         #expect(abs(specialButtons.frame.minY - zoomWidget.frame.maxY) <= 0.001)
         #expect(abs(specialButtons.frame.maxY - layout.keyboardTopY) <= 0.001)
-        #expect(layout.validatesNoOverlaps(allowingOverlapFor: [.mainPlayback, .timelineStack]))
+        #expect(layout.validatesNoOverlaps(allowingOverlapFor: [.touchpad, .mainPlayback, .timelineStack]))
     }
 
     @Test func landscapeEditingVideoBottomDragGrowsVideoAndShrinksEditor() throws {
@@ -93,7 +87,7 @@ struct EditorFrameLayoutTests {
         ))
 
         #expect(layout.slots.map(\.kind) == EditorFrameLayout.landscapeEditingOrder)
-        #expect(layout.slot(for: .touchpad)?.percentRect == EditorFramePercentRect(minX: -26, maxX: 40, minY: 0, maxY: 42))
+        #expect(layout.slot(for: .touchpad)?.percentRect == EditorFramePercentRect(minX: -26, maxX: 50, minY: 0, maxY: 42))
         #expect(layout.slot(for: .timelineStack)?.percentRect == EditorFramePercentRect(minX: -26, maxX: 50, minY: 42, maxY: 100))
         let subtitleEditorPercent = try #require(layout.slot(for: .subtitleEditor)?.percentRect)
         #expect(subtitleEditorPercent.minX == -50)
@@ -129,6 +123,7 @@ struct EditorFrameLayoutTests {
         #expect(special.frame.minX == 900)
         #expect(zoom.frame.minX == special.frame.minX)
         #expect(special.frame.width == 100)
+        #expect(zoom.frame.width == special.frame.width)
     }
 
     @Test func landscapeEditingSubtitleEditorStaysInsideTimelineColumn() throws {
@@ -172,19 +167,17 @@ struct EditorFrameLayoutTests {
         #expect(widePlayback.height == narrowPlayback.height)
     }
 
-    @Test func landscapeEditingLoadedVideoWidthMatchesSourceAspectBelowMenuRail() throws {
+    @Test func landscapeEditingLoadedVideoWidthMatchesSourceAspectWithoutHiddenMenuRail() throws {
         let sourceAspectRatio: CGFloat = 16.0 / 9.0
         let layout = try #require(EditorFrameLayout.landscapeEditing(
-            containerSize: CGSize(width: 1000, height: 800),
+            containerSize: CGSize(width: 1366, height: 800),
             topReservedHeight: 100,
             keyboardHeight: 300,
             sourceAspectRatio: sourceAspectRatio
         ))
         let video = try #require(layout.slot(for: .videoPlayer)?.frame)
-        let displayHeight = video.height - EditorTopChromePresentation.compactTopMenuBarHeight
-
         #expect(video.width < EditorFrameLayout.landscapeEditingVideoCompactWidthThreshold)
-        #expect(abs(video.width / displayHeight - sourceAspectRatio) <= 0.001)
+        #expect(abs(video.width / video.height - sourceAspectRatio) <= 0.001)
         #expect(abs(video.minX) <= 0.001)
     }
 
@@ -276,7 +269,7 @@ struct EditorFrameLayoutTests {
         ))
 
         #expect(!layout.validatesNoOverlaps())
-        #expect(layout.validatesNoOverlaps(allowingOverlapFor: [.mainPlayback, .timelineStack]))
+        #expect(layout.validatesNoOverlaps(allowingOverlapFor: [.touchpad, .mainPlayback, .timelineStack]))
     }
 
     @Test func landscapeEditingRequiresVisibleKeyboardFrameSpace() {

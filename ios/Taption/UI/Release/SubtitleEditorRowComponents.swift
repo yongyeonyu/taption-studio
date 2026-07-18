@@ -520,7 +520,7 @@ extension SubtitleEditorRowView {
     }
 
     var timeTagCellSpacing: CGFloat {
-        8
+        SubtitleEditorPanelLayoutMetrics.timeTagCellSpacing
     }
 
     var timeTagDividerWidth: CGFloat {

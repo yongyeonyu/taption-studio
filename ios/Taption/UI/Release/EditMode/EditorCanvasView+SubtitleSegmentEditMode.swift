@@ -13,6 +13,7 @@ extension EditorCanvasView {
     }
 
     func beginTimelineSubtitleTextEditing(_ segmentID: UUID) {
+        let _ = logKeyboardLifecycleFunction()
         beginTimelineSubtitleTextEditing(
             segmentID,
             syncPlayback: false,
@@ -25,6 +26,7 @@ extension EditorCanvasView {
         syncPlayback: Bool,
         recenterSelection: Bool
     ) {
+        let _ = logKeyboardLifecycleFunction()
         guard allowsSubtitleTimelineEditingAtCurrentZoom else { return }
         focusSubtitleSliceEditTarget(source: "subtitle_text_edit")
         beginSubtitleTextEditingCommon(
@@ -40,7 +42,8 @@ extension EditorCanvasView {
     }
 
     func endInlineTextEditingForTouchWidgetTouch() -> Bool {
-        TimelineTrackpadGesturePolicy.shouldConsumeTouchForEditingDismiss(
+        let _ = logKeyboardLifecycleFunction()
+        return TimelineTrackpadGesturePolicy.shouldConsumeTouchForEditingDismiss(
             isSubtitleEditorTextFocused: isSubtitleEditorTextFocused,
             isTimelineSubtitleTextFocused: isTimelineSubtitleTextFocused,
             editingSubtitleEditorID: editingSubtitleEditorID,
@@ -49,6 +52,7 @@ extension EditorCanvasView {
     }
 
     func prepareForTimelineSubtitleSelection() {
+        let _ = logKeyboardLifecycleFunction()
         handleTimelineUserNavigationStarted()
         cancelVoiceInputPanels()
         timelineSelectionFocusToken = nil
@@ -78,6 +82,7 @@ extension EditorCanvasView {
     }
 
     func handleTimelineTextFocusChanged(segmentID: UUID, focused: Bool) {
+        let _ = logKeyboardLifecycleFunction()
         handleTextFocusChanged(segmentID: segmentID, focused: focused, mode: .timeline)
     }
 

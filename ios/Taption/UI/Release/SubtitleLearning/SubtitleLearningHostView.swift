@@ -56,6 +56,7 @@ struct SubtitleLearningHostView: View {
     }
 
     var body: some View {
+        let _ = logKeyboardLifecycleFunction()
         NavigationStack {
             SubtitleLearningView(
                 model: model,

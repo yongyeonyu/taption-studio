@@ -117,6 +117,7 @@ final class SubtitleMultilineUITextView: UITextView {
     /// the input views so mid-session connect/disconnect switches instantly.
     var suppressesSoftwareKeyboard = false {
         didSet {
+            let _ = logKeyboardLifecycleFunction()
             guard suppressesSoftwareKeyboard != oldValue else { return }
             onSoftwareKeyboardSuppressionChanged?(suppressesSoftwareKeyboard)
             if isFirstResponder {
@@ -128,8 +129,14 @@ final class SubtitleMultilineUITextView: UITextView {
     private let softwareKeyboardSuppressionView = UIView(frame: .zero)
 
     override var inputView: UIView? {
-        get { suppressesSoftwareKeyboard ? softwareKeyboardSuppressionView : super.inputView }
-        set { super.inputView = newValue }
+        get {
+            let _ = logKeyboardLifecycleFunction()
+            return suppressesSoftwareKeyboard ? softwareKeyboardSuppressionView : super.inputView
+        }
+        set {
+            let _ = logKeyboardLifecycleFunction("set")
+            super.inputView = newValue
+        }
     }
 
     @objc func handleEscapeKeyCommand() {
@@ -212,6 +219,7 @@ final class SubtitleMultilineUITextView: UITextView {
     }
 
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        let _ = logKeyboardLifecycleFunction()
         guard let press = presses.first,
               let key = press.key else {
             super.pressesBegan(presses, with: event)
@@ -336,12 +344,14 @@ final class SubtitleMultilineUITextView: UITextView {
     }
 
     override func becomeFirstResponder() -> Bool {
+        let _ = logKeyboardLifecycleFunction()
         let result = super.becomeFirstResponder()
         onFirstResponderTransition?("become_first_responder_forwarded", result)
         return result
     }
 
     override func resignFirstResponder() -> Bool {
+        let _ = logKeyboardLifecycleFunction()
         if shouldBlockResignFirstResponder?() == true {
             onFirstResponderTransition?("resign_first_responder_blocked", false)
             return false
@@ -352,11 +362,13 @@ final class SubtitleMultilineUITextView: UITextView {
     }
 
     private func handleEscapePress() {
+        let _ = logKeyboardLifecycleFunction()
         publishHardwareKeyboardActivity(source: "subtitle_text_escape")
         onEscapePressed?()
     }
 
     private func publishHardwareKeyboardActivity(source: String) {
+        let _ = logKeyboardLifecycleFunction()
         NotificationCenter.default.post(
             name: .taptionHardwareKeyboardActivity,
             object: nil,

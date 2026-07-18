@@ -75,7 +75,8 @@ extension SubtitleStylePopupView {
     }
 
     private var presetSaveRow: some View {
-        HStack(spacing: 8) {
+        let _ = logKeyboardLifecycleFunction()
+        return HStack(spacing: 8) {
             TextField("Preset name", text: $presetNameDraft)
                 .textFieldStyle(.plain)
                 .font(.system(size: 12, weight: .semibold))
@@ -156,6 +157,7 @@ extension SubtitleStylePopupView {
     }
 
     func saveCurrentStyleAsPreset() {
+        let _ = logKeyboardLifecycleFunction()
         let name = SubtitleStylePreset.normalizedName(presetNameDraft)
         let updated = presetLibrary.adding(
             id: "preset-\(UUID().uuidString.lowercased())",

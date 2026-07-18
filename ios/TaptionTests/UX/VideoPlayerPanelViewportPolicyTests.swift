@@ -75,6 +75,21 @@ struct VideoPlayerPanelViewportPolicyTests {
         #expect(rect.minY == VideoPlayerPanelViewportPolicy.menuRailControlHeight)
     }
 
+    @Test func softwareKeyboardEditModeHidesMenuAndUsesCompletePlayerHeight() {
+        let size = CGSize(width: 1_200, height: 500)
+        let rect = VideoPlayerPanelViewportPolicy.baselineAlignedVideoRect(
+            in: size,
+            compact: false,
+            topMenuRailLift: 0,
+            hidesTopMenu: true,
+            sourceSize: CGSize(width: 1_920, height: 1_080)
+        )
+
+        #expect(rect.minY == 0)
+        #expect(rect.height == size.height)
+        #expect(abs(rect.width / rect.height - 16.0 / 9.0) <= 0.0001)
+    }
+
     // ui357-B1: the container hugs the LOADED source aspect ratio (no crop, no
     // left band) instead of a hard-coded 16:9 stage.
 

@@ -24,6 +24,7 @@ struct TimelineMarkerMemoPopupView: View {
     }
 
     var body: some View {
+        let _ = logKeyboardLifecycleFunction()
         ZStack {
             Color.black.opacity(0.58)
                 .ignoresSafeArea()

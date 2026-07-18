@@ -277,6 +277,7 @@ struct SubtitleBoundaryArrowHandleView: View {
     }
 
     private func beginKeyboardPreservingTouchIfNeeded() {
+        let _ = logKeyboardLifecycleFunction()
         guard preservesKeyboardOnTouch, !didBeginKeyboardPreservingTouch else { return }
         didBeginKeyboardPreservingTouch = true
         logHandleInteraction(phase: "keyboard_preserve_began", behavior: nil, targetFrame: nil)
@@ -284,6 +285,7 @@ struct SubtitleBoundaryArrowHandleView: View {
     }
 
     private func endKeyboardPreservingTouchIfNeeded() {
+        let _ = logKeyboardLifecycleFunction()
         guard didBeginKeyboardPreservingTouch else { return }
         didBeginKeyboardPreservingTouch = false
         logHandleInteraction(phase: "keyboard_preserve_ended", behavior: nil, targetFrame: nil, flush: true)
@@ -579,6 +581,7 @@ struct DiamondHandleView: View {
     }
 
     private func beginKeyboardPreservingTouchIfNeeded() {
+        let _ = logKeyboardLifecycleFunction()
         guard preservesKeyboardOnTouch, !didBeginKeyboardPreservingTouch else { return }
         didBeginKeyboardPreservingTouch = true
         logHandleInteraction(phase: "keyboard_preserve_began", targetFrame: nil)
@@ -586,6 +589,7 @@ struct DiamondHandleView: View {
     }
 
     private func endKeyboardPreservingTouchIfNeeded() {
+        let _ = logKeyboardLifecycleFunction()
         guard didBeginKeyboardPreservingTouch else { return }
         didBeginKeyboardPreservingTouch = false
         logHandleInteraction(phase: "keyboard_preserve_ended", targetFrame: nil, flush: true)

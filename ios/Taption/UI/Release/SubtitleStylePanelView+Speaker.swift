@@ -3,7 +3,8 @@ import SwiftUI
 // MARK: - Speaker Tab & Avatar Library Controls
 extension SubtitleStylePopupView {
     var speakerControls: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        let _ = logKeyboardLifecycleFunction()
+        return VStack(alignment: .leading, spacing: 14) {
             if !isPremiumActive {
                 VStack(spacing: 12) {
                     HStack(spacing: 8) {

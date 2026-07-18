@@ -3,6 +3,51 @@ import XCTest
 @testable import Taption
 
 final class AudioWaveformExtractorTests: XCTestCase {
+    func testLoadKeepsCompositionSilenceAtItsTimelinePosition() async throws {
+        let audioURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("waveform-gap-\(UUID().uuidString)")
+            .appendingPathExtension("m4a")
+        defer { try? FileManager.default.removeItem(at: audioURL) }
+        try makeToneAudio(at: audioURL, duration: 1)
+
+        let sourceAsset = AVURLAsset(url: audioURL)
+        let sourceTracks = try await sourceAsset.loadTracks(withMediaType: .audio)
+        let sourceTrack = try XCTUnwrap(sourceTracks.first)
+        let sourceRange = try await sourceTrack.load(.timeRange)
+        let composition = AVMutableComposition()
+        let compositionTrack = try XCTUnwrap(
+            composition.addMutableTrack(
+                withMediaType: .audio,
+                preferredTrackID: kCMPersistentTrackID_Invalid
+            )
+        )
+        try compositionTrack.insertTimeRange(
+            sourceRange,
+            of: sourceTrack,
+            at: CMTime(seconds: 2, preferredTimescale: 600)
+        )
+
+        let result = await AudioWaveformExtractor.load(from: composition)
+
+        XCTAssertEqual(result.duration, 3, accuracy: 0.05)
+        XCTAssertFalse(result.waveform.isEmpty)
+        let silentPrefixEnd = min(
+            result.waveform.count,
+            Int(Double(result.waveform.count) * (1.75 / result.duration))
+        )
+        XCTAssertEqual(
+            result.waveform.prefix(silentPrefixEnd).max() ?? 0,
+            0,
+            accuracy: 0.0001,
+            "The two-second composition gap must remain at the start of the video timeline."
+        )
+        XCTAssertGreaterThan(
+            result.waveform.suffix(from: silentPrefixEnd).max() ?? 0,
+            0.1,
+            "Decoded audio must remain at its presentation timestamp instead of being collapsed to time zero."
+        )
+    }
+
     func testPCMOutputSettingsAvoidTrackConversionKeys() {
         let settings = AudioWaveformExtractor.pcmOutputSettings()
 
@@ -158,6 +203,49 @@ final class AudioWaveformExtractorTests: XCTestCase {
         XCTAssertEqual(peaks[1], abs(Float(-12_000) / Float(Int16.max)), accuracy: 0.0001)
     }
 
+    func testTimelineSampleIndexUsesPresentationTimeAndFallsBackForInvalidTime() {
+        XCTAssertEqual(
+            AudioWaveformExtractor.timelineSampleIndex(
+                presentationTime: CMTime(seconds: 2.5, preferredTimescale: 600),
+                sampleRate: 48_000,
+                fallback: 17
+            ),
+            120_000
+        )
+        XCTAssertEqual(
+            AudioWaveformExtractor.timelineSampleIndex(
+                presentationTime: .invalid,
+                sampleRate: 48_000,
+                fallback: 17
+            ),
+            17
+        )
+    }
+
+    func testTimelineAlignedMonoSamplesPreserveGapInsteadOfCollapsingAudio() {
+        var timelineSamples: [Int16] = [1_000, 2_000]
+
+        AudioWaveformExtractor.appendTimelineAlignedMonoSamples(
+            [3_000, 4_000],
+            startingAt: 5,
+            into: &timelineSamples
+        )
+
+        XCTAssertEqual(timelineSamples, [1_000, 2_000, 0, 0, 0, 3_000, 4_000])
+    }
+
+    func testTimelineAlignedMonoSamplesDiscardTimestampOverlap() {
+        var timelineSamples: [Int16] = [1_000, 2_000, 3_000]
+
+        AudioWaveformExtractor.appendTimelineAlignedMonoSamples(
+            [9_000, 4_000, 5_000],
+            startingAt: 2,
+            into: &timelineSamples
+        )
+
+        XCTAssertEqual(timelineSamples, [1_000, 2_000, 3_000, 4_000, 5_000])
+    }
+
     func testCurrentExtractionPolicyUsesDeviceProfileTuning() {
         let profile = DeviceResourceProfile(
             idiom: .phone,
@@ -244,5 +332,35 @@ final class AudioWaveformExtractorTests: XCTestCase {
         XCTAssertEqual(result.duration, 3.25, accuracy: 0.0001)
         XCTAssertEqual(result.detectorLabel, VoiceInputWebRTCVADBackend.defaultDetectorLabel)
         XCTAssertEqual(result.detectorSource, VoiceInputWebRTCVADBackend.detectorSource)
+    }
+
+    private func makeToneAudio(
+        at url: URL,
+        duration: TimeInterval,
+        sampleRate: Double = 44_100
+    ) throws {
+        let settings: [String: Any] = [
+            AVFormatIDKey: kAudioFormatMPEG4AAC,
+            AVSampleRateKey: sampleRate,
+            AVNumberOfChannelsKey: 1,
+            AVEncoderBitRateKey: 64_000
+        ]
+        let file = try AVAudioFile(forWriting: url, settings: settings)
+        let format = try XCTUnwrap(
+            AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 1)
+        )
+        let frameCount = AVAudioFrameCount(max(1, Int(duration * sampleRate)))
+        let buffer = try XCTUnwrap(
+            AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frameCount)
+        )
+        buffer.frameLength = frameCount
+        if let channel = buffer.floatChannelData?[0] {
+            for frame in 0..<Int(frameCount) {
+                channel[frame] = Float(
+                    sin(2 * Double.pi * 440 * Double(frame) / sampleRate) * 0.2
+                )
+            }
+        }
+        try file.write(from: buffer)
     }
 }

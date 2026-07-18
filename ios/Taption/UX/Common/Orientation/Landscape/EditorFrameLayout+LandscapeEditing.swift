@@ -125,28 +125,29 @@ extension EditorFrameLayout {
             percentRects: landscapeEditingPercentRects(forVideoStartX: resolvedVideoStartX),
             orderedKinds: landscapeEditingOrder
         )
-        return anchoringVideoAndControlColumnToRenderedWaveformBottom(
+        return anchoringVideoAndControlColumnToTimelineBottom(
             base,
             videoBottomY: videoBottomY
         )
     }
 
-    /// Re-anchor the left video widget bottom to the rendered waveform bottom,
-    /// begin the left subtitle editor directly below it, then place the right
-    /// zoom/special column below the complete global-segment strip.
-    nonisolated static func anchoringVideoAndControlColumnToRenderedWaveformBottom(
+    /// The software-keyboard edit-mode default uses the complete timeline stack
+    /// as the video stage's vertical guide: the video content begins on the same
+    /// top line as the ruler/waveform and ends on the same bottom line as the
+    /// subtitle/global-canvas stack. A user drag may still override that bottom.
+    /// The subtitle editor begins immediately below the resolved video bottom,
+    /// while the right zoom/special column stays below the same timeline stack.
+    nonisolated static func anchoringVideoAndControlColumnToTimelineBottom(
         _ layout: EditorFrameLayout,
         videoBottomY: CGFloat? = nil
     ) -> EditorFrameLayout {
         guard let timeline = layout.slot(for: .timelineStack) else { return layout }
-        let waveformBottomY = timeline.frame.minY
-            + landscapeEditingWaveformHeight(forTimelineStackHeight: timeline.frame.height)
+        let timelineBottomY = timeline.frame.maxY
         let resolvedVideoBottomY = clampedLandscapeEditingVideoBottomY(
-            videoBottomY ?? waveformBottomY,
+            videoBottomY ?? timelineBottomY,
             frameTopY: layout.frameTopY,
             keyboardTopY: layout.keyboardTopY
         )
-        let globalSegmentBottomY = timeline.frame.maxY
         let zoomHeight = max(1, (landscapeEditingZoomWidgetHeight / 100) * layout.frameHeight)
         let keyboardTopY = layout.keyboardTopY
         let adjustedSlots = layout.slots.map { slot -> EditorFrameSlot in
@@ -180,13 +181,13 @@ extension EditorFrameLayout {
                     percentRect: slot.percentRect,
                     frame: CGRect(
                         x: slot.frame.minX,
-                        y: globalSegmentBottomY,
+                        y: timelineBottomY,
                         width: slot.frame.width,
                         height: zoomHeight
                     )
                 )
             case .specialButtons:
-                let top = globalSegmentBottomY + zoomHeight
+                let top = timelineBottomY + zoomHeight
                 return EditorFrameSlot(
                     kind: slot.kind,
                     percentRect: slot.percentRect,
@@ -215,7 +216,10 @@ extension EditorFrameLayout {
         let videoStartX = clampedLandscapeEditingVideoStartX(videoStartX)
         let controlMinX: CGFloat = 50 - landscapeEditingControlRailWidth
         let touchpadMinX = videoStartX
-        let touchpadMaxX = controlMinX
+        // The touch surface owns the complete horizontal lane. Zoom/special
+        // controls are overlays on its trailing edge, so no interior divider
+        // or dead strip can appear between the pad and those controls.
+        let touchpadMaxX: CGFloat = 50
         return [
             // The touchpad reaches the global-segment bottom. This removes the
             // dead strip above it while the centered transport remains an
@@ -270,9 +274,9 @@ extension EditorFrameLayout {
     }
 
     /// Sizes the left-anchored edit-mode video panel so the loaded source fills
-    /// the stage without a black letterbox or crop. The panel includes its menu
-    /// rail, so only the display height below that rail participates in the
-    /// source-aspect width.
+    /// the stage without a black letterbox or crop. Software-keyboard edit mode
+    /// hides the video top menu, so the complete panel height participates in
+    /// the source-aspect width.
     nonisolated static func landscapeEditingAspectMatchedVideoStartX(
         containerSize: CGSize,
         frameTopY: CGFloat,
@@ -286,24 +290,10 @@ extension EditorFrameLayout {
             return landscapeEditingDefaultVideoStartX
         }
         let frameHeight = max(1, keyboardTopY - frameTopY)
-        let timelineTopY = keyboardTopY
-            - (landscapeEditingTimelineTopY / 100) * frameHeight
-        let timelineHeight = (
-            (landscapeEditingTimelineTopY - landscapeEditingTimelineBottomY) / 100
-        ) * frameHeight
-        let waveformBottomY = timelineTopY
-            + landscapeEditingWaveformHeight(forTimelineStackHeight: timelineHeight)
-        let panelHeight = max(1, waveformBottomY - frameTopY)
-        let compactDisplayHeight = max(
-            1,
-            panelHeight - EditorTopChromePresentation.compactTopMenuBarHeight
-        )
-        let compactWidth = compactDisplayHeight * sourceAspectRatio
-        let menuRailHeight = compactWidth < landscapeEditingVideoCompactWidthThreshold
-            ? EditorTopChromePresentation.compactTopMenuBarHeight
-            : EditorTopChromePresentation.topMenuBarHeight
-        let displayHeight = max(1, panelHeight - menuRailHeight)
-        let panelWidth = displayHeight * sourceAspectRatio
+        let timelineBottomY = keyboardTopY
+            - (landscapeEditingTimelineBottomY / 100) * frameHeight
+        let panelHeight = max(1, timelineBottomY - frameTopY)
+        let panelWidth = panelHeight * sourceAspectRatio
         let trailingEdgeX = -50 + (panelWidth / containerSize.width) * 100
         return clampedLandscapeEditingVideoStartX(trailingEdgeX)
     }

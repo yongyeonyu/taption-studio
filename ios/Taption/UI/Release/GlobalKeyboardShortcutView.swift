@@ -41,6 +41,7 @@ struct GlobalKeyboardShortcutView: UIViewRepresentable {
     var onSpecialButtonShortcut: (_ button: SpecialButtonCatalog) -> Void = { _ in }
 
     func makeUIView(context: Context) -> GlobalKeyboardShortcutResponder {
+        let _ = logKeyboardLifecycleFunction()
         let view = GlobalKeyboardShortcutResponder()
         view.backgroundColor = .clear
         view.suppressesFocusAcquisitionForKeyboardDismissal =
@@ -50,6 +51,7 @@ struct GlobalKeyboardShortcutView: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: GlobalKeyboardShortcutResponder, context: Context) {
+        let _ = logKeyboardLifecycleFunction()
         uiView.isEditingText = isEditing
         uiView.editorModeDescription = editorModeDescription
         uiView.suppressesFocusAcquisitionForKeyboardDismissal =
@@ -80,6 +82,7 @@ struct GlobalKeyboardShortcutView: UIViewRepresentable {
     }
 
     static func dismantleUIView(_ uiView: GlobalKeyboardShortcutResponder, coordinator: ()) {
+        let _ = logKeyboardLifecycleFunction()
         uiView.tearDownForDismantle()
     }
 }
@@ -317,6 +320,7 @@ final class GlobalKeyboardShortcutResponder: UIView {
     }
 
     override func didMoveToWindow() {
+        let _ = logKeyboardLifecycleFunction()
         super.didMoveToWindow()
         if window != nil {
             logKeyboardResponderLifecycle(phase: "window_attached")
@@ -328,6 +332,7 @@ final class GlobalKeyboardShortcutResponder: UIView {
     }
 
     override func resignFirstResponder() -> Bool {
+        let _ = logKeyboardLifecycleFunction()
         stopRepeat()
         let wasFirstResponder = isFirstResponder
         let result = super.resignFirstResponder()
@@ -354,6 +359,7 @@ final class GlobalKeyboardShortcutResponder: UIView {
     }
 
     func applyRepresentableFocusPolicy() {
+        let _ = logKeyboardLifecycleFunction()
         switch Self.focusDecision(
             isEditing: isEditingText,
             hasWindow: window != nil,
@@ -382,6 +388,7 @@ final class GlobalKeyboardShortcutResponder: UIView {
         hasForeignTextInputFirstResponder: Bool = false,
         suppressesFocusAcquisitionForKeyboardDismissal: Bool = false
     ) -> GlobalKeyboardShortcutFocusDecision {
+        let _ = logKeyboardLifecycleFunction()
         if isEditing {
             return isFirstResponder ? .resign : .skip(reason: "is_editing")
         }
@@ -701,6 +708,7 @@ final class GlobalKeyboardShortcutResponder: UIView {
     /// responder. Alert text fields present in their own window, so every
     /// window in the scene is scanned, not just our own.
     private func foreignTextInputFirstResponder() -> UIView? {
+        let _ = logKeyboardLifecycleFunction()
         let windows = window?.windowScene?.windows ?? []
         for sceneWindow in windows {
             if let hit = Self.firstResponderTextInput(in: sceneWindow) {
@@ -711,6 +719,7 @@ final class GlobalKeyboardShortcutResponder: UIView {
     }
 
     private static func firstResponderTextInput(in view: UIView) -> UIView? {
+        let _ = logKeyboardLifecycleFunction()
         if view.isFirstResponder, view is UITextField || view is UITextView {
             return view
         }
@@ -723,6 +732,7 @@ final class GlobalKeyboardShortcutResponder: UIView {
     }
 
     private func attemptBecomeFirstResponder(source: String) {
+        let _ = logKeyboardLifecycleFunction()
         if isFirstResponder {
             logKeyboardResponderLifecycle(
                 phase: "become_attempt",

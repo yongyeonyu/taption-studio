@@ -21,6 +21,7 @@ nonisolated enum EditorInputScene: String, Equatable, Sendable {
         hardwareKeyboardConnected: Bool,
         hasActiveEditingSession: Bool
     ) -> EditorInputScene {
+        let _ = logKeyboardLifecycleFunction()
         switch (hardwareKeyboardConnected, hasActiveEditingSession) {
         case (true, false): return .externalPlayback
         case (true, true): return .externalEditing
@@ -39,7 +40,8 @@ nonisolated enum EditorInputScene: String, Equatable, Sendable {
     /// keyboard left up by the previous edit (its only summon path is pencil
     /// entry, its only dismissal the system hide key).
     nonisolated var allowsSoftwareKeyboard: Bool {
-        self == .internalEditing
+        let _ = logKeyboardLifecycleFunction()
+        return self == .internalEditing
     }
 
     /// Space toggles playback only outside an editing session; inside one it
@@ -72,6 +74,7 @@ nonisolated enum EditorInputScene: String, Equatable, Sendable {
     /// only the system hide key dismisses it), external scenes release the
     /// responder chain entirely so global shortcuts (Space) rearm.
     nonisolated var exitKeepsSoftwareKeyboard: Bool {
-        self == .internalEditing
+        let _ = logKeyboardLifecycleFunction()
+        return self == .internalEditing
     }
 }

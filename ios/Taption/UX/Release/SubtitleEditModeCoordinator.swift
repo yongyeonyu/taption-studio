@@ -134,11 +134,13 @@ struct SubtitleEditModeSegmentPan {
 
 extension EditorCanvasView {
     func beginNormalSubtitleEditTextFocus(to segmentID: UUID, isGap: Bool) {
+        let _ = logKeyboardLifecycleFunction()
         cancelDeferredSubtitleEditTextFocus()
         subtitleEditTextFocusTargetID = isGap ? nil : segmentID
     }
 
     func cancelDeferredSubtitleEditTextFocus() {
+        let _ = logKeyboardLifecycleFunction()
         pendingSubtitleEditTextFocusTask?.cancel()
         pendingSubtitleEditTextFocusTask = nil
         pendingBoundaryJumpEditingSyncTask?.cancel()
@@ -146,6 +148,7 @@ extension EditorCanvasView {
     }
 
     func cancelDeferredSubtitleEditTextFocusForExplicitKeyboardHide() {
+        let _ = logKeyboardLifecycleFunction()
         let hadDeferredFocus =
             pendingSubtitleEditTextFocusTask != nil || subtitleEditTextFocusTargetID != nil
         pendingSubtitleEditTextFocusTask?.cancel()
@@ -173,6 +176,7 @@ extension EditorCanvasView {
     func applySubtitleEditModeVerticalNavigation(
         _ direction: KeyboardNavigationOverlayVerticalDirection
     ) -> Bool {
+        let _ = logKeyboardLifecycleFunction()
         beginKeyboardNavigationInteraction()
         let subtitles = subtitleEditModeNavigationSubtitles
         let index = SubtitleEditModeCoordinator.navigationIndex(
@@ -234,6 +238,7 @@ extension EditorCanvasView {
     }
 
     private func requestImmediateSubtitleEditTextFocus(to segmentID: UUID) {
+        let _ = logKeyboardLifecycleFunction()
         guard !textInputNavigationController.hasPendingExplicitKeyboardHide else {
             logEditorInteractionTrace(
                 action: "text_focus",
@@ -263,6 +268,7 @@ extension EditorCanvasView {
     }
 
     func scheduleDeferredSubtitleEditorTextFocus(to segmentID: UUID) {
+        let _ = logKeyboardLifecycleFunction()
         pendingSubtitleEditTextFocusTask?.cancel()
         logEditorInteractionTrace(
             action: "text_focus",
@@ -354,6 +360,7 @@ extension EditorCanvasView {
     }
 
     func scheduleDeferredSubtitleEditTextFocus(to segmentID: UUID) {
+        let _ = logKeyboardLifecycleFunction()
         pendingSubtitleEditTextFocusTask?.cancel()
         logEditorInteractionTrace(
             action: "text_focus",

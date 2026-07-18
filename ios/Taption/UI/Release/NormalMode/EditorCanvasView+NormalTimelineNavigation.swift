@@ -25,6 +25,7 @@ extension EditorCanvasView {
         reason: String,
         source: String
     ) {
+        let _ = logKeyboardLifecycleFunction()
         let hasFocusedTextInput =
             isSubtitleEditorTextFocused
             || isTimelineSubtitleTextFocused
@@ -64,6 +65,7 @@ extension EditorCanvasView {
         reason: String,
         source: String
     ) -> Bool {
+        let _ = logKeyboardLifecycleFunction()
         guard editorMode.isEditing else {
             releaseTransientEditingStateForNormalTimelineNavigationIfNeeded(
                 reason: reason,

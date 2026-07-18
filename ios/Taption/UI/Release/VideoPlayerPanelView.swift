@@ -42,6 +42,7 @@ nonisolated enum VideoPlayerPanelViewportPolicy {
         in size: CGSize,
         compact: Bool,
         topMenuRailLift: CGFloat,
+        hidesTopMenu: Bool = false,
         sourceSize: CGSize? = nil,
         horizontalAlignment: VideoPlayerPanelHorizontalAlignment = .leading
     ) -> CGRect {
@@ -55,10 +56,12 @@ nonisolated enum VideoPlayerPanelViewportPolicy {
         // additional proportional inset produced a visible empty strip between
         // the Canvas button and the video.
         let inlineMenuBottomY = compact ? compactMenuRailControlHeight : menuRailControlHeight
-        let baselineY = min(
-            max(0, inlineMenuBottomY - max(0, topMenuRailLift)),
-            max(0, size.height - 1)
-        )
+        let baselineY = hidesTopMenu
+            ? 0
+            : min(
+                max(0, inlineMenuBottomY - max(0, topMenuRailLift)),
+                max(0, size.height - 1)
+            )
         let height = max(1, size.height - baselineY)
         // The container is sized to the LOADED SOURCE aspect ratio and aligned
         // by the owning layout mode: normal mode snaps it leading, while
@@ -148,6 +151,7 @@ struct VideoPlayerPanelView: View {
     let onDeleteNLEClip: () -> Void
     var phoneTopMenuOverlay: AnyView? = nil
     var topMenuRailLift: CGFloat = 0
+    var hidesTopMenu = false
     var videoHorizontalAlignment: VideoPlayerPanelHorizontalAlignment = .leading
     @State private var transientCenterOverlaySymbolName: String?
     @State private var transientCenterOverlayVisible = false
@@ -185,6 +189,7 @@ struct VideoPlayerPanelView: View {
                     in: proxy.size,
                     compact: compact,
                     topMenuRailLift: topMenuRailLift,
+                    hidesTopMenu: hidesTopMenu,
                     sourceSize: videoState.resolution,
                     horizontalAlignment: videoHorizontalAlignment
                 )
@@ -255,13 +260,15 @@ struct VideoPlayerPanelView: View {
                     // Owner: the band above the video is the SAME unified top
                     // menu-bar color as the rest of the strip — the second
                     // (lighter) wash tone is gone.
-                    VStack(spacing: 0) {
-                        Rectangle()
-                            .fill(chromeStyle.topMenuBarBackground)
-                            .frame(height: max(0, safeVideoRect.minY))
-                        Spacer(minLength: 0)
+                    if !hidesTopMenu {
+                        VStack(spacing: 0) {
+                            Rectangle()
+                                .fill(chromeStyle.topMenuBarBackground)
+                                .frame(height: max(0, safeVideoRect.minY))
+                            Spacer(minLength: 0)
+                        }
+                        .allowsHitTesting(false)
                     }
-                    .allowsHitTesting(false)
 
                     ZStack {
                         // No second panelBackgroundAlt fill here: the color
@@ -504,7 +511,7 @@ struct VideoPlayerPanelView: View {
                 .simultaneousGesture(phoneSourceStatusRevealGesture(isPhone: isPhone), including: .gesture)
                 .simultaneousGesture(keyboardPreservingTouchGesture, including: .gesture)
                 .overlay(alignment: .topTrailing) {
-                    if isVideoLoaded {
+                    if isVideoLoaded && !hidesTopMenu {
                         Group {
                             HStack(alignment: .center, spacing: compact ? 6 : 8) {
                                 let closeActionSpacing: CGFloat = compact ? 6 : 8
@@ -549,7 +556,7 @@ struct VideoPlayerPanelView: View {
                     }
                 }
                 .overlay(alignment: .topLeading) {
-                    if isVideoLoaded {
+                    if isVideoLoaded && !hidesTopMenu {
                         // Vertically centered inside the unified top bar.
                         HStack(alignment: .center, spacing: 2) {
                             if isPhone, let phoneTopMenuOverlay {
@@ -769,6 +776,7 @@ struct VideoPlayerPanelView: View {
         in size: CGSize,
         compact: Bool,
         topMenuRailLift: CGFloat,
+        hidesTopMenu: Bool,
         sourceSize: CGSize,
         horizontalAlignment: VideoPlayerPanelHorizontalAlignment
     ) -> CGRect {
@@ -776,6 +784,7 @@ struct VideoPlayerPanelView: View {
             in: size,
             compact: compact,
             topMenuRailLift: topMenuRailLift,
+            hidesTopMenu: hidesTopMenu,
             sourceSize: sourceSize,
             horizontalAlignment: horizontalAlignment
         )
@@ -888,12 +897,14 @@ struct VideoPlayerPanelView: View {
     }
 
     private func beginKeyboardPreservingTouchIfNeeded() {
+        let _ = logKeyboardLifecycleFunction()
         guard preservesKeyboardOnTouch, !isKeyboardPreservingTouchActive else { return }
         isKeyboardPreservingTouchActive = true
         onKeyboardPreservingTouchBegan()
     }
 
     private func endKeyboardPreservingTouchIfNeeded() {
+        let _ = logKeyboardLifecycleFunction()
         guard isKeyboardPreservingTouchActive else { return }
         isKeyboardPreservingTouchActive = false
         onKeyboardPreservingTouchEnded()

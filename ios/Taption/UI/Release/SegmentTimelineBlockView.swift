@@ -230,6 +230,7 @@ struct SegmentTimelineBlockView: View, Equatable {
     }
 
     var body: some View {
+        let _ = logKeyboardLifecycleFunction()
         Group {
             if block.segment.isGap {
                 let segment = block.segment

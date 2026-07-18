@@ -92,6 +92,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
     }
 
     func makeUIView(context: Context) -> SubtitleMultilineUITextView {
+        let _ = logKeyboardLifecycleFunction()
         let textView = SubtitleMultilineUITextView()
         textView.tintColor = UIColor(EditorAccentThemeRuntime.currentTheme.alertAccent)
         textView.delegate = context.coordinator
@@ -142,6 +143,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: SubtitleMultilineUITextView, context: Context) {
+        let _ = logKeyboardLifecycleFunction()
         context.coordinator.parent = self
         uiView.tintColor = UIColor(EditorAccentThemeRuntime.currentTheme.alertAccent)
         uiView.font = font
@@ -240,6 +242,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
     }
 
     static func dismantleUIView(_ uiView: SubtitleMultilineUITextView, coordinator: Coordinator) {
+        let _ = logKeyboardLifecycleFunction()
         let controller = coordinator.parent.keyboardNavigationController
         let segmentID = coordinator.parent.keyboardNavigationSegmentID
         let shouldPrepareRetention =
@@ -359,6 +362,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         }
 
         func requestFocus(for textView: SubtitleMultilineUITextView) {
+            let _ = logKeyboardLifecycleFunction()
             cancelPendingFocusRetry()
             focusAttemptSequence += 1
             guard parent.allowsFocusAcquisition else {
@@ -394,6 +398,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         }
 
         func cancelPendingFocusRetry() {
+            let _ = logKeyboardLifecycleFunction()
             pendingFocusRetryWorkItem?.cancel()
             pendingFocusRetryWorkItem = nil
         }
@@ -403,6 +408,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
             remainingAttempts: Int,
             delay: TimeInterval
         ) {
+            let _ = logKeyboardLifecycleFunction()
             cancelPendingFocusRetry()
             let workItem = DispatchWorkItem { [weak self, weak textView] in
                 guard let self else {
@@ -513,6 +519,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         private func shouldSuppressFocusForExplicitKeyboardHide(
             textView: SubtitleMultilineUITextView
         ) -> Bool {
+            let _ = logKeyboardLifecycleFunction()
             guard let keyboardNavigationSegmentID = parent.keyboardNavigationSegmentID else {
                 return false
             }
@@ -554,6 +561,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         }
 
         func textViewDidBeginEditing(_ textView: UITextView) {
+            let _ = logKeyboardLifecycleFunction()
             logTextFocusEvent(
                 phase: "did_begin_editing",
                 textView: textView,
@@ -579,6 +587,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         }
 
         func textViewDidEndEditing(_ textView: UITextView) {
+            let _ = logKeyboardLifecycleFunction()
             if isDismantled {
                 logTextFocusEvent(
                     phase: "did_end_ignored_dismantled",
@@ -629,22 +638,6 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
                         phase: "suppressed_recent_touch_refocus_for_explicit_hide",
                         textView: textView,
                         fields: ["request_stage": .string("did_end")],
-                        flush: true
-                    )
-                    return
-                }
-                if parent.keyboardNavigationMode == .timeline,
-                   keyboardNavigationController.hadRecentKeyboardPreservingTouch(
-                    for: keyboardNavigationSegmentID
-                   ) {
-                    parent.isFocused = true
-                    keyboardNavigationController.prepareFastNavigationFocusAcquisition(
-                        to: keyboardNavigationSegmentID
-                    )
-                    requestFocus(for: textView)
-                    logTextFocusEvent(
-                        phase: "did_end_ignored_recent_keyboard_preserving_touch",
-                        textView: textView,
                         flush: true
                     )
                     return
@@ -705,6 +698,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         }
 
         func textViewShouldBeginEditing(_ textView: UITextView) -> Bool {
+            let _ = logKeyboardLifecycleFunction()
             let hasPendingExplicitKeyboardHide: Bool
             if let segmentID = parent.keyboardNavigationSegmentID {
                 hasPendingExplicitKeyboardHide =

@@ -18,6 +18,7 @@ struct ChapterExportPopupView: View {
     let onClose: () -> Void
 
     @Environment(\.appUILocalization) private var appUILocalization
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
         ZStack {
@@ -58,9 +59,9 @@ struct ChapterExportPopupView: View {
                     } label: {
                         Text(appUILocalization.text(AppUIStrings.chapterExportCopyTitle))
                             .font(.system(size: TaptionControlMetrics.textButtonFontSize, weight: .bold))
-                            .foregroundStyle(Color.black)
+                            .foregroundStyle(editorInterfaceSettings.palette.accentOnPrimary)
                             .frame(minWidth: 82, minHeight: TaptionControlMetrics.textButtonVisibleHeight)
-                            .background(Color.yellow)
+                            .background(editorInterfaceSettings.palette.clipEmphasisAccent)
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("button.chapter_export.copy")
@@ -69,7 +70,12 @@ struct ChapterExportPopupView: View {
             .padding(16)
             .frame(maxWidth: 460)
             .background(EditorChromePalette.darkPopupSurface)
-            .overlay(Rectangle().stroke(Color.yellow.opacity(0.72), lineWidth: 1))
+            .overlay(
+                Rectangle().stroke(
+                    editorInterfaceSettings.palette.clipEmphasisAccent.opacity(0.72),
+                    lineWidth: 1
+                )
+            )
             .shadow(color: Color.black.opacity(0.52), radius: 26, x: 0, y: 16)
             .padding(.horizontal, 20)
         }

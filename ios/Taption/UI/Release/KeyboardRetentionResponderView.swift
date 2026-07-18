@@ -11,6 +11,7 @@ struct KeyboardRetentionResponderView: UIViewRepresentable {
     }
 
     func makeUIView(context: Context) -> KeyboardRetentionUITextField {
+        let _ = logKeyboardLifecycleFunction()
         let textField = KeyboardRetentionUITextField()
         configureDiagnostics(on: textField)
         textField.suppressesSoftwareKeyboard = suppressesSoftwareKeyboard
@@ -24,6 +25,7 @@ struct KeyboardRetentionResponderView: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: KeyboardRetentionUITextField, context: Context) {
+        let _ = logKeyboardLifecycleFunction()
         configureDiagnostics(on: uiView)
         uiView.suppressesSoftwareKeyboard = suppressesSoftwareKeyboard
         controller.registerKeyboardRetentionTextField(uiView)
@@ -86,6 +88,7 @@ struct KeyboardRetentionResponderView: UIViewRepresentable {
     }
 
     static func dismantleUIView(_ uiView: KeyboardRetentionUITextField, coordinator: Coordinator) {
+        let _ = logKeyboardLifecycleFunction()
         let resigned = uiView.resignFirstResponder()
         uiView.onResponderTransition = nil
         uiView.onSoftwareKeyboardSuppressionChanged = nil
@@ -167,6 +170,7 @@ final class KeyboardRetentionUITextField: UITextField {
     /// the software keyboard either (KEYBOARD_INPUT_SCENES.md).
     var suppressesSoftwareKeyboard = false {
         didSet {
+            let _ = logKeyboardLifecycleFunction()
             guard suppressesSoftwareKeyboard != oldValue else { return }
             onSoftwareKeyboardSuppressionChanged?(suppressesSoftwareKeyboard)
             if isFirstResponder {
@@ -178,8 +182,14 @@ final class KeyboardRetentionUITextField: UITextField {
     private let softwareKeyboardSuppressionView = UIView(frame: .zero)
 
     override var inputView: UIView? {
-        get { suppressesSoftwareKeyboard ? softwareKeyboardSuppressionView : super.inputView }
-        set { super.inputView = newValue }
+        get {
+            let _ = logKeyboardLifecycleFunction()
+            return suppressesSoftwareKeyboard ? softwareKeyboardSuppressionView : super.inputView
+        }
+        set {
+            let _ = logKeyboardLifecycleFunction("set")
+            super.inputView = newValue
+        }
     }
 
     override init(frame: CGRect) {
@@ -204,12 +214,14 @@ final class KeyboardRetentionUITextField: UITextField {
     }
 
     override func becomeFirstResponder() -> Bool {
+        let _ = logKeyboardLifecycleFunction()
         let result = super.becomeFirstResponder()
         onResponderTransition?("keyboard_retention_field_become_forwarded", result)
         return result
     }
 
     override func resignFirstResponder() -> Bool {
+        let _ = logKeyboardLifecycleFunction()
         let result = super.resignFirstResponder()
         onResponderTransition?("keyboard_retention_field_resign_forwarded", result)
         return result

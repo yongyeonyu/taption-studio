@@ -18,7 +18,8 @@ private struct EditorHardwareKeyboardObserverModifier: ViewModifier {
     let onDisconnect: () -> Void
 
     func body(content: Content) -> some View {
-        content
+        let _ = logKeyboardLifecycleFunction()
+        return content
             .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name.GCKeyboardDidConnect)) { _ in
                 onActivity("gc_keyboard_connected")
             }
@@ -690,6 +691,7 @@ struct EditorCanvasView: View {
     }
 
     var body: some View {
+        let _ = logKeyboardLifecycleFunction()
         let _ = updateTextInputNavigationClosures()
         #if DEBUG
         let _ = NLEReactiveBodyInstrumentationPolicy.logReactiveBodyEval(
@@ -1422,6 +1424,7 @@ struct EditorCanvasView: View {
     }
 
     private func handleEditorCanvasDisappear() {
+        let _ = logKeyboardLifecycleFunction()
         if editorMode.isEditing {
             onEditingModeChanged(false)
         }
@@ -1448,6 +1451,7 @@ struct EditorCanvasView: View {
     }
 
     private func handleKeyboardWillHide() {
+        let _ = logKeyboardLifecycleFunction()
         if suppressKeyboardHideForEscapeIfNeeded() {
             return
         }
@@ -1853,6 +1857,7 @@ struct EditorCanvasView: View {
     }
 
     private func handleKeyboardWillShow(_ notification: Notification) {
+        let _ = logKeyboardLifecycleFunction()
         keyboardWillShowEventCount += 1
         let endFrame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey]
             as? CGRect
@@ -1884,6 +1889,7 @@ struct EditorCanvasView: View {
     }
 
     private func handleKeyboardDidShow(_ notification: Notification) {
+        let _ = logKeyboardLifecycleFunction()
         keyboardDidShowEventCount += 1
         keyboardWasVisibleDuringTextEditingSession =
             keyboardWasVisibleDuringTextEditingSession || editorMode.isEditing
@@ -1914,6 +1920,7 @@ struct EditorCanvasView: View {
     }
 
     private func finalizeKeyboardDismissIfNeeded() {
+        let _ = logKeyboardLifecycleFunction()
         defer {
             keyboardHideBeganWithActiveTextInput = false
             keyboardWasVisibleDuringTextEditingSession = false

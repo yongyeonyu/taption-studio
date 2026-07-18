@@ -12,6 +12,7 @@ struct WordCorrectionNoteEditorView: View {
     }
 
     var body: some View {
+        let _ = logKeyboardLifecycleFunction()
         List {
             Section("Automatic Application") {
                 Toggle(

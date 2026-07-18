@@ -113,8 +113,8 @@ private struct WaveformCachedPeakResult: Sendable {
 
 private nonisolated enum WaveformPeakDiskCache {
     private static let folderName = "TaptionWaveformPeakCache"
-    private static let schema = "taption.waveform.peak_cache.v1"
-    private static let magic = Data("TPWFPEAK1".utf8)
+    private static let schema = "taption.waveform.peak_cache.v2"
+    private static let magic = Data("TPWFPEAK2".utf8)
     private static let fileExtension = "tpwf"
     private static let maximumPeakCount = WaveformPeaks.maxDisplayPoints
     private static let maximumStoredFiles = 24
@@ -746,7 +746,7 @@ enum WaveformAsyncLoader {
     private nonisolated static func memoizedCacheKey(
         base: String
     ) -> String {
-        base
+        "timeline_pts_v2|\(base)"
     }
 
     nonisolated static func resetWaveformPeakCachesForTesting(includeDisk: Bool = true) async {

@@ -112,6 +112,7 @@ final class TimelineTrackpadUIView: UIView {
     var onTouchPointsChanged: ([TimelineTrackpadTouchPoint]) -> Void = { _ in }
     var preservesKeyboardOnTouch = false {
         didSet {
+            let _ = logKeyboardLifecycleFunction()
             guard preservesKeyboardOnTouch != oldValue else { return }
             InteractionDiagnosticsLogger.shared.log(
                 "input_touch_trackpad_surface_state",
@@ -388,6 +389,7 @@ final class TimelineTrackpadUIView: UIView {
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        let _ = logKeyboardLifecycleFunction()
         // The policy arms itself from real Pencil contact, so it has to see the
         // whole set — including the touches filtered out on the next line.
         PencilInputPolicy.noteTouches(touches)
@@ -466,10 +468,12 @@ final class TimelineTrackpadUIView: UIView {
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        let _ = logKeyboardLifecycleFunction()
         finishEndedTouches(touches, phase: "ended", event: event)
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        let _ = logKeyboardLifecycleFunction()
         finishEndedTouches(touches, phase: "cancelled", event: event)
     }
 
@@ -1492,12 +1496,14 @@ final class TimelineTrackpadUIView: UIView {
     }
 
     private func beginKeyboardPreservingTouchIfNeeded() {
+        let _ = logKeyboardLifecycleFunction()
         guard preservesKeyboardOnTouch, !isKeyboardPreservingTouchActive else { return }
         isKeyboardPreservingTouchActive = true
         onKeyboardPreservingTouchBegan()
     }
 
     private func endKeyboardPreservingTouchIfNeeded() {
+        let _ = logKeyboardLifecycleFunction()
         guard isKeyboardPreservingTouchActive else { return }
         isKeyboardPreservingTouchActive = false
         onKeyboardPreservingTouchEnded()

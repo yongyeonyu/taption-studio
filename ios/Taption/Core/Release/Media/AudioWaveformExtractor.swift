@@ -241,9 +241,20 @@ enum AudioWaveformExtractor {
             return nil
         }
         let channelCount = max(1, channelCount(for: sampleBuffer))
+        let resolvedSampleRate = sampleRate(for: sampleBuffer)
         let resolvedSamplesPerPoint = Self.samplesPerPoint(
-            sampleRate: sampleRate(for: sampleBuffer),
+            sampleRate: resolvedSampleRate,
             pointsPerSecond: extractionPolicy.pointsPerSecond
+        )
+        // AVAssetReader does not guarantee that empty composition ranges are
+        // emitted as zero-filled PCM buffers. Advancing only by decoded sample
+        // count therefore collapses timeline gaps and makes the waveform finish
+        // before the video. Anchor every decoded buffer to its media PTS so the
+        // preallocated zero peaks remain in their real timeline positions.
+        sampleIndex = timelineSampleIndex(
+            presentationTime: CMSampleBufferGetPresentationTimeStamp(sampleBuffer),
+            sampleRate: resolvedSampleRate,
+            fallback: sampleIndex
         )
 
         rawPointer.withMemoryRebound(to: Int16.self, capacity: totalLength / MemoryLayout<Int16>.size) { samples in
@@ -426,6 +437,44 @@ enum AudioWaveformExtractor {
             : Double(WaveformPeaks.sampleRate)
         let resolvedPointsPerSecond = max(1, pointsPerSecond)
         return max(1, Int((resolvedSampleRate / Double(resolvedPointsPerSecond)).rounded()))
+    }
+
+    /// Converts an audio buffer's presentation timestamp into the absolute PCM
+    /// frame index used by the waveform timeline. Invalid timestamps retain the
+    /// sequential fallback for ordinary assets, while valid timestamps preserve
+    /// gaps and edit-list discontinuities in compositions.
+    nonisolated static func timelineSampleIndex(
+        presentationTime: CMTime,
+        sampleRate: Double,
+        fallback: Int
+    ) -> Int {
+        let seconds = presentationTime.seconds
+        guard sampleRate.isFinite,
+              sampleRate > 0,
+              seconds.isFinite else {
+            return max(0, fallback)
+        }
+        return max(0, Int((max(0, seconds) * sampleRate).rounded()))
+    }
+
+    /// Appends mono PCM into absolute timeline space. Empty time ranges stay
+    /// zero-filled, and timestamp rounding overlap is discarded rather than
+    /// duplicating audio and shifting every later waveform point.
+    nonisolated static func appendTimelineAlignedMonoSamples(
+        _ samples: [Int16],
+        startingAt startIndex: Int,
+        into timelineSamples: inout [Int16]
+    ) {
+        guard !samples.isEmpty else { return }
+        let startIndex = max(0, startIndex)
+        if timelineSamples.count < startIndex {
+            timelineSamples.append(
+                contentsOf: repeatElement(0, count: startIndex - timelineSamples.count)
+            )
+        }
+        let overlap = max(0, timelineSamples.count - startIndex)
+        guard overlap < samples.count else { return }
+        timelineSamples.append(contentsOf: samples.dropFirst(overlap))
     }
 
     static func currentExtractionPolicy() -> ExtractionPolicy {
@@ -746,6 +795,12 @@ enum AudioWaveformSpeechExtractor {
             sampleRate: Double(sampleRate),
             pointsPerSecond: extractionPolicy.pointsPerSecond
         )
+        let bufferStartSampleIndex = AudioWaveformExtractor.timelineSampleIndex(
+            presentationTime: CMSampleBufferGetPresentationTimeStamp(sampleBuffer),
+            sampleRate: Double(sampleRate),
+            fallback: waveformSampleIndex
+        )
+        waveformSampleIndex = bufferStartSampleIndex
 
         rawPointer.withMemoryRebound(to: Int16.self, capacity: totalLength / MemoryLayout<Int16>.size) { samples in
             let bufferPointer = UnsafeBufferPointer(
@@ -764,8 +819,12 @@ enum AudioWaveformSpeechExtractor {
                 bufferPointer,
                 channelCount: channelCount
             )
-            detectorSamples.append(contentsOf: monoSamples)
-            processedSampleCount += monoSamples.count
+            AudioWaveformExtractor.appendTimelineAlignedMonoSamples(
+                monoSamples,
+                startingAt: bufferStartSampleIndex,
+                into: &detectorSamples
+            )
+            processedSampleCount = detectorSamples.count
         }
 
         publishProgressIfNeeded(

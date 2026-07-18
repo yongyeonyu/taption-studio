@@ -44,6 +44,7 @@ nonisolated enum KeyboardHideContextClassifier {
         keyboardRetentionTextFieldIsFirstResponder: Bool,
         hasAnyActiveTextInputRegistration: Bool
     ) -> Context {
+        let _ = logKeyboardLifecycleFunction()
         if boundaryDragKeyboardPreservationActive {
             return .boundaryDragActive
         } else if activeTextViewIsFirstResponder {

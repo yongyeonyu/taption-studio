@@ -908,7 +908,8 @@ struct SubtitleTimeEditPopupView: View {
         onIncrease: @escaping () -> Void,
         onDecrease: @escaping () -> Void
     ) -> some View {
-        VStack(spacing: 4) {
+        let _ = logKeyboardLifecycleFunction()
+        return VStack(spacing: 4) {
             RepeatingStepperButton(systemName: "chevron.up", action: onIncrease)
 
             TextField(title, text: valueText)

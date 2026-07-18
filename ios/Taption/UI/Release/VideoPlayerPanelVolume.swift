@@ -535,12 +535,14 @@ struct VerticalVolumeSlider: View {
     }
 
     private func beginKeyboardPreservingTouchIfNeeded() {
+        let _ = logKeyboardLifecycleFunction()
         guard preservesKeyboardOnTouch, !isKeyboardPreservingTouchActive else { return }
         isKeyboardPreservingTouchActive = true
         onKeyboardPreservingTouchBegan()
     }
 
     private func endKeyboardPreservingTouchIfNeeded() {
+        let _ = logKeyboardLifecycleFunction()
         guard isKeyboardPreservingTouchActive else { return }
         isKeyboardPreservingTouchActive = false
         onKeyboardPreservingTouchEnded()

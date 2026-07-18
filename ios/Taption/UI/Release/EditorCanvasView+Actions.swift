@@ -311,10 +311,12 @@ extension EditorCanvasView {
     }
 
     func handleTimelineUserNavigationStarted() {
+        let _ = logKeyboardLifecycleFunction()
         handleTimelineUserNavigationStarted(cancelsPendingTextEditingTransfer: true)
     }
 
     func handleTimelineUserNavigationStarted(cancelsPendingTextEditingTransfer: Bool) {
+        let _ = logKeyboardLifecycleFunction()
         if playbackClockIsPlaying {
             onPausePlaybackForTimelineInteraction()
         }
@@ -410,6 +412,7 @@ extension EditorCanvasView {
         edge: SubtitleBoundaryEdge,
         behavior: SubtitleBoundaryDragBehavior
     ) {
+        let _ = logKeyboardLifecycleFunction()
         let previousFocusFrame = timelineNavigationFocusFrame
         let hadTimelineTextEditingOrFocus =
             editingTimelineSubtitleID != nil
@@ -468,6 +471,7 @@ extension EditorCanvasView {
         behavior: SubtitleBoundaryDragBehavior,
         targetFrame: Int
     ) {
+        let _ = logKeyboardLifecycleFunction()
         timelineNavigationFocusFrame = nil
         subtitleEditorScrollFollowSource = .none
         let hadBoundaryDragKeyboardPreservation =
@@ -506,6 +510,7 @@ extension EditorCanvasView {
     }
 
     func cancelSubtitleBoundaryDragFromTimeline() {
+        let _ = logKeyboardLifecycleFunction()
         timelineNavigationFocusFrame = nil
         subtitleEditorScrollFollowSource = .none
         let hadBoundaryDragKeyboardPreservation =

@@ -1015,7 +1015,7 @@ struct FooterVideoTransportControlsView: View {
                 symbolName: "pencil",
                 accessibilityID: "button.video.editSubtitle",
                 isEnabled: isEditActionEnabled,
-                accentColor: Color.orange,
+                accentColor: editorInterfaceSettings.palette.accentAlert,
                 showsAccent: isEditModeActive,
                 compact: compact,
                 size: size ?? (compact ? 30 : 32),
