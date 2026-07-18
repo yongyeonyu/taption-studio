@@ -4,6 +4,45 @@ import Testing
 @testable import Taption
 
 struct KeyboardNavigationOverlayPolicyTests {
+    @Test func pencilEntrySubtitleEditorSessionOverridesStaleTimelineFocusFlag() {
+        #expect(
+            !KeyboardNavigationOverlayPolicy.shouldSuppressSubtitleEditorRowTextFocus(
+                hasActiveTimelineEditingSession: false,
+                hasActiveSubtitleEditorEditingSession: true,
+                isTimelineTextFocusFlagSet: true,
+                isPlaying: false,
+                hasPlaybackEditingSuspension: false
+            )
+        )
+        #expect(
+            KeyboardNavigationOverlayPolicy.shouldSuppressSubtitleEditorRowTextFocus(
+                hasActiveTimelineEditingSession: true,
+                hasActiveSubtitleEditorEditingSession: true,
+                isTimelineTextFocusFlagSet: true,
+                isPlaying: false,
+                hasPlaybackEditingSuspension: false
+            )
+        )
+        #expect(
+            KeyboardNavigationOverlayPolicy.shouldSuppressSubtitleEditorRowTextFocus(
+                hasActiveTimelineEditingSession: false,
+                hasActiveSubtitleEditorEditingSession: false,
+                isTimelineTextFocusFlagSet: true,
+                isPlaying: false,
+                hasPlaybackEditingSuspension: false
+            )
+        )
+        #expect(
+            KeyboardNavigationOverlayPolicy.shouldSuppressSubtitleEditorRowTextFocus(
+                hasActiveTimelineEditingSession: false,
+                hasActiveSubtitleEditorEditingSession: true,
+                isTimelineTextFocusFlagSet: false,
+                isPlaying: true,
+                hasPlaybackEditingSuspension: false
+            )
+        )
+    }
+
     @Test func focusedTextViewDismantlePreparesRetentionExceptForTerminalHide() {
         #expect(
             KeyboardNavigationOverlayPolicy

@@ -102,6 +102,26 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
             : .requestEditorModeEntry
     }
 
+    /// A stale timeline `FocusState` may survive for one layout transaction
+    /// while the pencil switches the editor into the subtitle-editor surface.
+    /// The active editing session is authoritative: that stale flag must not
+    /// suppress the subtitle-editor row that is trying to become first
+    /// responder. Without this precedence the pencil only changes the chrome;
+    /// a later timeline drag clears the stale flag and appears to be required
+    /// before the software keyboard opens.
+    static func shouldSuppressSubtitleEditorRowTextFocus(
+        hasActiveTimelineEditingSession: Bool,
+        hasActiveSubtitleEditorEditingSession: Bool,
+        isTimelineTextFocusFlagSet: Bool,
+        isPlaying: Bool,
+        hasPlaybackEditingSuspension: Bool
+    ) -> Bool {
+        hasActiveTimelineEditingSession
+            || (isTimelineTextFocusFlagSet && !hasActiveSubtitleEditorEditingSession)
+            || isPlaying
+            || hasPlaybackEditingSuspension
+    }
+
     static func shouldPreserveTimelineBlurForSameSegmentRefocus(
         selectedSubtitleID: UUID?,
         blurredSegmentID: UUID,

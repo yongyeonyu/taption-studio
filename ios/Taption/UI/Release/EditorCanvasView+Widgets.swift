@@ -443,10 +443,14 @@ extension EditorCanvasView {
                     editorUIMode: editorUIMode,
                     keyboardHeight: layoutKeyboardHeight
                 )
-            let suppressSubtitleEditorRowTextFocus = editingTimelineSubtitleID != nil
-                || isTimelineSubtitleTextFocused
-                || isPlaying
-                || playbackEditingSuspensionID != nil
+            let suppressSubtitleEditorRowTextFocus =
+                KeyboardNavigationOverlayPolicy.shouldSuppressSubtitleEditorRowTextFocus(
+                    hasActiveTimelineEditingSession: editingTimelineSubtitleID != nil,
+                    hasActiveSubtitleEditorEditingSession: editingSubtitleEditorID != nil,
+                    isTimelineTextFocusFlagSet: isTimelineSubtitleTextFocused,
+                    isPlaying: isPlaying,
+                    hasPlaybackEditingSuspension: playbackEditingSuspensionID != nil
+                )
             // Owner (07-18 v3): keyboard-less playback centers again;
             // keyboard-up non-editing playback stays still.
             let subtitleEditorPlaybackTargetID =
