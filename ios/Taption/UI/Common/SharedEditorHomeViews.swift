@@ -141,6 +141,15 @@ struct ProjectBrowserView: View {
         .padding(18)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Self.panelBackground.ignoresSafeArea())
+        // Shared-popup archetype (SubtitleImportRepairPopupView): square accent
+        // border framing the near-black surface. A drop shadow is part of that
+        // archetype for floating cards, but is a no-op for this full-bleed sheet
+        // so it is intentionally omitted here.
+        .overlay(
+            Rectangle()
+                .stroke(editorInterfaceSettings.palette.accentPrimaryBorder, lineWidth: 1)
+                .ignoresSafeArea()
+        )
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("sheet.project_browser")
         .alert(
@@ -245,7 +254,7 @@ struct ProjectBrowserView: View {
                 }
                 .buttonStyle(
                     ProjectCardPressedFeedbackButtonStyle(
-                        cornerRadius: 0,
+                        cornerRadius: 8,
                         tint: editorInterfaceSettings.palette.accentPrimary,
                         onPressStarted: {
                             projectOpenRowTouchDownHandler(entry, "project_browser")
@@ -254,8 +263,9 @@ struct ProjectBrowserView: View {
                 )
                 .accessibilityLabel(AppUIStrings.openManagedProjectAccessibility(entry.displayName))
                 .accessibilityIdentifier("button.project_browser.\(index)")
-                .listRowBackground(Color.white.opacity(0.045))
-                .listRowSeparatorTint(Color.white.opacity(0.12))
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                .listRowSeparator(.hidden)
                 .swipeActions(edge: .leading, allowsFullSwipe: false) {
                     Button(role: .destructive) {
                         onDeleteProject(entry)
@@ -290,15 +300,14 @@ struct ProjectBrowserView: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
-        .overlay(Rectangle().stroke(Color.white.opacity(0.12), lineWidth: 1))
     }
 
     private func entryRowLabel(_ entry: RecentProjectEntry) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: "doc.text.fill")
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.95))
-                .frame(width: 28)
+            ProjectCardThumbnailView(
+                videoPath: entry.videoPath,
+                accent: editorInterfaceSettings.palette.accentPrimary
+            )
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(entry.displayName)
@@ -328,7 +337,15 @@ struct ProjectBrowserView: View {
                 .font(.system(size: 12, weight: .bold))
                 .foregroundStyle(Color.white.opacity(0.4))
         }
-        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+        .background(Color.white.opacity(0.045))
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .stroke(editorInterfaceSettings.palette.accentPrimary.opacity(0.22), lineWidth: 1)
+        )
     }
 
     private func uiText(_ source: String) -> String {

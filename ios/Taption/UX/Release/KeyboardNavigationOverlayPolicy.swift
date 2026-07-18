@@ -681,7 +681,8 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
         isBoundaryDragKeyboardPreservationActive: Bool,
         hasRecentBoundaryJumpPreservation: Bool,
         hasRecentKeyboardPreservingTouch: Bool,
-        hasPendingKeyboardRetentionInput: Bool
+        hasPendingKeyboardRetentionInput: Bool,
+        hasRecentSubtitleListScrollRetention: Bool
     ) -> Bool {
         hasEditingSession
             && keyboardWasVisibleDuringTextEditingSession
@@ -693,6 +694,11 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
             && !hasRecentBoundaryJumpPreservation
             && !hasRecentKeyboardPreservingTouch
             && !hasPendingKeyboardRetentionInput
+            // Owner (07-18, v353 device log): a manual subtitle-list scroll that
+            // virtualized the focused row emits a transient will-hide with no
+            // focused text view. That is not a user hide — retention keeps the
+            // keyboard and edit mode stays active (contract item 7).
+            && !hasRecentSubtitleListScrollRetention
     }
 
     /// When there are no document-backed subtitle rows, the editor may still

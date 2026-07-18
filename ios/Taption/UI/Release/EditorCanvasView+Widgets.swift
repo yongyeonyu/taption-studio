@@ -533,6 +533,9 @@ extension EditorCanvasView {
                 onKeyboardReturnCommit: {
                     commitAndExitSubtitleEditing(source: "return_key_subtitle_editor")
                 },
+                onSubtitleListScrollActivity: {
+                    textInputNavigationController.noteSubtitleListScrollActivity()
+                },
                 onSegmentContextAction: handleSubtitleEditorRowContextAction,
                 timelineMarkerFrames: timelineMarkers.map(\.frame),
                 timelineMarkersFPS: videoState.normalizedFPS,

@@ -200,6 +200,20 @@ struct TimelineZoomState: Equatable, Sendable {
         isPinchInteractionActive = false
     }
 
+    /// The scale the triangle preset resolves to for a given media duration — the
+    /// pure value behind `setVisibleDuration`, so callers that must SEED the zoom
+    /// (owner B5: forcing the triangle preset on every project open) land on
+    /// exactly the same scale the triangle toolbar button produces.
+    static func triangleZoomScale(
+        totalDuration: TimeInterval,
+        visibleSeconds: TimeInterval
+    ) -> Double {
+        let safeVisibleSeconds = max(0.001, visibleSeconds.isFinite ? visibleSeconds : 0.001)
+        let safeTotalDuration = max(0, totalDuration.isFinite ? totalDuration : 0)
+        guard safeTotalDuration > safeVisibleSeconds else { return fitScale }
+        return clampedScale(safeTotalDuration / safeVisibleSeconds)
+    }
+
     private static var zoomWriteGeneration = 0
     private static var scaleMutationGeneration = 0
     // Set immediately before a write so the didSet can attribute it; cleared on read.

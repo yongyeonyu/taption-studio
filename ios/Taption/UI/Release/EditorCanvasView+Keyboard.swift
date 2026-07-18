@@ -787,7 +787,8 @@ extension EditorCanvasView {
             hasRecentKeyboardPreservingTouch: textInputNavigationController.hasRecentKeyboardPreservingTouch(
                 maximumAge: EditorTextInputNavigationController.preservingTouchUserHideShieldMaximumAge
             ),
-            hasPendingKeyboardRetentionInput: textInputNavigationController.keyboardRetentionInputSegmentID != nil
+            hasPendingKeyboardRetentionInput: textInputNavigationController.keyboardRetentionInputSegmentID != nil,
+            hasRecentSubtitleListScrollRetention: textInputNavigationController.hasRecentSubtitleListScroll()
         ) {
             textInputNavigationController.beginExplicitKeyboardHideRequest(
                 for: editingTimelineSubtitleID ?? editingSubtitleEditorID ?? selectedSubtitleID

@@ -1777,6 +1777,14 @@ final class ContentViewModel: ObservableObject {
             let sourceKind: RecentProjectSourceKind = standardizedURL.pathExtension.lowercased() == "fcpxml"
                 ? .fcpxmlProject
                 : .aissProject
+            // Best-effort linked-video path for the browser card thumbnail.
+            // Cached by project path + mtime so this stays off disk on repeat
+            // body evaluations; nil (missing/Photos-backed media) falls back to
+            // the document icon.
+            let videoPath = ProjectBrowserVideoPathResolver.resolveVideoPath(
+                forProjectAt: standardizedURL.path,
+                modifiedAt: project.modifiedAt
+            )
             return RecentProjectEntry(
                 id: standardizedURL.path,
                 displayName: standardizedURL.deletingPathExtension().lastPathComponent,
@@ -1785,7 +1793,8 @@ final class ContentViewModel: ObservableObject {
                 lastOpenedAt: project.modifiedAt,
                 sourceKind: sourceKind,
                 autosaveContext: autosaveContext,
-                lastTemporarySaveAt: temporarySaveAt
+                lastTemporarySaveAt: temporarySaveAt,
+                videoPath: videoPath
             )
         }
     }

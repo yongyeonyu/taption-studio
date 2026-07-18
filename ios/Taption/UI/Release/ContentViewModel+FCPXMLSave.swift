@@ -134,14 +134,16 @@ extension ContentViewModel {
             }
             // fcpxml-recent-routing: tag the recent entry as an FCPXML project so
             // reopening from Recent routes to loadFCPXMLProject instead of the
-            // `.aissproj` reader (which failed with AISSProjectReaderError). Use the
-            // media file name as the display title (see `savedProjectDisplayName`)
-            // instead of the `.fcpxml` filename, matching how projects showed before.
+            // `.aissproj` reader (which failed with AISSProjectReaderError).
+            // Owner B3 (07-18): the recent card shows the PROJECT FILE display name
+            // (basename, extension stripped), NOT the linked video filename, so it
+            // matches the Projects browser identity (which also strips the
+            // extension of the project URL).
             recentProjects = recentProjectStore.recordProject(
                 url: result.projectURL,
                 autosaveContext: SubtitleAutosaveBackupStore.projectContext(for: result.projectURL),
                 sourceKind: .fcpxmlProject,
-                displayName: savedProjectDisplayName
+                displayName: result.projectURL.deletingPathExtension().lastPathComponent
             )
             // Owner B3: instant autosave is invisible; only explicit saves post
             // the "saved" confirmation.

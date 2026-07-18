@@ -26,10 +26,12 @@ struct EditorFrameLayoutTests {
         #expect(touchpad.frame.isAlmostEqual(to: CGRect(x: 0, y: 380, width: 620, height: 120)))
         #expect(timelineStack.frame.isAlmostEqual(to: CGRect(x: 0, y: 180, width: 620, height: 200)))
         #expect(subtitleEditor.frame.isAlmostEqual(to: CGRect(x: 0, y: 100, width: 620, height: 80)))
-        #expect(mainPlayback.frame.isAlmostEqual(to: CGRect(x: 130, y: 428, width: 360, height: 72)))
-        #expect(videoPlayer.frame.isAlmostEqual(to: CGRect(x: 720, y: 100, width: 280, height: 400)))
-        #expect(specialButtons.frame.isAlmostEqual(to: CGRect(x: 620, y: 220, width: 100, height: 280)))
-        #expect(zoomWidget.frame.isAlmostEqual(to: CGRect(x: 620, y: 180, width: 100, height: 40)))
+        // ui356-C: transport widened (halfWidth 18→24), video bottom anchored to
+        // the waveform-bottom line (61%), control column raised to the same line.
+        #expect(mainPlayback.frame.isAlmostEqual(to: CGRect(x: 70, y: 428, width: 480, height: 72)))
+        #expect(videoPlayer.frame.isAlmostEqual(to: CGRect(x: 720, y: 100, width: 280, height: 156)))
+        #expect(specialButtons.frame.isAlmostEqual(to: CGRect(x: 620, y: 296, width: 100, height: 204)))
+        #expect(zoomWidget.frame.isAlmostEqual(to: CGRect(x: 620, y: 256, width: 100, height: 40)))
     }
 
     @Test func landscapeEditingKeepsPercentContractsAndFrameOrderStable() throws {
@@ -43,10 +45,10 @@ struct EditorFrameLayoutTests {
         #expect(layout.slot(for: .touchpad)?.percentRect == EditorFramePercentRect(minX: -50, maxX: 12, minY: 0, maxY: 30))
         #expect(layout.slot(for: .timelineStack)?.percentRect == EditorFramePercentRect(minX: -50, maxX: 12, minY: 30, maxY: 80))
         #expect(layout.slot(for: .subtitleEditor)?.percentRect == EditorFramePercentRect(minX: -50, maxX: 12, minY: 80, maxY: 100))
-        #expect(layout.slot(for: .mainPlayback)?.percentRect == EditorFramePercentRect(minX: -37, maxX: -1, minY: 0, maxY: 18))
-        #expect(layout.slot(for: .videoPlayer)?.percentRect == EditorFramePercentRect(minX: 22, maxX: 50, minY: 0, maxY: 100))
-        #expect(layout.slot(for: .specialButtons)?.percentRect == EditorFramePercentRect(minX: 12, maxX: 22, minY: 0, maxY: 70))
-        #expect(layout.slot(for: .zoomWidget)?.percentRect == EditorFramePercentRect(minX: 12, maxX: 22, minY: 70, maxY: 80))
+        #expect(layout.slot(for: .mainPlayback)?.percentRect == EditorFramePercentRect(minX: -43, maxX: 5, minY: 0, maxY: 18))
+        #expect(layout.slot(for: .videoPlayer)?.percentRect == EditorFramePercentRect(minX: 22, maxX: 50, minY: 61, maxY: 100))
+        #expect(layout.slot(for: .specialButtons)?.percentRect == EditorFramePercentRect(minX: 12, maxX: 22, minY: 0, maxY: 51))
+        #expect(layout.slot(for: .zoomWidget)?.percentRect == EditorFramePercentRect(minX: 12, maxX: 22, minY: 51, maxY: 61))
     }
 
     @Test func landscapeEditingVideoStartXShrinksVideoWhileKeepingControlRailWidthFixed() throws {
@@ -59,16 +61,16 @@ struct EditorFrameLayoutTests {
 
         #expect(layout.slot(for: .timelineStack)?.percentRect == EditorFramePercentRect(minX: -50, maxX: 24, minY: 30, maxY: 80))
         #expect(layout.slot(for: .subtitleEditor)?.percentRect == EditorFramePercentRect(minX: -50, maxX: 24, minY: 80, maxY: 100))
-        #expect(layout.slot(for: .mainPlayback)?.percentRect == EditorFramePercentRect(minX: -31, maxX: 5, minY: 0, maxY: 18))
-        #expect(layout.slot(for: .videoPlayer)?.percentRect == EditorFramePercentRect(minX: 34, maxX: 50, minY: 0, maxY: 100))
-        #expect(layout.slot(for: .specialButtons)?.percentRect == EditorFramePercentRect(minX: 24, maxX: 34, minY: 0, maxY: 70))
-        #expect(layout.slot(for: .zoomWidget)?.percentRect == EditorFramePercentRect(minX: 24, maxX: 34, minY: 70, maxY: 80))
+        #expect(layout.slot(for: .mainPlayback)?.percentRect == EditorFramePercentRect(minX: -37, maxX: 11, minY: 0, maxY: 18))
+        #expect(layout.slot(for: .videoPlayer)?.percentRect == EditorFramePercentRect(minX: 34, maxX: 50, minY: 61, maxY: 100))
+        #expect(layout.slot(for: .specialButtons)?.percentRect == EditorFramePercentRect(minX: 24, maxX: 34, minY: 0, maxY: 51))
+        #expect(layout.slot(for: .zoomWidget)?.percentRect == EditorFramePercentRect(minX: 24, maxX: 34, minY: 51, maxY: 61))
 
         #expect(layout.slot(for: .timelineStack)?.frame.isAlmostEqual(to: CGRect(x: 0, y: 180, width: 740, height: 200)) == true)
-        #expect(layout.slot(for: .mainPlayback)?.frame.isAlmostEqual(to: CGRect(x: 190, y: 428, width: 360, height: 72)) == true)
-        #expect(layout.slot(for: .videoPlayer)?.frame.isAlmostEqual(to: CGRect(x: 840, y: 100, width: 160, height: 400)) == true)
+        #expect(layout.slot(for: .mainPlayback)?.frame.isAlmostEqual(to: CGRect(x: 130, y: 428, width: 480, height: 72)) == true)
+        #expect(layout.slot(for: .videoPlayer)?.frame.isAlmostEqual(to: CGRect(x: 840, y: 100, width: 160, height: 156)) == true)
         #expect(layout.slot(for: .subtitleEditor)?.frame.isAlmostEqual(to: CGRect(x: 0, y: 100, width: 740, height: 80)) == true)
-        #expect(layout.slot(for: .specialButtons)?.frame.isAlmostEqual(to: CGRect(x: 740, y: 220, width: 100, height: 280)) == true)
+        #expect(layout.slot(for: .specialButtons)?.frame.isAlmostEqual(to: CGRect(x: 740, y: 296, width: 100, height: 204)) == true)
     }
 
     @Test func landscapeEditingSubtitleEditorStaysInsideTimelineColumn() throws {

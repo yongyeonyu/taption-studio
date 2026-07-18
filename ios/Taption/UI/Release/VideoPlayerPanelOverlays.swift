@@ -700,25 +700,27 @@ struct PlaybackPositionBadgeView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
+        // Owner B6a (07-18): the badge background hugs the text footprint. The
+        // previous fixed 82/98 × 30 top-leading box left excess dark padding to
+        // the right and bottom of the numerals; sizing to content removes it.
         VStack(alignment: .leading, spacing: 1) {
             Text(timeText)
                 .font(.system(size: fontSize, weight: .bold, design: .monospaced))
                 .foregroundStyle(editorInterfaceSettings.palette.primaryText.opacity(0.92))
                 .lineLimit(1)
-                .minimumScaleFactor(0.76)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: true, vertical: false)
                 .accessibilityIdentifier("label.video.time")
 
             Text(frameText)
                 .font(.system(size: fontSize, weight: .heavy, design: .monospaced))
                 .foregroundStyle(editorInterfaceSettings.palette.accentPrimaryStroke)
                 .lineLimit(1)
-                .minimumScaleFactor(0.72)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: true, vertical: false)
                 .accessibilityIdentifier("label.video.frame")
         }
         .padding(.horizontal, 6)
-        .frame(width: compact ? 82 : 98, height: 30, alignment: .topLeading)
+        .padding(.vertical, 3)
+        .fixedSize()
         .background(Color.black.opacity(0.5))
         .overlay(
             RoundedRectangle(cornerRadius: 0)

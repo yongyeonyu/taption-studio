@@ -66,6 +66,10 @@ struct SubtitleEditorPanelView: View {
     let onTextFocusChanged: (UUID, Bool) -> Void
     let onKeyboardEscapePressed: () -> Void
     var onKeyboardReturnCommit: () -> Void = {}
+    // Owner (07-18, v353 device log): fired on each manual subtitle-list scroll
+    // movement so the keyboard-retention owner can keep edit mode alive when the
+    // focused row is virtualized out of the materialized window.
+    var onSubtitleListScrollActivity: () -> Void = {}
     // Owner-approved commercial-NLE UX candidate: segment context menu.
     var onSegmentContextAction: (SubtitleSegment, SubtitleEditorRowContextAction) -> Void = { _, _ in }
     // Owner P2/P3/P4: user marker frames + the fps to map them onto segment
@@ -192,6 +196,12 @@ struct SubtitleEditorPanelView: View {
                                                 return
                                             }
                                             scrollOffsetY = resolvedOffsetY
+                                            // Only a manual finger scroll can virtualize the
+                                            // focused row out from under an active edit; note it
+                                            // so retention keeps the keyboard through the dismantle.
+                                            if scrollDriver.isManualScrollActive {
+                                                onSubtitleListScrollActivity()
+                                            }
                                         }
                                         .onAppear {
                                             scrollViewportHeight = geometry.size.height

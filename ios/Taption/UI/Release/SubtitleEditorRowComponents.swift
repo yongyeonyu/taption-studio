@@ -208,6 +208,9 @@ extension SubtitleEditorRowView {
                 title: AppUIStrings.silenceSegmentDeleteTitle,
                 isEnabled: selectionChromeRole == .selected || selectionChromeRole == .overlapSelected,
                 isCompact: true,
+                // Owner B8 (07-18): Del height follows the (possibly multiline) row
+                // height; its width stays the intrinsic one-line "Del" width.
+                fillsAvailableHeight: true,
                 accessibilityID: "button.subtitle_segment_delete.\(displayIndex)",
                 action: {
                     onDeleteRow(segment.id)

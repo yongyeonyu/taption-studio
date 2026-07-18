@@ -6,8 +6,34 @@ extension EditorFrameLayout {
     nonisolated static let landscapeEditingDefaultVideoStartX: CGFloat = 22
     nonisolated static let landscapeEditingMinimumVideoStartX: CGFloat = 10
     nonisolated static let landscapeEditingMaximumVideoStartX: CGFloat = 44
-    nonisolated static let landscapeEditingMainPlaybackHalfWidth: CGFloat = 18
+    // ui356-C3: widened from 18 so the reserved eight-button transport
+    // (`transportReservedWidth` = 574 * 0.7 ≈ 402pt) always fits without the
+    // `min(reserved, proxy.width)` truncation on smaller landscape widths. The
+    // slot stays centered on the touchpad midline and its right edge stays left
+    // of `controlMinX`, so widening it never moves the transport nor overlaps
+    // the control rail — it only guarantees enough room for the full width.
+    nonisolated static let landscapeEditingMainPlaybackHalfWidth: CGFloat = 24
     nonisolated static let landscapeEditingMainPlaybackMaxY: CGFloat = 18
+
+    // The timeline band (waveform + global segment strip) occupies 30…80 in the
+    // percent-up space; the subtitle-editor list sits above it (80…100).
+    nonisolated static let landscapeEditingTimelineTopY: CGFloat = 80
+    nonisolated static let landscapeEditingTimelineBottomY: CGFloat = 30
+    // Mirrors the waveform fraction inside `landscapeEditingWaveformHeight`
+    // (height ≈ stackHeight * 0.38) so the derived line below lands on the
+    // waveform's bottom edge for the common (unclamped) case.
+    nonisolated static let landscapeEditingWaveformHeightFraction: CGFloat = 0.38
+    // Height (percent) of the zoom toolbar row that caps the control column.
+    nonisolated static let landscapeEditingZoomWidgetHeight: CGFloat = 10
+
+    /// The waveform-bottom / global-segment-strip-top line, measured up from the
+    /// keyboard top. ui356-C1 anchors the video widget's bottom here and
+    /// ui356-C2 raises the control column's top to the same line.
+    nonisolated static var landscapeEditingSegmentStripTopY: CGFloat {
+        landscapeEditingTimelineTopY
+            - landscapeEditingWaveformHeightFraction
+                * (landscapeEditingTimelineTopY - landscapeEditingTimelineBottomY)
+    }
 
     nonisolated static let landscapeEditingOrder: [EditorFrameKind] = [
         .touchpad,
@@ -68,23 +94,31 @@ extension EditorFrameLayout {
                 minY: 0,
                 maxY: landscapeEditingMainPlaybackMaxY
             ),
+            // ui356-C1: anchor the video widget's bottom to the waveform-bottom
+            // line (default = maximum height above it) instead of stretching
+            // down to the keyboard top. The bottom-left `ㄴ` resize handle reads
+            // this slot's bottom-left corner, so it re-anchors here automatically
+            // and still reduces the widget (width → aspect-fit height) on drag.
             .videoPlayer: EditorFramePercentRect(
                 minX: videoStartX,
                 maxX: 50,
-                minY: 0,
+                minY: landscapeEditingSegmentStripTopY,
                 maxY: 100
             ),
+            // ui356-C2: raise the control column's top to the global-segment-
+            // strip-top line (== waveform bottom), keeping the zoom toolbar row
+            // as the cap and the special buttons filling beneath it.
             .specialButtons: EditorFramePercentRect(
                 minX: controlMinX,
                 maxX: videoStartX,
                 minY: 0,
-                maxY: 70
+                maxY: landscapeEditingSegmentStripTopY - landscapeEditingZoomWidgetHeight
             ),
             .zoomWidget: EditorFramePercentRect(
                 minX: controlMinX,
                 maxX: videoStartX,
-                minY: 70,
-                maxY: 80
+                minY: landscapeEditingSegmentStripTopY - landscapeEditingZoomWidgetHeight,
+                maxY: landscapeEditingSegmentStripTopY
             )
         ]
     }

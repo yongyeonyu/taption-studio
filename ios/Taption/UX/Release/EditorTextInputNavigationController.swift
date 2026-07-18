@@ -89,6 +89,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     private(set) var boundaryDragKeyboardPreservationReleaseScheduledUptime: TimeInterval = 0
     private(set) var lastKeyboardPreservingTouchSegmentID: UUID?
     private(set) var lastKeyboardPreservingTouchUptime: TimeInterval = 0
+    private(set) var lastSubtitleListScrollUptime: TimeInterval = 0
     private(set) var keyboardNavigationInteractionArmedUptime: TimeInterval = 0
     private(set) var pendingExplicitKeyboardHideSegmentID: UUID?
     private(set) var pendingExplicitKeyboardHideUptime: TimeInterval = 0
@@ -250,6 +251,20 @@ final class EditorTextInputNavigationController: ObservableObject {
             activateKeyboardRetention()
             logLifecycle(
                 phase: "text_view_dismantled_recent_touch_preserved",
+                fields: [
+                    "segment_id": .string(segmentID.uuidString),
+                    "is_dismantled": .bool(true)
+                ],
+                flush: true
+            )
+        } else if hasRecentSubtitleListScroll() {
+            // Owner (07-18, v353 device log): the focused row was virtualized out
+            // of the subtitle list by a manual scroll. Claim retention so the
+            // keyboard survives and edit mode stays active until the row returns to
+            // the window or another row takes focus.
+            activateKeyboardRetention()
+            logLifecycle(
+                phase: "text_view_dismantled_subtitle_scroll_preserved",
                 fields: [
                     "segment_id": .string(segmentID.uuidString),
                     "is_dismantled": .bool(true)
@@ -1230,6 +1245,30 @@ final class EditorTextInputNavigationController: ObservableObject {
     ) -> Bool {
         lastKeyboardPreservingTouchSegmentID != nil
             && (ProcessInfo.processInfo.systemUptime - lastKeyboardPreservingTouchUptime) <= maximumAge
+    }
+
+    /// Owner (07-18, v353 device log): a manual subtitle-list scroll that pushes
+    /// the focused row out of the materialized viewport window dismantles its
+    /// `UITextView`. The panel notes each manual-scroll movement here so the
+    /// dismantle keeps the keyboard via the retention responder (row
+    /// virtualization/retention owner, contract item 11) and the trailing
+    /// will-hide is not misread as an explicit user hide (contract item 7).
+    func noteSubtitleListScrollActivity() {
+        guard !isExplicitKeyboardHideSuppressionActive else { return }
+        lastSubtitleListScrollUptime = ProcessInfo.processInfo.systemUptime
+    }
+
+    /// Grace window for the subtitle-list-scroll retention shield. Sized like the
+    /// other transient-hide shields (0.4s) so it absorbs the virtualization-driven
+    /// will-hide during and just after a manual scroll, while a settled user hide
+    /// press still dismisses the keyboard and exits editing.
+    nonisolated static let subtitleListScrollRetentionMaximumAge: TimeInterval = 0.4
+
+    func hasRecentSubtitleListScroll(
+        maximumAge: TimeInterval = EditorTextInputNavigationController.subtitleListScrollRetentionMaximumAge
+    ) -> Bool {
+        lastSubtitleListScrollUptime > 0
+            && (ProcessInfo.processInfo.systemUptime - lastSubtitleListScrollUptime) <= maximumAge
     }
 
     /// Mark that a `<<` / `>>` boundary jump just moved the editing target so the

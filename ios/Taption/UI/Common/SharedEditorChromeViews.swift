@@ -97,6 +97,12 @@ struct OutlineButton: View {
     let title: String
     var isEnabled = true
     var isCompact = false
+    // Owner B8 (07-18): when true the outlined box stretches to the height its
+    // parent allocates (its width stays intrinsic). The subtitle-row Del column
+    // uses this so a multiline row's Del follows the taller row height while its
+    // one-line width is unchanged. Default false keeps every other call site
+    // content-sized.
+    var fillsAvailableHeight = false
     var accessibilityID: String = ""
     let action: () -> Void
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -111,6 +117,7 @@ struct OutlineButton: View {
                 .minimumScaleFactor(0.8)
                 .padding(.horizontal, isCompact ? 9 : 14)
                 .padding(.vertical, isCompact ? 8 : 10)
+                .frame(maxHeight: fillsAvailableHeight ? .infinity : nil)
                 .overlay(RoundedRectangle(cornerRadius: 0).stroke(chromeStyle.border.opacity(isEnabled ? 1 : 0.6), lineWidth: 1))
         }
         .buttonStyle(.plain)

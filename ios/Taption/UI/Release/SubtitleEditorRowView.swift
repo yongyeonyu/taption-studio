@@ -200,6 +200,11 @@ struct SubtitleEditorRowView: View, Equatable {
                     selectRowIfDisplayMode()
                 }
                 .allowsHitTesting(!isEditingText)
+                // Owner B7 (07-18): the alternating / gap / overlap fill reaches the
+                // panel's physical leading edge (through the gutter before the time
+                // tags), matching the selection chrome. Cancels the row content's
+                // `rowContentLeadingPadding` the same way the selected fill does.
+                .padding(.leading, -SubtitleEditorPanelLayoutMetrics.selectionChromeLeadingOverflow)
         )
         .simultaneousGesture(
             TapGesture(count: 2).onEnded {

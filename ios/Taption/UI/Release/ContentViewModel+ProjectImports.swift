@@ -591,8 +591,15 @@ extension ContentViewModel {
             fps: fps,
             fallbackPlayheadFrame: restoredPlayheadFrame
         )
-        timelineZoomScale = TaptionProjectWorkspaceRestorePolicy.zoomScale(
-            workspace: restoredWorkspace
+        // Owner B5 (07-18): every project open starts at the triangle zoom preset
+        // (the minimum editable zoom = one zoom-window duration visible),
+        // regardless of the prior session's saved viewport zoom. Zoom is pure
+        // viewport state and does not touch subtitle/media timing, so the saved
+        // `timelineZoomScale` is intentionally discarded on open.
+        let triangleTotalDuration = fps > 0 ? Double(totalFrames) / fps : 0
+        timelineZoomScale = TimelineZoomState.triangleZoomScale(
+            totalDuration: triangleTotalDuration,
+            visibleSeconds: editorInterfaceSettings.zoomWindowDurationSeconds
         )
         timelineViewportContentOffsetX = TaptionProjectWorkspaceRestorePolicy.viewportContentOffsetX(
             workspace: restoredWorkspace

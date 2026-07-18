@@ -17,7 +17,8 @@ struct KeyboardUserInitiatedHidePolicyTests {
         isBoundaryDragKeyboardPreservationActive: Bool = false,
         hasRecentBoundaryJumpPreservation: Bool = false,
         hasRecentKeyboardPreservingTouch: Bool = false,
-        hasPendingKeyboardRetentionInput: Bool = false
+        hasPendingKeyboardRetentionInput: Bool = false,
+        hasRecentSubtitleListScrollRetention: Bool = false
     ) -> Bool {
         KeyboardNavigationOverlayPolicy.isUserInitiatedKeyboardHide(
             hasEditingSession: hasEditingSession,
@@ -29,7 +30,8 @@ struct KeyboardUserInitiatedHidePolicyTests {
             isBoundaryDragKeyboardPreservationActive: isBoundaryDragKeyboardPreservationActive,
             hasRecentBoundaryJumpPreservation: hasRecentBoundaryJumpPreservation,
             hasRecentKeyboardPreservingTouch: hasRecentKeyboardPreservingTouch,
-            hasPendingKeyboardRetentionInput: hasPendingKeyboardRetentionInput
+            hasPendingKeyboardRetentionInput: hasPendingKeyboardRetentionInput,
+            hasRecentSubtitleListScrollRetention: hasRecentSubtitleListScrollRetention
         )
     }
 
@@ -60,6 +62,23 @@ struct KeyboardUserInitiatedHidePolicyTests {
         #expect(!evaluate(hasRecentBoundaryJumpPreservation: true))
         #expect(!evaluate(hasRecentKeyboardPreservingTouch: true))
         #expect(!evaluate(hasPendingKeyboardRetentionInput: true))
+        // Owner (07-18, v353 device log): a manual subtitle-list scroll that
+        // virtualized the focused row is a transient hide, not a user hide.
+        #expect(!evaluate(hasRecentSubtitleListScrollRetention: true))
+    }
+
+    @Test @MainActor func subtitleListScrollShieldIsShortAndArmsOnScrollActivity() {
+        // The scroll-virtualization shield is a transient-hide absorber like its
+        // twins, so it must be short enough that a settled user hide still
+        // dismisses.
+        #expect(EditorTextInputNavigationController.subtitleListScrollRetentionMaximumAge <= 0.5)
+
+        let controller = EditorTextInputNavigationController()
+        #expect(!controller.hasRecentSubtitleListScroll())
+        controller.noteSubtitleListScrollActivity()
+        #expect(controller.hasRecentSubtitleListScroll())
+        // Long-expired: a scroll from the distant past no longer shields a hide.
+        #expect(!controller.hasRecentSubtitleListScroll(maximumAge: -1))
     }
 
     @Test func SettledEditInsideRetentionWindowStillDismisses() {
