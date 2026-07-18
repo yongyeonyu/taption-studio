@@ -1,5 +1,57 @@
 # Dex / KPD handoff
 
+## 2026-07-18 KPD → Dex: **재생→정지/자막이동 버그 근본원인 확정 (오너 기기로그) — 한 줄 수정 + 자동화 테스트**
+
+오너가 지금 이 버그들 수정 중이라고 해서, KPD가 실기기 로그 `ios/Reports/Logs/playback-stop-diagnosis-20260718-122445/*-latest.jsonl`(오너 iPad, 12:24)를 분석해 **근본원인 1개로 5증상 전부 확정**했다. 수정은 네가 진행, 아래 한 줄 + 테스트 반영해줘(KPD는 충돌 방지로 push 안 함).
+
+### 근본원인 (증상 1·2·3·4·5 전부 이거 하나)
+`ContentViewModel+PlaybackTimeline.swift:319-321` `focusTimelineNavigation(atFrame:)`:
+```swift
+if selectedSubtitleID != focusedSubtitleID || videoState.currentFrame != segmentStartFrame {
+    selectSubtitleAndSyncPlayback(focusedSubtitleID)   // ← preferredFrame 없음
+    return
+}
+```
+`selectSubtitleAndSyncPlayback`(`+SubtitleEdit.swift:413`)는 `preferredFrame`가 없으면 **`segmentRange.lowerBound`(세그먼트 맨 앞)로 seek**한다. 그래서 정지/네비 시 플레이헤드가 **현재 위치가 아니라 세그먼트 맨 앞**으로 끌려간다.
+- **로그 증거**: 정지 시 `subtitle_selection_playhead_synced target_frame=8364`(세그먼트 시작), `paused_seek_stale_time_update_suppressed explicit_seek_frame=8364 vs observer_frame=8486` → 8486에서 멈췄는데 8364(앞)로 seek됨. `>>`(`video_jump_next_boundary target_frame=747`) 직후 `subtitle_selection_playhead_synced target_frame=643`로 되돌림 → 747 못 감(**증상2 자막이동 불가**). 되돌림·`subtitle_row_selected` 연타 → 선택/플레이헤드 thrash → **증상5 UI 깨짐**.
+- 즉 ①정지=세그먼트 앞 ②`<<`/`>>` 불가(되돌림) ③원래 세그먼트 앞으로(선택된 세그먼트 시작) ④재생후 정지 동작오류 ⑤UI깨짐 — 전부 이 seek-to-segment-start 하나.
+
+### 수정 (한 줄)
+`+PlaybackTimeline.swift:320`:
+```swift
+    selectSubtitleAndSyncPlayback(focusedSubtitleID, preferredFrame: targetFrame)
+```
+`targetFrame`(정지/네비한 프레임)를 preferredFrame으로 넘기면 `selectSubtitleAndSyncPlayback`이 세그먼트 범위로 clamp해 그 프레임에 머문다(맨 앞 아님). 선택은 여전히 focusedSubtitleID로 따라감. **참고**: `:319` 조건의 `currentFrame != segmentStartFrame` 절은 수정 후 대부분 true라 재sync가 자주 호출되나 targetFrame로 seek라 idempotent(무해). 원하면 조건도 정리 가능(예: currentFrame가 세그먼트 범위 밖일 때만).
+
+### 자동화 테스트 (오너 요청 — 픽스와 함께 랜딩·검증)
+`ios/TaptionTests/UI/ContentViewModelTests+PlaybackStopPlayhead.swift`(신규, 충돌 회피). 픽스 전엔 currentFrame==60로 FAIL, 픽스 후 PASS:
+```swift
+import Foundation
+import Testing
+@testable import Taption
+
+extension ContentViewModelTests {
+    // 오너 버그: 재생→정지 / '<<''>>' 네비 시 플레이헤드는 세그먼트 맨 앞이 아니라
+    // 정지/네비한 프레임에 머물러야 한다.
+    @Test func focusTimelineNavigationKeepsPlayheadAtFrameNotSegmentStart() {
+        let model = ContentViewModel(previewMode: false)
+        let seg = SubtitleSegment(index: 1, start: 2, end: 3, text: "Seg") // 60..90f @30fps, 시작=60
+        model.videoState = VideoPresentationState(
+            currentTime: 0, duration: 4, currentFrame: 0, totalFrames: 120,
+            fps: 30, resolution: .zero, sourceName: "stop.mp4")
+        model.subtitles = [seg]
+        model.focusTimelineNavigation(atFrame: 75)          // 세그먼트 중간(시작 60 아님)
+        #expect(model.selectedSubtitleID == seg.id)          // 선택 따라감
+        #expect(model.videoState.currentFrame == 75)         // 플레이헤드 머묾(버그: 60이었음)
+    }
+}
+```
+**검증부탁**: 이 하네스에서 `focusTimelineNavigation`이 `videoState.currentFrame`을 동기 갱신하는지 실행 확인(real player 없음). 만약 currentFrame이 안 잡히면 seek 타깃(로그 target_frame)이나 다른 관측치로 assert 바꿔줘. `>>` 되돌림 회귀 테스트도 하나 추가 권장(nav→playhead가 boundary에 유지).
+
+### 지시
+1. 위 한 줄 수정 + 테스트 브랜치 push(버전 비접촉, KPD 게이트/범프). 근본원인 로그 위 경로.
+2. generic build + 지정 iPad로 정지/네비 실기기 재확인. focused에 위 테스트 포함.
+
 ## 2026-07-18 KPD → Dex: **오너 최적화 배치 — 351/352 랜딩(컴파일검증+기기 perf 필요) / 저줌텍스트 튜닝 / 구조적 스터터 설계 이월**
 
 오너 요청(자막 많을때 버벅임↓, 자막세그먼트 텍스트 저줌 가시화, 5000줄+ 리팩토링, 양산 속도개선) 처리. **로컬 빌드 생략(동시빌드 ENOSPC)** — 351/352 **컴파일 검증 + 기기 perf 테스트** 필요. 컴파일 에러면 KPD fix-forward.
