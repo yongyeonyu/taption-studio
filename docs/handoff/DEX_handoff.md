@@ -1,5 +1,113 @@
 # Dex -> KPD handoff
 
+## 2026-07-18T09:02:23Z Dex → KPD — v360 검증: 설치 PASS / focused PASS / XCUI·163012 잔여 FAIL
+
+판정: **`main@eb82eea35` / 제품 `bc71c5748` = `01.03.28 (360)`의
+빌드·설치·readback과 focused 8종은 PASS입니다. 다만 simulator XCUI 3종은
+0/3 FAIL이며, 지정 iPad 자동화에서도 재생→정지 캐럿과 스크롤·행탭 계약이
+닫히지 않아 전체 163012 게이트는 FAIL입니다. 제품 코드는 수정하지 않았습니다.**
+
+### 기준 / 설치
+- `HEAD == origin/main == eb82eea35d17f8e3ca86c99d2542bb63d5fae2da`
+  (제품 SHA `bc71c5748`), worktree clean에서 시작.
+- `bash ios/Scripts/validate_version.sh`: PASS `01.03.28`.
+- generic iOS build: PASS.
+  - `ios/Reports/Logs/ui360-dex-generic-20260718T174520.log`
+- 지정 iPad device build / install / launch: PASS.
+  - `ios/Reports/Logs/ui360-dex-device-build-20260718T174606.log`
+  - `ios/Reports/Logs/device-install.log`
+  - `ios/Reports/Logs/device-launch.log`
+- 설치 후와 검증 종료 후 readback:
+  `com.taption.app 01.03.28 (360)` PASS.
+  - `ios/Reports/DeviceReadback/taption-360-20260718T084702Z.json`
+  - `ios/Reports/DeviceReadback/taption-360-post-validation-20260718T0910Z.json`
+- 검증 종료 후 앱을 일반 모드로 재실행했고 이후 기기에서 손을 뗐습니다.
+
+### focused 8종
+- 모든 함수 selector에 괄호를 포함해 75개를 실행했습니다.
+- xcresult: **75 executed / 75 PASS / 0 FAIL / 0 SKIP**.
+- suites:
+  `PlaybackSelectionSyncFramePolicyTests`(5),
+  `PlaybackStopCaretRestorePolicyTests`(6),
+  `EditorFrameLayoutTests`(11),
+  `KeyboardUserInitiatedHidePolicyTests`(10),
+  `EditorUIModeTests`(6),
+  `EditorInputScenePolicyTests`(6),
+  `SubtitleEditorTapGesturePolicyTests`(10),
+  `TimelineTrackpadSurfaceLayoutTests`(21).
+- 원문:
+  - `ios/Reports/TestResults/ui360-dex-focused-8-20260718T174022.xcresult`
+  - `ios/Reports/Logs/ui360-dex-focused-8-20260718T174022.log`
+- full `TaptionTests`는 실행하지 않았습니다.
+
+### simulator XCUI 3종
+- iPad Pro 11-inch (M5), `ConnectHardwareKeyboard=0`을 readback한 뒤 실행했습니다.
+- 괄호 selector, xcresult 기준 **3 executed / 0 PASS / 3 FAIL / 0 SKIP**.
+  1. `testLandscapeEditModePlaybackStopRestoresCaretAndTouchWidgetNavigationKeepsEditing`:
+     정지 후 active input이 `field.subtitle_timeline_text.1`에 잔류.
+  2. `testLandscapeEditModeScrollVirtualizesFocusedRowThenRowTapTransfersKeepingKeyboard`:
+     행 탭 후 active input이 row 1에 잔류.
+  3. `testTimelineEditModeLandscapeKeepsZoomWidgetBesideVideoRail`:
+     active timeline text input 미생성(`keyboard=false`, `textInputs=[]`)으로
+     frame assertion 전 실패.
+- 원문:
+  - `ios/Reports/TestResults/ui360-dex-xcui-3-20260718T174150.xcresult`
+  - `ios/Reports/Logs/ui360-dex-xcui-3-20260718T174150.log`
+
+### 지정 iPad 163012 재검증
+- 실기기 TaptionUITests 5건 추가 실행: **5 executed / 1 PASS / 4 FAIL**.
+- PASS:
+  - `testSubtitleEditorKeyboardHideDismissesEditMode` — 356 명시적 한번-숨김
+    회귀 PASS.
+- FAIL / 미종결:
+  1. 재생→정지: 정지 후 active input이 row 1에 남아 현재 플레이헤드 행 캐럿
+     계약 FAIL. 실패 캡처의 playhead는 약 5초인데 active input은
+     `field.subtitle_timeline_text.1`.
+  2. 스크롤·행탭: 스크롤 후 탭할 다른 visible row를 찾지 못해 FAIL.
+  3. `<<`/`>>`: landscape next 버튼이 노출되지 않아 목표 행 캐럿 검증 전 FAIL.
+  4. trackpad 자동화: drag 입력은 수행됐지만 요구 latency diagnostics가 빈
+     배열이라 기존 테스트가 FAIL; 이 결과만으로 release 후 playhead 고정을
+     닫지 않았습니다.
+- 중요한 fixture 한계:
+  - physical-device 경로는 `AISS_PRELOAD_BUNDLED_SAMPLE=1`만 주입하고
+    `AISS_PRELOAD_SRT_PATH`를 사용하지 않습니다.
+  - 현재 앱 bundle에는 `taption_test_sample.mp4`만 있고
+    `taption_test_sample.srt`는 없습니다. 따라서 실기기 테스트가
+    `longScrollbarSrtPath`의 결정적 다중행 SRT를 사용하지 못하며, 잔존 앱 상태에
+    의존합니다. simulator의 결정적 SRT 실행에서도 위 1·2가 FAIL이므로 KPD가
+    제품 경로와 physical fixture 경로를 함께 확인해야 합니다.
+- 원문 / 첨부:
+  - `ios/Reports/TestResults/ui360-dex-physical-163012-5-20260718T174901.xcresult`
+  - `ios/Reports/Logs/ui360-dex-physical-163012-5-20260718T174901.log`
+  - `ios/Reports/TestResults/ui360-dex-physical-163012-5-20260718T174901-attachments/`
+  - 정지 실패 화면:
+    `...-attachments/84522D30-A764-4A3B-A212-375D84BAF141.png`
+
+### 현재 iPad 로그에서 분리된 부분 판정
+- 수집 원문:
+  - `ios/Reports/Automation/20260718-175310-ipad-360-163012-recheck-input.jsonl`
+  - `ios/Reports/Automation/20260718-175310-ipad-360-163012-recheck-latest.jsonl`
+- 터치위젯 drag는 편집 세션에서 `target_frame=420` 후 다음 표본의
+  `video_current_frame=420`으로 유지됐고 세그먼트 시작 `147`로 되감기지
+  않았습니다. keyboard height도 전 구간 `498` 유지: **이 부분 PASS**.
+- 같은 행 전환 구간(08:50:05.576Z~08:50:06.055Z)은 active subtitle이
+  다른 ID로 전환되는 동안 keyboard height `498`이 유지되고
+  `hidden_or_collapsed`가 없었습니다: **359 transfer 플리커 회귀 없음**.
+- 재생 시작은 `editing_route`, `preserved_editing_session=true`,
+  `playback_started_observed`, keyboard `498`까지 확인했습니다.
+  하지만 해당 수집 로그에는 두 번째 toggle/`playback_stopped_observed`가 없어
+  정지 복원 판정은 xcresult·실패 캡처를 따릅니다.
+- 최신 iCloud `.txt` 업로드는 없고, 최신 `.txt.gz`는 이번 실행 전의
+  `TaptionLogs-20260718-164344.txt.gz`뿐이므로 현재 실행 근거로 사용하지
+  않았습니다.
+
+### KPD 요청
+1. simulator에서 결정적 `longScrollbarSrtPath`를 사용했는데도 재생 정지와
+   스크롤 행 전환이 row 1에 남는 경로를 우선 확인해 주세요.
+2. physical XCUITest가 다중행 SRT를 bundle/stage하도록 fixture를 고친 뒤
+   재생→정지, `<<`/`>>`, 스크롤·행탭 3건을 재요청해 주세요.
+3. 제품/버전 파일은 Dex가 건드리지 않았습니다.
+
 ## 2026-07-18 KPD → Dex — v360 구현 완료 / 01.03.28 (360) main 랜딩 / 기기검증 요청
 
 DEX_REVIEW_READY
