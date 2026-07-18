@@ -209,13 +209,31 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
             context.coordinator.requestFocus(for: uiView)
         } else if !isFocused, uiView.isFirstResponder {
             context.coordinator.cancelPendingFocusRetry()
-            let resigned = uiView.resignFirstResponder()
-            context.coordinator.logTextFocusEvent(
-                phase: "representable_requested_resign",
-                textView: uiView,
-                fields: ["resign_result": .bool(resigned)],
-                flush: true
-            )
+            // Flicker fix (deep-research 07-18, iPad soft keyboard): during an
+            // active row-to-row TRANSFER, do NOT synchronously resign the
+            // outgoing view. That resign is synchronous while the incoming row's
+            // become is async, so it opens a first-responder gap — the keyboard
+            // animates out (498→0) then back in (0→498). Letting UIKit auto-resign
+            // the old view when the incoming responder becomes first responder
+            // (become-first) removes the gap. Gated narrowly on an in-flight
+            // transfer (the exact flicker window), so a terminal blur / dismiss
+            // still resigns normally (no keyboard-stuck regression).
+            if keyboardNavigationController.pendingSubtitleEditorTransferTargetID != nil {
+                context.coordinator.logTextFocusEvent(
+                    phase: "representable_resign_deferred_for_transfer",
+                    textView: uiView,
+                    fields: ["resign_result": .bool(false)],
+                    flush: true
+                )
+            } else {
+                let resigned = uiView.resignFirstResponder()
+                context.coordinator.logTextFocusEvent(
+                    phase: "representable_requested_resign",
+                    textView: uiView,
+                    fields: ["resign_result": .bool(resigned)],
+                    flush: true
+                )
+            }
         } else {
             context.coordinator.cancelPendingFocusRetry()
         }
