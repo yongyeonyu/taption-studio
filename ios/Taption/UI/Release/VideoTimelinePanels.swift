@@ -83,6 +83,10 @@ struct SubtitleSegmentsPanelView: View {
 
     let context: TimelinePresentationContext
     let callbacks: TimelineInteractionCallbacks
+    /// Detailed subtitle projection must use the same viewport width as the
+    /// ruler/waveform lane. The global canvas keeps its overview scale but
+    /// shares this panel's physical leading/trailing bounds.
+    let canonicalLaneViewportWidth: CGFloat?
     let whisperMenuState: WhisperRecognitionMenuState
     let onSelectWhisperModel: (WhisperRecognitionModelID) -> Void
     let onDownloadWhisperModel: () -> Void
@@ -100,6 +104,7 @@ struct SubtitleSegmentsPanelView: View {
     init(
         context: TimelinePresentationContext,
         callbacks: TimelineInteractionCallbacks,
+        canonicalLaneViewportWidth: CGFloat? = nil,
         whisperMenuState: WhisperRecognitionMenuState = WhisperRecognitionMenuState(),
         onSelectWhisperModel: @escaping (WhisperRecognitionModelID) -> Void = { _ in },
         onDownloadWhisperModel: @escaping () -> Void = {},
@@ -114,6 +119,7 @@ struct SubtitleSegmentsPanelView: View {
     ) {
         self.context = context
         self.callbacks = callbacks
+        self.canonicalLaneViewportWidth = canonicalLaneViewportWidth
         self.whisperMenuState = whisperMenuState
         self.onSelectWhisperModel = onSelectWhisperModel
         self.onDownloadWhisperModel = onDownloadWhisperModel
@@ -266,7 +272,8 @@ struct SubtitleSegmentsPanelView: View {
         SubtitleFrameTrackView(
             context: context,
             callbacks: callbacks,
-            trackHeight: metrics.trackHeight
+            trackHeight: metrics.trackHeight,
+            canonicalLaneViewportWidth: canonicalLaneViewportWidth
         )
         // S1/A4: skip whole-track body re-evaluation when the regenerated
         // context is value-equal (per-tick playhead fields excluded).

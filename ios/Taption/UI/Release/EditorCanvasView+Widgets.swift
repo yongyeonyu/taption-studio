@@ -658,6 +658,7 @@ extension EditorCanvasView {
                 },
                 activeSubtitleText: activeSubtitleText,
                 playTimePublisher: playTimePublisher,
+                canonicalLaneViewportWidth: currentWaveformFrame?.width,
                 verticalScale: verticalScale,
                 sliceEditTarget: timelineSliceEditTarget,
                 onClipSliceEditTargetActivated: {
@@ -724,6 +725,11 @@ extension EditorCanvasView {
                 from: renderedSpecs,
                 topReservedHeight: topReservedHeight
             )?.width ?? .greatestFiniteMagnitude
+            let canonicalLaneViewportWidth = widgetFrame(
+                for: .waveform,
+                from: renderedSpecs,
+                topReservedHeight: topReservedHeight
+            )?.width
             let policyPortraitIntegratedEditMode = KeyboardNavigationOverlayPolicy.shouldUsePortraitIntegratedTouchWidget(
                 padLandscapeLayoutIsActive: padLandscapeLayout != nil,
                 containerHeight: containerHeight,
@@ -915,6 +921,7 @@ extension EditorCanvasView {
                     onCancelVoiceInputPanels: cancelVoiceInputPanels,
                     onPlayheadSnapChanged: onPlayheadSnapChanged
                 ),
+                canonicalLaneViewportWidth: canonicalLaneViewportWidth,
                 whisperMenuState: whisperRecognitionMenuState,
                 onSelectWhisperModel: onSelectWhisperRecognitionModel,
                 onDownloadWhisperModel: onDownloadWhisperRecognitionModel,

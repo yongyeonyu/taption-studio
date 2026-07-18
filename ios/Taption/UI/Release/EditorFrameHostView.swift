@@ -24,14 +24,21 @@ struct EditorFrameHostView<Content: View>: View {
     @ViewBuilder
     private func slotView(for slot: EditorFrameSlot) -> some View {
         let base = ZStack(alignment: .topLeading) {
+            content(slot)
+
+            #if DEBUG
+            // Keep the absolute slot proof surface topmost in the accessibility
+            // tree. Some hosted player controls replace a background element's
+            // accessibility node, which made the video frame disappear from
+            // XCUI even though the rendered frame remained visible.
             Rectangle()
                 .fill(Color.white.opacity(0.001))
                 .contentShape(Rectangle())
                 .accessibilityElement()
+                .accessibilityLabel("\(slot.kind.rawValue) absolute frame")
                 .accessibilityIdentifier(slot.kind.accessibilityIdentifier)
                 .allowsHitTesting(false)
-
-            content(slot)
+            #endif
         }
         .frame(width: slot.frame.width, height: slot.frame.height)
         .contentShape(Rectangle())

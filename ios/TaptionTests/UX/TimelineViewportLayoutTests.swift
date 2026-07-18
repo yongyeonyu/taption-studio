@@ -3,6 +3,73 @@ import Testing
 @testable import Taption
 
 struct TimelineViewportLayoutTests {
+    @Test func canonicalLaneProjectionKeepsDivergentLocalContainersOnOneFrameMap() {
+        let canonicalWidth: CGFloat = 983.52
+        let waveformWidth = TimelineLaneProjectionContract.resolvedViewportWidth(
+            canonicalWidth: canonicalWidth,
+            localWidth: 983.52
+        )
+        let subtitleWidth = TimelineLaneProjectionContract.resolvedViewportWidth(
+            canonicalWidth: canonicalWidth,
+            localWidth: 846.92
+        )
+
+        #expect(waveformWidth == canonicalWidth)
+        #expect(subtitleWidth == canonicalWidth)
+
+        let totalFrames = 103_849
+        let sampledFrames = [0, 175, 24_000, 60_899, totalFrames]
+        let triangleScale = TimelineZoomState.timelineEditingScaleThreshold(
+            totalDuration: 1_731,
+            detailWindowDuration: 8
+        )
+        for scale in [TimelineZoomState.fitScale, triangleScale, TimelineZoomState.maximumScale] {
+            let zoomState = TimelineZoomState(scale: scale)
+            let waveform = TimelineViewportLayout.make(
+                viewportWidth: waveformWidth,
+                currentFrame: 60_899,
+                totalFrames: totalFrames,
+                zoomState: zoomState,
+                followsPlaybackCentered: true,
+                displayScale: 2
+            )
+            let subtitle = TimelineViewportLayout.make(
+                viewportWidth: subtitleWidth,
+                currentFrame: 60_899,
+                totalFrames: totalFrames,
+                zoomState: zoomState,
+                followsPlaybackCentered: true,
+                displayScale: 2
+            )
+
+            #expect(waveform.viewportWidth == subtitle.viewportWidth)
+            #expect(waveform.contentWidth == subtitle.contentWidth)
+            #expect(waveform.contentOffsetX == subtitle.contentOffsetX)
+            #expect(waveform.playheadScreenX == subtitle.playheadScreenX)
+            for frame in sampledFrames {
+                #expect(abs(
+                    waveform.viewportX(frame: frame, totalFrames: totalFrames)
+                        - subtitle.viewportX(frame: frame, totalFrames: totalFrames)
+                ) <= 0.5)
+            }
+        }
+    }
+
+    @Test func canonicalLaneProjectionFallsBackOnlyForStandaloneSurface() {
+        #expect(
+            TimelineLaneProjectionContract.resolvedViewportWidth(
+                canonicalWidth: nil,
+                localWidth: 846.92
+            ) == 846.92
+        )
+        #expect(
+            TimelineLaneProjectionContract.resolvedViewportWidth(
+                canonicalWidth: .nan,
+                localWidth: 0
+            ) == 1
+        )
+    }
+
     @Test func frameXCoordinateCacheResolvesTimelineFrameCoordinates() {
         let cache = TimelineFrameXCoordinateCache(
             contentWidth: 1_200,

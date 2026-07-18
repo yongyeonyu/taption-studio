@@ -799,13 +799,16 @@ struct SubtitleFrameTrackView: View, Equatable {
     let context: TimelinePresentationContext
     let callbacks: TimelineInteractionCallbacks
     let trackHeight: CGFloat
+    let canonicalLaneViewportWidth: CGFloat?
 
     // S1/A4: `callbacks` closures are view-model-backed and stable per
     // session, so equality is carried by the presentation context alone.
     // Internal @State/@StateObject and @Environment dependencies keep
     // invalidating this view directly regardless of `==`.
     static func == (lhs: SubtitleFrameTrackView, rhs: SubtitleFrameTrackView) -> Bool {
-        lhs.trackHeight == rhs.trackHeight && lhs.context == rhs.context
+        lhs.trackHeight == rhs.trackHeight
+            && lhs.canonicalLaneViewportWidth == rhs.canonicalLaneViewportWidth
+            && lhs.context == rhs.context
     }
 
     @Environment(\.editorInterfaceSettings) var editorInterfaceSettings
@@ -1045,6 +1048,7 @@ struct SubtitleFrameTrackView: View, Equatable {
             selectionFollowBehavior: context.selectionFollowBehavior,
             onUserNavigationStarted: callbacks.onUserNavigationStarted,
             diagnosticSurfaceRole: "subtitle_frame_track",
+            canonicalLaneViewportWidth: canonicalLaneViewportWidth,
             playTimePublisher: context.playTimePublisher,
             spineSegments: spineSegments,
             spineDocumentVersion: SubtitleFrameTrackCacheGeneration.unsignedRevision(context.subtitlesRevision),

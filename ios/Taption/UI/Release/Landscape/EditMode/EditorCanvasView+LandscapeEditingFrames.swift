@@ -202,6 +202,11 @@ extension EditorCanvasView {
         GeometryReader { proxy in
             let waveformHeight = landscapeEditingWaveformHeight(for: proxy.size.height)
             let subtitleSegmentsHeight = max(1, proxy.size.height - waveformHeight)
+            // Absolute invariant: ruler, waveform, subtitle segments, the
+            // global-canvas bounds, and the shared playhead overlay all inherit
+            // this single timeline-stack width. Controls may overlay or move,
+            // but no lower lane may subtract its own trailing rail again.
+            let canonicalLaneViewportWidth = proxy.size.width
 
             VStack(alignment: .leading, spacing: 0) {
                 WaveformPanelView(
@@ -230,6 +235,7 @@ extension EditorCanvasView {
                     },
                     activeSubtitleText: activeSubtitleText,
                     playTimePublisher: playTimePublisher,
+                    canonicalLaneViewportWidth: canonicalLaneViewportWidth,
                     verticalScale: 1,
                     sliceEditTarget: timelineSliceEditTarget,
                     onClipSliceEditTargetActivated: {
@@ -254,6 +260,7 @@ extension EditorCanvasView {
                 SubtitleSegmentsPanelView(
                     context: context,
                     callbacks: callbacks,
+                    canonicalLaneViewportWidth: canonicalLaneViewportWidth,
                     whisperMenuState: whisperRecognitionMenuState,
                     onSelectWhisperModel: onSelectWhisperRecognitionModel,
                     onDownloadWhisperModel: onDownloadWhisperRecognitionModel,
@@ -286,7 +293,7 @@ extension EditorCanvasView {
                 containerSize: layout.containerSize
             )
             LandscapeEditingVideoCornerHandleView(
-                videoStartX: videoSlot.percentRect.minX,
+                videoStartX: videoSlot.percentRect.maxX,
                 frameWidth: layout.frameWidth,
                 onDragChanged: setLandscapeEditingVideoStartX
             )
@@ -654,7 +661,7 @@ private struct LandscapeEditingVideoCornerHandleView: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            LShapeHandle(isActive: isDragActive)
+            LShapeHandle(isActive: isDragActive, isMirrored: true)
                 .shadow(color: Color.black.opacity(0.48), radius: 5, x: -1, y: 1)
                 .offset(EditorLayoutLHandleTouchTarget.landscapeEditingVisibleOffset)
         }

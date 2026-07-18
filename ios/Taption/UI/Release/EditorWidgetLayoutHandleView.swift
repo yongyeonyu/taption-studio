@@ -14,12 +14,10 @@ nonisolated enum EditorLayoutLHandleTouchTarget {
     static let landscapeEditingSize = CGSize(width: 96, height: 96)
     static let landscapeEditingCornerPoint = CGPoint(x: 24, y: 24)
 
-    static var landscapeEditingVisibleOffset: CGSize {
-        CGSize(
-            width: landscapeEditingCornerPoint.x - visibleCornerPoint.x,
-            height: landscapeEditingCornerPoint.y - visibleCornerPoint.y
-        )
-    }
+    // The edit-mode handle is mirrored into a bottom-right ㄴ shape. Its
+    // visible corner is already local (24, 24), matching the enlarged touch
+    // target's canonical corner without the legacy bottom-left offset.
+    static let landscapeEditingVisibleOffset = CGSize.zero
 
     static func normalFrame(at origin: CGPoint) -> CGRect {
         CGRect(origin: origin, size: normalSize)
@@ -40,7 +38,7 @@ nonisolated enum EditorLayoutLHandleTouchTarget {
 
     static func landscapeEditingVisibleCorner(videoFrame: CGRect) -> CGPoint {
         CGPoint(
-            x: videoFrame.minX,
+            x: videoFrame.maxX,
             y: videoFrame.maxY
         )
     }
@@ -357,17 +355,17 @@ private func logEditorLayoutLHandleDrag(
 
 struct LShapeHandle: View {
     let isActive: Bool
+    var isMirrored = false
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
         Path { path in
-            // Start at top of the 'ㄴ' (local y=6, x=6)
-            path.move(to: CGPoint(x: 6, y: 6))
-            // Line down to bottom-left corner (local y=24, x=6)
-            path.addLine(to: CGPoint(x: 6, y: 24))
-            // Line right to bottom of the 'ㄴ' (local y=24, x=24)
-            path.addLine(to: CGPoint(x: 24, y: 24))
+            let verticalX: CGFloat = isMirrored ? 24 : 6
+            let horizontalEndX: CGFloat = isMirrored ? 6 : 24
+            path.move(to: CGPoint(x: verticalX, y: 6))
+            path.addLine(to: CGPoint(x: verticalX, y: 24))
+            path.addLine(to: CGPoint(x: horizontalEndX, y: 24))
         }
         .stroke(
             isActive ? editorInterfaceSettings.palette.infoAccentColor : Color.white.opacity(0.85),

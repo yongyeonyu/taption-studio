@@ -14,9 +14,10 @@ struct EditorWidgetLayoutTests {
         #expect(EditorTopChromePresentation.menuRailVerticalOffset(topReservedHeight: -24) == 0)
     }
 
-    // ui357-B1: the default pad-landscape video widget width tracks the loaded
-    // source aspect ratio so its chrome hugs the media frame with no left band.
-    @Test func padLandscapeDefaultVideoWidthTracksSourceAspectRatio() {
+    // Owner 2026-07-18: normal mode always opens on an exact screen-center
+    // horizontal split. Source aspect changes only the top-row height, never the
+    // shared 50% subtitle-scroll/playhead-tail/ㄴ-handle X anchor.
+    @Test func padLandscapeDefaultUsesExactCenterSplitAndSourceAspectHeight() {
         let size = CGSize(width: 1_600, height: 1_000)
         let landscape = EditorWidgetLayoutBuilder.makePadLandscapeLayout(
             for: size,
@@ -37,11 +38,13 @@ struct EditorWidgetLayoutTests {
             sourceAspectRatio: nil
         )
 
-        // A portrait source hugs a narrower video widget, so the subtitle column
-        // defaults wider than for a 16:9 source.
-        #expect(portrait.subtitleWidth > landscape.subtitleWidth)
-        // An unloaded / invalid source falls back to the 16:9 default exactly.
+        #expect(abs(landscape.horizontalSplitX - size.width / 2) < 0.001)
+        #expect(abs(portrait.horizontalSplitX - size.width / 2) < 0.001)
+        #expect(abs(unknown.horizontalSplitX - size.width / 2) < 0.001)
+        #expect(portrait.subtitleWidth == landscape.subtitleWidth)
         #expect(unknown.subtitleWidth == landscape.subtitleWidth)
+        #expect(portrait.topHeight > landscape.topHeight)
+        #expect(unknown.topHeight == landscape.topHeight)
         #expect(
             abs(EditorWidgetLayoutBuilder.resolvedPadLandscapeVideoAspectRatio(nil) - 16.0 / 9.0) <= 0.0001
         )
@@ -79,9 +82,9 @@ struct EditorWidgetLayoutTests {
             .subtitleSegments,
             .bottomMenu
         ])
-        // Owner default: the video panel height-matches a 16:9 video
-        // (width = (topHeight − 12) × 16/9); the subtitle editor takes the
-        // remainder — no hardcoded 60% width anymore.
+        // Owner default: the split is exactly at screen center and the video
+        // panel height-matches a 16:9 source without an outer letterbox.
+        #expect(abs((videoPlayerFrame?.minX ?? 0) - size.width / 2 - 1) < 0.5)
         #expect(
             abs(
                 (videoPlayerFrame?.width ?? 0)
@@ -740,9 +743,7 @@ struct EditorWidgetLayoutTests {
         let size = CGSize(width: 1200, height: 800)
         let layout = try #require(EditorWidgetLayoutBuilder.padLandscapeLayout(for: size))
 
-        // Owner default: the video panel width height-matches a 16:9 video
-        // (displayHeight = topHeight − 12pt band remainder), so no left
-        // letterbox at the default split.
+        #expect(abs(layout.horizontalSplitX - size.width / 2) < 0.001)
         #expect(abs(layout.videoWidth - (layout.topHeight - 12) * 16.0 / 9.0) < 0.5)
         #expect(layout.verticalSplitY == layout.topHeight)
         #expect(layout.cornerHandleFrame.width == EditorLayoutLHandleTouchTarget.normalSize.width)
@@ -763,15 +764,19 @@ struct EditorWidgetLayoutTests {
         let visibleCorner = EditorLayoutLHandleTouchTarget.visibleCorner(
             inTouchTargetFrame: layout.cornerHandleFrame
         )
+        #expect(abs(visibleCorner.x - size.width / 2) < 0.001)
         #expect(visibleCorner.y + 2 == layout.topHeight)
-        #expect(layout.preference.subtitleWidthFraction < 0.60)
-        // Owner default: the waveform track's horizontal midline (below the
-        // ruler block at the band's top) sits at exactly half the canvas.
-        let rulerBlock = TimelineWaveformPlayheadMetrics.rulerHeight
-            + TimelineWaveformPlayheadMetrics.rulerDividerHeight
-        let waveformTrackMidY = layout.topHeight + rulerBlock
-            + (layout.waveformHeight - rulerBlock) / 2
-        #expect(abs(waveformTrackMidY - size.height / 2) < 0.5)
+        #expect(abs(layout.preference.subtitleWidthFraction - 0.5) < 0.01)
+
+        let timeline = TimelineViewportLayout.make(
+            viewportWidth: size.width,
+            currentFrame: 600,
+            totalFrames: 1_200,
+            zoomState: TimelineZoomState(scale: 4),
+            followsPlaybackCentered: true,
+            displayScale: 2
+        )
+        #expect(abs(timeline.playheadScreenX - visibleCorner.x) < 0.001)
     }
 
     @Test func padLandscapeLayoutHasTopBannerDefaultPreference() throws {
@@ -782,19 +787,13 @@ struct EditorWidgetLayoutTests {
                 topReservedHeight: EditorTopBannerLayout.reservedHeight(for: size)
             )
         )
+        #expect(abs(layoutWithBanner.horizontalSplitX - layoutWithBanner.canvasSize.width / 2) < 0.001)
         #expect(
             abs(
                 layoutWithBanner.videoWidth
                     - (layoutWithBanner.topHeight - 12) * 16.0 / 9.0
             ) < 0.5
         )
-        // The waveform-centered default holds against the banner-reduced
-        // canvas height, not the raw screen height.
-        let rulerBlock = TimelineWaveformPlayheadMetrics.rulerHeight
-            + TimelineWaveformPlayheadMetrics.rulerDividerHeight
-        let waveformTrackMidY = layoutWithBanner.topHeight + rulerBlock
-            + (layoutWithBanner.waveformHeight - rulerBlock) / 2
-        #expect(abs(waveformTrackMidY - layoutWithBanner.canvasSize.height / 2) < 0.5)
     }
 
     @Test func padLandscapeCornerHandleHitRegions() throws {

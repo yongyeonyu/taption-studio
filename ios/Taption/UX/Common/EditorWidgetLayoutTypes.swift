@@ -6,13 +6,11 @@ nonisolated enum EditorLayoutSplitHandleMetrics {
     static let handleSize: CGFloat = 30
     static let verticalHandleLength: CGFloat = 92
     static let horizontalHandleLength: CGFloat = 92 * 0.7
-    /// Owner directive: the "ㄴ" corner handle must sit OUTSIDE the video
-    /// player frame, not painted over the video's bottom-left corner. The
-    /// L strokes live at local x 6±2 / y 24±2 inside the 44pt touch frame.
-    /// The visible corner is parked two points above the video bottom so the
-    /// four-point rounded stroke ends exactly on that boundary and never
-    /// paints into the waveform/ruler widget below it.
-    static let cornerHandleOutwardShiftX: CGFloat = 12
+    /// Owner 2026-07-18 absolute center contract: the normal-mode "ㄴ" corner,
+    /// subtitle split/scroll rail and fixed playhead tail all share the exact
+    /// screen 50% X. `videoPlayerMinX` is one divider half-width to the right
+    /// of that line and the visible L corner is local x=6, hence 1+6 = 7pt.
+    static let cornerHandleOutwardShiftX: CGFloat = 7
     static let cornerHandleOutwardShiftY: CGFloat = 26
 }
 

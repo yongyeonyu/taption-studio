@@ -907,6 +907,50 @@ private final class TimelinePlaybackRenderClock: ObservableObject {
     }
 }
 
+/// Absolute lane-alignment contract.
+///
+/// Ruler/waveform/subtitle lanes may have different local SwiftUI containers,
+/// but they must project timeline frames through the same viewport width. A
+/// caller that owns the complete timeline stack supplies that canonical width;
+/// local GeometryReader widths are only a fallback for standalone surfaces.
+nonisolated enum TimelineLaneProjectionContract {
+    static func resolvedViewportWidth(
+        canonicalWidth: CGFloat?,
+        localWidth: CGFloat
+    ) -> CGFloat {
+        if let canonicalWidth,
+           canonicalWidth.isFinite,
+           canonicalWidth > 0 {
+            return max(1, canonicalWidth)
+        }
+        guard localWidth.isFinite else { return 1 }
+        return max(1, localWidth)
+    }
+
+    @MainActor static func accessibilityValue(
+        layout: TimelineViewportLayout,
+        currentFrame: Int,
+        totalFrames: Int
+    ) -> String {
+        let clampedCurrentFrame = FrameClockSync.clampedFrame(
+            currentFrame,
+            totalFrames: max(totalFrames, 1)
+        )
+        return [
+            "viewport=\(format(layout.viewportWidth))",
+            "content=\(format(layout.contentWidth))",
+            "offset=\(format(layout.contentOffsetX))",
+            "playhead=\(format(layout.playheadScreenX))",
+            "frame0=\(format(layout.viewportX(frame: 0, totalFrames: totalFrames)))",
+            "frameCurrent=\(format(layout.viewportX(frame: clampedCurrentFrame, totalFrames: totalFrames)))"
+        ].joined(separator: ";")
+    }
+
+    private static func format(_ value: CGFloat) -> String {
+        String(format: "%.3f", Double(value))
+    }
+}
+
 struct TimelineViewportCanvas<Content: View>: View {
     let videoState: VideoPresentationState
     let totalFrames: Int
@@ -935,6 +979,7 @@ struct TimelineViewportCanvas<Content: View>: View {
     let scrubSurface: NLEDragSkimmingSurface
     let activeSubtitleText: String
     let diagnosticSurfaceRole: String
+    let canonicalLaneViewportWidth: CGFloat?
     let contentInvalidationID: AnyHashable?
     let content: (TimelineViewportLayout, CGSize) -> Content
     let playTimePublisher: PassthroughSubject<(currentTime: TimeInterval, currentFrame: Int), Never>?
@@ -984,6 +1029,7 @@ struct TimelineViewportCanvas<Content: View>: View {
         scrubSurface: NLEDragSkimmingSurface = .globalCanvasDrag,
         activeSubtitleText: String = "",
         diagnosticSurfaceRole: String = "timeline_viewport",
+        canonicalLaneViewportWidth: CGFloat? = nil,
         contentInvalidationID: AnyHashable? = nil,
         playTimePublisher: PassthroughSubject<(currentTime: TimeInterval, currentFrame: Int), Never>? = nil,
         spineSegments: [TimelineSnapshot.Segment] = [],
@@ -1018,6 +1064,7 @@ struct TimelineViewportCanvas<Content: View>: View {
         self.scrubSurface = scrubSurface
         self.activeSubtitleText = activeSubtitleText
         self.diagnosticSurfaceRole = diagnosticSurfaceRole
+        self.canonicalLaneViewportWidth = canonicalLaneViewportWidth
         self.contentInvalidationID = contentInvalidationID
         self.playTimePublisher = playTimePublisher
         self.spineSegments = spineSegments
@@ -1113,6 +1160,11 @@ struct TimelineViewportCanvas<Content: View>: View {
 
     var body: some View {
         GeometryReader { proxy in
+            let laneViewportWidth = TimelineLaneProjectionContract.resolvedViewportWidth(
+                canonicalWidth: canonicalLaneViewportWidth,
+                localWidth: proxy.size.width
+            )
+            let laneSize = CGSize(width: laneViewportWidth, height: proxy.size.height)
             let isInterpolatingPlayback = followsPlaybackCentered && !isPlayheadScrubbing
             #if DEBUG
             let _ = NLEReactiveBodyInstrumentationPolicy.logReactiveBodyEval(
@@ -1126,23 +1178,25 @@ struct TimelineViewportCanvas<Content: View>: View {
                 isPlaying: isInterpolatingPlayback
             )
             let frameXCache: TimelineFrameXCoordinateCache? = TimelineFrameXCoordinateCachePolicy.shouldResolveCache(
-                viewportWidth: proxy.size.width,
+                viewportWidth: laneViewportWidth,
                 totalFrames: totalFrames
             )
                 ? frameXCacheOwner.resolve(
-                    contentWidth: zoomState.contentWidth(fitting: proxy.size.width),
+                    contentWidth: zoomState.contentWidth(fitting: laneViewportWidth),
                     totalFrames: totalFrames,
                     displayScale: displayScale,
                     isPlaying: isInterpolatingPlayback,
                     surfaceRole: diagnosticSurfaceRole,
-                    widthSource: "viewport_canvas.geometry_proxy",
-                    fittingViewportWidth: proxy.size.width,
+                    widthSource: canonicalLaneViewportWidth == nil
+                        ? "viewport_canvas.geometry_proxy"
+                        : "timeline_lane.canonical_width",
+                    fittingViewportWidth: laneViewportWidth,
                     zoomScale: Double(zoomState.scale),
                     isFitToView: zoomState.isFitToView
                 )
                 : nil
             let layout = TimelineViewportLayout.make(
-                viewportWidth: proxy.size.width,
+                viewportWidth: laneViewportWidth,
                 playheadFrame: renderFrame,
                 totalFrames: totalFrames,
                 zoomState: zoomState,
@@ -1161,10 +1215,10 @@ struct TimelineViewportCanvas<Content: View>: View {
                         renderClock: spineRenderClock,
                         config: spineSegmentSurface
                     )
-                    .frame(width: proxy.size.width, height: proxy.size.height)
+                    .frame(width: laneViewportWidth, height: proxy.size.height)
                     .allowsHitTesting(false)
                 }
-                invalidatingContent(layout: layout, size: proxy.size)
+                invalidatingContent(layout: layout, size: laneSize)
                     .frame(width: layout.contentWidth, height: proxy.size.height)
                     .offset(x: layout.contentOffsetX)
 
@@ -1182,7 +1236,7 @@ struct TimelineViewportCanvas<Content: View>: View {
                     if videoState.totalFrames > 0 {
                         spinePlayheadHost(
                             layout: layout,
-                            size: proxy.size,
+                            size: laneSize,
                             isInterpolatingPlayback: isInterpolatingPlayback
                         )
                         .zIndex(100)
@@ -1223,13 +1277,35 @@ struct TimelineViewportCanvas<Content: View>: View {
                     )
                     .zIndex(100)
                 }
+                #if DEBUG
+                AccessibilitySentinel(
+                    // Carry the projection in both label and value. SwiftUI may
+                    // inherit a hosted slider's accessibility value onto this
+                    // sentinel in normal mode; the label remains stable and
+                    // keeps XCUI proof fail-closed instead of reading "zoom".
+                    label: "\(diagnosticSurfaceRole) timeline projection | "
+                        + TimelineLaneProjectionContract.accessibilityValue(
+                            layout: layout,
+                            currentFrame: Int(renderFrame.rounded()),
+                            totalFrames: totalFrames
+                        ),
+                    value: TimelineLaneProjectionContract.accessibilityValue(
+                        layout: layout,
+                        currentFrame: Int(renderFrame.rounded()),
+                        totalFrames: totalFrames
+                    ),
+                    identifier: "diagnostic.timeline_projection.\(diagnosticSurfaceRole)"
+                )
+                .allowsHitTesting(false)
+                .zIndex(1_000)
+                #endif
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
             .clipped()
             .timelineViewportGestures(
                 zoomState: $zoomState,
                 viewportState: $viewportState,
-                viewportWidth: proxy.size.width,
+                viewportWidth: laneViewportWidth,
                 contentWidth: layout.contentWidth,
                 playheadContentX: layout.playheadContentX,
                 allowsPan: allowsPan,
@@ -1248,7 +1324,7 @@ struct TimelineViewportCanvas<Content: View>: View {
                     onPlayheadLongPress: onPlayheadLongPress,
                     scrubSurface: scrubSurface,
                     playheadScreenX: layout.playheadScreenX,
-                    touchExclusionRects: scrubTouchExclusionRects(layout, proxy.size)
+                    touchExclusionRects: scrubTouchExclusionRects(layout, laneSize)
                 )
             )
             .onChange(of: isPlayheadScrubbing) { _, isActive in
@@ -1296,7 +1372,7 @@ struct TimelineViewportCanvas<Content: View>: View {
                 syncSelectionFocusIfNeeded(layout)
             }
             .onChange(of: zoomState.scale) { _, _ in
-                configurePlaybackRenderClock(viewportWidth: proxy.size.width)
+                configurePlaybackRenderClock(viewportWidth: laneViewportWidth)
                 if zoomState.isFitToView {
                     viewportState.resetToFit()
                 } else if syncSelectionFocusIfNeeded(layout) {
@@ -1307,7 +1383,7 @@ struct TimelineViewportCanvas<Content: View>: View {
             }
             .onAppear {
                 localPlayheadFrame = Double(videoState.currentFrame)
-                configurePlaybackRenderClock(viewportWidth: proxy.size.width)
+                configurePlaybackRenderClock(viewportWidth: laneViewportWidth)
                 playbackRenderClock.sync(
                     videoState: videoState,
                     totalFrames: totalFrames,
@@ -1329,14 +1405,14 @@ struct TimelineViewportCanvas<Content: View>: View {
                     }
                 }
             }
-            .onChange(of: proxy.size.width) { _, newWidth in
+            .onChange(of: laneViewportWidth) { _, newWidth in
                 configurePlaybackRenderClock(viewportWidth: newWidth)
             }
             .onChange(of: videoState.normalizedFPS) { _, _ in
-                configurePlaybackRenderClock(viewportWidth: proxy.size.width)
+                configurePlaybackRenderClock(viewportWidth: laneViewportWidth)
             }
             .onChange(of: totalFrames) { _, _ in
-                configurePlaybackRenderClock(viewportWidth: proxy.size.width)
+                configurePlaybackRenderClock(viewportWidth: laneViewportWidth)
             }
             .onChange(of: videoState.sourceName) { _, newName in
                 guard !newName.isEmpty else { return }

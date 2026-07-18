@@ -11,8 +11,8 @@ struct EditorFrameLayoutTests {
         ))
 
         #expect(layout.frameTopY == 100)
-        #expect(layout.keyboardTopY == 500)
-        #expect(layout.frameHeight == 400)
+        #expect(layout.keyboardTopY == 494)
+        #expect(layout.frameHeight == 394)
         #expect(layout.frameWidth == 1000)
 
         let touchpad = try #require(layout.slot(for: .touchpad))
@@ -23,13 +23,13 @@ struct EditorFrameLayoutTests {
         let specialButtons = try #require(layout.slot(for: .specialButtons))
         let zoomWidget = try #require(layout.slot(for: .zoomWidget))
 
-        #expect(touchpad.frame.isAlmostEqual(to: CGRect(x: 0, y: 380, width: 620, height: 120)))
-        #expect(timelineStack.frame.isAlmostEqual(to: CGRect(x: 0, y: 180, width: 720, height: 200)))
-        #expect(subtitleEditor.frame.isAlmostEqual(to: CGRect(x: 0, y: 100, width: 720, height: 80)))
-        #expect(mainPlayback.frame.isAlmostEqual(to: CGRect(x: 260, y: 428, width: 480, height: 72)))
-        #expect(videoPlayer.frame.isAlmostEqual(to: CGRect(x: 720, y: 100, width: 280, height: 156)))
-        #expect(specialButtons.frame.isAlmostEqual(to: CGRect(x: 620, y: 420, width: 100, height: 80)))
-        #expect(zoomWidget.frame.isAlmostEqual(to: CGRect(x: 620, y: 380, width: 100, height: 40)))
+        #expect(touchpad.frame.isAlmostEqual(to: CGRect(x: 240, y: 375.8, width: 660, height: 118.2)))
+        #expect(timelineStack.frame.isAlmostEqual(to: CGRect(x: 240, y: 100, width: 760, height: 228.52)))
+        #expect(subtitleEditor.frame.isAlmostEqual(to: CGRect(x: 0, y: 186.8376, width: 240, height: 307.1624)))
+        #expect(mainPlayback.frame.isAlmostEqual(to: CGRect(x: 300, y: 423.08, width: 400, height: 70.92)))
+        #expect(videoPlayer.frame.isAlmostEqual(to: CGRect(x: 0, y: 100, width: 240, height: 86.8376)))
+        #expect(specialButtons.frame.isAlmostEqual(to: CGRect(x: 900, y: 367.92, width: 100, height: 126.08)))
+        #expect(zoomWidget.frame.isAlmostEqual(to: CGRect(x: 900, y: 328.52, width: 100, height: 39.4)))
     }
 
     @Test func landscapeEditingAnchorsVideoBottomToClampedWaveformBottomNotFlatPercent() throws {
@@ -51,14 +51,9 @@ struct EditorFrameLayoutTests {
         let waveformBottomY = timelineStack.frame.minY
             + EditorFrameLayout.landscapeEditingWaveformHeight(
                 forTimelineStackHeight: timelineStack.frame.height)
-        // The clamp is genuinely engaged: the real bottom differs from the flat
-        // 0.38 percent approximation this test guards against a regression to.
-        let flatPercentBottomY = layout.keyboardTopY
-            - (EditorFrameLayout.landscapeEditingSegmentStripTopY / 100) * layout.frameHeight
-        #expect(abs(waveformBottomY - flatPercentBottomY) > 1)
-
         #expect(abs(videoPlayer.frame.maxY - waveformBottomY) <= 0.001)
         #expect(videoPlayer.frame.minY == layout.frameTopY)
+        #expect(abs(try #require(layout.slot(for: .subtitleEditor)).frame.minY - waveformBottomY) <= 0.001)
         #expect(abs(zoomWidget.frame.minY - timelineStack.frame.maxY) <= 0.001)
         #expect(abs(specialButtons.frame.minY - zoomWidget.frame.maxY) <= 0.001)
         #expect(abs(specialButtons.frame.maxY - layout.keyboardTopY) <= 0.001)
@@ -73,37 +68,42 @@ struct EditorFrameLayoutTests {
         ))
 
         #expect(layout.slots.map(\.kind) == EditorFrameLayout.landscapeEditingOrder)
-        #expect(layout.slot(for: .touchpad)?.percentRect == EditorFramePercentRect(minX: -50, maxX: 12, minY: 0, maxY: 30))
-        #expect(layout.slot(for: .timelineStack)?.percentRect == EditorFramePercentRect(minX: -50, maxX: 22, minY: 30, maxY: 80))
-        #expect(layout.slot(for: .subtitleEditor)?.percentRect == EditorFramePercentRect(minX: -50, maxX: 22, minY: 80, maxY: 100))
-        #expect(layout.slot(for: .mainPlayback)?.percentRect == EditorFramePercentRect(minX: -24, maxX: 24, minY: 0, maxY: 18))
-        #expect(layout.slot(for: .videoPlayer)?.percentRect == EditorFramePercentRect(minX: 22, maxX: 50, minY: 61, maxY: 100))
-        #expect(layout.slot(for: .specialButtons)?.percentRect == EditorFramePercentRect(minX: 12, maxX: 22, minY: 0, maxY: 20))
-        #expect(layout.slot(for: .zoomWidget)?.percentRect == EditorFramePercentRect(minX: 12, maxX: 22, minY: 20, maxY: 30))
+        #expect(layout.slot(for: .touchpad)?.percentRect == EditorFramePercentRect(minX: -26, maxX: 40, minY: 0, maxY: 30))
+        #expect(layout.slot(for: .timelineStack)?.percentRect == EditorFramePercentRect(minX: -26, maxX: 50, minY: 42, maxY: 100))
+        let subtitleEditorPercent = try #require(layout.slot(for: .subtitleEditor)?.percentRect)
+        #expect(subtitleEditorPercent.minX == -50)
+        #expect(subtitleEditorPercent.maxX == -26)
+        #expect(subtitleEditorPercent.minY == 0)
+        #expect(abs(subtitleEditorPercent.maxY - 77.96) <= 0.0001)
+        #expect(layout.slot(for: .mainPlayback)?.percentRect == EditorFramePercentRect(minX: -20, maxX: 20, minY: 0, maxY: 18))
+        let videoPlayerPercent = try #require(layout.slot(for: .videoPlayer)?.percentRect)
+        #expect(videoPlayerPercent.minX == -50)
+        #expect(videoPlayerPercent.maxX == -26)
+        #expect(abs(videoPlayerPercent.minY - 77.96) <= 0.0001)
+        #expect(videoPlayerPercent.maxY == 100)
+        #expect(layout.slot(for: .specialButtons)?.percentRect == EditorFramePercentRect(minX: 40, maxX: 50, minY: 0, maxY: 32))
+        #expect(layout.slot(for: .zoomWidget)?.percentRect == EditorFramePercentRect(minX: 40, maxX: 50, minY: 32, maxY: 42))
     }
 
-    @Test func landscapeEditingVideoStartXShrinksVideoWhileKeepingControlRailWidthFixed() throws {
+    @Test func landscapeEditingTrailingEdgeWidensVideoAndEditorWhileKeepingRightControlRailFixed() throws {
         let layout = try #require(EditorFrameLayout.landscapeEditing(
             containerSize: CGSize(width: 1000, height: 800),
             topReservedHeight: 100,
             keyboardHeight: 300,
-            videoStartX: 34
+            videoStartX: -22
         ))
 
-        #expect(layout.slot(for: .timelineStack)?.percentRect == EditorFramePercentRect(minX: -50, maxX: 34, minY: 30, maxY: 80))
-        #expect(layout.slot(for: .subtitleEditor)?.percentRect == EditorFramePercentRect(minX: -50, maxX: 34, minY: 80, maxY: 100))
-        #expect(layout.slot(for: .mainPlayback)?.percentRect == EditorFramePercentRect(minX: -24, maxX: 24, minY: 0, maxY: 18))
-        #expect(layout.slot(for: .videoPlayer)?.percentRect == EditorFramePercentRect(minX: 34, maxX: 50, minY: 61, maxY: 100))
-        #expect(layout.slot(for: .specialButtons)?.percentRect == EditorFramePercentRect(minX: 24, maxX: 34, minY: 0, maxY: 20))
-        #expect(layout.slot(for: .zoomWidget)?.percentRect == EditorFramePercentRect(minX: 24, maxX: 34, minY: 20, maxY: 30))
-
-        #expect(layout.slot(for: .timelineStack)?.frame.isAlmostEqual(to: CGRect(x: 0, y: 180, width: 840, height: 200)) == true)
-        #expect(layout.slot(for: .mainPlayback)?.frame.isAlmostEqual(to: CGRect(x: 260, y: 428, width: 480, height: 72)) == true)
-        #expect(layout.slot(for: .videoPlayer)?.frame.isAlmostEqual(to: CGRect(x: 840, y: 100, width: 160, height: 156)) == true)
-        #expect(layout.slot(for: .subtitleEditor)?.frame.isAlmostEqual(to: CGRect(x: 0, y: 100, width: 840, height: 80)) == true)
-        #expect(layout.slot(for: .specialButtons)?.frame.isAlmostEqual(to: CGRect(x: 740, y: 420, width: 100, height: 80)) == true)
-
-        #expect(layout.slot(for: .timelineStack)?.frame.maxX == layout.slot(for: .videoPlayer)?.frame.minX)
+        let timeline = try #require(layout.slot(for: .timelineStack))
+        let editor = try #require(layout.slot(for: .subtitleEditor))
+        let video = try #require(layout.slot(for: .videoPlayer))
+        let special = try #require(layout.slot(for: .specialButtons))
+        let zoom = try #require(layout.slot(for: .zoomWidget))
+        #expect(video.frame.maxX == 280)
+        #expect(editor.frame.maxX == video.frame.maxX)
+        #expect(timeline.frame.minX == video.frame.maxX)
+        #expect(special.frame.minX == 900)
+        #expect(zoom.frame.minX == special.frame.minX)
+        #expect(special.frame.width == 100)
     }
 
     @Test func landscapeEditingSubtitleEditorStaysInsideTimelineColumn() throws {
@@ -111,15 +111,16 @@ struct EditorFrameLayoutTests {
             containerSize: CGSize(width: 1000, height: 800),
             topReservedHeight: 100,
             keyboardHeight: 300,
-            videoStartX: 34
+            videoStartX: -30
         ))
 
         let subtitleEditor = try #require(layout.slot(for: .subtitleEditor))
         let timelineStack = try #require(layout.slot(for: .timelineStack))
         let videoPlayer = try #require(layout.slot(for: .videoPlayer))
 
-        #expect(subtitleEditor.frame.maxX == timelineStack.frame.maxX)
-        #expect(subtitleEditor.frame.maxX == videoPlayer.frame.minX)
+        #expect(subtitleEditor.frame.maxX == timelineStack.frame.minX)
+        #expect(subtitleEditor.frame.maxX == videoPlayer.frame.maxX)
+        #expect(subtitleEditor.frame.minX == videoPlayer.frame.minX)
     }
 
     @Test func landscapeEditingMainPlaybackStaysAtScreenCenterWhenVideoResizes() throws {
@@ -127,13 +128,13 @@ struct EditorFrameLayoutTests {
             containerSize: CGSize(width: 1000, height: 800),
             topReservedHeight: 100,
             keyboardHeight: 300,
-            videoStartX: 34
+            videoStartX: -40
         ))
         let wideVideoLayout = try #require(EditorFrameLayout.landscapeEditing(
             containerSize: CGSize(width: 1000, height: 800),
             topReservedHeight: 100,
             keyboardHeight: 300,
-            videoStartX: 10
+            videoStartX: -20
         ))
 
         let narrowPlayback = try #require(narrowVideoLayout.slot(for: .mainPlayback)?.frame)
@@ -159,17 +160,17 @@ struct EditorFrameLayoutTests {
 
         #expect(video.width < EditorFrameLayout.landscapeEditingVideoCompactWidthThreshold)
         #expect(abs(video.width / displayHeight - sourceAspectRatio) <= 0.001)
-        #expect(abs(video.maxX - 1000) <= 0.001)
+        #expect(abs(video.minX) <= 0.001)
     }
 
     @Test func landscapeEditingVideoStartXClampsToUsableControlRail() {
-        #expect(EditorFrameLayout.clampedLandscapeEditingVideoStartX(2) == 22)
-        #expect(EditorFrameLayout.clampedLandscapeEditingVideoStartX(18) == 22)
-        #expect(EditorFrameLayout.clampedLandscapeEditingVideoStartX(22) == 22)
-        #expect(EditorFrameLayout.clampedLandscapeEditingVideoStartX(48) == 44)
+        #expect(EditorFrameLayout.clampedLandscapeEditingVideoStartX(-60) == -45)
+        #expect(EditorFrameLayout.clampedLandscapeEditingVideoStartX(-45) == -45)
+        #expect(EditorFrameLayout.clampedLandscapeEditingVideoStartX(-26) == -26)
+        #expect(EditorFrameLayout.clampedLandscapeEditingVideoStartX(48) == -20)
     }
 
-    @Test func landscapeEditingVideoStartXRoundTripsPadLandscapePreference() throws {
+    @Test func landscapeEditingDefaultTrailingEdgeDoesNotInheritNormalModeSplit() throws {
         let preference = EditorWidgetLayoutPreference(
             subtitleWidthFraction: 0.68,
             topHeightFraction: 0.43
@@ -182,13 +183,7 @@ struct EditorFrameLayoutTests {
         )
 
         let videoStartX = EditorFrameLayout.landscapeEditingVideoStartX(from: layout)
-        let mappedPreference = EditorFrameLayout.padLandscapePreference(
-            forLandscapeEditingVideoStartX: videoStartX,
-            layout: layout
-        )
-
-        #expect(abs(mappedPreference.subtitleWidthFraction - preference.subtitleWidthFraction) < 0.001)
-        #expect(mappedPreference.topHeightFraction == preference.topHeightFraction)
+        #expect(videoStartX == EditorFrameLayout.landscapeEditingDefaultVideoStartX)
     }
 
     @Test func landscapeEditingVideoHandleTouchTargetCoversVisibleLShape() throws {
@@ -206,17 +201,17 @@ struct EditorFrameLayoutTests {
             anchoredAt: visibleCornerTarget,
             containerSize: layout.containerSize
         )
-        let visibleCorner = EditorLayoutLHandleTouchTarget.visibleCorner(
-            inTouchTargetFrame: touchFrame,
-            visibleOffset: EditorLayoutLHandleTouchTarget.landscapeEditingVisibleOffset
+        let visibleCorner = CGPoint(
+            x: touchFrame.minX + EditorLayoutLHandleTouchTarget.landscapeEditingCornerPoint.x,
+            y: touchFrame.minY + EditorLayoutLHandleTouchTarget.landscapeEditingCornerPoint.y
         )
-        let verticalStrokePoint = EditorLayoutLHandleTouchTarget.verticalStrokeProbePoint(
-            inTouchTargetFrame: touchFrame,
-            visibleOffset: EditorLayoutLHandleTouchTarget.landscapeEditingVisibleOffset
+        let verticalStrokePoint = CGPoint(
+            x: visibleCorner.x,
+            y: visibleCorner.y - 16
         )
-        let horizontalStrokePoint = EditorLayoutLHandleTouchTarget.horizontalStrokeProbePoint(
-            inTouchTargetFrame: touchFrame,
-            visibleOffset: EditorLayoutLHandleTouchTarget.landscapeEditingVisibleOffset
+        let horizontalStrokePoint = CGPoint(
+            x: visibleCorner.x - 16,
+            y: visibleCorner.y
         )
         let outsideLeadingPoint = EditorLayoutLHandleTouchTarget.outsideLeadingNoStealProbePoint(
             inTouchTargetFrame: touchFrame
@@ -225,7 +220,7 @@ struct EditorFrameLayoutTests {
             inTouchTargetFrame: touchFrame
         )
         let targetVideoStartXUnclamped = EditorLayoutLHandleTouchTarget.landscapeEditingTargetVideoStartX(
-            startVideoStartX: videoSlot.percentRect.minX,
+            startVideoStartX: videoSlot.percentRect.maxX,
             translationX: 48,
             frameWidth: layout.frameWidth
         )
@@ -240,11 +235,12 @@ struct EditorFrameLayoutTests {
         #expect(touchFrame.contains(horizontalStrokePoint))
         #expect(!touchFrame.contains(outsideLeadingPoint))
         #expect(!touchFrame.contains(outsideTrailingPoint))
-        #expect(targetVideoStartX > videoSlot.percentRect.minX)
-        #expect(targetVideoStartX == targetVideoStartXUnclamped)
-        #expect(touchFrame.minX < videoFrame.minX)
+        #expect(targetVideoStartX > videoSlot.percentRect.maxX)
+        #expect(targetVideoStartX < targetVideoStartXUnclamped)
+        #expect(targetVideoStartX == EditorFrameLayout.landscapeEditingMaximumVideoStartX)
+        #expect(touchFrame.minX < videoFrame.maxX)
         #expect(touchFrame.minY < videoFrame.maxY)
-        #expect(touchFrame.maxX > videoFrame.minX)
+        #expect(touchFrame.maxX > videoFrame.maxX)
     }
 
     @Test func landscapeEditingFramesAllowPlaybackAndTrailingControlsToOverlayTimelineHost() throws {

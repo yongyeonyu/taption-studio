@@ -24,6 +24,9 @@ struct WaveformPanelView: View {
     let onScrubToFrame: ((Int, Bool) -> Void)?
     let activeSubtitleText: String
     let playTimePublisher: PassthroughSubject<(currentTime: TimeInterval, currentFrame: Int), Never>
+    /// Canonical width shared by every detailed timeline lane. Never replace
+    /// this with a lane-local GeometryReader width in a composed editor stack.
+    var canonicalLaneViewportWidth: CGFloat?
     var verticalScale: CGFloat = 1
     var sliceEditTarget: TimelineSliceEditTarget = .clip
     var onClipSliceEditTargetActivated: () -> Void = {}
@@ -144,6 +147,7 @@ struct WaveformPanelView: View {
                     onPlayheadLongPress: onRequestFrameJump,
                     activeSubtitleText: activeSubtitleText,
                     diagnosticSurfaceRole: "waveform_panel",
+                    canonicalLaneViewportWidth: canonicalLaneViewportWidth,
                     contentInvalidationID: AnyHashable(waveformRenderIdentity),
                     playTimePublisher: playTimePublisher
                 ) { layout, size in

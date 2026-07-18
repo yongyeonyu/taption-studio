@@ -60,38 +60,38 @@ extension EditorWidgetLayoutBuilder {
             max(usesPhoneLandscapeBudget ? 120 : 220, size.height * 0.30),
             maximumTopHeight
         )
-        // Owner directive: the default layout parks the waveform track's
-        // horizontal midline at exactly half the canvas height. The waveform
-        // band stacks [ruler][track], so the track midline sits half the
-        // ruler block below the band's own midY — solve
-        // topHeight + waveformHeight/2 + rulerBlock/2 == height/2.
         let waveformRulerBlock = TimelineWaveformPlayheadMetrics.rulerHeight
             + TimelineWaveformPlayheadMetrics.rulerDividerHeight
-        let waveformCenteredTopHeightFraction = Double(
+        let phoneWaveformCenteredTopHeightFraction = Double(
             0.5 - (waveformHeight / 2 + waveformRulerBlock / 2) / max(1, size.height)
         )
-        // Owner: the default video panel width makes the LOADED source frame fill
-        // its display height EXACTLY (no left letterbox / no crop) — the panel
-        // grows leftward from the old 40% split until width == displayHeight ×
-        // source aspect. ui357-B1 replaces the hard-coded 16:9 with the real
-        // source aspect (16:9 fallback while unloaded) so a portrait/square/other
-        // source no longer leaves a left blank band inside the widget. Display
-        // height ≈ topHeight minus the in-panel band remainder (bar 32 − typical
-        // safe-area lift 24 + ~4pt inset ≈ 12pt).
+        // Owner 2026-07-18: normal-mode default is an exact 50% split. The
+        // subtitle scroll rail, fixed-center playhead/tail and ㄴ handle all
+        // share this center X. The player height then follows the loaded source
+        // aspect so the half-width video fills without outer margins or a black
+        // letterbox (16:9 fallback while unloaded).
         let resolvedVideoAspectRatio = resolvedPadLandscapeVideoAspectRatio(sourceAspectRatio)
+        let centeredSubtitleWidth = max(
+            1,
+            (topContentWidth - splitHandleReservedWidth) / 2
+        )
+        let centeredVideoWidth = max(
+            1,
+            topContentWidth - splitHandleReservedWidth - centeredSubtitleWidth
+        )
+        let aspectMatchedTopHeight = centeredVideoWidth / resolvedVideoAspectRatio + 12
         let defaultTopHeight = min(
-            max(size.height * CGFloat(waveformCenteredTopHeightFraction), minimumTopHeight),
+            max(aspectMatchedTopHeight, minimumTopHeight),
             maximumTopHeight
         )
-        let defaultVideoDisplayHeight = max(1, defaultTopHeight - 12)
-        let defaultVideoWidth = defaultVideoDisplayHeight * resolvedVideoAspectRatio
         let heightMatchedSubtitleFraction = Double(
-            max(0, topContentWidth - splitHandleReservedWidth - defaultVideoWidth)
-                / max(1, topContentWidth)
+            centeredSubtitleWidth / max(1, topContentWidth)
         )
         let defaultPreference = EditorWidgetLayoutPreference(
             subtitleWidthFraction: usesPhoneLandscapeBudget ? 0.52 : heightMatchedSubtitleFraction,
-            topHeightFraction: waveformCenteredTopHeightFraction
+            topHeightFraction: usesPhoneLandscapeBudget
+                ? phoneWaveformCenteredTopHeightFraction
+                : Double(defaultTopHeight / max(1, size.height))
         )
         let resolvedPreference = layoutPreference ?? defaultPreference
         let subtitleWidth = min(

@@ -928,13 +928,6 @@ struct EditorCanvasView: View {
                                 ?? proxy.size.width
                         )
                     }
-                    .onChange(of: activeLandscapeEditingVideoStartX) { _, newValue in
-                        syncPadLandscapePreferenceFromLandscapeEditingVideoStartX(
-                            newValue,
-                            padLandscapeLayout: padLandscapeLayout,
-                            editorUIMode: editorUIMode
-                        )
-                    }
             }
         }
         .background(editorInterfaceSettings.palette.appBackground)

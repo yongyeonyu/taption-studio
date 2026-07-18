@@ -1717,17 +1717,17 @@ extension ContentViewModel {
             ),
             containerSize: editingLayout.containerSize
         )
-        let editingCorner = EditorLayoutLHandleTouchTarget.visibleCorner(
-            inTouchTargetFrame: editingFrame,
-            visibleOffset: EditorLayoutLHandleTouchTarget.landscapeEditingVisibleOffset
+        let editingCorner = CGPoint(
+            x: editingFrame.minX + EditorLayoutLHandleTouchTarget.landscapeEditingCornerPoint.x,
+            y: editingFrame.minY + EditorLayoutLHandleTouchTarget.landscapeEditingCornerPoint.y
         )
-        let editingVerticalStrokePoint = EditorLayoutLHandleTouchTarget.verticalStrokeProbePoint(
-            inTouchTargetFrame: editingFrame,
-            visibleOffset: EditorLayoutLHandleTouchTarget.landscapeEditingVisibleOffset
+        let editingVerticalStrokePoint = CGPoint(
+            x: editingCorner.x,
+            y: editingCorner.y - 16
         )
-        let editingHorizontalStrokePoint = EditorLayoutLHandleTouchTarget.horizontalStrokeProbePoint(
-            inTouchTargetFrame: editingFrame,
-            visibleOffset: EditorLayoutLHandleTouchTarget.landscapeEditingVisibleOffset
+        let editingHorizontalStrokePoint = CGPoint(
+            x: editingCorner.x - 16,
+            y: editingCorner.y
         )
         let editingOutsideLeadingPoint = EditorLayoutLHandleTouchTarget.outsideLeadingNoStealProbePoint(
             inTouchTargetFrame: editingFrame
@@ -1737,14 +1737,14 @@ extension ContentViewModel {
         )
         let editingDragTranslationX: CGFloat = 48
         let editingTargetVideoStartXUnclamped = EditorLayoutLHandleTouchTarget.landscapeEditingTargetVideoStartX(
-            startVideoStartX: editingVideoSlot.percentRect.minX,
+            startVideoStartX: editingVideoSlot.percentRect.maxX,
             translationX: editingDragTranslationX,
             frameWidth: editingLayout.frameWidth
         )
         let editingTargetVideoStartX = EditorFrameLayout.clampedLandscapeEditingVideoStartX(
             editingTargetVideoStartXUnclamped
         )
-        let editingVideoStartDelta = editingTargetVideoStartX - editingVideoSlot.percentRect.minX
+        let editingVideoStartDelta = editingTargetVideoStartX - editingVideoSlot.percentRect.maxX
         let editingDragDeltaPassed = editingVideoStartDelta > 0.001
 
         let normalVisibleCovered = normalFrame.contains(normalCorner)

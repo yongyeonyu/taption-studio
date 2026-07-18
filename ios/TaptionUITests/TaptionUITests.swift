@@ -1809,6 +1809,63 @@ final class TaptionUITests: XCTestCase {
         XCTAssertLessThanOrEqual(abs(lhs - rhs), accuracy, message(), file: file, line: line)
     }
 
+    private func timelineProjectionValues(
+        _ element: XCUIElement,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) -> [String: Double] {
+        XCTAssertTrue(
+            element.waitForExistence(timeout: 8),
+            "Missing timeline projection sentinel",
+            file: file,
+            line: line
+        )
+        let value = (element.value as? String) ?? ""
+        let rawValue: String
+        if value.contains("viewport=") {
+            rawValue = value
+        } else if let separator = element.label.range(of: " | ") {
+            rawValue = String(element.label[separator.upperBound...])
+        } else {
+            rawValue = value
+        }
+        let values = rawValue
+            .split(separator: ";")
+            .reduce(into: [String: Double]()) { result, component in
+                let pair = component.split(separator: "=", maxSplits: 1)
+                guard pair.count == 2, let value = Double(pair[1]) else { return }
+                result[String(pair[0])] = value
+            }
+        XCTAssertFalse(
+            values.isEmpty,
+            "Invalid timeline projection value: \(rawValue)",
+            file: file,
+            line: line
+        )
+        return values
+    }
+
+    private func timelineProjectionElement(
+        _ app: XCUIApplication,
+        identifier: String,
+        timeout: TimeInterval = 8
+    ) -> XCUIElement {
+        let surfaceRole = identifier.split(separator: ".").last.map(String.init) ?? ""
+        let expectedLabelPrefix = "\(surfaceRole) timeline projection"
+        let query = app.descendants(matching: .any).matching(
+            NSPredicate(
+                format: "identifier == %@ AND label BEGINSWITH %@",
+                identifier,
+                expectedLabelPrefix
+            )
+        )
+        let first = query.firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: timeout), "Missing timeline projection sentinel \(identifier)")
+        return query.allElementsBoundByIndex.first {
+            (($0.value as? String) ?? "").contains("viewport=")
+        } ?? first
+    }
+
     private func assertHelpTextContains(_ app: XCUIApplication, _ text: String, timeout: TimeInterval = 5) {
         let predicate = NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", text, text)
         let element = app.descendants(matching: .any).matching(predicate).firstMatch
@@ -3879,16 +3936,14 @@ final class TaptionUITests: XCTestCase {
     @MainActor
     func testTimelineEditModeLandscapePlacesControlsBelowGlobalSegments() throws {
         let landscapeKeyboardAccessoryHeight: CGFloat = 80
-        var environment = [
+        let environment = [
             "AISS_FORCE_TIMELINE_INLINE_EDIT": "1",
             "AISS_FORCE_KEYBOARD_NAVIGATION_OVERLAY_MODE": "timeline",
+            "AISS_FORCE_SOFTWARE_KEYBOARD_CONNECTION_CONTRACT": "1",
             "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0"
         ]
-        if !usesPhysicalDeviceStagedFixture {
-            environment["AISS_PRELOAD_VIDEO_PATH"] = longReproVideoPath
-            environment["AISS_PRELOAD_SRT_PATH"] = longReproSrtPath
-        }
         let app = launchAppWithLocalFixture(
+            forceKeyboardLayout: true,
             maxPreloadSegments: "120",
             extraEnvironment: environment
         )
@@ -3907,6 +3962,14 @@ final class TaptionUITests: XCTestCase {
         let videoPlayerFrame = app.descendants(matching: .any)["frame.landscape.video_player"].firstMatch
         let specialButtonsFrame = app.descendants(matching: .any)["frame.landscape.special_buttons"].firstMatch
         let zoomWidgetFrame = app.descendants(matching: .any)["frame.landscape.zoom_widget"].firstMatch
+        let waveformProjection = timelineProjectionElement(
+            app,
+            identifier: "diagnostic.timeline_projection.waveform_panel"
+        )
+        let subtitleProjection = timelineProjectionElement(
+            app,
+            identifier: "diagnostic.timeline_projection.subtitle_frame_track"
+        )
         let resizeHandle = app.descendants(matching: .any)["handle.video.bottom_left_resize"].firstMatch
         let legacyEditingHandle = app.descendants(matching: .any)["handle.editor_layout.editing_bottom_left"].firstMatch
         let keyboard = app.keyboards.firstMatch
@@ -3924,20 +3987,46 @@ final class TaptionUITests: XCTestCase {
         XCTAssertTrue(videoPlayerFrame.exists, "Missing landscape video player frame")
         XCTAssertTrue(specialButtonsFrame.exists, "Missing landscape special buttons frame")
         XCTAssertTrue(zoomWidgetFrame.exists, "Missing landscape zoom widget frame")
-        XCTAssertTrue(resizeHandle.waitForExistence(timeout: 8), "Missing landscape edit bottom-left handle")
+        XCTAssertTrue(resizeHandle.waitForExistence(timeout: 8), "Missing landscape edit mirrored bottom-right handle")
         XCTAssertFalse(legacyEditingHandle.exists, "Landscape edit mode should not keep the legacy editing handle alive")
         XCTAssertTrue(keyboard.waitForExistence(timeout: 8), "Missing timeline software keyboard")
         attachKeyboardAuditSnapshot(app, name: "landscape-video-rail")
 
-        assertFrameAlmostEqual(timelineFrame.frame.maxX, videoPlayerFrame.frame.minX, accuracy: 2, "Ruler and waveform host should snap directly to the video player edge")
+        assertFrameAlmostEqual(videoPlayerFrame.frame.minX, app.frame.minX, accuracy: 2, "Video player should be flush with the left screen edge")
+        assertFrameAlmostEqual(subtitleEditorFrame.frame.minX, videoPlayerFrame.frame.minX, accuracy: 2, "Subtitle editor should share the video rail leading edge")
+        assertFrameAlmostEqual(subtitleEditorFrame.frame.maxX, videoPlayerFrame.frame.maxX, accuracy: 2, "Subtitle editor should share the video rail trailing edge")
+        assertFrameAlmostEqual(timelineFrame.frame.minX, videoPlayerFrame.frame.maxX, accuracy: 2, "Ruler and waveform host should snap directly to the left video rail")
+        assertFrameAlmostEqual(timelineFrame.frame.maxX, app.frame.maxX, accuracy: 2, "Timeline lanes should be flush with the right screen edge")
+        assertFrameAlmostEqual(globalCanvas.frame.minX, timelineFrame.frame.minX, accuracy: 1, "Global canvas must share the canonical timeline leading edge")
+        assertFrameAlmostEqual(globalCanvas.frame.width, timelineFrame.frame.width, accuracy: 1, "Global canvas must share the canonical timeline physical width")
+        let waveformProjectionValues = timelineProjectionValues(waveformProjection)
+        let subtitleProjectionValues = timelineProjectionValues(subtitleProjection)
+        for key in ["viewport", "content", "offset", "playhead", "frame0", "frameCurrent"] {
+            guard let waveformValue = waveformProjectionValues[key],
+                  let subtitleValue = subtitleProjectionValues[key] else {
+                XCTFail(
+                    "Missing \(key) in lane projection diagnostics: waveform=\(waveformProjectionValues) subtitle=\(subtitleProjectionValues)"
+                )
+                continue
+            }
+            XCTAssertLessThanOrEqual(
+                abs(waveformValue - subtitleValue),
+                0.5,
+                "Timeline lanes must share one frame-to-x projection for \(key): waveform=\(waveformValue) subtitle=\(subtitleValue)"
+            )
+        }
+        assertFrameAlmostEqual(touchpadFrame.frame.minX, timelineFrame.frame.minX, accuracy: 2, "Touchpad should begin at the canonical timeline leading edge")
         assertFrameAlmostEqual(touchpadFrame.frame.maxX, specialButtonsFrame.frame.minX, accuracy: 2, "Touchpad should stop at the leading edge of the special-control rail")
-        assertFrameAlmostEqual(globalCanvas.frame.maxX, videoPlayerFrame.frame.minX, accuracy: 2, "Global canvas should reach the video edge above the relocated controls")
-        assertFrameAlmostEqual(subtitleEditorFrame.frame.maxX, videoPlayerFrame.frame.minX, accuracy: 2, "Subtitle editor should extend to the video player edge")
-        assertFrameAlmostEqual(videoPlayerFrame.frame.minX, specialButtonsFrame.frame.maxX, accuracy: 2, "Video player should start after the special frame")
-        assertFrameAlmostEqual(videoPlayerFrame.frame.minX, zoomWidgetFrame.frame.maxX, accuracy: 2, "Video player should start after the zoom frame")
+        assertFrameAlmostEqual(globalCanvas.frame.maxX, timelineFrame.frame.maxX, accuracy: 2, "Global canvas should reach the right screen edge")
+        assertFrameAlmostEqual(specialButtonsFrame.frame.maxX, app.frame.maxX, accuracy: 2, "Special controls should be flush with the right screen edge")
+        assertFrameAlmostEqual(zoomWidgetFrame.frame.maxX, app.frame.maxX, accuracy: 2, "Zoom controls should be flush with the right screen edge")
         assertFrameAlmostEqual(specialButtonsFrame.frame.width, zoomWidgetFrame.frame.width, accuracy: 2, "Zoom and special control rail width should stay fixed together")
-        assertFrameAlmostEqual(subtitleEditorFrame.frame.maxY, timelineFrame.frame.minY, accuracy: 2, "Subtitle editor should sit above the timeline stack")
-        assertFrameAlmostEqual(timelineFrame.frame.maxY, touchpadFrame.frame.minY, accuracy: 2, "Timeline stack should sit above the touchpad")
+        assertFrameAlmostEqual(videoPlayerFrame.frame.maxY, subtitleEditorFrame.frame.minY, accuracy: 2, "Subtitle editor should begin directly below the video player")
+        XCTAssertLessThanOrEqual(
+            timelineFrame.frame.maxY,
+            touchpadFrame.frame.minY,
+            "Timeline stack should remain entirely above the touchpad"
+        )
         assertFrameAlmostEqual(zoomWidgetFrame.frame.minY, timelineFrame.frame.maxY, accuracy: 2, "Zoom frame should begin below the complete global-segment strip")
         assertFrameAlmostEqual(zoomWidgetFrame.frame.maxY, specialButtonsFrame.frame.minY, accuracy: 2, "Zoom frame should sit above the special frame")
         let keyboardAccessoryGap = keyboard.frame.minY - specialButtonsFrame.frame.maxY
@@ -3980,29 +4069,29 @@ final class TaptionUITests: XCTestCase {
             "Landscape timeline editing should pin the main playback widget to the keyboard accessory edge: transportFrame=\(playbackTransport.frame) keyboardFrame=\(keyboard.frame) | \(keyboardNavigationDebugSummary(app))"
         )
 
-        let initialVideoMinX = videoPlayerFrame.frame.minX
+        let initialVideoMaxX = videoPlayerFrame.frame.maxX
         let initialVideoMinY = videoPlayerFrame.frame.minY
         let visibleVideoBottom = min(videoPlayerFrame.frame.maxY, keyboard.frame.minY)
         let expectedHandleCornerY = visibleVideoBottom
         XCTAssertLessThanOrEqual(
             resizeHandle.frame.minX,
-            initialVideoMinX,
-            "Landscape edit resize handle touch frame should begin at or left of the video rail's lower-left corner: handleFrame=\(resizeHandle.frame) videoFrame=\(videoPlayerFrame.frame) | \(keyboardNavigationDebugSummary(app))"
+            initialVideoMaxX,
+            "Landscape edit resize handle touch frame should begin at or left of the video rail's lower-right corner: handleFrame=\(resizeHandle.frame) videoFrame=\(videoPlayerFrame.frame) | \(keyboardNavigationDebugSummary(app))"
         )
         XCTAssertGreaterThanOrEqual(
             resizeHandle.frame.maxX,
-            initialVideoMinX,
-            "Landscape edit resize handle touch frame should contain the video rail's left edge: handleFrame=\(resizeHandle.frame) videoFrame=\(videoPlayerFrame.frame) beforeY=\(initialVideoMinY) | \(keyboardNavigationDebugSummary(app))"
+            initialVideoMaxX,
+            "Landscape edit resize handle touch frame should contain the video rail's right edge: handleFrame=\(resizeHandle.frame) videoFrame=\(videoPlayerFrame.frame) beforeY=\(initialVideoMinY) | \(keyboardNavigationDebugSummary(app))"
         )
         XCTAssertLessThanOrEqual(
             resizeHandle.frame.minY,
             expectedHandleCornerY,
-            "Landscape edit resize handle touch frame should begin above the keyboard-safe lower-left corner: handleFrame=\(resizeHandle.frame) videoFrame=\(videoPlayerFrame.frame) keyboardFrame=\(keyboard.frame) | \(keyboardNavigationDebugSummary(app))"
+            "Landscape edit resize handle touch frame should begin above the keyboard-safe lower-right corner: handleFrame=\(resizeHandle.frame) videoFrame=\(videoPlayerFrame.frame) keyboardFrame=\(keyboard.frame) | \(keyboardNavigationDebugSummary(app))"
         )
         XCTAssertGreaterThanOrEqual(
             resizeHandle.frame.maxY,
             expectedHandleCornerY,
-            "Landscape edit resize handle touch frame should contain the keyboard-safe lower-left corner instead of floating away: handleFrame=\(resizeHandle.frame) videoFrame=\(videoPlayerFrame.frame) keyboardFrame=\(keyboard.frame) beforeY=\(initialVideoMinY) | \(keyboardNavigationDebugSummary(app))"
+            "Landscape edit resize handle touch frame should contain the keyboard-safe lower-right corner instead of floating away: handleFrame=\(resizeHandle.frame) videoFrame=\(videoPlayerFrame.frame) keyboardFrame=\(keyboard.frame) beforeY=\(initialVideoMinY) | \(keyboardNavigationDebugSummary(app))"
         )
     }
 
@@ -4011,13 +4100,71 @@ final class TaptionUITests: XCTestCase {
         let normalApp = launchAppWithLocalFixture(
             maxPreloadSegments: "80",
             extraEnvironment: [
-                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
-                "AISS_PRELOAD_VIDEO_PATH": longReproVideoPath,
-                "AISS_PRELOAD_SRT_PATH": longReproSrtPath
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0"
             ]
         )
         let normalHandle = normalApp.descendants(matching: .any)["handle.editor_layout.corner"].firstMatch
         XCTAssertTrue(normalHandle.waitForExistence(timeout: 8), "Missing normal L-handle")
+        let waveformProjection = timelineProjectionElement(
+            normalApp,
+            identifier: "diagnostic.timeline_projection.waveform_panel"
+        )
+        let subtitleProjection = timelineProjectionElement(
+            normalApp,
+            identifier: "diagnostic.timeline_projection.subtitle_frame_track"
+        )
+        let normalHandleVisibleCornerX = normalHandle.frame.minX + 6
+        assertFrameAlmostEqual(
+            normalHandleVisibleCornerX,
+            normalApp.frame.midX,
+            accuracy: 1,
+            "Normal mode ㄴ corner must be locked to the exact screen 50% X"
+        )
+        let waveformProjectionValues = timelineProjectionValues(waveformProjection)
+        let subtitleProjectionValues = timelineProjectionValues(subtitleProjection)
+        for key in ["viewport", "content", "offset", "playhead", "frame0", "frameCurrent"] {
+            guard let waveformValue = waveformProjectionValues[key],
+                  let subtitleValue = subtitleProjectionValues[key] else {
+                XCTFail("Missing normal lane projection \(key): waveform=\(waveformProjectionValues) subtitle=\(subtitleProjectionValues)")
+                continue
+            }
+            XCTAssertLessThanOrEqual(
+                abs(waveformValue - subtitleValue),
+                0.5,
+                "Normal mode lanes must share one frame-to-x projection for \(key)"
+            )
+        }
+        if let playheadX = waveformProjectionValues["playhead"] {
+            assertFrameAlmostEqual(
+                playheadX,
+                normalApp.frame.midX,
+                accuracy: 1,
+                "Normal mode fixed playhead tail must share the exact screen 50% X"
+            )
+        }
+        if usesPhysicalDeviceStagedFixture {
+            // App-container diagnostics cannot be read back through the Mac-side
+            // path used by simulator tests. On a physical iPad, prove ownership
+            // by observing the actual frontmost handle move after the same drag.
+            let beforeFrame = normalHandle.frame
+            let start = normalApp.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0)).withOffset(
+                CGVector(dx: beforeFrame.minX + 9, dy: beforeFrame.minY + 22)
+            )
+            start.press(forDuration: 0.18, thenDragTo: start.withOffset(CGVector(dx: 42, dy: 28)))
+            let deadline = Date().addingTimeInterval(3)
+            while Date() < deadline,
+                  abs(normalHandle.frame.minX - beforeFrame.minX)
+                    + abs(normalHandle.frame.minY - beforeFrame.minY) <= 1 {
+                RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+            }
+            XCTAssertGreaterThan(
+                abs(normalHandle.frame.minX - beforeFrame.minX)
+                    + abs(normalHandle.frame.minY - beforeFrame.minY),
+                1,
+                "Physical iPad L-handle drag must move the shared layout split"
+            )
+            return
+        }
         try performLHandleCoordinateDragProof(
             app: normalApp,
             handle: normalHandle,
@@ -4050,7 +4197,7 @@ final class TaptionUITests: XCTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing timeline software keyboard")
 
         let editHandle = app.descendants(matching: .any)["handle.video.bottom_left_resize"].firstMatch
-        XCTAssertTrue(editHandle.waitForExistence(timeout: 8), "Missing landscape edit bottom-left L-handle")
+        XCTAssertTrue(editHandle.waitForExistence(timeout: 8), "Missing landscape edit mirrored bottom-right L-handle")
         try performLHandleCoordinateDragProof(
             app: app,
             handle: editHandle,
@@ -4060,7 +4207,7 @@ final class TaptionUITests: XCTestCase {
                 ("center_hitbox", CGPoint(x: 48, y: 48)),
                 ("corner", CGPoint(x: 24, y: 24)),
                 ("vertical_stroke", CGPoint(x: 24, y: 8)),
-                ("horizontal_stroke", CGPoint(x: 40, y: 24))
+                ("horizontal_stroke", CGPoint(x: 8, y: 24))
             ],
             dragOffset: CGVector(dx: 42, dy: 0)
         )
