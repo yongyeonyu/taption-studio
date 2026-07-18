@@ -4,7 +4,7 @@ Release app version: `01.03.35`
 Document version: `01.03.35-ios`
 App build number: `367`
 
-Status: `KEYBOARD_LIFECYCLE_CLEANUP` / `EDITOR_UI_ALIGNMENT` / `WAVEFORM_TIMING` / `NOT_UPLOADED`
+Status: `KEYBOARD_LIFECYCLE_CLEANUP` / `EDITOR_UI_ALIGNMENT` / `WAVEFORM_TIMING` / `CONNECTED_IPAD_INSTALLED` / `NOT_UPLOADED`
 
 ## Scope
 
@@ -29,4 +29,10 @@ Status: `KEYBOARD_LIFECYCLE_CLEANUP` / `EDITOR_UI_ALIGNMENT` / `WAVEFORM_TIMING`
   `ios/Reports/Tests/owner-ui-keyboard-waveform-v367-rerun-20260719-014041.xcresult`
 - Generic iOS build: PASS:
   `ios/Reports/Logs/v367-generic-build.log`
-- Connected iPad device build/install/launch/readback: pending
+- Connected iPad device build/install/launch: PASS:
+  `ios/Reports/Logs/v367-device-build.log`,
+  `ios/Reports/Logs/device-install.log`,
+  `ios/Reports/Logs/v367-device-launch.log`
+- Connected iPad readback: PASS,
+  `com.taption.app 01.03.35 (367)`:
+  `ios/Reports/Logs/v367-device-readback.log`
