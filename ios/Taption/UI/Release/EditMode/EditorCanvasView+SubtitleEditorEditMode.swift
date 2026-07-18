@@ -75,6 +75,10 @@ extension EditorCanvasView {
         // the caret. The edit session and software keyboard stay alive; pause
         // restores the caret on the subtitle under the playhead.
         if willStartPlayback, editorMode.activeEditingSession != nil {
+            // Owner (07-18, 355): fence the arm window so a re-entrant callback
+            // triggered while suspending cannot consume the suspension via
+            // `resumePlaybackSuspendedCaretIfPossible` before playback begins.
+            isSuspendingCursorForPlaybackStart = true
             suspendSubtitleEditingCursorForPlayback(source: "play_button")
         }
         clearTimelineNavigationFocusForPlaybackIfNeeded(
@@ -111,11 +115,19 @@ extension EditorCanvasView {
         } else {
             onTogglePlayback()
         }
-        if !willStartPlayback {
-            handlePlaybackStateChangedForTimelineTextFocus(
-                wasPlaying: true,
-                isPlaying: false
-            )
+        // Owner (07-18, 355): the caret restore is driven exclusively by
+        // `EditorCanvasView.onChange(of: isPlaying)`, which observes the actual
+        // committed stop state. The previous synchronous stop transition here
+        // ran before the playhead committed, so it read a stale frame and
+        // restored against the segment playback STARTED from (device evidence:
+        // start 643 → cross into 804 → snap back to 643). Removing it lets the
+        // single authoritative observer restore against the segment under the
+        // real stop frame.
+        if willStartPlayback {
+            // The arm-for-start fence is released once playback has actually
+            // been toggled on; any suspension consume from here on is a genuine
+            // stop restore.
+            isSuspendingCursorForPlaybackStart = false
         }
         if shouldOpenKeyboardNavigationInteraction {
             DispatchQueue.main.async {
@@ -231,6 +243,8 @@ extension EditorCanvasView {
         playbackCaretRestoreOverrideID = nil
         playbackCaretRestoreSurfaceOverride = nil
         playbackCaretRestoreExplicitlySuppressesCaret = false
+        programmaticCaretRestoreSelection = nil
+        isSuspendingCursorForPlaybackStart = false
         let keepsKeyboard = keepsSoftwareKeyboardOverride
             ?? editorInputScene.exitKeepsSoftwareKeyboard
         logEditorInteractionTrace(
@@ -339,6 +353,8 @@ extension EditorCanvasView {
         playbackCaretRestoreOverrideID = nil
         playbackCaretRestoreSurfaceOverride = nil
         playbackCaretRestoreExplicitlySuppressesCaret = false
+        programmaticCaretRestoreSelection = nil
+        isSuspendingCursorForPlaybackStart = false
         logEditorInteractionTrace(
             action: "editor_mode_transition",
             phase: "dismiss_active_subtitle_editor_requested",

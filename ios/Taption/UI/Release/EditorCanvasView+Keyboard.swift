@@ -400,14 +400,39 @@ extension EditorCanvasView {
               playbackSuspendedEditingSurface != nil else {
             return
         }
-        resumePlaybackSuspendedCaretIfPossible(source: "playback_stopped")
+        // Owner (07-18, 355): an automatic stop restore preserves the committed
+        // stop frame — the caret is placed at document end on the segment under
+        // that frame without seeking back to the segment start.
+        resumePlaybackSuspendedCaretIfPossible(
+            source: "playback_stopped",
+            preservesCommittedFrame: true
+        )
     }
 
     func resumePlaybackSuspendedCaretIfPossible(
         source: String,
         preferredTargetID: UUID? = nil,
-        preferredSurface: EditorEditingSurface? = nil
+        preferredSurface: EditorEditingSurface? = nil,
+        preservesCommittedFrame: Bool = false
     ) {
+        // Owner (07-18, 355): never consume the suspension while it is still
+        // being armed for a playback START — the suspension id is set before the
+        // retention claim, so a re-entrant callback in that window would restore
+        // the caret immediately and defeat play-hides-caret.
+        guard !isSuspendingCursorForPlaybackStart else {
+            logEditorInteractionTrace(
+                action: "playback_text_focus",
+                phase: "resume_skipped_arming_for_playback_start",
+                source: source,
+                fields: [
+                    "playback_editing_suspension_id": .string(
+                        playbackEditingSuspensionID?.uuidString ?? ""
+                    )
+                ],
+                flush: true
+            )
+            return
+        }
         guard !isPlaying,
               let suspensionID = playbackEditingSuspensionID,
               let suspendedSurface = playbackSuspendedEditingSurface else {
@@ -422,6 +447,7 @@ extension EditorCanvasView {
             playbackCaretRestoreOverrideID = nil
             playbackCaretRestoreSurfaceOverride = nil
             playbackCaretRestoreExplicitlySuppressesCaret = false
+            programmaticCaretRestoreSelection = nil
             suppressTimelineInlineTextFocusDuringUserNavigation = false
             logEditorInteractionTrace(
                 action: "playback_text_focus",
@@ -481,6 +507,15 @@ extension EditorCanvasView {
         playbackCaretRestoreSurfaceOverride = nil
         playbackCaretRestoreExplicitlySuppressesCaret = false
         suppressTimelineInlineTextFocusDuringUserNavigation = false
+        if preservesCommittedFrame {
+            // The restored row's text-focus change re-enters selection through
+            // `selectSubtitleFromEditor`. Hand it the committed stop frame so it
+            // keeps the exact stop position (device evidence: no snap to start).
+            programmaticCaretRestoreSelection = ProgrammaticCaretRestoreSelection(
+                segmentID: targetID,
+                committedFrame: videoState.currentFrame
+            )
+        }
         textInputNavigationController.requestDocumentEndCaretOnNextFocus(for: targetID)
         // Playback suspension uses the stable retention field as an edit-exit
         // hold. Re-arm it as a session-driven acquisition before rebuilding
@@ -519,14 +554,14 @@ extension EditorCanvasView {
     }
 
     func editableSubtitleAtCurrentPlayheadID() -> UUID? {
-        let subtitles = timelineSubtitles.isEmpty ? editorSubtitles : timelineSubtitles
-        let frame = videoState.currentFrame
-        let fps = videoState.normalizedFPS
-        return subtitles.first { segment in
-            guard !segment.isGap else { return false }
-            let range = FrameClockSync.segmentFrameRange(for: segment, fps: fps)
-            return range.lowerBound <= frame && frame < range.upperBound
-        }?.id
+        // Owner (07-18): resolve the restore target from the committed playhead
+        // frame through the shared, unit-tested policy so a cross-segment stop
+        // restores against the segment under the ACTUAL stop frame.
+        PlaybackStopCaretRestorePolicy.restoreTargetID(
+            subtitles: timelineSubtitles.isEmpty ? editorSubtitles : timelineSubtitles,
+            committedFrame: videoState.currentFrame,
+            fps: videoState.normalizedFPS
+        )
     }
 
     func activeTextEditingTransferTargetID(fallback segmentID: UUID) -> UUID {

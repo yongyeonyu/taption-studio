@@ -199,18 +199,38 @@ extension EditorCanvasView {
     }
 
     func selectSubtitleFromEditor(_ segmentID: UUID) {
+        // Owner (07-18, 355): a programmatic playback-stop restore routes its
+        // row selection through here via the text-focus change. When the pending
+        // restore matches this row, preserve the committed stop frame instead of
+        // seeking to the segment start (programmatic-vs-user selection).
+        let restore = programmaticCaretRestoreSelection
+        let isProgrammaticRestore = restore?.segmentID == segmentID
+        if isProgrammaticRestore {
+            programmaticCaretRestoreSelection = nil
+        }
         logEditorInteractionTrace(
             action: "subtitle_select_from_editor",
-            phase: "requested",
+            phase: isProgrammaticRestore ? "programmatic_restore_preserves_frame" : "requested",
             source: "subtitle_editor",
-            fields: ["target_segment_id": .string(segmentID.uuidString)]
+            fields: [
+                "target_segment_id": .string(segmentID.uuidString),
+                "programmatic_playback_restore": .bool(isProgrammaticRestore),
+                "preserved_committed_frame": .int(
+                    isProgrammaticRestore ? (restore?.committedFrame ?? -1) : -1
+                )
+            ]
         )
         cancelVoiceInputPanels()
         timelineNavigationFocusFrame = nil
         subtitleEditorScrollFollowSource = .editorSelection
         timelineSelectionFollowBehavior = .center
         timelineSelectionFocusToken = "editor-select:\(segmentID.uuidString):\(UUID().uuidString)"
-        onSelectSubtitleWithPlayhead(segmentID, nil)
+        // A user selection seeks to the segment start (preferredFrame nil); a
+        // programmatic stop restore keeps the committed frame it stopped on.
+        onSelectSubtitleWithPlayhead(
+            segmentID,
+            isProgrammaticRestore ? restore?.committedFrame : nil
+        )
     }
 
     func clearTimelineNavigationFocusForPlaybackIfNeeded(

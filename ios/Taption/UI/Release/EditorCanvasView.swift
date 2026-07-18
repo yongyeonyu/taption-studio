@@ -332,6 +332,15 @@ struct EditorCanvasView: View {
     @State var playbackCaretRestoreOverrideID: UUID?
     @State var playbackCaretRestoreSurfaceOverride: EditorEditingSurface?
     @State var playbackCaretRestoreExplicitlySuppressesCaret = false
+    // Owner (07-18, 355): guards the arm-for-playback-start window. The
+    // suspension id is set before the retention claim, so a re-entrant callback
+    // could otherwise consume the suspension via `resumePlaybackSuspendedCaret
+    // IfPossible` before playback actually begins.
+    @State var isSuspendingCursorForPlaybackStart = false
+    // Owner (07-18, 355): when a programmatic playback-stop restore selects its
+    // row, preserve the committed stop frame instead of seeking to the segment
+    // start. Consumed once by `selectSubtitleFromEditor` for the matching row.
+    @State var programmaticCaretRestoreSelection: ProgrammaticCaretRestoreSelection?
     @State var keyboardHideSuppressedByEscapeUntil: TimeInterval = 0
     @State var editorInteractionDebugSummary = ""
     @State var preservedPendingTimelineFocusSegmentID: UUID?

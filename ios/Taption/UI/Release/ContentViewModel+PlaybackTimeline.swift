@@ -317,7 +317,13 @@ extension ContentViewModel {
         ).lowerBound
 
         if selectedSubtitleID != focusedSubtitleID || videoState.currentFrame != segmentStartFrame {
-            selectSubtitleAndSyncPlayback(focusedSubtitleID)
+            // Owner (07-18, 355): keep the playhead at the navigated/stopped
+            // frame instead of snapping to the segment start. Selection still
+            // follows `focusedSubtitleID`; `selectSubtitleAndSyncPlayback`
+            // clamps `targetFrame` into the segment range, so re-syncs stay
+            // idempotent. Root cause of `<<`/`>>` reverting to 643 and stop
+            // landing at the segment start (device evidence 20260718-122445).
+            selectSubtitleAndSyncPlayback(focusedSubtitleID, preferredFrame: targetFrame)
             return
         }
 
