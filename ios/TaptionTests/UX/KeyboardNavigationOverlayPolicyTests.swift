@@ -4,7 +4,37 @@ import Testing
 @testable import Taption
 
 struct KeyboardNavigationOverlayPolicyTests {
-    @Test func focusedTimelineSubtitleIDUsesExplicitTargetBeforeFallback() {
+    @Test func focusedTextViewDismantlePreparesRetentionExceptForTerminalHide() {
+        #expect(
+            KeyboardNavigationOverlayPolicy
+                .shouldPrepareKeyboardRetentionBeforeTextInputDismantle(
+                    isTextViewFirstResponder: true,
+                    isParentFocused: true,
+                    allowsFocusAcquisition: true,
+                    hasPendingExplicitKeyboardHide: false
+                )
+        )
+        #expect(
+            !KeyboardNavigationOverlayPolicy
+                .shouldPrepareKeyboardRetentionBeforeTextInputDismantle(
+                    isTextViewFirstResponder: true,
+                    isParentFocused: true,
+                    allowsFocusAcquisition: true,
+                    hasPendingExplicitKeyboardHide: true
+                )
+        )
+        #expect(
+            !KeyboardNavigationOverlayPolicy
+                .shouldPrepareKeyboardRetentionBeforeTextInputDismantle(
+                    isTextViewFirstResponder: false,
+                    isParentFocused: true,
+                    allowsFocusAcquisition: true,
+                    hasPendingExplicitKeyboardHide: false
+                )
+        )
+    }
+
+    @Test func focusedTimelineSubtitleIDRejectsExplicitTargetDuringSuppressionHideOrExistingFocus() {
         let explicitID = UUID()
         let editingID = UUID()
 
@@ -15,6 +45,21 @@ struct KeyboardNavigationOverlayPolicyTests {
                 suppressesFocusAcquisition: true,
                 hasPendingExplicitKeyboardHide: true,
                 hasFocusedTextInputRegistration: true
+            ) == nil
+        )
+    }
+
+    @Test func focusedTimelineSubtitleIDUsesExplicitTargetWhenAcquisitionIsAllowed() {
+        let explicitID = UUID()
+        let editingID = UUID()
+
+        #expect(
+            KeyboardNavigationOverlayPolicy.focusedTimelineSubtitleID(
+                explicitFocusTargetID: explicitID,
+                editingSubtitleID: editingID,
+                suppressesFocusAcquisition: false,
+                hasPendingExplicitKeyboardHide: false,
+                hasFocusedTextInputRegistration: false
             ) == explicitID
         )
     }
@@ -69,6 +114,40 @@ struct KeyboardNavigationOverlayPolicyTests {
         #expect(KeyboardNavigationOverlayMode(forcedEnvironmentValue: "subtitleEditor") == .subtitleEditor)
         #expect(KeyboardNavigationOverlayMode(forcedEnvironmentValue: "timeline") == .timeline)
         #expect(KeyboardNavigationOverlayMode(forcedEnvironmentValue: "unknown") == nil)
+    }
+
+    @Test func subtitleTextFocusAdmissionRejectsDormantAndExplicitlyHiddenViews() {
+        #expect(
+            KeyboardNavigationOverlayPolicy.subtitleTextFocusAdmissionDecision(
+                allowsFocusAcquisition: false,
+                hasPendingExplicitKeyboardHide: false,
+                isParentFocused: false
+            ) == .rejectDisallowedAcquisition
+        )
+        #expect(
+            KeyboardNavigationOverlayPolicy.subtitleTextFocusAdmissionDecision(
+                allowsFocusAcquisition: true,
+                hasPendingExplicitKeyboardHide: true,
+                isParentFocused: false
+            ) == .rejectExplicitKeyboardHide
+        )
+    }
+
+    @Test func subtitleTextFocusAdmissionAcceptsFocusedOrRequestsDeliberateEntry() {
+        #expect(
+            KeyboardNavigationOverlayPolicy.subtitleTextFocusAdmissionDecision(
+                allowsFocusAcquisition: true,
+                hasPendingExplicitKeyboardHide: false,
+                isParentFocused: true
+            ) == .acceptExistingFocus
+        )
+        #expect(
+            KeyboardNavigationOverlayPolicy.subtitleTextFocusAdmissionDecision(
+                allowsFocusAcquisition: true,
+                hasPendingExplicitKeyboardHide: false,
+                isParentFocused: false
+            ) == .requestEditorModeEntry
+        )
     }
 
     @Test func textEditingTransferPreservesKeyboardForExistingEditingTarget() {

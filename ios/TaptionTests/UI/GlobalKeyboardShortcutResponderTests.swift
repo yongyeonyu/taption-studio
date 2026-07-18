@@ -66,6 +66,22 @@ struct GlobalKeyboardShortcutResponderTests {
                 isFirstResponder: false
             ) == .skip(reason: "is_editing")
         )
+        #expect(
+            GlobalKeyboardShortcutResponder.focusDecision(
+                isEditing: false,
+                hasWindow: true,
+                isFirstResponder: false,
+                suppressesFocusAcquisitionForKeyboardDismissal: true
+            ) == .skip(reason: "terminal_keyboard_dismissal_in_flight")
+        )
+        #expect(
+            GlobalKeyboardShortcutResponder.focusDecision(
+                isEditing: false,
+                hasWindow: true,
+                isFirstResponder: true,
+                suppressesFocusAcquisitionForKeyboardDismissal: true
+            ) == .resign
+        )
     }
 
     @Test func firstResponderProbeResolvesDominantOwner() {

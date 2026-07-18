@@ -247,7 +247,29 @@ extension EditorCanvasView {
         source: String,
         keepsSoftwareKeyboardOverride: Bool?
     ) {
-        guard editorMode.activeEditingSession != nil else { return }
+        // A SwiftUI surface transfer can briefly clear the canonical session
+        // while its text view, focused flag, or editing target is still live.
+        // Treat that state as an editing exit too. Otherwise a pencil re-tap
+        // latches the keyboard hide but returns here without resetting
+        // `editorMode`, leaving editing chrome behind and allowing the stale
+        // representable to reacquire first responder.
+        let hasFallbackLiveEditingContext =
+            editorMode.isEditing
+            || editingTimelineSubtitleID != nil
+            || editingSubtitleEditorID != nil
+            || isTimelineSubtitleTextFocused
+            || isSubtitleEditorTextFocused
+            || textInputNavigationController.hasAnyActiveTextInputRegistration
+            || textInputNavigationController.hasFocusedTextInputRegistration
+        guard editorMode.activeEditingSession != nil || hasFallbackLiveEditingContext else {
+            logEditorInteractionTrace(
+                action: "editor_mode_transition",
+                phase: "commit_and_exit_skipped_no_live_context",
+                source: source,
+                flush: true
+            )
+            return
+        }
         playbackEditingSuspensionID = nil
         playbackSuspendedEditingSurface = nil
         playbackCaretRestoreOverrideID = nil
@@ -289,12 +311,44 @@ extension EditorCanvasView {
     /// converting a gap into a fresh subtitle first; inside a session it
     /// commits and exits with the scene's exit style.
     func handleEditModeTogglePressed(source: String) {
-        switch editorInputScene.pencilAction {
+        // During row virtualization/focus transfer the canonical session can
+        // be nil for one SwiftUI turn while a live text view or retention
+        // route still renders the editing UI. Resolving from `editorMode`
+        // alone then misclassified a second pencil tap as ENTER, producing the
+        // owner's "keyboard hid but editing chrome remained" loop. Any live
+        // text-input route is an exit context; residual post-exit retention is
+        // explicitly excluded by this helper.
+        let hasLiveEditingContext =
+            isEditingOrRetainingKeyboard(editorUIMode: nil)
+            || editorMode.activeEditingSession != nil
+        let pencilAction: EditorInputScene.PencilAction =
+            hasLiveEditingContext ? .exitEditing : editorInputScene.pencilAction
+        switch pencilAction {
         case .exitEditing:
-            // Owner (07-18 final): ending the caret session must not lower the
-            // software keyboard. Only the keyboard's explicit hide control
-            // may do that.
-            commitAndExitSubtitleEditing(source: source)
+            // Owner (07-18): pencil re-tap is a terminal editing exit, exactly
+            // like the software keyboard hide button. It commits the draft,
+            // latches refocus suppression, releases every responder, and
+            // transitions the whole UI to normal mode in one operation.
+            let targetID =
+                editingTimelineSubtitleID
+                ?? editingSubtitleEditorID
+                ?? selectedSubtitleID
+            textInputNavigationController.beginExplicitKeyboardHideRequest(for: targetID)
+            cancelDeferredSubtitleEditTextFocusForExplicitKeyboardHide()
+            logEditorInteractionTrace(
+                action: "edit_mode_toggle",
+                phase: "exit_requested_terminal_keyboard_hide",
+                source: source,
+                fields: [
+                    "target_segment_id": .string(targetID?.uuidString ?? ""),
+                    "exit_matches_keyboard_hide_button": .bool(true)
+                ],
+                flush: true
+            )
+            commitAndExitSubtitleEditing(
+                source: source,
+                keepsSoftwareKeyboardOverride: false
+            )
         case .enterEditing:
             // The editing gate is zoom-dependent; bail BEFORE pausing or
             // creating a gap subtitle so a blocked pencil press has no side
@@ -309,6 +363,10 @@ extension EditorCanvasView {
                 )
                 return
             }
+            // A new, deliberate pencil/F2 entry is the only point allowed to
+            // clear the terminal-hide latch. Stale representable callbacks are
+            // blocked in beginSubtitleTextEditingCommon and cannot do this.
+            textInputNavigationController.resumeTextEditingAfterExplicitKeyboardHide()
             if isPlaying {
                 // 재생 중 연필 = 일시정지 후 진입 (커서는 재생과 공존 금지).
                 onTogglePlayback()

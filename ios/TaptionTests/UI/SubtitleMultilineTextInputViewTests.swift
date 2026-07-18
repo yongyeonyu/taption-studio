@@ -346,4 +346,70 @@ struct SubtitleMultilineTextInputViewTests {
         #expect(controller.hasPendingExplicitKeyboardHide)
         #expect(!controller.isKeyboardRetentionActive)
     }
+
+    @MainActor
+    @Test func dormantTextViewCannotRequestEditorEntryOrKeyboardFocus() {
+        var textValue = "hello"
+        let bindingText = Binding<String>(
+            get: { textValue },
+            set: { textValue = $0 }
+        )
+        var focusedValue = false
+        let bindingFocused = Binding<Bool>(
+            get: { focusedValue },
+            set: { focusedValue = $0 }
+        )
+        var focusRequestCount = 0
+        let view = SubtitleMultilineTextInputView(
+            text: bindingText,
+            isFocused: bindingFocused,
+            font: .systemFont(ofSize: 16),
+            textColor: .white,
+            accessibilityIdentifier: "test.focus.dormant",
+            keyboardNavigationController: EditorTextInputNavigationController(),
+            onFocusRequested: { focusRequestCount += 1 },
+            allowsFocusAcquisition: false
+        )
+        let coordinator = view.makeCoordinator()
+        let textView = SubtitleMultilineUITextView()
+
+        #expect(!coordinator.textViewShouldBeginEditing(textView))
+        #expect(focusRequestCount == 0)
+        #expect(!focusedValue)
+    }
+
+    @MainActor
+    @Test func explicitKeyboardHideBlocksTextViewEditorEntryCallback() {
+        var textValue = "hello"
+        let bindingText = Binding<String>(
+            get: { textValue },
+            set: { textValue = $0 }
+        )
+        var focusedValue = false
+        let bindingFocused = Binding<Bool>(
+            get: { focusedValue },
+            set: { focusedValue = $0 }
+        )
+        var focusRequestCount = 0
+        let controller = EditorTextInputNavigationController()
+        let segmentID = UUID()
+        controller.beginExplicitKeyboardHideRequest(for: segmentID)
+        let view = SubtitleMultilineTextInputView(
+            text: bindingText,
+            isFocused: bindingFocused,
+            font: .systemFont(ofSize: 16),
+            textColor: .white,
+            accessibilityIdentifier: "test.focus.explicit_hide",
+            keyboardNavigationController: controller,
+            keyboardNavigationMode: .subtitleEditor,
+            keyboardNavigationSegmentID: segmentID,
+            onFocusRequested: { focusRequestCount += 1 }
+        )
+        let coordinator = view.makeCoordinator()
+        let textView = SubtitleMultilineUITextView()
+
+        #expect(!coordinator.textViewShouldBeginEditing(textView))
+        #expect(focusRequestCount == 0)
+        #expect(!focusedValue)
+    }
 }

@@ -376,6 +376,20 @@ struct EditorTextInputNavigationControllerTests {
     }
 
     @MainActor
+    @Test func cancelledRetentionReleaseCannotFireAfterRetentionIsRearmed() async {
+        let controller = EditorTextInputNavigationController()
+        let segmentID = UUID()
+
+        controller.beginKeyboardNavigationInteraction(from: segmentID)
+        controller.endKeyboardNavigationInteraction()
+        controller.keepKeyboardRetentionActive()
+
+        try? await Task.sleep(nanoseconds: Self.retentionReleaseWaitNanoseconds)
+
+        #expect(controller.isKeyboardRetentionActive)
+    }
+
+    @MainActor
     @Test func endingKeyboardNavigationInteractionCanPreserveRetentionForKeyboardLock() async {
         let controller = EditorTextInputNavigationController()
         let segmentID = UUID()

@@ -713,8 +713,10 @@ extension EditorCanvasView {
                 || isPlaying
                 || editingSubtitleEditorID != nil
             let focusedTimelineSubtitleID = KeyboardNavigationOverlayPolicy.focusedTimelineSubtitleID(
-                explicitFocusTargetID: subtitleEditTextFocusTargetID,
-                editingSubtitleID: editingTimelineSubtitleID ?? editingSubtitleEditorID,
+                explicitFocusTargetID: editingTimelineSubtitleID == nil
+                    ? nil
+                    : subtitleEditTextFocusTargetID,
+                editingSubtitleID: editingTimelineSubtitleID,
                 suppressesFocusAcquisition: suppressesInlineTextFocusAcquisition,
                 hasPendingExplicitKeyboardHide: textInputNavigationController.hasPendingExplicitKeyboardHide,
                 hasFocusedTextInputRegistration: textInputNavigationController.hasFocusedTextInputRegistration

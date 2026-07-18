@@ -240,9 +240,44 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
     }
 
     static func dismantleUIView(_ uiView: SubtitleMultilineUITextView, coordinator: Coordinator) {
+        let controller = coordinator.parent.keyboardNavigationController
+        let segmentID = coordinator.parent.keyboardNavigationSegmentID
+        let shouldPrepareRetention =
+            KeyboardNavigationOverlayPolicy
+                .shouldPrepareKeyboardRetentionBeforeTextInputDismantle(
+                    isTextViewFirstResponder: uiView.isFirstResponder,
+                    isParentFocused: coordinator.parent.isFocused,
+                    allowsFocusAcquisition: coordinator.parent.allowsFocusAcquisition,
+                    hasPendingExplicitKeyboardHide:
+                        controller.isExplicitKeyboardHideSuppressionActive
+                )
+        if shouldPrepareRetention, let segmentID {
+            // The current view still owns first responder at this exact point.
+            // Transfer synchronously to the stable hidden field before SwiftUI
+            // removes it; the replacement view will reacquire and complete the
+            // same-segment transfer without a keyboard-down animation.
+            controller.prepareSubtitleEditorTransfer(
+                to: segmentID,
+                preserveKeyboard: true
+            )
+            coordinator.logTextFocusEvent(
+                phase: "text_view_dismantle_retention_prepared",
+                textView: uiView,
+                fields: [
+                    "target_segment_id": .string(segmentID.uuidString),
+                    "retention_prepared_before_dismantle": .bool(true)
+                ],
+                flush: true
+            )
+        }
         coordinator.logTextFocusEvent(
             phase: "text_view_dismantling",
             textView: uiView,
+            fields: [
+                "retention_prepared_before_dismantle": .bool(
+                    shouldPrepareRetention && segmentID != nil
+                )
+            ],
             flush: true
         )
         coordinator.isDismantled = true
@@ -326,6 +361,16 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         func requestFocus(for textView: SubtitleMultilineUITextView) {
             cancelPendingFocusRetry()
             focusAttemptSequence += 1
+            guard parent.allowsFocusAcquisition else {
+                parent.isFocused = false
+                logTextFocusEvent(
+                    phase: "focus_request_rejected_disallowed_acquisition",
+                    textView: textView,
+                    fields: ["request_stage": .string("request_focus")],
+                    flush: true
+                )
+                return
+            }
             guard !shouldSuppressFocusForExplicitKeyboardHide(textView: textView) else {
                 parent.isFocused = false
                 logTextFocusEvent(
@@ -385,6 +430,19 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
                       !textView.isFirstResponder else {
                     self.logTextFocusEvent(
                         phase: "focus_retry_cancelled_by_state",
+                        textView: textView,
+                        fields: [
+                            "focus_attempt_sequence": .int(self.focusAttemptSequence),
+                            "focus_retry_attempt": .int(attemptNumber)
+                        ],
+                        flush: true
+                    )
+                    return
+                }
+                guard self.parent.allowsFocusAcquisition else {
+                    self.parent.isFocused = false
+                    self.logTextFocusEvent(
+                        phase: "focus_retry_cancelled_disallowed_acquisition",
                         textView: textView,
                         fields: [
                             "focus_attempt_sequence": .int(self.focusAttemptSequence),
@@ -647,19 +705,43 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         }
 
         func textViewShouldBeginEditing(_ textView: UITextView) -> Bool {
-            let acceptsImmediately = parent.isFocused
+            let hasPendingExplicitKeyboardHide: Bool
+            if let segmentID = parent.keyboardNavigationSegmentID {
+                hasPendingExplicitKeyboardHide =
+                    parent.keyboardNavigationController.shouldSuppressRefocusAfterExplicitHide(
+                        for: segmentID
+                    )
+            } else {
+                hasPendingExplicitKeyboardHide =
+                    parent.keyboardNavigationController.isExplicitKeyboardHideSuppressionActive
+            }
+            let decision = KeyboardNavigationOverlayPolicy.subtitleTextFocusAdmissionDecision(
+                allowsFocusAcquisition: parent.allowsFocusAcquisition,
+                hasPendingExplicitKeyboardHide: hasPendingExplicitKeyboardHide,
+                isParentFocused: parent.isFocused
+            )
+            let acceptsImmediately = decision == .acceptExistingFocus
+            let requestsEditorModeEntry = decision == .requestEditorModeEntry
             logTextFocusEvent(
                 phase: "should_begin_editing",
                 textView: textView,
                 fields: [
                     "accepts_immediately": .bool(acceptsImmediately),
-                    "will_request_editor_mode_entry": .bool(!acceptsImmediately),
-                    "allows_focus_acquisition": .bool(parent.allowsFocusAcquisition)
+                    "will_request_editor_mode_entry": .bool(requestsEditorModeEntry),
+                    "allows_focus_acquisition": .bool(parent.allowsFocusAcquisition),
+                    "has_pending_explicit_keyboard_hide": .bool(hasPendingExplicitKeyboardHide),
+                    "focus_admission_decision": .string(decision.rawValue)
                 ],
                 flush: true
             )
-            guard !acceptsImmediately else { return true }
-            parent.onFocusRequested?()
+            switch decision {
+            case .acceptExistingFocus:
+                return true
+            case .requestEditorModeEntry:
+                parent.onFocusRequested?()
+            case .rejectDisallowedAcquisition, .rejectExplicitKeyboardHide:
+                parent.isFocused = false
+            }
             return false
         }
 

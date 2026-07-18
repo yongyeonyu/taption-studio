@@ -26,7 +26,16 @@ extension EditorCanvasView {
            ) {
             return
         }
-        textInputNavigationController.resumeTextEditingAfterExplicitKeyboardHide()
+        guard !textInputNavigationController.isExplicitKeyboardHideSuppressionActive else {
+            logEditorInteractionTrace(
+                action: "text_editing",
+                phase: "begin_blocked_explicit_keyboard_hide",
+                source: focusTokenPrefix,
+                fields: ["target_segment_id": .string(segmentID.uuidString)],
+                flush: true
+            )
+            return
+        }
         let subtitles = timelineSubtitles.isEmpty ? editorSubtitles : timelineSubtitles
         let isGap = subtitles.first(where: { $0.id == segmentID })?.isGap == true
         let previousEditorMode = editorMode.activeEditingSession.map { "\($0.surface)" } ?? "normal"

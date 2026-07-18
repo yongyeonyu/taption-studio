@@ -27,6 +27,13 @@ nonisolated enum KeyboardNavigationOverlayVerticalDirection: Sendable {
     case down
 }
 
+nonisolated enum SubtitleTextFocusAdmissionDecision: String, Equatable, Sendable {
+    case acceptExistingFocus = "accept_existing_focus"
+    case requestEditorModeEntry = "request_editor_mode_entry"
+    case rejectDisallowedAcquisition = "reject_disallowed_acquisition"
+    case rejectExplicitKeyboardHide = "reject_explicit_keyboard_hide"
+}
+
 nonisolated enum KeyboardNavigationOverlayPolicy {
     static let arrowDiameter: CGFloat = 68
     static let centerDiameter: CGFloat = 62
@@ -71,15 +78,28 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
         hasPendingExplicitKeyboardHide: Bool,
         hasFocusedTextInputRegistration: Bool
     ) -> UUID? {
-        if let explicitFocusTargetID {
-            return explicitFocusTargetID
-        }
         guard !suppressesFocusAcquisition,
               !hasPendingExplicitKeyboardHide,
               !hasFocusedTextInputRegistration else {
             return nil
         }
-        return editingSubtitleID
+        return explicitFocusTargetID ?? editingSubtitleID
+    }
+
+    static func subtitleTextFocusAdmissionDecision(
+        allowsFocusAcquisition: Bool,
+        hasPendingExplicitKeyboardHide: Bool,
+        isParentFocused: Bool
+    ) -> SubtitleTextFocusAdmissionDecision {
+        if hasPendingExplicitKeyboardHide {
+            return .rejectExplicitKeyboardHide
+        }
+        guard allowsFocusAcquisition else {
+            return .rejectDisallowedAcquisition
+        }
+        return isParentFocused
+            ? .acceptExistingFocus
+            : .requestEditorModeEntry
     }
 
     static func shouldPreserveTimelineBlurForSameSegmentRefocus(
@@ -674,6 +694,7 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
     static func isUserInitiatedKeyboardHide(
         hasEditingSession: Bool,
         keyboardWasVisibleDuringTextEditingSession: Bool,
+        activeTextViewIsFirstResponder: Bool,
         isHardwareKeyboardActive: Bool,
         isFloatingNavigationInteractionActive: Bool,
         hasPendingSubtitleEditorTransfer: Bool,
@@ -686,6 +707,13 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
     ) -> Bool {
         hasEditingSession
             && keyboardWasVisibleDuringTextEditingSession
+            // Current iPad evidence distinguishes the keyboard's explicit hide
+            // key from a SwiftUI/UIKit surface rebuild: genuine hides arrive
+            // while the visible text view is still first responder. A rebuild
+            // tears the text view down first and then emits willHide with no
+            // registered responder. Treating that detached notification as a
+            // user action exits editing and makes the next pencil tap re-enter.
+            && activeTextViewIsFirstResponder
             && !isHardwareKeyboardActive
             && !isFloatingNavigationInteractionActive
             && !hasPendingSubtitleEditorTransfer
@@ -699,6 +727,44 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
             // focused text view. That is not a user hide — retention keeps the
             // keyboard and edit mode stays active (contract item 7).
             && !hasRecentSubtitleListScrollRetention
+    }
+
+    /// A software keyboard will-hide emitted after SwiftUI has dismantled the
+    /// focused row is lifecycle churn, not the keyboard hide key. The owner
+    /// contract requires the keyboard/editing session to survive and reacquire
+    /// the same row in this state.
+    static func shouldPreserveDetachedTextInputKeyboardHide(
+        hasEditingSession: Bool,
+        keyboardWasVisibleDuringTextEditingSession: Bool,
+        activeTextViewIsFirstResponder: Bool,
+        keyboardRetentionTextFieldIsFirstResponder: Bool,
+        hasAnyActiveTextInputRegistration: Bool,
+        hasPendingExplicitKeyboardHide: Bool,
+        isHardwareKeyboardActive: Bool
+    ) -> Bool {
+        hasEditingSession
+            && keyboardWasVisibleDuringTextEditingSession
+            && !activeTextViewIsFirstResponder
+            && !keyboardRetentionTextFieldIsFirstResponder
+            && !hasAnyActiveTextInputRegistration
+            && !hasPendingExplicitKeyboardHide
+            && !isHardwareKeyboardActive
+    }
+
+    /// The only safe point to prevent UIKit's keyboard animation during a
+    /// SwiftUI row replacement is before the focused UIView is dismantled.
+    /// Terminal hide has already armed the explicit-hide latch, so it is
+    /// excluded and continues to tear the responder chain down normally.
+    static func shouldPrepareKeyboardRetentionBeforeTextInputDismantle(
+        isTextViewFirstResponder: Bool,
+        isParentFocused: Bool,
+        allowsFocusAcquisition: Bool,
+        hasPendingExplicitKeyboardHide: Bool
+    ) -> Bool {
+        isTextViewFirstResponder
+            && isParentFocused
+            && allowsFocusAcquisition
+            && !hasPendingExplicitKeyboardHide
     }
 
     /// When there are no document-backed subtitle rows, the editor may still

@@ -906,6 +906,20 @@ final class TaptionUITests: XCTestCase {
     }
 
     private func assertCurrentRunDiagnosticsHaveNoKeyboardDropSignals(step: String) {
+        // Physical-device staging cannot read the app sandbox directly from
+        // the XCTest runner. The same current-session log is pulled and
+        // audited from the host after the run; keep the on-device interaction
+        // assertions active instead of failing early on a simulator-only
+        // diagnostics path.
+        guard currentDiagnosticsRootURL != nil else {
+            let attachment = XCTAttachment(
+                string: "\(step): host-side app-container/iCloud log audit required"
+            )
+            attachment.name = "\(step)-physical-log-audit-deferred"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+            return
+        }
         let inputEntries = inputDiagnosticsEntries(timeout: 3)
         let latestEntries = latestDiagnosticsEntries(timeout: 3)
 
@@ -1346,6 +1360,12 @@ final class TaptionUITests: XCTestCase {
     }
 
     private func editorDebugValue(_ app: XCUIApplication) -> String? {
+        let dedicatedMetrics =
+            app.descendants(matching: .any)["debug.editor.metrics"].firstMatch
+        if dedicatedMetrics.exists,
+           let value = dedicatedMetrics.value as? String {
+            return value
+        }
         // `screen.editor` uses `.contain` and can disappear from the query tree
         // while its children remain fully accessible (notably with the software
         // keyboard visible on a physical iPad). Avoid asking XCUI for the value
@@ -6049,7 +6069,12 @@ final class TaptionUITests: XCTestCase {
         // KEYBOARD_INPUT_SCENES.md (07-18): row taps and double taps select
         // only; editing enters via the pencil transport button (or F2) and a
         // pencil re-tap fully exits.
-        let app = launchAppWithLocalFixture()
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: [
+                "AISS_FORCE_SOFTWARE_KEYBOARD_CONNECTION_CONTRACT": "1",
+                "AISS_ENABLE_KEYBOARD_HIDE_DEBUG": "1"
+            ]
+        )
 
         // Gate on panel.subtitle_editor, not screen.editor: the outer
         // editor-root container carries an accessibilityValue on a
@@ -6059,31 +6084,66 @@ final class TaptionUITests: XCTestCase {
         // quirk, not a batch change — the modifier chain predates the batch.
         XCTAssertTrue(app.descendants(matching: .any)["panel.subtitle_editor"].waitForExistence(timeout: 8), "Missing subtitle editor panel")
 
-        let textPredicate = NSPredicate(
-            format: "identifier == %@ AND label CONTAINS %@",
-            "row.subtitle_segment.1",
-            firstSubtitleText
-        )
-        let subtitleText = app.staticTexts.matching(textPredicate).firstMatch
-        XCTAssertTrue(subtitleText.waitForExistence(timeout: 8), "Missing first subtitle text")
+        // The local fixture may intentionally fall back to the bundled
+        // two-row benchmark when its optional SRT is unavailable. The
+        // interaction contract belongs to the row, not to one localized text
+        // literal, so select its stable accessibility button.
+        let subtitleRow = app.staticTexts
+            .matching(identifier: "row.subtitle_segment.1")
+            .firstMatch
+        XCTAssertTrue(subtitleRow.waitForExistence(timeout: 8), "Missing first subtitle row")
 
         let textView = app.textViews.firstMatch
         XCTAssertFalse(textView.exists, "Subtitle text view should not be editing before a tap")
 
-        subtitleText.tap()
+        subtitleRow.tap()
         XCTAssertFalse(textView.waitForExistence(timeout: 0.8), "Single tap must select only")
 
-        subtitleText.doubleTap()
+        subtitleRow.doubleTap()
         XCTAssertFalse(textView.waitForExistence(timeout: 0.8), "Double tap without a session must select only — editing enters via the pencil button")
 
         let pencil = app.buttons["button.video.editSubtitle"]
         XCTAssertTrue(pencil.waitForExistence(timeout: 5), "Missing pencil transport button")
         pencil.tap()
         XCTAssertTrue(textView.waitForExistence(timeout: 5), "Pencil must begin editing the selected/playhead subtitle")
-        XCTAssertTrue(app.buttons[saveTitle].waitForExistence(timeout: 3), "Edit mode should keep the bottom menu visible")
+        XCTAssertTrue(
+            app.keyboards.firstMatch.waitForExistence(timeout: 5),
+            "Pencil entry must present the software keyboard"
+        )
+        XCTAssertTrue(
+            app.buttons["button.video.playPause"].firstMatch.waitForExistence(timeout: 3),
+            "Edit mode must keep its playback transport available"
+        )
 
-        pencil.tap()
-        XCTAssertFalse(textView.waitForExistence(timeout: 1.5) && textView.isHittable, "Pencil re-tap must save and fully exit editing")
+        // Refetch after the keyboard-driven landscape relayout. Reusing the
+        // pre-keyboard XCUI element can retain a stale frame; XCTest then
+        // reports a {-1,-1} hit point and never delivers the second tap.
+        let exitPencil = app.descendants(matching: .any)
+            .matching(identifier: "button.video.editSubtitle")
+            .firstMatch
+        XCTAssertTrue(
+            exitPencil.waitForExistence(timeout: 3),
+            "Missing pencil after software-keyboard relayout"
+        )
+        exitPencil.tap()
+        let textViewInactive = expectation(
+            for: NSPredicate(format: "exists == false OR hittable == false"),
+            evaluatedWith: textView
+        )
+        wait(for: [textViewInactive], timeout: 2)
+        let keyboardDismissed =
+            app.keyboards.firstMatch.waitForNonExistence(timeout: 3)
+        XCTAssertTrue(
+            keyboardDismissed,
+            "Pencil re-tap must dismiss the software keyboard like its hide button: \(editorDebugValue(app) ?? "missing-debug-value")"
+        )
+        waitForEditorDebugMetric(app, key: "editingSession", equals: 0)
+        waitForEditorDebugMetric(app, key: "route", equals: 0)
+        RunLoop.current.run(until: Date().addingTimeInterval(1.2))
+        XCTAssertFalse(
+            app.keyboards.firstMatch.exists,
+            "A stale text-input callback must not reopen the keyboard after pencil exit"
+        )
 
         let screenshot = XCUIScreen.main.screenshot()
         let attachment = XCTAttachment(screenshot: screenshot)
@@ -6759,8 +6819,10 @@ final class TaptionUITests: XCTestCase {
     @MainActor
     func testPhysicalDeviceSoftKeyboardPlaybackDragAndExplicitHideContract() throws {
         // KEYBOARD_INPUT_SCENES.md (07-18 owner contract):
-        // trackpad drag and playback may suspend/move the caret, but only the
-        // software-keyboard hide key may dismiss the keyboard and edit session.
+        // trackpad drag and playback may suspend/move the caret without
+        // dismissing the keyboard. A deliberate terminal exit (the system
+        // keyboard hide key or a pencil re-tap) dismisses both the keyboard
+        // and the whole edit session.
         let app = launchAppWithStagedTouchKeyboardFixture(
             extraEnvironment: [
                 "AISS_FORCE_PLAYHEAD_MOVEMENT_LOCK": "1",
@@ -6807,11 +6869,18 @@ final class TaptionUITests: XCTestCase {
 
         let dragStart = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.18, dy: 0.5))
         let dragEnd = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.82, dy: 0.5))
-        dragStart.press(forDuration: 0.25, thenDragTo: dragEnd)
+        for pass in 0..<3 {
+            let from = pass.isMultiple(of: 2) ? dragStart : dragEnd
+            let to = pass.isMultiple(of: 2) ? dragEnd : dragStart
+            from.press(forDuration: 0.05, thenDragTo: to)
+        }
         assertKeyboardRemainsVisibleWithoutHideEvent(
             app,
             initialHideCount: initialHideCount,
-            step: "physical-keyboard-contract-after-trackpad-drag"
+            step: "physical-keyboard-contract-after-rapid-trackpad-drags"
+        )
+        assertCurrentRunDiagnosticsHaveNoKeyboardDropSignals(
+            step: "physical-keyboard-contract-after-rapid-trackpad-drags"
         )
 
         playPauseButton.tap()
@@ -6836,6 +6905,9 @@ final class TaptionUITests: XCTestCase {
             initialHideCount: initialHideCount,
             step: "physical-keyboard-contract-after-playback-stop"
         )
+        assertCurrentRunDiagnosticsHaveNoKeyboardDropSignals(
+            step: "physical-keyboard-contract-after-playback-stop"
+        )
 
         let restoredTextInput = app.textViews
             .matching(NSPredicate(format: "hasKeyboardFocus == true"))
@@ -6847,16 +6919,21 @@ final class TaptionUITests: XCTestCase {
         let restoredTextInputID = restoredTextInput.identifier
         restoredTextInput.typeText("Z")
 
-        let hideButton = keyboardHideButton(app)
-        XCTAssertTrue(hideButton.waitForExistence(timeout: 5), "Missing software keyboard hide button")
-        hideButton.tap()
-        XCTAssertFalse(
-            app.keyboards.firstMatch.waitForExistence(timeout: 2),
-            "Only the keyboard hide button should dismiss the software keyboard"
+        let pencil = app.buttons["button.video.editSubtitle"].firstMatch
+        XCTAssertTrue(pencil.waitForExistence(timeout: 5), "Missing pencil terminal-exit button")
+        pencil.tap()
+        XCTAssertTrue(
+            app.keyboards.firstMatch.waitForNonExistence(timeout: 3),
+            "Pencil re-tap should dismiss the software keyboard like its hide button"
         )
+        let restoredTextInputInactive = expectation(
+            for: NSPredicate(format: "exists == false OR hittable == false"),
+            evaluatedWith: restoredTextInput
+        )
+        wait(for: [restoredTextInputInactive], timeout: 2)
         XCTAssertFalse(
-            restoredTextInput.waitForExistence(timeout: 2) && restoredTextInput.isHittable,
-            "Explicit keyboard hide must finish the active editing session"
+            restoredTextInput.exists && restoredTextInput.isHittable,
+            "Pencil terminal exit must finish the active editing session"
         )
 
         let attachment = XCTAttachment(

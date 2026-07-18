@@ -327,6 +327,8 @@ struct EditorCanvasView: View {
     @State var keyboardHideBeganWithActiveTextInput = false
     @State var keyboardWasVisibleDuringTextEditingSession = false
     @State var keyboardHideEventCount = 0
+    @State var keyboardWillShowEventCount = 0
+    @State var keyboardDidShowEventCount = 0
     // Owner (07-18): playback temporarily hands first responder from the
     // visible subtitle text view to the hidden retention field. The editing
     // session itself stays alive so playback stop can restore the caret on the
@@ -997,6 +999,12 @@ struct EditorCanvasView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { notification in
             updateKeyboardHeight(from: notification)
         }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { notification in
+            handleKeyboardWillShow(notification)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { notification in
+            handleKeyboardDidShow(notification)
+        }
         .modifier(
             EditorHardwareKeyboardObserverModifier(
                 onActivity: recordHardwareKeyboardActivity,
@@ -1108,6 +1116,20 @@ struct EditorCanvasView: View {
         .accessibilityElement(children: .contain)
         .accessibilityValue(editorAccessibilityValue)
         .accessibilityIdentifier("screen.editor")
+        .overlay(alignment: .topLeading) {
+            if ProcessInfo.processInfo.environment["AISS_ENABLE_KEYBOARD_HIDE_DEBUG"] == "1" {
+                Button("Editor diagnostics") {}
+                    .buttonStyle(.plain)
+                    .font(.system(size: 1))
+                    .frame(width: 2, height: 2)
+                    .clipped()
+                    .disabled(true)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Editor diagnostics")
+                    .accessibilityIdentifier("debug.editor.metrics")
+                    .accessibilityValue(editorAccessibilityValue)
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .betaDeviceTestClipEditTargetRequested)) { _ in
             guard ProcessInfo.processInfo.environment["TAPTION_BETA_DEVICE_TEST"] == "1" else { return }
             focusClipSliceEditTarget(source: "beta_device_test_hook")
@@ -1134,11 +1156,17 @@ struct EditorCanvasView: View {
         return [
             overlapValue,
             "keyboardHide \(keyboardHideEventCount)",
+            "keyboardWillShow \(keyboardWillShowEventCount)",
+            "keyboardDidShow \(keyboardDidShowEventCount)",
+            "editingSession \(editorMode.isEditing ? 1 : 0)",
+            "editingSurface \(editorMode.activeEditingSession.map { "\($0.surface)" } ?? "normal")",
             "route \(routesSpecialNavigationToTextEditing ? 1 : 0)",
             "controllerRoute \(textInputNavigationController.shouldRouteSpecialNavigationToTextEditing ? 1 : 0)",
             "retain \(textInputNavigationController.isKeyboardRetentionActive ? 1 : 0)",
+            "retentionResponder \(textInputNavigationController.keyboardRetentionTextFieldIsFirstResponderForDiagnostics ? 1 : 0)",
             "activeReg \(textInputNavigationController.hasAnyActiveTextInputRegistration ? 1 : 0)",
             "focusedReg \(textInputNavigationController.hasFocusedTextInputRegistration ? 1 : 0)",
+            "textResponder \(textInputNavigationController.activeTextViewIsFirstResponderForDiagnostics ? 1 : 0)",
             "visibleSession \(keyboardWasVisibleDuringTextEditingSession ? 1 : 0)",
             "hardwareKeyboard \(isHardwareKeyboardConnected ? 1 : 0)",
             "layoutKeyboardHeight \(Int(layoutKeyboardHeight.rounded()))",
@@ -1178,6 +1206,9 @@ struct EditorCanvasView: View {
         GlobalKeyboardShortcutView(
             isEditing: editorMode.isEditing && pendingSubtitleSplitDraft == nil,
             editorModeDescription: editorMode.keyboardShortcutDiagnosticsDescription,
+            suppressesFocusAcquisitionForKeyboardDismissal:
+                textInputNavigationController.isExplicitKeyboardHideSuppressionActive
+                && keyboardHeight > 0,
             keyboardLifecycleID: textInputNavigationController.diagnosticLifecycleID,
             firstResponderProbe: {
                 GlobalKeyboardFirstResponderProbe(
@@ -1505,6 +1536,7 @@ struct EditorCanvasView: View {
         if KeyboardNavigationOverlayPolicy.isUserInitiatedKeyboardHide(
             hasEditingSession: hasEditingSessionAtHide,
             keyboardWasVisibleDuringTextEditingSession: keyboardWasVisibleDuringTextEditingSession,
+            activeTextViewIsFirstResponder: activeTextViewIsFirstResponder,
             isHardwareKeyboardActive: GCKeyboard.coalesced != nil,
             isFloatingNavigationInteractionActive: textInputNavigationController.isKeyboardNavigationInteractionActive,
             hasPendingSubtitleEditorTransfer: textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil,
@@ -1531,6 +1563,12 @@ struct EditorCanvasView: View {
                 fields: ["keyboard_hide_forced_dismiss": .bool(true)],
                 flush: true
             )
+            return
+        }
+        if preserveDetachedTextInputKeyboardHide(
+            source: "keyboard_notification",
+            notificationHeight: nil
+        ) {
             return
         }
         if dismissEmptyTimelineEditingOnKeyboardHideIfNeeded(
@@ -1810,6 +1848,67 @@ struct EditorCanvasView: View {
             return
         }
         dismissActiveSubtitleEditor()
+    }
+
+    private func handleKeyboardWillShow(_ notification: Notification) {
+        keyboardWillShowEventCount += 1
+        let endFrame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey]
+            as? CGRect
+        logEditorInteractionTrace(
+            action: "keyboard_show",
+            phase: "will_show",
+            source: "keyboard_notification",
+            fields: [
+                "keyboard_will_show_event_count": .int(keyboardWillShowEventCount),
+                "keyboard_end_height": .double(Double(endFrame?.height ?? -1)),
+                "active_text_view_is_first_responder": .bool(
+                    textInputNavigationController.activeTextViewIsFirstResponderForDiagnostics
+                ),
+                "retention_text_field_is_first_responder": .bool(
+                    textInputNavigationController.keyboardRetentionTextFieldIsFirstResponderForDiagnostics
+                ),
+                "has_active_text_input_registration": .bool(
+                    textInputNavigationController.hasAnyActiveTextInputRegistration
+                ),
+                "has_pending_explicit_keyboard_hide": .bool(
+                    textInputNavigationController.isExplicitKeyboardHideSuppressionActive
+                ),
+                "active_editing_surface": .string(
+                    editorMode.activeEditingSession.map { "\($0.surface)" } ?? "normal"
+                )
+            ],
+            flush: true
+        )
+    }
+
+    private func handleKeyboardDidShow(_ notification: Notification) {
+        keyboardDidShowEventCount += 1
+        keyboardWasVisibleDuringTextEditingSession =
+            keyboardWasVisibleDuringTextEditingSession || editorMode.isEditing
+        let endFrame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey]
+            as? CGRect
+        logEditorInteractionTrace(
+            action: "keyboard_show",
+            phase: "did_show",
+            source: "keyboard_notification",
+            fields: [
+                "keyboard_did_show_event_count": .int(keyboardDidShowEventCount),
+                "keyboard_end_height": .double(Double(endFrame?.height ?? -1)),
+                "active_text_view_is_first_responder": .bool(
+                    textInputNavigationController.activeTextViewIsFirstResponderForDiagnostics
+                ),
+                "retention_text_field_is_first_responder": .bool(
+                    textInputNavigationController.keyboardRetentionTextFieldIsFirstResponderForDiagnostics
+                ),
+                "has_focused_text_input_registration": .bool(
+                    textInputNavigationController.hasFocusedTextInputRegistration
+                ),
+                "active_editing_surface": .string(
+                    editorMode.activeEditingSession.map { "\($0.surface)" } ?? "normal"
+                )
+            ],
+            flush: true
+        )
     }
 
     private func finalizeKeyboardDismissIfNeeded() {

@@ -59,6 +59,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     private weak var activeTextView: SubtitleMultilineUITextView?
     private weak var keyboardRetentionTextField: KeyboardRetentionUITextField?
     private var pendingKeyboardRetentionReleaseTask: Task<Void, Never>?
+    private var pendingExplicitKeyboardHideResponderSweepTask: Task<Void, Never>?
     private var pendingBoundaryDragKeyboardPreservationReleaseTask: Task<Void, Never>?
     private var pendingFocusAcquisitionShieldReleaseTask: Task<Void, Never>?
     // ipad-boundary-jump-rapid-keyboard-loss: the transient preservation shields
@@ -301,6 +302,7 @@ final class EditorTextInputNavigationController: ObservableObject {
         focusAcquisitionShieldSegmentID = nil
         clearBoundaryDragKeyboardPreservation()
         if !preservingExplicitKeyboardHide {
+            cancelExplicitKeyboardHideResponderSweep()
             clearExplicitKeyboardHideRequest()
             isExplicitKeyboardHideLatched = false
         }
@@ -1000,9 +1002,17 @@ final class EditorTextInputNavigationController: ObservableObject {
     /// the shield defeat the very keyboard it protects (device log 07-18:
     /// `first_responder_claimed=false` → system hide → hold killed).
     private var isPerformingEditExitRetentionClaim = false
+    /// A terminal user hide must be able to resign the live text view even
+    /// when a navigation shield was armed one run-loop turn earlier. Keep this
+    /// separate from the retention hand-off above: retention preserves the
+    /// keyboard, explicit hide is the only path that must tear it down.
+    private var isPerformingExplicitKeyboardHideResign = false
 
     func shouldBlockKeyboardResignDuringNavigation(for segmentID: UUID) -> Bool {
-        guard !isPerformingEditExitRetentionClaim else { return false }
+        guard !isPerformingEditExitRetentionClaim,
+              !isPerformingExplicitKeyboardHideResign else {
+            return false
+        }
         return pendingSubtitleEditorTransferTargetID == nil
             && (
                 activeKeyboardNavigationInteractionSourceID() == segmentID
@@ -1150,6 +1160,9 @@ final class EditorTextInputNavigationController: ObservableObject {
         isExplicitKeyboardHideLatched = true
         pendingExplicitKeyboardHideSegmentID = segmentID ?? activeSegmentID
         pendingExplicitKeyboardHideUptime = ProcessInfo.processInfo.systemUptime
+        let activeTextViewBeforeHide = activeTextView
+        let activeTextViewWasFirstResponder =
+            activeTextViewBeforeHide?.isFirstResponder == true
         let wasBlockingFocusAcquisition = isBlockingFocusAcquisitionForKeyboardHide
         let wasSettledFocusedSegment = isSettledFocusedSegmentForKeyboardHide
         cancelPendingKeyboardRetentionRelease()
@@ -1169,12 +1182,26 @@ final class EditorTextInputNavigationController: ObservableObject {
         focusAcquisitionShieldSegmentID = nil
         queuedVerticalNavigationTargetID = nil
         deactivateKeyboardRetentionImmediately()
+        // Do this while `activeTextView` is still registered. `clear()` runs
+        // during the subsequent mode transition; clearing the weak pointer
+        // first left UIKit's text view as first responder with no owner able
+        // to resign it (pencil exit: normal chrome + keyboard still visible).
+        isPerformingExplicitKeyboardHideResign = true
+        let activeTextViewResignResult =
+            activeTextViewBeforeHide?.resignFirstResponder() ?? false
+        isPerformingExplicitKeyboardHideResign = false
+        scheduleExplicitKeyboardHideResponderSweep()
         logLifecycle(
             phase: "explicit_keyboard_hide_queued",
             fields: [
                 "segment_id": .string(pendingExplicitKeyboardHideSegmentID?.uuidString ?? ""),
                 "blocking_focus_acquisition_for_keyboard_hide": .bool(wasBlockingFocusAcquisition),
-                "settled_focus_segment_for_keyboard_hide": .bool(wasSettledFocusedSegment)
+                "settled_focus_segment_for_keyboard_hide": .bool(wasSettledFocusedSegment),
+                "active_text_view_was_first_responder": .bool(activeTextViewWasFirstResponder),
+                "active_text_view_resign_result": .bool(activeTextViewResignResult),
+                "active_text_view_is_first_responder_after_resign": .bool(
+                    activeTextViewBeforeHide?.isFirstResponder == true
+                )
             ],
             flush: true
         )
@@ -1222,6 +1249,7 @@ final class EditorTextInputNavigationController: ObservableObject {
 
     func resumeTextEditingAfterExplicitKeyboardHide() {
         guard isExplicitKeyboardHideLatched else { return }
+        cancelExplicitKeyboardHideResponderSweep()
         isExplicitKeyboardHideLatched = false
         clearExplicitKeyboardHideRequest()
         logLifecycle(
@@ -1416,8 +1444,12 @@ final class EditorTextInputNavigationController: ObservableObject {
               !keyboardRetentionTextField.isFirstResponder else {
             return
         }
-        keyboardRetentionTextField.becomeFirstResponder()
-        logLifecycle(phase: "keyboard_retention_first_responder_claimed", flush: true)
+        let claimed = keyboardRetentionTextField.becomeFirstResponder()
+        logLifecycle(
+            phase: "keyboard_retention_first_responder_claimed",
+            fields: ["first_responder_claimed": .bool(claimed)],
+            flush: true
+        )
     }
 
     /// Owner (07-18, KEYBOARD_INPUT_SCENES.md): an internal-keyboard edit
@@ -1520,16 +1552,36 @@ final class EditorTextInputNavigationController: ObservableObject {
     private func scheduleKeyboardRetentionReleaseIfNeeded() {
         guard isKeyboardRetentionActive else { return }
         cancelPendingKeyboardRetentionRelease()
+        logLifecycle(phase: "keyboard_retention_release_scheduled")
         pendingKeyboardRetentionReleaseTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: Self.keyboardRetentionReleaseDelayNanoseconds)
+            do {
+                try await Task.sleep(
+                    nanoseconds: Self.keyboardRetentionReleaseDelayNanoseconds
+                )
+            } catch {
+                self?.logLifecycle(
+                    phase: "keyboard_retention_release_cancelled_during_sleep"
+                )
+                return
+            }
+            guard !Task.isCancelled else {
+                self?.logLifecycle(
+                    phase: "keyboard_retention_release_skipped_cancelled_task"
+                )
+                return
+            }
             guard let self,
                   self.activeKeyboardNavigationInteractionSourceID() == nil,
                   self.pendingSubtitleEditorTransferTargetID == nil,
                   self.keyboardRetentionInputSegmentID == nil,
                   self.boundaryDragKeyboardPreservationSegmentID == nil,
                   !self.isEditExitKeyboardRetentionHoldActive else {
+                self?.logLifecycle(
+                    phase: "keyboard_retention_release_skipped_active_owner"
+                )
                 return
             }
+            self.logLifecycle(phase: "keyboard_retention_release_firing")
             self.deactivateKeyboardRetentionImmediately()
             self.keyboardNavigationResignShieldSegmentID = nil
             self.pendingKeyboardRetentionReleaseTask = nil
@@ -1538,8 +1590,61 @@ final class EditorTextInputNavigationController: ObservableObject {
     }
 
     private func cancelPendingKeyboardRetentionRelease() {
+        if pendingKeyboardRetentionReleaseTask != nil {
+            logLifecycle(phase: "keyboard_retention_release_cancel_requested")
+        }
         pendingKeyboardRetentionReleaseTask?.cancel()
         pendingKeyboardRetentionReleaseTask = nil
+    }
+
+    /// SwiftUI can dismantle the focused row and install a replacement text
+    /// input in the same transition that ends editing. The synchronous resign
+    /// above handles the registered owner; this short, cancellable sweep closes
+    /// only late UIKit callbacks from that terminal transition. A deliberate
+    /// pencil entry cancels it immediately, so a real new edit is never torn
+    /// down.
+    private func scheduleExplicitKeyboardHideResponderSweep() {
+        cancelExplicitKeyboardHideResponderSweep()
+        pendingExplicitKeyboardHideResponderSweepTask =
+            Task { @MainActor [weak self] in
+                for delayNanoseconds in [80_000_000, 240_000_000] as [UInt64] {
+                    do {
+                        try await Task.sleep(nanoseconds: delayNanoseconds)
+                    } catch {
+                        return
+                    }
+                    guard let self,
+                          !Task.isCancelled,
+                          self.isExplicitKeyboardHideLatched else {
+                        return
+                    }
+                    let dispatched = UIApplication.shared.sendAction(
+                        #selector(UIResponder.resignFirstResponder),
+                        to: nil,
+                        from: nil,
+                        for: nil
+                    )
+                    self.logLifecycle(
+                        phase: "explicit_keyboard_hide_responder_sweep",
+                        fields: [
+                            "resign_action_dispatched": .bool(dispatched),
+                            "active_text_view_is_first_responder_after_sweep": .bool(
+                                self.activeTextView?.isFirstResponder == true
+                            ),
+                            "retention_field_is_first_responder_after_sweep": .bool(
+                                self.keyboardRetentionTextField?.isFirstResponder == true
+                            )
+                        ],
+                        flush: true
+                    )
+                }
+                self?.pendingExplicitKeyboardHideResponderSweepTask = nil
+            }
+    }
+
+    private func cancelExplicitKeyboardHideResponderSweep() {
+        pendingExplicitKeyboardHideResponderSweepTask?.cancel()
+        pendingExplicitKeyboardHideResponderSweepTask = nil
     }
 
     private func cancelPendingBoundaryDragKeyboardPreservationRelease() {
@@ -1585,8 +1690,12 @@ final class EditorTextInputNavigationController: ObservableObject {
               keyboardRetentionTextField.isFirstResponder else {
             return
         }
-        _ = keyboardRetentionTextField.resignFirstResponder()
-        logLifecycle(phase: "keyboard_retention_deactivated", flush: true)
+        let resigned = keyboardRetentionTextField.resignFirstResponder()
+        logLifecycle(
+            phase: "keyboard_retention_deactivated",
+            fields: ["resign_first_responder_result": .bool(resigned)],
+            flush: true
+        )
     }
 
     private func logLifecycle(

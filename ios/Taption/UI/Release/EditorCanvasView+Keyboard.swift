@@ -112,6 +112,21 @@ extension EditorCanvasView {
                     < suppressTextEditingTransferForTimelineNavigationUntil
             )
         guard !isTimelineNavigationSelection else {
+            if suppressTimelineInlineTextFocusDuringUserNavigation {
+                editorMode = editorMode.updatingSelectedSubtitleID(id)
+                logEditorInteractionTrace(
+                    action: "selected_subtitle_change",
+                    phase: "timeline_navigation_transfer_deferred_until_scrub_end",
+                    source: "model",
+                    fields: [
+                        "new_selected_subtitle_id": .string(id.uuidString),
+                        "suppressed_text_transfer": .bool(true),
+                        "scrub_focus_suppression_active": .bool(true)
+                    ],
+                    flush: true
+                )
+                return
+            }
             let syncedEditingTarget = synchronizeTimelineEditingTargetDuringPlayheadNavigation(
                 to: id,
                 source: "model"
@@ -778,6 +793,8 @@ extension EditorCanvasView {
         if KeyboardNavigationOverlayPolicy.isUserInitiatedKeyboardHide(
             hasEditingSession: hasEditingSessionAtHide,
             keyboardWasVisibleDuringTextEditingSession: keyboardWasVisibleDuringTextEditingSession,
+            activeTextViewIsFirstResponder:
+                textInputNavigationController.activeTextViewIsFirstResponderForDiagnostics,
             isHardwareKeyboardActive: GCKeyboard.coalesced != nil,
             isFloatingNavigationInteractionActive: textInputNavigationController.isKeyboardNavigationInteractionActive,
             hasPendingSubtitleEditorTransfer: textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil,
@@ -797,6 +814,12 @@ extension EditorCanvasView {
             keyboardWasVisibleDuringTextEditingSession = false
             keyboardHeight = 0
             dismissActiveSubtitleEditor()
+            return
+        }
+        if preserveDetachedTextInputKeyboardHide(
+            source: "keyboard_frame_hide_dismiss_check",
+            notificationHeight: keyboardHeight
+        ) {
             return
         }
         if dismissEmptyTimelineEditingOnKeyboardHideIfNeeded(
@@ -918,6 +941,75 @@ extension EditorCanvasView {
             cancelDeferredSubtitleEditTextFocusForExplicitKeyboardHide()
         }
         dismissActiveSubtitleEditor()
+    }
+
+    @discardableResult
+    func preserveDetachedTextInputKeyboardHide(
+        source: String,
+        notificationHeight: CGFloat?
+    ) -> Bool {
+        let hasEditingSession =
+            editingSubtitleEditorID != nil || editingTimelineSubtitleID != nil
+        let activeTextViewIsFirstResponder =
+            textInputNavigationController.activeTextViewIsFirstResponderForDiagnostics
+        let retentionFieldIsFirstResponder =
+            textInputNavigationController.keyboardRetentionTextFieldIsFirstResponderForDiagnostics
+        let hasAnyActiveRegistration =
+            textInputNavigationController.hasAnyActiveTextInputRegistration
+        guard KeyboardNavigationOverlayPolicy.shouldPreserveDetachedTextInputKeyboardHide(
+            hasEditingSession: hasEditingSession,
+            keyboardWasVisibleDuringTextEditingSession: keyboardWasVisibleDuringTextEditingSession,
+            activeTextViewIsFirstResponder: activeTextViewIsFirstResponder,
+            keyboardRetentionTextFieldIsFirstResponder: retentionFieldIsFirstResponder,
+            hasAnyActiveTextInputRegistration: hasAnyActiveRegistration,
+            hasPendingExplicitKeyboardHide:
+                textInputNavigationController.isExplicitKeyboardHideSuppressionActive,
+            isHardwareKeyboardActive: GCKeyboard.coalesced != nil
+        ) else {
+            return false
+        }
+        guard let targetSegmentID =
+            editingTimelineSubtitleID
+                ?? editingSubtitleEditorID
+                ?? editorMode.activeEditingSession?.targetSegmentID
+                ?? selectedSubtitleID else {
+            return false
+        }
+
+        keyboardHeight = KeyboardNavigationOverlayPolicy.retainedSoftwareKeyboardHeight(
+            current: keyboardHeight,
+            isHardwareKeyboardActive: isHardwareKeyboardConnected
+        )
+        keyboardHideBeganWithActiveTextInput = false
+        preservedPendingTimelineFocusSegmentID =
+            editingTimelineSubtitleID != nil ? targetSegmentID : nil
+        preservedPendingTimelineFocusUptime =
+            editingTimelineSubtitleID != nil ? ProcessInfo.processInfo.systemUptime : 0
+        textInputNavigationController.prepareFastNavigationFocusAcquisition(
+            to: targetSegmentID
+        )
+        scheduleDeferredSubtitleEditTextFocus(to: targetSegmentID)
+        logEditorInteractionTrace(
+            action: "keyboard_hide",
+            phase: "preserved_detached_text_input_rebuild",
+            source: source,
+            fields: [
+                "target_segment_id": .string(targetSegmentID.uuidString),
+                "notification_keyboard_height": .double(Double(notificationHeight ?? -1)),
+                "keyboard_height_after_hide_decision": .double(Double(keyboardHeight)),
+                "active_text_view_is_first_responder": .bool(activeTextViewIsFirstResponder),
+                "keyboard_retention_text_field_is_first_responder": .bool(
+                    retentionFieldIsFirstResponder
+                ),
+                "has_active_text_input_registration": .bool(hasAnyActiveRegistration),
+                "keyboard_hide_prevented": .bool(true),
+                "keyboard_dismiss_prevented": .bool(true),
+                "keyboard_preservation_reason": .string("detached_text_input_rebuild"),
+                "dismiss_prevention_reason": .string("detached_text_input_rebuild")
+            ],
+            flush: true
+        )
+        return true
     }
 
     @discardableResult
@@ -1144,6 +1236,12 @@ extension EditorCanvasView {
         focused: Bool,
         mode: KeyboardNavigationOverlayMode
     ) {
+        let eventSurface: EditorEditingSurface =
+            mode == .timeline ? .timeline : .subtitleEditor
+        let activeSession = editorMode.activeEditingSession
+        let matchesActiveSession =
+            activeSession?.surface == eventSurface
+            && activeSession?.targetSegmentID == segmentID
         logEditorInteractionTrace(
             action: "text_focus",
             phase: focused ? "focused_event" : "blurred_event",
@@ -1177,10 +1275,38 @@ extension EditorCanvasView {
                 ),
                 "text_focus_keyboard_hide_began_with_active_text_input": .bool(
                     keyboardHideBeganWithActiveTextInput
+                ),
+                "text_focus_matches_active_session": .bool(matchesActiveSession),
+                "active_session_surface": .string(
+                    activeSession.map { "\($0.surface)" } ?? "normal"
+                ),
+                "active_session_target_id": .string(
+                    activeSession?.targetSegmentID.uuidString ?? ""
                 )
             ],
             flush: true
         )
+        guard matchesActiveSession else {
+            logEditorInteractionTrace(
+                action: "text_focus",
+                phase: focused
+                    ? "focused_rejected_stale_or_wrong_surface"
+                    : "blurred_rejected_stale_or_wrong_surface",
+                source: "\(mode)",
+                fields: [
+                    "target_segment_id": .string(segmentID.uuidString),
+                    "event_surface": .string("\(eventSurface)"),
+                    "active_session_surface": .string(
+                        activeSession.map { "\($0.surface)" } ?? "normal"
+                    ),
+                    "active_session_target_id": .string(
+                        activeSession?.targetSegmentID.uuidString ?? ""
+                    )
+                ],
+                flush: true
+            )
+            return
+        }
         if focused {
             cancelVoiceInputPanels()
             keyboardHideBeganWithActiveTextInput = false

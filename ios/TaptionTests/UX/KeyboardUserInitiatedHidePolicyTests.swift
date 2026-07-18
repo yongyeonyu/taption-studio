@@ -10,6 +10,7 @@ struct KeyboardUserInitiatedHidePolicyTests {
     private func evaluate(
         hasEditingSession: Bool = true,
         keyboardWasVisibleDuringTextEditingSession: Bool = true,
+        activeTextViewIsFirstResponder: Bool = true,
         isHardwareKeyboardActive: Bool = false,
         isFloatingNavigationInteractionActive: Bool = false,
         hasPendingSubtitleEditorTransfer: Bool = false,
@@ -23,6 +24,7 @@ struct KeyboardUserInitiatedHidePolicyTests {
         KeyboardNavigationOverlayPolicy.isUserInitiatedKeyboardHide(
             hasEditingSession: hasEditingSession,
             keyboardWasVisibleDuringTextEditingSession: keyboardWasVisibleDuringTextEditingSession,
+            activeTextViewIsFirstResponder: activeTextViewIsFirstResponder,
             isHardwareKeyboardActive: isHardwareKeyboardActive,
             isFloatingNavigationInteractionActive: isFloatingNavigationInteractionActive,
             hasPendingSubtitleEditorTransfer: hasPendingSubtitleEditorTransfer,
@@ -46,6 +48,10 @@ struct KeyboardUserInitiatedHidePolicyTests {
     @Test func RequiresTheKeyboardToHaveBeenVisible() {
         // A never-shown transient hide must not force a dismiss.
         #expect(!evaluate(keyboardWasVisibleDuringTextEditingSession: false))
+    }
+
+    @Test func DetachedTextInputHideIsLifecycleChurnNotAUserHide() {
+        #expect(!evaluate(activeTextViewIsFirstResponder: false))
     }
 
     @Test func HardwareKeyboardHideIsNotASoftHide() {
@@ -87,6 +93,42 @@ struct KeyboardUserInitiatedHidePolicyTests {
         // iPad hide key wouldn't dismiss a settled edit. `isKeyboardRetentionActive`
         // is deliberately absent from the predicate, so this returns true.
         #expect(evaluate())
+    }
+
+    @Test func DetachedTextInputRebuildIsPreservedOnlyWithoutAnExplicitHide() {
+        #expect(
+            KeyboardNavigationOverlayPolicy.shouldPreserveDetachedTextInputKeyboardHide(
+                hasEditingSession: true,
+                keyboardWasVisibleDuringTextEditingSession: true,
+                activeTextViewIsFirstResponder: false,
+                keyboardRetentionTextFieldIsFirstResponder: false,
+                hasAnyActiveTextInputRegistration: false,
+                hasPendingExplicitKeyboardHide: false,
+                isHardwareKeyboardActive: false
+            )
+        )
+        #expect(
+            !KeyboardNavigationOverlayPolicy.shouldPreserveDetachedTextInputKeyboardHide(
+                hasEditingSession: true,
+                keyboardWasVisibleDuringTextEditingSession: true,
+                activeTextViewIsFirstResponder: false,
+                keyboardRetentionTextFieldIsFirstResponder: false,
+                hasAnyActiveTextInputRegistration: false,
+                hasPendingExplicitKeyboardHide: true,
+                isHardwareKeyboardActive: false
+            )
+        )
+        #expect(
+            !KeyboardNavigationOverlayPolicy.shouldPreserveDetachedTextInputKeyboardHide(
+                hasEditingSession: true,
+                keyboardWasVisibleDuringTextEditingSession: true,
+                activeTextViewIsFirstResponder: true,
+                keyboardRetentionTextFieldIsFirstResponder: false,
+                hasAnyActiveTextInputRegistration: true,
+                hasPendingExplicitKeyboardHide: false,
+                isHardwareKeyboardActive: false
+            )
+        )
     }
     @Test @MainActor func boundaryJumpShieldIsShortAndClearsOnExplicitHide() {
         // Owner bug (2026-07-17): a 1.5s window swallowed the hide button for

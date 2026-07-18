@@ -337,18 +337,55 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         )
     }
 
-    @Test func timelineContextUsesActiveEditingTargetAsPersistentFocusFallback() throws {
+    @Test func timelineContextKeepsSubtitleEditorFocusOutOfTimelineSurface() throws {
         let factorySource = try sourceFile("Taption/UI/Release/EditorCanvasView+TimelineContextFactory.swift")
         let widgetsSource = try sourceFile("Taption/UI/Release/EditorCanvasView+Widgets.swift")
 
         for source in [factorySource, widgetsSource] {
             #expect(source.contains("KeyboardNavigationOverlayPolicy.focusedTimelineSubtitleID("))
-            #expect(source.contains("explicitFocusTargetID: subtitleEditTextFocusTargetID"))
+            #expect(source.contains("explicitFocusTargetID: editingTimelineSubtitleID == nil"))
             #expect(source.contains("editingSubtitleID: editingTimelineSubtitleID"))
             #expect(source.contains("focusedEditingSubtitleID: focusedTimelineSubtitleID"))
             #expect(source.contains("hasPendingExplicitKeyboardHide: textInputNavigationController.hasPendingExplicitKeyboardHide"))
             #expect(source.contains("hasFocusedTextInputRegistration: textInputNavigationController.hasFocusedTextInputRegistration"))
         }
+    }
+
+    @Test func commonTextEditingEntryCannotClearExplicitHideLatch() throws {
+        let source = try sourceFile("Taption/UI/Release/EditorCanvasView+KeyboardNavigation.swift")
+        let body = try sourceSlice(
+            source,
+            from: "func beginSubtitleTextEditingCommon",
+            to: "func moveKeyboardNavigationUp"
+        )
+
+        #expect(body.contains("isExplicitKeyboardHideSuppressionActive"))
+        #expect(body.contains(#"phase: "begin_blocked_explicit_keyboard_hide""#))
+        #expect(!body.contains("resumeTextEditingAfterExplicitKeyboardHide()"))
+    }
+
+    @Test func pencilRetapUsesTerminalKeyboardHideContract() throws {
+        let source = try sourceFile(
+            "Taption/UI/Release/EditMode/EditorCanvasView+SubtitleEditorEditMode.swift"
+        )
+        let body = try sourceSlice(
+            source,
+            from: "func handleEditModeTogglePressed",
+            to: "func dismissActiveSubtitleEditor()"
+        )
+
+        #expect(body.contains("beginExplicitKeyboardHideRequest(for: targetID)"))
+        #expect(body.contains("cancelDeferredSubtitleEditTextFocusForExplicitKeyboardHide()"))
+        #expect(body.contains("keepsSoftwareKeyboardOverride: false"))
+        #expect(body.contains("resumeTextEditingAfterExplicitKeyboardHide()"))
+
+        let exitBody = try sourceSlice(
+            source,
+            from: "func commitAndExitSubtitleEditing(\n        source:",
+            to: "func handleEditModeTogglePressed"
+        )
+        #expect(exitBody.contains("hasFallbackLiveEditingContext"))
+        #expect(exitBody.contains("hasAnyActiveTextInputRegistration"))
     }
 
     @Test func subtitleEditorRowsDoNotGateKeyboardAcquisitionOnForceFocusOnly() throws {

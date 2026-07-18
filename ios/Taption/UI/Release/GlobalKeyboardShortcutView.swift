@@ -13,6 +13,7 @@ extension Notification.Name {
 struct GlobalKeyboardShortcutView: UIViewRepresentable {
     let isEditing: Bool
     let editorModeDescription: String
+    let suppressesFocusAcquisitionForKeyboardDismissal: Bool
     var keyboardLifecycleID: UUID?
     var firstResponderProbe: () -> GlobalKeyboardFirstResponderProbe = {
         .unavailable
@@ -42,6 +43,8 @@ struct GlobalKeyboardShortcutView: UIViewRepresentable {
     func makeUIView(context: Context) -> GlobalKeyboardShortcutResponder {
         let view = GlobalKeyboardShortcutResponder()
         view.backgroundColor = .clear
+        view.suppressesFocusAcquisitionForKeyboardDismissal =
+            suppressesFocusAcquisitionForKeyboardDismissal
         view.keyboardLifecycleID = keyboardLifecycleID
         return view
     }
@@ -49,6 +52,8 @@ struct GlobalKeyboardShortcutView: UIViewRepresentable {
     func updateUIView(_ uiView: GlobalKeyboardShortcutResponder, context: Context) {
         uiView.isEditingText = isEditing
         uiView.editorModeDescription = editorModeDescription
+        uiView.suppressesFocusAcquisitionForKeyboardDismissal =
+            suppressesFocusAcquisitionForKeyboardDismissal
         uiView.keyboardLifecycleID = keyboardLifecycleID
         uiView.firstResponderProbe = firstResponderProbe
         uiView.onPlayPause = onPlayPause
@@ -253,6 +258,7 @@ final class GlobalKeyboardShortcutResponder: UIView {
     var onSpecialButtonShortcut: ((_ button: SpecialButtonCatalog) -> Void)?
     var isEditingText = false
     var editorModeDescription = "unknown"
+    var suppressesFocusAcquisitionForKeyboardDismissal = false
     var firstResponderProbe: () -> GlobalKeyboardFirstResponderProbe = {
         .unavailable
     }
@@ -352,7 +358,9 @@ final class GlobalKeyboardShortcutResponder: UIView {
             isEditing: isEditingText,
             hasWindow: window != nil,
             isFirstResponder: isFirstResponder,
-            hasForeignTextInputFirstResponder: foreignTextInputFirstResponder() != nil
+            hasForeignTextInputFirstResponder: foreignTextInputFirstResponder() != nil,
+            suppressesFocusAcquisitionForKeyboardDismissal:
+                suppressesFocusAcquisitionForKeyboardDismissal
         ) {
         case .become:
             attemptBecomeFirstResponder(source: "representable_update")
@@ -371,10 +379,20 @@ final class GlobalKeyboardShortcutResponder: UIView {
         isEditing: Bool,
         hasWindow: Bool,
         isFirstResponder: Bool,
-        hasForeignTextInputFirstResponder: Bool = false
+        hasForeignTextInputFirstResponder: Bool = false,
+        suppressesFocusAcquisitionForKeyboardDismissal: Bool = false
     ) -> GlobalKeyboardShortcutFocusDecision {
         if isEditing {
             return isFirstResponder ? .resign : .skip(reason: "is_editing")
+        }
+        // A terminal soft-keyboard dismissal first resigns the UITextView and
+        // then waits for UIKit's did-hide transition. Reclaiming the shortcut
+        // responder in that gap interrupts the keyboard teardown on iPadOS,
+        // leaving normal chrome with the keyboard still visible.
+        if suppressesFocusAcquisitionForKeyboardDismissal {
+            return isFirstResponder
+                ? .resign
+                : .skip(reason: "terminal_keyboard_dismissal_in_flight")
         }
         guard hasWindow else {
             return .skip(reason: "no_window")
@@ -758,6 +776,7 @@ final class GlobalKeyboardShortcutResponder: UIView {
             "\(canBecomeFirstResponder)",
             "\(wasFirstResponder)",
             "\(isEditingText)",
+            "\(suppressesFocusAcquisitionForKeyboardDismissal)",
             editorModeDescription,
             source,
             skipReason,
@@ -781,6 +800,9 @@ final class GlobalKeyboardShortcutResponder: UIView {
             "can_become_first_responder": .bool(canBecomeFirstResponder),
             "was_first_responder": .bool(wasFirstResponder),
             "is_editing": .bool(isEditingText),
+            "suppresses_focus_for_keyboard_dismissal": .bool(
+                suppressesFocusAcquisitionForKeyboardDismissal
+            ),
             "editor_mode": .string(editorModeDescription),
             "source": .string(source),
             "skip_reason": .string(skipReason)
