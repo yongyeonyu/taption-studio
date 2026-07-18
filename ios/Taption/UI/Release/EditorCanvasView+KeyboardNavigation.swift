@@ -55,7 +55,6 @@ extension EditorCanvasView {
             ],
             flush: true
         )
-        beginNormalSubtitleEditTextFocus(to: segmentID, isGap: isGap)
         prepareTextEditingTransferIfNeeded(to: segmentID)
         textInputNavigationController.syncNavigationTargetForEditingEntry(
             to: segmentID,
@@ -87,6 +86,12 @@ extension EditorCanvasView {
             .updatingSelectedSubtitleID(segmentID)
             .updatingFocusState(isGap ? .keyboardRetained : .pendingAcquisition)
             .updatingKeyboardNavigation(active: textInputNavigationController.isKeyboardNavigationInteractionActive)
+        // Publish the text-focus target only after the requested editing
+        // surface is active. Publishing it while the normal timeline is still
+        // installed lets that outgoing row consume the UUID, so the newly
+        // created subtitle-editor row never observes a focus transition until
+        // the user drags.
+        beginNormalSubtitleEditTextFocus(to: segmentID, isGap: isGap)
 
         if isGap {
             textInputNavigationController.armKeyboardRetentionInput(for: segmentID)

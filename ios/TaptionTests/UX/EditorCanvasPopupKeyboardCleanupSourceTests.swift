@@ -335,6 +335,11 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
             before: "editorMode = mode",
             in: body
         )
+        try expect(
+            "editorMode = mode",
+            before: "beginNormalSubtitleEditTextFocus(to: segmentID",
+            in: body
+        )
     }
 
     @Test func timelineContextKeepsSubtitleEditorFocusOutOfTimelineSurface() throws {
@@ -390,6 +395,8 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         #expect(retryBody.contains("mode: .subtitleEditor"))
         #expect(retryBody.contains("hasFocusedTextInputRegistration"))
         #expect(retryBody.contains("subtitleEditTextFocusTargetID = nil"))
+        #expect(retryBody.contains("subtitleEditorFocusResetDelayNanoseconds"))
+        #expect(!retryBody.contains("await Task.yield()"))
         #expect(retryBody.contains("subtitleEditTextFocusTargetID = segmentID"))
         #expect(retryBody.contains(#"phase: "focus_reasserted_after_layout""#))
     }

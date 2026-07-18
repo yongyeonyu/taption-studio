@@ -67,6 +67,10 @@ enum SubtitleEditModeCoordinator {
     // the software-keyboard surface is being installed. Keep the retry window
     // bounded, but long enough to reach the stable subtitle-editor row.
     static let subtitleEditorFocusMaximumAttempts = 8
+    // Task.yield() can coalesce nil -> UUID into one SwiftUI transaction.
+    // Crossing a display frame guarantees the replacement row observes the
+    // cleared target before focus is reasserted.
+    static let subtitleEditorFocusResetDelayNanoseconds: UInt64 = 20_000_000
 
     static func navigationIndex(
         subtitles: [SubtitleSegment],
@@ -317,7 +321,9 @@ extension EditorCanvasView {
                 // a new focus request, which made the first swipe appear to be
                 // required after pressing the pencil.
                 subtitleEditTextFocusTargetID = nil
-                await Task.yield()
+                try? await Task.sleep(
+                    nanoseconds: SubtitleEditModeCoordinator.subtitleEditorFocusResetDelayNanoseconds
+                )
                 guard !Task.isCancelled,
                       editingSubtitleEditorID == segmentID,
                       !textInputNavigationController.isExplicitKeyboardHideSuppressionActive else {
