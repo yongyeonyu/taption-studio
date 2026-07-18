@@ -68,12 +68,15 @@ Dex의 staged 30줄(deterministic fixture/row query)과 ui360 landscape 공유 �
   테스트 01.03.28/360 갱신).
 - simulator **build-for-testing PASS(0 errors)** — 앱 + TaptionTests +
   TaptionUITests 전 타깃 컴파일.
-- focused **44 tests / 6 suites ALL PASS** (xcresult:
-  `ios/Reports/TestResults/ui360-kpd-focused-20260718T1725.xcresult`):
+- focused **75 tests / 8 suites ALL PASS** — packet 필수 8종 전부:
+  44/44 (`ios/Reports/TestResults/ui360-kpd-focused-20260718T1725.xcresult`):
   `PlaybackSelectionSyncFramePolicyTests`(신규) ·
   `PlaybackStopCaretRestorePolicyTests` · `EditorFrameLayoutTests` ·
   `KeyboardUserInitiatedHidePolicyTests` · `EditorUIModeTests` ·
-  `EditorInputScenePolicyTests`. 실행 수 확인(0-test 아님).
+  `EditorInputScenePolicyTests`, + 31/31
+  (`ios/Reports/TestResults/ui360-kpd-focused-b-20260718T1722.xcresult`):
+  `SubtitleEditorTapGesturePolicyTests` · `TimelineTrackpadSurfaceLayoutTests`.
+  실행 수 확인(0-test 아님).
 - full `TaptionTests` 미실행(`Import.swift:677` 금지 준수). XCUI 실행은 Dex 소유.
 
 ### 덱스 확인 포인트 (01.03.28 / 360)
