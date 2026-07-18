@@ -3,6 +3,21 @@ import Testing
 @testable import Taption
 
 struct SubtitleEditorPanelLayoutMetricsTests {
+    @Test func softwareKeyboardEditingHidesAuxiliaryEditorChromeOnly() {
+        #expect(SubtitleEditorEditingChromePolicy.hidesAuxiliaryChrome(
+            editorUIMode: .landscapeEditing,
+            keyboardHeight: 320
+        ))
+        #expect(!SubtitleEditorEditingChromePolicy.hidesAuxiliaryChrome(
+            editorUIMode: .landscapeNormal,
+            keyboardHeight: 320
+        ))
+        #expect(!SubtitleEditorEditingChromePolicy.hidesAuxiliaryChrome(
+            editorUIMode: .landscapeEditing,
+            keyboardHeight: 0
+        ))
+    }
+
     @Test func alwaysVisibleScrollbarUsesDesktopDoubleWidth() {
         #expect(SubtitleEditorPanelLayoutMetrics.systemScrollbarWidth == 4)
         #expect(

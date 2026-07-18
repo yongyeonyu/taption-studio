@@ -41,13 +41,15 @@ extension EditorCanvasView {
     ) {
         guard previousMode == .landscapeEditing,
               currentMode != .landscapeEditing,
-              activeLandscapeEditingVideoStartX != nil else {
+              activeLandscapeEditingVideoStartX != nil
+                || activeLandscapeEditingVideoBottomY != nil else {
             return
         }
         var transaction = Transaction(animation: nil)
         transaction.disablesAnimations = true
         withTransaction(transaction) {
             activeLandscapeEditingVideoStartX = nil
+            activeLandscapeEditingVideoBottomY = nil
         }
     }
 
@@ -294,8 +296,15 @@ extension EditorCanvasView {
             )
             LandscapeEditingVideoCornerHandleView(
                 videoStartX: videoSlot.percentRect.maxX,
+                videoBottomY: videoSlot.frame.maxY,
                 frameWidth: layout.frameWidth,
-                onDragChanged: setLandscapeEditingVideoStartX
+                onDragChanged: { targetVideoStartX, targetVideoBottomY in
+                    setLandscapeEditingVideoGeometry(
+                        targetVideoStartX: targetVideoStartX,
+                        targetVideoBottomY: targetVideoBottomY,
+                        layout: layout
+                    )
+                }
             )
             .allowsHitTesting(true)
             .zIndex(EditorLayoutLHandleTouchTarget.topmostZIndex)
@@ -306,17 +315,30 @@ extension EditorCanvasView {
         }
     }
 
-    private func setLandscapeEditingVideoStartX(_ targetVideoStartX: CGFloat) {
+    private func setLandscapeEditingVideoGeometry(
+        targetVideoStartX: CGFloat,
+        targetVideoBottomY: CGFloat,
+        layout: EditorFrameLayout
+    ) {
         let clampedVideoStartX = EditorFrameLayout
             .clampedLandscapeEditingVideoStartX(targetVideoStartX)
+        let clampedVideoBottomY = EditorFrameLayout
+            .clampedLandscapeEditingVideoBottomY(
+                targetVideoBottomY,
+                frameTopY: layout.frameTopY,
+                keyboardTopY: layout.keyboardTopY
+            )
         if let activeLandscapeEditingVideoStartX,
-           abs(activeLandscapeEditingVideoStartX - clampedVideoStartX) <= 0.02 {
+           let activeLandscapeEditingVideoBottomY,
+           abs(activeLandscapeEditingVideoStartX - clampedVideoStartX) <= 0.02,
+           abs(activeLandscapeEditingVideoBottomY - clampedVideoBottomY) <= 0.5 {
             return
         }
         var transaction = Transaction(animation: nil)
         transaction.disablesAnimations = true
         withTransaction(transaction) {
             activeLandscapeEditingVideoStartX = clampedVideoStartX
+            activeLandscapeEditingVideoBottomY = clampedVideoBottomY
         }
     }
 
@@ -652,12 +674,14 @@ extension EditorCanvasView {
 
 private struct LandscapeEditingVideoCornerHandleView: View {
     let videoStartX: CGFloat
+    let videoBottomY: CGFloat
     let frameWidth: CGFloat
-    let onDragChanged: (CGFloat) -> Void
+    let onDragChanged: (CGFloat, CGFloat) -> Void
 
     @State private var isDragActive = false
     @State private var dragStartVideoStartX: CGFloat?
-    @State private var dragStartLocationX: CGFloat?
+    @State private var dragStartVideoBottomY: CGFloat?
+    @State private var dragStartLocation: CGPoint?
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -675,6 +699,7 @@ private struct LandscapeEditingVideoCornerHandleView: View {
         .overlay {
             LandscapeEditingVideoCornerHitSurface(
                 videoStartX: videoStartX,
+                videoBottomY: videoBottomY,
                 frameWidth: frameWidth,
                 onActiveChanged: setDragActive,
                 onDragChanged: onDragChanged
@@ -692,6 +717,7 @@ private struct LandscapeEditingVideoCornerHandleView: View {
         DragGesture(minimumDistance: 1, coordinateSpace: .global)
             .onChanged { value in
                 let isStarting = dragStartVideoStartX == nil
+                    || dragStartVideoBottomY == nil
                 if !isDragActive {
                     var transaction = Transaction(animation: nil)
                     transaction.disablesAnimations = true
@@ -701,35 +727,59 @@ private struct LandscapeEditingVideoCornerHandleView: View {
                 }
                 if dragStartVideoStartX == nil {
                     dragStartVideoStartX = videoStartX
-                    dragStartLocationX = value.startLocation.x
+                    dragStartVideoBottomY = videoBottomY
+                    dragStartLocation = value.startLocation
                 }
 
-                let translationX = value.location.x - (dragStartLocationX ?? value.startLocation.x)
+                let startLocation = dragStartLocation ?? value.startLocation
+                let translation = CGSize(
+                    width: value.location.x - startLocation.x,
+                    height: value.location.y - startLocation.y
+                )
                 let targetVideoStartX = EditorLayoutLHandleTouchTarget.landscapeEditingTargetVideoStartX(
                     startVideoStartX: dragStartVideoStartX ?? videoStartX,
-                    translationX: translationX,
+                    translationX: translation.width,
                     frameWidth: frameWidth
                 )
+                let targetVideoBottomY =
+                    (dragStartVideoBottomY ?? videoBottomY) + translation.height
                 if isStarting {
-                    logDrag(phase: "began", translationX: translationX, targetVideoStartX: targetVideoStartX)
+                    logDrag(
+                        phase: "began",
+                        translation: translation,
+                        targetVideoStartX: targetVideoStartX,
+                        targetVideoBottomY: targetVideoBottomY
+                    )
                 }
-                onDragChanged(targetVideoStartX)
+                onDragChanged(targetVideoStartX, targetVideoBottomY)
             }
             .onEnded { value in
-                let translationX = value.location.x - (dragStartLocationX ?? value.startLocation.x)
+                let startLocation = dragStartLocation ?? value.startLocation
+                let translation = CGSize(
+                    width: value.location.x - startLocation.x,
+                    height: value.location.y - startLocation.y
+                )
                 let targetVideoStartX = EditorLayoutLHandleTouchTarget.landscapeEditingTargetVideoStartX(
                     startVideoStartX: dragStartVideoStartX ?? videoStartX,
-                    translationX: translationX,
+                    translationX: translation.width,
                     frameWidth: frameWidth
                 )
-                logDrag(phase: "ended", translationX: translationX, targetVideoStartX: targetVideoStartX)
+                let targetVideoBottomY =
+                    (dragStartVideoBottomY ?? videoBottomY) + translation.height
+                logDrag(
+                    phase: "ended",
+                    translation: translation,
+                    targetVideoStartX: targetVideoStartX,
+                    targetVideoBottomY: targetVideoBottomY
+                )
                 var transaction = Transaction(animation: nil)
                 transaction.disablesAnimations = true
                 withTransaction(transaction) {
                     isDragActive = false
                 }
                 dragStartVideoStartX = nil
-                dragStartLocationX = nil
+                dragStartVideoBottomY = nil
+                dragStartLocation = nil
             }
     }
 
@@ -744,8 +794,9 @@ private struct LandscapeEditingVideoCornerHandleView: View {
 
     private func logDrag(
         phase: String,
-        translationX: CGFloat,
-        targetVideoStartX: CGFloat
+        translation: CGSize,
+        targetVideoStartX: CGFloat,
+        targetVideoBottomY: CGFloat
     ) {
         AutomationLogger.shared.log(
             "editor_layout_l_handle_drag",
@@ -754,10 +805,12 @@ private struct LandscapeEditingVideoCornerHandleView: View {
                 "mode": .string("landscape_editing"),
                 "touch_source": .string("l_handle"),
                 "hit_target": .string("video_bottom_left_resize"),
-                "translation_x": .double(Double(translationX)),
-                "translation_y": .double(0),
+                "translation_x": .double(Double(translation.width)),
+                "translation_y": .double(Double(translation.height)),
                 "video_start_x": .double(Double(videoStartX)),
+                "video_bottom_y": .double(Double(videoBottomY)),
                 "target_video_start_x": .double(Double(targetVideoStartX)),
+                "target_video_bottom_y": .double(Double(targetVideoBottomY)),
                 "target_video_start_x_clamped": .double(
                     Double(EditorFrameLayout.clampedLandscapeEditingVideoStartX(targetVideoStartX))
                 ),
@@ -772,13 +825,15 @@ private struct LandscapeEditingVideoCornerHandleView: View {
 
 private struct LandscapeEditingVideoCornerHitSurface: UIViewRepresentable {
     let videoStartX: CGFloat
+    let videoBottomY: CGFloat
     let frameWidth: CGFloat
     let onActiveChanged: (Bool) -> Void
-    let onDragChanged: (CGFloat) -> Void
+    let onDragChanged: (CGFloat, CGFloat) -> Void
 
     func makeCoordinator() -> Coordinator {
         Coordinator(
             videoStartX: videoStartX,
+            videoBottomY: videoBottomY,
             frameWidth: frameWidth,
             onActiveChanged: onActiveChanged,
             onDragChanged: onDragChanged
@@ -793,13 +848,14 @@ private struct LandscapeEditingVideoCornerHitSurface: UIViewRepresentable {
         view.isAccessibilityElement = true
         view.accessibilityIdentifier = "handle.video.bottom_left_resize"
         view.accessibilityLabel = AppUIStrings.editorLayoutVerticalResizeHandleTitle
-        view.accessibilityHint = "Drag horizontally to resize the video player"
+        view.accessibilityHint = "Drag horizontally or vertically to resize the video player"
         view.coordinator = context.coordinator
         return view
     }
 
     func updateUIView(_ uiView: UIView, context: Context) {
         context.coordinator.videoStartX = videoStartX
+        context.coordinator.videoBottomY = videoBottomY
         context.coordinator.frameWidth = frameWidth
         context.coordinator.onActiveChanged = onActiveChanged
         context.coordinator.onDragChanged = onDragChanged
@@ -808,18 +864,22 @@ private struct LandscapeEditingVideoCornerHitSurface: UIViewRepresentable {
 
     final class Coordinator: NSObject {
         var videoStartX: CGFloat
+        var videoBottomY: CGFloat
         var frameWidth: CGFloat
         var onActiveChanged: (Bool) -> Void
-        var onDragChanged: (CGFloat) -> Void
+        var onDragChanged: (CGFloat, CGFloat) -> Void
         private var dragStartVideoStartX: CGFloat?
+        private var dragStartVideoBottomY: CGFloat?
 
         init(
             videoStartX: CGFloat,
+            videoBottomY: CGFloat,
             frameWidth: CGFloat,
             onActiveChanged: @escaping (Bool) -> Void,
-            onDragChanged: @escaping (CGFloat) -> Void
+            onDragChanged: @escaping (CGFloat, CGFloat) -> Void
         ) {
             self.videoStartX = videoStartX
+            self.videoBottomY = videoBottomY
             self.frameWidth = frameWidth
             self.onActiveChanged = onActiveChanged
             self.onDragChanged = onDragChanged
@@ -827,41 +887,52 @@ private struct LandscapeEditingVideoCornerHitSurface: UIViewRepresentable {
 
         func handleTouchBegan(hitSurface: String) {
             dragStartVideoStartX = videoStartX
+            dragStartVideoBottomY = videoBottomY
             onActiveChanged(true)
-            let target = targetVideoStartX(translationX: 0)
+            let targetStartX = targetVideoStartX(translationX: 0)
+            let targetBottomY = targetVideoBottomY(translationY: 0)
             logDrag(
                 phase: "began",
-                translationX: 0,
-                targetVideoStartX: target,
+                translation: .zero,
+                targetVideoStartX: targetStartX,
+                targetVideoBottomY: targetBottomY,
                 hitSurface: hitSurface
             )
         }
 
-        func handleTouchMoved(translationX: CGFloat) {
-            onDragChanged(targetVideoStartX(translationX: translationX))
+        func handleTouchMoved(translation: CGSize) {
+            onDragChanged(
+                targetVideoStartX(translationX: translation.width),
+                targetVideoBottomY(translationY: translation.height)
+            )
         }
 
-        func handleTouchEnded(translationX: CGFloat, hitSurface: String) {
-            let target = targetVideoStartX(translationX: translationX)
+        func handleTouchEnded(translation: CGSize, hitSurface: String) {
+            let targetStartX = targetVideoStartX(translationX: translation.width)
+            let targetBottomY = targetVideoBottomY(translationY: translation.height)
             logDrag(
                 phase: "ended",
-                translationX: translationX,
-                targetVideoStartX: target,
+                translation: translation,
+                targetVideoStartX: targetStartX,
+                targetVideoBottomY: targetBottomY,
                 hitSurface: hitSurface
             )
             onActiveChanged(false)
             dragStartVideoStartX = nil
+            dragStartVideoBottomY = nil
         }
 
-        func handleTouchCancelled(translationX: CGFloat, hitSurface: String) {
+        func handleTouchCancelled(translation: CGSize, hitSurface: String) {
             logDrag(
                 phase: "cancelled",
-                translationX: translationX,
-                targetVideoStartX: targetVideoStartX(translationX: translationX),
+                translation: translation,
+                targetVideoStartX: targetVideoStartX(translationX: translation.width),
+                targetVideoBottomY: targetVideoBottomY(translationY: translation.height),
                 hitSurface: hitSurface
             )
             onActiveChanged(false)
             dragStartVideoStartX = nil
+            dragStartVideoBottomY = nil
         }
 
         private func targetVideoStartX(translationX: CGFloat) -> CGFloat {
@@ -872,10 +943,15 @@ private struct LandscapeEditingVideoCornerHitSurface: UIViewRepresentable {
             )
         }
 
+        private func targetVideoBottomY(translationY: CGFloat) -> CGFloat {
+            (dragStartVideoBottomY ?? videoBottomY) + translationY
+        }
+
         private func logDrag(
             phase: String,
-            translationX: CGFloat,
+            translation: CGSize,
             targetVideoStartX: CGFloat,
+            targetVideoBottomY: CGFloat,
             hitSurface: String
         ) {
             AutomationLogger.shared.log(
@@ -885,10 +961,12 @@ private struct LandscapeEditingVideoCornerHitSurface: UIViewRepresentable {
                     "mode": .string("landscape_editing"),
                     "touch_source": .string("l_handle"),
                     "hit_target": .string("video_bottom_left_resize"),
-                    "translation_x": .double(Double(translationX)),
-                    "translation_y": .double(0),
+                    "translation_x": .double(Double(translation.width)),
+                    "translation_y": .double(Double(translation.height)),
                     "video_start_x": .double(Double(videoStartX)),
+                    "video_bottom_y": .double(Double(videoBottomY)),
                     "target_video_start_x": .double(Double(targetVideoStartX)),
+                    "target_video_bottom_y": .double(Double(targetVideoBottomY)),
                     "target_video_start_x_clamped": .double(
                         Double(EditorFrameLayout.clampedLandscapeEditingVideoStartX(targetVideoStartX))
                     ),
@@ -907,11 +985,11 @@ private struct LandscapeEditingVideoCornerHitSurface: UIViewRepresentable {
         private var didLogReady = false
         private var didLogPointInside = false
         private var didLogWindowGestureRejected = false
-        private var touchStartX: CGFloat?
+        private var touchStartPoint: CGPoint?
         // The touch `touchesBegan` admitted, and the only thing the terminal
         // phases may consult. The policy arms mid-gesture, so a resize begun while
         // dormant must still be able to finish: re-asking on the way out would
-        // strand `touchStartX` and leave the coordinator mid-resize permanently.
+        // strand `touchStartPoint` and leave the coordinator mid-resize permanently.
         private var trackedTouch: UITouch?
         private var windowPanGR: UIPanGestureRecognizer?
         private var isWindowPanningHandle = false
@@ -1041,29 +1119,39 @@ private struct LandscapeEditingVideoCornerHitSurface: UIViewRepresentable {
             case .began:
                 isWindowPanningHandle = bounds.contains(localPoint)
                 guard isWindowPanningHandle else { return }
-                touchStartX = localPoint.x
+                touchStartPoint = localPoint
                 coordinator?.handleTouchBegan(hitSurface: "window_pan_overlay")
             case .changed:
                 guard isWindowPanningHandle else { return }
-                coordinator?.handleTouchMoved(
-                    translationX: localPoint.x - (touchStartX ?? localPoint.x)
-                )
+                let startPoint = touchStartPoint ?? localPoint
+                coordinator?.handleTouchMoved(translation: CGSize(
+                    width: localPoint.x - startPoint.x,
+                    height: localPoint.y - startPoint.y
+                ))
             case .ended:
                 guard isWindowPanningHandle else { return }
+                let startPoint = touchStartPoint ?? localPoint
                 coordinator?.handleTouchEnded(
-                    translationX: localPoint.x - (touchStartX ?? localPoint.x),
+                    translation: CGSize(
+                        width: localPoint.x - startPoint.x,
+                        height: localPoint.y - startPoint.y
+                    ),
                     hitSurface: "window_pan_overlay"
                 )
                 isWindowPanningHandle = false
-                touchStartX = nil
+                touchStartPoint = nil
             case .cancelled, .failed:
                 guard isWindowPanningHandle else { return }
+                let startPoint = touchStartPoint ?? localPoint
                 coordinator?.handleTouchCancelled(
-                    translationX: localPoint.x - (touchStartX ?? localPoint.x),
+                    translation: CGSize(
+                        width: localPoint.x - startPoint.x,
+                        height: localPoint.y - startPoint.y
+                    ),
                     hitSurface: "window_pan_overlay"
                 )
                 isWindowPanningHandle = false
-                touchStartX = nil
+                touchStartPoint = nil
             default:
                 break
             }
@@ -1127,7 +1215,7 @@ private struct LandscapeEditingVideoCornerHitSurface: UIViewRepresentable {
             super.touchesBegan(touches, with: event)
             guard let touch = PencilInputPolicy.admissible(touches).first else { return }
             trackedTouch = touch
-            touchStartX = touch.location(in: self).x
+            touchStartPoint = touch.location(in: self)
             coordinator?.handleTouchBegan(hitSurface: "uikit_raw_touch_overlay")
         }
 
@@ -1137,20 +1225,28 @@ private struct LandscapeEditingVideoCornerHitSurface: UIViewRepresentable {
             // .began) — re-asking froze an admitted resize drag when the
             // policy armed mid-gesture.
             guard let touch = trackedTouch, touches.contains(touch) else { return }
-            let translationX = touch.location(in: self).x - (touchStartX ?? touch.location(in: self).x)
-            coordinator?.handleTouchMoved(translationX: translationX)
+            let location = touch.location(in: self)
+            let startPoint = touchStartPoint ?? location
+            coordinator?.handleTouchMoved(translation: CGSize(
+                width: location.x - startPoint.x,
+                height: location.y - startPoint.y
+            ))
         }
 
         override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
             super.touchesEnded(touches, with: event)
             guard let touch = trackedTouch, touches.contains(touch) else { return }
-            let translationX = touch.location(in: self).x - (touchStartX ?? touch.location(in: self).x)
+            let location = touch.location(in: self)
+            let startPoint = touchStartPoint ?? location
             trackedTouch = nil
             coordinator?.handleTouchEnded(
-                translationX: translationX,
+                translation: CGSize(
+                    width: location.x - startPoint.x,
+                    height: location.y - startPoint.y
+                ),
                 hitSurface: "uikit_raw_touch_overlay"
             )
-            touchStartX = nil
+            touchStartPoint = nil
         }
 
         // A palm's cancellation must not tear down the resize the Pencil is
@@ -1162,13 +1258,17 @@ private struct LandscapeEditingVideoCornerHitSurface: UIViewRepresentable {
         override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
             super.touchesCancelled(touches, with: event)
             guard let touch = trackedTouch, touches.contains(touch) else { return }
-            let translationX = touch.location(in: self).x - (touchStartX ?? touch.location(in: self).x)
+            let location = touch.location(in: self)
+            let startPoint = touchStartPoint ?? location
             trackedTouch = nil
             coordinator?.handleTouchCancelled(
-                translationX: translationX,
+                translation: CGSize(
+                    width: location.x - startPoint.x,
+                    height: location.y - startPoint.y
+                ),
                 hitSurface: "uikit_raw_touch_overlay"
             )
-            touchStartX = nil
+            touchStartPoint = nil
         }
     }
 }

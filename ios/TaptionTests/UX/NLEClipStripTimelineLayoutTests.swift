@@ -799,6 +799,22 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(rowSource.contains("row.subtitle_segment."))
     }
 
+    @Test func softwareKeyboardEditingHidesSearchCloseAndTimeTagsButKeepsDelete() throws {
+        let widgetSource = try sourceText("Taption/UI/Release/EditorCanvasView+Widgets.swift")
+        let panelSource = try sourceText("Taption/UI/Release/SubtitleEditorPanelView.swift")
+        let rowSource = try sourceText("Taption/UI/Release/SubtitleEditorRowComponents.swift")
+
+        #expect(widgetSource.contains("hidesTopActions: hidesSoftwareKeyboardEditingChrome"))
+        #expect(widgetSource.contains("hidesTimeTags: hidesSoftwareKeyboardEditingChrome"))
+        #expect(widgetSource.contains(
+            "allowsVideoClose: allowsVideoPlayerClose && !hidesSoftwareKeyboardEditingChrome"
+        ))
+        #expect(panelSource.contains("if !hidesTopActions && !subtitles.isEmpty"))
+        #expect(panelSource.contains("showsTimeTags: !hidesTimeTags"))
+        #expect(rowSource.contains("if showsTimeTags"))
+        #expect(rowSource.contains("button.subtitle_segment_delete."))
+    }
+
     @Test func editorCanvasUsesSingleNLETimelineSnapshotForPlaybackHotPath() throws {
         let contentSource = try sourceText("Taption/ContentView.swift")
         let viewModelSource = try sourceText("Taption/UI/Release/ContentViewModel.swift")
@@ -877,13 +893,14 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(waveformSource.contains("playheadClipRange: playheadClipWaveformRange("))
         #expect(!waveformRenderSource.contains("selectedClipRange"))
         #expect(waveformRenderSource.contains("playheadClipRange?.contains(columnTime) == true"))
-        // The clip-crossing tick moved off the panel into a leaf host so a
-        // crossing no longer re-evaluates the whole panel body (owner
-        // boundary-hitch fix). Pins encode the leaf wiring.
+        // Playback keeps the waveform highlight frozen until pause/stop.
+        // The leaf remains isolated so paused scrub updates do not invalidate
+        // the whole panel body.
         #expect(waveformSource.contains("private struct WaveformPlaybackHighlightedDetailView: View"))
         #expect(waveformSource.contains("@State private var livePlaybackFrame: Int?"))
         #expect(!waveformSource.contains("livePlaybackRefreshRevision"))
         #expect(waveformSource.contains(".onReceive(playTimePublisher)"))
+        #expect(waveformSource.contains("guard !isPlaying else { return }"))
         #expect(waveformSource.contains("guard livePlaybackFrame != frame else { return }"))
         #expect(waveformSource.contains("livePlaybackFrame ?? committedCurrentFrame"))
         #expect(waveformSource.contains("private func playheadClipWaveformRange(currentFrame: Int)"))

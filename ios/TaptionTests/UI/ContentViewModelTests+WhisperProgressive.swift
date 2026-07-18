@@ -248,10 +248,10 @@ extension ContentViewModelTests {
         }
     }
 
-    @Test func livePlaybackPositionSelectsPlayheadSyncedNLEClipForGlobalCanvas() {
+    @Test func livePlaybackPositionDefersPlayheadSyncedNLEClipSelectionUntilStop() {
         var clipSyncFields: [[String: AutomationLogValue]] = []
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
-            if event == "nle_playback_synced_clip_selected" {
+            if event == "nle_playback_stopped_clip_selected" {
                 clipSyncFields.append(fields)
             }
         })
@@ -294,12 +294,17 @@ extension ContentViewModelTests {
 
         #expect(model.silentVideoState.currentFrame == 75)
         #expect(model.videoState.currentFrame == 0)
+        #expect(model.selectedNLEClipID == "clip_0_first")
+        #expect(clipSyncFields.isEmpty)
+
+        model.setPlaybackActive(false)
+
         #expect(model.selectedNLEClipID == "clip_1_second")
         #expect(clipSyncFields.last?["playhead_frame"] == .int(75))
         #expect(clipSyncFields.last?["selected_clip_id"] == .string("clip_1_second"))
     }
 
-    @Test func livePlaybackPositionRepublishesSameFrameWhenClipSelectionChanges() {
+    @Test func livePlaybackPositionDoesNotRepublishSameFrameForClipSelectionDuringPlayback() {
         var publishedPositions: [(currentTime: TimeInterval, currentFrame: Int)] = []
         let model = ContentViewModel(previewMode: false)
         model.videoState = VideoPresentationState(
@@ -348,12 +353,11 @@ extension ContentViewModelTests {
             .sink { publishedPositions.append($0) }
 
         model.publishLivePlaybackPosition(model.silentVideoState)
-        model.selectedNLEClipID = "clip_0_first"
         model.publishLivePlaybackPosition(model.silentVideoState)
 
         withExtendedLifetime(cancellable) {
-            #expect(model.selectedNLEClipID == "clip_1_second")
-            #expect(publishedPositions.map(\.currentFrame) == [75, 75])
+            #expect(model.selectedNLEClipID == "clip_0_first")
+            #expect(publishedPositions.map(\.currentFrame) == [75])
         }
     }
 

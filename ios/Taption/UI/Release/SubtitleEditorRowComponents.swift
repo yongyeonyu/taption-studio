@@ -77,8 +77,10 @@ struct SubtitleEditorTextTapRecognizerOverlay: UIViewRepresentable {
 extension SubtitleEditorRowView {
     var subtitleRow: some View {
         HStack(alignment: .center, spacing: 16) {
-            subtitleTimeTagButton
-                .frame(width: timeTagColumnWidth, alignment: .leading)
+            if showsTimeTags {
+                subtitleTimeTagButton
+                    .frame(width: timeTagColumnWidth, alignment: .leading)
+            }
 
             HStack(alignment: .center, spacing: 12) {
                 if showsSpeakerIcon {
@@ -269,40 +271,42 @@ extension SubtitleEditorRowView {
     var silenceRow: some View {
         let display = timeLabelDisplay
         return HStack(alignment: .center, spacing: 8) {
-            HStack(alignment: .center, spacing: timeTagCellSpacing) {
-                if let startText = display.startText {
-                    Button {
-                        handleTimeTagTap()
-                    } label: {
-                        timeTagTextCell(startText)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(AppUIStrings.selectSubtitleRowTitle)
-                    .accessibilityIdentifier("button.subtitle_gap_start_select.\(displayIndex)")
-                }
-
-                if let endText = display.endText {
-                    Button {
-                        handleTimeTagTap()
-                    } label: {
-                        HStack(alignment: .center, spacing: timeTagCellSpacing) {
-                            if display.showsDivider {
-                                timeTagDivider
-                            }
-
-                            timeTagTextCell(endText)
+            if showsTimeTags {
+                HStack(alignment: .center, spacing: timeTagCellSpacing) {
+                    if let startText = display.startText {
+                        Button {
+                            handleTimeTagTap()
+                        } label: {
+                            timeTagTextCell(startText)
                         }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(AppUIStrings.selectSubtitleRowTitle)
+                        .accessibilityIdentifier("button.subtitle_gap_start_select.\(displayIndex)")
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(AppUIStrings.selectSubtitleRowTitle)
-                    .accessibilityIdentifier("button.subtitle_gap_end_select.\(displayIndex)")
+
+                    if let endText = display.endText {
+                        Button {
+                            handleTimeTagTap()
+                        } label: {
+                            HStack(alignment: .center, spacing: timeTagCellSpacing) {
+                                if display.showsDivider {
+                                    timeTagDivider
+                                }
+
+                                timeTagTextCell(endText)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(AppUIStrings.selectSubtitleRowTitle)
+                        .accessibilityIdentifier("button.subtitle_gap_end_select.\(displayIndex)")
+                    }
                 }
-            }
-            .padding(.horizontal, SubtitleEditorPanelLayoutMetrics.timeTagPairHorizontalInset)
-            .frame(width: timeTagColumnWidth, alignment: .center)
-            .overlay {
-                if display.showsAnyLabel {
-                    timeTagPairFrameBorder
+                .padding(.horizontal, SubtitleEditorPanelLayoutMetrics.timeTagPairHorizontalInset)
+                .frame(width: timeTagColumnWidth, alignment: .center)
+                .overlay {
+                    if display.showsAnyLabel {
+                        timeTagPairFrameBorder
+                    }
                 }
             }
 
@@ -614,8 +618,8 @@ extension SubtitleEditorRowView {
             startSeconds: segment.start,
             endSeconds: segment.end,
             fps: fps,
-            showsStart: editorInterfaceSettings.showsSubtitleStartTime,
-            showsEnd: editorInterfaceSettings.showsSubtitleEndTime,
+            showsStart: showsTimeTags && editorInterfaceSettings.showsSubtitleStartTime,
+            showsEnd: showsTimeTags && editorInterfaceSettings.showsSubtitleEndTime,
             format: editorInterfaceSettings.subtitleTimeDisplayFormat,
             includesCentiseconds: !shouldHideTimeTagCentiseconds
         )

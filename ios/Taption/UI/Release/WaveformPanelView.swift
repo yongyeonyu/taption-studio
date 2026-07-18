@@ -1039,15 +1039,11 @@ nonisolated struct WaveformPanelRenderIdentity: Hashable, Sendable {
 }
 
 
-/// Leaf host for the playhead-clip waveform highlight (owner boundary-hitch
-/// fix, 2026-07-16). The clip-crossing playback tick used to be panel @State,
-/// so every NLE clip crossing re-evaluated the whole WaveformPanelView body
-/// and rebuilt the viewport content closure (ruler, clip boxes) on top of the
-/// waveform Canvas re-raster. Owning the tick here confines a crossing to
-/// this subtree. Pause contract: isPlaying=false (and any committed-frame
-/// change while paused) drops the live frame, so the highlight re-resolves
-/// from the committed playhead frame — the surface syncs to the playhead the
-/// moment playback stops.
+/// Leaf host for the playhead-clip waveform highlight. Playback keeps the
+/// highlight frozen on the clip selected when playback began; clip crossings
+/// must not recolor the waveform or rebuild clip-selection chrome. Pause
+/// drops the frozen frame so the highlight resolves from the committed stop
+/// frame and the stopped clip becomes selected.
 private struct WaveformPlaybackHighlightedDetailView: View {
     let cache: WaveformLowResolutionCache
     let speechRanges: [WaveformSpeechRange]
@@ -1078,6 +1074,7 @@ private struct WaveformPlaybackHighlightedDetailView: View {
             )
         )
         .onReceive(playTimePublisher) { timeInfo in
+            guard !isPlaying else { return }
             let frame = FrameClockSync.clampedFrame(
                 timeInfo.currentFrame,
                 totalFrames: max(totalFrames, 1)
@@ -1109,9 +1106,23 @@ private struct WaveformPlaybackHighlightedDetailView: View {
             }
         }
         .onChange(of: isPlaying) { _, playing in
-            if !playing {
+            if playing {
+                livePlaybackFrame = FrameClockSync.clampedFrame(
+                    committedCurrentFrame,
+                    totalFrames: max(totalFrames, 1)
+                )
+                playbackTickScratch.reset()
+            } else {
                 livePlaybackFrame = nil
                 playbackTickScratch.reset()
+            }
+        }
+        .onAppear {
+            if isPlaying {
+                livePlaybackFrame = FrameClockSync.clampedFrame(
+                    committedCurrentFrame,
+                    totalFrames: max(totalFrames, 1)
+                )
             }
         }
         .onChange(of: sourceName) { _, _ in

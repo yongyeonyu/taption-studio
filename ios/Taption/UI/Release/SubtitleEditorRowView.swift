@@ -33,6 +33,7 @@ struct SubtitleEditorRowView: View, Equatable {
     let subtitleStyleSettings: SubtitleStyleSettings
     let isPremiumActive: Bool
     let showsSpeakerIcon: Bool
+    let showsTimeTags: Bool
     let onSelectRow: (UUID) -> Void
     let onAssignNextSpeaker: (UUID, Int?, Int?) -> Void
     let onEditText: (UUID, String) -> Void
@@ -91,6 +92,7 @@ struct SubtitleEditorRowView: View, Equatable {
         subtitleStyleSettings: SubtitleStyleSettings,
         isPremiumActive: Bool,
         showsSpeakerIcon: Bool,
+        showsTimeTags: Bool = true,
         onSelectRow: @escaping (UUID) -> Void,
         onAssignNextSpeaker: @escaping (UUID, Int?, Int?) -> Void,
         onEditText: @escaping (UUID, String) -> Void,
@@ -131,6 +133,7 @@ struct SubtitleEditorRowView: View, Equatable {
         self.subtitleStyleSettings = subtitleStyleSettings
         self.isPremiumActive = isPremiumActive
         self.showsSpeakerIcon = showsSpeakerIcon
+        self.showsTimeTags = showsTimeTags
         self.onSelectRow = onSelectRow
         self.onAssignNextSpeaker = onAssignNextSpeaker
         self.onEditText = onEditText
@@ -174,6 +177,7 @@ struct SubtitleEditorRowView: View, Equatable {
             lhs.subtitleStyleSettings == rhs.subtitleStyleSettings &&
             lhs.isPremiumActive == rhs.isPremiumActive &&
             lhs.showsSpeakerIcon == rhs.showsSpeakerIcon &&
+            lhs.showsTimeTags == rhs.showsTimeTags &&
             lhs.activeEditingSubtitleEditorID == rhs.activeEditingSubtitleEditorID &&
             lhs.forceTextFocus == rhs.forceTextFocus &&
             lhs.suppressTextFocus == rhs.suppressTextFocus &&

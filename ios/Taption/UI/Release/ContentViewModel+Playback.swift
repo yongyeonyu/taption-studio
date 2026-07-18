@@ -893,11 +893,10 @@ extension ContentViewModel {
     func publishLivePlaybackPosition(
         _ state: VideoPresentationState,
         force: Bool = false,
-        reason: String = "playback_live_position"
+        reason _: String = "playback_live_position"
     ) {
         let frame = max(0, state.currentFrame)
-        let didSyncClip = syncSelectedNLEClipWithPlaybackFrame(frame, reason: reason)
-        guard force || didSyncClip || lastLivePlaybackPositionPublishFrame != frame else {
+        guard force || lastLivePlaybackPositionPublishFrame != frame else {
             return
         }
         lastLivePlaybackPositionPublishFrame = frame
@@ -908,8 +907,9 @@ extension ContentViewModel {
     }
 
     @discardableResult
-    func syncSelectedNLEClipWithPlaybackFrame(_ frame: Int, reason: String) -> Bool {
-        guard isPlaying || playbackController.isPlaying,
+    func syncSelectedNLEClipAfterPlaybackStop(_ frame: Int, reason: String) -> Bool {
+        guard !isPlaying,
+              !playbackController.isPlaying,
               nleTimelineClips.count > 1,
               let syncedClipID = syncedNLEClipID(at: frame),
               syncedClipID != selectedNLEClipID else {
@@ -918,7 +918,7 @@ extension ContentViewModel {
         let previousClipID = selectedNLEClipID
         selectedNLEClipID = syncedClipID
         logAutomation(
-            "nle_playback_synced_clip_selected",
+            "nle_playback_stopped_clip_selected",
             fields: [
                 "reason": .string(reason),
                 "playhead_frame": .int(frame),
@@ -1165,6 +1165,10 @@ extension ContentViewModel {
             resetPlaybackVisualActiveSubtitleState()
             videoState = silentVideoState
             flushDeferredPlaybackSelectionSyncIfNeeded(reason: "playback_stopped")
+            _ = syncSelectedNLEClipAfterPlaybackStop(
+                videoState.currentFrame,
+                reason: "playback_stopped"
+            )
             playbackEditingSessionSelectionFollowActive = false
             let flushedTimelineCache = flushDeferredPlaybackTimelineCacheInvalidationIfNeeded(reason: "playback_stopped")
             flushDeferredPlayheadSnapCandidateRefreshIfNeeded(reason: "playback_stopped")

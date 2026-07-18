@@ -355,6 +355,7 @@ struct EditorCanvasView: View {
     @State var suppressTimelineInlineTextFocusDuringUserNavigation = false
     @State var activeEditorLayoutPreference: EditorWidgetLayoutPreference?
     @State var activeLandscapeEditingVideoStartX: CGFloat?
+    @State var activeLandscapeEditingVideoBottomY: CGFloat?
     @State var liveSubtitleStyleSettings: SubtitleStyleSettings?
     @State var didRequestForcedSubtitleSplitPopup = false
     @State var didRequestForcedSilencePlayheadAddPopup = false
@@ -760,6 +761,7 @@ struct EditorCanvasView: View {
                         from: layoutKeyboardHeight
                     ),
                     videoStartX: activeLandscapeEditingVideoStartX,
+                    videoBottomY: activeLandscapeEditingVideoBottomY,
                     sourceAspectRatio: videoSourceAspectRatio
                 )
                 : nil

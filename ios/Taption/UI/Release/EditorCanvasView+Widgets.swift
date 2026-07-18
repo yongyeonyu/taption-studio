@@ -438,6 +438,11 @@ extension EditorCanvasView {
     ) -> some View {
         switch kind {
         case .subtitleEditor:
+            let hidesSoftwareKeyboardEditingChrome =
+                SubtitleEditorEditingChromePolicy.hidesAuxiliaryChrome(
+                    editorUIMode: editorUIMode,
+                    keyboardHeight: layoutKeyboardHeight
+                )
             let suppressSubtitleEditorRowTextFocus = editingTimelineSubtitleID != nil
                 || isTimelineSubtitleTextFocused
                 || isPlaying
@@ -477,6 +482,8 @@ extension EditorCanvasView {
                 isPremiumActive: isPremiumActive,
                 showsSpeakerIcon: featureAccessSnapshot.speakerSettings.isVisible,
                 allowsEditing: timelineEditingGateOverride ?? allowsSubtitleTimelineEditingAtCurrentZoom,
+                hidesTopActions: hidesSoftwareKeyboardEditingChrome,
+                hidesTimeTags: hidesSoftwareKeyboardEditingChrome,
                 onSelectSubtitle: { segmentID in
                     if !handlePlaybackSuspendedSubtitleRowTap(
                         segmentID,
@@ -558,6 +565,11 @@ extension EditorCanvasView {
             .environment(\.editorInterfaceSettings, editorInterfaceSettings)
         case .videoPlayer:
             let preservesVideoKeyboardOnTouch = isEditingOrRetainingKeyboard(editorUIMode: editorUIMode)
+            let hidesSoftwareKeyboardEditingChrome =
+                SubtitleEditorEditingChromePolicy.hidesAuxiliaryChrome(
+                    editorUIMode: editorUIMode,
+                    keyboardHeight: layoutKeyboardHeight
+                )
             VideoPlayerPanelView(
                 player: player,
                 videoState: videoState,
@@ -597,7 +609,7 @@ extension EditorCanvasView {
                 },
                 onRequestVideoInfo: requestVideoInfo,
                 clipDeletionConfirmation: videoPlayerClipDeletionConfirmation,
-                allowsVideoClose: allowsVideoPlayerClose,
+                allowsVideoClose: allowsVideoPlayerClose && !hidesSoftwareKeyboardEditingChrome,
                 onCloseVideo: {
                     _ = endSubtitleEditorTextEditingForVideoWidgetTouch()
                     onCloseVideo()

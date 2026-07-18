@@ -25,6 +25,8 @@ extension EditorFrameLayout {
     nonisolated static let landscapeEditingMainPlaybackHalfWidth: CGFloat = 20
     nonisolated static let landscapeEditingMainPlaybackMaxY: CGFloat = 18
     nonisolated static let landscapeEditingVideoCompactWidthThreshold: CGFloat = 520
+    nonisolated static let landscapeEditingMinimumVideoHeight: CGFloat = 44
+    nonisolated static let landscapeEditingMinimumSubtitleEditorHeight: CGFloat = 96
 
     // With the redundant edit-mode top band removed, the timeline starts at
     // the safe-area content top. Its global-canvas bottom leaves the remaining
@@ -90,6 +92,7 @@ extension EditorFrameLayout {
         topReservedHeight: CGFloat,
         keyboardHeight: CGFloat,
         videoStartX: CGFloat? = nil,
+        videoBottomY: CGFloat? = nil,
         sourceAspectRatio: CGFloat? = nil
     ) -> EditorFrameLayout? {
         guard keyboardHeight > 80,
@@ -122,18 +125,27 @@ extension EditorFrameLayout {
             percentRects: landscapeEditingPercentRects(forVideoStartX: resolvedVideoStartX),
             orderedKinds: landscapeEditingOrder
         )
-        return anchoringVideoAndControlColumnToRenderedWaveformBottom(base)
+        return anchoringVideoAndControlColumnToRenderedWaveformBottom(
+            base,
+            videoBottomY: videoBottomY
+        )
     }
 
     /// Re-anchor the left video widget bottom to the rendered waveform bottom,
     /// begin the left subtitle editor directly below it, then place the right
     /// zoom/special column below the complete global-segment strip.
     nonisolated static func anchoringVideoAndControlColumnToRenderedWaveformBottom(
-        _ layout: EditorFrameLayout
+        _ layout: EditorFrameLayout,
+        videoBottomY: CGFloat? = nil
     ) -> EditorFrameLayout {
         guard let timeline = layout.slot(for: .timelineStack) else { return layout }
         let waveformBottomY = timeline.frame.minY
             + landscapeEditingWaveformHeight(forTimelineStackHeight: timeline.frame.height)
+        let resolvedVideoBottomY = clampedLandscapeEditingVideoBottomY(
+            videoBottomY ?? waveformBottomY,
+            frameTopY: layout.frameTopY,
+            keyboardTopY: layout.keyboardTopY
+        )
         let globalSegmentBottomY = timeline.frame.maxY
         let zoomHeight = max(1, (landscapeEditingZoomWidgetHeight / 100) * layout.frameHeight)
         let keyboardTopY = layout.keyboardTopY
@@ -148,7 +160,7 @@ extension EditorFrameLayout {
                         x: slot.frame.minX,
                         y: top,
                         width: slot.frame.width,
-                        height: max(1, waveformBottomY - top)
+                        height: max(1, resolvedVideoBottomY - top)
                     )
                 )
             case .subtitleEditor:
@@ -157,9 +169,9 @@ extension EditorFrameLayout {
                     percentRect: slot.percentRect,
                     frame: CGRect(
                         x: slot.frame.minX,
-                        y: waveformBottomY,
+                        y: resolvedVideoBottomY,
                         width: slot.frame.width,
-                        height: max(1, keyboardTopY - waveformBottomY)
+                        height: max(1, keyboardTopY - resolvedVideoBottomY)
                     )
                 )
             case .zoomWidget:
@@ -301,6 +313,22 @@ extension EditorFrameLayout {
             max(value, landscapeEditingMinimumVideoStartX),
             landscapeEditingMaximumVideoStartX
         )
+    }
+
+    nonisolated static func clampedLandscapeEditingVideoBottomY(
+        _ value: CGFloat,
+        frameTopY: CGFloat,
+        keyboardTopY: CGFloat
+    ) -> CGFloat {
+        let maximumBottomY = max(
+            frameTopY + 1,
+            keyboardTopY - landscapeEditingMinimumSubtitleEditorHeight
+        )
+        let minimumBottomY = min(
+            maximumBottomY,
+            frameTopY + landscapeEditingMinimumVideoHeight
+        )
+        return min(max(value, minimumBottomY), maximumBottomY)
     }
 
     nonisolated static func landscapeEditingVideoStartX(

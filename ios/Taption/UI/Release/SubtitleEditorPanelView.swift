@@ -42,6 +42,8 @@ struct SubtitleEditorPanelView: View {
     let isPremiumActive: Bool
     let showsSpeakerIcon: Bool
     let allowsEditing: Bool
+    var hidesTopActions = false
+    var hidesTimeTags = false
     let onSelectSubtitle: (UUID) -> Void
     let onAssignNextSpeaker: (UUID, Int?, Int?) -> Void
     let onEditText: (UUID, String) -> Void
@@ -105,12 +107,14 @@ struct SubtitleEditorPanelView: View {
     @Environment(\.displayScale) private var displayScale
 
     var body: some View {
+        let rowTextLayoutWidth = scrollViewportWidth
+            + (hidesTimeTags ? SubtitleEditorPanelLayoutMetrics.timeTagColumnWidth : 0)
         let viewportResolution = viewportWindowCache.resolve(
             subtitlesRevision: subtitlesRevision,
             subtitles: subtitles,
             settings: editorInterfaceSettings,
             maxLineCount: subtitleEditorDisplayMaxLineCount,
-            layoutWidth: scrollViewportWidth,
+            layoutWidth: rowTextLayoutWidth,
             displayScale: displayScale,
             textLayoutCache: rowTextLayoutCache,
             contentOffsetY: scrollOffsetY,
@@ -313,12 +317,12 @@ struct SubtitleEditorPanelView: View {
             }
         }
         .overlay(alignment: .topTrailing) {
-            if !subtitles.isEmpty && !isSearchPresented {
+            if !hidesTopActions && !subtitles.isEmpty && !isSearchPresented {
                 subtitleEditorTopActions
             }
         }
         .overlay(alignment: .top) {
-            if isSearchPresented {
+            if !hidesTopActions && isSearchPresented {
                 searchOverlay
             }
         }
@@ -345,6 +349,12 @@ struct SubtitleEditorPanelView: View {
             if !isPlaying {
                 playbackBusOverride = nil
             }
+        }
+        .onChange(of: hidesTopActions) { _, hidesActions in
+            guard hidesActions else { return }
+            searchQuery = ""
+            isSearchPresented = false
+            isSearchFieldFocused = false
         }
     }
 
@@ -404,7 +414,8 @@ struct SubtitleEditorPanelView: View {
                 segment: segment,
                 displayIndex: displayIndex,
                 textLayoutCache: rowTextLayoutCache,
-                textLayoutWidth: scrollViewportWidth,
+                textLayoutWidth: scrollViewportWidth
+                    + (hidesTimeTags ? SubtitleEditorPanelLayoutMetrics.timeTagColumnWidth : 0),
                 textLayoutDisplayScale: displayScale,
                 isActive: isActive,
                 isSelected: isSelected,
@@ -416,6 +427,7 @@ struct SubtitleEditorPanelView: View {
                 subtitleStyleSettings: subtitleStyleSettings,
                 isPremiumActive: isPremiumActive,
                 showsSpeakerIcon: showsSpeakerIcon,
+                showsTimeTags: !hidesTimeTags,
                 onSelectRow: onSelectSubtitle,
                 onAssignNextSpeaker: onAssignNextSpeaker,
                 onEditText: onEditText,

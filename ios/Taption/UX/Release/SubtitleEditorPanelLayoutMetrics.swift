@@ -11,6 +11,15 @@ enum EditorViewportWindowingFeature {
     ] != "0"
 }
 
+nonisolated enum SubtitleEditorEditingChromePolicy {
+    static func hidesAuxiliaryChrome(
+        editorUIMode: EditorUIMode?,
+        keyboardHeight: CGFloat
+    ) -> Bool {
+        editorUIMode?.isEditing == true && keyboardHeight > 80
+    }
+}
+
 nonisolated struct SubtitleEditorRowTextLayout: Equatable {
     let displayLines: [String]
     let rowHeight: CGFloat

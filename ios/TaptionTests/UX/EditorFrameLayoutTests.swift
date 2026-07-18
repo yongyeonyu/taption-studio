@@ -60,6 +60,31 @@ struct EditorFrameLayoutTests {
         #expect(layout.validatesNoOverlaps(allowingOverlapFor: [.mainPlayback, .timelineStack]))
     }
 
+    @Test func landscapeEditingVideoBottomDragGrowsVideoAndShrinksEditor() throws {
+        let baseline = try #require(EditorFrameLayout.landscapeEditing(
+            containerSize: CGSize(width: 1000, height: 800),
+            topReservedHeight: 100,
+            keyboardHeight: 300
+        ))
+        let baselineVideo = try #require(baseline.slot(for: .videoPlayer)?.frame)
+        let baselineEditor = try #require(baseline.slot(for: .subtitleEditor)?.frame)
+        let draggedBottomY = baselineVideo.maxY + 60
+        let resized = try #require(EditorFrameLayout.landscapeEditing(
+            containerSize: CGSize(width: 1000, height: 800),
+            topReservedHeight: 100,
+            keyboardHeight: 300,
+            videoBottomY: draggedBottomY
+        ))
+        let resizedVideo = try #require(resized.slot(for: .videoPlayer)?.frame)
+        let resizedEditor = try #require(resized.slot(for: .subtitleEditor)?.frame)
+
+        #expect(abs(resizedVideo.maxY - draggedBottomY) <= 0.001)
+        #expect(resizedVideo.height == baselineVideo.height + 60)
+        #expect(resizedEditor.minY == resizedVideo.maxY)
+        #expect(resizedEditor.height == baselineEditor.height - 60)
+        #expect(resizedEditor.maxY == baselineEditor.maxY)
+    }
+
     @Test func landscapeEditingKeepsPercentContractsAndFrameOrderStable() throws {
         let layout = try #require(EditorFrameLayout.landscapeEditing(
             containerSize: CGSize(width: 1366, height: 1024),
