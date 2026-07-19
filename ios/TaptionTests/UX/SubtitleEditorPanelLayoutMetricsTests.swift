@@ -52,8 +52,15 @@ struct SubtitleEditorPanelLayoutMetricsTests {
         )
         #expect(SubtitleEditorPanelLayoutMetrics.timeTagColumnWidth == 110)
         #expect(SubtitleEditorPanelLayoutMetrics.timeTagPairHorizontalInset == 7)
-        #expect(SubtitleEditorPanelLayoutMetrics.selectionSafeHorizontalInset == 1)
+        #expect(SubtitleEditorPanelLayoutMetrics.selectionChromeVisibleLeadingMargin == 1)
+        #expect(SubtitleEditorPanelLayoutMetrics.selectionChromeStrokeWidth == 2)
+        #expect(
+            SubtitleEditorPanelLayoutMetrics.selectionSafeHorizontalInset
+                - SubtitleEditorPanelLayoutMetrics.selectionChromeStrokeWidth / 2
+                == 1
+        )
         #expect(SubtitleEditorPanelLayoutMetrics.timeTagCellSpacing == 5)
+        #expect(SubtitleEditorPanelLayoutMetrics.timeTagPairWidthScale == 0.97)
         #expect(SubtitleEditorPanelLayoutMetrics.selectionSafeVerticalInset == 3)
         #expect(
             SubtitleEditorPanelLayoutMetrics.selectionChromeLeadingOverflow
@@ -78,6 +85,21 @@ struct SubtitleEditorPanelLayoutMetricsTests {
 
         #expect(abs(twoCellWidth - 45.1) < 0.001)
         #expect(oneCellWidth == 96)
+    }
+
+    @Test func twoTimeTagsMoveThreePercentCloserWithoutChangingSingleTagWidth() {
+        let baseWidth: CGFloat = 200
+        let pairWidth = SubtitleEditorPanelLayoutMetrics.tightenedTimeTagColumnWidth(
+            baseWidth: baseWidth,
+            visibleCellCount: 2
+        )
+        let singleWidth = SubtitleEditorPanelLayoutMetrics.tightenedTimeTagColumnWidth(
+            baseWidth: baseWidth,
+            visibleCellCount: 1
+        )
+
+        #expect(abs(pairWidth - 194) < 0.001)
+        #expect(singleWidth == baseWidth)
     }
 
     @Test func rowContentHeightMatchesSubtitleRows() {

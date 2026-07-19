@@ -48,7 +48,6 @@ nonisolated struct PlayheadHandleDragDetentResolution: Equatable, Sendable {
 }
 
 nonisolated enum SubtitleSegmentSliceGesture {
-    static let defaultSegmentHeight: CGFloat = 70
     static let playheadSliceSplitThreshold: CGFloat = 34
     // Delete requires a clearly deliberate pull well past the split detent so a
     // single continuous drag firmly stops at split (~50%) and never slides into

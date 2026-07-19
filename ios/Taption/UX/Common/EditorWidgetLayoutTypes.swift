@@ -8,7 +8,6 @@ nonisolated enum EditorLayoutSplitHandleMetrics {
     /// stroke of the ㄴ handle. The handle touch target begins 26pt above the
     /// player bottom and its visible stroke begins 6pt inside that target.
     static let videoBadgeBottomInset: CGFloat = 20
-    static let verticalHandleLength: CGFloat = 92
     static let horizontalHandleLength: CGFloat = 92 * 0.7
     /// Owner 2026-07-18 absolute center contract: the normal-mode "ㄴ" corner,
     /// subtitle split/scroll rail and fixed playhead tail all share the exact

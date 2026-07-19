@@ -1782,7 +1782,8 @@ final class ContentViewModel: ObservableObject {
                 autosaveContext: autosaveContext,
                 lastTemporarySaveAt: temporarySaveAt,
                 videoPath: mediaDescriptor.videoPath,
-                thumbnailFrame: mediaDescriptor.posterFrame
+                thumbnailFrame: mediaDescriptor.posterFrame,
+                photoLibraryVideoIdentifier: mediaDescriptor.photoLibraryIdentifier
             )
         }
     }

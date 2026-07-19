@@ -17,10 +17,6 @@ nonisolated struct PlayheadSliceTemporalDetentState: Equatable, Sendable {
     private(set) var centerCaughtAt: TimeInterval?
     private(set) var pendingDirection = 0
 
-    var isSplitDwellActive: Bool {
-        caughtAt != nil
-    }
-
     var isCenterDwellActive: Bool {
         centerCaughtAt != nil
     }

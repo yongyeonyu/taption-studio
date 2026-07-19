@@ -5,7 +5,6 @@ enum SubtitleSegmentDragPreviewPolicy {
     // Product contract: whole-segment move should map drag distance directly to preview movement.
     // Keep 1:1 response for better preview responsiveness.
     static let wholeSegmentMoveTranslationDamping: CGFloat = 1.0
-    static let wholeSegmentMoveEnableMagnetSnapping = false
 
     enum MoveCursorDirection: Sendable {
         case left

@@ -3,7 +3,6 @@ import Foundation
 
 enum TimelineTrackpadCompletionPolicy {
     static let focusSettleStepCount = 8
-    static let focusSettleDuration: TimeInterval = 0.24
     private static let defaultFocusSettleEasedProgress: [CGFloat] = [
         0.234375,
         0.4375,

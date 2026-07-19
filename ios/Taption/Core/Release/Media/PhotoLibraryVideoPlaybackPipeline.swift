@@ -56,7 +56,7 @@ enum PhotoLibraryVideoPlaybackPipeline {
         )
     }
 
-    static func candidateLocalIdentifiers(from localIdentifier: String?) -> [String] {
+    nonisolated static func candidateLocalIdentifiers(from localIdentifier: String?) -> [String] {
         guard let localIdentifier else { return [] }
         let trimmed = localIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return [] }

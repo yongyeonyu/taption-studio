@@ -1,28 +1,6 @@
 import SwiftUI
 
 extension EditorCanvasView {
-    func requestVoiceInputBoundaryPanel() {
-        switch VoiceInputMenuContextResolver.boundaryButtonAction(
-            isVoiceScriptModeActive: voiceScriptState.isActive,
-            hasActiveSpeechSession: voiceInputSpeechSessionState != nil,
-            isPremiumActive: isPremiumActive,
-            directTargetSegmentID: directVoiceInputTargetSegmentID
-        ) {
-        case .exitCurrentMode:
-            cancelVoiceInputPanels()
-            onStopVoiceScriptAuthoring()
-            return
-        case .presentPremiumPrompt:
-            presentPremiumFeaturePrompt(.speechRecognition)
-            return
-        case .startDirectInput(let targetSegmentID):
-            beginDirectVoiceInputMode(targetSegmentID: targetSegmentID)
-            return
-        case .noTarget:
-            return
-        }
-    }
-
     func beginDirectVoiceInputMode() {
         guard let targetSegmentID = directVoiceInputTargetSegmentID else { return }
         beginDirectVoiceInputMode(targetSegmentID: targetSegmentID)

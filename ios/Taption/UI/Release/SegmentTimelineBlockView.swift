@@ -440,14 +440,6 @@ struct SegmentTimelineBlockView: View, Equatable {
     }
 
     @ViewBuilder
-    private var gapChromeOverlay: some View {
-        if drawsCanvasChrome {
-            RoundedRectangle(cornerRadius: 0)
-                .strokeBorder(editorInterfaceSettings.palette.gapStroke, lineWidth: 1)
-        }
-    }
-
-    @ViewBuilder
     private var segmentChromeOverlay: some View {
         if drawsCanvasChrome {
             if isSliceDeleteActive {
@@ -484,17 +476,6 @@ struct SegmentTimelineBlockView: View, Equatable {
                     .strokeBorder(overlayColor, lineWidth: overlayLineWidth)
             }
             }
-        }
-    }
-
-    @ViewBuilder
-    var gapTapRecognizerOverlay: some View {
-        if !isInteractionLocked && !isTextEditing && !allowsBodyDrag {
-            TimelineSegmentTapRecognizerOverlay(
-                onSingleTap: handleGapSingleTap,
-                onDoubleTap: {}
-            )
-            .allowsHitTesting(true)
         }
     }
 
@@ -637,10 +618,6 @@ struct SegmentTimelineBlockView: View, Equatable {
 
     private var hasRecognizedVoiceInputText: Bool {
         VoiceInputPlaceholderPolicy.isRecognizedTranscript(block.segment)
-    }
-
-    private var segmentBlockHeightForTimeline: CGFloat {
-        EditorTextScaleMetrics.timelineSegmentBlockHeight(for: editorInterfaceSettings)
     }
 
     private func scheduleTextCommit(for newValue: String) {

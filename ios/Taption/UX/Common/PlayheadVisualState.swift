@@ -472,7 +472,6 @@ nonisolated struct TimelineCollapsedSubtitlePopupPlacement: Equatable, Sendable 
     static let sideInset: CGFloat = 6
     static let preferredWidth: CGFloat = 280
     static let popupHeight: CGFloat = 64
-    static let verticalGap: CGFloat = 4
 
     nonisolated static func resolve(
         playheadScreenX: CGFloat,

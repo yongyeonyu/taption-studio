@@ -221,8 +221,16 @@ enum SubtitleEditorPanelLayoutMetrics {
     static let subtitleTextFixedLaneBudget: CGFloat = 104
     /// Symmetric breathing room inside the start/end time-pair border.
     static let timeTagPairHorizontalInset: CGFloat = 7
-    static let selectionSafeHorizontalInset: CGFloat = 1
+    /// The selected-row stroke is centered on its path. Keep one visible pixel
+    /// outside that stroke so the leading edge is never clipped by the panel.
+    static let selectionChromeVisibleLeadingMargin: CGFloat = 1
+    static let selectionChromeStrokeWidth: CGFloat = 2
+    static let selectionSafeHorizontalInset: CGFloat =
+        selectionChromeVisibleLeadingMargin + selectionChromeStrokeWidth / 2
     static let timeTagCellSpacing: CGFloat = 5
+    /// Bring the start/end timestamp centers slightly closer without changing
+    /// the single-tag layout used when one timestamp is hidden.
+    static let timeTagPairWidthScale: CGFloat = 0.97
     static let selectionSafeVerticalInset: CGFloat = 3
     /// Content keeps its readable inset while selection chrome reaches the
     /// physical leading edge of the subtitle editor.
@@ -254,6 +262,14 @@ enum SubtitleEditorPanelLayoutMetrics {
             return max(42, contentWidth)
         }
         return max(42, (contentWidth - spacing - dividerWidth) / 2)
+    }
+
+    static func tightenedTimeTagColumnWidth(
+        baseWidth: CGFloat,
+        visibleCellCount: Int
+    ) -> CGFloat {
+        guard visibleCellCount > 1 else { return baseWidth }
+        return baseWidth * timeTagPairWidthScale
     }
 
     static func rowHeight(

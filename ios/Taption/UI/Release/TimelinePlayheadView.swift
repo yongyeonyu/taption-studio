@@ -967,10 +967,6 @@ struct PlayheadInteractiveSliceOverlay: View {
         guideResolution(for: currentSliceOffsetY).centerY
     }
 
-    private var draggingKnobTopY: CGFloat {
-        draggingKnobCenterY - CGFloat(PlayheadVisualState.subtitleTrackMarkerDiameter / 2)
-    }
-
     private var guideLineEndY: CGFloat {
         switch currentGuideAction {
         case .clipBoundaryDelete:
@@ -993,16 +989,6 @@ struct PlayheadInteractiveSliceOverlay: View {
             return 0.3 + 0.7 * Double(progress)
         }
         return 0.3
-    }
-
-    private var subtitleOvalHandleVisibleHeight: CGFloat {
-        min(
-            ovalHandleTouchHeight,
-            max(
-                CGFloat(PlayheadVisualState.subtitleTrackMarkerDiameter) * 1.7,
-                segmentBlockHeight * 0.82
-            )
-        )
     }
 
     private var isCommitAvailable: Bool {

@@ -243,7 +243,7 @@ struct SubtitleEditorRowView: View, Equatable {
                 RoundedRectangle(cornerRadius: 0)
                     .stroke(
                         overlapAccent.opacity(selectionChromeRole == .overlapSelected ? 1.0 : 0.5),
-                        lineWidth: 2
+                        lineWidth: SubtitleEditorPanelLayoutMetrics.selectionChromeStrokeWidth
                     )
                     .padding(.leading, -SubtitleEditorPanelLayoutMetrics.selectionChromeLeadingOverflow)
                     .padding(.horizontal, SubtitleEditorPanelLayoutMetrics.selectionSafeHorizontalInset)
@@ -254,7 +254,7 @@ struct SubtitleEditorRowView: View, Equatable {
                         segment.isGap
                             ? editorInterfaceSettings.palette.selectedGapStroke
                             : editorInterfaceSettings.palette.accentPrimary.opacity(0.95),
-                        lineWidth: 2
+                        lineWidth: SubtitleEditorPanelLayoutMetrics.selectionChromeStrokeWidth
                     )
                     .padding(.leading, -SubtitleEditorPanelLayoutMetrics.selectionChromeLeadingOverflow)
                     .padding(.horizontal, SubtitleEditorPanelLayoutMetrics.selectionSafeHorizontalInset)

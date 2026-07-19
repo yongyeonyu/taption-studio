@@ -1,15 +1,22 @@
 import Testing
+import SwiftUI
 import UIKit
 
 @testable import Taption
 
 struct SubtitleSegmentEditingPresentationPolicyTests {
-    @Test func editorTextCentersOnlyWhileEditing() {
+    @Test func editorTextKeepsNormalLeadingAlignmentWhileEditing() {
         #expect(
-            SubtitleSegmentEditingPresentationPolicy.editorTextAlignment(isEditing: true) == .center
+            SubtitleSegmentEditingPresentationPolicy.editorTextAlignment(isEditing: true) == .left
         )
         #expect(
             SubtitleSegmentEditingPresentationPolicy.editorTextAlignment(isEditing: false) == .left
+        )
+        #expect(
+            SubtitleSegmentEditingPresentationPolicy.editorFrameAlignment(isEditing: true) == .leading
+        )
+        #expect(
+            SubtitleSegmentEditingPresentationPolicy.editorFrameAlignment(isEditing: false) == .leading
         )
     }
 

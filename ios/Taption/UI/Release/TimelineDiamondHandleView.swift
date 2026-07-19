@@ -686,7 +686,6 @@ struct DiamondHandleView: View {
 enum BoundaryHandleInteractionTuning {
     static let maxVisibleDurationForArrows: TimeInterval = 60
     static let touchTargetSize: CGFloat = 52
-    static let diamondWidgetCenterY: CGFloat = touchTargetSize / 2
     static let arrowVisibleWidth: CGFloat = SubtitleBoundaryArrowMetrics.visibleWidth
     static let arrowVisibleHeight: CGFloat = SubtitleBoundaryArrowMetrics.visibleHeight
     static let arrowInteriorInset: CGFloat = 6

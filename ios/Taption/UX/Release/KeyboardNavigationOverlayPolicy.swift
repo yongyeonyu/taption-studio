@@ -17,9 +17,6 @@ nonisolated enum KeyboardNavigationOverlayMode: String, Equatable, Sendable {
         }
     }
 
-    var supportsVerticalNavigation: Bool {
-        true
-    }
 }
 
 nonisolated enum GlobalCanvasScrubGesturePriorityPolicy {

@@ -84,7 +84,6 @@ nonisolated struct RecognitionDraftSubtitlePacket: Identifiable, Equatable, Send
 
 nonisolated struct RecognitionResourceMetricPacket: Equatable, Sendable {
     let jobID: UUID
-    let rtf: Double?
     let memoryBytes: Int?
     let batteryLevel: Double?
     let thermalState: String

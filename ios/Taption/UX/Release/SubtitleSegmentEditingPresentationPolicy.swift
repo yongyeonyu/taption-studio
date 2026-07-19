@@ -2,12 +2,12 @@ import SwiftUI
 import UIKit
 
 enum SubtitleSegmentEditingPresentationPolicy {
-    static func editorTextAlignment(isEditing: Bool) -> NSTextAlignment {
-        isEditing ? .center : .left
+    static func editorTextAlignment(isEditing _: Bool) -> NSTextAlignment {
+        .left
     }
 
-    static func editorFrameAlignment(isEditing: Bool) -> Alignment {
-        isEditing ? .center : .leading
+    static func editorFrameAlignment(isEditing _: Bool) -> Alignment {
+        .leading
     }
 
     static func supportsDirectBoundaryEditing(

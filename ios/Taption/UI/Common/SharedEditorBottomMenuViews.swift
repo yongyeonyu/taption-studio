@@ -121,20 +121,6 @@ struct BottomMenuBarView: View {
     @Environment(\.appUILocalization) private var appUILocalization
     @State private var voiceBlinkActive = false
     @State private var voiceBlinkTimer: Timer?
-    private let compactTransportButtonSize: CGFloat = 58 * 0.7
-    private let expandedTransportButtonSize: CGFloat = 62 * 0.7
-    private let compactTransportIconSize: CGFloat = 42 * 0.7
-    private let expandedTransportIconSize: CGFloat = 44 * 0.7
-    private let compactBarVerticalPadding: CGFloat = 2
-    private let expandedBarVerticalPadding: CGFloat = 2
-    private let compactBarBottomPadding: CGFloat = 1
-    private let expandedBarBottomPadding: CGFloat = 1
-    // Widened per button: 406/430 (6) -> 474/502 (7, scissors) -> 542/574
-    // (8, pencil — review C1: the 07-18 pencil overflowed the 7-button box).
-    private let compactTransportReserveWidth: CGFloat = 542 * 0.7
-    private let expandedTransportReserveWidth: CGFloat = 574 * 0.7
-    private let compactTransportVerticalLift: CGFloat = 8 * 0.7
-    private let expandedTransportVerticalLift: CGFloat = 12 * 0.7
     private let compactTransportHorizontalSpacing: CGFloat = 5 * 0.7
     private let expandedTransportHorizontalSpacing: CGFloat = 6 * 0.7
     private let footerSideButtonSize: CGFloat = 30

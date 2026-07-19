@@ -54,8 +54,41 @@ final class ProjectThumbnailProvider {
         return image
     }
 
+    func cachedThumbnail(forPhotoLibraryIdentifier identifier: String, frame: Int?) -> UIImage? {
+        cache.object(forKey: Self.photoCacheKey(identifier: identifier, frame: frame) as NSString)
+    }
+
+    func thumbnail(forPhotoLibraryIdentifier identifier: String, frame: Int?) async -> UIImage? {
+        let cacheKey = Self.photoCacheKey(identifier: identifier, frame: frame)
+        if let cached = cache.object(forKey: cacheKey as NSString) {
+            return cached
+        }
+        if let existing = inFlight[cacheKey] {
+            return await existing.value
+        }
+        let task = Task<UIImage?, Never> {
+            guard let playbackAsset = try? await PhotoLibraryVideoPlaybackPipeline.load(
+                localIdentifier: identifier
+            ) else {
+                return nil
+            }
+            return await Self.generatePoster(for: playbackAsset.asset, frame: frame)
+        }
+        inFlight[cacheKey] = task
+        let image = await task.value
+        inFlight[cacheKey] = nil
+        if let image {
+            cache.setObject(image, forKey: cacheKey as NSString)
+        }
+        return image
+    }
+
     nonisolated private static func cacheKey(path: String, frame: Int?) -> String {
-        "\(path)|frame=\(max(0, frame ?? 0))"
+        "file|\(path)|frame=\(max(0, frame ?? 0))"
+    }
+
+    nonisolated private static func photoCacheKey(identifier: String, frame: Int?) -> String {
+        "photos|\(identifier)|frame=\(max(0, frame ?? 0))"
     }
 
     /// Decodes a single poster frame. `nonisolated` so the AVFoundation work runs
@@ -70,6 +103,13 @@ final class ProjectThumbnailProvider {
         guard FileManager.default.fileExists(atPath: url.path) else { return nil }
 
         let asset = AVURLAsset(url: url)
+        return await generatePoster(for: asset, frame: frame)
+    }
+
+    nonisolated private static func generatePoster(
+        for asset: AVAsset,
+        frame: Int?
+    ) async -> UIImage? {
         let generator = AVAssetImageGenerator(asset: asset)
         generator.appliesPreferredTrackTransform = true
         generator.maximumSize = posterSize
@@ -114,6 +154,7 @@ final class ProjectThumbnailProvider {
 /// body evaluation.
 nonisolated struct ProjectBrowserMediaDescriptor: Equatable, Sendable {
     let videoPath: String?
+    let photoLibraryIdentifier: String?
     let posterFrame: Int?
 }
 
@@ -141,7 +182,14 @@ nonisolated enum ProjectBrowserVideoPathResolver {
                     case lastPlayheadFrame = "last_playhead_frame"
                 }
             }
+            struct Media: Decodable {
+                let photoLibraryIdentifier: String?
+                enum CodingKeys: String, CodingKey {
+                    case photoLibraryIdentifier = "photo_library_identifier"
+                }
+            }
             let editor: Editor?
+            let media: Media?
         }
         let clips: [Clip]
         let editEnvironment: EditEnvironment?
@@ -179,24 +227,106 @@ nonisolated enum ProjectBrowserVideoPathResolver {
         )
         guard let data = try? Data(contentsOf: sidecarURL),
               let probe = try? JSONDecoder().decode(SidecarClipsProbe.self, from: data) else {
-            return ProjectBrowserMediaDescriptor(videoPath: nil, posterFrame: nil)
+            return ProjectBrowserMediaDescriptor(
+                videoPath: nil,
+                photoLibraryIdentifier: nil,
+                posterFrame: nil
+            )
         }
         let posterFrame = probe.editEnvironment?.editor?.lastPlayheadFrame
+        let persistedPhotoIdentifier = probe.editEnvironment?.media?.photoLibraryIdentifier
         for clip in probe.clips {
-            guard let raw = clip.sourceURL,
-                  let url = URL(string: raw),
-                  url.isFileURL else {
+            guard let raw = clip.sourceURL else {
                 continue
             }
-            let path = url.standardizedFileURL.path
-            if FileManager.default.fileExists(atPath: path) {
+            if let photoIdentifier = photoLibraryIdentifier(
+                persistedIdentifier: persistedPhotoIdentifier,
+                sourceReference: raw
+            ) {
+                return ProjectBrowserMediaDescriptor(
+                    videoPath: nil,
+                    photoLibraryIdentifier: photoIdentifier,
+                    posterFrame: posterFrame
+                )
+            }
+            if let path = accessibleVideoPath(
+                sourceReference: raw,
+                projectURL: URL(fileURLWithPath: projectPath)
+            ) {
                 return ProjectBrowserMediaDescriptor(
                     videoPath: path,
+                    photoLibraryIdentifier: nil,
                     posterFrame: posterFrame
                 )
             }
         }
-        return ProjectBrowserMediaDescriptor(videoPath: nil, posterFrame: posterFrame)
+        return ProjectBrowserMediaDescriptor(
+            videoPath: nil,
+            photoLibraryIdentifier: persistedPhotoIdentifier,
+            posterFrame: posterFrame
+        )
+    }
+
+    static func photoLibraryIdentifier(
+        persistedIdentifier: String?,
+        sourceReference: String?
+    ) -> String? {
+        if let persistedIdentifier = persistedIdentifier?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+           !persistedIdentifier.isEmpty {
+            return persistedIdentifier
+        }
+        guard let sourceReference,
+              sourceReference.lowercased().hasPrefix("ph://") else {
+            return nil
+        }
+        return PhotoLibraryVideoPlaybackPipeline.candidateLocalIdentifiers(
+            from: sourceReference
+        ).last
+    }
+
+    static func accessibleVideoPath(
+        sourceReference: String,
+        projectURL: URL,
+        documentsURL: URL? = FileManager.default.urls(
+            for: .documentDirectory,
+            in: .userDomainMask
+        ).first,
+        bundleURL: URL = Bundle.main.bundleURL,
+        fileManager: FileManager = .default
+    ) -> String? {
+        let sourceURL: URL
+        if let parsed = URL(string: sourceReference), parsed.isFileURL {
+            sourceURL = parsed
+        } else if sourceReference.hasPrefix("/") {
+            sourceURL = URL(fileURLWithPath: sourceReference)
+        } else {
+            sourceURL = projectURL.deletingLastPathComponent()
+                .appendingPathComponent(sourceReference)
+        }
+        let sourcePath = sourceURL.standardizedFileURL.path
+        if fileManager.fileExists(atPath: sourcePath) {
+            return sourcePath
+        }
+
+        if let documentsURL,
+           let documentsRange = sourcePath.range(of: "/Documents/") {
+            let relativePath = String(sourcePath[documentsRange.upperBound...])
+            let relocated = documentsURL.appendingPathComponent(relativePath).standardizedFileURL.path
+            if fileManager.fileExists(atPath: relocated) {
+                return relocated
+            }
+        }
+
+        if sourcePath.contains(".app/") {
+            let relocated = bundleURL
+                .appendingPathComponent(sourceURL.lastPathComponent)
+                .standardizedFileURL.path
+            if fileManager.fileExists(atPath: relocated) {
+                return relocated
+            }
+        }
+        return nil
     }
 }
 
@@ -205,6 +335,7 @@ nonisolated enum ProjectBrowserVideoPathResolver {
 /// (kicked off in `.task(id:)`) and never blocks the row's first render.
 struct ProjectCardThumbnailView: View {
     let videoPath: String?
+    var photoLibraryIdentifier: String? = nil
     var posterFrame: Int? = nil
     let accent: Color
     var size: CGSize = CGSize(width: 96, height: 54)
@@ -228,7 +359,7 @@ struct ProjectCardThumbnailView: View {
             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                 .stroke(Color.white.opacity(0.12), lineWidth: 1)
         )
-        .task(id: "\(videoPath ?? "")|\(posterFrame ?? 0)") {
+        .task(id: "\(videoPath ?? "")|\(photoLibraryIdentifier ?? "")|\(posterFrame ?? 0)") {
             await loadThumbnail()
         }
     }
@@ -243,19 +374,35 @@ struct ProjectCardThumbnailView: View {
     }
 
     private func loadThumbnail() async {
-        guard let videoPath, !videoPath.isEmpty else {
+        if let videoPath, !videoPath.isEmpty {
+            if let cached = ProjectThumbnailProvider.shared.cachedThumbnail(
+                forVideoPath: videoPath,
+                frame: posterFrame
+            ) {
+                image = cached
+                return
+            }
+            image = await ProjectThumbnailProvider.shared.thumbnail(
+                forVideoPath: videoPath,
+                frame: posterFrame
+            )
+            if image != nil {
+                return
+            }
+        }
+        guard let photoLibraryIdentifier, !photoLibraryIdentifier.isEmpty else {
             image = nil
             return
         }
         if let cached = ProjectThumbnailProvider.shared.cachedThumbnail(
-            forVideoPath: videoPath,
+            forPhotoLibraryIdentifier: photoLibraryIdentifier,
             frame: posterFrame
         ) {
             image = cached
             return
         }
         image = await ProjectThumbnailProvider.shared.thumbnail(
-            forVideoPath: videoPath,
+            forPhotoLibraryIdentifier: photoLibraryIdentifier,
             frame: posterFrame
         )
     }

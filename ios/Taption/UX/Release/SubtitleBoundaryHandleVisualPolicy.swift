@@ -52,11 +52,6 @@ nonisolated struct SubtitleBoundaryHandleRGB: Equatable, Sendable {
         green: 136.0 / 255.0,
         blue: 136.0 / 255.0
     )
-    static let diamondSelected = SubtitleBoundaryHandleRGB(
-        red: 1.0,
-        green: 1.0,
-        blue: 1.0
-    )
     static let diamondIdle = SubtitleBoundaryHandleRGB(
         red: 158.0 / 255.0,
         green: 166.0 / 255.0,

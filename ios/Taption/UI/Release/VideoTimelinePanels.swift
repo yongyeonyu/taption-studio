@@ -969,18 +969,6 @@ struct SubtitleSegmentsPanelView: View {
         logTrackpadSpecialAction("edit_next")
     }
 
-    private func moveKeyboardNavigationLeftFromControlColumn() {
-        dismissPortraitEditingForTouchpadInput()
-        callbacks.onKeyboardNavigationMoveLeft()
-        logTrackpadSpecialAction("cursor_left")
-    }
-
-    private func moveKeyboardNavigationRightFromControlColumn() {
-        dismissPortraitEditingForTouchpadInput()
-        callbacks.onKeyboardNavigationMoveRight()
-        logTrackpadSpecialAction("cursor_right")
-    }
-
     private func triggerSpecialPrevious() {
         dismissPortraitEditingForTouchpadInput()
         if shouldRouteSpecialPreviousNextToTextEditing {

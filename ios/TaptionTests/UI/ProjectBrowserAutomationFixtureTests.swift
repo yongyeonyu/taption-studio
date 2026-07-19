@@ -107,6 +107,73 @@ import Testing
         )
 
         #expect(descriptor.videoPath == videoURL.standardizedFileURL.path)
+        #expect(descriptor.photoLibraryIdentifier == nil)
         #expect(descriptor.posterFrame == 12_345)
+    }
+
+    @Test func projectBrowserDescriptorUsesPhotosAssetAtLastEditedPlayheadFrame() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let projectURL = root.appendingPathComponent("Photos Poster Project.fcpxml")
+        try Data().write(to: projectURL)
+
+        let sidecarURL = TaptionFCPXMLProjectWriter.sidecarURL(for: projectURL)
+        try FileManager.default.createDirectory(
+            at: sidecarURL.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        let identifier = "916B9458-0381-445F-8F8B-F0AF7D33DA80/L0/001"
+        let sidecar: [String: Any] = [
+            "project_graph_clips": [
+                ["sourceURL": "ph:///916B9458%2D0381%2D445F%2D8F8B%2DF0AF7D33DA80%2FL0%2F001"]
+            ],
+            "edit_environment": [
+                "editor": [
+                    "last_playhead_frame": 13_312
+                ],
+                "media": [
+                    "photo_library_identifier": identifier
+                ]
+            ]
+        ]
+        try JSONSerialization.data(withJSONObject: sidecar).write(to: sidecarURL)
+
+        let descriptor = ProjectBrowserVideoPathResolver.resolveMediaDescriptor(
+            forProjectAt: projectURL.path,
+            modifiedAt: Date(timeIntervalSince1970: 2)
+        )
+
+        #expect(descriptor.videoPath == nil)
+        #expect(descriptor.photoLibraryIdentifier == identifier)
+        #expect(descriptor.posterFrame == 13_312)
+    }
+
+    @Test func projectBrowserDescriptorRelocatesStaleApplicationContainerVideoPath() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let documentsURL = root.appendingPathComponent("Documents", isDirectory: true)
+        let relocatedVideoURL = documentsURL
+            .appendingPathComponent("test", isDirectory: true)
+            .appendingPathComponent("linked-video.mp4")
+        try FileManager.default.createDirectory(
+            at: relocatedVideoURL.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        defer { try? FileManager.default.removeItem(at: root) }
+        try Data().write(to: relocatedVideoURL)
+
+        let stalePath = "/var/mobile/Containers/Data/Application/OLD/Documents/test/linked-video.mp4"
+        let resolved = ProjectBrowserVideoPathResolver.accessibleVideoPath(
+            sourceReference: URL(fileURLWithPath: stalePath).absoluteString,
+            projectURL: documentsURL.appendingPathComponent("project/Project.fcpxml"),
+            documentsURL: documentsURL,
+            bundleURL: root,
+            fileManager: .default
+        )
+
+        #expect(resolved == relocatedVideoURL.standardizedFileURL.path)
     }
 }

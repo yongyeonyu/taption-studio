@@ -373,8 +373,4 @@ extension EditorCanvasView {
         applySubtitleEditModeVerticalNavigation(direction)
     }
 
-    private var keyboardNavigationSubtitles: [SubtitleSegment] {
-        timelineSubtitles.isEmpty ? editorSubtitles : timelineSubtitles
-    }
-
 }

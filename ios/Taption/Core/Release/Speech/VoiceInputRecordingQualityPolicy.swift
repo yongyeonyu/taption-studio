@@ -10,17 +10,6 @@ nonisolated enum VoiceInputRecordingQuality: String, Equatable, Sendable, Codabl
     case lowVolume = "low_volume"
     case clipping
 
-    /// Clipping is the more urgent warning (audible distortion), so it wins when
-    /// both conditions trend together.
-    var severity: Int {
-        switch self {
-        case .ok: return 0
-        case .lowVolume: return 1
-        case .clipping: return 2
-        }
-    }
-
-    var isWarning: Bool { self != .ok }
 }
 
 /// R8 — classifies microphone input quality from linear amplitude values and

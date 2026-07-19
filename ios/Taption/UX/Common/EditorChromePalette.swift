@@ -565,12 +565,6 @@ struct EditorChromePalette {
         isWhiteModeEnabled ? Color.white : Color.black
     }
 
-    var accentPrimaryFill: Color {
-        isWhiteModeEnabled
-            ? accentPrimary.opacity(0.15)
-            : darkAccent.opacity(0.10)
-    }
-
     var accentPrimarySoftFill: Color {
         isWhiteModeEnabled
             ? accentPrimary.opacity(0.08)
@@ -694,12 +688,6 @@ struct EditorChromePalette {
         isWhiteModeEnabled
             ? Color(red: 0.918, green: 0.936, blue: 0.966)
             : Color.white.opacity(0.045)
-    }
-
-    var subtleControlPressedFill: Color {
-        isWhiteModeEnabled
-            ? Color(red: 0.892, green: 0.918, blue: 0.954)
-            : Color.white.opacity(0.12)
     }
 
     var subtleControlStroke: Color {

@@ -431,10 +431,6 @@ extension SubtitleEditorRowView {
         return displayIndex.isMultiple(of: 2) ? Color.clear : editorInterfaceSettings.palette.rowAlternateFill
     }
 
-    var rowPrimaryColor: Color {
-        color(for: SubtitleEditorRowColorPolicy.primaryContentRole(isTimingOverlapping: isTimingOverlapping))
-    }
-
     var timeTagColor: Color {
         color(
             for: SubtitleEditorRowColorPolicy.timeTagRole(
@@ -588,9 +584,13 @@ extension SubtitleEditorRowView {
         // leaving the hidden cell's width as a dead gap.
         let cellCount = visibleTimeTagCellCount
         guard cellCount > 0 else { return 0 }
-        return SubtitleEditorSpeakerLaneLayout.timeTagColumnWidth(
+        let baseWidth = SubtitleEditorSpeakerLaneLayout.timeTagColumnWidth(
             fontSize: timeTagFontSize,
             hidesCentiseconds: shouldHideTimeTagCentiseconds,
+            visibleCellCount: cellCount
+        )
+        return SubtitleEditorPanelLayoutMetrics.tightenedTimeTagColumnWidth(
+            baseWidth: baseWidth,
             visibleCellCount: cellCount
         )
     }

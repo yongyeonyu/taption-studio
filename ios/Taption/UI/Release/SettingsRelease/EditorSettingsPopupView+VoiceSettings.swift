@@ -10,21 +10,6 @@ extension EditorSettingsPopupView {
         }
     }
 
-    @ViewBuilder
-    var voiceSettingsLeftSection: some View {
-        if showsVoiceSettings {
-            recordingQualityRow
-            voiceInputMicrophoneGainRow
-        }
-    }
-
-    @ViewBuilder
-    var voiceSettingsRightSection: some View {
-        if showsVoiceSettings {
-            recordingFormatRow
-        }
-    }
-
     var recordingQualityRow: some View {
         segmentedSettingRow(
             title: uiText(AppUIStrings.settingsRecordingQualityTitle),

@@ -307,6 +307,7 @@ struct ProjectBrowserView: View {
         HStack(spacing: 12) {
             ProjectCardThumbnailView(
                 videoPath: entry.videoPath,
+                photoLibraryIdentifier: entry.photoLibraryVideoIdentifier,
                 posterFrame: entry.thumbnailFrame,
                 accent: editorInterfaceSettings.palette.accentPrimary
             )

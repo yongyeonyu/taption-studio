@@ -416,18 +416,6 @@ struct EditorCanvasView: View {
         )
     }
 
-    var effectiveKeyboardNavigationHeight: CGFloat {
-        guard ignoresKeyboard else {
-            return 0
-        }
-        if layoutKeyboardHeight > 80 {
-            return layoutKeyboardHeight
-        }
-        return KeyboardConfig.shared.forcedKeyboardNavigationOverlayMode == nil
-            ? 0
-            : KeyboardNavigationOverlayPolicy.simulatedKeyboardHeight
-    }
-
     var currentPlayheadVisualState: PlayheadVisualState {
         KeyboardConfig.shared.forcePlayheadMovementLock || isPlayheadMovementVisualActive ? .moving : .normal
     }
@@ -583,10 +571,6 @@ struct EditorCanvasView: View {
 
     var voiceInputPresentationState: VoiceInputPresentationState {
         voiceInputMenuContext.presentationState
-    }
-
-    var selectedVoiceInputPlaceholderID: UUID? {
-        voiceInputPresentationState.selectedPendingPlaceholderID
     }
 
     var voiceInputRangeOverlapsExistingSubtitle: Bool {
