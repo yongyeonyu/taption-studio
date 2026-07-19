@@ -1,9 +1,8 @@
 import Foundation
 
-/// Owner (07-18, 355): the segment + committed stop frame a programmatic
-/// playback-stop restore is selecting. Carrying the frame lets the row
-/// selection preserve the exact committed stop position instead of seeking to
-/// the segment start.
+/// The segment + committed playhead frame a programmatic caret restore is
+/// selecting. Playback-stop and scrub completion both use it so a focus
+/// callback cannot seek back to the segment start.
 struct ProgrammaticCaretRestoreSelection: Equatable {
     let segmentID: UUID
     let committedFrame: Int

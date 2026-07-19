@@ -37,11 +37,6 @@ struct TaptionApp: App {
             )
         }
         #endif
-        if NSClassFromString("XCTestCase") == nil && ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
-            ProductManager(appEnvironment: appEnvironment).resetToChannelDefaults()
-            MonetizationManager(appEnvironment: appEnvironment).resetToChannelDefaults()
-        }
-
         let resourceProfile = DeviceResourceManager.currentProfile()
 
         // Real-time memory/core budget governor (owner mandate: smart adaptive

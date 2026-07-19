@@ -44,34 +44,20 @@ extension ProductFeature {
     }
 }
 
-enum PremiumFeatureAccessPolicy {
-    nonisolated static func isUnlocked(
-        _ feature: ProductFeature,
-        state: MonetizationState
-    ) -> Bool {
-        return state.isEntitled
-    }
-}
-
 @MainActor
 final class ProductManager {
-    private enum StorageKey {
-        static let surfaceMode = "internal.product_surface_mode"
-    }
-
     private let appEnvironment: AppEnvironment
-    private let defaults: UserDefaults
 
     var surfaceMode: ProductSurfaceMode {
-        let storedSurfaceMode = defaults.string(forKey: StorageKey.surfaceMode)
-            .flatMap(ProductSurfaceMode.init(rawValue:))
+        guard appEnvironment.isInternalBuild else {
+            return .release
+        }
+        if let forced = appEnvironment.launchArguments.forcedProductSurfaceMode {
+            return forced
+        }
         let isRunningTests = NSClassFromString("XCTestCase") != nil
             || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
-        return ProductSurfaceGatingPolicy.resolvedSurfaceMode(
-            appEnvironment: appEnvironment,
-            storedSurfaceMode: storedSurfaceMode,
-            isRunningTests: isRunningTests
-        )
+        return isRunningTests ? .beta : .release
     }
 
     init(
@@ -79,40 +65,27 @@ final class ProductManager {
         defaults: UserDefaults = .standard
     ) {
         self.appEnvironment = appEnvironment
-        self.defaults = defaults
+        _ = defaults
     }
 
     var internalBuildConfiguration: InternalBuildConfiguration? {
         guard appEnvironment.isInternalBuild else { return nil }
-        let accessMode: InternalAccessMode
-        if let forced = appEnvironment.launchArguments.forcedAccessMode {
-            accessMode = forced
-        } else if let stored = defaults.string(forKey: "internal.access_mode"),
-                  let restored = InternalAccessMode(rawValue: stored) {
-            accessMode = restored
-        } else {
-            accessMode = .free
-        }
         return InternalBuildConfiguration(
-            productSurfaceMode: surfaceMode,
-            accessMode: accessMode
+            productSurfaceMode: surfaceMode
         )
     }
 
-    func updateSurfaceMode(_ mode: ProductSurfaceMode) {
-        guard appEnvironment.isInternalBuild else { return }
-        defaults.set(mode.rawValue, forKey: StorageKey.surfaceMode)
-    }
-
-    func resetToChannelDefaults() {
-        defaults.removeObject(forKey: StorageKey.surfaceMode)
-    }
-
-    func isFeatureVisible(_ feature: ProductFeature) -> Bool {
-        ProductSurfaceGatingPolicy.shouldShowFeature(
-            feature,
-            surfaceMode: surfaceMode,
-            isInternalBuild: appEnvironment.isInternalBuild
+    var featureAccessSnapshot: FeatureAccessSnapshot {
+        let exposesBetaTools = surfaceMode == .beta
+        return FeatureAccessSnapshot(
+            internalSettings: appEnvironment.isInternalBuild ? .enabled : .hidden,
+            voiceTools: exposesBetaTools ? .enabled : .hidden,
+            finalCutProjectExport: exposesBetaTools ? .enabled : .hidden,
+            lumaTools: exposesBetaTools ? .enabled : .hidden,
+            videoWithSubtitlesExport: exposesBetaTools ? .enabled : .hidden,
+            customFontImport: exposesBetaTools ? .enabled : .hidden,
+            speakerSettings: exposesBetaTools ? .enabled : .hidden,
+            iconAlignment: .enabled
         )
     }
 }

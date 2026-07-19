@@ -334,18 +334,6 @@ struct SubtitleSplitPopupView: View {
                     .font(.system(size: TaptionControlMetrics.popupTitleFontSize, weight: .bold))
                     .foregroundStyle(Color.white)
                 Spacer()
-                Button(action: onCancel) {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(Color.white.opacity(0.88))
-                        .frame(
-                            width: TaptionControlMetrics.minimumTouchTargetHeight,
-                            height: TaptionControlMetrics.minimumTouchTargetHeight
-                        )
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(appUILocalization.text("Cancel"))
-                .accessibilityIdentifier("button.subtitle_split.cancel")
             }
 
             SubtitleTextSliceControlView(
@@ -379,6 +367,23 @@ struct SubtitleSplitPopupView: View {
                 .disabled(!canMoveRight)
 
                 Spacer()
+                Button(appUILocalization.text("Cancel"), action: onCancel)
+                    .buttonStyle(.plain)
+                    .font(.system(size: TaptionControlMetrics.textButtonFontSize, weight: .bold))
+                    .foregroundStyle(Color.white.opacity(0.92))
+                    .padding(.horizontal, TaptionControlMetrics.textButtonHorizontalPadding)
+                    .frame(height: TaptionControlMetrics.textButtonVisibleHeight)
+                    .overlay(
+                        Rectangle()
+                            .stroke(Color.white.opacity(0.18), lineWidth: 1)
+                    )
+                    .padding(
+                        .vertical,
+                        (TaptionControlMetrics.minimumTouchTargetHeight
+                            - TaptionControlMetrics.textButtonVisibleHeight) / 2
+                    )
+                    .accessibilityIdentifier("button.subtitle_split.cancel")
+
                 Button(appUILocalization.text(AppUIStrings.splitSubtitleConfirmTitle)) {
                     onSplit(currentParts.left, currentParts.right)
                 }
@@ -391,6 +396,7 @@ struct SubtitleSplitPopupView: View {
                 .padding(.vertical, (TaptionControlMetrics.minimumTouchTargetHeight - TaptionControlMetrics.textButtonVisibleHeight) / 2)
                 .disabled(currentParts.left.isEmpty && currentParts.right.isEmpty)
                 .opacity((currentParts.left.isEmpty && currentParts.right.isEmpty) ? 0.55 : 1)
+                .accessibilityIdentifier("button.subtitle_split.confirm")
             }
         }
         .padding(16)

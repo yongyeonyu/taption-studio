@@ -1,5 +1,22 @@
 import SwiftUI
 
+nonisolated enum TimelineSubtitleSegmentTextPresentationPolicy {
+    static func renderedText(from displayLines: [String]) -> String {
+        displayLines.joined(separator: "\n")
+    }
+
+    static func lineLimit(
+        for displayLines: [String],
+        softWrapLineLimit: Int?
+    ) -> Int {
+        max(1, softWrapLineLimit ?? displayLines.count)
+    }
+
+    static func retainedStaticDisplayLines(_ displayLines: [String]) -> [String] {
+        displayLines
+    }
+}
+
 struct TimelineSubtitleSegmentTextContentView: View {
     let text: String
     let displayLines: [String]?
@@ -13,8 +30,13 @@ struct TimelineSubtitleSegmentTextContentView: View {
 
     var body: some View {
         let displayLines = displayLines ?? SubtitleLineDisplayPolicy.displayLines(for: text)
-        Text(displayLines.joined(separator: " "))
-            .lineLimit(softWrapLineLimit.map { max(1, $0) } ?? 1)
+        Text(TimelineSubtitleSegmentTextPresentationPolicy.renderedText(from: displayLines))
+            .lineLimit(
+                TimelineSubtitleSegmentTextPresentationPolicy.lineLimit(
+                    for: displayLines,
+                    softWrapLineLimit: softWrapLineLimit
+                )
+            )
             .truncationMode(.tail)
             .minimumScaleFactor(0.65)
         .font(.system(size: EditorTextScaleMetrics.timelineFontSize(for: editorInterfaceSettings), weight: .medium))

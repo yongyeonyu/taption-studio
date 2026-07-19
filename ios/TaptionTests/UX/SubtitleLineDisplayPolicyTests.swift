@@ -25,4 +25,26 @@ struct SubtitleLineDisplayPolicyTests {
 
         #expect(SubtitleLineDisplayPolicy.displayLines(for: segment) == SubtitleMultilineTextPolicy.displayLines(for: segment.text))
     }
+
+    @Test func timelineSegmentPresentationPreservesShiftEnterLineBreaks() {
+        let displayLines = SubtitleLineDisplayPolicy.displayLines(
+            for: "first line\nsecond line"
+        )
+
+        #expect(
+            TimelineSubtitleSegmentTextPresentationPolicy.renderedText(
+                from: displayLines
+            ) == "first line\nsecond line"
+        )
+        #expect(
+            TimelineSubtitleSegmentTextPresentationPolicy.lineLimit(
+                for: displayLines,
+                softWrapLineLimit: nil
+            ) == 2
+        )
+        #expect(
+            TimelineSubtitleSegmentTextPresentationPolicy
+                .retainedStaticDisplayLines(displayLines) == displayLines
+        )
+    }
 }

@@ -47,10 +47,13 @@ extension ContentViewModel {
         guard let previousUptime = playbackLastFrameIntervalSampleUptime else { return }
         let elapsedMS = (now - previousUptime) * 1_000
         guard elapsedMS.isFinite, elapsedMS >= 0 else { return }
-        playbackFrameIntervalSamplesMS.append(elapsedMS)
         let sampleLimit = 240
-        if playbackFrameIntervalSamplesMS.count > sampleLimit {
-            playbackFrameIntervalSamplesMS.removeFirst(playbackFrameIntervalSamplesMS.count - sampleLimit)
+        if playbackFrameIntervalSamplesMS.count < sampleLimit {
+            playbackFrameIntervalSamplesMS.append(elapsedMS)
+        } else {
+            playbackFrameIntervalSamplesMS[playbackFrameIntervalSampleWriteIndex] = elapsedMS
+            playbackFrameIntervalSampleWriteIndex =
+                (playbackFrameIntervalSampleWriteIndex + 1) % sampleLimit
         }
     }
 
@@ -98,6 +101,7 @@ extension ContentViewModel {
         fields["avplayer_item_rebuild_count"] = .int(max(0, playbackController.consumePlayerItemRebuildCount()))
         fields["avplayer_item_rebuild_count_source"] = .string("video_playback_ux_controller")
         playbackFrameIntervalSamplesMS.removeAll(keepingCapacity: true)
+        playbackFrameIntervalSampleWriteIndex = 0
         playbackLastFrameIntervalSampleUptime = nil
         latestPlaybackDroppedVideoFrames = 0
         hasLatestPlaybackDroppedVideoFrames = false

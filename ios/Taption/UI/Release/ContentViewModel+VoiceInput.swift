@@ -257,7 +257,7 @@ extension ContentViewModel {
     }
 
     func selectAdjacentSubtitleSegment(direction: Int) {
-        if ProductSurfaceGatingPolicy.voiceScriptNavigationTarget(for: surfaceMode) == .voiceScriptSegments,
+        if surfaceMode == .beta,
            voiceScriptState.isActive {
             selectAdjacentVoiceScriptSegment(direction: direction)
             return

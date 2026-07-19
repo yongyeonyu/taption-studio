@@ -202,9 +202,10 @@ extension ContentViewModel {
         guard let previous, currentFrame > previous else { return }
         let fps = max(1, videoState.normalizedFPS)
         guard Double(currentFrame - previous) <= fps * 2 else { return }
-        guard let crossed = timelineMarkers.markers.last(where: {
-            $0.frame > previous && $0.frame <= currentFrame
-        }) else { return }
+        guard let crossed = timelineMarkers.lastMarker(
+            after: previous,
+            through: currentFrame
+        ) else { return }
         announceMarkerContent(crossed)
     }
 }

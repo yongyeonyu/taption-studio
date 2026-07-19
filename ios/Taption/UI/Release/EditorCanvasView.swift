@@ -225,9 +225,6 @@ struct EditorCanvasView: View {
     // Phase 3 (A4 #11): trigger the English bilingual-translation prep (ABC button).
     let onPrepareEnglishTranslation: () -> Void
     let onRefreshSubtitleLint: () -> Void
-    let onUpdateInternalProductSurfaceMode: (ProductSurfaceMode) -> Void
-    let onUpdateInternalAccessMode: (InternalAccessMode) -> Void
-    let onResetInternalBuildConfiguration: () -> Void
     let onToggleAdminMode: () -> Void
     let temporaryWorkspaceUsage: TaptionTemporaryWorkspaceUsage
     let whisperModelStorageSummary: WhisperModelStorageSummary

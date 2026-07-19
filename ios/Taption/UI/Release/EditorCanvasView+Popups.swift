@@ -979,9 +979,6 @@ extension EditorCanvasView {
                     onRefreshUserDefault: onRefreshEditorInterfaceUserSettings,
                     onLoadUserDefault: onLoadEditorInterfaceUserSettings,
                     onSaveUserDefault: onSaveEditorInterfaceUserSettings,
-                    onUpdateInternalProductSurfaceMode: onUpdateInternalProductSurfaceMode,
-                    onUpdateInternalAccessMode: onUpdateInternalAccessMode,
-                    onResetInternalBuildConfiguration: onResetInternalBuildConfiguration,
                     onRequestPremiumFeature: { _ in },
                     onRefreshTemporaryWorkspaceUsage: onRefreshTemporaryWorkspaceUsage,
                     onClearTemporaryWorkspace: onClearTemporaryWorkspace,
@@ -1014,13 +1011,7 @@ extension EditorCanvasView {
                     currentVideoResolution: videoState.resolution,
                     isSubtitleVideoExportInProgress: isSubtitleVideoExportInProgress,
                     subtitleVideoExportOperation: subtitleVideoExportOperation,
-                    showsUHD: {
-                        let surfaceMode = internalBuildConfiguration?.productSurfaceMode ?? .release
-                        return ProductSurfaceGatingPolicy.showsUHDControls(
-                            surfaceMode: surfaceMode,
-                            isPremiumActive: isPremiumActive
-                        )
-                    }(),
+                    showsUHD: true,
                     onCancel: {
                         liveSubtitleStyleSettings = nil
                         isSubtitleStylePopupPresented = false

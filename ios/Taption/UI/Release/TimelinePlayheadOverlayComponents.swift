@@ -706,13 +706,14 @@ struct TimelinePlayheadOverlayView: View {
 
     private func playheadClipSliceTarget(playheadFrame: Int) -> PlayheadClipSliceTarget? {
         guard !nleTimelineClips.isEmpty else { return nil }
-        let selectedClipID = selectedNLEClipID.flatMap { clipID in
-            splittableClipID(clipID, playheadFrame: playheadFrame)
+        if let selectedClipID = selectedNLEClipID,
+           let clipID = splittableClipID(selectedClipID, playheadFrame: playheadFrame) {
+            return PlayheadClipSliceTarget(clipID: clipID, splitFrame: playheadFrame)
         }
-        let syncedClipID = nleTimelineClipIndex.syncedClipID(at: playheadFrame).flatMap { clipID in
-            splittableClipID(clipID, playheadFrame: playheadFrame)
+        guard let syncedClipID = nleTimelineClipIndex.syncedClipID(at: playheadFrame),
+              let clipID = splittableClipID(syncedClipID, playheadFrame: playheadFrame) else {
+            return nil
         }
-        guard let clipID = selectedClipID ?? syncedClipID else { return nil }
         return PlayheadClipSliceTarget(clipID: clipID, splitFrame: playheadFrame)
     }
 

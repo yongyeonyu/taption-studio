@@ -170,13 +170,59 @@ nonisolated struct TimelineMarkerStore: Equatable, Sendable {
     /// First marker strictly after `frame`, wrapping to the first marker when
     /// none remain — the standard "jump to next bookmark" behaviour.
     nonisolated func markerAfter(frame: Int) -> TimelineMarker? {
-        markers.first { $0.frame > frame } ?? markers.first
+        let index = firstIndex(after: frame)
+        return markers.indices.contains(index) ? markers[index] : markers.first
     }
 
     /// Last marker strictly before `frame`, wrapping to the last marker when
     /// none remain — the standard "jump to previous bookmark" behaviour.
     nonisolated func markerBefore(frame: Int) -> TimelineMarker? {
-        markers.last { $0.frame < frame } ?? markers.last
+        let index = firstIndex(atOrAfter: frame) - 1
+        return markers.indices.contains(index) ? markers[index] : markers.last
+    }
+
+    /// Last marker in `(lowerFrame, upperFrame]`. Playback uses this on every
+    /// advancing tick, so keep it logarithmic over the store's sorted frames
+    /// instead of scanning all markers.
+    nonisolated func lastMarker(
+        after lowerFrame: Int,
+        through upperFrame: Int
+    ) -> TimelineMarker? {
+        guard upperFrame > lowerFrame else { return nil }
+        let index = firstIndex(after: upperFrame) - 1
+        guard markers.indices.contains(index),
+              markers[index].frame > lowerFrame else {
+            return nil
+        }
+        return markers[index]
+    }
+
+    private nonisolated func firstIndex(after frame: Int) -> Int {
+        var low = 0
+        var high = markers.count
+        while low < high {
+            let middle = low + (high - low) / 2
+            if markers[middle].frame <= frame {
+                low = middle + 1
+            } else {
+                high = middle
+            }
+        }
+        return low
+    }
+
+    private nonisolated func firstIndex(atOrAfter frame: Int) -> Int {
+        var low = 0
+        var high = markers.count
+        while low < high {
+            let middle = low + (high - low) / 2
+            if markers[middle].frame < frame {
+                low = middle + 1
+            } else {
+                high = middle
+            }
+        }
+        return low
     }
 
     private nonisolated static func sortedDeduplicated(_ markers: [TimelineMarker]) -> [TimelineMarker] {

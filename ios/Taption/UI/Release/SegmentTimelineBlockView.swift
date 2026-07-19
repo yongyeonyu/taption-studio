@@ -680,8 +680,11 @@ struct SegmentTimelineBlockView: View, Equatable {
     }
 
     var shouldTransferEditingSessionOnSingleTap: Bool {
-        guard let activeEditingSegmentID else { return false }
-        return activeEditingSegmentID != block.segment.id
+        // While an edit session exists, every real subtitle block is an edit
+        // target. This includes the logically active block when its UITextView
+        // is temporarily unfocused after playback or a scrub; treating that
+        // tap as selection-only leaves the caret on the stale responder.
+        activeEditingSegmentID != nil && !block.segment.isGap
     }
 
 }

@@ -264,7 +264,7 @@ extension ContentViewModel {
         }
 
         var canUseSpeakerColorTaggedSRT: Bool {
-            monetizationState.isEntitled
+            true
         }
 
         func srtExportContent(for saveFormat: SRTSpeakerColorMode) -> String {

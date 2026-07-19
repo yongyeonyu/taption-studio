@@ -1931,6 +1931,19 @@ extension ContentViewModelTests {
         }
     }
 
+    @Test func playbackFrameIntervalSamplingUsesBoundedRingWithoutShifting() {
+        let model = ContentViewModel(previewMode: false)
+        model.isPlaying = true
+
+        for tick in 0...300 {
+            model.recordPlaybackFrameIntervalSample(now: Double(tick) / 60)
+        }
+
+        #expect(model.playbackFrameIntervalSamplesMS.count == 240)
+        #expect(model.playbackFrameIntervalSampleWriteIndex == 60)
+        #expect(model.playbackFrameIntervalSamplesMS.allSatisfy { $0 >= 0 && $0.isFinite })
+    }
+
     @Test func playbackTickCoalescesDuplicateLivePositionFramePublisher() {
         var budgetEvents: [[String: AutomationLogValue]] = []
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
@@ -2060,10 +2073,9 @@ extension ContentViewModelTests {
             // Entry (none→subtitle) publishes; only subtitle→subtitle boundaries stay localized.
             #expect(model.videoState.currentFrame == 15)
             #expect(model.activeSubtitleID == second.id)
-            // The localized boundary still notifies playback presentation once
-            // (objectWillChange for activeSubtitleID readers) without a
-            // videoState publish.
-            #expect(rootPublishCount == 1)
+            // Localized subtitle-boundary presentation rides the leaf
+            // transaction bus and must not invalidate the root model.
+            #expect(rootPublishCount == 0)
             #expect(visualTransactions.count == 1)
             #expect(visualTransactions.first?.previousSubtitleID == first.id)
             #expect(visualTransactions.first?.activeSubtitleID == second.id)

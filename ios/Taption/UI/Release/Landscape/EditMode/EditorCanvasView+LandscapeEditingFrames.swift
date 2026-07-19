@@ -498,14 +498,63 @@ extension EditorCanvasView {
                 return
             }
         }
-        let targetFrame = landscapeEditingPlaybackBoundaryTargetFrame(direction: direction)
+        let targetFrame: Int
         if editorMode.isEditing {
+            let subtitles = timelineSubtitles.isEmpty ? editorSubtitles : timelineSubtitles
+            let currentSubtitleID = editingTimelineSubtitleID
+                ?? editingSubtitleEditorID
+                ?? selectedSubtitleID
+                ?? activeSubtitleID
+            let navigationDirection: PlaybackBoundaryNavigationDirection
+            switch direction {
+            case .backward:
+                navigationDirection = .backward
+            case .forward:
+                navigationDirection = .forward
+            }
+            guard let target = EditingSubtitleTransportNavigationPolicy.target(
+                direction: navigationDirection,
+                currentSubtitleID: currentSubtitleID,
+                currentFrame: videoState.currentFrame,
+                subtitles: subtitles,
+                fps: videoState.normalizedFPS,
+                totalFrames: timelineTotalFrames
+            ) else {
+                logEditorInteractionTrace(
+                    action: "edit_mode_subtitle_transport",
+                    phase: "no_adjacent_subtitle",
+                    source: "boundary_jump",
+                    fields: [
+                        "direction": .string("\(direction)"),
+                        "current_segment_id": .string(currentSubtitleID?.uuidString ?? "")
+                    ],
+                    flush: true
+                )
+                return
+            }
+            targetFrame = target.frame
             // The boundary jump can replace the active subtitle UITextView.
             // Claim the stable responder before that mutation so UIKit never
             // emits a keyboard 498 -> 0 -> 498 collapse.
             textInputNavigationController.prepareKeyboardRetentionForViewReplacement()
+            onSelectSubtitleWithPlayhead(target.segmentID, targetFrame)
+            logEditorInteractionTrace(
+                action: "edit_mode_subtitle_transport",
+                phase: "adjacent_subtitle_selected",
+                source: "boundary_jump",
+                fields: [
+                    "direction": .string("\(direction)"),
+                    "source_segment_id": .string(currentSubtitleID?.uuidString ?? ""),
+                    "target_segment_id": .string(target.segmentID.uuidString),
+                    "target_frame": .int(targetFrame),
+                    "navigation_kind": .string("adjacent_subtitle")
+                ],
+                flush: true
+            )
+        } else {
+            targetFrame = landscapeEditingPlaybackBoundaryTargetFrame(direction: direction)
+            action()
         }
-        action()
         if editorMode.isEditing {
             // Coalesce the editing-target focus transfer so an accepted burst settles
             // once (keyboard already armed above, so a mid-burst will-hide is kept).

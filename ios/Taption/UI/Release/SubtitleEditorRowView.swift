@@ -425,7 +425,12 @@ struct SubtitleEditorRowView: View, Equatable {
                 tapCount: 1,
                 isGap: segment.isGap,
                 isTextEditing: isEditingText,
-                hasActiveEditingSession: hasActiveEditingSessionOnAnotherRow
+                // An edit session can retain the software keyboard while its
+                // visible text view is temporarily unfocused (playback/scrub
+                // hand-off). A tap on that row must reacquire editing too, not
+                // fall back to selection-only just because it is already the
+                // logical target.
+                hasActiveEditingSession: hasAnyActiveEditingSession
             )
         )
     }
@@ -437,7 +442,7 @@ struct SubtitleEditorRowView: View, Equatable {
                 tapCount: count,
                 isGap: segment.isGap,
                 isTextEditing: isEditingText,
-                hasActiveEditingSession: hasActiveEditingSessionOnAnotherRow
+                hasActiveEditingSession: hasAnyActiveEditingSession
             )
         )
     }

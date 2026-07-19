@@ -10,11 +10,25 @@ struct NLEClipStripTimelineLayoutTests {
             "Taption/UI/Release/NormalMode/EditorCanvasView+NormalTimelineNavigation.swift"
         )
         let popupSource = try sourceText("Taption/UI/Release/TouchWidgetPopupViews.swift")
+        let subtitleSplitPopupSource = try sourceSlice(
+            in: popupSource,
+            from: "struct SubtitleSplitPopupView",
+            to: "struct SubtitleActionGridButton"
+        )
 
         #expect(sliceSource.components(separatedBy: "textColorOverride: .white").count == 3)
         #expect(navigationSource.contains("scrubSubtitleSplitDraftPlayhead(toFrame: frame"))
         #expect(popupSource.contains(".allowsHitTesting(kind != \"split\")"))
-        #expect(popupSource.contains("button.subtitle_split.cancel"))
+        #expect(subtitleSplitPopupSource.contains("button.subtitle_split.cancel"))
+        #expect(subtitleSplitPopupSource.contains("button.subtitle_split.confirm"))
+        #expect(!subtitleSplitPopupSource.contains("Image(systemName: \"xmark\")"))
+        #expect(
+            sourceOrder(
+                in: String(subtitleSplitPopupSource),
+                first: "button.subtitle_split.cancel",
+                second: "button.subtitle_split.confirm"
+            )
+        )
     }
 
     @Test func clipStripMaterializesOnlyPaddedVisibleWindow() {
@@ -279,6 +293,10 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(boundarySource.contains("struct EditorPanelBoundaryLayer: View"))
         #expect(boundarySource.contains("EditorTopChromePresentation.interWidgetDividerThickness"))
         #expect(!boundarySource.contains("x: layout.horizontalSplitX"))
+        #expect(boundarySource.contains("width: layout.splitHandleReservedWidth"))
+        #expect(boundarySource.contains("x: layout.topHorizontalInset + layout.subtitleWidth"))
+        #expect(boundarySource.contains(".fill(editorInterfaceSettings.palette.topMenuBarBackground)"))
+        #expect(boundarySource.contains(".fill(editorInterfaceSettings.palette.panelBackground)"))
         #expect(boundarySource.contains("y: topReservedHeight + layout.verticalSplitY"))
         #expect(rowSource.contains(".frame(width: SubtitleEditorRowWarningPresentation.reservedWidth)"))
         #expect(rowSource.contains("SubtitleEditorPanelLayoutMetrics.timeTagPairHorizontalInset"))
@@ -289,6 +307,8 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(badgeSource.contains(".accessibilityIdentifier(\"label.video.position\")"))
         #expect(!playerSource.contains(".padding(.leading, 1)"))
         #expect(!playerSource.contains(".padding(.bottom, 1)"))
+        #expect(playerSource.contains("? chromeStyle.panelBackgroundAlt"))
+        #expect(playerSource.contains(": chromeStyle.panelBackground"))
         #expect(playerSource.contains(
             "EditorLayoutSplitHandleMetrics.videoBadgeBottomInset"
         ))
@@ -901,8 +921,9 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(waveformSource.contains("guard !isPlaying else { return }"))
         #expect(waveformSource.contains("guard livePlaybackFrame != frame else { return }"))
         #expect(waveformSource.contains("livePlaybackFrame ?? committedCurrentFrame"))
-        #expect(waveformSource.contains("private func playheadClipWaveformRange(currentFrame: Int)"))
-        #expect(waveformSource.contains("NLEMulticlipTimelinePlanner.syncedClipID("))
+        #expect(waveformSource.contains("let clipIndex = NLEMulticlipTimelinePlanner.SyncedClipIndex("))
+        #expect(waveformSource.contains("private func playheadClipWaveformRange("))
+        #expect(waveformSource.contains("clipIndex.syncedClipID(at: currentFrame)"))
         #expect(waveformRenderSource.contains("NLEClipStripVisualStyle.playheadFill.opacity"))
         #expect(!waveformRenderSource.contains("isSelectedClip"))
         #expect(waveformRenderSource.contains("if isPlayheadClip"))

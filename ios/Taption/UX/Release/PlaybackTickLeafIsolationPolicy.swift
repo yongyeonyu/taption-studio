@@ -46,14 +46,33 @@ nonisolated enum PlaybackTickLeafIsolationPolicy {
         previousClipID: inout String?,
         hasStoredFrame: Bool
     ) -> Int? {
-        guard clips.count > 1 else {
+        clipHighlightUpdateFrame(
+            clampedFrame: clampedFrame,
+            clipIndex: NLEMulticlipTimelinePlanner.SyncedClipIndex(clips: clips),
+            sourceClipCount: clips.count,
+            previousClipID: &previousClipID,
+            hasStoredFrame: hasStoredFrame
+        )
+    }
+
+    /// Hot-path overload. Callers that receive repeated playback ticks build
+    /// the immutable clip index once when their source changes instead of
+    /// sorting and indexing the same clips for every tick.
+    nonisolated static func clipHighlightUpdateFrame(
+        clampedFrame: Int,
+        clipIndex: NLEMulticlipTimelinePlanner.SyncedClipIndex,
+        sourceClipCount: Int,
+        previousClipID: inout String?,
+        hasStoredFrame: Bool
+    ) -> Int? {
+        guard sourceClipCount > 1 else {
             // Single-clip / non-NLE timelines never highlight by playhead
             // frame; keep the first tick so downstream "is live playback"
             // checks stay truthful, then stay quiet.
             previousClipID = nil
             return hasStoredFrame ? nil : clampedFrame
         }
-        let clipID = NLEMulticlipTimelinePlanner.syncedClipID(at: clampedFrame, in: clips)
+        let clipID = clipIndex.syncedClipID(at: clampedFrame)
         guard clipID != previousClipID || !hasStoredFrame else {
             return nil
         }

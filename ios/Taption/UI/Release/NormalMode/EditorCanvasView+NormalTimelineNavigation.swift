@@ -182,6 +182,13 @@ extension EditorCanvasView {
             !NLEDragSkimmingPolicy.allowsVADSnapping(for: .globalCanvasDrag),
             usesOverviewSeekThrottle
         )
+        if editorMode.isEditing,
+           let targetID = editableSubtitleID(at: frame) {
+            _ = synchronizeTimelineEditingTargetDuringPlayheadNavigation(
+                to: targetID,
+                source: "global_canvas_drag"
+            )
+        }
         logTimelineVisibleFollowSample(
             source: "global_canvas",
             targetFrame: frame,
@@ -210,7 +217,10 @@ extension EditorCanvasView {
                 ) else {
                     return
                 }
-                self.synchronizeTimelineEditingTargetAfterPlayheadScrub(source: "global_canvas")
+                self.synchronizeTimelineEditingTargetAfterPlayheadScrub(
+                    committedFrame: frame,
+                    source: "global_canvas"
+                )
             }
         }
     }
@@ -262,6 +272,16 @@ extension EditorCanvasView {
             !NLEDragSkimmingPolicy.allowsVADSnapping(for: .widgetPlayheadDrag),
             false
         )
+        // Keep the logical edit target synchronized while the finger is down.
+        // The visible first-responder hand-off is completed on release, which
+        // preserves the software keyboard without focus flicker.
+        if editorMode.isEditing,
+           let targetID = editableSubtitleID(at: frame) {
+            _ = synchronizeTimelineEditingTargetDuringPlayheadNavigation(
+                to: targetID,
+                source: "timeline_trackpad_drag"
+            )
+        }
         logTimelineVisibleFollowSample(
             source: "timeline_trackpad",
             targetFrame: frame,
@@ -283,7 +303,10 @@ extension EditorCanvasView {
                 ) else {
                     return
                 }
-                self.synchronizeTimelineEditingTargetAfterPlayheadScrub(source: "timeline_trackpad")
+                self.synchronizeTimelineEditingTargetAfterPlayheadScrub(
+                    committedFrame: frame,
+                    source: "timeline_trackpad"
+                )
             }
         }
     }

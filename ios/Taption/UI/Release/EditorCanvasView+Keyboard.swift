@@ -299,20 +299,35 @@ extension EditorCanvasView {
         return true
     }
 
-    func synchronizeTimelineEditingTargetAfterPlayheadScrub(source: String) {
+    func synchronizeTimelineEditingTargetAfterPlayheadScrub(
+        committedFrame: Int,
+        source: String
+    ) {
         let _ = logKeyboardLifecycleFunction()
-        guard editorMode.isEditing else { return }
+        guard let editingSurface = editorMode.activeEditingSession?.surface else {
+            return
+        }
         if playbackEditingSuspensionID != nil {
-            resumePlaybackSuspendedCaretIfPossible(source: "\(source)_finished")
+            resumePlaybackSuspendedCaretIfPossible(
+                source: "\(source)_finished",
+                preferredTargetID: editableSubtitleID(at: committedFrame),
+                preferredSurface: editingSurface,
+                preservesCommittedFrame: true
+            )
             return
         }
         let subtitles = timelineSubtitles.isEmpty ? editorSubtitles : timelineSubtitles
-        guard let targetID = selectedSubtitleID ?? activeSubtitleID else {
+        // The selected/editing ids can still describe the row that owned the
+        // caret before the drag. Resolve from the committed scrub frame instead
+        // so acquiring the next text view cannot pull the playhead back to that
+        // stale edit point.
+        guard let targetID = editableSubtitleID(at: committedFrame) else {
             logEditorInteractionTrace(
                 action: "timeline_scrub_edit_cursor_sync",
                 phase: "skipped_no_editable_target",
                 source: source,
                 fields: [
+                    "committed_frame": .int(committedFrame),
                     "selected_subtitle_id": .string(selectedSubtitleID?.uuidString ?? ""),
                     "active_subtitle_id": .string(activeSubtitleID?.uuidString ?? "")
                 ],
@@ -332,6 +347,7 @@ extension EditorCanvasView {
                 source: source,
                 fields: [
                     "target_segment_id": .string(targetID.uuidString),
+                    "committed_frame": .int(committedFrame),
                     "selected_subtitle_id": .string(selectedSubtitleID?.uuidString ?? ""),
                     "active_subtitle_id": .string(activeSubtitleID?.uuidString ?? ""),
                     "target_segment_present": .bool(targetSegment != nil),
@@ -345,51 +361,69 @@ extension EditorCanvasView {
         }
 
         let currentEditingID = editingTimelineSubtitleID ?? editingSubtitleEditorID
-        guard currentEditingID != targetID else {
-            let targetHasFocusedRegistration =
-                textInputNavigationController.hasActiveTextInputRegistration(
-                    mode: .timeline,
-                    segmentID: targetID
-                )
-                && textInputNavigationController.hasFocusedTextInputRegistration
-            let needsFocusAcquisition = !targetHasFocusedRegistration
+        let registrationMode: KeyboardNavigationOverlayMode =
+            editingSurface == .subtitleEditor ? .subtitleEditor : .timeline
+        let targetHasFocusedRegistration =
+            textInputNavigationController.hasActiveTextInputRegistration(
+                mode: registrationMode,
+                segmentID: targetID
+            )
+            && textInputNavigationController.hasFocusedTextInputRegistration
+        guard currentEditingID != targetID || !targetHasFocusedRegistration else {
             editorMode = editorMode.updatingSelectedSubtitleID(targetID)
-            if needsFocusAcquisition {
-                textInputNavigationController.prepareFastNavigationFocusAcquisition(to: targetID)
-                scheduleDeferredSubtitleEditTextFocus(to: targetID)
-                editorMode = editorMode
-                    .updatingEditingTarget(targetID, focusState: .pendingAcquisition)
-                    .updatingKeyboardNavigation(active: textInputNavigationController.isKeyboardNavigationInteractionActive)
-            }
             logEditorInteractionTrace(
                 action: "timeline_scrub_edit_cursor_sync",
-                phase: needsFocusAcquisition
-                    ? "applied_text_transfer_existing_target"
-                    : "skipped_existing_target",
+                phase: "skipped_existing_focused_target",
                 source: source,
                 fields: [
                     "target_segment_id": .string(targetID.uuidString),
+                    "committed_frame": .int(committedFrame),
                     "current_editing_id": .string(currentEditingID?.uuidString ?? ""),
                     "target_has_focused_registration": .bool(targetHasFocusedRegistration),
-                    "needed_focus_acquisition": .bool(needsFocusAcquisition)
+                    "editing_surface": .string("\(editingSurface)")
                 ],
                 flush: true
             )
             return
         }
 
-        prepareTextEditingTransferIfNeeded(to: targetID)
-        editorMode = editorMode
-            .updatingSelectedSubtitleID(targetID)
-            .updatingEditingTarget(targetID, focusState: .transferring)
+        // The focus callback routes through `selectSubtitleFromEditor`. Carry
+        // the exact committed frame through that callback so the new caret
+        // cannot seek the playhead to the segment start.
+        programmaticCaretRestoreSelection = ProgrammaticCaretRestoreSelection(
+            segmentID: targetID,
+            committedFrame: committedFrame
+        )
+        textInputNavigationController.requestDocumentEndCaretOnNextFocus(for: targetID)
+        textInputNavigationController.prepareFastNavigationFocusAcquisition(to: targetID)
+        switch editingSurface {
+        case .subtitleEditor:
+            beginSubtitleEditorTextEditing(
+                targetID,
+                syncPlayback: false,
+                recenterSelection: false
+            )
+        case .timeline:
+            beginTimelineSubtitleTextEditing(
+                targetID,
+                syncPlayback: false,
+                recenterSelection: false
+            )
+        }
         logEditorInteractionTrace(
             action: "timeline_scrub_edit_cursor_sync",
-            phase: "applied_text_transfer",
+            phase: currentEditingID == targetID
+                ? "reacquired_existing_target"
+                : "applied_text_transfer",
             source: source,
             fields: [
                 "target_segment_id": .string(targetID.uuidString),
+                "committed_frame": .int(committedFrame),
                 "previous_editing_id": .string(currentEditingID?.uuidString ?? ""),
-                "timeline_navigation_focus_frame": .int(timelineNavigationFocusFrame ?? -1)
+                "timeline_navigation_focus_frame": .int(timelineNavigationFocusFrame ?? -1),
+                "editing_surface": .string("\(editingSurface)"),
+                "preserved_committed_frame": .bool(true),
+                "focus_acquisition_requested": .bool(true)
             ],
             flush: true
         )
@@ -575,9 +609,13 @@ extension EditorCanvasView {
         // Owner (07-18): resolve the restore target from the committed playhead
         // frame through the shared, unit-tested policy so a cross-segment stop
         // restores against the segment under the ACTUAL stop frame.
+        editableSubtitleID(at: videoState.currentFrame)
+    }
+
+    func editableSubtitleID(at committedFrame: Int) -> UUID? {
         PlaybackStopCaretRestorePolicy.restoreTargetID(
             subtitles: timelineSubtitles.isEmpty ? editorSubtitles : timelineSubtitles,
-            committedFrame: videoState.currentFrame,
+            committedFrame: committedFrame,
             fps: videoState.normalizedFPS
         )
     }

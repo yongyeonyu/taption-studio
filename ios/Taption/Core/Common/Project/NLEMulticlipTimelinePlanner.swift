@@ -74,59 +74,86 @@ nonisolated enum NLEMulticlipTimelinePlanner {
     }
 
     nonisolated struct SyncedClipIndex: Equatable, Sendable {
-        private let signature: [ClipSignature]
         private let orderedClips: [ClipWindow]
+        private let maxEndFramePrefix: [Int]
+        private let lastClipIDByEndFrame: [Int: String]
+        private let clipsByID: [String: AISSProjectMappedClip]
 
         nonisolated init(clips: [AISSProjectMappedClip]) {
-            signature = Self.signature(for: clips)
-            orderedClips = Self.orderedVideoClipWindows(from: clips)
+            let orderedVideoClips = Self.orderedVideoClips(from: clips)
+            orderedClips = orderedVideoClips.map(ClipWindow.init)
+
+            var prefix: [Int] = []
+            prefix.reserveCapacity(orderedClips.count)
+            var runningMaximum = Int.min
+            for clip in orderedClips {
+                runningMaximum = max(runningMaximum, clip.timelineEndFrame)
+                prefix.append(runningMaximum)
+            }
+            maxEndFramePrefix = prefix
+
+            var boundaryIDs: [Int: String] = [:]
+            boundaryIDs.reserveCapacity(orderedClips.count)
+            for clip in orderedClips {
+                // Preserve the former `last(where: end == frame)` fallback.
+                boundaryIDs[clip.timelineEndFrame] = clip.id
+            }
+            lastClipIDByEndFrame = boundaryIDs
+
+            var idMap: [String: AISSProjectMappedClip] = [:]
+            idMap.reserveCapacity(orderedVideoClips.count)
+            for clip in orderedVideoClips {
+                idMap[clip.id] = clip
+            }
+            clipsByID = idMap
         }
 
         nonisolated var clipCount: Int {
             orderedClips.count
         }
 
-        nonisolated func matches(clips: [AISSProjectMappedClip]) -> Bool {
-            signature == Self.signature(for: clips)
-        }
-
         nonisolated func syncedClipID(at frame: Int) -> String? {
-            orderedClips.first { clip in
-                frame >= clip.timelineStartFrame && frame < clip.timelineEndFrame
-            }?.id ?? orderedClips.last(where: { $0.timelineEndFrame == frame })?.id
+            guard !orderedClips.isEmpty else { return nil }
+            var offset = lastIndexStarting(atOrBefore: frame)
+            var earliestContainingID: String?
+            while offset >= 0 {
+                // No interval at or before this offset can reach `frame`.
+                if maxEndFramePrefix[offset] <= frame { break }
+                let clip = orderedClips[offset]
+                if frame >= clip.timelineStartFrame && frame < clip.timelineEndFrame {
+                    // Walking backward and replacing preserves the former
+                    // sorted `first(where:)` winner when clips overlap.
+                    earliestContainingID = clip.id
+                }
+                offset -= 1
+            }
+            return earliestContainingID ?? lastClipIDByEndFrame[frame]
         }
 
-        private nonisolated static func signature(for clips: [AISSProjectMappedClip]) -> [ClipSignature] {
-            clips.map(ClipSignature.init)
+        nonisolated func clip(id: String) -> AISSProjectMappedClip? {
+            clipsByID[id]
         }
 
-        private nonisolated static func orderedVideoClipWindows(
+        private nonisolated static func orderedVideoClips(
             from clips: [AISSProjectMappedClip]
-        ) -> [ClipWindow] {
+        ) -> [AISSProjectMappedClip] {
             clips
                 .filter(isVideoTimelineClip)
                 .sorted(by: syncedClipSort)
-                .map(ClipWindow.init)
         }
 
-        private nonisolated struct ClipSignature: Equatable, Sendable {
-            let id: String
-            let kindRawValue: String
-            let timelineTrackID: String
-            let timelineTrackType: String
-            let timelineTrackOrder: Int
-            let timelineStartFrame: Int
-            let timelineEndFrame: Int
-
-            nonisolated init(_ clip: AISSProjectMappedClip) {
-                id = clip.id
-                kindRawValue = clip.kind.rawValue
-                timelineTrackID = clip.timelineTrackID
-                timelineTrackType = clip.timelineTrackType
-                timelineTrackOrder = clip.timelineTrackOrder
-                timelineStartFrame = clip.timelineStartFrame
-                timelineEndFrame = clip.timelineEndFrame
+        private nonisolated func lastIndexStarting(atOrBefore frame: Int) -> Int {
+            var low = 0
+            var high = orderedClips.count
+            while low < high {
+                let middle = low + (high - low) / 2
+                if orderedClips[middle].timelineStartFrame <= frame {
+                    low = middle + 1
+                } else {
+                    high = middle
+                }
             }
+            return low - 1
         }
 
         private nonisolated struct ClipWindow: Equatable, Sendable {

@@ -1061,6 +1061,7 @@ private struct WaveformPlaybackHighlightedDetailView: View {
     @State private var playbackTickScratch = PlaybackTickScratchBox()
 
     var body: some View {
+        let clipIndex = NLEMulticlipTimelinePlanner.SyncedClipIndex(clips: nleTimelineClips)
         DetailedWaveformView(
             cache: cache,
             speechRanges: speechRanges,
@@ -1070,7 +1071,8 @@ private struct WaveformPlaybackHighlightedDetailView: View {
                 currentFrame: FrameClockSync.clampedFrame(
                     livePlaybackFrame ?? committedCurrentFrame,
                     totalFrames: max(totalFrames, 1)
-                )
+                ),
+                clipIndex: clipIndex
             )
         )
         .onReceive(playTimePublisher) { timeInfo in
@@ -1088,7 +1090,8 @@ private struct WaveformPlaybackHighlightedDetailView: View {
             // subtree needs to re-evaluate only at clip crossings.
             if let updateFrame = PlaybackTickLeafIsolationPolicy.clipHighlightUpdateFrame(
                 clampedFrame: frame,
-                clips: nleTimelineClips,
+                clipIndex: clipIndex,
+                sourceClipCount: nleTimelineClips.count,
                 previousClipID: &playbackTickScratch.lastClipID,
                 hasStoredFrame: livePlaybackFrame != nil
             ) {
@@ -1139,13 +1142,13 @@ private struct WaveformPlaybackHighlightedDetailView: View {
         }
     }
 
-    private func playheadClipWaveformRange(currentFrame: Int) -> WaveformClipHighlightRange? {
+    private func playheadClipWaveformRange(
+        currentFrame: Int,
+        clipIndex: NLEMulticlipTimelinePlanner.SyncedClipIndex
+    ) -> WaveformClipHighlightRange? {
         guard nleTimelineClips.count > 1,
-              let playheadClipID = NLEMulticlipTimelinePlanner.syncedClipID(
-                at: currentFrame,
-                in: nleTimelineClips
-              ),
-              let playheadClip = nleTimelineClips.first(where: { $0.id == playheadClipID }) else {
+              let playheadClipID = clipIndex.syncedClipID(at: currentFrame),
+              let playheadClip = clipIndex.clip(id: playheadClipID) else {
             return nil
         }
         let start = FrameClockSync.time(for: playheadClip.timelineStartFrame, fps: normalizedFPS)

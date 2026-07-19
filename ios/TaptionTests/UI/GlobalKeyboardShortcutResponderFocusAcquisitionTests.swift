@@ -39,6 +39,21 @@ struct GlobalKeyboardShortcutResponderFocusAcquisitionTests {
         #expect(responder.isFirstResponder == true)
     }
 
+    /// A SwiftUI edit-layout rebuild mounts a fresh shortcut overlay after the
+    /// pencil has already selected the subtitle editing scene. That overlay
+    /// must not steal first responder before the subtitle UITextView attaches,
+    /// otherwise the software keyboard waits for a later trackpad interaction.
+    @Test func attachingWhileTextEditingDoesNotAcquireFirstResponder() {
+        let window = makeKeyWindow()
+        defer { teardown(window) }
+        let responder = GlobalKeyboardShortcutResponder()
+        responder.isEditingText = true
+
+        window.addSubview(responder)
+
+        #expect(responder.isFirstResponder == false)
+    }
+
     /// Entering text editing must hand first responder away (so the software
     /// text view / retention field owns input), and leaving editing must
     /// re-acquire it. Exercised through the representable focus policy that

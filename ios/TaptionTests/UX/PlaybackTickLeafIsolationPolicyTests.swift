@@ -70,6 +70,45 @@ final class PlaybackTickLeafIsolationPolicyTests: XCTestCase {
         XCTAssertEqual(previousClipID, "clip_2")
     }
 
+    func testPrebuiltClipIndexHotPathPublishesOnlyAtCrossings() {
+        let clips = [
+            makeClip(id: "clip_1", startFrame: 0, endFrame: 100),
+            makeClip(id: "clip_2", startFrame: 100, endFrame: 200)
+        ]
+        let index = NLEMulticlipTimelinePlanner.SyncedClipIndex(clips: clips)
+        var previousClipID: String?
+
+        XCTAssertEqual(
+            PlaybackTickLeafIsolationPolicy.clipHighlightUpdateFrame(
+                clampedFrame: 5,
+                clipIndex: index,
+                sourceClipCount: clips.count,
+                previousClipID: &previousClipID,
+                hasStoredFrame: false
+            ),
+            5
+        )
+        XCTAssertNil(
+            PlaybackTickLeafIsolationPolicy.clipHighlightUpdateFrame(
+                clampedFrame: 95,
+                clipIndex: index,
+                sourceClipCount: clips.count,
+                previousClipID: &previousClipID,
+                hasStoredFrame: true
+            )
+        )
+        XCTAssertEqual(
+            PlaybackTickLeafIsolationPolicy.clipHighlightUpdateFrame(
+                clampedFrame: 100,
+                clipIndex: index,
+                sourceClipCount: clips.count,
+                previousClipID: &previousClipID,
+                hasStoredFrame: true
+            ),
+            100
+        )
+    }
+
     func testClearedStoredFrameForcesRepublishAfterReset() {
         let clips = [
             makeClip(id: "clip_1", startFrame: 0, endFrame: 100),

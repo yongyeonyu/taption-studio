@@ -1,5 +1,22 @@
 import Foundation
 
+nonisolated enum ExportOutputKind: String, Codable, CaseIterable, Sendable {
+    case srtDocument = "srt_document"
+    case video = "video"
+    case subtitleVideo = "subtitle_video"
+
+    nonisolated var loggingMode: String {
+        switch self {
+        case .srtDocument:
+            return "srt"
+        case .video:
+            return "video"
+        case .subtitleVideo:
+            return "subtitle_video"
+        }
+    }
+}
+
 nonisolated enum ExportRunState: String, Codable, CaseIterable, Sendable {
     case idle
     case preparing
@@ -115,13 +132,9 @@ struct ExportStateModel: Equatable, Sendable {
         )
     }
 
-    // The paid-upfront app has no export ad gate; preparation flows straight to
-    // exporting. `monetizationState` is retained for call-site compatibility.
     nonisolated mutating func prepare(
-        request: ExportSessionRequest,
-        monetizationState: MonetizationState = .entitled
+        request: ExportSessionRequest
     ) -> ExportAutomationEvent {
-        _ = monetizationState
         snapshot = ExportStateSnapshot(
             request: request,
             state: .preparing,
@@ -200,11 +213,11 @@ struct ExportStateModel: Equatable, Sendable {
         return stateChangedEvent(status: "retry_ready")
     }
 
-    nonisolated mutating func retry(monetizationState: MonetizationState = .entitled) -> ExportAutomationEvent {
+    nonisolated mutating func retry() -> ExportAutomationEvent {
         guard snapshot.canRetry, let request = snapshot.request else {
             return stateChangedEvent(status: "ignored")
         }
-        return prepare(request: request, monetizationState: monetizationState)
+        return prepare(request: request)
     }
 
     nonisolated mutating func complete(outputURL: URL? = nil) -> ExportAutomationEvent {

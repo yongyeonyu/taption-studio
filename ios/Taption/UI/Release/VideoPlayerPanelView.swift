@@ -254,8 +254,16 @@ struct VideoPlayerPanelView: View {
                     .allowsHitTesting(shouldInterceptEditingDismiss)
                     .zIndex(0)
 
+                    // Home/normal mode shares the subtitle panel's base
+                    // surface so the retired center split cannot reappear as
+                    // a color seam. Keyboard edit mode retains its recessed
+                    // player well.
                     Rectangle()
-                        .fill(chromeStyle.panelBackgroundAlt)
+                        .fill(
+                            hidesTopMenu
+                                ? chromeStyle.panelBackgroundAlt
+                                : chromeStyle.panelBackground
+                        )
 
                     // Owner: the band above the video is the SAME unified top
                     // menu-bar color as the rest of the strip — the second

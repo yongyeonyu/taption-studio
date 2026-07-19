@@ -41,6 +41,7 @@ enum NLEReactiveBodyInstrumentationPolicy {
     }
 
     static func logPlaybackTick(source: String) {
+        guard isEnabled else { return }
         log(PerfSignpost.HotPath.playbackTick.logEventName, fields: ["source": .string(source)])
     }
 
@@ -48,6 +49,7 @@ enum NLEReactiveBodyInstrumentationPolicy {
         #if DEBUG
         EditingLatencyInstrumentation.shared.recordMainHop(allocated: allocated)
         #endif
+        guard isEnabled else { return }
         log(
             PerfSignpost.HotPath.playbackTickMainHop.logEventName,
             fields: [

@@ -16,7 +16,7 @@ struct VideoPlaybackDiagnosticEvent: Equatable, Sendable {
     let observedBitrate: Double?
 }
 
-private struct VideoPlaybackTimeUpdateSample: Sendable {
+private struct VideoPlaybackTimeUpdateSample: Equatable, Sendable {
     let currentTime: TimeInterval
     let activelyPlaying: Bool
 }
@@ -34,6 +34,7 @@ final class VideoPlaybackUXController {
     private let timeUpdateMailbox = SingleSlotMailbox<VideoPlaybackTimeUpdateSample>()
     private var timeUpdateDisplayLink: CADisplayLink?
     private var timeUpdateDisplayLinkTargetProxy: VideoPlaybackUXControllerDisplayLinkProxy?
+    private var lastDeliveredTimeUpdateSample: VideoPlaybackTimeUpdateSample?
     private var sourceFPS: Double?
     private var onTimeUpdate: (@MainActor (TimeInterval, Bool) -> Void)?
     private var onPlaybackDiagnostic: ((VideoPlaybackDiagnosticEvent) -> Void)?
@@ -213,6 +214,7 @@ final class VideoPlaybackUXController {
         }
         stopTimeUpdateDisplayLink()
         timeUpdateMailbox.clear()
+        lastDeliveredTimeUpdateSample = nil
         if let playbackEndObserver {
             NotificationCenter.default.removeObserver(playbackEndObserver)
             self.playbackEndObserver = nil
@@ -318,6 +320,8 @@ final class VideoPlaybackUXController {
             player.removeTimeObserver(timeObserverToken)
             self.timeObserverToken = nil
         }
+        timeUpdateMailbox.clear()
+        lastDeliveredTimeUpdateSample = nil
         let interval = PlaybackRefreshClock.observerInterval(forSourceFPS: sourceFPS)
         let mailbox = timeUpdateMailbox
         timeObserverToken = player.addPeriodicTimeObserver(forInterval: interval, queue: timeObserverQueue) { [weak player] time in
@@ -342,17 +346,26 @@ final class VideoPlaybackUXController {
         }
         guard timeUpdateDisplayLink == nil else { return }
         let displayFPS = PlaybackRefreshClock.supportedDisplayFPS()
+        let drainFPS = PlaybackRefreshClock.observerFPS(
+            forSourceFPS: sourceFPS,
+            displayFPS: displayFPS
+        )
         let proxy = VideoPlaybackUXControllerDisplayLinkProxy(target: self)
         let link = CADisplayLink(
             target: proxy,
             selector: #selector(VideoPlaybackUXControllerDisplayLinkProxy.displayLinkDidTick(_:))
         )
-        link.preferredFramesPerSecond = displayFPS
+        link.preferredFramesPerSecond = drainFPS
         if #available(iOS 15.0, *) {
             link.preferredFrameRateRange = CAFrameRateRange(
-                minimum: Float(PlaybackRefreshClock.preferredFrameRateMinimum(forDisplayFPS: displayFPS)),
-                maximum: Float(displayFPS),
-                preferred: Float(displayFPS)
+                minimum: Float(
+                    min(
+                        drainFPS,
+                        PlaybackRefreshClock.preferredFrameRateMinimum(forDisplayFPS: displayFPS)
+                    )
+                ),
+                maximum: Float(drainFPS),
+                preferred: Float(drainFPS)
             )
         }
         link.add(to: .main, forMode: .common)
@@ -380,6 +393,8 @@ final class VideoPlaybackUXController {
         }
         guard let sample = timeUpdateMailbox.takeLatest(),
               let onTimeUpdate else { return }
+        guard sample != lastDeliveredTimeUpdateSample else { return }
+        lastDeliveredTimeUpdateSample = sample
         NLEReactiveBodyInstrumentationPolicy.logPlaybackTick(source: "video_playback_ux_controller")
         NLEReactiveBodyInstrumentationPolicy.logPlaybackTickMainHop(
             source: "video_playback_ux_controller",

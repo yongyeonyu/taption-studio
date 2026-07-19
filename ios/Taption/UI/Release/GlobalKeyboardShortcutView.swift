@@ -324,7 +324,16 @@ final class GlobalKeyboardShortcutResponder: UIView {
         super.didMoveToWindow()
         if window != nil {
             logKeyboardResponderLifecycle(phase: "window_attached")
-            attemptBecomeFirstResponder(source: "did_move_to_window")
+            // SwiftUI rebuilds this overlay while the pencil transitions from
+            // normal playback into subtitle text editing. Unconditionally
+            // claiming first responder here lets the newly mounted shortcut
+            // responder win before the subtitle UITextView exists; the
+            // representable update resigns it one turn later, but the text
+            // focus retries have already started against an unavailable row.
+            // Apply the same editing/foreign-input/dismissal policy used by
+            // updateUIView so a software-keyboard entry yields directly to the
+            // subtitle text view instead of waiting for a later trackpad drag.
+            applyRepresentableFocusPolicy()
         } else {
             logKeyboardResponderLifecycle(phase: "window_detached")
             stopRepeat()

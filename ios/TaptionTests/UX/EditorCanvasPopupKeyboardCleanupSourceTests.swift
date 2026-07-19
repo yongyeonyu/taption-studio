@@ -120,6 +120,9 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         #expect(body.contains("if editorMode.isEditing {"))
         #expect(body.contains("textInputNavigationController.beginKeyboardNavigationInteraction("))
         #expect(body.contains("textInputNavigationController.noteBoundaryJumpKeyboardPreservation()"))
+        #expect(body.contains("EditingSubtitleTransportNavigationPolicy.target("))
+        #expect(body.contains("onSelectSubtitleWithPlayhead(target.segmentID, targetFrame)"))
+        #expect(body.contains(#""navigation_kind": .string("adjacent_subtitle")"#))
         #expect(body.contains("scheduleBoundaryJumpEditingTargetSync(at: targetFrame)"))
         #expect(source.contains("func scheduleBoundaryJumpEditingTargetSync(at frame: Int)"))
         #expect(source.contains("pendingBoundaryJumpEditingSyncTask?.cancel()"))
@@ -191,6 +194,11 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
             from: "func scrubTrackpadPlayheadTimelineNavigation",
             to: "private func logTimelineVisibleFollowSample"
         )
+        let scrubCaretSyncBody = try sourceSlice(
+            keyboardSource,
+            from: "func synchronizeTimelineEditingTargetAfterPlayheadScrub(",
+            to: "func handlePlaybackStateChangedForTimelineTextFocus"
+        )
 
         #expect(playToggleBody.contains("suspendSubtitleEditingCursorForPlayback"))
         #expect(!playToggleBody.contains(#"commitAndExitSubtitleEditing(source: "play_button")"#))
@@ -223,8 +231,58 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
             #expect(scrubBody.contains("textInputNavigationController.keepKeyboardRetentionActive()"))
             #expect(scrubBody.contains(#""editing_session_preserved": .bool(editorMode.isEditing)"#))
             #expect(scrubBody.contains(#""keyboard_dismiss_allowed": .bool(false)"#))
+            #expect(scrubBody.contains("editableSubtitleID(at: frame)"))
+            #expect(scrubBody.contains("synchronizeTimelineEditingTargetDuringPlayheadNavigation("))
+            #expect(scrubBody.contains("committedFrame: frame"))
             #expect(!scrubBody.contains("commitAndExitSubtitleEditing("))
         }
+        #expect(scrubCaretSyncBody.contains("editableSubtitleID(at: committedFrame)"))
+        #expect(scrubCaretSyncBody.contains("ProgrammaticCaretRestoreSelection("))
+        #expect(scrubCaretSyncBody.contains("requestDocumentEndCaretOnNextFocus(for: targetID)"))
+        #expect(scrubCaretSyncBody.contains("beginSubtitleEditorTextEditing("))
+        #expect(scrubCaretSyncBody.contains("beginTimelineSubtitleTextEditing("))
+        #expect(!scrubCaretSyncBody.contains("selectedSubtitleID ?? activeSubtitleID"))
+    }
+
+    @Test func activeSubtitleEditorSessionLetsRowAndTextTapsReacquireEditing() throws {
+        let source = try sourceFile("Taption/UI/Release/SubtitleEditorRowView.swift")
+        let rowTapBody = try sourceSlice(
+            source,
+            from: "func selectRowIfDisplayMode()",
+            to: "func handleSubtitleTextTap"
+        )
+        let textTapBody = try sourceSlice(
+            source,
+            from: "func handleSubtitleTextTap(count: Int)",
+            to: "func applyTapIntent"
+        )
+
+        #expect(rowTapBody.contains("hasActiveEditingSession: hasAnyActiveEditingSession"))
+        #expect(textTapBody.contains("hasActiveEditingSession: hasAnyActiveEditingSession"))
+        #expect(!rowTapBody.contains("hasActiveEditingSessionOnAnotherRow"))
+        #expect(!textTapBody.contains("hasActiveEditingSessionOnAnotherRow"))
+    }
+
+    @Test func activeEditingSessionMakesTimelineSubtitleTapsDirectEditingTargets() throws {
+        let blockSource = try sourceFile("Taption/UI/Release/SegmentTimelineBlockView.swift")
+        let trackSource = try sourceFile("Taption/UI/Release/SubtitleFrameTrackView.swift")
+        let transferPolicyBody = try sourceSlice(
+            blockSource,
+            from: "var shouldTransferEditingSessionOnSingleTap: Bool",
+            to: "\n    }\n\n}"
+        )
+        let denseTapBody = try sourceSlice(
+            trackSource,
+            from: "TimelineSegmentTapRecognizerOverlay(\n                        onSingleTap:",
+            to: "allowsHitAt:"
+        )
+
+        #expect(transferPolicyBody.contains("activeEditingSegmentID != nil"))
+        #expect(transferPolicyBody.contains("!block.segment.isGap"))
+        #expect(!transferPolicyBody.contains("activeEditingSegmentID != block.segment.id"))
+        #expect(denseTapBody.contains("context.editingSubtitleID != nil"))
+        #expect(denseTapBody.contains("callbacks.onBeginSubtitleTextEditing(segmentID)"))
+        #expect(!denseTapBody.contains("context.editingSubtitleID != segmentID"))
     }
 
     @Test func keyboardAndTrackpadDiagnosticsCarryStableLifecycleCorrelation() throws {
@@ -297,7 +355,7 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         #expect(scrubBody.contains("expectedSource: .globalCanvas"))
         try expect(
             "clearTimelineNavigationFocusAfterCommittedScrub(",
-            before: #"self.synchronizeTimelineEditingTargetAfterPlayheadScrub(source: "global_canvas")"#,
+            before: "self.synchronizeTimelineEditingTargetAfterPlayheadScrub(",
             in: scrubBody
         )
         #expect(cleanupBody.contains("timelineNavigationFocusFrame == committedFrame"))

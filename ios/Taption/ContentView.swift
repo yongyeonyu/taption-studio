@@ -89,7 +89,7 @@ struct ContentView: View {
     private var helpScreenCover: some View {
         HelpScreenView(
             language: currentAppLanguage,
-            isPremiumActive: model.monetizationState.isEntitled,
+            isPremiumActive: true,
             isBetaMode: model.surfaceMode == .beta
         ) {
             isHelpPresented = false
@@ -665,7 +665,7 @@ struct ContentView: View {
             selectedNLEClipID: model.selectedNLEClipID,
             isPlayheadSnapped: model.isPlayheadSnapped,
             subtitleStyleSettings: model.subtitleStyleSettings,
-            isPremiumActive: model.monetizationState.isEntitled,
+            isPremiumActive: true,
             featureAccessSnapshot: model.featureAccessSnapshot,
             internalBuildConfiguration: model.internalBuildConfiguration,
             showsSTT2CandidateControls: model.showsWhisperSTT2CandidateControls,
@@ -851,15 +851,6 @@ struct ContentView: View {
             },
             onRefreshSubtitleLint: {
                 model.refreshSubtitleLintForCurrentDocument()
-            },
-            onUpdateInternalProductSurfaceMode: { mode in
-                model.updateInternalProductSurfaceMode(mode)
-            },
-            onUpdateInternalAccessMode: { mode in
-                model.updateInternalAccessMode(mode)
-            },
-            onResetInternalBuildConfiguration: {
-                model.resetInternalBuildConfiguration()
             },
             onToggleAdminMode: {
                 model.toggleAdminMode()

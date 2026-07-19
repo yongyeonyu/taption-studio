@@ -298,7 +298,6 @@ struct NLEMulticlipTimelinePlannerTests {
         let index = NLEMulticlipTimelinePlanner.SyncedClipIndex(clips: clips)
 
         #expect(index.clipCount == 3)
-        #expect(index.matches(clips: clips))
         #expect(index.syncedClipID(at: 10) == "clip_a")
         #expect(index.syncedClipID(at: 90) == "clip_a")
         #expect(index.syncedClipID(at: 95) == nil)
@@ -308,7 +307,7 @@ struct NLEMulticlipTimelinePlannerTests {
         #expect(NLEMulticlipTimelinePlanner.syncedClipID(at: 170, in: clips) == "audio_on_video_track")
     }
 
-    @Test func syncedClipIndexDetectsTimelineChangesBeforeReuse() {
+    @Test func rebuiltSyncedClipIndexReflectsTimelineChanges() {
         let clips = [
             mappedClip(id: "clip_a", order: 0, startFrame: 0, endFrame: 90),
             mappedClip(id: "clip_b", order: 1, startFrame: 90, endFrame: 150)
@@ -320,10 +319,22 @@ struct NLEMulticlipTimelinePlannerTests {
         ]
 
         #expect(index.syncedClipID(at: 100) == "clip_b")
-        #expect(!index.matches(clips: moved))
         let movedIndex = NLEMulticlipTimelinePlanner.SyncedClipIndex(clips: moved)
-        #expect(movedIndex.matches(clips: moved))
         #expect(movedIndex.syncedClipID(at: 100) == "clip_a")
+    }
+
+    @Test func syncedClipIndexPreservesEarliestOverlapWinnerAndProvidesIDLookup() {
+        let clips = [
+            mappedClip(id: "wide", order: 0, startFrame: 0, endFrame: 300),
+            mappedClip(id: "middle", order: 1, startFrame: 100, endFrame: 200),
+            mappedClip(id: "late", order: 2, startFrame: 150, endFrame: 250)
+        ]
+        let index = NLEMulticlipTimelinePlanner.SyncedClipIndex(clips: clips)
+
+        #expect(index.syncedClipID(at: 175) == "wide")
+        #expect(index.syncedClipID(at: 300) == "wide")
+        #expect(index.clip(id: "middle")?.timelineStartFrame == 100)
+        #expect(index.clip(id: "missing") == nil)
     }
 
     @Test func playheadClipIndexPreservesStrictActionBoundaryContract() {

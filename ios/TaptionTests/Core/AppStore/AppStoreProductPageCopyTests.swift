@@ -46,7 +46,7 @@ struct AppStoreProductPageCopyTests {
         #expect(description.contains("on device"))
     }
 
-    @Test func reviewNotesExplainExportAdsAndPrivacyBoundaries() async throws {
+    @Test func reviewNotesExplainExportAndPrivacyBoundaries() async throws {
         let notes = AppStoreProductPageCopy.reviewNotes.joined(separator: " ")
 
         #expect(notes.contains("SRT"))
@@ -54,7 +54,6 @@ struct AppStoreProductPageCopyTests {
         #expect(notes.contains("portrait integrated edit mode"))
         #expect(notes.contains("paid upfront"))
         #expect(notes.contains("no in-app purchases"))
-        #expect(notes.contains("no advertising SDK"))
         #expect(notes.contains("On-device Auto Caption is included"))
         #expect(notes.contains("local ML resource files"))
         #expect(notes.contains("not executable code"))

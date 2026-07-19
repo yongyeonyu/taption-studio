@@ -89,7 +89,7 @@ struct SubtitleSpeakerSavePopupView: View {
             }
 
             HStack(spacing: 10) {
-                Text(uiText(AppUIStrings.exportAdGateCurrentFileTitle))
+                Text(uiText(AppUIStrings.subtitleSaveCurrentFileTitle))
                     .font(.system(size: 10, weight: .semibold, design: .monospaced))
                     .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.78))
                     .frame(width: 90, alignment: .leading)

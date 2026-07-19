@@ -44,6 +44,20 @@ struct TimelineMarkerStoreTests {
         #expect(store.markerBefore(frame: 5)?.id == "b")
     }
 
+    @Test func findsLastPlaybackMarkerInsideHalfOpenCrossingRange() {
+        let store = TimelineMarkerStore(markers: [
+            TimelineMarker(id: "a", frame: 10),
+            TimelineMarker(id: "b", frame: 20),
+            TimelineMarker(id: "c", frame: 30)
+        ])
+
+        #expect(store.lastMarker(after: 9, through: 20)?.id == "b")
+        #expect(store.lastMarker(after: 10, through: 20)?.id == "b")
+        #expect(store.lastMarker(after: 20, through: 20) == nil)
+        #expect(store.lastMarker(after: 20, through: 29) == nil)
+        #expect(store.lastMarker(after: 20, through: 30)?.id == "c")
+    }
+
     @Test func updatingMemoWritesBothFieldsIndependently() {
         // Owner (07-18 round 2): a marker holds a memo AND a chapter title.
         let store = TimelineMarkerStore(markers: [TimelineMarker(id: "a", frame: 10)])

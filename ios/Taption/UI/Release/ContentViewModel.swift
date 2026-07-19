@@ -301,6 +301,7 @@ final class ContentViewModel: ObservableObject {
         didSet {
             guard nleTimelineClips != oldValue else { return }
             nleSyncedClipIndex = nil
+            playbackBoundaryNavigationCache = nil
             invalidateTimelineCache(defersPlaybackSnapshotDuringActivePlayback: true)
             invalidatePlayheadSnapCandidateCache(defersDuringActivePlayback: true)
         }
@@ -417,7 +418,12 @@ final class ContentViewModel: ObservableObject {
         }
     }
     // Owner-approved commercial-NLE UX candidate: user timeline markers.
-    @Published var timelineMarkers: TimelineMarkerStore = .empty
+    @Published var timelineMarkers: TimelineMarkerStore = .empty {
+        didSet {
+            guard timelineMarkers != oldValue else { return }
+            playbackBoundaryNavigationCache = nil
+        }
+    }
     /// Owner (07-18 #9): playback announces marker content in the bottom
     /// status log when the playhead crosses a marker frame.
     var lastMarkerAnnouncementCheckedFrame: Int?
@@ -458,7 +464,6 @@ final class ContentViewModel: ObservableObject {
     @Published var isSubtitleVideoExportInProgress = false
     @Published var subtitleVideoExportOperation: SubtitleVideoExportProgressOperation?
     @Published var subtitleVideoExportProgress = 0.0
-    @Published var monetizationState: MonetizationState
     @Published var featureAccessSnapshot: FeatureAccessSnapshot
     @Published var internalBuildConfiguration: InternalBuildConfiguration?
     @Published private(set) var showsWhisperSTT2CandidateControls: Bool
@@ -705,6 +710,7 @@ final class ContentViewModel: ObservableObject {
     var postSTTPlaybackPublishThrottleUntilUptime: TimeInterval?
     var postSTTPlaybackTimeUpdateDeferredUntilUptime: TimeInterval?
     var playbackFrameIntervalSamplesMS: [Double] = []
+    var playbackFrameIntervalSampleWriteIndex = 0
     var playbackLastFrameIntervalSampleUptime: TimeInterval?
     var latestPlaybackDroppedVideoFrames = 0
     var hasLatestPlaybackDroppedVideoFrames = false
@@ -774,8 +780,6 @@ final class ContentViewModel: ObservableObject {
     let automationLogger: @MainActor (String, [String: AutomationLogValue]) -> Void
     let appEnvironment: AppEnvironment
     let productManager: ProductManager
-    let monetizationManager: MonetizationManager
-    var baseMonetizationState: MonetizationState
     var waveformLoadTask: Task<WaveformAsyncLoadResult, Never>?
     var waveformSpeechRegionCombinedLoadTask: Task<WaveformSpeechRegionCombinedLoadResult, Never>?
     var deferredWaveformStartTask: Task<Void, Never>?
@@ -837,6 +841,7 @@ final class ContentViewModel: ObservableObject {
     var playbackTimelineCacheSnapshot: TimelineCache?
     var playheadSnapCandidateCache: PlayheadSnapCandidateCache?
     var nleSyncedClipIndex: NLEMulticlipTimelinePlanner.SyncedClipIndex?
+    var playbackBoundaryNavigationCache: PlaybackBoundaryNavigationCache?
     var dismissedSubtitleImportRepairFingerprint: Int?
     var needsPostMetadataImportedSubtitleNormalization = false
     var subtitleAutosaveTask: Task<Void, Never>?
@@ -888,7 +893,6 @@ final class ContentViewModel: ObservableObject {
 
     init(
         previewMode: Bool = false,
-        monetizationState: MonetizationState = .entitled,
         subtitleStyleSettings: SubtitleStyleSettings = .desktopDefault,
         editorInterfaceSettings: EditorInterfaceSettings? = nil,
         waveformLoader: @escaping @MainActor @Sendable (WaveformAsyncLoadRequest) -> Task<WaveformAsyncLoadResult, Never> = WaveformAsyncLoader.load,
@@ -903,7 +907,6 @@ final class ContentViewModel: ObservableObject {
         playbackResourceSampler: @escaping @MainActor @Sendable () -> PlaybackResourceSample = PlaybackResourceSampler.sample,
         appEnvironment: AppEnvironment = .current,
         productManager: ProductManager? = nil,
-        monetizationManager: MonetizationManager? = nil,
         recentProjectStore: RecentProjectStore? = nil,
         localProjectStore: LocalAISSProjectStore? = nil,
         companionFolderAccessStore: CompanionFolderAccessStore? = nil,
@@ -947,9 +950,9 @@ final class ContentViewModel: ObservableObject {
         #if DEBUG
         // Test-only automation override (Dex device lane): a DEBUG internal-channel
         // launch with AISS_TEST_FORCE_ADMIN_MODE=1 enters the internal/admin product
-        // surface so forced exports (subtitle-only VFR / burned) clear
-        // ProductSurfaceGatingPolicy. Set before the feature snapshot / internal
-        // build config below so they see it. Compiled out of release entirely — the
+        // surface so forced exports (subtitle-only VFR / burned) are available.
+        // Set before the feature snapshot / internal build config below so they
+        // see it. Compiled out of release entirely — the
         // hard reset contract above is untouched there.
         if appEnvironment.channel == .internalBuild,
            ProcessInfo.processInfo.environment["AISS_TEST_FORCE_ADMIN_MODE"] == "1" {
@@ -964,12 +967,6 @@ final class ContentViewModel: ObservableObject {
         }
         #endif
         let resolvedProductManager = productManager ?? ProductManager(appEnvironment: appEnvironment)
-        let resolvedMonetizationManager = monetizationManager ?? MonetizationManager(appEnvironment: appEnvironment)
-        if NSClassFromString("XCTestCase") == nil && ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
-            resolvedProductManager.resetToChannelDefaults()
-            resolvedMonetizationManager.resetToChannelDefaults()
-        }
-        let resolvedMonetizationState = resolvedMonetizationManager.resolvedState(from: monetizationState)
         let resolvedSubtitleEditHapticProvider = subtitleEditHapticProvider ?? DefaultHapticFeedbackProvider()
         self.previewMode = previewMode
         self.subtitleEditHapticProvider = resolvedSubtitleEditHapticProvider
@@ -989,18 +986,8 @@ final class ContentViewModel: ObservableObject {
         self.savedCutBoundaries = []
         self.savedVideoCanvasDisplaySettings = .default
         self.srtExportFilename = SRTExport.defaultFilename(for: nil)
-        self.baseMonetizationState = monetizationState
-        self.monetizationState = resolvedMonetizationState
-        self.featureAccessSnapshot = FeatureAccessResolver.snapshot(
-            productManager: resolvedProductManager,
-            monetizationState: resolvedMonetizationState
-        )
-        self.internalBuildConfiguration = appEnvironment.isInternalBuild
-            ? InternalBuildConfiguration(
-                productSurfaceMode: resolvedProductManager.surfaceMode,
-                accessMode: resolvedMonetizationManager.accessMode
-            )
-            : nil
+        self.featureAccessSnapshot = resolvedProductManager.featureAccessSnapshot
+        self.internalBuildConfiguration = resolvedProductManager.internalBuildConfiguration
         self.showsWhisperSTT2CandidateControls = appEnvironment.supportsInternalBuildControls
         self.subtitleStyleSettings = initialSubtitleStyleSettings
         self.savedSubtitleStyleBaseline = initialSubtitleStyleSettings
@@ -1085,7 +1072,6 @@ final class ContentViewModel: ObservableObject {
         self.automationLogger = automationLogger
         self.appEnvironment = appEnvironment
         self.productManager = resolvedProductManager
-        self.monetizationManager = resolvedMonetizationManager
 
         self.progressObserver = NotificationCenter.default.addObserver(
             forName: Notification.Name("WaveformSpeechRegionLoadProgress"),
@@ -1287,6 +1273,7 @@ final class ContentViewModel: ObservableObject {
 
     private func advanceSubtitleSourceRevision() {
         subtitleSourceRevision = subtitleSourceRevision == Int.max ? 1 : subtitleSourceRevision + 1
+        playbackBoundaryNavigationCache = nil
     }
 
     static func scriptEditableSegmentsSignature(for subtitles: [SubtitleSegment]) -> Int {
@@ -1943,7 +1930,6 @@ final class ContentViewModel: ObservableObject {
         logAutomation("screen_viewed", fields: ["screen": .string("editor")])
         reacquireSelectedFileSecurityScopes()
         reacquireCompanionFolderSecurityScopes()
-        refreshFeatureAccessSnapshot()
         let environment = appEnvironment.environment
         preloadLocalFixturesIfNeeded()
         applyForcedModelStorageFixtureIfNeeded(environment: environment)

@@ -4,6 +4,23 @@ import AVFoundation
 import Photos
 import QuartzCore
 
+struct PlaybackBoundaryNavigationCache {
+    let subtitleRevision: Int
+    let fps: Double
+    let totalFrames: Int
+    let index: PlaybackBoundaryNavigationPolicy.BoundaryIndex
+
+    func matches(
+        subtitleRevision: Int,
+        fps: Double,
+        totalFrames: Int
+    ) -> Bool {
+        self.subtitleRevision == subtitleRevision
+            && self.fps == fps
+            && self.totalFrames == totalFrames
+    }
+}
+
 // MARK: - Playback Extension
 extension ContentViewModel {
     static let playbackPositionPublishMinimumInterval: TimeInterval = 1.0 / 15.0
@@ -502,17 +519,9 @@ extension ContentViewModel {
     }
 
     func jumpToPreviousBoundary() {
-        let fps = videoState.normalizedFPS
-        let clipBoundaryFrames = nleTimelineClips
-            .filter { $0.kind == .video || $0.timelineTrackType == "video" }
-            .flatMap { [$0.timelineStartFrame, $0.timelineEndFrame] }
-        let targetFrame = PlaybackBoundaryNavigationPolicy.targetFrame(
+        let targetFrame = playbackBoundaryNavigationIndex().targetFrame(
             direction: .backward,
             currentFrame: videoState.currentFrame,
-            subtitles: subtitles,
-            clipBoundaryFrames: clipBoundaryFrames,
-            markerFrames: timelineMarkers.markers.map(\.frame),
-            fps: fps,
             totalFrames: editableTimelineTotalFrames
         )
         seek(toFrame: targetFrame, exact: true, clearsSelection: false)
@@ -528,16 +537,9 @@ extension ContentViewModel {
     }
 
     func jumpToNextBoundary() {
-        let fps = videoState.normalizedFPS
-        let clipBoundaryFrames = nleTimelineClips
-            .filter { $0.kind == .video || $0.timelineTrackType == "video" }
-            .flatMap { [$0.timelineStartFrame, $0.timelineEndFrame] }
-        let targetFrame = PlaybackBoundaryNavigationPolicy.targetFrame(
+        let targetFrame = playbackBoundaryNavigationIndex().targetFrame(
             direction: .forward,
             currentFrame: videoState.currentFrame,
-            subtitles: subtitles,
-            clipBoundaryFrames: clipBoundaryFrames,
-            fps: fps,
             totalFrames: editableTimelineTotalFrames
         )
         seek(toFrame: targetFrame, exact: true, clearsSelection: false)
@@ -550,6 +552,41 @@ extension ContentViewModel {
                 "boundary_kind": .string("subtitle_or_clip")
             ]
         )
+    }
+
+    func playbackBoundaryNavigationIndex() -> PlaybackBoundaryNavigationPolicy.BoundaryIndex {
+        let fps = videoState.normalizedFPS
+        let totalFrames = editableTimelineTotalFrames
+        if let cache = playbackBoundaryNavigationCache,
+           cache.matches(
+               subtitleRevision: subtitleSourceRevision,
+               fps: fps,
+               totalFrames: totalFrames
+           ) {
+            return cache.index
+        }
+
+        var clipBoundaryFrames: [Int] = []
+        clipBoundaryFrames.reserveCapacity(nleTimelineClips.count * 2)
+        for clip in nleTimelineClips
+        where clip.kind == .video || clip.timelineTrackType == "video" {
+            clipBoundaryFrames.append(clip.timelineStartFrame)
+            clipBoundaryFrames.append(clip.timelineEndFrame)
+        }
+        let index = PlaybackBoundaryNavigationPolicy.BoundaryIndex(
+            subtitles: subtitles,
+            clipBoundaryFrames: clipBoundaryFrames,
+            markerFrames: timelineMarkers.markers.map(\.frame),
+            fps: fps,
+            totalFrames: totalFrames
+        )
+        playbackBoundaryNavigationCache = PlaybackBoundaryNavigationCache(
+            subtitleRevision: subtitleSourceRevision,
+            fps: fps,
+            totalFrames: totalFrames,
+            index: index
+        )
+        return index
     }
 
     /// Explicit selected-clip navigation retained for internal/device workflow
@@ -932,8 +969,7 @@ extension ContentViewModel {
 
     func syncedNLEClipID(at frame: Int) -> String? {
         guard nleTimelineClips.count > 1 else { return nil }
-        if let index = nleSyncedClipIndex,
-           index.matches(clips: nleTimelineClips) {
+        if let index = nleSyncedClipIndex {
             return index.syncedClipID(at: frame)
         }
         let index = NLEMulticlipTimelinePlanner.SyncedClipIndex(clips: nleTimelineClips)

@@ -113,8 +113,6 @@ struct ContentViewModelTests {
         #expect(model.isHomeScreen == true)
         #expect(model.waveformCache.isEmpty == true)
         #expect(model.waveformLoadState == .idle)
-        #expect(model.monetizationState == .entitled)
-        #expect(model.monetizationState.isEntitled)
     }
 
     // The paid-upfront app saves directly with no ad gate and no Save As chooser.

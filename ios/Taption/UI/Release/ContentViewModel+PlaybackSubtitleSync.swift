@@ -139,7 +139,15 @@ extension ContentViewModel {
                 localizesBoundaryVisualTransaction: localizesBoundaryVisualTransaction
             )
             : false
-        let localizedBoundarySegmentCount = Set([previousID, nextID].compactMap { $0 }).count
+        let localizedBoundarySegmentCount: Int
+        switch (previousID, nextID) {
+        case (nil, nil):
+            localizedBoundarySegmentCount = 0
+        case let (previousID?, nextID?):
+            localizedBoundarySegmentCount = previousID == nextID ? 1 : 2
+        default:
+            localizedBoundarySegmentCount = 1
+        }
         if isBoundaryTransaction {
             playbackBoundaryTransactionIndex += 1
             playbackActiveSubtitleBoundaryCrossingCount += 1
@@ -151,9 +159,7 @@ extension ContentViewModel {
                 selectionSyncPolicy: selectionSyncPolicy
             )
         }
-        let boundaryTransactionOrdinal = isBoundaryTransaction
-            ? playbackBoundaryTransactionIndex
-            : playbackBoundaryTransactionIndex
+        let boundaryTransactionOrdinal = playbackBoundaryTransactionIndex
         let boundaryTransactionID = "\(boundaryTransactionOrdinal):\(previousID?.uuidString ?? "none"):\(nextID?.uuidString ?? "none")"
         let boundaryTransactionKind = c108BoundaryTransitionKind(
             previous: previousProjection,
@@ -282,6 +288,75 @@ extension ContentViewModel {
         boundaryTransactionKind: String,
         projectionLookupElapsedMS: Double
     ) {
+        if !includesFullDiagnosticPayload {
+            var compactFields: [String: AutomationLogValue] = [
+                "current_frame": .int(currentFrame),
+                "is_playing": .bool(isPlaying),
+                "c127_active_subtitle_sync_diagnostic_payload": .string("compact"),
+                "c107b_selection_sync_policy": .string(selectionSyncPolicy),
+                "is_c110_localized_boundary_visual_transaction_active": .bool(localizesBoundaryVisualTransaction),
+                "c110_visual_active_subtitle_published": .bool(visualActiveSubtitlePublished),
+                "c110_localized_boundary_segment_count": .int(
+                    localizesBoundaryVisualTransaction ? localizedBoundarySegmentCount : 0
+                ),
+                "c110_video_state_whole_surface_invalidation_count": .int(
+                    localizesBoundaryVisualTransaction ? 0 : (isBoundaryTransaction ? 1 : 0)
+                ),
+                "is_c111_playback_visual_active_subtitle_publish_suppressed": .bool(
+                    localizesBoundaryVisualTransaction
+                ),
+                "c111_root_active_subtitle_publish_count": .int(0),
+                "c111_root_active_subtitle_publish_suppressed_count": .int(
+                    localizesBoundaryVisualTransaction ? 1 : 0
+                ),
+                "c111_visual_transaction_bus_publish_count": .int(
+                    localizesBoundaryVisualTransaction && visualActiveSubtitlePublished ? 1 : 0
+                ),
+                "c111_snap_state": .string(
+                    editorInterfaceSettings.enableMagnetSnapping ? "on" : "off"
+                ),
+                "c111_boundary_near_visual_transaction_count": .int(
+                    localizesBoundaryVisualTransaction ? 1 : 0
+                ),
+                "is_c117_boundary_position_publish_reducer_active": .bool(isPlaying),
+                "c117_boundary_position_publish_attempt_count": .int(isBoundaryTransaction ? 1 : 0),
+                "c117_boundary_position_publish_owner_candidate": .string(
+                    isBoundaryTransaction ? "boundary_publish_fanout" : "none"
+                ),
+                "status": .string(nextID == nil ? "none" : "ok")
+            ]
+            if localizesBoundaryVisualTransaction {
+                compactFields["c110_boundary_visual_transaction_kind"] = .string(
+                    boundaryTransactionKind
+                )
+                compactFields["c110_boundary_visual_transaction_cell_update_count"] = .int(
+                    localizedBoundarySegmentCount
+                )
+                compactFields["c110_active_highlight_localized_update_count"] = .int(
+                    localizedBoundarySegmentCount
+                )
+                compactFields["c110_active_highlight_previous_subtitle_id"] = .string(
+                    previousID?.uuidString ?? ""
+                )
+                compactFields["c110_active_highlight_next_subtitle_id"] = .string(
+                    nextID?.uuidString ?? ""
+                )
+            }
+            if isBoundaryTransaction {
+                compactFields["c108_boundary_crossing_index"] = .int(playbackBoundaryTransactionIndex)
+                compactFields["c108_boundary_transaction_id"] = .string(boundaryTransactionID)
+                compactFields["c108_transition_kind"] = .string(boundaryTransactionKind)
+                if let previousProjection {
+                    compactFields["c108_previous_index"] = .int(previousProjection.segment.index)
+                }
+                if let projection {
+                    compactFields["c108_next_index"] = .int(projection.segment.index)
+                }
+            }
+            logAutomation("playback_active_subtitle_synced", fields: compactFields)
+            return
+        }
+
         var fields: [String: AutomationLogValue] = [
             "current_frame": .int(currentFrame),
             "is_playing": .bool(isPlaying),

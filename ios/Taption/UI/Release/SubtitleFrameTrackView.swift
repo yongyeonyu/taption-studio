@@ -1743,7 +1743,12 @@ struct SubtitleFrameTrackView: View, Equatable {
                         width: displayWidth,
                         height: segmentBlockHeight
                     ),
-                    displayLines: [displayLines.joined(separator: " ")],
+                    // Retained/static rendering must preserve the explicit
+                    // Shift+Enter rows exactly like the live SwiftUI tile.
+                    // Flattening here made the segment collapse back to one
+                    // line as soon as it entered the rasterized fast path.
+                    displayLines: TimelineSubtitleSegmentTextPresentationPolicy
+                        .retainedStaticDisplayLines(displayLines),
                     hasUnsavedTextChange: context.unsavedSubtitleChanges.hasTextChange(for: segment.id),
                     hasRecognizedVoiceInputText: VoiceInputPlaceholderPolicy.isRecognizedTranscript(segment),
                     edgeInset: textEdgeInset
@@ -2271,10 +2276,12 @@ struct SubtitleFrameTrackView: View, Equatable {
                             guard let hit = hitTestLayout(contentX) else { return }
                             let block = hit.layout.block
                             let segmentID = block.segment.id
-                            guard !isInteractionLockedForTrackOverlay,
-                                  context.editingSubtitleID != segmentID else { return }
-                            if let editingSubtitleID = context.editingSubtitleID,
-                               editingSubtitleID != segmentID {
+                            guard !isInteractionLockedForTrackOverlay else { return }
+                            if context.editingSubtitleID != nil,
+                               !block.segment.isGap {
+                                // An active session makes every subtitle block
+                                // a direct edit target, including the current
+                                // logical target while its caret is retained.
                                 callbacks.onBeginSubtitleTextEditing(segmentID)
                                 return
                             }
@@ -2301,8 +2308,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                             let block = hit.layout.block
                             let segmentID = block.segment.id
                             guard !isInteractionLockedForTrackOverlay,
-                                  !block.segment.isGap,
-                                  context.editingSubtitleID != segmentID else { return }
+                                  !block.segment.isGap else { return }
                             // Owner (07-18): entry is pencil/F2-only — retarget
                             // an active session, otherwise select.
                             if context.editingSubtitleID != nil {

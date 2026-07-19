@@ -61,7 +61,6 @@ taption keeps user-selected subtitle and video files on device unless the user s
         "Open File accepts SRT, supported video files, matching same-basename SRT/video pairs, and staged desktop .aissproj editable final.srt tracks.",
         "Current user-visible export saves edited SRT through the iOS document exporter.",
         "First public release is a paid upfront app with no in-app purchases.",
-        "The app contains no advertising: it integrates no advertising SDK, shows no ads, and does no ad tracking (no banner, interstitial, rewarded, export-gate, ATT, or ad-consent surfaces exist in the build).",
         "On-device Auto Caption is included in the paid app; model resources are static, checksum-oriented local ML resource files, not executable code, and are removable from the Auto Caption menu.",
         "Auto Caption and editing must not interrupt playback, dragging, playhead timing adjustment, text editing, or active rendering.",
         "The app does not upload user media, subtitle text, waveform data, Auto Caption drafts, or local diagnostics in the current build."

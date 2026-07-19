@@ -5,20 +5,13 @@ enum ProductSurfaceMode: String, CaseIterable, Codable, Sendable {
     case beta
 }
 
-enum InternalAccessMode: String, CaseIterable, Codable, Sendable {
-    case free
-    case paid
-}
-
 struct InternalBuildConfiguration: Equatable, Sendable {
     var productSurfaceMode: ProductSurfaceMode
-    var accessMode: InternalAccessMode
 }
 
 struct DebugLaunchArguments: Equatable, Sendable {
     let forcedAppChannel: AppChannel?
     let forcedProductSurfaceMode: ProductSurfaceMode?
-    let forcedAccessMode: InternalAccessMode?
 
     nonisolated init(environment: [String: String]) {
 #if DEBUG
@@ -32,15 +25,9 @@ struct DebugLaunchArguments: Equatable, Sendable {
             key: "AISS_PRODUCT_SURFACE",
             transform: { ProductSurfaceMode(rawValue: $0) }
         )
-        forcedAccessMode = Self.readValue(
-            environment: environment,
-            key: "AISS_ACCESS_MODE",
-            transform: { InternalAccessMode(rawValue: $0) }
-        )
 #else
         forcedAppChannel = nil
         forcedProductSurfaceMode = nil
-        forcedAccessMode = nil
 #endif
     }
 

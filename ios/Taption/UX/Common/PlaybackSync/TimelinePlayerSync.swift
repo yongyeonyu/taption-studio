@@ -29,10 +29,11 @@ enum TimelinePlayerSync {
             FrameClockSync.frame(for: currentTime, fps: normalizedFPS),
             totalFrames: resolvedTotalFrames
         )
-        return position(
+        return TimelinePlayerPosition(
             currentFrame: currentFrame,
-            duration: duration,
             totalFrames: resolvedTotalFrames,
+            currentTime: FrameClockSync.time(for: currentFrame, fps: normalizedFPS),
+            duration: FrameClockSync.time(for: resolvedTotalFrames, fps: normalizedFPS),
             fps: normalizedFPS
         )
     }

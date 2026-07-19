@@ -78,9 +78,6 @@ struct EditorSettingsPopupView: View {
     let onRefreshUserDefault: () -> Void
     let onLoadUserDefault: () -> Void
     let onSaveUserDefault: (EditorInterfaceSettings) -> Void
-    let onUpdateInternalProductSurfaceMode: (ProductSurfaceMode) -> Void
-    let onUpdateInternalAccessMode: (InternalAccessMode) -> Void
-    let onResetInternalBuildConfiguration: () -> Void
     let onRequestPremiumFeature: (PremiumFeature) -> Void
     let onRefreshTemporaryWorkspaceUsage: () -> Void
     let onClearTemporaryWorkspace: () -> Void
@@ -92,7 +89,6 @@ struct EditorSettingsPopupView: View {
     @Environment(\.appUILocalization) var appUILocalization
     @Environment(\.horizontalSizeClass) var horizontalSizeClass
     @State var activeInfoPopup: SettingsInfoPopupContent?
-    @State var isInternalSettingsPresented = false
     // KPD-151 Option 1: presents the DEBUG-only in-app "Taption Tests" console.
     // Declared unconditionally (like `isInternalSettingsPresented`); only the
     // internal-channel entry and the sheet below read it, both under `#if DEBUG`.
@@ -240,10 +236,6 @@ struct EditorSettingsPopupView: View {
             if let activeInfoPopup {
                 infoPopupOverlay(activeInfoPopup)
             }
-            if isInternalSettingsPresented, let internalBuildConfiguration {
-                internalSettingsOverlay(internalBuildConfiguration)
-            }
-
             if isSaveConfirmationPresented {
                 ZStack {
                     Color.black.opacity(0.4)
@@ -363,14 +355,6 @@ struct EditorSettingsPopupView: View {
             }
 
             if internalBuildConfiguration != nil {
-                settingsFooterButton(
-                    title: uiText(AppUIStrings.internalSettingsMenuTitle),
-                    accessibilityID: "button.settings.internal",
-                    isProminent: false
-                ) {
-                    isInternalSettingsPresented = true
-                }
-
                 #if DEBUG
                 // KPD-151 Option 1: the "Taption Tests" console hosted inside the
                 // main app. Gated IDENTICALLY to the beta-device-test runner
@@ -378,9 +362,7 @@ struct EditorSettingsPopupView: View {
                 // compile-time `#if DEBUG` AND the runtime internal-channel check
                 // (`channel == .internalBuild`). Because `TestConsoleRootView` is
                 // itself `#if DEBUG`-only, a release build never compiles this
-                // entry, so it can never leak to a non-internal user. Living inside
-                // `internalBuildConfiguration != nil` adds the admin-override gate
-                // that guards every other internal-settings affordance.
+                // entry, so it can never leak to a non-internal user.
                 if Self.shouldShowTestConsoleEntry(channel: AppEnvironment.current.channel) {
                     settingsFooterButton(
                         title: "Test Console",

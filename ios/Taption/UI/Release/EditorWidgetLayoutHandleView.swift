@@ -202,6 +202,8 @@ struct EditorLayoutSplitHandleLayer: View {
 /// One non-interactive chrome layer owns the pad-landscape horizontal boundary.
 /// The retired center vertical divider is intentionally absent in home/normal
 /// mode; the interactive split/scroll rail remains the only vertical affordance.
+/// The two-point geometry reservation used by the split-handle math is painted
+/// as ordinary panel surface so it cannot appear as a divider of its own.
 struct EditorPanelBoundaryLayer: View {
     let layout: EditorPadLandscapeLayout
     let topReservedHeight: CGFloat
@@ -209,6 +211,22 @@ struct EditorPanelBoundaryLayer: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
+            VStack(spacing: 0) {
+                Rectangle()
+                    .fill(editorInterfaceSettings.palette.topMenuBarBackground)
+                    .frame(height: min(EditorTopChromePresentation.topMenuBarHeight, layout.topHeight))
+                Rectangle()
+                    .fill(editorInterfaceSettings.palette.panelBackground)
+            }
+            .frame(
+                width: layout.splitHandleReservedWidth,
+                height: layout.topHeight
+            )
+            .offset(
+                x: layout.topHorizontalInset + layout.subtitleWidth,
+                y: topReservedHeight
+            )
+
             Rectangle()
                 .fill(editorInterfaceSettings.palette.divider)
                 .frame(
