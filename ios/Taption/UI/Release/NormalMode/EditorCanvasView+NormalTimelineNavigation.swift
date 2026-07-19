@@ -66,6 +66,10 @@ extension EditorCanvasView {
         source: String
     ) -> Bool {
         let _ = logKeyboardLifecycleFunction()
+        NotificationCenter.default.post(
+            name: .taptionCommitPendingSubtitleTextEdits,
+            object: nil
+        )
         guard editorMode.isEditing else {
             releaseTransientEditingStateForNormalTimelineNavigationIfNeeded(
                 reason: reason,

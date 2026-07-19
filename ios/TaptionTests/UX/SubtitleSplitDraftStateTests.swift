@@ -51,7 +51,7 @@ struct SubtitleSplitDraftStateTests {
         #expect(updated.preview.rightText == "world again")
     }
 
-    @Test func trackpadPlayheadDragUpdatesOnlySplitFrameInsideSegment() {
+    @Test func popupPlayheadDragPreservesCapturedSplitFrame() {
         let segment = SubtitleSegment(index: 0, start: 2, end: 6, text: "Hello world")
         let draft = SubtitleSplitDraftState(
             segment: segment,
@@ -64,11 +64,29 @@ struct SubtitleSplitDraftStateTests {
             150,
             segmentFrameRange: 60...180
         )
-        #expect(moved.splitFrame == 150)
+        #expect(moved.splitFrame == 90)
         #expect(moved.segmentID == draft.segmentID)
         #expect(moved.textCursor == draft.textCursor)
         #expect(moved.id == draft.id)
-        #expect(draft.updatingSplitFrame(20, segmentFrameRange: 60...180).splitFrame == 61)
-        #expect(draft.updatingSplitFrame(300, segmentFrameRange: 60...180).splitFrame == 179)
+        #expect(draft.updatingSplitFrame(20, segmentFrameRange: 60...180).splitFrame == 90)
+        #expect(draft.updatingSplitFrame(300, segmentFrameRange: 60...180).splitFrame == 90)
+    }
+
+    @Test func latestEditingTextSeedsSplitPreviewImmediately() {
+        let segment = SubtitleSegment(index: 0, start: 0, end: 4, text: "Stale text")
+        let draft = SubtitleSplitDraftState(
+            segment: segment,
+            splitFrame: 60,
+            fps: 30,
+            originalText: "Latest edited subtitle",
+            previewRightSegmentID: UUID()
+        )
+
+        #expect(draft.originalText == "Latest edited subtitle")
+        #expect(!draft.textParts.left.isEmpty)
+        #expect(!draft.textParts.right.isEmpty)
+        #expect(draft.preview.leftText == draft.textParts.left)
+        #expect(draft.preview.rightText == draft.textParts.right)
+        #expect(draft.splitFrame == 60)
     }
 }

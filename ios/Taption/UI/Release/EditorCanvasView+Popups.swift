@@ -683,28 +683,19 @@ extension EditorCanvasView {
     }
 
     private func updateSubtitleSplitCursor(_ cursor: Int, source: String) {
-        guard let draft = pendingSubtitleSplitDraft,
-              let segment = timelineSubtitles.first(where: {
-                  $0.id == draft.segmentID && !$0.isGap
-              }) else {
-            return
-        }
+        guard let draft = pendingSubtitleSplitDraft else { return }
         let cursorUpdatedDraft = draft.updatingTextCursor(cursor)
         guard cursorUpdatedDraft.textCursor != draft.textCursor else { return }
-        let segmentRange = FrameClockSync.segmentFrameRange(
-            for: segment,
-            fps: videoState.normalizedFPS
-        )
-        let frameSpan = max(1, segmentRange.upperBound - segmentRange.lowerBound)
-        let textLength = max(1, cursorUpdatedDraft.originalText.count)
-        let cursorRatio = Double(cursorUpdatedDraft.textCursor) / Double(textLength)
-        let mappedFrame = segmentRange.lowerBound
-            + Int((Double(frameSpan) * cursorRatio).rounded())
         pendingSubtitleSplitDraft = cursorUpdatedDraft
-        _ = scrubSubtitleSplitDraftPlayhead(
-            toFrame: mappedFrame,
-            finished: true,
-            source: source
+        logEditorInteractionTrace(
+            action: "subtitle_split_text_cursor",
+            phase: "updated_anchor_preserved",
+            source: source,
+            fields: [
+                "segment_id": .string(draft.segmentID.uuidString),
+                "text_cursor": .int(cursorUpdatedDraft.textCursor),
+                "split_frame": .int(draft.splitFrame)
+            ]
         )
     }
 

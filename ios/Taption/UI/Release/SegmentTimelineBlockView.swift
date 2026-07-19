@@ -439,7 +439,7 @@ struct SegmentTimelineBlockView: View, Equatable {
                 for: .taptionCommitPendingSubtitleTextEdits
             )
         ) { _ in
-            flushPendingTextCommitForProjectSave()
+            flushPendingTextCommit()
         }
     }
 
@@ -637,12 +637,8 @@ struct SegmentTimelineBlockView: View, Equatable {
     private func flushPendingTextCommit() {
         pendingTextCommitTask?.cancel()
         pendingTextCommitTask = nil
+        guard draftText != block.segment.text else { return }
         onEditText(block.segment.id, draftText)
-    }
-
-    private func flushPendingTextCommitForProjectSave() {
-        guard pendingTextCommitTask != nil else { return }
-        flushPendingTextCommit()
     }
 
     private var segmentAccessibilityValue: String {

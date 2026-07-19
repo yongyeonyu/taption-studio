@@ -3,7 +3,7 @@ import Foundation
 struct SubtitleSplitDraftState: Identifiable, Equatable, Sendable {
     let id: UUID
     let segmentID: UUID
-    var splitFrame: Int
+    let splitFrame: Int
     let originalText: String
     var textCursor: Int
 
@@ -26,19 +26,21 @@ struct SubtitleSplitDraftState: Identifiable, Equatable, Sendable {
         segment: SubtitleSegment,
         splitFrame: Int,
         fps: Double,
+        originalText: String? = nil,
         previewRightSegmentID: UUID = UUID()
     ) {
+        let resolvedText = originalText ?? segment.text
         self.id = previewRightSegmentID
         self.segmentID = segment.id
         self.splitFrame = splitFrame
-        self.originalText = segment.text
+        self.originalText = resolvedText
 
         let startFrame = FrameClockSync.frame(for: segment.start, fps: fps, mode: .floor)
         let endFrame = FrameClockSync.frame(for: segment.end, fps: fps, mode: .ceil)
         let span = max(1, endFrame - startFrame)
         let ratio = max(0, min(1, Double(splitFrame - startFrame) / Double(span)))
-        let estimatedCursor = Int((Double(segment.text.count) * ratio).rounded())
-        self.textCursor = SubtitleTextSlice.nearestSplitIndex(in: segment.text, near: estimatedCursor)
+        let estimatedCursor = Int((Double(resolvedText.count) * ratio).rounded())
+        self.textCursor = SubtitleTextSlice.nearestSplitIndex(in: resolvedText, near: estimatedCursor)
     }
 
     func updatingTextCursor(_ cursor: Int) -> SubtitleSplitDraftState {
@@ -51,12 +53,10 @@ struct SubtitleSplitDraftState: Identifiable, Equatable, Sendable {
         _ frame: Int,
         segmentFrameRange: ClosedRange<Int>
     ) -> SubtitleSplitDraftState {
-        var draft = self
-        draft.splitFrame = SubtitleSplitPlayheadDragPolicy.clampedSplitFrame(
-            frame,
-            segmentFrameRange: segmentFrameRange
-        )
-        return draft
+        // The split frame is captured from the main playhead when the popup
+        // opens. Text-cursor or popup-playhead movement only chooses the text
+        // partition and must never move that captured timeline boundary.
+        self
     }
 }
 

@@ -1408,6 +1408,14 @@ final class EditorTextInputNavigationController: ObservableObject {
         return true
     }
 
+    func activeTextDraft(for segmentID: UUID) -> String? {
+        guard activeSegmentID == segmentID,
+              let activeTextView else {
+            return nil
+        }
+        return activeTextView.text
+    }
+
     func registerKeyboardRetentionTextField(_ textField: KeyboardRetentionUITextField) {
         let _ = logKeyboardLifecycleFunction()
         keyboardRetentionTextField = textField

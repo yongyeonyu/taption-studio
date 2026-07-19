@@ -1285,6 +1285,11 @@ extension EditorCanvasView {
     }
 
     func requestSubtitleSplit(segmentID: UUID, splitFrame: Int) {
+        let activeTextDraft = textInputNavigationController.activeTextDraft(for: segmentID)
+        NotificationCenter.default.post(
+            name: .taptionCommitPendingSubtitleTextEdits,
+            object: nil
+        )
         guard let segment = timelineSubtitles.first(where: { $0.id == segmentID && !$0.isGap }) else { return }
         focusSubtitleSliceEditTarget(source: "subtitle_split")
         logEditorInteractionTrace(
@@ -1309,7 +1314,8 @@ extension EditorCanvasView {
         pendingSubtitleSplitDraft = SubtitleSplitDraftState(
             segment: segment,
             splitFrame: splitFrame,
-            fps: videoState.normalizedFPS
+            fps: videoState.normalizedFPS,
+            originalText: activeTextDraft
         )
     }
 

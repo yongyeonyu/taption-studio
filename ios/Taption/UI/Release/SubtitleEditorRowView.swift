@@ -298,7 +298,7 @@ struct SubtitleEditorRowView: View, Equatable {
                 for: .taptionCommitPendingSubtitleTextEdits
             )
         ) { _ in
-            flushPendingTextCommitForProjectSave()
+            flushPendingTextCommit()
         }
         .onChange(of: isTextFocused) { _, focused in
             if !focused {
@@ -380,12 +380,8 @@ struct SubtitleEditorRowView: View, Equatable {
     func flushPendingTextCommit() {
         pendingTextCommitTask?.cancel()
         pendingTextCommitTask = nil
+        guard draftText != segment.text else { return }
         onEditText(segment.id, draftText)
-    }
-
-    func flushPendingTextCommitForProjectSave() {
-        guard pendingTextCommitTask != nil else { return }
-        flushPendingTextCommit()
     }
 
     var isEditingText: Bool {
