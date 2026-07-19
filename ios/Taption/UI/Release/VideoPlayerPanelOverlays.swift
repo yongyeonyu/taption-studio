@@ -66,12 +66,19 @@ struct VideoPlayerLocalizedSubtitleOverlay: View {
                     sourceVideoSize: sourcePresentationSize,
                     text: displayedActiveSubtitleText,
                     segment: displayedActiveSubtitleSegment,
-                    settings: subtitleStyleSettings
+                    settings: subtitleStyleSettings,
+                    compact: compact,
+                    isPremiumActive: isPremiumActive
                 )
-                .clipped()
                 .allowsHitTesting(false)
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .clipped()
+        .accessibilityElement(children: .ignore)
+        .accessibilityIdentifier("video_player.active_subtitle")
+        .accessibilityLabel(displayedActiveSubtitleText)
+        .accessibilityHidden(displayedActiveSubtitleText.isEmpty)
         .onReceive(PlaybackActiveSubtitleVisualTransactionBus.publisher) { transaction in
             guard isPlaying,
                   transaction.sourceName == sourceName else {

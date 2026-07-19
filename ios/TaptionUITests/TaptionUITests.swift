@@ -3245,6 +3245,30 @@ final class TaptionUITests: XCTestCase {
     }
 
     @MainActor
+    func testVideoPlayerShowsConfiguredSubtitle() throws {
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: ["AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0"]
+        )
+        let activeSubtitle = app
+            .descendants(matching: .any)["video_player.active_subtitle"]
+            .firstMatch
+
+        XCTAssertTrue(
+            activeSubtitle.waitForExistence(timeout: 12),
+            "Configured subtitle is missing from the video player"
+        )
+        XCTAssertFalse(
+            activeSubtitle.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            "Video player subtitle accessibility text is empty"
+        )
+
+        let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        screenshot.name = "video-player-configured-subtitle-visible"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+    }
+
+    @MainActor
     func testSubtitleStylePopupKeepsStableFrameAcrossTabsAndDismissesOutsideTap() throws {
         let app = launchAppWithLocalFixture()
 

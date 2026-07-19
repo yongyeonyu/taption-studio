@@ -1,0 +1,233 @@
+import AVFoundation
+import CoreGraphics
+import CoreImage
+import SwiftUI
+import Testing
+@testable import Taption
+
+struct VideoPlayerSubtitleExportParityTests {
+    @MainActor
+    @Test func configuredPlayerViewIsNeverBlankWhileRasterLoads() throws {
+        let contentRect = CGRect(x: 0, y: 0, width: 640, height: 360)
+        let view = VideoPlayerStyledSubtitleFallbackView(
+            videoContentRect: contentRect,
+            text: "플레이어 자막 표시",
+            segment: nil,
+            settings: paritySettings,
+            compact: false,
+            isPremiumActive: true
+        )
+        .frame(width: contentRect.width, height: contentRect.height)
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 1
+        let image = try #require(renderer.cgImage)
+        let profile = try inkProfile(of: image)
+
+        #expect(profile.inkPixelCount > 0)
+        #expect(profile.bounds.maxY <= contentRect.maxY)
+        #expect(profile.bounds.minY >= contentRect.minY)
+    }
+
+    @Test func playerPlacementKeepsCanonicalStripInsideVideoContentRect() throws {
+        let settings = paritySettings
+        let frame = try VideoPlayerSubtitleOverlayRasterizer.render(
+            text: "플레이어와 출력 자막 일치",
+            segment: nil,
+            settings: settings,
+            sourceVideoSize: CGSize(width: 1920, height: 1080)
+        )
+        let contentRect = CGRect(x: 83, y: 41, width: 1024, height: 576)
+        let displayed = VideoPlayerSubtitleOverlayRasterizer.displayedFrame(
+            videoContentRect: contentRect,
+            plan: frame.plan
+        )
+
+        #expect(displayed.minX == contentRect.minX)
+        #expect(displayed.maxX == contentRect.maxX)
+        #expect(displayed.maxY == contentRect.maxY)
+        #expect(displayed.minY >= contentRect.minY)
+        #expect(displayed.width > 0)
+        #expect(displayed.height > 0)
+    }
+
+    @MainActor
+    @Test func actualAlphaMOVFrameMatchesConfiguredPlayerRaster() async throws {
+        let settings = paritySettings
+        let subtitle = SubtitleSegment(
+            index: 1,
+            start: 0,
+            end: 1,
+            text: "플레이어와 출력 자막 일치"
+        )
+        let playerFrame = try VideoPlayerSubtitleOverlayRasterizer.render(
+            text: subtitle.text,
+            segment: subtitle,
+            settings: settings,
+            sourceVideoSize: CGSize(width: 1280, height: 720)
+        )
+        let plan = try SubtitleVideoExportRenderer.makePlan(
+            subtitles: [subtitle],
+            settings: settings,
+            outputFormat: .mov,
+            widthMode: .matchLoadedVideo,
+            customWidth: nil,
+            loadedVideoWidth: 1280,
+            loadedVideoHeight: 720,
+            loadedVideoDuration: 1,
+            sourceDisplayName: "player-export-parity.mp4",
+            fallbackBaseName: "player-export-parity",
+            fps: 30
+        )
+        let outputURL = try await SubtitleVideoExportRenderer.renderSync(
+            plan: plan,
+            subtitles: [subtitle],
+            settings: settings,
+            forceActualRenderInTests: true
+        )
+        defer {
+            try? FileManager.default.removeItem(
+                at: outputURL.deletingLastPathComponent()
+            )
+        }
+
+        let exportedFrame = try await firstDecodedFrame(from: outputURL)
+        let playerProfile = try inkProfile(of: playerFrame.image)
+        let exportedProfile = try inkProfile(of: exportedFrame)
+        let inkRatio = Double(exportedProfile.inkPixelCount)
+            / Double(max(1, playerProfile.inkPixelCount))
+
+        print(
+            "PLAYER_EXPORT_SUBTITLE_PARITY "
+                + "player_bounds=\(playerProfile.bounds) "
+                + "export_bounds=\(exportedProfile.bounds) "
+                + "player_ink=\(playerProfile.inkPixelCount) "
+                + "export_ink=\(exportedProfile.inkPixelCount) "
+                + "centroid_dx=\(abs(playerProfile.centroid.x - exportedProfile.centroid.x)) "
+                + "centroid_dy=\(abs(playerProfile.centroid.y - exportedProfile.centroid.y))"
+        )
+
+        #expect(exportedFrame.width == playerFrame.image.width)
+        #expect(exportedFrame.height == playerFrame.image.height)
+        #expect(abs(playerProfile.bounds.minX - exportedProfile.bounds.minX) <= 3)
+        #expect(abs(playerProfile.bounds.minY - exportedProfile.bounds.minY) <= 3)
+        #expect(abs(playerProfile.bounds.maxX - exportedProfile.bounds.maxX) <= 3)
+        #expect(abs(playerProfile.bounds.maxY - exportedProfile.bounds.maxY) <= 3)
+        #expect(abs(playerProfile.centroid.x - exportedProfile.centroid.x) <= 2)
+        #expect(abs(playerProfile.centroid.y - exportedProfile.centroid.y) <= 2)
+        #expect(inkRatio >= 0.90)
+        #expect(inkRatio <= 1.10)
+    }
+
+    private var paritySettings: SubtitleStyleSettings {
+        SubtitleStyleSettings(
+            fontFamily: SubtitleStyleFontCatalog.defaultFontFamily,
+            fontSize: 54,
+            alignment: .center,
+            lineSpacing: 12,
+            verticalOffset: 18,
+            isBold: true,
+            textColorHex: "#F4FF24",
+            borderColorHex: "#000000",
+            borderWidth: 5,
+            isShadowEnabled: true,
+            shadowColorHex: "#111111",
+            shadowOffsetX: 3,
+            shadowOffsetY: 4,
+            isBackgroundEnabled: true,
+            backgroundColorHex: "#050505",
+            backgroundOpacityPercent: 62,
+            backgroundCornerRadius: 12,
+            backgroundMargin: 14,
+            backgroundWidthMode: .fit,
+            backgroundFitPreset: .fit80
+        )
+    }
+
+    private func firstDecodedFrame(from url: URL) async throws -> CGImage {
+        let asset = AVURLAsset(url: url)
+        let tracks = try await asset.loadTracks(withMediaType: .video)
+        let track = try #require(tracks.first)
+        let reader = try AVAssetReader(asset: asset)
+        let output = AVAssetReaderTrackOutput(
+            track: track,
+            outputSettings: [
+                kCVPixelBufferPixelFormatTypeKey as String:
+                    Int(kCVPixelFormatType_32BGRA)
+            ]
+        )
+        output.alwaysCopiesSampleData = false
+        reader.add(output)
+        #expect(reader.startReading())
+        let sample = try #require(output.copyNextSampleBuffer())
+        let pixelBuffer = try #require(CMSampleBufferGetImageBuffer(sample))
+        let image = CIImage(cvPixelBuffer: pixelBuffer)
+        let context = CIContext(options: [.cacheIntermediates: false])
+        return try #require(context.createCGImage(image, from: image.extent))
+    }
+
+    private func inkProfile(of image: CGImage) throws -> InkProfile {
+        let width = image.width
+        let height = image.height
+        let bytesPerRow = width * 4
+        var data = [UInt8](repeating: 0, count: bytesPerRow * height)
+        let drewImage = data.withUnsafeMutableBytes { rawBuffer -> Bool in
+            guard let context = CGContext(
+                data: rawBuffer.baseAddress,
+                width: width,
+                height: height,
+                bitsPerComponent: 8,
+                bytesPerRow: bytesPerRow,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                    | CGBitmapInfo.byteOrder32Big.rawValue
+            ) else {
+                return false
+            }
+            context.clear(CGRect(x: 0, y: 0, width: width, height: height))
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        #expect(drewImage)
+
+        var minX = width
+        var minY = height
+        var maxX = -1
+        var maxY = -1
+        var count = 0
+        var xTotal = 0.0
+        var yTotal = 0.0
+        for y in 0..<height {
+            for x in 0..<width {
+                let alpha = data[y * bytesPerRow + x * 4 + 3]
+                guard alpha > 16 else { continue }
+                minX = min(minX, x)
+                minY = min(minY, y)
+                maxX = max(maxX, x)
+                maxY = max(maxY, y)
+                count += 1
+                xTotal += Double(x)
+                yTotal += Double(y)
+            }
+        }
+        #expect(count > 0)
+        return InkProfile(
+            bounds: CGRect(
+                x: minX,
+                y: minY,
+                width: maxX - minX + 1,
+                height: maxY - minY + 1
+            ),
+            centroid: CGPoint(
+                x: xTotal / Double(max(1, count)),
+                y: yTotal / Double(max(1, count))
+            ),
+            inkPixelCount: count
+        )
+    }
+}
+
+private struct InkProfile {
+    let bounds: CGRect
+    let centroid: CGPoint
+    let inkPixelCount: Int
+}
