@@ -11,8 +11,11 @@ lives in `docs/archive_legacy/live_doc_full_snapshots_20260628/HANDOFF_full.md`.
 - scheme: `Taption`
 - bundle id: `com.taption.app`
 - canonical branch: `main`
-- current source candidate: `01.02.33 (265)`; release-source checkpoint `61105025f`
+- current source candidate: `01.03.46 (378)`; playhead-synchronized NLE clip
+  selection and light/contrast theme readability release candidate
 - latest installed checkpoint: `01.02.33 (265)` Debug on iPad and `01.02.23 (255)` on iPhone
+- current connected-iPad install target: `01.03.46 (378)`; install/readback
+  remains pending until the current release run completes
 - next physical gate: unlocked iPhone launch and current-session editor/keyboard/performance/codec behavior proof; install/behavior remains separate from distribution
 - latest TestFlight checkpoint: `01.02.31 (263)` / `VALID` / `INTERNAL_ONLY`, delivery UUID `20243e51-a8a0-4284-ae70-8e714fc83b32`
 - latest release tag: `v01.00.19`
@@ -26,6 +29,13 @@ TestFlight/build/install proof and actual UX behavior proof as separate
 evidence surfaces.
 
 ## Latest Repository Note
+
+2026-07-19:
+
+- `01.03.46 (378)` synchronizes selected NLE clip trim arrows with playback and
+  scrub boundary crossings, and makes editor/project-browser/widget surfaces
+  readable across dark, light and contrast accent families. Focused validation,
+  device install and readback remain separate proof gates until recorded.
 
 2026-07-15:
 

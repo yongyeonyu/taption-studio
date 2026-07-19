@@ -47,6 +47,9 @@ struct SpecialButtonCell: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     private var tintColor: Color {
+        if editorInterfaceSettings.whiteModeEnabled {
+            return editorInterfaceSettings.palette.primaryText
+        }
         if let tint = ScissorsTintPolicy.tint(for: button.tintRole) {
             return ScissorsTintPolicy.color(for: tint)
         }
@@ -104,7 +107,7 @@ struct SpecialButtonCell: View {
     private func glyphLabel(symbol: String?, glyph: String?) -> some View {
         ZStack {
             RoundedRectangle(cornerRadius: 6)
-                .fill(Color.black.opacity(0.35))
+                .fill(editorInterfaceSettings.palette.subtleControlFill)
             if let symbol {
                 Image(systemName: symbol)
                     .font(.system(size: size * 0.44, weight: .semibold))

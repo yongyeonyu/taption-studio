@@ -17,6 +17,26 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
     case auroraContrast = "aurora-contrast"
     case monoContrast = "mono-contrast"
 
+    enum AppearanceFamily: String, Sendable {
+        case dark
+        case light
+        case contrast
+    }
+
+    /// Presentation family shown on the settings swatch. Contrast palettes are
+    /// intentionally called out separately instead of being visually mistaken
+    /// for another dark/light color dot.
+    var appearanceFamily: AppearanceFamily {
+        switch self {
+        case .blue, .orange, .green, .yellow:
+            return .dark
+        case .arcticBlue, .rosePaper, .sageStudio, .warmSand:
+            return .light
+        case .auroraContrast, .monoContrast:
+            return .contrast
+        }
+    }
+
     /// Four fixed dark palettes, four fixed light palettes, plus one
     /// high-contrast palette in each appearance.
     var prefersLightAppearance: Bool {
@@ -318,61 +338,61 @@ struct EditorChromePalette {
 
     private var lightAppBackground: Color {
         switch accentTheme {
-        case .arcticBlue: return Color(red: 247.0 / 255.0, green: 250.0 / 255.0, blue: 1)
-        case .rosePaper: return Color(red: 1, green: 248.0 / 255.0, blue: 250.0 / 255.0)
-        case .sageStudio: return Color(red: 247.0 / 255.0, green: 251.0 / 255.0, blue: 248.0 / 255.0)
-        case .warmSand: return Color(red: 1, green: 249.0 / 255.0, blue: 242.0 / 255.0)
-        case .monoContrast: return Color(red: 247.0 / 255.0, green: 247.0 / 255.0, blue: 247.0 / 255.0)
+        case .arcticBlue: return Color(red: 229.0 / 255.0, green: 234.0 / 255.0, blue: 242.0 / 255.0)
+        case .rosePaper: return Color(red: 239.0 / 255.0, green: 229.0 / 255.0, blue: 233.0 / 255.0)
+        case .sageStudio: return Color(red: 229.0 / 255.0, green: 237.0 / 255.0, blue: 232.0 / 255.0)
+        case .warmSand: return Color(red: 241.0 / 255.0, green: 233.0 / 255.0, blue: 219.0 / 255.0)
+        case .monoContrast: return Color(red: 230.0 / 255.0, green: 230.0 / 255.0, blue: 230.0 / 255.0)
         case .blue, .orange, .green, .yellow, .auroraContrast:
-            return Color(red: 247.0 / 255.0, green: 250.0 / 255.0, blue: 1)
+            return Color(red: 229.0 / 255.0, green: 234.0 / 255.0, blue: 242.0 / 255.0)
         }
     }
 
     private var lightPanelBackground: Color {
         switch accentTheme {
-        case .arcticBlue: return Color(red: 1, green: 1, blue: 1)
-        case .rosePaper: return Color(red: 1, green: 252.0 / 255.0, blue: 253.0 / 255.0)
-        case .sageStudio: return Color(red: 251.0 / 255.0, green: 1, blue: 252.0 / 255.0)
-        case .warmSand: return Color(red: 1, green: 253.0 / 255.0, blue: 248.0 / 255.0)
-        case .monoContrast: return Color(red: 1, green: 1, blue: 1)
+        case .arcticBlue: return Color(red: 239.0 / 255.0, green: 243.0 / 255.0, blue: 249.0 / 255.0)
+        case .rosePaper: return Color(red: 247.0 / 255.0, green: 238.0 / 255.0, blue: 241.0 / 255.0)
+        case .sageStudio: return Color(red: 238.0 / 255.0, green: 245.0 / 255.0, blue: 240.0 / 255.0)
+        case .warmSand: return Color(red: 248.0 / 255.0, green: 241.0 / 255.0, blue: 229.0 / 255.0)
+        case .monoContrast: return Color(red: 239.0 / 255.0, green: 239.0 / 255.0, blue: 239.0 / 255.0)
         case .blue, .orange, .green, .yellow, .auroraContrast:
-            return Color.white
+            return Color(red: 239.0 / 255.0, green: 243.0 / 255.0, blue: 249.0 / 255.0)
         }
     }
 
     private var lightElevatedBackground: Color {
         switch accentTheme {
-        case .arcticBlue: return Color(red: 240.0 / 255.0, green: 245.0 / 255.0, blue: 1)
-        case .rosePaper: return Color(red: 1, green: 239.0 / 255.0, blue: 245.0 / 255.0)
-        case .sageStudio: return Color(red: 237.0 / 255.0, green: 248.0 / 255.0, blue: 241.0 / 255.0)
-        case .warmSand: return Color(red: 1, green: 244.0 / 255.0, blue: 224.0 / 255.0)
-        case .monoContrast: return Color(red: 238.0 / 255.0, green: 238.0 / 255.0, blue: 238.0 / 255.0)
+        case .arcticBlue: return Color(red: 218.0 / 255.0, green: 226.0 / 255.0, blue: 238.0 / 255.0)
+        case .rosePaper: return Color(red: 235.0 / 255.0, green: 219.0 / 255.0, blue: 225.0 / 255.0)
+        case .sageStudio: return Color(red: 216.0 / 255.0, green: 230.0 / 255.0, blue: 220.0 / 255.0)
+        case .warmSand: return Color(red: 238.0 / 255.0, green: 224.0 / 255.0, blue: 202.0 / 255.0)
+        case .monoContrast: return Color(red: 220.0 / 255.0, green: 220.0 / 255.0, blue: 220.0 / 255.0)
         case .blue, .orange, .green, .yellow, .auroraContrast:
-            return Color(red: 240.0 / 255.0, green: 245.0 / 255.0, blue: 1)
+            return Color(red: 218.0 / 255.0, green: 226.0 / 255.0, blue: 238.0 / 255.0)
         }
     }
 
     private var lightRecessedBackground: Color {
         switch accentTheme {
-        case .arcticBlue: return Color(red: 237.0 / 255.0, green: 244.0 / 255.0, blue: 1)
-        case .rosePaper: return Color(red: 1, green: 242.0 / 255.0, blue: 247.0 / 255.0)
-        case .sageStudio: return Color(red: 238.0 / 255.0, green: 247.0 / 255.0, blue: 241.0 / 255.0)
-        case .warmSand: return Color(red: 1, green: 245.0 / 255.0, blue: 230.0 / 255.0)
-        case .monoContrast: return Color(red: 241.0 / 255.0, green: 241.0 / 255.0, blue: 241.0 / 255.0)
+        case .arcticBlue: return Color(red: 211.0 / 255.0, green: 220.0 / 255.0, blue: 234.0 / 255.0)
+        case .rosePaper: return Color(red: 229.0 / 255.0, green: 213.0 / 255.0, blue: 220.0 / 255.0)
+        case .sageStudio: return Color(red: 209.0 / 255.0, green: 225.0 / 255.0, blue: 214.0 / 255.0)
+        case .warmSand: return Color(red: 232.0 / 255.0, green: 218.0 / 255.0, blue: 195.0 / 255.0)
+        case .monoContrast: return Color(red: 214.0 / 255.0, green: 214.0 / 255.0, blue: 214.0 / 255.0)
         case .blue, .orange, .green, .yellow, .auroraContrast:
-            return Color(red: 237.0 / 255.0, green: 244.0 / 255.0, blue: 1)
+            return Color(red: 211.0 / 255.0, green: 220.0 / 255.0, blue: 234.0 / 255.0)
         }
     }
 
     private var lightToolbarBackground: Color {
         switch accentTheme {
-        case .arcticBlue: return Color(red: 245.0 / 255.0, green: 248.0 / 255.0, blue: 1)
-        case .rosePaper: return Color(red: 1, green: 246.0 / 255.0, blue: 249.0 / 255.0)
-        case .sageStudio: return Color(red: 244.0 / 255.0, green: 250.0 / 255.0, blue: 246.0 / 255.0)
-        case .warmSand: return Color(red: 1, green: 248.0 / 255.0, blue: 236.0 / 255.0)
-        case .monoContrast: return Color(red: 245.0 / 255.0, green: 245.0 / 255.0, blue: 245.0 / 255.0)
+        case .arcticBlue: return Color(red: 224.0 / 255.0, green: 231.0 / 255.0, blue: 241.0 / 255.0)
+        case .rosePaper: return Color(red: 240.0 / 255.0, green: 226.0 / 255.0, blue: 231.0 / 255.0)
+        case .sageStudio: return Color(red: 222.0 / 255.0, green: 234.0 / 255.0, blue: 226.0 / 255.0)
+        case .warmSand: return Color(red: 242.0 / 255.0, green: 229.0 / 255.0, blue: 209.0 / 255.0)
+        case .monoContrast: return Color(red: 226.0 / 255.0, green: 226.0 / 255.0, blue: 226.0 / 255.0)
         case .blue, .orange, .green, .yellow, .auroraContrast:
-            return Color(red: 245.0 / 255.0, green: 248.0 / 255.0, blue: 1)
+            return Color(red: 224.0 / 255.0, green: 231.0 / 255.0, blue: 241.0 / 255.0)
         }
     }
 
@@ -458,19 +478,19 @@ struct EditorChromePalette {
 
     var primaryText: Color {
         isWhiteModeEnabled
-            ? Color(red: 0.094, green: 0.106, blue: 0.137)
+            ? Color.black
             : neutralPrimaryText
     }
 
     var secondaryText: Color {
         isWhiteModeEnabled
-            ? Color(red: 0.286, green: 0.322, blue: 0.392)
+            ? Color.black.opacity(0.72)
             : neutralSecondaryText
     }
 
     var mutedText: Color {
         isWhiteModeEnabled
-            ? Color(red: 0.430, green: 0.468, blue: 0.542)
+            ? Color.black.opacity(0.54)
             : neutralMutedText
     }
 
@@ -653,7 +673,7 @@ struct EditorChromePalette {
 
     var rowBaseText: Color {
         isWhiteModeEnabled
-            ? Color(red: 0.120, green: 0.144, blue: 0.196)
+            ? Color.black
             : Color.white.opacity(0.9)
     }
 

@@ -122,7 +122,7 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(exclusionSource.contains("guard NLEClipTrimHandlesVisualPolicy.isEnabled,"))
     }
 
-    @Test func selectedClipTrimArrowsDeferUntilPlaybackStops() {
+    @Test func selectedClipTrimArrowsRemainVisibleWhilePlayheadSelectionMoves() {
         #expect(
             NLEClipTrimArrowPlaybackVisibilityPolicy.shows(
                 isFeatureEnabled: true,
@@ -131,7 +131,7 @@ struct NLEClipStripTimelineLayoutTests {
             )
         )
         #expect(
-            !NLEClipTrimArrowPlaybackVisibilityPolicy.shows(
+            NLEClipTrimArrowPlaybackVisibilityPolicy.shows(
                 isFeatureEnabled: true,
                 isSelected: true,
                 isPlaying: true

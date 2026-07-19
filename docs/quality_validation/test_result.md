@@ -2,6 +2,21 @@
 
 ## Current verification snapshot
 
+### `01.03.46 (378)` playhead clip selection and theme readability
+
+- Playback and timeline scrub crossings now move the selected NLE clip to the
+  playhead clip, so trim arrows appear without an extra tap and do not remain
+  attached to the previously selected clip.
+- Light themes use dark primary/subtitle text, subdued non-white surfaces and
+  palette-aware recent-project, project-browser, special-button and time/frame
+  widget colors. Theme swatches expose dark/light/contrast appearance families.
+- Connected-iPad focused version, playhead/clip-selection and accent-palette
+  tests are `17/17 PASS`, failures `0`, skipped `0`; generic iOS build,
+  version validation and `git diff --check` PASS. Evidence:
+  `ios/Reports/TestResults/release-01.03.46-378-focused-20260719.xcresult`.
+- Device install/launch/readback is pending in the current release run.
+  TestFlight upload is not requested.
+
 ### `01.02.72 (304)` Subtitle Learning release UI disable
 
 - Owner-approved fast-track `3604e38b6` is applied to the current main layout.

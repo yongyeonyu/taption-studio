@@ -167,6 +167,12 @@ struct ContentView: View {
         .environment(\.projectOpenRowTouchDownHandler) { entry, surface in
             model.recordProjectRowTouchDown(entry, surface: surface)
         }
+        .environment(\.editorInterfaceSettings, model.editorInterfaceSettings)
+        .environment(\.appUILocalization, appUILocalization)
+        .environment(
+            \.colorScheme,
+            model.editorInterfaceSettings.whiteModeEnabled ? .light : .dark
+        )
     }
 
     @ViewBuilder
@@ -429,6 +435,7 @@ struct ContentView: View {
         )
         #endif
         mainNavigationStack
+            .environment(\.editorInterfaceSettings, model.editorInterfaceSettings)
             .overlay { projectBrowserOverlay }
             .onReceive(
                 NotificationCenter.default.publisher(

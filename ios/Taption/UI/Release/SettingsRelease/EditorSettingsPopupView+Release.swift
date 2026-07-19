@@ -132,6 +132,17 @@ extension EditorSettingsPopupView {
                         RoundedRectangle(cornerRadius: 7, style: .continuous)
                             .stroke(palette.border, lineWidth: 1)
                     )
+                    .overlay(alignment: .bottomTrailing) {
+                        Image(systemName: appearanceBadgeSystemName(for: theme))
+                            .font(.system(size: 8, weight: .black))
+                            .foregroundStyle(appearanceBadgeForeground(for: theme))
+                            .frame(width: 13, height: 13)
+                            .background(appearanceBadgeBackground(for: theme))
+                            .clipShape(Circle())
+                            .overlay(Circle().stroke(palette.border, lineWidth: 0.5))
+                            .offset(x: 3, y: 3)
+                            .accessibilityHidden(true)
+                    }
                     .frame(width: 44, height: 36)
                     .contentShape(Rectangle())
             }
@@ -140,6 +151,33 @@ extension EditorSettingsPopupView {
             .accessibilityAddTraits(isSelected ? [.isSelected] : [])
             .accessibilityIdentifier("button.settings.accent_theme.\(theme.rawValue)")
         )
+    }
+
+    private func appearanceBadgeSystemName(for theme: EditorAccentTheme) -> String {
+        switch theme.appearanceFamily {
+        case .dark: return "moon.fill"
+        case .light: return "sun.max.fill"
+        case .contrast: return "circle.lefthalf.filled"
+        }
+    }
+
+    private func appearanceBadgeForeground(for theme: EditorAccentTheme) -> Color {
+        switch theme.appearanceFamily {
+        case .dark: return .white
+        case .light: return .black
+        case .contrast: return theme.prefersLightAppearance ? .black : .white
+        }
+    }
+
+    private func appearanceBadgeBackground(for theme: EditorAccentTheme) -> Color {
+        switch theme.appearanceFamily {
+        case .dark: return Color.black.opacity(0.88)
+        case .light: return Color.white.opacity(0.94)
+        case .contrast:
+            return theme.prefersLightAppearance
+                ? Color.white.opacity(0.94)
+                : Color.black.opacity(0.88)
+        }
     }
 
     private func accentThemeDisplayName(_ theme: EditorAccentTheme) -> String {

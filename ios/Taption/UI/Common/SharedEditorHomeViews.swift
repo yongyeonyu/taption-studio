@@ -25,7 +25,7 @@ struct HomeRecentProjectsView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(appUILocalization.text(AppUIStrings.recentProjectsTitle))
                 .font(.system(size: 13, weight: .bold, design: .monospaced))
-                .foregroundStyle(Color.white.opacity(0.88))
+                .foregroundStyle(editorInterfaceSettings.palette.primaryText.opacity(0.88))
                 .lineLimit(1)
 
             VStack(spacing: 6) {
@@ -42,13 +42,13 @@ struct HomeRecentProjectsView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(entry.displayName)
                                     .font(.system(size: 12, weight: .semibold))
-                                    .foregroundStyle(Color.white.opacity(0.92))
+                                    .foregroundStyle(editorInterfaceSettings.palette.primaryText.opacity(0.92))
                                     .lineLimit(1)
                                     .truncationMode(.middle)
 
                                 Text(entry.folderDisplayName)
                                     .font(.system(size: 10, weight: .medium, design: .monospaced))
-                                    .foregroundStyle(Color.white.opacity(0.48))
+                                    .foregroundStyle(editorInterfaceSettings.palette.mutedText)
                                     .lineLimit(1)
                                     .truncationMode(.middle)
 
@@ -65,11 +65,11 @@ struct HomeRecentProjectsView: View {
 
                             Image(systemName: "chevron.right")
                                 .font(.system(size: 11, weight: .bold))
-                                .foregroundStyle(Color.white.opacity(0.42))
+                                .foregroundStyle(editorInterfaceSettings.palette.mutedText.opacity(0.86))
                         }
                         .padding(.horizontal, 10)
                         .frame(height: entry.lastTemporarySaveAt == nil ? 44 : 56)
-                        .background(Color.white.opacity(0.045))
+                        .background(editorInterfaceSettings.palette.toolbarBackground)
                         .overlay(
                             RoundedRectangle(cornerRadius: 6)
                                 .stroke(editorInterfaceSettings.palette.accentPrimary.opacity(index == 0 ? 0.55 : 0.22), lineWidth: 1)
@@ -91,7 +91,7 @@ struct HomeRecentProjectsView: View {
         }
         .padding(12)
         .background(editorInterfaceSettings.palette.panelBackground.opacity(0.86))
-        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.white.opacity(0.16), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 6).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("panel.recent_projects")
     }
@@ -125,10 +125,6 @@ struct ProjectBrowserView: View {
     }
     @State private var deleteConfirmationEntry: RecentProjectEntry?
 
-    // Shared popup chrome (SubtitleImportRepairPopupView / ExportAdGate
-    // archetype): near-black panel, cyan accents, square strokes.
-    private static let panelBackground = EditorChromePalette.darkPopupSurface
-
     var body: some View {
         let _ = logKeyboardLifecycleFunction()
         VStack(alignment: .leading, spacing: 14) {
@@ -142,11 +138,7 @@ struct ProjectBrowserView: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Self.panelBackground)
-        // Shared-popup archetype (SubtitleImportRepairPopupView): square accent
-        // border framing the near-black surface. A drop shadow is part of that
-        // archetype for floating cards, but is a no-op for this full-bleed sheet
-        // so it is intentionally omitted here.
+        .background(editorInterfaceSettings.palette.popupBackground)
         .overlay(
             Rectangle()
                 .stroke(editorInterfaceSettings.palette.accentPrimaryBorder, lineWidth: 1)
@@ -204,7 +196,7 @@ struct ProjectBrowserView: View {
 
             Text(uiText(AppUIStrings.projectBrowserTitle))
                 .font(.system(size: 18, weight: .bold))
-                .foregroundStyle(Color.white)
+                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                 .lineLimit(1)
 
             Spacer(minLength: 8)
@@ -212,7 +204,7 @@ struct ProjectBrowserView: View {
             Button(uiText(AppUIStrings.subtitleStyleCancelTitle), action: onDismiss)
                 .buttonStyle(.plain)
                 .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(Color.white.opacity(0.9))
+                .foregroundStyle(editorInterfaceSettings.palette.primaryText.opacity(0.9))
                 .frame(height: 40)
                 .padding(.horizontal, 20)
                 .overlay(Rectangle().stroke(editorInterfaceSettings.palette.accentPrimary.opacity(0.54), lineWidth: 1))
@@ -233,16 +225,16 @@ struct ProjectBrowserView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(uiText(AppUIStrings.projectBrowserEmptyTitle))
                 .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(Color.white)
+                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
             Text(uiText(AppUIStrings.projectBrowserEmptyDetail))
                 .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(Color.white.opacity(0.68))
+                .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.white.opacity(0.045))
-        .overlay(Rectangle().stroke(Color.white.opacity(0.12), lineWidth: 1))
+        .background(editorInterfaceSettings.palette.toolbarBackground)
+        .overlay(Rectangle().stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
     }
 
     private var entryList: some View {
@@ -315,13 +307,13 @@ struct ProjectBrowserView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(entry.displayName)
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Color.white)
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                     .lineLimit(1)
                     .truncationMode(.middle)
 
                 Text(entry.lastEditedDisplayText)
                     .font(.system(size: 12, weight: .medium, design: .monospaced))
-                    .foregroundStyle(Color.white.opacity(0.68))
+                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
                     .lineLimit(1)
                     .truncationMode(.middle)
 
@@ -338,12 +330,12 @@ struct ProjectBrowserView: View {
 
             Image(systemName: "chevron.right")
                 .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(Color.white.opacity(0.4))
+                .foregroundStyle(editorInterfaceSettings.palette.mutedText)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
-        .background(Color.white.opacity(0.045))
+        .background(editorInterfaceSettings.palette.toolbarBackground)
         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 8, style: .continuous)

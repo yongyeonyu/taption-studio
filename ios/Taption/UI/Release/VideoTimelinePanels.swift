@@ -2042,17 +2042,17 @@ struct NLEClipStripView: View {
     }
 }
 
-/// Selected clip arrows are interaction chrome, not playback content. Keeping
-/// them out of the 60/120Hz playback body prevents their gesture graph and
-/// shadows from being rebuilt on each clock tick; they return immediately when
-/// playback stops or when a clip is selected while idle.
+/// Trim arrows belong to the clip currently selected by the playhead-sync
+/// contract. The selection changes only at clip crossings, so the gesture graph
+/// stays stable for ordinary 60/120Hz ticks while arrows follow playback and
+/// scrubbing instead of remaining on the last tapped clip.
 nonisolated enum NLEClipTrimArrowPlaybackVisibilityPolicy {
     static func shows(
         isFeatureEnabled: Bool,
         isSelected: Bool,
-        isPlaying: Bool
+        isPlaying _: Bool
     ) -> Bool {
-        isFeatureEnabled && isSelected && !isPlaying
+        isFeatureEnabled && isSelected
     }
 }
 

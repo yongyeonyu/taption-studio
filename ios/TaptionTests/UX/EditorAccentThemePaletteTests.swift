@@ -28,6 +28,9 @@ struct EditorAccentThemePaletteTests {
         #expect(lightThemesAreLight)
         #expect(!EditorAccentTheme.auroraContrast.prefersLightAppearance)
         #expect(EditorAccentTheme.monoContrast.prefersLightAppearance)
+        #expect([EditorAccentTheme.blue, .orange, .green, .yellow].allSatisfy { $0.appearanceFamily == .dark })
+        #expect([EditorAccentTheme.arcticBlue, .rosePaper, .sageStudio, .warmSand].allSatisfy { $0.appearanceFamily == .light })
+        #expect([EditorAccentTheme.auroraContrast, .monoContrast].allSatisfy { $0.appearanceFamily == .contrast })
     }
 
     @Test func defaultAccentThemeIsBlue() {
@@ -85,6 +88,20 @@ struct EditorAccentThemePaletteTests {
         #expect(Set(signatures).count == EditorAccentTheme.allCases.count)
         for palette in palettes.dropFirst() {
             #expect(palette.accentPrimary != palettes[0].accentPrimary)
+        }
+    }
+
+    @Test func lightPalettesUseBlackTextAndSubduedNonWhiteSurfaces() {
+        let lightThemes = EditorAccentTheme.allCases.filter(\.prefersLightAppearance)
+
+        for theme in lightThemes {
+            let palette = EditorInterfaceSettings().updatingAccentTheme(theme).palette
+            #expect(palette.primaryText == Color.black)
+            #expect(palette.rowBaseText == Color.black)
+            #expect(palette.appBackground != Color.white)
+            #expect(palette.panelBackground != Color.white)
+            #expect(palette.toolbarBackground != Color.white)
+            #expect(palette.badgeBackground != Color.black)
         }
     }
 

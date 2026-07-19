@@ -1214,7 +1214,7 @@ extension ContentViewModelTests {
         #expect(model.playbackEditingSessionSelectionFollowActive == false)
     }
 
-    @Test func editModePlaybackClipHighlightFollowsPlayheadButNormalPlaybackStaysFrozen() {
+    @Test func clipSelectionFollowsPlayheadAtPlaybackAndScrubCrossings() {
         let model = ContentViewModel(previewMode: false)
         let first = makeNLESaveClip(
             id: "clip_1",
@@ -1240,12 +1240,58 @@ extension ContentViewModelTests {
         model.selectedNLEClipID = first.id
         model.isPlaying = true
 
-        #expect(model.syncSelectedNLEClipDuringEditingPlayback(120) == false)
-        #expect(model.selectedNLEClipID == first.id)
-
-        model.playbackEditingSessionSelectionFollowActive = true
-        #expect(model.syncSelectedNLEClipDuringEditingPlayback(120) == true)
+        #expect(model.syncSelectedNLEClipWithPlayhead(120) == true)
         #expect(model.selectedNLEClipID == second.id)
-        #expect(model.syncSelectedNLEClipDuringEditingPlayback(150) == false)
+        #expect(model.syncSelectedNLEClipWithPlayhead(150) == false)
+
+        model.isPlaying = false
+        #expect(model.syncSelectedNLEClipWithPlayhead(20) == true)
+        #expect(model.selectedNLEClipID == first.id)
+    }
+
+    @Test func timelineScrubPreviewMovesClipSelectionAwayFromLastTappedClip() {
+        let model = ContentViewModel(previewMode: false)
+        let first = makeNLESaveClip(
+            id: "clip_1",
+            order: 0,
+            sourcePath: "/tmp/clip_1.mov",
+            startFrame: 0,
+            endFrame: 100,
+            sourceStartFrame: 0,
+            sourceEndFrame: 100,
+            sourceMediaFrameCount: 100
+        )
+        let second = makeNLESaveClip(
+            id: "clip_2",
+            order: 1,
+            sourcePath: "/tmp/clip_2.mov",
+            startFrame: 100,
+            endFrame: 200,
+            sourceStartFrame: 0,
+            sourceEndFrame: 100,
+            sourceMediaFrameCount: 100
+        )
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 200.0 / 30.0,
+            currentFrame: 0,
+            totalFrames: 200,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "scrub-selection.mov"
+        )
+        model.silentVideoState = model.videoState
+        model.nleTimelineClips = [first, second]
+        model.selectedNLEClipID = first.id
+        model.activeTimelineScrubPreviewFrame = 120
+
+        model.previewTimelinePosition(toFrame: 120)
+
+        #expect(model.selectedNLEClipID == second.id)
+
+        model.activeTimelineScrubPreviewFrame = 20
+        model.previewTimelinePosition(toFrame: 20)
+
+        #expect(model.selectedNLEClipID == first.id)
     }
 }

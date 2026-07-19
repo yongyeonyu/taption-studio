@@ -50,25 +50,25 @@
   - 공개 릴리즈는 `iPad + iPhone` 공용 동작을 기준으로 본다. iPhone은 Phone 레이아웃만 사용하고 알고리즘/UX 시나리오/프로젝트 형식은 iPad와 동일하다. 성능/해상도/메모리 정책은 `DeviceResourceManager`에 먼저 반영하고, 지원 기기 문서는 `docs/project_reference/COMPATIBLE_DEVICES.md`를 source of truth로 유지한다.
 
 ## 현재 작업 스냅샷
-- 기준 날짜: `2026-07-16`
+- 기준 날짜: `2026-07-19`
 - canonical branch: `main`
 - current working branch는 항상 `git status --short --branch`로 확인한다.
 - canonical project identity:
   - project: `ios/taption.xcodeproj`
   - scheme: `Taption`
   - bundle id: `com.taption.app`
-  - current source version: `01.02.99 (331)`
-  - current release-source checkpoint: `01.02.99` global-canvas committed-scrub navigation-focus cleanup and KPD repository-script one-shot documentation over canonical `main` checkpoint `f5dd0d50a`; no separate KPD branch was merged or promoted
+  - current source version: `01.03.46 (378)`
+  - current release-source checkpoint: `01.03.46` playhead-synchronized NLE clip selection/trim-arrow behavior plus palette-aware dark, light and contrast editor/project surfaces; focused validation and connected-iPad install/readback are separate gates
   - latest TestFlight checkpoint: `01.02.31` / build `263` (`VALID` / `INTERNAL_ONLY`)
   - delivery UUID: `20243e51-a8a0-4284-ae70-8e714fc83b32`
   - archive: `ios/Reports/Archives/Taption-01.02.31-263.xcarchive`
   - export: `ios/Reports/TestFlightExport/01.02.31-263/Taption.ipa`
   - upload log: `ios/Reports/Logs/testflight-upload-01.02.31-263.log`
-  - latest release note: `docs/release_notes/RELEASE_v01.02.99.md`
+  - latest release note: `docs/release_notes/RELEASE_v01.03.46.md`
   - installed app checkpoint: `01.03.00 (332)` Debug on the connected iPad from a superseded first-open synchronization candidate; the connected iPhone was not changed. Install/build/upload proof remains separate from behavior truth.
-  - latest device-validated candidate: `01.02.99 (331)` global-canvas committed-scrub cleanup source candidate; the connected iPad still has superseded `01.03.00 (332)` installed and must be reinstalled only when KPD requests a validation candidate.
+  - latest device-validation candidate: `01.03.46 (378)`; source validation and connected-iPad install/readback must be recorded independently before claiming current-device proof.
   - next physical gate: owner-visible 0...50% block disappearance/51% return/finger-drag feel, original-project fit-to-view confirmation, current-session edit gesture/external-keyboard, Home/lock background completion, iPhone STT2/codec and oldest-device performance proof
-  - next iPad/iPhone physical install: `01.03.00 (332)` 이상
+  - next iPad/iPhone physical install: `01.03.46 (378)` 이상
   - current cut-analysis contract: each resolved precision boundary is applied to the lightweight NLE timeline immediately so completed clips appear before the full scan finishes. The same callback publishes cut-aligned subtitle timing immediately, including when the clip boundary already existed before the current subtitle snapshot; expensive composition rebuild and undo registration are batched once at completion.
   - Optimize2 source work is implemented in the current source: boundary/segment/selection moves reuse one immutable rows/ranges/ID context, publish only changed rows and affected neighbors to the display-link preview, keep the full subtitle document immutable during the gesture, commit once on release and discard cancellation without a model/undo mutation. Snap-cache reuse, lazy diagnostics, indexed playhead targeting, equality-gated row/block/global-canvas bodies, retained static subtitle-track preparation and bounded AV1/cut-analysis transient memory are also retained. Current-iPad 30-minute/1,000-subtitle playback A/B passed with lower CPU/RSS; `01.02.28` deterministic interaction automation keeps all sampled drag p95 values below the 120Hz frame budget. Physical SwiftUI Instruments, real-finger touch-to-photon and oldest-supported-iPad performance remain OPEN.
   - current STT2 proof: `01.02.25 (257)` connected-iPad selective and Full STT2 actual Turbo inference both PASS. STT1 stream/cache is released before a bounded memory-recovery gate, Turbo is released after use, and public/iPhone resource gates remain unchanged. Cold network download and iPhone selective behavior remain OPEN.

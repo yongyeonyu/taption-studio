@@ -418,7 +418,7 @@ struct SpecialTouchAreaButtonStyle: ButtonStyle {
             } else if let iconColorOverride {
                 return iconColorOverride
             } else {
-                return Color.white
+                return editorInterfaceSettings.palette.primaryText
             }
         }()
 
@@ -515,7 +515,7 @@ private struct SpecialTouchAreaKeyboardPreservingButton<Label: View>: View {
         if isPressActive {
             return accentColor
         }
-        return iconColorOverride ?? Color.white
+        return iconColorOverride ?? editorInterfaceSettings.palette.primaryText
     }
 
     private func fireDeferredActionAndEndPress() {
@@ -584,7 +584,7 @@ private struct SpecialTouchAreaKeyboardPreservingButton<Label: View>: View {
         if isPressActive {
             return accentColor
         }
-        return iconColorOverride ?? Color.white
+        return iconColorOverride ?? editorInterfaceSettings.palette.primaryText
     }
 
     private func fireTouchDownActionIfNeeded() {

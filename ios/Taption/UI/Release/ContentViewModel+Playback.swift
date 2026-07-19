@@ -910,7 +910,7 @@ extension ContentViewModel {
         reason _: String = "playback_live_position"
     ) {
         let frame = max(0, state.currentFrame)
-        _ = syncSelectedNLEClipDuringEditingPlayback(frame)
+        _ = syncSelectedNLEClipWithPlayhead(frame)
         guard force || lastLivePlaybackPositionPublishFrame != frame else {
             return
         }
@@ -921,15 +921,13 @@ extension ContentViewModel {
         ))
     }
 
-    /// Edit-session playback is the one scene where clip selection follows the
-    /// playhead live. Equality-gating keeps the published model change at clip
-    /// crossings only; ordinary playback retains the owner-approved frozen
-    /// clip color until pause.
+    /// Clip interaction chrome follows the clip currently under the playhead.
+    /// Equality-gating publishes only at clip crossings, so playback and scrub
+    /// ticks inside the same clip remain leaf-only while trim arrows never stay
+    /// attached to the clip the user previously tapped.
     @discardableResult
-    func syncSelectedNLEClipDuringEditingPlayback(_ frame: Int) -> Bool {
-        guard isPlaying,
-              playbackEditingSessionSelectionFollowActive,
-              nleTimelineClips.count > 1,
+    func syncSelectedNLEClipWithPlayhead(_ frame: Int) -> Bool {
+        guard nleTimelineClips.count > 1,
               let syncedClipID = syncedNLEClipID(at: frame),
               syncedClipID != selectedNLEClipID else {
             return false
@@ -1150,6 +1148,7 @@ extension ContentViewModel {
             from: videoState,
             targetFrame: frame
         )
+        _ = syncSelectedNLEClipWithPlayhead(targetState.currentFrame)
         _ = syncPlaybackActiveSubtitleIfNeeded(currentFrame: targetState.currentFrame)
         if activeTimelineScrubPreviewFrame != nil {
             guard targetState != silentVideoState else { return }

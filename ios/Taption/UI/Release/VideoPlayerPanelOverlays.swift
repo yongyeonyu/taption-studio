@@ -730,7 +730,7 @@ struct PlaybackPositionBadgeView: View {
         .padding(.horizontal, 6)
         .padding(.vertical, 3)
         .fixedSize()
-        .background(Color.black.opacity(0.5))
+        .background(editorInterfaceSettings.palette.badgeBackground.opacity(0.96))
         .overlay(
             RoundedRectangle(cornerRadius: 0)
                 .stroke(editorInterfaceSettings.palette.accentPrimaryOutline, lineWidth: 1)

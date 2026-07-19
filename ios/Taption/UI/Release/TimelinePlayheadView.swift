@@ -349,7 +349,7 @@ struct PlayheadTimeFrameWidget: View {
         VStack(alignment: .leading, spacing: 1) {
             Text(timeText)
                 .font(.system(size: size, weight: .bold, design: .monospaced))
-                .foregroundStyle(Color.white)
+                .foregroundStyle(settings.palette.primaryText)
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
                 .accessibilityIdentifier("widget.playhead.time_frame")
@@ -413,7 +413,7 @@ struct PlayheadSubtitleWidget: View {
             .cornerRadius(4)
             .overlay(
                 RoundedRectangle(cornerRadius: 4)
-                    .stroke(Color.white.opacity(0.18), lineWidth: 1)
+                    .stroke(settings.palette.border, lineWidth: 1)
             )
             .shadow(color: Color.black.opacity(0.35), radius: 3, y: 1)
             .background {
