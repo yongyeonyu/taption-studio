@@ -201,18 +201,20 @@ struct SubtitleVideoExportRendererTests {
             widthMode: .matchLoadedVideo,
             customWidth: nil,
             loadedVideoWidth: 1920,
+            loadedVideoHeight: 1080,
             sourceDisplayName: "Interview.MP4",
             fallbackBaseName: "fallback",
             fps: 30
         )
-
-        #expect(
-            plan.renderHeight
-                == SubtitleVideoExportRenderer.overlayRenderHeight(
-                    settings: settings,
-                    width: plan.renderWidth
-                )
+        let layoutPlan = SubtitleOverlayLayoutPlan.make(
+            settings: settings,
+            renderWidth: 1920,
+            sourceVideoWidth: 1920,
+            sourceVideoHeight: 1080
         )
+
+        #expect(plan.renderHeight == layoutPlan.renderHeight)
+        #expect(plan.referenceVideoHeight == 1080)
     }
 
     @Test func renderedCueIncludesSpeakerAvatarPresetForExport() {
@@ -543,6 +545,172 @@ struct SubtitleVideoExportRendererTests {
         let attributes = try FileManager.default.attributesOfItem(atPath: outputURL.path)
         let size = try #require(attributes[.size] as? NSNumber)
         #expect(size.intValue > 2)
+    }
+
+    @Test func subtitleMOVUsesAISSProRes4444AndDecodesUprightWithoutMirroring() async throws {
+        var settings = SubtitleStyleSettings.desktopDefault
+        settings.alignment = .left
+        settings.isBackgroundEnabled = false
+        settings.isShadowEnabled = false
+        settings.verticalOffset = 0
+
+        let renderWidth = 640
+        let renderHeight = SubtitleVideoExportRenderer.overlayRenderHeight(
+            settings: settings,
+            width: renderWidth
+        )
+        let plan = SubtitleVideoExportPlan(
+            widthMode: .custom,
+            outputFormat: .mov,
+            renderWidth: renderWidth,
+            renderHeight: renderHeight,
+            fps: 2,
+            duration: 1,
+            totalFrames: 2,
+            outputFilename: "aiss-prores-orientation-test.mov"
+        )
+
+        let outputURL = try await SubtitleVideoExportRenderer.renderSync(
+            plan: plan,
+            subtitles: [
+                SubtitleSegment(index: 1, start: 0, end: 1, text: "L")
+            ],
+            settings: settings,
+            forceActualRenderInTests: true
+        )
+        defer { try? FileManager.default.removeItem(at: outputURL.deletingLastPathComponent()) }
+
+        let asset = AVURLAsset(url: outputURL)
+        let videoTracks = try await asset.loadTracks(withMediaType: .video)
+        let videoTrack = try #require(videoTracks.first)
+        let preferredTransform = try await videoTrack.load(.preferredTransform)
+        #expect(preferredTransform == .identity)
+
+        let formatDescriptions = try await videoTrack.load(.formatDescriptions)
+        let formatDescription = try #require(formatDescriptions.first)
+        #expect(
+            CMFormatDescriptionGetMediaSubType(formatDescription)
+                == kCMVideoCodecType_AppleProRes4444
+        )
+
+        let reader = try AVAssetReader(asset: asset)
+        let trackOutput = AVAssetReaderTrackOutput(
+            track: videoTrack,
+            outputSettings: [
+                kCVPixelBufferPixelFormatTypeKey as String: Int(kCVPixelFormatType_32BGRA)
+            ]
+        )
+        #expect(reader.canAdd(trackOutput))
+        reader.add(trackOutput)
+        #expect(reader.startReading())
+
+        let sampleBuffer = try #require(trackOutput.copyNextSampleBuffer())
+        let pixelBuffer = try #require(CMSampleBufferGetImageBuffer(sampleBuffer))
+        let ink = try #require(overlayInkProfile(of: pixelBuffer))
+        reader.cancelReading()
+
+        #expect(ink.inkPixels > 0)
+        #expect(ink.bottomInk > ink.topInk)
+        #expect(ink.leftInk > ink.rightInk)
+        #expect(ink.centroidRow > Double(ink.height) / 2)
+        #expect(ink.centroidCol < Double(ink.width) / 2)
+        #expect(ink.topLeftAlpha == 0)
+    }
+
+    @Test func actualAlphaMOVMatchesSharedPlayerRasterAndChangesOnExactFrame() async throws {
+        var settings = SubtitleStyleSettings.desktopDefault
+        settings.alignment = .left
+        settings.isBackgroundEnabled = true
+        settings.isShadowEnabled = true
+        settings.verticalOffset = 0
+
+        let layoutPlan = SubtitleOverlayLayoutPlan.make(
+            settings: settings,
+            renderWidth: 640,
+            sourceVideoWidth: 640,
+            sourceVideoHeight: 360
+        )
+        let fps = 29.97
+        let frameOneTime = FrameClockSync.time(for: 1, fps: fps)
+        let frameTwoTime = FrameClockSync.time(for: 2, fps: fps)
+        let subtitles = [
+            SubtitleSegment(index: 1, start: 0, end: frameOneTime, text: "PLAYER"),
+            SubtitleSegment(index: 2, start: frameOneTime, end: frameTwoTime, text: "EXPORT")
+        ]
+        let previewCue = SubtitleVideoExportRenderer.renderedCue(
+            for: subtitles[0],
+            settings: settings
+        )
+        let previewImage = try SubtitleVideoExportRenderer.makeOverlayImage(
+            cue: previewCue,
+            width: layoutPlan.renderWidth,
+            height: layoutPlan.renderHeight,
+            settings: settings,
+            referenceHeight: CGFloat(layoutPlan.referenceVideoHeight)
+        )
+        let previewInk = try #require(overlayInkProfile(of: previewImage))
+        let plan = SubtitleVideoExportPlan(
+            widthMode: .custom,
+            outputFormat: .mov,
+            renderWidth: layoutPlan.renderWidth,
+            renderHeight: layoutPlan.renderHeight,
+            referenceVideoHeight: layoutPlan.referenceVideoHeight,
+            fps: fps,
+            duration: FrameClockSync.time(for: 3, fps: fps),
+            totalFrames: 3,
+            outputFilename: "player-export-parity-frame-exact.mov"
+        )
+
+        let outputURL = try await SubtitleVideoExportRenderer.renderSync(
+            plan: plan,
+            subtitles: subtitles,
+            settings: settings,
+            forceActualRenderInTests: true
+        )
+        defer { try? FileManager.default.removeItem(at: outputURL.deletingLastPathComponent()) }
+
+        let asset = AVURLAsset(url: outputURL)
+        let videoTrack = try #require(try await asset.loadTracks(withMediaType: .video).first)
+        let reader = try AVAssetReader(asset: asset)
+        let trackOutput = AVAssetReaderTrackOutput(
+            track: videoTrack,
+            outputSettings: [
+                kCVPixelBufferPixelFormatTypeKey as String: Int(kCVPixelFormatType_32BGRA)
+            ]
+        )
+        #expect(reader.canAdd(trackOutput))
+        reader.add(trackOutput)
+        #expect(reader.startReading())
+
+        var sampleTimes: [CMTime] = []
+        var firstDecodedInk: OverlayInkProfile?
+        while let sampleBuffer = trackOutput.copyNextSampleBuffer() {
+            sampleTimes.append(CMSampleBufferGetPresentationTimeStamp(sampleBuffer))
+            if firstDecodedInk == nil,
+               let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) {
+                firstDecodedInk = overlayInkProfile(of: pixelBuffer)
+            }
+        }
+        let decodedInk = try #require(firstDecodedInk)
+
+        #expect(sampleTimes.count >= 3)
+        #expect(CMTimeCompare(sampleTimes[0], .zero) == 0)
+        #expect(
+            FrameClockSync.frame(
+                for: CMTimeGetSeconds(sampleTimes[1]),
+                fps: fps,
+                mode: .nearest
+            ) == 1
+        )
+        #expect(previewInk.width == decodedInk.width)
+        #expect(previewInk.height == decodedInk.height)
+        #expect(abs(previewInk.centroidRow - decodedInk.centroidRow) <= 2.0)
+        #expect(abs(previewInk.centroidCol - decodedInk.centroidCol) <= 2.0)
+        #expect(
+            abs(Double(previewInk.inkPixels - decodedInk.inkPixels))
+                / Double(max(1, previewInk.inkPixels)) < 0.20
+        )
+        #expect(decodedInk.topLeftAlpha == 0)
     }
 
     // MARK: - Transparency (alpha-capable codec)
@@ -910,6 +1078,60 @@ private func overlayInkProfile(of image: CGImage) -> OverlayInkProfile? {
         centroidRow: inkPixels > 0 ? sumRow / Double(inkPixels) : 0,
         centroidCol: inkPixels > 0 ? sumCol / Double(inkPixels) : 0,
         topLeftAlpha: data[3],
+        topInk: topInk,
+        bottomInk: bottomInk,
+        leftInk: leftInk,
+        rightInk: rightInk
+    )
+}
+
+private func overlayInkProfile(of pixelBuffer: CVPixelBuffer) -> OverlayInkProfile? {
+    guard CVPixelBufferGetPixelFormatType(pixelBuffer) == kCVPixelFormatType_32BGRA else {
+        return nil
+    }
+    guard CVPixelBufferLockBaseAddress(pixelBuffer, .readOnly) == kCVReturnSuccess else {
+        return nil
+    }
+    defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly) }
+
+    guard let baseAddress = CVPixelBufferGetBaseAddress(pixelBuffer) else {
+        return nil
+    }
+    let width = CVPixelBufferGetWidth(pixelBuffer)
+    let height = CVPixelBufferGetHeight(pixelBuffer)
+    let bytesPerRow = CVPixelBufferGetBytesPerRow(pixelBuffer)
+    guard width > 0, height > 0 else { return nil }
+
+    let bytes = baseAddress.assumingMemoryBound(to: UInt8.self)
+    var inkPixels = 0
+    var sumRow = 0.0
+    var sumCol = 0.0
+    var topInk = 0
+    var bottomInk = 0
+    var leftInk = 0
+    var rightInk = 0
+
+    for row in 0..<height {
+        for col in 0..<width {
+            // 32BGRA memory order is B, G, R, A.
+            let alpha = bytes[row * bytesPerRow + col * 4 + 3]
+            if alpha > 16 {
+                inkPixels += 1
+                sumRow += Double(row)
+                sumCol += Double(col)
+                if row < height / 2 { topInk += 1 } else { bottomInk += 1 }
+                if col < width / 2 { leftInk += 1 } else { rightInk += 1 }
+            }
+        }
+    }
+
+    return OverlayInkProfile(
+        width: width,
+        height: height,
+        inkPixels: inkPixels,
+        centroidRow: inkPixels > 0 ? sumRow / Double(inkPixels) : 0,
+        centroidCol: inkPixels > 0 ? sumCol / Double(inkPixels) : 0,
+        topLeftAlpha: bytes[3],
         topInk: topInk,
         bottomInk: bottomInk,
         leftInk: leftInk,

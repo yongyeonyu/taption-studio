@@ -81,10 +81,37 @@ struct SubtitleVideoExportPlan: Equatable, Sendable {
     let outputFormat: EditorInterfaceSettings.VideoExportFormat
     let renderWidth: Int
     let renderHeight: Int
+    let referenceVideoHeight: Int
     let fps: Double
     let duration: TimeInterval
     let totalFrames: Int
     let outputFilename: String
+
+    nonisolated init(
+        widthMode: SubtitleVideoExportWidthMode,
+        outputFormat: EditorInterfaceSettings.VideoExportFormat,
+        renderWidth: Int,
+        renderHeight: Int,
+        referenceVideoHeight: Int? = nil,
+        fps: Double,
+        duration: TimeInterval,
+        totalFrames: Int,
+        outputFilename: String
+    ) {
+        self.widthMode = widthMode
+        self.outputFormat = outputFormat
+        self.renderWidth = renderWidth
+        self.renderHeight = renderHeight
+        self.referenceVideoHeight = referenceVideoHeight
+            ?? SubtitleOverlayLayoutPlan.fallback(
+                renderWidth: renderWidth,
+                renderHeight: renderHeight
+            ).referenceVideoHeight
+        self.fps = fps
+        self.duration = duration
+        self.totalFrames = totalFrames
+        self.outputFilename = outputFilename
+    }
 }
 
 enum SubtitleVideoExportValidationError: LocalizedError, Equatable, Sendable {
@@ -207,6 +234,7 @@ enum SubtitleVideoExportRenderer {
         widthMode: SubtitleVideoExportWidthMode,
         customWidth: Int?,
         loadedVideoWidth: Int?,
+        loadedVideoHeight: Int? = nil,
         loadedVideoDuration: TimeInterval? = nil,
         sourceDisplayName: String?,
         fallbackBaseName: String,
@@ -226,10 +254,13 @@ enum SubtitleVideoExportRenderer {
         )
 
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
-        let renderHeight = overlayRenderHeight(
+        let layoutPlan = SubtitleOverlayLayoutPlan.make(
             settings: settings.normalized,
-            width: resolvedWidth
+            renderWidth: resolvedWidth,
+            sourceVideoWidth: loadedVideoWidth,
+            sourceVideoHeight: loadedVideoHeight
         )
+        let renderHeight = layoutPlan.renderHeight
         // The subtitle-only track is a transparent overlay meant to be composited
         // over its source video in an NLE, so it must span the full video length —
         // otherwise a project whose subtitles end before the video (e.g. 150s of
@@ -267,6 +298,7 @@ enum SubtitleVideoExportRenderer {
             outputFormat: transparentOverlayFormat,
             renderWidth: resolvedWidth,
             renderHeight: renderHeight,
+            referenceVideoHeight: layoutPlan.referenceVideoHeight,
             fps: normalizedFPS,
             duration: duration,
             totalFrames: totalFrames,
@@ -371,6 +403,7 @@ enum SubtitleVideoExportRenderer {
         let shadowColor: CGColor?
         let shadowOffset: CGSize
         let verticalOffset: CGFloat
+        let bottomInset: CGFloat
         let backgroundColor: CGColor?
         let backgroundCornerRadius: CGFloat
         let backgroundMargin: CGFloat
@@ -447,6 +480,10 @@ enum SubtitleVideoExportRenderer {
 
         let writerInput = AVAssetWriterInput(mediaType: .video, outputSettings: outputSettings)
         writerInput.expectsMediaDataInRealTime = false
+        // Match AI Subtitle Studio's transparent ProRes overlay contract: pixels
+        // are already rendered in display orientation, so the MOV track must not
+        // carry an additional rotation or mirror transform.
+        writerInput.transform = .identity
         guard writer.canAdd(writerInput) else {
             throw SubtitleVideoExportRenderError.writerInputUnavailable
         }
@@ -473,7 +510,8 @@ enum SubtitleVideoExportRenderer {
         let renderStyle = makeRenderStyle(
             settings: settings,
             width: plan.renderWidth,
-            height: plan.renderHeight
+            height: plan.renderHeight,
+            referenceHeight: CGFloat(plan.referenceVideoHeight)
         )
         // Decode each speaker avatar once for the whole export instead of once
         // per distinct cue that carries it (same token recurs across cues).
@@ -659,11 +697,16 @@ enum SubtitleVideoExportRenderer {
             .compactMap { segment -> Cue? in
                 let renderedCue = renderedCue(for: segment, settings: settings)
                 guard !renderedCue.text.isEmpty else { return nil }
-                let startFrame = FrameClockSync.frame(for: segment.start, fps: fps, mode: .floor)
-                let endFrameExclusive = max(startFrame + 1, FrameClockSync.frame(for: segment.end, fps: fps, mode: .ceil))
+                guard let interval = SubtitleCueFrameSchedule.interval(
+                    startSeconds: segment.start,
+                    endSeconds: segment.end,
+                    fps: fps
+                ) else {
+                    return nil
+                }
                 return Cue(
-                    startFrame: startFrame,
-                    endFrameExclusive: endFrameExclusive,
+                    startFrame: interval.startFrame,
+                    endFrameExclusive: interval.endFrameExclusive,
                     renderedCue: renderedCue
                 )
             }
@@ -926,7 +969,11 @@ enum SubtitleVideoExportRenderer {
             verticalOffset: SubtitleOverlayPresentationMetrics.verticalOffset(
                 baseOffset: normalized.verticalOffset,
                 containerWidth: containerWidth,
-                containerHeight: CGFloat(height)
+                containerHeight: containerHeight ?? CGFloat(height)
+            ),
+            bottomInset: SubtitleOverlayPresentationMetrics.bottomInset(
+                containerWidth: containerWidth,
+                containerHeight: containerHeight
             ),
             backgroundColor: normalized.isBackgroundEnabled
                 ? color(
@@ -1054,7 +1101,7 @@ enum SubtitleVideoExportRenderer {
             renderHeight: style.renderHeight,
             textHeight: contentHeight,
             backgroundMargin: resolvedBackgroundMargin,
-            verticalOffset: style.verticalOffset
+            verticalOffset: style.verticalOffset + style.bottomInset
         )
         let contentX = max(0, x)
 
@@ -1196,7 +1243,7 @@ enum SubtitleVideoExportRenderer {
             renderHeight: style.renderHeight,
             textHeight: contentHeight,
             backgroundMargin: resolvedBackgroundMargin,
-            verticalOffset: style.verticalOffset
+            verticalOffset: style.verticalOffset + style.bottomInset
         )
         let contentX = max(0, x)
 
@@ -1564,7 +1611,11 @@ enum SubtitleVideoExportRenderer {
             ]
         case .mov:
             return [
-                AVVideoCodecKey: AVVideoCodecType.hevcWithAlpha,
+                // AI Subtitle Studio writes transparent subtitle MOVs as ProRes
+                // 4444 with alpha. Keep that as the canonical path so the encoded
+                // frame orientation matches the top-left raster contract across
+                // Photos, Files and NLE consumers.
+                AVVideoCodecKey: AVVideoCodecType.proRes4444,
                 AVVideoWidthKey: Int(size.width),
                 AVVideoHeightKey: Int(size.height)
             ]
@@ -1584,7 +1635,9 @@ enum SubtitleVideoExportRenderer {
             ]
         case .mov:
             return [
-                AVVideoCodecKey: AVVideoCodecType.proRes4444,
+                // Retain HEVC-with-alpha only as the compatibility fallback when
+                // ProRes 4444 cannot be applied on a particular device.
+                AVVideoCodecKey: AVVideoCodecType.hevcWithAlpha,
                 AVVideoWidthKey: Int(size.width),
                 AVVideoHeightKey: Int(size.height)
             ]

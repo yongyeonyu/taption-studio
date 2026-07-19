@@ -1721,6 +1721,11 @@ final class ContentViewModel: ObservableObject {
         return width > 0 ? width : nil
     }
 
+    var subtitleVideoExportLoadedVideoHeight: Int? {
+        let height = Int(videoState.resolution.height.rounded())
+        return height > 0 ? height : nil
+    }
+
     var subtitleVideoExportSourceDisplayName: String? {
         if let selectedVideoURL {
             return selectedVideoURL.lastPathComponent

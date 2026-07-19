@@ -314,6 +314,7 @@ struct VideoPlayerPanelView: View {
                             activeSubtitleText: activeSubtitleText,
                             activeSubtitleSegment: activeSubtitleSegment,
                             subtitleStyleSettings: subtitleStyleSettings,
+                            sourcePresentationSize: videoState.resolution,
                             compact: compactOverlay,
                             isPremiumActive: isPremiumActive
                         )

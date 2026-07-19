@@ -1,0 +1,47 @@
+import Foundation
+
+/// A half-open subtitle interval: `startFrame <= frame < endFrameExclusive`.
+struct SubtitleCueFrameInterval: Equatable, Sendable {
+    nonisolated let startFrame: Int
+    nonisolated let endFrameExclusive: Int
+
+    nonisolated var frameCount: Int {
+        endFrameExclusive - startFrame
+    }
+
+    nonisolated func contains(_ frame: Int) -> Bool {
+        startFrame <= frame && frame < endFrameExclusive
+    }
+}
+
+/// Converts subtitle time to deterministic frame ownership.
+///
+/// Start boundaries round down, end boundaries round up, and every non-empty
+/// subtitle owns at least one frame. Adjacent frame-aligned subtitles therefore
+/// change on exactly one frame without a gap, fade or dropped one-frame cue.
+enum SubtitleCueFrameSchedule {
+    nonisolated static func interval(
+        startSeconds: TimeInterval,
+        endSeconds: TimeInterval,
+        fps: Double
+    ) -> SubtitleCueFrameInterval? {
+        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        guard normalizedFPS.isFinite, normalizedFPS > 0 else {
+            return nil
+        }
+        let safeStart = startSeconds.isFinite ? max(0, startSeconds) : 0
+        let safeEnd = endSeconds.isFinite ? max(safeStart, endSeconds) : safeStart
+        let startFrame = max(
+            0,
+            FrameClockSync.frame(for: safeStart, fps: normalizedFPS, mode: .floor)
+        )
+        let endFrameExclusive = max(
+            startFrame + 1,
+            FrameClockSync.frame(for: safeEnd, fps: normalizedFPS, mode: .ceil)
+        )
+        return SubtitleCueFrameInterval(
+            startFrame: startFrame,
+            endFrameExclusive: endFrameExclusive
+        )
+    }
+}

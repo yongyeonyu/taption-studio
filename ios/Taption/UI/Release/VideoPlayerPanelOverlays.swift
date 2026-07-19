@@ -43,6 +43,7 @@ struct VideoPlayerLocalizedSubtitleOverlay: View {
     let activeSubtitleText: String
     let activeSubtitleSegment: SubtitleSegment?
     let subtitleStyleSettings: SubtitleStyleSettings
+    let sourcePresentationSize: CGSize
     let compact: Bool
     let isPremiumActive: Bool
 
@@ -60,32 +61,13 @@ struct VideoPlayerLocalizedSubtitleOverlay: View {
             if !displayedActiveSubtitleText.isEmpty,
                videoContentRect.width > 0,
                videoContentRect.height > 0 {
-                let subtitleHorizontalInset = SubtitleOverlayPresentationMetrics.outerHorizontalInset(
-                    containerWidth: videoContentRect.width,
-                    containerHeight: videoContentRect.height
+                RasterizedVideoSubtitleOverlayView(
+                    videoContentRect: videoContentRect,
+                    sourceVideoSize: sourcePresentationSize,
+                    text: displayedActiveSubtitleText,
+                    segment: displayedActiveSubtitleSegment,
+                    settings: subtitleStyleSettings
                 )
-                let subtitleBottomInset = SubtitleOverlayPresentationMetrics.bottomInset(
-                    containerWidth: videoContentRect.width,
-                    containerHeight: videoContentRect.height
-                )
-                VStack {
-                    Spacer()
-                    StyledSubtitleTextView(
-                        text: displayedActiveSubtitleText,
-                        settings: subtitleStyleSettings,
-                        compact: compact,
-                        speaker: displayedActiveSubtitleSegment?.speaker,
-                        speakerLineAssignments: displayedActiveSubtitleSegment?.speakerLineAssignments,
-                        isPremiumActive: isPremiumActive,
-                        backgroundFitReferenceWidth: max(0, videoContentRect.width - (subtitleHorizontalInset * 2)),
-                        presentationContainerWidth: videoContentRect.width,
-                        presentationContainerHeight: videoContentRect.height
-                    )
-                    .padding(.horizontal, subtitleHorizontalInset)
-                    .padding(.bottom, subtitleBottomInset)
-                }
-                .frame(width: videoContentRect.width, height: videoContentRect.height)
-                .position(x: videoContentRect.midX, y: videoContentRect.midY)
                 .clipped()
                 .allowsHitTesting(false)
             }
