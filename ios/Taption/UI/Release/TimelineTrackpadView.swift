@@ -371,6 +371,7 @@ struct TimelineTrackpadView: View {
         touchSurfaceWidth: CGFloat,
         layout: TimelineViewportLayout
     ) {
+        let trace = TimelineDragPerformanceTrace.begin("trackpad_update_pan")
         navigateTrackpadLikeGlobalCanvas(
             at: location,
             touchTranslationX: touchTranslationX,
@@ -378,6 +379,7 @@ struct TimelineTrackpadView: View {
             finished: false,
             layout: layout
         )
+        TimelineDragPerformanceTrace.end(trace)
     }
 
     private func finishPan(
@@ -386,6 +388,7 @@ struct TimelineTrackpadView: View {
         touchSurfaceWidth: CGFloat,
         layout: TimelineViewportLayout
     ) {
+        let trace = TimelineDragPerformanceTrace.begin("trackpad_finish_pan")
         navigateTrackpadLikeGlobalCanvas(
             at: location,
             touchTranslationX: touchTranslationX,
@@ -393,6 +396,7 @@ struct TimelineTrackpadView: View {
             finished: true,
             layout: layout
         )
+        TimelineDragPerformanceTrace.end(trace)
     }
 
     private func beginPinch() {
@@ -538,6 +542,7 @@ struct TimelineTrackpadView: View {
         finished: Bool,
         layout: TimelineViewportLayout
     ) {
+        let trace = TimelineDragPerformanceTrace.begin("trackpad_navigate_global_canvas")
         let resolvedTotalFrames = max(totalFrames, 1)
         let locationTargetX = trackpadGlobalCanvasX(
             for: location,
@@ -574,6 +579,10 @@ struct TimelineTrackpadView: View {
             targetFrame: targetFrame,
             finished: finished
         ) else {
+            TimelineDragPerformanceTrace.end(
+                trace,
+                fields: ["viewport_write_skipped": .bool(true)]
+            )
             return
         }
         viewportState.centerOnFrame(
@@ -595,6 +604,13 @@ struct TimelineTrackpadView: View {
             panGlobalCanvasAnchor = nil
             lastNotifiedFocusCommandFrame = nil
         }
+        TimelineDragPerformanceTrace.end(
+            trace,
+            fields: [
+                "target_frame": .int(targetFrame),
+                "finished": .bool(finished)
+            ]
+        )
     }
 
     private func trackpadGlobalCanvasX(

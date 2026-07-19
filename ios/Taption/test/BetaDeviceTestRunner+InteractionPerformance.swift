@@ -277,6 +277,15 @@ extension ContentViewModel {
         if !lowZoomProbePassed {
             acceptanceFailureCount += 1
         }
+        let viewportPanBenchmark = runTimelineViewportPanPerformanceBenchmark(
+            sourceRows: sourceRows,
+            totalFrames: totalFrames,
+            viewportWidth: viewportWidth,
+            proofLogger: proofLogger
+        )
+        if !viewportPanBenchmark.passed {
+            acceptanceFailureCount += 1
+        }
         let dragSegment = subtitles[min(subtitles.count - 1, subtitles.count / 2)]
         let dragRange = FrameClockSync.segmentFrameRange(for: dragSegment, fps: fps)
         let originalSubtitles = subtitles
@@ -626,6 +635,13 @@ extension ContentViewModel {
                 "cold_timeline_p95_ms": .double(coldTimelineP95),
                 "keyboard_parent_publish_count": .int(keyboardResult.controllerPublishCount),
                 "post_commit_timeline_refresh_ms": .double(postCommitTimelineRefreshMS ?? -1),
+                "viewport_pan_zoom_sample_count": .int(viewportPanBenchmark.zoomSampleCount),
+                "viewport_pan_window_change_reduction_percent": .double(
+                    viewportPanBenchmark.windowChangeReductionPercent
+                ),
+                "viewport_pan_p95_improvement_percent": .double(
+                    viewportPanBenchmark.p95ImprovementPercent
+                ),
                 "zoom_failure_count": .int(zoomFailureCount),
                 "triangle_interaction_failure_count": .int(triangleInteractionFailureCount),
                 "editing_latency_case_count": .int(tierBSeedResult.caseCount + matrixResult.caseCount),
@@ -647,6 +663,13 @@ extension ContentViewModel {
             "zoom_sample_count": .int(zoomScales.count),
             "maximum_frames_per_second": .int(UIScreen.main.maximumFramesPerSecond),
             "editor_viewport_windowing_enabled": .bool(viewportWindowingEnabled),
+            "viewport_pan_zoom_sample_count": .int(viewportPanBenchmark.zoomSampleCount),
+            "viewport_pan_window_change_reduction_percent": .double(
+                viewportPanBenchmark.windowChangeReductionPercent
+            ),
+            "viewport_pan_p95_improvement_percent": .double(
+                viewportPanBenchmark.p95ImprovementPercent
+            ),
             "editing_latency_case_count": .int(tierBSeedResult.caseCount + matrixResult.caseCount),
             "editing_latency_catalog_coverage_passed": .bool(
                 tierBSeedResult.caseCount + matrixResult.caseCount == EditingLatencyMatrixCatalog.caseIDs.count

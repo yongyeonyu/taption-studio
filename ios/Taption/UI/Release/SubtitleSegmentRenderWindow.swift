@@ -130,8 +130,24 @@ enum SubtitleSegmentRenderWindow {
         isMovementInFlight: Bool,
         lastMovementDirection: SubtitleSegmentMaterializationDirection = .stationary
     ) -> ClosedRange<Int> {
+        materializationFrameRange(
+            visibleFrameRange: layout.visibleFrameRange(totalFrames: max(1, totalFrames)),
+            for: layout,
+            totalFrames: totalFrames,
+            isMovementInFlight: isMovementInFlight,
+            lastMovementDirection: lastMovementDirection
+        )
+    }
+
+    static func materializationFrameRange(
+        visibleFrameRange: ClosedRange<Int>,
+        for layout: TimelineViewportLayout,
+        totalFrames: Int,
+        isMovementInFlight: Bool,
+        lastMovementDirection: SubtitleSegmentMaterializationDirection = .stationary
+    ) -> ClosedRange<Int> {
         if isMovementInFlight {
-            return layout.visibleFrameRange(totalFrames: max(1, totalFrames))
+            return visibleFrameRange
         }
         let directionalPadding: (preceding: CGFloat, following: CGFloat)
         switch lastMovementDirection {
@@ -210,6 +226,17 @@ enum SubtitleSegmentRenderWindow {
         startFrameAt: (Int) -> Int,
         endFrameAt: (Int) -> Int
     ) -> ClosedRange<Int>? {
+        let trace = TimelineDragPerformanceTrace.begin("visible_block_index_range")
+        defer {
+            TimelineDragPerformanceTrace.end(
+                trace,
+                fields: [
+                    "block_count": .int(count),
+                    "lower_frame": .int(lowerBoundFrame),
+                    "upper_frame": .int(upperBoundFrame)
+                ]
+            )
+        }
         guard count > 0 else { return nil }
         let lower = min(lowerBoundFrame, upperBoundFrame)
         let upper = max(lowerBoundFrame, upperBoundFrame)

@@ -39,11 +39,16 @@ nonisolated struct TimelineViewportState: Equatable, Sendable {
     }
 
     mutating func beginPan(resolvedContentOffsetX: CGFloat) {
+        let trace = TimelineDragPerformanceTrace.begin("viewport_state_begin_pan")
         releasePlaybackFollow()
         let resolvedOffset = Self.clampedFinite(resolvedContentOffsetX)
         panStartContentOffsetX = resolvedOffset
         contentOffsetX = resolvedOffset
         isPanInteractionActive = true
+        TimelineDragPerformanceTrace.end(
+            trace,
+            fields: ["content_offset_x": .double(Double(contentOffsetX))]
+        )
     }
 
     mutating func updatePan(
@@ -52,12 +57,20 @@ nonisolated struct TimelineViewportState: Equatable, Sendable {
         contentWidth: CGFloat,
         playheadContentX: CGFloat
     ) {
+        let trace = TimelineDragPerformanceTrace.begin("viewport_state_update_pan")
         contentOffsetX = Self.resolvedContentOffset(
             viewportWidth: viewportWidth,
             contentWidth: contentWidth,
             requestedContentOffsetX: panStartContentOffsetX + translationX,
             playheadContentX: playheadContentX,
             keepsPlayheadVisible: false
+        )
+        TimelineDragPerformanceTrace.end(
+            trace,
+            fields: [
+                "translation_x": .double(Double(translationX)),
+                "content_offset_x": .double(Double(contentOffsetX))
+            ]
         )
     }
 
@@ -67,6 +80,7 @@ nonisolated struct TimelineViewportState: Equatable, Sendable {
         contentWidth: CGFloat,
         playheadContentX: CGFloat
     ) {
+        let trace = TimelineDragPerformanceTrace.begin("viewport_state_end_pan")
         updatePan(
             translationX: translationX,
             viewportWidth: viewportWidth,
@@ -75,11 +89,17 @@ nonisolated struct TimelineViewportState: Equatable, Sendable {
         )
         panStartContentOffsetX = contentOffsetX
         isPanInteractionActive = false
+        TimelineDragPerformanceTrace.end(
+            trace,
+            fields: ["content_offset_x": .double(Double(contentOffsetX))]
+        )
     }
 
     mutating func cancelPan() {
+        let trace = TimelineDragPerformanceTrace.begin("viewport_state_cancel_pan")
         panStartContentOffsetX = contentOffsetX
         isPanInteractionActive = false
+        TimelineDragPerformanceTrace.end(trace)
     }
 
     func trackpadFocusFrame(

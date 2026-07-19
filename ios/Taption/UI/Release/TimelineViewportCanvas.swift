@@ -363,6 +363,17 @@ struct TimelineViewportLayout: Equatable, Sendable {
         frameXCache: TimelineFrameXCoordinateCache? = nil,
         usesFixedCenterPlayhead: Bool = FixedCenterPlayheadScrollPolicy.isEnabled
     ) -> TimelineViewportLayout {
+        let trace = TimelineDragPerformanceTrace.begin("viewport_layout_make")
+        defer {
+            TimelineDragPerformanceTrace.end(
+                trace,
+                fields: [
+                    "viewport_width": .double(Double(viewportWidth)),
+                    "total_frames": .int(totalFrames),
+                    "zoom_scale": .double(zoomState.scale)
+                ]
+            )
+        }
         let resolvedViewportWidth = max(1, viewportWidth)
         let resolvedTotalFrames = max(1, totalFrames)
         let contentWidth = zoomState.contentWidth(fitting: resolvedViewportWidth)

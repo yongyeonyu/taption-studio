@@ -114,12 +114,14 @@ struct TimelineViewportGestureModifier: ViewModifier {
                 guard abs(value.translation.width) >= abs(value.translation.height) else {
                     return
                 }
+                let trace = TimelineDragPerformanceTrace.begin("swiftui_viewport_pan_changed")
                 if !hasActivePan {
                     onUserNavigationStarted()
                     viewportState.releasePlaybackFollow()
                     guard !zoomState.isFitToView else {
                         viewportState.resetToFit()
                         hasActivePan = true
+                        TimelineDragPerformanceTrace.end(trace)
                         return
                     }
                     let resolvedOffset = TimelineViewportState.resolvedContentOffset(
@@ -134,6 +136,7 @@ struct TimelineViewportGestureModifier: ViewModifier {
                 }
                 guard !zoomState.isFitToView else {
                     viewportState.resetToFit()
+                    TimelineDragPerformanceTrace.end(trace)
                     return
                 }
                 viewportState.updatePan(
@@ -142,11 +145,19 @@ struct TimelineViewportGestureModifier: ViewModifier {
                     contentWidth: contentWidth,
                     playheadContentX: playheadContentX
                 )
+                TimelineDragPerformanceTrace.end(
+                    trace,
+                    fields: [
+                        "translation_x": .double(Double(value.translation.width)),
+                        "content_offset_x": .double(Double(viewportState.contentOffsetX))
+                    ]
+                )
             }
             .onEnded { value in
                 guard hasActivePan else {
                     return
                 }
+                let trace = TimelineDragPerformanceTrace.begin("swiftui_viewport_pan_ended")
                 viewportState.endPan(
                     translationX: value.translation.width,
                     viewportWidth: viewportWidth,
@@ -154,6 +165,7 @@ struct TimelineViewportGestureModifier: ViewModifier {
                     playheadContentX: playheadContentX
                 )
                 hasActivePan = false
+                TimelineDragPerformanceTrace.end(trace)
             }
     }
 }

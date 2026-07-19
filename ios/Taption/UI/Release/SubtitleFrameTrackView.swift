@@ -102,38 +102,6 @@ private final class SubtitleTimelineStaticTextSourceWindowCache: ObservableObjec
     }
 }
 
-/// Tracks only the last viewport center/direction. It never publishes, so a
-/// playhead or pan tick can choose a visible-only window without causing an
-/// extra SwiftUI invalidation. The last direction is reused once movement
-/// settles to bias the one-screen warm margin toward the next likely rows.
-private final class SubtitleSegmentMaterializationWindowCache: ObservableObject {
-    private var lastCenterFrame: Int?
-    private var lastDirection = SubtitleSegmentMaterializationDirection.stationary
-
-    func resolve(
-        layout: TimelineViewportLayout,
-        totalFrames: Int,
-        isMovementInFlight: Bool
-    ) -> ClosedRange<Int> {
-        let visibleRange = layout.visibleFrameRange(totalFrames: max(1, totalFrames))
-        let centerFrame = (visibleRange.lowerBound + visibleRange.upperBound) / 2
-        if let lastCenterFrame {
-            if centerFrame > lastCenterFrame {
-                lastDirection = .towardLaterFrames
-            } else if centerFrame < lastCenterFrame {
-                lastDirection = .towardEarlierFrames
-            }
-        }
-        lastCenterFrame = centerFrame
-        return SubtitleSegmentRenderWindow.materializationFrameRange(
-            for: layout,
-            totalFrames: totalFrames,
-            isMovementInFlight: isMovementInFlight,
-            lastMovementDirection: lastDirection
-        )
-    }
-}
-
 private struct SubtitleTimelineDisplayLineCacheKey: Hashable {
     let segmentID: UUID
     let text: String

@@ -601,7 +601,9 @@ final class TimelineTrackpadUIView: UIView {
         logTouchMode("pan")
         onPanBegan(lastPanLocation)
         logFirstPreviewLatencyIfNeeded(kind: "pan_initial")
+        let trace = TimelineDragPerformanceTrace.begin("touch_surface_pan_initial_callback")
         onPanChanged(lastPanTranslationX, lastPanLocation)
+        TimelineDragPerformanceTrace.end(trace)
         recordVisualDragCallback()
     }
 
@@ -629,7 +631,12 @@ final class TimelineTrackpadUIView: UIView {
             lastPanTranslationX = translation
             lastPanLocation = currentSingleFingerVisualPoint() ?? lastPanLocation
             logFirstPreviewLatencyIfNeeded(kind: "pan_changed")
+            let trace = TimelineDragPerformanceTrace.begin("touch_surface_pan_changed_callback")
             onPanChanged(translation, lastPanLocation)
+            TimelineDragPerformanceTrace.end(
+                trace,
+                fields: ["translation_x": .double(Double(translation))]
+            )
             recordVisualDragCallback()
         case .singleFingerPlayheadDrag:
             guard let point = currentSingleFingerVisualPoint() else { return }
@@ -892,7 +899,12 @@ final class TimelineTrackpadUIView: UIView {
             let actualLocation = currentSingleTouchPoint() ?? lastPanLocation
             lastPanTranslationX = actualTranslation
             lastPanLocation = actualLocation
+            let trace = TimelineDragPerformanceTrace.begin("touch_surface_pan_ended_callback")
             onPanEnded(actualTranslation, actualLocation)
+            TimelineDragPerformanceTrace.end(
+                trace,
+                fields: ["translation_x": .double(Double(actualTranslation))]
+            )
             recordModelCommitCallback()
             panTranslationCarryoverX = 0
         case .singleFingerPlayheadDrag:
