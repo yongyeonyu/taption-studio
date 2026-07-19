@@ -15,6 +15,7 @@ extension EditorCanvasView {
         _ segmentID: UUID,
         syncPlayback: Bool,
         recenterSelection: Bool,
+        immediateSubtitleEditorFocus: Bool = false,
         focusTokenPrefix: String,
         mode: EditorMode,
         onPrepare: () -> Void
@@ -65,7 +66,9 @@ extension EditorCanvasView {
         onPrepare()
         suppressTimelineInlineTextFocusDuringUserNavigation = false
         cancelVoiceInputPanels()
-        subtitleEditorScrollFollowSource = .editorSelection
+        subtitleEditorScrollFollowSource = recenterSelection
+            ? .keyboardNavigation
+            : .editorSelection
         timelineNavigationFocusFrame = recenterSelection
             ? selectionCenterFrame(for: segmentID)
             : nil
@@ -100,7 +103,10 @@ extension EditorCanvasView {
         } else if mode.editingTimelineSubtitleID == segmentID {
             scheduleDeferredSubtitleEditTextFocus(to: segmentID)
         } else if mode.editingSubtitleEditorID == segmentID {
-            scheduleDeferredSubtitleEditorTextFocus(to: segmentID)
+            scheduleDeferredSubtitleEditorTextFocus(
+                to: segmentID,
+                initialDelayNanoseconds: immediateSubtitleEditorFocus ? 0 : nil
+            )
         }
         logEditorInteractionTrace(
             action: "text_editing",

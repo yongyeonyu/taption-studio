@@ -88,4 +88,18 @@ nonisolated enum EditorEditingEntryPresentationPolicy {
     nonisolated static func recentersSynchronizedSurfaces(source: String) -> Bool {
         source == "keyboard_f2"
     }
+
+    /// F2 edits the currently selected subtitle. The pencil remains rooted at
+    /// the playhead, but a hardware-keyboard command must not silently switch
+    /// the subtitle-editor row before requesting the caret.
+    nonisolated static func prefersSelectedSubtitle(source: String) -> Bool {
+        source == "keyboard_f2"
+    }
+
+    /// Hardware F2 has no software-keyboard animation to wait for. Request the
+    /// subtitle-editor responder on the first layout turn instead of using the
+    /// delayed software-keyboard retry cadence.
+    nonisolated static func prefersImmediateSubtitleEditorFocus(source: String) -> Bool {
+        source == "keyboard_f2"
+    }
 }

@@ -4,6 +4,30 @@ import SwiftUI
 @testable import Taption
 
 struct SubtitleMultilineTextInputViewTests {
+    @Test func hardwareEditingEndsOnlyWithReturnOrEscape() {
+        #expect(
+            SubtitleHardwareEditingExitKeyPolicy.shouldEndEditing(
+                keyCode: .keyboardReturnOrEnter
+            )
+        )
+        #expect(
+            SubtitleHardwareEditingExitKeyPolicy.shouldEndEditing(
+                keyCode: .keyboardEscape
+            )
+        )
+        #expect(
+            !SubtitleHardwareEditingExitKeyPolicy.shouldEndEditing(
+                keyCode: .keyboardF2
+            )
+        )
+        #expect(
+            !SubtitleHardwareEditingExitKeyPolicy.shouldEndEditing(
+                keyCode: .keyboardReturnOrEnter,
+                modifierFlags: [.shift]
+            )
+        )
+    }
+
     @Test func displayLinesClampToMaxRowsAndMergeOverflowIntoLastRow() {
         let inputLines = (1...21).map { "line\($0)" }
         let text = inputLines.joined(separator: "\n")
@@ -120,6 +144,37 @@ struct SubtitleMultilineTextInputViewTests {
         #expect(escapeCount == 1)
         #expect(returnCount == 0)
         #expect(hardwareActivityCount == 1)
+    }
+
+    @MainActor
+    @Test func hardwareReturnKeyCommandConfirmsEditingBeforeSystemCompletionUI() {
+        let textView = SubtitleMultilineUITextView(
+            frame: CGRect(x: 0, y: 0, width: 320, height: 40)
+        )
+        var returnCount = 0
+        var hardwareActivitySources: [String] = []
+        let observer = NotificationCenter.default.addObserver(
+            forName: .taptionHardwareKeyboardActivity,
+            object: nil,
+            queue: nil
+        ) { notification in
+            if let source = notification.userInfo?["source"] as? String {
+                hardwareActivitySources.append(source)
+            }
+        }
+        defer { NotificationCenter.default.removeObserver(observer) }
+        textView.onReturnWithoutShift = { returnCount += 1 }
+
+        let returnCommand = textView.keyCommands?.first(where: {
+            $0.input == "\r" && $0.modifierFlags.isEmpty
+        })
+        #expect(returnCommand != nil)
+        #expect(returnCommand?.wantsPriorityOverSystemBehavior == true)
+
+        textView.handleReturnKeyCommand()
+
+        #expect(returnCount == 1)
+        #expect(hardwareActivitySources == ["subtitle_text_return_key_command"])
     }
 
     @MainActor

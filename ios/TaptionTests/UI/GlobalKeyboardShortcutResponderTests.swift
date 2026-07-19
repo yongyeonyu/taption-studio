@@ -4,6 +4,34 @@ import UIKit
 
 @MainActor
 struct GlobalKeyboardShortcutResponderTests {
+    @Test func heldHorizontalArrowsAccelerateWithoutChangingSingleTapPrecision() {
+        #expect(
+            GlobalKeyboardArrowHoldAccelerationPolicy.horizontalFrameStride(
+                repeatTick: 0
+            ) == 2
+        )
+        #expect(
+            GlobalKeyboardArrowHoldAccelerationPolicy.horizontalFrameStride(
+                repeatTick: 11
+            ) == 2
+        )
+        #expect(
+            GlobalKeyboardArrowHoldAccelerationPolicy.horizontalFrameStride(
+                repeatTick: 12
+            ) == 5
+        )
+        #expect(
+            GlobalKeyboardArrowHoldAccelerationPolicy.horizontalFrameStride(
+                repeatTick: 31
+            ) == 5
+        )
+        #expect(
+            GlobalKeyboardArrowHoldAccelerationPolicy.horizontalFrameStride(
+                repeatTick: 32
+            ) == 10
+        )
+    }
+
     @Test func teardownClearsShortcutCallbacks() {
         let responder = GlobalKeyboardShortcutResponder()
 
@@ -127,6 +155,60 @@ struct GlobalKeyboardShortcutResponderTests {
         #expect(playPauseCount == 1)
     }
 
+    @Test func subtitleSplitPopupClaimsPriorityArrowAndEnterRoutes() {
+        let responder = GlobalKeyboardShortcutResponder()
+        var playheadAdjustments: [Int] = []
+        var confirmationCount = 0
+        responder.isEditingText = true
+        responder.isSubtitleSplitPopupPresented = true
+        responder.onAdjustSubtitleSplitPlayhead = {
+            playheadAdjustments.append($0)
+        }
+        responder.onConfirmSubtitleSplit = {
+            confirmationCount += 1
+        }
+
+        let commands = responder.keyCommands ?? []
+        for input in [
+            UIKeyCommand.inputLeftArrow,
+            UIKeyCommand.inputRightArrow,
+            "\r"
+        ] {
+            #expect(
+                commands.contains { command in
+                    command.input == input
+                        && command.modifierFlags.isEmpty
+                        && command.wantsPriorityOverSystemBehavior
+                }
+            )
+        }
+        #expect(!commands.contains { $0.input == " " })
+
+        responder.triggerSubtitleSplitPlayheadAdjustmentForTesting(-1)
+        responder.triggerSubtitleSplitPlayheadAdjustmentForTesting(1)
+        responder.triggerSubtitleSplitConfirmationForTesting()
+
+        #expect(playheadAdjustments == [-1, 1])
+        #expect(confirmationCount == 1)
+    }
+
+    @Test func subtitleSplitPopupOverridesOnlyItsOutgoingTextResponder() {
+        #expect(
+            GlobalKeyboardShortcutResponder
+                .hasBlockingForeignTextInputFirstResponder(
+                    hasForeignTextInputFirstResponder: true,
+                    isSubtitleSplitPopupPresented: false
+                )
+        )
+        #expect(
+            !GlobalKeyboardShortcutResponder
+                .hasBlockingForeignTextInputFirstResponder(
+                    hasForeignTextInputFirstResponder: true,
+                    isSubtitleSplitPopupPresented: true
+                )
+        )
+    }
+
     @Test func physicalShortcutPressPublishesHardwareKeyboardActivity() {
         let responder = GlobalKeyboardShortcutResponder()
         var activitySources: [String] = []
@@ -220,15 +302,15 @@ struct GlobalKeyboardShortcutResponderTests {
         #expect(responder.activeShortcutRepeatKeyForTesting == nil)
         #expect(begin(responder, "right", .keyboardRightArrow, [.command]) == .handled("adjust_start_push"))
         #expect(responder.activeShortcutRepeatKeyForTesting == nil)
-        #expect(begin(responder, "left", .keyboardLeftArrow, [.shift]) == .handled("adjust_start_pull"))
+        #expect(begin(responder, "left", .keyboardLeftArrow, [.shift]) == .ignored)
         #expect(responder.activeShortcutRepeatKeyForTesting == nil)
-        #expect(begin(responder, "right", .keyboardRightArrow, [.shift]) == .handled("adjust_start_push"))
+        #expect(begin(responder, "right", .keyboardRightArrow, [.shift]) == .ignored)
         #expect(responder.activeShortcutRepeatKeyForTesting == nil)
         #expect(begin(responder, "left", .keyboardLeftArrow, [.alternate]) == .handled("adjust_end_pull"))
         #expect(responder.activeShortcutRepeatKeyForTesting == nil)
         #expect(begin(responder, "right", .keyboardRightArrow, [.alternate]) == .handled("adjust_end_push"))
         #expect(responder.activeShortcutRepeatKeyForTesting == nil)
-        #expect(startAdjustments == [false, true, false, true, false, true])
+        #expect(startAdjustments == [false, true, false, true])
         #expect(endAdjustments == [false, true])
         #expect(frameSteps == [-1, 1])
         #expect(verticalMoves == ["up", "down"])
@@ -255,7 +337,7 @@ struct GlobalKeyboardShortcutResponderTests {
         #expect(tabCount == 1)
         #expect(frameSteps == [-1, 1])
         #expect(verticalMoves == ["up", "down"])
-        #expect(startAdjustments == [false, true, false, true, false, true])
+        #expect(startAdjustments == [false, true, false, true])
         #expect(endAdjustments == [false, true])
 
         responder.tearDownForDismantle()
@@ -437,7 +519,7 @@ struct GlobalKeyboardShortcutResponderTests {
                 keyName: "left",
                 keyCode: .keyboardLeftArrow,
                 modifiers: [.shift]
-            ) == .handled("adjust_start_pull")
+            ) == .ignored
         )
         #expect(
             responder.handleShortcutKeyBegan(
@@ -475,7 +557,7 @@ struct GlobalKeyboardShortcutResponderTests {
             ) == .handled("adjust_start_push")
         )
 
-        #expect(startAdjustments == [false, true, false, true])
+        #expect(startAdjustments == [true, false, true])
         #expect(endAdjustments == [false, true])
     }
 
@@ -668,10 +750,10 @@ struct GlobalKeyboardShortcutResponderTests {
         #expect(classify(.keyboardOpenBracket) == .handled("jump_previous_marker"))
         #expect(classify(.keyboardCloseBracket) == .handled("jump_next_marker"))
 
-        // Left-arrow modifier matrix (control/command win, then alternate, then shift).
+        // Left-arrow modifier matrix. Shift-only navigation was removed by the owner.
         #expect(classify(.keyboardLeftArrow, [.control]) == .handled("adjust_start_pull"))
         #expect(classify(.keyboardLeftArrow, [.command]) == .handled("adjust_start_pull"))
-        #expect(classify(.keyboardLeftArrow, [.shift]) == .handled("adjust_start_pull"))
+        #expect(classify(.keyboardLeftArrow, [.shift]) == .ignored)
         #expect(classify(.keyboardLeftArrow, [.alternate]) == .handled("adjust_end_pull"))
         #expect(classify(.keyboardLeftArrow) == .handled("step_frame_left"))
         #expect(classify(.keyboardLeftArrow, [.control, .shift]) == .handled("adjust_start_pull"))
@@ -680,7 +762,7 @@ struct GlobalKeyboardShortcutResponderTests {
         // Right-arrow modifier matrix.
         #expect(classify(.keyboardRightArrow, [.control]) == .handled("adjust_start_push"))
         #expect(classify(.keyboardRightArrow, [.command]) == .handled("adjust_start_push"))
-        #expect(classify(.keyboardRightArrow, [.shift]) == .handled("adjust_start_push"))
+        #expect(classify(.keyboardRightArrow, [.shift]) == .ignored)
         #expect(classify(.keyboardRightArrow, [.alternate]) == .handled("adjust_end_push"))
         #expect(classify(.keyboardRightArrow) == .handled("step_frame_right"))
         #expect(classify(.keyboardRightArrow, [.control, .command]) == .handled("adjust_start_push"))

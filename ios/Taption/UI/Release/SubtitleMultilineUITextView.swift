@@ -69,6 +69,22 @@ enum SubtitleMultilineTextPolicy {
     }
 }
 
+enum SubtitleHardwareEditingExitKeyPolicy {
+    static func shouldEndEditing(
+        keyCode: UIKeyboardHIDUsage,
+        modifierFlags: UIKeyModifierFlags = []
+    ) -> Bool {
+        switch keyCode {
+        case .keyboardEscape:
+            return true
+        case .keyboardReturnOrEnter:
+            return !modifierFlags.contains(.shift)
+        default:
+            return false
+        }
+    }
+}
+
 final class SubtitleMultilineUITextView: UITextView {
     var diagnosticLifecycleID: UUID?
     var diagnosticTextInputID: UUID?
@@ -101,7 +117,18 @@ final class SubtitleMultilineUITextView: UITextView {
             modifierFlags: [],
             action: #selector(handleEscapeKeyCommand)
         )
-        return (super.keyCommands ?? []) + [escapeCommand]
+        let returnCommand = UIKeyCommand(
+            input: "\r",
+            modifierFlags: [],
+            action: #selector(handleReturnKeyCommand)
+        )
+        // A connected iPad keyboard can route Return to the system completion
+        // candidate bar before `pressesBegan`. The editor contract is stronger:
+        // unmodified Return confirms the current subtitle, while Shift+Return
+        // alone inserts a line break. Claim only the unmodified chord here so
+        // the system-owned candidate UI cannot swallow the editor confirmation.
+        returnCommand.wantsPriorityOverSystemBehavior = true
+        return (super.keyCommands ?? []) + [escapeCommand, returnCommand]
     }
 
     private func setupDefaultAttributes() {
@@ -141,6 +168,11 @@ final class SubtitleMultilineUITextView: UITextView {
 
     @objc func handleEscapeKeyCommand() {
         handleEscapePress()
+    }
+
+    @objc func handleReturnKeyCommand() {
+        publishHardwareKeyboardActivity(source: "subtitle_text_return_key_command")
+        onReturnWithoutShift?()
     }
 
     @discardableResult
@@ -226,16 +258,19 @@ final class SubtitleMultilineUITextView: UITextView {
             return
         }
 
-        if key.keyCode == .keyboardEscape {
+        if key.keyCode == .keyboardEscape,
+           SubtitleHardwareEditingExitKeyPolicy.shouldEndEditing(
+               keyCode: key.keyCode,
+               modifierFlags: key.modifierFlags
+           ) {
             handleEscapePress()
             return
         }
 
-        // Owner (07-18, KEYBOARD_INPUT_SCENES.md): F2 is a toggle — while the
-        // global responder is resigned during editing, the text view itself
-        // routes F2 to the same save-and-exit as Enter.
+        // Owner (07-19): F2 enters subtitle editing only. Once a text view owns
+        // the hardware keyboard, editing can end only through Enter or Escape.
         if key.keyCode == .keyboardF2 {
-            onReturnWithoutShift?()
+            publishHardwareKeyboardActivity(source: "subtitle_text_f2_ignored_while_editing")
             return
         }
 
@@ -258,10 +293,13 @@ final class SubtitleMultilineUITextView: UITextView {
         }
 
         if key.keyCode == .keyboardReturnOrEnter {
-            if key.modifierFlags.contains(.shift) {
-                insertSoftBreakAtSelection()
-            } else {
+            if SubtitleHardwareEditingExitKeyPolicy.shouldEndEditing(
+                keyCode: key.keyCode,
+                modifierFlags: key.modifierFlags
+            ) {
                 onReturnWithoutShift?()
+            } else if key.modifierFlags.contains(.shift) {
+                insertSoftBreakAtSelection()
             }
             return
         }

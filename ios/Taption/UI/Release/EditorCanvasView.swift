@@ -157,6 +157,7 @@ struct EditorCanvasView: View {
     let onTogglePlaybackPreservingEditing: () -> Void
     let onToggleSelectedSubtitleLoopPlayback: () -> Void
     let onStepForwardFrame: () -> Void
+    let onStepFrames: (Int) -> Void
     let onJumpForward: () -> Void
     let onJumpToSelectedClipEdge: (NLEClipTransportJumpEdge) -> Void
     let onSeekZero: () -> Void
@@ -1224,7 +1225,7 @@ struct EditorCanvasView: View {
             onTabPressed: { handleTabPressed(source: "keyboard_tab") },
             onEscapePressed: handleKeyboardEscapePressed,
             isSubtitleSplitPopupPresented: pendingSubtitleSplitDraft != nil,
-            onAdjustSubtitleSplitCursor: adjustSubtitleSplitCursorByKeyboard,
+            onAdjustSubtitleSplitPlayhead: adjustSubtitleSplitPlayheadByKeyboard,
             onConfirmSubtitleSplit: confirmPendingSubtitleSplitFromKeyboard,
             onToggleMarker: {
                 if let marker = onCreateTimelineMarkerAtFrame(videoState.currentFrame) {
@@ -1243,7 +1244,11 @@ struct EditorCanvasView: View {
             guard pendingSubtitleSplitDraft == nil,
                   pendingSubtitleMergeProposal == nil,
                   pendingNLEClipMergeProposal == nil else { return }
-            performPlayheadSlice()
+            _ = performPlayheadSliceGestureAction(
+                .subtitleSplit,
+                playheadFrame: videoState.currentFrame,
+                source: "hardware_shift_subtitle_split"
+            )
         }
     }
 
@@ -1273,11 +1278,7 @@ struct EditorCanvasView: View {
     }
 
     private func stepFrameForKeyboardShortcut(steps: Int) {
-        if steps < 0 {
-            onStepBackwardFrame()
-        } else {
-            onStepForwardFrame()
-        }
+        onStepFrames(steps)
     }
 
     private func moveUpForKeyboardShortcut() {

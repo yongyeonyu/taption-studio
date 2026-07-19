@@ -15,7 +15,8 @@ extension EditorCanvasView {
     func beginSubtitleEditorTextEditing(
         _ segmentID: UUID,
         syncPlayback: Bool,
-        recenterSelection: Bool
+        recenterSelection: Bool,
+        immediateFocus: Bool = false
     ) {
         let _ = logKeyboardLifecycleFunction()
         if handlePlaybackSuspendedSubtitleRowTap(
@@ -31,6 +32,7 @@ extension EditorCanvasView {
             segmentID,
             syncPlayback: syncPlayback,
             recenterSelection: recenterSelection,
+            immediateSubtitleEditorFocus: immediateFocus,
             focusTokenPrefix: "subtitle-editor-edit",
             mode: .editingSubtitleEditor(segmentID: segmentID),
             onPrepare: {
@@ -387,7 +389,13 @@ extension EditorCanvasView {
                 EditorEditingEntryPresentationPolicy.recentersSynchronizedSurfaces(
                     source: source
                 )
-            let segmentAtPlayhead = subtitles.first { segment in
+            let selectedSegmentForEntry = EditorEditingEntryPresentationPolicy
+                .prefersSelectedSubtitle(source: source)
+                ? subtitles.first {
+                    $0.id == selectedSubtitleID && !$0.isGap
+                }
+                : nil
+            let segmentAtPlayhead = selectedSegmentForEntry ?? subtitles.first { segment in
                 let range = FrameClockSync.segmentFrameRange(for: segment, fps: fps)
                 return range.lowerBound <= frame && frame < range.upperBound
             }
@@ -399,7 +407,10 @@ extension EditorCanvasView {
                     "input_scene": .string(editorInputScene.rawValue),
                     "playhead_frame": .int(frame),
                     "target_is_gap": .bool(segmentAtPlayhead?.isGap ?? false),
-                    "target_segment_id": .string(segmentAtPlayhead?.id.uuidString ?? "")
+                    "target_segment_id": .string(segmentAtPlayhead?.id.uuidString ?? ""),
+                    "target_source": .string(
+                        selectedSegmentForEntry == nil ? "playhead" : "selected_subtitle"
+                    )
                 ],
                 flush: true
             )
@@ -414,14 +425,18 @@ extension EditorCanvasView {
                     beginSubtitleEditorTextEditing(
                         createdID,
                         syncPlayback: false,
-                        recenterSelection: recentersSynchronizedSurfaces
+                        recenterSelection: recentersSynchronizedSurfaces,
+                        immediateFocus: EditorEditingEntryPresentationPolicy
+                            .prefersImmediateSubtitleEditorFocus(source: source)
                     )
                 }
             } else if let segmentAtPlayhead {
                 beginSubtitleEditorTextEditing(
                     segmentAtPlayhead.id,
                     syncPlayback: false,
-                    recenterSelection: recentersSynchronizedSurfaces
+                    recenterSelection: recentersSynchronizedSurfaces,
+                    immediateFocus: EditorEditingEntryPresentationPolicy
+                        .prefersImmediateSubtitleEditorFocus(source: source)
                 )
             } else if let selectedID = selectedSubtitleID {
                 // Playhead outside the subtitle span — the auto-selected
@@ -429,7 +444,9 @@ extension EditorCanvasView {
                 beginSubtitleEditorTextEditing(
                     selectedID,
                     syncPlayback: false,
-                    recenterSelection: recentersSynchronizedSurfaces
+                    recenterSelection: recentersSynchronizedSurfaces,
+                    immediateFocus: EditorEditingEntryPresentationPolicy
+                        .prefersImmediateSubtitleEditorFocus(source: source)
                 )
             }
         }

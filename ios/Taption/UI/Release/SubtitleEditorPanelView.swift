@@ -8,9 +8,13 @@ import UIKit
 /// because the software keyboard is active.
 nonisolated enum SubtitleEditorFocusCenteringPolicy {
     static func preservesCurrentScrollPosition(
-        reason: SubtitleEditorVisibleTargetRequest.Reason
+        reason: SubtitleEditorVisibleTargetRequest.Reason,
+        source: SubtitleEditorScrollFollowSource = .none
     ) -> Bool {
-        reason == .editingSubtitleEditor || reason == .editingTimeline
+        guard source != .keyboardNavigation else {
+            return false
+        }
+        return reason == .editingSubtitleEditor || reason == .editingTimeline
     }
 }
 
@@ -218,7 +222,10 @@ struct SubtitleEditorPanelView: View {
                                         .onChange(of: visibleTarget) { _, newValue in
                                             guard let newValue else { return }
                                             guard !SubtitleEditorFocusCenteringPolicy
-                                                .preservesCurrentScrollPosition(reason: newValue.reason)
+                                                .preservesCurrentScrollPosition(
+                                                    reason: newValue.reason,
+                                                    source: scrollFollowSource
+                                                )
                                             else {
                                                 return
                                             }
@@ -674,7 +681,10 @@ struct SubtitleEditorPanelView: View {
 
     private func scrollToVisibleTarget(animated: Bool) {
         if let reason = visibleTarget?.reason,
-           SubtitleEditorFocusCenteringPolicy.preservesCurrentScrollPosition(reason: reason) {
+           SubtitleEditorFocusCenteringPolicy.preservesCurrentScrollPosition(
+               reason: reason,
+               source: scrollFollowSource
+           ) {
             return
         }
         guard let targetID = SubtitleEditorPlaybackBusFollowPolicy.visibleTargetID(

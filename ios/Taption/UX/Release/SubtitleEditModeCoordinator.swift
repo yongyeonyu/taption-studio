@@ -267,7 +267,10 @@ extension EditorCanvasView {
         scheduleDeferredSubtitleEditTextFocus(to: segmentID)
     }
 
-    func scheduleDeferredSubtitleEditorTextFocus(to segmentID: UUID) {
+    func scheduleDeferredSubtitleEditorTextFocus(
+        to segmentID: UUID,
+        initialDelayNanoseconds: UInt64? = nil
+    ) {
         let _ = logKeyboardLifecycleFunction()
         pendingSubtitleEditTextFocusTask?.cancel()
         logEditorInteractionTrace(
@@ -279,9 +282,15 @@ extension EditorCanvasView {
         )
         pendingSubtitleEditTextFocusTask = Task { @MainActor in
             for attempt in 1...SubtitleEditModeCoordinator.subtitleEditorFocusMaximumAttempts {
-                try? await Task.sleep(
-                    nanoseconds: SubtitleEditModeCoordinator.deferredFocusDelayNanoseconds
-                )
+                let delay = attempt == 1
+                    ? (initialDelayNanoseconds
+                        ?? SubtitleEditModeCoordinator.deferredFocusDelayNanoseconds)
+                    : SubtitleEditModeCoordinator.deferredFocusDelayNanoseconds
+                if delay == 0 {
+                    await Task.yield()
+                } else {
+                    try? await Task.sleep(nanoseconds: delay)
+                }
                 guard !Task.isCancelled,
                       editingSubtitleEditorID == segmentID,
                       !textInputNavigationController.isExplicitKeyboardHideSuppressionActive else {

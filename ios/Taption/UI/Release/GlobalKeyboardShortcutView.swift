@@ -30,7 +30,7 @@ struct GlobalKeyboardShortcutView: UIViewRepresentable {
     var onTabPressed: () -> Void
     var onEscapePressed: () -> Void = {}
     var isSubtitleSplitPopupPresented = false
-    var onAdjustSubtitleSplitCursor: (_ delta: Int) -> Void = { _ in }
+    var onAdjustSubtitleSplitPlayhead: (_ delta: Int) -> Void = { _ in }
     var onConfirmSubtitleSplit: () -> Void = {}
     // Owner-approved commercial-NLE UX candidate: user timeline markers.
     var onToggleMarker: () -> Void = {}
@@ -69,7 +69,7 @@ struct GlobalKeyboardShortcutView: UIViewRepresentable {
         uiView.onTabPressed = onTabPressed
         uiView.onEscapePressed = onEscapePressed
         uiView.isSubtitleSplitPopupPresented = isSubtitleSplitPopupPresented
-        uiView.onAdjustSubtitleSplitCursor = onAdjustSubtitleSplitCursor
+        uiView.onAdjustSubtitleSplitPlayhead = onAdjustSubtitleSplitPlayhead
         uiView.onConfirmSubtitleSplit = onConfirmSubtitleSplit
         uiView.onToggleMarker = onToggleMarker
         uiView.onJumpToAdjacentMarker = onJumpToAdjacentMarker
@@ -238,6 +238,22 @@ nonisolated enum GlobalKeyboardShortcutRouteClassifier {
     }
 }
 
+nonisolated enum GlobalKeyboardArrowHoldAccelerationPolicy {
+    static let repeatDelay: TimeInterval = 0.3
+    static let repeatInterval: TimeInterval = 0.025
+
+    static func horizontalFrameStride(repeatTick: Int) -> Int {
+        switch max(0, repeatTick) {
+        case 0..<12:
+            return 2
+        case 12..<32:
+            return 5
+        default:
+            return 10
+        }
+    }
+}
+
 final class GlobalKeyboardShortcutResponder: UIView {
     var keyboardLifecycleID: UUID?
     var onPlayPause: (() -> Void)?
@@ -250,7 +266,7 @@ final class GlobalKeyboardShortcutResponder: UIView {
     var onMoveDown: (() -> Void)?
     var onTabPressed: (() -> Void)?
     var onEscapePressed: (() -> Void)?
-    var onAdjustSubtitleSplitCursor: ((_ delta: Int) -> Void)?
+    var onAdjustSubtitleSplitPlayhead: ((_ delta: Int) -> Void)?
     var onConfirmSubtitleSplit: (() -> Void)?
     var isSubtitleSplitPopupPresented = false
     // Owner-approved commercial-NLE UX candidate: user timeline markers.
@@ -268,6 +284,7 @@ final class GlobalKeyboardShortcutResponder: UIView {
 
     private var activeArrowKey: UIKeyboardHIDUsage?
     private var repeatTimer: Timer?
+    private var arrowRepeatTickCount = 0
     private var lastLifecycleSignature: String?
     private var isShiftOnlyPressActive = false
     private var shiftOnlyPressWasChorded = false
@@ -286,9 +303,25 @@ final class GlobalKeyboardShortcutResponder: UIView {
         ]
         guard !isEditingText || isSubtitleSplitPopupPresented else { return commands }
         if isSubtitleSplitPopupPresented {
-            commands.append(UIKeyCommand(input: UIKeyCommand.inputLeftArrow, modifierFlags: [], action: #selector(splitCursorLeftPressed)))
-            commands.append(UIKeyCommand(input: UIKeyCommand.inputRightArrow, modifierFlags: [], action: #selector(splitCursorRightPressed)))
-            commands.append(UIKeyCommand(input: "\r", modifierFlags: [], action: #selector(splitConfirmPressed)))
+            let left = UIKeyCommand(
+                input: UIKeyCommand.inputLeftArrow,
+                modifierFlags: [],
+                action: #selector(splitPlayheadLeftPressed)
+            )
+            let right = UIKeyCommand(
+                input: UIKeyCommand.inputRightArrow,
+                modifierFlags: [],
+                action: #selector(splitPlayheadRightPressed)
+            )
+            let confirm = UIKeyCommand(
+                input: "\r",
+                modifierFlags: [],
+                action: #selector(splitConfirmPressed)
+            )
+            left.wantsPriorityOverSystemBehavior = true
+            right.wantsPriorityOverSystemBehavior = true
+            confirm.wantsPriorityOverSystemBehavior = true
+            commands.append(contentsOf: [left, right, confirm])
             return commands
         }
         commands.append(UIKeyCommand(input: " ", modifierFlags: [], action: #selector(spacebarPressed)))
@@ -300,9 +333,20 @@ final class GlobalKeyboardShortcutResponder: UIView {
         onEscapePressed?()
     }
 
-    @objc private func splitCursorLeftPressed() { onAdjustSubtitleSplitCursor?(-1) }
-    @objc private func splitCursorRightPressed() { onAdjustSubtitleSplitCursor?(1) }
-    @objc private func splitConfirmPressed() { onConfirmSubtitleSplit?() }
+    @objc private func splitPlayheadLeftPressed() {
+        publishHardwareKeyboardActivity(source: "subtitle_split_playhead_left")
+        onAdjustSubtitleSplitPlayhead?(-1)
+    }
+
+    @objc private func splitPlayheadRightPressed() {
+        publishHardwareKeyboardActivity(source: "subtitle_split_playhead_right")
+        onAdjustSubtitleSplitPlayhead?(1)
+    }
+
+    @objc private func splitConfirmPressed() {
+        publishHardwareKeyboardActivity(source: "subtitle_split_confirm")
+        onConfirmSubtitleSplit?()
+    }
 
     @objc private func spacebarPressed() {
         publishHardwareKeyboardActivity(source: "space_key_command")
@@ -357,6 +401,7 @@ final class GlobalKeyboardShortcutResponder: UIView {
 
     private func stopRepeat() {
         activeArrowKey = nil
+        arrowRepeatTickCount = 0
         repeatTimer?.invalidate()
         repeatTimer = nil
     }
@@ -369,11 +414,18 @@ final class GlobalKeyboardShortcutResponder: UIView {
 
     func applyRepresentableFocusPolicy() {
         let _ = logKeyboardLifecycleFunction()
+        let hasBlockingForeignTextInputFirstResponder =
+            Self.hasBlockingForeignTextInputFirstResponder(
+                hasForeignTextInputFirstResponder:
+                    foreignTextInputFirstResponder() != nil,
+                isSubtitleSplitPopupPresented: isSubtitleSplitPopupPresented
+            )
         switch Self.focusDecision(
             isEditing: isEditingText,
             hasWindow: window != nil,
             isFirstResponder: isFirstResponder,
-            hasForeignTextInputFirstResponder: foreignTextInputFirstResponder() != nil,
+            hasForeignTextInputFirstResponder:
+                hasBlockingForeignTextInputFirstResponder,
             suppressesFocusAcquisitionForKeyboardDismissal:
                 suppressesFocusAcquisitionForKeyboardDismissal
         ) {
@@ -388,6 +440,13 @@ final class GlobalKeyboardShortcutResponder: UIView {
                 skipReason: reason
             )
         }
+    }
+
+    nonisolated static func hasBlockingForeignTextInputFirstResponder(
+        hasForeignTextInputFirstResponder: Bool,
+        isSubtitleSplitPopupPresented: Bool
+    ) -> Bool {
+        hasForeignTextInputFirstResponder && !isSubtitleSplitPopupPresented
     }
 
     static func focusDecision(
@@ -535,7 +594,13 @@ final class GlobalKeyboardShortcutResponder: UIView {
                 .keyboardLeftArrow,
                 logKeyName: "left_arrow",
                 keyCode: keyCode,
-                modifiers: modifiers
+                modifiers: modifiers,
+                repeatAction: { [weak self] repeatTick in
+                    let stride =
+                        GlobalKeyboardArrowHoldAccelerationPolicy
+                            .horizontalFrameStride(repeatTick: repeatTick)
+                    self?.onStepFrame?(-stride)
+                }
             ) { [weak self] in
                 self?.onStepFrame?(-1)
             }
@@ -544,7 +609,13 @@ final class GlobalKeyboardShortcutResponder: UIView {
                 .keyboardRightArrow,
                 logKeyName: "right_arrow",
                 keyCode: keyCode,
-                modifiers: modifiers
+                modifiers: modifiers,
+                repeatAction: { [weak self] repeatTick in
+                    let stride =
+                        GlobalKeyboardArrowHoldAccelerationPolicy
+                            .horizontalFrameStride(repeatTick: repeatTick)
+                    self?.onStepFrame?(stride)
+                }
             ) { [weak self] in
                 self?.onStepFrame?(1)
             }
@@ -576,10 +647,12 @@ final class GlobalKeyboardShortcutResponder: UIView {
         logKeyName: String,
         keyCode: UIKeyboardHIDUsage,
         modifiers: UIKeyModifierFlags,
+        repeatAction: ((Int) -> Void)? = nil,
         action: @escaping () -> Void
     ) {
         guard activeArrowKey != arrowKey else { return }
         activeArrowKey = arrowKey
+        arrowRepeatTickCount = 0
         logKeyboardInput(
             keyName: logKeyName,
             keyCode: keyCode,
@@ -587,7 +660,13 @@ final class GlobalKeyboardShortcutResponder: UIView {
             phase: "repeat_started"
         )
         action()
-        startRepeatTimer(for: arrowKey, action: action)
+        startRepeatTimer(for: arrowKey) { repeatTick in
+            if let repeatAction {
+                repeatAction(repeatTick)
+            } else {
+                action()
+            }
+        }
     }
 
     func handleShortcutKeyEnded(
@@ -612,6 +691,18 @@ final class GlobalKeyboardShortcutResponder: UIView {
         spacebarPressed()
     }
 
+    func triggerSubtitleSplitPlayheadAdjustmentForTesting(_ delta: Int) {
+        if delta < 0 {
+            splitPlayheadLeftPressed()
+        } else if delta > 0 {
+            splitPlayheadRightPressed()
+        }
+    }
+
+    func triggerSubtitleSplitConfirmationForTesting() {
+        splitConfirmPressed()
+    }
+
     private func clearCallbacks() {
         onPlayPause = nil
         onDeleteSelected = nil
@@ -623,20 +714,29 @@ final class GlobalKeyboardShortcutResponder: UIView {
         onMoveDown = nil
         onTabPressed = nil
         onEscapePressed = nil
-        onAdjustSubtitleSplitCursor = nil
+        onAdjustSubtitleSplitPlayhead = nil
         onConfirmSubtitleSplit = nil
         onSpecialButtonShortcut = nil
     }
 
-    private func startRepeatTimer(for keyCode: UIKeyboardHIDUsage, action: @escaping () -> Void) {
+    private func startRepeatTimer(
+        for keyCode: UIKeyboardHIDUsage,
+        action: @escaping (Int) -> Void
+    ) {
         repeatTimer?.invalidate()
-        // Delay before repeating: 0.3 seconds.
-        repeatTimer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: false) { [weak self] _ in
+        repeatTimer = Timer.scheduledTimer(
+            withTimeInterval: GlobalKeyboardArrowHoldAccelerationPolicy.repeatDelay,
+            repeats: false
+        ) { [weak self] _ in
             guard let self = self, self.activeArrowKey == keyCode else { return }
-            // Once the delay finishes, start a repeating timer at a fast rate.
-            self.repeatTimer = Timer.scheduledTimer(withTimeInterval: 0.025, repeats: true) { [weak self] _ in
+            self.repeatTimer = Timer.scheduledTimer(
+                withTimeInterval: GlobalKeyboardArrowHoldAccelerationPolicy.repeatInterval,
+                repeats: true
+            ) { [weak self] _ in
                 guard let self = self, self.activeArrowKey == keyCode else { return }
-                action()
+                let repeatTick = self.arrowRepeatTickCount
+                self.arrowRepeatTickCount += 1
+                action(repeatTick)
             }
         }
     }

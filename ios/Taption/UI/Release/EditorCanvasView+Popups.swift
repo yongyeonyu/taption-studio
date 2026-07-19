@@ -639,7 +639,11 @@ extension EditorCanvasView {
     }
 
     @discardableResult
-    func scrubSubtitleSplitDraftPlayhead(toFrame frame: Int, finished: Bool) -> Bool {
+    func scrubSubtitleSplitDraftPlayhead(
+        toFrame frame: Int,
+        finished: Bool,
+        source: String = "timeline_trackpad"
+    ) -> Bool {
         guard let draft = pendingSubtitleSplitDraft,
               let segment = timelineSubtitles.first(where: {
                   $0.id == draft.segmentID && !$0.isGap
@@ -667,7 +671,7 @@ extension EditorCanvasView {
         logEditorInteractionTrace(
             action: "subtitle_split_playhead_drag",
             phase: finished ? "ended" : "changed",
-            source: "timeline_trackpad",
+            source: source,
             fields: [
                 "segment_id": .string(draft.segmentID.uuidString),
                 "requested_frame": .int(frame),
@@ -678,9 +682,13 @@ extension EditorCanvasView {
         return true
     }
 
-    func adjustSubtitleSplitCursorByKeyboard(_ delta: Int) {
+    func adjustSubtitleSplitPlayheadByKeyboard(_ delta: Int) {
         guard let draft = pendingSubtitleSplitDraft else { return }
-        updateSubtitleSplitCursor(draft.textCursor + delta)
+        _ = scrubSubtitleSplitDraftPlayhead(
+            toFrame: draft.splitFrame + delta,
+            finished: true,
+            source: "hardware_keyboard"
+        )
     }
 
     func confirmPendingSubtitleSplitFromKeyboard() {
