@@ -90,6 +90,8 @@ struct PlayheadSliceActionState: Identifiable, Equatable, Sendable {
 struct TouchWidgetEditPopupLayer: View {
     let subtitleSplitDraft: SubtitleSplitDraftState?
     let subtitleMergeProposal: SubtitleSegmentMergeProposal?
+    var subtitleMergeKeyboardSelection: SubtitleMergeProposalKeyboardSelection = .mergeSingle
+    var showsSubtitleMergeKeyboardNavigation = false
     let subtitleSelectionActionState: SubtitleSegmentSelectionActionState?
     let playheadSliceActionState: PlayheadSliceActionState?
     let nleClipMergeProposal: NLEMulticlipTimelinePlanner.ClipMergeProposal?
@@ -148,6 +150,8 @@ struct TouchWidgetEditPopupLayer: View {
             ) {
                 SubtitleMergeProposalPopupView(
                     proposal: proposal,
+                    keyboardSelection: subtitleMergeKeyboardSelection,
+                    showsKeyboardNavigation: showsSubtitleMergeKeyboardNavigation,
                     onMerge: onConfirmSubtitleMerge,
                     onOverwrite: onConfirmSubtitleOverwrite,
                     onDelete: onConfirmDeleteSubtitleMergeProposal
@@ -439,6 +443,8 @@ struct SubtitleActionGridButton: View {
     let background: Color
     let enabled: Bool
     let accessibilityID: String
+    var showsKeyboardBorder = false
+    var isKeyboardFocused = false
     let action: () -> Void
 
     @State private var isProcessing = false
@@ -470,6 +476,15 @@ struct SubtitleActionGridButton: View {
                     enabled: enabled,
                     isProcessing: isProcessing
                 )
+            )
+            .overlay(
+                Rectangle()
+                    .stroke(
+                        Color.white.opacity(
+                            isKeyboardFocused ? 1 : (showsKeyboardBorder ? 0.48 : 0)
+                        ),
+                        lineWidth: isKeyboardFocused ? 3 : 1
+                    )
             )
             .disabled(!enabled || isProcessing)
             .accessibilityIdentifier(accessibilityID)
@@ -512,6 +527,8 @@ private struct SubtitleActionGridButtonStyle: ButtonStyle {
 
 struct SubtitleMergeProposalPopupView: View {
     let proposal: SubtitleSegmentMergeProposal
+    var keyboardSelection: SubtitleMergeProposalKeyboardSelection = .mergeSingle
+    var showsKeyboardNavigation = false
     let onMerge: (SubtitleMergeStyle) -> Void
     let onOverwrite: () -> Void
     let onDelete: () -> Void
@@ -527,6 +544,8 @@ struct SubtitleMergeProposalPopupView: View {
                     background: editorInterfaceSettings.palette.accentPrimaryStrongFill,
                     enabled: menuState.mergeEnabled,
                     accessibilityID: "button.subtitle_merge.merge1",
+                    showsKeyboardBorder: showsKeyboardNavigation,
+                    isKeyboardFocused: showsKeyboardNavigation && keyboardSelection == .mergeSingle,
                     action: { onMerge(.singleLine) }
                 )
                 SubtitleActionGridButton(
@@ -534,6 +553,8 @@ struct SubtitleMergeProposalPopupView: View {
                     background: editorInterfaceSettings.palette.accentWarning.opacity(0.92),
                     enabled: menuState.overwriteEnabled,
                     accessibilityID: "button.subtitle_merge.overwrite",
+                    showsKeyboardBorder: showsKeyboardNavigation,
+                    isKeyboardFocused: showsKeyboardNavigation && keyboardSelection == .overwrite,
                     action: onOverwrite
                 )
             }
@@ -543,6 +564,8 @@ struct SubtitleMergeProposalPopupView: View {
                     background: editorInterfaceSettings.palette.accentPrimaryStrongFill,
                     enabled: menuState.mergeEnabled,
                     accessibilityID: "button.subtitle_merge.merge2",
+                    showsKeyboardBorder: showsKeyboardNavigation,
+                    isKeyboardFocused: showsKeyboardNavigation && keyboardSelection == .mergeMulti,
                     action: { onMerge(.multiLine) }
                 )
                 SubtitleActionGridButton(
@@ -550,6 +573,8 @@ struct SubtitleMergeProposalPopupView: View {
                     background: editorInterfaceSettings.palette.destructiveAccent.opacity(0.92),
                     enabled: menuState.deleteEnabled,
                     accessibilityID: "button.subtitle_merge.delete",
+                    showsKeyboardBorder: showsKeyboardNavigation,
+                    isKeyboardFocused: showsKeyboardNavigation && keyboardSelection == .delete,
                     action: onDelete
                 )
             }
@@ -571,6 +596,48 @@ struct SubtitleMergeProposalPopupView: View {
     }
 }
 
+enum SubtitleMergeProposalKeyboardSelection: Int, CaseIterable, Equatable, Sendable {
+    case mergeSingle
+    case overwrite
+    case mergeMulti
+    case delete
+
+    private var row: Int {
+        switch self {
+        case .mergeSingle, .overwrite: return 0
+        case .mergeMulti, .delete: return 1
+        }
+    }
+
+    private var column: Int {
+        switch self {
+        case .mergeSingle, .mergeMulti: return 0
+        case .overwrite, .delete: return 1
+        }
+    }
+
+    static func selection(row: Int, column: Int) -> Self {
+        switch (row, column) {
+        case (0, 1): return .overwrite
+        case (1, 0): return .mergeMulti
+        case (1, 1): return .delete
+        default: return .mergeSingle
+        }
+    }
+
+    func moved(
+        horizontal: Int,
+        vertical: Int,
+        menuState: SubtitleMergeProposalActionMenuState
+    ) -> Self {
+        let next = Self.selection(
+            row: min(1, max(0, row + vertical.signum())),
+            column: min(1, max(0, column + horizontal.signum()))
+        )
+        return menuState.isEnabled(next) ? next : self
+    }
+}
+
 struct SubtitleMergeProposalActionMenuState: Equatable, Sendable {
     let mergeEnabled: Bool
     let overwriteEnabled: Bool
@@ -582,6 +649,17 @@ struct SubtitleMergeProposalActionMenuState: Equatable, Sendable {
             overwriteEnabled: proposal.allowsOverwrite,
             deleteEnabled: proposal.allowsDelete
         )
+    }
+
+    func isEnabled(_ selection: SubtitleMergeProposalKeyboardSelection) -> Bool {
+        switch selection {
+        case .mergeSingle, .mergeMulti:
+            return mergeEnabled
+        case .overwrite:
+            return overwriteEnabled
+        case .delete:
+            return deleteEnabled
+        }
     }
 }
 

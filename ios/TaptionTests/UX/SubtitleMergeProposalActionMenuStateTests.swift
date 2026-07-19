@@ -45,6 +45,58 @@ struct SubtitleMergeProposalActionMenuStateTests {
         #expect(state.deleteEnabled)
     }
 
+    @Test func keyboardSelectionStartsAtMergeAndMovesAcrossEnabledGrid() {
+        let proposal = SubtitleSegmentMergeProposal(
+            leftSegmentID: UUID(),
+            rightSegmentID: UUID(),
+            keepSegmentID: UUID(),
+            coveredSegmentIDs: [UUID()],
+            draggedSegmentID: UUID(),
+            target: .next,
+            proposedStartFrame: 10,
+            proposedEndFrame: 40
+        )
+        let state = SubtitleMergeProposalActionMenuState.resolve(from: proposal)
+
+        #expect(
+            SubtitleMergeProposalKeyboardSelection.mergeSingle.moved(
+                horizontal: 1,
+                vertical: 0,
+                menuState: state
+            ) == .overwrite
+        )
+        #expect(
+            SubtitleMergeProposalKeyboardSelection.overwrite.moved(
+                horizontal: 0,
+                vertical: 1,
+                menuState: state
+            ) == .delete
+        )
+    }
+
+    @Test func keyboardSelectionDoesNotEnterDisabledOverwriteSlot() {
+        let proposal = SubtitleSegmentMergeProposal(
+            leftSegmentID: UUID(),
+            rightSegmentID: UUID(),
+            keepSegmentID: UUID(),
+            coveredSegmentIDs: [UUID()],
+            draggedSegmentID: UUID(),
+            isMergeOnly: true,
+            target: .next,
+            proposedStartFrame: 10,
+            proposedEndFrame: 40
+        )
+        let state = SubtitleMergeProposalActionMenuState.resolve(from: proposal)
+
+        #expect(
+            SubtitleMergeProposalKeyboardSelection.mergeSingle.moved(
+                horizontal: 1,
+                vertical: 0,
+                menuState: state
+            ) == .mergeSingle
+        )
+    }
+
     @Test func longPressProposalKeepsExplicitActionMenu() {
         let proposal = SubtitleSegmentMergeProposal(
             leftSegmentID: UUID(),

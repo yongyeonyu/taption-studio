@@ -118,6 +118,7 @@ extension EditorCanvasView {
         pendingSilencePlayheadAddDraft = nil
         editorMode = .normal(selectedID: proposal.draggedSegmentID)
         pendingVideoFrameJumpDraft = nil
+        subtitleMergeKeyboardSelection = .mergeSingle
         pendingSubtitleMergeProposal = proposal
         pendingSubtitleSelectionAction = nil
         pendingPlayheadSliceAction = nil
@@ -127,6 +128,49 @@ extension EditorCanvasView {
             "subtitle_merge_proposal_popup_presented",
             fields: AutomationLogger.proposalFields(prefix: "proposal", proposal: proposal)
         )
+    }
+
+    func requestSubtitleOverwriteProposalFromKeyboard(targetPrevious: Bool) {
+        guard pendingSubtitleSplitDraft == nil,
+              pendingSubtitleMergeProposal == nil,
+              pendingSubtitleSelectionAction == nil,
+              pendingNLEClipMergeProposal == nil,
+              let segmentID = selectedSubtitleID ?? activeSubtitleID,
+              let proposal = SubtitleSegmentMergeProposal.resolveForSegmentLongPress(
+                from: timelineSubtitles,
+                segmentID: segmentID,
+                target: targetPrevious ? .previous : .next,
+                fps: videoState.normalizedFPS,
+                totalFrames: videoState.totalFrames
+              ) else {
+            return
+        }
+        requestSubtitleMergeProposal(proposal)
+    }
+
+    func navigateSubtitleMergePopupFromKeyboard(horizontal: Int, vertical: Int) {
+        guard let proposal = pendingSubtitleMergeProposal else { return }
+        subtitleMergeKeyboardSelection = subtitleMergeKeyboardSelection.moved(
+            horizontal: horizontal,
+            vertical: vertical,
+            menuState: .resolve(from: proposal)
+        )
+    }
+
+    func confirmSubtitleMergePopupFromKeyboard() {
+        guard let proposal = pendingSubtitleMergeProposal else { return }
+        let menuState = SubtitleMergeProposalActionMenuState.resolve(from: proposal)
+        guard menuState.isEnabled(subtitleMergeKeyboardSelection) else { return }
+        switch subtitleMergeKeyboardSelection {
+        case .mergeSingle:
+            confirmSubtitleMergeProposal(mergeStyle: .singleLine)
+        case .overwrite:
+            confirmSubtitleOverwriteProposal()
+        case .mergeMulti:
+            confirmSubtitleMergeProposal(mergeStyle: .multiLine)
+        case .delete:
+            confirmDeleteSubtitleMergeProposal()
+        }
     }
 
     func requestSubtitleSelectionAction(_ selection: SubtitleSegmentSelectionActionState) {
@@ -748,6 +792,7 @@ extension EditorCanvasView {
             )
         }
         pendingSubtitleMergeProposal = nil
+        subtitleMergeKeyboardSelection = .mergeSingle
     }
 
     func confirmSubtitleMergeProposal(mergeStyle: SubtitleMergeStyle) {
@@ -758,6 +803,7 @@ extension EditorCanvasView {
         AutomationLogger.shared.log("subtitle_merge_proposal_popup_confirmed", fields: fields)
         onMergeSubtitleSegments(proposal, mergeStyle)
         pendingSubtitleMergeProposal = nil
+        subtitleMergeKeyboardSelection = .mergeSingle
     }
 
     func confirmSubtitleOverwriteProposal() {
@@ -767,6 +813,7 @@ extension EditorCanvasView {
         AutomationLogger.shared.log("subtitle_merge_proposal_popup_confirmed", fields: fields)
         onOverwriteSubtitleMergeProposal(proposal)
         pendingSubtitleMergeProposal = nil
+        subtitleMergeKeyboardSelection = .mergeSingle
     }
 
     func confirmDeleteSubtitleMergeProposal() {
@@ -776,6 +823,7 @@ extension EditorCanvasView {
         AutomationLogger.shared.log("subtitle_merge_proposal_popup_confirmed", fields: fields)
         onDeleteSubtitleMergeProposal(proposal)
         pendingSubtitleMergeProposal = nil
+        subtitleMergeKeyboardSelection = .mergeSingle
     }
 
     func cancelSubtitleSelectionActionPopup() {
@@ -1148,6 +1196,8 @@ extension EditorCanvasView {
             TouchWidgetEditPopupLayer(
                 subtitleSplitDraft: pendingSubtitleSplitDraft,
                 subtitleMergeProposal: pendingSubtitleMergeProposal,
+                subtitleMergeKeyboardSelection: subtitleMergeKeyboardSelection,
+                showsSubtitleMergeKeyboardNavigation: isHardwareKeyboardConnected,
                 subtitleSelectionActionState: pendingSubtitleSelectionAction,
                 playheadSliceActionState: pendingPlayheadSliceAction,
                 nleClipMergeProposal: pendingNLEClipMergeProposal,

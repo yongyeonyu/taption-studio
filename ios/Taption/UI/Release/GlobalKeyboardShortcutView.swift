@@ -38,11 +38,15 @@ struct GlobalKeyboardShortcutView: UIViewRepresentable {
     var onJumpForward: () -> Void
     var onMoveUp: () -> Void
     var onMoveDown: () -> Void
+    var onRequestSubtitleOverwrite: (_ targetPrevious: Bool) -> Void = { _ in }
     var onTabPressed: () -> Void
     var onEscapePressed: () -> Void = {}
     var isSubtitleSplitPopupPresented = false
     var onAdjustSubtitleSplitPlayhead: (_ delta: Int) -> Void = { _ in }
     var onConfirmSubtitleSplit: () -> Void = {}
+    var isSubtitleMergePopupPresented = false
+    var onNavigateSubtitleMergePopup: (_ horizontal: Int, _ vertical: Int) -> Void = { _, _ in }
+    var onConfirmSubtitleMergePopup: () -> Void = {}
     // Owner-approved commercial-NLE UX candidate: user timeline markers.
     var onToggleMarker: () -> Void = {}
     var onJumpToAdjacentMarker: (_ forward: Bool) -> Void = { _ in }
@@ -79,11 +83,15 @@ struct GlobalKeyboardShortcutView: UIViewRepresentable {
         uiView.onJumpForward = onJumpForward
         uiView.onMoveUp = onMoveUp
         uiView.onMoveDown = onMoveDown
+        uiView.onRequestSubtitleOverwrite = onRequestSubtitleOverwrite
         uiView.onTabPressed = onTabPressed
         uiView.onEscapePressed = onEscapePressed
         uiView.isSubtitleSplitPopupPresented = isSubtitleSplitPopupPresented
         uiView.onAdjustSubtitleSplitPlayhead = onAdjustSubtitleSplitPlayhead
         uiView.onConfirmSubtitleSplit = onConfirmSubtitleSplit
+        uiView.isSubtitleMergePopupPresented = isSubtitleMergePopupPresented
+        uiView.onNavigateSubtitleMergePopup = onNavigateSubtitleMergePopup
+        uiView.onConfirmSubtitleMergePopup = onConfirmSubtitleMergePopup
         uiView.onToggleMarker = onToggleMarker
         uiView.onJumpToAdjacentMarker = onJumpToAdjacentMarker
         uiView.specialButtonKeyBindings = specialButtonKeyBindings
@@ -314,11 +322,15 @@ final class GlobalKeyboardShortcutResponder: UIView {
     var onJumpForward: (() -> Void)?
     var onMoveUp: (() -> Void)?
     var onMoveDown: (() -> Void)?
+    var onRequestSubtitleOverwrite: ((_ targetPrevious: Bool) -> Void)?
     var onTabPressed: (() -> Void)?
     var onEscapePressed: (() -> Void)?
     var onAdjustSubtitleSplitPlayhead: ((_ delta: Int) -> Void)?
     var onConfirmSubtitleSplit: (() -> Void)?
     var isSubtitleSplitPopupPresented = false
+    var onNavigateSubtitleMergePopup: ((_ horizontal: Int, _ vertical: Int) -> Void)?
+    var onConfirmSubtitleMergePopup: (() -> Void)?
+    var isSubtitleMergePopupPresented = false
     // Owner-approved commercial-NLE UX candidate: user timeline markers.
     var onToggleMarker: (() -> Void)?
     var onJumpToAdjacentMarker: ((_ forward: Bool) -> Void)?
@@ -338,6 +350,10 @@ final class GlobalKeyboardShortcutResponder: UIView {
     private var lastLifecycleSignature: String?
     private var isShiftOnlyPressActive = false
     private var shiftOnlyPressWasChorded = false
+    private var isDownArrowChordCandidateActive = false
+    private var downArrowChordWasConsumed = false
+    private var downArrowStandaloneWasDispatched = false
+    private var downArrowChordTimer: Timer?
 
     var activeShortcutRepeatKeyForTesting: UIKeyboardHIDUsage? {
         activeArrowKey
@@ -354,7 +370,9 @@ final class GlobalKeyboardShortcutResponder: UIView {
             UIKeyCommand(input: "z", modifierFlags: [.command, .shift], action: #selector(redoSubtitleEditPressed)),
             UIKeyCommand(input: "y", modifierFlags: [.command], action: #selector(redoSubtitleEditPressed))
         ]
-        guard !isEditingText || isSubtitleSplitPopupPresented else { return commands }
+        guard !isEditingText || isSubtitleSplitPopupPresented || isSubtitleMergePopupPresented else {
+            return commands
+        }
         if isSubtitleSplitPopupPresented {
             let left = UIKeyCommand(
                 input: UIKeyCommand.inputLeftArrow,
@@ -375,6 +393,38 @@ final class GlobalKeyboardShortcutResponder: UIView {
             right.wantsPriorityOverSystemBehavior = true
             confirm.wantsPriorityOverSystemBehavior = true
             commands.append(contentsOf: [left, right, confirm])
+            return commands
+        }
+        if isSubtitleMergePopupPresented {
+            let left = UIKeyCommand(
+                input: UIKeyCommand.inputLeftArrow,
+                modifierFlags: [],
+                action: #selector(subtitleMergePopupLeftPressed)
+            )
+            let right = UIKeyCommand(
+                input: UIKeyCommand.inputRightArrow,
+                modifierFlags: [],
+                action: #selector(subtitleMergePopupRightPressed)
+            )
+            let up = UIKeyCommand(
+                input: UIKeyCommand.inputUpArrow,
+                modifierFlags: [],
+                action: #selector(subtitleMergePopupUpPressed)
+            )
+            let down = UIKeyCommand(
+                input: UIKeyCommand.inputDownArrow,
+                modifierFlags: [],
+                action: #selector(subtitleMergePopupDownPressed)
+            )
+            let confirm = UIKeyCommand(
+                input: "\r",
+                modifierFlags: [],
+                action: #selector(subtitleMergePopupConfirmPressed)
+            )
+            for command in [left, right, up, down, confirm] {
+                command.wantsPriorityOverSystemBehavior = true
+            }
+            commands.append(contentsOf: [left, right, up, down, confirm])
             return commands
         }
         commands.append(UIKeyCommand(input: " ", modifierFlags: [], action: #selector(spacebarPressed)))
@@ -411,6 +461,32 @@ final class GlobalKeyboardShortcutResponder: UIView {
     @objc private func splitConfirmPressed() {
         publishHardwareKeyboardActivity(source: "subtitle_split_confirm")
         onConfirmSubtitleSplit?()
+    }
+
+    @objc private func subtitleMergePopupLeftPressed() {
+        navigateSubtitleMergePopup(horizontal: -1, vertical: 0, source: "subtitle_merge_popup_left")
+    }
+
+    @objc private func subtitleMergePopupRightPressed() {
+        navigateSubtitleMergePopup(horizontal: 1, vertical: 0, source: "subtitle_merge_popup_right")
+    }
+
+    @objc private func subtitleMergePopupUpPressed() {
+        navigateSubtitleMergePopup(horizontal: 0, vertical: -1, source: "subtitle_merge_popup_up")
+    }
+
+    @objc private func subtitleMergePopupDownPressed() {
+        navigateSubtitleMergePopup(horizontal: 0, vertical: 1, source: "subtitle_merge_popup_down")
+    }
+
+    @objc private func subtitleMergePopupConfirmPressed() {
+        publishHardwareKeyboardActivity(source: "subtitle_merge_popup_confirm")
+        onConfirmSubtitleMergePopup?()
+    }
+
+    private func navigateSubtitleMergePopup(horizontal: Int, vertical: Int, source: String) {
+        publishHardwareKeyboardActivity(source: source)
+        onNavigateSubtitleMergePopup?(horizontal, vertical)
     }
 
     @objc private func spacebarPressed() {
@@ -471,8 +547,17 @@ final class GlobalKeyboardShortcutResponder: UIView {
         repeatTimer = nil
     }
 
+    private func resetDownArrowChordCandidate() {
+        downArrowChordTimer?.invalidate()
+        downArrowChordTimer = nil
+        isDownArrowChordCandidateActive = false
+        downArrowChordWasConsumed = false
+        downArrowStandaloneWasDispatched = false
+    }
+
     func tearDownForDismantle() {
         stopRepeat()
+        resetDownArrowChordCandidate()
         logKeyboardResponderLifecycle(phase: "dismantled", flush: true)
         clearCallbacks()
     }
@@ -862,12 +947,34 @@ final class GlobalKeyboardShortcutResponder: UIView {
             shiftOnlyPressWasChorded = true
         }
 
+        let hasNoRelevantModifiers =
+            key.modifierFlags.intersection([.shift, .alternate, .control, .command]).isEmpty
+
+        if isSubtitleMergePopupPresented, hasNoRelevantModifiers {
+            switch key.keyCode {
+            case .keyboardLeftArrow:
+                subtitleMergePopupLeftPressed()
+                return
+            case .keyboardRightArrow:
+                subtitleMergePopupRightPressed()
+                return
+            case .keyboardUpArrow:
+                subtitleMergePopupUpPressed()
+                return
+            case .keyboardDownArrow:
+                subtitleMergePopupDownPressed()
+                return
+            default:
+                break
+            }
+        }
+
         // Physical arrow presses arrive through `pressesBegan` before UIKit
         // dispatches the popup's UIKeyCommand on some iPad keyboards. Consume
         // them here first so the normal one-frame transport route cannot move
         // the video behind an active subtitle-split popup.
         if isSubtitleSplitPopupPresented,
-           key.modifierFlags.intersection([.shift, .alternate, .control, .command]).isEmpty {
+           hasNoRelevantModifiers {
             switch key.keyCode {
             case .keyboardLeftArrow:
                 beginArrowRepeatIfNeeded(
@@ -910,6 +1017,28 @@ final class GlobalKeyboardShortcutResponder: UIView {
             }
         }
 
+        if hasNoRelevantModifiers,
+           isDownArrowChordCandidateActive,
+           !downArrowStandaloneWasDispatched,
+           key.keyCode == .keyboardLeftArrow || key.keyCode == .keyboardRightArrow {
+            downArrowChordTimer?.invalidate()
+            downArrowChordTimer = nil
+            downArrowChordWasConsumed = true
+            stopRepeat()
+            publishHardwareKeyboardActivity(source: "subtitle_overwrite_chord")
+            onRequestSubtitleOverwrite?(key.keyCode == .keyboardLeftArrow)
+            return
+        }
+
+        if hasNoRelevantModifiers,
+           key.keyCode == .keyboardDownArrow,
+           !isSubtitleSplitPopupPresented,
+           !isSubtitleMergePopupPresented {
+            publishHardwareKeyboardActivity(source: "down_arrow_chord_candidate")
+            beginDownArrowChordCandidate(keyCode: key.keyCode, modifiers: key.modifierFlags)
+            return
+        }
+
         // Phase 3 (Q7): a user-assigned special-button shortcut takes precedence
         // over the built-in classifier and consumes the press. No-op when the
         // binding table is empty (the default), so built-in behavior is intact.
@@ -937,6 +1066,7 @@ final class GlobalKeyboardShortcutResponder: UIView {
                     let shouldSlice = isShiftOnlyPressActive
                         && !shiftOnlyPressWasChorded
                         && !isSubtitleSplitPopupPresented
+                        && !isSubtitleMergePopupPresented
                     isShiftOnlyPressActive = false
                     shiftOnlyPressWasChorded = false
                     if shouldSlice {
@@ -945,6 +1075,23 @@ final class GlobalKeyboardShortcutResponder: UIView {
                             object: nil
                         )
                     }
+                    continue
+                }
+                if key.keyCode == .keyboardDownArrow,
+                   isDownArrowChordCandidateActive {
+                    downArrowChordTimer?.invalidate()
+                    downArrowChordTimer = nil
+                    if !downArrowChordWasConsumed && !downArrowStandaloneWasDispatched {
+                        onMoveDown?()
+                    }
+                    stopRepeat()
+                    resetDownArrowChordCandidate()
+                    continue
+                }
+                if isSubtitleMergePopupPresented,
+                   key.modifierFlags.intersection([.shift, .alternate, .control, .command]).isEmpty,
+                   [.keyboardLeftArrow, .keyboardRightArrow, .keyboardUpArrow, .keyboardDownArrow]
+                    .contains(key.keyCode) {
                     continue
                 }
                 if isSubtitleSplitPopupPresented,
@@ -962,8 +1109,15 @@ final class GlobalKeyboardShortcutResponder: UIView {
     override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         isShiftOnlyPressActive = false
         shiftOnlyPressWasChorded = false
+        resetDownArrowChordCandidate()
         for press in presses {
             if let key = press.key {
+                if isSubtitleMergePopupPresented,
+                   key.modifierFlags.intersection([.shift, .alternate, .control, .command]).isEmpty,
+                   [.keyboardLeftArrow, .keyboardRightArrow, .keyboardUpArrow, .keyboardDownArrow]
+                    .contains(key.keyCode) {
+                    continue
+                }
                 if isSubtitleSplitPopupPresented,
                    key.modifierFlags.intersection([.shift, .alternate, .control, .command]).isEmpty,
                    key.keyCode == .keyboardLeftArrow || key.keyCode == .keyboardRightArrow {
@@ -974,6 +1128,34 @@ final class GlobalKeyboardShortcutResponder: UIView {
             }
         }
         super.pressesCancelled(presses, with: event)
+    }
+
+    private func beginDownArrowChordCandidate(
+        keyCode: UIKeyboardHIDUsage,
+        modifiers: UIKeyModifierFlags
+    ) {
+        guard !isDownArrowChordCandidateActive else { return }
+        isDownArrowChordCandidateActive = true
+        downArrowChordWasConsumed = false
+        downArrowStandaloneWasDispatched = false
+        downArrowChordTimer?.invalidate()
+        downArrowChordTimer = Timer.scheduledTimer(
+            withTimeInterval: 0.12,
+            repeats: false
+        ) { [weak self] _ in
+            guard let self,
+                  self.isDownArrowChordCandidateActive,
+                  !self.downArrowChordWasConsumed else {
+                return
+            }
+            self.downArrowChordTimer = nil
+            self.downArrowStandaloneWasDispatched = true
+            self.applyShortcutRouteResult(
+                .handled("move_down"),
+                keyCode: keyCode,
+                modifiers: modifiers
+            )
+        }
     }
 
     /// A text input that currently owns the keyboard but is not this shortcut

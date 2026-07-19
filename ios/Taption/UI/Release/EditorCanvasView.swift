@@ -293,6 +293,7 @@ struct EditorCanvasView: View {
     @State var pendingSubtitleSplitDraft: SubtitleSplitDraftState?
     @State var pendingSilencePlayheadAddDraft: SilencePlayheadAddDraftState?
     @State var pendingSubtitleMergeProposal: SubtitleSegmentMergeProposal?
+    @State var subtitleMergeKeyboardSelection: SubtitleMergeProposalKeyboardSelection = .mergeSingle
     @State var pendingSubtitleSelectionAction: SubtitleSegmentSelectionActionState?
     @State var pendingPlayheadSliceAction: PlayheadSliceActionState?
     @State var pendingNLEClipMergeProposal: NLEMulticlipTimelinePlanner.ClipMergeProposal?
@@ -1217,11 +1218,15 @@ struct EditorCanvasView: View {
             },
             onMoveUp: moveUpForKeyboardShortcut,
             onMoveDown: moveDownForKeyboardShortcut,
+            onRequestSubtitleOverwrite: requestSubtitleOverwriteProposalFromKeyboard,
             onTabPressed: { handleTabPressed(source: "keyboard_tab") },
             onEscapePressed: handleKeyboardEscapePressed,
             isSubtitleSplitPopupPresented: pendingSubtitleSplitDraft != nil,
             onAdjustSubtitleSplitPlayhead: adjustSubtitleSplitPlayheadByKeyboard,
             onConfirmSubtitleSplit: confirmPendingSubtitleSplitFromKeyboard,
+            isSubtitleMergePopupPresented: pendingSubtitleMergeProposal != nil,
+            onNavigateSubtitleMergePopup: navigateSubtitleMergePopupFromKeyboard,
+            onConfirmSubtitleMergePopup: confirmSubtitleMergePopupFromKeyboard,
             onToggleMarker: {
                 if let marker = onCreateTimelineMarkerAtFrame(videoState.currentFrame) {
                     pendingTimelineMarkerMemo = marker
@@ -1296,6 +1301,8 @@ struct EditorCanvasView: View {
     private func moveUpForKeyboardShortcut() {
         if editorMode.isEditing {
             moveKeyboardNavigationUp()
+        } else if movePlayheadToCurrentSilenceBoundaryForKeyboardShortcut(start: true) {
+            return
         } else {
             selectAdjacentSubtitle(direction: .up)
         }
@@ -1304,9 +1311,27 @@ struct EditorCanvasView: View {
     private func moveDownForKeyboardShortcut() {
         if editorMode.isEditing {
             moveKeyboardNavigationDown()
+        } else if movePlayheadToCurrentSilenceBoundaryForKeyboardShortcut(start: false) {
+            return
         } else {
             selectAdjacentSubtitle(direction: .down)
         }
+    }
+
+    private func movePlayheadToCurrentSilenceBoundaryForKeyboardShortcut(start: Bool) -> Bool {
+        let currentFrame = videoState.currentFrame
+        let fps = videoState.normalizedFPS
+        for segment in timelineSubtitles where segment.isGap {
+            let range = FrameClockSync.segmentFrameRange(for: segment, fps: fps)
+            guard currentFrame >= range.lowerBound,
+                  currentFrame <= range.upperBound else {
+                continue
+            }
+            let targetFrame = start ? range.lowerBound : range.upperBound
+            onStepFrames(targetFrame - currentFrame)
+            return true
+        }
+        return false
     }
 
     /// Phase 3 (A4/Q7): binds the special-button catalog to its already-wired

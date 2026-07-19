@@ -96,13 +96,31 @@ nonisolated struct KeyboardShortcutReference: Equatable, Sendable {
                     id: "soft_break",
                     keys: ["⇧", "Return"],
                     localizationKey: "shortcuts.soft_break",
-                    fallbackLabel: "Insert one line break while editing text"
+                    fallbackLabel: "Save the current subtitle and continue editing at the end of the next subtitle"
                 ),
                 Entry(
                     id: "slice",
                     keys: ["⇧"],
                     localizationKey: "shortcuts.slice",
                     fallbackLabel: "Open subtitle slicing; use arrows and Return to apply"
+                ),
+                Entry(
+                    id: "confirm_cancel",
+                    keys: ["Return", "Esc"],
+                    localizationKey: "shortcuts.confirm_cancel",
+                    fallbackLabel: "Confirm the active edit or popup / cancel and close it"
+                ),
+                Entry(
+                    id: "undo_redo",
+                    keys: ["⌘Z", "⇧⌘Z / ⌘Y"],
+                    localizationKey: "shortcuts.undo_redo",
+                    fallbackLabel: "Undo / Redo subtitle editing"
+                ),
+                Entry(
+                    id: "popup_navigation",
+                    keys: ["↑", "↓", "←", "→"],
+                    localizationKey: "shortcuts.popup_navigation",
+                    fallbackLabel: "Move the focused action in a merge / overwrite popup"
                 )
             ]
         ),
@@ -132,15 +150,21 @@ nonisolated struct KeyboardShortcutReference: Equatable, Sendable {
             entries: [
                 Entry(
                     id: "adjust_start",
-                    keys: ["⌘", "←", "→"],
+                    keys: ["⌃/⌘", "←", "→"],
                     localizationKey: "shortcuts.adjust_start",
-                    fallbackLabel: "Pull in / push out the subtitle start (⌘ + arrows)"
+                    fallbackLabel: "Pull in / push out the subtitle start"
                 ),
                 Entry(
                     id: "adjust_end",
                     keys: ["⌥", "←", "→"],
                     localizationKey: "shortcuts.adjust_end",
                     fallbackLabel: "Pull in / push out the subtitle end (⌥ + arrows)"
+                ),
+                Entry(
+                    id: "overwrite_neighbor",
+                    keys: ["↓+←", "↓+→"],
+                    localizationKey: "shortcuts.overwrite_neighbor",
+                    fallbackLabel: "Open overwrite actions for the previous / next subtitle from the current selection"
                 )
             ]
         )
