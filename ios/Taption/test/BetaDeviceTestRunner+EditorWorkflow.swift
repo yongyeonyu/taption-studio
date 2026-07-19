@@ -130,6 +130,7 @@ extension ContentViewModel {
     ) async {
         let startedUptime = ProcessInfo.processInfo.systemUptime
         var assertionResults: [Bool] = []
+        var softwareKeyboardActionLatencies: [Int] = []
         func record(_ passed: Bool) {
             assertionResults.append(passed)
         }
@@ -421,26 +422,27 @@ extension ContentViewModel {
         logRealDeviceValidationStep("09_edit_mode_subtitle_editor_focus", phase: "started", proofLogger: proofLogger)
         let editSegmentID = subtitles.first(where: { !$0.isGap })?.id
         if editorIsFrontSurface {
+            var editProbePassed = false
             if let editSegmentID {
                 selectedSubtitleID = editSegmentID
-                betaDeviceTestEditModeProbeStatus = "requested"
-                betaDeviceTestEditModeProbeSurface = ""
-                betaDeviceTestEditModeProbeSegmentID = editSegmentID
-                betaDeviceTestEditModeProbeRequestID = UUID()
-                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                let result = await requestBetaDeviceTestSoftwareKeyboardProbe(
+                    segmentID: editSegmentID
+                )
+                editProbePassed = result.passed
+                softwareKeyboardActionLatencies.append(result.latencyMilliseconds)
             }
-            let editFocusPassed = betaDeviceTestEditModeProbeStatus == "ok"
-                && betaDeviceTestEditModeProbeSurface == "subtitleEditor"
+            let editFocusPassed = editSegmentID != nil && editProbePassed
             record(editFocusPassed)
+            var editFocusFields = betaDeviceTestSoftwareKeyboardProbeFields()
+            editFocusFields["segment_id"] = .string(editSegmentID?.uuidString ?? "")
+            editFocusFields["expected_surface"] = .string("subtitleEditor")
+            editFocusFields["function_trace_enabled"] = .bool(
+                KeyboardLifecycleFunctionDiagnostics.shared.isEnabled
+            )
             logRealDeviceValidationAssertion(
                 "real_device_edit_mode_subtitle_editor_focus",
                 passed: editFocusPassed,
-                fields: [
-                    "segment_id": .string(editSegmentID?.uuidString ?? ""),
-                    "probe_status": .string(betaDeviceTestEditModeProbeStatus),
-                    "probe_surface": .string(betaDeviceTestEditModeProbeSurface),
-                    "expected_surface": .string("subtitleEditor")
-                ],
+                fields: editFocusFields,
                 proofLogger: proofLogger
             )
             logRealDeviceValidationStep("09_edit_mode_subtitle_editor_focus", phase: editFocusPassed ? "ok" : "failed", proofLogger: proofLogger)
@@ -465,21 +467,48 @@ extension ContentViewModel {
         togglePlayback(preservingSelectionForEditing: true)
         try? await Task.sleep(nanoseconds: 600_000_000)
         let highlightedID = activeSubtitleID
-        let editPlaybackPassed = isPlaying && highlightedID == selectedSubtitleID && selectedSubtitleID != nil
+        let playbackKeyboardProbe = if let editSegmentID {
+            await requestBetaDeviceTestSoftwareKeyboardProbe(segmentID: editSegmentID)
+        } else {
+            (passed: false, latencyMilliseconds: 0)
+        }
+        softwareKeyboardActionLatencies.append(playbackKeyboardProbe.latencyMilliseconds)
+        let editPlaybackPassed = isPlaying
+            && highlightedID == selectedSubtitleID
+            && selectedSubtitleID != nil
+            && playbackKeyboardProbe.passed
         record(editPlaybackPassed)
+        var playbackFields = betaDeviceTestSoftwareKeyboardProbeFields()
+        playbackFields["selected_subtitle_id"] = .string(selectedSubtitleID?.uuidString ?? "")
+        playbackFields["active_subtitle_id"] = .string(highlightedID?.uuidString ?? "")
+        playbackFields["highlight_selection_count"] = .int(selectedSubtitleID == nil ? 0 : 1)
+        playbackFields["keyboard_probe_latency_ms"] =
+            .int(playbackKeyboardProbe.latencyMilliseconds)
         logRealDeviceValidationAssertion(
             "real_device_edit_mode_playback_highlight",
             passed: editPlaybackPassed,
-            fields: [
-                "selected_subtitle_id": .string(selectedSubtitleID?.uuidString ?? ""),
-                "active_subtitle_id": .string(highlightedID?.uuidString ?? ""),
-                "highlight_selection_count": .int(selectedSubtitleID == nil ? 0 : 1)
-            ],
+            fields: playbackFields,
             proofLogger: proofLogger
         )
         if isPlaying {
             togglePlayback(preservingSelectionForEditing: true)
         }
+        let stoppedKeyboardProbe = if let editSegmentID {
+            await requestBetaDeviceTestSoftwareKeyboardProbe(segmentID: editSegmentID)
+        } else {
+            (passed: false, latencyMilliseconds: 0)
+        }
+        softwareKeyboardActionLatencies.append(stoppedKeyboardProbe.latencyMilliseconds)
+        record(stoppedKeyboardProbe.passed)
+        var stoppedFields = betaDeviceTestSoftwareKeyboardProbeFields()
+        stoppedFields["keyboard_probe_latency_ms"] =
+            .int(stoppedKeyboardProbe.latencyMilliseconds)
+        logRealDeviceValidationAssertion(
+            "real_device_edit_mode_playback_stop_keeps_keyboard",
+            passed: stoppedKeyboardProbe.passed,
+            fields: stoppedFields,
+            proofLogger: proofLogger
+        )
         logRealDeviceValidationStep("10_edit_mode_playback_and_highlight", phase: editPlaybackPassed ? "ok" : "failed", proofLogger: proofLogger)
 
         logRealDeviceValidationStep("11_special_buttons_navigation", phase: "started", proofLogger: proofLogger)
@@ -497,22 +526,71 @@ extension ContentViewModel {
             && frameAfterPrevious <= frameAfterNext
             && cursorRightFrame >= cursorBefore
             && cursorLeftFrame <= cursorRightFrame
-        record(specialNavigationPassed)
+        let navigationKeyboardProbe = if let editSegmentID {
+            await requestBetaDeviceTestSoftwareKeyboardProbe(segmentID: editSegmentID)
+        } else {
+            (passed: false, latencyMilliseconds: 0)
+        }
+        softwareKeyboardActionLatencies.append(navigationKeyboardProbe.latencyMilliseconds)
+        let specialNavigationAndKeyboardPassed =
+            specialNavigationPassed && navigationKeyboardProbe.passed
+        record(specialNavigationAndKeyboardPassed)
+        var specialNavigationFields = betaDeviceTestSoftwareKeyboardProbeFields()
+        specialNavigationFields["frame_before_next"] = .int(frameBeforeNext)
+        specialNavigationFields["frame_after_next"] = .int(frameAfterNext)
+        specialNavigationFields["frame_after_previous"] = .int(frameAfterPrevious)
+        specialNavigationFields["cursor_before"] = .int(cursorBefore)
+        specialNavigationFields["cursor_right_frame"] = .int(cursorRightFrame)
+        specialNavigationFields["cursor_left_frame"] = .int(cursorLeftFrame)
+        specialNavigationFields["keyboard_probe_latency_ms"] =
+            .int(navigationKeyboardProbe.latencyMilliseconds)
+        specialNavigationFields["probe_method"] =
+            .string("model_equivalent_for_special_buttons_plus_live_keyboard")
         logRealDeviceValidationAssertion(
             "real_device_special_buttons_navigation",
-            passed: specialNavigationPassed,
-            fields: [
-                "frame_before_next": .int(frameBeforeNext),
-                "frame_after_next": .int(frameAfterNext),
-                "frame_after_previous": .int(frameAfterPrevious),
-                "cursor_before": .int(cursorBefore),
-                "cursor_right_frame": .int(cursorRightFrame),
-                "cursor_left_frame": .int(cursorLeftFrame),
-                "probe_method": .string("model_equivalent_for_special_buttons")
-            ],
+            passed: specialNavigationAndKeyboardPassed,
+            fields: specialNavigationFields,
             proofLogger: proofLogger
         )
-        logRealDeviceValidationStep("11_special_buttons_navigation", phase: specialNavigationPassed ? "ok" : "failed", proofLogger: proofLogger)
+        logRealDeviceValidationStep("11_special_buttons_navigation", phase: specialNavigationAndKeyboardPassed ? "ok" : "failed", proofLogger: proofLogger)
+
+        logRealDeviceValidationStep("11a_subtitle_focus_transfer", phase: "started", proofLogger: proofLogger)
+        let transferSegmentID = subtitles.first {
+            !$0.isGap && $0.id != editSegmentID
+        }?.id
+        var focusTransferPassed = false
+        var focusTransferLatency = 0
+        if let transferSegmentID {
+            selectedSubtitleID = transferSegmentID
+            let transferProbe = await requestBetaDeviceTestSoftwareKeyboardProbe(
+                segmentID: transferSegmentID
+            )
+            focusTransferPassed = transferProbe.passed
+            focusTransferLatency = transferProbe.latencyMilliseconds
+            softwareKeyboardActionLatencies.append(transferProbe.latencyMilliseconds)
+        }
+        record(focusTransferPassed)
+        var focusTransferFields = betaDeviceTestSoftwareKeyboardProbeFields()
+        focusTransferFields["source_segment_id"] = .string(editSegmentID?.uuidString ?? "")
+        focusTransferFields["target_segment_id"] = .string(transferSegmentID?.uuidString ?? "")
+        focusTransferFields["keyboard_probe_latency_ms"] = .int(focusTransferLatency)
+        logRealDeviceValidationAssertion(
+            "real_device_subtitle_focus_transfer_keeps_keyboard",
+            passed: focusTransferPassed,
+            fields: focusTransferFields,
+            proofLogger: proofLogger
+        )
+        await captureBetaDeviceTestVisualSnapshot(
+            label: "real_device_11a_subtitle_focus_transfer_keyboard",
+            configuration: configuration,
+            proofLogger: proofLogger,
+            skipsWhenEditorNotFrontSurface: true
+        )
+        logRealDeviceValidationStep(
+            "11a_subtitle_focus_transfer",
+            phase: focusTransferPassed ? "ok" : "failed",
+            proofLogger: proofLogger
+        )
 
         // KPD-093 clip-edge transport: with a selected NLE clip, << / >> jump
         // to the clip's first/last frame. Model-route proof + a snapshot with
@@ -667,6 +745,22 @@ extension ContentViewModel {
         var completedFields = betaDeviceTestFields(configuration: configuration)
         completedFields["workflow"] = .string("real_device_basic_validation")
         completedFields["elapsed_sec"] = .double(ProcessInfo.processInfo.systemUptime - startedUptime)
+        let sortedKeyboardLatencies = softwareKeyboardActionLatencies.sorted()
+        let keyboardP95Index = max(
+            0,
+            min(
+                sortedKeyboardLatencies.count - 1,
+                Int(ceil(Double(sortedKeyboardLatencies.count) * 0.95)) - 1
+            )
+        )
+        completedFields["software_keyboard_action_count"] =
+            .int(softwareKeyboardActionLatencies.count)
+        completedFields["software_keyboard_action_latency_p95_ms"] = .int(
+            sortedKeyboardLatencies.isEmpty ? 0 : sortedKeyboardLatencies[keyboardP95Index]
+        )
+        completedFields["keyboard_function_trace_enabled"] = .bool(
+            KeyboardLifecycleFunctionDiagnostics.shared.isEnabled
+        )
         completedFields["assertion_count"] = .int(assertionResults.count)
         completedFields["assertion_failure_count"] = .int(assertionFailureCount)
         completedFields["anomaly_count"] = .int(anomalies.count)

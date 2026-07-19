@@ -1,5 +1,15 @@
 import Foundation
 
+nonisolated enum KeyboardLifecycleFunctionTracePolicy {
+    static let primaryEnvironmentKey = "TAPTION_KEYBOARD_LIFECYCLE_TRACE"
+    static let legacyEnvironmentKey = "AISS_KEYBOARD_LIFECYCLE_TRACE"
+
+    static func isEnabled(environment: [String: String]) -> Bool {
+        environment[primaryEnvironmentKey] == "1"
+            || environment[legacyEnvironmentKey] == "1"
+    }
+}
+
 /// Lightweight call-site tracing for the software-keyboard lifecycle audit.
 ///
 /// Existing semantic keyboard events remain the source of truth for decisions.
@@ -9,10 +19,15 @@ import Foundation
 nonisolated final class KeyboardLifecycleFunctionDiagnostics: @unchecked Sendable {
     static let shared = KeyboardLifecycleFunctionDiagnostics()
 
+    let isEnabled: Bool
     private let lock = NSLock()
     private var lastEmissionUptimeByCallsite: [String: TimeInterval] = [:]
 
-    private init() {}
+    private init() {
+        isEnabled = KeyboardLifecycleFunctionTracePolicy.isEnabled(
+            environment: ProcessInfo.processInfo.environment
+        )
+    }
 
     func trace(
         phase: String,
@@ -23,6 +38,7 @@ nonisolated final class KeyboardLifecycleFunctionDiagnostics: @unchecked Sendabl
         flush: Bool,
         minimumInterval: TimeInterval
     ) {
+        guard isEnabled else { return }
         let uptime = ProcessInfo.processInfo.systemUptime
         let key = "\(file):\(function):\(phase)"
         if minimumInterval > 0 {
@@ -74,16 +90,18 @@ nonisolated func logKeyboardLifecycleFunction(
     function: String = #function,
     file: String = #fileID,
     line: Int = #line,
-    fields: [String: AutomationLogValue] = [:],
+    fields: @autoclosure () -> [String: AutomationLogValue] = [:],
     flush: Bool = false,
-    minimumInterval: TimeInterval = 0.05
+    minimumInterval: TimeInterval = 0.20
 ) {
-    KeyboardLifecycleFunctionDiagnostics.shared.trace(
+    let diagnostics = KeyboardLifecycleFunctionDiagnostics.shared
+    guard diagnostics.isEnabled else { return }
+    diagnostics.trace(
         phase: phase,
         function: function,
         file: file,
         line: line,
-        fields: fields,
+        fields: fields(),
         flush: flush,
         minimumInterval: minimumInterval
     )

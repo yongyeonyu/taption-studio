@@ -1,6 +1,18 @@
 import AVKit
 import GameController
 import SwiftUI
+
+nonisolated struct BetaDeviceTestEditModeProbeEvidence: Sendable {
+    let keyboardHeight: Double
+    let softwareKeyboardVisible: Bool
+    let hardwareKeyboardActive: Bool
+    let editorIsEditing: Bool
+    let retentionActive: Bool
+    let hasActiveTextInputRegistration: Bool
+    let hasFocusedTextInputRegistration: Bool
+    let activeTextViewIsFirstResponder: Bool
+    let retentionResponderIsFirstResponder: Bool
+}
 import UIKit
 import Combine
 
@@ -246,7 +258,8 @@ struct EditorCanvasView: View {
     let onPlayheadSnapChanged: (Bool) -> Void
     let betaDeviceTestEditModeProbeRequestID: UUID?
     let betaDeviceTestEditModeProbeSegmentID: UUID?
-    let onBetaDeviceTestEditModeProbeResolved: (UUID, Bool, String) -> Void
+    let onBetaDeviceTestEditModeProbeResolved:
+        (UUID, Bool, String, BetaDeviceTestEditModeProbeEvidence) -> Void
     let betaDeviceTestVideoInfoProbeRequestID: UUID?
     let onBetaDeviceTestVideoInfoProbeResolved: (UUID, Bool, String) -> Void
     @State var keyboardHeight: CGFloat = 0
@@ -2249,18 +2262,70 @@ struct EditorCanvasView: View {
         else { return }
         guard handledBetaDeviceTestEditModeProbeRequestID != requestID else { return }
         handledBetaDeviceTestEditModeProbeRequestID = requestID
-        beginSubtitleEditorTextEditing(segmentID)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-            let activeSession = editorMode.activeEditingSession
-            let targetMatches = activeSession?.targetSegmentID == segmentID
-            let focusReady = activeSession?.focusState == .focused
-                || textInputNavigationController.hasAnyActiveTextInputRegistration
-            let success = editorMode.isEditing && targetMatches && focusReady
-            onBetaDeviceTestEditModeProbeResolved(
-                requestID,
-                success,
-                success ? "subtitleEditor" : activeSession.map { "\($0.surface)" } ?? "normal"
+        let requiresEditableZoomPreparation = !allowsSubtitleTimelineEditingAtCurrentZoom
+        if requiresEditableZoomPreparation {
+            let duration = videoState.duration > 0
+                ? videoState.duration
+                : Double(max(timelineTotalFrames, 1)) / max(videoState.normalizedFPS, 0.001)
+            timelineZoomState.setVisibleDuration(
+                seconds: editorInterfaceSettings.zoomWindowDurationSeconds,
+                totalDuration: duration,
+                probeSource: "beta_device_test.edit_mode_probe"
             )
+        }
+        let zoomPreparationDelay = requiresEditableZoomPreparation ? 0.30 : 0
+        DispatchQueue.main.asyncAfter(deadline: .now() + zoomPreparationDelay) {
+            let activeSessionBeforeRequest = editorMode.activeEditingSession
+            let alreadyEditingTarget = editorMode.isEditing
+                && activeSessionBeforeRequest?.targetSegmentID == segmentID
+            if !alreadyEditingTarget {
+                beginSubtitleEditorTextEditing(
+                    segmentID,
+                    syncPlayback: false,
+                    recenterSelection: true,
+                    immediateFocus: true,
+                    centersEditorRow: true
+                )
+            }
+            let inspectionDelay = alreadyEditingTarget ? 0.15 : 0.75
+            DispatchQueue.main.asyncAfter(deadline: .now() + inspectionDelay) {
+                let activeSession = editorMode.activeEditingSession
+                let targetMatches = activeSession?.targetSegmentID == segmentID
+                let focusReady = activeSession?.focusState == .focused
+                    || textInputNavigationController.hasAnyActiveTextInputRegistration
+                    || textInputNavigationController.isKeyboardRetentionActive
+                let softwareKeyboardVisible = !isHardwareKeyboardActiveForInputRouting
+                    && keyboardHeight > 80
+                    && keyboardWasVisibleDuringTextEditingSession
+                let evidence = BetaDeviceTestEditModeProbeEvidence(
+                    keyboardHeight: Double(keyboardHeight),
+                    softwareKeyboardVisible: softwareKeyboardVisible,
+                    hardwareKeyboardActive: isHardwareKeyboardActiveForInputRouting,
+                    editorIsEditing: editorMode.isEditing,
+                    retentionActive: textInputNavigationController.isKeyboardRetentionActive,
+                    hasActiveTextInputRegistration:
+                        textInputNavigationController.hasAnyActiveTextInputRegistration,
+                    hasFocusedTextInputRegistration:
+                        textInputNavigationController.hasFocusedTextInputRegistration,
+                    activeTextViewIsFirstResponder:
+                        textInputNavigationController.activeTextViewIsFirstResponderForDiagnostics,
+                    retentionResponderIsFirstResponder:
+                        textInputNavigationController
+                            .keyboardRetentionTextFieldIsFirstResponderForDiagnostics
+                )
+                let success = editorMode.isEditing
+                    && targetMatches
+                    && focusReady
+                    && softwareKeyboardVisible
+                onBetaDeviceTestEditModeProbeResolved(
+                    requestID,
+                    success,
+                    targetMatches
+                        ? "subtitleEditor"
+                        : activeSession.map { "\($0.surface)" } ?? "normal",
+                    evidence
+                )
+            }
         }
     }
 

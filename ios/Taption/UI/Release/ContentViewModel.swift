@@ -520,6 +520,15 @@ final class ContentViewModel: ObservableObject {
     @Published var betaDeviceTestEditModeProbeSegmentID: UUID? = nil
     @Published var betaDeviceTestEditModeProbeStatus: String = "idle"
     @Published var betaDeviceTestEditModeProbeSurface: String = ""
+    @Published var betaDeviceTestEditModeProbeKeyboardHeight: Double = 0
+    @Published var betaDeviceTestEditModeProbeKeyboardVisible: Bool = false
+    @Published var betaDeviceTestEditModeProbeHardwareKeyboardActive: Bool = false
+    @Published var betaDeviceTestEditModeProbeEditorIsEditing: Bool = false
+    @Published var betaDeviceTestEditModeProbeRetentionActive: Bool = false
+    @Published var betaDeviceTestEditModeProbeActiveRegistration: Bool = false
+    @Published var betaDeviceTestEditModeProbeFocusedRegistration: Bool = false
+    @Published var betaDeviceTestEditModeProbeTextResponder: Bool = false
+    @Published var betaDeviceTestEditModeProbeRetentionResponder: Bool = false
     @Published var betaDeviceTestVideoInfoProbeRequestID: UUID? = nil
     @Published var betaDeviceTestVideoInfoProbeStatus: String = "idle"
     @Published var betaDeviceTestVideoInfoProbeSurface: String = ""
@@ -2401,18 +2410,46 @@ final class ContentViewModel: ObservableObject {
     func resolveBetaDeviceTestEditModeProbe(
         requestID: UUID,
         success: Bool,
-        surface: String
+        surface: String,
+        evidence: BetaDeviceTestEditModeProbeEvidence
     ) {
         guard betaDeviceTestEditModeProbeRequestID == requestID else { return }
         betaDeviceTestEditModeProbeStatus = success ? "ok" : "failed"
         betaDeviceTestEditModeProbeSurface = surface
+        betaDeviceTestEditModeProbeKeyboardHeight = evidence.keyboardHeight
+        betaDeviceTestEditModeProbeKeyboardVisible = evidence.softwareKeyboardVisible
+        betaDeviceTestEditModeProbeHardwareKeyboardActive = evidence.hardwareKeyboardActive
+        betaDeviceTestEditModeProbeEditorIsEditing = evidence.editorIsEditing
+        betaDeviceTestEditModeProbeRetentionActive = evidence.retentionActive
+        betaDeviceTestEditModeProbeActiveRegistration = evidence.hasActiveTextInputRegistration
+        betaDeviceTestEditModeProbeFocusedRegistration = evidence.hasFocusedTextInputRegistration
+        betaDeviceTestEditModeProbeTextResponder = evidence.activeTextViewIsFirstResponder
+        betaDeviceTestEditModeProbeRetentionResponder =
+            evidence.retentionResponderIsFirstResponder
         logAutomation(
             "beta_device_test_edit_mode_probe_resolved",
             fields: [
                 "request_id": .string(requestID.uuidString),
                 "segment_id": .string(betaDeviceTestEditModeProbeSegmentID?.uuidString ?? ""),
                 "surface": .string(surface),
-                "status": .string(success ? "ok" : "failed")
+                "status": .string(success ? "ok" : "failed"),
+                "keyboard_height": .double(evidence.keyboardHeight),
+                "software_keyboard_visible": .bool(evidence.softwareKeyboardVisible),
+                "hardware_keyboard_active": .bool(evidence.hardwareKeyboardActive),
+                "editor_is_editing": .bool(evidence.editorIsEditing),
+                "keyboard_retention_active": .bool(evidence.retentionActive),
+                "has_active_text_input_registration": .bool(
+                    evidence.hasActiveTextInputRegistration
+                ),
+                "has_focused_text_input_registration": .bool(
+                    evidence.hasFocusedTextInputRegistration
+                ),
+                "active_text_view_is_first_responder": .bool(
+                    evidence.activeTextViewIsFirstResponder
+                ),
+                "retention_responder_is_first_responder": .bool(
+                    evidence.retentionResponderIsFirstResponder
+                )
             ]
         )
     }

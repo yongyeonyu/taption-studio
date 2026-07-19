@@ -68,7 +68,28 @@ struct KeyboardLifecycleFunctionDiagnosticsSourceTests {
         #expect(source.contains("\"file\": .string(file)"))
         #expect(source.contains("\"line\": .int(line)"))
         #expect(source.contains("\"is_main_thread\": .bool(Thread.isMainThread)"))
-        #expect(source.contains("minimumInterval: TimeInterval = 0.05"))
+        #expect(source.contains("fields: @autoclosure () -> [String: AutomationLogValue]"))
+        #expect(source.contains("guard diagnostics.isEnabled else { return }"))
+        #expect(source.contains("minimumInterval: TimeInterval = 0.20"))
+    }
+
+    @Test func functionTraceIsOptInAndSupportsTheLegacyDiagnosticKey() {
+        #expect(!KeyboardLifecycleFunctionTracePolicy.isEnabled(environment: [:]))
+        #expect(
+            KeyboardLifecycleFunctionTracePolicy.isEnabled(
+                environment: ["TAPTION_KEYBOARD_LIFECYCLE_TRACE": "1"]
+            )
+        )
+        #expect(
+            KeyboardLifecycleFunctionTracePolicy.isEnabled(
+                environment: ["AISS_KEYBOARD_LIFECYCLE_TRACE": "1"]
+            )
+        )
+        #expect(
+            !KeyboardLifecycleFunctionTracePolicy.isEnabled(
+                environment: ["TAPTION_KEYBOARD_LIFECYCLE_TRACE": "0"]
+            )
+        )
     }
 
     @Test func directFirstResponderCallsStayInsideTheFiveKeyboardOwners() throws {

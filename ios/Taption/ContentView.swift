@@ -902,11 +902,12 @@ struct ContentView: View {
             },
             betaDeviceTestEditModeProbeRequestID: model.betaDeviceTestEditModeProbeRequestID,
             betaDeviceTestEditModeProbeSegmentID: model.betaDeviceTestEditModeProbeSegmentID,
-            onBetaDeviceTestEditModeProbeResolved: { requestID, success, surface in
+            onBetaDeviceTestEditModeProbeResolved: { requestID, success, surface, evidence in
                 model.resolveBetaDeviceTestEditModeProbe(
                     requestID: requestID,
                     success: success,
-                    surface: surface
+                    surface: surface,
+                    evidence: evidence
                 )
             },
             betaDeviceTestVideoInfoProbeRequestID: model.betaDeviceTestVideoInfoProbeRequestID,
