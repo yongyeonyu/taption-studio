@@ -96,7 +96,7 @@ nonisolated struct KeyboardShortcutReference: Equatable, Sendable {
                     id: "soft_break",
                     keys: ["⇧", "Return"],
                     localizationKey: "shortcuts.soft_break",
-                    fallbackLabel: "Save the current subtitle and continue editing at the end of the next subtitle"
+                    fallbackLabel: "Insert a line break in the current subtitle"
                 ),
                 Entry(
                     id: "slice",
@@ -162,7 +162,7 @@ nonisolated struct KeyboardShortcutReference: Equatable, Sendable {
                 ),
                 Entry(
                     id: "overwrite_neighbor",
-                    keys: ["↓+←", "↓+→"],
+                    keys: ["⇧←", "⇧→"],
                     localizationKey: "shortcuts.overwrite_neighbor",
                     fallbackLabel: "Open overwrite actions for the previous / next subtitle from the current selection"
                 )

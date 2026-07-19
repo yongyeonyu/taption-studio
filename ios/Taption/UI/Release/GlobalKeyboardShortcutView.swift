@@ -234,15 +234,10 @@ nonisolated enum GlobalKeyboardShortcutRouteClassifier {
         }
 
         let hasNoRelevantModifiers = modifiers.intersection([.shift, .control, .alternate, .command]).isEmpty
-        let hasShiftOnly = modifiers.contains(.shift)
-            && modifiers.intersection([.control, .alternate, .command]).isEmpty
 
-        // Shift+Arrow mirrors the main playback widget's << / >> boundary
-        // jumps. Ctrl/Cmd+Arrow adjusts the start and Option+Arrow the end.
+        // Ctrl/Cmd+Arrow adjusts the start and Option+Arrow the end.
         if keyCode == .keyboardLeftArrow {
-            if hasShiftOnly {
-                return .handled("jump_backward")
-            } else if modifiers.contains(.control) || modifiers.contains(.command) {
+            if modifiers.contains(.control) || modifiers.contains(.command) {
                 return .handled("adjust_start_pull")
             } else if modifiers.contains(.alternate) {
                 return .handled("adjust_end_pull")
@@ -252,9 +247,7 @@ nonisolated enum GlobalKeyboardShortcutRouteClassifier {
         }
 
         if keyCode == .keyboardRightArrow {
-            if hasShiftOnly {
-                return .handled("jump_forward")
-            } else if modifiers.contains(.control) || modifiers.contains(.command) {
+            if modifiers.contains(.control) || modifiers.contains(.command) {
                 return .handled("adjust_start_push")
             } else if modifiers.contains(.alternate) {
                 return .handled("adjust_end_push")
@@ -1017,6 +1010,24 @@ final class GlobalKeyboardShortcutResponder: UIView {
             }
         }
 
+        let hasShiftOnly = key.modifierFlags.contains(.shift)
+            && key.modifierFlags.intersection([.control, .alternate, .command]).isEmpty
+
+        if !isSubtitleSplitPopupPresented,
+           !isEditingText,
+           !isSubtitleMergePopupPresented,
+           hasShiftOnly,
+           (key.keyCode == .keyboardLeftArrow || key.keyCode == .keyboardRightArrow) {
+            stopRepeat()
+            publishHardwareKeyboardActivity(
+                source: key.keyCode == .keyboardLeftArrow
+                    ? "subtitle_overwrite_shift_left"
+                    : "subtitle_overwrite_shift_right"
+            )
+            onRequestSubtitleOverwrite?(key.keyCode == .keyboardLeftArrow)
+            return
+        }
+
         if hasNoRelevantModifiers,
            isDownArrowChordCandidateActive,
            !downArrowStandaloneWasDispatched,
@@ -1027,6 +1038,24 @@ final class GlobalKeyboardShortcutResponder: UIView {
             stopRepeat()
             publishHardwareKeyboardActivity(source: "subtitle_overwrite_chord")
             onRequestSubtitleOverwrite?(key.keyCode == .keyboardLeftArrow)
+            return
+        }
+
+        // Support the reverse press order as a first-class chord. When Left or
+        // Right is already driving the accelerated playhead repeat, pressing
+        // Down must consume that repeat immediately and open the overwrite
+        // action for the held direction instead of starting a standalone Down
+        // navigation candidate.
+        if hasNoRelevantModifiers,
+           key.keyCode == .keyboardDownArrow,
+           !isSubtitleSplitPopupPresented,
+           !isSubtitleMergePopupPresented,
+           let heldArrow = activeArrowKey,
+           heldArrow == .keyboardLeftArrow || heldArrow == .keyboardRightArrow {
+            stopRepeat()
+            resetDownArrowChordCandidate()
+            publishHardwareKeyboardActivity(source: "subtitle_overwrite_reverse_chord")
+            onRequestSubtitleOverwrite?(heldArrow == .keyboardLeftArrow)
             return
         }
 
@@ -1062,6 +1091,11 @@ final class GlobalKeyboardShortcutResponder: UIView {
     override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         for press in presses {
             if let key = press.key {
+                if (key.keyCode == .keyboardLeftArrow || key.keyCode == .keyboardRightArrow),
+                   key.modifierFlags.contains(.shift),
+                   key.modifierFlags.intersection([.control, .alternate, .command]).isEmpty {
+                    continue
+                }
                 if key.keyCode == .keyboardLeftShift || key.keyCode == .keyboardRightShift {
                     let shouldSlice = isShiftOnlyPressActive
                         && !shiftOnlyPressWasChorded
@@ -1112,6 +1146,11 @@ final class GlobalKeyboardShortcutResponder: UIView {
         resetDownArrowChordCandidate()
         for press in presses {
             if let key = press.key {
+                if (key.keyCode == .keyboardLeftArrow || key.keyCode == .keyboardRightArrow),
+                   key.modifierFlags.contains(.shift),
+                   key.modifierFlags.intersection([.control, .alternate, .command]).isEmpty {
+                    continue
+                }
                 if isSubtitleMergePopupPresented,
                    key.modifierFlags.intersection([.shift, .alternate, .control, .command]).isEmpty,
                    [.keyboardLeftArrow, .keyboardRightArrow, .keyboardUpArrow, .keyboardDownArrow]

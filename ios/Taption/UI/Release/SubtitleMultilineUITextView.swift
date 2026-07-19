@@ -87,7 +87,7 @@ enum SubtitleHardwareEditingExitKeyPolicy {
 
 enum SubtitleHardwareTextCommand: Equatable, Sendable {
     case commitAndExit
-    case commitAndAdvance
+    case commitAndInsertSoftBreak
     case undo
     case redo
 }
@@ -114,7 +114,7 @@ nonisolated enum SubtitleHardwareTextCommandPolicy {
               modifierFlags.intersection([.command, .control, .alternate]).isEmpty else {
             return nil
         }
-        return modifierFlags.contains(.shift) ? .commitAndAdvance : .commitAndExit
+        return modifierFlags.contains(.shift) ? .commitAndInsertSoftBreak : .commitAndExit
     }
 }
 
@@ -155,10 +155,10 @@ final class SubtitleMultilineUITextView: UITextView {
             modifierFlags: [],
             action: #selector(handleReturnKeyCommand)
         )
-        let advanceCommand = UIKeyCommand(
+        let shiftReturnCommand = UIKeyCommand(
             input: "\r",
             modifierFlags: [.shift],
-            action: #selector(handleAdvanceSubtitleKeyCommand)
+            action: #selector(handleShiftReturnKeyCommand)
         )
         let undoCommand = UIKeyCommand(
             input: "z",
@@ -178,16 +178,16 @@ final class SubtitleMultilineUITextView: UITextView {
         // A connected iPad keyboard can route Return to the system completion
         // candidate bar before `pressesBegan`. The editor contract is stronger:
         // unmodified Return confirms the current subtitle, while Shift+Return
-        // commits and transfers editing to the next subtitle.
+        // inserts a soft line break inside the current subtitle text.
         returnCommand.wantsPriorityOverSystemBehavior = true
-        advanceCommand.wantsPriorityOverSystemBehavior = true
+        shiftReturnCommand.wantsPriorityOverSystemBehavior = true
         undoCommand.wantsPriorityOverSystemBehavior = true
         standardRedoCommand.wantsPriorityOverSystemBehavior = true
         redoAliasCommand.wantsPriorityOverSystemBehavior = true
         return (super.keyCommands ?? []) + [
             escapeCommand,
             returnCommand,
-            advanceCommand,
+            shiftReturnCommand,
             undoCommand,
             standardRedoCommand,
             redoAliasCommand
@@ -279,8 +279,8 @@ final class SubtitleMultilineUITextView: UITextView {
         handleHardwareTextCommand(.commitAndExit)
     }
 
-    @objc func handleAdvanceSubtitleKeyCommand() {
-        handleHardwareTextCommand(.commitAndAdvance)
+    @objc func handleShiftReturnKeyCommand() {
+        handleHardwareTextCommand(.commitAndInsertSoftBreak)
     }
 
     @objc func handleUndoSubtitleKeyCommand() {
@@ -525,13 +525,10 @@ final class SubtitleMultilineUITextView: UITextView {
         case .commitAndExit:
             publishHardwareKeyboardActivity(source: "subtitle_text_return_key_command")
             onReturnWithoutShift?()
-        case .commitAndAdvance:
+        case .commitAndInsertSoftBreak:
             shiftOnlyPressWasChorded = true
-            publishHardwareKeyboardActivity(source: "subtitle_text_shift_return_advance")
-            NotificationCenter.default.post(
-                name: .taptionAdvanceSubtitleEditingRequested,
-                object: nil
-            )
+            publishHardwareKeyboardActivity(source: "subtitle_text_shift_return_soft_break")
+            _ = insertSoftBreakAtSelection()
         case .undo:
             publishHardwareKeyboardActivity(source: "subtitle_text_undo")
             NotificationCenter.default.post(

@@ -1017,7 +1017,7 @@ extension ContentViewModel {
         let boundary = FrameClockSync.clampedFrame(boundaryFrame, totalFrames: totalFrames)
         // Cut-boundary alignment is deliberately more generous than the interactive
         // magnet threshold (owner: "컷경계에 자막이 근처에 있으면 경계 기준으로 이전,
-        // 이후 자막 스냅해서 정렬"): a subtitle edge within ~0.5s of a new cut snaps
+        // 이후 자막 스냅해서 정렬"): a subtitle edge within ~3.0s of a new cut snaps
         // onto it so the previous subtitle ends AT the cut and the next starts AT it.
         let magnetThreshold = SubtitleBoundarySnapping.snapThresholdFrames(
             fps: fps,
@@ -1025,7 +1025,7 @@ extension ContentViewModel {
         )
         let snapThreshold = max(
             magnetThreshold,
-            max(1, FrameClockSync.frame(for: 0.5, fps: fps, mode: .ceil))
+            max(1, FrameClockSync.frame(for: 3.0, fps: fps, mode: .ceil))
         )
         let minimumFrames = max(1, FrameClockSync.frame(for: 0.1, fps: fps, mode: .ceil))
         var snappedEdgeCount = 0

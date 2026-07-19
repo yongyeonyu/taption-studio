@@ -125,9 +125,9 @@ extension ContentViewModel {
             fps: fps,
             magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
         )
-        let halfSecondThreshold = max(
+        let threeSecondSnapThreshold = max(
             1,
-            FrameClockSync.frame(for: 0.5, fps: fps, mode: .ceil)
+            FrameClockSync.frame(for: 3.0, fps: fps, mode: .ceil)
         )
         return SubtitleCutGapAlignmentPolicy.align(
             source,
@@ -140,7 +140,7 @@ extension ContentViewModel {
                 additionalFrames: additionalExactCutFrames
             ),
             speechRanges: waveformSpeechRanges,
-            nearbyCutSnapThresholdFrames: max(magnetThreshold, halfSecondThreshold),
+            nearbyCutSnapThresholdFrames: max(magnetThreshold, threeSecondSnapThreshold),
             alignsNearbyCutEdges: alignsNearbyCutEdges
         )
     }
