@@ -14,8 +14,13 @@
   tests are `17/17 PASS`, failures `0`, skipped `0`; generic iOS build,
   version validation and `git diff --check` PASS. Evidence:
   `ios/Reports/TestResults/release-01.03.46-378-focused-20260719.xcresult`.
-- Device install/launch/readback is pending in the current release run.
-  TestFlight upload is not requested.
+- Connected-iPad device build/install/launch PASS; installed-app readback is
+  `com.taption.app 01.03.46 (378)`. Logs:
+  `ios/Reports/Logs/device-build.log`,
+  `ios/Reports/Logs/device-install.log`, and
+  `ios/Reports/Logs/device-launch.log`.
+- Installation does not claim owner-visible playback/theme behavior proof.
+  TestFlight archive/upload was not requested.
 
 ### `01.02.72 (304)` Subtitle Learning release UI disable
 

@@ -5,7 +5,7 @@ Document version: `01.03.46-ios`
 App build number: `378`
 
 Status: `PLAYHEAD_CLIP_SELECTION_AND_THEME_READABILITY` /
-`CONNECTED_IPAD_INSTALL_CANDIDATE` / `NOT_UPLOADED`
+`CONNECTED_IPAD_INSTALLED` / `NOT_UPLOADED`
 
 ## Scope
 
@@ -30,7 +30,13 @@ Status: `PLAYHEAD_CLIP_SELECTION_AND_THEME_READABILITY` /
 - xcresult:
   `ios/Reports/TestResults/release-01.03.46-378-focused-20260719.xcresult`.
 - Generic iOS build: PASS.
-- Connected-iPad device build/install/launch/readback: pending.
+- Connected-iPad device build, install and launch: PASS.
+- Installed-app readback: `com.taption.app 01.03.46 (378)` PASS.
+- Device logs: `ios/Reports/Logs/device-build.log`,
+  `ios/Reports/Logs/device-install.log`, and
+  `ios/Reports/Logs/device-launch.log`.
 - `validate_version.sh`: PASS (`Version OK: 01.03.46`).
 - Full `TaptionTests` is intentionally not run because the retained
   `Import.swift:677` crash is outside this release scope.
+- TestFlight archive/upload was not requested or performed. Install/readback
+  proof remains separate from owner-visible playback and theme review.
