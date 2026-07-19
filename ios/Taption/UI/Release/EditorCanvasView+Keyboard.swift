@@ -1562,9 +1562,17 @@ extension EditorCanvasView {
         guard !EditorCanvasDebugOverrides.current.forceSoftwareKeyboardConnectionContract else {
             return
         }
-        let shouldLogTransition = !isHardwareKeyboardConnected || keyboardHeight > 0
+        let wasHardwareKeyboardConnected = isHardwareKeyboardConnected
+        let shouldLogTransition = !wasHardwareKeyboardConnected || keyboardHeight > 0
         isHardwareKeyboardConnected = true
         keyboardHeight = 0
+        if !wasHardwareKeyboardConnected {
+            // A disconnect deliberately latches explicit-hide while the old
+            // text responder is torn down. Reconnection starts a new hardware
+            // input lifetime, so that old latch must not suppress the next F2
+            // focus request.
+            textInputNavigationController.recoverFromHardwareKeyboardReconnect()
+        }
         // Owner (07-18): a hardware keyboard makes the soft-keyboard hold
         // meaningless, and the hidden field would starve the shortcut
         // responder (Space/F2 dead) — end the hold, keep session retention.
@@ -1585,6 +1593,16 @@ extension EditorCanvasView {
 
     func recordHardwareKeyboardDisconnect() {
         let _ = logKeyboardLifecycleFunction()
+        guard GCKeyboard.coalesced == nil else {
+            logEditorInteractionTrace(
+                action: "hardware_keyboard_activity",
+                phase: "stale_disconnect_ignored",
+                source: "gc_keyboard_disconnected",
+                fields: ["hardware_keyboard_present": .bool(true)],
+                flush: true
+            )
+            return
+        }
         let wasEditing = editorMode.isEditing
             || editingTimelineSubtitleID != nil
             || editingSubtitleEditorID != nil

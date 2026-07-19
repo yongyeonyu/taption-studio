@@ -21,6 +21,7 @@ extension Notification.Name {
 
 struct GlobalKeyboardShortcutView: UIViewRepresentable {
     let isEditing: Bool
+    let isPlaying: Bool
     let editorModeDescription: String
     let suppressesFocusAcquisitionForKeyboardDismissal: Bool
     var keyboardLifecycleID: UUID?
@@ -68,6 +69,7 @@ struct GlobalKeyboardShortcutView: UIViewRepresentable {
     func updateUIView(_ uiView: GlobalKeyboardShortcutResponder, context: Context) {
         let _ = logKeyboardLifecycleFunction()
         uiView.isEditingText = isEditing
+        uiView.isPlaying = isPlaying
         uiView.editorModeDescription = editorModeDescription
         uiView.suppressesFocusAcquisitionForKeyboardDismissal =
             suppressesFocusAcquisitionForKeyboardDismissal
@@ -335,6 +337,7 @@ final class GlobalKeyboardShortcutResponder: UIView {
     var specialButtonKeyBindings: [SpecialButtonKeyBinding] = []
     var onSpecialButtonShortcut: ((_ button: SpecialButtonCatalog) -> Void)?
     var isEditingText = false
+    var isPlaying = false
     var editorModeDescription = "unknown"
     var suppressesFocusAcquisitionForKeyboardDismissal = false
     var firstResponderProbe: () -> GlobalKeyboardFirstResponderProbe = {
@@ -353,6 +356,7 @@ final class GlobalKeyboardShortcutResponder: UIView {
     private var downArrowChordWasConsumed = false
     private var downArrowStandaloneWasDispatched = false
     private var downArrowChordTimer: Timer?
+    private var playbackStopConsumedArrowKeys = Set<UIKeyboardHIDUsage>()
 
     var activeShortcutRepeatKeyForTesting: UIKeyboardHIDUsage? {
         activeArrowKey
@@ -561,6 +565,7 @@ final class GlobalKeyboardShortcutResponder: UIView {
 
     func tearDownForDismantle() {
         stopRepeat()
+        playbackStopConsumedArrowKeys.removeAll()
         resetEscapeChordCandidate()
         resetDownArrowChordCandidate()
         logKeyboardResponderLifecycle(phase: "dismantled", flush: true)
@@ -989,6 +994,10 @@ final class GlobalKeyboardShortcutResponder: UIView {
             return
         }
 
+        if consumePlaybackStopArrowIfNeeded(key) {
+            return
+        }
+
         if key.keyCode == .keyboardEscape {
             beginEscapeChordCandidate()
             return
@@ -1163,6 +1172,10 @@ final class GlobalKeyboardShortcutResponder: UIView {
     override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         for press in presses {
             if let key = press.key {
+                if playbackStopConsumedArrowKeys.remove(key.keyCode) != nil {
+                    stopRepeat()
+                    continue
+                }
                 if key.keyCode == .keyboardEscape {
                     finishEscapeChordCandidate()
                     continue
@@ -1223,6 +1236,10 @@ final class GlobalKeyboardShortcutResponder: UIView {
         resetDownArrowChordCandidate()
         for press in presses {
             if let key = press.key {
+                if playbackStopConsumedArrowKeys.remove(key.keyCode) != nil {
+                    stopRepeat()
+                    continue
+                }
                 if (key.keyCode == .keyboardLeftArrow || key.keyCode == .keyboardRightArrow),
                    key.modifierFlags.contains(.shift),
                    key.modifierFlags.intersection([.control, .alternate, .command]).isEmpty {
@@ -1244,6 +1261,43 @@ final class GlobalKeyboardShortcutResponder: UIView {
             }
         }
         super.pressesCancelled(presses, with: event)
+    }
+
+    /// A plain directional press during playback is a stop gesture, not a
+    /// navigation gesture. Keep consuming repeats until key-up; otherwise the
+    /// first event pauses and held-key repeats immediately begin seeking.
+    private func consumePlaybackStopArrowIfNeeded(_ key: UIKey) -> Bool {
+        let arrowKeys: Set<UIKeyboardHIDUsage> = [
+            .keyboardLeftArrow,
+            .keyboardRightArrow,
+            .keyboardUpArrow,
+            .keyboardDownArrow
+        ]
+        guard arrowKeys.contains(key.keyCode),
+              key.modifierFlags
+                .intersection([.shift, .control, .alternate, .command])
+                .isEmpty else {
+            return false
+        }
+        if playbackStopConsumedArrowKeys.contains(key.keyCode) {
+            return true
+        }
+        guard isPlaying else {
+            return false
+        }
+
+        stopRepeat()
+        playbackStopConsumedArrowKeys.insert(key.keyCode)
+        publishHardwareKeyboardActivity(source: "playback_stop_directional_arrow")
+        logKeyboardInput(
+            keyName: "playback_stop_directional_arrow",
+            keyCode: key.keyCode,
+            modifiers: key.modifierFlags,
+            phase: "began",
+            flush: true
+        )
+        onPlayPause?()
+        return true
     }
 
     func beginEscapeChordCandidateForTesting() {

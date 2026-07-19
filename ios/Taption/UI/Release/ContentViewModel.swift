@@ -326,6 +326,7 @@ final class ContentViewModel: ObservableObject {
             recordCorrectionSuggestionsFromLocalEdit(before: oldValue, after: subtitles)
             scheduleSubtitleLintRefresh(before: oldValue, after: subtitles)
             invalidatePreparedBilingualTrackIfNeeded()
+            publishCommittedSubtitlePresentation(revision: subtitleSourceRevision)
         }
     }
     @Published var isImportPickerPresented = false
@@ -1285,6 +1286,23 @@ final class ContentViewModel: ObservableObject {
     private func advanceSubtitleSourceRevision() {
         subtitleSourceRevision = subtitleSourceRevision == Int.max ? 1 : subtitleSourceRevision + 1
         playbackBoundaryNavigationCache = nil
+    }
+
+    /// `@Published` emits before `subtitles` is assigned, while the timeline
+    /// splice and editor-row derived caches are installed from this property's
+    /// `didSet`. A split/merge can therefore coalesce the pre-commit emission
+    /// with popup teardown and leave the rendered rows on the previous cache
+    /// until an unrelated action invalidates the view again. Publish once on
+    /// the next main turn, after every derived cache is committed; the revision
+    /// guard coalesces multi-write operations such as split into their final
+    /// document state.
+    private func publishCommittedSubtitlePresentation(revision: Int) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.subtitleSourceRevision == revision else {
+                return
+            }
+            self.objectWillChange.send()
+        }
     }
 
     static func scriptEditableSegmentsSignature(for subtitles: [SubtitleSegment]) -> Int {

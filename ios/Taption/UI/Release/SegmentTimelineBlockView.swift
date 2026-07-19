@@ -388,8 +388,14 @@ struct SegmentTimelineBlockView: View, Equatable {
                 isTextFocused = false
             }
         }
-        .onChange(of: block.segment.text) { _, newValue in
-            if !isTextFocused, draftText != newValue {
+        .onChange(of: block.segment.text) { oldValue, newValue in
+            // Split/merge may replace the model text while this tile still
+            // carries the previous focus flag for the popup teardown frame.
+            // Preserve only a genuinely uncommitted local draft; otherwise
+            // adopt the committed text immediately instead of waiting for the
+            // next selection/gesture invalidation.
+            let hasUncommittedLocalDraft = isTextFocused && draftText != oldValue
+            if !hasUncommittedLocalDraft, draftText != newValue {
                 draftText = newValue
             }
         }

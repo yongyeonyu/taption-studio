@@ -255,6 +255,14 @@ struct EditorCanvasView: View {
         forcesSoftwareKeyboardConnectionContract:
             EditorCanvasDebugOverrides.current.forceSoftwareKeyboardConnectionContract
     )
+    var isHardwareKeyboardActiveForInputRouting: Bool {
+        EditorCanvasDebugOverrides.resolvedHardwareKeyboardConnection(
+            coalescedHardwareKeyboardPresent:
+                isHardwareKeyboardConnected || GCKeyboard.coalesced != nil,
+            forcesSoftwareKeyboardConnectionContract:
+                EditorCanvasDebugOverrides.current.forceSoftwareKeyboardConnectionContract
+        )
+    }
     @State var editorMode: EditorMode = .normal(selectedID: nil)
 
     var isSubtitleEditorTextFocused: Bool {
@@ -1182,6 +1190,7 @@ struct EditorCanvasView: View {
     private var globalKeyboardShortcutOverlay: some View {
         GlobalKeyboardShortcutView(
             isEditing: editorMode.isEditing && pendingSubtitleSplitDraft == nil,
+            isPlaying: isPlaying,
             editorModeDescription: editorMode.keyboardShortcutDiagnosticsDescription,
             suppressesFocusAcquisitionForKeyboardDismissal:
                 textInputNavigationController.isExplicitKeyboardHideSuppressionActive
@@ -1648,6 +1657,28 @@ struct EditorCanvasView: View {
             ],
             flush: true
         )
+        // GCKeyboard connect and physical UIPress promotion can release the
+        // hidden software-keyboard retention responder. UIKit delivers that
+        // resulting will-hide notification later, sometimes after F2 has
+        // already installed the new editing text view. It is a responder
+        // normalization event, not a request to end the new editing session.
+        if isHardwareKeyboardActiveForInputRouting {
+            keyboardHeight = 0
+            keyboardHideBeganWithActiveTextInput = false
+            keyboardWasVisibleDuringTextEditingSession = false
+            logEditorInteractionTrace(
+                action: "keyboard_hide",
+                phase: "will_hide_ignored_hardware_keyboard_active",
+                source: "keyboard_notification",
+                fields: [
+                    "hardware_keyboard_present": .bool(true),
+                    "keyboard_hide_prevented": .bool(true),
+                    "keyboard_dismiss_prevented": .bool(true)
+                ],
+                flush: true
+            )
+            return
+        }
         // Owner ABSOLUTE RULE: a genuine user-initiated soft-keyboard hide (iPad
         // dismiss key) ALWAYS dismisses editing and drops the keyboard — before
         // any preservation branch below can defer it or re-arm focus. During real
@@ -1660,7 +1691,7 @@ struct EditorCanvasView: View {
             hasEditingSession: hasEditingSessionAtHide,
             keyboardWasVisibleDuringTextEditingSession: keyboardWasVisibleDuringTextEditingSession,
             activeTextViewIsFirstResponder: activeTextViewIsFirstResponder,
-            isHardwareKeyboardActive: GCKeyboard.coalesced != nil,
+            isHardwareKeyboardActive: isHardwareKeyboardActiveForInputRouting,
             isFloatingNavigationInteractionActive: textInputNavigationController.isKeyboardNavigationInteractionActive,
             hasPendingSubtitleEditorTransfer: textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil,
             isBlockingFocusAcquisitionForKeyboardHide: textInputNavigationController.isBlockingFocusAcquisitionForKeyboardHide,
@@ -1725,7 +1756,7 @@ struct EditorCanvasView: View {
             textInputNavigationController.hasRecentKeyboardPreservingTouch(
                 maximumAge: EditorTextInputNavigationController.preservingTouchUserHideShieldMaximumAge
             )
-        let isHardwareKeyboardActive = GCKeyboard.coalesced != nil
+        let isHardwareKeyboardActive = isHardwareKeyboardActiveForInputRouting
         // ipad-boundary-jump-rapid-keyboard-loss: a keyboard-will-hide triggered by
         // a rapid << / >> burst arrives ~1s after the last press — after the
         // focus-acquisition/retention/recent-touch shields have all expired — so
@@ -2103,7 +2134,7 @@ struct EditorCanvasView: View {
         }
 
         let shouldFinalize = KeyboardNavigationOverlayPolicy.shouldFinalizeEditingOnSoftwareKeyboardDidHide(
-            isHardwareKeyboardActive: GCKeyboard.coalesced != nil,
+            isHardwareKeyboardActive: isHardwareKeyboardActiveForInputRouting,
             isKeyboardRetentionActive: textInputNavigationController.isKeyboardRetentionActive,
             isKeyboardPersistenceLocked: keepsKeyboardLockedDuringTextEditing,
             hasPendingSubtitleEditorTransfer: textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil,
@@ -2123,7 +2154,7 @@ struct EditorCanvasView: View {
                 "keyboard_hide_began_with_active_text_input": .bool(keyboardHideBeganWithActiveTextInput),
                 "keyboard_was_visible_during_text_editing": .bool(keyboardWasVisibleDuringTextEditingSession),
                 "should_finalize_editing": .bool(shouldFinalize),
-                "hardware_keyboard_present": .bool(GCKeyboard.coalesced != nil),
+                "hardware_keyboard_present": .bool(isHardwareKeyboardActiveForInputRouting),
                 "has_pending_explicit_keyboard_hide": .bool(
                     textInputNavigationController.isExplicitKeyboardHideSuppressionActive
                 ),

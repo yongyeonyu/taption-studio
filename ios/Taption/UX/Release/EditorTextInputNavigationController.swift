@@ -1244,6 +1244,22 @@ final class EditorTextInputNavigationController: ObservableObject {
         )
     }
 
+    /// A physical keyboard reconnect starts a new responder lifetime. Explicit
+    /// hide belongs to the disconnected lifetime and must not suppress the
+    /// first F2/text-focus request after reconnect.
+    func recoverFromHardwareKeyboardReconnect() {
+        let _ = logKeyboardLifecycleFunction()
+        let hadExplicitKeyboardHide = isExplicitKeyboardHideSuppressionActive
+        isExplicitKeyboardHideLatched = false
+        clearExplicitKeyboardHideRequest()
+        if hadExplicitKeyboardHide {
+            logLifecycle(
+                phase: "explicit_keyboard_hide_cleared_hardware_reconnect",
+                flush: true
+            )
+        }
+    }
+
     func hadRecentKeyboardPreservingTouch(
         for segmentID: UUID,
         maximumAge: TimeInterval = 0.35
