@@ -4,6 +4,7 @@ import SwiftUI
 struct SubtitleGlobalCanvasView: View, Equatable {
     let subtitles: [SubtitleSegment]
     let subtitlesRevision: Int
+    let accentTheme: EditorAccentTheme
     let overlappingSubtitleIDs: Set<UUID>
     let videoState: VideoPresentationState
     let playTimePublisher: PassthroughSubject<(currentTime: TimeInterval, currentFrame: Int), Never>
@@ -45,6 +46,7 @@ struct SubtitleGlobalCanvasView: View, Equatable {
 
         return lhs.subtitlesRevision == rhs.subtitlesRevision &&
             lhs.subtitles.count == rhs.subtitles.count &&
+            lhs.accentTheme == rhs.accentTheme &&
             lhs.overlappingSubtitleIDs == rhs.overlappingSubtitleIDs &&
             videoStateMatches &&
             lhs.playTimePublisher === rhs.playTimePublisher &&

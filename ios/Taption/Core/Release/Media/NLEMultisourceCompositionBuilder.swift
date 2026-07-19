@@ -2,6 +2,213 @@ import AVFoundation
 import Foundation
 
 nonisolated enum NLEMultisourceCompositionBuilder {
+    static func mappedTimelineRange(
+        sourceRange: CMTimeRange,
+        insertedSourceRange: CMTimeRange,
+        timelineRange: CMTimeRange
+    ) -> CMTimeRange? {
+        let overlap = CMTimeRangeGetIntersection(
+            sourceRange,
+            otherRange: insertedSourceRange
+        )
+        guard sourceRange.duration > .zero,
+              timelineRange.duration > .zero,
+              overlap.isValid,
+              overlap.duration > .zero else {
+            return nil
+        }
+
+        let sourceDuration = sourceRange.duration.seconds
+        guard sourceDuration.isFinite, sourceDuration > 0 else {
+            return nil
+        }
+
+        let leadingRatio = CMTimeSubtract(overlap.start, sourceRange.start).seconds / sourceDuration
+        let durationRatio = overlap.duration.seconds / sourceDuration
+        let mappedStart = CMTimeAdd(
+            timelineRange.start,
+            CMTimeMultiplyByFloat64(timelineRange.duration, multiplier: leadingRatio)
+        )
+        let mappedDuration = CMTimeMultiplyByFloat64(
+            timelineRange.duration,
+            multiplier: durationRatio
+        )
+        return CMTimeRange(start: mappedStart, duration: mappedDuration)
+    }
+
+    struct AudioRun: Equatable, Sendable {
+        let firstClipID: String
+        let lastClipID: String
+        let clipCount: Int
+        let timelineStartFrame: Int
+        let timelineEndFrame: Int
+        let sourceStartFrame: Int
+        let sourceEndFrame: Int
+        let sourceMediaFrameCount: Int
+        let sourceFPS: Double
+    }
+
+    struct AudioTimelineMapping: Sendable {
+        let sourceRange: CMTimeRange
+        let timelineRange: CMTimeRange
+        let normalizesClockSkew: Bool
+    }
+
+    static func audioTimelineMapping(
+        requestedSourceRange: CMTimeRange,
+        sourceMediaDuration: CMTime,
+        audioTrackRange: CMTimeRange,
+        timelineRange: CMTimeRange
+    ) -> AudioTimelineMapping? {
+        guard requestedSourceRange.duration > .zero,
+              sourceMediaDuration > .zero,
+              audioTrackRange.duration > .zero,
+              timelineRange.duration > .zero,
+              let clampedSourceRange = clampedTimeRange(
+                requestedSourceRange,
+                to: audioTrackRange
+              ) else {
+            return nil
+        }
+
+        let mediaDurationSeconds = sourceMediaDuration.seconds
+        let audioDurationSeconds = audioTrackRange.duration.seconds
+        guard mediaDurationSeconds.isFinite,
+              mediaDurationSeconds > 0,
+              audioDurationSeconds.isFinite,
+              audioDurationSeconds > 0 else {
+            return nil
+        }
+
+        let absoluteSkew = abs(mediaDurationSeconds - audioDurationSeconds)
+        let relativeSkew = absoluteSkew / mediaDurationSeconds
+        let maximumAbsoluteClockSkew = max(
+            0.05,
+            min(2.5, mediaDurationSeconds * 0.002)
+        )
+        let normalizesClockSkew =
+            relativeSkew <= 0.002
+            && absoluteSkew <= maximumAbsoluteClockSkew
+
+        if normalizesClockSkew {
+            let requestedStartFraction = max(
+                0,
+                min(1, requestedSourceRange.start.seconds / mediaDurationSeconds)
+            )
+            let requestedEndFraction = max(
+                requestedStartFraction,
+                min(1, requestedSourceRange.end.seconds / mediaDurationSeconds)
+            )
+            let mappedAudioStart = CMTimeAdd(
+                audioTrackRange.start,
+                CMTimeMultiplyByFloat64(
+                    audioTrackRange.duration,
+                    multiplier: requestedStartFraction
+                )
+            )
+            let mappedAudioEnd = CMTimeAdd(
+                audioTrackRange.start,
+                CMTimeMultiplyByFloat64(
+                    audioTrackRange.duration,
+                    multiplier: requestedEndFraction
+                )
+            )
+            return AudioTimelineMapping(
+                sourceRange: CMTimeRange(start: mappedAudioStart, end: mappedAudioEnd),
+                timelineRange: timelineRange,
+                normalizesClockSkew: true
+            )
+        }
+
+        guard let mappedTimelineRange = mappedTimelineRange(
+            sourceRange: requestedSourceRange,
+            insertedSourceRange: clampedSourceRange,
+            timelineRange: timelineRange
+        ) else {
+            return nil
+        }
+        return AudioTimelineMapping(
+            sourceRange: clampedSourceRange,
+            timelineRange: mappedTimelineRange,
+            normalizesClockSkew: false
+        )
+    }
+
+    static func audioRuns(
+        for clips: [AISSProjectMappedClip]
+    ) -> [AudioRun] {
+        let orderedClips = clips
+            .filter { $0.kind == .video && $0.timelineEndFrame > $0.timelineStartFrame }
+            .sorted { lhs, rhs in
+                if lhs.timelineTrackOrder == rhs.timelineTrackOrder {
+                    if lhs.timelineStartFrame == rhs.timelineStartFrame {
+                        return lhs.order < rhs.order
+                    }
+                    return lhs.timelineStartFrame < rhs.timelineStartFrame
+                }
+                return lhs.timelineTrackOrder < rhs.timelineTrackOrder
+            }
+        var runs: [AudioRun] = []
+        var previousClip: AISSProjectMappedClip?
+
+        for clip in orderedClips {
+            if let previousClip,
+               canCoalesceAudio(previousClip, clip),
+               let previousRun = runs.last {
+                runs[runs.count - 1] = AudioRun(
+                    firstClipID: previousRun.firstClipID,
+                    lastClipID: clip.id,
+                    clipCount: previousRun.clipCount + 1,
+                    timelineStartFrame: previousRun.timelineStartFrame,
+                    timelineEndFrame: clip.timelineEndFrame,
+                    sourceStartFrame: previousRun.sourceStartFrame,
+                    sourceEndFrame: clip.sourceEndFrame,
+                    sourceMediaFrameCount: previousRun.sourceMediaFrameCount,
+                    sourceFPS: previousRun.sourceFPS
+                )
+            } else {
+                runs.append(
+                    AudioRun(
+                        firstClipID: clip.id,
+                        lastClipID: clip.id,
+                        clipCount: 1,
+                        timelineStartFrame: clip.timelineStartFrame,
+                        timelineEndFrame: clip.timelineEndFrame,
+                        sourceStartFrame: clip.sourceStartFrame,
+                        sourceEndFrame: clip.sourceEndFrame,
+                        sourceMediaFrameCount: clip.sourceMediaFrameCount,
+                        sourceFPS: FrameClockSync.normalizeFPS(clip.fps)
+                    )
+                )
+            }
+            previousClip = clip
+        }
+        return runs
+    }
+
+    private static func canCoalesceAudio(
+        _ lhs: AISSProjectMappedClip,
+        _ rhs: AISSProjectMappedClip
+    ) -> Bool {
+        guard lhs.timelineTrackID == rhs.timelineTrackID,
+              lhs.timelineTrackType == rhs.timelineTrackType,
+              lhs.timelineTrackOrder == rhs.timelineTrackOrder,
+              lhs.timelineEndFrame == rhs.timelineStartFrame,
+              lhs.sourceEndFrame == rhs.sourceStartFrame,
+              abs(
+                FrameClockSync.normalizeFPS(lhs.fps)
+                    - FrameClockSync.normalizeFPS(rhs.fps)
+              ) < 0.000_001 else {
+            return false
+        }
+
+        if let lhsURL = lhs.sourceURL, let rhsURL = rhs.sourceURL {
+            return lhsURL.standardizedFileURL == rhsURL.standardizedFileURL
+        }
+        return !lhs.sourceInstanceID.isEmpty
+            && lhs.sourceInstanceID == rhs.sourceInstanceID
+    }
+
     enum BuildError: Error, Equatable, Sendable {
         case noBuildableClips
         case missingVideoTrack(String)
@@ -70,6 +277,9 @@ nonisolated enum NLEMultisourceCompositionBuilder {
         guard !videoClips.isEmpty else {
             throw BuildError.noBuildableClips
         }
+        let audioRunByFirstClipID = Dictionary(
+            uniqueKeysWithValues: audioRuns(for: videoClips).map { ($0.firstClipID, $0) }
+        )
 
         // Output-preserving early bail-out (coalescing by cancellation). If a
         // newer rebuild generation already superseded this one, skip before
@@ -110,16 +320,33 @@ nonisolated enum NLEMultisourceCompositionBuilder {
                 throw BuildError.invalidSourceRange(clip.id)
             }
             let timelineStart = FrameClockSync.cmTime(for: clip.timelineStartFrame, fps: timelineFPS)
+            let timelineEnd = FrameClockSync.cmTime(for: clip.timelineEndFrame, fps: timelineFPS)
+            let timelineRange = CMTimeRange(start: timelineStart, end: timelineEnd)
+            guard let videoTimelineRange = mappedTimelineRange(
+                sourceRange: sourceRange,
+                insertedSourceRange: sourceRange,
+                timelineRange: timelineRange
+            ) else {
+                throw BuildError.invalidSourceRange(clip.id)
+            }
 
-            insertGapIfNeeded(on: compositionVideoTrack, until: timelineStart)
-            try compositionVideoTrack.insertTimeRange(sourceRange, of: sourceVideoTrack, at: timelineStart)
+            insertGapIfNeeded(on: compositionVideoTrack, until: videoTimelineRange.start)
+            try compositionVideoTrack.insertTimeRange(
+                sourceRange,
+                of: sourceVideoTrack,
+                at: videoTimelineRange.start
+            )
+            compositionVideoTrack.scaleTimeRange(
+                CMTimeRange(start: videoTimelineRange.start, duration: sourceRange.duration),
+                toDuration: videoTimelineRange.duration
+            )
             if !transformInitializedTrackKeys.contains(trackKey) {
                 compositionVideoTrack.preferredTransform = try await sourceVideoTrack.load(.preferredTransform)
                 transformInitializedTrackKeys.insert(trackKey)
             }
 
-            let sourceAudioTracks = try await asset.loadTracks(withMediaType: .audio)
-            if let sourceAudioTrack = sourceAudioTracks.first {
+            if let audioRun = audioRunByFirstClipID[clip.id],
+               let sourceAudioTrack = try await asset.loadTracks(withMediaType: .audio).first {
                 let targetAudioTrack: AVMutableCompositionTrack
                 if let existing = compositionAudioTracks[trackKey] {
                     targetAudioTrack = existing
@@ -132,15 +359,60 @@ nonisolated enum NLEMultisourceCompositionBuilder {
                 } else {
                     continue
                 }
+                let requestedAudioSourceRange = CMTimeRange(
+                    start: FrameClockSync.cmTime(
+                        for: audioRun.sourceStartFrame,
+                        fps: audioRun.sourceFPS
+                    ),
+                    end: FrameClockSync.cmTime(
+                        for: audioRun.sourceEndFrame,
+                        fps: audioRun.sourceFPS
+                    )
+                )
+                let requestedAudioTimelineRange = CMTimeRange(
+                    start: FrameClockSync.cmTime(
+                        for: audioRun.timelineStartFrame,
+                        fps: timelineFPS
+                    ),
+                    end: FrameClockSync.cmTime(
+                        for: audioRun.timelineEndFrame,
+                        fps: timelineFPS
+                    )
+                )
                 if let sourceAudioTrackRange = try? await sourceAudioTrack.load(.timeRange),
-                   let audioSourceRange = clampedTimeRange(sourceRange, to: sourceAudioTrackRange) {
-                    let audioTimelineStart = timelineStart + (audioSourceRange.start - sourceRange.start)
-                    insertGapIfNeeded(on: targetAudioTrack, until: audioTimelineStart)
-                    try? targetAudioTrack.insertTimeRange(audioSourceRange, of: sourceAudioTrack, at: audioTimelineStart)
+                   let audioMapping = audioTimelineMapping(
+                    requestedSourceRange: requestedAudioSourceRange,
+                    sourceMediaDuration: FrameClockSync.cmTime(
+                        for: audioRun.sourceMediaFrameCount,
+                        fps: audioRun.sourceFPS
+                    ),
+                    audioTrackRange: sourceAudioTrackRange,
+                    timelineRange: requestedAudioTimelineRange
+                   ) {
+                    insertGapIfNeeded(
+                        on: targetAudioTrack,
+                        until: audioMapping.timelineRange.start
+                    )
+                    do {
+                        try targetAudioTrack.insertTimeRange(
+                            audioMapping.sourceRange,
+                            of: sourceAudioTrack,
+                            at: audioMapping.timelineRange.start
+                        )
+                        targetAudioTrack.scaleTimeRange(
+                            CMTimeRange(
+                                start: audioMapping.timelineRange.start,
+                                duration: audioMapping.sourceRange.duration
+                            ),
+                            toDuration: audioMapping.timelineRange.duration
+                        )
+                    } catch {
+                        // Preserve the existing best-effort audio policy.
+                    }
                 }
                 insertGapIfNeeded(
                     on: targetAudioTrack,
-                    until: FrameClockSync.cmTime(for: clip.timelineEndFrame, fps: timelineFPS)
+                    until: requestedAudioTimelineRange.end
                 )
             }
         }

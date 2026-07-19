@@ -13,6 +13,7 @@ nonisolated enum SubtitleEditorScrollFollowSource: Equatable, Sendable {
     case playback
     case historyEdit
     case editorSelection
+    case editingEntry
     case keyboardNavigation
     case boundaryJump
 }
@@ -145,7 +146,8 @@ nonisolated enum SubtitleEditorScrollFollowPolicy {
         switch source {
         case .timelineTrackpad, .keyboardNavigation:
             .keepVisible(padding: trackpadKeepVisiblePadding)
-        case .none, .globalCanvas, .playback, .historyEdit, .editorSelection, .boundaryJump:
+        case .none, .globalCanvas, .playback, .historyEdit, .editorSelection,
+                .editingEntry, .boundaryJump:
             .center
         }
     }
@@ -154,7 +156,8 @@ nonisolated enum SubtitleEditorScrollFollowPolicy {
         source: SubtitleEditorScrollFollowSource
     ) -> Bool {
         switch source {
-        case .globalCanvas, .timelineTrackpad, .playback, .keyboardNavigation, .boundaryJump:
+        case .globalCanvas, .timelineTrackpad, .playback, .editingEntry,
+                .keyboardNavigation, .boundaryJump:
             false
         case .none, .historyEdit, .editorSelection:
             true
@@ -176,7 +179,8 @@ nonisolated enum SubtitleEditorScrollFollowPolicy {
         switch source {
         case .globalCanvas, .timelineTrackpad:
             return true
-        case .none, .playback, .historyEdit, .editorSelection, .keyboardNavigation, .boundaryJump:
+        case .none, .playback, .historyEdit, .editorSelection, .editingEntry,
+                .keyboardNavigation, .boundaryJump:
             return false
         }
     }

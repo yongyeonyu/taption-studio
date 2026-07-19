@@ -101,6 +101,7 @@ struct EditorLayoutSplitHandleLayer: View {
     @State private var dragStartSubtitleWidth: CGFloat?
     @State private var dragStartTopHeight: CGFloat?
     @State private var isDragActive = false
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -117,6 +118,11 @@ struct EditorLayoutSplitHandleLayer: View {
         let videoPlayerMaxY = layout.topHeight + topReservedHeight
 
         return LShapeHandle(isActive: isDragActive)
+            .colorMultiply(
+                editorInterfaceSettings.whiteModeEnabled
+                    ? Color(red: 0.12, green: 0.15, blue: 0.19)
+                    : Color.white
+            )
             .shadow(color: Color.black.opacity(0.48), radius: 5, x: -1, y: 1)
             .frame(
                 width: EditorLayoutLHandleTouchTarget.normalSize.width,
@@ -251,9 +257,15 @@ struct EditorLayoutEditingBottomLeftHandleView: View {
 
     @State private var dragStartSubtitleWidth: CGFloat?
     @State private var isDragActive = false
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
         LShapeHandle(isActive: isDragActive)
+            .colorMultiply(
+                editorInterfaceSettings.whiteModeEnabled
+                    ? Color(red: 0.12, green: 0.15, blue: 0.19)
+                    : Color.white
+            )
             .shadow(color: Color.black.opacity(0.48), radius: 5, x: -1, y: 1)
             .offset(EditorLayoutLHandleTouchTarget.landscapeEditingVisibleOffset)
             .frame(

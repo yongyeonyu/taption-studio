@@ -921,13 +921,18 @@ extension ContentViewModel {
         ))
     }
 
-    /// Clip interaction chrome follows the clip currently under the playhead.
-    /// Equality-gating publishes only at clip crossings, so playback and scrub
-    /// ticks inside the same clip remain leaf-only while trim arrows never stay
-    /// attached to the clip the user previously tapped.
+    /// Clip interaction chrome follows explicit stopped-position and scrub
+    /// changes, but remains stable during playback. Publishing a new global
+    /// selection at every clip crossing invalidates the clip-strip block cache,
+    /// trim/move availability, and the parent timeline context at the exact
+    /// frame where uninterrupted playback is most important. Playback stop
+    /// performs one final synchronization through
+    /// `syncSelectedNLEClipAfterPlaybackStop`.
     @discardableResult
     func syncSelectedNLEClipWithPlayhead(_ frame: Int) -> Bool {
-        guard nleTimelineClips.count > 1,
+        guard !isPlaying,
+              !playbackController.isPlaying,
+              nleTimelineClips.count > 1,
               let syncedClipID = syncedNLEClipID(at: frame),
               syncedClipID != selectedNLEClipID else {
             return false

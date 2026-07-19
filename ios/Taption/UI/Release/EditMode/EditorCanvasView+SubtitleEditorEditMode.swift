@@ -16,7 +16,8 @@ extension EditorCanvasView {
         _ segmentID: UUID,
         syncPlayback: Bool,
         recenterSelection: Bool,
-        immediateFocus: Bool = false
+        immediateFocus: Bool = false,
+        centersEditorRow: Bool = false
     ) {
         let _ = logKeyboardLifecycleFunction()
         if handlePlaybackSuspendedSubtitleRowTap(
@@ -33,6 +34,7 @@ extension EditorCanvasView {
             syncPlayback: syncPlayback,
             recenterSelection: recenterSelection,
             immediateSubtitleEditorFocus: immediateFocus,
+            centersSubtitleEditorRow: centersEditorRow,
             focusTokenPrefix: "subtitle-editor-edit",
             mode: .editingSubtitleEditor(segmentID: segmentID),
             onPrepare: {
@@ -427,7 +429,8 @@ extension EditorCanvasView {
                         syncPlayback: false,
                         recenterSelection: recentersSynchronizedSurfaces,
                         immediateFocus: EditorEditingEntryPresentationPolicy
-                            .prefersImmediateSubtitleEditorFocus(source: source)
+                            .prefersImmediateSubtitleEditorFocus(source: source),
+                        centersEditorRow: true
                     )
                 }
             } else if let segmentAtPlayhead {
@@ -436,7 +439,8 @@ extension EditorCanvasView {
                     syncPlayback: false,
                     recenterSelection: recentersSynchronizedSurfaces,
                     immediateFocus: EditorEditingEntryPresentationPolicy
-                        .prefersImmediateSubtitleEditorFocus(source: source)
+                        .prefersImmediateSubtitleEditorFocus(source: source),
+                    centersEditorRow: true
                 )
             } else if let selectedID = selectedSubtitleID {
                 // Playhead outside the subtitle span — the auto-selected
@@ -446,7 +450,8 @@ extension EditorCanvasView {
                     syncPlayback: false,
                     recenterSelection: recentersSynchronizedSurfaces,
                     immediateFocus: EditorEditingEntryPresentationPolicy
-                        .prefersImmediateSubtitleEditorFocus(source: source)
+                        .prefersImmediateSubtitleEditorFocus(source: source),
+                    centersEditorRow: true
                 )
             }
         }

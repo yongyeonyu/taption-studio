@@ -248,7 +248,7 @@ extension ContentViewModelTests {
         }
     }
 
-    @Test func livePlaybackPositionSelectsPlayheadSyncedNLEClipAtCrossing() {
+    @Test func livePlaybackPositionDefersClipSelectionUntilPlaybackStops() {
         var clipSyncFields: [[String: AutomationLogValue]] = []
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
             if event == "nle_playback_stopped_clip_selected" {
@@ -294,16 +294,18 @@ extension ContentViewModelTests {
 
         #expect(model.silentVideoState.currentFrame == 75)
         #expect(model.videoState.currentFrame == 0)
-        #expect(model.selectedNLEClipID == "clip_1_second")
+        #expect(model.selectedNLEClipID == "clip_0_first")
         #expect(clipSyncFields.isEmpty)
 
         model.setPlaybackActive(false)
 
         #expect(model.selectedNLEClipID == "clip_1_second")
-        #expect(clipSyncFields.isEmpty)
+        #expect(clipSyncFields.count == 1)
+        #expect(clipSyncFields.first?["previous_clip_id"] == .string("clip_0_first"))
+        #expect(clipSyncFields.first?["selected_clip_id"] == .string("clip_1_second"))
     }
 
-    @Test func livePlaybackPositionDoesNotRepublishSameFrameForClipSelectionDuringPlayback() {
+    @Test func livePlaybackPositionDoesNotMutateClipSelectionOrRepublishSameFrameDuringPlayback() {
         var publishedPositions: [(currentTime: TimeInterval, currentFrame: Int)] = []
         let model = ContentViewModel(previewMode: false)
         model.videoState = VideoPresentationState(
@@ -355,7 +357,7 @@ extension ContentViewModelTests {
         model.publishLivePlaybackPosition(model.silentVideoState)
 
         withExtendedLifetime(cancellable) {
-            #expect(model.selectedNLEClipID == "clip_1_second")
+            #expect(model.selectedNLEClipID == "clip_0_first")
             #expect(publishedPositions.map(\.currentFrame) == [75])
         }
     }

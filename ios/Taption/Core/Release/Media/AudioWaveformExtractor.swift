@@ -10,17 +10,23 @@ enum AudioWaveformExtractor {
 
     static func load(
         from url: URL,
+        framesPerSecondHint: Double? = nil,
         progressHandler: (@Sendable (WaveformPeakResult) -> Void)? = nil
     ) async -> WaveformPeakResult {
         let asset = AVURLAsset(
             url: url,
             options: [AVURLAssetPreferPreciseDurationAndTimingKey: false]
         )
-        return await load(from: asset, progressHandler: progressHandler)
+        return await load(
+            from: asset,
+            framesPerSecondHint: framesPerSecondHint,
+            progressHandler: progressHandler
+        )
     }
 
     static func load(
         from asset: AVAsset,
+        framesPerSecondHint: Double? = nil,
         progressHandler: (@Sendable (WaveformPeakResult) -> Void)? = nil
     ) async -> WaveformPeakResult {
         do {
@@ -30,7 +36,19 @@ enum AudioWaveformExtractor {
             guard let track = audioTracks.first, duration > 0 else {
                 return WaveformPeakResult(waveform: [], duration: duration)
             }
-            return try await withCheckedThrowingContinuation { continuation in
+            let timelineMapper = await AudioVideoAbsoluteFrameMapper.resolve(
+                for: asset,
+                audioTrack: track,
+                durationHint: duration,
+                framesPerSecondHint: framesPerSecondHint
+            )
+            let normalizedProgressHandler: (@Sendable (WaveformPeakResult) -> Void)? =
+                progressHandler.map { handler in
+                    { waveform in
+                        handler(timelineMapper.normalizing(waveform))
+                    }
+                }
+            let result = try await withCheckedThrowingContinuation { continuation in
                 DispatchQueue.global(qos: .userInitiated).async {
                     do {
                         let result = try readPeaks(
@@ -38,7 +56,7 @@ enum AudioWaveformExtractor {
                             track: track,
                             duration: duration,
                             extractionPolicy: extractionPolicy,
-                            progressHandler: progressHandler
+                            progressHandler: normalizedProgressHandler
                         )
                         continuation.resume(returning: result)
                     } catch {
@@ -46,6 +64,7 @@ enum AudioWaveformExtractor {
                     }
                 }
             }
+            return timelineMapper.normalizing(result)
         } catch {
             return WaveformPeakResult(waveform: [], duration: 0)
         }
@@ -592,6 +611,7 @@ enum AudioWaveformSpeechExtractor {
 
     static func load(
         from asset: AVAsset,
+        framesPerSecondHint: Double? = nil,
         sensitivitySettings: WaveformVADSensitivitySettings = .default,
         noiseSuppressionEnabled: Bool = false,
         waveformProgressHandler: (@Sendable (WaveformPeakResult) -> Void)? = nil,
@@ -621,8 +641,20 @@ enum AudioWaveformSpeechExtractor {
                     )
                 )
             }
+            let timelineMapper = await AudioVideoAbsoluteFrameMapper.resolve(
+                for: asset,
+                audioTrack: track,
+                durationHint: duration,
+                framesPerSecondHint: framesPerSecondHint
+            )
+            let normalizedWaveformProgressHandler: (@Sendable (WaveformPeakResult) -> Void)? =
+                waveformProgressHandler.map { handler in
+                    { waveform in
+                        handler(timelineMapper.normalizing(waveform))
+                    }
+                }
             let extractionPolicy = AudioWaveformExtractor.currentExtractionPolicy()
-            return try await withCheckedThrowingContinuation { continuation in
+            let result = try await withCheckedThrowingContinuation { continuation in
                 DispatchQueue.global(qos: .userInitiated).async {
                     do {
                         let result = try readWaveformAndSpeech(
@@ -632,7 +664,7 @@ enum AudioWaveformSpeechExtractor {
                             extractionPolicy: extractionPolicy,
                             sensitivitySettings: sensitivitySettings.normalized,
                             noiseSuppressionEnabled: noiseSuppressionEnabled,
-                            waveformProgressHandler: waveformProgressHandler,
+                            waveformProgressHandler: normalizedWaveformProgressHandler,
                             speechProgressHandler: speechProgressHandler
                         )
                         continuation.resume(returning: result)
@@ -641,6 +673,7 @@ enum AudioWaveformSpeechExtractor {
                     }
                 }
             }
+            return timelineMapper.normalizing(result)
         } catch {
             return fallback
         }

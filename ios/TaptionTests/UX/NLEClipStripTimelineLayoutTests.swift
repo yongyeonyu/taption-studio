@@ -109,7 +109,7 @@ struct NLEClipStripTimelineLayoutTests {
         let arrowAttachSource = try sourceSlice(
             in: timelineSource,
             from: "if NLEClipTrimArrowPlaybackVisibilityPolicy.shows(",
-            to: ".zIndex(2)"
+            to: ".zIndex(1)"
         )
         let exclusionSource = try sourceSlice(
             in: waveformSource,
@@ -119,10 +119,11 @@ struct NLEClipStripTimelineLayoutTests {
 
         #expect(timelineSource.contains("AISS_NLE_CLIP_TRIM_HANDLES"))
         #expect(arrowAttachSource.contains("clipTrimDragHandles("))
+        #expect(arrowAttachSource.contains("clipTrimInactiveHandles("))
         #expect(exclusionSource.contains("guard NLEClipTrimHandlesVisualPolicy.isEnabled,"))
     }
 
-    @Test func selectedClipTrimArrowsRemainVisibleWhilePlayheadSelectionMoves() {
+    @Test func everyClipKeepsInactiveTrimArrowsWhileOnlySelectionIsInteractive() {
         #expect(
             NLEClipTrimArrowPlaybackVisibilityPolicy.shows(
                 isFeatureEnabled: true,
@@ -138,9 +139,16 @@ struct NLEClipStripTimelineLayoutTests {
             )
         )
         #expect(
-            !NLEClipTrimArrowPlaybackVisibilityPolicy.shows(
+            NLEClipTrimArrowPlaybackVisibilityPolicy.shows(
                 isFeatureEnabled: true,
                 isSelected: false,
+                isPlaying: false
+            )
+        )
+        #expect(
+            !NLEClipTrimArrowPlaybackVisibilityPolicy.shows(
+                isFeatureEnabled: false,
+                isSelected: true,
                 isPlaying: false
             )
         )
@@ -929,7 +937,7 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(waveformRenderSource.contains("if isPlayheadClip"))
         #expect(clipLabelSource.contains("Text(block.displayName)"))
         #expect(clipLabelSource.contains(".foregroundStyle(NLEClipStripVisualStyle.filenameForeground)"))
-        #expect(clipLabelSource.contains(".shadow(color: Color.black.opacity(0.95), radius: 1, x: 0, y: 0)"))
+        #expect(!clipLabelSource.contains(".shadow("))
         #expect(!clipLabelSource.contains(".foregroundStyle(Color.white.opacity"))
         #expect(!clipLabelSource.contains(".opacity(1)"))
         #expect(!stripSource.contains("editorInterfaceSettings.palette.mutedText.opacity"))

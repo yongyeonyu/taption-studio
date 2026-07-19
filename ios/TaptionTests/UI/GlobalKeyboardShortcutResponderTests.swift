@@ -750,10 +750,10 @@ struct GlobalKeyboardShortcutResponderTests {
         #expect(classify(.keyboardOpenBracket) == .handled("jump_previous_marker"))
         #expect(classify(.keyboardCloseBracket) == .handled("jump_next_marker"))
 
-        // Left-arrow modifier matrix. Shift-only navigation was removed by the owner.
+        // Left-arrow modifier matrix.
         #expect(classify(.keyboardLeftArrow, [.control]) == .handled("adjust_start_pull"))
         #expect(classify(.keyboardLeftArrow, [.command]) == .handled("adjust_start_pull"))
-        #expect(classify(.keyboardLeftArrow, [.shift]) == .ignored)
+        #expect(classify(.keyboardLeftArrow, [.shift]) == .handled("jump_backward"))
         #expect(classify(.keyboardLeftArrow, [.alternate]) == .handled("adjust_end_pull"))
         #expect(classify(.keyboardLeftArrow) == .handled("step_frame_left"))
         #expect(classify(.keyboardLeftArrow, [.control, .shift]) == .handled("adjust_start_pull"))
@@ -762,7 +762,7 @@ struct GlobalKeyboardShortcutResponderTests {
         // Right-arrow modifier matrix.
         #expect(classify(.keyboardRightArrow, [.control]) == .handled("adjust_start_push"))
         #expect(classify(.keyboardRightArrow, [.command]) == .handled("adjust_start_push"))
-        #expect(classify(.keyboardRightArrow, [.shift]) == .ignored)
+        #expect(classify(.keyboardRightArrow, [.shift]) == .handled("jump_forward"))
         #expect(classify(.keyboardRightArrow, [.alternate]) == .handled("adjust_end_push"))
         #expect(classify(.keyboardRightArrow) == .handled("step_frame_right"))
         #expect(classify(.keyboardRightArrow, [.control, .command]) == .handled("adjust_start_push"))

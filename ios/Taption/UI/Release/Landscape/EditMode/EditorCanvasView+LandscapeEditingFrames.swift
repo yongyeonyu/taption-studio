@@ -736,10 +736,16 @@ private struct LandscapeEditingVideoCornerHandleView: View {
     @State private var dragStartVideoStartX: CGFloat?
     @State private var dragStartVideoBottomY: CGFloat?
     @State private var dragStartLocation: CGPoint?
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             LShapeHandle(isActive: isDragActive, isMirrored: true)
+                .colorMultiply(
+                    editorInterfaceSettings.whiteModeEnabled
+                        ? Color(red: 0.12, green: 0.15, blue: 0.19)
+                        : Color.white
+                )
                 .shadow(color: Color.black.opacity(0.48), radius: 5, x: -1, y: 1)
                 .offset(EditorLayoutLHandleTouchTarget.landscapeEditingVisibleOffset)
         }

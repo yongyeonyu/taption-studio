@@ -1214,7 +1214,7 @@ extension ContentViewModelTests {
         #expect(model.playbackEditingSessionSelectionFollowActive == false)
     }
 
-    @Test func clipSelectionFollowsPlayheadAtPlaybackAndScrubCrossings() {
+    @Test func clipSelectionStaysStableDuringPlaybackThenFollowsStoppedPlayheadAndScrub() {
         let model = ContentViewModel(previewMode: false)
         let first = makeNLESaveClip(
             id: "clip_1",
@@ -1240,11 +1240,13 @@ extension ContentViewModelTests {
         model.selectedNLEClipID = first.id
         model.isPlaying = true
 
-        #expect(model.syncSelectedNLEClipWithPlayhead(120) == true)
-        #expect(model.selectedNLEClipID == second.id)
+        #expect(model.syncSelectedNLEClipWithPlayhead(120) == false)
+        #expect(model.selectedNLEClipID == first.id)
         #expect(model.syncSelectedNLEClipWithPlayhead(150) == false)
 
         model.isPlaying = false
+        #expect(model.syncSelectedNLEClipAfterPlaybackStop(120, reason: "test") == true)
+        #expect(model.selectedNLEClipID == second.id)
         #expect(model.syncSelectedNLEClipWithPlayhead(20) == true)
         #expect(model.selectedNLEClipID == first.id)
     }

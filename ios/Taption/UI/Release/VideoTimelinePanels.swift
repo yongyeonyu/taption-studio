@@ -278,7 +278,8 @@ struct SubtitleSegmentsPanelView: View {
             context: context,
             callbacks: callbacks,
             trackHeight: metrics.trackHeight,
-            canonicalLaneViewportWidth: canonicalLaneViewportWidth
+            canonicalLaneViewportWidth: canonicalLaneViewportWidth,
+            accentTheme: editorInterfaceSettings.accentTheme
         )
         // S1/A4: skip whole-track body re-evaluation when the regenerated
         // context is value-equal (per-tick playhead fields excluded).
@@ -295,6 +296,7 @@ struct SubtitleSegmentsPanelView: View {
         SubtitleGlobalCanvasView(
             subtitles: context.subtitles,
             subtitlesRevision: context.subtitlesRevision,
+            accentTheme: editorInterfaceSettings.accentTheme,
             overlappingSubtitleIDs: context.overlappingSubtitleIDs,
             videoState: context.videoState,
             playTimePublisher: context.playTimePublisher,
@@ -1444,8 +1446,6 @@ struct NLEClipStripView: View {
                 Text(block.displayName)
                     .font(.system(size: 9, weight: .semibold, design: .rounded))
                     .foregroundStyle(NLEClipStripVisualStyle.filenameForeground)
-                    .shadow(color: Color.black.opacity(0.95), radius: 1, x: 0, y: 0)
-                    .shadow(color: Color.black.opacity(0.72), radius: 0, x: 0, y: 1)
                     .lineLimit(1)
                     .minimumScaleFactor(0.65)
                     .padding(.horizontal, 5)
@@ -1478,19 +1478,23 @@ struct NLEClipStripView: View {
                 isFeatureEnabled: NLEClipTrimHandlesVisualPolicy.isEnabled,
                 isSelected: block.isSelected,
                 isPlaying: isPlaying
-            ),
-               let selectedAvailability,
-               selectedAvailability.clipID == block.id {
-                clipTrimDragHandles(
-                    totalFrames: max(totalFrames, block.timelineEndFrame),
-                    visualWidth: visualWidth
-                )
-                .frame(
-                    width: visualWidth,
-                    height: trimHandleSurfaceHeight,
-                    alignment: .center
-                )
-                .zIndex(2)
+            ) {
+                if let selectedAvailability,
+                   selectedAvailability.clipID == block.id {
+                    clipTrimDragHandles(
+                        totalFrames: max(totalFrames, block.timelineEndFrame),
+                        visualWidth: visualWidth
+                    )
+                    .frame(
+                        width: visualWidth,
+                        height: trimHandleSurfaceHeight,
+                        alignment: .center
+                    )
+                    .zIndex(2)
+                } else {
+                    clipTrimInactiveHandles(visualWidth: visualWidth)
+                        .zIndex(1)
+                }
             }
         }
         .frame(width: hitWidth, height: trimHandleSurfaceHeight, alignment: .top)
@@ -1505,6 +1509,18 @@ struct NLEClipStripView: View {
         }
         .frame(width: visualWidth, height: trimHandleSurfaceHeight, alignment: .center)
         .padding(.horizontal, 1)
+    }
+
+    private func clipTrimInactiveHandles(visualWidth: CGFloat) -> some View {
+        HStack(spacing: 0) {
+            NLEClipTrimArrowHandleView(edge: .leading, phase: .inactive)
+            Spacer(minLength: 0)
+            NLEClipTrimArrowHandleView(edge: .trailing, phase: .inactive)
+        }
+        .frame(width: visualWidth, height: trimHandleSurfaceHeight, alignment: .center)
+        .padding(.horizontal, 1)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
     private func clipTrimDragHandle(
@@ -2042,17 +2058,16 @@ struct NLEClipStripView: View {
     }
 }
 
-/// Trim arrows belong to the clip currently selected by the playhead-sync
-/// contract. The selection changes only at clip crossings, so the gesture graph
-/// stays stable for ordinary 60/120Hz ticks while arrows follow playback and
-/// scrubbing instead of remaining on the last tapped clip.
+/// Every visible clip keeps inactive trim arrows. Only the selected clip owns
+/// the interactive gesture graph and can advance its arrows to armed/editing;
+/// release returns those handles to the shared inactive appearance.
 nonisolated enum NLEClipTrimArrowPlaybackVisibilityPolicy {
     static func shows(
         isFeatureEnabled: Bool,
-        isSelected: Bool,
+        isSelected _: Bool,
         isPlaying _: Bool
     ) -> Bool {
-        isFeatureEnabled && isSelected
+        isFeatureEnabled
     }
 }
 

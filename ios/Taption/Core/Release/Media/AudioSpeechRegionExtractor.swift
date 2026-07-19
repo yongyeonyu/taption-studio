@@ -118,6 +118,7 @@ enum AudioSpeechRegionExtractor {
 
     static func load(
         from url: URL,
+        framesPerSecondHint: Double? = nil,
         sensitivitySettings: WaveformVADSensitivitySettings = OfflineVADTuning.defaults,
         noiseSuppressionEnabled: Bool = false,
         onProgress: (@Sendable (Double) -> Void)? = nil
@@ -128,6 +129,7 @@ enum AudioSpeechRegionExtractor {
         )
         return await load(
             from: asset,
+            framesPerSecondHint: framesPerSecondHint,
             sensitivitySettings: sensitivitySettings,
             noiseSuppressionEnabled: noiseSuppressionEnabled,
             onProgress: onProgress
@@ -136,6 +138,7 @@ enum AudioSpeechRegionExtractor {
 
     static func load(
         from asset: AVAsset,
+        framesPerSecondHint: Double? = nil,
         sensitivitySettings: WaveformVADSensitivitySettings = OfflineVADTuning.defaults,
         noiseSuppressionEnabled: Bool = false,
         onProgress: (@Sendable (Double) -> Void)? = nil
@@ -160,7 +163,13 @@ enum AudioSpeechRegionExtractor {
                     detectorSource: fallback.detectorSource
                 )
             }
-            return try await readSpeechRanges(
+            let timelineMapper = await AudioVideoAbsoluteFrameMapper.resolve(
+                for: asset,
+                audioTrack: track,
+                durationHint: duration,
+                framesPerSecondHint: framesPerSecondHint
+            )
+            let result = try await readSpeechRanges(
                 from: asset,
                 track: track,
                 duration: duration,
@@ -168,6 +177,7 @@ enum AudioSpeechRegionExtractor {
                 noiseSuppressionEnabled: noiseSuppressionEnabled,
                 onProgress: onProgress
             )
+            return timelineMapper.normalizing(result)
         } catch {
             return AudioSpeechRegionExtractionResult(
                 speechRanges: [],

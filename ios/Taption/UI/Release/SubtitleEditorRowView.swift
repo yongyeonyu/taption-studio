@@ -19,6 +19,7 @@ enum SubtitleEditorRowContextAction: Equatable, Sendable {
 
 struct SubtitleEditorRowView: View, Equatable {
     let segment: SubtitleSegment
+    let accentTheme: EditorAccentTheme
     let displayIndex: Int
     let textLayoutCache: SubtitleEditorRowTextLayoutCache
     let textLayoutWidth: CGFloat
@@ -78,6 +79,7 @@ struct SubtitleEditorRowView: View, Equatable {
 
     init(
         segment: SubtitleSegment,
+        accentTheme: EditorAccentTheme,
         displayIndex: Int,
         textLayoutCache: SubtitleEditorRowTextLayoutCache,
         textLayoutWidth: CGFloat,
@@ -119,6 +121,7 @@ struct SubtitleEditorRowView: View, Equatable {
         fps: Double = FrameClockSync.defaultFPS
     ) {
         self.segment = segment
+        self.accentTheme = accentTheme
         self.displayIndex = displayIndex
         self.textLayoutCache = textLayoutCache
         self.textLayoutWidth = textLayoutWidth
@@ -163,6 +166,7 @@ struct SubtitleEditorRowView: View, Equatable {
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.segment == rhs.segment &&
+            lhs.accentTheme == rhs.accentTheme &&
             lhs.displayIndex == rhs.displayIndex &&
             lhs.textLayoutWidth == rhs.textLayoutWidth &&
             lhs.textLayoutDisplayScale == rhs.textLayoutDisplayScale &&

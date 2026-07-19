@@ -335,6 +335,13 @@ extension EditorCanvasView {
                 // set while the row is replaced does not call updateUIView with
                 // a new focus request, which made the first swipe appear to be
                 // required after pressing the pencil.
+                //
+                // Immediate keyboard entry (F2) already publishes the intended
+                // target before the row appears. Preserve that first target for
+                // one layout pass instead of invalidating the just-created row.
+                if initialDelayNanoseconds == 0, attempt == 1 {
+                    continue
+                }
                 subtitleEditTextFocusTargetID = nil
                 try? await Task.sleep(
                     nanoseconds: SubtitleEditModeCoordinator.subtitleEditorFocusResetDelayNanoseconds

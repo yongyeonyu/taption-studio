@@ -143,6 +143,7 @@ final class KeyboardRetentionUITextField: UITextField {
             let _ = logKeyboardLifecycleFunction()
             guard suppressesSoftwareKeyboard != oldValue else { return }
             onSoftwareKeyboardSuppressionChanged?(suppressesSoftwareKeyboard)
+            updateHardwareKeyboardInputAssistant()
             if isFirstResponder {
                 reloadInputViews()
             }
@@ -150,6 +151,10 @@ final class KeyboardRetentionUITextField: UITextField {
     }
 
     private let softwareKeyboardSuppressionView = UIView(frame: .zero)
+    private let softwareKeyboardSuppressionAccessoryView = UIView(frame: .zero)
+    private var savedLeadingAssistantGroups: [UIBarButtonItemGroup]?
+    private var savedTrailingAssistantGroups: [UIBarButtonItemGroup]?
+    private var savedAllowsHidingShortcuts: Bool?
 
     override var inputView: UIView? {
         get {
@@ -159,6 +164,43 @@ final class KeyboardRetentionUITextField: UITextField {
         set {
             let _ = logKeyboardLifecycleFunction("set")
             super.inputView = newValue
+        }
+    }
+
+    override var inputAccessoryView: UIView? {
+        get {
+            suppressesSoftwareKeyboard
+                ? softwareKeyboardSuppressionAccessoryView
+                : super.inputAccessoryView
+        }
+        set {
+            super.inputAccessoryView = newValue
+        }
+    }
+
+    private func updateHardwareKeyboardInputAssistant() {
+        if suppressesSoftwareKeyboard {
+            if savedLeadingAssistantGroups == nil {
+                savedLeadingAssistantGroups = inputAssistantItem.leadingBarButtonGroups
+                savedTrailingAssistantGroups = inputAssistantItem.trailingBarButtonGroups
+                savedAllowsHidingShortcuts = inputAssistantItem.allowsHidingShortcuts
+            }
+            inputAssistantItem.leadingBarButtonGroups = []
+            inputAssistantItem.trailingBarButtonGroups = []
+            inputAssistantItem.allowsHidingShortcuts = true
+        } else {
+            if let savedLeadingAssistantGroups {
+                inputAssistantItem.leadingBarButtonGroups = savedLeadingAssistantGroups
+            }
+            if let savedTrailingAssistantGroups {
+                inputAssistantItem.trailingBarButtonGroups = savedTrailingAssistantGroups
+            }
+            if let savedAllowsHidingShortcuts {
+                inputAssistantItem.allowsHidingShortcuts = savedAllowsHidingShortcuts
+            }
+            savedLeadingAssistantGroups = nil
+            savedTrailingAssistantGroups = nil
+            savedAllowsHidingShortcuts = nil
         }
     }
 

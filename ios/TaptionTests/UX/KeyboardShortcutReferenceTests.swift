@@ -23,7 +23,7 @@ struct KeyboardShortcutReferenceTests {
     }
 
     @Test func catalogGuardsAgainstAccidentalTruncation() {
-        // Playback(1) + Navigation(3) + Editing(4) + Markers(2) + Boundary(2) = 12.
-        #expect(KeyboardShortcutReference.totalEntryCount == 12)
+        // Playback(1) + Navigation(4) + Editing(4) + Markers(2) + Boundary(2) = 13.
+        #expect(KeyboardShortcutReference.totalEntryCount == 13)
     }
 }

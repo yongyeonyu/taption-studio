@@ -475,7 +475,8 @@ extension EditorCanvasView {
                 sourceName: videoState.sourceName,
                 isPlaying: isPlaying,
                 showsPlaybackSelectionChrome:
-                    editorMode.activeEditingSession != nil,
+                    editorMode.activeEditingSession != nil ||
+                    playbackEditingSuspensionID != nil,
                 activeSubtitleID: activeSubtitleID,
                 selectedSubtitleID: subtitleEditorEffectiveSelectedID,
                 visibleTarget: SubtitleEditorScrollFollowPolicy.visibleTarget(

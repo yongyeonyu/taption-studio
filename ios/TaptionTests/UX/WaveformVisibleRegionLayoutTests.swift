@@ -2,6 +2,26 @@ import Testing
 @testable import Taption
 
 struct WaveformVisibleRegionLayoutTests {
+    @Test func videoFrameDurationIsAlwaysAuthoritativeForWaveformLayout() {
+        let duration = WaveformVideoDurationContract.authoritativeDuration(
+            totalFrames: 103_849,
+            fps: 59.94005994005993,
+            fallback: 1_700
+        )
+
+        #expect(abs(duration - 1_732.5474833333335) < 0.000_000_1)
+    }
+
+    @Test func waveformDurationFallsBackOnlyWithoutValidVideoFrames() {
+        #expect(
+            WaveformVideoDurationContract.authoritativeDuration(
+                totalFrames: 0,
+                fps: 59.94,
+                fallback: 42.5
+            ) == 42.5
+        )
+    }
+
     @Test func detailedWaveformUsesSymmetricPercentageInsetsAroundClipCenter() {
         let bounds = CGRect(x: 0, y: 0, width: 320, height: 100)
         let drawingRect = DetailedWaveformLayout.drawingRect(in: bounds)

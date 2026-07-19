@@ -4,6 +4,173 @@ import XCTest
 @testable import Taption
 
 final class NLEMultisourceCompositionBuilderTests: XCTestCase {
+    func testNormalizesSmallAudioClockSkewToExactVideoFrameTimeline() throws {
+        let videoDuration = FrameClockSync.cmTime(
+            for: 103_849,
+            fps: 59.94005994005993
+        )
+        let audioDuration = FrameClockSync.cmTime(for: 103_849, fps: 60)
+        let videoRange = CMTimeRange(start: .zero, duration: videoDuration)
+        let audioRange = CMTimeRange(start: .zero, duration: audioDuration)
+
+        let mapping = try XCTUnwrap(
+            NLEMultisourceCompositionBuilder.audioTimelineMapping(
+                requestedSourceRange: videoRange,
+                sourceMediaDuration: videoDuration,
+                audioTrackRange: audioRange,
+                timelineRange: videoRange
+            )
+        )
+
+        XCTAssertTrue(mapping.normalizesClockSkew)
+        XCTAssertEqual(
+            mapping.sourceRange.duration.seconds,
+            audioDuration.seconds,
+            accuracy: 0.000_000_1
+        )
+        XCTAssertEqual(
+            mapping.timelineRange.duration.seconds,
+            videoDuration.seconds,
+            accuracy: 0.000_000_1
+        )
+    }
+
+    func testPreservesLargeAudioTailGapInsteadOfStretchingIt() throws {
+        let requestedSourceRange = CMTimeRange(
+            start: .zero,
+            duration: CMTime(seconds: 100, preferredTimescale: 60_000)
+        )
+        let audioTrackRange = CMTimeRange(
+            start: .zero,
+            duration: CMTime(seconds: 90, preferredTimescale: 60_000)
+        )
+
+        let mapping = try XCTUnwrap(
+            NLEMultisourceCompositionBuilder.audioTimelineMapping(
+                requestedSourceRange: requestedSourceRange,
+                sourceMediaDuration: requestedSourceRange.duration,
+                audioTrackRange: audioTrackRange,
+                timelineRange: requestedSourceRange
+            )
+        )
+
+        XCTAssertFalse(mapping.normalizesClockSkew)
+        XCTAssertEqual(mapping.sourceRange.duration.seconds, 90, accuracy: 0.000_000_1)
+        XCTAssertEqual(mapping.timelineRange.duration.seconds, 90, accuracy: 0.000_000_1)
+    }
+
+    func testCoalescesContiguousSameSourceClipsIntoOneAudioRun() {
+        let sourceURL = temporaryURL(filename: "continuous-source.mp4")
+        let first = mappedClip(
+            id: "first",
+            sourceURL: sourceURL,
+            displayName: "continuous-source.mp4",
+            timelineStartFrame: 0,
+            timelineEndFrame: 100,
+            sourceStartFrame: 0,
+            sourceFrameCount: 100,
+            sourceMediaFrameCount: 200
+        )
+        let second = mappedClip(
+            id: "second",
+            sourceURL: sourceURL,
+            displayName: "continuous-source.mp4",
+            order: 1,
+            timelineStartFrame: 100,
+            timelineEndFrame: 200,
+            sourceStartFrame: 100,
+            sourceFrameCount: 100,
+            sourceMediaFrameCount: 200
+        )
+
+        let runs = NLEMultisourceCompositionBuilder.audioRuns(for: [first, second])
+
+        XCTAssertEqual(runs.count, 1)
+        XCTAssertEqual(runs.first?.clipCount, 2)
+        XCTAssertEqual(runs.first?.timelineStartFrame, 0)
+        XCTAssertEqual(runs.first?.timelineEndFrame, 200)
+        XCTAssertEqual(runs.first?.sourceStartFrame, 0)
+        XCTAssertEqual(runs.first?.sourceEndFrame, 200)
+    }
+
+    func testKeepsSourceDiscontinuityAsSeparateAudioRuns() {
+        let sourceURL = temporaryURL(filename: "discontinuous-source.mp4")
+        let first = mappedClip(
+            id: "first",
+            sourceURL: sourceURL,
+            displayName: "discontinuous-source.mp4",
+            timelineStartFrame: 0,
+            timelineEndFrame: 100,
+            sourceStartFrame: 0,
+            sourceFrameCount: 100,
+            sourceMediaFrameCount: 300
+        )
+        let second = mappedClip(
+            id: "second",
+            sourceURL: sourceURL,
+            displayName: "discontinuous-source.mp4",
+            order: 1,
+            timelineStartFrame: 100,
+            timelineEndFrame: 200,
+            sourceStartFrame: 150,
+            sourceFrameCount: 100,
+            sourceMediaFrameCount: 300
+        )
+
+        let runs = NLEMultisourceCompositionBuilder.audioRuns(for: [first, second])
+
+        XCTAssertEqual(runs.count, 2)
+        XCTAssertEqual(runs.map(\.clipCount), [1, 1])
+    }
+
+    func testMapsFullSourceRangeToExactFrameDerivedTimelineRange() throws {
+        let sourceRange = CMTimeRange(
+            start: .zero,
+            duration: CMTime(seconds: 10, preferredTimescale: 60_000)
+        )
+        let timelineRange = CMTimeRange(
+            start: CMTime(seconds: 20, preferredTimescale: 60_000),
+            duration: CMTime(seconds: 8, preferredTimescale: 60_000)
+        )
+
+        let mapped = try XCTUnwrap(
+            NLEMultisourceCompositionBuilder.mappedTimelineRange(
+                sourceRange: sourceRange,
+                insertedSourceRange: sourceRange,
+                timelineRange: timelineRange
+            )
+        )
+
+        XCTAssertEqual(mapped.start.seconds, 20, accuracy: 0.000_000_1)
+        XCTAssertEqual(mapped.duration.seconds, 8, accuracy: 0.000_000_1)
+    }
+
+    func testMapsClampedAudioRangeProportionallyIntoVideoTimeline() throws {
+        let sourceRange = CMTimeRange(
+            start: .zero,
+            duration: CMTime(seconds: 10, preferredTimescale: 60_000)
+        )
+        let audioRange = CMTimeRange(
+            start: CMTime(seconds: 1, preferredTimescale: 60_000),
+            duration: CMTime(seconds: 8, preferredTimescale: 60_000)
+        )
+        let timelineRange = CMTimeRange(
+            start: CMTime(seconds: 20, preferredTimescale: 60_000),
+            duration: CMTime(seconds: 8, preferredTimescale: 60_000)
+        )
+
+        let mapped = try XCTUnwrap(
+            NLEMultisourceCompositionBuilder.mappedTimelineRange(
+                sourceRange: sourceRange,
+                insertedSourceRange: audioRange,
+                timelineRange: timelineRange
+            )
+        )
+
+        XCTAssertEqual(mapped.start.seconds, 20.8, accuracy: 0.000_000_1)
+        XCTAssertEqual(mapped.duration.seconds, 6.4, accuracy: 0.000_000_1)
+    }
+
     func testBuildsCompositionFromClipSourceRanges() async throws {
         let firstURL = temporaryURL(filename: "first.mp4")
         let secondURL = temporaryURL(filename: "second.mp4")

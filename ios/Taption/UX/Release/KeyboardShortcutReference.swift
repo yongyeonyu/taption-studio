@@ -54,6 +54,12 @@ nonisolated struct KeyboardShortcutReference: Equatable, Sendable {
                     fallbackLabel: "Step one frame back / forward (hold to repeat)"
                 ),
                 Entry(
+                    id: "jump_playback_boundary",
+                    keys: ["⇧", "←", "→"],
+                    localizationKey: "shortcuts.jump_playback_boundary",
+                    fallbackLabel: "Jump to the previous / next playback boundary (same as << / >>)"
+                ),
+                Entry(
                     id: "move_subtitle",
                     keys: ["↑", "↓"],
                     localizationKey: "shortcuts.move_subtitle",
@@ -128,7 +134,7 @@ nonisolated struct KeyboardShortcutReference: Equatable, Sendable {
                     id: "adjust_start",
                     keys: ["⌘", "←", "→"],
                     localizationKey: "shortcuts.adjust_start",
-                    fallbackLabel: "Pull in / push out the subtitle start (⌘ or ⇧ + arrows)"
+                    fallbackLabel: "Pull in / push out the subtitle start (⌘ + arrows)"
                 ),
                 Entry(
                     id: "adjust_end",

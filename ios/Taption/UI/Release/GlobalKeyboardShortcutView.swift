@@ -25,6 +25,8 @@ struct GlobalKeyboardShortcutView: UIViewRepresentable {
     var onAdjustStart: (_ push: Bool) -> Void
     var onAdjustEnd: (_ push: Bool) -> Void
     var onStepFrame: (_ steps: Int) -> Void
+    var onJumpBackward: () -> Void
+    var onJumpForward: () -> Void
     var onMoveUp: () -> Void
     var onMoveDown: () -> Void
     var onTabPressed: () -> Void
@@ -64,6 +66,8 @@ struct GlobalKeyboardShortcutView: UIViewRepresentable {
         uiView.onAdjustStart = onAdjustStart
         uiView.onAdjustEnd = onAdjustEnd
         uiView.onStepFrame = onStepFrame
+        uiView.onJumpBackward = onJumpBackward
+        uiView.onJumpForward = onJumpForward
         uiView.onMoveUp = onMoveUp
         uiView.onMoveDown = onMoveDown
         uiView.onTabPressed = onTabPressed
@@ -199,11 +203,15 @@ nonisolated enum GlobalKeyboardShortcutRouteClassifier {
         }
 
         let hasNoRelevantModifiers = modifiers.intersection([.shift, .control, .alternate, .command]).isEmpty
+        let hasShiftOnly = modifiers.contains(.shift)
+            && modifiers.intersection([.control, .alternate, .command]).isEmpty
 
-        // Owner (07-18): Shift+Arrow removed — start-time nudges are
-        // Ctrl/Cmd+Arrow only (Option+Arrow adjusts the end).
+        // Shift+Arrow mirrors the main playback widget's << / >> boundary
+        // jumps. Ctrl/Cmd+Arrow adjusts the start and Option+Arrow the end.
         if keyCode == .keyboardLeftArrow {
-            if modifiers.contains(.control) || modifiers.contains(.command) {
+            if hasShiftOnly {
+                return .handled("jump_backward")
+            } else if modifiers.contains(.control) || modifiers.contains(.command) {
                 return .handled("adjust_start_pull")
             } else if modifiers.contains(.alternate) {
                 return .handled("adjust_end_pull")
@@ -213,7 +221,9 @@ nonisolated enum GlobalKeyboardShortcutRouteClassifier {
         }
 
         if keyCode == .keyboardRightArrow {
-            if modifiers.contains(.control) || modifiers.contains(.command) {
+            if hasShiftOnly {
+                return .handled("jump_forward")
+            } else if modifiers.contains(.control) || modifiers.contains(.command) {
                 return .handled("adjust_start_push")
             } else if modifiers.contains(.alternate) {
                 return .handled("adjust_end_push")
@@ -262,6 +272,8 @@ final class GlobalKeyboardShortcutResponder: UIView {
     var onAdjustStart: ((_ push: Bool) -> Void)?
     var onAdjustEnd: ((_ push: Bool) -> Void)?
     var onStepFrame: ((_ steps: Int) -> Void)?
+    var onJumpBackward: (() -> Void)?
+    var onJumpForward: (() -> Void)?
     var onMoveUp: (() -> Void)?
     var onMoveDown: (() -> Void)?
     var onTabPressed: (() -> Void)?
@@ -577,6 +589,12 @@ final class GlobalKeyboardShortcutResponder: UIView {
         case "jump_next_marker":
             stopRepeat()
             onJumpToAdjacentMarker?(true)
+        case "jump_backward":
+            stopRepeat()
+            onJumpBackward?()
+        case "jump_forward":
+            stopRepeat()
+            onJumpForward?()
         case "adjust_start_pull":
             stopRepeat()
             onAdjustStart?(false)
@@ -710,6 +728,8 @@ final class GlobalKeyboardShortcutResponder: UIView {
         onAdjustStart = nil
         onAdjustEnd = nil
         onStepFrame = nil
+        onJumpBackward = nil
+        onJumpForward = nil
         onMoveUp = nil
         onMoveDown = nil
         onTabPressed = nil

@@ -113,7 +113,7 @@ private struct WaveformCachedPeakResult: Sendable {
 
 private nonisolated enum WaveformPeakDiskCache {
     private static let folderName = "TaptionWaveformPeakCache"
-    private static let schema = "taption.waveform.peak_cache.v2"
+    private static let schema = "taption.waveform.peak_cache.v3.\(AudioVideoAbsoluteFrameMapper.cacheSchemaComponent)"
     private static let magic = Data("TPWFPEAK2".utf8)
     private static let fileExtension = "tpwf"
     private static let maximumPeakCount = WaveformPeaks.maxDisplayPoints
@@ -398,7 +398,11 @@ nonisolated enum WaveformAsyncLoadProgressNotification {
 enum WaveformAsyncLoader {
     nonisolated static func load(request: WaveformAsyncLoadRequest) -> Task<WaveformAsyncLoadResult, Never> {
         load(request: request, extractor: { url, progressHandler in
-            await AudioWaveformExtractor.load(from: url, progressHandler: progressHandler)
+            await AudioWaveformExtractor.load(
+                from: url,
+                framesPerSecondHint: request.fps,
+                progressHandler: progressHandler
+            )
         })
     }
 
@@ -429,6 +433,7 @@ enum WaveformAsyncLoader {
             guard let cacheKey = resolvedCacheKey(for: request) else {
                 let waveform = await AudioWaveformExtractor.load(
                     from: request.asset,
+                    framesPerSecondHint: request.fps,
                     progressHandler: progressPublisher(
                         requestID: request.requestID,
                         sourceID: request.sourceID,
@@ -457,6 +462,7 @@ enum WaveformAsyncLoader {
             let sharedTask = await WaveformAsyncPeakMemoizer.shared.extractionTask(for: cacheKey) {
                 await AudioWaveformExtractor.load(
                     from: request.asset,
+                    framesPerSecondHint: request.fps,
                     progressHandler: progressPublisher(
                         requestID: request.requestID,
                         sourceID: request.sourceID,

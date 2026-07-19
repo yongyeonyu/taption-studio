@@ -117,7 +117,7 @@ nonisolated enum WaveformSpeechRegionCombinedDiskCache {
     private static let folderName = "TaptionWaveformSpeechRegionCombinedCache"
     // v2 switches the on-disk payload from JSON to the compact little-endian binary framing
     // used by WaveformPeakDiskCache; bumping the schema invalidates any lingering v1 JSON files.
-    private static let schema = "taption.waveform_speech_region_combined_disk_cache.v3"
+    private static let schema = "taption.waveform_speech_region_combined_disk_cache.v4.\(AudioVideoAbsoluteFrameMapper.cacheSchemaComponent)"
     private static let magic = Data("TPWVAD01".utf8)
     private static let fileExtension = "tpwvad"
     private static let maximumPeakCount = WaveformPeaks.maxDisplayPoints
@@ -536,7 +536,7 @@ nonisolated struct WaveformSpeechRegionCombinedLoadResult: Equatable, Sendable {
 }
 
 enum WaveformSpeechRegionCombinedAsyncLoader {
-    private nonisolated static let cacheSchema = "taption.waveform_speech_region_combined_cache.v3"
+    private nonisolated static let cacheSchema = "taption.waveform_speech_region_combined_cache.v4.\(AudioVideoAbsoluteFrameMapper.cacheSchemaComponent)"
     private nonisolated static let detectorLabel = "WebRTC VAD (BSD)"
     private nonisolated static let detectorSource = "webrtc_vad_bsd"
 
@@ -603,6 +603,7 @@ enum WaveformSpeechRegionCombinedAsyncLoader {
     ) async -> AudioWaveformSpeechExtractionResult {
         await AudioWaveformSpeechExtractor.load(
             from: request.asset,
+            framesPerSecondHint: request.fps,
             sensitivitySettings: request.sensitivitySettings,
             noiseSuppressionEnabled: request.noiseSuppressionEnabled,
             waveformProgressHandler: waveformProgressPublisher(for: request, startedAt: startedAt),

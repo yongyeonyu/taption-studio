@@ -65,7 +65,8 @@ struct EditorTextInputNavigationControllerTests {
         #expect(
             controller.shouldPrepareSubtitleEditorFocusAcquisition(
                 currentEditingSegmentID: nil,
-                targetSegmentID: targetID
+                targetSegmentID: targetID,
+                hasActiveTargetRegistration: false
             )
         )
 
@@ -74,7 +75,8 @@ struct EditorTextInputNavigationControllerTests {
         #expect(
             !controller.shouldPrepareSubtitleEditorFocusAcquisition(
                 currentEditingSegmentID: nil,
-                targetSegmentID: targetID
+                targetSegmentID: targetID,
+                hasActiveTargetRegistration: false
             )
         )
         #expect(controller.pendingSubtitleEditorTransferTargetID == targetID)
@@ -115,14 +117,22 @@ struct EditorTextInputNavigationControllerTests {
     }
 
     @MainActor
-    @Test func focusAcquisitionSkipsAlreadyEditingTargetSegment() {
+    @Test func focusAcquisitionSkipsOnlyRegisteredEditingTargetSegment() {
         let controller = EditorTextInputNavigationController()
         let currentID = UUID()
 
         #expect(
             !controller.shouldPrepareSubtitleEditorFocusAcquisition(
                 currentEditingSegmentID: currentID,
-                targetSegmentID: currentID
+                targetSegmentID: currentID,
+                hasActiveTargetRegistration: true
+            )
+        )
+        #expect(
+            controller.shouldPrepareSubtitleEditorFocusAcquisition(
+                currentEditingSegmentID: currentID,
+                targetSegmentID: currentID,
+                hasActiveTargetRegistration: false
             )
         )
     }

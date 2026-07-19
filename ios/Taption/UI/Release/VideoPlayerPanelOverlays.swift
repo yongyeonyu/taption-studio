@@ -787,12 +787,6 @@ struct VideoSourceStatusView: View {
             .padding(.vertical, 1)
             .background(Color.clear)
             .frame(maxWidth: .infinity, alignment: .trailing)
-            .shadow(
-                color: Color.black.opacity(VideoSourceStatusChromePolicy.textShadowOpacity),
-                radius: VideoSourceStatusChromePolicy.textShadowRadius,
-                x: 0,
-                y: VideoSourceStatusChromePolicy.textShadowY
-            )
         }
         .buttonStyle(.plain)
         .disabled(!isVideoLoaded)

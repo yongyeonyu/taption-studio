@@ -1204,6 +1204,18 @@ struct EditorCanvasView: View {
             onAdjustStart: adjustSelectedSubtitleStartForKeyboardShortcut,
             onAdjustEnd: adjustSelectedSubtitleEndForKeyboardShortcut,
             onStepFrame: stepFrameForKeyboardShortcut,
+            onJumpBackward: {
+                handleEditingPlaybackBoundaryJump(
+                    direction: .backward,
+                    action: onJumpBackward
+                )
+            },
+            onJumpForward: {
+                handleEditingPlaybackBoundaryJump(
+                    direction: .forward,
+                    action: onJumpForward
+                )
+            },
             onMoveUp: moveUpForKeyboardShortcut,
             onMoveDown: moveDownForKeyboardShortcut,
             onTabPressed: { handleTabPressed(source: "keyboard_tab") },

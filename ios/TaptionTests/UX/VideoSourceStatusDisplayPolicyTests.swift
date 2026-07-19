@@ -97,11 +97,12 @@ struct VideoSourceStatusDisplayPolicyTests {
         #expect(VideoSourceStatusVisibilityPolicy.shouldRender(isPhone: false, isPhoneStatusVisible: false))
     }
 
-    @Test func videoSourceStatusChromeIsTextOnlyWithShadow() {
+    @Test func videoSourceStatusChromeIsTextOnlyWithoutShadow() {
         #expect(VideoSourceStatusChromePolicy.backgroundOpacity == 0)
         #expect(VideoSourceStatusChromePolicy.borderOpacity == 0)
-        #expect(VideoSourceStatusChromePolicy.textShadowOpacity > 0)
-        #expect(VideoSourceStatusChromePolicy.textShadowRadius > 0)
+        #expect(VideoSourceStatusChromePolicy.textShadowOpacity == 0)
+        #expect(VideoSourceStatusChromePolicy.textShadowRadius == 0)
+        #expect(VideoSourceStatusChromePolicy.textShadowY == 0)
     }
 
     @Test func closeIndicatorKeepsRedDimBehindOnlyTheXInsideExistingHitTarget() {

@@ -80,6 +80,17 @@ struct SubtitleEditorScrollFollowPolicyTests {
                 source: .editorSelection
             )
         )
+        #expect(
+            !SubtitleEditorFocusCenteringPolicy.preservesCurrentScrollPosition(
+                reason: .editingSubtitleEditor,
+                source: .editingEntry
+            )
+        )
+        #expect(
+            SubtitleEditorScrollFollowPolicy.selectionFollowBehavior(
+                source: .editingEntry
+            ) == .center
+        )
     }
 
     @Test func playbackBusOverrideReplacesStaleRootSelectionAndVisibleTarget() {

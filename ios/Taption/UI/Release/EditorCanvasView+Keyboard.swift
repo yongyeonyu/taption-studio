@@ -32,12 +32,21 @@ extension EditorCanvasView {
         return nil
     }
 
-    func prepareTextEditingTransferIfNeeded(to segmentID: UUID) {
+    func prepareTextEditingTransferIfNeeded(
+        to segmentID: UUID,
+        targetMode: KeyboardNavigationOverlayMode
+    ) {
         let _ = logKeyboardLifecycleFunction()
         let currentEditingID = editingSubtitleEditorID ?? editingTimelineSubtitleID
+        let hasActiveTargetRegistration =
+            textInputNavigationController.hasActiveTextInputRegistration(
+                mode: targetMode,
+                segmentID: segmentID
+            )
         guard textInputNavigationController.shouldPrepareSubtitleEditorFocusAcquisition(
             currentEditingSegmentID: currentEditingID,
-            targetSegmentID: segmentID
+            targetSegmentID: segmentID,
+            hasActiveTargetRegistration: hasActiveTargetRegistration
         ) else {
             logEditorInteractionTrace(
                 action: "text_focus_transfer",
@@ -45,7 +54,8 @@ extension EditorCanvasView {
                 source: "text_editor",
                 fields: [
                     "target_segment_id": .string(segmentID.uuidString),
-                    "current_editing_id": .string(currentEditingID?.uuidString ?? "")
+                    "current_editing_id": .string(currentEditingID?.uuidString ?? ""),
+                    "has_active_target_registration": .bool(hasActiveTargetRegistration)
                 ]
             )
             return
@@ -170,7 +180,12 @@ extension EditorCanvasView {
         }
 
         if !isFastNavigationFocusTarget && !isExistingEditingTarget {
-            prepareTextEditingTransferIfNeeded(to: id)
+            prepareTextEditingTransferIfNeeded(
+                to: id,
+                targetMode: activeKeyboardNavigationMode
+                    ?? effectiveKeyboardNavigationMode
+                    ?? .timeline
+            )
         }
         editorMode = editorMode.updatingSelectedSubtitleID(id)
         if isFastNavigationFocusTarget {

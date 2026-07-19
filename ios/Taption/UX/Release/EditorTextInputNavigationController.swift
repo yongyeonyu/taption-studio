@@ -828,11 +828,17 @@ final class EditorTextInputNavigationController: ObservableObject {
 
     func shouldPrepareSubtitleEditorFocusAcquisition(
         currentEditingSegmentID: UUID?,
-        targetSegmentID: UUID
+        targetSegmentID: UUID,
+        hasActiveTargetRegistration: Bool
     ) -> Bool {
         let _ = logKeyboardLifecycleFunction()
         if let currentEditingSegmentID {
-            return currentEditingSegmentID != targetSegmentID
+            if currentEditingSegmentID != targetSegmentID {
+                return true
+            }
+            if hasActiveTargetRegistration {
+                return false
+            }
         }
         return pendingSubtitleEditorTransferTargetID != targetSegmentID
     }

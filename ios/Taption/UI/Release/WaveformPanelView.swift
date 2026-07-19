@@ -68,7 +68,22 @@ struct WaveformPanelView: View {
     @State private var clipTrimGhostPreview: NLEClipTrimGhostPreview?
 
     private var cache: WaveformLowResolutionCache {
-        presentationStore.state.cache
+        let sourceCache = presentationStore.state.cache
+        return sourceCache.updatingDescriptor(
+            duration: WaveformVideoDurationContract.authoritativeDuration(
+                totalFrames: timelineTotalFrames,
+                fps: videoState.fps,
+                fallback: sourceCache.descriptor.duration
+            )
+        )
+    }
+
+    private var authoritativeWaveformDuration: TimeInterval {
+        WaveformVideoDurationContract.authoritativeDuration(
+            totalFrames: timelineTotalFrames,
+            fps: videoState.fps,
+            fallback: cache.descriptor.duration
+        )
     }
 
     private var loadState: WaveformLoadState {
@@ -76,13 +91,13 @@ struct WaveformPanelView: View {
     }
 
     var body: some View {
-        let cache = presentationStore.state.cache
+        let cache = self.cache
         let loadState = presentationStore.state.loadState
         let waveformRenderIdentity = WaveformPanelRenderIdentity(
             cache: cache,
             loadState: loadState,
             timelineTotalFrames: timelineTotalFrames,
-            timelineDuration: timelineDuration
+            timelineDuration: authoritativeWaveformDuration
         )
         let showsTimelineBlocks = SegmentTimelineLowZoomBlockVisibilityPolicy.showsBlocks(
             zoomPercent: zoomState.displayPercent
@@ -345,19 +360,15 @@ struct WaveformPanelView: View {
                         .offset(x: -layout.contentOffsetX)
                 }
             } else {
-                // *****************************************************************
-                // * WARNING: NEVER CHANGE waveformDuration to timelineDuration!  *
-                // * Using timelineDuration here will cause the waveform to stretch *
-                // * and drift out of sync with audio playback when subtitle segments*
-                // * extend beyond the video duration. Always use the true audio   *
-                // * duration (cache.descriptor.duration) here.                    *
-                // *****************************************************************
+                // Waveform geometry is video-timeline geometry. The exact
+                // frame-derived video duration is the sole horizontal authority;
+                // subtitle extent and independently rounded audio duration are not.
                 if WaveformRetainedRenderWindowPolicy.isEnabled,
                    let renderWindow = WaveformRetainedRenderWindowPolicy.window(
                         contentOffsetX: layout.contentOffsetX,
                         viewportWidth: layout.viewportWidth,
                         contentWidth: layout.contentWidth,
-                        duration: timelineDuration
+                        duration: authoritativeWaveformDuration
                    ) {
                     // Retained window: placed in content space so the parent's
                     // scroll offset carries it; inputs change only when the
@@ -366,7 +377,7 @@ struct WaveformPanelView: View {
                         cache: cache,
                         speechRanges: speechRanges,
                         visibleRange: renderWindow.timeRange,
-                        waveformDuration: cache.descriptor.duration,
+                        waveformDuration: authoritativeWaveformDuration,
                         nleTimelineClips: nleTimelineClips,
                         totalFrames: totalFrames,
                         normalizedFPS: videoState.normalizedFPS,
@@ -383,8 +394,10 @@ struct WaveformPanelView: View {
                     WaveformPlaybackHighlightedDetailView(
                         cache: cache,
                         speechRanges: speechRanges,
-                        visibleRange: layout.visibleTimeRange(duration: timelineDuration),
-                        waveformDuration: cache.descriptor.duration,
+                        visibleRange: layout.visibleTimeRange(
+                            duration: authoritativeWaveformDuration
+                        ),
+                        waveformDuration: authoritativeWaveformDuration,
                         nleTimelineClips: nleTimelineClips,
                         totalFrames: totalFrames,
                         normalizedFPS: videoState.normalizedFPS,

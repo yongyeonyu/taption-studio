@@ -48,6 +48,20 @@ struct EditorAccentCyanSweepSourceTests {
         #expect(splitPopup.contains("editorInterfaceSettings.palette.accentPrimaryBorder"))
     }
 
+    @Test func themeChangesInvalidateEquatableEditorSurfaces() throws {
+        let globalCanvas = try fileText(appSource("UI/Release/SubtitleGlobalCanvasView.swift"))
+        #expect(globalCanvas.contains("lhs.accentTheme == rhs.accentTheme"))
+
+        let subtitleTrack = try fileText(appSource("UI/Release/SubtitleFrameTrackView.swift"))
+        #expect(subtitleTrack.contains("lhs.accentTheme == rhs.accentTheme"))
+
+        let timelineBlock = try fileText(appSource("UI/Release/SegmentTimelineBlockView.swift"))
+        #expect(timelineBlock.contains("lhs.accentTheme == rhs.accentTheme"))
+
+        let editorRow = try fileText(appSource("UI/Release/SubtitleEditorRowView.swift"))
+        #expect(editorRow.contains("lhs.accentTheme == rhs.accentTheme"))
+    }
+
     // MARK: - Helpers
 
     private func appRoot() -> URL {

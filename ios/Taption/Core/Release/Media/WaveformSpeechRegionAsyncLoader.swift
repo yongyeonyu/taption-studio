@@ -126,7 +126,7 @@ private struct WaveformCachedSpeechRegionResult: Sendable {
 
 private nonisolated enum WaveformSpeechRegionDiskCache {
     private static let folderName = "TaptionWaveformSpeechRegionCache"
-    private static let schema = "taption.waveform.speech_region_disk_cache.v1"
+    private static let schema = "taption.waveform.speech_region_disk_cache.v2.\(AudioVideoAbsoluteFrameMapper.cacheSchemaComponent)"
     private static let fileExtension = "tpvad"
     private static let maximumRangeCount = 100_000
     private static let maximumStoredFiles = 24
@@ -392,7 +392,7 @@ nonisolated struct WaveformSpeechRegionLoadResult: Equatable, Sendable {
 }
 
 enum WaveformSpeechRegionAsyncLoader {
-    nonisolated private static let cacheSchema = "taption.waveform.speech_region_cache.v2"
+    nonisolated private static let cacheSchema = "taption.waveform.speech_region_cache.v3.\(AudioVideoAbsoluteFrameMapper.cacheSchemaComponent)"
     nonisolated private static let detectorLabel = "WebRTC VAD (BSD)"
     nonisolated private static let detectorSource = "webrtc_vad_bsd"
     nonisolated private static let extractionPriority: TaskPriority = .utility

@@ -23,6 +23,7 @@ private struct SegmentTimelineStaticTextBody: View, Equatable {
 
 struct SegmentTimelineBlockView: View, Equatable {
     let block: SegmentTimelineBlock
+    let accentTheme: EditorAccentTheme
     let isActive: Bool
     let isSelected: Bool
     let isTextEditing: Bool
@@ -91,6 +92,7 @@ struct SegmentTimelineBlockView: View, Equatable {
 
     init(
         block: SegmentTimelineBlock,
+        accentTheme: EditorAccentTheme,
         isActive: Bool,
         isSelected: Bool,
         isTextEditing: Bool,
@@ -142,6 +144,7 @@ struct SegmentTimelineBlockView: View, Equatable {
         onAssignNextSpeaker: @escaping () -> Void
     ) {
         self.block = block
+        self.accentTheme = accentTheme
         self.isActive = isActive
         self.isSelected = isSelected
         self.isTextEditing = isTextEditing
@@ -199,6 +202,7 @@ struct SegmentTimelineBlockView: View, Equatable {
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.block == rhs.block &&
+            lhs.accentTheme == rhs.accentTheme &&
             lhs.isActive == rhs.isActive &&
             lhs.isSelected == rhs.isSelected &&
             lhs.isTextEditing == rhs.isTextEditing &&

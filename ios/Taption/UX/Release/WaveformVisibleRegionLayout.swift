@@ -1,5 +1,18 @@
 import Foundation
 
+nonisolated enum WaveformVideoDurationContract {
+    static func authoritativeDuration(
+        totalFrames: Int,
+        fps: Double,
+        fallback: TimeInterval
+    ) -> TimeInterval {
+        guard totalFrames > 0, fps.isFinite, fps > 0 else {
+            return fallback.isFinite ? max(fallback, 0) : 0
+        }
+        return FrameClockSync.time(for: totalFrames, fps: fps)
+    }
+}
+
 struct WaveformVisibleRegionLayout: Equatable, Sendable {
     let sampleStart: TimeInterval
     let sampleEnd: TimeInterval

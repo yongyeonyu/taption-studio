@@ -5,13 +5,15 @@ import UIKit
 
 /// Editing must preserve the user's subtitle-list scroll position. A row tap
 /// selects/focuses that row in place; it must never recenter the list merely
-/// because the software keyboard is active.
+/// because the software keyboard is active. Explicit transport editing entry
+/// is different: it must materialize and center the playhead row before focus.
 nonisolated enum SubtitleEditorFocusCenteringPolicy {
     static func preservesCurrentScrollPosition(
         reason: SubtitleEditorVisibleTargetRequest.Reason,
         source: SubtitleEditorScrollFollowSource = .none
     ) -> Bool {
-        guard source != .keyboardNavigation else {
+        guard source != .keyboardNavigation,
+              source != .editingEntry else {
             return false
         }
         return reason == .editingSubtitleEditor || reason == .editingTimeline
@@ -425,6 +427,7 @@ struct SubtitleEditorPanelView: View {
         ZStack {
             SubtitleEditorRowView(
                 segment: segment,
+                accentTheme: editorInterfaceSettings.accentTheme,
                 displayIndex: displayIndex,
                 textLayoutCache: rowTextLayoutCache,
                 textLayoutWidth: scrollViewportWidth
@@ -906,7 +909,9 @@ private struct SubtitleEditorScrollbarView: UIViewRepresentable {
         uiView.scrollDriver = scrollDriver
         // The thumb is UIKit, so the theme has to be pushed in on every update
         // or it would keep whatever hue it was born with across theme switches.
-        uiView.thumbColor = UIColor(editorInterfaceSettings.palette.infoAccentColor).withAlphaComponent(0.98)
+        uiView.thumbColor = editorInterfaceSettings.whiteModeEnabled
+            ? UIColor.systemCyan.withAlphaComponent(1)
+            : UIColor(editorInterfaceSettings.palette.infoAccentColor).withAlphaComponent(0.98)
         uiView.updateScrollbarAppearance()
     }
 

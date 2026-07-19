@@ -800,14 +800,16 @@ struct SubtitleFrameTrackView: View, Equatable {
     let callbacks: TimelineInteractionCallbacks
     let trackHeight: CGFloat
     let canonicalLaneViewportWidth: CGFloat?
+    let accentTheme: EditorAccentTheme
 
     // S1/A4: `callbacks` closures are view-model-backed and stable per
-    // session, so equality is carried by the presentation context alone.
-    // Internal @State/@StateObject and @Environment dependencies keep
-    // invalidating this view directly regardless of `==`.
+    // session, so equality is carried by the presentation context plus the
+    // explicit visual theme. Environment-only theme changes must cross this
+    // `.equatable()` boundary without invalidating timeline data caches.
     static func == (lhs: SubtitleFrameTrackView, rhs: SubtitleFrameTrackView) -> Bool {
         lhs.trackHeight == rhs.trackHeight
             && lhs.canonicalLaneViewportWidth == rhs.canonicalLaneViewportWidth
+            && lhs.accentTheme == rhs.accentTheme
             && lhs.context == rhs.context
     }
 
@@ -2165,6 +2167,7 @@ struct SubtitleFrameTrackView: View, Equatable {
 
                     SegmentTimelineBlockView(
                         block: block,
+                        accentTheme: accentTheme,
                         isActive: isActiveBlock,
                         isSelected: isSelectedBlock,
                         isTextEditing: isTextEditingBlock,
