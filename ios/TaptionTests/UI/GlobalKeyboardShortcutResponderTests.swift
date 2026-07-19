@@ -788,6 +788,9 @@ struct GlobalKeyboardShortcutResponderTests {
         #expect(classify(.keyboardM) == .handled("toggle_marker"))
         #expect(classify(.keyboardOpenBracket) == .handled("jump_previous_marker"))
         #expect(classify(.keyboardCloseBracket) == .handled("jump_next_marker"))
+        #expect(classify(.keyboardZ, [.command]) == .handled("undo_subtitle_edit"))
+        #expect(classify(.keyboardZ, [.command, .shift]) == .handled("redo_subtitle_edit"))
+        #expect(classify(.keyboardY, [.command]) == .handled("redo_subtitle_edit"))
 
         // Left-arrow modifier matrix.
         #expect(classify(.keyboardLeftArrow, [.control]) == .handled("adjust_start_pull"))
@@ -828,7 +831,10 @@ struct GlobalKeyboardShortcutResponderTests {
         #expect(classify(.keyboardDownArrow, activeRepeatKey: .keyboardDownArrow) == .handled("move_down"))
         #expect(classify(.keyboardLeftArrow, [.control], activeRepeatKey: .keyboardLeftArrow) == .handled("adjust_start_pull"))
 
-        // Editing mode suppresses every route regardless of key, modifiers, or repeat state.
+        // Editing mode keeps document history shortcuts but suppresses global
+        // transport/edit routes.
+        #expect(classify(.keyboardZ, [.command], isEditing: true) == .handled("undo_subtitle_edit"))
+        #expect(classify(.keyboardY, [.command], isEditing: true) == .handled("redo_subtitle_edit"))
         #expect(classify(.keyboardDeleteOrBackspace, [.control], isEditing: true) == .ignored)
         #expect(classify(.keyboardF2, isEditing: true) == .ignored)
         #expect(classify(.keyboardTab, isEditing: true) == .ignored)
@@ -840,6 +846,21 @@ struct GlobalKeyboardShortcutResponderTests {
         #expect(classify(.keyboardUpArrow, isEditing: true) == .ignored)
         #expect(classify(.keyboardDownArrow, isEditing: true) == .ignored)
         #expect(classify(.keyboardLeftArrow, isEditing: true, activeRepeatKey: .keyboardLeftArrow) == .ignored)
+    }
+
+    @Test func touchFrameStepHoldAcceleratesMonotonicallyAndResetsPerPress() {
+        let initial = VideoTransportHoldAccelerationPolicy.repeatIntervalNanoseconds(repeatTick: 0)
+        let medium = VideoTransportHoldAccelerationPolicy.repeatIntervalNanoseconds(repeatTick: 12)
+        let fast = VideoTransportHoldAccelerationPolicy.repeatIntervalNanoseconds(repeatTick: 32)
+        let fastest = VideoTransportHoldAccelerationPolicy.repeatIntervalNanoseconds(repeatTick: 64)
+
+        #expect(initial > medium)
+        #expect(medium > fast)
+        #expect(fast > fastest)
+        #expect(
+            VideoTransportHoldAccelerationPolicy.repeatIntervalNanoseconds(repeatTick: 0)
+                == initial
+        )
     }
 
     private func classify(

@@ -1014,10 +1014,10 @@ struct FooterVideoTransportControlsView: View {
                 symbolName: isPlaying ? "pause.fill" : "play.fill",
                 accessibilityID: "button.video.playPause",
                 isEnabled: isVideoLoaded,
-                accentColor: BottomMenuItemPresentation.selectedColor(
-                    whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
-                ),
-                showsAccent: isPlaying,
+                accentColor: isPlaying
+                    ? editorInterfaceSettings.palette.playbackStopAccent
+                    : editorInterfaceSettings.palette.playbackPlayAccent,
+                showsAccent: true,
                 compact: compact,
                 size: size ?? (compact ? 30 : 32),
                 iconFontSize: iconFontSize,
@@ -1080,6 +1080,21 @@ struct FooterVideoTransportControlsView: View {
         .contentShape(Rectangle())
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("group.video.transport")
+    }
+}
+
+nonisolated enum VideoTransportHoldAccelerationPolicy {
+    static func repeatIntervalNanoseconds(repeatTick: Int) -> UInt64 {
+        switch max(0, repeatTick) {
+        case 0..<8:
+            return 70_000_000
+        case 8..<24:
+            return 42_000_000
+        case 24..<48:
+            return 25_000_000
+        default:
+            return 14_000_000
+        }
     }
 }
 
@@ -1218,9 +1233,13 @@ struct VideoTransportButton: View {
         guard isEnabled, let longPressAction, repeatTask == nil else { return }
         suppressReleaseTap = true
         repeatTask = Task { @MainActor in
+            var repeatTick = 0
             while !Task.isCancelled {
                 longPressAction()
-                try? await Task.sleep(nanoseconds: 42_000_000)
+                let interval = VideoTransportHoldAccelerationPolicy
+                    .repeatIntervalNanoseconds(repeatTick: repeatTick)
+                repeatTick += 1
+                try? await Task.sleep(nanoseconds: interval)
             }
         }
     }

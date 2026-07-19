@@ -546,16 +546,24 @@ struct SubtitleEditorPanelView: View {
             isSearchPresented = true
             isSearchFieldFocused = true
         } label: {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+            ZStack {
+                Circle()
+                    .fill(editorInterfaceSettings.palette.popupBackground.opacity(0.85))
+                    .overlay(
+                        Circle().stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
+                    )
+                    .frame(
+                        width: EditorCloseIndicatorVisualContract.hitTargetSize * 0.95,
+                        height: EditorCloseIndicatorVisualContract.hitTargetSize * 0.95
+                    )
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+            }
                 .frame(
                     width: EditorCloseIndicatorVisualContract.hitTargetSize,
                     height: EditorCloseIndicatorVisualContract.hitTargetSize
                 )
-                .background(editorInterfaceSettings.palette.popupBackground.opacity(0.85))
-                .overlay(Circle().stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
-                .clipShape(Circle())
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)

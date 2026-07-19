@@ -1245,6 +1245,23 @@ struct EditorCanvasView: View {
                 source: "hardware_shift_subtitle_split"
             )
         }
+        .onReceive(NotificationCenter.default.publisher(for: .taptionAdvanceSubtitleEditingRequested)) { _ in
+            advanceSubtitleEditingFromHardwareReturn()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .taptionSubtitleUndoRequested)) { _ in
+            NotificationCenter.default.post(
+                name: .taptionCommitPendingSubtitleTextEdits,
+                object: nil
+            )
+            onUndoSubtitleEdit()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .taptionSubtitleRedoRequested)) { _ in
+            NotificationCenter.default.post(
+                name: .taptionCommitPendingSubtitleTextEdits,
+                object: nil
+            )
+            onRedoSubtitleEdit()
+        }
     }
 
     private func deleteSelectedSubtitleForKeyboardShortcut() {

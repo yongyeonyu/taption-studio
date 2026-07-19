@@ -379,4 +379,30 @@ extension EditorCanvasView {
         applySubtitleEditModeVerticalNavigation(direction)
     }
 
+    func advanceSubtitleEditingFromHardwareReturn() {
+        let _ = logKeyboardLifecycleFunction()
+        let hasLiveEditingContext =
+            editorMode.activeEditingSession != nil
+            || editingTimelineSubtitleID != nil
+            || editingSubtitleEditorID != nil
+            || textInputNavigationController.hasAnyActiveTextInputRegistration
+        guard hasLiveEditingContext else { return }
+
+        NotificationCenter.default.post(
+            name: .taptionCommitPendingSubtitleTextEdits,
+            object: nil
+        )
+        let didAdvance = applySubtitleEditModeVerticalNavigation(.down)
+        logEditorInteractionTrace(
+            action: "keyboard_navigation",
+            phase: didAdvance ? "shift_return_advanced" : "shift_return_kept_last_row",
+            source: "hardware_shift_return",
+            fields: [
+                "did_advance": .bool(didAdvance),
+                "caret_destination": .string(didAdvance ? "next_subtitle_document_end" : "current_subtitle")
+            ],
+            flush: true
+        )
+    }
+
 }

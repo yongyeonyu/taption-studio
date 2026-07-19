@@ -664,6 +664,16 @@ private struct SubtitleFrameTrackLocalizedPlaybackVisualPrimitive: Identifiable,
     let rect: CGRect
 }
 
+nonisolated enum SubtitleFrameTrackPlaybackHighlightPolicy {
+    static func shouldHighlight(
+        segmentID: UUID,
+        activeSubtitleID: UUID?,
+        isEnabled: Bool
+    ) -> Bool {
+        isEnabled && segmentID == activeSubtitleID
+    }
+}
+
 private struct SubtitleFrameTrackLocalizedPlaybackVisualLayer: View {
     let primitives: [SubtitleFrameTrackLocalizedPlaybackVisualPrimitive]
     let sourceName: String
@@ -746,23 +756,20 @@ private struct SubtitleFrameTrackLocalizedPlaybackVisualLayer: View {
     }
 
     private var highlightPrimitives: [SubtitleFrameTrackLocalizedPlaybackVisualPrimitive] {
-        // Owner directive: paint no segment highlight while playback runs.
-        // The bus/state bookkeeping above must stay — pausing flips
-        // usesLocalizedPlaybackVisualTransaction off and the static canvas
-        // restores the highlight at the playhead row from committed context.
-        []
+        primitives.filter {
+            SubtitleFrameTrackPlaybackHighlightPolicy.shouldHighlight(
+                segmentID: $0.id,
+                activeSubtitleID: activeSubtitleID,
+                isEnabled: isEnabled
+            )
+        }
     }
 }
 
-/// Strip-highlight source for the edit-mode editing segment. Owner directive
-/// (재생할 때 웨이브폼 선택되서 색상 바뀌는 부분도 삭제 / 재생 멈추면 하이라이트):
-/// while playback runs NO selection chrome is painted at all, and the
-/// highlight returns on pause. This enum still resolves the editing row for
-/// the paused case, but its call site suppresses every id while `isPlaying`,
-/// so the loop-playback branch below no longer reaches paint — the earlier
-/// "hand off to the active/selected subtitle at each boundary" behaviour is
-/// deliberately gone (editing/selected/active resolve to IDENTICAL chrome in
-/// `SegmentTimelineChromeStyleResolver.isActive`).
+/// Strip-highlight source for the edit-mode editing segment. During playback
+/// the leaf transaction layer above paints the active playhead subtitle while
+/// this policy suppresses only the stale editing-row highlight. On pause the
+/// committed editing row returns through the static/dynamic paint path.
 ///
 /// This feeds only the PAINT sites (fill/chrome/static signature); structural
 /// uses (inline text editor mount, critical-segment partition, tap routing)
@@ -779,8 +786,8 @@ nonisolated enum SubtitleTimelineEditingHighlightPolicy {
         return nil
     }
 
-    /// What the strip actually paints. Owner directive: playing ⇒ no chrome,
-    /// whatever the editing session or loop state says; pause restores it.
+    /// What the editing-id path paints. Playback chrome belongs to
+    /// `SubtitleFrameTrackLocalizedPlaybackVisualLayer`, not this stale ID.
     static func paintedEditingHighlightID(
         editingSubtitleID: UUID?,
         isPlaying: Bool,

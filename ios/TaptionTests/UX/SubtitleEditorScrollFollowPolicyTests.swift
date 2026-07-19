@@ -22,9 +22,9 @@ struct SubtitleEditorScrollFollowPolicyTests {
         )
     }
 
-    @Test func ordinaryPlaybackStillSuppressesSelectionChromeAndPauseRestoresIt() {
+    @Test func ordinaryPlaybackAndPauseBothKeepCurrentRowHighlighted() {
         #expect(
-            !SubtitleEditorPlaybackHighlightPolicy.showsSelectionChrome(
+            SubtitleEditorPlaybackHighlightPolicy.showsSelectionChrome(
                 isPlaying: true,
                 hasActiveEditingSession: false
             )

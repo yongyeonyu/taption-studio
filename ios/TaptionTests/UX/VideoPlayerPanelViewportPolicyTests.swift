@@ -17,6 +17,27 @@ struct VideoPlayerPanelViewportPolicyTests {
         )
     }
 
+    @Test func muteToggleRestoresTheLastAudibleVolume() {
+        #expect(
+            VideoVolumeMuteTogglePolicy.targetVolume(
+                currentVolume: 0.82,
+                lastAudibleVolume: 0.5
+            ) == 0
+        )
+        #expect(
+            VideoVolumeMuteTogglePolicy.targetVolume(
+                currentVolume: 0,
+                lastAudibleVolume: 0.82
+            ) == 0.82
+        )
+        #expect(
+            VideoVolumeMuteTogglePolicy.retainedAudibleVolume(
+                currentVolume: 0,
+                previousAudibleVolume: 0.82
+            ) == 0.82
+        )
+    }
+
     @Test func narrowWidgetClampsTheStageToTheWidgetWidth() {
         let rect = VideoPlayerPanelViewportPolicy.baselineAlignedVideoRect(
             in: CGSize(width: 720, height: 500),

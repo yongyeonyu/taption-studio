@@ -8,6 +8,15 @@ extension Notification.Name {
     static let taptionSubtitleSliceShortcutRequested = Notification.Name(
         "com.taption.app.subtitle-slice-shortcut-requested"
     )
+    static let taptionAdvanceSubtitleEditingRequested = Notification.Name(
+        "com.taption.app.advance-subtitle-editing-requested"
+    )
+    static let taptionSubtitleUndoRequested = Notification.Name(
+        "com.taption.app.subtitle-undo-requested"
+    )
+    static let taptionSubtitleRedoRequested = Notification.Name(
+        "com.taption.app.subtitle-redo-requested"
+    )
 }
 
 struct GlobalKeyboardShortcutView: UIViewRepresentable {
@@ -170,12 +179,26 @@ nonisolated enum GlobalKeyboardShortcutRouteClassifier {
         isEditing: Bool,
         activeRepeatKey: UIKeyboardHIDUsage?
     ) -> GlobalKeyboardShortcutDispatchResult {
+        let keyCode = input.keyCode
+        let modifiers = input.modifiers
+
+        let hasCommand = modifiers.contains(.command)
+        let hasUnsupportedCommandModifier =
+            !modifiers.intersection([.control, .alternate]).isEmpty
+        if hasCommand, !hasUnsupportedCommandModifier {
+            if keyCode == .keyboardZ {
+                return modifiers.contains(.shift)
+                    ? .handled("redo_subtitle_edit")
+                    : .handled("undo_subtitle_edit")
+            }
+            if keyCode == .keyboardY, !modifiers.contains(.shift) {
+                return .handled("redo_subtitle_edit")
+            }
+        }
+
         guard !isEditing else {
             return .ignored
         }
-
-        let keyCode = input.keyCode
-        let modifiers = input.modifiers
 
         if keyCode == .keyboardDeleteOrBackspace || keyCode == .keyboardDeleteForward {
             if modifiers.intersection([.shift, .alternate, .command]).isEmpty {
@@ -326,7 +349,10 @@ final class GlobalKeyboardShortcutResponder: UIView {
 
     override var keyCommands: [UIKeyCommand]? {
         var commands = [
-            UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(escapePressed))
+            UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(escapePressed)),
+            UIKeyCommand(input: "z", modifierFlags: [.command], action: #selector(undoSubtitleEditPressed)),
+            UIKeyCommand(input: "z", modifierFlags: [.command, .shift], action: #selector(redoSubtitleEditPressed)),
+            UIKeyCommand(input: "y", modifierFlags: [.command], action: #selector(redoSubtitleEditPressed))
         ]
         guard !isEditingText || isSubtitleSplitPopupPresented else { return commands }
         if isSubtitleSplitPopupPresented {
@@ -358,6 +384,18 @@ final class GlobalKeyboardShortcutResponder: UIView {
     @objc private func escapePressed() {
         stopRepeat()
         onEscapePressed?()
+    }
+
+    @objc private func undoSubtitleEditPressed() {
+        stopRepeat()
+        publishHardwareKeyboardActivity(source: "subtitle_undo_key_command")
+        postSubtitleEditHistoryRequest(.taptionSubtitleUndoRequested)
+    }
+
+    @objc private func redoSubtitleEditPressed() {
+        stopRepeat()
+        publishHardwareKeyboardActivity(source: "subtitle_redo_key_command")
+        postSubtitleEditHistoryRequest(.taptionSubtitleRedoRequested)
     }
 
     @objc private func splitPlayheadLeftPressed() {
@@ -564,8 +602,12 @@ final class GlobalKeyboardShortcutResponder: UIView {
             activeRepeatKey: activeArrowKey
         )
 
-        guard !isEditingText else {
+        if isEditingText {
             stopRepeat()
+            if case .handled(let action) = result,
+               action == "undo_subtitle_edit" || action == "redo_subtitle_edit" {
+                applyShortcutRouteResult(result, keyCode: keyCode, modifiers: modifiers)
+            }
             return result
         }
 
@@ -588,6 +630,12 @@ final class GlobalKeyboardShortcutResponder: UIView {
     ) {
         guard case .handled(let action) = result else { return }
         switch action {
+        case "undo_subtitle_edit":
+            stopRepeat()
+            postSubtitleEditHistoryRequest(.taptionSubtitleUndoRequested)
+        case "redo_subtitle_edit":
+            stopRepeat()
+            postSubtitleEditHistoryRequest(.taptionSubtitleRedoRequested)
         case "delete_selected":
             onDeleteSelected?()
         case "edit_selected":
@@ -689,6 +737,10 @@ final class GlobalKeyboardShortcutResponder: UIView {
         default:
             break
         }
+    }
+
+    private func postSubtitleEditHistoryRequest(_ name: Notification.Name) {
+        NotificationCenter.default.post(name: name, object: nil)
     }
 
     private func beginArrowRepeatIfNeeded(

@@ -286,6 +286,30 @@ nonisolated enum VideoVolumeSliderLayoutMetrics {
     }
 }
 
+nonisolated enum VideoVolumeMuteTogglePolicy {
+    static let defaultRestoreVolume: Float = 0.5
+
+    static func targetVolume(
+        currentVolume: Float,
+        lastAudibleVolume: Float
+    ) -> Float {
+        if currentVolume > 0.0001 {
+            return 0
+        }
+        return min(1, max(0.0001, lastAudibleVolume))
+    }
+
+    static func retainedAudibleVolume(
+        currentVolume: Float,
+        previousAudibleVolume: Float
+    ) -> Float {
+        guard currentVolume > 0.0001 else {
+            return min(1, max(0.0001, previousAudibleVolume))
+        }
+        return min(1, currentVolume)
+    }
+}
+
 struct VerticalVolumeSlider: View {
     let player: AVPlayer?
     @Binding var volume: Float
@@ -315,6 +339,7 @@ struct VerticalVolumeSlider: View {
 
     @State private var isDraggingVolume = false
     @State private var isKeyboardPreservingTouchActive = false
+    @State private var lastAudibleVolume = VideoVolumeMuteTogglePolicy.defaultRestoreVolume
 
     private var volumeSliderInteractionHeight: CGFloat {
         volumeTrackHeight + volumeSliderTrackVerticalPadding * 2
@@ -339,14 +364,19 @@ struct VerticalVolumeSlider: View {
                 .contentShape(Rectangle())
                 .onTapGesture {
                     beginKeyboardPreservingTouchIfNeeded()
+                    let targetVolume = VideoVolumeMuteTogglePolicy.targetVolume(
+                        currentVolume: volume,
+                        lastAudibleVolume: lastAudibleVolume
+                    )
                     AutomationLogger.shared.log(
                         "video_panel_volume_slider_tapped",
                         fields: [
                             "from_volume": .double(Double(volume)),
-                            "to_volume": .double(Double(volume > 0 ? 0 : 0.5))
+                            "to_volume": .double(Double(targetVolume)),
+                            "restored_previous_audible_volume": .bool(volume <= 0.0001)
                         ]
                     )
-                    applyVolume(volume > 0 ? 0 : 0.5)
+                    applyVolume(targetVolume)
                     endInteractionSoon()
                 }
                 .accessibilityElement()
@@ -447,6 +477,10 @@ struct VerticalVolumeSlider: View {
         .accessibilityValue("\(Int(volume * 100))%")
         .padding(.top, volumeSliderTrackTopPadding)
         .onAppear {
+            lastAudibleVolume = VideoVolumeMuteTogglePolicy.retainedAudibleVolume(
+                currentVolume: volume,
+                previousAudibleVolume: lastAudibleVolume
+            )
             AutomationLogger.shared.log(
                 "video_panel_volume_slider_track_appear",
                 fields: [
@@ -474,6 +508,10 @@ struct VerticalVolumeSlider: View {
         let previousVolume = player?.volume ?? 0
 
         volume = clamped
+        lastAudibleVolume = VideoVolumeMuteTogglePolicy.retainedAudibleVolume(
+            currentVolume: clamped,
+            previousAudibleVolume: lastAudibleVolume
+        )
         AudioSessionManager.activatePlaybackSession()
         let hadPlayer = player != nil
         if player == nil {

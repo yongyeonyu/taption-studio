@@ -108,16 +108,45 @@ struct SubtitleMultilineTextInputViewTests {
         #expect(textView.selectedRange == NSRange(location: (textView.text as NSString).length, length: 0))
     }
 
-    @MainActor
-    @Test func shiftEnterInsertionProducesExactlyOneLineBreak() {
-        let textView = SubtitleMultilineUITextView(frame: CGRect(x: 0, y: 0, width: 320, height: 80))
-        textView.text = "가나다라마바사"
-        textView.selectedRange = NSRange(location: 3, length: 0)
+    @Test func shiftEnterCommitsAndAdvancesInsteadOfInsertingLineBreak() {
+        #expect(
+            SubtitleHardwareTextCommandPolicy.command(
+                keyCode: .keyboardReturnOrEnter,
+                modifierFlags: [.shift]
+            ) == .commitAndAdvance
+        )
+        #expect(
+            SubtitleHardwareTextCommandPolicy.command(
+                keyCode: .keyboardReturnOrEnter
+            ) == .commitAndExit
+        )
+    }
 
-        #expect(textView.insertSoftBreakAtSelection())
-        #expect(textView.text == "가나다\n라마바사")
-        #expect(textView.selectedRange == NSRange(location: 4, length: 0))
-        #expect(textView.text.filter { $0 == "\n" }.count == 1)
+    @Test func hardwareUndoRedoUsesMacStandardAndCommandYAlias() {
+        #expect(
+            SubtitleHardwareTextCommandPolicy.command(
+                keyCode: .keyboardZ,
+                modifierFlags: [.command]
+            ) == .undo
+        )
+        #expect(
+            SubtitleHardwareTextCommandPolicy.command(
+                keyCode: .keyboardZ,
+                modifierFlags: [.command, .shift]
+            ) == .redo
+        )
+        #expect(
+            SubtitleHardwareTextCommandPolicy.command(
+                keyCode: .keyboardY,
+                modifierFlags: [.command]
+            ) == .redo
+        )
+        #expect(
+            SubtitleHardwareTextCommandPolicy.command(
+                keyCode: .keyboardY,
+                modifierFlags: [.command, .shift]
+            ) == nil
+        )
     }
 
     @MainActor

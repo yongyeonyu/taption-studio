@@ -85,6 +85,39 @@ enum SubtitleHardwareEditingExitKeyPolicy {
     }
 }
 
+enum SubtitleHardwareTextCommand: Equatable, Sendable {
+    case commitAndExit
+    case commitAndAdvance
+    case undo
+    case redo
+}
+
+nonisolated enum SubtitleHardwareTextCommandPolicy {
+    static func command(
+        keyCode: UIKeyboardHIDUsage,
+        modifierFlags: UIKeyModifierFlags = []
+    ) -> SubtitleHardwareTextCommand? {
+        let hasCommand = modifierFlags.contains(.command)
+        let hasUnsupportedCommandModifier =
+            !modifierFlags.intersection([.control, .alternate]).isEmpty
+        if hasCommand, !hasUnsupportedCommandModifier {
+            if keyCode == .keyboardZ {
+                return modifierFlags.contains(.shift) ? .redo : .undo
+            }
+            if keyCode == .keyboardY, !modifierFlags.contains(.shift) {
+                return .redo
+            }
+            return nil
+        }
+
+        guard keyCode == .keyboardReturnOrEnter,
+              modifierFlags.intersection([.command, .control, .alternate]).isEmpty else {
+            return nil
+        }
+        return modifierFlags.contains(.shift) ? .commitAndAdvance : .commitAndExit
+    }
+}
+
 final class SubtitleMultilineUITextView: UITextView {
     var diagnosticLifecycleID: UUID?
     var diagnosticTextInputID: UUID?
@@ -122,13 +155,43 @@ final class SubtitleMultilineUITextView: UITextView {
             modifierFlags: [],
             action: #selector(handleReturnKeyCommand)
         )
+        let advanceCommand = UIKeyCommand(
+            input: "\r",
+            modifierFlags: [.shift],
+            action: #selector(handleAdvanceSubtitleKeyCommand)
+        )
+        let undoCommand = UIKeyCommand(
+            input: "z",
+            modifierFlags: [.command],
+            action: #selector(handleUndoSubtitleKeyCommand)
+        )
+        let standardRedoCommand = UIKeyCommand(
+            input: "z",
+            modifierFlags: [.command, .shift],
+            action: #selector(handleRedoSubtitleKeyCommand)
+        )
+        let redoAliasCommand = UIKeyCommand(
+            input: "y",
+            modifierFlags: [.command],
+            action: #selector(handleRedoSubtitleKeyCommand)
+        )
         // A connected iPad keyboard can route Return to the system completion
         // candidate bar before `pressesBegan`. The editor contract is stronger:
         // unmodified Return confirms the current subtitle, while Shift+Return
-        // alone inserts a line break. Claim only the unmodified chord here so
-        // the system-owned candidate UI cannot swallow the editor confirmation.
+        // commits and transfers editing to the next subtitle.
         returnCommand.wantsPriorityOverSystemBehavior = true
-        return (super.keyCommands ?? []) + [escapeCommand, returnCommand]
+        advanceCommand.wantsPriorityOverSystemBehavior = true
+        undoCommand.wantsPriorityOverSystemBehavior = true
+        standardRedoCommand.wantsPriorityOverSystemBehavior = true
+        redoAliasCommand.wantsPriorityOverSystemBehavior = true
+        return (super.keyCommands ?? []) + [
+            escapeCommand,
+            returnCommand,
+            advanceCommand,
+            undoCommand,
+            standardRedoCommand,
+            redoAliasCommand
+        ]
     }
 
     private func setupDefaultAttributes() {
@@ -213,8 +276,19 @@ final class SubtitleMultilineUITextView: UITextView {
     }
 
     @objc func handleReturnKeyCommand() {
-        publishHardwareKeyboardActivity(source: "subtitle_text_return_key_command")
-        onReturnWithoutShift?()
+        handleHardwareTextCommand(.commitAndExit)
+    }
+
+    @objc func handleAdvanceSubtitleKeyCommand() {
+        handleHardwareTextCommand(.commitAndAdvance)
+    }
+
+    @objc func handleUndoSubtitleKeyCommand() {
+        handleHardwareTextCommand(.undo)
+    }
+
+    @objc func handleRedoSubtitleKeyCommand() {
+        handleHardwareTextCommand(.redo)
     }
 
     @discardableResult
@@ -309,6 +383,17 @@ final class SubtitleMultilineUITextView: UITextView {
             return
         }
 
+        if let command = SubtitleHardwareTextCommandPolicy.command(
+            keyCode: key.keyCode,
+            modifierFlags: key.modifierFlags
+        ) {
+            if isShiftOnlyPressActive {
+                shiftOnlyPressWasChorded = true
+            }
+            handleHardwareTextCommand(command)
+            return
+        }
+
         // Owner (07-19): F2 enters subtitle editing only. Once a text view owns
         // the hardware keyboard, editing can end only through Enter or Escape.
         if key.keyCode == .keyboardF2 {
@@ -331,18 +416,6 @@ final class SubtitleMultilineUITextView: UITextView {
 
         if key.keyCode == .keyboardTab {
             onTabPressed?()
-            return
-        }
-
-        if key.keyCode == .keyboardReturnOrEnter {
-            if SubtitleHardwareEditingExitKeyPolicy.shouldEndEditing(
-                keyCode: key.keyCode,
-                modifierFlags: key.modifierFlags
-            ) {
-                onReturnWithoutShift?()
-            } else if key.modifierFlags.contains(.shift) {
-                insertSoftBreakAtSelection()
-            }
             return
         }
 
@@ -445,6 +518,33 @@ final class SubtitleMultilineUITextView: UITextView {
         let _ = logKeyboardLifecycleFunction()
         publishHardwareKeyboardActivity(source: "subtitle_text_escape")
         onEscapePressed?()
+    }
+
+    private func handleHardwareTextCommand(_ command: SubtitleHardwareTextCommand) {
+        switch command {
+        case .commitAndExit:
+            publishHardwareKeyboardActivity(source: "subtitle_text_return_key_command")
+            onReturnWithoutShift?()
+        case .commitAndAdvance:
+            shiftOnlyPressWasChorded = true
+            publishHardwareKeyboardActivity(source: "subtitle_text_shift_return_advance")
+            NotificationCenter.default.post(
+                name: .taptionAdvanceSubtitleEditingRequested,
+                object: nil
+            )
+        case .undo:
+            publishHardwareKeyboardActivity(source: "subtitle_text_undo")
+            NotificationCenter.default.post(
+                name: .taptionSubtitleUndoRequested,
+                object: nil
+            )
+        case .redo:
+            publishHardwareKeyboardActivity(source: "subtitle_text_redo")
+            NotificationCenter.default.post(
+                name: .taptionSubtitleRedoRequested,
+                object: nil
+            )
+        }
     }
 
     private func publishHardwareKeyboardActivity(source: String) {

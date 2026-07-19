@@ -566,6 +566,16 @@ struct EditorChromePalette {
         accentTheme.playheadMovingAccent
     }
 
+    /// Signature color for the main transport's play state.
+    var playbackPlayAccent: Color {
+        accentPrimary
+    }
+
+    /// Palette-owned stop/pause color for the main transport.
+    var playbackStopAccent: Color {
+        accentAlert
+    }
+
     var waveformAccent: Color {
         accentPrimary
     }
