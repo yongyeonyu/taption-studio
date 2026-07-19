@@ -1031,6 +1031,17 @@ final class EditorTextInputNavigationController: ObservableObject {
         activeTextView?.window != nil
     }
 
+    #if DEBUG
+    func runBetaDeviceTestShiftArrowSelectionSequence()
+        -> BetaDeviceTestShiftArrowSelectionEvidence {
+        guard let activeTextView,
+              activeTextView.isFirstResponder else {
+            return .unavailable
+        }
+        return activeTextView.runBetaDeviceTestShiftArrowSelectionSequence()
+    }
+    #endif
+
     var keyboardRetentionTextFieldIsFirstResponderForDiagnostics: Bool {
         keyboardRetentionTextField?.isFirstResponder == true
     }

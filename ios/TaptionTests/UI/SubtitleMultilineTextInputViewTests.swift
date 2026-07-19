@@ -108,6 +108,109 @@ struct SubtitleMultilineTextInputViewTests {
         #expect(textView.selectedRange == NSRange(location: (textView.text as NSString).length, length: 0))
     }
 
+    @Test func shiftArrowSelectionPolicyAcceptsOnlyShiftInsideTextEditing() {
+        #expect(
+            SubtitleHardwareTextSelectionPolicy.direction(
+                keyCode: .keyboardLeftArrow,
+                modifierFlags: [.shift]
+            ) == .characterBackward
+        )
+        #expect(
+            SubtitleHardwareTextSelectionPolicy.direction(
+                keyCode: .keyboardRightArrow,
+                modifierFlags: [.shift]
+            ) == .characterForward
+        )
+        #expect(
+            SubtitleHardwareTextSelectionPolicy.direction(
+                keyCode: .keyboardUpArrow,
+                modifierFlags: [.shift]
+            ) == .documentStart
+        )
+        #expect(
+            SubtitleHardwareTextSelectionPolicy.direction(
+                keyCode: .keyboardDownArrow,
+                modifierFlags: [.shift]
+            ) == .documentEnd
+        )
+        #expect(
+            SubtitleHardwareTextSelectionPolicy.direction(
+                keyCode: .keyboardLeftArrow,
+                modifierFlags: []
+            ) == nil
+        )
+        #expect(
+            SubtitleHardwareTextSelectionPolicy.direction(
+                keyCode: .keyboardLeftArrow,
+                modifierFlags: [.shift, .alternate]
+            ) == nil
+        )
+        #expect(
+            SubtitleHardwareTextSelectionPolicy.direction(
+                keyCode: .keyboardLeftArrow,
+                modifierFlags: [.shift, .command]
+            ) == nil
+        )
+    }
+
+    @MainActor
+    @Test func shiftLeftAndRightExtendShrinkAndCrossTheOriginalCaret() {
+        let textView = SubtitleMultilineUITextView(
+            frame: CGRect(x: 0, y: 0, width: 320, height: 80)
+        )
+        textView.text = "abcdef"
+        textView.selectedRange = NSRange(location: 3, length: 0)
+
+        textView.handleShiftLeftSelectionKeyCommand()
+        #expect(textView.selectedRange == NSRange(location: 2, length: 1))
+        textView.handleShiftLeftSelectionKeyCommand()
+        #expect(textView.selectedRange == NSRange(location: 1, length: 2))
+        textView.handleShiftRightSelectionKeyCommand()
+        #expect(textView.selectedRange == NSRange(location: 2, length: 1))
+        textView.handleShiftRightSelectionKeyCommand()
+        #expect(textView.selectedRange == NSRange(location: 3, length: 0))
+        textView.handleShiftRightSelectionKeyCommand()
+        #expect(textView.selectedRange == NSRange(location: 3, length: 1))
+    }
+
+    @MainActor
+    @Test func shiftUpAndDownSelectToDocumentBoundaries() {
+        let textView = SubtitleMultilineUITextView(
+            frame: CGRect(x: 0, y: 0, width: 320, height: 80)
+        )
+        textView.text = "가나다\n라마바"
+        let textLength = (textView.text as NSString).length
+
+        textView.selectedRange = NSRange(location: 4, length: 0)
+        textView.handleShiftUpSelectionKeyCommand()
+        #expect(textView.selectedRange == NSRange(location: 0, length: 4))
+
+        textView.resetHardwareTextSelectionAnchor()
+        textView.selectedRange = NSRange(location: 2, length: 0)
+        textView.handleShiftDownSelectionKeyCommand()
+        #expect(textView.selectedRange == NSRange(location: 2, length: textLength - 2))
+    }
+
+    @MainActor
+    @Test func shiftArrowKeyCommandsOverrideSystemBehaviorOnlyOnSubtitleTextView() {
+        let textView = SubtitleMultilineUITextView(
+            frame: CGRect(x: 0, y: 0, width: 320, height: 80)
+        )
+        let expectedInputs = [
+            UIKeyCommand.inputLeftArrow,
+            UIKeyCommand.inputRightArrow,
+            UIKeyCommand.inputUpArrow,
+            UIKeyCommand.inputDownArrow
+        ]
+        for input in expectedInputs {
+            let command = textView.keyCommands?.first {
+                $0.input == input && $0.modifierFlags == [.shift]
+            }
+            #expect(command != nil)
+            #expect(command?.wantsPriorityOverSystemBehavior == true)
+        }
+    }
+
     @Test func shiftEnterInsertsLineBreakWhileEnterCommitsAndExits() {
         #expect(
             SubtitleHardwareTextCommandPolicy.command(

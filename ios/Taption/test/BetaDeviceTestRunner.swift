@@ -420,6 +420,11 @@ extension ContentViewModel {
                 configuration: configuration,
                 proofLogger: proofLogger
             )
+        case .shiftArrowTextSelection:
+            await performShiftArrowTextSelectionBetaDeviceTest(
+                configuration: configuration,
+                proofLogger: proofLogger
+            )
         }
     }
 

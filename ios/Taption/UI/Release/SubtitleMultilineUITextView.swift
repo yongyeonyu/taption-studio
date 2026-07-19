@@ -132,8 +132,9 @@ final class SubtitleMultilineUITextView: UITextView {
     var mirroredCaretRange: NSRange? {
         didSet { setNeedsDisplay() }
     }
-    private var isShiftOnlyPressActive = false
-    private var shiftOnlyPressWasChorded = false
+    var isShiftOnlyPressActive = false
+    var shiftOnlyPressWasChorded = false
+    var hardwareTextSelectionAnchorPosition: UITextPosition?
     override init(frame: CGRect, textContainer: NSTextContainer?) {
         super.init(frame: frame, textContainer: textContainer)
         setupDefaultAttributes()
@@ -175,6 +176,26 @@ final class SubtitleMultilineUITextView: UITextView {
             modifierFlags: [.command],
             action: #selector(handleRedoSubtitleKeyCommand)
         )
+        let shiftLeftSelectionCommand = UIKeyCommand(
+            input: UIKeyCommand.inputLeftArrow,
+            modifierFlags: [.shift],
+            action: #selector(handleShiftLeftSelectionKeyCommand)
+        )
+        let shiftRightSelectionCommand = UIKeyCommand(
+            input: UIKeyCommand.inputRightArrow,
+            modifierFlags: [.shift],
+            action: #selector(handleShiftRightSelectionKeyCommand)
+        )
+        let shiftUpSelectionCommand = UIKeyCommand(
+            input: UIKeyCommand.inputUpArrow,
+            modifierFlags: [.shift],
+            action: #selector(handleShiftUpSelectionKeyCommand)
+        )
+        let shiftDownSelectionCommand = UIKeyCommand(
+            input: UIKeyCommand.inputDownArrow,
+            modifierFlags: [.shift],
+            action: #selector(handleShiftDownSelectionKeyCommand)
+        )
         // A connected iPad keyboard can route Return to the system completion
         // candidate bar before `pressesBegan`. The editor contract is stronger:
         // unmodified Return confirms the current subtitle, while Shift+Return
@@ -184,13 +205,31 @@ final class SubtitleMultilineUITextView: UITextView {
         undoCommand.wantsPriorityOverSystemBehavior = true
         standardRedoCommand.wantsPriorityOverSystemBehavior = true
         redoAliasCommand.wantsPriorityOverSystemBehavior = true
-        return (super.keyCommands ?? []) + [
+        shiftLeftSelectionCommand.wantsPriorityOverSystemBehavior = true
+        shiftRightSelectionCommand.wantsPriorityOverSystemBehavior = true
+        shiftUpSelectionCommand.wantsPriorityOverSystemBehavior = true
+        shiftDownSelectionCommand.wantsPriorityOverSystemBehavior = true
+        let shiftArrowInputs: Set<String> = [
+            UIKeyCommand.inputLeftArrow,
+            UIKeyCommand.inputRightArrow,
+            UIKeyCommand.inputUpArrow,
+            UIKeyCommand.inputDownArrow
+        ]
+        let inheritedCommands = (super.keyCommands ?? []).filter {
+            guard let input = $0.input else { return true }
+            return !shiftArrowInputs.contains(input) || $0.modifierFlags != [.shift]
+        }
+        return inheritedCommands + [
             escapeCommand,
             returnCommand,
             shiftReturnCommand,
             undoCommand,
             standardRedoCommand,
-            redoAliasCommand
+            redoAliasCommand,
+            shiftLeftSelectionCommand,
+            shiftRightSelectionCommand,
+            shiftUpSelectionCommand,
+            shiftDownSelectionCommand
         ]
     }
 
@@ -412,6 +451,26 @@ final class SubtitleMultilineUITextView: UITextView {
             shiftOnlyPressWasChorded = true
         }
 
+        if let selectionDirection = SubtitleHardwareTextSelectionPolicy.direction(
+            keyCode: key.keyCode,
+            modifierFlags: key.modifierFlags
+        ) {
+            let source: String
+            switch selectionDirection {
+            case .characterBackward:
+                source = "subtitle_text_shift_left_selection"
+            case .characterForward:
+                source = "subtitle_text_shift_right_selection"
+            case .documentStart:
+                source = "subtitle_text_shift_up_select_start"
+            case .documentEnd:
+                source = "subtitle_text_shift_down_select_end"
+            }
+            handleHardwareTextSelection(selectionDirection, source: source)
+            return
+        }
+
+        resetHardwareTextSelectionAnchor()
         publishHardwareKeyboardActivity(source: "subtitle_text_press")
 
         if key.keyCode == .keyboardTab {
@@ -443,6 +502,7 @@ final class SubtitleMultilineUITextView: UITextView {
                 let shouldSlice = isShiftOnlyPressActive && !shiftOnlyPressWasChorded
                 isShiftOnlyPressActive = false
                 shiftOnlyPressWasChorded = false
+                resetHardwareTextSelectionAnchor()
                 if shouldSlice {
                     NotificationCenter.default.post(
                         name: .taptionSubtitleSliceShortcutRequested,
@@ -461,6 +521,7 @@ final class SubtitleMultilineUITextView: UITextView {
     override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         isShiftOnlyPressActive = false
         shiftOnlyPressWasChorded = false
+        resetHardwareTextSelectionAnchor()
         super.pressesCancelled(presses, with: event)
     }
 
@@ -544,7 +605,7 @@ final class SubtitleMultilineUITextView: UITextView {
         }
     }
 
-    private func publishHardwareKeyboardActivity(source: String) {
+    func publishHardwareKeyboardActivity(source: String) {
         let _ = logKeyboardLifecycleFunction()
         NotificationCenter.default.post(
             name: .taptionHardwareKeyboardActivity,
@@ -554,6 +615,7 @@ final class SubtitleMultilineUITextView: UITextView {
     }
 
     func clearKeyboardCallbacks() {
+        resetHardwareTextSelectionAnchor()
         onReturnWithoutShift = nil
         shouldBlockResignFirstResponder = nil
         onMoveUp = nil

@@ -17,6 +17,11 @@ extension ContentViewModel {
         betaDeviceTestEditModeProbeFocusedRegistration = false
         betaDeviceTestEditModeProbeTextResponder = false
         betaDeviceTestEditModeProbeRetentionResponder = false
+        betaDeviceTestEditModeProbeShiftSelectionPassed = false
+        betaDeviceTestEditModeProbeShiftBackwardRange = ""
+        betaDeviceTestEditModeProbeShiftForwardRange = ""
+        betaDeviceTestEditModeProbeShiftDocumentStartRange = ""
+        betaDeviceTestEditModeProbeShiftDocumentEndRange = ""
         betaDeviceTestEditModeProbeSegmentID = segmentID
 
         let startedUptime = ProcessInfo.processInfo.systemUptime
@@ -64,8 +69,58 @@ extension ContentViewModel {
             ),
             "retention_responder_is_first_responder": .bool(
                 betaDeviceTestEditModeProbeRetentionResponder
+            ),
+            "shift_arrow_selection_passed": .bool(
+                betaDeviceTestEditModeProbeShiftSelectionPassed
+            ),
+            "shift_backward_range": .string(
+                betaDeviceTestEditModeProbeShiftBackwardRange
+            ),
+            "shift_forward_range": .string(
+                betaDeviceTestEditModeProbeShiftForwardRange
+            ),
+            "shift_document_start_range": .string(
+                betaDeviceTestEditModeProbeShiftDocumentStartRange
+            ),
+            "shift_document_end_range": .string(
+                betaDeviceTestEditModeProbeShiftDocumentEndRange
             )
         ]
+    }
+
+    func requestBetaDeviceTestShiftArrowSelectionProbe(
+        segmentID: UUID,
+        timeout: TimeInterval = 2.0
+    ) async -> (passed: Bool, latencyMilliseconds: Int) {
+        betaDeviceTestEditModeProbeStatus = "requested"
+        betaDeviceTestEditModeProbeSurface = ""
+        betaDeviceTestEditModeProbeEditorIsEditing = false
+        betaDeviceTestEditModeProbeActiveRegistration = false
+        betaDeviceTestEditModeProbeFocusedRegistration = false
+        betaDeviceTestEditModeProbeTextResponder = false
+        betaDeviceTestEditModeProbeShiftSelectionPassed = false
+        betaDeviceTestEditModeProbeShiftBackwardRange = ""
+        betaDeviceTestEditModeProbeShiftForwardRange = ""
+        betaDeviceTestEditModeProbeShiftDocumentStartRange = ""
+        betaDeviceTestEditModeProbeShiftDocumentEndRange = ""
+        betaDeviceTestEditModeProbeSegmentID = segmentID
+
+        let startedUptime = ProcessInfo.processInfo.systemUptime
+        betaDeviceTestEditModeProbeRequestID = UUID()
+        while betaDeviceTestEditModeProbeStatus == "requested",
+              ProcessInfo.processInfo.systemUptime - startedUptime < timeout {
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+
+        let latencyMilliseconds = Int(
+            ((ProcessInfo.processInfo.systemUptime - startedUptime) * 1_000).rounded()
+        )
+        let passed = betaDeviceTestEditModeProbeSurface == "subtitleEditor"
+            && betaDeviceTestEditModeProbeEditorIsEditing
+            && betaDeviceTestEditModeProbeActiveRegistration
+            && betaDeviceTestEditModeProbeFocusedRegistration
+            && betaDeviceTestEditModeProbeTextResponder
+        return (passed, latencyMilliseconds)
     }
 }
 #endif

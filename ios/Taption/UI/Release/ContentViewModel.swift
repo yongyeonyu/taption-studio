@@ -529,6 +529,11 @@ final class ContentViewModel: ObservableObject {
     @Published var betaDeviceTestEditModeProbeFocusedRegistration: Bool = false
     @Published var betaDeviceTestEditModeProbeTextResponder: Bool = false
     @Published var betaDeviceTestEditModeProbeRetentionResponder: Bool = false
+    @Published var betaDeviceTestEditModeProbeShiftSelectionPassed: Bool = false
+    @Published var betaDeviceTestEditModeProbeShiftBackwardRange: String = ""
+    @Published var betaDeviceTestEditModeProbeShiftForwardRange: String = ""
+    @Published var betaDeviceTestEditModeProbeShiftDocumentStartRange: String = ""
+    @Published var betaDeviceTestEditModeProbeShiftDocumentEndRange: String = ""
     @Published var betaDeviceTestVideoInfoProbeRequestID: UUID? = nil
     @Published var betaDeviceTestVideoInfoProbeStatus: String = "idle"
     @Published var betaDeviceTestVideoInfoProbeSurface: String = ""
@@ -2426,6 +2431,16 @@ final class ContentViewModel: ObservableObject {
         betaDeviceTestEditModeProbeTextResponder = evidence.activeTextViewIsFirstResponder
         betaDeviceTestEditModeProbeRetentionResponder =
             evidence.retentionResponderIsFirstResponder
+        betaDeviceTestEditModeProbeShiftSelectionPassed =
+            evidence.shiftArrowSelectionPassed
+        betaDeviceTestEditModeProbeShiftBackwardRange =
+            evidence.shiftBackwardRange
+        betaDeviceTestEditModeProbeShiftForwardRange =
+            evidence.shiftForwardRange
+        betaDeviceTestEditModeProbeShiftDocumentStartRange =
+            evidence.shiftDocumentStartRange
+        betaDeviceTestEditModeProbeShiftDocumentEndRange =
+            evidence.shiftDocumentEndRange
         logAutomation(
             "beta_device_test_edit_mode_probe_resolved",
             fields: [
@@ -2449,6 +2464,17 @@ final class ContentViewModel: ObservableObject {
                 ),
                 "retention_responder_is_first_responder": .bool(
                     evidence.retentionResponderIsFirstResponder
+                ),
+                "shift_arrow_selection_passed": .bool(
+                    evidence.shiftArrowSelectionPassed
+                ),
+                "shift_backward_range": .string(evidence.shiftBackwardRange),
+                "shift_forward_range": .string(evidence.shiftForwardRange),
+                "shift_document_start_range": .string(
+                    evidence.shiftDocumentStartRange
+                ),
+                "shift_document_end_range": .string(
+                    evidence.shiftDocumentEndRange
                 )
             ]
         )

@@ -12,6 +12,11 @@ nonisolated struct BetaDeviceTestEditModeProbeEvidence: Sendable {
     let hasFocusedTextInputRegistration: Bool
     let activeTextViewIsFirstResponder: Bool
     let retentionResponderIsFirstResponder: Bool
+    let shiftArrowSelectionPassed: Bool
+    let shiftBackwardRange: String
+    let shiftForwardRange: String
+    let shiftDocumentStartRange: String
+    let shiftDocumentEndRange: String
 }
 import UIKit
 import Combine
@@ -2297,6 +2302,14 @@ struct EditorCanvasView: View {
                 let softwareKeyboardVisible = !isHardwareKeyboardActiveForInputRouting
                     && keyboardHeight > 80
                     && keyboardWasVisibleDuringTextEditingSession
+                #if DEBUG
+                let shiftSelectionEvidence =
+                    textInputNavigationController
+                        .runBetaDeviceTestShiftArrowSelectionSequence()
+                #else
+                let shiftSelectionEvidence =
+                    BetaDeviceTestShiftArrowSelectionEvidence.unavailable
+                #endif
                 let evidence = BetaDeviceTestEditModeProbeEvidence(
                     keyboardHeight: Double(keyboardHeight),
                     softwareKeyboardVisible: softwareKeyboardVisible,
@@ -2311,7 +2324,12 @@ struct EditorCanvasView: View {
                         textInputNavigationController.activeTextViewIsFirstResponderForDiagnostics,
                     retentionResponderIsFirstResponder:
                         textInputNavigationController
-                            .keyboardRetentionTextFieldIsFirstResponderForDiagnostics
+                            .keyboardRetentionTextFieldIsFirstResponderForDiagnostics,
+                    shiftArrowSelectionPassed: shiftSelectionEvidence.passed,
+                    shiftBackwardRange: shiftSelectionEvidence.backwardRange,
+                    shiftForwardRange: shiftSelectionEvidence.forwardRange,
+                    shiftDocumentStartRange: shiftSelectionEvidence.documentStartRange,
+                    shiftDocumentEndRange: shiftSelectionEvidence.documentEndRange
                 )
                 let success = editorMode.isEditing
                     && targetMatches
