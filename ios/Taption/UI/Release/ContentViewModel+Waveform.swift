@@ -487,7 +487,9 @@ extension ContentViewModel {
                                     "source_name": .string(sourceName),
                                     "boundary_index": .int(boundaryIndex),
                                     "timeline_frame": .int(frame),
-                                    "timeline_sec": .double(Double(frame) / fps),
+                                    "timeline_sec": .double(
+                                        FrameTimeQuantizer.time(for: frame, fps: fps)
+                                    ),
                                     "split_applied": .bool(boundaryApplication.splitCount > 0),
                                     "clip_count_after": .int(self.nleTimelineClips.count),
                                     "subtitle_alignment_published": .bool(
@@ -548,7 +550,9 @@ extension ContentViewModel {
                                 "precision_step": .int(precisionStep),
                                 "boundary_index": .int(index),
                                 "timeline_frame": .int(frame),
-                                "timeline_sec": .double(Double(frame) / fps),
+                                "timeline_sec": .double(
+                                    FrameTimeQuantizer.time(for: frame, fps: fps)
+                                ),
                                 "status": .string("confirmed")
                             ]
                         )
@@ -613,19 +617,26 @@ extension ContentViewModel {
             requestID: UUID
         ) {
             deferredWaveformStartTask?.cancel()
+            let priorityFrameWindow = resolvedWaveformPriorityFrameWindow()
             let request = WaveformAsyncAssetLoadRequest(
                 requestID: requestID,
                 asset: asset,
                 sourceID: sourceID,
                 cacheKey: cacheKey,
                 durationHint: videoState.duration > 0 ? videoState.duration : nil,
-                fps: videoState.fps
+                fps: videoState.fps,
+                priorityFrameWindow: priorityFrameWindow
             )
             logAutomation(
                 "waveform_load_started",
                 fields: [
                     "filename": .string(sourceID),
                     "source": .string("photo_library"),
+                    "priority_start_frame": .int(priorityFrameWindow?.startFrame ?? -1),
+                    "priority_end_frame": .int(priorityFrameWindow?.endFrame ?? -1),
+                    "timeline_total_frames": .int(
+                        max(videoState.totalFrames, nleTimelineTotalFrames)
+                    ),
                     "status": .string("loading"),
                     "async": .bool(true)
                 ]
@@ -638,6 +649,27 @@ extension ContentViewModel {
                     self?.applyWaveformLoadResult(result, filename: sourceID)
                 }
             }
+        }
+
+        func resolvedWaveformPriorityFrameWindow(
+            minimumVisibleSeconds: TimeInterval = 8
+        ) -> AudioWaveformExtractor.PriorityFrameWindow? {
+            let totalFrames = max(videoState.totalFrames, nleTimelineTotalFrames)
+            let fps = videoState.normalizedFPS
+            let priorityDuration = max(
+                minimumVisibleSeconds,
+                editorInterfaceSettings.zoomWindowDurationSeconds * 2
+            )
+            let priorityFrameCount = FrameTimeQuantizer.frameCount(
+                duration: priorityDuration,
+                fps: fps
+            )
+            return AudioWaveformExtractor.priorityFrameWindow(
+                centerFrame: videoState.currentFrame,
+                totalFrames: totalFrames,
+                framesPerSecond: fps,
+                windowFrameCount: priorityFrameCount
+            )
         }
 
         func applyWaveformLoadResult(_ result: WaveformAsyncLoadResult, filename: String) {
@@ -691,6 +723,14 @@ extension ContentViewModel {
             let mainActorApplyElapsedMS = max(
                 0,
                 (ProcessInfo.processInfo.systemUptime - applyStartedUptime) * 1_000
+            )
+            WaveformTimelineCoverageDiagnostics.record(
+                reason: "waveform_loaded",
+                peaks: resolvedWaveformPeaks,
+                cache: resolvedWaveformCache,
+                totalFrames: videoState.totalFrames,
+                fps: videoState.normalizedFPS,
+                speechRanges: waveformSpeechRanges
             )
             logAutomation(
                 "waveform_loaded",
@@ -943,6 +983,14 @@ extension ContentViewModel {
                     detectorLabel: result.extraction.detectorLabel
                 )
             finishWaveformSpeechRegionDisplayProgress(requestID: result.requestID)
+            WaveformTimelineCoverageDiagnostics.record(
+                reason: "vad_loaded",
+                peaks: waveformPeaks,
+                cache: waveformCache,
+                totalFrames: videoState.totalFrames,
+                fps: videoState.normalizedFPS,
+                speechRanges: waveformSpeechRanges
+            )
             logAutomation(
                 "waveform_speech_region_loaded",
                 fields: [

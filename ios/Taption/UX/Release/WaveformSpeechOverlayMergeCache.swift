@@ -12,7 +12,9 @@ nonisolated struct WaveformSpeechOverlayMergeSignature: Equatable, Sendable {
 
     init(speechRanges: [WaveformSpeechRange], fps: Double) {
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
-        fpsMilliframe = Int64((normalizedFPS * 1_000).rounded())
+        fpsMilliframe = Int64(
+            FrameTimeQuantizer.rateCacheKey(fps: normalizedFPS)
+        )
         ranges = speechRanges.map { range in
             RangeSignature(
                 startMicros: Int64((range.start * 1_000_000).rounded()),

@@ -202,7 +202,7 @@ enum BurnedSubtitleVideoExportRenderer {
             fps > 0 ? fps : Double(trackFrameRate)
         )
         let durationValue = (try? await asset.load(.duration)) ?? .zero
-        let duration = validDuration(durationValue).seconds
+        let duration = FrameTimeQuantizer.seconds(from: validDuration(durationValue))
         let baseName = sanitizedStem(
             URL(fileURLWithPath: sourceDisplayName).deletingPathExtension().lastPathComponent.isEmpty
                 ? fallbackBaseName
@@ -406,7 +406,10 @@ enum BurnedSubtitleVideoExportRenderer {
                 FrameClockSync.frame(for: source.startTime, fps: normalizedFPS, mode: .floor)
             )
             guard startFrame < durationFrame else { return nil }
-            let safeEndTime = max(source.endTime, source.startTime + 1 / normalizedFPS)
+            let safeEndTime = max(
+                source.endTime,
+                source.startTime + FrameTimeQuantizer.frameDurationSeconds(fps: normalizedFPS)
+            )
             let endFrameExclusive = min(
                 durationFrame,
                 max(startFrame + 1, FrameClockSync.frame(for: safeEndTime, fps: normalizedFPS, mode: .ceil))
@@ -701,7 +704,9 @@ enum BurnedSubtitleVideoExportRenderer {
                         scaledSource = source
                     }
 
-                    guard let overlay = timeline.overlay(at: request.compositionTime.seconds) else {
+                    guard let overlay = timeline.overlay(
+                        at: FrameTimeQuantizer.seconds(from: request.compositionTime)
+                    ) else {
                         request.finish(with: scaledSource.cropped(to: renderRect), context: nil)
                         return
                     }
@@ -851,8 +856,8 @@ enum BurnedSubtitleVideoExportRenderer {
     }
 
     private nonisolated static func validDuration(_ duration: CMTime) -> CMTime {
-        guard duration.isValid, duration.isNumeric, duration.seconds.isFinite, duration.seconds > 0 else {
-            return CMTime(seconds: 1, preferredTimescale: 600)
+        guard FrameTimeQuantizer.seconds(from: duration) > 0 else {
+            return FrameTimeQuantizer.cmTime(seconds: 1, preferredTimescale: 600)
         }
         return duration
     }

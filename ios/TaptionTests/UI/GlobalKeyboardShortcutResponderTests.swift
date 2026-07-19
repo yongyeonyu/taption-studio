@@ -32,6 +32,29 @@ struct GlobalKeyboardShortcutResponderTests {
         )
     }
 
+    @Test func heldVerticalAndSplitArrowsAccelerateInBoundedSteps() {
+        #expect(
+            GlobalKeyboardArrowHoldAccelerationPolicy.verticalSelectionStride(
+                repeatTick: 0
+            ) == 1
+        )
+        #expect(
+            GlobalKeyboardArrowHoldAccelerationPolicy.verticalSelectionStride(
+                repeatTick: 12
+            ) == 2
+        )
+        #expect(
+            GlobalKeyboardArrowHoldAccelerationPolicy.verticalSelectionStride(
+                repeatTick: 32
+            ) == 3
+        )
+        #expect(
+            GlobalKeyboardArrowHoldAccelerationPolicy.splitCharacterStride(
+                repeatTick: 32
+            ) == 3
+        )
+    }
+
     @Test func teardownClearsShortcutCallbacks() {
         let responder = GlobalKeyboardShortcutResponder()
 

@@ -115,7 +115,7 @@ final class ProjectThumbnailProvider {
         generator.maximumSize = posterSize
         // Tolerant seek near t=0: a nearby keyframe is fine for a poster and far
         // cheaper than an exact (`.zero` tolerance) decode.
-        let tolerance = CMTime(seconds: 1, preferredTimescale: 600)
+        let tolerance = FrameTimeQuantizer.cmTime(seconds: 1, preferredTimescale: 600)
         generator.requestedTimeToleranceBefore = tolerance
         generator.requestedTimeToleranceAfter = tolerance
 
@@ -126,13 +126,18 @@ final class ProjectThumbnailProvider {
            let nominalFrameRate = try? await track.load(.nominalFrameRate),
            nominalFrameRate.isFinite,
            nominalFrameRate > 0 {
-            requestedSeconds = Double(frame) / Double(nominalFrameRate)
+            requestedSeconds = FrameTimeQuantizer.time(
+                for: frame,
+                fps: Double(nominalFrameRate)
+            )
         } else {
             requestedSeconds = 0.1
         }
-        let duration = (try? await asset.load(.duration).seconds) ?? requestedSeconds
+        let duration = (try? await asset.load(.duration))
+            .map { FrameTimeQuantizer.seconds(from: $0) }
+            ?? requestedSeconds
         let latestUsableTime = max(0.1, duration - 0.1)
-        let time = CMTime(
+        let time = FrameTimeQuantizer.cmTime(
             seconds: min(max(0.1, requestedSeconds), latestUsableTime),
             preferredTimescale: 600
         )

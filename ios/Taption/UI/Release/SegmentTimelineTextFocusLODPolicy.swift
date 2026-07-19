@@ -31,8 +31,14 @@ nonisolated enum SegmentTimelineTextFocusLODWiring {
     static let focusHalfSpanSeconds: Double = 12
 
     static func focusHalfSpanFrames(fps: Double) -> Int {
-        let normalizedFPS = fps.isFinite && fps > 0 ? fps : 30
-        return max(1, Int((focusHalfSpanSeconds * normalizedFPS).rounded()))
+        max(
+            1,
+            FrameTimeQuantizer.frame(
+                for: focusHalfSpanSeconds,
+                fps: fps,
+                mode: .nearest
+            )
+        )
     }
 
     /// Quantizes the playhead frame to half-span buckets so the text

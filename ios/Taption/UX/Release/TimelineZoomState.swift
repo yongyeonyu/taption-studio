@@ -36,7 +36,7 @@ struct TimelineZoomState: Equatable, Sendable {
     private(set) var isPinchInteractionActive = false
 
     init(scale: Double = Self.fitScale) {
-        let clampedScale = Self.clampedScale(scale)
+        let clampedScale = Self.canonicalDisplayScale(scale)
         self.scale = clampedScale
         self.interactionStartScale = clampedScale
     }
@@ -143,7 +143,7 @@ struct TimelineZoomState: Equatable, Sendable {
 
     mutating func zoomToScale(_ targetScale: Double, probeSource: String = "unspecified") {
         Self.pendingMutationSource = probeSource
-        scale = Self.clampedScale(targetScale)
+        scale = Self.canonicalDisplayScale(targetScale)
         interactionStartScale = scale
         isPinchInteractionActive = false
     }
@@ -280,6 +280,14 @@ struct TimelineZoomState: Equatable, Sendable {
 
     static func clampedScale(_ value: Double) -> Double {
         min(Self.maximumScale, max(Self.fitScale, value))
+    }
+
+    /// A displayed 0% is a behavioral contract, not merely rounded chrome.
+    /// Collapse every scale that rounds to 0% onto the exact fit scale so the
+    /// viewport, low-zoom LOD, and overview seek policy cannot disagree.
+    static func canonicalDisplayScale(_ value: Double) -> Double {
+        let clamped = clampedScale(value)
+        return displayPercent(forScale: clamped) == 0 ? fitScale : clamped
     }
 
     static func oneFrameRulerScale(

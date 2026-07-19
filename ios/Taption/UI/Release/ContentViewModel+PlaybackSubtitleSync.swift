@@ -523,7 +523,10 @@ extension ContentViewModel {
         }
         let fps = max(videoState.normalizedFPS, 1)
         let boundaryFrame = projection?.lowerBound ?? currentFrame
-        let elapsedMS = Double(max(0, currentFrame - boundaryFrame)) / fps * 1_000
+        let elapsedMS = FrameTimeQuantizer.time(
+            for: max(0, currentFrame - boundaryFrame),
+            fps: fps
+        ) * 1_000
         logAutomation(
             "edit_mode_highlight_handoff",
             fields: [

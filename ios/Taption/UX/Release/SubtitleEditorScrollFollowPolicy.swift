@@ -78,7 +78,7 @@ nonisolated enum SubtitleEditorPlaybackHighlightPolicy {
         isPlaying: Bool,
         hasActiveEditingSession: Bool
     ) -> Bool {
-        !isPlaying || hasActiveEditingSession
+        true
     }
 }
 

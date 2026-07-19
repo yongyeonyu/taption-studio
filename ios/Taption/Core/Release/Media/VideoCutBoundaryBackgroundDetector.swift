@@ -212,11 +212,11 @@ nonisolated enum VideoCutBoundaryVerificationPolicy {
         audioConfirmRadiusFrames: Int? = nil
     ) -> VideoCutBoundaryVerificationResult {
         let clampedFrame = min(max(1, provisionalFrame), max(1, totalFrames - 1))
-        let fps = FrameClockSync.normalizeFPS(sourceFPS)
+        let fps = FrameTimeQuantizer.normalizeFPS(sourceFPS)
         let pending = VideoCutBoundaryVerificationResult(
             frame: clampedFrame,
             provisionalFrame: clampedFrame,
-            timelineSeconds: Double(clampedFrame) / fps,
+            timelineSeconds: FrameTimeQuantizer.time(for: clampedFrame, fps: fps),
             status: .refinePending,
             rejectionReason: nil
         )
@@ -252,7 +252,7 @@ nonisolated enum VideoCutBoundaryVerificationPolicy {
         }
 
         let resolvedFrame = min(max(1, transition.current.frame), max(1, totalFrames - 1))
-        let timelineSeconds = Double(resolvedFrame) / fps
+        let timelineSeconds = FrameTimeQuantizer.time(for: resolvedFrame, fps: fps)
         let baseResult = { (
             _ status: VideoCutBoundaryVerificationResult.Status,
             _ reason: VideoCutBoundaryVerificationResult.RejectionReason?
@@ -280,7 +280,7 @@ nonisolated enum VideoCutBoundaryVerificationPolicy {
                 return VideoCutBoundaryVerificationResult(
                     frame: midpointFrame,
                     provisionalFrame: clampedFrame,
-                    timelineSeconds: Double(midpointFrame) / fps,
+                    timelineSeconds: FrameTimeQuantizer.time(for: midpointFrame, fps: fps),
                     status: .confirmed,
                     rejectionReason: nil
                 )
@@ -296,7 +296,10 @@ nonisolated enum VideoCutBoundaryVerificationPolicy {
            transition.lumaDelta < 0.10 {
             // Same-shot visually, but a real edit cut on a talking-head clip lands
             // on an audio pause. Rescue it when a speech edge is nearby.
-            let audioRadius = audioConfirmRadiusFrames ?? max(4, Int((fps * 0.15).rounded()))
+            let audioRadius = audioConfirmRadiusFrames ?? max(
+                4,
+                FrameTimeQuantizer.frame(for: 0.15, fps: fps, mode: .nearest)
+            )
             let audio = VideoCutBoundaryAudioConfirmationPolicy.confirm(
                 provisionalFrame: resolvedFrame,
                 speechRanges: speechRanges,
@@ -308,7 +311,7 @@ nonisolated enum VideoCutBoundaryVerificationPolicy {
                 return VideoCutBoundaryVerificationResult(
                     frame: confirmedFrame,
                     provisionalFrame: clampedFrame,
-                    timelineSeconds: Double(confirmedFrame) / fps,
+                    timelineSeconds: FrameTimeQuantizer.time(for: confirmedFrame, fps: fps),
                     status: .audioConfirmed,
                     rejectionReason: nil
                 )
@@ -430,10 +433,13 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
             )
         }
 
-        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        let normalizedFPS = FrameTimeQuantizer.normalizeFPS(fps)
         let times = sampleTimes(duration: duration, maximumSampleCount: maximumSampleCount)
         let samples = await imageSamples(from: asset, times: times, fps: normalizedFPS)
-        let minimumDistance = max(12, Int((normalizedFPS * 0.45).rounded()))
+        let minimumDistance = max(
+            12,
+            FrameTimeQuantizer.frame(for: 0.45, fps: normalizedFPS, mode: .nearest)
+        )
         let frames = VideoCutBoundaryDetectionPolicy.detectedFrames(
             from: samples,
             totalFrames: totalFrames,
@@ -488,7 +494,7 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
         onResolvedBoundary: (@Sendable (_ frame: Int, _ boundaryIndex: Int) async -> Void)? = nil
     ) async -> VideoCutBoundaryDetectionResult {
         let started = Date()
-        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        let normalizedFPS = FrameTimeQuantizer.normalizeFPS(fps)
         guard totalFrames > 1, duration > 0, normalizedFPS > 0 else {
             onProgress?(1)
             return VideoCutBoundaryDetectionResult(
@@ -571,7 +577,13 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
         let interval = max(targetInterval, effectiveInterval)
         let coarseTimes = (0..<coarseCount).map { index -> NSValue in
             let seconds = min(duration, (Double(index) + 0.5) * effectiveInterval)
-            return NSValue(time: CMTime(seconds: seconds, preferredTimescale: 600))
+            return NSValue(
+                time: FrameTimeQuantizer.cmTime(
+                    for: seconds,
+                    fps: normalizedFPS,
+                    mode: .nearest
+                )
+            )
         }
         // Coarse pass is ~60% of the work, fine pass ~40%.
         let coarseSamples = await imageSamples(
@@ -595,7 +607,14 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
 
         // Fine pass: frame-step a window spanning the coarse interval on each side of
         // every provisional boundary, then snap to the peak transition frame.
-        let fineRadiusFrames = max(2, Int((interval * normalizedFPS).rounded()) + 2)
+        let fineRadiusFrames = max(
+            2,
+            FrameTimeQuantizer.frame(
+                for: interval,
+                fps: normalizedFPS,
+                mode: .nearest
+            ) + 2
+        )
         let clampedMaxFrame = max(1, totalFrames - 1)
         // Stride-2 fine sampling (owner: seek path "많이 느림"): zero-tolerance
         // seeks are the dominant cost, and refinedCutFrame accepts adjacent
@@ -617,12 +636,7 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
                 by: 2
             ).map { min(max(0, $0), clampedMaxFrame) }
             let windowTimes = Array(Set(windowFrames)).sorted().map { frame in
-                NSValue(
-                    time: CMTime(
-                        seconds: Double(frame) / normalizedFPS,
-                        preferredTimescale: 60_000
-                    )
-                )
+                NSValue(time: FrameTimeQuantizer.cmTime(for: frame, fps: normalizedFPS))
             }
             let window = await imageSamples(
                 from: asset,
@@ -684,10 +698,17 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
     /// rapid consecutive cuts are not merged; at the default it keeps the
     /// conservative ~0.45s spacing (owner gap #4). Pure/testable.
     static func nonMaximumSuppressionFrames(fps: Double, precisionStep: Int) -> Int {
-        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        let normalizedFPS = FrameTimeQuantizer.normalizeFPS(fps)
         let step = Double(max(-10, min(10, precisionStep)))
         let nmsSeconds = max(0.1, 0.45 - max(0, step) * 0.035)
-        return max(3, Int((normalizedFPS * nmsSeconds).rounded()))
+        return max(
+            3,
+            FrameTimeQuantizer.frame(
+                for: nmsSeconds,
+                fps: normalizedFPS,
+                mode: .nearest
+            )
+        )
     }
 
     private static func sampleTimes(duration: TimeInterval, maximumSampleCount: Int) -> [NSValue] {
@@ -695,7 +716,9 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
         let step = duration / Double(count)
         return (0..<count).map { index in
             let seconds = min(duration, (Double(index) + 0.5) * step)
-            return NSValue(time: CMTime(seconds: seconds, preferredTimescale: 600))
+            return NSValue(
+                time: FrameTimeQuantizer.cmTime(seconds: seconds, preferredTimescale: 600)
+            )
         }
     }
 
@@ -713,7 +736,7 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
             return (center - searchRadiusFrames)...(center + searchRadiusFrames)
         }.map { min(max(0, $0), clampedMaxFrame) })
         let times = frames.sorted().map { frame in
-            NSValue(time: CMTime(seconds: Double(frame) / fps, preferredTimescale: 60_000))
+            NSValue(time: FrameTimeQuantizer.cmTime(for: frame, fps: fps))
         }
         return await imageSamples(
             from: asset,
@@ -761,16 +784,26 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
             guard reader.startReading() else { return nil }
 
             var samples: [VideoCutBoundaryDetectionSample] = []
-            samples.reserveCapacity(Int((duration * fps).rounded()) + 16)
+            samples.reserveCapacity(
+                FrameTimeQuantizer.frameCount(
+                    duration: duration,
+                    fps: fps,
+                    mode: .ceil
+                ) + 16
+            )
             var lastReportedProgressPercent = -1
             while !Task.isCancelled, let sampleBuffer = output.copyNextSampleBuffer() {
                 guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { continue }
-                let seconds = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
-                guard seconds.isFinite else { continue }
+                let presentationTime = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
+                let seconds = FrameTimeQuantizer.seconds(from: presentationTime)
                 guard let features = features(fromPixelBuffer: pixelBuffer) else { continue }
                 samples.append(
                     VideoCutBoundaryDetectionSample(
-                        frame: max(0, FrameClockSync.frame(for: seconds, fps: fps)),
+                        frame: FrameTimeQuantizer.frame(
+                            for: presentationTime,
+                            fps: fps,
+                            mode: .nearest
+                        ),
                         luma: features.luma,
                         edge: features.edge,
                         lumaHistogram: features.lumaHistogram,
@@ -902,8 +935,14 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
         from asset: AVAsset,
         times: [NSValue],
         fps: Double,
-        requestedTimeToleranceBefore: CMTime = CMTime(seconds: 0.08, preferredTimescale: 600),
-        requestedTimeToleranceAfter: CMTime = CMTime(seconds: 0.08, preferredTimescale: 600),
+        requestedTimeToleranceBefore: CMTime = FrameTimeQuantizer.cmTime(
+            seconds: 0.08,
+            preferredTimescale: 600
+        ),
+        requestedTimeToleranceAfter: CMTime = FrameTimeQuantizer.cmTime(
+            seconds: 0.08,
+            preferredTimescale: 600
+        ),
         onProgress: (@Sendable (Double) -> Void)? = nil
     ) async -> [VideoCutBoundaryDetectionSample] {
         await withCheckedContinuation { continuation in
@@ -944,7 +983,11 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
                         return
                     }
                     let time = actualTime.isValid ? actualTime : requestedTime
-                    let frame = max(0, FrameClockSync.frame(for: time.seconds, fps: fps))
+                    let frame = FrameTimeQuantizer.frame(
+                        for: time,
+                        fps: fps,
+                        mode: .nearest
+                    )
                     let sample = VideoCutBoundaryDetectionSample(
                         frame: frame,
                         luma: features.luma,

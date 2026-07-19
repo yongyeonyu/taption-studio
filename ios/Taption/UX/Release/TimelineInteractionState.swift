@@ -65,7 +65,7 @@ final class TimelineInteractionStateStore: ObservableObject {
     ) {
         pendingZoomScalePropagation?.cancel()
         pendingZoomScalePropagation = nil
-        let resolvedScale = TimelineZoomState.clampedScale(scale)
+        let resolvedScale = TimelineZoomState.canonicalDisplayScale(scale)
         guard zoomState.scale != resolvedScale else { return }
         zoomState.zoomToScale(resolvedScale, probeSource: probeSource)
     }

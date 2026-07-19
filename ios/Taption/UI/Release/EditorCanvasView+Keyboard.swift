@@ -1570,13 +1570,41 @@ extension EditorCanvasView {
 
     func recordHardwareKeyboardDisconnect() {
         let _ = logKeyboardLifecycleFunction()
+        let wasEditing = editorMode.isEditing
+            || editingTimelineSubtitleID != nil
+            || editingSubtitleEditorID != nil
+        let hadKeyboardRetention = textInputNavigationController.isKeyboardRetentionActive
+        let hadPendingTransfer = textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil
+
+        // Tear down every text-input owner while the hardware-keyboard
+        // suppression view is still active. Flipping the connection flag first
+        // exposes the hidden retention field's normal inputView and raises the
+        // software keyboard without a visible editor.
+        if wasEditing || hadKeyboardRetention || hadPendingTransfer {
+            textInputNavigationController.beginExplicitKeyboardHideRequest(
+                for: editingTimelineSubtitleID ?? editingSubtitleEditorID ?? selectedSubtitleID
+            )
+            cancelDeferredSubtitleEditTextFocusForExplicitKeyboardHide()
+            if wasEditing {
+                dismissActiveSubtitleEditor()
+            } else {
+                textInputNavigationController.cancelPendingSubtitleEditorTransfer()
+            }
+            editorMode = .normal(selectedID: selectedSubtitleID)
+        }
         isHardwareKeyboardConnected = false
         keyboardHeight = 0
         logEditorInteractionTrace(
             action: "hardware_keyboard_activity",
             phase: "disconnected",
             source: "gc_keyboard_disconnected",
-            fields: ["hardware_keyboard_present": .bool(false)],
+            fields: [
+                "hardware_keyboard_present": .bool(false),
+                "returned_to_normal_mode": .bool(wasEditing || hadKeyboardRetention || hadPendingTransfer),
+                "had_editing_session": .bool(wasEditing),
+                "had_keyboard_retention": .bool(hadKeyboardRetention),
+                "had_pending_transfer": .bool(hadPendingTransfer)
+            ],
             flush: true
         )
     }

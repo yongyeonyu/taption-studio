@@ -175,7 +175,7 @@ enum AV1ReaderWriterHEVCTranscoder {
             )
         }
 
-        let durationSeconds = max(duration.seconds, 0.001)
+        let durationSeconds = max(FrameTimeQuantizer.seconds(from: duration), 0.001)
         var wroteAnyFrame = false
 
         while true {
@@ -216,7 +216,10 @@ enum AV1ReaderWriterHEVCTranscoder {
             }
 
             wroteAnyFrame = true
-            let progress = min(max(presentationTime.seconds / durationSeconds, 0.02), 0.98)
+            let progress = min(
+                max(FrameTimeQuantizer.seconds(from: presentationTime) / durationSeconds, 0.02),
+                0.98
+            )
             await progressHandler(progress)
         }
 

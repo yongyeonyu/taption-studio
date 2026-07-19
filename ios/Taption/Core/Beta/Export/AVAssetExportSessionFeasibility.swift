@@ -255,7 +255,7 @@ enum AVAssetExportSessionFeasibility {
                 preferredTransform: videoTrackLoaded?.1 ?? .identity
             ),
             nominalFrameRate: Double(videoTrackLoaded?.2 ?? 0),
-            durationSeconds: validDuration(duration).seconds
+            durationSeconds: FrameTimeQuantizer.seconds(from: validDuration(duration))
         )
     }
 
@@ -298,8 +298,8 @@ enum AVAssetExportSessionFeasibility {
     }
 
     private nonisolated static func validDuration(_ duration: CMTime) -> CMTime {
-        guard duration.isValid, duration.isNumeric, duration.seconds.isFinite, duration.seconds > 0 else {
-            return CMTime(seconds: 1, preferredTimescale: 600)
+        guard FrameTimeQuantizer.seconds(from: duration) > 0 else {
+            return FrameTimeQuantizer.cmTime(seconds: 1, preferredTimescale: 600)
         }
         return duration
     }

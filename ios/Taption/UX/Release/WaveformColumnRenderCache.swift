@@ -30,7 +30,9 @@ nonisolated struct WaveformColumnRenderSignature: Equatable, Hashable, Sendable 
     ) {
         sourceID = cache.descriptor.sourceID
         durationMicros = Int64((cache.descriptor.duration * 1_000_000).rounded())
-        fpsMilliframe = Int64((cache.descriptor.fps * 1_000).rounded())
+        fpsMilliframe = Int64(
+            FrameTimeQuantizer.rateCacheKey(fps: cache.descriptor.fps)
+        )
         sourcePeakCount = cache.descriptor.sourcePeakCount
         sourcePointsPerSecondMilli = Int64((cache.descriptor.sourcePointsPerSecond * 1_000).rounded())
         levelSignature = cache.levels.map {

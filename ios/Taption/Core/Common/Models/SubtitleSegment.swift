@@ -174,21 +174,19 @@ nonisolated struct SubtitleSegment: Identifiable, Equatable, Codable, Sendable {
     }
 
     /// Frame-native retiming: snaps both edges onto the clip frame grid and
-    /// guarantees a `>= 1 frame` duration, so stored seconds always satisfy
-    /// `start/end == Double(frame) / fps`. Interactive gen/edit paths should
+    /// guarantees a `>= 1 frame` duration, so stored seconds always satisfy the
+    /// canonical `FrameTimeQuantizer` frame grid. Interactive gen/edit paths should
     /// prefer this over the seconds `updatingTiming(start:end:)` seam, whose
-    /// `+0.1 s` minimum is fps-dependent and un-aligns short edits. Uses pure
-    /// arithmetic mirroring `FrameClockSync.time(for:fps:)` to avoid pulling a
-    /// UX-layer dependency into the model.
+    /// `+0.1 s` minimum is fps-dependent and un-aligns short edits.
     func updatingTiming(startFrame: Int, endFrame: Int, fps: Double) -> SubtitleSegment {
-        let safeFPS: Double = (fps.isFinite && fps > 0) ? min(max(fps, 1), 240) : 30
+        let safeFPS = FrameTimeQuantizer.normalizeFPS(fps)
         let clampedStartFrame = max(0, startFrame)
         let clampedEndFrame = max(clampedStartFrame + 1, endFrame)
         return SubtitleSegment(
             id: id,
             index: index,
-            start: Double(clampedStartFrame) / safeFPS,
-            end: Double(clampedEndFrame) / safeFPS,
+            start: FrameTimeQuantizer.time(for: clampedStartFrame, fps: safeFPS),
+            end: FrameTimeQuantizer.time(for: clampedEndFrame, fps: safeFPS),
             text: text,
             speaker: speaker,
             speakerLineAssignments: speakerLineAssignments,

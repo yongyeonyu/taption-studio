@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 
 nonisolated struct WaveformCacheDescriptor: Equatable, Sendable {
     nonisolated static let schema = "taption.waveform.low_resolution_cache.v1"
@@ -8,6 +9,225 @@ nonisolated struct WaveformCacheDescriptor: Equatable, Sendable {
     let fps: Double
     let sourcePeakCount: Int
     let sourcePointsPerSecond: Double
+}
+
+nonisolated struct WaveformTimelineCoverageDiagnostics: Equatable, Sendable {
+    private static let logger = Logger(
+        subsystem: "com.taption.app",
+        category: "WaveformCoverage"
+    )
+
+    let totalFrames: Int
+    let canonicalDuration: TimeInterval
+    let descriptorDuration: TimeInterval
+    let descriptorEndFrame: Int
+    let peakCoverageEndFrame: Int
+    let endpointDeltaFrames: Int
+    let peakCount: Int
+    let sourcePointsPerSecond: Double
+    let lastNonzeroPeakIndex: Int?
+    let lastNonzeroFrame: Int
+    let lastAudiblePeakIndex: Int?
+    let lastAudibleFrame: Int
+    let trailingSilentFrames: Int
+    let trailingSilentSeconds: TimeInterval
+    let tailMaximumPeak: Float
+    let speechRangeCount: Int
+    let lastSpeechEndFrame: Int
+    let vadRangeOutsideTimelineCount: Int
+    let isWaveformCoverageExact: Bool
+    let isVADWithinTimeline: Bool
+    let fpsSignature: String
+
+    static func evaluate(
+        peaks: [Float],
+        descriptorDuration: TimeInterval,
+        sourcePointsPerSecond: Double,
+        totalFrames: Int,
+        fps: Double,
+        speechRanges: [WaveformSpeechRange],
+        audibleThreshold: Float = 0.002
+    ) -> WaveformTimelineCoverageDiagnostics {
+        let resolvedFPS = FrameTimeQuantizer.normalizeFPS(fps)
+        let resolvedTotalFrames = max(0, totalFrames)
+        let canonicalDuration = FrameTimeQuantizer.time(
+            for: resolvedTotalFrames,
+            fps: resolvedFPS
+        )
+        let resolvedDescriptorDuration = descriptorDuration.isFinite
+            && descriptorDuration > 0
+            ? descriptorDuration
+            : canonicalDuration
+        let resolvedPointsPerSecond = sourcePointsPerSecond.isFinite
+            && sourcePointsPerSecond > 0
+            ? sourcePointsPerSecond
+            : (
+                resolvedDescriptorDuration > 0
+                    ? Double(peaks.count) / resolvedDescriptorDuration
+                    : 0
+            )
+        let descriptorEndFrame = FrameTimeQuantizer.frameCount(
+            duration: resolvedDescriptorDuration,
+            fps: resolvedFPS,
+            mode: .nearest
+        )
+        let peakCoverageDuration = resolvedPointsPerSecond > 0
+            ? Double(peaks.count) / resolvedPointsPerSecond
+            : resolvedDescriptorDuration
+        let peakCoverageEndFrame = FrameTimeQuantizer.frameCount(
+            duration: peakCoverageDuration,
+            fps: resolvedFPS,
+            mode: .nearest
+        )
+        let endpointDeltaFrames = peakCoverageEndFrame - resolvedTotalFrames
+
+        var lastNonzeroPeakIndex: Int?
+        var lastAudiblePeakIndex: Int?
+        for index in peaks.indices.reversed() {
+            let peak = peaks[index]
+            guard peak.isFinite else { continue }
+            let magnitude = abs(peak)
+            if lastNonzeroPeakIndex == nil, magnitude > 0 {
+                lastNonzeroPeakIndex = index
+            }
+            if magnitude >= audibleThreshold {
+                lastAudiblePeakIndex = index
+                break
+            }
+        }
+
+        func endFrame(forPeakAt index: Int?) -> Int {
+            guard let index, !peaks.isEmpty else { return 0 }
+            let endPosition = Double(index + 1) / Double(peaks.count)
+            let endTime = resolvedDescriptorDuration * endPosition
+            return FrameTimeQuantizer.clampedFrame(
+                FrameTimeQuantizer.frame(
+                    for: endTime,
+                    fps: resolvedFPS,
+                    mode: .ceil
+                ),
+                totalFrames: resolvedTotalFrames
+            )
+        }
+
+        let lastNonzeroFrame = endFrame(forPeakAt: lastNonzeroPeakIndex)
+        let lastAudibleFrame = endFrame(forPeakAt: lastAudiblePeakIndex)
+        let trailingSilentFrames = max(0, resolvedTotalFrames - lastAudibleFrame)
+        let trailingSilentSeconds = FrameTimeQuantizer.time(
+            for: trailingSilentFrames,
+            fps: resolvedFPS
+        )
+        let tailPeakCount = min(
+            peaks.count,
+            max(1, Int(ceil(resolvedPointsPerSecond * 5)))
+        )
+        let tailMaximumPeak = peaks.suffix(tailPeakCount).reduce(Float.zero) { current, peak in
+            guard peak.isFinite else { return current }
+            return max(current, abs(peak))
+        }
+
+        let lastSpeechEndFrame = speechRanges.reduce(0) { current, range in
+            max(
+                current,
+                FrameTimeQuantizer.frame(
+                    for: range.end,
+                    fps: resolvedFPS,
+                    mode: .ceil
+                )
+            )
+        }
+        let oneFrameDuration = FrameTimeQuantizer.frameDurationSeconds(fps: resolvedFPS)
+        let vadRangeOutsideTimelineCount = speechRanges.reduce(0) { count, range in
+            let isOutside = !range.start.isFinite
+                || !range.end.isFinite
+                || range.start < -oneFrameDuration
+                || range.end > canonicalDuration + oneFrameDuration
+            return count + (isOutside ? 1 : 0)
+        }
+        let isWaveformCoverageExact = abs(descriptorEndFrame - resolvedTotalFrames) <= 1
+            && abs(endpointDeltaFrames) <= 1
+        let isVADWithinTimeline = vadRangeOutsideTimelineCount == 0
+
+        return WaveformTimelineCoverageDiagnostics(
+            totalFrames: resolvedTotalFrames,
+            canonicalDuration: canonicalDuration,
+            descriptorDuration: resolvedDescriptorDuration,
+            descriptorEndFrame: descriptorEndFrame,
+            peakCoverageEndFrame: peakCoverageEndFrame,
+            endpointDeltaFrames: endpointDeltaFrames,
+            peakCount: peaks.count,
+            sourcePointsPerSecond: resolvedPointsPerSecond,
+            lastNonzeroPeakIndex: lastNonzeroPeakIndex,
+            lastNonzeroFrame: lastNonzeroFrame,
+            lastAudiblePeakIndex: lastAudiblePeakIndex,
+            lastAudibleFrame: lastAudibleFrame,
+            trailingSilentFrames: trailingSilentFrames,
+            trailingSilentSeconds: trailingSilentSeconds,
+            tailMaximumPeak: tailMaximumPeak,
+            speechRangeCount: speechRanges.count,
+            lastSpeechEndFrame: min(lastSpeechEndFrame, resolvedTotalFrames),
+            vadRangeOutsideTimelineCount: vadRangeOutsideTimelineCount,
+            isWaveformCoverageExact: isWaveformCoverageExact,
+            isVADWithinTimeline: isVADWithinTimeline,
+            fpsSignature: FrameTimeQuantizer.rateSignature(fps: resolvedFPS)
+        )
+    }
+
+    static func record(
+        reason: String,
+        peaks: [Float],
+        cache: WaveformLowResolutionCache,
+        totalFrames: Int,
+        fps: Double,
+        speechRanges: [WaveformSpeechRange]
+    ) {
+        let result = evaluate(
+            peaks: peaks,
+            descriptorDuration: cache.descriptor.duration,
+            sourcePointsPerSecond: cache.descriptor.sourcePointsPerSecond,
+            totalFrames: totalFrames,
+            fps: fps,
+            speechRanges: speechRanges
+        )
+        let status = result.isWaveformCoverageExact && result.isVADWithinTimeline
+            ? "ok"
+            : "mismatch"
+        AutomationLogger.shared.log(
+            "waveform_timeline_coverage",
+            fields: [
+                "reason": .string(reason),
+                "source_id": .string(cache.descriptor.sourceID),
+                "fps": .double(FrameTimeQuantizer.normalizeFPS(fps)),
+                "fps_signature": .string(result.fpsSignature),
+                "total_frames": .int(result.totalFrames),
+                "canonical_duration": .double(result.canonicalDuration),
+                "descriptor_duration": .double(result.descriptorDuration),
+                "descriptor_end_frame": .int(result.descriptorEndFrame),
+                "peak_coverage_end_frame": .int(result.peakCoverageEndFrame),
+                "endpoint_delta_frames": .int(result.endpointDeltaFrames),
+                "peak_count": .int(result.peakCount),
+                "source_points_per_second": .double(result.sourcePointsPerSecond),
+                "last_nonzero_peak_index": .int(result.lastNonzeroPeakIndex ?? -1),
+                "last_nonzero_frame": .int(result.lastNonzeroFrame),
+                "last_audible_peak_index": .int(result.lastAudiblePeakIndex ?? -1),
+                "last_audible_frame": .int(result.lastAudibleFrame),
+                "trailing_silent_frames": .int(result.trailingSilentFrames),
+                "trailing_silent_seconds": .double(result.trailingSilentSeconds),
+                "tail_maximum_peak": .double(Double(result.tailMaximumPeak)),
+                "speech_range_count": .int(result.speechRangeCount),
+                "last_speech_end_frame": .int(result.lastSpeechEndFrame),
+                "vad_range_outside_timeline_count": .int(
+                    result.vadRangeOutsideTimelineCount
+                ),
+                "waveform_coverage_exact": .bool(result.isWaveformCoverageExact),
+                "vad_within_timeline": .bool(result.isVADWithinTimeline),
+                "status": .string(status)
+            ]
+        )
+        logger.info(
+            "reason=\(reason, privacy: .public) total_frames=\(result.totalFrames) descriptor_end_frame=\(result.descriptorEndFrame) peak_end_frame=\(result.peakCoverageEndFrame) delta_frames=\(result.endpointDeltaFrames) last_audible_frame=\(result.lastAudibleFrame) trailing_silent_frames=\(result.trailingSilentFrames) last_vad_frame=\(result.lastSpeechEndFrame) status=\(status, privacy: .public)"
+        )
+    }
 }
 
 nonisolated struct WaveformCacheLevel: Equatable, Sendable {
@@ -191,10 +411,20 @@ nonisolated struct WaveformLowResolutionCache: Equatable, Sendable {
 
         var columns: [WaveformCacheColumn] = []
         columns.reserveCapacity(safeWidth)
+        let peakCount = level.peaks.count
+        let peakBase = Double(peakCount) * start / descriptor.duration
+        let peakStep = Double(peakCount) * visibleDuration
+            / descriptor.duration
+            / Double(max(1, safeWidth))
         for x in 0..<safeWidth {
             let progress = Double(x) / Double(max(1, safeWidth))
             let time = start + visibleDuration * progress
-            let peakIndex = clampedPeakIndex(time: time, levelPeakCount: level.peaks.count)
+            let peakIndex = resolvedPeakIndex(
+                columnIndex: x,
+                peakBase: peakBase,
+                peakStep: peakStep,
+                peakCount: peakCount
+            )
             let peak = max(0, min(1, abs(level.peaks[peakIndex])))
             let isSpeech = speechRanges.contains { $0.contains(time) }
             columns.append(
@@ -238,7 +468,12 @@ nonisolated struct WaveformLowResolutionCache: Equatable, Sendable {
         var columns: [WaveformCacheColumn] = []
         columns.reserveCapacity(safeWidth)
         for x in 0..<safeWidth {
-            let peakIndex = min(peakCount - 1, max(0, Int(peakBase + Double(x) * peakStep)))
+            let peakIndex = resolvedPeakIndex(
+                columnIndex: x,
+                peakBase: peakBase,
+                peakStep: peakStep,
+                peakCount: peakCount
+            )
             let peak = max(0, min(1, abs(level.peaks[peakIndex])))
             let isSpeech: Bool
             if hasSpeechRanges {
@@ -286,16 +521,19 @@ nonisolated struct WaveformLowResolutionCache: Equatable, Sendable {
 
         if speechRanges.isEmpty {
             return Array(unsafeUninitializedCapacity: safeWidth) { buffer, initializedCount in
-                var peakPosition = peakBase
                 for columnIndex in 0..<safeWidth {
-                    let peakIndex = min(peakCount - 1, max(0, Int(peakPosition)))
+                    let peakIndex = resolvedPeakIndex(
+                        columnIndex: columnIndex,
+                        peakBase: peakBase,
+                        peakStep: peakStep,
+                        peakCount: peakCount
+                    )
                     let peak = peaks[peakIndex]
                     buffer[columnIndex] = WaveformCacheColumn(
                         peak: peak,
                         height: max(1, Int(peak * safeMaxHeight)),
                         isSpeech: false
                     )
-                    peakPosition += peakStep
                 }
                 initializedCount = safeWidth
             }
@@ -310,16 +548,20 @@ nonisolated struct WaveformLowResolutionCache: Equatable, Sendable {
         let timeStep = visibleDuration / Double(max(1, safeWidth))
 
         return Array(unsafeUninitializedCapacity: safeWidth) { buffer, initializedCount in
-            var peakPosition = peakBase
-            var time = start
             var speechIndex = 0
 
             for columnIndex in 0..<safeWidth {
+                let time = start + Double(columnIndex) * timeStep
                 while speechIndex < ranges.count, time >= ranges[speechIndex].end {
                     speechIndex += 1
                 }
 
-                let peakIndex = min(peakCount - 1, max(0, Int(peakPosition)))
+                let peakIndex = resolvedPeakIndex(
+                    columnIndex: columnIndex,
+                    peakBase: peakBase,
+                    peakStep: peakStep,
+                    peakCount: peakCount
+                )
                 let peak = peaks[peakIndex]
                 let isSpeech = speechIndex < ranges.count && ranges[speechIndex].contains(time)
                 buffer[columnIndex] = WaveformCacheColumn(
@@ -327,12 +569,24 @@ nonisolated struct WaveformLowResolutionCache: Equatable, Sendable {
                     height: max(1, Int(peak * safeMaxHeight)),
                     isSpeech: isSpeech
                 )
-
-                peakPosition += peakStep
-                time += timeStep
             }
             initializedCount = safeWidth
         }
+    }
+
+    private func resolvedPeakIndex(
+        columnIndex: Int,
+        peakBase: Double,
+        peakStep: Double,
+        peakCount: Int
+    ) -> Int {
+        guard peakCount > 1 else { return 0 }
+        let position = peakBase + Double(columnIndex) * peakStep
+        let epsilon = max(0.000_000_001, abs(position) * 0.000_000_000_001)
+        return min(
+            peakCount - 1,
+            max(0, Int((position + epsilon).rounded(.down)))
+        )
     }
 
     private func clampedPeakIndex(time: TimeInterval, levelPeakCount: Int) -> Int {

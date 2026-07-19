@@ -539,7 +539,14 @@ struct TimelinePlayheadOverlayView: View {
             // thread the model's primary timeline fps here too.
             allowsClipBoundaryDelete: NLEMulticlipTimelinePlanner.nearestJoinableClipBoundaryTarget(
                 atFrame: positionFrame,
-                toleranceFrames: max(6, Int((videoState.normalizedFPS * 0.75).rounded())),
+                toleranceFrames: max(
+                    6,
+                    FrameTimeQuantizer.frame(
+                        for: 0.75,
+                        fps: videoState.normalizedFPS,
+                        mode: .nearest
+                    )
+                ),
                 in: nleTimelineClips,
                 timelineFPS: videoState.normalizedFPS
             ) != nil,

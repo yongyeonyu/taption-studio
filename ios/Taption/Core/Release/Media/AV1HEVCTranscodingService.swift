@@ -627,7 +627,10 @@ final class AV1HEVCTranscodingService {
             targetSize: targetSize,
             frameDuration: profile.frameDuration,
             fps: profile.fps,
-            expectedFrameCount: max(1, FrameClockSync.frameCount(duration: profile.duration.seconds, fps: profile.fps)),
+            expectedFrameCount: max(
+                1,
+                FrameTimeQuantizer.frameCount(duration: profile.duration, fps: profile.fps)
+            ),
             duration: profile.duration,
             includesAudio: includesAudio,
             videoOnlyOutputURL: videoOnlyOutputURL,
@@ -876,10 +879,15 @@ final class AV1HEVCTranscodingService {
         let outputAsset = Self.previewAsset(for: outputURL)
         let outputDuration = try await outputAsset.load(.duration)
         let fps = FrameClockSync.normalizeFPS(expectedFPS)
-        let expectedFrameCount = max(1, FrameClockSync.frameCount(duration: expectedDuration.seconds, fps: fps))
-        let outputFrameCount = FrameClockSync.frameCount(duration: outputDuration.seconds, fps: fps)
-        let durationDelta = abs(outputDuration.seconds - expectedDuration.seconds)
-        let frameToleranceSeconds = 0.5 / fps
+        let expectedFrameCount = max(
+            1,
+            FrameTimeQuantizer.frameCount(duration: expectedDuration, fps: fps)
+        )
+        let outputFrameCount = FrameTimeQuantizer.frameCount(duration: outputDuration, fps: fps)
+        let expectedDurationSeconds = FrameTimeQuantizer.seconds(from: expectedDuration)
+        let outputDurationSeconds = FrameTimeQuantizer.seconds(from: outputDuration)
+        let durationDelta = abs(outputDurationSeconds - expectedDurationSeconds)
+        let frameToleranceSeconds = FrameTimeQuantizer.time(forFrameCount: 0.5, fps: fps)
         guard outputFrameCount == expectedFrameCount,
               durationDelta <= frameToleranceSeconds else {
             throw NSError(
@@ -890,8 +898,8 @@ final class AV1HEVCTranscodingService {
                     "strategy": strategy.rawValue,
                     "expected_frame_count": expectedFrameCount,
                     "output_frame_count": outputFrameCount,
-                    "expected_duration_seconds": expectedDuration.seconds,
-                    "output_duration_seconds": outputDuration.seconds
+                    "expected_duration_seconds": expectedDurationSeconds,
+                    "output_duration_seconds": outputDurationSeconds
                 ]
             )
         }
@@ -928,10 +936,7 @@ final class AV1HEVCTranscodingService {
             renderSize: renderSize,
             duration: duration,
             fps: fps,
-            frameDuration: CMTime(
-                seconds: 1.0 / fps,
-                preferredTimescale: 600
-            )
+            frameDuration: FrameTimeQuantizer.frameDuration(fps: fps)
         )
     }
 

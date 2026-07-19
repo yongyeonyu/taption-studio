@@ -217,13 +217,16 @@ actor WhisperRecognitionMediaAudioExtractor {
         let reader = try AVAssetReader(asset: asset)
         if let maximumDuration {
             reader.timeRange = CMTimeRange(
-                start: CMTime(seconds: startTime, preferredTimescale: 600),
-                duration: CMTime(seconds: maximumDuration, preferredTimescale: 600)
+                start: FrameTimeQuantizer.cmTime(seconds: startTime, preferredTimescale: 600),
+                duration: FrameTimeQuantizer.cmTime(
+                    seconds: maximumDuration,
+                    preferredTimescale: 600
+                )
             )
         } else if startTime > 0 {
             let duration = try await asset.load(.duration)
             reader.timeRange = CMTimeRange(
-                start: CMTime(seconds: startTime, preferredTimescale: 600),
+                start: FrameTimeQuantizer.cmTime(seconds: startTime, preferredTimescale: 600),
                 end: duration
             )
         }

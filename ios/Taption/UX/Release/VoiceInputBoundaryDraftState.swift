@@ -52,7 +52,7 @@ struct VoiceInputBoundaryDraftState: Equatable, Sendable {
             return String(format: "%.2fs | %d frames", 0.0, 0)
         }
         let frameCount = max(0, candidateRange.upperBound - candidateRange.lowerBound)
-        let duration = Double(frameCount) / fps
+        let duration = FrameTimeQuantizer.time(for: frameCount, fps: fps)
         return String(format: "%.2fs | %d frames", duration, frameCount)
     }
 
@@ -81,6 +81,6 @@ struct VoiceInputBoundaryDraftState: Equatable, Sendable {
             totalFrames: totalFrames,
             fps: fps
         )
-        return "\(FrameClockSync.clockText(frame: position.currentFrame, fps: position.fps)) | F \(position.currentFrame)"
+        return "\(FrameTimeQuantizer.clockText(frame: position.currentFrame, fps: position.fps)) | F \(position.currentFrame)"
     }
 }

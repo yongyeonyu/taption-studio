@@ -9,7 +9,36 @@ nonisolated enum WaveformVideoDurationContract {
         guard totalFrames > 0, fps.isFinite, fps > 0 else {
             return fallback.isFinite ? max(fallback, 0) : 0
         }
-        return FrameClockSync.time(for: totalFrames, fps: fps)
+        return FrameTimeQuantizer.time(for: totalFrames, fps: fps)
+    }
+}
+
+nonisolated struct WaveformAbsoluteFrameCoverage: Equatable, Sendable {
+    let totalFrames: Int
+    let fps: Double
+    let duration: TimeInterval
+
+    init(waveformDuration: TimeInterval, fps: Double) {
+        let resolvedFPS = FrameTimeQuantizer.normalizeFPS(fps)
+        let resolvedTotalFrames = FrameTimeQuantizer.frameCount(
+            duration: waveformDuration,
+            fps: resolvedFPS
+        )
+        self.totalFrames = resolvedTotalFrames
+        self.fps = resolvedFPS
+        self.duration = FrameTimeQuantizer.time(
+            for: resolvedTotalFrames,
+            fps: resolvedFPS
+        )
+    }
+
+    func visibleLayout(
+        for visibleRange: ClosedRange<TimeInterval>
+    ) -> WaveformVisibleRegionLayout? {
+        WaveformVisibleRegionLayout.resolve(
+            visibleRange: visibleRange,
+            waveformDuration: duration
+        )
     }
 }
 

@@ -1,0 +1,9 @@
+{
+  "fps_numerator": 60000,
+  "fps_denominator": 1001,
+  "total_video_frames": 625,
+  "audio_end_frame": 500,
+  "audio_sample_rate": 48000,
+  "pulse_frames": [5, 60, 180, 300, 480],
+  "visual_flash_frames": [5, 60, 180, 300, 480]
+}

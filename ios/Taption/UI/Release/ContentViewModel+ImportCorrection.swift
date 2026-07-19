@@ -335,7 +335,7 @@ extension ContentViewModel {
         fps: Double
     ) -> [SubtitleSegment] {
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
-        let minimumDuration = 1.0 / normalizedFPS
+        let minimumDuration = FrameTimeQuantizer.frameDurationSeconds(fps: normalizedFPS)
         let sameStartTolerance = minimumDuration * 0.5
         func sortForRepair(_ items: [SubtitleSegment]) -> [SubtitleSegment] {
             items.sorted { lhs, rhs in

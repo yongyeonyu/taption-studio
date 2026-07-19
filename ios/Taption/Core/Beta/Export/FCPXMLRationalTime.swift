@@ -41,6 +41,6 @@ nonisolated enum FCPXMLRationalTime {
     /// `fps` is non-positive.
     nonisolated static func frame(fromRationalSeconds raw: String, fps: Double) -> Int? {
         guard fps > 0, let seconds = seconds(fromRationalSeconds: raw) else { return nil }
-        return Int((seconds * fps).rounded())
+        return FrameTimeQuantizer.frame(for: seconds, fps: fps, mode: .nearest)
     }
 }

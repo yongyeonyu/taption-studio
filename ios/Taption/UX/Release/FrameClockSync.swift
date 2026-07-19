@@ -15,12 +15,6 @@ nonisolated struct FrameClockSegmentProjection: Equatable, Sendable {
     }
 }
 
-enum FrameRoundingMode: Sendable {
-    case floor
-    case nearest
-    case ceil
-}
-
 nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
     nonisolated struct Entry: Equatable, Sendable {
         let id: UUID
@@ -403,59 +397,34 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
 }
 
 enum FrameClockSync {
-    private struct FrameTimebase: Sendable {
-        let frameDurationValue: Int64
-        let timescale: CMTimeScale
-    }
-
-    nonisolated static let defaultFPS = 30.0
+    nonisolated static let defaultFPS = FrameTimeQuantizer.defaultFPS
 
     nonisolated static func normalizeFPS(_ value: Double) -> Double {
-        guard value.isFinite, value > 0 else {
-            return defaultFPS
-        }
-        return min(max(value, 1), 240)
+        FrameTimeQuantizer.normalizeFPS(value)
     }
 
     nonisolated static func frame(for time: TimeInterval, fps: Double, mode: FrameRoundingMode = .nearest) -> Int {
-        let safeTime = max(0, time.isFinite ? time : 0)
-        let frameValue = safeTime * normalizeFPS(fps)
-        switch mode {
-        case .floor:
-            return max(0, Int((frameValue + 0.000001).rounded(.down)))
-        case .nearest:
-            return max(0, Int((frameValue + 0.5).rounded(.down)))
-        case .ceil:
-            return max(0, Int((frameValue - 0.000001).rounded(.up)))
-        }
+        FrameTimeQuantizer.frame(for: time, fps: fps, mode: mode)
     }
 
     nonisolated static func time(for frame: Int, fps: Double) -> TimeInterval {
-        Double(max(frame, 0)) / normalizeFPS(fps)
+        FrameTimeQuantizer.time(for: frame, fps: fps)
     }
 
     nonisolated static func cmTime(for frame: Int, fps: Double) -> CMTime {
-        let timebase = frameTimebase(for: fps)
-        return CMTime(
-            value: CMTimeValue(max(frame, 0)) * CMTimeValue(timebase.frameDurationValue),
-            timescale: timebase.timescale
-        )
+        FrameTimeQuantizer.cmTime(for: frame, fps: fps)
     }
 
     nonisolated static func frameCount(duration: TimeInterval, fps: Double) -> Int {
-        let safeDuration = max(0, duration.isFinite ? duration : 0)
-        return max(0, Int((safeDuration * normalizeFPS(fps)).rounded()))
+        FrameTimeQuantizer.frameCount(duration: duration, fps: fps)
     }
 
     nonisolated static func clampedFrame(_ frame: Int, totalFrames: Int) -> Int {
-        guard totalFrames > 0 else {
-            return max(0, frame)
-        }
-        return max(0, min(frame, totalFrames))
+        FrameTimeQuantizer.clampedFrame(frame, totalFrames: totalFrames)
     }
 
     nonisolated static func snappedTime(_ time: TimeInterval, fps: Double) -> TimeInterval {
-        self.time(for: frame(for: time, fps: fps), fps: fps)
+        FrameTimeQuantizer.snappedTime(time, fps: fps)
     }
 
     nonisolated static func segmentFrameRange(for segment: SubtitleSegment, fps: Double) -> ClosedRange<Int> {
@@ -484,42 +453,7 @@ enum FrameClockSync {
     }
 
     static func clockText(frame: Int, fps: Double) -> String {
-        time(for: frame, fps: fps).frameClockText
+        FrameTimeQuantizer.clockText(frame: frame, fps: fps)
     }
 
-    private nonisolated static func frameTimebase(for fps: Double) -> FrameTimebase {
-        let normalized = normalizeFPS(fps)
-        if abs(normalized - 23.976) < 0.02 {
-            return FrameTimebase(frameDurationValue: 1001, timescale: 24_000)
-        }
-        if abs(normalized - 29.97) < 0.02 {
-            return FrameTimebase(frameDurationValue: 1001, timescale: 30_000)
-        }
-        if abs(normalized - 47.952) < 0.03 {
-            return FrameTimebase(frameDurationValue: 1001, timescale: 48_000)
-        }
-        if abs(normalized - 59.94) < 0.02 {
-            return FrameTimebase(frameDurationValue: 1001, timescale: 60_000)
-        }
-        if abs(normalized - 119.88) < 0.03 {
-            return FrameTimebase(frameDurationValue: 1001, timescale: 120_000)
-        }
-        return FrameTimebase(
-            frameDurationValue: 1000,
-            timescale: CMTimeScale(max(1, Int32((normalized * 1000).rounded())))
-        )
-    }
-}
-
-private extension TimeInterval {
-    var frameClockText: String {
-        let totalSeconds = max(Int(self.rounded(.down)), 0)
-        let hours = totalSeconds / 3600
-        let minutes = (totalSeconds % 3600) / 60
-        let seconds = totalSeconds % 60
-        if hours > 0 {
-            return String(format: "%02d:%02d:%02d", hours, minutes, seconds)
-        }
-        return String(format: "%02d:%02d", minutes, seconds)
-    }
 }

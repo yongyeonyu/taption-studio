@@ -51,7 +51,7 @@ enum TimelineRulerTickPolicy {
             upperExclusive: upperExclusive,
             totalFrames: clampedTotalFrames,
             maximumRenderableTickCount: maximumRenderableTickCount,
-            fps: fps.map { Int((FrameClockSync.normalizeFPS($0) * 1_000).rounded()) },
+            fps: fps.map(FrameTimeQuantizer.rateCacheKey(fps:)),
             width: width.flatMap { value in value.isFinite ? Int(value.rounded()) : nil },
             minimumFrameTickSpacing: Int((minimumFrameSpacing * 1_000).rounded()),
             adaptedFrameTickSpacing: Int((adaptedFrameSpacing * 1_000).rounded())
@@ -92,7 +92,7 @@ enum TimelineRulerTickPolicy {
             lower: lower,
             upper: upper,
             totalSecondsFromFrames: endSecond - startSecond,
-            fps: Int((normalizedFPS * 1_000).rounded()),
+            fps: FrameTimeQuantizer.rateCacheKey(fps: normalizedFPS),
             width: widthBucket,
             minimumSecondSpacing: Int((minimumSecondSpacing * 1_000).rounded())
         )
@@ -219,7 +219,10 @@ enum TimelineRulerTickPolicy {
     ) -> Int {
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
         let visibleFrames = max(1, visibleFrameRange.upperBound - visibleFrameRange.lowerBound)
-        let visibleDuration = Double(visibleFrames) / normalizedFPS
+        let visibleDuration = FrameTimeQuantizer.time(
+            for: visibleFrames,
+            fps: normalizedFPS
+        )
         let adaptedMinimumPixelSpacing = adaptedSecondTickSpacing(
             baseSpacing: minimumPixelSpacing,
             visibleDuration: visibleDuration,
@@ -260,7 +263,10 @@ enum TimelineRulerTickPolicy {
             return minimumFrameTickPixelSpacing
         }
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
-        let visibleDuration = Double(max(1, visibleFrameCount)) / normalizedFPS
+        let visibleDuration = FrameTimeQuantizer.time(
+            for: max(1, visibleFrameCount),
+            fps: normalizedFPS
+        )
         switch visibleDuration {
         case ..<8:
             return baseSpacing

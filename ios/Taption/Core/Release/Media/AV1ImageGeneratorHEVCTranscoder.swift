@@ -80,7 +80,14 @@ enum AV1ImageGeneratorHEVCTranscoder {
         let ciContext = CIContext(options: [.cacheIntermediates: false])
         let colorSpace = CGColorSpaceCreateDeviceRGB()
         let frameRect = CGRect(origin: .zero, size: configuration.targetSize)
-        let durationSeconds = max(configuration.duration.seconds, configuration.frameDuration.seconds, 0.001)
+        let frameDurationSeconds = FrameTimeQuantizer.seconds(
+            from: configuration.frameDuration
+        )
+        let durationSeconds = max(
+            FrameTimeQuantizer.seconds(from: configuration.duration),
+            frameDurationSeconds,
+            0.001
+        )
         let estimatedFrameCount = max(configuration.expectedFrameCount, 1)
         var wroteAnyFrame = false
 
@@ -97,7 +104,8 @@ enum AV1ImageGeneratorHEVCTranscoder {
                     configuration.frameDuration,
                     multiplier: Int32(clamping: frameIndex)
                 )
-                if presentationTime.seconds >= durationSeconds + configuration.frameDuration.seconds {
+                if FrameTimeQuantizer.seconds(from: presentationTime)
+                    >= durationSeconds + frameDurationSeconds {
                     break
                 }
 

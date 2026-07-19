@@ -769,7 +769,7 @@ extension ContentViewModel {
     ) -> SubtitleSegment? {
         guard !generatedSegments.isEmpty else { return nil }
         let targetTime = fps.isFinite && fps > 0
-            ? TimeInterval(max(0, playheadFrame)) / fps
+            ? FrameTimeQuantizer.time(for: playheadFrame, fps: fps)
             : generatedSegments[generatedSegments.startIndex].start
 
         return generatedSegments.min { lhs, rhs in

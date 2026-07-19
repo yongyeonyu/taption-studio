@@ -671,7 +671,6 @@ struct EditorCanvasView: View {
     }
 
     var body: some View {
-        let _ = logKeyboardLifecycleFunction()
         let _ = updateTextInputNavigationClosures()
         #if DEBUG
         let _ = NLEReactiveBodyInstrumentationPolicy.logReactiveBodyEval(

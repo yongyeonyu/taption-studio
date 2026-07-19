@@ -13,7 +13,9 @@ extension FinalCutProjectImport {
 
     nonisolated static func reconstruct(_ project: ParsedProject) -> ReconstructedProject {
         let fps = project.fps
-        func seconds(_ frame: Int) -> TimeInterval { fps > 0 ? Double(frame) / fps : 0 }
+        func seconds(_ frame: Int) -> TimeInterval {
+            FrameTimeQuantizer.time(for: frame, fps: fps)
+        }
 
         let clips: [AISSProjectMappedClip] = project.clips.enumerated().map { index, clip in
             let timelineEndFrame = clip.timelineStartFrame + clip.durationFrame

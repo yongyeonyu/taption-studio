@@ -75,6 +75,40 @@ final class WaveformLowResolutionCacheTests: XCTestCase {
         XCTAssertEqual(columns.map(\.height), [3, 7, 10])
     }
 
+    func testExactWidthColumnsDoNotShiftPeaksByFloatingPointAccumulation() {
+        var peaks = Array(repeating: Float.zero, count: 1_001)
+        peaks[8] = 1
+        peaks[96] = 0.75
+        let duration = FrameTimeQuantizer.time(
+            for: 625,
+            fps: 60_000.0 / 1_001.0
+        )
+        let cache = WaveformLowResolutionCache.build(
+            peaks: peaks,
+            duration: duration,
+            fps: 60_000.0 / 1_001.0,
+            sourceID: "exact-columns.mov",
+            maxLevels: 1
+        )
+
+        for mode in [
+            TimelineRenderPerformanceTuning.WaveformColumnMode.baseline,
+            .optimizedLegacy,
+            .optimized
+        ] {
+            let columns = cache.columns(
+                width: peaks.count,
+                visibleStart: 0,
+                visibleEnd: duration,
+                maxHeight: 14,
+                mode: mode
+            )
+            XCTAssertEqual(columns[8].peak, 1, "mode=\(mode)")
+            XCTAssertEqual(columns[96].peak, 0.75, "mode=\(mode)")
+            XCTAssertEqual(columns[9].peak, 0, "mode=\(mode)")
+        }
+    }
+
     func testEmptyCacheIsStable() {
         let cache = WaveformLowResolutionCache.build(
             peaks: [],

@@ -185,8 +185,8 @@ final class TimelineRenderClock {
         let resolvedContentWidth = max(1, contentWidth)
         let resolvedViewportWidth = max(1, viewportWidth)
         let resolvedTotalFrames = max(1, snapshot.totalFrames)
-        let fps = max(0.0001, snapshot.fps)
-        let duration = Double(resolvedTotalFrames) / fps
+        let fps = FrameTimeQuantizer.normalizeFPS(snapshot.fps)
+        let duration = FrameTimeQuantizer.time(for: resolvedTotalFrames, fps: fps)
         guard duration.isFinite, duration > 0 else {
             return FixedCenterPlayheadScrollPolicy.playheadX(viewportWidth: resolvedViewportWidth)
         }
@@ -255,7 +255,7 @@ final class TimelineRenderClock {
         if let timebase = player?.currentItem?.timebase {
             let time = CMTimebaseGetTime(timebase)
             if time.isNumeric {
-                return time.seconds
+                return FrameTimeQuantizer.seconds(from: time)
             }
         }
         let elapsed = currentUptime() - anchorUptime

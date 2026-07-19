@@ -64,7 +64,7 @@ nonisolated struct VideoSourceTimecode: Equatable, Sendable {
             return nil
         }
 
-        let nominalFPS = max(1, Int(FrameClockSync.normalizeFPS(fps).rounded()))
+        let nominalFPS = max(1, Int(FrameTimeQuantizer.normalizeFPS(fps).rounded()))
         guard frames < nominalFPS else { return nil }
 
         let totalMinutes = hours * 60 + minutes
@@ -160,7 +160,7 @@ struct VideoFileMetadata: Equatable {
         let sourceURL = (asset as? AVURLAsset)?.url
         let loaded = try? await asset.load(.duration, .commonMetadata, .availableMetadataFormats, .tracks)
         let durationValue = loaded?.0 ?? .zero
-        let duration = max(durationValue.seconds.isFinite ? durationValue.seconds : 0, 0)
+        let duration = max(FrameTimeQuantizer.seconds(from: durationValue), 0)
         let commonMetadata = loaded?.1 ?? []
         let availableMetadataFormats = loaded?.2 ?? []
         let formatMetadata = await metadataItems(for: availableMetadataFormats, in: asset)

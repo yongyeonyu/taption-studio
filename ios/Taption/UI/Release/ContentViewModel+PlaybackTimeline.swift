@@ -397,7 +397,16 @@ extension ContentViewModel {
         if !shouldSeek {
             timelineNavigationCoalescedPreviewCount += 1
         }
-        if shouldSeek {
+        let shouldDeferOverviewSeek =
+            shouldSeek
+            && usesGlobalCanvasOverviewSeekThrottle
+            && !finished
+            && timelineNavigationCoalescedPreviewCount == 0
+        if shouldDeferOverviewSeek {
+            timelineNavigationCoalescedPreviewCount += 1
+        }
+        let didPerformSeek = shouldSeek && !shouldDeferOverviewSeek
+        if didPerformSeek {
             let coalescedPreviewCount = timelineNavigationCoalescedPreviewCount
             timelineNavigationCoalescedPreviewCount = 0
             logAutomation(
@@ -450,8 +459,13 @@ extension ContentViewModel {
                 ]
             )
         }
+        // The overview playhead is a leaf-only preview. Publishing active
+        // subtitle selection while the finger is moving crosses hundreds of
+        // boundaries in long projects and invalidates the whole editor,
+        // including unrelated keyboard/layout surfaces. Resolve once when the
+        // gesture finishes; detailed timeline navigation keeps live sync.
         let shouldSyncNavigationSelection =
-            shouldSeek || finished || !usesGlobalCanvasOverviewSeekThrottle
+            finished || !usesGlobalCanvasOverviewSeekThrottle
         if shouldSyncNavigationSelection {
             syncTimelineNavigationSelection(
                 targetFrame: targetFrame,

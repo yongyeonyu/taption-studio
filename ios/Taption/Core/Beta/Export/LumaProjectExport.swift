@@ -657,9 +657,18 @@ enum LumaProjectExport {
         let durationValue = trackDurationValue ?? fullDurationValue
         let videoAssetURL = "file://~DOC~/UserMedia/Finder/\(percentEncodedFileComponent(packagedVideoFilename))"
         let title = clipTitle?.deletingPathExtensionIfNeeded ?? video.displayName.deletingPathExtensionIfNeeded
-        let normalizedFPS = max(video.fps, 1)
-        let videoStep = max(1, Int(round(15360.0 / normalizedFPS)))
-        let audioStep = max(1, Int(round(Double(Constants.videoTimescale) / normalizedFPS / 2)))
+        let normalizedFPS = FrameTimeQuantizer.normalizeFPS(video.fps)
+        let videoStep = max(
+            1,
+            FrameTimeQuantizer.unitsPerFrame(timescale: 15_360, fps: normalizedFPS)
+        )
+        let audioStep = max(
+            1,
+            FrameTimeQuantizer.unitsPerFrame(
+                timescale: Int64(Constants.videoTimescale),
+                fps: normalizedFPS * 2
+            )
+        )
 
         return [
             "anchorFromClipIDs": [],

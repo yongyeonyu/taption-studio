@@ -427,7 +427,9 @@ private nonisolated struct SubtitleGlobalCanvasGeometrySignature: Hashable, Send
         self.subtitlesRevision = subtitlesRevision
         self.totalFrames = totalFrames
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
-        fpsMilliframe = Int64((normalizedFPS * 1_000).rounded())
+        fpsMilliframe = Int64(
+            FrameTimeQuantizer.rateCacheKey(fps: normalizedFPS)
+        )
         self.overlappingSubtitleIDs = overlappingSubtitleIDs.sorted { lhs, rhs in
             lhs.uuidString < rhs.uuidString
         }

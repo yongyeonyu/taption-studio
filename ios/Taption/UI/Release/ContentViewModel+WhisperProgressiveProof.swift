@@ -1380,7 +1380,14 @@ extension ContentViewModel {
             currentTime: 0,
             duration: duration,
             currentFrame: 0,
-            totalFrames: max(1, Int((duration * fps).rounded())),
+            totalFrames: max(
+                1,
+                FrameTimeQuantizer.frameCount(
+                    duration: duration,
+                    fps: fps,
+                    mode: .nearest
+                )
+            ),
             fps: fps,
             resolution: CGSize(width: 640, height: 360),
             sourceName: mediaURL.lastPathComponent
@@ -1432,7 +1439,9 @@ extension ContentViewModel {
         var playbackToggleStartCommandElapsed: TimeInterval = 0
         var playbackFrameProgressWaitElapsed: TimeInterval = 0
         let frameBeforePlaybackStart = videoState.currentFrame
-        let timeBeforePlaybackStart = player?.currentTime().seconds
+        let timeBeforePlaybackStart = player.map {
+            FrameTimeQuantizer.seconds(from: $0.currentTime())
+        }
         if playbackWasReady {
             let commandStarted = ProcessInfo.processInfo.systemUptime
             togglePlayback(preservingSelectionForEditing: true)
@@ -1444,7 +1453,9 @@ extension ContentViewModel {
         let playbackActiveAfterStart = isPlaying
         let frameAfterPlaybackStart = videoState.currentFrame
         let playbackFrameDelta = max(0, frameAfterPlaybackStart - frameBeforePlaybackStart)
-        let timeAfterPlaybackStart = player?.currentTime().seconds
+        let timeAfterPlaybackStart = player.map {
+            FrameTimeQuantizer.seconds(from: $0.currentTime())
+        }
         let playbackTimeDelta = Self.whisperProgressiveProofPlaybackTimeDelta(
             before: timeBeforePlaybackStart,
             after: timeAfterPlaybackStart

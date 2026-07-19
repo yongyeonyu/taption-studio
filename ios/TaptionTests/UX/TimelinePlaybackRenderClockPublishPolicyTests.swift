@@ -3,6 +3,33 @@ import CoreGraphics
 @testable import Taption
 
 struct TimelinePlaybackRenderClockPublishPolicyTests {
+    @Test func swiftUIContentCadenceUsesStableSourceAwareRate() {
+        #expect(
+            TimelinePlaybackRenderClockPublishPolicy.swiftUIContentPublishFPS(
+                displayFPS: 120,
+                sourceFPS: 59.94
+            ) == 60
+        )
+        #expect(
+            TimelinePlaybackRenderClockPublishPolicy.swiftUIContentPublishFPS(
+                displayFPS: 120,
+                sourceFPS: 29.97
+            ) == 60
+        )
+        #expect(
+            TimelinePlaybackRenderClockPublishPolicy.swiftUIContentPublishFPS(
+                displayFPS: 120,
+                sourceFPS: 120
+            ) == 120
+        )
+        #expect(
+            TimelinePlaybackRenderClockPublishPolicy.swiftUIContentPublishFPS(
+                displayFPS: 60,
+                sourceFPS: 59.94
+            ) == 60
+        )
+    }
+
     @Test @MainActor func fitScalePublishesOnlyWhenAPhysicalPixelCanChange() {
         let delta = TimelinePlaybackRenderClockPublishPolicy.minimumTimeDeltaForPixelChange(
             viewportWidth: 1_200,

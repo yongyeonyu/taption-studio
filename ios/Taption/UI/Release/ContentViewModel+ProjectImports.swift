@@ -596,7 +596,10 @@ extension ContentViewModel {
         // regardless of the prior session's saved viewport zoom. Zoom is pure
         // viewport state and does not touch subtitle/media timing, so the saved
         // `timelineZoomScale` is intentionally discarded on open.
-        let triangleTotalDuration = fps > 0 ? Double(totalFrames) / fps : 0
+        let triangleTotalDuration = FrameTimeQuantizer.time(
+            for: totalFrames,
+            fps: fps
+        )
         timelineZoomScale = TimelineZoomState.triangleZoomScale(
             totalDuration: triangleTotalDuration,
             visibleSeconds: editorInterfaceSettings.zoomWindowDurationSeconds

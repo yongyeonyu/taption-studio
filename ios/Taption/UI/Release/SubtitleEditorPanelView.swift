@@ -255,13 +255,15 @@ struct SubtitleEditorPanelView: View {
                                             guard !blocksActiveAutoScroll else {
                                                 return
                                             }
-                                            guard !scrollDriver.isManualScrollActive else {
+                                            guard playbackBusOverride != nil
+                                                    || !scrollDriver.isManualScrollActive else {
                                                 return
                                             }
                                             guard SubtitleListAutoHighlight.shouldAutoScroll(
                                                 previousActiveID: previousValue,
                                                 nextActiveID: newValue,
-                                                allowsFollow: allowsActiveAutoScroll
+                                                allowsFollow: playbackBusOverride != nil
+                                                    || allowsActiveAutoScroll
                                             ), let newValue else {
                                                 return
                                             }
@@ -269,9 +271,9 @@ struct SubtitleEditorPanelView: View {
                                                 id: newValue,
                                                 animated: SubtitleEditorScrollFollowPolicy
                                                     .shouldAnimateSelectionFollow(
-                                                        source: scrollFollowSource
+                                                        source: effectiveScrollFollowSource
                                                     ),
-                                                source: scrollFollowSource
+                                                source: effectiveScrollFollowSource
                                             )
                                         }
                                         .onChange(of: allowsActiveAutoScroll) { _, allowsFollow in
@@ -389,9 +391,8 @@ struct SubtitleEditorPanelView: View {
         )
     }
 
-    /// Ordinary playback paints no selection chrome. Editing-session playback
-    /// (software or hardware keyboard) keeps the current spoken row highlighted
-    /// while its caret is suspended, then pause restores the caret there.
+    /// Playback selection chrome is mode-independent. Software keyboard,
+    /// hardware keyboard and ordinary playback all render the spoken row.
     private var renderedActiveSubtitleID: UUID? {
         SubtitleEditorPlaybackHighlightPolicy.showsSelectionChrome(
             isPlaying: isPlaying,
@@ -404,6 +405,10 @@ struct SubtitleEditorPanelView: View {
             isPlaying: isPlaying,
             hasActiveEditingSession: showsPlaybackSelectionChrome
         ) ? effectiveSelectedSubtitleID : nil
+    }
+
+    private var effectiveScrollFollowSource: SubtitleEditorScrollFollowSource {
+        playbackBusOverride == nil ? scrollFollowSource : .playback
     }
 
     private var blocksActiveAutoScroll: Bool {
@@ -701,7 +706,7 @@ struct SubtitleEditorPanelView: View {
         scrollTo(
             id: targetID,
             animated: animated,
-            source: scrollFollowSource
+            source: effectiveScrollFollowSource
         )
     }
 

@@ -77,6 +77,42 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(contentX == 2_000)
     }
 
+    @Test func finalClipGeometryDoesNotDependOnViewportDragOffset() {
+        let firstLayout = TimelineViewportLayout(
+            viewportWidth: 1_366,
+            contentWidth: 295_832.48,
+            contentOffsetX: -294_685.15,
+            playheadContentX: 295_832.48,
+            playheadScreenX: 683,
+            isPlayheadVisible: true
+        )
+        let draggedLayout = TimelineViewportLayout(
+            viewportWidth: 1_366,
+            contentWidth: 295_832.48,
+            contentOffsetX: -292_100,
+            playheadContentX: 293_247.33,
+            playheadScreenX: 1_147.33,
+            isPlayheadVisible: true
+        )
+
+        let first = NLEClipStripTimelineLayout.clipGeometry(
+            startFrame: 103_270,
+            endFrame: 103_849,
+            totalFrames: 103_849,
+            layout: firstLayout
+        )
+        let dragged = NLEClipStripTimelineLayout.clipGeometry(
+            startFrame: 103_270,
+            endFrame: 103_849,
+            totalFrames: 103_849,
+            layout: draggedLayout
+        )
+
+        #expect(first == dragged)
+        #expect(first.endX == firstLayout.contentWidth)
+        #expect(first.visualWidth > 0)
+    }
+
     @Test func playheadClipStyleUsesYellowWithoutSelectedGreenTint() {
         #expect(NLEClipStripVisualStyle.playheadFillHex == "#FFD84A")
     }

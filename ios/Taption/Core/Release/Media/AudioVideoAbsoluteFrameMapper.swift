@@ -6,13 +6,7 @@ import Foundation
 /// frame domain. Waveform peaks and VAD ranges must use this same transform so
 /// they cannot drift apart or finish before the final video frame.
 nonisolated struct AudioVideoAbsoluteFrameMapper: Equatable, Sendable {
-    enum FrameRounding {
-        case down
-        case nearest
-        case up
-    }
-
-    static let cacheSchemaComponent = "absolute_video_frame_v1"
+    static let cacheSchemaComponent = "absolute_video_frame_v2"
 
     let sourceStart: TimeInterval
     let sourceEnd: TimeInterval
@@ -29,7 +23,10 @@ nonisolated struct AudioVideoAbsoluteFrameMapper: Equatable, Sendable {
             ? framesPerSecond
             : 30
         let resolvedFrameCount = max(0, totalVideoFrames)
-        let fallbackSourceEnd = Double(resolvedFrameCount) / resolvedFPS
+        let fallbackSourceEnd = FrameTimeQuantizer.time(
+            for: Int(clamping: resolvedFrameCount),
+            fps: resolvedFPS
+        )
         let resolvedSourceStart = sourceStart.isFinite ? sourceStart : 0
         let candidateSourceEnd = sourceEnd.isFinite ? sourceEnd : fallbackSourceEnd
 
@@ -46,41 +43,49 @@ nonisolated struct AudioVideoAbsoluteFrameMapper: Equatable, Sendable {
     }
 
     var videoDuration: TimeInterval {
-        guard totalVideoFrames > 0 else { return 0 }
-        return Double(totalVideoFrames) / framesPerSecond
+        FrameTimeQuantizer.time(
+            for: Int(clamping: totalVideoFrames),
+            fps: framesPerSecond
+        )
     }
 
     func targetFrame(
         forSourceTime sourceTime: TimeInterval,
-        rounding: FrameRounding = .nearest
+        rounding: FrameRoundingMode = .nearest
     ) -> Int64 {
-        guard totalVideoFrames > 0, sourceDuration > 0 else { return 0 }
+        guard totalVideoFrames > 0 else { return 0 }
         let finiteSourceTime = sourceTime.isFinite ? sourceTime : sourceStart
-        let fraction = max(
-            0,
-            min(1, (finiteSourceTime - sourceStart) / sourceDuration)
+        return Int64(
+            FrameTimeQuantizer.clampedFrame(
+                FrameTimeQuantizer.frame(
+                    for: max(0, finiteSourceTime),
+                    fps: framesPerSecond,
+                    mode: rounding
+                ),
+                totalFrames: Int(clamping: totalVideoFrames)
+            )
         )
-        let rawFrame = fraction * Double(totalVideoFrames)
-        let roundedFrame: Double
-        switch rounding {
-        case .down:
-            roundedFrame = rawFrame.rounded(.down)
-        case .nearest:
-            roundedFrame = rawFrame.rounded()
-        case .up:
-            roundedFrame = rawFrame.rounded(.up)
-        }
-        return max(0, min(totalVideoFrames, Int64(roundedFrame)))
     }
 
     func targetTime(
         forSourceTime sourceTime: TimeInterval,
-        rounding: FrameRounding = .nearest
+        rounding: FrameRoundingMode = .nearest
     ) -> TimeInterval {
-        Double(targetFrame(forSourceTime: sourceTime, rounding: rounding)) / framesPerSecond
+        FrameTimeQuantizer.time(
+            for: Int(
+                targetFrame(
+                    forSourceTime: sourceTime,
+                    rounding: rounding
+                )
+            ),
+            fps: framesPerSecond
+        )
     }
 
-    func normalizing(_ result: WaveformPeakResult) -> WaveformPeakResult {
+    func normalizing(
+        _ result: WaveformPeakResult,
+        pointsPerSecond: Int? = nil
+    ) -> WaveformPeakResult {
         let targetDuration = videoDuration
         guard targetDuration > 0 else {
             return WaveformPeakResult(waveform: result.waveform, duration: result.duration)
@@ -91,48 +96,31 @@ nonisolated struct AudioVideoAbsoluteFrameMapper: Equatable, Sendable {
 
         let input = result.waveform
         let inputDuration = result.duration
-        let clampedSourceStart = max(0, min(inputDuration, sourceStart))
-        let clampedSourceEnd = max(
-            clampedSourceStart,
-            min(inputDuration, sourceEnd)
+        let resolvedPointsPerSecond = pointsPerSecond.map {
+            Double(max(1, $0))
+        } ?? (Double(input.count) / inputDuration)
+        let rawTargetCount = targetDuration * resolvedPointsPerSecond
+        let targetCountEpsilon = max(
+            0.000_000_001,
+            abs(rawTargetCount) * 0.000_000_000_001
         )
-        guard clampedSourceEnd > clampedSourceStart else {
-            return WaveformPeakResult(waveform: input, duration: targetDuration)
-        }
-
-        let pointsPerSecond = Double(input.count) / inputDuration
-        let targetCount = max(1, Int((targetDuration * pointsPerSecond).rounded(.down)))
-        let durationTolerance = 1 / max(framesPerSecond * 1_000, 1)
+        let targetCount = max(
+            1,
+            Int((rawTargetCount - targetCountEpsilon).rounded(.up))
+        )
+        let durationTolerance = FrameTimeQuantizer.time(
+            for: 1,
+            fps: framesPerSecond
+        ) / 1_000
         if targetCount == input.count,
-           abs(clampedSourceStart) <= durationTolerance,
-           abs(clampedSourceEnd - inputDuration) <= durationTolerance,
            abs(targetDuration - inputDuration) <= durationTolerance {
             return WaveformPeakResult(waveform: input, duration: targetDuration)
         }
 
-        let sourceSpan = clampedSourceEnd - clampedSourceStart
-        let maximumInputIndex = input.count - 1
         var output = Array(repeating: Float(0), count: targetCount)
-
-        if targetCount == 1 || maximumInputIndex == 0 {
-            output[0] = input[0]
-        } else {
-            for targetIndex in output.indices {
-                let fraction = Double(targetIndex) / Double(targetCount - 1)
-                let sourceTime = clampedSourceStart + (fraction * sourceSpan)
-                let sourcePosition = max(
-                    0,
-                    min(
-                        Double(maximumInputIndex),
-                        (sourceTime / inputDuration) * Double(maximumInputIndex)
-                    )
-                )
-                let lowerIndex = Int(sourcePosition.rounded(.down))
-                let upperIndex = min(maximumInputIndex, lowerIndex + 1)
-                let interpolation = Float(sourcePosition - Double(lowerIndex))
-                output[targetIndex] = input[lowerIndex]
-                    + ((input[upperIndex] - input[lowerIndex]) * interpolation)
-            }
+        let copyCount = min(input.count, output.count)
+        if copyCount > 0 {
+            output.replaceSubrange(0..<copyCount, with: input.prefix(copyCount))
         }
 
         return WaveformPeakResult(waveform: output, duration: targetDuration)
@@ -142,8 +130,8 @@ nonisolated struct AudioVideoAbsoluteFrameMapper: Equatable, Sendable {
         _ result: AudioSpeechRegionExtractionResult
     ) -> AudioSpeechRegionExtractionResult {
         let mappedRanges = result.speechRanges.compactMap { range -> WaveformSpeechRange? in
-            let start = targetTime(forSourceTime: range.start, rounding: .down)
-            let end = targetTime(forSourceTime: range.end, rounding: .up)
+            let start = targetTime(forSourceTime: range.start, rounding: .floor)
+            let end = targetTime(forSourceTime: range.end, rounding: .ceil)
             guard end > start else { return nil }
             return WaveformSpeechRange(
                 start: max(0, min(videoDuration, start)),
@@ -161,10 +149,14 @@ nonisolated struct AudioVideoAbsoluteFrameMapper: Equatable, Sendable {
     }
 
     func normalizing(
-        _ result: AudioWaveformSpeechExtractionResult
+        _ result: AudioWaveformSpeechExtractionResult,
+        waveformPointsPerSecond: Int? = nil
     ) -> AudioWaveformSpeechExtractionResult {
         AudioWaveformSpeechExtractionResult(
-            waveform: normalizing(result.waveform),
+            waveform: normalizing(
+                result.waveform,
+                pointsPerSecond: waveformPointsPerSecond
+            ),
             speech: normalizing(result.speech)
         )
     }
@@ -175,7 +167,9 @@ nonisolated struct AudioVideoAbsoluteFrameMapper: Equatable, Sendable {
         durationHint: TimeInterval,
         framesPerSecondHint: Double? = nil
     ) async -> AudioVideoAbsoluteFrameMapper {
-        let assetDuration = (try? await asset.load(.duration).seconds) ?? 0
+        let assetDuration = (try? await asset.load(.duration))
+            .map { FrameTimeQuantizer.seconds(from: $0) }
+            ?? 0
         let targetDuration = durationHint.isFinite && durationHint > 0
             ? durationHint
             : max(0, assetDuration)
@@ -184,12 +178,24 @@ nonisolated struct AudioVideoAbsoluteFrameMapper: Equatable, Sendable {
             hint: framesPerSecondHint
         )
         let totalFrames = targetDuration > 0
-            ? max(1, Int64((targetDuration * framesPerSecond).rounded()))
+            ? Int64(
+                max(
+                    1,
+                    FrameTimeQuantizer.frameCount(
+                        duration: targetDuration,
+                        fps: framesPerSecond
+                    )
+                )
+            )
             : 0
 
         let trackTimeRange = try? await audioTrack.load(.timeRange)
-        let fallbackStart = trackTimeRange?.start.seconds ?? 0
-        let fallbackEnd = trackTimeRange?.end.seconds ?? targetDuration
+        let fallbackStart = trackTimeRange.map {
+            FrameTimeQuantizer.seconds(from: $0.start)
+        } ?? 0
+        let fallbackEnd = trackTimeRange.map {
+            FrameTimeQuantizer.seconds(from: $0.end)
+        } ?? targetDuration
         let observedRange = observedPresentationRange(
             asset: asset,
             track: audioTrack
@@ -215,9 +221,10 @@ nonisolated struct AudioVideoAbsoluteFrameMapper: Equatable, Sendable {
         }
         if let minimumFrameDuration = try? await videoTrack.load(.minFrameDuration),
            minimumFrameDuration.isValid,
-           minimumFrameDuration.seconds.isFinite,
-           minimumFrameDuration.seconds > 0 {
-            return 1 / minimumFrameDuration.seconds
+           FrameTimeQuantizer.seconds(from: minimumFrameDuration) > 0 {
+            return FrameTimeQuantizer.framesPerSecond(
+                forFrameDuration: minimumFrameDuration
+            )
         }
         if let nominalFrameRate = try? await videoTrack.load(.nominalFrameRate) {
             let resolved = Double(nominalFrameRate)
@@ -246,7 +253,9 @@ nonisolated struct AudioVideoAbsoluteFrameMapper: Equatable, Sendable {
               !Task.isCancelled,
               let sampleBuffer = output.copyNextSampleBuffer() {
             autoreleasepool {
-                let presentationTime = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
+                let presentationTime = FrameTimeQuantizer.seconds(
+                    from: CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
+                )
                 guard presentationTime.isFinite else { return }
                 let sampleDuration = resolvedDuration(of: sampleBuffer)
                 let presentationEnd = presentationTime + max(0, sampleDuration)
@@ -273,7 +282,9 @@ nonisolated struct AudioVideoAbsoluteFrameMapper: Equatable, Sendable {
     }
 
     private static func resolvedDuration(of sampleBuffer: CMSampleBuffer) -> TimeInterval {
-        let bufferDuration = CMSampleBufferGetDuration(sampleBuffer).seconds
+        let bufferDuration = FrameTimeQuantizer.seconds(
+            from: CMSampleBufferGetDuration(sampleBuffer)
+        )
         if bufferDuration.isFinite, bufferDuration > 0 {
             return bufferDuration
         }

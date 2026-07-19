@@ -131,8 +131,14 @@ nonisolated enum AudioDuckingRampPlanner {
                 fromStartVolume: ramp.fromVolume,
                 toEndVolume: ramp.toVolume,
                 timeRange: CMTimeRange(
-                    start: CMTime(seconds: ramp.start, preferredTimescale: timescale),
-                    end: CMTime(seconds: ramp.end, preferredTimescale: timescale)
+                    start: FrameTimeQuantizer.cmTime(
+                        seconds: ramp.start,
+                        preferredTimescale: timescale
+                    ),
+                    end: FrameTimeQuantizer.cmTime(
+                        seconds: ramp.end,
+                        preferredTimescale: timescale
+                    )
                 )
             )
         }

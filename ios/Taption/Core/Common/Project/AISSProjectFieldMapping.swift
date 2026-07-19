@@ -320,7 +320,7 @@ private nonisolated enum AISSProjectFieldMapper {
             storageSchema: document.storageSchema,
             mode: document.mode,
             primaryFPS: fps,
-            frameDuration: 1 / fps,
+            frameDuration: FrameTimeQuantizer.frameDurationSeconds(fps: fps),
             totalFrames: totalFrames,
             totalDuration: totalDuration,
             mediaAsset: mediaAsset,
@@ -682,16 +682,16 @@ private nonisolated enum AISSProjectFieldMapper {
 
     private static func frame(for time: TimeInterval, fps: Double) -> Int {
         guard time.isFinite, time > 0 else { return 0 }
-        return Int((time * normalizedFPS(fps)).rounded())
+        return FrameTimeQuantizer.frame(for: time, fps: fps, mode: .nearest)
     }
 
     private static func time(for frame: Int, fps: Double) -> TimeInterval {
         guard frame > 0 else { return 0 }
-        return TimeInterval(frame) / normalizedFPS(fps)
+        return FrameTimeQuantizer.time(for: frame, fps: fps)
     }
 
     private static func normalizedFPS(_ fps: Double, fallback: Double = 30) -> Double {
-        fps > 0 ? fps : max(1, fallback)
+        FrameTimeQuantizer.normalizeFPS(fps > 0 ? fps : fallback)
     }
 
     private static func clamped(_ value: Int, lower: Int, upper: Int) -> Int {

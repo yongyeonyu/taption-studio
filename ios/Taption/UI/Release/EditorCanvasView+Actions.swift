@@ -322,27 +322,23 @@ extension EditorCanvasView {
         let pendingTransferID = textInputNavigationController.pendingSubtitleEditorTransferTargetID
         let timelineEditingSegmentID = editingTimelineSubtitleID
             ?? textInputNavigationController.keyboardNavigationCurrentSegmentID(fallback: selectedSubtitleID)
+        let hasConcreteTimelineInlineEditingContext: Bool
         let shouldPreserveTimelineInlineEditing: Bool
         if let timelineEditingSegmentID {
-            let currentNavigationSegmentID = textInputNavigationController.keyboardNavigationCurrentSegmentID(
-                fallback: selectedSubtitleID
-            )
-            shouldPreserveTimelineInlineEditing =
+            hasConcreteTimelineInlineEditingContext =
                 editingTimelineSubtitleID == timelineEditingSegmentID
                 || isTimelineSubtitleTextFocused
                 || textInputNavigationController.hasActiveTextInputRegistration(
                     mode: .timeline,
                     segmentID: timelineEditingSegmentID
                 )
-                || textInputNavigationController.keyboardNavigationResignShieldSegmentID == timelineEditingSegmentID
-                || (
-                    currentNavigationSegmentID == timelineEditingSegmentID
-                    && (
-                        textInputNavigationController.isKeyboardRetentionActive
-                        || textInputNavigationController.shouldRouteSpecialNavigationToTextEditing
-                    )
-                )
+            // A retained hidden text field or a stale resign shield is not an
+            // editing session. Treating either as one lets ordinary up/down
+            // subtitle navigation transfer first responder away from the
+            // global hardware-keyboard shortcut responder.
+            shouldPreserveTimelineInlineEditing = hasConcreteTimelineInlineEditingContext
         } else {
+            hasConcreteTimelineInlineEditingContext = false
             shouldPreserveTimelineInlineEditing = false
         }
         logEditorInteractionTrace(
@@ -351,7 +347,14 @@ extension EditorCanvasView {
             source: "timeline",
             fields: [
                 "cancels_pending_text_editing_transfer": .bool(cancelsPendingTextEditingTransfer),
-                "cancelled_pending_transfer_id": .string(pendingTransferID?.uuidString ?? "")
+                "cancelled_pending_transfer_id": .string(pendingTransferID?.uuidString ?? ""),
+                "has_concrete_timeline_inline_editing_context": .bool(
+                    hasConcreteTimelineInlineEditingContext
+                ),
+                "keyboard_retention_only_context_ignored": .bool(
+                    !hasConcreteTimelineInlineEditingContext
+                    && textInputNavigationController.isKeyboardRetentionActive
+                )
             ]
         )
         if textInputNavigationController.isBoundaryDragKeyboardPreservationActive {
@@ -912,7 +915,11 @@ extension EditorCanvasView {
         // more forgiving ~0.75s-equivalent window scaled to the source fps.
         let toleranceFrames = max(
             6,
-            Int((videoState.normalizedFPS * 0.75).rounded())
+            FrameTimeQuantizer.frame(
+                for: 0.75,
+                fps: videoState.normalizedFPS,
+                mode: .nearest
+            )
         )
         let didJoin = onJoinNLEClipBoundaryNearPlayhead(
             playheadFrame,
@@ -937,7 +944,14 @@ extension EditorCanvasView {
     /// Delete the same-source cut boundary at a clip-strip seam frame (owner 350).
     /// Shared by the clip-strip ✕ wiring; mirrors the playhead-drag join tolerance.
     func deleteNLEClipCutBoundary(atSeamFrame frame: Int) {
-        let toleranceFrames = max(6, Int((videoState.normalizedFPS * 0.75).rounded()))
+        let toleranceFrames = max(
+            6,
+            FrameTimeQuantizer.frame(
+                for: 0.75,
+                fps: videoState.normalizedFPS,
+                mode: .nearest
+            )
+        )
         _ = onJoinNLEClipBoundaryNearPlayhead(frame, toleranceFrames, "clip_strip_seam")
     }
 

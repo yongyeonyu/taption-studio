@@ -410,6 +410,11 @@ struct SubtitleSplitPopupView: View {
         .onChange(of: cursor) { _, _ in
             onCursorChanged(cursor)
         }
+        .onChange(of: draft.textCursor) { _, newCursor in
+            if cursor != newCursor {
+                cursor = newCursor
+            }
+        }
     }
 
     private var currentParts: SubtitleTextSliceParts {

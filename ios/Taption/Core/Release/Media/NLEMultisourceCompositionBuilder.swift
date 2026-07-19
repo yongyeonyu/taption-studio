@@ -18,13 +18,15 @@ nonisolated enum NLEMultisourceCompositionBuilder {
             return nil
         }
 
-        let sourceDuration = sourceRange.duration.seconds
+        let sourceDuration = FrameTimeQuantizer.seconds(from: sourceRange.duration)
         guard sourceDuration.isFinite, sourceDuration > 0 else {
             return nil
         }
 
-        let leadingRatio = CMTimeSubtract(overlap.start, sourceRange.start).seconds / sourceDuration
-        let durationRatio = overlap.duration.seconds / sourceDuration
+        let leadingRatio = FrameTimeQuantizer.seconds(
+            from: CMTimeSubtract(overlap.start, sourceRange.start)
+        ) / sourceDuration
+        let durationRatio = FrameTimeQuantizer.seconds(from: overlap.duration) / sourceDuration
         let mappedStart = CMTimeAdd(
             timelineRange.start,
             CMTimeMultiplyByFloat64(timelineRange.duration, multiplier: leadingRatio)
@@ -71,8 +73,8 @@ nonisolated enum NLEMultisourceCompositionBuilder {
             return nil
         }
 
-        let mediaDurationSeconds = sourceMediaDuration.seconds
-        let audioDurationSeconds = audioTrackRange.duration.seconds
+        let mediaDurationSeconds = FrameTimeQuantizer.seconds(from: sourceMediaDuration)
+        let audioDurationSeconds = FrameTimeQuantizer.seconds(from: audioTrackRange.duration)
         guard mediaDurationSeconds.isFinite,
               mediaDurationSeconds > 0,
               audioDurationSeconds.isFinite,
@@ -93,11 +95,19 @@ nonisolated enum NLEMultisourceCompositionBuilder {
         if normalizesClockSkew {
             let requestedStartFraction = max(
                 0,
-                min(1, requestedSourceRange.start.seconds / mediaDurationSeconds)
+                min(
+                    1,
+                    FrameTimeQuantizer.seconds(from: requestedSourceRange.start)
+                        / mediaDurationSeconds
+                )
             )
             let requestedEndFraction = max(
                 requestedStartFraction,
-                min(1, requestedSourceRange.end.seconds / mediaDurationSeconds)
+                min(
+                    1,
+                    FrameTimeQuantizer.seconds(from: requestedSourceRange.end)
+                        / mediaDurationSeconds
+                )
             )
             let mappedAudioStart = CMTimeAdd(
                 audioTrackRange.start,

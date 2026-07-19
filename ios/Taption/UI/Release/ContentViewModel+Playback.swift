@@ -1311,7 +1311,10 @@ extension ContentViewModel {
            let segment = displayedSubtitles.first(where: { $0.id == segmentID }) {
             return segment
         }
-        let currentTime = Double(videoState.currentFrame) / videoState.normalizedFPS
+        let currentTime = FrameTimeQuantizer.time(
+            for: videoState.currentFrame,
+            fps: videoState.normalizedFPS
+        )
         return displayedSubtitles.first(where: { currentTime >= $0.start && currentTime <= $0.end })
     }
 
@@ -1332,7 +1335,11 @@ extension ContentViewModel {
         }
 
         let loopStart = loopRange.lowerBound
-        let cmTime = CMTime(seconds: loopStart, preferredTimescale: 600)
+        let cmTime = FrameTimeQuantizer.cmTime(
+            for: loopStart,
+            fps: videoState.normalizedFPS,
+            mode: .nearest
+        )
         let tolerance = PlaybackSeekPolicy.tolerance(exact: true, fps: videoState.fps)
         playbackController.seekForLoop(to: cmTime, tolerance: tolerance, cancelsPendingSeeks: true)
         logAutomation(

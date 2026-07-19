@@ -312,7 +312,10 @@ nonisolated enum AISSProjectReader {
             mediaKind: string(video["media_kind"], default: "video"),
             duration: double(video["duration_sec"]),
             primaryFPS: primaryFPS,
-            frameDuration: double(video["frame_duration"], default: 1 / primaryFPS),
+            frameDuration: double(
+                video["frame_duration"],
+                default: FrameTimeQuantizer.frameDurationSeconds(fps: primaryFPS)
+            ),
             totalFrames: int(video["total_frames"]),
             width: int(video["width"]),
             height: int(video["height"]),
@@ -536,7 +539,7 @@ nonisolated enum AISSProjectReader {
                 double(row["time"]),
                 double(row["start"]),
                 double(row["timeline_start"]),
-                Double(frame) / fps
+                FrameTimeQuantizer.time(for: frame, fps: fps)
             )
             result.append(
                 AISSProjectCutBoundary(
@@ -600,7 +603,7 @@ nonisolated enum AISSProjectReader {
             let time = firstPositiveDouble(
                 double(row["time"]),
                 double(row["timeline_sec"]),
-                Double(frame) / fps
+                FrameTimeQuantizer.time(for: frame, fps: fps)
             )
             let rawID = firstNonEmptyString(row["id"])
             result.append(
@@ -716,11 +719,11 @@ nonisolated enum AISSProjectReader {
 
     private static func frame(for time: TimeInterval, fps: Double) -> Int {
         guard time > 0 else { return 0 }
-        return Int((time * normalizedFPS(fps)).rounded())
+        return FrameTimeQuantizer.frame(for: time, fps: fps, mode: .nearest)
     }
 
     private static func normalizedFPS(_ fps: Double) -> Double {
-        fps > 0 ? fps : 30
+        FrameTimeQuantizer.normalizeFPS(fps)
     }
 }
 

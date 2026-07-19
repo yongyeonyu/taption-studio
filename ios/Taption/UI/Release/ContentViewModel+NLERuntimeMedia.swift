@@ -1034,7 +1034,9 @@ extension ContentViewModel {
                             "composition_video_track_count": .int(compositionVideoTrackCount),
                             "composition_video_segment_count": .int(compositionVideoSegmentCount),
                             "target_frame": .int(clampedFrame),
-                            "duration_sec": .double(duration.seconds),
+                            "duration_sec": .double(
+                                FrameTimeQuantizer.seconds(from: duration)
+                            ),
                             "operation_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: startedAt)),
                             "composition_rebuild_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: startedAt)),
                             "composition_build_elapsed_ms": .int(compositionBuildElapsedMS),

@@ -8,9 +8,66 @@ enum AudioWaveformExtractor {
         let frameStride: Int
     }
 
+    struct PriorityFrameWindow: Equatable, Sendable {
+        let startFrame: Int
+        let endFrame: Int
+        let framesPerSecond: Double
+
+        var timeRange: CMTimeRange {
+            CMTimeRange(
+                start: FrameClockSync.cmTime(
+                    for: startFrame,
+                    fps: framesPerSecond
+                ),
+                end: FrameClockSync.cmTime(
+                    for: endFrame,
+                    fps: framesPerSecond
+                )
+            )
+        }
+    }
+
+    static func priorityFrameWindow(
+        centerFrame: Int,
+        totalFrames: Int,
+        framesPerSecond: Double,
+        windowFrameCount: Int
+    ) -> PriorityFrameWindow? {
+        let resolvedTotalFrames = max(0, totalFrames)
+        guard resolvedTotalFrames > 0 else { return nil }
+        let resolvedWindowFrameCount = min(
+            resolvedTotalFrames,
+            max(1, windowFrameCount)
+        )
+        let resolvedCenterFrame = FrameClockSync.clampedFrame(
+            centerFrame,
+            totalFrames: resolvedTotalFrames
+        )
+        var startFrame = max(
+            0,
+            resolvedCenterFrame - (resolvedWindowFrameCount / 2)
+        )
+        var endFrame = min(
+            resolvedTotalFrames,
+            startFrame + resolvedWindowFrameCount
+        )
+        if endFrame - startFrame < resolvedWindowFrameCount {
+            startFrame = max(0, endFrame - resolvedWindowFrameCount)
+        }
+        endFrame = min(resolvedTotalFrames, startFrame + resolvedWindowFrameCount)
+        guard endFrame > startFrame else { return nil }
+        return PriorityFrameWindow(
+            startFrame: startFrame,
+            endFrame: endFrame,
+            framesPerSecond: FrameClockSync.normalizeFPS(framesPerSecond)
+        )
+    }
+
     static func load(
         from url: URL,
         framesPerSecondHint: Double? = nil,
+        extractionPolicyOverride: ExtractionPolicy? = nil,
+        priorityFrameWindow: PriorityFrameWindow? = nil,
         progressHandler: (@Sendable (WaveformPeakResult) -> Void)? = nil
     ) async -> WaveformPeakResult {
         let asset = AVURLAsset(
@@ -20,6 +77,8 @@ enum AudioWaveformExtractor {
         return await load(
             from: asset,
             framesPerSecondHint: framesPerSecondHint,
+            extractionPolicyOverride: extractionPolicyOverride,
+            priorityFrameWindow: priorityFrameWindow,
             progressHandler: progressHandler
         )
     }
@@ -27,11 +86,16 @@ enum AudioWaveformExtractor {
     static func load(
         from asset: AVAsset,
         framesPerSecondHint: Double? = nil,
+        extractionPolicyOverride: ExtractionPolicy? = nil,
+        priorityFrameWindow: PriorityFrameWindow? = nil,
         progressHandler: (@Sendable (WaveformPeakResult) -> Void)? = nil
     ) async -> WaveformPeakResult {
         do {
-            let extractionPolicy = currentExtractionPolicy()
-            let duration = max(try await asset.load(.duration).seconds, 0)
+            let extractionPolicy = extractionPolicyOverride ?? currentExtractionPolicy()
+            let duration = max(
+                FrameTimeQuantizer.seconds(from: try await asset.load(.duration)),
+                0
+            )
             let audioTracks = try await asset.loadTracks(withMediaType: .audio)
             guard let track = audioTracks.first, duration > 0 else {
                 return WaveformPeakResult(waveform: [], duration: duration)
@@ -45,7 +109,12 @@ enum AudioWaveformExtractor {
             let normalizedProgressHandler: (@Sendable (WaveformPeakResult) -> Void)? =
                 progressHandler.map { handler in
                     { waveform in
-                        handler(timelineMapper.normalizing(waveform))
+                        handler(
+                            timelineMapper.normalizing(
+                                waveform,
+                                pointsPerSecond: extractionPolicy.pointsPerSecond
+                            )
+                        )
                     }
                 }
             let result = try await withCheckedThrowingContinuation { continuation in
@@ -56,6 +125,7 @@ enum AudioWaveformExtractor {
                             track: track,
                             duration: duration,
                             extractionPolicy: extractionPolicy,
+                            priorityFrameWindow: priorityFrameWindow,
                             progressHandler: normalizedProgressHandler
                         )
                         continuation.resume(returning: result)
@@ -64,7 +134,10 @@ enum AudioWaveformExtractor {
                     }
                 }
             }
-            return timelineMapper.normalizing(result)
+            return timelineMapper.normalizing(
+                result,
+                pointsPerSecond: extractionPolicy.pointsPerSecond
+            )
         } catch {
             return WaveformPeakResult(waveform: [], duration: 0)
         }
@@ -75,39 +148,43 @@ enum AudioWaveformExtractor {
         track: AVAssetTrack,
         duration: TimeInterval,
         extractionPolicy: ExtractionPolicy,
+        priorityFrameWindow: PriorityFrameWindow?,
         progressHandler: (@Sendable (WaveformPeakResult) -> Void)?
     ) throws -> WaveformPeakResult {
-        // Display peaks (≤96 points/sec) only need the amplitude envelope,
-        // so decode 16kHz mono instead of the source's native rate/channels
-        // — the AVAssetReader decode volume (the dominant waveform-load
-        // cost) drops ~6-12x on typical 48kHz stereo media. Some readers
-        // reject sample-rate conversion (the pinned reason base
-        // pcmOutputSettings carries no AVSampleRateKey), so fall back to
-        // the native-rate decode on ANY downsampled-reader failure —
-        // including mid-decode failure, which used to ship a silently
-        // truncated waveform. Cancellation is its own outcome so a user
-        // leaving the editor does not pay a pointless second reader.
-        switch try readPeaks(
-            from: asset,
-            track: track,
-            duration: duration,
-            extractionPolicy: extractionPolicy,
-            outputSettings: displayPCMOutputSettings(),
-            progressHandler: progressHandler
-        ) {
-        case .completed(let result):
-            return result
-        case .cancelled:
-            return WaveformPeakResult(waveform: [], duration: duration)
-        case .failed:
-            break
+        // Read native PCM timestamps. AVAssetReader sample-rate conversion
+        // introduces filter latency that can move a short waveform event by
+        // one video frame. Peak density is reduced afterward by the exact
+        // rational sample-index mapper, so native decode preserves alignment
+        // without retaining native-rate waveform data.
+        if let priorityFrameWindow {
+            switch try readPeaks(
+                from: asset,
+                track: track,
+                duration: duration,
+                extractionPolicy: extractionPolicy,
+                outputSettings: pcmOutputSettings(),
+                readerTimeRange: priorityFrameWindow.timeRange,
+                progressHandler: nil
+            ) {
+            case .completed(let priorityResult), .failed(let priorityResult):
+                guard !Task.isCancelled else {
+                    return WaveformPeakResult(waveform: [], duration: duration)
+                }
+                if !priorityResult.waveform.isEmpty {
+                    progressHandler?(priorityResult)
+                }
+            case .cancelled:
+                return WaveformPeakResult(waveform: [], duration: duration)
+            }
         }
+
         switch try readPeaks(
             from: asset,
             track: track,
             duration: duration,
             extractionPolicy: extractionPolicy,
             outputSettings: pcmOutputSettings(),
+            readerTimeRange: nil,
             progressHandler: progressHandler
         ) {
         case .completed(let result):
@@ -115,8 +192,6 @@ enum AudioWaveformExtractor {
         case .cancelled:
             return WaveformPeakResult(waveform: [], duration: duration)
         case .failed(let partial):
-            // Legacy native-path behavior: a mid-decode failure keeps the
-            // decoded prefix rather than dropping the waveform entirely.
             return partial
         }
     }
@@ -135,9 +210,16 @@ enum AudioWaveformExtractor {
         duration: TimeInterval,
         extractionPolicy: ExtractionPolicy,
         outputSettings: [String: Any],
+        readerTimeRange: CMTimeRange?,
         progressHandler: (@Sendable (WaveformPeakResult) -> Void)?
     ) throws -> PeakReadOutcome {
         let reader = try AVAssetReader(asset: asset)
+        if let readerTimeRange,
+           readerTimeRange.start.isValid,
+           readerTimeRange.duration.isValid,
+           FrameTimeQuantizer.seconds(from: readerTimeRange.duration) > 0 {
+            reader.timeRange = readerTimeRange
+        }
         var exceptionMessage: NSString?
         guard let output = AISSAssetReaderOutputFactory.trackOutput(
             for: track,
@@ -156,7 +238,10 @@ enum AudioWaveformExtractor {
             return .failed(partial: WaveformPeakResult(waveform: [], duration: duration))
         }
 
-        let points = max(1, Int(duration * Double(extractionPolicy.pointsPerSecond)))
+        let points = waveformPointCount(
+            duration: duration,
+            pointsPerSecond: extractionPolicy.pointsPerSecond
+        )
         var peaks = Array(repeating: Float(0), count: points)
         var sampleIndex = 0
         var progressPublishState = WaveformProgressPublishState(
@@ -227,14 +312,10 @@ enum AudioWaveformExtractor {
         ]
     }
 
-    /// Display-waveform decode settings: 16kHz mono. Used as the first
-    /// attempt in `readPeaks` with a native-rate fallback; other extraction
-    /// paths (VAD/combined, speech) own their settings separately.
+    /// Display waveform decoding deliberately retains native sample timing.
+    /// Other extraction paths (VAD/combined, speech) own their settings.
     static func displayPCMOutputSettings() -> [String: Any] {
-        var settings = pcmOutputSettings()
-        settings[AVSampleRateKey] = 16_000
-        settings[AVNumberOfChannelsKey] = 1
-        return settings
+        pcmOutputSettings()
     }
 
     private static func appendPeaks(
@@ -278,12 +359,13 @@ enum AudioWaveformExtractor {
 
         rawPointer.withMemoryRebound(to: Int16.self, capacity: totalLength / MemoryLayout<Int16>.size) { samples in
             let bufferPointer = UnsafeBufferPointer(start: samples, count: totalLength / MemoryLayout<Int16>.size)
-            appendLinearPCMSamples(
+            appendTimelineMappedLinearPCMSamples(
                 bufferPointer,
                 channelCount: channelCount,
                 into: &peaks,
                 sampleIndex: &sampleIndex,
-                samplesPerPoint: resolvedSamplesPerPoint,
+                sampleRate: resolvedSampleRate,
+                pointsPerSecond: extractionPolicy.pointsPerSecond,
                 frameStride: extractionPolicy.frameStride
             )
         }
@@ -338,6 +420,64 @@ enum AudioWaveformExtractor {
             }
             sampleIndex += consumedFrameDistance
             frameIndex += consumedFrameDistance
+        }
+    }
+
+    /// Maps absolute PCM samples to peak buckets with an exact rational ratio.
+    ///
+    /// `16_000 / 96` is 166.666..., so rounding that bucket width to 167
+    /// loses about 3.45 seconds over a 28-minute timeline. Keeping the
+    /// numerator and denominator separate prevents cumulative waveform drift.
+    static func appendTimelineMappedLinearPCMSamples(
+        _ samples: UnsafeBufferPointer<Int16>,
+        channelCount: Int,
+        into peaks: inout [Float],
+        sampleIndex: inout Int,
+        sampleRate: Double,
+        pointsPerSecond: Int,
+        frameStride: Int = 1
+    ) {
+        let resolvedChannelCount = max(1, channelCount)
+        let frameCount = samples.count / resolvedChannelCount
+        guard frameCount > 0 else { return }
+
+        let resolvedSampleRate = max(1, Int64(sampleRate.rounded()))
+        let resolvedPointsPerSecond = Int64(max(1, pointsPerSecond))
+        let resolvedFrameStride = max(1, frameStride)
+        var frameOffset = 0
+
+        while frameOffset < frameCount {
+            let peakIndex = timelinePeakIndex(
+                sampleIndex: sampleIndex,
+                sampleRate: Double(resolvedSampleRate),
+                pointsPerSecond: Int(resolvedPointsPerSecond)
+            )
+            guard peaks.indices.contains(peakIndex) else { break }
+
+            let nextPeakNumerator = Int64(peakIndex + 1) * resolvedSampleRate
+            let nextPeakBoundary = Int(
+                (nextPeakNumerator + resolvedPointsPerSecond - 1)
+                    / resolvedPointsPerSecond
+            )
+            let framesInPeak = min(
+                frameCount - frameOffset,
+                max(1, nextPeakBoundary - sampleIndex)
+            )
+            let selectedFrames = ceilDiv(framesInPeak, resolvedFrameStride)
+            var stridedSamples: [Int16] = []
+            var floatSamples: [Float] = []
+            let peakValue = peakMagnitude(
+                samples,
+                frameIndex: frameOffset,
+                selectedFrameCount: selectedFrames,
+                channelCount: resolvedChannelCount,
+                frameStride: resolvedFrameStride,
+                stridedSamples: &stridedSamples,
+                floatSamples: &floatSamples
+            )
+            peaks[peakIndex] = max(peaks[peakIndex], peakValue)
+            sampleIndex += framesInPeak
+            frameOffset += framesInPeak
         }
     }
 
@@ -458,6 +598,44 @@ enum AudioWaveformExtractor {
         return max(1, Int((resolvedSampleRate / Double(resolvedPointsPerSecond)).rounded()))
     }
 
+    static func waveformPointCount(
+        duration: TimeInterval,
+        pointsPerSecond: Int
+    ) -> Int {
+        guard duration.isFinite, duration > 0 else { return 1 }
+        let rawCount = duration * Double(max(1, pointsPerSecond))
+        let epsilon = max(0.000_000_001, abs(rawCount) * 0.000_000_000_001)
+        return max(1, Int((rawCount - epsilon).rounded(.up)))
+    }
+
+    static func timelinePeakIndex(
+        sampleIndex: Int,
+        sampleRate: Double,
+        pointsPerSecond: Int
+    ) -> Int {
+        guard sampleIndex > 0,
+              sampleRate.isFinite,
+              sampleRate > 0 else {
+            return 0
+        }
+        let resolvedSampleRate = max(1, Int64(sampleRate.rounded()))
+        let resolvedPointsPerSecond = Int64(max(1, pointsPerSecond))
+        let resolvedSampleIndex = Int64(max(0, sampleIndex))
+        let (numerator, overflow) = resolvedSampleIndex.multipliedReportingOverflow(
+            by: resolvedPointsPerSecond
+        )
+        guard !overflow else {
+            return max(
+                0,
+                Int(
+                    (Double(sampleIndex) * Double(resolvedPointsPerSecond)
+                        / Double(resolvedSampleRate)).rounded(.down)
+                )
+            )
+        }
+        return max(0, Int(numerator / resolvedSampleRate))
+    }
+
     /// Converts an audio buffer's presentation timestamp into the absolute PCM
     /// frame index used by the waveform timeline. Invalid timestamps retain the
     /// sequential fallback for ordinary assets, while valid timestamps preserve
@@ -467,7 +645,11 @@ enum AudioWaveformExtractor {
         sampleRate: Double,
         fallback: Int
     ) -> Int {
-        let seconds = presentationTime.seconds
+        guard presentationTime.isValid,
+              presentationTime.isNumeric else {
+            return max(0, fallback)
+        }
+        let seconds = FrameTimeQuantizer.seconds(from: presentationTime)
         guard sampleRate.isFinite,
               sampleRate > 0,
               seconds.isFinite else {
@@ -628,7 +810,10 @@ enum AudioWaveformSpeechExtractor {
         )
 
         do {
-            let duration = max(try await asset.load(.duration).seconds, 0)
+            let duration = max(
+                FrameTimeQuantizer.seconds(from: try await asset.load(.duration)),
+                0
+            )
             let tracks = try await asset.loadTracks(withMediaType: .audio)
             guard let track = tracks.first, duration > 0 else {
                 return AudioWaveformSpeechExtractionResult(
@@ -647,13 +832,18 @@ enum AudioWaveformSpeechExtractor {
                 durationHint: duration,
                 framesPerSecondHint: framesPerSecondHint
             )
+            let extractionPolicy = AudioWaveformExtractor.currentExtractionPolicy()
             let normalizedWaveformProgressHandler: (@Sendable (WaveformPeakResult) -> Void)? =
                 waveformProgressHandler.map { handler in
                     { waveform in
-                        handler(timelineMapper.normalizing(waveform))
+                        handler(
+                            timelineMapper.normalizing(
+                                waveform,
+                                pointsPerSecond: extractionPolicy.pointsPerSecond
+                            )
+                        )
                     }
                 }
-            let extractionPolicy = AudioWaveformExtractor.currentExtractionPolicy()
             let result = try await withCheckedThrowingContinuation { continuation in
                 DispatchQueue.global(qos: .userInitiated).async {
                     do {
@@ -673,7 +863,10 @@ enum AudioWaveformSpeechExtractor {
                     }
                 }
             }
-            return timelineMapper.normalizing(result)
+            return timelineMapper.normalizing(
+                result,
+                waveformPointsPerSecond: extractionPolicy.pointsPerSecond
+            )
         } catch {
             return fallback
         }
@@ -708,7 +901,10 @@ enum AudioWaveformSpeechExtractor {
             return emptyResult(duration: duration)
         }
 
-        let points = max(1, Int(duration * Double(extractionPolicy.pointsPerSecond)))
+        let points = AudioWaveformExtractor.waveformPointCount(
+            duration: duration,
+            pointsPerSecond: extractionPolicy.pointsPerSecond
+        )
         var peaks = Array(repeating: Float(0), count: points)
         var waveformSampleIndex = 0
         var detectorSamples: [Int16] = []
@@ -824,10 +1020,6 @@ enum AudioWaveformSpeechExtractor {
         let channelCount = max(1, channelCount(for: sampleBuffer))
         let sampleRate = max(1, Int(sampleRate(for: sampleBuffer).rounded()))
         detectorSampleRate = sampleRate
-        let samplesPerPoint = AudioWaveformExtractor.samplesPerPoint(
-            sampleRate: Double(sampleRate),
-            pointsPerSecond: extractionPolicy.pointsPerSecond
-        )
         let bufferStartSampleIndex = AudioWaveformExtractor.timelineSampleIndex(
             presentationTime: CMSampleBufferGetPresentationTimeStamp(sampleBuffer),
             sampleRate: Double(sampleRate),
@@ -840,12 +1032,13 @@ enum AudioWaveformSpeechExtractor {
                 start: samples,
                 count: totalLength / MemoryLayout<Int16>.size
             )
-            AudioWaveformExtractor.appendLinearPCMSamples(
+            AudioWaveformExtractor.appendTimelineMappedLinearPCMSamples(
                 bufferPointer,
                 channelCount: channelCount,
                 into: &peaks,
                 sampleIndex: &waveformSampleIndex,
-                samplesPerPoint: samplesPerPoint,
+                sampleRate: Double(sampleRate),
+                pointsPerSecond: extractionPolicy.pointsPerSecond,
                 frameStride: extractionPolicy.frameStride
             )
             let monoSamples = AudioSpeechRegionExtractor.downmixInterleavedInt16ToMono(
@@ -864,7 +1057,11 @@ enum AudioWaveformSpeechExtractor {
             peaks: peaks,
             duration: duration,
             totalPeakCount: peaks.count,
-            completedPeakCount: waveformSampleIndex / max(1, samplesPerPoint),
+            completedPeakCount: AudioWaveformExtractor.timelinePeakIndex(
+                sampleIndex: waveformSampleIndex,
+                sampleRate: Double(sampleRate),
+                pointsPerSecond: extractionPolicy.pointsPerSecond
+            ),
             processedSampleCount: processedSampleCount,
             sampleRate: sampleRate,
             progressPublishState: &progressPublishState,

@@ -201,7 +201,11 @@ extension ContentViewModel {
         lastMarkerAnnouncementCheckedFrame = currentFrame
         guard let previous, currentFrame > previous else { return }
         let fps = max(1, videoState.normalizedFPS)
-        guard Double(currentFrame - previous) <= fps * 2 else { return }
+        guard currentFrame - previous <= FrameTimeQuantizer.frame(
+            for: 2,
+            fps: fps,
+            mode: .nearest
+        ) else { return }
         guard let crossed = timelineMarkers.lastMarker(
             after: previous,
             through: currentFrame

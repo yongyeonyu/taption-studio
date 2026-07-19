@@ -575,6 +575,7 @@ private final class TimelinePlaybackRenderClock: ObservableObject {
 
     private var displayLink: CADisplayLink?
     private var targetProxy: TimelinePlaybackRenderClockTargetProxy?
+    private var availableDisplayFPS = PlaybackRefreshClock.fallbackDisplayFPS
     private var preferredDisplayFPS = PlaybackRefreshClock.fallbackDisplayFPS
     private var anchorTime: TimeInterval = 0
     private var anchorUptime: CFTimeInterval = 0
@@ -632,7 +633,7 @@ private final class TimelinePlaybackRenderClock: ObservableObject {
         followsPlaybackCentered: Bool = false,
         surfaceRole: String = "timeline_viewport_canvas"
     ) {
-        preferredDisplayFPS = PlaybackRefreshClock.normalizedDisplayFPS(displayFPS)
+        availableDisplayFPS = PlaybackRefreshClock.normalizedDisplayFPS(displayFPS)
         diagnosticsZoomScale = zoomScale.isFinite ? zoomScale : 1
         diagnosticsViewportWidth = viewportWidth.isFinite ? viewportWidth : 0
         diagnosticsContentWidth = contentWidth.isFinite ? contentWidth : 0
@@ -644,10 +645,7 @@ private final class TimelinePlaybackRenderClock: ObservableObject {
                 minimumPublishTimeDelta
             )
         }
-        displayLink?.preferredFramesPerSecond = preferredDisplayFPS
-        if #available(iOS 15.0, *) {
-            displayLink?.preferredFrameRateRange = frameRateRange
-        }
+        updatePreferredDisplayFPS()
     }
 
     func sync(videoState: VideoPresentationState, totalFrames: Int, isPlaying: Bool) {
@@ -701,6 +699,7 @@ private final class TimelinePlaybackRenderClock: ObservableObject {
         }
 
         fps = resolvedFPS
+        updatePreferredDisplayFPS()
         duration = resolvedDuration
         anchorTime = resolvedAnchorTime
         anchorUptime = CACurrentMediaTime()
@@ -726,7 +725,10 @@ private final class TimelinePlaybackRenderClock: ObservableObject {
         guard isPlaying, hasAnchor else {
             return Double(FrameClockSync.clampedFrame(fallbackFrame, totalFrames: resolvedTotalFrames))
         }
-        let frame = interpolatedTime * fps
+        let frame = FrameTimeQuantizer.continuousFrameValue(
+            for: interpolatedTime,
+            fps: fps
+        )
         guard frame.isFinite else {
             return Double(FrameClockSync.clampedFrame(fallbackFrame, totalFrames: resolvedTotalFrames))
         }
@@ -740,6 +742,19 @@ private final class TimelinePlaybackRenderClock: ObservableObject {
         let boundedElapsed = min(elapsed, maximumPredictionLead)
         let nextTime = min(duration, anchorTime + boundedElapsed)
         updateInterpolatedTime(nextTime, source: .displayLink, now: ProcessInfo.processInfo.systemUptime)
+    }
+
+    private func updatePreferredDisplayFPS() {
+        let resolvedFPS = TimelinePlaybackRenderClockPublishPolicy.swiftUIContentPublishFPS(
+            displayFPS: availableDisplayFPS,
+            sourceFPS: fps
+        )
+        guard preferredDisplayFPS != resolvedFPS else { return }
+        preferredDisplayFPS = resolvedFPS
+        displayLink?.preferredFramesPerSecond = resolvedFPS
+        if #available(iOS 15.0, *) {
+            displayLink?.preferredFrameRateRange = frameRateRange
+        }
     }
 
     private var frameRateRange: CAFrameRateRange {

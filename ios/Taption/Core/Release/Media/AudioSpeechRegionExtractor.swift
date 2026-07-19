@@ -152,7 +152,10 @@ enum AudioSpeechRegionExtractor {
 
         var resolvedDuration: TimeInterval = 0
         do {
-            let duration = max(try await asset.load(.duration).seconds, 0)
+            let duration = max(
+                FrameTimeQuantizer.seconds(from: try await asset.load(.duration)),
+                0
+            )
             resolvedDuration = duration
             let tracks = try await asset.loadTracks(withMediaType: .audio)
             guard let track = tracks.first, duration > 0 else {

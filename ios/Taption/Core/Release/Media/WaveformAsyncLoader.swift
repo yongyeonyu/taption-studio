@@ -359,6 +359,7 @@ nonisolated struct WaveformAsyncAssetLoadRequest: @unchecked Sendable {
     let cacheKey: String?
     let durationHint: TimeInterval?
     let fps: Double
+    let priorityFrameWindow: AudioWaveformExtractor.PriorityFrameWindow?
 
     init(
         requestID: UUID,
@@ -366,7 +367,8 @@ nonisolated struct WaveformAsyncAssetLoadRequest: @unchecked Sendable {
         sourceID: String,
         cacheKey: String? = nil,
         durationHint: TimeInterval? = nil,
-        fps: Double
+        fps: Double,
+        priorityFrameWindow: AudioWaveformExtractor.PriorityFrameWindow? = nil
     ) {
         self.requestID = requestID
         self.asset = asset
@@ -374,6 +376,7 @@ nonisolated struct WaveformAsyncAssetLoadRequest: @unchecked Sendable {
         self.cacheKey = cacheKey
         self.durationHint = durationHint
         self.fps = fps
+        self.priorityFrameWindow = priorityFrameWindow
     }
 }
 
@@ -434,6 +437,7 @@ enum WaveformAsyncLoader {
                 let waveform = await AudioWaveformExtractor.load(
                     from: request.asset,
                     framesPerSecondHint: request.fps,
+                    priorityFrameWindow: request.priorityFrameWindow,
                     progressHandler: progressPublisher(
                         requestID: request.requestID,
                         sourceID: request.sourceID,
@@ -463,6 +467,7 @@ enum WaveformAsyncLoader {
                 await AudioWaveformExtractor.load(
                     from: request.asset,
                     framesPerSecondHint: request.fps,
+                    priorityFrameWindow: request.priorityFrameWindow,
                     progressHandler: progressPublisher(
                         requestID: request.requestID,
                         sourceID: request.sourceID,

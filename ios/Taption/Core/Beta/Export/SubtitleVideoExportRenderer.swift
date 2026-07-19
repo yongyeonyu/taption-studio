@@ -478,7 +478,6 @@ enum SubtitleVideoExportRenderer {
         // Decode each speaker avatar once for the whole export instead of once
         // per distinct cue that carries it (same token recurs across cues).
         let avatarImageCache = ExportAvatarImageCache()
-        let preferredTimescale = CMTimeScale(max(600, Int32((plan.fps * 100).rounded())))
         var activeCueIndex = 0
         var activeCueSignature = ""
         var activeCueImage: CGImage?
@@ -560,9 +559,9 @@ enum SubtitleVideoExportRenderer {
                     throw SubtitleVideoExportRenderError.pixelBufferCreationFailed
                 }
 
-                let presentationTime = CMTime(
-                    seconds: Double(frame) / plan.fps,
-                    preferredTimescale: preferredTimescale
+                let presentationTime = FrameTimeQuantizer.cmTime(
+                    for: frame,
+                    fps: plan.fps
                 )
                 guard adaptor.append(pixelBuffer, withPresentationTime: presentationTime) else {
                     writerInput.markAsFinished()
@@ -590,9 +589,9 @@ enum SubtitleVideoExportRenderer {
            lastAppendedFrame != plan.totalFrames - 1,
            let pixelBuffer = cachedBuffer {
             try await waitUntilReadyForMoreMediaData(writerInput, writer: writer)
-            let finalPresentationTime = CMTime(
-                seconds: Double(plan.totalFrames - 1) / plan.fps,
-                preferredTimescale: preferredTimescale
+            let finalPresentationTime = FrameTimeQuantizer.cmTime(
+                for: plan.totalFrames - 1,
+                fps: plan.fps
             )
             guard adaptor.append(pixelBuffer, withPresentationTime: finalPresentationTime) else {
                 writerInput.markAsFinished()
@@ -610,7 +609,10 @@ enum SubtitleVideoExportRenderer {
         // planned duration clamps the final sample to a single frame so the
         // container duration matches the source.
         if plan.totalFrames > 0, appendedAnyFrame {
-            let endTime = CMTime(seconds: plan.duration, preferredTimescale: preferredTimescale)
+            let endTime = FrameTimeQuantizer.cmTime(
+                for: plan.totalFrames,
+                fps: plan.fps
+            )
             writer.endSession(atSourceTime: endTime)
         }
         writerInput.markAsFinished()

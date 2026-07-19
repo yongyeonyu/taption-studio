@@ -836,7 +836,9 @@ private nonisolated struct NLEClipStripBlockCacheSignature: Hashable, Sendable {
             sourceStartFrame = clip.sourceStartFrame
             sourceEndFrame = clip.sourceEndFrame
             sourceMediaFrameCount = clip.sourceMediaFrameCount
-            fpsMilliframe = Int64((clip.fps * 1_000).rounded())
+            fpsMilliframe = Int64(
+                FrameTimeQuantizer.rateCacheKey(fps: clip.fps)
+            )
         }
     }
 }
@@ -1005,7 +1007,9 @@ nonisolated struct WaveformPanelRenderIdentity: Hashable, Sendable {
     ) {
         sourceID = cache.descriptor.sourceID
         durationMicros = Int64((cache.descriptor.duration * 1_000_000).rounded())
-        fpsMilliframe = Int64((cache.descriptor.fps * 1_000).rounded())
+        fpsMilliframe = Int64(
+            FrameTimeQuantizer.rateCacheKey(fps: cache.descriptor.fps)
+        )
         sourcePeakCount = cache.descriptor.sourcePeakCount
         levelPeakCounts = cache.levels.map(\.peakCount)
         let signpost = PerfSignpost.waveformSignposter.beginAnimationInterval(
@@ -1060,11 +1064,9 @@ nonisolated struct WaveformPanelRenderIdentity: Hashable, Sendable {
 }
 
 
-/// Leaf host for the playhead-clip waveform highlight. Playback keeps the
-/// highlight frozen on the clip selected when playback began; clip crossings
-/// must not recolor the waveform or rebuild clip-selection chrome. Pause
-/// drops the frozen frame so the highlight resolves from the committed stop
-/// frame and the stopped clip becomes selected.
+/// Leaf host for the playhead-clip waveform highlight. Playback recolors only
+/// when the playhead crosses a clip boundary, without rebuilding root clip
+/// selection or interaction chrome.
 private struct WaveformPlaybackHighlightedDetailView: View {
     let cache: WaveformLowResolutionCache
     let speechRanges: [WaveformSpeechRange]
@@ -1098,12 +1100,6 @@ private struct WaveformPlaybackHighlightedDetailView: View {
             )
         )
         .onReceive(playTimePublisher) { timeInfo in
-            // Normal playback intentionally freezes clip color until pause.
-            // An active subtitle-editing session is the exception: its
-            // timeline clip, subtitle, and editor row must hand off together.
-            guard !isPlaying || followsPlayheadClipHighlightDuringPlayback else {
-                return
-            }
             let frame = FrameClockSync.clampedFrame(
                 timeInfo.currentFrame,
                 totalFrames: max(totalFrames, 1)

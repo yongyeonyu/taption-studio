@@ -69,19 +69,24 @@ nonisolated final class WebMHEVCTranscodingService {
         }
 
         do {
-            let fps = FrameClockSync.normalizeFPS(source.framesPerSecond)
-            let duration = CMTime(seconds: source.durationSeconds, preferredTimescale: 60_000)
-            let frameDuration = CMTime(seconds: 1.0 / fps, preferredTimescale: 60_000)
+            let fps = FrameTimeQuantizer.normalizeFPS(source.framesPerSecond)
+            let expectedFrameCount = max(
+                1,
+                FrameTimeQuantizer.frameCount(
+                    duration: source.durationSeconds,
+                    fps: fps,
+                    mode: .nearest
+                )
+            )
+            let duration = FrameTimeQuantizer.cmTime(for: expectedFrameCount, fps: fps)
+            let frameDuration = FrameTimeQuantizer.frameDuration(fps: fps)
             let targetSize = Self.evenSize(width: source.width, height: source.height)
             let configuration = AV1HEVCFrameConfiguration(
                 preferredTransform: .identity,
                 targetSize: targetSize,
                 frameDuration: frameDuration,
                 fps: fps,
-                expectedFrameCount: max(
-                    1,
-                    FrameClockSync.frameCount(duration: source.durationSeconds, fps: fps)
-                ),
+                expectedFrameCount: expectedFrameCount,
                 duration: duration,
                 includesAudio: source.hasAudio,
                 videoOnlyOutputURL: videoOnlyURL,
@@ -204,7 +209,8 @@ nonisolated final class WebMHEVCTranscodingService {
         }
         let videoDuration = try await videoAsset.load(.duration)
         let audioDuration = try await audioAsset.load(.duration)
-        let resolvedTargetDuration = targetDuration.isNumeric && targetDuration.seconds > 0
+        let resolvedTargetDuration = targetDuration.isNumeric
+            && FrameTimeQuantizer.seconds(from: targetDuration) > 0
             ? targetDuration
             : CMTimeMaximum(videoDuration, audioDuration)
         let composition = AVMutableComposition()
@@ -223,7 +229,10 @@ nonisolated final class WebMHEVCTranscodingService {
             of: sourceVideoTrack,
             at: .zero
         )
-        if abs(videoDuration.seconds - resolvedTargetDuration.seconds) > 0.001 {
+        if abs(
+            FrameTimeQuantizer.seconds(from: videoDuration)
+                - FrameTimeQuantizer.seconds(from: resolvedTargetDuration)
+        ) > 0.001 {
             videoTrack.scaleTimeRange(
                 CMTimeRange(start: .zero, duration: videoDuration),
                 toDuration: resolvedTargetDuration

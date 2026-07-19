@@ -311,7 +311,9 @@ extension ContentViewModel {
                 let isAV1 = await self.detectAV1Codec(in: video.asset)
                 guard !Task.isCancelled else { return }
                 if isAV1 {
-                    let sourceDuration = ((try? await video.asset.load(.duration).seconds) ?? 0)
+                    let sourceDuration = (try? await video.asset.load(.duration))
+                        .map { FrameTimeQuantizer.seconds(from: $0) }
+                        ?? 0
                     self.presentAV1TranscodingPrompt(
                         sourceURL: nil,
                         photoAsset: video,

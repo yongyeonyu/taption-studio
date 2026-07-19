@@ -635,7 +635,33 @@ extension EditorCanvasView {
     }
 
     func updateSubtitleSplitCursor(_ cursor: Int) {
-        pendingSubtitleSplitDraft = pendingSubtitleSplitDraft?.updatingTextCursor(cursor)
+        updateSubtitleSplitCursor(cursor, source: "subtitle_split_popup")
+    }
+
+    private func updateSubtitleSplitCursor(_ cursor: Int, source: String) {
+        guard let draft = pendingSubtitleSplitDraft,
+              let segment = timelineSubtitles.first(where: {
+                  $0.id == draft.segmentID && !$0.isGap
+              }) else {
+            return
+        }
+        let cursorUpdatedDraft = draft.updatingTextCursor(cursor)
+        guard cursorUpdatedDraft.textCursor != draft.textCursor else { return }
+        let segmentRange = FrameClockSync.segmentFrameRange(
+            for: segment,
+            fps: videoState.normalizedFPS
+        )
+        let frameSpan = max(1, segmentRange.upperBound - segmentRange.lowerBound)
+        let textLength = max(1, cursorUpdatedDraft.originalText.count)
+        let cursorRatio = Double(cursorUpdatedDraft.textCursor) / Double(textLength)
+        let mappedFrame = segmentRange.lowerBound
+            + Int((Double(frameSpan) * cursorRatio).rounded())
+        pendingSubtitleSplitDraft = cursorUpdatedDraft
+        _ = scrubSubtitleSplitDraftPlayhead(
+            toFrame: mappedFrame,
+            finished: true,
+            source: source
+        )
     }
 
     @discardableResult
@@ -659,15 +685,9 @@ extension EditorCanvasView {
             segmentFrameRange: segmentRange
         )
         pendingSubtitleSplitDraft = updatedDraft
-        timelineNavigationFocusFrame = updatedDraft.splitFrame
-        onScrubTimelineNavigationToFrame(
-            updatedDraft.splitFrame,
-            finished,
-            !timelineZoomState.isFitToView,
-            true,
-            true,
-            false
-        )
+        // The split popup owns an independent draft playhead. Moving it must
+        // not seek the player or move the main timeline playhead behind the
+        // popup; confirmation commits only the draft split frame.
         logEditorInteractionTrace(
             action: "subtitle_split_playhead_drag",
             phase: finished ? "ended" : "changed",
@@ -675,7 +695,9 @@ extension EditorCanvasView {
             fields: [
                 "segment_id": .string(draft.segmentID.uuidString),
                 "requested_frame": .int(frame),
-                "split_frame": .int(updatedDraft.splitFrame)
+                "split_frame": .int(updatedDraft.splitFrame),
+                "global_playhead_frame": .int(videoState.currentFrame),
+                "global_playhead_preserved": .bool(true)
             ],
             flush: finished
         )
@@ -684,10 +706,13 @@ extension EditorCanvasView {
 
     func adjustSubtitleSplitPlayheadByKeyboard(_ delta: Int) {
         guard let draft = pendingSubtitleSplitDraft else { return }
-        _ = scrubSubtitleSplitDraftPlayhead(
-            toFrame: draft.splitFrame + delta,
-            finished: true,
-            source: "hardware_keyboard"
+        let nextCursor = SubtitleTextSlice.characterSplitIndex(
+            in: draft.originalText,
+            near: draft.textCursor + delta
+        )
+        updateSubtitleSplitCursor(
+            nextCursor,
+            source: "hardware_keyboard_character"
         )
     }
 

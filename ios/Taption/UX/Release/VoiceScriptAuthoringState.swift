@@ -332,7 +332,7 @@ nonisolated struct VoiceScriptAuthoringState: Equatable, Sendable {
                 continue
             }
             let audioDuration = max(loadedDuration, .zero)
-            guard audioDuration.seconds.isFinite, audioDuration.seconds > 0 else {
+            guard FrameTimeQuantizer.seconds(from: audioDuration) > 0 else {
                 continue
             }
 
@@ -348,7 +348,7 @@ nonisolated struct VoiceScriptAuthoringState: Equatable, Sendable {
             }
         }
 
-        guard insertionTime.seconds > 0 else {
+        guard FrameTimeQuantizer.seconds(from: insertionTime) > 0 else {
             throw VoiceScriptRecordingExportFailure.noAudioSegments
         }
 

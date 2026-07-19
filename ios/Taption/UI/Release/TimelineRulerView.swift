@@ -69,7 +69,11 @@ struct TimelineRulerView: View {
     private func cutBoundaryFrame(forRulerX x: CGFloat) -> Int {
         let resolvedTotalFrames = max(totalFrames, cutBoundaries.totalFrames, 1)
         let fps = videoState.normalizedFPS
-        let pointsPerSecond = Double(max(layout.contentWidth, 1)) * fps / Double(resolvedTotalFrames)
+        let timelineDuration = FrameTimeQuantizer.time(
+            for: resolvedTotalFrames,
+            fps: fps
+        )
+        let pointsPerSecond = Double(max(layout.contentWidth, 1)) / max(timelineDuration, 0.000_001)
         return TimelineRulerCutBoundaryHandlePolicy.frame(
             forDragX: x,
             contentOffsetX: cutBoundaryFrameConversionOffsetX(),

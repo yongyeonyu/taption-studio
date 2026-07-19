@@ -361,7 +361,7 @@ final class VideoPlaybackUXController {
             let activelyPlaying = (player?.rate ?? 0) > 0 ||
                 player?.timeControlStatus == .playing
             mailbox.post(VideoPlaybackTimeUpdateSample(
-                currentTime: time.seconds,
+                currentTime: FrameTimeQuantizer.seconds(from: time),
                 activelyPlaying: activelyPlaying
             ))
         }

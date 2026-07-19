@@ -331,9 +331,12 @@ extension EditorCanvasView {
         // owner's "keyboard hid but editing chrome remained" loop. Any live
         // text-input route is an exit context; residual post-exit retention is
         // explicitly excluded by this helper.
+        let hasCanonicalEditingSession = editorMode.activeEditingSession != nil
         let hasLiveEditingContext =
-            isEditingOrRetainingKeyboard(editorUIMode: nil)
-            || editorMode.activeEditingSession != nil
+            source == "keyboard_f2"
+                ? hasCanonicalEditingSession
+                : isEditingOrRetainingKeyboard(editorUIMode: nil)
+                    || hasCanonicalEditingSession
         let pencilAction: EditorInputScene.PencilAction =
             hasLiveEditingContext ? .exitEditing : editorInputScene.pencilAction
         switch pencilAction {
@@ -424,35 +427,56 @@ extension EditorCanvasView {
                     return
                 }
                 DispatchQueue.main.async {
+                    if source == "keyboard_f2" {
+                        beginTimelineSubtitleTextEditing(
+                            createdID,
+                            syncPlayback: false,
+                            recenterSelection: recentersSynchronizedSurfaces
+                        )
+                    } else {
+                        beginSubtitleEditorTextEditing(
+                            createdID,
+                            syncPlayback: false,
+                            recenterSelection: recentersSynchronizedSurfaces,
+                            immediateFocus: false,
+                            centersEditorRow: true
+                        )
+                    }
+                }
+            } else if let segmentAtPlayhead {
+                if source == "keyboard_f2" {
+                    beginTimelineSubtitleTextEditing(
+                        segmentAtPlayhead.id,
+                        syncPlayback: false,
+                        recenterSelection: recentersSynchronizedSurfaces
+                    )
+                } else {
                     beginSubtitleEditorTextEditing(
-                        createdID,
+                        segmentAtPlayhead.id,
                         syncPlayback: false,
                         recenterSelection: recentersSynchronizedSurfaces,
-                        immediateFocus: EditorEditingEntryPresentationPolicy
-                            .prefersImmediateSubtitleEditorFocus(source: source),
+                        immediateFocus: false,
                         centersEditorRow: true
                     )
                 }
-            } else if let segmentAtPlayhead {
-                beginSubtitleEditorTextEditing(
-                    segmentAtPlayhead.id,
-                    syncPlayback: false,
-                    recenterSelection: recentersSynchronizedSurfaces,
-                    immediateFocus: EditorEditingEntryPresentationPolicy
-                        .prefersImmediateSubtitleEditorFocus(source: source),
-                    centersEditorRow: true
-                )
             } else if let selectedID = selectedSubtitleID {
                 // Playhead outside the subtitle span — the auto-selected
                 // first/last row is the target.
-                beginSubtitleEditorTextEditing(
-                    selectedID,
-                    syncPlayback: false,
-                    recenterSelection: recentersSynchronizedSurfaces,
-                    immediateFocus: EditorEditingEntryPresentationPolicy
-                        .prefersImmediateSubtitleEditorFocus(source: source),
-                    centersEditorRow: true
-                )
+                if source == "keyboard_f2" {
+                    beginTimelineSubtitleTextEditing(
+                        selectedID,
+                        syncPlayback: false,
+                        recenterSelection: recentersSynchronizedSurfaces
+                    )
+                } else {
+                    beginSubtitleEditorTextEditing(
+                        selectedID,
+                        syncPlayback: false,
+                        recenterSelection: recentersSynchronizedSurfaces,
+                        immediateFocus: false,
+                        centersEditorRow: true
+                    )
+                }
             }
         }
     }

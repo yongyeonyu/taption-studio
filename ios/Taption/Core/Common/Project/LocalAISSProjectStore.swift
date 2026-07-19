@@ -490,7 +490,7 @@ struct LocalAISSProjectStore {
                 "media_kind": "video",
                 "duration_sec": duration,
                 "primary_fps": fps,
-                "frame_duration": 1 / fps,
+                "frame_duration": FrameTimeQuantizer.frameDurationSeconds(fps: fps),
                 "total_frames": totalFrames,
                 "width": width,
                 "height": height,

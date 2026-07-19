@@ -1362,13 +1362,11 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
     }
 
     private nonisolated static func frame(for time: TimeInterval, fps: Double) -> Int {
-        guard fps.isFinite, fps > 0, time.isFinite else { return 0 }
-        return max(0, Int((time * fps).rounded()))
+        FrameTimeQuantizer.frame(for: time, fps: fps, mode: .nearest)
     }
 
     private nonisolated static func time(for frame: Int, fps: Double) -> TimeInterval {
-        guard fps.isFinite, fps > 0 else { return 0 }
-        return TimeInterval(max(0, frame)) / fps
+        FrameTimeQuantizer.time(for: frame, fps: fps)
     }
 }
 

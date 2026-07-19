@@ -13,6 +13,14 @@ nonisolated enum DetailedWaveformLayout {
             height: max(1, bounds.height - inset * 2)
         )
     }
+
+    static func visibleColumnHalfHeight(
+        amplitude: CGFloat,
+        displayScale: CGFloat
+    ) -> CGFloat {
+        let resolvedAmplitude = amplitude.isFinite ? max(0, amplitude) : 0
+        return max(resolvedAmplitude, 0.5 / max(displayScale, 1))
+    }
 }
 
 struct DetailedWaveformView: View {
@@ -37,10 +45,11 @@ struct DetailedWaveformView: View {
                 DetailedWaveformLayout.drawingRect(in: rect),
                 displayScale: displayScale
             )
-            let layout = WaveformVisibleRegionLayout.resolve(
-                visibleRange: visibleRange,
-                waveformDuration: waveformDuration
+            let frameCoverage = WaveformAbsoluteFrameCoverage(
+                waveformDuration: waveformDuration,
+                fps: cache.descriptor.fps
             )
+            let layout = frameCoverage.visibleLayout(for: visibleRange)
             let waveformRect = layout.map { layout in
                 TimelineCanvasPixelAlignmentPolicy.pixelAlignedRect(
                     CGRect(
@@ -88,11 +97,14 @@ struct DetailedWaveformView: View {
                         signpost
                     )
                 }
-                drawBaseline(in: drawingRect, context: context)
                 guard let layout,
                       let waveformRect else {
                     return
                 }
+                // A zero-amplitude sample still owns real video frames. Draw
+                // the canonical frame-domain baseline through the exact media
+                // endpoint, then layer speech bands and non-zero peaks over it.
+                drawBaseline(in: waveformRect, context: context)
                 drawSpeechOverlayBands(
                     mergedSpeechRanges,
                     visibleStart: layout.sampleStart,
@@ -126,7 +138,15 @@ struct DetailedWaveformView: View {
         var path = Path()
         path.move(to: CGPoint(x: rect.minX, y: centerY))
         path.addLine(to: CGPoint(x: rect.maxX, y: centerY))
-        context.stroke(path, with: .color(editorInterfaceSettings.palette.divider.opacity(0.64)), lineWidth: 1)
+        context.stroke(
+            path,
+            with: .color(
+                editorInterfaceSettings.palette.inactiveWaveformAccent.opacity(
+                    editorInterfaceSettings.whiteModeEnabled ? 0.66 : 0.72
+                )
+            ),
+            lineWidth: 1
+        )
     }
 
     private func drawSpeechOverlayBands(
@@ -191,14 +211,20 @@ struct DetailedWaveformView: View {
         for (index, column) in columns.enumerated() {
             let peak = CGFloat(editorInterfaceSettings.adjustedWaveformPeak(Double(column.peak)))
             let amplitude = editorInterfaceSettings.waveformAmplitude(forPeak: Double(column.peak), availableHeight: rect.height)
-            guard amplitude > 0 else { continue }
+            // Silent samples still cover canonical video frames. Give every
+            // zero-amplitude column one physical pixel so the waveform remains
+            // visibly continuous through trailing silence to the final frame.
+            let visibleAmplitude = DetailedWaveformLayout.visibleColumnHalfHeight(
+                amplitude: amplitude,
+                displayScale: displayScale
+            )
             let x = rect.minX + CGFloat(index) * columnWidth
             let columnRect = TimelineCanvasPixelAlignmentPolicy.pixelAlignedRect(
                 CGRect(
                     x: x,
-                    y: midY - amplitude,
+                    y: midY - visibleAmplitude,
                     width: max(1, columnWidth),
-                    height: max(1, amplitude * 2)
+                    height: visibleAmplitude * 2
                 ),
                 displayScale: displayScale
             )

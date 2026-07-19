@@ -6,6 +6,7 @@ nonisolated enum TimelinePlaybackRenderClockPublishPolicy {
     static let minimumTimeDelta: TimeInterval = 0.000_1
     static let maximumPixelCoalescedTimeDelta: TimeInterval = 1.0 / 30.0
     static let maximumHighZoomPublishRate: Double = 24.0
+    static let minimumSwiftUIContentPublishFPS = 60
 
     /// Display-rate playback scroll (owner decision 2026-07-16, after device
     /// A/B: visual publish 19→103Hz, playback-only CPU avg +26%, 0 dropped
@@ -28,7 +29,30 @@ nonisolated enum TimelinePlaybackRenderClockPublishPolicy {
         guard normalizedFPS.isFinite, normalizedFPS > 0 else {
             return minimumTimeDelta
         }
-        return max(minimumTimeDelta, 1.0 / normalizedFPS)
+        return max(
+            minimumTimeDelta,
+            FrameTimeQuantizer.frameDurationSeconds(fps: normalizedFPS)
+        )
+    }
+
+    /// The retained CALayer spine keeps the playhead at the panel refresh
+    /// rate. The large SwiftUI waveform/ruler tree only needs a stable
+    /// source-aware cadence; asking it to rebuild at 120 Hz caused irregular
+    /// 70-80 Hz delivery and visible catch-up jumps on large projects.
+    static func swiftUIContentPublishFPS(
+        displayFPS: Int,
+        sourceFPS: Double
+    ) -> Int {
+        let normalizedDisplayFPS = displayFPS > 0
+            ? min(240, max(30, displayFPS))
+            : 60
+        let stableFloor = min(normalizedDisplayFPS, minimumSwiftUIContentPublishFPS)
+        guard sourceFPS.isFinite, sourceFPS > 0 else {
+            return stableFloor
+        }
+        let normalizedSourceFPS = FrameTimeQuantizer.normalizeFPS(sourceFPS)
+        let sourceCadence = max(1, Int(ceil(normalizedSourceFPS)))
+        return min(normalizedDisplayFPS, max(stableFloor, sourceCadence))
     }
 
     @MainActor

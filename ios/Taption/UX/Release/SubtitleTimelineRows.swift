@@ -123,7 +123,7 @@ enum SubtitleTimelineRows {
         normalizedFPS: Double,
         orderedOffsets: Offsets
     ) -> [SubtitleSegment] where Offsets.Element == Int {
-        let oneFrameDuration = 1.0 / normalizedFPS
+        let oneFrameDuration = FrameTimeQuantizer.frameDurationSeconds(fps: normalizedFPS)
 
         var corrected = segments
         var previousOffset: Int?
@@ -343,9 +343,17 @@ enum SubtitleTimelineRows {
     }
 
     private static func isFrameAligned(_ time: TimeInterval, fps: Double) -> Bool {
-        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
-        let frameValue = max(0, time) * normalizedFPS
-        return abs(frameValue - frameValue.rounded()) <= 0.0001
+        let normalizedFPS = FrameTimeQuantizer.normalizeFPS(fps)
+        let snapped = FrameTimeQuantizer.snappedTime(
+            time,
+            fps: normalizedFPS,
+            mode: .nearest
+        )
+        let tolerance = max(
+            0.000_000_001,
+            FrameTimeQuantizer.frameDurationSeconds(fps: normalizedFPS) * 0.000_001
+        )
+        return abs(max(0, time) - snapped) <= tolerance
     }
 
     private static func stableSilenceID(startFrame: Int, endFrame: Int) -> UUID {

@@ -5,6 +5,13 @@ import QuartzCore
 import UIKit
 
 nonisolated enum NLEClipStripTimelineLayout {
+    struct ClipGeometry: Equatable, Sendable {
+        let startX: CGFloat
+        let endX: CGFloat
+        let visualWidth: CGFloat
+        let centerX: CGFloat
+    }
+
     static func contentX(
         forFrame frame: Int,
         totalFrames: Int,
@@ -16,6 +23,33 @@ nonisolated enum NLEClipStripTimelineLayout {
         return max(contentWidth, viewportWidth)
             * CGFloat(clampedFrame)
             / CGFloat(resolvedTotalFrames)
+    }
+
+    static func clipGeometry(
+        startFrame: Int,
+        endFrame: Int,
+        totalFrames: Int,
+        layout: TimelineViewportLayout
+    ) -> ClipGeometry {
+        let startX = contentX(
+            forFrame: startFrame,
+            totalFrames: totalFrames,
+            contentWidth: layout.contentWidth,
+            viewportWidth: layout.viewportWidth
+        )
+        let endX = contentX(
+            forFrame: endFrame,
+            totalFrames: totalFrames,
+            contentWidth: layout.contentWidth,
+            viewportWidth: layout.viewportWidth
+        )
+        let visualWidth = max(1, endX - startX)
+        return ClipGeometry(
+            startX: startX,
+            endX: endX,
+            visualWidth: visualWidth,
+            centerX: startX + (visualWidth / 2)
+        )
     }
 }
 
@@ -1434,11 +1468,14 @@ struct NLEClipStripView: View {
     }
 
     private func clipButton(_ block: NLEMulticlipTimelinePlanner.ClipStripBlock) -> some View {
-        let startX = contentX(forFrame: block.timelineStartFrame)
-        let endX = contentX(forFrame: block.timelineEndFrame)
-        let visualWidth = max(1, endX - startX)
+        let geometry = NLEClipStripTimelineLayout.clipGeometry(
+            startFrame: block.timelineStartFrame,
+            endFrame: block.timelineEndFrame,
+            totalFrames: totalFrames,
+            layout: layout
+        )
+        let visualWidth = geometry.visualWidth
         let hitWidth = max(block.isSelected ? Self.selectedMinimumWidth : 22, visualWidth)
-        let blockX = startX + (visualWidth / 2)
         return ZStack(alignment: .top) {
             Button {
                 onSelectClip(block.id)
@@ -1498,7 +1535,7 @@ struct NLEClipStripView: View {
             }
         }
         .frame(width: hitWidth, height: trimHandleSurfaceHeight, alignment: .top)
-        .position(x: blockX, y: trimHandleSurfaceHeight / 2)
+        .position(x: geometry.centerX, y: trimHandleSurfaceHeight / 2)
     }
 
     private func clipTrimDragHandles(totalFrames: Int, visualWidth: CGFloat) -> some View {

@@ -36,8 +36,11 @@ nonisolated enum MediaCompatibilityInspector {
         let nominalFrameRate = try await video.load(.nominalFrameRate)
         let minimumFrameDuration = try await video.load(.minFrameDuration)
         let resolvedFPS = nominalFrameRate > 0
-            ? Double(nominalFrameRate)
-            : (minimumFrameDuration.seconds > 0 ? 1 / minimumFrameDuration.seconds : 0)
+            ? FrameTimeQuantizer.normalizeFPS(Double(nominalFrameRate))
+            : FrameTimeQuantizer.framesPerSecond(
+                forFrameDuration: minimumFrameDuration,
+                fallback: 0
+            )
 
         let audio = try await asset.loadTracks(withMediaType: .audio).first
         let audioDescription = try await audio?.load(.formatDescriptions).first
@@ -48,7 +51,7 @@ nonisolated enum MediaCompatibilityInspector {
         return MediaCompatibilityInspection(
             codec: codec(fromFourCC: Int(codecType)),
             codecFourCC: preferredFourCCString(for: Int(codecType)),
-            durationSeconds: duration.seconds.isFinite ? max(duration.seconds, 0) : 0,
+            durationSeconds: max(FrameTimeQuantizer.seconds(from: duration), 0),
             width: Int(dimensions?.width ?? 0),
             height: Int(dimensions?.height ?? 0),
             framesPerSecond: resolvedFPS,

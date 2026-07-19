@@ -3,6 +3,24 @@ import XCTest
 @testable import Taption
 
 final class AudioWaveformExtractorTests: XCTestCase {
+    private final class ProgressRecorder: @unchecked Sendable {
+        private let lock = NSLock()
+        private var storage: [WaveformPeakResult] = []
+
+        func append(_ waveform: WaveformPeakResult) {
+            lock.lock()
+            storage.append(waveform)
+            lock.unlock()
+        }
+
+        var snapshots: [WaveformPeakResult] {
+            lock.lock()
+            let value = storage
+            lock.unlock()
+            return value
+        }
+    }
+
     func testLoadKeepsCompositionSilenceAtItsTimelinePosition() async throws {
         let audioURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("waveform-gap-\(UUID().uuidString)")
@@ -58,10 +76,97 @@ final class AudioWaveformExtractorTests: XCTestCase {
         XCTAssertNil(settings[AVNumberOfChannelsKey], "forced mono downmix should not happen inside the fragile reader output init path")
     }
 
+    func testPriorityFrameWindowPublishesTimelineTailBeforeFullDecode() async throws {
+        let audioURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("waveform-priority-\(UUID().uuidString)")
+            .appendingPathExtension("m4a")
+        defer { try? FileManager.default.removeItem(at: audioURL) }
+        try makeToneAudio(at: audioURL, duration: 3)
+
+        let recorder = ProgressRecorder()
+        let result = await AudioWaveformExtractor.load(
+            from: AVURLAsset(url: audioURL),
+            framesPerSecondHint: 30,
+            extractionPolicyOverride: .init(pointsPerSecond: 100, frameStride: 1),
+            priorityFrameWindow: .init(
+                startFrame: 60,
+                endFrame: 90,
+                framesPerSecond: 30
+            ),
+            progressHandler: { waveform in
+                recorder.append(waveform)
+            }
+        )
+
+        let first = try XCTUnwrap(recorder.snapshots.first)
+        let prefixEnd = max(1, Int(Double(first.waveform.count) * 0.60))
+        XCTAssertEqual(first.waveform.prefix(prefixEnd).max() ?? 0, 0, accuracy: 0.0001)
+        XCTAssertGreaterThan(first.waveform.suffix(from: prefixEnd).max() ?? 0, 0.1)
+        XCTAssertGreaterThan(result.waveform.prefix(prefixEnd).max() ?? 0, 0.1)
+    }
+
+    func testPriorityFrameWindowClampsToCanonicalTimelineEnd() throws {
+        let window = try XCTUnwrap(
+            AudioWaveformExtractor.priorityFrameWindow(
+                centerFrame: 103_849,
+                totalFrames: 103_849,
+                framesPerSecond: 60_000.0 / 1_001.0,
+                windowFrameCount: 960
+            )
+        )
+
+        XCTAssertEqual(window.startFrame, 102_889)
+        XCTAssertEqual(window.endFrame, 103_849)
+        XCTAssertEqual(window.framesPerSecond, 60_000.0 / 1_001.0, accuracy: 0.000_001)
+    }
+
     func testSamplesPerPointUsesDesktopPointsPerSecondAtActualReaderSampleRate() {
         XCTAssertEqual(AudioWaveformExtractor.samplesPerPoint(sampleRate: 2_000), 20)
         XCTAssertEqual(AudioWaveformExtractor.samplesPerPoint(sampleRate: 48_000), 480)
         XCTAssertEqual(AudioWaveformExtractor.samplesPerPoint(sampleRate: 48_000, pointsPerSecond: 48), 1_000)
+    }
+
+    func testPointCountIncludesTheFinalFractionalPeakBucket() {
+        let duration = FrameTimeQuantizer.time(
+            for: 103_849,
+            fps: 60_000.0 / 1_001.0
+        )
+
+        XCTAssertEqual(
+            AudioWaveformExtractor.waveformPointCount(
+                duration: duration,
+                pointsPerSecond: 96
+            ),
+            166_325
+        )
+    }
+
+    func testRationalSampleMappingDoesNotAccumulateAt16k96PPS() {
+        var peaks = Array(repeating: Float.zero, count: 1_001)
+        var sampleIndex = 48_048
+        let pulse = Array(repeating: Int16.max, count: 160)
+
+        pulse.withUnsafeBufferPointer { samples in
+            AudioWaveformExtractor.appendTimelineMappedLinearPCMSamples(
+                samples,
+                channelCount: 1,
+                into: &peaks,
+                sampleIndex: &sampleIndex,
+                sampleRate: 16_000,
+                pointsPerSecond: 96
+            )
+        }
+
+        XCTAssertEqual(
+            AudioWaveformExtractor.timelinePeakIndex(
+                sampleIndex: 48_048,
+                sampleRate: 16_000,
+                pointsPerSecond: 96
+            ),
+            288
+        )
+        XCTAssertGreaterThan(peaks[288], 0.99)
+        XCTAssertEqual(peaks[287], 0)
     }
 
     func testAppendLinearPCMSamplesUsesFramePeaksAcrossChannels() {

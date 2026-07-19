@@ -262,6 +262,21 @@ nonisolated enum GlobalKeyboardArrowHoldAccelerationPolicy {
             return 10
         }
     }
+
+    static func verticalSelectionStride(repeatTick: Int) -> Int {
+        switch max(0, repeatTick) {
+        case 0..<12:
+            return 1
+        case 12..<32:
+            return 2
+        default:
+            return 3
+        }
+    }
+
+    static func splitCharacterStride(repeatTick: Int) -> Int {
+        verticalSelectionStride(repeatTick: repeatTick)
+    }
 }
 
 final class GlobalKeyboardShortcutResponder: UIView {
@@ -642,7 +657,15 @@ final class GlobalKeyboardShortcutResponder: UIView {
                 .keyboardUpArrow,
                 logKeyName: "up_arrow",
                 keyCode: keyCode,
-                modifiers: modifiers
+                modifiers: modifiers,
+                repeatAction: { [weak self] repeatTick in
+                    let stride =
+                        GlobalKeyboardArrowHoldAccelerationPolicy
+                            .verticalSelectionStride(repeatTick: repeatTick)
+                    for _ in 0..<stride {
+                        self?.onMoveUp?()
+                    }
+                }
             ) { [weak self] in
                 self?.onMoveUp?()
             }
@@ -651,7 +674,15 @@ final class GlobalKeyboardShortcutResponder: UIView {
                 .keyboardDownArrow,
                 logKeyName: "down_arrow",
                 keyCode: keyCode,
-                modifiers: modifiers
+                modifiers: modifiers,
+                repeatAction: { [weak self] repeatTick in
+                    let stride =
+                        GlobalKeyboardArrowHoldAccelerationPolicy
+                            .verticalSelectionStride(repeatTick: repeatTick)
+                    for _ in 0..<stride {
+                        self?.onMoveDown?()
+                    }
+                }
             ) { [weak self] in
                 self?.onMoveDown?()
             }
@@ -779,6 +810,54 @@ final class GlobalKeyboardShortcutResponder: UIView {
             shiftOnlyPressWasChorded = true
         }
 
+        // Physical arrow presses arrive through `pressesBegan` before UIKit
+        // dispatches the popup's UIKeyCommand on some iPad keyboards. Consume
+        // them here first so the normal one-frame transport route cannot move
+        // the video behind an active subtitle-split popup.
+        if isSubtitleSplitPopupPresented,
+           key.modifierFlags.intersection([.shift, .alternate, .control, .command]).isEmpty {
+            switch key.keyCode {
+            case .keyboardLeftArrow:
+                beginArrowRepeatIfNeeded(
+                    .keyboardLeftArrow,
+                    logKeyName: "subtitle_split_left_arrow",
+                    keyCode: key.keyCode,
+                    modifiers: key.modifierFlags,
+                    repeatAction: { [weak self] repeatTick in
+                        let stride =
+                            GlobalKeyboardArrowHoldAccelerationPolicy
+                                .splitCharacterStride(repeatTick: repeatTick)
+                        for _ in 0..<stride {
+                            self?.splitPlayheadLeftPressed()
+                        }
+                    }
+                ) { [weak self] in
+                    self?.splitPlayheadLeftPressed()
+                }
+                return
+            case .keyboardRightArrow:
+                beginArrowRepeatIfNeeded(
+                    .keyboardRightArrow,
+                    logKeyName: "subtitle_split_right_arrow",
+                    keyCode: key.keyCode,
+                    modifiers: key.modifierFlags,
+                    repeatAction: { [weak self] repeatTick in
+                        let stride =
+                            GlobalKeyboardArrowHoldAccelerationPolicy
+                                .splitCharacterStride(repeatTick: repeatTick)
+                        for _ in 0..<stride {
+                            self?.splitPlayheadRightPressed()
+                        }
+                    }
+                ) { [weak self] in
+                    self?.splitPlayheadRightPressed()
+                }
+                return
+            default:
+                break
+            }
+        }
+
         // Phase 3 (Q7): a user-assigned special-button shortcut takes precedence
         // over the built-in classifier and consumes the press. No-op when the
         // binding table is empty (the default), so built-in behavior is intact.
@@ -816,6 +895,12 @@ final class GlobalKeyboardShortcutResponder: UIView {
                     }
                     continue
                 }
+                if isSubtitleSplitPopupPresented,
+                   key.modifierFlags.intersection([.shift, .alternate, .control, .command]).isEmpty,
+                   key.keyCode == .keyboardLeftArrow || key.keyCode == .keyboardRightArrow {
+                    stopRepeat()
+                    continue
+                }
                 dispatchShortcutRoute(Self.routeInput(for: key), phase: .ended)
             }
         }
@@ -827,6 +912,12 @@ final class GlobalKeyboardShortcutResponder: UIView {
         shiftOnlyPressWasChorded = false
         for press in presses {
             if let key = press.key {
+                if isSubtitleSplitPopupPresented,
+                   key.modifierFlags.intersection([.shift, .alternate, .control, .command]).isEmpty,
+                   key.keyCode == .keyboardLeftArrow || key.keyCode == .keyboardRightArrow {
+                    stopRepeat()
+                    continue
+                }
                 dispatchShortcutRoute(Self.routeInput(for: key), phase: .cancelled)
             }
         }
