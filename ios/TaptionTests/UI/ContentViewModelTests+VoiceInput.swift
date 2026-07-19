@@ -302,7 +302,7 @@ extension ContentViewModelTests {
         #expect(model.waveformSpeechRegionLoadState == .loading(requestID: requestID, progress: 0.45))
     }
 
-    @Test func waveformProgressNotificationAppliesPartialToVisibleCacheWhileLoading() async {
+    @Test func waveformProgressNotificationKeepsPartialCacheHiddenWhileLoading() async {
         var progressLogs: [[String: AutomationLogValue]] = []
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
             if event == "waveform_partial_loaded" {
@@ -344,22 +344,64 @@ extension ContentViewModelTests {
             !progressLogs.isEmpty
         }
 
-        #expect(model.waveformPeaks == waveform.waveform)
-        #expect(model.waveformCache.isEmpty == false)
-        #expect(model.waveformCache.levels.count > 0)
+        #expect(model.waveformPeaks.isEmpty)
+        #expect(model.waveformCache.isEmpty)
         #expect(model.waveformLoadState.isLoading)
+        #expect(!model.waveformLoadState.isResolvedForPresentation)
         #expect(model.waveformPartialReadyUptime != nil)
-        #expect(progressLogs.first?["render_applied"] == .bool(true))
+        #expect(progressLogs.first?["render_applied"] == .bool(false))
         #expect(progressLogs.first?["cache_prepared_off_main"] == .bool(true))
-        guard case .double(let mainActorApplyElapsedMS)? = progressLogs.first?["main_actor_apply_elapsed_ms"] else {
-            Issue.record("missing main_actor_apply_elapsed_ms")
-            return
-        }
-        #expect(mainActorApplyElapsedMS >= 0)
-        #expect(progressLogs.first?["cache_level_count"] == .int(model.waveformCache.levels.count))
+        #expect(progressLogs.first?["status"] == .string("buffered_until_complete"))
+        #expect(progressLogs.first?["cache_level_count"] == .int(preparedCache.levels.count))
 
         _ = model.beginMediaLoadSession()
         #expect(model.waveformPartialReadyUptime == nil)
+    }
+
+    @Test func validatedWaveformCachePresentsImmediatelyWhileRefreshContinues() async {
+        let model = ContentViewModel(previewMode: false)
+        let requestID = UUID()
+        let waveform = WaveformPeakResult(
+            waveform: [0.1, 0.5, 0.9, 0.3],
+            duration: 4
+        )
+        let cache = WaveformLowResolutionCache.build(
+            peaks: waveform.waveform,
+            duration: waveform.duration,
+            fps: 30,
+            sourceID: "cached-project.mp4"
+        )
+        model.waveformRequestID = requestID
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "cached-project.mp4"
+        )
+        model.waveformLoadState = .loading(requestID: requestID)
+
+        NotificationCenter.default.post(
+            name: WaveformAsyncLoadProgressNotification.name,
+            object: nil,
+            userInfo: [
+                WaveformAsyncLoadProgressNotification.requestIDKey: requestID,
+                WaveformAsyncLoadProgressNotification.waveformKey: waveform,
+                WaveformAsyncLoadProgressNotification.cacheKey: cache,
+                WaveformAsyncLoadProgressNotification.elapsedMillisecondsKey: 2,
+                WaveformAsyncLoadProgressNotification.kindKey:
+                    WaveformAsyncLoadProgressNotification.cachedPreviewKind
+            ]
+        )
+
+        await waitForViewModelTasks {
+            model.waveformPeaks == waveform.waveform
+        }
+
+        #expect(model.waveformCache == cache)
+        #expect(model.waveformLoadState.isResolvedForPresentation)
     }
 
     @Test func waveformProgressApplicationCapsNoisyPartialUpdates() async {

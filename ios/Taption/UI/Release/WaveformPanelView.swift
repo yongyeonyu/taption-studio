@@ -340,15 +340,17 @@ struct WaveformPanelView: View {
     ) -> some View {
         ZStack(alignment: .topLeading) {
             Rectangle().fill(Color.clear)
-            if cache.isEmpty {
-                if loadState.isLoading || loadState.usesFallbackTimeline {
+            if !loadState.isResolvedForPresentation {
+                Color.clear
+                    .frame(width: layout.viewportWidth, height: waveformHeight)
+                    .accessibilityValue(loadState.accessibilityValue)
+            } else if cache.isEmpty {
+                if loadState.usesFallbackTimeline {
                     WaveformFallbackTimelineView(
                         totalFrames: totalFrames,
                         fps: videoState.fps,
                         layout: layout,
-                        message: loadState.isLoading
-                            ? AppUIStrings.loadingWaveformMessage
-                            : AppUIStrings.waveformFallbackMessage
+                        message: AppUIStrings.waveformFallbackMessage
                     )
                     .frame(width: layout.viewportWidth, height: waveformHeight)
                     .accessibilityValue(loadState.accessibilityValue)

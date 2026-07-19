@@ -31,8 +31,8 @@ struct GlobalKeyboardShortcutView: UIViewRepresentable {
     var onPlayPause: () -> Void
     var onDeleteSelected: () -> Void
     var onEditSelected: () -> Void
-    var onAdjustStart: (_ push: Bool) -> Void
-    var onAdjustEnd: (_ push: Bool) -> Void
+    var onAdjustStart: (_ push: Bool, _ frameCount: Int) -> Void
+    var onAdjustEnd: (_ push: Bool, _ frameCount: Int) -> Void
     var onStepFrame: (_ steps: Int) -> Void
     var onJumpBackward: () -> Void
     var onJumpForward: () -> Void
@@ -287,6 +287,10 @@ nonisolated enum GlobalKeyboardArrowHoldAccelerationPolicy {
         }
     }
 
+    static func boundaryFrameStride(repeatTick: Int) -> Int {
+        horizontalFrameStride(repeatTick: repeatTick)
+    }
+
     static func verticalSelectionStride(repeatTick: Int) -> Int {
         switch max(0, repeatTick) {
         case 0..<12:
@@ -308,8 +312,8 @@ final class GlobalKeyboardShortcutResponder: UIView {
     var onPlayPause: (() -> Void)?
     var onDeleteSelected: (() -> Void)?
     var onEditSelected: (() -> Void)?
-    var onAdjustStart: ((_ push: Bool) -> Void)?
-    var onAdjustEnd: ((_ push: Bool) -> Void)?
+    var onAdjustStart: ((_ push: Bool, _ frameCount: Int) -> Void)?
+    var onAdjustEnd: ((_ push: Bool, _ frameCount: Int) -> Void)?
     var onStepFrame: ((_ steps: Int) -> Void)?
     var onJumpBackward: (() -> Void)?
     var onJumpForward: (() -> Void)?
@@ -343,6 +347,8 @@ final class GlobalKeyboardShortcutResponder: UIView {
     private var lastLifecycleSignature: String?
     private var isShiftOnlyPressActive = false
     private var shiftOnlyPressWasChorded = false
+    private var isEscapeChordCandidateActive = false
+    private var escapeChordWasConsumed = false
     private var isDownArrowChordCandidateActive = false
     private var downArrowChordWasConsumed = false
     private var downArrowStandaloneWasDispatched = false
@@ -350,6 +356,10 @@ final class GlobalKeyboardShortcutResponder: UIView {
 
     var activeShortcutRepeatKeyForTesting: UIKeyboardHIDUsage? {
         activeArrowKey
+    }
+
+    var isEscapeChordCandidateActiveForTesting: Bool {
+        isEscapeChordCandidateActive
     }
 
     override var canBecomeFirstResponder: Bool {
@@ -425,6 +435,7 @@ final class GlobalKeyboardShortcutResponder: UIView {
     }
 
     @objc private func escapePressed() {
+        guard !isEscapeChordCandidateActive else { return }
         stopRepeat()
         onEscapePressed?()
     }
@@ -550,6 +561,7 @@ final class GlobalKeyboardShortcutResponder: UIView {
 
     func tearDownForDismantle() {
         stopRepeat()
+        resetEscapeChordCandidate()
         resetDownArrowChordCandidate()
         logKeyboardResponderLifecycle(phase: "dismantled", flush: true)
         clearCallbacks()
@@ -737,17 +749,65 @@ final class GlobalKeyboardShortcutResponder: UIView {
             stopRepeat()
             onJumpForward?()
         case "adjust_start_pull":
-            stopRepeat()
-            onAdjustStart?(false)
+            beginArrowRepeatIfNeeded(
+                .keyboardLeftArrow,
+                logKeyName: "adjust_start_left_arrow",
+                keyCode: keyCode,
+                modifiers: modifiers,
+                repeatAction: { [weak self] repeatTick in
+                    let stride =
+                        GlobalKeyboardArrowHoldAccelerationPolicy
+                            .boundaryFrameStride(repeatTick: repeatTick)
+                    self?.onAdjustStart?(false, stride)
+                }
+            ) { [weak self] in
+                self?.onAdjustStart?(false, 1)
+            }
         case "adjust_start_push":
-            stopRepeat()
-            onAdjustStart?(true)
+            beginArrowRepeatIfNeeded(
+                .keyboardRightArrow,
+                logKeyName: "adjust_start_right_arrow",
+                keyCode: keyCode,
+                modifiers: modifiers,
+                repeatAction: { [weak self] repeatTick in
+                    let stride =
+                        GlobalKeyboardArrowHoldAccelerationPolicy
+                            .boundaryFrameStride(repeatTick: repeatTick)
+                    self?.onAdjustStart?(true, stride)
+                }
+            ) { [weak self] in
+                self?.onAdjustStart?(true, 1)
+            }
         case "adjust_end_pull":
-            stopRepeat()
-            onAdjustEnd?(false)
+            beginArrowRepeatIfNeeded(
+                .keyboardLeftArrow,
+                logKeyName: "adjust_end_left_arrow",
+                keyCode: keyCode,
+                modifiers: modifiers,
+                repeatAction: { [weak self] repeatTick in
+                    let stride =
+                        GlobalKeyboardArrowHoldAccelerationPolicy
+                            .boundaryFrameStride(repeatTick: repeatTick)
+                    self?.onAdjustEnd?(false, stride)
+                }
+            ) { [weak self] in
+                self?.onAdjustEnd?(false, 1)
+            }
         case "adjust_end_push":
-            stopRepeat()
-            onAdjustEnd?(true)
+            beginArrowRepeatIfNeeded(
+                .keyboardRightArrow,
+                logKeyName: "adjust_end_right_arrow",
+                keyCode: keyCode,
+                modifiers: modifiers,
+                repeatAction: { [weak self] repeatTick in
+                    let stride =
+                        GlobalKeyboardArrowHoldAccelerationPolicy
+                            .boundaryFrameStride(repeatTick: repeatTick)
+                    self?.onAdjustEnd?(true, stride)
+                }
+            ) { [weak self] in
+                self?.onAdjustEnd?(true, 1)
+            }
         case "step_frame_left":
             beginArrowRepeatIfNeeded(
                 .keyboardLeftArrow,
@@ -929,6 +989,18 @@ final class GlobalKeyboardShortcutResponder: UIView {
             return
         }
 
+        if key.keyCode == .keyboardEscape {
+            beginEscapeChordCandidate()
+            return
+        }
+
+        if consumeEscapeArrowChordIfNeeded(
+            keyCode: key.keyCode,
+            modifiers: key.modifierFlags
+        ) {
+            return
+        }
+
         if key.keyCode == .keyboardLeftShift || key.keyCode == .keyboardRightShift {
             guard !isShiftOnlyPressActive else { return }
             isShiftOnlyPressActive = true
@@ -1091,6 +1163,10 @@ final class GlobalKeyboardShortcutResponder: UIView {
     override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         for press in presses {
             if let key = press.key {
+                if key.keyCode == .keyboardEscape {
+                    finishEscapeChordCandidate()
+                    continue
+                }
                 if (key.keyCode == .keyboardLeftArrow || key.keyCode == .keyboardRightArrow),
                    key.modifierFlags.contains(.shift),
                    key.modifierFlags.intersection([.control, .alternate, .command]).isEmpty {
@@ -1143,6 +1219,7 @@ final class GlobalKeyboardShortcutResponder: UIView {
     override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         isShiftOnlyPressActive = false
         shiftOnlyPressWasChorded = false
+        resetEscapeChordCandidate()
         resetDownArrowChordCandidate()
         for press in presses {
             if let key = press.key {
@@ -1167,6 +1244,97 @@ final class GlobalKeyboardShortcutResponder: UIView {
             }
         }
         super.pressesCancelled(presses, with: event)
+    }
+
+    func beginEscapeChordCandidateForTesting() {
+        beginEscapeChordCandidate()
+    }
+
+    @discardableResult
+    func consumeEscapeArrowChordForTesting(forward: Bool) -> Bool {
+        consumeEscapeArrowChordIfNeeded(
+            keyCode: forward ? .keyboardRightArrow : .keyboardLeftArrow,
+            modifiers: []
+        )
+    }
+
+    func finishEscapeChordCandidateForTesting() {
+        finishEscapeChordCandidate()
+    }
+
+    private func beginEscapeChordCandidate() {
+        guard !isEscapeChordCandidateActive else { return }
+        isEscapeChordCandidateActive = true
+        escapeChordWasConsumed = false
+        publishHardwareKeyboardActivity(source: "escape_playback_jump_candidate")
+    }
+
+    @discardableResult
+    private func consumeEscapeArrowChordIfNeeded(
+        keyCode: UIKeyboardHIDUsage,
+        modifiers: UIKeyModifierFlags
+    ) -> Bool {
+        guard isEscapeChordCandidateActive,
+              !isEditingText,
+              !isSubtitleSplitPopupPresented,
+              !isSubtitleMergePopupPresented,
+              modifiers.intersection([.shift, .alternate, .control, .command]).isEmpty,
+              keyCode == .keyboardLeftArrow || keyCode == .keyboardRightArrow else {
+            return false
+        }
+        // Keep accepting left/right while Escape remains down. The consumed
+        // flag only prevents a chorded Escape release from dispatching the
+        // standalone cancel action; it must not turn the chord into a
+        // one-shot shortcut.
+        escapeChordWasConsumed = true
+        let isForward = keyCode == .keyboardRightArrow
+        beginArrowRepeatIfNeeded(
+            keyCode,
+            logKeyName: isForward
+                ? "escape_playback_jump_right_arrow"
+                : "escape_playback_jump_left_arrow",
+            keyCode: keyCode,
+            modifiers: modifiers,
+            repeatAction: { [weak self] repeatTick in
+                let stride =
+                    GlobalKeyboardArrowHoldAccelerationPolicy
+                        .verticalSelectionStride(repeatTick: repeatTick)
+                for _ in 0..<stride {
+                    if isForward {
+                        self?.onJumpForward?()
+                    } else {
+                        self?.onJumpBackward?()
+                    }
+                }
+            }
+        ) { [weak self] in
+            if isForward {
+                self?.onJumpForward?()
+            } else {
+                self?.onJumpBackward?()
+            }
+        }
+        publishHardwareKeyboardActivity(
+            source: isForward
+                ? "escape_playback_jump_forward"
+                : "escape_playback_jump_backward"
+        )
+        return true
+    }
+
+    private func finishEscapeChordCandidate() {
+        guard isEscapeChordCandidateActive else { return }
+        let shouldDispatchEscape = !escapeChordWasConsumed
+        resetEscapeChordCandidate()
+        if shouldDispatchEscape {
+            stopRepeat()
+            onEscapePressed?()
+        }
+    }
+
+    private func resetEscapeChordCandidate() {
+        isEscapeChordCandidateActive = false
+        escapeChordWasConsumed = false
     }
 
     private func beginDownArrowChordCandidate(

@@ -11,12 +11,15 @@ lives in `docs/archive_legacy/live_doc_full_snapshots_20260628/HANDOFF_full.md`.
 - scheme: `Taption`
 - bundle id: `com.taption.app`
 - canonical branch: `main`
-- current source candidate: `01.03.46 (378)`; playhead-synchronized NLE clip
-  selection and light/contrast theme readability release candidate
-- latest installed checkpoint: `01.03.46 (378)` Debug on the connected iPad;
-  installed-app readback `com.taption.app 01.03.46 (378)` PASS. The connected
+- current source candidate: `01.02.61 (293)`; cut snap threshold 3초 상향 및
+  키보드 덮어쓰기 단축키 정규화 반영. 키보드/재생 동기화, 저줌 suppression,
+  저비용 렌더 창 운영 증분은 `main`에 반영됨.
+- latest installed checkpoint: `01.02.61 (293)` Debug on the connected iPad;
+  installed-app readback `com.taption.app 01.02.61 (293)` PASS. The connected
   iPhone remains unchanged.
-- next physical gate: unlocked iPhone launch and current-session editor/keyboard/performance/codec behavior proof; install/behavior remains separate from distribution
+- next physical gate: original-project fit-to-view 확인, 실기기 키보드 행렬,
+  직접 터치/포즈/웨이브폼 체감, Home/lock 배경 처리, iPhone codec/STT2, 외부
+  앱 호환성의 분리 게이트.
 - latest TestFlight checkpoint: `01.02.31 (263)` / `VALID` / `INTERNAL_ONLY`, delivery UUID `20243e51-a8a0-4284-ae70-8e714fc83b32`
 - latest release tag: `v01.00.19`
 - active execution queue: `docs/planning_queue/ACTION_ITEMS.md`
@@ -32,11 +35,11 @@ evidence surfaces.
 
 2026-07-19:
 
-- `01.03.46 (378)` synchronizes selected NLE clip trim arrows with playback and
-  scrub boundary crossings, and makes editor/project-browser/widget surfaces
-  readable across dark, light and contrast accent families. Connected-iPad
-  focused tests `17/17`, generic/device build, install, launch and installed-app
-  readback PASS. Owner-visible behavior remains a separate gate.
+- 2026-07-19 handoff batch (`a48fefadb`): `01.02.61 (293)` 기준으로
+  Shift+Left / Shift+Right 덮어쓰기 단축키 정규화, 컷 정렬 스냅 임계값 3초 상향,
+  그리고 기존 저줌 suppression/클립 경계 발행 계약을 함께 반영.
+  `01.02.61` install/readback은 connected-iPad에서 `PASS`이며, owner-visible
+  동작 게이트는 별도입니다.
 
 2026-07-15:
 

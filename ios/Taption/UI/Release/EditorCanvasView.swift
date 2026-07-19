@@ -1169,10 +1169,10 @@ struct EditorCanvasView: View {
 
     private func updateTextInputNavigationClosures() {
         textInputNavigationController.onMoveUp = {
-            self.moveKeyboardNavigationUp()
+            self.moveUpForKeyboardShortcut()
         }
         textInputNavigationController.onMoveDown = {
-            self.moveKeyboardNavigationDown()
+            self.moveDownForKeyboardShortcut()
         }
         textInputNavigationController.onKeyboardRetentionTextInput = { segmentID, text in
             self.handleKeyboardRetentionTextInput(segmentID: segmentID, text: text)
@@ -1282,16 +1282,30 @@ struct EditorCanvasView: View {
         handleEditModeTogglePressed(source: "keyboard_f2")
     }
 
-    private func adjustSelectedSubtitleStartForKeyboardShortcut(push: Bool) {
+    private func adjustSelectedSubtitleStartForKeyboardShortcut(
+        push: Bool,
+        frameCount: Int
+    ) {
         guard allowsSubtitleTimelineEditingAtCurrentZoom else { return }
         guard let selectedID = selectedSubtitleID else { return }
-        adjustSegmentStart(segmentID: selectedID, push: push)
+        adjustSegmentStart(
+            segmentID: selectedID,
+            push: push,
+            frameCount: frameCount
+        )
     }
 
-    private func adjustSelectedSubtitleEndForKeyboardShortcut(push: Bool) {
+    private func adjustSelectedSubtitleEndForKeyboardShortcut(
+        push: Bool,
+        frameCount: Int
+    ) {
         guard allowsSubtitleTimelineEditingAtCurrentZoom else { return }
         guard let selectedID = selectedSubtitleID else { return }
-        adjustSegmentEnd(segmentID: selectedID, push: push)
+        adjustSegmentEnd(
+            segmentID: selectedID,
+            push: push,
+            frameCount: frameCount
+        )
     }
 
     private func stepFrameForKeyboardShortcut(steps: Int) {
@@ -1300,7 +1314,8 @@ struct EditorCanvasView: View {
 
     private func moveUpForKeyboardShortcut() {
         if editorMode.isEditing {
-            moveKeyboardNavigationUp()
+            movePlayheadToEditingSubtitleBoundaryForKeyboardShortcut(start: true)
+            return
         } else if movePlayheadToCurrentSilenceBoundaryForKeyboardShortcut(start: true) {
             return
         } else {
@@ -1310,12 +1325,58 @@ struct EditorCanvasView: View {
 
     private func moveDownForKeyboardShortcut() {
         if editorMode.isEditing {
-            moveKeyboardNavigationDown()
+            movePlayheadToEditingSubtitleBoundaryForKeyboardShortcut(start: false)
+            return
         } else if movePlayheadToCurrentSilenceBoundaryForKeyboardShortcut(start: false) {
             return
         } else {
             selectAdjacentSubtitle(direction: .down)
         }
+    }
+
+    private func movePlayheadToEditingSubtitleBoundaryForKeyboardShortcut(
+        start: Bool
+    ) {
+        let editingSegmentID =
+            editingTimelineSubtitleID
+            ?? editingSubtitleEditorID
+            ?? selectedSubtitleID
+            ?? activeSubtitleID
+        let subtitles = timelineSubtitles.isEmpty
+            ? editorSubtitles
+            : timelineSubtitles
+        guard let editingSegmentID,
+              let segment = subtitles.first(where: { $0.id == editingSegmentID })
+        else {
+            logEditorInteractionTrace(
+                action: "keyboard_navigation",
+                phase: "editing_boundary_missing_target",
+                source: start ? "keyboard_up" : "keyboard_down",
+                flush: true
+            )
+            return
+        }
+
+        let currentFrame = videoState.currentFrame
+        let range = FrameClockSync.segmentFrameRange(
+            for: segment,
+            fps: videoState.normalizedFPS
+        )
+        let targetFrame = start ? range.lowerBound : range.upperBound
+        onStepFrames(targetFrame - currentFrame)
+        logEditorInteractionTrace(
+            action: "keyboard_navigation",
+            phase: start
+                ? "editing_segment_start_selected"
+                : "editing_segment_end_selected",
+            source: start ? "keyboard_up" : "keyboard_down",
+            fields: [
+                "segment_id": .string(editingSegmentID.uuidString),
+                "origin_frame": .int(currentFrame),
+                "target_frame": .int(targetFrame)
+            ],
+            flush: true
+        )
     }
 
     private func movePlayheadToCurrentSilenceBoundaryForKeyboardShortcut(start: Bool) -> Bool {
@@ -1483,8 +1544,40 @@ struct EditorCanvasView: View {
         // user-initiated-hide classifier can't fire (it requires a session),
         // leaving a zombie hold that re-summoned the keyboard on the next
         // play press. The hide key always ends the hold.
-        if editorMode.activeEditingSession == nil {
+        let hasEditingSessionAtNotification =
+            editorMode.activeEditingSession != nil
+            || editingSubtitleEditorID != nil
+            || editingTimelineSubtitleID != nil
+        if !hasEditingSessionAtNotification {
             textInputNavigationController.endEditExitKeyboardRetentionHoldForUserHide()
+        }
+        if KeyboardNavigationOverlayPolicy.shouldFinalizeKeyboardHideWithoutEditingTarget(
+            hasEditingSession: hasEditingSessionAtNotification,
+            activeTextInputSegmentID: textInputNavigationController.activeSegmentID
+        ) {
+            textInputNavigationController.clear(
+                preservingExplicitKeyboardHide:
+                    textInputNavigationController.isExplicitKeyboardHideSuppressionActive
+            )
+            keyboardHeight = 0
+            keyboardHideBeganWithActiveTextInput = false
+            keyboardWasVisibleDuringTextEditingSession = false
+            logEditorInteractionTrace(
+                action: "keyboard_hide",
+                phase: "will_hide_finalized_without_editing_target",
+                source: "keyboard_notification",
+                fields: [
+                    "keyboard_hide_prevented": .bool(false),
+                    "keyboard_dismiss_prevented": .bool(false),
+                    "keyboard_hide_decision_reason": .string("no_editing_target"),
+                    "active_text_input_segment_id": .string(""),
+                    "keyboard_retention_active": .bool(
+                        textInputNavigationController.isKeyboardRetentionActive
+                    )
+                ],
+                flush: true
+            )
+            return
         }
         keyboardHideEventCount += 1
         let boundaryDragKeyboardPreservationActive =
@@ -1974,6 +2067,41 @@ struct EditorCanvasView: View {
             dismissActiveSubtitleEditor()
             return
         }
+        let hasEditingSessionAtDidHide =
+            editorMode.activeEditingSession != nil
+            || editingSubtitleEditorID != nil
+            || editingTimelineSubtitleID != nil
+        let activeTextInputSegmentIDAtDidHide =
+            textInputNavigationController.activeSegmentID
+        if KeyboardNavigationOverlayPolicy
+            .shouldFinalizeKeyboardHideWithoutEditingTarget(
+                hasEditingSession: hasEditingSessionAtDidHide,
+                activeTextInputSegmentID: activeTextInputSegmentIDAtDidHide
+            )
+        {
+            textInputNavigationController.clear(
+                preservingExplicitKeyboardHide:
+                    textInputNavigationController
+                        .isExplicitKeyboardHideSuppressionActive
+            )
+            keyboardHeight = 0
+            keyboardHideBeganWithActiveTextInput = false
+            keyboardWasVisibleDuringTextEditingSession = false
+            logEditorInteractionTrace(
+                action: "keyboard_hide",
+                phase: "did_hide_finalized_without_editing_target",
+                source: "keyboard_notification",
+                fields: [
+                    "has_editing_session": .bool(hasEditingSessionAtDidHide),
+                    "active_text_input_segment_id": .string(
+                        activeTextInputSegmentIDAtDidHide?.uuidString ?? ""
+                    )
+                ],
+                flush: true
+            )
+            return
+        }
+
         let shouldFinalize = KeyboardNavigationOverlayPolicy.shouldFinalizeEditingOnSoftwareKeyboardDidHide(
             isHardwareKeyboardActive: GCKeyboard.coalesced != nil,
             isKeyboardRetentionActive: textInputNavigationController.isKeyboardRetentionActive,
@@ -2048,21 +2176,31 @@ struct EditorCanvasView: View {
         dismissActiveSubtitleEditor()
     }
 
-    private func adjustSegmentStart(segmentID: UUID, push: Bool) {
+    private func adjustSegmentStart(
+        segmentID: UUID,
+        push: Bool,
+        frameCount: Int = 1
+    ) {
         guard let segment = editorSubtitles.first(where: { $0.id == segmentID }) else { return }
         let fps = videoState.normalizedFPS
         let currentFrame = FrameClockSync.frame(for: segment.start, fps: fps)
-        let targetFrame = currentFrame + (push ? 1 : -1)
+        let delta = max(1, frameCount) * (push ? 1 : -1)
+        let targetFrame = currentFrame + delta
         if let proposal = onAdjustSubtitleBoundary(segmentID, .start, targetFrame) {
             requestSubtitleMergeProposal(proposal)
         }
     }
 
-    private func adjustSegmentEnd(segmentID: UUID, push: Bool) {
+    private func adjustSegmentEnd(
+        segmentID: UUID,
+        push: Bool,
+        frameCount: Int = 1
+    ) {
         guard let segment = editorSubtitles.first(where: { $0.id == segmentID }) else { return }
         let fps = videoState.normalizedFPS
         let currentFrame = FrameClockSync.frame(for: segment.end, fps: fps)
-        let targetFrame = currentFrame + (push ? 1 : -1)
+        let delta = max(1, frameCount) * (push ? 1 : -1)
+        let targetFrame = currentFrame + delta
         if let proposal = onAdjustSubtitleBoundary(segmentID, .end, targetFrame) {
             requestSubtitleMergeProposal(proposal)
         }

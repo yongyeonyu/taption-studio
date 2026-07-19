@@ -344,4 +344,36 @@ extension SubtitleBoundaryAdjustment {
             return abs(nextRange.startFrame - currentRange.endFrame) <= toleranceFrames
         }
     }
+
+    static func isBoundaryAttachedToGap(
+        rows: [SubtitleSegment],
+        ranges: [UUID: SubtitleBoundaryFrameRange],
+        index: Int,
+        edge: SubtitleBoundaryEdge,
+        toleranceFrames: Int = 1
+    ) -> Bool {
+        guard !rows[index].isGap else { return false }
+        switch edge {
+        case .start:
+            guard index > 0,
+                  rows[index - 1].isGap,
+                  let previousRange = ranges[rows[index - 1].id],
+                  let currentRange = ranges[rows[index].id] else {
+                return false
+            }
+            return abs(
+                previousRange.endFrame - currentRange.startFrame
+            ) <= toleranceFrames
+        case .end:
+            guard index + 1 < rows.count,
+                  rows[index + 1].isGap,
+                  let nextRange = ranges[rows[index + 1].id],
+                  let currentRange = ranges[rows[index].id] else {
+                return false
+            }
+            return abs(
+                nextRange.startFrame - currentRange.endFrame
+            ) <= toleranceFrames
+        }
+    }
 }

@@ -242,7 +242,8 @@ enum SubtitleBoundaryAdjustment {
         behavior: SubtitleBoundaryDragBehavior = .pairedBoundary,
         context: SubtitleBoundaryDragContext? = nil,
         enableMagnetSnapping: Bool = true,
-        magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep
+        magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep,
+        allowAttachedGapPairing: Bool = false
     ) -> [SubtitleSegment] {
         let adjustment = resolvedFrameAdjustment(
             from: subtitles,
@@ -255,7 +256,8 @@ enum SubtitleBoundaryAdjustment {
             behavior: behavior,
             context: context,
             enableMagnetSnapping: enableMagnetSnapping,
-            magnetSnappingStrengthStep: magnetSnappingStrengthStep
+            magnetSnappingStrengthStep: magnetSnappingStrengthStep,
+            allowAttachedGapPairing: allowAttachedGapPairing
         )
         guard adjustment.didAdjust else {
             return adjustment.rows

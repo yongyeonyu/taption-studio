@@ -703,6 +703,21 @@ extension EditorCanvasView {
 
     func updateKeyboardHeight(from notification: Notification) {
         let _ = logKeyboardLifecycleFunction()
+        guard !isHardwareKeyboardConnected else {
+            let staleHeight = keyboardHeight
+            keyboardHeight = 0
+            logEditorInteractionTrace(
+                action: "keyboard_frame",
+                phase: "hardware_keyboard_ignored_software_frame",
+                source: "keyboard_notification",
+                fields: [
+                    "stale_keyboard_height": .double(Double(staleHeight)),
+                    "hardware_keyboard_present": .bool(true)
+                ],
+                flush: staleHeight > 0
+            )
+            return
+        }
         guard let keyboardFrame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else {
             logEditorInteractionTrace(
                 action: "keyboard_frame",
@@ -1690,6 +1705,15 @@ extension EditorCanvasView {
             return
         }
 
+        if text.unicodeScalars.contains(where: {
+            CharacterSet.newlines.contains($0)
+        }) {
+            _ = createSubtitleFromSelectedSilenceForKeyboardEnter(
+                source: "keyboard_retention_return"
+            )
+            return
+        }
+
         let seedText = sanitizedGapKeyboardSeed(from: text)
         guard !seedText.isEmpty else {
             return
@@ -1707,6 +1731,83 @@ extension EditorCanvasView {
         )
         textInputNavigationController.prepareSubtitleEditorTransfer(to: segmentID, preserveKeyboard: true)
         onEditSubtitleText(segmentID, seedText)
+    }
+
+    @discardableResult
+    func createSubtitleFromSelectedSilenceForKeyboardEnter(
+        source: String
+    ) -> Bool {
+        let subtitles = timelineSubtitles.isEmpty
+            ? editorSubtitles
+            : timelineSubtitles
+        let candidateIDs = [
+            selectedSubtitleID,
+            textInputNavigationController.keyboardRetentionInputSegmentID,
+            editingTimelineSubtitleID,
+            editingSubtitleEditorID,
+            activeSubtitleID
+        ].compactMap { $0 }
+        guard let silence = candidateIDs
+            .compactMap({ candidateID in
+                subtitles.first(where: { $0.id == candidateID })
+            })
+            .first(where: { $0.isGap })
+        else {
+            return false
+        }
+
+        let navigationModeBeforeCreation = effectiveKeyboardNavigationMode
+        let usesTimelineEditing =
+            navigationModeBeforeCreation == .timeline
+            || (
+                navigationModeBeforeCreation == nil
+                && isHardwareKeyboardConnected
+            )
+        guard let createdID =
+            onAddSubtitleFromSilenceSegmentReturningID(silence)
+        else {
+            return false
+        }
+
+        textInputNavigationController.prepareSubtitleEditorTransfer(
+            to: createdID,
+            preserveKeyboard: true
+        )
+        logEditorInteractionTrace(
+            action: "silence_subtitle_creation",
+            phase: "return_created",
+            source: source,
+            fields: [
+                "source_segment_id": .string(silence.id.uuidString),
+                "created_segment_id": .string(createdID.uuidString),
+                "target_surface": .string(
+                    usesTimelineEditing ? "timeline" : "subtitle_editor"
+                ),
+                "hardware_keyboard_present": .bool(
+                    isHardwareKeyboardConnected
+                )
+            ],
+            flush: true
+        )
+
+        DispatchQueue.main.async {
+            if usesTimelineEditing {
+                beginTimelineSubtitleTextEditing(
+                    createdID,
+                    syncPlayback: false,
+                    recenterSelection: true
+                )
+            } else {
+                beginSubtitleEditorTextEditing(
+                    createdID,
+                    syncPlayback: false,
+                    recenterSelection: true,
+                    immediateFocus: true,
+                    centersEditorRow: true
+                )
+            }
+        }
+        return true
     }
 
     private func sanitizedGapKeyboardSeed(from rawText: String) -> String {

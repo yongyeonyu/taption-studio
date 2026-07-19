@@ -65,7 +65,7 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
         isHardwareKeyboardActive: Bool
     ) -> CGFloat {
         let _ = logKeyboardLifecycleFunction()
-        return isHardwareKeyboardActive ? current : max(current, simulatedKeyboardHeight)
+        return isHardwareKeyboardActive ? 0 : max(current, simulatedKeyboardHeight)
     }
     static let moveArmLongPressDuration: TimeInterval = 0.3
     static let fixedWidgetVerticalPadding: CGFloat = 20
@@ -792,17 +792,21 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
     /// SwiftUI row replacement is before the focused UIView is dismantled.
     /// Terminal hide has already armed the explicit-hide latch, so it is
     /// excluded and continues to tear the responder chain down normally.
+    /// Hardware-keyboard editing suppresses the software keyboard, so it must
+    /// return directly to the global shortcut responder without this field.
     static func shouldPrepareKeyboardRetentionBeforeTextInputDismantle(
         isTextViewFirstResponder: Bool,
         isParentFocused: Bool,
         allowsFocusAcquisition: Bool,
-        hasPendingExplicitKeyboardHide: Bool
+        hasPendingExplicitKeyboardHide: Bool,
+        suppressesSoftwareKeyboard: Bool
     ) -> Bool {
         let _ = logKeyboardLifecycleFunction()
         return isTextViewFirstResponder
             && isParentFocused
             && allowsFocusAcquisition
             && !hasPendingExplicitKeyboardHide
+            && !suppressesSoftwareKeyboard
     }
 
     /// When there are no document-backed subtitle rows, the editor may still
@@ -920,6 +924,17 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
             && !isKeyboardRetentionActive
             && !isSubtitleEditorTextFocused
             && !isTimelineSubtitleTextFocused
+    }
+
+    /// A delayed will-hide can arrive after an editing exit has already removed
+    /// both the canonical session and its UITextView registration. There is no
+    /// valid destination to preserve in that state, so any residual retention
+    /// must be finalized instead of reporting a preserved keyboard hide.
+    static func shouldFinalizeKeyboardHideWithoutEditingTarget(
+        hasEditingSession: Bool,
+        activeTextInputSegmentID: UUID?
+    ) -> Bool {
+        !hasEditingSession && activeTextInputSegmentID == nil
     }
 
     static func shouldFinalizeEditingOnSoftwareKeyboardDidHide(

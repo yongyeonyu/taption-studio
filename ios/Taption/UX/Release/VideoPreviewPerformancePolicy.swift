@@ -27,7 +27,10 @@ enum VideoPreviewPerformancePolicy {
     }
 
     static func deferredWaveformLoadDelayNanoseconds(for profile: DeviceResourceProfile) -> UInt64 {
-        profile.deferredWaveformLoadDelayNanoseconds
+        // Start final waveform extraction as soon as metadata is ready. The
+        // completed result is now published atomically, so delaying extraction
+        // no longer protects the editor from progressive render churn.
+        0
     }
 
     static func deferredWaveformSpeechRegionLoadDelayNanoseconds(for profile: DeviceResourceProfile) -> UInt64 {

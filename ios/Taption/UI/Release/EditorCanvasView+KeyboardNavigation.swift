@@ -307,6 +307,11 @@ extension EditorCanvasView {
 
     func pressKeyboardNavigationEnter() {
         let _ = logKeyboardLifecycleFunction()
+        if createSubtitleFromSelectedSilenceForKeyboardEnter(
+            source: "keyboard_navigation_enter"
+        ) {
+            return
+        }
         guard let mode = effectiveKeyboardNavigationMode else {
             logEditorInteractionTrace(
                 action: "keyboard_navigation",

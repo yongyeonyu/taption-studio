@@ -2495,7 +2495,7 @@ extension ContentViewModelTests {
         #expect(model.statusMessage == AppUIStrings.projectLoadedMessage("Project Fixture", subtitleCount: 2))
     }
 
-    @Test func openingRecentFileBackedAISSProjectPreservesWaveformSurfaceUntilDeferredLoadStarts() async throws {
+    @Test func openingRecentFileBackedAISSProjectHidesPreviousWaveformUntilCompletedLoad() async throws {
         let suiteName = "ContentViewModelTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
@@ -2548,21 +2548,23 @@ extension ContentViewModelTests {
             recorder.events.contains { $0.0 == "project_open_complete" }
         })
 
-        #expect(model.waveformPeaks == previousPeaks)
-        #expect(!model.waveformCache.isEmpty)
-        #expect(model.waveformSpeechRanges == [WaveformSpeechRange(start: 0.1, end: 0.4)])
-        let preserveEvent = try #require(recorder.events.last { event, _ in
-            event == "project_open_waveform_surface_preserved"
+        #expect(model.waveformPeaks.isEmpty)
+        #expect(model.waveformCache.isEmpty)
+        #expect(model.waveformSpeechRanges.isEmpty)
+        #expect(model.waveformLoadState.isLoading)
+        let clearEvent = try #require(recorder.events.last { event, _ in
+            event == "project_open_waveform_surface_cleared"
         })
-        #expect(preserveEvent.1["prior_waveform_peak_count"] == .int(previousPeaks.count))
-        #expect(preserveEvent.1["prior_waveform_cache_level_count"] == .int(model.waveformCache.levels.count))
-        #expect(preserveEvent.1["prior_speech_range_count"] == .int(1))
+        #expect(clearEvent.1["prior_waveform_peak_count"] == .int(previousPeaks.count))
+        #expect(clearEvent.1["prior_waveform_cache_level_count"] != .int(0))
+        #expect(clearEvent.1["prior_speech_range_count"] == .int(1))
+        #expect(clearEvent.1["status"] == .string("hidden_until_complete"))
         let allEventNames = recorder.events.map(\.0)
         let shellIndex = try #require(allEventNames.firstIndex(of: "project_shell_interactive"))
-        let preserveIndex = try #require(allEventNames.firstIndex(of: "project_open_waveform_surface_preserved"))
+        let clearIndex = try #require(allEventNames.firstIndex(of: "project_open_waveform_surface_cleared"))
         let waveformDeferredIndex = try #require(allEventNames.firstIndex(of: "waveform_deferred_started"))
-        #expect(shellIndex < preserveIndex)
-        #expect(preserveIndex < waveformDeferredIndex)
+        #expect(shellIndex < clearIndex)
+        #expect(clearIndex < waveformDeferredIndex)
     }
 
     @Test func loadingPhotoVideoThenSRTRecordsMixedMediaSessionAsRecent() async throws {
@@ -2814,4 +2816,3 @@ extension ContentViewModelTests {
         return (fixture.projectURL, result)
     }
 }
-

@@ -316,14 +316,34 @@ extension ContentViewModel {
             edge: edge,
             fps: fps
         )
-        let behavior: SubtitleBoundaryDragBehavior = sourceIsAttached ? .pairedBoundary : .singleEdge
+        let sourceRows = SubtitleTimelineRows.renumber(source)
+        let sourceRanges = SubtitleBoundaryAdjustment.frameRanges(
+            from: sourceRows,
+            fps: fps
+        )
+        let sourceIndex = sourceRows.firstIndex {
+            $0.id == segmentID
+        }
+        let sourceIsAttachedToGap = sourceIndex.map {
+            SubtitleBoundaryAdjustment.isBoundaryAttachedToGap(
+                rows: sourceRows,
+                ranges: sourceRanges,
+                index: $0,
+                edge: edge
+            )
+        } ?? false
+        let behavior: SubtitleBoundaryDragBehavior =
+            sourceIsAttached || sourceIsAttachedToGap
+            ? .pairedBoundary
+            : .singleEdge
         let preserveDetachedGapOverflowContract = currentIsAttached && !sourceIsAttached
         let proposalUsesMagnetSnapping =
             preserveDetachedGapOverflowContract
                 ? false
                 : editorInterfaceSettings.enableMagnetSnapping
 
-        if let proposal = SubtitleSegmentMergeProposal.resolveForDrag(
+        if !sourceIsAttachedToGap,
+           let proposal = SubtitleSegmentMergeProposal.resolveForDrag(
             from: source,
             segmentID: segmentID,
             edge: edge,
@@ -379,7 +399,8 @@ extension ContentViewModel {
             behavior: behavior,
             context: timelineDragSession?.boundary?.dragContext,
             enableMagnetSnapping: adjustmentUsesMagnetSnapping,
-            magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
+            magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep,
+            allowAttachedGapPairing: sourceIsAttachedToGap
         )
         recordContentBoundaryAdjustedRows(startedAt: adjustedRowsStarted)
         guard rows != before else { return nil }
@@ -403,6 +424,9 @@ extension ContentViewModel {
                 "overwritten_segment_ids": .string(AutomationLogger.idList(overwrittenSegmentIDs)),
                 "current_is_attached": .bool(currentIsAttached),
                 "source_is_attached": .bool(sourceIsAttached),
+                "source_is_attached_to_gap": .bool(
+                    sourceIsAttachedToGap
+                ),
                 "adjustment_uses_magnet_snapping": .bool(adjustmentUsesMagnetSnapping),
                 "before_count": .int(before.count),
                 "after_count": .int(rows.count),

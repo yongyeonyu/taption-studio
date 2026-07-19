@@ -314,6 +314,15 @@ nonisolated enum WaveformLoadState: Equatable, Sendable {
         return false
     }
 
+    var isResolvedForPresentation: Bool {
+        switch self {
+        case .loaded, .empty:
+            return true
+        case .idle, .loading, .cancelled:
+            return false
+        }
+    }
+
     var accessibilityValue: String {
         switch self {
         case .idle:
@@ -336,19 +345,25 @@ nonisolated struct WaveformAsyncLoadRequest: Equatable, Sendable {
     let sourceID: String
     let durationHint: TimeInterval?
     let fps: Double
+    let publishesProgress: Bool
+    let refreshesCachedResult: Bool
 
     init(
         requestID: UUID,
         url: URL,
         sourceID: String,
         durationHint: TimeInterval? = nil,
-        fps: Double
+        fps: Double,
+        publishesProgress: Bool = true,
+        refreshesCachedResult: Bool = false
     ) {
         self.requestID = requestID
         self.url = url
         self.sourceID = sourceID
         self.durationHint = durationHint
         self.fps = fps
+        self.publishesProgress = publishesProgress
+        self.refreshesCachedResult = refreshesCachedResult
     }
 }
 
@@ -360,6 +375,8 @@ nonisolated struct WaveformAsyncAssetLoadRequest: @unchecked Sendable {
     let durationHint: TimeInterval?
     let fps: Double
     let priorityFrameWindow: AudioWaveformExtractor.PriorityFrameWindow?
+    let publishesProgress: Bool
+    let refreshesCachedResult: Bool
 
     init(
         requestID: UUID,
@@ -368,7 +385,9 @@ nonisolated struct WaveformAsyncAssetLoadRequest: @unchecked Sendable {
         cacheKey: String? = nil,
         durationHint: TimeInterval? = nil,
         fps: Double,
-        priorityFrameWindow: AudioWaveformExtractor.PriorityFrameWindow? = nil
+        priorityFrameWindow: AudioWaveformExtractor.PriorityFrameWindow? = nil,
+        publishesProgress: Bool = true,
+        refreshesCachedResult: Bool = false
     ) {
         self.requestID = requestID
         self.asset = asset
@@ -377,6 +396,8 @@ nonisolated struct WaveformAsyncAssetLoadRequest: @unchecked Sendable {
         self.durationHint = durationHint
         self.fps = fps
         self.priorityFrameWindow = priorityFrameWindow
+        self.publishesProgress = publishesProgress
+        self.refreshesCachedResult = refreshesCachedResult
     }
 }
 
@@ -396,6 +417,8 @@ nonisolated enum WaveformAsyncLoadProgressNotification {
     nonisolated static let waveformKey = "waveform"
     nonisolated static let cacheKey = "cache"
     nonisolated static let elapsedMillisecondsKey = "elapsedMilliseconds"
+    nonisolated static let kindKey = "kind"
+    nonisolated static let cachedPreviewKind = "cached_preview"
 }
 
 enum WaveformAsyncLoader {
@@ -404,7 +427,7 @@ enum WaveformAsyncLoader {
             await AudioWaveformExtractor.load(
                 from: url,
                 framesPerSecondHint: request.fps,
-                progressHandler: progressHandler
+                progressHandler: request.publishesProgress ? progressHandler : nil
             )
         })
     }
@@ -421,7 +444,7 @@ enum WaveformAsyncLoader {
             }
 
             if let cached = await cachedWaveform(for: request) {
-                return makeResult(
+                let cachedResult = makeResult(
                     requestID: request.requestID,
                     sourceID: request.sourceID,
                     durationHint: request.durationHint,
@@ -431,6 +454,10 @@ enum WaveformAsyncLoader {
                     cacheHit: true,
                     cacheSource: cached.source
                 )
+                guard request.refreshesCachedResult else {
+                    return cachedResult
+                }
+                publishCachedPreview(cachedResult)
             }
 
             guard let cacheKey = resolvedCacheKey(for: request) else {
@@ -438,13 +465,13 @@ enum WaveformAsyncLoader {
                     from: request.asset,
                     framesPerSecondHint: request.fps,
                     priorityFrameWindow: request.priorityFrameWindow,
-                    progressHandler: progressPublisher(
+                    progressHandler: request.publishesProgress ? progressPublisher(
                         requestID: request.requestID,
                         sourceID: request.sourceID,
                         durationHint: request.durationHint,
                         fps: request.fps,
                         startedAt: start
-                    )
+                    ) : nil
                 )
                 if Task.isCancelled {
                     return cancelledResult(
@@ -468,13 +495,13 @@ enum WaveformAsyncLoader {
                     from: request.asset,
                     framesPerSecondHint: request.fps,
                     priorityFrameWindow: request.priorityFrameWindow,
-                    progressHandler: progressPublisher(
+                    progressHandler: request.publishesProgress ? progressPublisher(
                         requestID: request.requestID,
                         sourceID: request.sourceID,
                         durationHint: request.durationHint,
                         fps: request.fps,
                         startedAt: start
-                    )
+                    ) : nil
                 )
             }
             let waveform = await awaitSharedWaveform(sharedTask)
@@ -522,13 +549,17 @@ enum WaveformAsyncLoader {
             }
 
             if let cached = await cachedWaveform(for: request) {
-                return makeResult(
+                let cachedResult = makeResult(
                     for: request,
                     waveform: cached.waveform,
                     elapsedMilliseconds: elapsedMilliseconds(since: start),
                     cacheHit: true,
                     cacheSource: cached.source
                 )
+                guard request.refreshesCachedResult else {
+                    return cachedResult
+                }
+                publishCachedPreview(cachedResult)
             }
 
             guard let cacheKey = cacheKey(for: request.url) else {
@@ -608,6 +639,24 @@ enum WaveformAsyncLoader {
                 )
             }
         }
+    }
+
+    private nonisolated static func publishCachedPreview(
+        _ result: WaveformAsyncLoadResult
+    ) {
+        NotificationCenter.default.post(
+            name: WaveformAsyncLoadProgressNotification.name,
+            object: nil,
+            userInfo: [
+                WaveformAsyncLoadProgressNotification.requestIDKey: result.requestID,
+                WaveformAsyncLoadProgressNotification.waveformKey: result.waveform,
+                WaveformAsyncLoadProgressNotification.cacheKey: result.cache,
+                WaveformAsyncLoadProgressNotification.elapsedMillisecondsKey:
+                    result.elapsedMilliseconds,
+                WaveformAsyncLoadProgressNotification.kindKey:
+                    WaveformAsyncLoadProgressNotification.cachedPreviewKind
+            ]
+        )
     }
 
     nonisolated static func makeResult(

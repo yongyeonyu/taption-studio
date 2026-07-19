@@ -73,7 +73,7 @@ struct DeviceResourceManagerTests {
         #expect(profile.waveformExtractionFrameStride == 2)
     }
 
-    @Test func videoPreviewPolicyUsesTierDeferredLoadDelays() {
+    @Test func videoPreviewPolicyStartsWaveformImmediatelyAndKeepsVADTierDelay() {
         let lowProfile = DeviceResourceManager.currentProfile(
             processInfo: StubProcessInfo(
                 physicalMemory: 3_000_000_000,
@@ -96,7 +96,7 @@ struct DeviceResourceManagerTests {
         )
 
         #expect(VideoPreviewPerformancePolicy.deferredMetadataLoadDelayNanoseconds(for: lowProfile) == 120_000_000)
-        #expect(VideoPreviewPerformancePolicy.deferredWaveformLoadDelayNanoseconds(for: lowProfile) == 180_000_000)
+        #expect(VideoPreviewPerformancePolicy.deferredWaveformLoadDelayNanoseconds(for: lowProfile) == 0)
         #expect(VideoPreviewPerformancePolicy.deferredWaveformSpeechRegionLoadDelayNanoseconds(for: lowProfile) == 1_800_000_000)
         #expect(VideoPreviewPerformancePolicy.deferredMetadataLoadDelayNanoseconds(for: highProfile) == 0)
         #expect(VideoPreviewPerformancePolicy.deferredWaveformLoadDelayNanoseconds(for: highProfile) == 0)

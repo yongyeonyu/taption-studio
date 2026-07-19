@@ -4,6 +4,21 @@ import Testing
 @testable import Taption
 
 struct KeyboardNavigationOverlayPolicyTests {
+    @Test func hardwareKeyboardNeverRetainsStaleSoftwareKeyboardLayoutHeight() {
+        #expect(
+            KeyboardNavigationOverlayPolicy.retainedSoftwareKeyboardHeight(
+                current: 420,
+                isHardwareKeyboardActive: true
+            ) == 0
+        )
+        #expect(
+            KeyboardNavigationOverlayPolicy.retainedSoftwareKeyboardHeight(
+                current: 0,
+                isHardwareKeyboardActive: false
+            ) == KeyboardNavigationOverlayPolicy.simulatedKeyboardHeight
+        )
+    }
+
     @Test func globalCanvasScrubKeepsHighPriorityWhileSoftwareKeyboardEditing() {
         #expect(
             GlobalCanvasScrubGesturePriorityPolicy.prefersHighPriority(
@@ -63,7 +78,8 @@ struct KeyboardNavigationOverlayPolicyTests {
                     isTextViewFirstResponder: true,
                     isParentFocused: true,
                     allowsFocusAcquisition: true,
-                    hasPendingExplicitKeyboardHide: false
+                    hasPendingExplicitKeyboardHide: false,
+                    suppressesSoftwareKeyboard: false
                 )
         )
         #expect(
@@ -72,7 +88,8 @@ struct KeyboardNavigationOverlayPolicyTests {
                     isTextViewFirstResponder: true,
                     isParentFocused: true,
                     allowsFocusAcquisition: true,
-                    hasPendingExplicitKeyboardHide: true
+                    hasPendingExplicitKeyboardHide: true,
+                    suppressesSoftwareKeyboard: false
                 )
         )
         #expect(
@@ -81,7 +98,18 @@ struct KeyboardNavigationOverlayPolicyTests {
                     isTextViewFirstResponder: false,
                     isParentFocused: true,
                     allowsFocusAcquisition: true,
-                    hasPendingExplicitKeyboardHide: false
+                    hasPendingExplicitKeyboardHide: false,
+                    suppressesSoftwareKeyboard: false
+                )
+        )
+        #expect(
+            !KeyboardNavigationOverlayPolicy
+                .shouldPrepareKeyboardRetentionBeforeTextInputDismantle(
+                    isTextViewFirstResponder: true,
+                    isParentFocused: true,
+                    allowsFocusAcquisition: true,
+                    hasPendingExplicitKeyboardHide: false,
+                    suppressesSoftwareKeyboard: true
                 )
         )
     }
@@ -199,6 +227,29 @@ struct KeyboardNavigationOverlayPolicyTests {
                 hasPendingExplicitKeyboardHide: false,
                 isParentFocused: false
             ) == .requestEditorModeEntry
+        )
+    }
+
+    @Test func keyboardHideFinalizesOnlyWhenEditingSessionAndInputTargetAreBothGone() {
+        let segmentID = UUID()
+
+        #expect(
+            KeyboardNavigationOverlayPolicy.shouldFinalizeKeyboardHideWithoutEditingTarget(
+                hasEditingSession: false,
+                activeTextInputSegmentID: nil
+            )
+        )
+        #expect(
+            !KeyboardNavigationOverlayPolicy.shouldFinalizeKeyboardHideWithoutEditingTarget(
+                hasEditingSession: true,
+                activeTextInputSegmentID: nil
+            )
+        )
+        #expect(
+            !KeyboardNavigationOverlayPolicy.shouldFinalizeKeyboardHideWithoutEditingTarget(
+                hasEditingSession: false,
+                activeTextInputSegmentID: segmentID
+            )
         )
     }
 

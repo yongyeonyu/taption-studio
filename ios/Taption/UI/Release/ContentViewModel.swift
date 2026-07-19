@@ -1102,12 +1102,23 @@ final class ContentViewModel: ObservableObject {
                 WaveformAsyncLoadProgressNotification.cacheKey
             ] as? WaveformLowResolutionCache
             Task { @MainActor in
-                self.applyWaveformLoadProgress(
-                    requestID: requestID,
-                    waveform: waveform,
-                    preparedCache: preparedCache,
-                    elapsedMilliseconds: elapsedMilliseconds
-                )
+                if userInfo[WaveformAsyncLoadProgressNotification.kindKey] as? String
+                    == WaveformAsyncLoadProgressNotification.cachedPreviewKind,
+                   let preparedCache {
+                    self.applyCachedWaveformPreview(
+                        requestID: requestID,
+                        waveform: waveform,
+                        cache: preparedCache,
+                        elapsedMilliseconds: elapsedMilliseconds
+                    )
+                } else {
+                    self.applyWaveformLoadProgress(
+                        requestID: requestID,
+                        waveform: waveform,
+                        preparedCache: preparedCache,
+                        elapsedMilliseconds: elapsedMilliseconds
+                    )
+                }
             }
         }
 

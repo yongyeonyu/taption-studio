@@ -108,12 +108,12 @@ struct SubtitleMultilineTextInputViewTests {
         #expect(textView.selectedRange == NSRange(location: (textView.text as NSString).length, length: 0))
     }
 
-    @Test func shiftEnterCommitsAndAdvancesInsteadOfInsertingLineBreak() {
+    @Test func shiftEnterInsertsLineBreakWhileEnterCommitsAndExits() {
         #expect(
             SubtitleHardwareTextCommandPolicy.command(
                 keyCode: .keyboardReturnOrEnter,
                 modifierFlags: [.shift]
-            ) == .commitAndAdvance
+            ) == .commitAndInsertSoftBreak
         )
         #expect(
             SubtitleHardwareTextCommandPolicy.command(
@@ -271,6 +271,43 @@ struct SubtitleMultilineTextInputViewTests {
 
         #expect(textValue == "Latest typed subtitle")
         #expect(scheduledText == "Latest typed subtitle")
+    }
+
+    @MainActor
+    @Test func softwareKeyboardReturnKeepsCurrentSubtitleEditingAndInsertsLineBreak() {
+        var textValue = "First"
+        let bindingText = Binding<String>(
+            get: { textValue },
+            set: { textValue = $0 }
+        )
+        var focusedValue = true
+        let bindingFocused = Binding<Bool>(
+            get: { focusedValue },
+            set: { focusedValue = $0 }
+        )
+        var returnCommitCount = 0
+        let view = SubtitleMultilineTextInputView(
+            text: bindingText,
+            isFocused: bindingFocused,
+            font: .systemFont(ofSize: 16),
+            textColor: .white,
+            accessibilityIdentifier: "test.software_return",
+            keyboardNavigationController: EditorTextInputNavigationController(),
+            onReturnWithoutShift: { returnCommitCount += 1 }
+        )
+        let coordinator = view.makeCoordinator()
+        let textView = UITextView()
+        textView.text = "First"
+
+        let shouldChange = coordinator.textView(
+            textView,
+            shouldChangeTextIn: NSRange(location: 5, length: 0),
+            replacementText: "\n"
+        )
+
+        #expect(shouldChange)
+        #expect(returnCommitCount == 0)
+        #expect(focusedValue)
     }
 
     @MainActor

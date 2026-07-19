@@ -24,6 +24,7 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   preparation cache `06bc7f367`; frame-grid write-back completion
   `edc2360bd`; STT1-to-STT2 sequential residency fix `a02f26a05`
 - current candidate implementation: each resolved precision cut is split into the NLE timeline and its cut-aligned subtitle timing is published immediately; conflicting short captions are merged before cut-edge alignment, and expensive composition rebuild/undo registration is batched once at scan completion
+- latest owner docs/code 정리 커밋: `a48fefadb` (Shift+왼쪽/오른쪽 덮어쓰기 단축키 정규화, 컷 스냅 임계값 `0.5`초→`3.0`초).
 - latest device-validated candidate: `01.02.61 (293)` for the connected-iPad
   low-zoom block-suppression focused `107/107` tests and
   Debug/Release/install/launch gate. Candidate runtime JSON/PNG retrieval and

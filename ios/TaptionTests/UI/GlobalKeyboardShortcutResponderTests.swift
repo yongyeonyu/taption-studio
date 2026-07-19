@@ -30,6 +30,21 @@ struct GlobalKeyboardShortcutResponderTests {
                 repeatTick: 32
             ) == 10
         )
+        #expect(
+            GlobalKeyboardArrowHoldAccelerationPolicy.boundaryFrameStride(
+                repeatTick: 0
+            ) == 2
+        )
+        #expect(
+            GlobalKeyboardArrowHoldAccelerationPolicy.boundaryFrameStride(
+                repeatTick: 12
+            ) == 5
+        )
+        #expect(
+            GlobalKeyboardArrowHoldAccelerationPolicy.boundaryFrameStride(
+                repeatTick: 32
+            ) == 10
+        )
     }
 
     @Test func heldVerticalAndSplitArrowsAccelerateInBoundedSteps() {
@@ -61,8 +76,8 @@ struct GlobalKeyboardShortcutResponderTests {
         responder.onPlayPause = {}
         responder.onDeleteSelected = {}
         responder.onEditSelected = {}
-        responder.onAdjustStart = { _ in }
-        responder.onAdjustEnd = { _ in }
+        responder.onAdjustStart = { _, _ in }
+        responder.onAdjustEnd = { _, _ in }
         responder.onStepFrame = { _ in }
         responder.onMoveUp = {}
         responder.onMoveDown = {}
@@ -261,8 +276,8 @@ struct GlobalKeyboardShortcutResponderTests {
         var tabCount = 0
         var frameSteps: [Int] = []
         var verticalMoves: [String] = []
-        var startAdjustments: [Bool] = []
-        var endAdjustments: [Bool] = []
+        var startAdjustments: [String] = []
+        var endAdjustments: [String] = []
         var jumpDirections: [String] = []
         responder.onPlayPause = { playPauseCount += 1 }
         responder.onDeleteSelected = { deleteCount += 1 }
@@ -271,8 +286,12 @@ struct GlobalKeyboardShortcutResponderTests {
         responder.onStepFrame = { frameSteps.append($0) }
         responder.onMoveUp = { verticalMoves.append("up") }
         responder.onMoveDown = { verticalMoves.append("down") }
-        responder.onAdjustStart = { startAdjustments.append($0) }
-        responder.onAdjustEnd = { endAdjustments.append($0) }
+        responder.onAdjustStart = { push, frameCount in
+            startAdjustments.append("\(push ? "push" : "pull"):\(frameCount)")
+        }
+        responder.onAdjustEnd = { push, frameCount in
+            endAdjustments.append("\(push ? "push" : "pull"):\(frameCount)")
+        }
         responder.onJumpBackward = { jumpDirections.append("backward") }
         responder.onJumpForward = { jumpDirections.append("forward") }
 
@@ -321,24 +340,30 @@ struct GlobalKeyboardShortcutResponderTests {
         #expect(responder.activeShortcutRepeatKeyForTesting == nil)
 
         #expect(begin(responder, "left", .keyboardLeftArrow, [.control]) == .handled("adjust_start_pull"))
-        #expect(responder.activeShortcutRepeatKeyForTesting == nil)
+        #expect(responder.activeShortcutRepeatKeyForTesting == .keyboardLeftArrow)
+        #expect(end(responder, "left", .keyboardLeftArrow, [.control]) == .ignored)
         #expect(begin(responder, "right", .keyboardRightArrow, [.control]) == .handled("adjust_start_push"))
-        #expect(responder.activeShortcutRepeatKeyForTesting == nil)
+        #expect(responder.activeShortcutRepeatKeyForTesting == .keyboardRightArrow)
+        #expect(end(responder, "right", .keyboardRightArrow, [.control]) == .ignored)
         #expect(begin(responder, "left", .keyboardLeftArrow, [.command]) == .handled("adjust_start_pull"))
-        #expect(responder.activeShortcutRepeatKeyForTesting == nil)
+        #expect(responder.activeShortcutRepeatKeyForTesting == .keyboardLeftArrow)
+        #expect(end(responder, "left", .keyboardLeftArrow, [.command]) == .ignored)
         #expect(begin(responder, "right", .keyboardRightArrow, [.command]) == .handled("adjust_start_push"))
+        #expect(responder.activeShortcutRepeatKeyForTesting == .keyboardRightArrow)
+        #expect(end(responder, "right", .keyboardRightArrow, [.command]) == .ignored)
+        #expect(begin(responder, "left", .keyboardLeftArrow, [.shift]) == .ignored)
         #expect(responder.activeShortcutRepeatKeyForTesting == nil)
-        #expect(begin(responder, "left", .keyboardLeftArrow, [.shift]) == .handled("jump_backward"))
-        #expect(responder.activeShortcutRepeatKeyForTesting == nil)
-        #expect(begin(responder, "right", .keyboardRightArrow, [.shift]) == .handled("jump_forward"))
+        #expect(begin(responder, "right", .keyboardRightArrow, [.shift]) == .ignored)
         #expect(responder.activeShortcutRepeatKeyForTesting == nil)
         #expect(begin(responder, "left", .keyboardLeftArrow, [.alternate]) == .handled("adjust_end_pull"))
-        #expect(responder.activeShortcutRepeatKeyForTesting == nil)
+        #expect(responder.activeShortcutRepeatKeyForTesting == .keyboardLeftArrow)
+        #expect(end(responder, "left", .keyboardLeftArrow, [.alternate]) == .ignored)
         #expect(begin(responder, "right", .keyboardRightArrow, [.alternate]) == .handled("adjust_end_push"))
-        #expect(responder.activeShortcutRepeatKeyForTesting == nil)
-        #expect(startAdjustments == [false, true, false, true])
-        #expect(endAdjustments == [false, true])
-        #expect(jumpDirections == ["backward", "forward"])
+        #expect(responder.activeShortcutRepeatKeyForTesting == .keyboardRightArrow)
+        #expect(end(responder, "right", .keyboardRightArrow, [.alternate]) == .ignored)
+        #expect(startAdjustments == ["pull:1", "push:1", "pull:1", "push:1"])
+        #expect(endAdjustments == ["pull:1", "push:1"])
+        #expect(jumpDirections.isEmpty)
         #expect(frameSteps == [-1, 1])
         #expect(verticalMoves == ["up", "down"])
 
@@ -364,9 +389,9 @@ struct GlobalKeyboardShortcutResponderTests {
         #expect(tabCount == 1)
         #expect(frameSteps == [-1, 1])
         #expect(verticalMoves == ["up", "down"])
-        #expect(startAdjustments == [false, true, false, true])
-        #expect(endAdjustments == [false, true])
-        #expect(jumpDirections == ["backward", "forward"])
+        #expect(startAdjustments == ["pull:1", "push:1", "pull:1", "push:1"])
+        #expect(endAdjustments == ["pull:1", "push:1"])
+        #expect(jumpDirections.isEmpty)
 
         responder.tearDownForDismantle()
     }
@@ -388,8 +413,8 @@ struct GlobalKeyboardShortcutResponderTests {
         responder.onStepFrame = { frameSteps.append($0) }
         responder.onMoveUp = { verticalMoves.append("up") }
         responder.onMoveDown = { verticalMoves.append("down") }
-        responder.onAdjustStart = { startAdjustments.append($0) }
-        responder.onAdjustEnd = { endAdjustments.append($0) }
+        responder.onAdjustStart = { push, _ in startAdjustments.append(push) }
+        responder.onAdjustEnd = { push, _ in endAdjustments.append(push) }
 
         #expect(
             responder.handleShortcutKeyBegan(
@@ -540,8 +565,8 @@ struct GlobalKeyboardShortcutResponderTests {
         var startAdjustments: [Bool] = []
         var endAdjustments: [Bool] = []
         var jumpDirections: [String] = []
-        responder.onAdjustStart = { startAdjustments.append($0) }
-        responder.onAdjustEnd = { endAdjustments.append($0) }
+        responder.onAdjustStart = { push, _ in startAdjustments.append(push) }
+        responder.onAdjustEnd = { push, _ in endAdjustments.append(push) }
         responder.onJumpBackward = { jumpDirections.append("backward") }
         responder.onJumpForward = { jumpDirections.append("forward") }
 
@@ -550,14 +575,14 @@ struct GlobalKeyboardShortcutResponderTests {
                 keyName: "left",
                 keyCode: .keyboardLeftArrow,
                 modifiers: [.shift]
-            ) == .handled("jump_backward")
+            ) == .ignored
         )
         #expect(
             responder.handleShortcutKeyBegan(
                 keyName: "right",
                 keyCode: .keyboardRightArrow,
                 modifiers: [.shift]
-            ) == .handled("jump_forward")
+            ) == .ignored
         )
         #expect(
             responder.handleShortcutKeyBegan(
@@ -597,7 +622,7 @@ struct GlobalKeyboardShortcutResponderTests {
 
         #expect(startAdjustments == [true, false, true])
         #expect(endAdjustments == [false, true])
-        #expect(jumpDirections == ["backward", "forward"])
+        #expect(jumpDirections.isEmpty)
     }
 
     @Test func plainArrowsDispatchOnceUntilEndedOrCancelled() {
@@ -795,7 +820,7 @@ struct GlobalKeyboardShortcutResponderTests {
         // Left-arrow modifier matrix.
         #expect(classify(.keyboardLeftArrow, [.control]) == .handled("adjust_start_pull"))
         #expect(classify(.keyboardLeftArrow, [.command]) == .handled("adjust_start_pull"))
-        #expect(classify(.keyboardLeftArrow, [.shift]) == .handled("jump_backward"))
+        #expect(classify(.keyboardLeftArrow, [.shift]) == .ignored)
         #expect(classify(.keyboardLeftArrow, [.alternate]) == .handled("adjust_end_pull"))
         #expect(classify(.keyboardLeftArrow) == .handled("step_frame_left"))
         #expect(classify(.keyboardLeftArrow, [.control, .shift]) == .handled("adjust_start_pull"))
@@ -804,7 +829,7 @@ struct GlobalKeyboardShortcutResponderTests {
         // Right-arrow modifier matrix.
         #expect(classify(.keyboardRightArrow, [.control]) == .handled("adjust_start_push"))
         #expect(classify(.keyboardRightArrow, [.command]) == .handled("adjust_start_push"))
-        #expect(classify(.keyboardRightArrow, [.shift]) == .handled("jump_forward"))
+        #expect(classify(.keyboardRightArrow, [.shift]) == .ignored)
         #expect(classify(.keyboardRightArrow, [.alternate]) == .handled("adjust_end_push"))
         #expect(classify(.keyboardRightArrow) == .handled("step_frame_right"))
         #expect(classify(.keyboardRightArrow, [.control, .command]) == .handled("adjust_start_push"))
@@ -861,6 +886,55 @@ struct GlobalKeyboardShortcutResponderTests {
             VideoTransportHoldAccelerationPolicy.repeatIntervalNanoseconds(repeatTick: 0)
                 == initial
         )
+    }
+
+    @Test func escapeArrowChordRoutesPlaybackJumpsWhileSoloEscapeStillCancels() {
+        let responder = GlobalKeyboardShortcutResponder()
+        var escapeCount = 0
+        var jumpDirections: [String] = []
+        responder.onEscapePressed = { escapeCount += 1 }
+        responder.onJumpBackward = { jumpDirections.append("backward") }
+        responder.onJumpForward = { jumpDirections.append("forward") }
+
+        responder.beginEscapeChordCandidateForTesting()
+        #expect(responder.isEscapeChordCandidateActiveForTesting)
+        #expect(responder.consumeEscapeArrowChordForTesting(forward: false))
+        #expect(responder.activeShortcutRepeatKeyForTesting == .keyboardLeftArrow)
+        responder.handleShortcutKeyEnded(
+            keyName: "left",
+            keyCode: .keyboardLeftArrow,
+            modifiers: [],
+            phase: "ended"
+        )
+        #expect(responder.consumeEscapeArrowChordForTesting(forward: false))
+        #expect(jumpDirections == ["backward", "backward"])
+        responder.finishEscapeChordCandidateForTesting()
+        #expect(escapeCount == 0)
+        #expect(jumpDirections == ["backward", "backward"])
+        responder.handleShortcutKeyEnded(
+            keyName: "left",
+            keyCode: .keyboardLeftArrow,
+            modifiers: [],
+            phase: "ended"
+        )
+
+        responder.beginEscapeChordCandidateForTesting()
+        #expect(responder.consumeEscapeArrowChordForTesting(forward: true))
+        #expect(responder.activeShortcutRepeatKeyForTesting == .keyboardRightArrow)
+        responder.finishEscapeChordCandidateForTesting()
+        #expect(escapeCount == 0)
+        #expect(jumpDirections == ["backward", "backward", "forward"])
+        responder.handleShortcutKeyEnded(
+            keyName: "right",
+            keyCode: .keyboardRightArrow,
+            modifiers: [],
+            phase: "ended"
+        )
+
+        responder.beginEscapeChordCandidateForTesting()
+        responder.finishEscapeChordCandidateForTesting()
+        #expect(escapeCount == 1)
+        #expect(!responder.isEscapeChordCandidateActiveForTesting)
     }
 
     private func classify(

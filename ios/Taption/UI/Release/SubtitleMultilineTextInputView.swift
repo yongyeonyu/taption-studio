@@ -261,7 +261,9 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
                     isParentFocused: coordinator.parent.isFocused,
                     allowsFocusAcquisition: coordinator.parent.allowsFocusAcquisition,
                     hasPendingExplicitKeyboardHide:
-                        controller.isExplicitKeyboardHideSuppressionActive
+                        controller.isExplicitKeyboardHideSuppressionActive,
+                    suppressesSoftwareKeyboard:
+                        coordinator.parent.suppressesSoftwareKeyboard
                 )
         if shouldPrepareRetention, let segmentID {
             // The current view still owns first responder at this exact point.
@@ -288,6 +290,9 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
             fields: [
                 "retention_prepared_before_dismantle": .bool(
                     shouldPrepareRetention && segmentID != nil
+                ),
+                "suppresses_software_keyboard": .bool(
+                    coordinator.parent.suppressesSoftwareKeyboard
                 )
             ],
             flush: true
@@ -807,15 +812,11 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
             guard replacement.contains("\n") || replacement.contains("\r") || replacement.contains("\u{2028}") else {
                 return true
             }
-            // Owner (07-18, device log): the ON-SCREEN return key arrives
-            // here as a plain "\n" insertion — hardware Enter/Shift+Enter
-            // complete inside pressesBegan and never reach this delegate.
-            // Soft return = save + exit (KEYBOARD_INPUT_SCENES.md); it must
-            // not fall through to the line-break clamp below.
-            if replacement == "\n" {
-                parent.onReturnWithoutShift()
-                return false
-            }
+            // The on-screen Return key arrives here as a plain newline.
+            // Hardware Enter and Shift+Enter are handled by the text view's
+            // key-command path before this delegate. Keep software-keyboard
+            // editing on the current subtitle and apply the same bounded
+            // multiline policy as pasted line breaks.
             let existing = textView.text ?? ""
             if SubtitleMultilineTextPolicy.canReplace(range: range, in: existing, with: replacement) {
                 return true

@@ -12,7 +12,8 @@ extension SubtitleBoundaryAdjustment {
         behavior: SubtitleBoundaryDragBehavior,
         context: SubtitleBoundaryDragContext? = nil,
         enableMagnetSnapping: Bool = true,
-        magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep
+        magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep,
+        allowAttachedGapPairing: Bool = false
     ) -> ResolvedFrameAdjustment {
         let normalizedFPS = context?.normalizedFPS ?? FrameClockSync.normalizeFPS(fps)
         let minimumFrames = max(1, FrameClockSync.frame(for: 0.1, fps: normalizedFPS, mode: .ceil))
@@ -27,8 +28,23 @@ extension SubtitleBoundaryAdjustment {
         guard let currentRange = ranges[current.id] else {
             return ResolvedFrameAdjustment(rows: rows, ranges: ranges, didAdjust: false)
         }
+        let isAttachedToEditableNeighbor = isBoundaryAttached(
+            rows: rows,
+            ranges: ranges,
+            index: index,
+            edge: edge
+        )
+        let isAttachedToGap =
+            allowAttachedGapPairing
+            && isBoundaryAttachedToGap(
+                rows: rows,
+                ranges: ranges,
+                index: index,
+                edge: edge
+            )
         if behavior == .pairedBoundary,
-           !isBoundaryAttached(rows: rows, ranges: ranges, index: index, edge: edge) {
+           !isAttachedToEditableNeighbor,
+           !isAttachedToGap {
             return ResolvedFrameAdjustment(rows: rows, ranges: ranges, didAdjust: false)
         }
         if behavior == .singleEdgeMove {

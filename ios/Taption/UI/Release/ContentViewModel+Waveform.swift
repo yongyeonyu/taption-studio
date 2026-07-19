@@ -590,7 +590,9 @@ extension ContentViewModel {
                 url: url,
                 sourceID: url.lastPathComponent,
                 durationHint: videoState.duration > 0 ? videoState.duration : nil,
-                fps: videoState.fps
+                fps: videoState.fps,
+                publishesProgress: false,
+                refreshesCachedResult: true
             )
             logAutomation(
                 "waveform_load_started",
@@ -617,7 +619,6 @@ extension ContentViewModel {
             requestID: UUID
         ) {
             deferredWaveformStartTask?.cancel()
-            let priorityFrameWindow = resolvedWaveformPriorityFrameWindow()
             let request = WaveformAsyncAssetLoadRequest(
                 requestID: requestID,
                 asset: asset,
@@ -625,15 +626,20 @@ extension ContentViewModel {
                 cacheKey: cacheKey,
                 durationHint: videoState.duration > 0 ? videoState.duration : nil,
                 fps: videoState.fps,
-                priorityFrameWindow: priorityFrameWindow
+                // A priority window performs a second decode pass solely to
+                // publish a partial waveform. Project load presents only the
+                // completed waveform, so one full pass is both faster and stable.
+                priorityFrameWindow: nil,
+                publishesProgress: false,
+                refreshesCachedResult: true
             )
             logAutomation(
                 "waveform_load_started",
                 fields: [
                     "filename": .string(sourceID),
                     "source": .string("photo_library"),
-                    "priority_start_frame": .int(priorityFrameWindow?.startFrame ?? -1),
-                    "priority_end_frame": .int(priorityFrameWindow?.endFrame ?? -1),
+                    "priority_start_frame": .int(-1),
+                    "priority_end_frame": .int(-1),
                     "timeline_total_frames": .int(
                         max(videoState.totalFrames, nleTimelineTotalFrames)
                     ),
@@ -780,52 +786,63 @@ extension ContentViewModel {
                   ) else {
                 return
             }
-            let mainActorApplyStartedUptime = ProcessInfo.processInfo.systemUptime
-            let duration = videoState.durationFrameTime > 0
-                ? videoState.durationFrameTime
-                : waveform.duration
-            let sourceID = videoState.sourceName.isEmpty
-                ? "waveform_progress"
-                : videoState.sourceName
-            let progressCache = preparedCache?.updatingDescriptor(
-                duration: duration,
-                fps: videoState.fps,
-                sourceID: sourceID
-            ) ?? WaveformLowResolutionCache.build(
-                peaks: waveform.waveform,
-                duration: duration,
-                fps: videoState.fps,
-                sourceID: sourceID
-            )
-            waveformPresentationStore.replace(
-                peaks: waveform.waveform,
-                cache: progressCache,
-                loadState: waveformLoadState
-            )
             if waveformPartialReadyUptime == nil {
                 waveformPartialReadyUptime = ProcessInfo.processInfo.systemUptime
             }
-            resumePendingCutBoundaryWaveformReadinessWaiter()
-            let mainActorApplyElapsedMS = max(
-                0,
-                (ProcessInfo.processInfo.systemUptime - mainActorApplyStartedUptime) * 1_000
-            )
             logAutomation(
                 "waveform_partial_loaded",
                 fields: [
                     "filename": .string(videoState.sourceName),
                     "source": .string(videoState.sourceName),
                     "peak_count": .int(waveform.waveform.count),
-                    "cache_level_count": .int(progressCache.levels.count),
-                    "duration": .double(duration),
+                    "cache_level_count": .int(preparedCache?.levels.count ?? 0),
+                    "duration": .double(waveform.duration),
                     "elapsed_ms": .int(max(0, elapsedMilliseconds)),
                     "state": .string(waveformLoadState.accessibilityValue),
-                    "render_applied": .bool(!progressCache.isEmpty),
+                    "render_applied": .bool(false),
                     "cache_prepared_off_main": .bool(preparedCache != nil),
-                    "main_actor_apply_elapsed_ms": .double(
-                        (mainActorApplyElapsedMS * 100).rounded() / 100
-                    ),
-                    "status": .string("partial")
+                    "status": .string("buffered_until_complete")
+                ]
+            )
+        }
+
+        func applyCachedWaveformPreview(
+            requestID: UUID,
+            waveform: WaveformPeakResult,
+            cache: WaveformLowResolutionCache,
+            elapsedMilliseconds: Int
+        ) {
+            guard waveformRequestID == requestID,
+                  waveformLoadState.isLoading,
+                  !waveform.waveform.isEmpty,
+                  !cache.isEmpty else {
+                return
+            }
+            let resolvedCache = cache.updatingDescriptor(
+                duration: videoState.durationFrameTime > 0
+                    ? videoState.durationFrameTime
+                    : cache.descriptor.duration,
+                fps: videoState.fps,
+                sourceID: cache.descriptor.sourceID
+            )
+            waveformPresentationStore.replace(
+                peaks: waveform.waveform,
+                cache: resolvedCache,
+                loadState: .loaded(
+                    requestID: requestID,
+                    peakCount: waveform.waveform.count,
+                    cacheLevelCount: resolvedCache.levels.count
+                )
+            )
+            logAutomation(
+                "waveform_cached_preview_presented",
+                fields: [
+                    "filename": .string(videoState.sourceName),
+                    "peak_count": .int(waveform.waveform.count),
+                    "cache_level_count": .int(resolvedCache.levels.count),
+                    "elapsed_ms": .int(max(0, elapsedMilliseconds)),
+                    "background_refresh_active": .bool(true),
+                    "status": .string("cache_presented")
                 ]
             )
         }
@@ -1112,28 +1129,28 @@ extension ContentViewModel {
             waveformPartialReadyUptime = nil
             let speechRegionRequestID: UUID? = nil
 
-            let preservesProjectOpenWaveformSurface = shouldPreserveProjectOpenWaveformSurfaceForMediaLoad()
             let priorWaveformPeakCount = waveformPeaks.count
             let priorWaveformCacheLevelCount = waveformCache.levels.count
+            let priorSpeechRangeCount = waveformSpeechRanges.count
             waveformPresentationStore.replace(
-                peaks: preservesProjectOpenWaveformSurface ? waveformPeaks : [],
-                cache: preservesProjectOpenWaveformSurface ? waveformCache : .empty,
+                peaks: [],
+                cache: .empty,
                 loadState: .loading(requestID: waveformRequestID)
             )
-            if !preservesProjectOpenWaveformSurface {
-                waveformSpeechRanges = []
-                waveformSpeechRegionLoadState = .idle
-                resetWaveformSpeechRegionDisplayProgress()
-            }
-            if preservesProjectOpenWaveformSurface {
+            waveformSpeechRanges = []
+            waveformSpeechRegionLoadState = .idle
+            resetWaveformSpeechRegionDisplayProgress()
+            if priorWaveformPeakCount > 0
+                || priorWaveformCacheLevelCount > 0
+                || priorSpeechRangeCount > 0 {
                 logAutomation(
-                    "project_open_waveform_surface_preserved",
+                    "project_open_waveform_surface_cleared",
                     fields: fieldsWithProjectOpenTrace([
                         "waveform_request_id": .string(waveformRequestID.uuidString),
                         "prior_waveform_peak_count": .int(priorWaveformPeakCount),
                         "prior_waveform_cache_level_count": .int(priorWaveformCacheLevelCount),
-                        "prior_speech_range_count": .int(waveformSpeechRanges.count),
-                        "status": .string("preserved_until_deferred_start")
+                        "prior_speech_range_count": .int(priorSpeechRangeCount),
+                        "status": .string("hidden_until_complete")
                     ], context: currentProjectOpenTraceContext())
                 )
             }
@@ -1147,14 +1164,6 @@ extension ContentViewModel {
                 waveformRequestID: waveformRequestID,
                 speechRegionRequestID: speechRegionRequestID
             )
-        }
-
-        func shouldPreserveProjectOpenWaveformSurfaceForMediaLoad() -> Bool {
-            guard let trace = projectOpenTimingTrace else { return false }
-            return trace.didLogShellInteractive &&
-                trace.didLogSubtitlesFirstPainted &&
-                !trace.didLogOpenComplete &&
-                (!waveformPeaks.isEmpty || !waveformCache.isEmpty || !waveformSpeechRanges.isEmpty)
         }
 
         func scheduleWaveformLoad(
