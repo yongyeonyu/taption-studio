@@ -8,7 +8,11 @@ struct DiamondGuideLineView: View {
         }
         .trim(from: 0, to: 1)
         .stroke(
-            Color.white.opacity(0.34),
+            (
+                EditorAccentThemeRuntime.currentTheme.prefersLightAppearance
+                    ? Color.black
+                    : Color.white
+            ).opacity(0.34),
             style: StrokeStyle(lineWidth: 0.7, lineCap: .round, dash: [2, 4])
         )
         .frame(width: 1)
@@ -716,7 +720,13 @@ struct DesktopLikeDiamondView: View {
     var body: some View {
         ZStack {
             DiamondShape()
-                .fill(Color(visualState.fill).opacity(visualState.fill == .fluorescentRed ? 0.7 : 1.0))
+                .fill(
+                    Color(visualState.fill).opacity(
+                        visualState.fill == EditorAccentThemeRuntime.currentTheme.boundaryHandleColors.diamondSelected
+                            ? 0.7
+                            : 1.0
+                    )
+                )
                 .overlay(
                     DiamondShape()
                         .stroke(Color.black.opacity(0.94), lineWidth: visualState.isHighlighted ? 1.8 : 1.2)

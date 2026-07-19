@@ -683,10 +683,11 @@ extension ContentViewModel {
                 currentTime: currentTime,
                 preservingScrubPreviewFrame: activeTimelineScrubPreviewFrame
             )
-            let activeSubtitleChanged = syncPlaybackActiveSubtitleIfNeeded(currentFrame: deferredState.currentFrame)
-            silentVideoState = deferredState
-            publishPlaybackPositionIfNeeded(deferredState, activeSubtitleChanged: activeSubtitleChanged)
-            playbackLastSyncWasBoundaryTransaction = false
+            applyPlaybackTickState(
+                deferredState,
+                samplesPerformance: false,
+                publishesBoundaryVideoState: false
+            )
             return
         }
         if let pinnedFrame = pendingMediaAttachPlayheadRestoreFrame {
@@ -706,36 +707,10 @@ extension ContentViewModel {
                 from: silentVideoState,
                 targetFrame: previewFrame
             )
-            let activeSubtitleChanged = syncPlaybackActiveSubtitleIfNeeded(currentFrame: previewState.currentFrame)
-            samplePlaybackPerformanceIfNeeded(
-                for: previewState,
-                activeSubtitleChanged: activeSubtitleChanged
+            applyPlaybackTickState(
+                previewState,
+                pausedLivePositionReason: "timeline_scrub_tick"
             )
-            silentVideoState = previewState
-            if isPlaying {
-                let localizesBoundaryVisualTransaction = shouldLocalizePlaybackBoundaryVisualTransaction(
-                    activeSubtitleChanged: activeSubtitleChanged
-                )
-                let isBoundaryTransaction = playbackLastSyncWasBoundaryTransaction
-                publishPlaybackPositionIfNeeded(previewState, activeSubtitleChanged: activeSubtitleChanged)
-                if activeSubtitleChanged {
-                    publishPlaybackVideoStateIfNeeded(
-                        previewState,
-                        activeSubtitleChanged: activeSubtitleChanged,
-                        isBoundaryTransaction: isBoundaryTransaction,
-                        localizesBoundaryVisualTransaction: localizesBoundaryVisualTransaction
-                    )
-                }
-            } else {
-                // Mid-scrub tick delivered by the coalesced seek's AVPlayer time
-                // observer. STEP 1 routes the scrub playhead through the narrow
-                // live publisher; republishing root videoState here (the path the
-                // STEP 1 tests missed) re-evaluates ContentView.body per tick and
-                // is the mid-scrub root-publish leak. Track via the live publisher
-                // instead — silentVideoState (set above) already carries the frame
-                // for reads redirected off root videoState.
-                publishLivePlaybackPosition(previewState, reason: "timeline_scrub_tick")
-            }
             return
         }
 
@@ -744,29 +719,7 @@ extension ContentViewModel {
                 from: silentVideoState,
                 currentTime: adjustedLoopTime
             )
-            let activeSubtitleChanged = syncPlaybackActiveSubtitleIfNeeded(currentFrame: loopState.currentFrame)
-            samplePlaybackPerformanceIfNeeded(
-                for: loopState,
-                activeSubtitleChanged: activeSubtitleChanged
-            )
-            silentVideoState = loopState
-            if isPlaying {
-                let localizesBoundaryVisualTransaction = shouldLocalizePlaybackBoundaryVisualTransaction(
-                    activeSubtitleChanged: activeSubtitleChanged
-                )
-                let isBoundaryTransaction = playbackLastSyncWasBoundaryTransaction
-                publishPlaybackPositionIfNeeded(loopState, activeSubtitleChanged: activeSubtitleChanged)
-                if activeSubtitleChanged {
-                    publishPlaybackVideoStateIfNeeded(
-                        loopState,
-                        activeSubtitleChanged: activeSubtitleChanged,
-                        isBoundaryTransaction: isBoundaryTransaction,
-                        localizesBoundaryVisualTransaction: localizesBoundaryVisualTransaction
-                    )
-                }
-            } else {
-                videoState = loopState
-            }
+            applyPlaybackTickState(loopState)
             return
         }
 
@@ -786,29 +739,63 @@ extension ContentViewModel {
             return
         }
         #endif
-        let activeSubtitleChanged = syncPlaybackActiveSubtitleIfNeeded(currentFrame: nextState.currentFrame)
-        samplePlaybackPerformanceIfNeeded(
-            for: nextState,
-            activeSubtitleChanged: activeSubtitleChanged
+        applyPlaybackTickState(nextState)
+    }
+
+    /// One playback-tick sink shared by normal playback, loop playback,
+    /// timeline preview and the post-STT deferral route. Keeping subtitle
+    /// projection, performance sampling, silent-state assignment and publish
+    /// ordering in one place prevents branch-specific duplicate work from
+    /// returning as these routes evolve independently.
+    func applyPlaybackTickState(
+        _ state: VideoPresentationState,
+        samplesPerformance: Bool = true,
+        pausedLivePositionReason: String? = nil,
+        publishesBoundaryVideoState: Bool = true
+    ) {
+        let activeSubtitleChanged = syncPlaybackActiveSubtitleIfNeeded(
+            currentFrame: state.currentFrame
         )
-        silentVideoState = nextState
-        if isPlaying {
-            let localizesBoundaryVisualTransaction = shouldLocalizePlaybackBoundaryVisualTransaction(
+        if samplesPerformance {
+            samplePlaybackPerformanceIfNeeded(
+                for: state,
                 activeSubtitleChanged: activeSubtitleChanged
             )
-            let isBoundaryTransaction = playbackLastSyncWasBoundaryTransaction
-            publishPlaybackPositionIfNeeded(nextState, activeSubtitleChanged: activeSubtitleChanged)
-            if activeSubtitleChanged {
-                publishPlaybackVideoStateIfNeeded(
-                    nextState,
-                    activeSubtitleChanged: activeSubtitleChanged,
-                    isBoundaryTransaction: isBoundaryTransaction,
-                    localizesBoundaryVisualTransaction: localizesBoundaryVisualTransaction
-                )
-            }
-        } else {
-            videoState = nextState
         }
+        silentVideoState = state
+        guard isPlaying else {
+            if let pausedLivePositionReason {
+                // Mid-scrub ticks stay on the narrow position publisher. Root
+                // videoState publication here would invalidate ContentView per
+                // coalesced seek.
+                publishLivePlaybackPosition(
+                    state,
+                    reason: pausedLivePositionReason
+                )
+            } else {
+                videoState = state
+            }
+            return
+        }
+
+        let localizesBoundaryVisualTransaction = shouldLocalizePlaybackBoundaryVisualTransaction(
+            activeSubtitleChanged: activeSubtitleChanged
+        )
+        let isBoundaryTransaction = playbackLastSyncWasBoundaryTransaction
+        publishPlaybackPositionIfNeeded(
+            state,
+            activeSubtitleChanged: activeSubtitleChanged
+        )
+        guard publishesBoundaryVideoState,
+              activeSubtitleChanged else {
+            return
+        }
+        publishPlaybackVideoStateIfNeeded(
+            state,
+            activeSubtitleChanged: activeSubtitleChanged,
+            isBoundaryTransaction: isBoundaryTransaction,
+            localizesBoundaryVisualTransaction: localizesBoundaryVisualTransaction
+        )
     }
 
     func publishPlaybackVideoState(
@@ -867,22 +854,17 @@ extension ContentViewModel {
             activeSubtitleChanged: activeSubtitleChanged,
             isBoundaryTransaction: isBoundaryTransaction
         ) {
-            publishLivePlaybackPosition(state)
             playbackPositionPublishCoalescedCount += 1
             playbackBoundaryPositionPublishCoalescedCount += 1
             playbackBoundaryPositionPublishSuppressedCount += 1
             if state.currentTime.isFinite {
                 lastPlaybackBoundaryPositionSuppressionTime = state.currentTime
             }
-            playbackLastSyncWasBoundaryTransaction = false
-            return
-        }
-        if shouldCoalescePlaybackPositionPublish(
+        } else if shouldCoalescePlaybackPositionPublish(
             state,
             activeSubtitleChanged: activeSubtitleChanged,
             isBoundaryTransaction: isBoundaryTransaction
         ) {
-            publishLivePlaybackPosition(state)
             playbackPositionPublishCoalescedCount += 1
             if isBoundaryTransaction {
                 playbackBoundaryPositionPublishCoalescedCount += 1
@@ -891,24 +873,19 @@ extension ContentViewModel {
                     lastPlaybackBoundaryPositionSuppressionTime = state.currentTime
                 }
             }
-            playbackLastSyncWasBoundaryTransaction = false
-            return
-        }
-        if shouldSuppressPlaybackPositionPublishAfterBoundary(state) {
-            publishLivePlaybackPosition(state)
+        } else if shouldSuppressPlaybackPositionPublishAfterBoundary(state) {
             playbackPositionPublishCoalescedCount += 1
             playbackBoundaryPositionPublishSuppressedCount += 1
             playbackBoundaryPositionPublishWindowHitCount += 1
-            playbackLastSyncWasBoundaryTransaction = false
-            return
+        } else {
+            lastPlaybackPositionPublishFrame = frame
+            lastPlaybackPositionPublishTime = state.currentTime
+            playbackPositionPublishCount += 1
+            if isBoundaryTransaction {
+                playbackBoundaryPositionPublishSentCount += 1
+            }
         }
-        lastPlaybackPositionPublishFrame = frame
-        lastPlaybackPositionPublishTime = state.currentTime
         playbackLastSyncWasBoundaryTransaction = false
-        playbackPositionPublishCount += 1
-        if isBoundaryTransaction {
-            playbackBoundaryPositionPublishSentCount += 1
-        }
         publishLivePlaybackPosition(state)
     }
 
@@ -1190,6 +1167,16 @@ extension ContentViewModel {
         if playing {
             resetPlaybackDeferralDiagnostics()
         }
+        if !playing {
+            // Commit the final display-link position and any deferred subtitle
+            // selection before publishing the playback-stop transition.
+            // `EditorCanvasView.onChange(of: isPlaying)` restores the caret
+            // synchronously from these values; publishing `false` first leaves
+            // a window where it can still observe the segment playback started
+            // from and snap the caret back there.
+            videoState = silentVideoState
+            flushDeferredPlaybackSelectionSyncIfNeeded(reason: "playback_stopped")
+        }
         isPlaying = playing
         if playing {
             publishLivePlaybackPosition(videoState, force: true, reason: "playback_started")
@@ -1199,8 +1186,6 @@ extension ContentViewModel {
         if !playing {
             flushPendingWhisperProgressiveSnapshotAfterPlayback(reason: "playback_stopped")
             resetPlaybackVisualActiveSubtitleState()
-            videoState = silentVideoState
-            flushDeferredPlaybackSelectionSyncIfNeeded(reason: "playback_stopped")
             _ = syncSelectedNLEClipAfterPlaybackStop(
                 videoState.currentFrame,
                 reason: "playback_stopped"

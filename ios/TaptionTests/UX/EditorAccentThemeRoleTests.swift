@@ -30,15 +30,23 @@ struct EditorAccentThemeRoleTests {
         }
     }
 
-    @Test func familiesAreDistinctAcrossThemes() {
-        let clips = EditorAccentTheme.allCases.map(\.clipEmphasis)
-        let silences = EditorAccentTheme.allCases.map(\.silenceLane)
-        let destructive = EditorAccentTheme.allCases.map(\.destructiveAccent)
-        let menuSelections = EditorAccentTheme.allCases.map(\.menuSelectionAccent)
-        #expect(Set(clips.map(String.init(describing:))).count == clips.count)
-        #expect(Set(silences.map(String.init(describing:))).count == silences.count)
-        #expect(Set(destructive.map(String.init(describing:))).count == destructive.count)
-        #expect(Set(menuSelections.map(String.init(describing:))).count == menuSelections.count)
+    @Test func completeFunctionalFamiliesAreDistinctAcrossThemes() {
+        let signatures = EditorAccentTheme.allCases.map { theme in
+            [
+                theme.darkAccent,
+                theme.clipEmphasis,
+                theme.subtitleCutTint,
+                theme.silenceLane,
+                theme.infoAccent,
+                theme.menuSelectionAccent,
+                theme.destructiveAccent,
+                theme.timingEditAccent,
+                theme.playheadRestingAccent
+            ]
+            .map(String.init(describing:))
+            .joined(separator: "|")
+        }
+        #expect(Set(signatures).count == EditorAccentTheme.allCases.count)
     }
 
     @Test func paletteRoutesFamiliesThroughTheme() {

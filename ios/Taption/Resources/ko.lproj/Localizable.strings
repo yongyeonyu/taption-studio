@@ -737,3 +737,11 @@
 "Playhead" = "플레이해드";
 "settings.time_frame_widget.video" = "비디오위젯";
 "Video Widget" = "비디오위젯";
+
+"Choose a complete editor palette for surfaces, timeline handles, arrows, waveforms, and active controls." = "배경, 타임라인 핸들, 화살표, 웨이브폼과 활성 컨트롤에 적용할 전체 편집기 팔레트를 선택합니다.";
+"Arctic Blue" = "아틱 블루";
+"Rose Paper" = "로즈 페이퍼";
+"Sage Studio" = "세이지 스튜디오";
+"Warm Sand" = "웜 샌드";
+"Aurora Contrast" = "오로라 고대비";
+"Mono Contrast" = "모노 고대비";

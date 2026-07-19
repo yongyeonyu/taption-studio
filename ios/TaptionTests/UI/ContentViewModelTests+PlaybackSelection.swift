@@ -512,6 +512,53 @@ extension ContentViewModelTests {
         }
     }
 
+    @Test func playbackStopPublishesCommittedFrameAndSelectionBeforeStoppedState() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        let second = SubtitleSegment(index: 2, start: 1, end: 2, text: "Second")
+        model.subtitles = [first, second]
+        model.videoState = VideoPresentationState(
+            currentTime: 0.5,
+            duration: 4,
+            currentFrame: 15,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "playback-stop-order.mp4"
+        )
+        model.silentVideoState = VideoPresentationState(
+            currentTime: 1.5,
+            duration: 4,
+            currentFrame: 45,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "playback-stop-order.mp4"
+        )
+        model.selectedSubtitleID = first.id
+        model.pendingPlaybackSelectionSyncID = second.id
+        model.isPlaying = true
+
+        var observedStoppedFrame: Int?
+        var observedStoppedSelection: UUID?
+        let cancellable = model.$isPlaying
+            .dropFirst()
+            .sink { playing in
+                guard !playing else { return }
+                observedStoppedFrame = model.videoState.currentFrame
+                observedStoppedSelection = model.selectedSubtitleID
+            }
+
+        model.setPlaybackActive(false)
+
+        withExtendedLifetime(cancellable) {
+            #expect(observedStoppedFrame == 45)
+            #expect(observedStoppedSelection == second.id)
+            #expect(model.videoState.currentFrame == 45)
+            #expect(model.selectedSubtitleID == second.id)
+        }
+    }
+
     @Test func timelineInteractionAnchorUsesLivePlaybackFrameBeforePausing() {
         let model = ContentViewModel(previewMode: false)
         model.videoState = VideoPresentationState(

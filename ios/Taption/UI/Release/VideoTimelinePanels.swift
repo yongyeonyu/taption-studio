@@ -27,11 +27,16 @@ enum NLEClipStripVisualStyle {
     }
 
     static var filenameForeground: Color {
-        Color.white
+        EditorAccentThemeRuntime.currentTheme.prefersLightAppearance ? Color.black : Color.white
     }
 
     static var clipBoxStroke: Color {
         EditorAccentThemeRuntime.currentTheme.subtitleCutTint
+    }
+
+    static var inactiveClipWaveformSurface: Color {
+        let theme = EditorAccentThemeRuntime.currentTheme
+        return theme.subtitleCutTint.opacity(theme.prefersLightAppearance ? 0.10 : 0.055)
     }
 
     static var selectedClipBoxStroke: Color {

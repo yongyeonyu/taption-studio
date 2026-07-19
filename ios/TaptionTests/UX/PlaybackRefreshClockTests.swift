@@ -2,6 +2,59 @@ import Testing
 @testable import Taption
 
 struct PlaybackRefreshClockTests {
+    @Test func timeUpdateDeliveryKeyCoalescesSameSourceFrame() {
+        let first = VideoPlaybackTimeUpdateDeliveryPolicy.key(
+            currentTime: 1.000,
+            activelyPlaying: true,
+            sourceFPS: 30
+        )
+        let sameFrame = VideoPlaybackTimeUpdateDeliveryPolicy.key(
+            currentTime: 1.010,
+            activelyPlaying: true,
+            sourceFPS: 30
+        )
+        let nextFrame = VideoPlaybackTimeUpdateDeliveryPolicy.key(
+            currentTime: 1.040,
+            activelyPlaying: true,
+            sourceFPS: 30
+        )
+
+        #expect(first == sameFrame)
+        #expect(first != nextFrame)
+    }
+
+    @Test func timeUpdateDeliveryKeyPreservesPlaybackStateTransitionOnSameFrame() {
+        let playing = VideoPlaybackTimeUpdateDeliveryPolicy.key(
+            currentTime: 1.000,
+            activelyPlaying: true,
+            sourceFPS: 30
+        )
+        let paused = VideoPlaybackTimeUpdateDeliveryPolicy.key(
+            currentTime: 1.010,
+            activelyPlaying: false,
+            sourceFPS: 30
+        )
+
+        #expect(playing != paused)
+    }
+
+    @Test func timeUpdateDeliveryKeyDefersCoalescingUntilSourceFPSIsKnown() {
+        #expect(
+            VideoPlaybackTimeUpdateDeliveryPolicy.key(
+                currentTime: 1,
+                activelyPlaying: true,
+                sourceFPS: nil
+            ) == nil
+        )
+        #expect(
+            VideoPlaybackTimeUpdateDeliveryPolicy.key(
+                currentTime: 1,
+                activelyPlaying: true,
+                sourceFPS: 0
+            ) == nil
+        )
+    }
+
     @Test func displayFPSFallsBackWhenScreenValueIsMissing() {
         #expect(PlaybackRefreshClock.normalizedDisplayFPS(0) == PlaybackRefreshClock.fallbackDisplayFPS)
     }

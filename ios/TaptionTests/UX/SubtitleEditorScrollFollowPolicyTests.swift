@@ -4,6 +4,30 @@ import Testing
 @testable import Taption
 
 struct SubtitleEditorScrollFollowPolicyTests {
+    @Test func softwareKeyboardEditingPlaybackKeepsCurrentRowHighlighted() {
+        #expect(
+            SubtitleEditorPlaybackHighlightPolicy.showsSelectionChrome(
+                isPlaying: true,
+                isSoftwareKeyboardEditing: true
+            )
+        )
+    }
+
+    @Test func ordinaryPlaybackStillSuppressesSelectionChromeAndPauseRestoresIt() {
+        #expect(
+            !SubtitleEditorPlaybackHighlightPolicy.showsSelectionChrome(
+                isPlaying: true,
+                isSoftwareKeyboardEditing: false
+            )
+        )
+        #expect(
+            SubtitleEditorPlaybackHighlightPolicy.showsSelectionChrome(
+                isPlaying: false,
+                isSoftwareKeyboardEditing: false
+            )
+        )
+    }
+
     @Test func playbackBusOverrideReplacesStaleRootSelectionAndVisibleTarget() {
         let staleRootID = UUID()
         let busActiveID = UUID()

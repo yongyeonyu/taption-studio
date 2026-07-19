@@ -92,7 +92,13 @@ extension EditorSettingsPopupView {
                 title: uiText(AppUIStrings.settingsAccentThemeTitle),
                 detail: uiText(AppUIStrings.settingsAccentThemeDetail)
             ) {
-                HStack(spacing: 10) {
+                LazyVGrid(
+                    columns: Array(
+                        repeating: GridItem(.fixed(48), spacing: 6),
+                        count: 5
+                    ),
+                    spacing: 4
+                ) {
                     ForEach(EditorAccentTheme.allCases, id: \.self) { theme in
                         accentThemeSwatch(theme)
                     }
@@ -110,16 +116,23 @@ extension EditorSettingsPopupView {
             Button {
                 onChange(settings.updatingAccentTheme(theme))
             } label: {
-                Circle()
-                    .fill(theme.darkAccent)
-                    .frame(width: 24, height: 24)
-                    .overlay(Circle().stroke(palette.border, lineWidth: 1))
+                HStack(spacing: 0) {
+                    ForEach(Array(theme.previewColors.enumerated()), id: \.offset) { _, color in
+                        Rectangle().fill(color)
+                    }
+                }
+                    .frame(width: 36, height: 24)
+                    .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                     .overlay(
-                        Circle()
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
                             .stroke(palette.primaryText, lineWidth: isSelected ? 2 : 0)
-                            .padding(-4)
+                            .padding(-3)
                     )
-                    .frame(width: 40, height: 40)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .stroke(palette.border, lineWidth: 1)
+                    )
+                    .frame(width: 44, height: 36)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -135,6 +148,12 @@ extension EditorSettingsPopupView {
         case .orange: return AppUIStrings.settingsAccentThemeOrangeTitle
         case .green: return AppUIStrings.settingsAccentThemeGreenTitle
         case .yellow: return AppUIStrings.settingsAccentThemeYellowTitle
+        case .arcticBlue: return AppUIStrings.settingsAccentThemeArcticBlueTitle
+        case .rosePaper: return AppUIStrings.settingsAccentThemeRosePaperTitle
+        case .sageStudio: return AppUIStrings.settingsAccentThemeSageStudioTitle
+        case .warmSand: return AppUIStrings.settingsAccentThemeWarmSandTitle
+        case .auroraContrast: return AppUIStrings.settingsAccentThemeAuroraContrastTitle
+        case .monoContrast: return AppUIStrings.settingsAccentThemeMonoContrastTitle
         }
     }
 

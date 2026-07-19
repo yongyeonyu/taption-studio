@@ -21,6 +21,36 @@ private struct VideoPlaybackTimeUpdateSample: Equatable, Sendable {
     let activelyPlaying: Bool
 }
 
+nonisolated struct VideoPlaybackTimeUpdateDeliveryKey: Equatable, Sendable {
+    let frame: Int
+    let activelyPlaying: Bool
+}
+
+nonisolated enum VideoPlaybackTimeUpdateDeliveryPolicy {
+    /// AVPlayer can enqueue multiple distinct time samples that still resolve
+    /// to the same source-video frame. Downstream playback state is frame
+    /// based, so forwarding each sample repeats subtitle/clip projection and
+    /// publish work without changing the UI. Keep playback-state transitions
+    /// in the key so a pause on the current frame is never swallowed.
+    static func key(
+        currentTime: TimeInterval,
+        activelyPlaying: Bool,
+        sourceFPS: Double?
+    ) -> VideoPlaybackTimeUpdateDeliveryKey? {
+        guard let sourceFPS,
+              sourceFPS.isFinite,
+              sourceFPS > 0 else {
+            // Until metadata resolves the real source FPS, preserve the prior
+            // exact-sample behavior rather than assuming a fallback frame rate.
+            return nil
+        }
+        return VideoPlaybackTimeUpdateDeliveryKey(
+            frame: FrameClockSync.frame(for: currentTime, fps: sourceFPS),
+            activelyPlaying: activelyPlaying
+        )
+    }
+}
+
 final class VideoPlaybackUXController {
     private(set) var player: AVPlayer?
     private(set) var isPlaying = false
@@ -35,6 +65,7 @@ final class VideoPlaybackUXController {
     private var timeUpdateDisplayLink: CADisplayLink?
     private var timeUpdateDisplayLinkTargetProxy: VideoPlaybackUXControllerDisplayLinkProxy?
     private var lastDeliveredTimeUpdateSample: VideoPlaybackTimeUpdateSample?
+    private var lastDeliveredTimeUpdateKey: VideoPlaybackTimeUpdateDeliveryKey?
     private var sourceFPS: Double?
     private var onTimeUpdate: (@MainActor (TimeInterval, Bool) -> Void)?
     private var onPlaybackDiagnostic: ((VideoPlaybackDiagnosticEvent) -> Void)?
@@ -215,6 +246,7 @@ final class VideoPlaybackUXController {
         stopTimeUpdateDisplayLink()
         timeUpdateMailbox.clear()
         lastDeliveredTimeUpdateSample = nil
+        lastDeliveredTimeUpdateKey = nil
         if let playbackEndObserver {
             NotificationCenter.default.removeObserver(playbackEndObserver)
             self.playbackEndObserver = nil
@@ -322,6 +354,7 @@ final class VideoPlaybackUXController {
         }
         timeUpdateMailbox.clear()
         lastDeliveredTimeUpdateSample = nil
+        lastDeliveredTimeUpdateKey = nil
         let interval = PlaybackRefreshClock.observerInterval(forSourceFPS: sourceFPS)
         let mailbox = timeUpdateMailbox
         timeObserverToken = player.addPeriodicTimeObserver(forInterval: interval, queue: timeObserverQueue) { [weak player] time in
@@ -393,7 +426,16 @@ final class VideoPlaybackUXController {
         }
         guard let sample = timeUpdateMailbox.takeLatest(),
               let onTimeUpdate else { return }
-        guard sample != lastDeliveredTimeUpdateSample else { return }
+        if let key = VideoPlaybackTimeUpdateDeliveryPolicy.key(
+            currentTime: sample.currentTime,
+            activelyPlaying: sample.activelyPlaying,
+            sourceFPS: sourceFPS
+        ) {
+            guard key != lastDeliveredTimeUpdateKey else { return }
+            lastDeliveredTimeUpdateKey = key
+        } else {
+            guard sample != lastDeliveredTimeUpdateSample else { return }
+        }
         lastDeliveredTimeUpdateSample = sample
         NLEReactiveBodyInstrumentationPolicy.logPlaybackTick(source: "video_playback_ux_controller")
         NLEReactiveBodyInstrumentationPolicy.logPlaybackTickMainHop(

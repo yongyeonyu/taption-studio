@@ -142,7 +142,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     static let defaultSpecialButtonKeyBindings: [SpecialButtonKeyBinding] = []
 
     var invertsTrackpadDirection = true
-    var whiteModeEnabled: Bool { false }
+    var whiteModeEnabled: Bool { accentTheme.prefersLightAppearance }
     var accentTheme: EditorAccentTheme = .blue
     var trackpadHorizontalSensitivityStep = defaultTrackpadHorizontalSensitivityStep
     var textSizeStep = defaultTextSizeStep
@@ -369,7 +369,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     }
 
     var palette: EditorChromePalette {
-        EditorChromePalette(isWhiteModeEnabled: false, accentTheme: accentTheme)
+        EditorChromePalette(isWhiteModeEnabled: whiteModeEnabled, accentTheme: accentTheme)
     }
 
     var waveformFloorPercent: Int {

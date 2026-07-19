@@ -9,6 +9,7 @@ nonisolated struct FrameClockSegmentProjection: Equatable, Sendable {
     let upperBound: Int
     let segment: SubtitleSegment
 
+    @inline(__always)
     func contains(frame: Int) -> Bool {
         frame >= lowerBound && frame < upperBound
     }
@@ -29,6 +30,7 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
         let upperBound: Int
         let segment: SubtitleSegment
 
+        @inline(__always)
         func contains(frame: Int) -> Bool {
             frame >= lowerBound && frame < upperBound
         }

@@ -79,7 +79,7 @@ struct PlayheadCutBoundaryArrowsView: View {
         if interactionState.isArmedOrEditing {
             return NLEClipStripVisualStyle.selectedClipBoxStroke
         }
-        let idle = SubtitleBoundaryHandleRGB.arrowIdle
+        let idle = EditorAccentThemeRuntime.currentTheme.boundaryHandleColors.arrowIdle
         return Color(red: idle.red, green: idle.green, blue: idle.blue)
     }
 

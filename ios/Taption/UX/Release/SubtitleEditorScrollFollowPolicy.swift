@@ -64,6 +64,22 @@ nonisolated enum SubtitleEditorPlaybackBusFollowPolicy {
     }
 }
 
+/// Selection-paint ownership for the subtitle editor during playback.
+///
+/// Ordinary playback keeps the editor free of selection chrome. A live
+/// software-keyboard editing session is different: playback temporarily hides
+/// only the caret, while the subtitle under the playhead remains the active
+/// editing context. In that scene the panel must paint the playback row so the
+/// user can see which subtitle will reacquire the caret on pause.
+nonisolated enum SubtitleEditorPlaybackHighlightPolicy {
+    static func showsSelectionChrome(
+        isPlaying: Bool,
+        isSoftwareKeyboardEditing: Bool
+    ) -> Bool {
+        !isPlaying || isSoftwareKeyboardEditing
+    }
+}
+
 nonisolated enum SubtitleEditorScrollFollowPolicy {
     nonisolated static let trackpadKeepVisiblePadding: CGFloat = 18
 

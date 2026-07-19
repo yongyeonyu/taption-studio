@@ -451,11 +451,33 @@ extension EditorCanvasView {
               playbackSuspendedEditingSurface != nil else {
             return
         }
+        let committedFrame = videoState.currentFrame
+        let committedTargetID = editableSubtitleID(at: committedFrame)
+        logEditorInteractionTrace(
+            action: "playback_text_focus",
+            phase: "playback_stop_committed_target_resolved",
+            source: "playback_state",
+            fields: [
+                "committed_stop_frame": .int(committedFrame),
+                "committed_target_segment_id": .string(
+                    committedTargetID?.uuidString ?? ""
+                ),
+                "selected_subtitle_id": .string(
+                    selectedSubtitleID?.uuidString ?? ""
+                ),
+                "suspended_editing_target_id": .string(
+                    (editingTimelineSubtitleID ?? editingSubtitleEditorID)?
+                        .uuidString ?? ""
+                )
+            ],
+            flush: true
+        )
         // Owner (07-18, 355): an automatic stop restore preserves the committed
         // stop frame — the caret is placed at document end on the segment under
         // that frame without seeking back to the segment start.
         resumePlaybackSuspendedCaretIfPossible(
             source: "playback_stopped",
+            preferredTargetID: committedTargetID,
             preservesCommittedFrame: true
         )
     }

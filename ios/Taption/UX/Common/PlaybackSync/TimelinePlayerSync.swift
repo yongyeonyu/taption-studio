@@ -118,18 +118,17 @@ enum TimelinePlayerSync {
         from state: VideoPresentationState,
         targetFrame: Int
     ) -> VideoPresentationState {
-        let normalizedFPS = FrameClockSync.normalizeFPS(state.fps)
-        let resolvedTotalFrames = resolvedTotalFrames(
+        let position = position(
+            currentFrame: targetFrame,
             duration: state.duration,
             totalFrames: state.totalFrames,
-            fps: normalizedFPS
+            fps: state.fps
         )
-        let clampedMediaFrame = FrameClockSync.clampedFrame(targetFrame, totalFrames: resolvedTotalFrames)
         var nextState = state
-        nextState.currentTime = FrameClockSync.time(for: clampedMediaFrame, fps: normalizedFPS)
+        nextState.currentTime = position.currentTime
         nextState.currentFrame = max(0, targetFrame)
-        nextState.totalFrames = resolvedTotalFrames
-        nextState.fps = normalizedFPS
+        nextState.totalFrames = position.totalFrames
+        nextState.fps = position.fps
         return nextState
     }
 

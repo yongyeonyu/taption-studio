@@ -703,7 +703,10 @@ private struct NLEClipSegmentBoxesLayer: View, Equatable {
                 regularStrokePath.addRoundedRect(in: strokeRect, cornerSize: cornerSize, style: .continuous)
             }
 
-            context.fill(regularFillPath, with: .color(Color.gray.opacity(0.055)))
+            context.fill(
+                regularFillPath,
+                with: .color(NLEClipStripVisualStyle.inactiveClipWaveformSurface)
+            )
             context.stroke(
                 regularStrokePath,
                 with: .color(NLEClipStripVisualStyle.clipBoxStroke),

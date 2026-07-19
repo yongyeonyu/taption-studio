@@ -24,6 +24,7 @@ struct SubtitleEditorPanelView: View {
     let subtitlesRevision: Int
     let sourceName: String
     let isPlaying: Bool
+    let showsPlaybackSelectionChrome: Bool
     let activeSubtitleID: UUID?
     let selectedSubtitleID: UUID?
     let visibleTarget: SubtitleEditorVisibleTargetRequest?
@@ -257,7 +258,10 @@ struct SubtitleEditorPanelView: View {
                                             }
                                             scrollTo(
                                                 id: newValue,
-                                                animated: true,
+                                                animated: SubtitleEditorScrollFollowPolicy
+                                                    .shouldAnimateSelectionFollow(
+                                                        source: scrollFollowSource
+                                                    ),
                                                 source: scrollFollowSource
                                             )
                                         }
@@ -277,7 +281,10 @@ struct SubtitleEditorPanelView: View {
                                             }
                                             scrollTo(
                                                 id: effectiveActiveSubtitleID,
-                                                animated: true,
+                                                animated: SubtitleEditorScrollFollowPolicy
+                                                    .shouldAnimateSelectionFollow(
+                                                        source: scrollFollowSource
+                                                    ),
                                                 source: scrollFollowSource
                                             )
                                         }
@@ -373,16 +380,21 @@ struct SubtitleEditorPanelView: View {
         )
     }
 
-    /// Owner directive: while playback runs the panel paints NO selection
-    /// chrome; the highlight returns on pause. Paint only — the follow path
-    /// (`effectiveActiveSubtitleID`, `blocksActiveAutoScroll`, `visibleTarget`)
-    /// keeps reading the bus value so auto-scroll still tracks the playhead.
+    /// Ordinary playback paints no selection chrome. Software-keyboard editing
+    /// playback keeps the current spoken row highlighted while its caret is
+    /// suspended, then pause restores the caret into that same row.
     private var renderedActiveSubtitleID: UUID? {
-        isPlaying ? nil : effectiveActiveSubtitleID
+        SubtitleEditorPlaybackHighlightPolicy.showsSelectionChrome(
+            isPlaying: isPlaying,
+            isSoftwareKeyboardEditing: showsPlaybackSelectionChrome
+        ) ? effectiveActiveSubtitleID : nil
     }
 
     private var renderedSelectedSubtitleID: UUID? {
-        isPlaying ? nil : effectiveSelectedSubtitleID
+        SubtitleEditorPlaybackHighlightPolicy.showsSelectionChrome(
+            isPlaying: isPlaying,
+            isSoftwareKeyboardEditing: showsPlaybackSelectionChrome
+        ) ? effectiveSelectedSubtitleID : nil
     }
 
     private var blocksActiveAutoScroll: Bool {

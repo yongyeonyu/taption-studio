@@ -223,7 +223,7 @@ struct DetailedWaveformView: View {
                     : (0.54 + 0.32 * Double(peak))
             )
         }
-        return editorInterfaceSettings.palette.waveformAccent.opacity(
+        return editorInterfaceSettings.palette.inactiveWaveformAccent.opacity(
             editorInterfaceSettings.whiteModeEnabled
                 ? (0.42 + 0.26 * Double(peak))
                 : (0.38 + 0.48 * Double(peak))

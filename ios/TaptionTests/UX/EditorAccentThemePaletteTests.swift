@@ -2,14 +2,32 @@ import Testing
 import SwiftUI
 @testable import Taption
 
-/// C1 — dark-gray base + 4 selectable accent themes. These fence the wiring
+/// Semantic editor palettes. These fence the wiring
 /// (settings → palette), Codable persistence + legacy default, and that each
 /// theme actually drives a distinct primary accent.
 @MainActor
 struct EditorAccentThemePaletteTests {
-    @Test func fourAccentThemesInStableOrder() {
-        #expect(EditorAccentTheme.allCases == [.blue, .orange, .green, .yellow])
-        #expect(EditorAccentTheme.allCases.map(\.rawValue) == ["blue", "orange", "green", "yellow"])
+    @Test func tenEditorPalettesInStableMigrationSafeOrder() {
+        #expect(
+            EditorAccentTheme.allCases == [
+                .blue, .orange, .green, .yellow,
+                .arcticBlue, .rosePaper, .sageStudio, .warmSand,
+                .auroraContrast, .monoContrast
+            ]
+        )
+        #expect(EditorAccentTheme.allCases.count == 10)
+        #expect(Array(EditorAccentTheme.allCases.prefix(4)).map(\.rawValue) == ["blue", "orange", "green", "yellow"])
+    }
+
+    @Test func palettesIncludeFourFixedDarkFourFixedLightAndTwoContrastChoices() {
+        let darkThemesAreDark = [EditorAccentTheme.blue, .orange, .green, .yellow]
+            .allSatisfy { !$0.prefersLightAppearance }
+        let lightThemesAreLight = [EditorAccentTheme.arcticBlue, .rosePaper, .sageStudio, .warmSand]
+            .allSatisfy { $0.prefersLightAppearance }
+        #expect(darkThemesAreDark)
+        #expect(lightThemesAreLight)
+        #expect(!EditorAccentTheme.auroraContrast.prefersLightAppearance)
+        #expect(EditorAccentTheme.monoContrast.prefersLightAppearance)
     }
 
     @Test func defaultAccentThemeIsBlue() {
@@ -56,7 +74,9 @@ struct EditorAccentThemePaletteTests {
                 palette.timingEditAccent,
                 palette.playheadRestingAccent,
                 palette.playheadMovingAccent,
-                palette.waveformAccent
+                palette.waveformAccent,
+                palette.inactiveWaveformAccent,
+                palette.inactiveClipWaveformSurface
             ]
             .map(String.init(describing:))
             .joined(separator: "|")
@@ -64,9 +84,31 @@ struct EditorAccentThemePaletteTests {
 
         #expect(Set(signatures).count == EditorAccentTheme.allCases.count)
         for palette in palettes.dropFirst() {
-            #expect(palette.panelBackground != palettes[0].panelBackground)
-            #expect(palette.toolbarBackground != palettes[0].toolbarBackground)
+            #expect(palette.accentPrimary != palettes[0].accentPrimary)
         }
+    }
+
+    @Test func requestedTimelineRolesFollowEveryTheme() {
+        let handleSignatures = EditorAccentTheme.allCases.map { theme in
+            let colors = theme.boundaryHandleColors
+            return [
+                colors.arrowIdle,
+                colors.diamondIdle,
+                colors.arrowSelected,
+                colors.diamondSelected,
+                colors.mergePreview,
+                colors.moving
+            ]
+            .map(String.init(describing:))
+            .joined(separator: "|")
+        }
+        let waveformSignatures = EditorAccentTheme.allCases.map { theme in
+            let palette = EditorInterfaceSettings().updatingAccentTheme(theme).palette
+            return "\(palette.waveformAccent)|\(palette.inactiveWaveformAccent)"
+        }
+
+        #expect(Set(handleSignatures).count == 10)
+        #expect(Set(waveformSignatures).count == 10)
     }
 
     @Test func codableRoundTripPreservesAccentTheme() throws {

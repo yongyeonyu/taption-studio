@@ -62,6 +62,100 @@ nonisolated struct SubtitleBoundaryHandleRGB: Equatable, Sendable {
         green: 166.0 / 255.0,
         blue: 174.0 / 255.0
     )
+
+    static func hex(_ value: UInt32) -> SubtitleBoundaryHandleRGB {
+        SubtitleBoundaryHandleRGB(
+            red: Double((value >> 16) & 0xff) / 255.0,
+            green: Double((value >> 8) & 0xff) / 255.0,
+            blue: Double(value & 0xff) / 255.0
+        )
+    }
+}
+
+nonisolated struct SubtitleBoundaryHandleColorPalette: Equatable, Sendable {
+    let arrowIdle: SubtitleBoundaryHandleRGB
+    let diamondIdle: SubtitleBoundaryHandleRGB
+    let arrowSelected: SubtitleBoundaryHandleRGB
+    let diamondSelected: SubtitleBoundaryHandleRGB
+    let mergePreview: SubtitleBoundaryHandleRGB
+    let moving: SubtitleBoundaryHandleRGB
+    let error: SubtitleBoundaryHandleRGB
+
+    static let legacyBlue = SubtitleBoundaryHandleColorPalette(
+        arrowIdle: .arrowIdle,
+        diamondIdle: .diamondIdle,
+        arrowSelected: .fluorescentPurple,
+        diamondSelected: .fluorescentRed,
+        mergePreview: .fluorescentGreen,
+        moving: .fluorescentYellow,
+        error: .fluorescentRed
+    )
+}
+
+extension EditorAccentTheme {
+    /// Timeline-handle roles are RGB values because the interaction policy is a
+    /// SwiftUI-free, Sendable UX primitive. Keeping the mapping here removes
+    /// the old fixed fluorescent palette without coupling the policy to Color.
+    nonisolated var boundaryHandleColors: SubtitleBoundaryHandleColorPalette {
+        switch self {
+        case .blue:
+            return .legacyBlue
+        case .orange:
+            return .init(
+                arrowIdle: .hex(0x8F7F76), diamondIdle: .hex(0xA68F82),
+                arrowSelected: .hex(0x73DACA), diamondSelected: .hex(0xF7768E),
+                mergePreview: .hex(0x7DCFFF), moving: .hex(0xE0AF68), error: .hex(0xF7768E)
+            )
+        case .green:
+            return .init(
+                arrowIdle: .hex(0x7C8D78), diamondIdle: .hex(0x91A18C),
+                arrowSelected: .hex(0xBB9AF7), diamondSelected: .hex(0xFF7A6E),
+                mergePreview: .hex(0x73DACA), moving: .hex(0xFFC468), error: .hex(0xFF7A6E)
+            )
+        case .yellow:
+            return .init(
+                arrowIdle: .hex(0x91866F), diamondIdle: .hex(0xA89A7F),
+                arrowSelected: .hex(0xFF9E64), diamondSelected: .hex(0xBB568F),
+                mergePreview: .hex(0x2AC3DE), moving: .hex(0xFFCA71), error: .hex(0xD66578)
+            )
+        case .arcticBlue:
+            return .init(
+                arrowIdle: .hex(0x64748B), diamondIdle: .hex(0x94A3B8),
+                arrowSelected: .hex(0x7C3AED), diamondSelected: .hex(0xEA580C),
+                mergePreview: .hex(0x059669), moving: .hex(0xD97706), error: .hex(0xDC2626)
+            )
+        case .rosePaper:
+            return .init(
+                arrowIdle: .hex(0x7C6B73), diamondIdle: .hex(0xA18A96),
+                arrowSelected: .hex(0x6D28D9), diamondSelected: .hex(0xBE123C),
+                mergePreview: .hex(0x0D9488), moving: .hex(0xCA8A04), error: .hex(0xDC2626)
+            )
+        case .sageStudio:
+            return .init(
+                arrowIdle: .hex(0x64756B), diamondIdle: .hex(0x8AA095),
+                arrowSelected: .hex(0x0284C7), diamondSelected: .hex(0xC026D3),
+                mergePreview: .hex(0x30A46C), moving: .hex(0xA16207), error: .hex(0xDC2626)
+            )
+        case .warmSand:
+            return .init(
+                arrowIdle: .hex(0x7C7064), diamondIdle: .hex(0xA39280),
+                arrowSelected: .hex(0x4F46E5), diamondSelected: .hex(0xDB2777),
+                mergePreview: .hex(0x059669), moving: .hex(0xD97706), error: .hex(0xDC2626)
+            )
+        case .auroraContrast:
+            return .init(
+                arrowIdle: .hex(0x64748B), diamondIdle: .hex(0x94A3B8),
+                arrowSelected: .hex(0xC084FC), diamondSelected: .hex(0xF472B6),
+                mergePreview: .hex(0x34D399), moving: .hex(0xFACC15), error: .hex(0xFB7185)
+            )
+        case .monoContrast:
+            return .init(
+                arrowIdle: .hex(0x4B5563), diamondIdle: .hex(0x6B7280),
+                arrowSelected: .hex(0x6B21A8), diamondSelected: .hex(0xB91C1C),
+                mergePreview: .hex(0x047857), moving: .hex(0xD97706), error: .hex(0xB91C1C)
+            )
+        }
+    }
 }
 
 nonisolated struct SubtitleBoundaryHandleVisualState: Equatable, Sendable {
@@ -75,18 +169,19 @@ nonisolated struct SubtitleBoundaryHandleVisualState: Equatable, Sendable {
         isSelected: Bool,
         isMergePreviewActive: Bool = false,
         isErrorSegment: Bool = false,
-        isMovingMode: Bool = false
+        isMovingMode: Bool = false,
+        colors: SubtitleBoundaryHandleColorPalette = EditorAccentThemeRuntime.currentTheme.boundaryHandleColors
     ) -> SubtitleBoundaryHandleVisualState {
         let highlighted = isSelected || isMergePreviewActive || isMovingMode
-        let idleFill: SubtitleBoundaryHandleRGB = kind == .arrow ? .arrowIdle : .diamondIdle
+        let idleFill: SubtitleBoundaryHandleRGB = kind == .arrow ? colors.arrowIdle : colors.diamondIdle
         let selectedFill: SubtitleBoundaryHandleRGB = kind == .arrow
-            ? (isMovingMode ? .fluorescentYellow : .fluorescentPurple)
-            : .fluorescentRed
-        let mergeFill: SubtitleBoundaryHandleRGB = kind == .arrow ? .fluorescentGreen : .fluorescentGreen
-        let errorFill: SubtitleBoundaryHandleRGB = kind == .arrow ? .fluorescentRed : .fluorescentGreen
+            ? (isMovingMode ? colors.moving : colors.arrowSelected)
+            : colors.diamondSelected
+        let mergeFill = colors.mergePreview
+        let errorFill: SubtitleBoundaryHandleRGB = kind == .arrow ? colors.error : colors.mergePreview
         return SubtitleBoundaryHandleVisualState(
             fill: isMovingMode && kind == .arrow
-                ? .fluorescentYellow
+                ? colors.moving
                 : (isErrorSegment
                 ? errorFill
                 : (isSelected

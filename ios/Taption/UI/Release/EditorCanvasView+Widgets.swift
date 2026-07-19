@@ -473,6 +473,8 @@ extension EditorCanvasView {
                 subtitlesRevision: subtitleSourceRevision,
                 sourceName: videoState.sourceName,
                 isPlaying: isPlaying,
+                showsPlaybackSelectionChrome:
+                    editorInputScene == .internalEditing,
                 activeSubtitleID: activeSubtitleID,
                 selectedSubtitleID: subtitleEditorEffectiveSelectedID,
                 visibleTarget: SubtitleEditorScrollFollowPolicy.visibleTarget(
