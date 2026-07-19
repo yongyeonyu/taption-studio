@@ -910,6 +910,7 @@ extension ContentViewModel {
         reason _: String = "playback_live_position"
     ) {
         let frame = max(0, state.currentFrame)
+        _ = syncSelectedNLEClipDuringEditingPlayback(frame)
         guard force || lastLivePlaybackPositionPublishFrame != frame else {
             return
         }
@@ -918,6 +919,23 @@ extension ContentViewModel {
             currentTime: state.currentTime,
             currentFrame: frame
         ))
+    }
+
+    /// Edit-session playback is the one scene where clip selection follows the
+    /// playhead live. Equality-gating keeps the published model change at clip
+    /// crossings only; ordinary playback retains the owner-approved frozen
+    /// clip color until pause.
+    @discardableResult
+    func syncSelectedNLEClipDuringEditingPlayback(_ frame: Int) -> Bool {
+        guard isPlaying,
+              playbackEditingSessionSelectionFollowActive,
+              nleTimelineClips.count > 1,
+              let syncedClipID = syncedNLEClipID(at: frame),
+              syncedClipID != selectedNLEClipID else {
+            return false
+        }
+        selectedNLEClipID = syncedClipID
+        return true
     }
 
     @discardableResult

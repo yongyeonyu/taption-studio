@@ -380,20 +380,20 @@ struct SubtitleEditorPanelView: View {
         )
     }
 
-    /// Ordinary playback paints no selection chrome. Software-keyboard editing
-    /// playback keeps the current spoken row highlighted while its caret is
-    /// suspended, then pause restores the caret into that same row.
+    /// Ordinary playback paints no selection chrome. Editing-session playback
+    /// (software or hardware keyboard) keeps the current spoken row highlighted
+    /// while its caret is suspended, then pause restores the caret there.
     private var renderedActiveSubtitleID: UUID? {
         SubtitleEditorPlaybackHighlightPolicy.showsSelectionChrome(
             isPlaying: isPlaying,
-            isSoftwareKeyboardEditing: showsPlaybackSelectionChrome
+            hasActiveEditingSession: showsPlaybackSelectionChrome
         ) ? effectiveActiveSubtitleID : nil
     }
 
     private var renderedSelectedSubtitleID: UUID? {
         SubtitleEditorPlaybackHighlightPolicy.showsSelectionChrome(
             isPlaying: isPlaying,
-            isSoftwareKeyboardEditing: showsPlaybackSelectionChrome
+            hasActiveEditingSession: showsPlaybackSelectionChrome
         ) ? effectiveSelectedSubtitleID : nil
     }
 

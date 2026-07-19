@@ -8,7 +8,16 @@ struct SubtitleEditorScrollFollowPolicyTests {
         #expect(
             SubtitleEditorPlaybackHighlightPolicy.showsSelectionChrome(
                 isPlaying: true,
-                isSoftwareKeyboardEditing: true
+                hasActiveEditingSession: true
+            )
+        )
+    }
+
+    @Test func hardwareKeyboardF2EditingPlaybackKeepsCurrentRowHighlighted() {
+        #expect(
+            SubtitleEditorPlaybackHighlightPolicy.showsSelectionChrome(
+                isPlaying: true,
+                hasActiveEditingSession: true
             )
         )
     }
@@ -17,13 +26,26 @@ struct SubtitleEditorScrollFollowPolicyTests {
         #expect(
             !SubtitleEditorPlaybackHighlightPolicy.showsSelectionChrome(
                 isPlaying: true,
-                isSoftwareKeyboardEditing: false
+                hasActiveEditingSession: false
             )
         )
         #expect(
             SubtitleEditorPlaybackHighlightPolicy.showsSelectionChrome(
                 isPlaying: false,
-                isSoftwareKeyboardEditing: false
+                hasActiveEditingSession: false
+            )
+        )
+    }
+
+    @Test func hardwareF2RecentersTimelineAndSubtitleEditorTogether() {
+        #expect(
+            EditorEditingEntryPresentationPolicy.recentersSynchronizedSurfaces(
+                source: "keyboard_f2"
+            )
+        )
+        #expect(
+            !EditorEditingEntryPresentationPolicy.recentersSynchronizedSurfaces(
+                source: "transport_pencil"
             )
         )
     }

@@ -1213,4 +1213,39 @@ extension ContentViewModelTests {
         #expect(model.isPlaying == true)
         #expect(model.playbackEditingSessionSelectionFollowActive == false)
     }
+
+    @Test func editModePlaybackClipHighlightFollowsPlayheadButNormalPlaybackStaysFrozen() {
+        let model = ContentViewModel(previewMode: false)
+        let first = makeNLESaveClip(
+            id: "clip_1",
+            order: 0,
+            sourcePath: "/tmp/clip_1.mov",
+            startFrame: 0,
+            endFrame: 100,
+            sourceStartFrame: 0,
+            sourceEndFrame: 100,
+            sourceMediaFrameCount: 100
+        )
+        let second = makeNLESaveClip(
+            id: "clip_2",
+            order: 1,
+            sourcePath: "/tmp/clip_2.mov",
+            startFrame: 100,
+            endFrame: 200,
+            sourceStartFrame: 0,
+            sourceEndFrame: 100,
+            sourceMediaFrameCount: 100
+        )
+        model.nleTimelineClips = [first, second]
+        model.selectedNLEClipID = first.id
+        model.isPlaying = true
+
+        #expect(model.syncSelectedNLEClipDuringEditingPlayback(120) == false)
+        #expect(model.selectedNLEClipID == first.id)
+
+        model.playbackEditingSessionSelectionFollowActive = true
+        #expect(model.syncSelectedNLEClipDuringEditingPlayback(120) == true)
+        #expect(model.selectedNLEClipID == second.id)
+        #expect(model.syncSelectedNLEClipDuringEditingPlayback(150) == false)
+    }
 }

@@ -15,6 +15,7 @@ struct WaveformPanelView: View {
     let timelineDuration: TimeInterval
     let isPlaying: Bool
     let followsPlaybackCentered: Bool
+    var followsPlayheadClipHighlightDuringPlayback = false
     let playheadVisualState: PlayheadVisualState
     let onRequestFrameJump: () -> Void
     @Binding var zoomState: TimelineZoomState
@@ -372,6 +373,8 @@ struct WaveformPanelView: View {
                         committedCurrentFrame: videoState.currentFrame,
                         sourceName: videoState.sourceName,
                         isPlaying: isPlaying,
+                        followsPlayheadClipHighlightDuringPlayback:
+                            followsPlayheadClipHighlightDuringPlayback,
                         playTimePublisher: playTimePublisher
                     )
                     .frame(width: renderWindow.width, height: waveformHeight)
@@ -388,6 +391,8 @@ struct WaveformPanelView: View {
                         committedCurrentFrame: videoState.currentFrame,
                         sourceName: videoState.sourceName,
                         isPlaying: isPlaying,
+                        followsPlayheadClipHighlightDuringPlayback:
+                            followsPlayheadClipHighlightDuringPlayback,
                         playTimePublisher: playTimePublisher
                     )
                     .frame(width: layout.viewportWidth, height: waveformHeight)
@@ -1058,6 +1063,7 @@ private struct WaveformPlaybackHighlightedDetailView: View {
     let committedCurrentFrame: Int
     let sourceName: String
     let isPlaying: Bool
+    let followsPlayheadClipHighlightDuringPlayback: Bool
     let playTimePublisher: PassthroughSubject<(currentTime: TimeInterval, currentFrame: Int), Never>
 
     @State private var livePlaybackFrame: Int?
@@ -1079,7 +1085,12 @@ private struct WaveformPlaybackHighlightedDetailView: View {
             )
         )
         .onReceive(playTimePublisher) { timeInfo in
-            guard !isPlaying else { return }
+            // Normal playback intentionally freezes clip color until pause.
+            // An active subtitle-editing session is the exception: its
+            // timeline clip, subtitle, and editor row must hand off together.
+            guard !isPlaying || followsPlayheadClipHighlightDuringPlayback else {
+                return
+            }
             let frame = FrameClockSync.clampedFrame(
                 timeInfo.currentFrame,
                 totalFrames: max(totalFrames, 1)

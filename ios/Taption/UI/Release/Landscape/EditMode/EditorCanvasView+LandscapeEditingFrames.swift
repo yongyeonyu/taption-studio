@@ -222,6 +222,8 @@ extension EditorCanvasView {
                     timelineDuration: timelineDuration,
                     isPlaying: isPlaying,
                     followsPlaybackCentered: isPlaying,
+                    followsPlayheadClipHighlightDuringPlayback:
+                        editorMode.activeEditingSession != nil,
                     playheadVisualState: currentPlayheadVisualState,
                     onRequestFrameJump: requestVideoFrameJump,
                     zoomState: timelineInteraction.zoomStateBinding,

@@ -78,3 +78,14 @@ nonisolated enum EditorInputScene: String, Equatable, Sendable {
         return self == .internalEditing
     }
 }
+
+/// Entry-source presentation rules shared by the editor list and timeline.
+///
+/// Hardware F2 is a keyboard navigation command, so entering through it must
+/// reveal the same subtitle on both editing surfaces immediately. Pencil/tap
+/// entry retains its existing viewport behaviour.
+nonisolated enum EditorEditingEntryPresentationPolicy {
+    nonisolated static func recentersSynchronizedSurfaces(source: String) -> Bool {
+        source == "keyboard_f2"
+    }
+}

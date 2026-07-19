@@ -383,6 +383,10 @@ extension EditorCanvasView {
             let subtitles = timelineSubtitles.isEmpty ? editorSubtitles : timelineSubtitles
             let fps = videoState.normalizedFPS
             let frame = videoState.currentFrame
+            let recentersSynchronizedSurfaces =
+                EditorEditingEntryPresentationPolicy.recentersSynchronizedSurfaces(
+                    source: source
+                )
             let segmentAtPlayhead = subtitles.first { segment in
                 let range = FrameClockSync.segmentFrameRange(for: segment, fps: fps)
                 return range.lowerBound <= frame && frame < range.upperBound
@@ -407,14 +411,26 @@ extension EditorCanvasView {
                     return
                 }
                 DispatchQueue.main.async {
-                    beginSubtitleEditorTextEditing(createdID)
+                    beginSubtitleEditorTextEditing(
+                        createdID,
+                        syncPlayback: false,
+                        recenterSelection: recentersSynchronizedSurfaces
+                    )
                 }
             } else if let segmentAtPlayhead {
-                beginSubtitleEditorTextEditing(segmentAtPlayhead.id)
+                beginSubtitleEditorTextEditing(
+                    segmentAtPlayhead.id,
+                    syncPlayback: false,
+                    recenterSelection: recentersSynchronizedSurfaces
+                )
             } else if let selectedID = selectedSubtitleID {
                 // Playhead outside the subtitle span — the auto-selected
                 // first/last row is the target.
-                beginSubtitleEditorTextEditing(selectedID)
+                beginSubtitleEditorTextEditing(
+                    selectedID,
+                    syncPlayback: false,
+                    recenterSelection: recentersSynchronizedSurfaces
+                )
             }
         }
     }

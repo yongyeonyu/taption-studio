@@ -461,9 +461,10 @@ extension EditorCanvasView {
                 isPlaying && (editorInputScene.allowsActiveSubtitleCentering || layoutKeyboardHeight <= 80)
                 ? (activeSubtitleID ?? selectedSubtitleID)
                 : nil
-            // Owner directive: the playback row must not reach the panel's
-            // selection chrome while playing. `subtitleEditorPlaybackTargetID`
-            // stays live for the scroll-follow `visibleTarget:` below.
+            // Ordinary playback keeps selection chrome hidden. An active
+            // editing session is the explicit exception: the playback row is
+            // painted and centered so hardware-F2 and software-keyboard edit
+            // surfaces stay synchronized.
             let subtitleEditorEffectiveSelectedID = selectedSubtitleID
             let subtitleEditorEffectiveScrollFollowSource: SubtitleEditorScrollFollowSource = isPlaying
                 ? .playback
@@ -474,7 +475,7 @@ extension EditorCanvasView {
                 sourceName: videoState.sourceName,
                 isPlaying: isPlaying,
                 showsPlaybackSelectionChrome:
-                    editorInputScene == .internalEditing,
+                    editorMode.activeEditingSession != nil,
                 activeSubtitleID: activeSubtitleID,
                 selectedSubtitleID: subtitleEditorEffectiveSelectedID,
                 visibleTarget: SubtitleEditorScrollFollowPolicy.visibleTarget(
@@ -669,6 +670,8 @@ extension EditorCanvasView {
                 timelineDuration: timelineDuration,
                 isPlaying: playbackClockIsPlaying,
                 followsPlaybackCentered: playbackClockIsPlaying,
+                followsPlayheadClipHighlightDuringPlayback:
+                    editorMode.activeEditingSession != nil,
                 playheadVisualState: currentPlayheadVisualState,
                 onRequestFrameJump: requestVideoFrameJump,
                 zoomState: timelineInteraction.zoomStateBinding,
