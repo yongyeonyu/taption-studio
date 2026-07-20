@@ -5,3 +5,5 @@
 - Archived next-chat prompt: `../archive_legacy/root_docs_20260708/NEXT_CHAT_PROMPT_20260628_v01_00_19.md`
 - Current handoff: `HANDOFF.md`
 - Agent harness: `AGENT_HARNESS.md`
+- Change impact rules: `CHANGE_IMPACT_ANALYSIS.md`
+- Change impact skill: `../../.codex/skills/taption-change-impact-analysis/SKILL.md`

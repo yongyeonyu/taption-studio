@@ -57,18 +57,18 @@
   - project: `ios/taption.xcodeproj`
   - scheme: `Taption`
   - bundle id: `com.taption.app`
-  - current source version: `01.03.46 (378)`
-  - current release-source checkpoint: `01.03.46` playhead-synchronized NLE clip selection/trim-arrow behavior plus palette-aware dark, light and contrast editor/project surfaces; focused validation and connected-iPad install/readback are separate gates
+  - current source version: `01.03.77 (409)`
+  - current release-source checkpoint: `01.03.77` project-local change-impact analysis rules and skill plus removal of 37 obsolete legacy project/save/backup tests; no product runtime or UI behavior changed
   - latest TestFlight checkpoint: `01.02.31` / build `263` (`VALID` / `INTERNAL_ONLY`)
   - delivery UUID: `20243e51-a8a0-4284-ae70-8e714fc83b32`
   - archive: `ios/Reports/Archives/Taption-01.02.31-263.xcarchive`
   - export: `ios/Reports/TestFlightExport/01.02.31-263/Taption.ipa`
   - upload log: `ios/Reports/Logs/testflight-upload-01.02.31-263.log`
-  - latest release note: `docs/release_notes/RELEASE_v01.03.46.md`
+  - latest release note: `docs/release_notes/RELEASE_v01.03.77.md`
   - installed app checkpoint: `01.03.46 (378)` Debug on the connected iPad; device build/install/launch and installed-app readback `com.taption.app 01.03.46 (378)` PASS. The connected iPhone was not changed. Install/build proof remains separate from owner-visible behavior and upload truth.
   - latest device-validation candidate: `01.03.46 (378)` playhead-synchronized NLE clip selection/trim-arrow behavior and dark/light/contrast theme readability; connected-iPad focused tests `17/17`, generic/device build and install/readback PASS, while owner-visible playback/theme review remains open.
   - next physical gate: owner-visible 0...50% block disappearance/51% return/finger-drag feel, original-project fit-to-view confirmation, current-session edit gesture/external-keyboard, Home/lock background completion, iPhone STT2/codec and oldest-device performance proof
-  - next iPad/iPhone physical install: `01.03.47 (379)` 이상
+  - next iPad/iPhone physical install: `01.03.77 (409)` 이상
   - current cut-analysis contract: each resolved precision boundary is applied to the lightweight NLE timeline immediately so completed clips appear before the full scan finishes. The same callback publishes cut-aligned subtitle timing immediately, including when the clip boundary already existed before the current subtitle snapshot; expensive composition rebuild and undo registration are batched once at completion.
   - Optimize2 source work is implemented in the current source: boundary/segment/selection moves reuse one immutable rows/ranges/ID context, publish only changed rows and affected neighbors to the display-link preview, keep the full subtitle document immutable during the gesture, commit once on release and discard cancellation without a model/undo mutation. Snap-cache reuse, lazy diagnostics, indexed playhead targeting, equality-gated row/block/global-canvas bodies, retained static subtitle-track preparation and bounded AV1/cut-analysis transient memory are also retained. Current-iPad 30-minute/1,000-subtitle playback A/B passed with lower CPU/RSS; `01.02.28` deterministic interaction automation keeps all sampled drag p95 values below the 120Hz frame budget. Physical SwiftUI Instruments, real-finger touch-to-photon and oldest-supported-iPad performance remain OPEN.
   - current STT2 proof: `01.02.25 (257)` connected-iPad selective and Full STT2 actual Turbo inference both PASS. STT1 stream/cache is released before a bounded memory-recovery gate, Turbo is released after use, and public/iPhone resource gates remain unchanged. Cold network download and iPhone selective behavior remain OPEN.
@@ -245,6 +245,48 @@
 - build/install/upload proof와 실제 UX behavior proof는 분리한다. 사용자가 keyboard hide, overwrite popup, playback hitch, playhead/editor cursor sync 문제를 새로 보고하면 최신 direct iPad automation/input log와 artifact를 먼저 본다.
 - 남은 큰 제품 결정은 paid App Store metadata/privacy/screenshot closeout,
   iPad portrait refinement, iPhone/iPad physical behavior proof다.
+
+## 변경 영향도 분석 규칙
+
+- 제품 코드, 스크립트, 빌드 설정, 프로젝트 저장 형식 또는 사용자 동작을
+  바꾸기 전에 변경 영향도를 먼저 보고한다. 문서 전용 LOW 작업은 짧게
+  보고할 수 있다.
+- 매 작업마다 전체 저장소를 다시 조사하지 않는다. 먼저
+  `docs/project_reference/CODEMAP.md`에서 owner를 찾고, 관련 심볼의 정의,
+  모든 참조, 호출자·피호출자, 공유 상태, callback·notification·binding,
+  관련 테스트와 fixture만 좁게 추적한다. 전체 구조 조사는 owner가 없거나
+  아키텍처 책임이 바뀌는 경우에만 확장한다.
+- 위험도는 `LOW / MEDIUM / HIGH`로 분류한다.
+  - `LOW`: 문구, 문서, 독립 상수처럼 공개 인터페이스와 데이터 흐름이
+    변하지 않는 한정 변경.
+  - `MEDIUM`: 기존 상태, 사용자 흐름, 여러 owner seam 또는 파일 처리가
+    바뀌는 변경.
+  - `HIGH`: 프로젝트 저장, 프레임·타임스탬프, 자막 출력 geometry,
+    키보드 responder, 동시성·background task, codec route, 공용 상태 또는
+    데이터 무결성에 영향을 줄 수 있는 변경.
+- `MEDIUM / HIGH`는 구현 전에 실제 파일과 실행 경로, 호환성·성능·데이터
+  위험, 검증 계획, 변경하지 않을 영역을 명시한다. `HIGH`는 가능한 한
+  동작 변경과 구조 변경을 작은 단계로 분리한다.
+- 구현 전 보고 형식:
+  - `[변경 영향도 분석]`
+  - `작업 목적 / 위험도 / 직접 수정 예정 파일 / 간접 영향 모듈 /
+    영향받는 실행 경로 / 호환성 위험 / 성능 위험 / 데이터 위험 /
+    검증 계획 / 변경하지 않을 영역`
+- 검증은 위험도와 증거 표면에 맞춘다. 기본 반경은 `수정 owner + 직접
+  연결 seam`이며, 문서 전용 변경은 build를 요구하지 않는다. 키보드,
+  터치, 성능, player/export parity처럼 실제 관찰이 필요한 항목은 build
+  PASS만으로 닫지 않는다.
+- unit/focused test, generic build, simulator, connected device, runtime
+  behavior, archive/export, TestFlight upload/processing은 서로 다른 증거로
+  분리해 보고한다. 실행하지 않은 검증은 PASS라고 쓰지 않는다.
+- 구현 후에는 실제 수정 파일, 핵심 변경, 확인된 간접 영향, 실행한 검증,
+  성능 영향, 남은 위험, 수동 확인 항목을 `[변경 결과]` 형식으로 보고한다.
+- 데이터 무결성이나 사용자 결과에 영향을 주는 오류를 조용히 무시하지
+  않는다. 진단·rollback cleanup처럼 본 작업을 막으면 안 되는 best-effort
+  처리는 이유가 명확할 때만 허용한다.
+- 상세 Taption owner·위험·검증 매트릭스는
+  `docs/workflow_operations/CHANGE_IMPACT_ANALYSIS.md`를 따른다. 반복 실행은
+  `.codex/skills/taption-change-impact-analysis/SKILL.md`를 사용한다.
 
 ## 기본 작업 원칙
 - 사용자가 명시적으로 다른 지시를 하지 않는 한 한 번에 한 작업만 처리한다.

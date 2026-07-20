@@ -27,11 +27,14 @@ Taption 개발 문서 허브입니다. 루트에는 이 네비게이션 파일�
 2. [ACTION_ITEMS.md](planning_queue/ACTION_ITEMS.md)
 3. [term_mapping.md](project_reference/term_mapping.md)
 4. [CODEMAP.md](project_reference/CODEMAP.md)
-5. [VALIDATION.md](quality_validation/VALIDATION.md)
-6. [test_result.md](quality_validation/test_result.md)
-7. [HANDOFF.md](workflow_operations/HANDOFF.md)
+5. [CHANGE_IMPACT_ANALYSIS.md](workflow_operations/CHANGE_IMPACT_ANALYSIS.md)
+6. [VALIDATION.md](quality_validation/VALIDATION.md)
+7. [test_result.md](quality_validation/test_result.md)
+8. [HANDOFF.md](workflow_operations/HANDOFF.md)
 
 Agent workflow detail lives in [AGENT_HARNESS.md](workflow_operations/AGENT_HARNESS.md).
+Reusable pre/post change analysis lives in
+[taption-change-impact-analysis](../.codex/skills/taption-change-impact-analysis/SKILL.md).
 
 Everything else is reference, proof, policy, or archive. Do not read broad
 history before identifying the current owner path.
