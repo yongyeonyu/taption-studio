@@ -766,6 +766,57 @@ enum SubtitleVideoExportRenderer {
         )
     }
 
+    /// Counts the physical text lines produced by the same CoreText style and
+    /// width used by the Canvas/export rasterizer. This is diagnostic-only:
+    /// it never changes caption text, timing, or export layout.
+    nonisolated static func renderedLineCount(
+        for segment: SubtitleSegment,
+        settings: SubtitleStyleSettings,
+        width: Int,
+        height: Int,
+        referenceHeight: CGFloat? = nil
+    ) -> Int {
+        let cue = renderedCue(for: segment, settings: settings)
+        guard !cue.text.isEmpty else { return 0 }
+        let style = makeRenderStyle(
+            settings: settings.normalized,
+            width: width,
+            height: height,
+            referenceHeight: referenceHeight
+        )
+        let paragraph = paragraphStyle(
+            alignment: style.alignment,
+            lineSpacing: style.lineSpacing
+        )
+        let attributes = baseAttributes(
+            font: style.font,
+            textColor: style.textColor,
+            paragraphStyle: paragraph,
+            strokeColor: nil,
+            strokeWidth: 0
+        )
+
+        if !cue.lines.isEmpty {
+            return cue.lines.reduce(into: 0) { count, line in
+                let hasAvatar = line.avatarToken?.isEmpty == false
+                let avatarSize = hasAvatar
+                    ? max(18, min(CTFontGetSize(style.font) * 1.12, style.renderHeight * 0.42))
+                    : 0
+                let avatarGap = hasAvatar ? max(6, avatarSize * 0.22) : 0
+                let textWidth = max(24, style.maxTextWidth - avatarSize - avatarGap)
+                count += physicalLineCount(
+                    NSAttributedString(string: line.text, attributes: attributes),
+                    maxWidth: textWidth
+                )
+            }
+        }
+
+        return physicalLineCount(
+            NSAttributedString(string: cue.text, attributes: attributes),
+            maxWidth: style.maxTextWidth
+        )
+    }
+
     nonisolated static func makeOverlayImage(
         text: String,
         width: Int,
@@ -1125,37 +1176,39 @@ enum SubtitleVideoExportRenderer {
         ).integral
 
         if let backgroundColor = style.backgroundColor {
-            context.saveGState()
-            context.setFillColor(backgroundColor)
             let marginY = max(4, style.backgroundMargin / 2)
-            let backgroundRect: CGRect
+            let rawBackgroundRect: CGRect
             if let fitBackgroundWidth {
-                backgroundRect = CGRect(
+                rawBackgroundRect = CGRect(
                     x: max(0, (style.renderWidth - fitBackgroundWidth) / 2),
-                    y: max(0, y - marginY),
+                    y: y - marginY,
                     width: min(style.renderWidth, fitBackgroundWidth),
-                    height: min(style.renderHeight - max(0, y - marginY), textRect.height + marginY * 2)
-                ).integral
+                    height: textRect.height + marginY * 2
+                )
             } else {
                 let extraInsetX = style.backgroundExtraWidth / 2
                 let backgroundMinX = max(0, contentRect.minX - marginX - extraInsetX)
                 let backgroundMaxX = min(style.renderWidth, contentRect.maxX + marginX + extraInsetX)
-                backgroundRect = CGRect(
+                rawBackgroundRect = CGRect(
                     x: backgroundMinX,
-                    y: max(0, y - marginY),
+                    y: y - marginY,
                     width: max(0, backgroundMaxX - backgroundMinX),
-                    height: min(style.renderHeight - max(0, y - marginY), contentRect.height + marginY * 2)
-                ).integral
+                    height: contentRect.height + marginY * 2
+                )
             }
-            let path = CGPath(
-                roundedRect: backgroundRect,
-                cornerWidth: style.backgroundCornerRadius,
-                cornerHeight: style.backgroundCornerRadius,
-                transform: nil
-            )
-            context.addPath(path)
-            context.fillPath()
-            context.restoreGState()
+            if let backgroundRect = visibleRenderRect(rawBackgroundRect, style: style) {
+                context.saveGState()
+                context.setFillColor(backgroundColor)
+                let path = CGPath(
+                    roundedRect: backgroundRect,
+                    cornerWidth: style.backgroundCornerRadius,
+                    cornerHeight: style.backgroundCornerRadius,
+                    transform: nil
+                )
+                context.addPath(path)
+                context.fillPath()
+                context.restoreGState()
+            }
         }
 
         if let avatarImage {
@@ -1248,37 +1301,39 @@ enum SubtitleVideoExportRenderer {
         let contentX = max(0, x)
 
         if let backgroundColor = style.backgroundColor {
-            context.saveGState()
-            context.setFillColor(backgroundColor)
             let marginY = max(4, style.backgroundMargin / 2)
-            let backgroundRect: CGRect
+            let rawBackgroundRect: CGRect
             if let fitBackgroundWidth {
-                backgroundRect = CGRect(
+                rawBackgroundRect = CGRect(
                     x: max(0, (style.renderWidth - fitBackgroundWidth) / 2),
-                    y: max(0, y - marginY),
+                    y: y - marginY,
                     width: min(style.renderWidth, fitBackgroundWidth),
-                    height: min(style.renderHeight - max(0, y - marginY), contentHeight + marginY * 2)
-                ).integral
+                    height: contentHeight + marginY * 2
+                )
             } else {
                 let extraInsetX = style.backgroundExtraWidth / 2
                 let backgroundMinX = max(0, contentX - style.backgroundMargin - extraInsetX)
                 let backgroundMaxX = min(style.renderWidth, contentX + contentWidth + style.backgroundMargin + extraInsetX)
-                backgroundRect = CGRect(
+                rawBackgroundRect = CGRect(
                     x: backgroundMinX,
-                    y: max(0, y - marginY),
+                    y: y - marginY,
                     width: max(0, backgroundMaxX - backgroundMinX),
-                    height: min(style.renderHeight - max(0, y - marginY), contentHeight + marginY * 2)
-                ).integral
+                    height: contentHeight + marginY * 2
+                )
             }
-            let path = CGPath(
-                roundedRect: backgroundRect,
-                cornerWidth: style.backgroundCornerRadius,
-                cornerHeight: style.backgroundCornerRadius,
-                transform: nil
-            )
-            context.addPath(path)
-            context.fillPath()
-            context.restoreGState()
+            if let backgroundRect = visibleRenderRect(rawBackgroundRect, style: style) {
+                context.saveGState()
+                context.setFillColor(backgroundColor)
+                let path = CGPath(
+                    roundedRect: backgroundRect,
+                    cornerWidth: style.backgroundCornerRadius,
+                    cornerHeight: style.backgroundCornerRadius,
+                    transform: nil
+                )
+                context.addPath(path)
+                context.fillPath()
+                context.restoreGState()
+            }
         }
 
         var currentY = y
@@ -1333,6 +1388,23 @@ enum SubtitleVideoExportRenderer {
             throw SubtitleVideoExportRenderError.pixelBufferCreationFailed
         }
         return image
+    }
+
+    /// Keeps drawing geometry free to move outside the video while clipping
+    /// only the pixels that actually intersect the current raster strip.
+    private nonisolated static func visibleRenderRect(
+        _ rect: CGRect,
+        style: RenderStyle
+    ) -> CGRect? {
+        let renderBounds = CGRect(
+            x: 0,
+            y: 0,
+            width: style.renderWidth,
+            height: style.renderHeight
+        )
+        let visibleRect = rect.intersection(renderBounds)
+        guard !visibleRect.isNull, !visibleRect.isEmpty else { return nil }
+        return visibleRect.integral
     }
 
     private nonisolated static func exportAvatarImage(
@@ -1506,6 +1578,30 @@ enum SubtitleVideoExportRenderer {
             width: ceil(min(maxWidth, suggested.width)),
             height: ceil(suggested.height)
         )
+    }
+
+    private nonisolated static func physicalLineCount(
+        _ string: NSAttributedString,
+        maxWidth: CGFloat
+    ) -> Int {
+        guard string.length > 0, maxWidth > 0 else { return 0 }
+        let framesetter = CTFramesetterCreateWithAttributedString(string)
+        let path = CGPath(
+            rect: CGRect(
+                x: 0,
+                y: 0,
+                width: maxWidth,
+                height: CGFloat.greatestFiniteMagnitude.squareRoot()
+            ),
+            transform: nil
+        )
+        let frame = CTFramesetterCreateFrame(
+            framesetter,
+            CFRange(location: 0, length: string.length),
+            path,
+            nil
+        )
+        return CFArrayGetCount(CTFrameGetLines(frame))
     }
 
     private nonisolated static func paragraphStyle(

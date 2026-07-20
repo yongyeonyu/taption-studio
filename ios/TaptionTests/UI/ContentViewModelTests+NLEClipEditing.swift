@@ -1577,7 +1577,11 @@ extension ContentViewModelTests {
         let ranges = model.subtitles.map {
             FrameClockSync.segmentFrameRange(for: $0, fps: 30)
         }
-        #expect(ranges == [0...60, 60...120])
+        // Both subtitle edges are six frames from the existing cut. The owner
+        // tie-break moves the following subtitle start left to the cut; once
+        // that edge owns the cut, the preceding subtitle keeps its imported
+        // end instead of being stretched across the remaining silence.
+        #expect(ranges == [0...54, 60...120])
         #expect(model.subtitles.map(\.text) == ["Left", "Right"])
     }
 
@@ -1608,6 +1612,36 @@ extension ContentViewModelTests {
         #expect(ranges == [0...39, 39...120])
         #expect(model.statusMessage.contains("closed 1 short gaps"))
 
+        #expect(!model.alignCurrentSubtitlesToCutsAndGaps())
+        #expect(model.undoSubtitleEdit())
+        #expect(model.subtitles == before)
+        #expect(!model.undoSubtitleEdit())
+    }
+
+    @Test func explicitAlignCutsAndGapsMovesOnlyTheCloserEdgeToExactCut() throws {
+        let model = ContentViewModel(previewMode: false)
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Closest cut edge.mov",
+            duration: 4,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        let clipID = try #require(model.nleTimelineClips.first?.id)
+        #expect(model.splitNLEClip(clipID, atFrame: 45))
+
+        let before = [
+            SubtitleSegment(index: 1, start: 0, end: 1, text: "Left"),
+            SubtitleSegment(index: 2, start: 1.8, end: 3, text: "Right")
+        ]
+        model.subtitles = before
+        model.resetSubtitleEditHistory()
+
+        #expect(model.alignCurrentSubtitlesToCutsAndGaps())
+        let ranges = model.subtitles.map {
+            FrameClockSync.segmentFrameRange(for: $0, fps: 30)
+        }
+        #expect(ranges == [0...30, 45...120])
         #expect(!model.alignCurrentSubtitlesToCutsAndGaps())
         #expect(model.undoSubtitleEdit())
         #expect(model.subtitles == before)
@@ -1757,6 +1791,8 @@ extension ContentViewModelTests {
         })
         #expect(model.undoSubtitleEdit())
         #expect(model.nleTimelineClips.count == 1)
+        #expect(model.isVideoLoaded)
+        #expect(model.fallbackFinalCutProjectExportVideo != nil)
     }
 
     @Test func cutSnapMergesShortCaptionsBeforeTheirIndependentEdgesCanOverlap() throws {

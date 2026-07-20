@@ -1426,21 +1426,29 @@ final class ContentViewModel: ObservableObject {
             }
             return indexByID
         }
-        let (timelineTotalFrames, timelineDurationFrameTime) = profiler.measure(\.timelineExtentMilliseconds) {
+        let (displayedFrameRanges, timelineTotalFrames, timelineDurationFrameTime) = profiler.measure(\.timelineExtentMilliseconds) {
+            let frameRanges = correctedSubtitles.map {
+                FrameClockSync.segmentFrameRange(for: $0, fps: normalizedFPS)
+            }
             let totalFrames = max(
                 expectedTotalFrames,
-                FrameClockSync.maxUpperFrame(for: correctedSubtitles, fps: normalizedFPS)
+                frameRanges.lazy.map(\.upperBound).max() ?? 0
             )
-            return (totalFrames, FrameClockSync.time(for: totalFrames, fps: normalizedFPS))
+            return (
+                frameRanges,
+                totalFrames,
+                FrameClockSync.time(for: totalFrames, fps: normalizedFPS)
+            )
         }
-        let rows: [SubtitleSegment] = profiler.measure(\.timelineRowsMilliseconds) {
+        let projectedRows: SubtitleTimelineRows.ProjectedRows = profiler.measure(\.timelineRowsMilliseconds) {
             if correctedSubtitles.isEmpty && rawCanvasTotalFrames == 0 {
                 // 삭제 금지: the empty editor launch state must stay visually empty.
                 // Do not synthesize a fake 00:00-00:00.xx silence row before any media/subtitle is loaded.
-                return []
+                return SubtitleTimelineRows.ProjectedRows(rows: [], frameRanges: [])
             }
-            return SubtitleTimelineRows.rows(
+            return SubtitleTimelineRows.projectedRows(
                 for: correctedSubtitles,
+                precomputedFrameRanges: displayedFrameRanges,
                 duration: timelineDurationFrameTime,
                 fps: normalizedFPS,
                 includeLeading: true,
@@ -1448,6 +1456,7 @@ final class ContentViewModel: ObservableObject {
                 assumeSortedByStartTime: sourceIsSortedByStartTime
             )
         }
+        let rows = projectedRows.rows
         let overlappingIDs = profiler.measure(\.overlapDetectionMilliseconds) {
             SubtitleTimelineRows.overlappingSegmentIDs(
                 for: correctedSubtitles,
@@ -1461,13 +1470,13 @@ final class ContentViewModel: ObservableObject {
         let displayedSubtitleFrameIndex = profiler.measure(\.displayedFrameIndexMilliseconds) {
             FrameClockSegmentIndex(
                 subtitles: correctedSubtitles,
-                fps: normalizedFPS
+                frameRanges: displayedFrameRanges
             )
         }
         let timelineSubtitleFrameIndex = profiler.measure(\.timelineFrameIndexMilliseconds) {
             FrameClockSegmentIndex(
                 subtitles: timelineSubtitles,
-                fps: normalizedFPS
+                frameRanges: timelineSubtitles.isEmpty ? [] : projectedRows.frameRanges
             )
         }
         let subtitleIndexSnapshot = profiler.measure(\.subtitleIndexSnapshotMilliseconds) {
@@ -1578,7 +1587,7 @@ final class ContentViewModel: ObservableObject {
             || player != nil
             || playbackController.player != nil
             || (
-                nleTimelineClips.count > 1
+                !nleTimelineClips.isEmpty
                     && max(videoState.totalFrames, nleTimelineTotalFrames) > 0
             )
     }

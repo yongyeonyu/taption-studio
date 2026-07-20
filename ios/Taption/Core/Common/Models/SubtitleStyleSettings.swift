@@ -258,12 +258,17 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
     }
 
     nonisolated static let desktopDefault = SubtitleStyleSettings()
+    /// Baseline 720p pixels, allowing the control to traverse the full frame.
+    nonisolated static let supportedVerticalOffsetRange = -720...720
 
     nonisolated var normalized: SubtitleStyleSettings {
         var copy = self
         copy.fontSize = min(100, max(10, fontSize))
         copy.lineSpacing = min(50, max(0, lineSpacing))
-        copy.verticalOffset = min(80, max(-80, verticalOffset))
+        copy.verticalOffset = min(
+            Self.supportedVerticalOffsetRange.upperBound,
+            max(Self.supportedVerticalOffsetRange.lowerBound, verticalOffset)
+        )
         copy.borderWidth = min(20, max(0, borderWidth))
         copy.shadowOffsetX = min(20, max(-20, shadowOffsetX))
         copy.shadowOffsetY = min(20, max(-20, shadowOffsetY))

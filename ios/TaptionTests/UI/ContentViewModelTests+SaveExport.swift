@@ -452,6 +452,56 @@ extension ContentViewModelTests {
         #expect(exportEvent?.1["status"] == .string("ok"))
     }
 
+    @Test func singleNLEClipWithoutSelectedVideoURLStillSavesFCPXML() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let sourceURL = directory.appendingPathComponent("Analyzed.mov")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try Data([0x00, 0x01]).write(to: sourceURL)
+
+        let model = ContentViewModel(previewMode: false)
+        model.nleTimelineClips = [
+            makeNLESaveClip(
+                id: "clip_0_analyzed",
+                order: 0,
+                sourcePath: sourceURL.path,
+                startFrame: 0,
+                endFrame: 300,
+                sourceStartFrame: 0,
+                sourceEndFrame: 300,
+                sourceMediaFrameCount: 300
+            )
+        ]
+        model.selectedNLEClipID = "clip_0_analyzed"
+        model.nleTimelinePrimaryFPS = 30
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 10,
+            currentFrame: 0,
+            totalFrames: 300,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080),
+            sourceName: sourceURL.lastPathComponent
+        )
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 0, end: 1, text: "Saved")
+        ]
+        let projectURL = directory
+            .appendingPathComponent("Analyzed", isDirectory: true)
+            .appendingPathComponent("Analyzed.fcpxml")
+
+        #expect(model.selectedVideoURL == nil)
+        #expect(model.isVideoLoaded)
+        #expect(await model.saveProjectAsFCPXML(
+            to: projectURL,
+            reason: "single_nle_regression"
+        ))
+
+        let xml = try String(contentsOf: projectURL, encoding: .utf8)
+        #expect(xml.components(separatedBy: "<asset-clip ").count - 1 == 1)
+    }
+
     @Test func exitEditorSessionClearsLoadedWorkspaceState() {
         let model = ContentViewModel(previewMode: false)
         model.subtitles = SubtitleSegment.examples

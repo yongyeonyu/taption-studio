@@ -178,6 +178,20 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         uiView.onTabPressed = {
             context.coordinator.parent.onTabPressed?()
         }
+        uiView.onUserRequestedKeyboardDismiss = {
+            [weak keyboardNavigationController] in
+            keyboardNavigationController?
+                .requestSoftwareKeyboardDismissFromResponder(
+                    source: "subtitle_text_view"
+                )
+        }
+        uiView.shouldTreatBlockedResignAsUserKeyboardDismiss = {
+            [weak uiView] in
+            guard let uiView else { return false }
+            return UIApplication.shared.applicationState == .active
+                && uiView.window != nil
+                && uiView.isFirstResponder
+        }
         uiView.shouldBlockResignFirstResponder = {
             let parent = context.coordinator.parent
             guard let keyboardNavigationSegmentID = parent.keyboardNavigationSegmentID else {
@@ -249,7 +263,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
                     flush: true
                 )
             } else {
-                let resigned = uiView.resignFirstResponder()
+                let resigned = uiView.resignFirstResponderForFocusStateUpdate()
                 context.coordinator.logTextFocusEvent(
                     phase: "representable_requested_resign",
                     textView: uiView,

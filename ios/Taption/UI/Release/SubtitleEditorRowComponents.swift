@@ -190,20 +190,44 @@ extension SubtitleEditorRowView {
 
             markerFlagBadge
 
-            if !segment.isGap && (isTimingOverlapping || hasLintFinding) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.system(
-                        size: SubtitleEditorRowWarningPresentation.iconPointSize,
-                        weight: .bold
-                    ))
-                    .foregroundStyle(editorInterfaceSettings.palette.clipEmphasisAccent)
-                    .frame(width: SubtitleEditorRowWarningPresentation.reservedWidth)
-                    .accessibilityLabel(
-                        isTimingOverlapping
-                            ? "Overlapping subtitle timing warning"
-                            : "Learned subtitle style warning"
+            if !segment.isGap && !warningMessages.isEmpty {
+                Button {
+                    onShowWarnings(segment.id, displayIndex, warningMessages)
+                    isWarningPopoverPresented = true
+                } label: {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(
+                            size: SubtitleEditorRowWarningPresentation.iconPointSize,
+                            weight: .bold
+                        ))
+                        .foregroundStyle(
+                            SubtitleEditorRowWarningPresentation.severity(
+                                isTimingOverlapping: isTimingOverlapping
+                            ) == .critical
+                                ? overlapAccent
+                                : editorInterfaceSettings.palette.clipEmphasisAccent
+                        )
+                        .frame(width: SubtitleEditorRowWarningPresentation.reservedWidth)
+                }
+                .buttonStyle(.plain)
+                .popover(
+                    isPresented: $isWarningPopoverPresented,
+                    attachmentAnchor: .rect(.bounds),
+                    arrowEdge: .trailing
+                ) {
+                    SubtitleEditorRowWarningPopover(
+                        warningMessages: warningMessages,
+                        severity: SubtitleEditorRowWarningPresentation.severity(
+                            isTimingOverlapping: isTimingOverlapping
+                        )
                     )
-                    .accessibilityIdentifier("warning.subtitle_segment.\(displayIndex)")
+                    .presentationCompactAdaptation(.popover)
+                }
+                .accessibilityLabel(
+                    appUILocalization.text(AppUIStrings.showSubtitleWarningsAccessibilityTitle)
+                )
+                .accessibilityValue(warningMessages.joined(separator: " "))
+                .accessibilityIdentifier("warning.subtitle_segment.\(displayIndex)")
             }
 
             OutlineButton(
@@ -253,15 +277,33 @@ extension SubtitleEditorRowView {
             .frame(width: SubtitleEditorRowWarningPresentation.reservedWidth)
             .frame(minHeight: 30)
             .contentShape(Rectangle())
-            .onTapGesture {
-                guard let frame = SubtitleRowMarkerPresentationPolicy.primaryMarkerFrame(
-                    forMarkerFrames: markerFramesInSegment
-                ) else { return }
-                onMarkerFlagTap(frame)
-            }
-            .onLongPressGesture(minimumDuration: 0.45) {
-                isMarkerDeleteDialogPresented = true
-            }
+            // The row background also owns a selection tap. Give the marker
+            // flag an exclusive high-priority gesture so a flag on a second
+            // row opens its memo directly instead of being consumed as another
+            // subtitle-row selection.
+            .highPriorityGesture(
+                LongPressGesture(minimumDuration: 0.45)
+                    .exclusively(before: TapGesture())
+                    .onEnded { result in
+                        switch result {
+                        case .first:
+                            isMarkerDeleteDialogPresented = true
+                        case .second:
+                            guard let frame = SubtitleRowMarkerPresentationPolicy.primaryMarkerFrame(
+                                forMarkerFrames: markerFramesInSegment
+                            ) else { return }
+                            AutomationLogger.shared.log(
+                                "timeline_marker_flag_tapped",
+                                fields: [
+                                    "frame": .int(frame),
+                                    "marker_count_in_segment": .int(markerFramesInSegment.count),
+                                    "subtitle_index": .int(displayIndex)
+                                ]
+                            )
+                            onMarkerFlagTap(frame)
+                        }
+                    }
+            )
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(appUILocalization.text(AppUIStrings.subtitleRowMarkerFlagTitle))
             .accessibilityIdentifier("button.subtitle_segment_marker_flag.\(displayIndex)")
@@ -630,6 +672,46 @@ extension SubtitleEditorRowView {
             .fill(editorInterfaceSettings.palette.mutedText.opacity(0.50))
             .frame(width: timeTagDividerWidth, height: max(22, timeTagFontSize * 1.82))
             .accessibilityHidden(true)
+    }
+}
+
+private struct SubtitleEditorRowWarningPopover: View {
+    let warningMessages: [String]
+    let severity: SubtitleEditorRowWarningPresentation.Severity
+
+    @Environment(\.appUILocalization) private var appUILocalization
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
+    private var accent: Color {
+        severity == .critical
+            ? editorInterfaceSettings.palette.destructiveAccent
+            : editorInterfaceSettings.palette.clipEmphasisAccent
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label {
+                Text(appUILocalization.text(AppUIStrings.subtitleWarningTitle))
+                    .font(.system(size: 14, weight: .bold))
+            } icon: {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(accent)
+            }
+
+            Text(SubtitleEditorRowWarningPresentation.numberedDetails(warningMessages))
+                .font(.system(size: 13, weight: .regular))
+                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(12)
+        .frame(
+            width: SubtitleEditorRowWarningPresentation.popoverWidth,
+            alignment: .leading
+        )
+        .background(editorInterfaceSettings.palette.popupBackground)
+        .presentationBackground(editorInterfaceSettings.palette.popupBackground)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("popover.subtitle_warning")
     }
 }
 

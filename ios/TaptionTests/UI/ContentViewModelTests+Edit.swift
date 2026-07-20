@@ -9,6 +9,37 @@ import Testing
 
 extension ContentViewModelTests {
     // MARK: - Edit Part 1 (originally lines 1123-2271)
+    @Test func presentingSubtitleWarningsUpdatesBottomStatusAndEmitsOneDiagnostic() {
+        var events: [(String, [String: AutomationLogValue])] = []
+        let model = ContentViewModel(
+            previewMode: false,
+            automationLogger: { event, fields in
+                events.append((event, fields))
+            }
+        )
+        let segmentID = UUID()
+
+        model.presentSubtitleWarningDetails(
+            segmentID: segmentID,
+            displayIndex: 3,
+            warningMessages: [
+                "Subtitle timing overlaps another caption.",
+                "Speech recognition confidence is low."
+            ]
+        )
+
+        #expect(
+            model.statusMessage ==
+                "Subtitle 3 warning: Subtitle timing overlaps another caption. "
+                + "• Speech recognition confidence is low."
+        )
+        let warningEvents = events.filter { $0.0 == "subtitle_warning_details_presented" }
+        #expect(warningEvents.count == 1)
+        #expect(warningEvents.first?.1["segment_id"] == .string(segmentID.uuidString))
+        #expect(warningEvents.first?.1["display_index"] == .int(3))
+        #expect(warningEvents.first?.1["warning_count"] == .int(2))
+    }
+
     @Test func updateSubtitleTextReplacesMatchingSegment() {
         let model = ContentViewModel(previewMode: true)
         let segmentID = model.subtitles[1].id
@@ -2411,6 +2442,26 @@ extension ContentViewModelTests {
         model.subtitles = [long, nested, clean]
 
         #expect(model.overlappingSubtitleIDs == Set([long.id, nested.id]))
+    }
+
+    @Test func overlappingSilenceAndCaptionIDsReachEditorHighlight() {
+        let model = ContentViewModel(previewMode: false)
+        let silence = SubtitleSegment(
+            index: 1,
+            start: 16.17,
+            end: 20.97,
+            text: "",
+            isGap: true
+        )
+        let caption = SubtitleSegment(
+            index: 2,
+            start: 19.85,
+            end: 22.96,
+            text: "Hello"
+        )
+        model.subtitles = [silence, caption]
+
+        #expect(model.overlappingSubtitleIDs == Set([silence.id, caption.id]))
     }
 
     @Test func overlappingSubtitleIDsDoNotPaintRowsCoveredBySameStartLongError() {

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct TimelineMarkerMemoPopupView: View {
     let marker: TimelineMarker
+    let keyboardHeight: CGFloat
     let onCancel: () -> Void
     let onSave: (_ memo: String, _ chapterTitle: String) -> Void
 
@@ -13,10 +14,12 @@ struct TimelineMarkerMemoPopupView: View {
 
     init(
         marker: TimelineMarker,
+        keyboardHeight: CGFloat,
         onCancel: @escaping () -> Void,
         onSave: @escaping (_ memo: String, _ chapterTitle: String) -> Void
     ) {
         self.marker = marker
+        self.keyboardHeight = keyboardHeight
         self.onCancel = onCancel
         self.onSave = onSave
         _memo = State(initialValue: marker.label)
@@ -25,109 +28,123 @@ struct TimelineMarkerMemoPopupView: View {
 
     var body: some View {
         let _ = logKeyboardLifecycleFunction()
-        ZStack {
-            Color.black.opacity(0.58)
-                .ignoresSafeArea()
-                .contentShape(Rectangle())
-                .onTapGesture(perform: onCancel)
+        GeometryReader { proxy in
+            let placementPolicy = TouchWidgetPopupPlacementPolicy(
+                containerSize: proxy.size,
+                keyboardHeight: keyboardHeight
+            )
+            let availableRect = placementPolicy.availableRect
 
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 10) {
-                    markerIcon
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(appUILocalization.text(AppUIStrings.markerMemoTitle))
-                            .font(.system(size: TaptionControlMetrics.popupTitleFontSize, weight: .bold))
-                            .foregroundStyle(Color.white)
-                        Text("Frame \(marker.frame)")
-                            .font(.system(size: 11, weight: .medium, design: .monospaced))
-                            .foregroundStyle(Color.white.opacity(0.62))
+            ZStack(alignment: .top) {
+                Color.black.opacity(0.58)
+                    .ignoresSafeArea()
+                    .contentShape(Rectangle())
+                    .onTapGesture(perform: onCancel)
+
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 10) {
+                        markerIcon
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(appUILocalization.text(AppUIStrings.markerMemoTitle))
+                                .font(.system(size: TaptionControlMetrics.popupTitleFontSize, weight: .bold))
+                                .foregroundStyle(Color.white)
+                            Text("Frame \(marker.frame)")
+                                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                                .foregroundStyle(Color.white.opacity(0.62))
+                        }
                     }
-                }
 
-                // Owner (07-18 round 2): no type tabs — a marker holds BOTH
-                // a chapter title and a memo, in two separate fields. Only
-                // markers with a chapter title feed the YouTube export.
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(appUILocalization.text(AppUIStrings.markerChapterFieldTitle))
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(Color.white.opacity(0.72))
-                    TextField(
-                        appUILocalization.text(AppUIStrings.markerChapterPlaceholder),
-                        text: $chapterTitle
-                    )
-                    .font(.system(size: 14, weight: .regular))
-                    .foregroundStyle(Color.white)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 8)
-                    .background(Color.white.opacity(0.055))
-                    .overlay(Rectangle().stroke(Color.white.opacity(0.16), lineWidth: 1))
-                    .onChange(of: chapterTitle) { _, value in
-                        guard value.count > 200 else { return }
-                        chapterTitle = String(value.prefix(200))
-                    }
-                    .accessibilityIdentifier("field.timeline_marker.chapter")
-                }
-
-                Text(appUILocalization.text(AppUIStrings.markerKindMemoTitle))
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Color.white.opacity(0.72))
-
-                ZStack(alignment: .topLeading) {
-                    if memo.isEmpty {
-                        Text(appUILocalization.text(AppUIStrings.markerMemoPlaceholder))
-                            .font(.system(size: 14, weight: .regular))
-                            .foregroundStyle(Color.white.opacity(0.36))
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 10)
-                            .allowsHitTesting(false)
-                    }
-                    TextEditor(text: $memo)
+                    // Owner (07-18 round 2): no type tabs — a marker holds BOTH
+                    // a chapter title and a memo, in two separate fields. Only
+                    // markers with a chapter title feed the YouTube export.
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(appUILocalization.text(AppUIStrings.markerChapterFieldTitle))
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Color.white.opacity(0.72))
+                        TextField(
+                            appUILocalization.text(AppUIStrings.markerChapterPlaceholder),
+                            text: $chapterTitle
+                        )
                         .font(.system(size: 14, weight: .regular))
                         .foregroundStyle(Color.white)
-                        .scrollContentBackground(.hidden)
-                        .background(Color.clear)
-                        .focused($isMemoFocused)
-                        .onChange(of: memo) { _, value in
-                            guard value.count > 2_000 else { return }
-                            memo = String(value.prefix(2_000))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 8)
+                        .background(Color.white.opacity(0.055))
+                        .overlay(Rectangle().stroke(Color.white.opacity(0.16), lineWidth: 1))
+                        .onChange(of: chapterTitle) { _, value in
+                            guard value.count > 200 else { return }
+                            chapterTitle = String(value.prefix(200))
                         }
-                        .accessibilityLabel(appUILocalization.text(AppUIStrings.markerMemoTitle))
-                        .accessibilityIdentifier("field.timeline_marker.memo")
-                }
-                .frame(minHeight: 112, maxHeight: 170)
-                .padding(4)
-                .background(Color.white.opacity(0.055))
-                .overlay(Rectangle().stroke(Color.white.opacity(0.16), lineWidth: 1))
-
-                HStack(spacing: 10) {
-                    Spacer(minLength: 0)
-                    Button(appUILocalization.text(AppUIStrings.markerMemoCancelTitle), action: onCancel)
-                        .buttonStyle(.plain)
-                        .font(.system(size: TaptionControlMetrics.textButtonFontSize, weight: .semibold))
-                        .foregroundStyle(Color.white.opacity(0.86))
-                        .frame(minWidth: 82, minHeight: TaptionControlMetrics.textButtonVisibleHeight)
-                        .overlay(Rectangle().stroke(Color.white.opacity(0.20), lineWidth: 1))
-                        .accessibilityIdentifier("button.timeline_marker.memo.cancel")
-
-                    Button {
-                        onSave(memo, chapterTitle)
-                    } label: {
-                        Text(appUILocalization.text(AppUIStrings.markerMemoSaveTitle))
-                            .font(.system(size: TaptionControlMetrics.textButtonFontSize, weight: .bold))
-                            .foregroundStyle(Color.black)
-                            .frame(minWidth: 82, minHeight: TaptionControlMetrics.textButtonVisibleHeight)
-                            .background(editorInterfaceSettings.palette.accentWarning)
+                        .accessibilityIdentifier("field.timeline_marker.chapter")
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("button.timeline_marker.memo.save")
+
+                    Text(appUILocalization.text(AppUIStrings.markerKindMemoTitle))
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Color.white.opacity(0.72))
+
+                    ZStack(alignment: .topLeading) {
+                        if memo.isEmpty {
+                            Text(appUILocalization.text(AppUIStrings.markerMemoPlaceholder))
+                                .font(.system(size: 14, weight: .regular))
+                                .foregroundStyle(Color.white.opacity(0.36))
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 10)
+                                .allowsHitTesting(false)
+                        }
+                        TextEditor(text: $memo)
+                            .font(.system(size: 14, weight: .regular))
+                            .foregroundStyle(Color.white)
+                            .scrollContentBackground(.hidden)
+                            .background(Color.clear)
+                            .focused($isMemoFocused)
+                            .onChange(of: memo) { _, value in
+                                guard value.count > 2_000 else { return }
+                                memo = String(value.prefix(2_000))
+                            }
+                            .accessibilityLabel(appUILocalization.text(AppUIStrings.markerMemoTitle))
+                            .accessibilityIdentifier("field.timeline_marker.memo")
+                    }
+                    .frame(minHeight: 112, maxHeight: 170)
+                    .padding(4)
+                    .background(Color.white.opacity(0.055))
+                    .overlay(Rectangle().stroke(Color.white.opacity(0.16), lineWidth: 1))
+
+                    HStack(spacing: 10) {
+                        Spacer(minLength: 0)
+                        Button(appUILocalization.text(AppUIStrings.markerMemoCancelTitle), action: onCancel)
+                            .buttonStyle(.plain)
+                            .font(.system(size: TaptionControlMetrics.textButtonFontSize, weight: .semibold))
+                            .foregroundStyle(Color.white.opacity(0.86))
+                            .frame(minWidth: 82, minHeight: TaptionControlMetrics.textButtonVisibleHeight)
+                            .overlay(Rectangle().stroke(Color.white.opacity(0.20), lineWidth: 1))
+                            .accessibilityIdentifier("button.timeline_marker.memo.cancel")
+
+                        Button {
+                            onSave(memo, chapterTitle)
+                        } label: {
+                            Text(appUILocalization.text(AppUIStrings.markerMemoSaveTitle))
+                                .font(.system(size: TaptionControlMetrics.textButtonFontSize, weight: .bold))
+                                .foregroundStyle(Color.black)
+                                .frame(minWidth: 82, minHeight: TaptionControlMetrics.textButtonVisibleHeight)
+                                .background(editorInterfaceSettings.palette.accentWarning)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("button.timeline_marker.memo.save")
+                    }
                 }
+                .padding(16)
+                .frame(maxWidth: 420)
+                .background(EditorChromePalette.darkPopupSurface)
+                .overlay(Rectangle().stroke(editorInterfaceSettings.palette.accentWarning.opacity(0.72), lineWidth: 1))
+                .shadow(color: Color.black.opacity(0.52), radius: 26, x: 0, y: 16)
+                .padding(.horizontal, 20)
+                .frame(
+                    width: availableRect.width,
+                    height: availableRect.height,
+                    alignment: .center
+                )
             }
-            .padding(16)
-            .frame(maxWidth: 420)
-            .background(EditorChromePalette.darkPopupSurface)
-            .overlay(Rectangle().stroke(editorInterfaceSettings.palette.accentWarning.opacity(0.72), lineWidth: 1))
-            .shadow(color: Color.black.opacity(0.52), radius: 26, x: 0, y: 16)
-            .padding(.horizontal, 20)
+            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("popup.timeline_marker.memo")

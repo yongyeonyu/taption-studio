@@ -466,10 +466,21 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         #expect(retryBody.contains("isExplicitKeyboardHideSuppressionActive"))
         #expect(retryBody.contains("mode: .subtitleEditor"))
         #expect(retryBody.contains("hasFocusedTextInputRegistration"))
-        #expect(retryBody.contains("subtitleEditTextFocusTargetID = nil"))
-        #expect(retryBody.contains("subtitleEditorFocusResetDelayNanoseconds"))
+        #expect(
+            retryBody.components(
+                separatedBy: "subtitleEditTextFocusTargetID = nil"
+            ).count == 2
+        )
+        #expect(!retryBody.contains("subtitleEditorFocusResetDelayNanoseconds"))
         #expect(retryBody.contains("subtitleEditTextFocusTargetID = segmentID"))
-        #expect(retryBody.contains(#"phase: "focus_reasserted_after_layout""#))
+        #expect(retryBody.contains(#"phase: "focus_target_retained_until_registration""#))
+
+        let rowSource = try sourceFile(
+            "Taption/UI/Release/SubtitleEditorRowView.swift"
+        )
+        #expect(rowSource.contains(
+            "_isTextFocused = State(initialValue: forceTextFocus)"
+        ))
     }
 
     @Test func pencilRetapUsesTerminalKeyboardHideContract() throws {

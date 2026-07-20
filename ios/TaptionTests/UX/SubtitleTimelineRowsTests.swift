@@ -89,7 +89,7 @@ struct SubtitleTimelineRowsTests {
         #expect(rows[1].text == "Later")
     }
 
-    @Test func overlappingSegmentIDsMarksEveryRealSubtitleInConflict() {
+    @Test func overlappingSegmentIDsMarksEverySubtitleAndSilenceRowInConflict() {
         let long = SubtitleSegment(index: 1, start: 1.0, end: 10.0, text: "Long")
         let nested = SubtitleSegment(index: 2, start: 2.0, end: 5.0, text: "Nested")
         let adjacent = SubtitleSegment(index: 3, start: 10.0, end: 12.0, text: "Adjacent")
@@ -102,9 +102,20 @@ struct SubtitleTimelineRowsTests {
             long
         ])
 
-        #expect(overlapping == Set([long.id, nested.id]))
+        #expect(overlapping == Set([long.id, nested.id, gap.id]))
         #expect(!overlapping.contains(adjacent.id))
-        #expect(!overlapping.contains(gap.id))
+    }
+
+    @Test func overlappingSegmentIDsMarksOneCaptionAndOneSilenceRow() {
+        let silence = SubtitleSegment(index: 1, start: 16.17, end: 20.97, text: "", isGap: true)
+        let caption = SubtitleSegment(index: 2, start: 19.85, end: 22.96, text: "Hello")
+
+        let overlapping = SubtitleTimelineRows.overlappingSegmentIDs(
+            for: [silence, caption],
+            fps: 59.94
+        )
+
+        #expect(overlapping == Set([silence.id, caption.id]))
     }
 
     @Test func overlappingSegmentIDsKeepsCoveredRowsCleanForSameStartLongError() {

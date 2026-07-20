@@ -123,6 +123,8 @@ final class SubtitleMultilineUITextView: UITextView {
     var diagnosticTextInputID: UUID?
     var onFirstResponderTransition: ((String, Bool) -> Void)?
     var onSoftwareKeyboardSuppressionChanged: ((Bool) -> Void)?
+    var onUserRequestedKeyboardDismiss: (() -> Void)?
+    var shouldTreatBlockedResignAsUserKeyboardDismiss: (() -> Bool)?
     var onReturnWithoutShift: (() -> Void)?
     var shouldBlockResignFirstResponder: (() -> Bool)?
     var onMoveUp: (() -> Void)?
@@ -135,6 +137,8 @@ final class SubtitleMultilineUITextView: UITextView {
     var isShiftOnlyPressActive = false
     var shiftOnlyPressWasChorded = false
     var hardwareTextSelectionAnchorPosition: UITextPosition?
+    private var isProgrammaticFocusStateResign = false
+    private var isUserKeyboardDismissCallbackPending = false
     override init(frame: CGRect, textContainer: NSTextContainer?) {
         super.init(frame: frame, textContainer: textContainer)
         setupDefaultAttributes()
@@ -567,12 +571,37 @@ final class SubtitleMultilineUITextView: UITextView {
     override func resignFirstResponder() -> Bool {
         let _ = logKeyboardLifecycleFunction()
         if shouldBlockResignFirstResponder?() == true {
+            if !isProgrammaticFocusStateResign,
+               shouldTreatBlockedResignAsUserKeyboardDismiss?() == true,
+               !isUserKeyboardDismissCallbackPending,
+               let onUserRequestedKeyboardDismiss {
+                isUserKeyboardDismissCallbackPending = true
+                onFirstResponderTransition?(
+                    "resign_first_responder_user_keyboard_hide_requested",
+                    false
+                )
+                DispatchQueue.main.async { [weak self] in
+                    self?.isUserKeyboardDismissCallbackPending = false
+                    onUserRequestedKeyboardDismiss()
+                }
+                return false
+            }
             onFirstResponderTransition?("resign_first_responder_blocked", false)
             return false
         }
         let result = super.resignFirstResponder()
         onFirstResponderTransition?("resign_first_responder_forwarded", result)
         return result
+    }
+
+    /// SwiftUI focus synchronization is app-owned and must not be mistaken for
+    /// the iPad keyboard's user hide key. The normal override remains the
+    /// system/user entry point; this wrapper marks the one programmatic call.
+    @discardableResult
+    func resignFirstResponderForFocusStateUpdate() -> Bool {
+        isProgrammaticFocusStateResign = true
+        defer { isProgrammaticFocusStateResign = false }
+        return resignFirstResponder()
     }
 
     private func handleEscapePress() {
@@ -618,6 +647,8 @@ final class SubtitleMultilineUITextView: UITextView {
         resetHardwareTextSelectionAnchor()
         onReturnWithoutShift = nil
         shouldBlockResignFirstResponder = nil
+        onUserRequestedKeyboardDismiss = nil
+        shouldTreatBlockedResignAsUserKeyboardDismiss = nil
         onMoveUp = nil
         onMoveDown = nil
         onEscapePressed = nil

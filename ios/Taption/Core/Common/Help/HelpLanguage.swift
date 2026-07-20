@@ -412,7 +412,7 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable {
         case "help-speech-analysis-slide-5":
             return "Cut-analysis precision (−10 to +10) is faster with only strong cuts at low values and finds more cuts at high values. Cut Analysis and Auto Caption use background-compatible processing that does not require GPU permission; force-quitting stops them."
         case "help-speech-analysis-slide-6":
-            return "Turn on Auto Cut Boundaries so cut detection follows VAD, and Subtitle Auto Snap so nearby subtitles align to the boundaries. Align Cuts & Gaps applies the same rule in one step: exact cuts first, then VAD, then a 50:50 midpoint for gaps shorter than one second."
+            return "Turn on Auto Cut Boundaries so cut detection follows VAD, and Subtitle Auto Snap so nearby subtitles align to the boundaries. Align Cuts & Gaps moves only the closest subtitle edge to each exact cut. When no cut exists, it closes gaps up to three seconds at a VAD edge or 50:50 midpoint. It also repairs overlapping captions and trims or removes overlapping silence rows."
         // help-style-export
         case "help-style-export-slide-1":
             return "In the Caption panel's Text tab, choose a font and size, and adjust alignment, line spacing, weight, and color."

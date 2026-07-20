@@ -11,6 +11,7 @@ struct KeyboardUserInitiatedHidePolicyTests {
         hasEditingSession: Bool = true,
         keyboardWasVisibleDuringTextEditingSession: Bool = true,
         activeTextViewIsFirstResponder: Bool = true,
+        keyboardRetentionTextFieldIsFirstResponder: Bool = false,
         isHardwareKeyboardActive: Bool = false,
         isFloatingNavigationInteractionActive: Bool = false,
         hasPendingSubtitleEditorTransfer: Bool = false,
@@ -25,6 +26,8 @@ struct KeyboardUserInitiatedHidePolicyTests {
             hasEditingSession: hasEditingSession,
             keyboardWasVisibleDuringTextEditingSession: keyboardWasVisibleDuringTextEditingSession,
             activeTextViewIsFirstResponder: activeTextViewIsFirstResponder,
+            keyboardRetentionTextFieldIsFirstResponder:
+                keyboardRetentionTextFieldIsFirstResponder,
             isHardwareKeyboardActive: isHardwareKeyboardActive,
             isFloatingNavigationInteractionActive: isFloatingNavigationInteractionActive,
             hasPendingSubtitleEditorTransfer: hasPendingSubtitleEditorTransfer,
@@ -52,6 +55,19 @@ struct KeyboardUserInitiatedHidePolicyTests {
 
     @Test func DetachedTextInputHideIsLifecycleChurnNotAUserHide() {
         #expect(!evaluate(activeTextViewIsFirstResponder: false))
+    }
+
+    @Test func RetentionFieldOwnedUserHideForcesDismiss() {
+        // Connected iPad 01.03.78 (410): after dragging in edit mode, the
+        // retention field legitimately owned the visible keyboard while the
+        // row text view was detached. The keyboard hide key must still exit to
+        // normal mode when no navigation shield is active.
+        #expect(
+            evaluate(
+                activeTextViewIsFirstResponder: false,
+                keyboardRetentionTextFieldIsFirstResponder: true
+            )
+        )
     }
 
     @Test func HardwareKeyboardHideIsNotASoftHide() {

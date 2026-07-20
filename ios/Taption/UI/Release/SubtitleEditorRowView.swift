@@ -1,8 +1,33 @@
 import SwiftUI
 
 nonisolated enum SubtitleEditorRowWarningPresentation {
+    enum Severity: Equatable {
+        case warning
+        case critical
+    }
+
     static let iconPointSize: CGFloat = 9
     static let reservedWidth: CGFloat = 14
+    static let popoverWidth: CGFloat = 300
+
+    static func severity(isTimingOverlapping: Bool) -> Severity {
+        isTimingOverlapping ? .critical : .warning
+    }
+
+    static func numberedDetails(_ warningMessages: [String]) -> String {
+        warningMessages.enumerated()
+            .map { "\($0.offset + 1). \($0.element)" }
+            .joined(separator: "\n")
+    }
+
+    static func statusMessage(
+        displayIndex: Int,
+        warningMessages: [String]
+    ) -> String? {
+        guard !warningMessages.isEmpty else { return nil }
+        return "Subtitle \(displayIndex) warning: "
+            + warningMessages.joined(separator: " • ")
+    }
 }
 
 /// Owner-approved commercial-NLE UX candidate: segment context menu.
@@ -27,7 +52,7 @@ struct SubtitleEditorRowView: View, Equatable {
     let isActive: Bool
     let isSelected: Bool
     let isTimingOverlapping: Bool
-    let hasLintFinding: Bool
+    let warningMessages: [String]
     let isLowConfidence: Bool
     let hasUnsavedTimingChange: Bool
     let hasUnsavedTextChange: Bool
@@ -58,6 +83,7 @@ struct SubtitleEditorRowView: View, Equatable {
     let onTabPressed: (() -> Void)?
     // Owner-approved commercial-NLE UX candidate: segment context menu.
     var onContextAction: (SubtitleSegment, SubtitleEditorRowContextAction) -> Void = { _, _ in }
+    var onShowWarnings: (UUID, Int, [String]) -> Void = { _, _, _ in }
     // Owner P2/P3/P4: user marker frames that fall inside this segment. When
     // non-empty the row shows a checkered flag; a tap jumps the playhead to the
     // earliest marker, a long-press opens the delete confirmation.
@@ -69,8 +95,9 @@ struct SubtitleEditorRowView: View, Equatable {
     let fps: Double
 
     @State var draftText: String
-    @State var isTextFocused = false
+    @State var isTextFocused: Bool
     @State var isMarkerDeleteDialogPresented = false
+    @State var isWarningPopoverPresented = false
     @State var pendingTextCommitTask: Task<Void, Never>?
     @Environment(\.horizontalSizeClass) var horizontalSizeClass
     @Environment(\.editorInterfaceSettings) var editorInterfaceSettings
@@ -87,7 +114,7 @@ struct SubtitleEditorRowView: View, Equatable {
         isActive: Bool,
         isSelected: Bool,
         isTimingOverlapping: Bool,
-        hasLintFinding: Bool,
+        warningMessages: [String],
         isLowConfidence: Bool = false,
         hasUnsavedTimingChange: Bool,
         hasUnsavedTextChange: Bool,
@@ -115,6 +142,7 @@ struct SubtitleEditorRowView: View, Equatable {
         onKeyboardReturnCommit: @escaping () -> Void = {},
         onTabPressed: (() -> Void)? = nil,
         onContextAction: @escaping (SubtitleSegment, SubtitleEditorRowContextAction) -> Void = { _, _ in },
+        onShowWarnings: @escaping (UUID, Int, [String]) -> Void = { _, _, _ in },
         markerFramesInSegment: [Int] = [],
         onMarkerFlagTap: @escaping (Int) -> Void = { _ in },
         onMarkerFlagDelete: @escaping (SubtitleSegment) -> Void = { _ in },
@@ -129,7 +157,7 @@ struct SubtitleEditorRowView: View, Equatable {
         self.isActive = isActive
         self.isSelected = isSelected
         self.isTimingOverlapping = isTimingOverlapping
-        self.hasLintFinding = hasLintFinding
+        self.warningMessages = warningMessages
         self.isLowConfidence = isLowConfidence
         self.hasUnsavedTimingChange = hasUnsavedTimingChange
         self.hasUnsavedTextChange = hasUnsavedTextChange
@@ -157,11 +185,17 @@ struct SubtitleEditorRowView: View, Equatable {
         self.onKeyboardReturnCommit = onKeyboardReturnCommit
         self.onTabPressed = onTabPressed
         self.onContextAction = onContextAction
+        self.onShowWarnings = onShowWarnings
         self.markerFramesInSegment = markerFramesInSegment
         self.onMarkerFlagTap = onMarkerFlagTap
         self.onMarkerFlagDelete = onMarkerFlagDelete
         self.fps = fps
         _draftText = State(initialValue: segment.text)
+        // Pencil entry can materialize this row after the focus UUID was
+        // already published. Seed the local binding from that value so the
+        // first UIView update requests first responder immediately instead of
+        // waiting for a later drag to create another force-focus transition.
+        _isTextFocused = State(initialValue: forceTextFocus)
     }
 
     static func == (lhs: Self, rhs: Self) -> Bool {
@@ -174,7 +208,7 @@ struct SubtitleEditorRowView: View, Equatable {
             lhs.isActive == rhs.isActive &&
             lhs.isSelected == rhs.isSelected &&
             lhs.isTimingOverlapping == rhs.isTimingOverlapping &&
-            lhs.hasLintFinding == rhs.hasLintFinding &&
+            lhs.warningMessages == rhs.warningMessages &&
             lhs.isLowConfidence == rhs.isLowConfidence &&
             lhs.hasUnsavedTimingChange == rhs.hasUnsavedTimingChange &&
             lhs.hasUnsavedTextChange == rhs.hasUnsavedTextChange &&

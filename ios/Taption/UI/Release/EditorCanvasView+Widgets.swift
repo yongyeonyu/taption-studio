@@ -487,7 +487,7 @@ extension EditorCanvasView {
                 ),
                 navigationFocusFrame: timelineNavigationFocusFrame,
                 overlappingSubtitleIDs: overlappingSubtitleIDs,
-                lintedSubtitleIDs: lintedSubtitleIDs,
+                subtitleLintFindings: subtitleLintFindings,
                 lowConfidenceSubtitleIDs: lowConfidenceSubtitleIDs,
                 unsavedSubtitleChanges: unsavedSubtitleChanges,
                 subtitleStyleSettings: effectiveSubtitleStyleSettings,
@@ -556,6 +556,7 @@ extension EditorCanvasView {
                     textInputNavigationController.noteSubtitleListScrollActivity()
                 },
                 onSegmentContextAction: handleSubtitleEditorRowContextAction,
+                onShowSubtitleWarnings: onShowSubtitleWarnings,
                 timelineMarkerFrames: timelineMarkers.map(\.frame),
                 timelineMarkersFPS: videoState.normalizedFPS,
                 // Owner 07-17: the row flag edits the marker's memo (the
@@ -563,6 +564,14 @@ extension EditorCanvasView {
                 // the row's primary (earliest) marker per the row policy.
                 onMarkerFlagTap: { frame in
                     if let marker = timelineMarkers.first(where: { $0.frame == frame }) {
+                        AutomationLogger.shared.log(
+                            "timeline_marker_memo_popup_requested",
+                            fields: [
+                                "marker_id": .string(marker.id),
+                                "frame": .int(marker.frame),
+                                "source": .string("subtitle_editor_row_flag")
+                            ]
+                        )
                         pendingTimelineMarkerMemo = marker
                     }
                 },
@@ -704,6 +713,14 @@ extension EditorCanvasView {
                 timelineMarkers: timelineMarkers,
                 onCreateTimelineMarker: onCreateTimelineMarkerAtFrame,
                 onEditTimelineMarkerMemo: { marker in
+                    AutomationLogger.shared.log(
+                        "timeline_marker_memo_popup_requested",
+                        fields: [
+                            "marker_id": .string(marker.id),
+                            "frame": .int(marker.frame),
+                            "source": .string("timeline_ruler")
+                        ]
+                    )
                     pendingTimelineMarkerMemo = marker
                 },
                 onDeleteTimelineMarker: { marker in

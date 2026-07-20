@@ -12,11 +12,27 @@ nonisolated enum SubtitleEditorFocusCenteringPolicy {
         reason: SubtitleEditorVisibleTargetRequest.Reason,
         source: SubtitleEditorScrollFollowSource = .none
     ) -> Bool {
-        guard source != .keyboardNavigation,
+        guard source != .globalCanvas,
+              source != .timelineTrackpad,
+              source != .keyboardNavigation,
               source != .editingEntry else {
             return false
         }
         return reason == .editingSubtitleEditor || reason == .editingTimeline
+    }
+
+    static func requiresTargetMaterialization(
+        reason: SubtitleEditorVisibleTargetRequest.Reason,
+        source: SubtitleEditorScrollFollowSource,
+        hasActiveRegistration: Bool
+    ) -> Bool {
+        guard !hasActiveRegistration,
+              reason == .editingSubtitleEditor || reason == .editingTimeline else {
+            return false
+        }
+        return source == .globalCanvas
+            || source == .timelineTrackpad
+            || source == .editingEntry
     }
 }
 
@@ -36,7 +52,7 @@ struct SubtitleEditorPanelView: View {
     let visibleTarget: SubtitleEditorVisibleTargetRequest?
     let navigationFocusFrame: Int?
     let overlappingSubtitleIDs: Set<UUID>
-    let lintedSubtitleIDs: Set<UUID>
+    let subtitleLintFindings: [UUID: [SubtitleLintFinding]]
     var lowConfidenceSubtitleIDs: Set<UUID> = []
     let unsavedSubtitleChanges: SubtitleUnsavedChangeSet
     let subtitleStyleSettings: SubtitleStyleSettings
@@ -75,6 +91,7 @@ struct SubtitleEditorPanelView: View {
     var onSubtitleListScrollActivity: () -> Void = {}
     // Owner-approved commercial-NLE UX candidate: segment context menu.
     var onSegmentContextAction: (SubtitleSegment, SubtitleEditorRowContextAction) -> Void = { _, _ in }
+    var onShowSubtitleWarnings: (UUID, Int, [String]) -> Void = { _, _, _ in }
     // Owner P2/P3/P4: user marker frames + the fps to map them onto segment
     // frame ranges, plus the flag tap (jump) and long-press (delete) actions.
     var timelineMarkerFrames: [Int] = []
@@ -111,11 +128,16 @@ struct SubtitleEditorPanelView: View {
         let _ = logKeyboardLifecycleFunction()
         let rowTextLayoutWidth = scrollViewportWidth
             + (hidesTimeTags ? SubtitleEditorPanelLayoutMetrics.timeTagColumnWidth : 0)
-        let requiredEditingEntryRowID: UUID? = activeEditingSubtitleEditorID.flatMap { segmentID in
-            guard scrollFollowSource == .editingEntry,
-                  !keyboardNavigationController.hasActiveTextInputRegistration(
+        let requiredEditingFocusRowID: UUID? = activeEditingSubtitleEditorID.flatMap { segmentID in
+            guard visibleTarget?.id == segmentID,
+                  let reason = visibleTarget?.reason,
+                  SubtitleEditorFocusCenteringPolicy.requiresTargetMaterialization(
+                    reason: reason,
+                    source: scrollFollowSource,
+                    hasActiveRegistration: keyboardNavigationController.hasActiveTextInputRegistration(
                       mode: .subtitleEditor,
                       segmentID: segmentID
+                    )
                   ) else {
                 return nil
             }
@@ -132,14 +154,14 @@ struct SubtitleEditorPanelView: View {
             contentOffsetY: scrollOffsetY,
             viewportHeight: max(1, scrollViewportHeight),
             isMovementSettled: isScrollMovementSettled,
-            requiredRowID: requiredEditingEntryRowID
+            requiredRowID: requiredEditingFocusRowID
         )
         let _ = logKeyboardLifecycleFunction(
             "subtitle_editor_viewport_resolved_for_keyboard",
             fields: [
-                "required_row_id": .string(requiredEditingEntryRowID?.uuidString ?? ""),
+                "required_row_id": .string(requiredEditingFocusRowID?.uuidString ?? ""),
                 "required_row_materialized": .bool(
-                    requiredEditingEntryRowID.map { requiredID in
+                    requiredEditingFocusRowID.map { requiredID in
                         viewportResolution.range.contains { index in
                             subtitles[index].id == requiredID
                         }
@@ -150,8 +172,8 @@ struct SubtitleEditorPanelView: View {
                 "materialized_row_count": .int(viewportResolution.range.count),
                 "scroll_follow_source": .string(String(describing: scrollFollowSource))
             ],
-            flush: requiredEditingEntryRowID != nil,
-            minimumInterval: requiredEditingEntryRowID == nil ? 0.50 : 0
+            flush: requiredEditingFocusRowID != nil,
+            minimumInterval: requiredEditingFocusRowID == nil ? 0.50 : 0
         )
         BorderPanel(title: AppUIStrings.subtitleEditorPanelTitle, showsTitle: false, drawsBorder: false) {
             VStack(spacing: 0) {
@@ -471,7 +493,11 @@ struct SubtitleEditorPanelView: View {
                 isActive: isActive,
                 isSelected: isSelected,
                 isTimingOverlapping: isOverlapping,
-                hasLintFinding: lintedSubtitleIDs.contains(segment.id),
+                warningMessages: warningMessages(
+                    for: segment.id,
+                    isOverlapping: isOverlapping,
+                    isLowConfidence: lowConfidenceSubtitleIDs.contains(segment.id)
+                ),
                 isLowConfidence: lowConfidenceSubtitleIDs.contains(segment.id),
                 hasUnsavedTimingChange: unsavedSubtitleChanges.hasTimingHighlight(for: segment.id),
                 hasUnsavedTextChange: unsavedSubtitleChanges.hasTextChange(for: segment.id),
@@ -498,6 +524,7 @@ struct SubtitleEditorPanelView: View {
                 onKeyboardEscapePressed: onKeyboardEscapePressed,
                 onKeyboardReturnCommit: onKeyboardReturnCommit,
                 onContextAction: onSegmentContextAction,
+                onShowWarnings: onShowSubtitleWarnings,
                 markerFramesInSegment: markerFramesInSegment,
                 onMarkerFlagTap: onMarkerFlagTap,
                 onMarkerFlagDelete: onDeleteMarkersInSegment,
@@ -565,6 +592,23 @@ struct SubtitleEditorPanelView: View {
             .accessibilityLabel(appUILocalization.text(AppUIStrings.closeSubtitlesButtonTitle))
             .accessibilityIdentifier("button.subtitle_editor.close_subtitles")
         }
+    }
+
+    private func warningMessages(
+        for segmentID: UUID,
+        isOverlapping: Bool,
+        isLowConfidence: Bool
+    ) -> [String] {
+        var messages = subtitleLintFindings[segmentID]?.map(\.warningMessage) ?? []
+        if isOverlapping {
+            messages.insert("Subtitle timing overlaps another caption.", at: 0)
+        }
+        if isLowConfidence,
+           subtitleLintFindings[segmentID]?.contains(where: { $0.kind == .lowConfidence }) != true {
+            messages.append("Speech recognition confidence is low.")
+        }
+        var seen: Set<String> = []
+        return messages.filter { seen.insert($0).inserted }
     }
 
     // MARK: - Q1 subtitle search
@@ -753,7 +797,11 @@ struct SubtitleEditorPanelView: View {
         animated: Bool,
         source: SubtitleEditorScrollFollowSource
     ) {
-        switch SubtitleEditorScrollFollowPolicy.selectionFollowBehavior(source: source) {
+        let targetReason = visibleTarget?.id == id ? visibleTarget?.reason : nil
+        switch SubtitleEditorScrollFollowPolicy.selectionFollowBehavior(
+            source: source,
+            targetReason: targetReason
+        ) {
         case .center:
             guard let rowRange = rowVerticalRange(for: id) else { return }
             let centerY = (rowRange.minY + rowRange.maxY) / 2

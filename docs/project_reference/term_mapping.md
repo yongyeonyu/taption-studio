@@ -10,6 +10,7 @@
 | :--- | :--- | :--- |
 | **자막 에디터 행 / 텍스트 행** | [SubtitleEditorRowView.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/SubtitleEditorRowView.swift) | 좌측(또는 리스트 영역)에 나열된 자막 텍스트 행 및 입력창 |
 | **자막 에디터 / 자막 에디터 패널** | [SubtitleEditorPanelView.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/SubtitleEditorPanelView.swift) | 에디터 화면 좌측에 배치된 자막 리스트 패널. 스크롤, 자동 스크롤(Auto Scroll), 개별 자막 행들의 목록을 렌더링하고 상태를 관리하는 컨트롤러 뷰. |
+| **자막 스타일 미리보기 / 텍스트 높이** | `SubtitleStylePopupView.preview` / `SubtitleStyleVerticalPositionControlPolicy` / `SubtitleOverlayPresentationMetrics` | 자막 스타일 팝업의 체크무늬 미리보기와 세로 위치 조절값. 양수(`+`)는 영상 위쪽, 음수(`-`)는 아래쪽으로 이동하며, 플레이어와 출력에서도 영상 경계 밖까지 같은 좌표 의미를 유지합니다. |
 | **아이폰 자막 에디터 3줄** | `EditorWidgetLayoutBuilder.phoneVisibleSubtitleRowCount` / `EditorWidgetLayout+PadPortrait.swift` | iPhone 자막 에디터 viewport 높이를 표준 자막 행 3개 높이로 제한한다는 뜻. 전체 자막 목록과 원문 데이터는 유지되며 스크롤로 나머지 행을 편집한다. |
 | **아이폰 상단 삼선 메뉴 / Canvas 왼쪽 메뉴** | `PhoneVideoOverlayMainMenuButton` / `VideoPlayerPanelView.phoneTopMenuOverlay` | iPhone 영상 위젯의 Canvas 왼쪽에 놓이는 공용 프로젝트·편집 메뉴. Exit를 포함하며 중앙 재생·Canvas 제스처보다 높은 overlay touch 우선순위를 가진다. |
 | **AI Subtitle Studio LoRA/Deep 자막 기준** | `WhisperSubtitlePackagingProfile.koreanInitial` / `WhisperSubtitlePackagingPolicy` | 자동 자막 인식 결과에만 적용하는 clean-room 후처리 정책. 현재 기준은 16자 목표, 20자 LoRA floor, 24자 hard max, 5.5초, 10 CPS, 0.65초 발화 경계이며 짧은 인접 행 합침, 자연 문장부호 경계 우선 분리, 인식 결과의 ASCII 마침표 제거를 포함한다. 실제 데스크탑 사용자 코퍼스나 비어 있는 어댑터 출력 폴더는 앱에 반입하지 않는다. |

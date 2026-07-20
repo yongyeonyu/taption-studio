@@ -407,10 +407,10 @@
 "No projects yet" = "아직 프로젝트가 없습니다";
 "No subtitle edit to redo." = "다시 실행할 자막 편집이 없습니다.";
 "No subtitle edit to undo." = "실행 취소할 자막 편집이 없습니다.";
-"No subtitles loaded." = "불러온 자막이 없습니다.";
+"No Captions" = "자막이 없습니다.";
 "No supported files were provided." = "지원하는 파일이 없습니다.";
 "No usable Luma overlay row was found." = "사용할 수 있는 Luma 오버레이 행을 찾지 못했습니다.";
-"No video loaded." = "불러온 영상이 없습니다.";
+"No Video" = "영상이 없습니다.";
 "No waveform loaded." = "불러온 파형이 없습니다.";
 "None" = "없음";
 "Not Now" = "나중에";

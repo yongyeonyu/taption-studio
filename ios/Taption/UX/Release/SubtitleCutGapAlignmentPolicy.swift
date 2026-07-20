@@ -11,12 +11,14 @@ struct SubtitleCutGapAlignmentResult: Equatable, Sendable {
     let changedEdgeCount: Int
     let nearbyCutSnappedEdgeCount: Int
     let closedGapCount: Int
+    let repairedOverlapCount: Int
+    let reconciledSilenceCount: Int
     let cutAlignedGapCount: Int
     let vadAlignedGapCount: Int
     let midpointAlignedGapCount: Int
 
     var didChange: Bool {
-        changedEdgeCount > 0
+        changedEdgeCount > 0 || reconciledSilenceCount > 0
     }
 
     static func unchanged(_ subtitles: [SubtitleSegment]) -> SubtitleCutGapAlignmentResult {
@@ -25,6 +27,8 @@ struct SubtitleCutGapAlignmentResult: Equatable, Sendable {
             changedEdgeCount: 0,
             nearbyCutSnappedEdgeCount: 0,
             closedGapCount: 0,
+            repairedOverlapCount: 0,
+            reconciledSilenceCount: 0,
             cutAlignedGapCount: 0,
             vadAlignedGapCount: 0,
             midpointAlignedGapCount: 0
@@ -41,6 +45,32 @@ struct SubtitleCutGapAlignmentResult: Equatable, Sendable {
 /// untouched rather than moving either authoritative edge.
 enum SubtitleCutGapAlignmentPolicy {
     static let maximumShortGapSeconds: TimeInterval = 3.0
+
+    private enum NearbyCutEdge: Int, Hashable {
+        case start
+        case end
+    }
+
+    private struct NearbyCutEdgeKey: Hashable {
+        let offset: Int
+        let edge: NearbyCutEdge
+    }
+
+    private struct NearbyCutCandidate {
+        let cutFrame: Int
+        let offset: Int
+        let position: Int
+        let edge: NearbyCutEdge
+        let edgeFrame: Int
+
+        var distance: Int {
+            abs(edgeFrame - cutFrame)
+        }
+
+        var movesLeft: Bool {
+            edgeFrame > cutFrame
+        }
+    }
 
     static func align(
         _ subtitles: [SubtitleSegment],
@@ -98,42 +128,89 @@ enum SubtitleCutGapAlignmentPolicy {
 
         if alignsNearbyCutEdges, !sortedCuts.isEmpty {
             let threshold = max(0, nearbyCutSnapThresholdFrames)
-            for position in realOffsets.indices {
-                let offset = realOffsets[position]
-                guard var range = rangesByOffset[offset] else { continue }
-                let previousEnd = position > realOffsets.startIndex
-                    ? rangesByOffset[realOffsets[position - 1]]?.upperBound ?? 0
+            var candidates: [NearbyCutCandidate] = []
+            candidates.reserveCapacity(realOffsets.count * 2)
+            for (position, offset) in realOffsets.enumerated() {
+                guard let range = rangesByOffset[offset] else { continue }
+                if !cuts.contains(range.lowerBound) {
+                    for cutFrame in sortedCuts where abs(cutFrame - range.lowerBound) <= threshold {
+                        candidates.append(
+                            NearbyCutCandidate(
+                                cutFrame: cutFrame,
+                                offset: offset,
+                                position: position,
+                                edge: .start,
+                                edgeFrame: range.lowerBound
+                            )
+                        )
+                    }
+                }
+                if !cuts.contains(range.upperBound) {
+                    for cutFrame in sortedCuts where abs(cutFrame - range.upperBound) <= threshold {
+                        candidates.append(
+                            NearbyCutCandidate(
+                                cutFrame: cutFrame,
+                                offset: offset,
+                                position: position,
+                                edge: .end,
+                                edgeFrame: range.upperBound
+                            )
+                        )
+                    }
+                }
+            }
+            candidates.sort { lhs, rhs in
+                if lhs.distance != rhs.distance { return lhs.distance < rhs.distance }
+                // Owner rule: when both sides are equally close, pull the
+                // following/right edge leftward to the cut.
+                if lhs.movesLeft != rhs.movesLeft { return lhs.movesLeft }
+                if lhs.edge != rhs.edge { return lhs.edge == .start }
+                if lhs.cutFrame != rhs.cutFrame { return lhs.cutFrame < rhs.cutFrame }
+                return lhs.position < rhs.position
+            }
+
+            var claimedCuts = Set(
+                sortedCuts.filter { cutFrame in
+                    rangesByOffset.values.contains {
+                        $0.lowerBound == cutFrame || $0.upperBound == cutFrame
+                    }
+                }
+            )
+            var claimedEdges: Set<NearbyCutEdgeKey> = []
+
+            for candidate in candidates {
+                let edgeKey = NearbyCutEdgeKey(offset: candidate.offset, edge: candidate.edge)
+                guard !claimedCuts.contains(candidate.cutFrame),
+                      !claimedEdges.contains(edgeKey),
+                      var range = rangesByOffset[candidate.offset] else {
+                    continue
+                }
+                let previousEnd = candidate.position > realOffsets.startIndex
+                    ? rangesByOffset[realOffsets[candidate.position - 1]]?.upperBound ?? 0
                     : 0
-                let nextStart = position + 1 < realOffsets.endIndex
-                    ? rangesByOffset[realOffsets[position + 1]]?.lowerBound ?? resolvedTotalFrames
+                let nextStart = candidate.position + 1 < realOffsets.endIndex
+                    ? rangesByOffset[realOffsets[candidate.position + 1]]?.lowerBound
+                        ?? resolvedTotalFrames
                     : resolvedTotalFrames
 
-                if !cuts.contains(range.lowerBound),
-                   let snappedStart = nearestFrame(
-                    to: range.lowerBound,
-                    in: sortedCuts,
-                    maximumDistance: threshold,
-                    lowerBound: previousEnd,
-                    upperBound: range.upperBound - minimumDurationFrames
-                   ),
-                   snappedStart != range.lowerBound {
-                    range = snappedStart...range.upperBound
-                    nearbyCutSnappedEdgeCount += 1
+                switch candidate.edge {
+                case .start:
+                    guard candidate.cutFrame >= previousEnd,
+                          candidate.cutFrame <= range.upperBound - minimumDurationFrames else {
+                        continue
+                    }
+                    range = candidate.cutFrame...range.upperBound
+                case .end:
+                    guard candidate.cutFrame >= range.lowerBound + minimumDurationFrames,
+                          candidate.cutFrame <= nextStart else {
+                        continue
+                    }
+                    range = range.lowerBound...candidate.cutFrame
                 }
-
-                if !cuts.contains(range.upperBound),
-                   let snappedEnd = nearestFrame(
-                    to: range.upperBound,
-                    in: sortedCuts,
-                    maximumDistance: threshold,
-                    lowerBound: range.lowerBound + minimumDurationFrames,
-                    upperBound: nextStart
-                   ),
-                   snappedEnd != range.upperBound {
-                    range = range.lowerBound...snappedEnd
-                    nearbyCutSnappedEdgeCount += 1
-                }
-                rangesByOffset[offset] = range
+                rangesByOffset[candidate.offset] = range
+                claimedCuts.insert(candidate.cutFrame)
+                claimedEdges.insert(edgeKey)
+                nearbyCutSnappedEdgeCount += 1
             }
         }
 
@@ -149,6 +226,7 @@ enum SubtitleCutGapAlignmentPolicy {
         var cutAlignedGapCount = 0
         var vadAlignedGapCount = 0
         var midpointAlignedGapCount = 0
+        var repairedOverlapCount = 0
 
         guard realOffsets.count > 1 else {
             return makeResult(
@@ -158,6 +236,7 @@ enum SubtitleCutGapAlignmentPolicy {
                 finalRangesByOffset: rangesByOffset,
                 nearbyCutSnappedEdgeCount: nearbyCutSnappedEdgeCount,
                 closedGapCount: 0,
+                repairedOverlapCount: 0,
                 cutAlignedGapCount: 0,
                 vadAlignedGapCount: 0,
                 midpointAlignedGapCount: 0
@@ -172,28 +251,80 @@ enum SubtitleCutGapAlignmentPolicy {
                 continue
             }
             let gapFrames = rightRange.lowerBound - leftRange.upperBound
+            if gapFrames < 0 {
+                let preferredLowerBound = max(
+                    leftRange.lowerBound + minimumDurationFrames,
+                    rightRange.lowerBound
+                )
+                let preferredUpperBound = min(
+                    leftRange.upperBound,
+                    rightRange.upperBound - minimumDurationFrames
+                )
+                let fallbackLowerBound = max(leftRange.lowerBound + 1, rightRange.lowerBound)
+                let fallbackUpperBound = min(leftRange.upperBound, rightRange.upperBound - 1)
+                let targetBounds: ClosedRange<Int>?
+                if preferredLowerBound <= preferredUpperBound {
+                    targetBounds = preferredLowerBound...preferredUpperBound
+                } else if fallbackLowerBound <= fallbackUpperBound {
+                    // Corrupt external rows can be shorter than the normal
+                    // 0.1-second editing minimum. Preserve both rows at one
+                    // frame rather than leaving an overlap unresolved.
+                    targetBounds = fallbackLowerBound...fallbackUpperBound
+                } else {
+                    targetBounds = nil
+                }
+
+                guard let targetBounds else { continue }
+                let overlapMidpoint = rightRange.lowerBound
+                    + ((leftRange.upperBound - rightRange.lowerBound) / 2)
+                let targetFrame = nearestFrameInside(
+                    midpoint: overlapMidpoint,
+                    frames: sortedCuts,
+                    lowerBound: targetBounds.lowerBound,
+                    upperBound: targetBounds.upperBound
+                ) ?? nearestFrameInside(
+                    midpoint: overlapMidpoint,
+                    frames: vadFrames,
+                    lowerBound: targetBounds.lowerBound,
+                    upperBound: targetBounds.upperBound
+                ) ?? min(max(overlapMidpoint, targetBounds.lowerBound), targetBounds.upperBound)
+
+                rangesByOffset[leftOffset] = leftRange.lowerBound...targetFrame
+                rangesByOffset[rightOffset] = targetFrame...rightRange.upperBound
+                repairedOverlapCount += 1
+                continue
+            }
+
             guard gapFrames > 0, gapFrames <= maximumShortGapFrames else { continue }
 
             let midpoint = leftRange.upperBound + (gapFrames / 2)
             let leftIsExact = cuts.contains(leftRange.upperBound)
             let rightIsExact = cuts.contains(rightRange.lowerBound)
-            let target: (frame: Int, kind: SubtitleGapAlignmentTargetKind)?
+            if leftIsExact || rightIsExact {
+                // This cut already owns its closest subtitle edge. Do not pull
+                // the farther edge across the remaining silence.
+                continue
+            }
 
-            if leftIsExact, rightIsExact, leftRange.upperBound != rightRange.lowerBound {
-                // Both edges are authoritative but disagree. Never move either.
-                target = nil
-            } else if leftIsExact {
-                target = (leftRange.upperBound, .cutExact)
-            } else if rightIsExact {
-                target = (rightRange.lowerBound, .cutExact)
-            } else if let cut = nearestFrameInside(
+            if let cut = nearestFrameInside(
                 midpoint: midpoint,
                 frames: sortedCuts,
                 lowerBound: leftRange.upperBound,
                 upperBound: rightRange.lowerBound
             ) {
-                target = (cut, .cutExact)
-            } else if let vad = nearestFrameInside(
+                let leftDistance = cut - leftRange.upperBound
+                let rightDistance = rightRange.lowerBound - cut
+                if rightDistance <= leftDistance {
+                    rangesByOffset[rightOffset] = cut...rightRange.upperBound
+                } else {
+                    rangesByOffset[leftOffset] = leftRange.lowerBound...cut
+                }
+                cutAlignedGapCount += 1
+                continue
+            }
+
+            let target: (frame: Int, kind: SubtitleGapAlignmentTargetKind)
+            if let vad = nearestFrameInside(
                 midpoint: midpoint,
                 frames: vadFrames,
                 lowerBound: leftRange.upperBound,
@@ -204,8 +335,7 @@ enum SubtitleCutGapAlignmentPolicy {
                 target = (midpoint, .midpoint)
             }
 
-            guard let target,
-                  target.frame >= leftRange.lowerBound + minimumDurationFrames,
+            guard target.frame >= leftRange.lowerBound + minimumDurationFrames,
                   target.frame <= rightRange.upperBound - minimumDurationFrames else {
                 continue
             }
@@ -214,7 +344,7 @@ enum SubtitleCutGapAlignmentPolicy {
             closedGapCount += 1
             switch target.kind {
             case .cutExact:
-                cutAlignedGapCount += 1
+                break
             case .vad:
                 vadAlignedGapCount += 1
             case .midpoint:
@@ -229,30 +359,11 @@ enum SubtitleCutGapAlignmentPolicy {
             finalRangesByOffset: rangesByOffset,
             nearbyCutSnappedEdgeCount: nearbyCutSnappedEdgeCount,
             closedGapCount: closedGapCount,
+            repairedOverlapCount: repairedOverlapCount,
             cutAlignedGapCount: cutAlignedGapCount,
             vadAlignedGapCount: vadAlignedGapCount,
             midpointAlignedGapCount: midpointAlignedGapCount
         )
-    }
-
-    private static func nearestFrame(
-        to requested: Int,
-        in frames: [Int],
-        maximumDistance: Int,
-        lowerBound: Int,
-        upperBound: Int
-    ) -> Int? {
-        guard lowerBound <= upperBound else { return nil }
-        return frames
-            .lazy
-            .filter { $0 >= lowerBound && $0 <= upperBound }
-            .map { frame in (frame: frame, distance: abs(frame - requested)) }
-            .filter { $0.distance <= maximumDistance }
-            .min { lhs, rhs in
-                if lhs.distance != rhs.distance { return lhs.distance < rhs.distance }
-                return lhs.frame < rhs.frame
-            }?
-            .frame
     }
 
     private static func nearestFrameInside(
@@ -279,6 +390,7 @@ enum SubtitleCutGapAlignmentPolicy {
         finalRangesByOffset: [Int: ClosedRange<Int>],
         nearbyCutSnappedEdgeCount: Int,
         closedGapCount: Int,
+        repairedOverlapCount: Int,
         cutAlignedGapCount: Int,
         vadAlignedGapCount: Int,
         midpointAlignedGapCount: Int
@@ -291,18 +403,125 @@ enum SubtitleCutGapAlignmentPolicy {
             if originalRange.upperBound != finalRange.upperBound { changedEdgeCount += 1 }
             guard originalRange != finalRange else { continue }
             updated[offset] = subtitles[offset].updatingTiming(
-                start: FrameClockSync.time(for: finalRange.lowerBound, fps: fps),
-                end: FrameClockSync.time(for: finalRange.upperBound, fps: fps)
+                startFrame: finalRange.lowerBound,
+                endFrame: finalRange.upperBound,
+                fps: fps
             )
         }
+        let silenceReconciliation = reconcileSilenceRows(
+            in: updated,
+            fps: fps
+        )
         return SubtitleCutGapAlignmentResult(
-            subtitles: updated,
+            subtitles: silenceReconciliation.subtitles,
             changedEdgeCount: changedEdgeCount,
             nearbyCutSnappedEdgeCount: nearbyCutSnappedEdgeCount,
             closedGapCount: closedGapCount,
+            repairedOverlapCount: repairedOverlapCount,
+            reconciledSilenceCount: silenceReconciliation.changedCount,
             cutAlignedGapCount: cutAlignedGapCount,
             vadAlignedGapCount: vadAlignedGapCount,
             midpointAlignedGapCount: midpointAlignedGapCount
         )
+    }
+
+    /// Progressive Auto Caption keeps explicit silence placeholder rows in the
+    /// source document. Retiming a real caption must therefore reconcile those
+    /// rows in the same transaction; otherwise a stale placeholder can extend
+    /// across the caption's new cut-aligned edge.
+    private static func reconcileSilenceRows(
+        in subtitles: [SubtitleSegment],
+        fps: Double
+    ) -> (subtitles: [SubtitleSegment], changedCount: Int) {
+        let realRanges = subtitles
+            .filter { !$0.isGap }
+            .map { FrameClockSync.segmentFrameRange(for: $0, fps: fps) }
+            .sorted {
+                if $0.lowerBound != $1.lowerBound {
+                    return $0.lowerBound < $1.lowerBound
+                }
+                return $0.upperBound < $1.upperBound
+            }
+        guard !realRanges.isEmpty, subtitles.contains(where: \.isGap) else {
+            return (subtitles, 0)
+        }
+
+        var acceptedGapRanges: [ClosedRange<Int>] = []
+        var replacementsByID: [UUID: SubtitleSegment] = [:]
+        var removedGapIDs: Set<UUID> = []
+        var changedCount = 0
+
+        let orderedGaps = subtitles
+            .filter(\.isGap)
+            .sorted {
+                if $0.start != $1.start { return $0.start < $1.start }
+                if $0.end != $1.end { return $0.end < $1.end }
+                return $0.id.uuidString < $1.id.uuidString
+            }
+
+        for gap in orderedGaps {
+            let originalRange = FrameClockSync.segmentFrameRange(for: gap, fps: fps)
+            var freeRanges = [originalRange]
+
+            for occupiedRange in realRanges + acceptedGapRanges {
+                freeRanges = freeRanges.flatMap {
+                    subtract(occupiedRange, from: $0)
+                }
+                if freeRanges.isEmpty { break }
+            }
+
+            guard let retainedRange = freeRanges.max(by: { lhs, rhs in
+                let leftCount = lhs.upperBound - lhs.lowerBound
+                let rightCount = rhs.upperBound - rhs.lowerBound
+                if leftCount != rightCount { return leftCount < rightCount }
+                return lhs.lowerBound > rhs.lowerBound
+            }) else {
+                removedGapIDs.insert(gap.id)
+                changedCount += 1
+                continue
+            }
+
+            acceptedGapRanges.append(retainedRange)
+            acceptedGapRanges.sort {
+                if $0.lowerBound != $1.lowerBound {
+                    return $0.lowerBound < $1.lowerBound
+                }
+                return $0.upperBound < $1.upperBound
+            }
+            guard retainedRange != originalRange else { continue }
+
+            replacementsByID[gap.id] = gap.updatingTiming(
+                startFrame: retainedRange.lowerBound,
+                endFrame: retainedRange.upperBound,
+                fps: fps
+            )
+            changedCount += 1
+        }
+
+        guard changedCount > 0 else { return (subtitles, 0) }
+        let reconciled = subtitles.compactMap { segment -> SubtitleSegment? in
+            if removedGapIDs.contains(segment.id) { return nil }
+            return replacementsByID[segment.id] ?? segment
+        }
+        return (reconciled, changedCount)
+    }
+
+    private static func subtract(
+        _ occupied: ClosedRange<Int>,
+        from source: ClosedRange<Int>
+    ) -> [ClosedRange<Int>] {
+        guard occupied.lowerBound < source.upperBound,
+              occupied.upperBound > source.lowerBound else {
+            return [source]
+        }
+
+        var remaining: [ClosedRange<Int>] = []
+        if occupied.lowerBound > source.lowerBound {
+            remaining.append(source.lowerBound...min(occupied.lowerBound, source.upperBound))
+        }
+        if occupied.upperBound < source.upperBound {
+            remaining.append(max(occupied.upperBound, source.lowerBound)...source.upperBound)
+        }
+        return remaining.filter { $0.upperBound > $0.lowerBound }
     }
 }

@@ -10,7 +10,12 @@ extension SubtitleStylePopupView {
             sliderRow(uiText(AppUIStrings.subtitleStyleFontSizeTitle), value: $draft.fontSize, range: 10...100, step: 1)
             alignmentRow
             stepperRow(uiText(AppUIStrings.subtitleStyleLineSpacingTitle), value: $draft.lineSpacing, range: 0...50, step: 1)
-            stepperRow(uiText(AppUIStrings.subtitleStyleVerticalPositionTitle), value: $draft.verticalOffset, range: -80...80, step: 5)
+            stepperRow(
+                uiText(AppUIStrings.subtitleStyleVerticalPositionTitle),
+                value: verticalPositionControlBinding,
+                range: SubtitleStyleVerticalPositionControlPolicy.displayedRange,
+                step: 5
+            )
             Toggle(uiText(AppUIStrings.subtitleStyleBoldTitle), isOn: $draft.isBold)
                 .toggleStyle(.switch)
                 .foregroundStyle(Color.white.opacity(0.86))
@@ -20,6 +25,21 @@ extension SubtitleStylePopupView {
                 recommendations: Self.textColorRecommendations
             )
         }
+    }
+
+    private var verticalPositionControlBinding: Binding<Int> {
+        Binding(
+            get: {
+                SubtitleStyleVerticalPositionControlPolicy.displayedValue(
+                    storedOffset: draft.verticalOffset
+                )
+            },
+            set: { displayedValue in
+                draft.verticalOffset = SubtitleStyleVerticalPositionControlPolicy.storedOffset(
+                    displayedValue: displayedValue
+                )
+            }
+        )
     }
 
     var fontRow: some View {

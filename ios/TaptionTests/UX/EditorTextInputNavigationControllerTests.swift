@@ -983,6 +983,22 @@ struct EditorTextInputNavigationControllerTests {
         #expect(retainedInputs.isEmpty)
     }
 
+    @MainActor
+    @Test func softwareKeyboardDismissResponderCallbackRoutesAndClears() {
+        let controller = EditorTextInputNavigationController()
+        var receivedSources: [String] = []
+        controller.onSoftwareKeyboardDismissRequested = { source in
+            receivedSources.append(source)
+        }
+
+        controller.requestSoftwareKeyboardDismissFromResponder(source: "test")
+        #expect(receivedSources == ["test"])
+
+        controller.clearLifecycleCallbacks()
+        controller.requestSoftwareKeyboardDismissFromResponder(source: "stale")
+        #expect(receivedSources == ["test"])
+    }
+
     /// Sync's contract after the swallowed-hide-press fix: it clears stale
     /// transfer state and resolves the entry through the CALLER'S FALLBACK —
     /// every production caller passes one rooted in selectedSubtitleID /

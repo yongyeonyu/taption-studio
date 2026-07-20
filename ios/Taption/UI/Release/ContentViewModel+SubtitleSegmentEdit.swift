@@ -2,6 +2,30 @@ import Foundation
 
 // MARK: - Subtitle Segment Edit Extension
 extension ContentViewModel {
+    func presentSubtitleWarningDetails(
+        segmentID: UUID,
+        displayIndex: Int,
+        warningMessages: [String]
+    ) {
+        guard let message = SubtitleEditorRowWarningPresentation.statusMessage(
+            displayIndex: displayIndex,
+            warningMessages: warningMessages
+        ) else {
+            return
+        }
+
+        statusMessage = message
+        logAutomation(
+            "subtitle_warning_details_presented",
+            fields: [
+                "segment_id": .string(segmentID.uuidString),
+                "display_index": .int(displayIndex),
+                "warning_count": .int(warningMessages.count),
+                "status": .string("ok")
+            ]
+        )
+    }
+
     func updateSubtitleText(for segmentID: UUID, to newText: String) {
         guard let current = subtitle(for: segmentID) else { return }
 

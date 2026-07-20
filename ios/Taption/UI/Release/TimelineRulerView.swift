@@ -282,6 +282,15 @@ struct TimelineRulerView: View {
                     return
                 }
                 if let marker = gesture.marker {
+                    AutomationLogger.shared.log(
+                        "timeline_marker_ruler_tapped",
+                        fields: [
+                            "marker_id": .string(marker.id),
+                            "frame": .int(marker.frame),
+                            "marker_count": .int(markers.count),
+                            "retained_window_active": .bool(retainedWindow != nil)
+                        ]
+                    )
                     onMarkerTap(marker)
                     return
                 }

@@ -115,4 +115,39 @@ struct SubtitleTimelineRowsSortedHintTests {
             #expect(rows[index - 1].start <= rows[index].start)
         }
     }
+
+    @Test func projectedRowsReuseRangesWithoutChangingFractionalFPSOutput() {
+        let fractionalFPS = 60_000.0 / 1_001.0
+        let segments = [
+            SubtitleSegment(index: 3, start: 4.017, end: 5.503, text: "C"),
+            SubtitleSegment(index: 1, start: 0.137, end: 1.119, text: "A"),
+            SubtitleSegment(index: 2, start: 2.011, end: 3.997, text: "B")
+        ]
+        let frameRanges = segments.map {
+            FrameClockSync.segmentFrameRange(for: $0, fps: fractionalFPS)
+        }
+        let projected = SubtitleTimelineRows.projectedRows(
+            for: segments,
+            precomputedFrameRanges: frameRanges,
+            duration: 8.0,
+            fps: fractionalFPS,
+            includeLeading: true,
+            includeTrailing: true
+        )
+        let legacyRows = SubtitleTimelineRows.rows(
+            for: segments,
+            duration: 8.0,
+            fps: fractionalFPS,
+            includeLeading: true,
+            includeTrailing: true
+        )
+
+        #expect(projected.rows == legacyRows)
+        #expect(
+            projected.frameRanges
+                == legacyRows.map {
+                    FrameClockSync.segmentFrameRange(for: $0, fps: fractionalFPS)
+                }
+        )
+    }
 }

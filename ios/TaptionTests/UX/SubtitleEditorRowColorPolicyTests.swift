@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 
 @testable import Taption
@@ -6,6 +7,73 @@ struct SubtitleEditorRowColorPolicyTests {
     @Test func rowWarningStaysCompactImmediatelyBeforeDeleteControl() {
         #expect(SubtitleEditorRowWarningPresentation.iconPointSize == 9)
         #expect(SubtitleEditorRowWarningPresentation.reservedWidth == 14)
+        #expect(SubtitleEditorRowWarningPresentation.popoverWidth == 300)
+    }
+
+    @Test func overlapWarningUsesCriticalPresentation() {
+        #expect(
+            SubtitleEditorRowWarningPresentation.severity(
+                isTimingOverlapping: true
+            ) == .critical
+        )
+        #expect(
+            SubtitleEditorRowWarningPresentation.severity(
+                isTimingOverlapping: false
+            ) == .warning
+        )
+    }
+
+    @Test func warningDetailsAreNumberedAndStatusMessageIncludesEveryReason() {
+        let messages = [
+            "Subtitle timing overlaps another caption.",
+            "Caption wraps to 2 lines on the Canvas."
+        ]
+
+        #expect(
+            SubtitleEditorRowWarningPresentation.numberedDetails(messages) ==
+                "1. Subtitle timing overlaps another caption.\n"
+                + "2. Caption wraps to 2 lines on the Canvas."
+        )
+        #expect(
+            SubtitleEditorRowWarningPresentation.statusMessage(
+                displayIndex: 7,
+                warningMessages: messages
+            ) ==
+                "Subtitle 7 warning: Subtitle timing overlaps another caption. "
+                + "• Caption wraps to 2 lines on the Canvas."
+        )
+        #expect(
+            SubtitleEditorRowWarningPresentation.statusMessage(
+                displayIndex: 7,
+                warningMessages: []
+            ) == nil
+        )
+    }
+
+    @Test func warningControlUsesCompactPopoverAndForwardsEveryReason() throws {
+        let testFileURL = URL(fileURLWithPath: #filePath)
+        let sourceRoot = testFileURL
+            .deletingLastPathComponent() // UX/
+            .deletingLastPathComponent() // TaptionTests/
+            .deletingLastPathComponent() // ios/
+        let componentsSource = try String(
+            contentsOf: sourceRoot.appendingPathComponent(
+                "Taption/UI/Release/SubtitleEditorRowComponents.swift"
+            ),
+            encoding: .utf8
+        )
+        let rowSource = try String(
+            contentsOf: sourceRoot.appendingPathComponent(
+                "Taption/UI/Release/SubtitleEditorRowView.swift"
+            ),
+            encoding: .utf8
+        )
+
+        #expect(componentsSource.contains("onShowWarnings(segment.id, displayIndex, warningMessages)"))
+        #expect(componentsSource.contains(".popover("))
+        #expect(componentsSource.contains(".presentationCompactAdaptation(.popover)"))
+        #expect(componentsSource.contains("popover.subtitle_warning"))
+        #expect(!rowSource.contains(".alert(\"Subtitle Warning\""))
     }
 
     @Test

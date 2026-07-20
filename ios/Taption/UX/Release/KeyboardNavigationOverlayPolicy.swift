@@ -753,6 +753,7 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
         hasEditingSession: Bool,
         keyboardWasVisibleDuringTextEditingSession: Bool,
         activeTextViewIsFirstResponder: Bool,
+        keyboardRetentionTextFieldIsFirstResponder: Bool = false,
         isHardwareKeyboardActive: Bool,
         isFloatingNavigationInteractionActive: Bool,
         hasPendingSubtitleEditorTransfer: Bool,
@@ -772,7 +773,16 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
             // tears the text view down first and then emits willHide with no
             // registered responder. Treating that detached notification as a
             // user action exits editing and makes the next pencil tap re-enter.
-            && activeTextViewIsFirstResponder
+            //
+            // A settled edit can intentionally park first responder ownership
+            // on the retention field while the visible row is virtualized. The
+            // iPad hide key then arrives with that field still owning the
+            // keyboard. Treat it as the same genuine user action; navigation,
+            // drag and scroll churn remains protected by the blockers below.
+            && (
+                activeTextViewIsFirstResponder
+                || keyboardRetentionTextFieldIsFirstResponder
+            )
             && !isHardwareKeyboardActive
             && !isFloatingNavigationInteractionActive
             && !hasPendingSubtitleEditorTransfer

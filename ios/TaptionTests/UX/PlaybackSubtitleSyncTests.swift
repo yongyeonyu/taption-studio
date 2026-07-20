@@ -2,6 +2,23 @@ import Testing
 @testable import Taption
 
 struct PlaybackSubtitleSyncTests {
+    @Test func precomputedFrameRangesBuildEquivalentSegmentIndex() {
+        let fps = 60_000.0 / 1_001.0
+        let subtitles = [
+            SubtitleSegment(index: 3, start: 4.017, end: 5.503, text: "C"),
+            SubtitleSegment(index: 1, start: 0.137, end: 1.119, text: "A"),
+            SubtitleSegment(index: 2, start: 2.011, end: 3.997, text: "B")
+        ]
+        let frameRanges = subtitles.map {
+            FrameClockSync.segmentFrameRange(for: $0, fps: fps)
+        }
+
+        #expect(
+            FrameClockSegmentIndex(subtitles: subtitles, frameRanges: frameRanges)
+                == FrameClockSegmentIndex(subtitles: subtitles, fps: fps)
+        )
+    }
+
     @Test func findsActiveSubtitleByFrameIncludingSilenceRows() {
         let gap = SubtitleSegment(index: 0, start: 0, end: 1, text: "", isGap: true)
         let first = SubtitleSegment(index: 1, start: 1, end: 2, text: "First")

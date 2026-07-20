@@ -409,6 +409,18 @@ struct SubtitleEditorScrollFollowPolicyTests {
         #expect(padding > 0)
         #expect(
             SubtitleEditorScrollFollowPolicy.selectionFollowBehavior(
+                source: .timelineTrackpad,
+                targetReason: .editingSubtitleEditor
+            ) == .center
+        )
+        #expect(
+            SubtitleEditorScrollFollowPolicy.selectionFollowBehavior(
+                source: .timelineTrackpad,
+                targetReason: .editingTimeline
+            ) == .center
+        )
+        #expect(
+            SubtitleEditorScrollFollowPolicy.selectionFollowBehavior(
                 source: .editorSelection
             ) == .center
         )

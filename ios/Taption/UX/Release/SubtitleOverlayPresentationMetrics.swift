@@ -107,7 +107,10 @@ enum SubtitleOverlayPresentationMetrics {
         containerWidth: CGFloat,
         containerHeight: CGFloat
     ) -> CGFloat {
-        CGFloat(baseOffset) * heightScale(for: containerHeight)
+        guard containerHeight.isFinite, containerHeight > 0 else {
+            return CGFloat(baseOffset)
+        }
+        return CGFloat(baseOffset) * (containerHeight / baselineHeight)
     }
 
     nonisolated static func backgroundMargin(
@@ -212,11 +215,31 @@ enum SubtitleOverlayPresentationMetrics {
     ) -> CGFloat {
         let marginY = max(4, backgroundMargin / 2)
         let restingY = renderHeight - textHeight - marginY
-        let shiftedY = restingY - verticalOffset
-        return max(0, min(shiftedY, max(0, renderHeight - textHeight)))
+        // Positive values move toward the top of the video. Do not clamp the
+        // origin to the render bounds: the style control must keep moving the
+        // subtitle after it crosses either edge so it can leave the frame.
+        return restingY - verticalOffset
     }
 
     nonisolated private static func even(_ value: Int) -> Int {
         value.isMultiple(of: 2) ? value : value + 1
+    }
+}
+
+enum SubtitleStyleVerticalPositionControlPolicy {
+    nonisolated static let displayedRange = SubtitleStyleSettings.supportedVerticalOffsetRange
+
+    /// Persisted offsets and the visible control both use positive-up video
+    /// coordinates: increasing the displayed value moves text toward the top.
+    nonisolated static func displayedValue(storedOffset: Int) -> Int {
+        clamped(storedOffset)
+    }
+
+    nonisolated static func storedOffset(displayedValue: Int) -> Int {
+        clamped(displayedValue)
+    }
+
+    private nonisolated static func clamped(_ value: Int) -> Int {
+        min(displayedRange.upperBound, max(displayedRange.lowerBound, value))
     }
 }

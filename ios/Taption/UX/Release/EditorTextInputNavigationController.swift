@@ -102,6 +102,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     var onMoveUp: (() -> Void)?
     var onMoveDown: (() -> Void)?
     var onKeyboardRetentionTextInput: ((UUID, String) -> Void)?
+    var onSoftwareKeyboardDismissRequested: ((String) -> Void)?
 
     func register(
         textView: SubtitleMultilineUITextView,
@@ -450,6 +451,17 @@ final class EditorTextInputNavigationController: ObservableObject {
         onMoveUp = nil
         onMoveDown = nil
         onKeyboardRetentionTextInput = nil
+        onSoftwareKeyboardDismissRequested = nil
+    }
+
+    func requestSoftwareKeyboardDismissFromResponder(source: String) {
+        let _ = logKeyboardLifecycleFunction()
+        logLifecycle(
+            phase: "software_keyboard_dismiss_requested_from_responder",
+            fields: ["source": .string(source)],
+            flush: true
+        )
+        onSoftwareKeyboardDismissRequested?(source)
     }
 
     private func clearActiveRegistration() {

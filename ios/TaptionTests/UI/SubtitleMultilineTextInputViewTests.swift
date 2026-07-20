@@ -474,6 +474,8 @@ struct SubtitleMultilineTextInputViewTests {
         let textView = SubtitleMultilineUITextView()
         textView.onReturnWithoutShift = {}
         textView.shouldBlockResignFirstResponder = { true }
+        textView.onUserRequestedKeyboardDismiss = {}
+        textView.shouldTreatBlockedResignAsUserKeyboardDismiss = { true }
         textView.onMoveUp = {}
         textView.onMoveDown = {}
         textView.onTabPressed = {}
@@ -483,9 +485,43 @@ struct SubtitleMultilineTextInputViewTests {
         #expect(coordinator.isDismantled)
         #expect(textView.onReturnWithoutShift == nil)
         #expect(textView.shouldBlockResignFirstResponder == nil)
+        #expect(textView.onUserRequestedKeyboardDismiss == nil)
+        #expect(textView.shouldTreatBlockedResignAsUserKeyboardDismiss == nil)
         #expect(textView.onMoveUp == nil)
         #expect(textView.onMoveDown == nil)
         #expect(textView.onTabPressed == nil)
+    }
+
+    @MainActor
+    @Test func blockedSystemResignRoutesUserKeyboardHideRequest() async {
+        let textView = SubtitleMultilineUITextView()
+        var dismissRequestCount = 0
+        textView.shouldBlockResignFirstResponder = { true }
+        textView.shouldTreatBlockedResignAsUserKeyboardDismiss = { true }
+        textView.onUserRequestedKeyboardDismiss = {
+            dismissRequestCount += 1
+        }
+
+        #expect(!textView.resignFirstResponder())
+        await Task.yield()
+
+        #expect(dismissRequestCount == 1)
+    }
+
+    @MainActor
+    @Test func programmaticFocusResignPreservesPersistentEditingSession() async {
+        let textView = SubtitleMultilineUITextView()
+        var dismissRequestCount = 0
+        textView.shouldBlockResignFirstResponder = { true }
+        textView.shouldTreatBlockedResignAsUserKeyboardDismiss = { true }
+        textView.onUserRequestedKeyboardDismiss = {
+            dismissRequestCount += 1
+        }
+
+        #expect(!textView.resignFirstResponderForFocusStateUpdate())
+        await Task.yield()
+
+        #expect(dismissRequestCount == 0)
     }
 
     @MainActor

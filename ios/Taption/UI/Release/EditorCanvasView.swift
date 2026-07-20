@@ -60,8 +60,9 @@ struct EditorCanvasView: View {
     let selectedSubtitleID: UUID?
     let subtitleEditHistoryFocusTarget: SubtitleEditHistoryFocusTarget?
     let overlappingSubtitleIDs: Set<UUID>
-    let lintedSubtitleIDs: Set<UUID>
+    let subtitleLintFindings: [UUID: [SubtitleLintFinding]]
     var lowConfidenceSubtitleIDs: Set<UUID> = []
+    let onShowSubtitleWarnings: (UUID, Int, [String]) -> Void
     let unsavedSubtitleChanges: SubtitleUnsavedChangeSet
     let hasUnsavedPersistenceMetadataChanges: Bool
     let timelineTotalFrames: Int
@@ -1207,6 +1208,9 @@ struct EditorCanvasView: View {
         textInputNavigationController.onKeyboardRetentionTextInput = { segmentID, text in
             self.handleKeyboardRetentionTextInput(segmentID: segmentID, text: text)
         }
+        textInputNavigationController.onSoftwareKeyboardDismissRequested = { source in
+            self.handleSoftwareKeyboardDismissRequestedFromResponder(source: source)
+        }
     }
 
     private var globalKeyboardShortcutOverlay: some View {
@@ -1713,6 +1717,8 @@ struct EditorCanvasView: View {
             hasEditingSession: hasEditingSessionAtHide,
             keyboardWasVisibleDuringTextEditingSession: keyboardWasVisibleDuringTextEditingSession,
             activeTextViewIsFirstResponder: activeTextViewIsFirstResponder,
+            keyboardRetentionTextFieldIsFirstResponder:
+                keyboardRetentionTextFieldIsFirstResponder,
             isHardwareKeyboardActive: isHardwareKeyboardActiveForInputRouting,
             isFloatingNavigationInteractionActive: textInputNavigationController.isKeyboardNavigationInteractionActive,
             hasPendingSubtitleEditorTransfer: textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil,

@@ -158,6 +158,7 @@ extension ContentViewModel {
             return
         }
         statusMessage = AppUIStrings.localProjectSavingMessage
+        refreshSubtitleLintForCurrentDocument(includeSemanticReview: true)
         explicitProjectSaveTask = Task { @MainActor [weak self] in
             guard let self else { return }
             _ = await self.saveCurrentProjectAsFCPXMLForSaveAction(reason: reason)

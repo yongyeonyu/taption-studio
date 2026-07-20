@@ -52,7 +52,7 @@ struct SubtitleStyleSettingsTests {
             alignment: .right,
             iconAlignmentMode: .longestLine,
             lineSpacing: -4,
-            verticalOffset: 500,
+            verticalOffset: 900,
             isBold: false,
             textColorHex: "00b7ff",
             borderColorHex: "bad",
@@ -91,7 +91,7 @@ struct SubtitleStyleSettingsTests {
         #expect(style.alignment == .right)
         #expect(style.iconAlignmentMode == .longestLine)
         #expect(style.lineSpacing == 0)
-        #expect(style.verticalOffset == 80)
+        #expect(style.verticalOffset == 720)
         #expect(style.textColorHex == "#00B7FF")
         #expect(style.borderColorHex == "#000000")
         #expect(style.borderWidth == 0)

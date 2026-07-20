@@ -14,6 +14,11 @@ enum SubtitleBoundaryDragBehavior: String, Sendable {
 enum SubtitleTimelineRows {
     static let silenceSource = "silence"
 
+    struct ProjectedRows {
+        let rows: [SubtitleSegment]
+        let frameRanges: [ClosedRange<Int>]
+    }
+
     static func rows(
         for segments: [SubtitleSegment],
         duration: TimeInterval,
@@ -22,25 +27,65 @@ enum SubtitleTimelineRows {
         includeTrailing: Bool = false,
         assumeSortedByStartTime: Bool = false
     ) -> [SubtitleSegment] {
+        projectedRows(
+            for: segments,
+            precomputedFrameRanges: nil,
+            duration: duration,
+            fps: fps,
+            includeLeading: includeLeading,
+            includeTrailing: includeTrailing,
+            assumeSortedByStartTime: assumeSortedByStartTime
+        ).rows
+    }
+
+    /// Builds synthetic silence rows and their frame projections together.
+    ///
+    /// The cold timeline cache already needs the real-caption projections for
+    /// its extent and displayed index. Reusing them here, and returning the
+    /// synthetic-row projections, prevents the same timestamps from being
+    /// quantized again by every downstream index.
+    static func projectedRows(
+        for segments: [SubtitleSegment],
+        precomputedFrameRanges: [ClosedRange<Int>]?,
+        duration: TimeInterval,
+        fps: Double,
+        includeLeading: Bool = true,
+        includeTrailing: Bool = false,
+        assumeSortedByStartTime: Bool = false
+    ) -> ProjectedRows {
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
         // Cold-rebuild reduction: callers that already proved start-time order
         // (one shared check per rebuild) pass the hint so each stage skips its
         // own O(n) re-verification. `false` preserves the legacy behavior.
-        let sortedSegments = (assumeSortedByStartTime || areSortedByStartTime(segments))
-            ? segments
-            : sortedSubtitleSegments(segments)
+        let inputIsSorted = assumeSortedByStartTime || areSortedByStartTime(segments)
+        let orderedOffsets: [Int]? = inputIsSorted
+            ? nil
+            : segments.indices.sorted { lhs, rhs in
+                sortedSubtitleSegmentsComparator(segments[lhs], segments[rhs])
+            }
+        let sourceFrameRanges: [ClosedRange<Int>]
+        if let precomputedFrameRanges,
+           precomputedFrameRanges.count == segments.count {
+            sourceFrameRanges = precomputedFrameRanges
+        } else {
+            sourceFrameRanges = segments.map {
+                FrameClockSync.segmentFrameRange(for: $0, fps: normalizedFPS)
+            }
+        }
         let durationFrames = FrameClockSync.frameCount(duration: duration, fps: normalizedFPS)
 
         var displayRows: [SubtitleSegment] = []
         displayRows.reserveCapacity(segments.count * 2 + (includeTrailing ? 1 : 0))
+        var displayFrameRanges: [ClosedRange<Int>] = []
+        displayFrameRanges.reserveCapacity(displayRows.capacity)
         var cursorFrame = 0
 
-        for segment in sortedSegments {
-            let startFrame = FrameClockSync.frame(for: segment.start, fps: normalizedFPS, mode: .nearest)
-            let endFrame = max(
-                startFrame + 1,
-                FrameClockSync.frame(for: segment.end, fps: normalizedFPS, mode: .nearest)
-            )
+        for position in segments.indices {
+            let sourceOffset = orderedOffsets?[position] ?? position
+            let segment = segments[sourceOffset]
+            let sourceFrameRange = sourceFrameRanges[sourceOffset]
+            let startFrame = sourceFrameRange.lowerBound
+            let endFrame = sourceFrameRange.upperBound
             if startFrame > cursorFrame, includeLeading || cursorFrame > 0 {
                 displayRows.append(
                     silenceSegment(
@@ -50,8 +95,10 @@ enum SubtitleTimelineRows {
                         index: displayRows.count + 1
                     )
                 )
+                displayFrameRanges.append(cursorFrame...startFrame)
             }
             displayRows.append(segment)
+            displayFrameRanges.append(sourceFrameRange)
             cursorFrame = max(cursorFrame, endFrame)
         }
 
@@ -65,9 +112,13 @@ enum SubtitleTimelineRows {
                     index: displayRows.count + 1
                 )
             )
+            displayFrameRanges.append(cursorFrame...totalFrames)
         }
 
-        return displayRows
+        return ProjectedRows(
+            rows: displayRows,
+            frameRanges: displayFrameRanges
+        )
     }
 
     static func silenceSegment(startFrame: Int, endFrame: Int, fps: Double, index: Int) -> SubtitleSegment {
@@ -194,72 +245,96 @@ enum SubtitleTimelineRows {
                     assumeSortedByStartTime: assumeSortedByStartTime
                 )
             } ?? segments)
+        let validSegments = sourceSegments.filter {
+            $0.start.isFinite && $0.end.isFinite && $0.end > $0.start
+        }
+        guard validSegments.count > 1 else { return [] }
         let realSegments = sourceSegments.filter {
             !$0.isGap && $0.start.isFinite && $0.end.isFinite && $0.end > $0.start
         }
-        guard realSegments.count > 1 else { return [] }
         // A filtered subsequence of start-time-ordered input stays ordered, so
         // the caller's sorted hint carries through to the sweep input.
         let sortedSegments = (assumeSortedByStartTime || areSortedByStartTime(realSegments))
             ? realSegments
             : realSegments.sorted(by: sortedSubtitleSegmentsComparator)
 
-        let sameStartConflicts = sameStartConflicts(in: sortedSegments, fps: normalizedFPS)
         var overlappingIDs = Set<UUID>()
-        var active: [ActiveOverlapSegment] = []
+        if realSegments.count > 1 {
+            let sameStartConflicts = sameStartConflicts(in: sortedSegments, fps: normalizedFPS)
+            var active: [ActiveOverlapSegment] = []
 
-        for segment in sortedSegments {
-            let segmentStart = startKey(for: segment.start, fps: normalizedFPS)
-            var activeWriteIndex = 0
-            for activeIndex in 0..<active.count {
-                if active[activeIndex].end > segment.start {
-                    active[activeWriteIndex] = active[activeIndex]
-                    activeWriteIndex += 1
+            for segment in sortedSegments {
+                let segmentStart = startKey(for: segment.start, fps: normalizedFPS)
+                var activeWriteIndex = 0
+                for activeIndex in 0..<active.count {
+                    if active[activeIndex].end > segment.start {
+                        active[activeWriteIndex] = active[activeIndex]
+                        activeWriteIndex += 1
+                    }
                 }
-            }
-            if activeWriteIndex < active.count {
-                active.removeLast(active.count - activeWriteIndex)
-            }
+                if activeWriteIndex < active.count {
+                    active.removeLast(active.count - activeWriteIndex)
+                }
 
-            if activeWriteIndex > 0 {
-                let segmentIsSameStartConflict = sameStartConflicts[segment.id] != nil
-                var hasConflict = false
-                var hasActiveSameStartConflict = false
+                if activeWriteIndex > 0 {
+                    let segmentIsSameStartConflict = sameStartConflicts[segment.id] != nil
+                    var hasConflict = false
+                    var hasActiveSameStartConflict = false
 
-                for index in 0..<activeWriteIndex {
-                    let activeSegment = active[index]
-                    if activeSegment.sameStartConflict {
-                        hasActiveSameStartConflict = true
+                    for index in 0..<activeWriteIndex {
+                        let activeSegment = active[index]
+                        if activeSegment.sameStartConflict {
+                            hasActiveSameStartConflict = true
+                        }
+
+                        let isConflict = segmentIsSameStartConflict
+                            || !activeSegment.sameStartConflict
+                            || segmentStart == activeSegment.startKey
+                            || activeSegment.sameStartConflictClearsAt.map { segment.start < $0 } == true
+                        if !isConflict {
+                            continue
+                        }
+
+                        hasConflict = true
+                        overlappingIDs.insert(segment.id)
+                        overlappingIDs.insert(activeSegment.id)
                     }
 
-                    let isConflict = segmentIsSameStartConflict
-                        || !activeSegment.sameStartConflict
-                        || segmentStart == activeSegment.startKey
-                        || activeSegment.sameStartConflictClearsAt.map { segment.start < $0 } == true
-                    if !isConflict {
-                        continue
+                    if !hasConflict && hasActiveSameStartConflict {
+                        for index in 0..<activeWriteIndex where active[index].sameStartConflict {
+                            overlappingIDs.insert(active[index].id)
+                        }
                     }
+                }
 
-                    hasConflict = true
+                active.append(
+                    ActiveOverlapSegment(
+                        id: segment.id,
+                        end: segment.end,
+                        startKey: segmentStart,
+                        sameStartConflictClearsAt: sameStartConflicts[segment.id]?.clearsAt
+                    )
+                )
+            }
+        }
+
+        // Silence rows are real editor entries during progressive recognition.
+        // Treat any strict overlap involving a silence row as a conflict while
+        // retaining the specialized same-start behavior above for real captions.
+        if validSegments.contains(where: \.isGap) {
+            let orderedValidSegments = (assumeSortedByStartTime || areSortedByStartTime(validSegments))
+                ? validSegments
+                : validSegments.sorted(by: sortedSubtitleSegmentsComparator)
+            var activeWithGaps: [(id: UUID, end: TimeInterval, isGap: Bool)] = []
+            for segment in orderedValidSegments {
+                activeWithGaps.removeAll { $0.end <= segment.start }
+                for activeSegment in activeWithGaps
+                where segment.isGap || activeSegment.isGap {
                     overlappingIDs.insert(segment.id)
                     overlappingIDs.insert(activeSegment.id)
                 }
-
-                if !hasConflict && hasActiveSameStartConflict {
-                    for index in 0..<activeWriteIndex where active[index].sameStartConflict {
-                        overlappingIDs.insert(active[index].id)
-                    }
-                }
+                activeWithGaps.append((segment.id, segment.end, segment.isGap))
             }
-
-            active.append(
-                ActiveOverlapSegment(
-                    id: segment.id,
-                    end: segment.end,
-                    startKey: segmentStart,
-                    sameStartConflictClearsAt: sameStartConflicts[segment.id]?.clearsAt
-                )
-            )
         }
 
         return overlappingIDs

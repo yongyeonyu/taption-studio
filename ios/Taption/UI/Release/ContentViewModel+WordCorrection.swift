@@ -194,12 +194,13 @@ extension ContentViewModel {
     /// The actual scan runs on a utility executor after the edit settles.
     func scheduleSubtitleLintRefresh(
         before: [SubtitleSegment],
-        after: [SubtitleSegment]
+        after: [SubtitleSegment],
+        includeSemanticReview: Bool = false
     ) {
         subtitleLintRefreshTask?.cancel()
         let revision = subtitleSourceRevision
         let language = SubtitleLearningRuntime.languageKey(
-            for: editorInterfaceSettings.voiceInputLocaleIdentifier
+            for: whisperRecognitionResolvedLocaleIdentifier()
         )
         guard let policy = SubtitleLearningRuntime.resolvedLintPolicy(
             for: language,
@@ -209,36 +210,119 @@ extension ContentViewModel {
             return
         }
 
-        let inputs: [SubtitleLintInput]
+        let lintSegments: [SubtitleSegment]
         let affectedIDs: Set<UUID>
         let replacesWholeSnapshot: Bool
         switch Self.timelineSpliceEditScript(before: before, after: after) {
         case .unchanged:
             return
         case .timingOnly(let span):
-            let range = span.lowerBound..<(span.upperBound + 1)
-            inputs = SubtitleLintEngine.inputs(for: after[range])
-            affectedIDs = Set(inputs.map(\.id))
+            let lowerBound = max(0, span.lowerBound - 1)
+            let upperBound = min(after.count, span.upperBound + 2)
+            lintSegments = Array(after[lowerBound..<upperBound])
+            affectedIDs = Set(lintSegments.map(\.id))
             replacesWholeSnapshot = false
         case .replacement(let beforeRange):
             let commonSuffixCount = before.count - beforeRange.upperBound
             let afterUpperBound = max(beforeRange.lowerBound, after.count - commonSuffixCount)
-            let afterRange = beforeRange.lowerBound..<min(after.count, afterUpperBound)
-            inputs = SubtitleLintEngine.inputs(for: after[afterRange])
-            affectedIDs = Set(before[beforeRange].map(\.id)).union(inputs.map(\.id))
+            let lowerBound = max(0, beforeRange.lowerBound - 1)
+            let upperBound = min(after.count, max(lowerBound, afterUpperBound + 1))
+            lintSegments = Array(after[lowerBound..<upperBound])
+            let oldLowerBound = max(0, beforeRange.lowerBound - 1)
+            let oldUpperBound = min(before.count, beforeRange.upperBound + 1)
+            affectedIDs = Set(before[oldLowerBound..<oldUpperBound].map(\.id))
+                .union(lintSegments.map(\.id))
             replacesWholeSnapshot = false
         case .unsupported:
-            inputs = SubtitleLintEngine.inputs(for: after)
+            lintSegments = after
             affectedIDs = []
             replacesWholeSnapshot = true
         }
+        let inputs = SubtitleLintEngine.inputs(for: lintSegments)
+        let lowConfidenceIDs = whisperLowConfidenceSegmentIDs
+        let styleSettings = subtitleStyleSettings.normalized
+        let sourceResolution = videoState.resolution
+        let sourceWidth = sourceResolution.width.isFinite && sourceResolution.width > 0
+            ? Int(sourceResolution.width.rounded())
+            : 1280
+        let sourceHeight = sourceResolution.height.isFinite && sourceResolution.height > 0
+            ? Int(sourceResolution.height.rounded())
+            : 720
+        let layoutPlan = SubtitleOverlayLayoutPlan.make(
+            settings: styleSettings,
+            renderWidth: sourceWidth,
+            sourceVideoWidth: sourceWidth,
+            sourceVideoHeight: sourceHeight
+        )
 
         subtitleLintRefreshTask = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 150_000_000)
             guard !Task.isCancelled else { return }
-            let findings = await Task.detached(priority: .utility) {
-                SubtitleLintEngine.lintDocument(inputs, policy: policy)
+            var findings = await Task.detached(priority: .utility) {
+                var result = SubtitleLintEngine.lintDocument(inputs, policy: policy)
+                for segment in lintSegments where !segment.isGap {
+                    let physicalLines = SubtitleVideoExportRenderer.renderedLineCount(
+                        for: segment,
+                        settings: styleSettings,
+                        width: layoutPlan.renderWidth,
+                        height: layoutPlan.renderHeight,
+                        referenceHeight: CGFloat(layoutPlan.referenceVideoHeight)
+                    )
+                    if physicalLines >= 2 {
+                        result[segment.id]?.removeAll { $0.kind == .tooManyLines }
+                        result[segment.id, default: []].append(
+                            SubtitleLintFinding(
+                                kind: .wrapsOnCanvas,
+                                observed: Double(physicalLines),
+                                limit: 1
+                            )
+                        )
+                    }
+                    if lowConfidenceIDs.contains(segment.id) {
+                        result[segment.id, default: []].append(
+                            SubtitleLintFinding(
+                                kind: .lowConfidence,
+                                observed: 0,
+                                limit: SubtitleConfidenceHighlightPolicy.lowConfidenceThreshold
+                            )
+                        )
+                    }
+                }
+                return result
             }.value
+            guard !Task.isCancelled else { return }
+
+            for segment in lintSegments
+                where !segment.isGap && lowConfidenceIDs.contains(segment.id) {
+                let words = await SpellCheckStage.suspectedWords(
+                    in: segment.text,
+                    language: language
+                )
+                if !words.isEmpty {
+                    findings[segment.id, default: []].append(
+                        SubtitleLintFinding(
+                            kind: .possibleMisspelling,
+                            observed: Double(words.count),
+                            limit: 0,
+                            detail: words.prefix(3).joined(separator: ", ")
+                        )
+                    )
+                }
+                guard includeSemanticReview, !Task.isCancelled else { continue }
+                if let reason = await SemanticSubtitleReviewStage.review(
+                    text: segment.text,
+                    language: language
+                ) {
+                    findings[segment.id, default: []].append(
+                        SubtitleLintFinding(
+                            kind: .possibleRecognitionError,
+                            observed: 1,
+                            limit: 0,
+                            detail: reason
+                        )
+                    )
+                }
+            }
             guard !Task.isCancelled, let self, self.subtitleSourceRevision == revision else {
                 return
             }
@@ -253,8 +337,12 @@ extension ContentViewModel {
         }
     }
 
-    func refreshSubtitleLintForCurrentDocument() {
-        scheduleSubtitleLintRefresh(before: [], after: subtitles)
+    func refreshSubtitleLintForCurrentDocument(includeSemanticReview: Bool = true) {
+        scheduleSubtitleLintRefresh(
+            before: [],
+            after: subtitles,
+            includeSemanticReview: includeSemanticReview
+        )
     }
 
     func prepareBilingualSubtitleTrack(

@@ -11,6 +11,41 @@ struct SubtitleVideoExportRendererTests {
         SubtitleSegment(index: 2, start: 1.4, end: 2.1, text: "World")
     ]
 
+    @Test func physicalLineCountUsesCanvasRasterWidthAndStyle() {
+        let settings = SubtitleStyleSettings.desktopDefault
+        let short = SubtitleSegment(index: 1, start: 0, end: 2, text: "짧은 자막")
+        let long = SubtitleSegment(
+            index: 2,
+            start: 2,
+            end: 6,
+            text: String(repeating: "화면 끝까지 이어지는 긴 자막 ", count: 8)
+        )
+        let plan = SubtitleOverlayLayoutPlan.make(
+            settings: settings,
+            renderWidth: 640,
+            sourceVideoWidth: 640,
+            sourceVideoHeight: 360
+        )
+
+        let shortLines = SubtitleVideoExportRenderer.renderedLineCount(
+            for: short,
+            settings: settings,
+            width: plan.renderWidth,
+            height: plan.renderHeight,
+            referenceHeight: CGFloat(plan.referenceVideoHeight)
+        )
+        let longLines = SubtitleVideoExportRenderer.renderedLineCount(
+            for: long,
+            settings: settings,
+            width: plan.renderWidth,
+            height: plan.renderHeight,
+            referenceHeight: CGFloat(plan.referenceVideoHeight)
+        )
+
+        #expect(shortLines == 1)
+        #expect(longLines >= 2)
+    }
+
     @Test func autoWidthPlanUsesLoadedVideoWidthAndDesktopSuffix() throws {
         let plan = try SubtitleVideoExportRenderer.makePlan(
             subtitles: sampleSubtitles,
@@ -755,6 +790,32 @@ struct SubtitleVideoExportRendererTests {
         // fully transparent (alpha 0) — i.e. the frame background is NOT opaque.
         #expect(ink.inkPixels > 0)
         #expect(ink.topLeftAlpha == 0)
+    }
+
+    @Test func subtitleOverlayCanMoveCompletelyOutsideTheVideoFrame() throws {
+        for offset in [-720, 720] {
+            var settings = SubtitleStyleSettings.desktopDefault
+            settings.isBackgroundEnabled = true
+            settings.backgroundOpacityPercent = 100
+            settings.isShadowEnabled = false
+            settings.verticalOffset = offset
+            let plan = SubtitleOverlayLayoutPlan.make(
+                settings: settings,
+                renderWidth: 1280,
+                sourceVideoWidth: 1280,
+                sourceVideoHeight: 720
+            )
+            let image = try SubtitleVideoExportRenderer.makeOverlayImage(
+                text: "Outside",
+                width: plan.renderWidth,
+                height: plan.renderHeight,
+                settings: settings,
+                referenceHeight: CGFloat(plan.referenceVideoHeight)
+            )
+            let ink = try #require(overlayInkProfile(of: image))
+
+            #expect(ink.inkPixels == 0)
+        }
     }
 
     // MARK: - Orientation (upright, non-mirrored)

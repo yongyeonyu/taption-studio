@@ -141,9 +141,14 @@ nonisolated enum SubtitleEditorScrollFollowPolicy {
     }
 
     nonisolated static func selectionFollowBehavior(
-        source: SubtitleEditorScrollFollowSource
+        source: SubtitleEditorScrollFollowSource,
+        targetReason: SubtitleEditorVisibleTargetRequest.Reason? = nil
     ) -> SubtitleEditorSelectionFollowBehavior {
-        switch source {
+        if source == .timelineTrackpad,
+           targetReason == .editingTimeline || targetReason == .editingSubtitleEditor {
+            return .center
+        }
+        return switch source {
         case .timelineTrackpad, .keyboardNavigation:
             .keepVisible(padding: trackpadKeepVisiblePadding)
         case .none, .globalCanvas, .playback, .historyEdit, .editorSelection,

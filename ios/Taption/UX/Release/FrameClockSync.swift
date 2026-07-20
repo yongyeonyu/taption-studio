@@ -49,13 +49,35 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
 
     init(subtitles: [SubtitleSegment], fps: Double) {
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        self.init(
+            subtitles: subtitles,
+            frameRanges: subtitles.map {
+                FrameClockSync.segmentFrameRange(for: $0, fps: normalizedFPS)
+            }
+        )
+    }
+
+    /// Builds the immutable index from projections already produced by the
+    /// cold timeline-cache pass. The count precondition is internal: callers
+    /// must keep the segment snapshot and its projections positionally paired.
+    init(
+        subtitles: [SubtitleSegment],
+        frameRanges: [ClosedRange<Int>]
+    ) {
+        precondition(
+            subtitles.count == frameRanges.count,
+            "Frame projections must match the subtitle snapshot."
+        )
         var entries: [Entry] = []
         entries.reserveCapacity(subtitles.count)
         var idMap: [UUID: Entry] = [:]
         idMap.reserveCapacity(subtitles.count)
+        var alreadyOrdered = true
+        var previousEntry: Entry?
+        var latestEntry: Entry?
 
         for (sourceOrder, segment) in subtitles.enumerated() {
-            let range = FrameClockSync.segmentFrameRange(for: segment, fps: normalizedFPS)
+            let range = frameRanges[sourceOrder]
             let entry = Entry(
                 id: segment.id,
                 sourceOrder: sourceOrder,
@@ -66,13 +88,17 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
             )
             entries.append(entry)
             idMap[segment.id] = entry
-        }
-
-        var alreadyOrdered = true
-        if entries.count > 1 {
-            for index in 1..<entries.count where Self.entryOrder(entries[index], entries[index - 1]) {
+            if let previousEntry,
+               Self.entryOrder(entry, previousEntry) {
                 alreadyOrdered = false
-                break
+            }
+            previousEntry = entry
+            if let currentLatest = latestEntry {
+                if Self.latestEndOrder(currentLatest, entry) {
+                    latestEntry = entry
+                }
+            } else {
+                latestEntry = entry
             }
         }
         entriesByLowerBound = alreadyOrdered ? entries : entries.sorted(by: Self.entryOrder)
@@ -88,7 +114,7 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
 
         firstEntry = entriesByLowerBound.first
 
-        lastEntry = entries.max(by: Self.latestEndOrder)
+        lastEntry = latestEntry
 
         entriesByID = idMap
     }

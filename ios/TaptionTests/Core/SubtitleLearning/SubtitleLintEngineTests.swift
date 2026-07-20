@@ -55,4 +55,50 @@ struct SubtitleLintEngineTests {
         #expect(report.count == 1)
         #expect(report[segments[2].id]?.contains { $0.kind == .tooLong } == true)
     }
+
+    @Test func repeatedPhraseInsideOneCaptionIsFlagged() {
+        let findings = SubtitleLintEngine.lint(
+            text: "기존 BMW에도 있었던 기능이고요 기존 BMW에도 있었던 기능이고요",
+            duration: 8,
+            policy: policy
+        )
+        #expect(findings.contains { $0.kind == .repeatedPhrase })
+    }
+
+    @Test func adjacentDuplicateCaptionsAreBothFlagged() {
+        let segments = [
+            SubtitleSegment(index: 1, start: 0, end: 2, text: "같은 자막입니다"),
+            SubtitleSegment(index: 2, start: 2, end: 4, text: "같은 자막입니다")
+        ]
+        let report = SubtitleLintEngine.lintDocument(segments, policy: policy)
+        #expect(report[segments[0].id]?.contains { $0.kind == .adjacentDuplicate } == true)
+        #expect(report[segments[1].id]?.contains { $0.kind == .adjacentDuplicate } == true)
+    }
+
+    @Test func anyBracketIsFlagged() {
+        let findings = SubtitleLintEngine.lint(
+            text: "지금 조수석만 내려가거든요(운전석은 아님)",
+            duration: 5,
+            policy: policy
+        )
+        #expect(findings.contains { $0.kind == .bracketUsage })
+    }
+
+    @Test func twoSpeakerDashesOnOneLineAreFlagged() {
+        let findings = SubtitleLintEngine.lint(
+            text: "- 안녕하세요 - 안녕하십니까",
+            duration: 4,
+            policy: policy
+        )
+        #expect(findings.contains { $0.kind == .speakerDashFormat })
+    }
+
+    @Test func mixedMultilineSpeakerDashFormatIsFlagged() {
+        let findings = SubtitleLintEngine.lint(
+            text: "- 첫 번째 화자\n두 번째 화자",
+            duration: 4,
+            policy: policy
+        )
+        #expect(findings.contains { $0.kind == .speakerDashFormat })
+    }
 }

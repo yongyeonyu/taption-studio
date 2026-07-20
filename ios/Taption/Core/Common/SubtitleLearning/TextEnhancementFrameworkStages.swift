@@ -58,6 +58,45 @@ public nonisolated struct SpellCheckStage: TextEnhancementStage {
         }
     }
 
+    /// Warning-only spell scan. Unlike `enhance`, this never replaces text.
+    /// The editor combines it with Whisper low confidence before presenting a
+    /// finding, which avoids warning on user-authored names and imported text.
+    public static func suspectedWords(
+        in text: String,
+        language: String?
+    ) async -> [String] {
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return []
+        }
+        return await MainActor.run {
+            guard let checkerLanguage = checkerLanguage(for: language) else {
+                return []
+            }
+            let checker = UITextChecker()
+            let source = text as NSString
+            var cursor = 0
+            var words: [String] = []
+            var seen: Set<String> = []
+            while cursor < source.length {
+                let range = checker.rangeOfMisspelledWord(
+                    in: text,
+                    range: NSRange(location: cursor, length: source.length - cursor),
+                    startingAt: cursor,
+                    wrap: false,
+                    language: checkerLanguage
+                )
+                guard range.location != NSNotFound else { break }
+                let word = source.substring(with: range)
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                if !word.isEmpty, seen.insert(word.lowercased()).inserted {
+                    words.append(word)
+                }
+                cursor = max(cursor + 1, NSMaxRange(range))
+            }
+            return words
+        }
+    }
+
     static func availabilityDescription(for language: String?) async -> String {
         let resolvedLanguage = await MainActor.run {
             Self.checkerLanguage(for: language)
@@ -149,6 +188,47 @@ public nonisolated struct GrammarRewriteStage: TextEnhancementStage {
         }
         #endif
         return "unavailable_os_or_framework"
+    }
+}
+
+/// Advisory recognition review backed by Foundation Models. It runs only from
+/// explicit full-review seams (Auto Caption completion, Save, or manual scan)
+/// and only for Whisper low-confidence rows. Unavailable devices and errors
+/// return nil, leaving the deterministic warnings untouched.
+public nonisolated enum SemanticSubtitleReviewStage {
+    public static func review(
+        text: String,
+        language: String?
+    ) async -> String? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        #if canImport(FoundationModels)
+        if #available(iOS 26.0, *) {
+            let model = SystemLanguageModel.default
+            guard model.availability == .available else { return nil }
+            let session = LanguageModelSession(
+                model: model,
+                instructions: """
+                Review one subtitle only for a likely speech-recognition error, such as an impossible word, broken phrase, or obvious context-free transcription artifact. Do not rewrite style. Return exactly OK when no strong issue exists. Otherwise return one concise reason without quoting the full subtitle.
+                """
+            )
+            do {
+                let response = try await session.respond(
+                    to: "Language: \(language ?? "unknown")\nSubtitle:\n\(trimmed)"
+                )
+                let result = response.content.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !result.isEmpty,
+                      result.caseInsensitiveCompare("OK") != .orderedSame,
+                      result.count <= 160 else {
+                    return nil
+                }
+                return result
+            } catch {
+                return nil
+            }
+        }
+        #endif
+        return nil
     }
 }
 

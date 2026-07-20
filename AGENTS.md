@@ -57,18 +57,18 @@
   - project: `ios/taption.xcodeproj`
   - scheme: `Taption`
   - bundle id: `com.taption.app`
-  - current source version: `01.03.77 (409)`
-  - current release-source checkpoint: `01.03.77` project-local change-impact analysis rules and skill plus removal of 37 obsolete legacy project/save/backup tests; no product runtime or UI behavior changed
+  - current source version: `01.03.85 (417)`
+  - current release-source checkpoint: `01.03.85` shared cold-timeline frame projection plus subtitle warning-reason popover and bottom status-log integration; build/install proof remains separate from owner-visible behavior
   - latest TestFlight checkpoint: `01.02.31` / build `263` (`VALID` / `INTERNAL_ONLY`)
   - delivery UUID: `20243e51-a8a0-4284-ae70-8e714fc83b32`
   - archive: `ios/Reports/Archives/Taption-01.02.31-263.xcarchive`
   - export: `ios/Reports/TestFlightExport/01.02.31-263/Taption.ipa`
   - upload log: `ios/Reports/Logs/testflight-upload-01.02.31-263.log`
-  - latest release note: `docs/release_notes/RELEASE_v01.03.77.md`
-  - installed app checkpoint: `01.03.46 (378)` Debug on the connected iPad; device build/install/launch and installed-app readback `com.taption.app 01.03.46 (378)` PASS. The connected iPhone was not changed. Install/build proof remains separate from owner-visible behavior and upload truth.
-  - latest device-validation candidate: `01.03.46 (378)` playhead-synchronized NLE clip selection/trim-arrow behavior and dark/light/contrast theme readability; connected-iPad focused tests `17/17`, generic/device build and install/readback PASS, while owner-visible playback/theme review remains open.
+  - latest release note: `docs/release_notes/RELEASE_v01.03.85.md`
+  - installed app checkpoint: `01.03.85 (417)` Debug on the connected iPad; device rebuild/install/launch and installed-app readback `com.taption.app 01.03.85 (417)` PASS. The connected iPhone was not changed. Owner-visible low-zoom touch feel and the accumulated UI hotfixes remain separate behavior gates. Install/build proof remains separate from upload truth.
+  - latest device-validation candidate: `01.03.85 (417)` shared cold-timeline frame projection; connected-iPad 30-minute/1,000-caption forced-cold p95 `21.769 -> 14.983 ms` (`-31.2%`), focused tests `36/36`, full simulator `3521 PASS / 8 SKIP`, generic/device build and install/readback PASS. Low-zoom owner-visible touch feel remains open.
   - next physical gate: owner-visible 0...50% block disappearance/51% return/finger-drag feel, original-project fit-to-view confirmation, current-session edit gesture/external-keyboard, Home/lock background completion, iPhone STT2/codec and oldest-device performance proof
-  - next iPad/iPhone physical install: `01.03.77 (409)` 이상
+  - next iPad/iPhone physical install: `01.03.86 (418)` 이상
   - current cut-analysis contract: each resolved precision boundary is applied to the lightweight NLE timeline immediately so completed clips appear before the full scan finishes. The same callback publishes cut-aligned subtitle timing immediately, including when the clip boundary already existed before the current subtitle snapshot; expensive composition rebuild and undo registration are batched once at completion.
   - Optimize2 source work is implemented in the current source: boundary/segment/selection moves reuse one immutable rows/ranges/ID context, publish only changed rows and affected neighbors to the display-link preview, keep the full subtitle document immutable during the gesture, commit once on release and discard cancellation without a model/undo mutation. Snap-cache reuse, lazy diagnostics, indexed playhead targeting, equality-gated row/block/global-canvas bodies, retained static subtitle-track preparation and bounded AV1/cut-analysis transient memory are also retained. Current-iPad 30-minute/1,000-subtitle playback A/B passed with lower CPU/RSS; `01.02.28` deterministic interaction automation keeps all sampled drag p95 values below the 120Hz frame budget. Physical SwiftUI Instruments, real-finger touch-to-photon and oldest-supported-iPad performance remain OPEN.
   - current STT2 proof: `01.02.25 (257)` connected-iPad selective and Full STT2 actual Turbo inference both PASS. STT1 stream/cache is released before a bounded memory-recovery gate, Turbo is released after use, and public/iPhone resource gates remain unchanged. Cold network download and iPhone selective behavior remain OPEN.

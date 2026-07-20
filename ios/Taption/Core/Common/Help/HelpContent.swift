@@ -204,7 +204,7 @@ enum HelpContent {
                 ),
                 (
                     imageName: "help_speech_vad_options",
-                    description: "VAD의 \"노이즈 감소 (WebRTC APM)\"를 켜면 원본 오디오는 바꾸지 않고 분석 입력의 지속적인 배경 노이즈를 줄입니다. 자동 자막의 \"Align Cuts & Gaps\"는 1초 미만 갭을 컷 경계, VAD, 50:50 중점 순서로 한 번에 정렬합니다."
+                    description: "VAD의 \"노이즈 감소 (WebRTC APM)\"를 켜면 원본 오디오는 바꾸지 않고 분석 입력의 지속적인 배경 노이즈를 줄입니다. 자동 자막의 \"Align Cuts & Gaps\"는 정확 컷마다 가장 가까운 자막 경계 하나만 이동합니다. 컷이 없으면 3초 이하 갭을 VAD 또는 50:50 중점에서 닫고, 겹친 자막과 침범된 무음 행도 보정합니다."
                 )
             ]
         ),

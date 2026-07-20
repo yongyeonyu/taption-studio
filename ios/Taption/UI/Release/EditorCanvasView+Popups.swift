@@ -1016,6 +1016,7 @@ extension EditorCanvasView {
             if let marker = pendingTimelineMarkerMemo {
                 TimelineMarkerMemoPopupView(
                     marker: marker,
+                    keyboardHeight: layoutKeyboardHeight,
                     onCancel: {
                         pendingTimelineMarkerMemo = nil
                     },
@@ -1024,6 +1025,16 @@ extension EditorCanvasView {
                         pendingTimelineMarkerMemo = nil
                     }
                 )
+                .id(marker.id)
+                .onAppear {
+                    AutomationLogger.shared.log(
+                        "timeline_marker_memo_popup_presented",
+                        fields: [
+                            "marker_id": .string(marker.id),
+                            "frame": .int(marker.frame)
+                        ]
+                    )
+                }
             }
             if let frame = playheadKnobActionFrame {
                 PlayheadKnobActionPopupView(

@@ -338,7 +338,13 @@ struct NLEClipStripTimelineLayoutTests {
 
         #expect(boundarySource.contains("struct EditorPanelBoundaryLayer: View"))
         #expect(boundarySource.contains("EditorTopChromePresentation.interWidgetDividerThickness"))
-        #expect(!boundarySource.contains("x: layout.horizontalSplitX"))
+        #expect(boundarySource.contains("x: layout.horizontalSplitX"))
+        #expect(boundarySource.contains(
+            "y: topReservedHeight + EditorTopChromePresentation.topMenuBarHeight"
+        ))
+        #expect(boundarySource.contains(
+            "layout.verticalSplitY - EditorTopChromePresentation.topMenuBarHeight"
+        ))
         #expect(boundarySource.contains("width: layout.splitHandleReservedWidth"))
         #expect(boundarySource.contains("x: layout.topHorizontalInset + layout.subtitleWidth"))
         #expect(boundarySource.contains(".fill(editorInterfaceSettings.palette.topMenuBarBackground)"))
@@ -859,6 +865,22 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(rowSource.contains("if !allowsEditing"))
         #expect(rowSource.contains("onSelectSubtitle(segment.id)"))
         #expect(rowSource.contains("row.subtitle_segment."))
+    }
+
+    @Test func markerFlagTapOutranksRowSelectionAndRemountsEachMarkerPopup() throws {
+        let rowSource = try sourceText("Taption/UI/Release/SubtitleEditorRowComponents.swift")
+        let widgetSource = try sourceText("Taption/UI/Release/EditorCanvasView+Widgets.swift")
+        let popupSource = try sourceText("Taption/UI/Release/EditorCanvasView+Popups.swift")
+        let markerPopupSource = try sourceText("Taption/UI/Release/TimelineMarkerMemoPopupView.swift")
+
+        #expect(rowSource.contains(".highPriorityGesture("))
+        #expect(rowSource.contains("\"timeline_marker_flag_tapped\""))
+        #expect(widgetSource.contains("\"timeline_marker_memo_popup_requested\""))
+        #expect(popupSource.contains(".id(marker.id)"))
+        #expect(popupSource.contains("\"timeline_marker_memo_popup_presented\""))
+        #expect(popupSource.contains("keyboardHeight: layoutKeyboardHeight"))
+        #expect(markerPopupSource.contains("TouchWidgetPopupPlacementPolicy("))
+        #expect(markerPopupSource.contains("height: availableRect.height"))
     }
 
     @Test func softwareKeyboardEditingHidesSearchCloseAndTimeTagsButKeepsDelete() throws {

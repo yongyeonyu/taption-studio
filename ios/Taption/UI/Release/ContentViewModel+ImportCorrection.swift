@@ -215,11 +215,15 @@ extension ContentViewModel {
                 "changed_edge_count": .int(result.changedEdgeCount),
                 "nearby_cut_snapped_edge_count": .int(result.nearbyCutSnappedEdgeCount),
                 "closed_gap_count": .int(result.closedGapCount),
+                "repaired_overlap_count": .int(result.repairedOverlapCount),
+                "reconciled_silence_count": .int(result.reconciledSilenceCount),
                 "cut_exact_gap_count": .int(result.cutAlignedGapCount),
                 "vad_gap_count": .int(result.vadAlignedGapCount),
                 "midpoint_gap_count": .int(result.midpointAlignedGapCount),
                 "priority": .string("cut_exact>vad>midpoint"),
-                "maximum_gap_ms": .int(1_000),
+                "maximum_gap_ms": .int(
+                    Int((SubtitleCutGapAlignmentPolicy.maximumShortGapSeconds * 1_000).rounded())
+                ),
                 "status": .string(result.didChange ? "aligned" : "unchanged")
             ]
         )

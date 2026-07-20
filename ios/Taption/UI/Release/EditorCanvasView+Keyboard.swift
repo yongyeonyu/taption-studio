@@ -888,6 +888,8 @@ extension EditorCanvasView {
             keyboardWasVisibleDuringTextEditingSession: keyboardWasVisibleDuringTextEditingSession,
             activeTextViewIsFirstResponder:
                 textInputNavigationController.activeTextViewIsFirstResponderForDiagnostics,
+            keyboardRetentionTextFieldIsFirstResponder:
+                textInputNavigationController.keyboardRetentionTextFieldIsFirstResponderForDiagnostics,
             isHardwareKeyboardActive: GCKeyboard.coalesced != nil,
             isFloatingNavigationInteractionActive: textInputNavigationController.isKeyboardNavigationInteractionActive,
             hasPendingSubtitleEditorTransfer: textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil,
@@ -1665,6 +1667,40 @@ extension EditorCanvasView {
             ],
             flush: true
         )
+    }
+
+    func handleSoftwareKeyboardDismissRequestedFromResponder(source: String) {
+        let _ = logKeyboardLifecycleFunction()
+        guard editorMode.isEditing
+                || editingTimelineSubtitleID != nil
+                || editingSubtitleEditorID != nil else {
+            logEditorInteractionTrace(
+                action: "keyboard_hide",
+                phase: "responder_request_ignored_without_editing_session",
+                source: source,
+                flush: true
+            )
+            return
+        }
+        let targetID =
+            editingTimelineSubtitleID
+            ?? editingSubtitleEditorID
+            ?? selectedSubtitleID
+        logEditorInteractionTrace(
+            action: "keyboard_hide",
+            phase: "responder_requested_terminal_editing_exit",
+            source: source,
+            fields: [
+                "target_segment_id": .string(targetID?.uuidString ?? "")
+            ],
+            flush: true
+        )
+        textInputNavigationController.beginExplicitKeyboardHideRequest(for: targetID)
+        cancelDeferredSubtitleEditTextFocusForExplicitKeyboardHide()
+        keyboardHideBeganWithActiveTextInput = false
+        keyboardWasVisibleDuringTextEditingSession = false
+        keyboardHeight = 0
+        dismissActiveSubtitleEditor()
     }
 
     func handleKeyboardEscapePressed() {

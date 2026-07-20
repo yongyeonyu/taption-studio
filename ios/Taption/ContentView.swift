@@ -487,8 +487,15 @@ struct ContentView: View {
             selectedSubtitleID: model.selectedSubtitleID,
             subtitleEditHistoryFocusTarget: model.subtitleEditHistoryFocusTarget,
             overlappingSubtitleIDs: timelineSnapshot.overlappingSubtitleIDs,
-            lintedSubtitleIDs: Set(model.subtitleLintFindings.keys),
+            subtitleLintFindings: model.subtitleLintFindings,
             lowConfidenceSubtitleIDs: model.whisperLowConfidenceSegmentIDs,
+            onShowSubtitleWarnings: { segmentID, displayIndex, warningMessages in
+                model.presentSubtitleWarningDetails(
+                    segmentID: segmentID,
+                    displayIndex: displayIndex,
+                    warningMessages: warningMessages
+                )
+            },
             unsavedSubtitleChanges: model.unsavedSubtitleChanges,
             hasUnsavedPersistenceMetadataChanges: model.hasUnsavedPersistenceMetadataChanges,
             timelineTotalFrames: timelineSnapshot.timelineTotalFrames,

@@ -14,6 +14,15 @@ struct AppUILocalizationTests {
         #expect(localization.text(AppUIStrings.helpMenuTitle) == "도움말")
     }
 
+    @Test func emptyEditorMessagesUseShortEnglishAndKoreanCopy() {
+        let korean = AppUILocalization(language: .korean)
+
+        #expect(AppUIStrings.emptySubtitlesMessage == "No Captions")
+        #expect(AppUIStrings.emptyVideoMessage == "No Video")
+        #expect(korean.text(AppUIStrings.emptySubtitlesMessage) == "자막이 없습니다.")
+        #expect(korean.text(AppUIStrings.emptyVideoMessage) == "영상이 없습니다.")
+    }
+
     @Test func keyedLocalizationPrefersExplicitKeyOverride() {
         let localization = AppUILocalization(language: .korean)
 

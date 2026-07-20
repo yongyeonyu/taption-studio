@@ -120,7 +120,7 @@ extension ContentViewModelTests {
         model.exitEditorSession()
     }
 
-    @Test func nleTimelinePresentationKeepsPlaybackTransportEnabledWithoutSingleSourceSelection() {
+    @Test func nleTimelinePresentationTreatsSingleAndMulticlipTruthAsLoadedWithoutSingleSourceSelection() {
         let model = ContentViewModel(previewMode: false)
 
         #expect(model.isVideoLoaded == false)
@@ -140,7 +140,7 @@ extension ContentViewModelTests {
         #expect(model.selectedVideoURL == nil)
         #expect(model.selectedPhotoLibraryVideoIdentifier == nil)
         #expect(model.player == nil)
-        #expect(model.isVideoLoaded == false)
+        #expect(model.isVideoLoaded == true)
         #expect(model.isHomeScreen == false)
 
         model.videoState = VideoPresentationState(
@@ -153,7 +153,7 @@ extension ContentViewModelTests {
             sourceName: "2 clips"
         )
 
-        #expect(model.isVideoLoaded == false)
+        #expect(model.isVideoLoaded == true)
 
         model.nleTimelineClips.append(
             makeNLESaveClip(

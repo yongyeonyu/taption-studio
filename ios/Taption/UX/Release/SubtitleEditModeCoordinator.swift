@@ -67,10 +67,6 @@ enum SubtitleEditModeCoordinator {
     // the software-keyboard surface is being installed. Keep the retry window
     // bounded, but long enough to reach the stable subtitle-editor row.
     static let subtitleEditorFocusMaximumAttempts = 8
-    // Task.yield() can coalesce nil -> UUID into one SwiftUI transaction.
-    // Crossing a display frame guarantees the replacement row observes the
-    // cleared target before focus is reasserted.
-    static let subtitleEditorFocusResetDelayNanoseconds: UInt64 = 20_000_000
 
     static func navigationIndex(
         subtitles: [SubtitleSegment],
@@ -331,30 +327,15 @@ extension EditorCanvasView {
                     return
                 }
 
-                // Force a real SwiftUI value transition. Keeping the same UUID
-                // set while the row is replaced does not call updateUIView with
-                // a new focus request, which made the first swipe appear to be
-                // required after pressing the pencil.
-                //
-                // Immediate keyboard entry (F2) already publishes the intended
-                // target before the row appears. Preserve that first target for
-                // one layout pass instead of invalidating the just-created row.
-                if initialDelayNanoseconds == 0, attempt == 1 {
-                    continue
-                }
-                subtitleEditTextFocusTargetID = nil
-                try? await Task.sleep(
-                    nanoseconds: SubtitleEditModeCoordinator.subtitleEditorFocusResetDelayNanoseconds
-                )
-                guard !Task.isCancelled,
-                      editingSubtitleEditorID == segmentID,
-                      !textInputNavigationController.isExplicitKeyboardHideSuppressionActive else {
-                    return
-                }
+                // Keep the requested target stable while SwiftUI centers and
+                // materializes the row. The row seeds its local focus binding
+                // from this UUID, and the UIKit coordinator owns delayed window
+                // attachment retries. Clearing the UUID every 70 ms dismantled
+                // that UIView before its first 80 ms responder retry.
                 subtitleEditTextFocusTargetID = segmentID
                 logEditorInteractionTrace(
                     action: "text_focus",
-                    phase: "focus_reasserted_after_layout",
+                    phase: "focus_target_retained_until_registration",
                     source: "subtitle_editor",
                     fields: [
                         "target_segment_id": .string(segmentID.uuidString),

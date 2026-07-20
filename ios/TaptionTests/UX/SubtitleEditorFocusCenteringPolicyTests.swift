@@ -16,6 +16,41 @@ struct SubtitleEditorFocusCenteringPolicyTests {
         )
     }
 
+    @Test func dragNavigationCentersAndMaterializesEditingTarget() {
+        for source in [
+            SubtitleEditorScrollFollowSource.globalCanvas,
+            .timelineTrackpad
+        ] {
+            #expect(
+                !SubtitleEditorFocusCenteringPolicy.preservesCurrentScrollPosition(
+                    reason: .editingSubtitleEditor,
+                    source: source
+                )
+            )
+            #expect(
+                SubtitleEditorFocusCenteringPolicy.requiresTargetMaterialization(
+                    reason: .editingSubtitleEditor,
+                    source: source,
+                    hasActiveRegistration: false
+                )
+            )
+            #expect(
+                !SubtitleEditorFocusCenteringPolicy.requiresTargetMaterialization(
+                    reason: .editingSubtitleEditor,
+                    source: source,
+                    hasActiveRegistration: true
+                )
+            )
+        }
+        #expect(
+            !SubtitleEditorFocusCenteringPolicy.requiresTargetMaterialization(
+                reason: .selected,
+                source: .globalCanvas,
+                hasActiveRegistration: false
+            )
+        )
+    }
+
     @Test func selectionAndPlaybackKeepTheirFollowBehavior() {
         #expect(
             !SubtitleEditorFocusCenteringPolicy.preservesCurrentScrollPosition(reason: .playback)

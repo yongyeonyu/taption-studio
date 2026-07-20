@@ -660,6 +660,7 @@ extension ContentViewModel {
                 ),
                 uniquingKeysWith: { _, new in new }
             )
+            refreshSubtitleLintForCurrentDocument(includeSemanticReview: true)
             logAutomation("whisper_menu_recognition_completed", fields: fields)
             ContinuedAnalysisTaskCoordinator.shared.finish(.autoCaption, success: true)
             ContinuedAnalysisTaskCoordinator.shared.finish(.vad, success: true)
@@ -1260,4 +1261,3 @@ extension ContentViewModel {
         }
     }
 }
-
