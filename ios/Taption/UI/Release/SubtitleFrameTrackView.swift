@@ -888,7 +888,10 @@ struct SubtitleFrameTrackView: View, Equatable {
             guard !isEditingAllowed else { return }
             if TimelineEditingAvailabilityPolicy.shouldDismissEditor(
                 isEditingAllowed: isEditingAllowed,
-                hasEditingOrKeyboardContext: context.isTimelineTextEditingOrPreservingKeyboard
+                hasEditingOrKeyboardContext: context.isTimelineTextEditingOrPreservingKeyboard,
+                preservesSoftwareKeyboardEditingSession:
+                    context.editingSubtitleID != nil
+                    && context.isSoftwareKeyboardVisibleDuringEditing
             ) {
                 callbacks.onDismissEditingTouch()
             }

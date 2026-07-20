@@ -206,8 +206,9 @@ extension ContentViewModelTests {
 
         #expect(model.subtitles.count == 1)
         #expect(model.subtitles.first?.text == savedSubtitle.text)
-        #expect(abs((model.subtitles.first?.start ?? 0) - savedSubtitle.start) < 0.01)
-        #expect(abs((model.subtitles.first?.end ?? 0) - savedSubtitle.end) < 0.01)
+        let halfFrameTolerance = (0.5 / 30.0) + 0.001
+        #expect(abs((model.subtitles.first?.start ?? 0) - savedSubtitle.start) <= halfFrameTolerance)
+        #expect(abs((model.subtitles.first?.end ?? 0) - savedSubtitle.end) <= halfFrameTolerance)
         #expect(loadedEvents.last?["subtitle_source"] == .string("canonical_assets_srt"))
     }
 
@@ -260,6 +261,10 @@ extension ContentViewModelTests {
         // Default project format is FCPXML in the managed project directory.
         #expect(url.pathExtension == "fcpxml")
         #expect(url.deletingPathExtension().lastPathComponent.isEmpty == false)
+        #expect(
+            url.deletingLastPathComponent().lastPathComponent
+                == url.deletingPathExtension().lastPathComponent
+        )
     }
 
     @Test func dirtyFCPXMLProjectExitSavesBeforeClearingEditorSession() async throws {
@@ -269,7 +274,9 @@ extension ContentViewModelTests {
 
         let videoURL = localProject.directory.appendingPathComponent("exit-save.mov")
         try await makeTinyNLEVideo(at: videoURL, frameCount: 30)
-        let projectURL = localProject.directory.appendingPathComponent("Exit Save.fcpxml")
+        let projectFolderURL = localProject.directory.appendingPathComponent("Exit Save", isDirectory: true)
+        try FileManager.default.createDirectory(at: projectFolderURL, withIntermediateDirectories: true)
+        let projectURL = projectFolderURL.appendingPathComponent("Exit Save.fcpxml")
         let video = FinalCutProjectExportVideo(
             fileURL: videoURL,
             displayName: videoURL.lastPathComponent,

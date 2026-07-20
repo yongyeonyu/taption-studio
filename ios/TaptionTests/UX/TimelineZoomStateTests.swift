@@ -7,15 +7,23 @@ struct TimelineZoomStateTests {
     @Test func readOnlyTimelineDismissesOnlyAnActiveEditingContext() {
         #expect(!TimelineEditingAvailabilityPolicy.shouldDismissEditor(
             isEditingAllowed: false,
-            hasEditingOrKeyboardContext: false
+            hasEditingOrKeyboardContext: false,
+            preservesSoftwareKeyboardEditingSession: false
         ))
         #expect(TimelineEditingAvailabilityPolicy.shouldDismissEditor(
             isEditingAllowed: false,
-            hasEditingOrKeyboardContext: true
+            hasEditingOrKeyboardContext: true,
+            preservesSoftwareKeyboardEditingSession: false
+        ))
+        #expect(!TimelineEditingAvailabilityPolicy.shouldDismissEditor(
+            isEditingAllowed: false,
+            hasEditingOrKeyboardContext: true,
+            preservesSoftwareKeyboardEditingSession: true
         ))
         #expect(!TimelineEditingAvailabilityPolicy.shouldDismissEditor(
             isEditingAllowed: true,
-            hasEditingOrKeyboardContext: true
+            hasEditingOrKeyboardContext: true,
+            preservesSoftwareKeyboardEditingSession: false
         ))
     }
 

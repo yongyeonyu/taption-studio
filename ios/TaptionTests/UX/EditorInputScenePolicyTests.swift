@@ -13,10 +13,10 @@ struct EditorInputScenePolicyTests {
         #expect(EditorInputScene.resolve(hardwareKeyboardConnected: false, hasActiveEditingSession: true) == .internalEditing)
     }
 
-    @Test func softwareKeyboardExistsOnlyInInternalEditing() {
+    @Test func softwareKeyboardExistsOnlyInInternalScenes() {
         #expect(!EditorInputScene.externalPlayback.allowsSoftwareKeyboard)
         #expect(!EditorInputScene.externalEditing.allowsSoftwareKeyboard)
-        #expect(!EditorInputScene.internalPlayback.allowsSoftwareKeyboard)
+        #expect(EditorInputScene.internalPlayback.allowsSoftwareKeyboard)
         #expect(EditorInputScene.internalEditing.allowsSoftwareKeyboard)
     }
 
@@ -46,8 +46,8 @@ struct EditorInputScenePolicyTests {
         #expect(EditorInputScene.internalEditing.pencilAction == .exitEditing)
     }
 
-    @Test func onlyInternalEditingExitsKeepTheSoftKeyboard() {
-        #expect(EditorInputScene.internalEditing.exitKeepsSoftwareKeyboard)
+    @Test func editingExitReleasesTheSoftKeyboardInEveryScene() {
+        #expect(!EditorInputScene.internalEditing.exitKeepsSoftwareKeyboard)
         #expect(!EditorInputScene.externalEditing.exitKeepsSoftwareKeyboard)
         #expect(!EditorInputScene.externalPlayback.exitKeepsSoftwareKeyboard)
         #expect(!EditorInputScene.internalPlayback.exitKeepsSoftwareKeyboard)

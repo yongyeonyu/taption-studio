@@ -703,6 +703,7 @@ extension ContentViewModel {
         previousTimelineCache: TimelineCache?
     ) {
         guard let previousTimelineCache else { return }
+        guard !playbackHasDeferredTimelineCacheInvalidation else { return }
         let after = subtitles
         guard !after.isEmpty else { return }
 

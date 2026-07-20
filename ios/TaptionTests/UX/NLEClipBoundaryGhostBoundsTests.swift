@@ -162,7 +162,7 @@ struct NLEClipBoundaryGhostBoundsTests {
     // MARK: - Wiring guards (shadow renders and reports through the ghost path)
 
     @Test func clipStripReportsGhostThroughThePolicy() throws {
-        let source = try sourceText("Taption/UI/Release/VideoTimelinePanels.swift")
+        let source = try sourceText("Taption/UI/Release/NLEClipStripView.swift")
         #expect(source.contains("var onClipTrimGhostPreview:"))
         #expect(source.contains("NLEClipBoundaryGhostPolicy.resolve("))
         #expect(source.contains("onClipTrimGhostPreview(edge, ghost.ghostBoundaryFrame)"))

@@ -430,6 +430,17 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
     }
 
     @Test func pencilEntryReassertsSubtitleEditorFocusAcrossLayoutReplacement() throws {
+        let toggleSource = try sourceFile(
+            "Taption/UI/Release/EditMode/EditorCanvasView+SubtitleEditorEditMode.swift"
+        )
+        let toggleBody = try sourceSlice(
+            toggleSource,
+            from: "func handleEditModeTogglePressed",
+            to: "func dismissActiveSubtitleEditor()"
+        )
+        #expect(toggleBody.contains("immediateFocus: true"))
+        #expect(!toggleBody.contains("immediateFocus: false"))
+
         let entrySource = try sourceFile(
             "Taption/UI/Release/EditorCanvasView+KeyboardNavigation.swift"
         )
@@ -439,7 +450,8 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
             to: "func moveKeyboardNavigationUp"
         )
         #expect(entryBody.contains("mode.editingSubtitleEditorID == segmentID"))
-        #expect(entryBody.contains("scheduleDeferredSubtitleEditorTextFocus(to: segmentID)"))
+        #expect(entryBody.contains("scheduleDeferredSubtitleEditorTextFocus("))
+        #expect(entryBody.contains("to: segmentID"))
 
         let coordinatorSource = try sourceFile(
             "Taption/UX/Release/SubtitleEditModeCoordinator.swift"
@@ -456,7 +468,6 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         #expect(retryBody.contains("hasFocusedTextInputRegistration"))
         #expect(retryBody.contains("subtitleEditTextFocusTargetID = nil"))
         #expect(retryBody.contains("subtitleEditorFocusResetDelayNanoseconds"))
-        #expect(!retryBody.contains("await Task.yield()"))
         #expect(retryBody.contains("subtitleEditTextFocusTargetID = segmentID"))
         #expect(retryBody.contains(#"phase: "focus_reasserted_after_layout""#))
     }

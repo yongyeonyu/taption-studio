@@ -111,6 +111,16 @@ struct SubtitleEditorPanelView: View {
         let _ = logKeyboardLifecycleFunction()
         let rowTextLayoutWidth = scrollViewportWidth
             + (hidesTimeTags ? SubtitleEditorPanelLayoutMetrics.timeTagColumnWidth : 0)
+        let requiredEditingEntryRowID: UUID? = activeEditingSubtitleEditorID.flatMap { segmentID in
+            guard scrollFollowSource == .editingEntry,
+                  !keyboardNavigationController.hasActiveTextInputRegistration(
+                      mode: .subtitleEditor,
+                      segmentID: segmentID
+                  ) else {
+                return nil
+            }
+            return segmentID
+        }
         let viewportResolution = viewportWindowCache.resolve(
             subtitlesRevision: subtitlesRevision,
             subtitles: subtitles,
@@ -121,7 +131,27 @@ struct SubtitleEditorPanelView: View {
             textLayoutCache: rowTextLayoutCache,
             contentOffsetY: scrollOffsetY,
             viewportHeight: max(1, scrollViewportHeight),
-            isMovementSettled: isScrollMovementSettled
+            isMovementSettled: isScrollMovementSettled,
+            requiredRowID: requiredEditingEntryRowID
+        )
+        let _ = logKeyboardLifecycleFunction(
+            "subtitle_editor_viewport_resolved_for_keyboard",
+            fields: [
+                "required_row_id": .string(requiredEditingEntryRowID?.uuidString ?? ""),
+                "required_row_materialized": .bool(
+                    requiredEditingEntryRowID.map { requiredID in
+                        viewportResolution.range.contains { index in
+                            subtitles[index].id == requiredID
+                        }
+                    } ?? false
+                ),
+                "materialized_range_lower_bound": .int(viewportResolution.range.lowerBound),
+                "materialized_range_upper_bound": .int(viewportResolution.range.upperBound),
+                "materialized_row_count": .int(viewportResolution.range.count),
+                "scroll_follow_source": .string(String(describing: scrollFollowSource))
+            ],
+            flush: requiredEditingEntryRowID != nil,
+            minimumInterval: requiredEditingEntryRowID == nil ? 0.50 : 0
         )
         BorderPanel(title: AppUIStrings.subtitleEditorPanelTitle, showsTitle: false, drawsBorder: false) {
             VStack(spacing: 0) {
@@ -825,7 +855,8 @@ private final class SubtitleEditorViewportWindowCache: ObservableObject {
         textLayoutCache: SubtitleEditorRowTextLayoutCache,
         contentOffsetY: CGFloat,
         viewportHeight: CGFloat,
-        isMovementSettled: Bool
+        isMovementSettled: Bool,
+        requiredRowID: UUID?
     ) -> SubtitleEditorViewportWindowResolution {
         if lastRevision != subtitlesRevision ||
             lastSettings != settings ||
@@ -866,7 +897,8 @@ private final class SubtitleEditorViewportWindowCache: ObservableObject {
             viewportHeight: viewportHeight,
             previousRange: retainedRange,
             isMovementSettled: isMovementSettled,
-            lastMovementDirection: lastMovementDirection
+            lastMovementDirection: lastMovementDirection,
+            requiredRowID: requiredRowID
         )
         retainedRange = range
         return SubtitleEditorViewportWindowResolution(
@@ -922,9 +954,8 @@ private struct SubtitleEditorScrollbarView: UIViewRepresentable {
         uiView.scrollDriver = scrollDriver
         // The thumb is UIKit, so the theme has to be pushed in on every update
         // or it would keep whatever hue it was born with across theme switches.
-        uiView.thumbColor = editorInterfaceSettings.whiteModeEnabled
-            ? UIColor.systemCyan.withAlphaComponent(1)
-            : UIColor(editorInterfaceSettings.palette.infoAccentColor).withAlphaComponent(0.98)
+        uiView.thumbColor = UIColor(editorInterfaceSettings.palette.infoAccentColor)
+            .withAlphaComponent(editorInterfaceSettings.whiteModeEnabled ? 1 : 0.98)
         uiView.updateScrollbarAppearance()
     }
 

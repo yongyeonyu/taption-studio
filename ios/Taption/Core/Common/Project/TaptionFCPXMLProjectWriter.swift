@@ -9,6 +9,10 @@ nonisolated struct TaptionFCPXMLProjectSaveResult: Equatable, Sendable {
     let sidecarURL: URL
     /// `<name>.srt` — plain subtitle sidecar referenced by the fcpxml comment.
     let srtSidecarURL: URL
+    /// `<name>.backup.srt` — previous latest subtitle, created by explicit Save only.
+    let subtitleBackupURL: URL?
+    /// `<name>.assets/project-settings.json` — project-scoped user settings.
+    let projectUserSettingsURL: URL
     /// `<name>.assets` — all non-FCPXML project assets.
     let assetsDirectoryURL: URL
     /// `<name>.assets/manifest.json` — versioned asset identity/hash manifest.
@@ -48,6 +52,10 @@ nonisolated struct TaptionFCPXMLProjectWriter {
         )
     }
 
+    nonisolated static func projectUserSettingsURL(for fcpxmlURL: URL) -> URL {
+        assetsDirectoryURL(for: fcpxmlURL).appendingPathComponent("project-settings.json")
+    }
+
     nonisolated static func manifestURL(for fcpxmlURL: URL) -> URL {
         assetsDirectoryURL(for: fcpxmlURL).appendingPathComponent("manifest.json")
     }
@@ -59,6 +67,7 @@ nonisolated struct TaptionFCPXMLProjectWriter {
         clips: [FinalCutProjectExportClip],
         environment: TaptionEditEnvironment,
         styleSettings: SubtitleStyleSettings,
+        projectUserSettings: TaptionProjectUserSettingsAsset? = nil,
         markers: [AISSProjectMarker] = [],
         cutCandidates: TimelineCutBoundaryCandidateStore = .empty,
         speechRanges: [WaveformSpeechRange] = [],
@@ -68,6 +77,7 @@ nonisolated struct TaptionFCPXMLProjectWriter {
         waveformVADNoiseSuppressionEnabled: Bool = false,
         referenceTracks: [TaptionFCPXMLProjectAssetState.ReferenceTrackState] = [],
         videoMode: FinalCutProjectExportVideoMode = .ipad,
+        createsSubtitleBackup: Bool = true,
         now: Date = Date()
     ) throws -> TaptionFCPXMLProjectSaveResult {
         let directoryURL = fcpxmlURL.deletingLastPathComponent()
@@ -77,12 +87,14 @@ nonisolated struct TaptionFCPXMLProjectWriter {
         try fileManager.createDirectory(at: assetsDirectoryURL, withIntermediateDirectories: true)
         let srtURL = Self.srtSidecarURL(for: fcpxmlURL)
         let sidecar = Self.sidecarURL(for: fcpxmlURL)
+        let projectUserSettingsURL = Self.projectUserSettingsURL(for: fcpxmlURL)
         let manifestURL = Self.manifestURL(for: fcpxmlURL)
 
-        // Back up the previous subtitle file (one timestamped `<name>_<time>.srt`,
-        // replaced each save) before it is overwritten. Best-effort so a backup
-        // failure never blocks the save itself.
-        backupPreviousSRTIfPresent(srtURL: srtURL, now: now)
+        // Explicit Save preserves the previous latest subtitle as one fixed
+        // backup. Autosave skips this and updates only the latest subtitle.
+        let subtitleBackupURL = createsSubtitleBackup
+            ? backupPreviousSRTIfPresent(srtURL: srtURL)
+            : nil
 
         // SRT uses the normalized style (matches the .aissproj / FCPXML export
         // paths); the fcpxml references this sidecar by name.
@@ -150,6 +162,17 @@ nonisolated struct TaptionFCPXMLProjectWriter {
         let projectStateData = try Self.sortedJSONEncoder.encode(projectState)
         try projectStateData.write(to: sidecar, options: .atomic)
 
+        let resolvedProjectUserSettings = projectUserSettings ?? TaptionProjectUserSettingsAsset(
+            subtitleStyle: styleSettings,
+            editorInterfaceSettings: EditorInterfaceSettings(),
+            videoCanvasDisplaySettings: videoCanvasDisplaySettings,
+            clipAnalysisPrecisionStep: 0,
+            autoCutBoundaryDuringVADEnabled: false,
+            subtitleAutoSnapToCutEnabled: true
+        )
+        try Self.sortedJSONEncoder.encode(resolvedProjectUserSettings)
+            .write(to: projectUserSettingsURL, options: .atomic)
+
         let manifest = TaptionFCPXMLProjectManifest(
             projectFilename: fcpxmlURL.lastPathComponent,
             policyVersion: SubtitleLearningPolicyLibrary.libraryVersion,
@@ -169,6 +192,11 @@ nonisolated struct TaptionFCPXMLProjectWriter {
                     url: sidecar,
                     relativePath: sidecar.lastPathComponent,
                     role: "taption_project_state"
+                ),
+                try Self.manifestEntry(
+                    url: projectUserSettingsURL,
+                    relativePath: projectUserSettingsURL.lastPathComponent,
+                    role: "project_user_settings"
                 )
             ]
         )
@@ -178,6 +206,8 @@ nonisolated struct TaptionFCPXMLProjectWriter {
             projectURL: fcpxmlURL,
             sidecarURL: sidecar,
             srtSidecarURL: srtURL,
+            subtitleBackupURL: subtitleBackupURL,
+            projectUserSettingsURL: projectUserSettingsURL,
             assetsDirectoryURL: assetsDirectoryURL,
             manifestURL: manifestURL,
             subtitleCount: subtitles.count,
@@ -185,17 +215,16 @@ nonisolated struct TaptionFCPXMLProjectWriter {
         )
     }
 
-    /// Copies the existing `<name>.srt` to a single timestamped backup
-    /// `<name>_<yyyy-MM-dd-HHmm>.srt` (local time, to the minute), removing any
-    /// earlier backup first so exactly one is kept. No-op on the first save (no
-    /// previous file). Backs up the subtitle file only, not the `.fcpxml`.
-    private nonisolated func backupPreviousSRTIfPresent(srtURL: URL, now: Date) {
-        guard fileManager.fileExists(atPath: srtURL.path) else { return }
+    /// Copies the existing `<name>.srt` to `<name>.backup.srt`. The fixed path
+    /// atomically replaces the previous backup so exactly one is retained.
+    /// No-op on the first save. Backs up the subtitle file only.
+    private nonisolated func backupPreviousSRTIfPresent(srtURL: URL) -> URL? {
+        guard fileManager.fileExists(atPath: srtURL.path) else { return nil }
         let directory = srtURL.deletingLastPathComponent()
         let stem = srtURL.deletingPathExtension().lastPathComponent
         let backupPrefix = "\(stem)_"
 
-        // Keep only one backup: drop any earlier `<name>_*.srt`.
+        // Remove timestamped backups created by earlier app versions.
         if let entries = try? fileManager.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) {
             for entry in entries
             where entry.pathExtension.lowercased() == "srt"
@@ -204,8 +233,14 @@ nonisolated struct TaptionFCPXMLProjectWriter {
             }
         }
 
-        let backupURL = directory.appendingPathComponent("\(stem)_\(Self.backupTimestamp(now)).srt")
-        try? fileManager.copyItem(at: srtURL, to: backupURL)
+        let backupURL = directory.appendingPathComponent("\(stem).backup.srt")
+        do {
+            let previousLatest = try Data(contentsOf: srtURL)
+            try previousLatest.write(to: backupURL, options: .atomic)
+            return backupURL
+        } catch {
+            return nil
+        }
     }
 
     /// `yyyy-MM-dd-HHmm` in the device's local time (minute precision).
@@ -237,6 +272,53 @@ nonisolated struct TaptionFCPXMLProjectWriter {
             sha256: SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined(),
             byteSize: data.count
         )
+    }
+}
+
+nonisolated struct TaptionProjectUserSettingsAsset: Codable, Equatable, Sendable {
+    static let schema = "taption.project_user_settings.v1"
+    static let `default` = TaptionProjectUserSettingsAsset(
+        subtitleStyle: .desktopDefault,
+        editorInterfaceSettings: EditorInterfaceSettings(),
+        videoCanvasDisplaySettings: .default,
+        clipAnalysisPrecisionStep: 0,
+        autoCutBoundaryDuringVADEnabled: false,
+        subtitleAutoSnapToCutEnabled: true
+    )
+
+    let schemaVersion: String
+    let subtitleStyle: SubtitleStyleSettings
+    let editorInterfaceSettings: EditorInterfaceSettings
+    let videoCanvasDisplaySettings: VideoCanvasDisplaySettings
+    let clipAnalysisPrecisionStep: Int
+    let autoCutBoundaryDuringVADEnabled: Bool
+    let subtitleAutoSnapToCutEnabled: Bool
+
+    init(
+        subtitleStyle: SubtitleStyleSettings,
+        editorInterfaceSettings: EditorInterfaceSettings,
+        videoCanvasDisplaySettings: VideoCanvasDisplaySettings,
+        clipAnalysisPrecisionStep: Int,
+        autoCutBoundaryDuringVADEnabled: Bool,
+        subtitleAutoSnapToCutEnabled: Bool
+    ) {
+        self.schemaVersion = Self.schema
+        self.subtitleStyle = subtitleStyle.normalized
+        self.editorInterfaceSettings = editorInterfaceSettings.normalized
+        self.videoCanvasDisplaySettings = videoCanvasDisplaySettings
+        self.clipAnalysisPrecisionStep = min(10, max(-10, clipAnalysisPrecisionStep))
+        self.autoCutBoundaryDuringVADEnabled = autoCutBoundaryDuringVADEnabled
+        self.subtitleAutoSnapToCutEnabled = subtitleAutoSnapToCutEnabled
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case schemaVersion = "schema_version"
+        case subtitleStyle = "subtitle_style"
+        case editorInterfaceSettings = "editor_interface_settings"
+        case videoCanvasDisplaySettings = "video_canvas_display_settings"
+        case clipAnalysisPrecisionStep = "clip_analysis_precision_step"
+        case autoCutBoundaryDuringVADEnabled = "auto_cut_boundary_during_vad_enabled"
+        case subtitleAutoSnapToCutEnabled = "subtitle_auto_snap_to_cut_enabled"
     }
 }
 
@@ -390,6 +472,7 @@ enum TaptionFCPXMLProjectAssetsError: LocalizedError {
     case invalidAssetPath(String)
     case assetHashMismatch(String)
     case invalidProjectState
+    case invalidProjectUserSettings
 
     var errorDescription: String? {
         switch self {
@@ -401,6 +484,8 @@ enum TaptionFCPXMLProjectAssetsError: LocalizedError {
             return "Taption project asset hash mismatch: \(path)"
         case .invalidProjectState:
             return "Invalid Taption project state."
+        case .invalidProjectUserSettings:
+            return "Invalid Taption project user settings."
         }
     }
 }
@@ -453,5 +538,33 @@ nonisolated enum TaptionFCPXMLProjectAssetsReader {
             throw TaptionFCPXMLProjectAssetsError.invalidProjectState
         }
         return state
+    }
+
+    static func validatedProjectUserSettings(
+        for fcpxmlURL: URL,
+        fileManager: FileManager = .default
+    ) throws -> TaptionProjectUserSettingsAsset? {
+        let manifestURL = TaptionFCPXMLProjectWriter.manifestURL(for: fcpxmlURL)
+        guard fileManager.fileExists(atPath: manifestURL.path) else { return nil }
+        let manifest = try JSONDecoder().decode(
+            TaptionFCPXMLProjectManifest.self,
+            from: Data(contentsOf: manifestURL)
+        )
+        let settingsURL = TaptionFCPXMLProjectWriter.projectUserSettingsURL(for: fcpxmlURL)
+        guard let entry = manifest.entries.first(where: {
+            $0.relativePath == settingsURL.lastPathComponent && $0.role == "project_user_settings"
+        }) else {
+            return nil
+        }
+        let data = try Data(contentsOf: settingsURL)
+        let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        guard data.count == entry.byteSize, hash == entry.sha256 else {
+            throw TaptionFCPXMLProjectAssetsError.assetHashMismatch(entry.relativePath)
+        }
+        let settings = try JSONDecoder().decode(TaptionProjectUserSettingsAsset.self, from: data)
+        guard settings.schemaVersion == TaptionProjectUserSettingsAsset.schema else {
+            throw TaptionFCPXMLProjectAssetsError.invalidProjectUserSettings
+        }
+        return settings
     }
 }

@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 import Testing
 @testable import Taption
 
+@Suite(.serialized)
 @MainActor
 struct ContentViewModelTests {
     init() {

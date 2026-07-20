@@ -4,9 +4,12 @@ import Foundation
 enum TimelineEditingAvailabilityPolicy {
     static func shouldDismissEditor(
         isEditingAllowed: Bool,
-        hasEditingOrKeyboardContext: Bool
+        hasEditingOrKeyboardContext: Bool,
+        preservesSoftwareKeyboardEditingSession: Bool
     ) -> Bool {
-        !isEditingAllowed && hasEditingOrKeyboardContext
+        !isEditingAllowed
+            && hasEditingOrKeyboardContext
+            && !preservesSoftwareKeyboardEditingSession
     }
 }
 

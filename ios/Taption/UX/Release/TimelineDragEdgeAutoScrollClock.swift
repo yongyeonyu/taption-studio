@@ -42,7 +42,7 @@ final class TimelineDragEdgeAutoScrollClock {
         lastTimestamp = 0
     }
 
-    fileprivate func handleTick(_ timestamp: CFTimeInterval) {
+    func handleTick(_ timestamp: CFTimeInterval) {
         defer { lastTimestamp = timestamp }
         guard lastTimestamp > 0 else { return }
         let dt = timestamp - lastTimestamp

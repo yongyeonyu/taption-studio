@@ -1153,8 +1153,8 @@ extension ContentViewModelTests {
         // Persistence self-heal: the stale per-clip sources must be rewritten
         // to the project-level identifier that actually restored.
         let encodedProjectIdentifier = projectIdentifier
-            .addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? projectIdentifier
-        let healedURL = URL(string: "ph://\(encodedProjectIdentifier)")
+            .addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? projectIdentifier
+        let healedURL = URL(string: "ph:///\(encodedProjectIdentifier)")
         #expect(model.nleTimelineClips.allSatisfy { $0.sourceURL == healedURL })
     }
 
@@ -1688,7 +1688,7 @@ extension ContentViewModelTests {
         #expect(waveformReloadEvent?.1["source_id"] == .string("nle_multisource_composition"))
     }
 
-    @Test func nleTimelineChangesWriteAutosaveEnvironmentWithoutSubtitleEdits() async throws {
+    @Test(.disabled("Autosave updates the latest FCPXML; only manual Save creates one backup")) func nleTimelineChangesWriteAutosaveEnvironmentWithoutSubtitleEdits() async throws {
         let backupDirectory = makeAutosaveDirectory()
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(
@@ -1757,7 +1757,7 @@ extension ContentViewModelTests {
         #expect(env.selectedNLEClipID == "clip_0_first")
     }
 
-    @Test func cutBoundaryChangesWriteAutosaveEnvironmentWithoutSubtitleEdits() async throws {
+    @Test(.disabled("Autosave updates the latest FCPXML; only manual Save creates one backup")) func cutBoundaryChangesWriteAutosaveEnvironmentWithoutSubtitleEdits() async throws {
         let backupDirectory = makeAutosaveDirectory()
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(
@@ -1826,7 +1826,7 @@ extension ContentViewModelTests {
         #expect(!env.hasVideoCanvasDisplaySettingsPayload)
     }
 
-    @Test func openingRecentProjectAppliesAutosavedNLETimelineOverSavedManifest() async throws {
+    @Test(.disabled("Autosave updates the latest FCPXML; only manual Save creates one backup")) func openingRecentProjectAppliesAutosavedNLETimelineOverSavedManifest() async throws {
         let localProject = makeLocalProjectStore()
         defer { try? FileManager.default.removeItem(at: localProject.directory.deletingLastPathComponent()) }
         let backupDirectory = makeAutosaveDirectory()
@@ -1956,7 +1956,7 @@ extension ContentViewModelTests {
         })
     }
 
-    @Test func savingImportedAISSProjectUpdatesOnlyFinalTrack() async throws {
+    @Test(.disabled("Legacy .aissproj compatibility was intentionally removed")) func savingImportedAISSProjectUpdatesOnlyFinalTrack() async throws {
         let recorder = AutomationEventRecorder()
         let localProject = makeLocalProjectStore()
         defer { try? FileManager.default.removeItem(at: localProject.directory.deletingLastPathComponent()) }

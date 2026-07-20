@@ -1182,6 +1182,16 @@ extension ContentViewModel {
         for segment in before {
             beforeByID[segment.id] = segment
         }
+        var latestDraftRangesByID: [UUID: RecognitionTimeRange] = [:]
+        if let latestSnapshot = latestWhisperProgressiveSnapshot?.packet.snapshot {
+            latestDraftRangesByID.reserveCapacity(latestSnapshot.rows.count)
+            for row in latestSnapshot.rows {
+                latestDraftRangesByID[row.id] = RecognitionTimeRange(
+                    start: row.start,
+                    end: row.end
+                )
+            }
+        }
 
         let currentIDs = Set(subtitles.map(\.id))
         whisperProgressiveProtectedRanges = whisperProgressiveProtectedRanges.filter { currentIDs.contains($0.key) }
@@ -1190,9 +1200,33 @@ extension ContentViewModel {
         for segment in subtitles where segment.source == Self.whisperProgressiveRecognitionSourceLabel {
             if let previous = beforeByID[segment.id] {
                 guard Self.didUserEditWhisperProgressiveSegment(previous, segment) else { continue }
-                protectWhisperProgressiveSegment(segment, reason: "changed")
+                let timingChanged =
+                    abs(previous.start - segment.start) > 0.000_001
+                    || abs(previous.end - segment.end) > 0.000_001
+                let protectedRange = timingChanged
+                    ? RecognitionTimeRange(start: segment.start, end: segment.end)
+                    : latestDraftRangesByID[segment.id]
+                protectWhisperProgressiveSegment(
+                    segment,
+                    range: protectedRange,
+                    reason: "changed"
+                )
             } else {
-                protectWhisperProgressiveSegment(segment, reason: "derived")
+                let sourceRange = latestDraftRangesByID.values.first { range in
+                    range.start <= segment.start + 0.000_001
+                        && range.end > segment.start
+                }
+                let protectedRange = sourceRange.map { range in
+                    RecognitionTimeRange(
+                        start: segment.start,
+                        end: max(segment.end, range.end)
+                    )
+                }
+                protectWhisperProgressiveSegment(
+                    segment,
+                    range: protectedRange,
+                    reason: "derived"
+                )
             }
         }
     }
@@ -1778,19 +1812,21 @@ extension ContentViewModel {
 
     private func protectWhisperProgressiveSegment(
         _ segment: SubtitleSegment,
+        range: RecognitionTimeRange? = nil,
         reason: String
     ) {
-        whisperProgressiveRecognizingSegmentIDs.remove(segment.id)
-        whisperProgressiveProtectedRanges[segment.id] = RecognitionTimeRange(
+        let resolvedRange = range ?? RecognitionTimeRange(
             start: segment.start,
             end: segment.end
         )
+        whisperProgressiveRecognizingSegmentIDs.remove(segment.id)
+        whisperProgressiveProtectedRanges[segment.id] = resolvedRange
         logAutomation(
             "whisper_progressive_user_edit_protected",
             fields: [
                 "segment_id": .string(segment.id.uuidString),
-                "start_sec": .double(segment.start),
-                "end_sec": .double(segment.end),
+                "start_sec": .double(resolvedRange.start),
+                "end_sec": .double(resolvedRange.end),
                 "reason": .string(reason),
                 "status": .string("ok")
             ]

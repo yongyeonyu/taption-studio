@@ -182,7 +182,7 @@ struct TaptionFCPXMLProjectWriterTests {
         #expect(decoded.media?.mediaSource == "file")
     }
 
-    @Test func backsUpPreviousSrtAsSingleTimestampedFile() throws {
+    @Test func backsUpPreviousSrtAsSingleFixedFile() throws {
         let fm = FileManager.default
         let dir = fm.temporaryDirectory
             .appendingPathComponent("FCPXMLBackup-\(UUID().uuidString)", isDirectory: true)
@@ -212,8 +212,7 @@ struct TaptionFCPXMLProjectWriterTests {
             let assets = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: fcpxmlURL)
             let all = (try? fm.contentsOfDirectory(at: assets, includingPropertiesForKeys: nil)) ?? []
             return all.filter {
-                $0.pathExtension.lowercased() == "srt"
-                    && $0.deletingPathExtension().lastPathComponent.hasPrefix("Proj_")
+                $0.lastPathComponent == "Proj.backup.srt"
             }
         }
 

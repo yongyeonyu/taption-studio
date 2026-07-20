@@ -1000,6 +1000,10 @@ struct EditorCanvasView: View {
             \.suppressesSoftwareKeyboardForHardwareKeyboard,
             isHardwareKeyboardConnected
         )
+        .environment(
+            \.locksSoftwareKeyboardForPersistentEditing,
+            keepsKeyboardLockedDuringTextEditing
+        )
         .ignoresSafeArea(.container, edges: .bottom)
         .modifier(
             SubtitleEditorKeyboardOverlayModifier(
@@ -2262,6 +2266,7 @@ struct EditorCanvasView: View {
     }
 
     private func handleBetaDeviceTestEditModeProbe(requestID: UUID) {
+        let _ = logKeyboardLifecycleFunction()
         guard let segmentID = betaDeviceTestEditModeProbeSegmentID,
               timelineSubtitles.contains(where: { $0.id == segmentID })
         else { return }
@@ -2299,9 +2304,6 @@ struct EditorCanvasView: View {
                 let focusReady = activeSession?.focusState == .focused
                     || textInputNavigationController.hasAnyActiveTextInputRegistration
                     || textInputNavigationController.isKeyboardRetentionActive
-                let softwareKeyboardVisible = !isHardwareKeyboardActiveForInputRouting
-                    && keyboardHeight > 80
-                    && keyboardWasVisibleDuringTextEditingSession
                 #if DEBUG
                 let shiftSelectionEvidence =
                     textInputNavigationController
@@ -2310,10 +2312,29 @@ struct EditorCanvasView: View {
                 let shiftSelectionEvidence =
                     BetaDeviceTestShiftArrowSelectionEvidence.unavailable
                 #endif
+                let hardwareKeyboardActive = isHardwareKeyboardActiveForInputRouting
+                let observedKeyboardHeight = keyboardHeight
+                let softwareKeyboardVisible = !hardwareKeyboardActive
+                    && observedKeyboardHeight > 80
+                    && keyboardWasVisibleDuringTextEditingSession
+                let hardwareKeyboardInputReady = hardwareKeyboardActive
+                    && observedKeyboardHeight <= 1
+                    && (
+                        (
+                            textInputNavigationController.hasAnyActiveTextInputRegistration
+                                && textInputNavigationController
+                                    .activeTextViewIsFirstResponderForDiagnostics
+                        )
+                            || (
+                                textInputNavigationController.isKeyboardRetentionActive
+                                    && textInputNavigationController
+                                        .keyboardRetentionTextFieldIsFirstResponderForDiagnostics
+                            )
+                    )
                 let evidence = BetaDeviceTestEditModeProbeEvidence(
-                    keyboardHeight: Double(keyboardHeight),
+                    keyboardHeight: Double(observedKeyboardHeight),
                     softwareKeyboardVisible: softwareKeyboardVisible,
-                    hardwareKeyboardActive: isHardwareKeyboardActiveForInputRouting,
+                    hardwareKeyboardActive: hardwareKeyboardActive,
                     editorIsEditing: editorMode.isEditing,
                     retentionActive: textInputNavigationController.isKeyboardRetentionActive,
                     hasActiveTextInputRegistration:
@@ -2334,7 +2355,7 @@ struct EditorCanvasView: View {
                 let success = editorMode.isEditing
                     && targetMatches
                     && focusReady
-                    && softwareKeyboardVisible
+                    && (softwareKeyboardVisible || hardwareKeyboardInputReady)
                 onBetaDeviceTestEditModeProbeResolved(
                     requestID,
                     success,

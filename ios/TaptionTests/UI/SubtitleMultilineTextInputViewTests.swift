@@ -567,7 +567,7 @@ struct SubtitleMultilineTextInputViewTests {
 
         #expect(!focusedValue)
         #expect(!textView.isFirstResponder)
-        #expect(controller.hasPendingExplicitKeyboardHide)
+        #expect(controller.isExplicitKeyboardHideSuppressionActive)
         #expect(!controller.isKeyboardRetentionActive)
     }
 

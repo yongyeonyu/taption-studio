@@ -101,6 +101,7 @@ extension ContentViewModel {
                 clips: clips,
                 environment: environment,
                 styleSettings: subtitleStyleSettings,
+                projectUserSettings: currentProjectUserSettingsAsset,
                 markers: currentProjectMarkersForPersistence(),
                 cutCandidates: timelineCutBoundaryCandidates,
                 speechRanges: waveformSpeechRanges,
@@ -119,7 +120,8 @@ extension ContentViewModel {
                         originalText: $0.rawContent
                     )
                 },
-                videoMode: videoMode
+                videoMode: videoMode,
+                createsSubtitleBackup: !silent
             )
             replaceSelectedSrtURL(with: result.srtSidecarURL)
             loadedAISSProjectURL = result.projectURL
@@ -158,6 +160,9 @@ extension ContentViewModel {
                     "project_filename": .string(AutomationLogger.pathTail(result.projectURL)),
                     "sidecar": .string(AutomationLogger.pathTail(result.sidecarURL)),
                     "srt": .string(AutomationLogger.pathTail(result.srtSidecarURL)),
+                    "project_user_settings": .string(
+                        AutomationLogger.pathTail(result.projectUserSettingsURL)
+                    ),
                     "assets": .string(AutomationLogger.pathTail(result.assetsDirectoryURL)),
                     "manifest": .string(AutomationLogger.pathTail(result.manifestURL)),
                     "clip_count": .int(result.clipCount),
@@ -218,9 +223,9 @@ extension ContentViewModel {
 
     /// The managed `.fcpxml` destination for a Save action. Re-saves in place when
     /// the loaded project is already a managed `.fcpxml`; otherwise mints a new
-    /// managed `<name>.fcpxml` in the app's project directory (a loaded `.aissproj`
-    /// migrates to a sibling `.fcpxml`). Managed-only keeps every write inside the
-    /// sandbox, avoiding security-scoped-resource writes.
+    /// managed `<name>/<name>.fcpxml` lightweight folder in the app's project
+    /// directory. Generated assets stay inside that folder while source media
+    /// remains externally referenced.
     func fcpxmlProjectSaveURL() -> URL {
         if localProjectStore.isManagedProjectURL(loadedAISSProjectURL),
            let existing = loadedAISSProjectURL,
@@ -228,9 +233,7 @@ extension ContentViewModel {
             return existing.standardizedFileURL
         }
         let stem = SubtitleAutosaveBackupStore.sanitizedStem(localProjectNameCandidate)
-        return localProjectStore.projectDirectoryURL
-            .appendingPathComponent("\(stem).fcpxml")
-            .standardizedFileURL
+        return localProjectStore.newFCPXMLProjectURL(projectName: stem)
     }
 
     /// Save-action entry that saves the current video/NLE project as the native

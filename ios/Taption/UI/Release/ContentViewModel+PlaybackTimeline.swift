@@ -540,6 +540,10 @@ extension ContentViewModel {
         return index
     }
 
+    func prewarmPlayheadSnapCandidateCacheForProjectLoad() {
+        _ = cachedPlayheadSnapCandidateIndex(fps: videoState.normalizedFPS)
+    }
+
     static func waveformSpeechRangeFingerprint(for ranges: [WaveformSpeechRange]) -> Int {
         var hasher = Hasher()
         hasher.combine(ranges.count)

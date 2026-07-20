@@ -375,17 +375,10 @@ extension ContentViewModelTests {
 
         #expect(syncedEvents.count == 2)
         let boundaryFields = syncedEvents[1]
+        #expect(boundaryFields["c127_active_subtitle_sync_diagnostic_payload"] == .string("compact"))
         #expect(boundaryFields["c108_boundary_crossing_index"] == .int(1))
-        #expect(boundaryFields["c108_boundary_frame"] == .int(60))
-        #expect(boundaryFields["c108_boundary_delta_frames"] == .int(15))
         #expect(boundaryFields["c108_previous_index"] == .int(1))
-        #expect(boundaryFields["c108_previous_start_frame"] == .int(0))
-        #expect(boundaryFields["c108_previous_end_frame"] == .int(30))
-        #expect(boundaryFields["c108_previous_is_gap"] == .bool(false))
         #expect(boundaryFields["c108_next_index"] == .int(2))
-        #expect(boundaryFields["c108_next_start_frame"] == .int(60))
-        #expect(boundaryFields["c108_next_end_frame"] == .int(90))
-        #expect(boundaryFields["c108_next_is_gap"] == .bool(false))
         #expect(boundaryFields["c108_transition_kind"] == .string("subtitle_to_subtitle"))
     }
 
@@ -738,7 +731,7 @@ extension ContentViewModelTests {
         }
     }
 
-    @Test func trackpadViewportFocusMovesEditorSelectionAndSyncsPlayheadToSegmentStart() {
+    @Test func trackpadViewportFocusMovesEditorSelectionAndPreservesNavigatedPlayhead() {
         let model = ContentViewModel(previewMode: false)
         let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
         let second = SubtitleSegment(index: 2, start: 4, end: 5, text: "Second")
@@ -755,7 +748,7 @@ extension ContentViewModelTests {
 
         model.focusTimelineNavigation(atFrame: 135)
 
-        #expect(model.videoState.currentFrame == 120)
+        #expect(model.videoState.currentFrame == 135)
         #expect(model.selectedSubtitleID == second.id)
     }
 

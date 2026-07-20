@@ -457,7 +457,7 @@ enum AppUIStrings {
     static let subtitleStyleBackgroundFit60Title = "Fit 60"
     static let subtitleStyleResetTitle = "Load Defaults"
     static let subtitleStyleLoadUserDefaultTitle = "Save as Default"
-    static let subtitleStyleSaveTitle = "Move Right"
+    static let subtitleStyleSaveTitle = "Save"
     static let subtitleStyleApplyTitle = "Apply"
     static let subtitleStylePresetsTitle = "Presets"
     static let subtitleStyleCancelTitle = "Cancel"

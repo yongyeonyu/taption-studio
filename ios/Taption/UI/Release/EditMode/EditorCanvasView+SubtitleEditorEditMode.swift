@@ -305,6 +305,15 @@ extension EditorCanvasView {
             name: .taptionCommitPendingSubtitleTextEdits,
             object: nil
         )
+        if !keepsKeyboard,
+           !textInputNavigationController.isExplicitKeyboardHideSuppressionActive {
+            textInputNavigationController.beginExplicitKeyboardHideRequest(
+                for: editingTimelineSubtitleID
+                    ?? editingSubtitleEditorID
+                    ?? selectedSubtitleID
+            )
+            cancelDeferredSubtitleEditTextFocusForExplicitKeyboardHide()
+        }
         if keepsKeyboard,
            textInputNavigationController.beginEditExitKeyboardRetentionHold() {
             // The hidden retention field now holds first responder — the
@@ -438,7 +447,7 @@ extension EditorCanvasView {
                             createdID,
                             syncPlayback: false,
                             recenterSelection: recentersSynchronizedSurfaces,
-                            immediateFocus: false,
+                            immediateFocus: true,
                             centersEditorRow: true
                         )
                     }
@@ -455,7 +464,7 @@ extension EditorCanvasView {
                         segmentAtPlayhead.id,
                         syncPlayback: false,
                         recenterSelection: recentersSynchronizedSurfaces,
-                        immediateFocus: false,
+                        immediateFocus: true,
                         centersEditorRow: true
                     )
                 }
@@ -473,7 +482,7 @@ extension EditorCanvasView {
                         selectedID,
                         syncPlayback: false,
                         recenterSelection: recentersSynchronizedSurfaces,
-                        immediateFocus: false,
+                        immediateFocus: true,
                         centersEditorRow: true
                     )
                 }

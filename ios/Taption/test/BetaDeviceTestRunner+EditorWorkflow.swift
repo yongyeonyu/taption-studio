@@ -200,15 +200,13 @@ extension ContentViewModel {
         logRealDeviceValidationStep("02_zoom_widget_sequence", phase: "started", proofLogger: proofLogger)
         let originalZoomScale = timelineZoomScale
         let zoomStarted = ProcessInfo.processInfo.systemUptime
-        timelineZoomScale = min(12, max(1.25, originalZoomScale * 1.5))
-        let zoomInScale = timelineZoomScale
-        try? await Task.sleep(nanoseconds: 150_000_000)
-        await captureBetaDeviceTestVisualSnapshot(
-            label: "real_device_02_zoom_widget_in",
-            configuration: configuration,
-            proofLogger: proofLogger,
-            skipsWhenEditorNotFrontSurface: true
+        let triangleZoomScale = TimelineZoomState.triangleZoomScale(
+            totalDuration: videoState.duration,
+            visibleSeconds: editorInterfaceSettings.zoomWindowDurationSeconds
         )
+        timelineZoomScale = max(originalZoomScale + 0.5, triangleZoomScale)
+        let zoomInScale = timelineZoomScale
+        try? await Task.sleep(nanoseconds: 350_000_000)
         timelineZoomScale = max(0.5, zoomInScale / 1.5)
         let zoomOutScale = timelineZoomScale
         timelineZoomScale = 1.0
@@ -223,7 +221,7 @@ extension ContentViewModel {
                 "zoom_out_scale": .double(zoomOutScale),
                 "final_zoom_scale": .double(timelineZoomScale),
                 "latency_ms": .int(betaDeviceTestLatencyMilliseconds(since: zoomStarted)),
-                "probe_method": .string("model_zoom_scale_plus_visual_snapshot")
+                "probe_method": .string("model_zoom_scale")
             ],
             proofLogger: proofLogger
         )
@@ -426,7 +424,8 @@ extension ContentViewModel {
             if let editSegmentID {
                 selectedSubtitleID = editSegmentID
                 let result = await requestBetaDeviceTestSoftwareKeyboardProbe(
-                    segmentID: editSegmentID
+                    segmentID: editSegmentID,
+                    acceptsHardwareKeyboard: true
                 )
                 editProbePassed = result.passed
                 softwareKeyboardActionLatencies.append(result.latencyMilliseconds)
@@ -464,11 +463,15 @@ extension ContentViewModel {
             seek(toFrame: focusFrame, exact: true, clearsSelection: false)
             selectedSubtitleID = editSegmentID
         }
+        try? await Task.sleep(nanoseconds: 150_000_000)
         togglePlayback(preservingSelectionForEditing: true)
         try? await Task.sleep(nanoseconds: 600_000_000)
         let highlightedID = activeSubtitleID
         let playbackKeyboardProbe = if let editSegmentID {
-            await requestBetaDeviceTestSoftwareKeyboardProbe(segmentID: editSegmentID)
+            await requestBetaDeviceTestSoftwareKeyboardProbe(
+                segmentID: editSegmentID,
+                acceptsHardwareKeyboard: true
+            )
         } else {
             (passed: false, latencyMilliseconds: 0)
         }
@@ -494,7 +497,10 @@ extension ContentViewModel {
             togglePlayback(preservingSelectionForEditing: true)
         }
         let stoppedKeyboardProbe = if let editSegmentID {
-            await requestBetaDeviceTestSoftwareKeyboardProbe(segmentID: editSegmentID)
+            await requestBetaDeviceTestSoftwareKeyboardProbe(
+                segmentID: editSegmentID,
+                acceptsHardwareKeyboard: true
+            )
         } else {
             (passed: false, latencyMilliseconds: 0)
         }
@@ -527,7 +533,10 @@ extension ContentViewModel {
             && cursorRightFrame >= cursorBefore
             && cursorLeftFrame <= cursorRightFrame
         let navigationKeyboardProbe = if let editSegmentID {
-            await requestBetaDeviceTestSoftwareKeyboardProbe(segmentID: editSegmentID)
+            await requestBetaDeviceTestSoftwareKeyboardProbe(
+                segmentID: editSegmentID,
+                acceptsHardwareKeyboard: true
+            )
         } else {
             (passed: false, latencyMilliseconds: 0)
         }
@@ -563,7 +572,8 @@ extension ContentViewModel {
         if let transferSegmentID {
             selectedSubtitleID = transferSegmentID
             let transferProbe = await requestBetaDeviceTestSoftwareKeyboardProbe(
-                segmentID: transferSegmentID
+                segmentID: transferSegmentID,
+                acceptsHardwareKeyboard: true
             )
             focusTransferPassed = transferProbe.passed
             focusTransferLatency = transferProbe.latencyMilliseconds

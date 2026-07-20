@@ -341,35 +341,10 @@ extension ContentViewModel {
             preserveDetachedGapOverflowContract
                 ? false
                 : editorInterfaceSettings.enableMagnetSnapping
-
-        if !sourceIsAttachedToGap,
-           let proposal = SubtitleSegmentMergeProposal.resolveForDrag(
-            from: source,
-            segmentID: segmentID,
-            edge: edge,
-            behavior: behavior,
-            targetFrame: targetFrame,
-            fps: fps,
-            totalFrames: totalFrames,
-            enableMagnetSnapping: proposalUsesMagnetSnapping,
-            magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
-        ) {
-            recordContentBoundarySummaryUpdate(enableMagnetSnapping: proposalUsesMagnetSnapping)
-            var fields = AutomationLogger.proposalFields(prefix: "proposal", proposal: proposal)
-            fields["segment_id"] = .string(segmentID.uuidString)
-            fields["edge"] = .string(edge.rawValue)
-            fields["behavior"] = .string(behavior.rawValue)
-            fields["target_frame"] = .int(targetFrame)
-            fields["current_is_attached"] = .bool(currentIsAttached)
-            fields["source_is_attached"] = .bool(sourceIsAttached)
-            fields["proposal_uses_magnet_snapping"] = .bool(proposalUsesMagnetSnapping)
-            fields["is_overwrite_triggered"] = .bool(proposal.allowsOverwrite)
-            fields["overwritten_segment_ids"] = .string(AutomationLogger.idList(proposal.coveredSegmentIDs))
-            logAutomation("subtitle_boundary_adjustment_requested_merge_popup", fields: fields)
-            emitContentBoundaryAdjustmentSummary(status: "merge_proposal_requested")
-            return proposal
-        }
-
+        // Resolve a single detached gap before overlap/overwrite detection.
+        // Otherwise a drag crossing the neighbour's start is classified as an
+        // overwrite proposal before the existing one-gap attachment policy can
+        // clamp it to that start frame.
         let singleGapStarted = ProcessInfo.processInfo.systemUptime
         let singleGapAttachmentFrame = SubtitleFrameTrackGestureManager.singleGapAttachmentFrameIfNearOneGapClose(
             source: source,
@@ -384,6 +359,36 @@ extension ContentViewModel {
         let adjustmentUsesMagnetSnapping = singleGapAttachmentFrame == nil
             ? proposalUsesMagnetSnapping
             : true
+
+        if !sourceIsAttachedToGap,
+           let proposal = SubtitleSegmentMergeProposal.resolveForDrag(
+            from: source,
+            segmentID: segmentID,
+            edge: edge,
+            behavior: behavior,
+            targetFrame: adjustedTargetFrame,
+            fps: fps,
+            totalFrames: totalFrames,
+            enableMagnetSnapping: proposalUsesMagnetSnapping,
+            magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
+        ) {
+            recordContentBoundarySummaryUpdate(enableMagnetSnapping: proposalUsesMagnetSnapping)
+            var fields = AutomationLogger.proposalFields(prefix: "proposal", proposal: proposal)
+            fields["segment_id"] = .string(segmentID.uuidString)
+            fields["edge"] = .string(edge.rawValue)
+            fields["behavior"] = .string(behavior.rawValue)
+            fields["target_frame"] = .int(targetFrame)
+            fields["adjusted_target_frame"] = .int(adjustedTargetFrame)
+            fields["current_is_attached"] = .bool(currentIsAttached)
+            fields["source_is_attached"] = .bool(sourceIsAttached)
+            fields["proposal_uses_magnet_snapping"] = .bool(proposalUsesMagnetSnapping)
+            fields["is_overwrite_triggered"] = .bool(proposal.allowsOverwrite)
+            fields["overwritten_segment_ids"] = .string(AutomationLogger.idList(proposal.coveredSegmentIDs))
+            logAutomation("subtitle_boundary_adjustment_requested_merge_popup", fields: fields)
+            emitContentBoundaryAdjustmentSummary(status: "merge_proposal_requested")
+            return proposal
+        }
+
         recordContentBoundarySummaryUpdate(enableMagnetSnapping: adjustmentUsesMagnetSnapping)
 
         let before = subtitles

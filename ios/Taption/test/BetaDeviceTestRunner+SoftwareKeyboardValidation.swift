@@ -4,6 +4,7 @@ import Foundation
 extension ContentViewModel {
     func requestBetaDeviceTestSoftwareKeyboardProbe(
         segmentID: UUID,
+        acceptsHardwareKeyboard: Bool = false,
         timeout: TimeInterval = 2.0
     ) async -> (passed: Bool, latencyMilliseconds: Int) {
         betaDeviceTestEditModeProbeStatus = "requested"
@@ -34,16 +35,30 @@ extension ContentViewModel {
         let latencyMilliseconds = Int(
             ((ProcessInfo.processInfo.systemUptime - startedUptime) * 1_000).rounded()
         )
-        let passed = betaDeviceTestEditModeProbeStatus == "ok"
-            && betaDeviceTestEditModeProbeSurface == "subtitleEditor"
+        let softwareKeyboardReady = !betaDeviceTestEditModeProbeHardwareKeyboardActive
             && betaDeviceTestEditModeProbeKeyboardVisible
             && betaDeviceTestEditModeProbeKeyboardHeight > 80
-            && !betaDeviceTestEditModeProbeHardwareKeyboardActive
-            && betaDeviceTestEditModeProbeEditorIsEditing
             && (
                 betaDeviceTestEditModeProbeActiveRegistration
                     || betaDeviceTestEditModeProbeRetentionActive
             )
+        let hardwareKeyboardReady = acceptsHardwareKeyboard
+            && betaDeviceTestEditModeProbeHardwareKeyboardActive
+            && betaDeviceTestEditModeProbeKeyboardHeight <= 1
+            && (
+                (
+                    betaDeviceTestEditModeProbeActiveRegistration
+                        && betaDeviceTestEditModeProbeTextResponder
+                )
+                    || (
+                        betaDeviceTestEditModeProbeRetentionActive
+                            && betaDeviceTestEditModeProbeRetentionResponder
+                    )
+            )
+        let passed = betaDeviceTestEditModeProbeStatus == "ok"
+            && betaDeviceTestEditModeProbeSurface == "subtitleEditor"
+            && betaDeviceTestEditModeProbeEditorIsEditing
+            && (softwareKeyboardReady || hardwareKeyboardReady)
         return (passed, latencyMilliseconds)
     }
 

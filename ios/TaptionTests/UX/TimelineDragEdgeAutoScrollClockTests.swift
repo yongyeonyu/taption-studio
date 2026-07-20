@@ -17,7 +17,7 @@ struct TimelineDragEdgeAutoScrollClockTests {
     }
 
     @MainActor
-    @Test func displayLinkDeliversTicksWhileStarted() async throws {
+    @Test func displayLinkTimestampsDeliverDeterministicTickIntervals() {
         let clock = TimelineDragEdgeAutoScrollClock()
         var tickCount = 0
         var accumulatedInterval: TimeInterval = 0
@@ -27,10 +27,11 @@ struct TimelineDragEdgeAutoScrollClockTests {
         }
 
         clock.start()
-        try await Task.sleep(for: .milliseconds(250))
+        clock.handleTick(10)
+        clock.handleTick(10 + (1.0 / 60.0))
         clock.stop()
 
-        #expect(tickCount > 0)
-        #expect(accumulatedInterval > 0)
+        #expect(tickCount == 1)
+        #expect(abs(accumulatedInterval - (1.0 / 60.0)) < 0.000_001)
     }
 }

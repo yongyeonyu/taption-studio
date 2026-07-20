@@ -141,9 +141,10 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(NLEClipTrimHandlesVisualPolicy.defaultIsEnabled == true)
 
         let timelineSource = try sourceText("Taption/UI/Release/VideoTimelinePanels.swift")
+        let stripSource = try sourceText("Taption/UI/Release/NLEClipStripView.swift")
         let waveformSource = try sourceText("Taption/UI/Release/WaveformPanelView.swift")
         let arrowAttachSource = try sourceSlice(
-            in: timelineSource,
+            in: stripSource,
             from: "if NLEClipTrimArrowPlaybackVisibilityPolicy.shows(",
             to: ".zIndex(1)"
         )
@@ -191,21 +192,22 @@ struct NLEClipStripTimelineLayoutTests {
     }
 
     @Test func clipStripFilenameLabelStaysOpaqueWhite() throws {
-        let source = try sourceText("Taption/UI/Release/VideoTimelinePanels.swift")
+        let styleSource = try sourceText("Taption/UI/Release/VideoTimelinePanels.swift")
+        let source = try sourceText("Taption/UI/Release/NLEClipStripView.swift")
         let clipLabelSource = try sourceSlice(
             in: source,
             from: "Text(block.displayName)",
             to: ".background(Color.clear)"
         )
 
-        #expect(source.contains("static var filenameForeground: Color"))
-        #expect(source.contains("Color.white"))
+        #expect(styleSource.contains("static var filenameForeground: Color"))
+        #expect(styleSource.contains("Color.white"))
         #expect(source.contains(".foregroundStyle(NLEClipStripVisualStyle.filenameForeground)"))
         #expect(!clipLabelSource.contains(".opacity(1)"))
     }
 
     @Test func clipStripSourceKeepsTrimHandlesOnlyAndLongPressProposalPath() throws {
-        let source = try sourceText("Taption/UI/Release/VideoTimelinePanels.swift")
+        let source = try sourceText("Taption/UI/Release/NLEClipStripView.swift")
 
         #expect(source.contains(".highPriorityGesture(clipTrimDragGesture(edge: edge, totalFrames: totalFrames))"))
         #expect(source.contains(".simultaneousGesture(clipTrimMergeProposalGesture(edge: edge, totalFrames: totalFrames))"))
@@ -246,7 +248,7 @@ struct NLEClipStripTimelineLayoutTests {
     }
 
     @Test func clipTrimDragChangedUsesStagedPreviewAndBoundedCommitOnlyOnEnd() throws {
-        let source = try sourceText("Taption/UI/Release/VideoTimelinePanels.swift")
+        let source = try sourceText("Taption/UI/Release/NLEClipStripView.swift")
         let dragGestureSource = try sourceSlice(
             in: source,
             from: "private func clipTrimDragGesture(",
@@ -299,7 +301,7 @@ struct NLEClipStripTimelineLayoutTests {
 
     @Test func waveformPanelHostsUnifiedClipStripOverlay() throws {
         let waveformSource = try sourceText("Taption/UI/Release/WaveformPanelView.swift")
-        let timelineSource = try sourceText("Taption/UI/Release/VideoTimelinePanels.swift")
+        let timelineSource = try sourceText("Taption/UI/Release/NLEClipStripView.swift")
 
         #expect(waveformSource.contains("private func nleClipOverlay("))
         #expect(waveformSource.contains("private func nleClipWidgetSegmentBoxes("))
@@ -397,7 +399,7 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(segmentBoxSource.contains("Canvas(rendersAsynchronously: TimelineRenderPerformanceTuning.usesAsyncWaveformCanvas)"))
         #expect(segmentBoxSource.contains("var regularFillPath = Path()"))
         #expect(segmentBoxSource.contains("var regularStrokePath = Path()"))
-        #expect(segmentBoxSource.contains("context.fill(regularFillPath, with: .color(Color.gray.opacity(0.055)))"))
+        #expect(segmentBoxSource.contains("with: .color(NLEClipStripVisualStyle.inactiveClipWaveformSurface)"))
         #expect(segmentBoxSource.contains("with: .color(NLEClipStripVisualStyle.clipBoxStroke)"))
         #expect(!segmentBoxSource.contains("selectedFillPath"))
         #expect(!segmentBoxSource.contains("selectedStrokePath"))
@@ -409,7 +411,6 @@ struct NLEClipStripTimelineLayoutTests {
 
     @Test func waveformLoadingStateUsesFallbackTimelineImmediately() throws {
         let waveformSource = try sourceText("Taption/UI/Release/WaveformPanelView.swift")
-        let viewModelSource = try sourceText("Taption/UI/Release/ContentViewModel+NLEMulticlip.swift")
 
         #expect(waveformSource.contains("loadState.isLoading || loadState.usesFallbackTimeline"))
         #expect(waveformSource.contains("WaveformFallbackTimelineView("))
@@ -425,7 +426,7 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(waveformSource.contains("timelineTotalFrames: timelineTotalFrames"))
         #expect(waveformSource.contains("let timelineTotalFrames: Int"))
         #expect(waveformSource.contains("let timelineDurationMicros: Int64"))
-        #expect(waveformSource.contains("timelineDuration: timelineDuration"))
+        #expect(waveformSource.contains("timelineDuration: authoritativeWaveformDuration"))
         #expect(waveformSource.contains("self.timelineTotalFrames = max(1, timelineTotalFrames)"))
         // The placeholder call moved into the NLE runtime-media split.
         let runtimeMediaSource = try sourceText("Taption/UI/Release/ContentViewModel+NLERuntimeMedia.swift")
@@ -921,12 +922,7 @@ struct NLEClipStripTimelineLayoutTests {
     @Test func unifiedClipOverlayUsesWhiteLabelsGrayBoxesAndPlayheadOnlyWaveformTint() throws {
         let waveformSource = try sourceText("Taption/UI/Release/WaveformPanelView.swift")
         let waveformRenderSource = try sourceText("Taption/UI/Release/DetailedWaveformView.swift")
-        let timelineSource = try sourceText("Taption/UI/Release/VideoTimelinePanels.swift")
-        let stripSource = try sourceSlice(
-            in: timelineSource,
-            from: "struct NLEClipStripView",
-            to: "private struct WhisperRecognitionMenuButton"
-        )
+        let stripSource = try sourceText("Taption/UI/Release/NLEClipStripView.swift")
         let clipLabelSource = try sourceSlice(
             in: String(stripSource),
             from: "Text(block.displayName)",
@@ -938,7 +934,7 @@ struct NLEClipStripTimelineLayoutTests {
             to: "@MainActor"
         )
 
-        #expect(waveformSource.contains("context.fill(regularFillPath, with: .color(Color.gray.opacity(0.055)))"))
+        #expect(waveformSource.contains("with: .color(NLEClipStripVisualStyle.inactiveClipWaveformSurface)"))
         #expect(waveformSource.contains(".offset(y: rulerHeight + rulerDividerHeight)"))
         #expect(waveformSource.contains("clipSegmentHeight = max(1, widgetHeight - 2)"))
         #expect(waveformSource.contains("@StateObject private var nleClipStripBlockCache = NLEClipStripBlockCacheOwner()"))
@@ -962,7 +958,7 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(waveformSource.contains("@State private var livePlaybackFrame: Int?"))
         #expect(!waveformSource.contains("livePlaybackRefreshRevision"))
         #expect(waveformSource.contains(".onReceive(playTimePublisher)"))
-        #expect(waveformSource.contains("guard !isPlaying else { return }"))
+        #expect(waveformSource.contains("if !isPlaying {"))
         #expect(waveformSource.contains("guard livePlaybackFrame != frame else { return }"))
         #expect(waveformSource.contains("livePlaybackFrame ?? committedCurrentFrame"))
         #expect(waveformSource.contains("let clipIndex = NLEMulticlipTimelinePlanner.SyncedClipIndex("))

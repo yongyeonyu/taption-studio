@@ -136,6 +136,7 @@ extension EditorCanvasView {
     }
 
     func scrubGlobalCanvasTimelineNavigation(toFrame frame: Int, finished: Bool) {
+        let _ = logKeyboardLifecycleFunction()
         // Owner (07-18 final): timeline navigation never exits an active
         // software-keyboard editing session. Retention bridges transient row
         // replacement while the playhead target changes.
@@ -230,6 +231,7 @@ extension EditorCanvasView {
     }
 
     func scrubTrackpadPlayheadTimelineNavigation(toFrame frame: Int, finished: Bool) {
+        let _ = logKeyboardLifecycleFunction()
         // ui15: an active split draft owns the playhead scrub — it is its own
         // interaction mode, not a text-editing session, so it routes first.
         if scrubSubtitleSplitDraftPlayhead(toFrame: frame, finished: finished) {

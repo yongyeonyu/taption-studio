@@ -35,10 +35,12 @@ struct LocalAISSProjectStoreRenameDuplicateTests {
     private func writeProject(stem: String, in directory: URL) throws -> URL {
         let fileManager = FileManager.default
         try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
-        let projectURL = directory.appendingPathComponent("\(stem).fcpxml")
+        let projectFolder = directory.appendingPathComponent(stem, isDirectory: true)
+        try fileManager.createDirectory(at: projectFolder, withIntermediateDirectories: false)
+        let projectURL = projectFolder.appendingPathComponent("\(stem).fcpxml")
         try Self.fixtureXML.write(to: projectURL, atomically: true, encoding: .utf8)
 
-        let assets = directory.appendingPathComponent("\(stem).assets", isDirectory: true)
+        let assets = projectFolder.appendingPathComponent("\(stem).assets", isDirectory: true)
         let subtitles = assets.appendingPathComponent("subtitles", isDirectory: true)
         try fileManager.createDirectory(at: subtitles, withIntermediateDirectories: true)
         try "1\n00:00:00,000 --> 00:00:01,000\nHello\n".write(
@@ -107,8 +109,11 @@ struct LocalAISSProjectStoreRenameDuplicateTests {
 
         let newURL = try #require(renamed)
         #expect(newURL.lastPathComponent == "Renamed Project.fcpxml")
+        #expect(newURL.deletingLastPathComponent().lastPathComponent == "Renamed Project")
         #expect(!FileManager.default.fileExists(atPath: original.path))
-        #expect(!FileManager.default.fileExists(atPath: directory.appendingPathComponent("My Project.assets").path))
+        #expect(!FileManager.default.fileExists(
+            atPath: directory.appendingPathComponent("My Project").path
+        ))
         #expect(FileManager.default.fileExists(atPath: newURL.path))
 
         // The FCPXML content moved byte-for-byte — no parsing, no rewrite.
@@ -116,7 +121,7 @@ struct LocalAISSProjectStoreRenameDuplicateTests {
 
         // Stem-derived canonical SRT was renamed with the project; fixed-name
         // and per-track files stayed put.
-        let newAssets = directory.appendingPathComponent("Renamed Project.assets")
+        let newAssets = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: newURL)
         #expect(FileManager.default.fileExists(atPath: newAssets.appendingPathComponent("Renamed Project.srt").path))
         #expect(!FileManager.default.fileExists(atPath: newAssets.appendingPathComponent("My Project.srt").path))
         #expect(FileManager.default.fileExists(atPath: newAssets.appendingPathComponent("subtitles/final.srt").path))
@@ -158,8 +163,11 @@ struct LocalAISSProjectStoreRenameDuplicateTests {
         // The existing "Taken" project is untouched; the rename lands on a
         // suffixed stem instead of clobbering it.
         #expect(newURL.lastPathComponent != "Taken.fcpxml")
-        #expect(FileManager.default.fileExists(atPath: directory.appendingPathComponent("Taken.fcpxml").path))
+        #expect(FileManager.default.fileExists(
+            atPath: directory.appendingPathComponent("Taken/Taken.fcpxml").path
+        ))
         #expect(FileManager.default.fileExists(atPath: newURL.path))
+        #expect(newURL.deletingLastPathComponent().deletingLastPathComponent() == directory)
     }
 
     @Test func duplicateCopiesFileAndAssetsUnderNewNameAndKeepsOriginal() throws {
@@ -173,13 +181,14 @@ struct LocalAISSProjectStoreRenameDuplicateTests {
         let copyURL = try #require(duplicated)
         // Original is fully preserved, canonical SRT included.
         #expect(FileManager.default.fileExists(atPath: original.path))
-        let originalAssets = directory.appendingPathComponent("Original.assets")
+        let originalAssets = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: original)
         #expect(FileManager.default.fileExists(atPath: originalAssets.appendingPathComponent("Original.srt").path))
         #expect(FileManager.default.fileExists(atPath: originalAssets.appendingPathComponent("subtitles/final.srt").path))
 
         // Copy exists with its own assets tree, re-stemmed SRT and manifest.
         #expect(copyURL.lastPathComponent == "Original copy.fcpxml")
-        let copyAssets = directory.appendingPathComponent("Original copy.assets")
+        #expect(copyURL.deletingLastPathComponent().lastPathComponent == "Original copy")
+        let copyAssets = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: copyURL)
         #expect(FileManager.default.fileExists(atPath: copyAssets.appendingPathComponent("Original copy.srt").path))
         #expect(FileManager.default.fileExists(atPath: copyAssets.appendingPathComponent("subtitles/final.srt").path))
         let copyManifest = try manifest(forProjectAt: copyURL)

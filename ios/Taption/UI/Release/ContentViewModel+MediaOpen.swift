@@ -451,6 +451,7 @@ extension ContentViewModel {
             applyFrameQuantizationOverlapCorrectionIfNeeded(context: "video_metadata")
             autoRepairImportedSubtitleErrorsIfNeeded(context: "video_metadata")
             createPreloadedVoiceInputPlaceholderIfNeeded()
+            prewarmLoadedProjectEditingRuntime(source: "media_metadata_apply")
         }
     
         func applyProjectTimelineMetadata(_ mappedFields: AISSProjectMappedFields) {
@@ -756,6 +757,7 @@ extension ContentViewModel {
                   videoState.sourceName == sourceName,
                   videoState.totalFrames == totalFrames,
                   waveformLoadState.isLoading,
+                  waveformPartialReadyUptime == nil,
                   waveformCache.isEmpty else {
                 return
             }
@@ -767,6 +769,7 @@ extension ContentViewModel {
                           videoState.sourceName == sourceName,
                           videoState.totalFrames == totalFrames,
                           waveformLoadState.isLoading,
+                          waveformPartialReadyUptime == nil,
                           waveformCache.isEmpty else {
                         continuation.resume()
                         return

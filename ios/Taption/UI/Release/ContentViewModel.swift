@@ -487,22 +487,16 @@ final class ContentViewModel: ObservableObject {
     /// "클립 분석" precision slider (−10…+10, 0 = default). Higher catches more/subtler
     /// cuts, lower is stricter. Shared by the standalone clip-analysis run and the
     /// VAD-integrated auto-cut. Persisted so the choice survives relaunch.
-    @Published var clipAnalysisPrecisionStep: Int = ClipAnalysisSettingsStore.loadPrecisionStep() {
-        didSet { ClipAnalysisSettingsStore.savePrecisionStep(clipAnalysisPrecisionStep) }
-    }
+    @Published var clipAnalysisPrecisionStep: Int = ClipAnalysisSettingsStore.loadPrecisionStep()
     /// Whether a VAD run also detects + splits video cut boundaries (owner: VAD 하단
     /// "자동 컷 경계" on/off). Off = VAD only does speech regions.
-    @Published var autoCutBoundaryDuringVADEnabled: Bool = ClipAnalysisSettingsStore.loadAutoCutEnabled() {
-        didSet { ClipAnalysisSettingsStore.saveAutoCutEnabled(autoCutBoundaryDuringVADEnabled) }
-    }
+    @Published var autoCutBoundaryDuringVADEnabled: Bool = ClipAnalysisSettingsStore.loadAutoCutEnabled()
     /// 0…1 progress of an in-flight clip analysis, or nil when idle (drives the
     /// analysis progress bar, mirroring auto-subtitle recognition).
     @Published var clipAnalysisProgress: Double?
     /// Whether subtitle edges near a new cut boundary auto-align onto it
     /// (owner: 컷분석 "자막 자동 스냅"). Gates the generous split-time alignment.
-    @Published var subtitleAutoSnapToCutEnabled: Bool = ClipAnalysisSettingsStore.loadSubtitleAutoSnapEnabled() {
-        didSet { ClipAnalysisSettingsStore.saveSubtitleAutoSnapEnabled(subtitleAutoSnapToCutEnabled) }
-    }
+    @Published var subtitleAutoSnapToCutEnabled: Bool = ClipAnalysisSettingsStore.loadSubtitleAutoSnapEnabled()
     /// Guards the once-per-launch stale-transcode sweep (KPD-070 #1).
     private var hasSweptStaleArtifactsThisLaunch = false
     @Published var projectEditableFinalTrackURL: URL?
@@ -684,6 +678,8 @@ final class ContentViewModel: ObservableObject {
     var hasUnsavedMarkerChanges = false
     var savedVideoCanvasDisplaySettings: VideoCanvasDisplaySettings
     var hasUnsavedVideoCanvasDisplaySettingsChanges = false
+    var savedProjectUserSettings = TaptionProjectUserSettingsAsset.default
+    var hasUnsavedProjectUserSettingsChanges = false
     var srtExportStatusBeforeRequest: String?
     var explicitProjectSaveTask: Task<Void, Never>?
     var scriptEditableSegmentsCache: ScriptEditableSegmentsCache?
@@ -1629,7 +1625,7 @@ final class ContentViewModel: ObservableObject {
         }
         return PlaybackSubtitleSync.resolvedActiveSubtitleID(
             in: cache.displayedSubtitleFrameIndex,
-            currentFrame: videoState.currentFrame,
+            currentFrame: activeTimelineScrubPreviewFrame ?? videoState.currentFrame,
             selectedSubtitleID: selectedSubtitleID,
             isPlaying: isPlaying
         )
@@ -1728,6 +1724,7 @@ final class ContentViewModel: ObservableObject {
             || hasUnsavedCutBoundaryChanges
             || hasUnsavedMarkerChanges
             || hasUnsavedVideoCanvasDisplaySettingsChanges
+            || hasUnsavedProjectUserSettingsChanges
     }
 
     var subtitleVideoExportLoadedVideoWidth: Int? {

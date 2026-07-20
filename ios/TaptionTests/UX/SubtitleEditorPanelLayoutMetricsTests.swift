@@ -188,6 +188,31 @@ struct SubtitleEditorPanelLayoutMetricsTests {
         )
     }
 
+    @Test func editingEntryMaterializesDistantRequiredRowWithoutExpandingWholeDocument() {
+        let subtitles = (0..<1_000).map { index in
+            SubtitleSegment(
+                index: index + 1,
+                start: Double(index),
+                end: Double(index + 1),
+                text: "Row \(index + 1)"
+            )
+        }
+        let targetIndex = 700
+        let viewportIndex = SubtitleEditorViewportIndex(subtitles: subtitles)
+        let range = SubtitleEditorViewportWindowPolicy.resolve(
+            index: viewportIndex,
+            contentOffsetY: 0,
+            viewportHeight: 310,
+            previousRange: nil,
+            isMovementSettled: true,
+            requiredRowID: subtitles[targetIndex].id
+        )
+
+        #expect(range.contains(targetIndex))
+        #expect(range.count <= 32)
+        #expect(range.count < subtitles.count / 10)
+    }
+
     @Test func deviceABLegacyFlagMaterializesAllEditorRows() {
         let subtitles = (0..<1_000).map { index in
             SubtitleSegment(

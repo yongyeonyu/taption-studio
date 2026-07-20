@@ -703,6 +703,17 @@ extension EditorCanvasView {
 
     func updateKeyboardHeight(from notification: Notification) {
         let _ = logKeyboardLifecycleFunction()
+        if keepsKeyboardLockedDuringTextEditing, keyboardHeight > 80 {
+            let _ = logKeyboardLifecycleFunction(
+                "persistent_editing_keyboard_layout_update_ignored",
+                fields: [
+                    "notification_name": .string(notification.name.rawValue),
+                    "keyboard_height": .double(Double(keyboardHeight))
+                ],
+                minimumInterval: 0.20
+            )
+            return
+        }
         guard !isHardwareKeyboardConnected else {
             let staleHeight = keyboardHeight
             keyboardHeight = 0
@@ -1549,7 +1560,21 @@ extension EditorCanvasView {
     }
 
     var keepsKeyboardLockedDuringTextEditing: Bool {
-        false
+        let hasPersistentSubtitleEditingSession =
+            editorMode.isEditing
+            || editingTimelineSubtitleID != nil
+            || editingSubtitleEditorID != nil
+            || textInputNavigationController.hasAnyActiveTextInputRegistration
+            || (
+                textInputNavigationController.isKeyboardRetentionActive
+                && !textInputNavigationController.isEditExitKeyboardRetentionHoldActive
+            )
+        let sessionMode = EditorSoftwareKeyboardSessionMode.resolve(
+            hardwareKeyboardConnected: isHardwareKeyboardConnected,
+            hasPersistentSubtitleEditingSession: hasPersistentSubtitleEditingSession
+        )
+        return sessionMode.locksVisibilityUntilExplicitDismissal
+            && !textInputNavigationController.isExplicitKeyboardHideSuppressionActive
     }
 
     func recordHardwareKeyboardActivity(source: String) {
@@ -1755,6 +1780,7 @@ extension EditorCanvasView {
     func createSubtitleFromSelectedSilenceForKeyboardEnter(
         source: String
     ) -> Bool {
+        let _ = logKeyboardLifecycleFunction()
         let subtitles = timelineSubtitles.isEmpty
             ? editorSubtitles
             : timelineSubtitles

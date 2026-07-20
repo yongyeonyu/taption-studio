@@ -93,10 +93,16 @@ struct LocalAISSProjectStore {
     static let managedProjectExtensions: Set<String> = ["fcpxml"]
 
     func isManagedProjectURL(_ url: URL?) -> Bool {
-        guard let url else { return false }
-        let projectPath = projectDirectoryURL.standardizedFileURL.path
-        let candidatePath = url.standardizedFileURL.path
-        return candidatePath == projectPath || candidatePath.hasPrefix(projectPath + "/")
+        guard let url,
+              url.pathExtension.lowercased() == "fcpxml" else {
+            return false
+        }
+        let projectURL = url.standardizedFileURL
+        let folderURL = projectURL.deletingLastPathComponent()
+        return folderURL.deletingLastPathComponent().standardizedFileURL
+                == projectDirectoryURL.standardizedFileURL
+            && folderURL.lastPathComponent
+                == projectURL.deletingPathExtension().lastPathComponent
     }
 
     func projectFiles() -> [LocalAISSProjectFile] {
@@ -108,10 +114,18 @@ struct LocalAISSProjectStore {
             return []
         }
 
-        return urls.compactMap { url in
-            guard Self.managedProjectExtensions.contains(url.pathExtension.lowercased()) else { return nil }
+        var projectURLs: [URL] = []
+        for url in urls {
             let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .isDirectoryKey])
-            guard values?.isDirectory != true else { return nil }
+            if values?.isDirectory == true {
+                if let projectURL = managedProjectURL(in: url) {
+                    projectURLs.append(projectURL)
+                }
+            }
+        }
+
+        return projectURLs.compactMap { url in
+            let values = try? url.resourceValues(forKeys: [.contentModificationDateKey])
             return LocalAISSProjectFile(
                 url: url.standardizedFileURL,
                 modifiedAt: values?.contentModificationDate ?? .distantPast
@@ -137,25 +151,36 @@ struct LocalAISSProjectStore {
         }
     }
 
-    /// Removes the canonical `.fcpxml` and its sibling `<name>.assets` tree.
-    private func deleteFCPXMLProject(at projectURL: URL) throws -> Bool {
-        var removed = false
-        if fileManager.fileExists(atPath: projectURL.path) {
-            try fileManager.removeItem(at: projectURL)
-            removed = true
+    private func managedProjectURL(in folderURL: URL) -> URL? {
+        let preferred = folderURL.appendingPathComponent(
+            "\(folderURL.lastPathComponent).fcpxml"
+        )
+        if fileManager.fileExists(atPath: preferred.path) {
+            return preferred.standardizedFileURL
         }
-
-        let assetsURL = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: projectURL)
-        if fileManager.fileExists(atPath: assetsURL.path) {
-            try fileManager.removeItem(at: assetsURL)
-            removed = true
-        }
-
-        return removed
+        let candidates = (try? fileManager.contentsOfDirectory(
+            at: folderURL,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        )) ?? []
+        return candidates.first {
+            Self.managedProjectExtensions.contains($0.pathExtension.lowercased())
+                && (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) != true
+        }?.standardizedFileURL
     }
 
-    /// Owner V1: renames a managed project on disk. Moves `<old>.fcpxml` and its
-    /// `<old>.assets` tree to the requested name and rewrites the manifest's
+    /// Removes one folder-backed project as a unit.
+    private func deleteFCPXMLProject(at projectURL: URL) throws -> Bool {
+        let containerURL = projectURL.deletingLastPathComponent().standardizedFileURL
+        guard fileManager.fileExists(atPath: containerURL.path) else { return false }
+        try fileManager.removeItem(at: containerURL)
+        return true
+    }
+
+    /// Owner V1: renames a managed project on disk. The result is always a
+    /// `<name>/<name>.fcpxml` lightweight project folder with its generated
+    /// `<name>.assets` tree. The source media remains externally referenced.
+    /// Rewrites the manifest's
     /// asset-directory references (both the bare `base_dir` and the `path`
     /// prefixes) so the reader — which resolves asset paths relative to the
     /// project file — still finds them. Returns the new project URL, or `nil` if
@@ -172,7 +197,9 @@ struct LocalAISSProjectStore {
         let requestedStem = safeFilenameStem(normalizedProjectName(newName))
         guard requestedStem != oldStem else { return projectURL }
         let newStem = uniqueProjectStem(preferred: requestedStem)
-        let destinationURL = projectDirectoryURL
+        let destinationFolderURL = projectDirectoryURL
+            .appendingPathComponent(newStem, isDirectory: true)
+        let destinationURL = destinationFolderURL
             .appendingPathComponent("\(newStem).fcpxml")
             .standardizedFileURL
 
@@ -185,9 +212,12 @@ struct LocalAISSProjectStore {
         // fields — is renamed alongside it, with rollback if a move fails.
         let oldAssets = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: projectURL)
         let newAssets = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: destinationURL)
-        try fileManager.moveItem(at: projectURL, to: destinationURL)
+        try fileManager.createDirectory(at: destinationFolderURL, withIntermediateDirectories: false)
+        var movedProject = false
         var movedAssets = false
         do {
+            try fileManager.moveItem(at: projectURL, to: destinationURL)
+            movedProject = true
             if fileManager.fileExists(atPath: oldAssets.path) {
                 try fileManager.moveItem(at: oldAssets, to: newAssets)
                 movedAssets = true
@@ -197,9 +227,13 @@ struct LocalAISSProjectStore {
             if movedAssets {
                 try? fileManager.moveItem(at: newAssets, to: oldAssets)
             }
-            try? fileManager.moveItem(at: destinationURL, to: projectURL)
+            if movedProject {
+                try? fileManager.moveItem(at: destinationURL, to: projectURL)
+            }
+            try? fileManager.removeItem(at: destinationFolderURL)
             throw error
         }
+        removeEmptySourceProjectFolder(for: projectURL)
         rewriteManifestAfterStemChange(
             projectURL: destinationURL,
             oldStem: oldStem,
@@ -208,10 +242,9 @@ struct LocalAISSProjectStore {
         return destinationURL
     }
 
-    /// Owner V1: duplicates a managed project into a new `<name> copy` file with
-    /// its own copied `.assets` tree, rewriting the manifest asset references to
-    /// the new directory. Returns the duplicate's URL, or `nil` if the URL is
-    /// not a managed `.fcpxml`.
+    /// Owner V1: duplicates a managed project into a new lightweight project
+    /// folder with its own copied generated assets. Source video files are not
+    /// copied and remain external references.
     @discardableResult
     func duplicateProject(at url: URL) throws -> URL? {
         let projectURL = url.standardizedFileURL
@@ -222,7 +255,9 @@ struct LocalAISSProjectStore {
         }
         let oldStem = projectURL.deletingPathExtension().lastPathComponent
         let newStem = uniqueProjectStem(preferred: safeFilenameStem("\(oldStem) copy"))
-        let destinationURL = projectDirectoryURL
+        let destinationFolderURL = projectDirectoryURL
+            .appendingPathComponent(newStem, isDirectory: true)
+        let destinationURL = destinationFolderURL
             .appendingPathComponent("\(newStem).fcpxml")
             .standardizedFileURL
 
@@ -231,15 +266,15 @@ struct LocalAISSProjectStore {
         // project file (which is not JSON and used to throw here).
         let oldAssets = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: projectURL)
         let newAssets = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: destinationURL)
-        try fileManager.copyItem(at: projectURL, to: destinationURL)
+        try fileManager.createDirectory(at: destinationFolderURL, withIntermediateDirectories: false)
         do {
+            try fileManager.copyItem(at: projectURL, to: destinationURL)
             if fileManager.fileExists(atPath: oldAssets.path) {
                 try fileManager.copyItem(at: oldAssets, to: newAssets)
             }
             try renameStemDerivedAssetFiles(in: newAssets, oldStem: oldStem, newStem: newStem)
         } catch {
-            try? fileManager.removeItem(at: newAssets)
-            try? fileManager.removeItem(at: destinationURL)
+            try? fileManager.removeItem(at: destinationFolderURL)
             throw error
         }
         rewriteManifestAfterStemChange(
@@ -266,6 +301,22 @@ struct LocalAISSProjectStore {
         if fileManager.fileExists(atPath: oldSRT.path) {
             try fileManager.moveItem(at: oldSRT, to: newSRT)
         }
+        let oldBackupSRT = assetsURL.appendingPathComponent("\(oldStem).backup.srt")
+        let newBackupSRT = assetsURL.appendingPathComponent("\(newStem).backup.srt")
+        if fileManager.fileExists(atPath: oldBackupSRT.path) {
+            try fileManager.moveItem(at: oldBackupSRT, to: newBackupSRT)
+        }
+    }
+
+    private func removeEmptySourceProjectFolder(for projectURL: URL) {
+        let containerURL = projectURL.deletingLastPathComponent().standardizedFileURL
+        guard containerURL != projectDirectoryURL.standardizedFileURL,
+              containerURL.deletingLastPathComponent().standardizedFileURL
+                == projectDirectoryURL.standardizedFileURL,
+              ((try? fileManager.contentsOfDirectory(atPath: containerURL.path)) ?? []).isEmpty else {
+            return
+        }
+        try? fileManager.removeItem(at: containerURL)
     }
 
     /// Rewrites the real manifest schema (`taption.fcpxml_project_assets.v1`):
@@ -309,8 +360,7 @@ struct LocalAISSProjectStore {
         }
     }
 
-    /// A project-directory filename stem that does not collide with an existing
-    /// `.fcpxml` or `.assets` sibling, suffixing `_1`, `_2`, … as needed.
+    /// A project-folder name that does not collide with an existing folder.
     private func uniqueProjectStem(preferred: String) -> String {
         var candidate = preferred
         var suffix = 1
@@ -322,10 +372,18 @@ struct LocalAISSProjectStore {
     }
 
     private func stemIsTaken(_ stem: String) -> Bool {
-        let projectFile = projectDirectoryURL.appendingPathComponent("\(stem).fcpxml")
-        let assetsDir = projectDirectoryURL.appendingPathComponent("\(stem).assets")
-        return fileManager.fileExists(atPath: projectFile.path)
-            || fileManager.fileExists(atPath: assetsDir.path)
+        let projectFolder = projectDirectoryURL.appendingPathComponent(stem, isDirectory: true)
+        return fileManager.fileExists(atPath: projectFolder.path)
+    }
+
+    /// New native projects are lightweight folders. Only generated project
+    /// artifacts live here; source videos remain external absolute references.
+    func newFCPXMLProjectURL(projectName: String) -> URL {
+        let stem = uniqueProjectStem(preferred: safeFilenameStem(normalizedProjectName(projectName)))
+        return projectDirectoryURL
+            .appendingPathComponent(stem, isDirectory: true)
+            .appendingPathComponent("\(stem).fcpxml")
+            .standardizedFileURL
     }
 
     func save(_ request: LocalAISSProjectSaveRequest) throws -> LocalAISSProjectSaveResult {

@@ -298,6 +298,7 @@ extension EditorCanvasView {
     }
 
     func requestForcedSubtitleEditorInlineEditIfNeeded() {
+        let _ = logKeyboardLifecycleFunction()
         guard KeyboardConfig.shared.forceSubtitleEditorInlineEdit,
               !didRequestForcedSubtitleEditorInlineEdit,
               editingTimelineSubtitleID == nil,

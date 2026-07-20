@@ -4,6 +4,7 @@ import Testing
 import UIKit
 @testable import Taption
 
+@Suite(.serialized)
 struct EditorTextInputNavigationControllerTests {
     private static let retentionReleaseWaitNanoseconds: UInt64 = 1_700_000_000
     private static let boundaryDragReleaseWaitNanoseconds: UInt64 = 800_000_000

@@ -502,11 +502,31 @@ enum SubtitleEditorViewportWindowPolicy {
         previousRange: Range<Int>?,
         isMovementSettled: Bool,
         lastMovementDirection: MovementDirection = .stationary,
+        requiredRowID: UUID? = nil,
         isWindowingEnabled: Bool = EditorViewportWindowingFeature.isEnabled
     ) -> Range<Int> {
         guard isWindowingEnabled else { return 0..<index.rowCount }
+        let resolvedContentOffsetY: CGFloat
+        if let requiredRowID,
+           let requiredRowIndex = index.rowIndexByID[requiredRowID],
+           let requiredRowRange = index.verticalRange(for: requiredRowID) {
+            let currentVisibleRange = index.materializedRange(
+                contentOffsetY: contentOffsetY,
+                viewportHeight: viewportHeight,
+                marginViewportCount: 0
+            )
+            resolvedContentOffsetY = currentVisibleRange.contains(requiredRowIndex)
+                ? contentOffsetY
+                : max(
+                    0,
+                    (requiredRowRange.minY + requiredRowRange.maxY) / 2
+                        - viewportHeight / 2
+                )
+        } else {
+            resolvedContentOffsetY = contentOffsetY
+        }
         let visibleRange = index.materializedRange(
-            contentOffsetY: contentOffsetY,
+            contentOffsetY: resolvedContentOffsetY,
             viewportHeight: viewportHeight,
             marginViewportCount: 0
         )
@@ -529,7 +549,7 @@ enum SubtitleEditorViewportWindowPolicy {
             directionalMargins = (settledMarginViewportCount, settledMarginViewportCount)
         }
         return index.materializedRange(
-            contentOffsetY: contentOffsetY,
+            contentOffsetY: resolvedContentOffsetY,
             viewportHeight: viewportHeight,
             precedingMarginViewportCount: directionalMargins.preceding,
             followingMarginViewportCount: directionalMargins.following

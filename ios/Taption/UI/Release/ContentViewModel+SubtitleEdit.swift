@@ -33,6 +33,59 @@ extension ContentViewModel {
         return cache
     }
 
+    /// Pays bounded O(subtitles + clips) preparation during project loading so
+    /// the first edit, drag, snap, play, and playhead lookup reuse hot memory.
+    ///
+    /// Original media frames are deliberately excluded. Waveform loading keeps
+    /// using its existing memory/disk pyramid cache, while this method retains
+    /// only compact indexes and immutable timeline snapshots.
+    @discardableResult
+    func prewarmLoadedProjectEditingRuntime(
+        source: String
+    ) -> [String: AutomationLogValue] {
+        let started = ProcessInfo.processInfo.systemUptime
+        guard !subtitles.isEmpty || !nleTimelineClips.isEmpty else {
+            let fields: [String: AutomationLogValue] = [
+                "source": .string(source),
+                "status": .string("skipped_empty_project")
+            ]
+            logAutomation("project_editing_runtime_prewarm_skipped", fields: fields)
+            return fields
+        }
+
+        let subtitleIndex = resolvedSubtitleIndexByIDCache()
+        let timeline = timelineDerivedState()
+        playbackTimelineCacheSnapshot = timeline
+        prewarmPlayheadSnapCandidateCacheForProjectLoad()
+
+        let prewarmsNLEClipIndex = nleTimelineClips.count > 1
+        if prewarmsNLEClipIndex {
+            _ = syncedNLEClipID(at: videoState.currentFrame)
+        }
+
+        let elapsedMilliseconds =
+            max(0, ProcessInfo.processInfo.systemUptime - started) * 1_000
+        let fields: [String: AutomationLogValue] = [
+            "source": .string(source),
+            "subtitle_count": .int(subtitles.count),
+            "subtitle_index_count": .int(subtitleIndex.indexByID.count),
+            "displayed_subtitle_count": .int(timeline.displayedSubtitles.count),
+            "timeline_subtitle_count": .int(timeline.timelineSubtitles.count),
+            "editor_subtitle_count": .int(timeline.editorSubtitles.count),
+            "nle_clip_count": .int(nleTimelineClips.count),
+            "playback_snapshot_installed": .bool(true),
+            "playhead_snap_index_prewarmed": .bool(true),
+            "nle_clip_index_prewarmed": .bool(prewarmsNLEClipIndex),
+            "elapsed_ms": .double(elapsedMilliseconds),
+            "status": .string("ok")
+        ]
+        logAutomation(
+            "project_editing_runtime_prewarmed",
+            fields: fields
+        )
+        return fields
+    }
+
     func subtitleIndex(for segmentID: UUID) -> Int? {
         return resolvedSubtitleIndexByIDCache().indexByID[segmentID]
     }
@@ -270,7 +323,19 @@ extension ContentViewModel {
         savedCutBoundaries = currentProjectCutBoundariesForPersistence()
         savedMarkers = currentProjectMarkersForPersistence()
         savedVideoCanvasDisplaySettings = videoCanvasDisplaySettings
+        savedProjectUserSettings = currentProjectUserSettingsAsset
         refreshSubtitleUnsavedChanges()
+    }
+
+    var currentProjectUserSettingsAsset: TaptionProjectUserSettingsAsset {
+        TaptionProjectUserSettingsAsset(
+            subtitleStyle: subtitleStyleSettings,
+            editorInterfaceSettings: editorInterfaceSettings,
+            videoCanvasDisplaySettings: videoCanvasDisplaySettings,
+            clipAnalysisPrecisionStep: clipAnalysisPrecisionStep,
+            autoCutBoundaryDuringVADEnabled: autoCutBoundaryDuringVADEnabled,
+            subtitleAutoSnapToCutEnabled: subtitleAutoSnapToCutEnabled
+        )
     }
 
     func refreshSubtitleUnsavedChanges() {
@@ -280,7 +345,16 @@ extension ContentViewModel {
         refreshMarkerUnsavedChanges(scheduleAutosave: false)
         refreshVideoCanvasDisplaySettingsUnsavedChanges(scheduleAutosave: false)
         refreshNLETimelineUnsavedChanges(scheduleAutosave: false)
+        refreshProjectUserSettingsUnsavedChanges(scheduleAutosave: false)
         scheduleAutosaveBackupIfNeeded()
+    }
+
+    func refreshProjectUserSettingsUnsavedChanges(scheduleAutosave: Bool = true) {
+        hasUnsavedProjectUserSettingsChanges =
+            currentProjectUserSettingsAsset != savedProjectUserSettings
+        if scheduleAutosave {
+            scheduleAutosaveBackupIfNeeded()
+        }
     }
 
     func refreshMarkerUnsavedChanges(scheduleAutosave: Bool = true) {

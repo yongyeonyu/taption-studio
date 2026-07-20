@@ -224,7 +224,10 @@ extension ContentViewModel {
             let previousVADNoiseSuppressionEnabled = editorInterfaceSettings.waveformVADNoiseSuppressionEnabled
             let previousVADSettings = editorInterfaceSettings.effectiveWaveformVADSettings
             editorInterfaceSettings = normalized
-            editorInterfaceSettingsStore.save(normalized)
+            if loadedAISSProjectURL == nil && !isVideoLoaded {
+                editorInterfaceSettingsStore.save(normalized)
+            }
+            refreshProjectUserSettingsUnsavedChanges()
             if previousVADEnabled != normalized.waveformVADEnabled
                 || previousVADNoiseSuppressionEnabled != normalized.waveformVADNoiseSuppressionEnabled
                 || (
@@ -264,6 +267,48 @@ extension ContentViewModel {
                     "status": .string("ok")
                 ]
             )
+        }
+
+        func updateClipAnalysisPrecisionStep(_ step: Int) {
+            let normalized = min(10, max(-10, step))
+            guard clipAnalysisPrecisionStep != normalized else { return }
+            clipAnalysisPrecisionStep = normalized
+            if loadedAISSProjectURL == nil && !isVideoLoaded {
+                ClipAnalysisSettingsStore.savePrecisionStep(normalized)
+            }
+            refreshProjectUserSettingsUnsavedChanges()
+        }
+
+        func updateAutoCutBoundaryDuringVADEnabled(_ enabled: Bool) {
+            guard autoCutBoundaryDuringVADEnabled != enabled else { return }
+            autoCutBoundaryDuringVADEnabled = enabled
+            if loadedAISSProjectURL == nil && !isVideoLoaded {
+                ClipAnalysisSettingsStore.saveAutoCutEnabled(enabled)
+            }
+            refreshProjectUserSettingsUnsavedChanges()
+        }
+
+        func updateSubtitleAutoSnapToCutEnabled(_ enabled: Bool) {
+            guard subtitleAutoSnapToCutEnabled != enabled else { return }
+            subtitleAutoSnapToCutEnabled = enabled
+            if loadedAISSProjectURL == nil && !isVideoLoaded {
+                ClipAnalysisSettingsStore.saveSubtitleAutoSnapEnabled(enabled)
+            }
+            refreshProjectUserSettingsUnsavedChanges()
+        }
+
+        func applyDefaultProjectUserSettingsForProjectOpen() {
+            subtitleStyleSettings = subtitleStyleUserSettingsStore
+                .load(defaultSettings: .desktopDefault)
+                .normalized
+            editorInterfaceSettings = editorInterfaceUserSettingsStore
+                .load(defaultSettings: EditorInterfaceSettings())
+                .normalized
+            videoCanvasDisplaySettings = .default
+            clipAnalysisPrecisionStep = ClipAnalysisSettingsStore.loadPrecisionStep()
+            autoCutBoundaryDuringVADEnabled = ClipAnalysisSettingsStore.loadAutoCutEnabled()
+            subtitleAutoSnapToCutEnabled =
+                ClipAnalysisSettingsStore.loadSubtitleAutoSnapEnabled()
         }
     
 

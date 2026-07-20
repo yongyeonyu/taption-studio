@@ -283,26 +283,26 @@ extension ContentViewModel {
         guard silence.isGap else { return nil }
         let before = subtitles
         let newSegment = SubtitleSegment(
-            index: silence.index,
+            index: nextSubtitlePersistentIndex(in: before),
             start: silence.start,
             end: silence.end,
             text: AppUIStrings.newSubtitleText
         )
 
-        // Build the post-add set on a local copy and publish `subtitles` exactly
-        // once (the reindexed final state). Mutating `subtitles` in place first
-        // (append/replace) and then reassigning fired the didSet twice: the D1
-        // splice saw the intermediate append — the new row out of sort order —
-        // declined it and fell back to a full rebuild at that seam. A single
-        // canonical publish lets the splice insert the row in place and keep the
-        // warm timeline cache. The final value is identical to the two-step form.
-        var updated = subtitles
+        // A generated gap is normally absent from the source document. Insert
+        // its replacement directly into the already ordered array instead of
+        // invoking the general sort + persistent-index reconciliation path.
+        // This keeps the D1 timeline splice warm and publishes exactly once.
+        var updated = before
         if let existingIndex = updated.firstIndex(where: { $0.id == silence.id }) {
-            updated[existingIndex] = newSegment
-        } else {
-            updated.append(newSegment)
+            updated.remove(at: existingIndex)
         }
-        subtitles = preservingSubtitlePersistentIndices(updated, basedOn: before)
+        let insertionIndex = SubtitleTimelineRows.insertionIndex(
+            for: newSegment,
+            in: updated
+        )
+        updated.insert(newSegment, at: insertionIndex)
+        subtitles = updated
         selectedSubtitleID = newSegment.id
         registerSubtitleEdit(before: before)
         statusMessage = AppUIStrings.silenceSegmentAddedMessage

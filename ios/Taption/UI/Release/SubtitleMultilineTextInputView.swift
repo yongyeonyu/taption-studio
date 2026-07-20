@@ -10,10 +10,19 @@ private struct HardwareKeyboardSoftInputSuppressionKey: EnvironmentKey {
     static let defaultValue = false
 }
 
+private struct PersistentEditingSoftwareKeyboardLockKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
 extension EnvironmentValues {
     var suppressesSoftwareKeyboardForHardwareKeyboard: Bool {
         get { self[HardwareKeyboardSoftInputSuppressionKey.self] }
         set { self[HardwareKeyboardSoftInputSuppressionKey.self] = newValue }
+    }
+
+    var locksSoftwareKeyboardForPersistentEditing: Bool {
+        get { self[PersistentEditingSoftwareKeyboardLockKey.self] }
+        set { self[PersistentEditingSoftwareKeyboardLockKey.self] = newValue }
     }
 }
 
@@ -22,6 +31,8 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
     @Binding var isFocused: Bool
     @Environment(\.suppressesSoftwareKeyboardForHardwareKeyboard)
     private var suppressesSoftwareKeyboard
+    @Environment(\.locksSoftwareKeyboardForPersistentEditing)
+    private var locksSoftwareKeyboardForPersistentEditing
 
     let font: UIFont
     let textColor: Color
@@ -169,14 +180,15 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         }
         uiView.shouldBlockResignFirstResponder = {
             let parent = context.coordinator.parent
-            if parent.keepsKeyboardLocked {
-                return true
-            }
             guard let keyboardNavigationSegmentID = parent.keyboardNavigationSegmentID else {
-                return false
+                return parent.keepsKeyboardLocked
+                    || parent.locksSoftwareKeyboardForPersistentEditing
             }
             return parent.keyboardNavigationController.shouldBlockKeyboardResignDuringNavigation(
-                for: keyboardNavigationSegmentID
+                for: keyboardNavigationSegmentID,
+                keepsPersistentSoftwareKeyboardSession:
+                    parent.keepsKeyboardLocked
+                    || parent.locksSoftwareKeyboardForPersistentEditing
             )
         }
 
@@ -444,6 +456,17 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
             decision: SubtitleTextFocusAdmissionDecision,
             requestStage: String
         ) -> Bool {
+            let _ = logKeyboardLifecycleFunction(
+                fields: [
+                    "request_stage": .string(requestStage),
+                    "focus_admission_decision": .string(String(describing: decision)),
+                    "is_parent_focused": .bool(parent.isFocused),
+                    "is_first_responder": .bool(textView.isFirstResponder),
+                    "window_attached": .bool(textView.window != nil)
+                ],
+                flush: decision == .acceptExistingFocus,
+                minimumInterval: 0
+            )
             guard decision == .acceptExistingFocus,
                   textView.isFirstResponder,
                   !parent.isFocused else {

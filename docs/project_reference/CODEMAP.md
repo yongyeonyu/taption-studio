@@ -32,6 +32,12 @@
 ### TimelineRenderSurfaceOwner
 - `ios/Taption/UI/Release/TimelineViewportCanvas.swift`
   - viewport layout, display-link visual clock, waveform/timeline surface
+- `ios/Taption/UI/Release/VideoTimelinePanels.swift`
+  - subtitle panel composition and recognition-menu presentation
+- `ios/Taption/UI/Release/NLEClipStripView.swift`
+  - NLE clip-strip layout, render window, trim handles and edge auto-scroll
+- `ios/Taption/UI/Release/TimelinePanelInteractionSupport.swift`
+  - shared panel layout metrics, drag-preview clock and UIKit tap bridge
 - `ios/Taption/UI/Release/ContentViewModel+Waveform.swift`
   - cross-owner waveform orchestration; cache/extraction belongs to
     MediaSessionOwner, displayed waveform/speech ranges feed render/document

@@ -404,7 +404,7 @@ extension ContentViewModelTests {
         #expect(model.waveformLoadState.isResolvedForPresentation)
     }
 
-    @Test func waveformProgressApplicationCapsNoisyPartialUpdates() async {
+    @Test func waveformProgressApplicationCapsAndBuffersNoisyPartialUpdates() async {
         var progressLogCount = 0
         let model = ContentViewModel(previewMode: false, automationLogger: { event, _ in
             if event == "waveform_partial_loaded" {
@@ -433,9 +433,13 @@ extension ContentViewModelTests {
             )
         }
 
-        #expect(progressLogCount == WaveformProgressApplicationState.maximumProgressLogCount)
-        #expect(model.waveformPeaks == waveform.waveform)
-        #expect(model.waveformCache.isEmpty == false)
+        #expect(
+            progressLogCount
+                == min(20, WaveformProgressApplicationState.maximumProgressLogCount)
+        )
+        #expect(model.waveformPeaks.isEmpty)
+        #expect(model.waveformCache.isEmpty)
+        #expect(model.waveformPartialReadyUptime != nil)
         #expect(model.waveformLoadState.isLoading)
     }
 

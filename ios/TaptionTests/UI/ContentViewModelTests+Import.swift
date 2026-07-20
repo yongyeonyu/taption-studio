@@ -226,7 +226,7 @@ extension ContentViewModelTests {
         })
     }
 
-    @Test func openFileTypesIncludeMovieWebMSrtTextAndAISSProject() {
+    @Test func openFileTypesIncludeMovieWebMSrtTextAndFCPXMLProject() {
         let model = ContentViewModel(previewMode: false)
 
         #expect(model.openFileTypes.contains(.movie))
@@ -237,7 +237,7 @@ extension ContentViewModelTests {
         if let srtType = UTType(filenameExtension: "srt") {
             #expect(model.openFileTypes.contains(srtType))
         }
-        if let projectType = UTType(filenameExtension: "aissproj") {
+        if let projectType = UTType(filenameExtension: "fcpxml") {
             #expect(model.openFileTypes.contains(projectType))
         }
     }
@@ -258,8 +258,9 @@ extension ContentViewModelTests {
 
     @Test func projectButtonOpensManagedProjectBrowserWithoutFileImporter() throws {
         let localProject = makeLocalProjectStore()
-        let projectURL = localProject.directory.appendingPathComponent("Managed Project.aissproj")
-        try FileManager.default.createDirectory(at: localProject.directory, withIntermediateDirectories: true)
+        let projectFolderURL = localProject.directory.appendingPathComponent("Managed Project", isDirectory: true)
+        let projectURL = projectFolderURL.appendingPathComponent("Managed Project.fcpxml")
+        try FileManager.default.createDirectory(at: projectFolderURL, withIntermediateDirectories: true)
         try "{}".write(to: projectURL, atomically: true, encoding: .utf8)
         let suiteName = "ContentViewModelTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
@@ -267,7 +268,7 @@ extension ContentViewModelTests {
         let recentStore = RecentProjectStore(defaults: defaults)
         let externalProjectURL = FileManager.default.temporaryDirectory
             .appending(path: UUID().uuidString, directoryHint: .notDirectory)
-            .appendingPathExtension("aissproj")
+            .appendingPathExtension("fcpxml")
         try "{}".write(to: externalProjectURL, atomically: true, encoding: .utf8)
         _ = recentStore.recordProject(url: externalProjectURL)
         let model = ContentViewModel(
@@ -281,13 +282,14 @@ extension ContentViewModelTests {
         #expect(model.isProjectBrowserPresented)
         #expect(model.isImportPickerPresented == false)
         #expect(model.projectBrowserEntries.map(\.displayName) == ["Managed Project"])
-        #expect(model.projectBrowserEntries.allSatisfy { $0.sourceKind == .aissProject })
+        #expect(model.projectBrowserEntries.allSatisfy { $0.sourceKind == .fcpxmlProject })
     }
 
     @Test func projectBrowserDeleteRemovesManagedProjectAndAssets() throws {
         let localProject = makeLocalProjectStore()
-        let projectURL = localProject.directory.appendingPathComponent("Delete Me.aissproj")
-        let assetsURL = localProject.directory.appendingPathComponent("Delete Me.assets", isDirectory: true)
+        let projectFolderURL = localProject.directory.appendingPathComponent("Delete Me", isDirectory: true)
+        let projectURL = projectFolderURL.appendingPathComponent("Delete Me.fcpxml")
+        let assetsURL = projectFolderURL.appendingPathComponent("Delete Me.assets", isDirectory: true)
         try FileManager.default.createDirectory(
             at: assetsURL.appendingPathComponent("subtitles", isDirectory: true),
             withIntermediateDirectories: true
@@ -309,7 +311,7 @@ extension ContentViewModelTests {
         #expect(!FileManager.default.fileExists(atPath: assetsURL.path))
         #expect(model.projectBrowserEntries.isEmpty)
         #expect(model.recentProjects.isEmpty)
-        #expect(model.statusMessage == AppUIStrings.projectDeletedMessage("Delete Me.aissproj"))
+        #expect(model.statusMessage == AppUIStrings.projectDeletedMessage("Delete Me.fcpxml"))
     }
 
     @Test func importingPlainTextBuildsPacedSubtitleSeedsAndSkipsBlankLines() throws {
@@ -661,7 +663,7 @@ extension ContentViewModelTests {
         #expect(store.load().map(\.path).contains(fixture.directory.standardizedFileURL.path))
     }
 
-    @Test func importingAISSProjectLoadsEditableFinalSRTTrack() throws {
+    @Test(.disabled("Legacy .aissproj compatibility was intentionally removed")) func importingAISSProjectLoadsEditableFinalSRTTrack() throws {
         let model = ContentViewModel(previewMode: false)
         let fixture = try makeAISSProjectFixture()
 
@@ -674,7 +676,7 @@ extension ContentViewModelTests {
         #expect(model.projectReferenceTracks.map(\.isReadable) == [true, true])
         #expect(model.projectReferenceTracks.map(\.preservedSegmentCount) == [1, 1])
         #expect(model.projectReferenceTracks.compactMap { $0.subtitles.first?.text } == ["Project STT1 candidate", "Project STT2 candidate"])
-        #expect(model.projectReferenceTracks[0].rawContent?.contains("Project STT1 candidate") == true)
+        #expect(model.projectReferenceTracks.first?.rawContent?.contains("Project STT1 candidate") == true)
         #expect(model.videoState.totalFrames == 60)
         #expect(model.videoState.currentFrame == 15)
         #expect(model.videoState.sourceName == "project_video.mp4")
@@ -729,7 +731,7 @@ extension ContentViewModelTests {
         #expect(updated.signature.sourceFingerprint != revision)
     }
 
-    @Test func importingPhotoLibraryAISSProjectRestoresVideoRuntimeWithoutReplacingProjectState() async throws {
+    @Test(.disabled("Legacy .aissproj compatibility was intentionally removed")) func importingPhotoLibraryAISSProjectRestoresVideoRuntimeWithoutReplacingProjectState() async throws {
         let identifier = "C44AF739-127D-572D-AD83-417C7E879045/L0/001"
         let fixture = try makeAISSProjectFixture()
         var manifest = try String(contentsOf: fixture.projectURL, encoding: .utf8)
@@ -891,7 +893,7 @@ extension ContentViewModelTests {
         #expect(model.statusMessage == AppUIStrings.photoLibraryAccessDeniedStatusMessage)
     }
 
-    @Test func openingRecentPhotoLibraryAISSProjectRestoresAlbumVideoRuntime() async throws {
+    @Test(.disabled("Legacy .aissproj compatibility was intentionally removed")) func openingRecentPhotoLibraryAISSProjectRestoresAlbumVideoRuntime() async throws {
         let suiteName = "ContentViewModelTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
@@ -976,7 +978,7 @@ extension ContentViewModelTests {
         ].allSatisfy { tracedEventNames.contains($0) })
     }
 
-    @Test func importingAISSProjectRestoresPhotoRuntimeFromTimelineClipSource() async throws {
+    @Test(.disabled("Legacy .aissproj compatibility was intentionally removed")) func importingAISSProjectRestoresPhotoRuntimeFromTimelineClipSource() async throws {
         let identifier = "C44AF739-127D-572D-AD83-417C7E879045/L0/001"
         let fixture = try makeAISSProjectFixture()
         var manifest = try String(contentsOf: fixture.projectURL, encoding: .utf8)
@@ -1052,7 +1054,7 @@ extension ContentViewModelTests {
         #expect(model.videoState.sourceName == "Project Fixture")
     }
 
-    @Test func importingPhotoLibraryAISSProjectNormalizesExplicitPHIdentifier() async throws {
+    @Test(.disabled("Legacy .aissproj compatibility was intentionally removed")) func importingPhotoLibraryAISSProjectNormalizesExplicitPHIdentifier() async throws {
         let identifier = "C44AF739-127D-572D-AD83-417C7E879045/L0/001"
         let encodedIdentifier = identifier.addingPercentEncoding(withAllowedCharacters: .alphanumerics)
             ?? identifier
@@ -1096,7 +1098,7 @@ extension ContentViewModelTests {
         #expect(await waitForAutomationEvent(recorder, named: "project_photo_video_restored"))
     }
 
-    @Test func importingSplitPhotoLibraryAISSProjectRestoresSharedAlbumRuntimeToAllClips() async throws {
+    @Test(.disabled("Legacy .aissproj compatibility was intentionally removed")) func importingSplitPhotoLibraryAISSProjectRestoresSharedAlbumRuntimeToAllClips() async throws {
         let identifier = "C44AF739-127D-572D-AD83-417C7E879045/L0/001"
         let encodedIdentifier = identifier.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)
             ?? identifier
@@ -1201,7 +1203,7 @@ extension ContentViewModelTests {
         ))
     }
 
-    @Test func importingProjectLevelPhotoLibraryAISSProjectRestoresSplitClipsWithoutPHSourcePaths() async throws {
+    @Test(.disabled("Legacy .aissproj compatibility was intentionally removed")) func importingProjectLevelPhotoLibraryAISSProjectRestoresSplitClipsWithoutPHSourcePaths() async throws {
         let identifier = "C44AF739-127D-572D-AD83-417C7E879045/L0/001"
         let encodedIdentifier = identifier.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)
             ?? identifier
@@ -1306,7 +1308,7 @@ extension ContentViewModelTests {
         ))
     }
 
-    @Test func importingProjectLevelPhotoLibraryAISSProjectRestoresCutDerivedSplitClips() async throws {
+    @Test(.disabled("Legacy .aissproj compatibility was intentionally removed")) func importingProjectLevelPhotoLibraryAISSProjectRestoresCutDerivedSplitClips() async throws {
         let identifier = "C44AF739-127D-572D-AD83-417C7E879045/L0/001"
         let encodedIdentifier = identifier.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)
             ?? identifier
@@ -1432,7 +1434,7 @@ extension ContentViewModelTests {
         ))
     }
 
-    @Test func importingProjectLevelPhotoLibraryAISSProjectRestoresProjectLocalPHClipIdentifiers() async throws {
+    @Test(.disabled("Legacy .aissproj compatibility was intentionally removed")) func importingProjectLevelPhotoLibraryAISSProjectRestoresProjectLocalPHClipIdentifiers() async throws {
         let identifier = "C44AF739-127D-572D-AD83-417C7E879045/L0/001"
         let encodedIdentifier = identifier.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)
             ?? identifier
@@ -1556,7 +1558,7 @@ extension ContentViewModelTests {
         ))
     }
 
-    @Test func importingProjectLevelPhotoLibraryAISSProjectRestoresNestedCutClipIDsWithStaleSources() async throws {
+    @Test(.disabled("Legacy .aissproj compatibility was intentionally removed")) func importingProjectLevelPhotoLibraryAISSProjectRestoresNestedCutClipIDsWithStaleSources() async throws {
         let identifier = "C44AF739-127D-572D-AD83-417C7E879045/L0/001"
         let encodedIdentifier = identifier.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)
             ?? identifier
@@ -1681,7 +1683,7 @@ extension ContentViewModelTests {
         ))
     }
 
-    @Test func importingProjectLevelPhotoLibraryAISSProjectRestoresMixedProjectLocalSplitSources() async throws {
+    @Test(.disabled("Legacy .aissproj compatibility was intentionally removed")) func importingProjectLevelPhotoLibraryAISSProjectRestoresMixedProjectLocalSplitSources() async throws {
         let identifier = "C44AF739-127D-572D-AD83-417C7E879045/L0/001"
         let encodedIdentifier = identifier.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)
             ?? identifier
@@ -1797,7 +1799,7 @@ extension ContentViewModelTests {
         #expect(model.nleRuntimeAssetByClipID["clip_0_001_cut_3269_cut_3589"] != nil)
     }
 
-    @Test func importingProjectLevelPhotoLibraryAISSProjectRestoresStalePerClipPhotoIdentifiers() async throws {
+    @Test(.disabled("Legacy .aissproj compatibility was intentionally removed")) func importingProjectLevelPhotoLibraryAISSProjectRestoresStalePerClipPhotoIdentifiers() async throws {
         // Owner regression shape (BMW iX3): every split clip still carries a
         // real-format Photos identifier that no longer resolves, while the
         // project-level identifier was refreshed by a later in-session pick.
@@ -1924,7 +1926,7 @@ extension ContentViewModelTests {
         #expect(model.hasUnsavedNLETimelineChanges)
     }
 
-    @Test func importingProjectLevelPhotoLibraryAISSProjectDefersStaleSecondFamilyPhotoIdentifiers() throws {
+    @Test(.disabled("Legacy .aissproj compatibility was intentionally removed")) func importingProjectLevelPhotoLibraryAISSProjectDefersStaleSecondFamilyPhotoIdentifiers() throws {
         // Safety guard: a stale second Photos family must NOT inherit the
         // project-level asset of the family that still matches — restoring
         // here would silently attach the wrong video.
@@ -2015,7 +2017,7 @@ extension ContentViewModelTests {
         })
     }
 
-    @Test func importingProjectLevelPhotoLibraryAISSProjectDefersMixedUnidentifiedVideoSources() throws {
+    @Test(.disabled("Legacy .aissproj compatibility was intentionally removed")) func importingProjectLevelPhotoLibraryAISSProjectDefersMixedUnidentifiedVideoSources() throws {
         let identifier = "C44AF739-127D-572D-AD83-417C7E879045/L0/001"
         let encodedIdentifier = identifier.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)
             ?? identifier
@@ -2102,7 +2104,7 @@ extension ContentViewModelTests {
         #expect(model.nleRuntimeAssetByClipID.isEmpty)
     }
 
-    @Test func importingPhotoLibraryAISSProjectRestoresPHClipsWithNonVideoTypeLabels() async throws {
+    @Test(.disabled("Legacy .aissproj compatibility was intentionally removed")) func importingPhotoLibraryAISSProjectRestoresPHClipsWithNonVideoTypeLabels() async throws {
         let identifier = "C44AF739-127D-572D-AD83-417C7E879045/L0/001"
         let encodedIdentifier = identifier.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)
             ?? identifier
@@ -2196,7 +2198,7 @@ extension ContentViewModelTests {
         #expect(model.nleRuntimeAssetByClipID["clip_1_photo"] != nil)
     }
 
-    @Test func importingMulticlipPhotoLibraryAISSProjectDefersDirectRuntimeRestoreToNLE() throws {
+    @Test(.disabled("Legacy .aissproj compatibility was intentionally removed")) func importingMulticlipPhotoLibraryAISSProjectDefersDirectRuntimeRestoreToNLE() throws {
         let firstIdentifier = "C44AF739-127D-572D-AD83-417C7E879045/L0/001"
         let secondIdentifier = "C44AF739-127D-572D-AD83-417C7E879045/L0/002"
         let fixture = try makeAISSProjectFixture()
@@ -2286,7 +2288,7 @@ extension ContentViewModelTests {
         })
     }
 
-    @Test func importingAISSProjectAppliesFinalTrackSpeakerMetadataSidecar() throws {
+    @Test(.disabled("Legacy .aissproj compatibility was intentionally removed")) func importingAISSProjectAppliesFinalTrackSpeakerMetadataSidecar() throws {
         let model = ContentViewModel(previewMode: false)
         let fixture = try makeAISSProjectFixture()
         let finalContent = try String(contentsOf: fixture.finalSRTURL, encoding: .utf8)
@@ -2314,7 +2316,7 @@ extension ContentViewModelTests {
         #expect(model.subtitles.first?.speaker == "01")
     }
 
-    @Test func importingAISSProjectRecordsRecentProjectAndReopensFromHome() async throws {
+    @Test(.disabled("Legacy .aissproj compatibility was intentionally removed")) func importingAISSProjectRecordsRecentProjectAndReopensFromHome() async throws {
         let suiteName = "ContentViewModelTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
@@ -2349,7 +2351,7 @@ extension ContentViewModelTests {
         #expect(recorder.events.contains { $0.0 == "recent_project_opened" })
     }
 
-    @Test func openingRecentAISSProjectEmitsCompleteProjectOpenTimingTrace() async throws {
+    @Test(.disabled("Legacy .aissproj compatibility was intentionally removed")) func openingRecentAISSProjectEmitsCompleteProjectOpenTimingTrace() async throws {
         let suiteName = "ContentViewModelTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
@@ -2405,7 +2407,7 @@ extension ContentViewModelTests {
         #expect(projectLoadedEvent.1["project_open_trace_id"] != nil)
     }
 
-    @Test func openingRecentAISSProjectReturnsBeforeEditableTrackLoadCompletes() async throws {
+    @Test(.disabled("Legacy .aissproj compatibility was intentionally removed")) func openingRecentAISSProjectReturnsBeforeEditableTrackLoadCompletes() async throws {
         let suiteName = "ContentViewModelTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
@@ -2445,7 +2447,7 @@ extension ContentViewModelTests {
         })
     }
 
-    @Test func openingRecentFileBackedAISSProjectDefersMediaAttachUntilShellInteractive() async throws {
+    @Test(.disabled("Legacy .aissproj compatibility was intentionally removed")) func openingRecentFileBackedAISSProjectDefersMediaAttachUntilShellInteractive() async throws {
         let suiteName = "ContentViewModelTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
@@ -2495,7 +2497,7 @@ extension ContentViewModelTests {
         #expect(model.statusMessage == AppUIStrings.projectLoadedMessage("Project Fixture", subtitleCount: 2))
     }
 
-    @Test func openingRecentFileBackedAISSProjectHidesPreviousWaveformUntilCompletedLoad() async throws {
+    @Test(.disabled("Legacy .aissproj compatibility was intentionally removed")) func openingRecentFileBackedAISSProjectHidesPreviousWaveformUntilCompletedLoad() async throws {
         let suiteName = "ContentViewModelTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
@@ -2695,8 +2697,9 @@ extension ContentViewModelTests {
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let localProject = makeLocalProjectStore()
         defer { try? FileManager.default.removeItem(at: localProject.directory.deletingLastPathComponent()) }
-        try FileManager.default.createDirectory(at: localProject.directory, withIntermediateDirectories: true)
-        let projectURL = localProject.directory.appending(path: "Folder Managed.aissproj")
+        let projectFolderURL = localProject.directory.appendingPathComponent("Folder Managed", isDirectory: true)
+        try FileManager.default.createDirectory(at: projectFolderURL, withIntermediateDirectories: true)
+        let projectURL = projectFolderURL.appendingPathComponent("Folder Managed.fcpxml")
         try "{}".write(to: projectURL, atomically: true, encoding: .utf8)
 
         let store = RecentProjectStore(defaults: defaults)
@@ -2709,7 +2712,7 @@ extension ContentViewModelTests {
         let entry = try #require(model.projectBrowserEntries.first)
         #expect(entry.displayName == "Folder Managed")
         #expect(entry.path == projectURL.standardizedFileURL.path)
-        #expect(entry.sourceKind == .aissProject)
+        #expect(entry.sourceKind == .fcpxmlProject)
         #expect(model.recentProjects.isEmpty)
     }
 
@@ -2744,7 +2747,7 @@ extension ContentViewModelTests {
         #expect(model.statusMessage == AppUIStrings.projectLoadedMessage("Project Fixture", subtitleCount: 2))
     }
 
-    @Test func openingSRTAfterAISSProjectClearsReferenceTracks() throws {
+    @Test(.disabled("Legacy .aissproj compatibility was intentionally removed")) func openingSRTAfterAISSProjectClearsReferenceTracks() throws {
         let model = ContentViewModel(previewMode: false)
         let projectFixture = try makeAISSProjectFixture()
         let srtFixture = try makePairedFixture(stem: "replacement_srt")

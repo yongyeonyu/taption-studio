@@ -461,6 +461,7 @@ extension ContentViewModel {
             }
             applyLoadedProjectMarkers(env.markers)
             refreshMarkerUnsavedChanges()
+            prewarmLoadedProjectEditingRuntime(source: "recent_project_autosave_restore")
             logAutomation(
                 "nle_multiclip_autosave_restored",
                 fields: [

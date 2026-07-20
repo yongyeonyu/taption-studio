@@ -28,6 +28,70 @@ struct VideoPlayerSubtitleExportParityTests {
         #expect(profile.bounds.minY >= contentRect.minY)
     }
 
+    @MainActor
+    @Test func playerRasterOrientationMatchesTheUprightStyledFallback() throws {
+        var settings = paritySettings
+        settings.alignment = .left
+        settings.verticalOffset = 0
+        settings.isBackgroundEnabled = false
+        settings.isShadowEnabled = false
+        let contentRect = CGRect(x: 0, y: 0, width: 640, height: 360)
+        let text = "L"
+        let fallback = VideoPlayerStyledSubtitleFallbackView(
+            videoContentRect: contentRect,
+            text: text,
+            segment: nil,
+            settings: settings,
+            compact: false,
+            isPremiumActive: true
+        )
+        .frame(width: contentRect.width, height: contentRect.height)
+        let fallbackRenderer = ImageRenderer(content: fallback)
+        fallbackRenderer.scale = 1
+        let fallbackImage = try #require(fallbackRenderer.cgImage)
+
+        let frame = try VideoPlayerSubtitleOverlayRasterizer.render(
+            text: text,
+            segment: nil,
+            settings: settings,
+            sourceVideoSize: contentRect.size
+        )
+        let displayedFrame = VideoPlayerSubtitleOverlayRasterizer.displayedFrame(
+            videoContentRect: contentRect,
+            plan: frame.plan
+        )
+        let raster = ZStack(alignment: .topLeading) {
+            Image(
+                decorative: frame.image,
+                scale: 1,
+                orientation: VideoPlayerSubtitleOverlayRasterizer.swiftUIImageOrientation
+            )
+            .resizable()
+            .frame(width: displayedFrame.width, height: displayedFrame.height)
+            .position(x: displayedFrame.midX, y: displayedFrame.midY)
+        }
+        .frame(
+            width: contentRect.width,
+            height: contentRect.height,
+            alignment: .topLeading
+        )
+        let rasterRenderer = ImageRenderer(content: raster)
+        rasterRenderer.scale = 1
+        let rasterImage = try #require(rasterRenderer.cgImage)
+
+        let fallbackProfile = try inkProfile(of: fallbackImage)
+        let rasterProfile = try inkProfile(of: rasterImage)
+        let fallbackIsLeft = fallbackProfile.centroid.x < contentRect.midX
+        let rasterIsLeft = rasterProfile.centroid.x < contentRect.midX
+        let fallbackIsBottom = fallbackProfile.centroid.y > contentRect.midY
+        let rasterIsBottom = rasterProfile.centroid.y > contentRect.midY
+
+        #expect(fallbackIsLeft)
+        #expect(fallbackIsBottom)
+        #expect(rasterIsLeft == fallbackIsLeft)
+        #expect(rasterIsBottom == fallbackIsBottom)
+    }
+
     @Test func playerPlacementKeepsCanonicalStripInsideVideoContentRect() throws {
         let settings = paritySettings
         let frame = try VideoPlayerSubtitleOverlayRasterizer.render(

@@ -381,6 +381,7 @@ extension ContentViewModel {
             playbackBoundaryTransactionIndex = 0
             resetSubtitleEditHistory()
             resetSubtitleSaveBaseline()
+            prewarmLoadedProjectEditingRuntime(source: "aiss_project_load")
             let displayTitle = mapped.title.isEmpty ? url.deletingPathExtension().lastPathComponent : mapped.title
             statusMessage = AppUIStrings.projectLoadedMessage(displayTitle, subtitleCount: subtitles.count)
             markProjectShellInteractiveIfNeeded(
@@ -482,12 +483,17 @@ extension ContentViewModel {
         // the canonical FCPXML spine with reset app-only state, exactly like
         // a manifest-less import, and say so. The next full save rewrites the
         // manifest, so the project heals itself.
-        let assetState: TaptionFCPXMLProjectAssetState?
+        var assetState: TaptionFCPXMLProjectAssetState?
+        let projectUserSettings: TaptionProjectUserSettingsAsset?
         var projectAssetStateWasReset = false
         do {
             assetState = try TaptionFCPXMLProjectAssetsReader.validatedState(for: url)
+            projectUserSettings = assetState == nil
+                ? nil
+                : try TaptionFCPXMLProjectAssetsReader.validatedProjectUserSettings(for: url)
         } catch {
             assetState = nil
+            projectUserSettings = nil
             projectAssetStateWasReset = true
             logAutomation(
                 "fcpxml_project_asset_state_reset",
@@ -559,22 +565,33 @@ extension ContentViewModel {
         // Marker state belongs to the opened project. A standalone FCPXML has
         // no Taption sidecar and must clear markers from the previous project.
         applyLoadedProjectMarkers(assetState?.markers ?? [])
+        applyDefaultProjectUserSettingsForProjectOpen()
         if let assetState {
-            subtitleStyleSettings = assetState.subtitleStyle.normalized
-            videoCanvasDisplaySettings = assetState.videoCanvasDisplaySettings
             waveformSpeechRanges = assetState.speechRanges
-            var restoredSettings = editorInterfaceSettings
-            restoredSettings.waveformVADEnabled = assetState.waveformVADEnabled
-            restoredSettings.waveformVADNoiseSuppressionEnabled =
-                assetState.waveformVADNoiseSuppressionEnabled
-            // A project stores the resolved VAD blob, not the level it came from.
-            // VAD tuning is one 0...20 preset now (owner), so recover the level the
-            // project was saved with; a blob the preset curve cannot express came
-            // from the retired custom path and restores to the default level.
-            restoredSettings.waveformVADPresetLevel =
-                WaveformVADSensitivitySettings.presetLevel(matching: assetState.waveformVADSettings)
-                ?? WaveformVADSensitivitySettings.defaultPresetLevel
-            editorInterfaceSettings = restoredSettings.normalized
+            if let projectUserSettings {
+                subtitleStyleSettings = projectUserSettings.subtitleStyle.normalized
+                videoCanvasDisplaySettings = projectUserSettings.videoCanvasDisplaySettings
+                editorInterfaceSettings = projectUserSettings.editorInterfaceSettings.normalized
+                clipAnalysisPrecisionStep = projectUserSettings.clipAnalysisPrecisionStep
+                autoCutBoundaryDuringVADEnabled =
+                    projectUserSettings.autoCutBoundaryDuringVADEnabled
+                subtitleAutoSnapToCutEnabled =
+                    projectUserSettings.subtitleAutoSnapToCutEnabled
+            } else {
+                // Backward compatibility for projects saved before the dedicated
+                // project-settings asset existed.
+                subtitleStyleSettings = assetState.subtitleStyle.normalized
+                videoCanvasDisplaySettings = assetState.videoCanvasDisplaySettings
+                var restoredSettings = editorInterfaceSettings
+                restoredSettings.waveformVADEnabled = assetState.waveformVADEnabled
+                restoredSettings.waveformVADNoiseSuppressionEnabled =
+                    assetState.waveformVADNoiseSuppressionEnabled
+                restoredSettings.waveformVADPresetLevel =
+                    WaveformVADSensitivitySettings.presetLevel(
+                        matching: assetState.waveformVADSettings
+                    ) ?? WaveformVADSensitivitySettings.defaultPresetLevel
+                editorInterfaceSettings = restoredSettings.normalized
+            }
         }
 
         subtitles = normalizedImportedSubtitles(
@@ -681,6 +698,7 @@ extension ContentViewModel {
         // The degraded-open notice must survive to the end of the load —
         // stamping it at validation time got overwritten by this loaded
         // message before the user could read it (Dex device run).
+        prewarmLoadedProjectEditingRuntime(source: "fcpxml_project_load")
         statusMessage = assetState == nil && projectAssetStateWasReset
             ? AppUIStrings.projectAssetStateResetMessage
             : AppUIStrings.projectLoadedMessage(displayTitle, subtitleCount: subtitles.count)

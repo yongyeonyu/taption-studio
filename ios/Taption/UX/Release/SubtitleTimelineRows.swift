@@ -93,6 +93,25 @@ enum SubtitleTimelineRows {
             }
     }
 
+    /// Returns the stable insertion point for one row in an already ordered
+    /// subtitle document without sorting and remapping the full collection.
+    nonisolated static func insertionIndex(
+        for segment: SubtitleSegment,
+        in sortedSegments: [SubtitleSegment]
+    ) -> Int {
+        var lowerBound = 0
+        var upperBound = sortedSegments.count
+        while lowerBound < upperBound {
+            let midpoint = lowerBound + (upperBound - lowerBound) / 2
+            if sortedSubtitleSegmentsComparator(sortedSegments[midpoint], segment) {
+                lowerBound = midpoint + 1
+            } else {
+                upperBound = midpoint
+            }
+        }
+        return lowerBound
+    }
+
     static func correctingQuantizationOverlaps(
         for segments: [SubtitleSegment],
         fps: Double,

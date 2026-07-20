@@ -789,6 +789,7 @@ extension ContentViewModel {
             if waveformPartialReadyUptime == nil {
                 waveformPartialReadyUptime = ProcessInfo.processInfo.systemUptime
             }
+            resumePendingCutBoundaryWaveformReadinessWaiter()
             logAutomation(
                 "waveform_partial_loaded",
                 fields: [

@@ -166,7 +166,11 @@ final class VideoCutBoundaryBackgroundDetectorTests: XCTestCase {
         XCTAssertEqual(result.status, .confirmed)
         XCTAssertNil(result.rejectionReason)
         XCTAssertEqual(result.frame, 120)
-        XCTAssertEqual(result.timelineSeconds, 120.0 / 59.94, accuracy: 0.000_001)
+        XCTAssertEqual(
+            result.timelineSeconds,
+            FrameTimeQuantizer.time(for: 120, fps: 59.94),
+            accuracy: 0.000_001
+        )
     }
 
     func testVerificationPolicyRejectsGradualFade() {

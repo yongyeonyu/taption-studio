@@ -995,11 +995,20 @@ final class EditorTextInputNavigationController: ObservableObject {
     /// keyboard, explicit hide is the only path that must tear it down.
     private var isPerformingExplicitKeyboardHideResign = false
 
-    func shouldBlockKeyboardResignDuringNavigation(for segmentID: UUID) -> Bool {
+    func shouldBlockKeyboardResignDuringNavigation(
+        for segmentID: UUID,
+        keepsPersistentSoftwareKeyboardSession: Bool = false
+    ) -> Bool {
         let _ = logKeyboardLifecycleFunction()
         guard !isPerformingEditExitRetentionClaim,
               !isPerformingExplicitKeyboardHideResign else {
             return false
+        }
+        if keepsPersistentSoftwareKeyboardSession {
+            // A same-session row/view replacement must be allowed to transfer
+            // first responder. Every unrelated resign remains blocked until
+            // beginExplicitKeyboardHideRequest opens the terminal exit path.
+            return pendingSubtitleEditorTransferTargetID == nil
         }
         return pendingSubtitleEditorTransferTargetID == nil
             && (

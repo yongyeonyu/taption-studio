@@ -563,13 +563,13 @@ struct ContentView: View {
             subtitleAutoSnapToCutEnabled: model.subtitleAutoSnapToCutEnabled,
             clipAnalysisProgress: model.clipAnalysisProgress,
             onChangeClipAnalysisPrecision: { step in
-                model.clipAnalysisPrecisionStep = step
+                model.updateClipAnalysisPrecisionStep(step)
             },
             onChangeAutoCutBoundaryDuringVAD: { enabled in
-                model.autoCutBoundaryDuringVADEnabled = enabled
+                model.updateAutoCutBoundaryDuringVADEnabled(enabled)
             },
             onChangeSubtitleAutoSnapToCut: { enabled in
-                model.subtitleAutoSnapToCutEnabled = enabled
+                model.updateSubtitleAutoSnapToCutEnabled(enabled)
             },
             onResetNLETimelineForFreshVAD: {
                 _ = model.resetNLETimelineToSingleClipForFreshVAD()

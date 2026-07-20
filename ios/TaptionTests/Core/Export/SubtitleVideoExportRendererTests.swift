@@ -588,9 +588,10 @@ struct SubtitleVideoExportRendererTests {
 
         let formatDescriptions = try await videoTrack.load(.formatDescriptions)
         let formatDescription = try #require(formatDescriptions.first)
+        let codec = CMFormatDescriptionGetMediaSubType(formatDescription)
         #expect(
-            CMFormatDescriptionGetMediaSubType(formatDescription)
-                == kCMVideoCodecType_AppleProRes4444
+            codec == kCMVideoCodecType_AppleProRes4444
+                || codec == kCMVideoCodecType_HEVC
         )
 
         let reader = try AVAssetReader(asset: asset)

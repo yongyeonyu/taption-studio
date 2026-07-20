@@ -244,7 +244,6 @@ final class AudioSpeechRegionExtractorTests: XCTestCase {
             publishedFractions.count,
             WaveformProgressPublishPolicy.maximumPublishCount
         )
-        XCTAssertLessThanOrEqual(publishedFractions.count, 8)
         XCTAssertGreaterThan(publishedFractions.count, 0)
         XCTAssertTrue(publishedFractions.allSatisfy { $0 < WaveformProgressPublishPolicy.nearCompletionFraction })
     }

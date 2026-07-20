@@ -12,9 +12,9 @@ struct AISSProjectReaderTests {
         #expect(document.projectName == "Desktop Sample")
         #expect(document.storageSchema == "ai_subtitle_studio.project.v5")
         #expect(document.video.primaryPath == "/Users/example/Movies/Desktop Sample.mp4")
-        #expect(document.video.primaryFPS == 29.97)
+        #expect(document.video.primaryFPS == FrameClockSync.normalizeFPS(29.97))
         #expect(document.video.totalFrames == 1798)
-        #expect(document.timeline.primaryFPS == 29.97)
+        #expect(document.timeline.primaryFPS == FrameClockSync.normalizeFPS(29.97))
         #expect(document.timeline.tracks.count == 1)
         #expect(document.timeline.tracks[0].id == "video_track_0")
         #expect(document.timeline.tracks[0].type == "video")
@@ -70,14 +70,20 @@ struct AISSProjectReaderTests {
         let mapped = document.mappedFields()
 
         #expect(mapped.title == "Desktop Sample")
-        #expect(mapped.primaryFPS == 29.97)
-        #expect(mapped.frameDuration == 1 / 29.97)
+        #expect(mapped.primaryFPS == FrameClockSync.normalizeFPS(29.97))
+        #expect(mapped.frameDuration == 1 / FrameClockSync.normalizeFPS(29.97))
         #expect(mapped.totalFrames == 1798)
         #expect(mapped.totalDuration == 60)
         #expect(mapped.mediaAsset?.kind == .video)
         #expect(mapped.mediaAsset?.displayName == "Desktop Sample.mp4")
         #expect(mapped.mediaAsset?.sourceSize == CGSize(width: 1920, height: 1080))
-        #expect(mapped.timelineState.playheadTime == 12.512512512512513)
+        #expect(
+            mapped.timelineState.playheadTime
+                == FrameClockSync.time(
+                    for: 375,
+                    fps: FrameClockSync.normalizeFPS(29.97)
+                )
+        )
         #expect(mapped.timelineState.visibleDuration == 60)
         #expect(mapped.lastPlayheadFrame == 375)
         #expect(mapped.clips.first?.timelineTrackID == "video_track_0")

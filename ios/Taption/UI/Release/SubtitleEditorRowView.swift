@@ -301,6 +301,20 @@ struct SubtitleEditorRowView: View, Equatable {
             flushPendingTextCommit()
         }
         .onChange(of: isTextFocused) { _, focused in
+            let _ = logKeyboardLifecycleFunction(
+                "subtitle_editor_row_focus_binding_changed",
+                fields: [
+                    "segment_id": .string(segment.id.uuidString),
+                    "focused": .bool(focused),
+                    "force_text_focus": .bool(forceTextFocus),
+                    "suppresses_text_focus": .bool(shouldSuppressTextFocus),
+                    "explicit_hide_active": .bool(
+                        keyboardNavigationController.isExplicitKeyboardHideSuppressionActive
+                    )
+                ],
+                flush: true,
+                minimumInterval: 0
+            )
             if !focused {
                 flushPendingTextCommit()
             }
@@ -347,8 +361,26 @@ struct SubtitleEditorRowView: View, Equatable {
     }
 
     func requestTextFocus() {
-        let _ = logKeyboardLifecycleFunction()
+        let _ = logKeyboardLifecycleFunction(
+            "subtitle_editor_row_focus_requested",
+            fields: [
+                "segment_id": .string(segment.id.uuidString),
+                "force_text_focus": .bool(forceTextFocus),
+                "suppresses_text_focus": .bool(shouldSuppressTextFocus),
+                "explicit_hide_active": .bool(
+                    keyboardNavigationController.isExplicitKeyboardHideSuppressionActive
+                )
+            ],
+            flush: true,
+            minimumInterval: 0
+        )
         guard !shouldSuppressTextFocus || forceTextFocus else {
+            let _ = logKeyboardLifecycleFunction(
+                "subtitle_editor_row_focus_rejected_suppressed",
+                fields: ["segment_id": .string(segment.id.uuidString)],
+                flush: true,
+                minimumInterval: 0
+            )
             return
         }
         // Owner ABSOLUTE hide rule: never re-acquire focus (which re-raises the
@@ -359,10 +391,34 @@ struct SubtitleEditorRowView: View, Equatable {
         // KeyboardHide), so legitimate re-entry is unaffected. Re-checked inside
         // the async hop because the latch can flip between scheduling and firing.
         guard !keyboardNavigationController.isExplicitKeyboardHideSuppressionActive else {
+            let _ = logKeyboardLifecycleFunction(
+                "subtitle_editor_row_focus_rejected_explicit_hide",
+                fields: ["segment_id": .string(segment.id.uuidString)],
+                flush: true,
+                minimumInterval: 0
+            )
             return
         }
         DispatchQueue.main.async {
-            guard !keyboardNavigationController.isExplicitKeyboardHideSuppressionActive else { return }
+            guard !keyboardNavigationController.isExplicitKeyboardHideSuppressionActive else {
+                let _ = logKeyboardLifecycleFunction(
+                    "subtitle_editor_row_focus_async_rejected_explicit_hide",
+                    fields: ["segment_id": .string(segment.id.uuidString)],
+                    flush: true,
+                    minimumInterval: 0
+                )
+                return
+            }
+            let _ = logKeyboardLifecycleFunction(
+                "subtitle_editor_row_focus_binding_set_true",
+                fields: [
+                    "segment_id": .string(segment.id.uuidString),
+                    "force_text_focus": .bool(forceTextFocus),
+                    "suppresses_text_focus": .bool(shouldSuppressTextFocus)
+                ],
+                flush: true,
+                minimumInterval: 0
+            )
             isTextFocused = true
         }
     }

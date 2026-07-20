@@ -162,13 +162,13 @@ extension ContentViewModelTests {
         #expect(model.statusMessage == AppUIStrings.segmentBoundaryAdjustedMessage)
     }
 
-    @Test func boundaryAdjustmentAcrossDetachedGapClosesGapInsteadOfIgnoringIt() {
+    @Test func boundaryAdjustmentToDetachedGapEdgeClosesGapInsteadOfIgnoringIt() {
         let model = ContentViewModel(previewMode: false)
         let current = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Current")
         let next = SubtitleSegment(index: 2, start: 1.5, end: 2.0, text: "Next")
         model.subtitles = [current, next]
 
-        model.adjustSubtitleBoundary(segmentID: current.id, edge: .end, targetFrame: 60)
+        model.adjustSubtitleBoundary(segmentID: current.id, edge: .end, targetFrame: 45)
 
         #expect(abs(model.subtitles[0].end - 1.5) < 0.0001)
         #expect(abs(model.subtitles[1].start - 1.5) < 0.0001)

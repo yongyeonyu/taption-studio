@@ -813,9 +813,9 @@ extension ContentViewModelTests {
         #expect(model.adjustSelectedNLEClip(edge: .trailing, direction: .shorten, frameDelta: 30))
         #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 90])
         #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [60, 150])
-        // The trim itself deletes "gap" (source frames [66,84) cut from clip_0)
-        // and speech range 2.2-2.6; the gap snap below has nothing left to delete.
-        #expect(model.subtitles.map(\.text) == ["first", "selected", "after selected"])
+        // A clip-edge trim changes only a real subtitle touching that edge.
+        // The later gap close owns deletion inside the removed timeline gap.
+        #expect(model.subtitles.map(\.text) == ["first", "gap", "selected", "after selected"])
         #expect(model.focusNLEClip("clip_1_second"))
 
         #expect(model.closeSelectedNLEClipPreviousGap(source: "test_gap_snap"))
@@ -845,7 +845,7 @@ extension ContentViewModelTests {
                 && fields["removed_gap_start_frame"] == .int(60)
                 && fields["removed_gap_end_frame"] == .int(90)
                 && fields["removed_gap_frame_count"] == .int(30)
-                && fields["deleted_subtitle_count"] == .int(0)
+                && fields["deleted_subtitle_count"] == .int(1)
                 && fields["shifted_subtitle_count"] == .int(1)
                 && fields["deleted_speech_range_count"] == .int(0)
                 && fields["shifted_speech_range_count"] == .int(1)
@@ -854,12 +854,12 @@ extension ContentViewModelTests {
                 && hasNonnegativeIntegerField("clip_gap_snap_elapsed_ms", in: fields)
         })
 
-        // Undo #1 → back to the post-trim state (gap snap undone; the trim's
-        // deletions remain because they belong to the trim edit).
+        // Undo #1 restores the removed timeline gap and its subtitle. The trim
+        // still owns the speech-range removal.
         #expect(model.undoSubtitleEdit())
         #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 90])
         #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [60, 150])
-        #expect(model.subtitles.map(\.text) == ["first", "selected", "after selected"])
+        #expect(model.subtitles.map(\.text) == ["first", "gap", "selected", "after selected"])
         #expect(model.waveformSpeechRanges == [
             WaveformSpeechRange(start: 0.5, end: 1.0),
             WaveformSpeechRange(start: 3.1, end: 3.6),
@@ -1605,7 +1605,7 @@ extension ContentViewModelTests {
         let ranges = model.subtitles.map {
             FrameClockSync.segmentFrameRange(for: $0, fps: 30)
         }
-        #expect(ranges == [0...39, 39...90])
+        #expect(ranges == [0...39, 39...120])
         #expect(model.statusMessage.contains("closed 1 short gaps"))
 
         #expect(!model.alignCurrentSubtitlesToCutsAndGaps())
@@ -1822,7 +1822,7 @@ extension ContentViewModelTests {
         let realSubtitles = model.subtitles.filter { !$0.isGap }
         #expect(realSubtitles.count == 2)
         #expect(FrameClockSync.segmentFrameRange(for: realSubtitles[0], fps: 30) == 30...41)
-        #expect(FrameClockSync.segmentFrameRange(for: realSubtitles[1], fps: 30) == 42...55)
+        #expect(FrameClockSync.segmentFrameRange(for: realSubtitles[1], fps: 30) == 41...55)
         #expect(SubtitleTimelineRows.overlappingSegmentIDs(for: model.subtitles, fps: 30).isEmpty)
     }
 

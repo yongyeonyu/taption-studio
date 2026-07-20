@@ -341,7 +341,8 @@ extension ContentViewModel {
         guard let index = subtitleIndex(for: segmentID) else { return }
 
         let before = subtitles
-        let deletedIndex = subtitles[index].index
+        let deletedIndex = before[index].index
+        var updated = before
         // Owner-approved commercial-NLE UX candidate: ripple-delete (opt-in,
         // delete-only). Shift following segments earlier by the deleted span
         // *before* removing it so the hole closes; default-off contract keeps
@@ -353,13 +354,14 @@ extension ContentViewModel {
                deletedEnd: targetSegment.end
            ) {
             applyRippleShift(
-                toFollowingSegments: &subtitles,
+                toFollowingSegments: &updated,
                 startingAfterIndex: index,
                 delta: delta
             )
             rippleApplied = true
         }
-        subtitles.remove(at: index)
+        updated.remove(at: index)
+        subtitles = updated
         clearSubtitleTransientState(for: segmentID)
         registerSubtitleEdit(
             before: before,

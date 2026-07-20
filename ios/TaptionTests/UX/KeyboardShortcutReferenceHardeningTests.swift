@@ -44,10 +44,10 @@ import Testing
         let counts = Dictionary(uniqueKeysWithValues: sections.map { ($0.id, $0.entries.count) })
         #expect(counts == [
             "playback": 1,
-            "navigation": 3,
-            "editing": 4,
+            "navigation": 4,
+            "editing": 7,
             "markers": 2,
-            "boundary_adjust": 2
+            "boundary_adjust": 3
         ])
     }
 
@@ -55,7 +55,7 @@ import Testing
         let entries = Dictionary(uniqueKeysWithValues: sections.flatMap { $0.entries }.map { ($0.id, $0) })
         #expect(entries["delete_subtitle"]?.keys == ["⌫"])
         #expect(entries["soft_break"]?.keys == ["⇧", "Return"])
-        #expect(entries["adjust_start"]?.keys.first == "⌘")
+        #expect(entries["adjust_start"]?.keys.first == "⌃/⌘")
         #expect(entries["adjust_end"]?.keys.first == "⌥")
     }
 

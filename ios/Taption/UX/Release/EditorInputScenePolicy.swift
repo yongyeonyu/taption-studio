@@ -1,5 +1,35 @@
 import Foundation
 
+/// Software-keyboard ownership is intentionally split into two lifetimes.
+///
+/// Persistent editing owns one keyboard session from pencil/F2 entry until an
+/// explicit hide or terminal edit exit. Transient playback input is used by
+/// marker/search/settings fields and follows the normal SwiftUI focus lifetime.
+nonisolated enum EditorSoftwareKeyboardSessionMode: String, Equatable, Sendable {
+    case unavailable
+    case transientOnDemand = "transient_on_demand"
+    case persistentEditing = "persistent_editing"
+
+    nonisolated static func resolve(
+        hardwareKeyboardConnected: Bool,
+        hasPersistentSubtitleEditingSession: Bool
+    ) -> EditorSoftwareKeyboardSessionMode {
+        let _ = logKeyboardLifecycleFunction()
+        guard !hardwareKeyboardConnected else { return .unavailable }
+        return hasPersistentSubtitleEditingSession
+            ? .persistentEditing
+            : .transientOnDemand
+    }
+
+    nonisolated var locksVisibilityUntilExplicitDismissal: Bool {
+        self == .persistentEditing
+    }
+
+    nonisolated var allowsAutomaticLayoutUpdates: Bool {
+        self != .persistentEditing
+    }
+}
+
 /// Owner (2026-07-18): the editor's keyboard behaviour is specified as exactly
 /// four scenes — {external, internal keyboard} × {playback, editing} — plus
 /// the home screen where none of this applies. Every keyboard-adjacent gate
@@ -34,14 +64,19 @@ nonisolated enum EditorInputScene: String, Equatable, Sendable {
         self == .externalEditing || self == .internalEditing
     }
 
-    /// The on-screen keyboard may exist ONLY in the internal-keyboard editing
-    /// scene. Hardware-keyboard scenes never show it (the text view swaps in
-    /// an empty `inputView`), and internal playback merely tolerates a
-    /// keyboard left up by the previous edit (its only summon path is pencil
-    /// entry, its only dismissal the system hide key).
+    /// Hardware-keyboard scenes never show the on-screen keyboard. Internal
+    /// editing owns a persistent keyboard session, while internal playback
+    /// permits transient text fields such as marker and search inputs.
     nonisolated var allowsSoftwareKeyboard: Bool {
         let _ = logKeyboardLifecycleFunction()
-        return self == .internalEditing
+        return self == .internalEditing || self == .internalPlayback
+    }
+
+    nonisolated var softwareKeyboardSessionMode: EditorSoftwareKeyboardSessionMode {
+        EditorSoftwareKeyboardSessionMode.resolve(
+            hardwareKeyboardConnected: self == .externalPlayback || self == .externalEditing,
+            hasPersistentSubtitleEditingSession: isEditing
+        )
     }
 
     /// Space toggles playback only outside an editing session; inside one it
@@ -75,7 +110,7 @@ nonisolated enum EditorInputScene: String, Equatable, Sendable {
     /// responder chain entirely so global shortcuts (Space) rearm.
     nonisolated var exitKeepsSoftwareKeyboard: Bool {
         let _ = logKeyboardLifecycleFunction()
-        return self == .internalEditing
+        return false
     }
 }
 

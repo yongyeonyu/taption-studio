@@ -138,7 +138,9 @@ struct LocalAISSProjectStoreTests {
         try "{}".write(to: legacyURL, atomically: true, encoding: .utf8)
 
         // A native FCPXML project + its assets tree.
-        let fcpxmlURL = projectDirectory.appendingPathComponent("Native.fcpxml")
+        let projectFolder = projectDirectory.appendingPathComponent("Native", isDirectory: true)
+        try FileManager.default.createDirectory(at: projectFolder, withIntermediateDirectories: false)
+        let fcpxmlURL = projectFolder.appendingPathComponent("Native.fcpxml")
         try "<fcpxml/>".write(to: fcpxmlURL, atomically: true, encoding: .utf8)
         let assetsURL = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: fcpxmlURL)
         try FileManager.default.createDirectory(at: assetsURL, withIntermediateDirectories: true)
@@ -157,7 +159,9 @@ struct LocalAISSProjectStoreTests {
         try FileManager.default.createDirectory(at: projectDirectory, withIntermediateDirectories: true)
 
         let store = LocalAISSProjectStore(projectDirectoryURL: projectDirectory)
-        let fcpxmlURL = projectDirectory.appendingPathComponent("Native.fcpxml")
+        let projectFolder = projectDirectory.appendingPathComponent("Native", isDirectory: true)
+        try FileManager.default.createDirectory(at: projectFolder, withIntermediateDirectories: false)
+        let fcpxmlURL = projectFolder.appendingPathComponent("Native.fcpxml")
         try "x".write(to: fcpxmlURL, atomically: true, encoding: .utf8)
         let assetsURL = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: fcpxmlURL)
         try FileManager.default.createDirectory(at: assetsURL, withIntermediateDirectories: true)
@@ -171,6 +175,7 @@ struct LocalAISSProjectStoreTests {
         #expect(try store.deleteProject(at: fcpxmlURL))
         #expect(!FileManager.default.fileExists(atPath: fcpxmlURL.path))
         #expect(!FileManager.default.fileExists(atPath: assetsURL.path))
+        #expect(!FileManager.default.fileExists(atPath: projectFolder.path))
         #expect(store.projectFiles().isEmpty)
     }
 

@@ -820,9 +820,19 @@ struct VideoPresentationState: Equatable {
         guard resolvedSeconds > 0 || frameCount > 0 else {
             return AppUIStrings.videoInfoUnavailableValue
         }
-        let frame = FrameClockSync.frame(for: resolvedSeconds, fps: normalizedFPS, mode: .nearest)
-        let clock = FrameClockSync.clockText(frame: frame, fps: normalizedFPS)
+        let clock = durationClockText(seconds: resolvedSeconds)
         return String(format: "%@ (%.1fs)", clock, resolvedSeconds)
+    }
+
+    private func durationClockText(seconds: TimeInterval) -> String {
+        let totalSeconds = max(0, Int(seconds.rounded()))
+        let hours = totalSeconds / 3_600
+        let minutes = (totalSeconds % 3_600) / 60
+        let seconds = totalSeconds % 60
+        if hours > 0 {
+            return String(format: "%02d:%02d:%02d", hours, minutes, seconds)
+        }
+        return String(format: "%02d:%02d", minutes, seconds)
     }
 
     private func resolutionText(_ size: CGSize?) -> String {
@@ -865,10 +875,7 @@ struct VideoPresentationState: Equatable {
         let seconds = duration.isFinite && duration > 0
             ? duration
             : FrameClockSync.time(for: resolvedTotalFrames, fps: normalizedFPS)
-        let clock = FrameClockSync.clockText(
-            frame: FrameClockSync.frame(for: seconds, fps: normalizedFPS, mode: .nearest),
-            fps: normalizedFPS
-        )
+        let clock = durationClockText(seconds: seconds)
         return String(format: "%@ (%.1fs)", clock, seconds)
     }
 
