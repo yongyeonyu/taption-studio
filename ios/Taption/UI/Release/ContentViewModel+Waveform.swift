@@ -1873,16 +1873,32 @@ extension ContentViewModel {
         /// every reuse timing diagnostic (P2). One finite/nonnegative policy with
         /// explicit **nearest** rounding, replacing the scattered `Int(delta * 1000)`
         /// truncation that logged e.g. `100.02 − 100.0 = 0.02 s` as `19 ms` instead of
-        /// `20 ms` (float `0.019999…` floored). A negative delta (clock ran backwards
-        /// / reversed args), a non-finite delta (`NaN`/`±∞`), or a magnitude past
-        /// `Int` all clamp deterministically to `0` / `Int.max` rather than trapping.
+        /// `20 ms` (float `0.019999…` floored).
+        ///
+        /// Exact contract — the result never regresses as a **finite positive** delta
+        /// grows (saturating monotonicity):
+        /// - A non-finite delta (`NaN` / `±∞`) or a non-positive delta (clock ran
+        ///   backwards / reversed args) clamps to `0`.
+        /// - A finite positive delta whose millisecond product would leave `Int` range
+        ///   saturates to `Int.max` — including the case where `delta * 1000` overflows
+        ///   `Double` to `+∞` (e.g. `delta == Double.greatestFiniteMagnitude`). The
+        ///   `Int.max` bound is checked **before** the multiply so a huge finite delta
+        ///   saturates rather than regressing to `0`, and never traps the `Int()` cast.
         nonisolated static func monotonicElapsedMilliseconds(
             from startUptime: TimeInterval, to endUptime: TimeInterval
         ) -> Int {
             let delta = endUptime - startUptime
             guard delta.isFinite, delta > 0 else { return 0 }
+            // Saturate before overflowing: any finite positive delta at or beyond the
+            // largest one that still fits `Int` milliseconds — including one so large
+            // that `delta * 1000` would round to `+∞` — reports `Int.max`. Bounding the
+            // delta first keeps the policy monotonic (a larger finite elapsed can only
+            // stay equal or grow, never drop to 0).
+            guard delta < Double(Int.max) / 1000 else { return .max }
             let milliseconds = (delta * 1000).rounded()  // .toNearestOrAwayFromZero
-            guard milliseconds.isFinite else { return 0 }
+            // The bound above keeps the product below `Double(Int.max)`, but rounding
+            // can still land exactly on `Double(Int.max)` (2^63, not representable as
+            // `Int`), so keep the final saturating guard before the cast.
             guard milliseconds < Double(Int.max) else { return .max }
             return Int(milliseconds)
         }

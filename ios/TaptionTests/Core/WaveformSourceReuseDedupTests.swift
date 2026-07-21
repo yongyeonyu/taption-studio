@@ -934,6 +934,71 @@ final class WaveformSourceReuseDedupTests: XCTestCase {
         XCTAssertEqual(ContentViewModel.monotonicElapsedMilliseconds(from: -.infinity, to: .infinity), 0)
     }
 
+    /// P2 timing saturation: a **finite positive** delta whose millisecond product
+    /// leaves `Int` range saturates to `Int.max` instead of regressing to 0. The
+    /// blocking defect was `delta == Double.greatestFiniteMagnitude`: `delta * 1000`
+    /// overflows `Double` to `+∞`, the old `guard milliseconds.isFinite else { 0 }`
+    /// returned 0, and a huge elapsed time regressed below a smaller one — breaking the
+    /// saturating-monotonic contract. Bounding the delta before the multiply fixes it.
+    func testMonotonicElapsedMillisecondsSaturatesFiniteOverflowToIntMax() {
+        let maxConvertibleSeconds = Double(Int.max) / 1000
+
+        // Large finite delta still inside Int-ms range: an exact, non-saturated result.
+        XCTAssertEqual(
+            ContentViewModel.monotonicElapsedMilliseconds(from: 0, to: 1_000_000_000_000),
+            1_000_000_000_000_000,
+            "1e12 s → 1e15 ms, well below Int.max, is reported exactly (no premature saturation)"
+        )
+
+        // Just below the conversion threshold: still a finite, in-range result (not
+        // saturated, not 0) — the low side of the bound is exclusive.
+        let justBelow = ContentViewModel.monotonicElapsedMilliseconds(
+            from: 0, to: maxConvertibleSeconds.nextDown
+        )
+        XCTAssertLessThan(justBelow, .max, "delta just below the threshold stays a finite Int, not saturated")
+        XCTAssertGreaterThan(justBelow, 0, "delta just below the threshold is a large positive ms count")
+
+        // At the threshold and above saturate to Int.max.
+        XCTAssertEqual(
+            ContentViewModel.monotonicElapsedMilliseconds(from: 0, to: maxConvertibleSeconds), .max,
+            "delta == Double(Int.max)/1000 saturates to Int.max (the bound is exclusive)"
+        )
+        XCTAssertEqual(
+            ContentViewModel.monotonicElapsedMilliseconds(from: 0, to: Double(Int.max)), .max,
+            "delta == Double(Int.max) s saturates to Int.max"
+        )
+
+        // The exact blocking case: a finite positive delta whose `* 1000` overflows
+        // `Double` to `+∞` must saturate to Int.max, NOT regress to 0.
+        XCTAssertTrue(
+            (Double.greatestFiniteMagnitude * 1000).isInfinite,
+            "precondition: greatestFiniteMagnitude * 1000 overflows Double to +∞"
+        )
+        XCTAssertEqual(
+            ContentViewModel.monotonicElapsedMilliseconds(from: 0, to: .greatestFiniteMagnitude), .max,
+            "finite positive delta whose *1000 overflows to +∞ saturates to Int.max, not 0"
+        )
+
+        // Saturating monotonicity: over a strictly increasing finite-positive delta
+        // sequence that crosses into the overflow region, the result never decreases
+        // and the overflowed tail is pinned at Int.max.
+        let increasingDeltas: [TimeInterval] = [
+            0.02, 1, 1_000, 1_000_000, 1_000_000_000, 1_000_000_000_000,
+            maxConvertibleSeconds.nextDown, maxConvertibleSeconds, Double(Int.max),
+            .greatestFiniteMagnitude
+        ]
+        var previous = Int.min
+        for delta in increasingDeltas {
+            let result = ContentViewModel.monotonicElapsedMilliseconds(from: 0, to: delta)
+            XCTAssertGreaterThanOrEqual(
+                result, previous,
+                "monotonic: result must not decrease as a finite positive delta grows (delta=\(delta))"
+            )
+            previous = result
+        }
+        XCTAssertEqual(previous, .max, "the overflow tail saturates at Int.max")
+    }
+
     /// P2 timing through the synchronous-winner seam: a recorded (finished) stage, an
     /// in-progress stage and the end-to-end envelope all round to nearest, stay
     /// nonnegative and remain ordered (each stage ≤ end-to-end) for **decimal**

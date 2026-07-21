@@ -210,9 +210,13 @@ final class NLEPlayerReadinessTruthTests: XCTestCase {
         await assertTerminalAwareTeardown { $0.exitEditorSession() }
     }
 
-    /// The deinit path must also cancel the readiness observation directly (it
-    /// cannot call the `@MainActor` helpers). Proven by capturing the observation
-    /// handle, releasing the model, and observing the handle was cancelled.
+    /// The deinit path must cancel the readiness observation. Under the current
+    /// SE-0371 `isolated deinit` contract the deinit adopts the model's `@MainActor`
+    /// isolation and runs on the main actor for every last-release executor, so it
+    /// funnels through the same `@MainActor` terminal-aware teardown helper that
+    /// cancels the observation — no bare off-main `.cancel()` fallback. Proven by
+    /// capturing the observation handle, releasing the model, and observing the
+    /// handle was cancelled.
     @MainActor
     func testDeinitCancelsReadinessObservation() async {
         let readinessTask = Task<Void, Never> { try? await Task.sleep(nanoseconds: 5_000_000_000) }
