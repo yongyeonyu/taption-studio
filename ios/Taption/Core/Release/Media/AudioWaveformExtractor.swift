@@ -773,7 +773,7 @@ enum AudioWaveformExtractor {
         return max(1, Int((resolvedSampleRate / Double(resolvedPointsPerSecond)).rounded()))
     }
 
-    static func waveformPointCount(
+    nonisolated static func waveformPointCount(
         duration: TimeInterval,
         pointsPerSecond: Int
     ) -> Int {

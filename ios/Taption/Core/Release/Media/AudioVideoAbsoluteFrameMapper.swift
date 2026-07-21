@@ -87,11 +87,25 @@ nonisolated struct AudioVideoAbsoluteFrameMapper: Equatable, Sendable {
         pointsPerSecond: Int? = nil
     ) -> WaveformPeakResult {
         let targetDuration = videoDuration
+        // Preserve the extractor-selected output density through every branch so
+        // the source peaks carry an explicit `pointsPerSecond` instead of forcing
+        // a downstream `round(peakCount / duration)` inference (which is wrong for
+        // short / ceil-rounded media). When the caller did not pass a density we
+        // fall through to the result's own carried value.
+        let stampedPointsPerSecond = pointsPerSecond ?? result.pointsPerSecond
         guard targetDuration > 0 else {
-            return WaveformPeakResult(waveform: result.waveform, duration: result.duration)
+            return WaveformPeakResult(
+                waveform: result.waveform,
+                duration: result.duration,
+                pointsPerSecond: stampedPointsPerSecond
+            )
         }
         guard !result.waveform.isEmpty, result.duration.isFinite, result.duration > 0 else {
-            return WaveformPeakResult(waveform: result.waveform, duration: targetDuration)
+            return WaveformPeakResult(
+                waveform: result.waveform,
+                duration: targetDuration,
+                pointsPerSecond: stampedPointsPerSecond
+            )
         }
 
         let input = result.waveform
@@ -114,7 +128,11 @@ nonisolated struct AudioVideoAbsoluteFrameMapper: Equatable, Sendable {
         ) / 1_000
         if targetCount == input.count,
            abs(targetDuration - inputDuration) <= durationTolerance {
-            return WaveformPeakResult(waveform: input, duration: targetDuration)
+            return WaveformPeakResult(
+                waveform: input,
+                duration: targetDuration,
+                pointsPerSecond: stampedPointsPerSecond
+            )
         }
 
         var output = Array(repeating: Float(0), count: targetCount)
@@ -123,7 +141,11 @@ nonisolated struct AudioVideoAbsoluteFrameMapper: Equatable, Sendable {
             output.replaceSubrange(0..<copyCount, with: input.prefix(copyCount))
         }
 
-        return WaveformPeakResult(waveform: output, duration: targetDuration)
+        return WaveformPeakResult(
+            waveform: output,
+            duration: targetDuration,
+            pointsPerSecond: stampedPointsPerSecond
+        )
     }
 
     func normalizing(

@@ -1135,6 +1135,13 @@ extension ContentViewModel {
         }
 
         func beginNLEMultisourceWaveformPlaceholder(reason: String, clipCount: Int) {
+            // F1: before the placeholder resets presentation (which cancels the
+            // in-flight waveform work), take over ownership of the *source*
+            // extraction so it is NOT cancelled — the composition reuse path then
+            // awaits/reads it and never re-decodes the same audio. No-op when
+            // reuse is off / no primary source / no live source extraction, so the
+            // legacy cancel+decode path is unchanged.
+            transferPrimarySourceExtractionOwnershipForReuseIfNeeded(reason: reason)
             cancelWaveformLoad(resetState: false)
             let requestID = UUID()
             waveformRequestID = requestID
@@ -1502,7 +1509,7 @@ extension ContentViewModel {
                     ]
                 )
             }
-            guard NLECompositionWaveformSynthesizer.isSourceReuseEnabled,
+            guard isNLESourceReuseEnabled,
                   let sourceKey = nlePrimarySourceWaveformCacheKey else {
                 return false
             }
@@ -1515,6 +1522,13 @@ extension ContentViewModel {
             let capturedProjectSwitchGeneration = projectSwitchGeneration
             let durationHint = videoState.duration
             let videoFPS = videoState.fps
+            // F1: the retained source extraction transferred out of the placeholder
+            // for this exact source, if any, so reuse awaits *that* surviving decode
+            // rather than racing the memoizer. Only when it decodes the same source.
+            let retainedSourceExtractionTask: Task<WaveformAsyncLoadResult, Never>? =
+                nleRetainedSourceExtractionCacheKey == sourceKey
+                    ? nleRetainedSourceExtractionTask
+                    : nil
 
             // C1: owned, generation-scoped task handle (never a bare Task). A new
             // reuse supersedes and cancels the prior one; project switch /
@@ -1523,15 +1537,32 @@ extension ContentViewModel {
             let reuseGeneration = nleSourceReuseGeneration
             nleSourceReuseTask?.cancel()
             nleSourceReuseTask = Task { [weak self] in
-                // C2: reuse resident source peaks, OR await (join) an in-flight
-                // source extraction of the same audio instead of starting a
-                // second (composition) decode. This join holds a waiter, so the
-                // source extraction survives even if the presentation/placeholder
-                // path cancels the original source waiter — the source extraction
-                // is thereby kept separate from the presentation task.
-                let resolved = await WaveformAsyncLoader.residentOrInFlightSourcePeaks(
-                    forCacheKey: sourceKey
-                )
+                // F1/C2: await the retained source extraction (transferred out of
+                // the placeholder, uncancelled) so the composition never re-decodes
+                // the same audio — extraction count 1, composition decode 0. Fall
+                // back to the shared resident/in-flight peaks when there is no
+                // retained task (e.g. peaks already resident from a prior open).
+                // Cancellation guard: a project switch / supersede between arming
+                // this task and here must not start a source await.
+                if Task.isCancelled { return }
+                var resolved: (peaks: WaveformPeakResult?, wasInFlight: Bool)
+                if let retainedSourceExtractionTask {
+                    let sourceResult = await retainedSourceExtractionTask.value
+                    if !sourceResult.isCancelled, !sourceResult.waveform.waveform.isEmpty {
+                        resolved = (sourceResult.waveform, true)
+                    } else {
+                        resolved = await WaveformAsyncLoader.residentOrInFlightSourcePeaks(
+                            forCacheKey: sourceKey
+                        )
+                    }
+                } else {
+                    resolved = await WaveformAsyncLoader.residentOrInFlightSourcePeaks(
+                        forCacheKey: sourceKey
+                    )
+                }
+                // Cancellation guard: never start the detached synthesis after a
+                // supersede/switch cancelled this task mid-await.
+                if Task.isCancelled { return }
                 // C3/C5: validate single-instance + filter + Set + synthesize OFF
                 // the main actor. The reducer is O(clips log clips + points +
                 // mapped source samples), so even a 30-min / 300-clip project
@@ -1627,6 +1658,18 @@ extension ContentViewModel {
                                 "sorted_clip_count": .int(synthesis.sortedClipCount),
                                 "source_sample_reads": .int(synthesis.sourceSampleReads),
                                 "last_audible_point_index": .int(synthesis.lastAudiblePointIndex),
+                                "aligned_bucket_count": .int(synthesis.alignedBucketCount),
+                                "conservative_bucket_count": .int(synthesis.conservativeBucketCount),
+                                // Conservative-fallback ratio (unaligned edge
+                                // buckets / total audible+aligned buckets), scaled
+                                // ×1000 for integer logging, so a 30-min/1000-caption
+                                // A/B run measures the exact visual-parity exposure.
+                                "conservative_ratio_per_mille": .int(
+                                    Self.nleSourceReuseConservativeRatioPerMille(
+                                        conservativeBucketCount: synthesis.conservativeBucketCount,
+                                        alignedBucketCount: synthesis.alignedBucketCount
+                                    )
+                                ),
                                 "synthesis_complexity_steps": .int(synthesis.complexitySteps),
                                 "status": .string("synthesized_from_source")
                             ]
@@ -1661,6 +1704,13 @@ extension ContentViewModel {
                             requestID: capturedRequestID
                         )
                     }
+                    // F2: the retained source extraction has been consumed by this
+                    // terminal (published, or fallen back to decode on failure /
+                    // no-audio); release it now with exactly one terminal so no
+                    // stale task / captured asset ref lingers.
+                    self.releaseRetainedNLESourceExtraction(
+                        status: "released_after_reuse_terminal"
+                    )
                     self.nleSourceReuseTask = nil
                 }
             }
@@ -1687,6 +1737,19 @@ extension ContentViewModel {
                 || capturedReuseGeneration != currentReuseGeneration
                 || capturedRequestID != currentRequestID
                 || capturedProjectSwitchGeneration != currentProjectSwitchGeneration
+        }
+
+        /// Conservative-fallback ratio, in per-mille (×1000), over the buckets
+        /// that actually carried a source contribution. `conservative` buckets are
+        /// the unaligned edge buckets whose max is an honest over-read; `aligned`
+        /// buckets are exact. Pure so a fixture can assert the measured ratio.
+        nonisolated static func nleSourceReuseConservativeRatioPerMille(
+            conservativeBucketCount: Int,
+            alignedBucketCount: Int
+        ) -> Int {
+            let total = max(0, conservativeBucketCount) + max(0, alignedBucketCount)
+            guard total > 0 else { return 0 }
+            return Int((Double(max(0, conservativeBucketCount)) / Double(total) * 1000).rounded())
         }
 
         /// Terminal fallback diagnostic for the reuse task: reuse did not apply
@@ -1719,6 +1782,77 @@ extension ContentViewModel {
         func cancelInFlightNLESourceReuse() {
             nleSourceReuseTask?.cancel()
             nleSourceReuseTask = nil
+            // F2: a project switch / composition supersede also cancels and
+            // releases the retained source extraction immediately (its captured
+            // asset ref and waiter are dropped now, not lazily), claiming exactly
+            // one terminal for its generation.
+            releaseRetainedNLESourceExtraction(status: "cancelled_project_switch_or_supersede")
+        }
+
+        /// F1 ownership transfer: move the still-running *source* waveform
+        /// extraction out of the presentation slot (`waveformLoadTask`) into a
+        /// generation-scoped retained holder *without cancelling it*, so the
+        /// placeholder's `cancelWaveformLoad` cannot kill the original source
+        /// decode before any reuse waiter exists. The retained extraction runs to
+        /// completion (storing its peaks in the shared cache) and the composition
+        /// reuse path awaits/reads it — extraction stays 1, the composition never
+        /// re-decodes. A no-op unless reuse is enabled, a primary source key is
+        /// known, and a source extraction is actually in flight.
+        func transferPrimarySourceExtractionOwnershipForReuseIfNeeded(reason: String) {
+            guard isNLESourceReuseEnabled,
+                  let sourceKey = nlePrimarySourceWaveformCacheKey,
+                  let sourceTask = waveformLoadTask else {
+                return
+            }
+            // Supersede any prior retained extraction first (exactly-one terminal).
+            releaseRetainedNLESourceExtraction(status: "superseded_by_new_transfer")
+            nleRetainedSourceExtractionGeneration &+= 1
+            let generation = nleRetainedSourceExtractionGeneration
+            nleRetainedSourceExtractionTask = sourceTask
+            nleRetainedSourceExtractionCacheKey = sourceKey
+            // Detach from the presentation slot so the placeholder's
+            // cancelWaveformLoad leaves the transferred extraction untouched.
+            waveformLoadTask = nil
+            logAutomation(
+                "nle_multisource_waveform_source_extraction_ownership_transferred",
+                fields: [
+                    "reason": .string(reason),
+                    "source_cache_key": .string(sourceKey),
+                    "retained_generation": .int(generation),
+                    "status": .string("retained_uncancelled_for_reuse")
+                ]
+            )
+        }
+
+        /// Cancels and releases the retained source extraction, dropping its task /
+        /// waiter / captured asset ref immediately and emitting exactly one
+        /// terminal diagnostic for its generation (F2). Idempotent and safe when
+        /// nothing is retained.
+        func releaseRetainedNLESourceExtraction(status: String) {
+            guard let task = nleRetainedSourceExtractionTask else { return }
+            let generation = nleRetainedSourceExtractionGeneration
+            let sourceKey = nleRetainedSourceExtractionCacheKey
+            task.cancel()
+            nleRetainedSourceExtractionTask = nil
+            nleRetainedSourceExtractionCacheKey = nil
+            // Exactly-one terminal per generation.
+            if nleRetainedSourceExtractionTerminalGenerations.insert(generation).inserted {
+                if nleRetainedSourceExtractionTerminalGenerations.count > 16 {
+                    nleRetainedSourceExtractionTerminalGenerations = Set(
+                        nleRetainedSourceExtractionTerminalGenerations
+                            .sorted()
+                            .suffix(8)
+                    )
+                }
+                logAutomation(
+                    "nle_multisource_waveform_source_extraction_released",
+                    fields: [
+                        "source_cache_key": .string(sourceKey ?? ""),
+                        "retained_generation": .int(generation),
+                        "status": .string(status)
+                    ]
+                )
+            }
         }
 
         func updateSpeechRegionLoadProgress(requestID: UUID, progress: Double) {

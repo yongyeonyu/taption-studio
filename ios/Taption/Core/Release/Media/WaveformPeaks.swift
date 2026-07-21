@@ -3,6 +3,20 @@ import Foundation
 nonisolated struct WaveformPeakResult: Equatable, Sendable {
     let waveform: [Float]
     let duration: TimeInterval
+    /// Extractor-selected output density (points per second) actually used to
+    /// build `waveform`, when known. Carried explicitly so a downstream consumer
+    /// (the NLE composition source-reuse synthesizer) never has to reverse-infer
+    /// it from `round(peakCount / duration)` — that inference is wrong for short /
+    /// ceil-rounded media (e.g. one 60 fps frame at 96 pps → 2 peaks → an inferred
+    /// 120 pps). `nil` for legacy cache entries and callers that do not track
+    /// density; consumers fall back to the inference only then.
+    let pointsPerSecond: Int?
+
+    init(waveform: [Float], duration: TimeInterval, pointsPerSecond: Int? = nil) {
+        self.waveform = waveform
+        self.duration = duration
+        self.pointsPerSecond = pointsPerSecond
+    }
 }
 
 enum WaveformPeaks {
@@ -49,7 +63,11 @@ enum WaveformPeaks {
             peaks = peaks.map { $0 / maxPeak }
         }
 
-        return WaveformPeakResult(waveform: peaks, duration: resolvedDuration)
+        return WaveformPeakResult(
+            waveform: peaks,
+            duration: resolvedDuration,
+            pointsPerSecond: pointsPerSecond
+        )
     }
 
     nonisolated static func normalize(_ peaks: [Float]) -> [Float] {

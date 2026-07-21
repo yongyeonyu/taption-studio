@@ -70,13 +70,18 @@ final class NLECompositionWaveformSynthesizerTests: XCTestCase {
 
     // MARK: - Independent reference oracle
 
-    /// A deliberately simple, independently-written interval reference: for each
-    /// output bucket it linearly finds the covering clip by center frame, maps
-    /// the bucket's half-open timeline interval to a source peak interval by the
-    /// clip's span ratio and media density, takes the MAX over that interval, and
-    /// finally normalizes by the global max. It shares only the `FrameClockSync`
-    /// clock with production (so both agree on frame↔time), never the synthesis
-    /// reducer, so agreement is real evidence rather than a tautology.
+    /// Independent brute-force interval oracle (F4). For each output bucket it
+    /// scans **every** clip (an obvious `O(points × clips)` double loop — the
+    /// opposite of production's single monotonic cursor), computes the half-open
+    /// timeline intersection of the bucket with each clip, and — for every clip
+    /// that genuinely overlaps — maps that sub-interval to a half-open source-peak
+    /// interval and takes its max. The bucket value is the max across all
+    /// contributing clips (uncovered timeline contributes 0). A zero-width
+    /// intersection is never read. It deliberately does NOT copy the center-frame
+    /// selection/clamp production used to use — a bucket straddling a cut / gap
+    /// therefore aggregates *both* neighbours here, so the oracle catches a
+    /// boundary drop instead of blessing it. It shares only `FrameClockSync` /
+    /// `waveformPointCount` (frame↔time + point count) with production.
     private func referenceWaveform(
         clips: [AISSProjectMappedClip],
         fps: Double,
@@ -90,49 +95,56 @@ final class NLECompositionWaveformSynthesizerTests: XCTestCase {
             duration: duration,
             pointsPerSecond: outputPointsPerSecond
         )
-        let videoClips = clips
-            .filter { $0.kind == .video && $0.timelineEndFrame > $0.timelineStartFrame }
-            .sorted { $0.timelineStartFrame < $1.timelineStartFrame }
+        let videoClips = clips.filter {
+            $0.kind == .video && $0.timelineEndFrame > $0.timelineStartFrame
+        }
         var output = [Float](repeating: 0, count: pointCount)
-        let lastFrame = totalFrames - 1
+        let totalFramesDouble = Double(totalFrames)
         for i in 0..<pointCount {
             let t0 = Double(i) / Double(outputPointsPerSecond)
             var t1 = Double(i + 1) / Double(outputPointsPerSecond)
             if t1 > duration { t1 = duration }
-            let center = (t0 + t1) / 2
-            var fc = FrameClockSync.frame(for: center, fps: normalizedFPS, mode: .nearest)
-            if fc > lastFrame { fc = lastFrame }
-            if fc < 0 { fc = 0 }
-            guard let clip = videoClips.first(where: {
-                fc >= $0.timelineStartFrame && fc < $0.timelineEndFrame
-            }) else { continue }
-            let peaks = sources(clip).waveform
-            guard !peaks.isEmpty, clip.sourceMediaFrameCount > 0 else { continue }
-            let ratio = Double(clip.sourceEndFrame - clip.sourceStartFrame)
-                / Double(clip.timelineEndFrame - clip.timelineStartFrame)
-            let clipStart = Double(clip.timelineStartFrame)
-            let clipEnd = Double(clip.timelineEndFrame)
             var tlLo = t0 * normalizedFPS
             var tlHi = t1 * normalizedFPS
-            if tlLo < clipStart { tlLo = clipStart }
-            if tlHi > clipEnd { tlHi = clipEnd }
-            if tlHi < tlLo { tlHi = tlLo }
-            let scale = Double(peaks.count) / Double(clip.sourceMediaFrameCount)
-            let srcLo = (Double(clip.sourceStartFrame) + (tlLo - clipStart) * ratio) * scale
-            let srcHi = (Double(clip.sourceStartFrame) + (tlHi - clipStart) * ratio) * scale
-            var lo = Int(srcLo.rounded(.down))
-            var hi = Int(srcHi.rounded(.up))
-            if lo < 0 { lo = 0 }
-            if hi > peaks.count { hi = peaks.count }
-            if hi <= lo { hi = min(peaks.count, lo + 1) }
-            if lo >= peaks.count { lo = peaks.count - 1; hi = peaks.count }
+            if tlLo < 0 { tlLo = 0 }
+            if tlHi > totalFramesDouble { tlHi = totalFramesDouble }
+            guard tlHi > tlLo else { continue }
+
             var maxValue: Float = 0
-            var k = lo
-            while k < hi {
-                if peaks[k] > maxValue { maxValue = peaks[k] }
-                k += 1
+            var covered = false
+            for clip in videoClips {  // brute force: scan every clip, no cursor
+                let peaks = sources(clip).waveform
+                guard !peaks.isEmpty, clip.sourceMediaFrameCount > 0 else { continue }
+                let clipStart = Double(clip.timelineStartFrame)
+                let clipEnd = Double(clip.timelineEndFrame)
+                let interLo = max(tlLo, clipStart)
+                let interHi = min(tlHi, clipEnd)
+                guard interHi > interLo else { continue }
+                let ratio = Double(clip.sourceEndFrame - clip.sourceStartFrame)
+                    / Double(clip.timelineEndFrame - clip.timelineStartFrame)
+                let scale = Double(peaks.count) / Double(clip.sourceMediaFrameCount)
+                // Snap near-integer edges to whole peaks (shared numerical
+                // convention with production, like the FrameClockSync clock), so a
+                // float hair below an exact boundary does not read an extra peak.
+                func snap(_ x: Double) -> Double {
+                    let n = x.rounded()
+                    return abs(x - n) <= 0.000_001 ? n : x
+                }
+                let srcLo = snap((Double(clip.sourceStartFrame) + (interLo - clipStart) * ratio) * scale)
+                let srcHi = snap((Double(clip.sourceStartFrame) + (interHi - clipStart) * ratio) * scale)
+                var lo = Int(srcLo.rounded(.down))
+                var hi = Int(srcHi.rounded(.up))
+                if lo < 0 { lo = 0 }
+                if hi > peaks.count { hi = peaks.count }
+                guard hi > lo else { continue }
+                covered = true
+                var k = lo
+                while k < hi {
+                    if peaks[k] > maxValue { maxValue = peaks[k] }
+                    k += 1
+                }
             }
-            output[i] = min(1, max(0, maxValue))
+            if covered { output[i] = min(1, max(0, maxValue)) }
         }
         if let m = output.max(), m > 0.000001 {
             output = output.map { max(0, min(1, $0 / m)) }
@@ -425,11 +437,14 @@ final class NLECompositionWaveformSynthesizerTests: XCTestCase {
         // reads. NOT a self-referential constant: source reads are measured.
         XCTAssertEqual(result.sortedClipCount, clipCount)
         XCTAssertGreaterThan(result.sourceSampleReads, 0)
+        // Honest sweep bound: points (outer) + clip–bucket incidences (<= points +
+        // clips) + cursor advances (<= clips) + source reads. Linear, NOT a
+        // self-referential constant: the source reads and incidences are measured.
         XCTAssertLessThanOrEqual(
             result.complexitySteps,
-            points + clipCount + result.sourceSampleReads + 4
+            2 * points + 2 * clipCount + result.sourceSampleReads + 4
         )
-        // Far below the quadratic product a per-point clip re-scan would cost.
+        // Far below the quadratic product a per-point full clip re-scan would cost.
         XCTAssertLessThan(result.complexitySteps, points * clipCount)
         // Wall-clock probe: a linear pass over ~108k points completes fast; a
         // quadratic 108k×300 pass would not.
@@ -472,6 +487,210 @@ final class NLECompositionWaveformSynthesizerTests: XCTestCase {
             XCTAssertFalse(NLECompositionWaveformSynthesizer.isSourceReuseEnabled)
             XCTAssertEqual(NLECompositionWaveformSynthesizer.sourceReuseFlag.source, .absentDefault)
         }
+    }
+
+    // MARK: - F3/F4 boundary sweep: straddling buckets aggregate every clip
+
+    /// A shared source (`pointsPerSecond` 40 → 1.5-frame buckets over a 60 fps
+    /// timeline) whose only loud sample sits in clip A's edge, while the bucket
+    /// CENTER lands in clip B. The old nearest-center selection would report clip
+    /// B's quiet value and DROP clip A's louder edge; the interval sweep must
+    /// aggregate both and keep the loud edge. Also proves oracle agreement.
+    func testBucketStraddlingCutAggregatesBothAdjacentClipsNotJustCenter() {
+        // 10-peak source: index 4 loud (clip A's last frame), everything else quiet.
+        let shared = WaveformPeakResult(
+            waveform: (0..<10).map { $0 == 4 ? Float(0.9) : Float(0.1) },
+            duration: 10.0 / 40.0,
+            pointsPerSecond: 40
+        )
+        let c0 = clip(id: "c0", timeline: 0..<5, source: 0..<5, mediaFrames: 10)
+        let c1 = clip(id: "c1", timeline: 5..<10, source: 5..<10, mediaFrames: 10)
+        let synthesis = synthesize(clips: [c0, c1], totalFrames: 10) { _ in shared }!
+        XCTAssertEqual(synthesis.outputPointsPerSecond, 40, "carried source density drives output pps")
+        // Bucket 3 covers timeline frames [4.5, 6.0): center frame 5 -> clip B, but
+        // clip A's [4.5,5) holds the loud peak (index 4). Sweep keeps the loud edge.
+        XCTAssertGreaterThan(
+            synthesis.waveform.waveform[3], 0.5,
+            "straddling bucket must aggregate clip A's louder edge, not point-sample clip B's center"
+        )
+        assertMatchesOracle([c0, c1], totalFrames: 10) { _ in shared }
+    }
+
+    /// Two impulses — one on the previous clip's trailing edge, one on the next
+    /// clip's leading edge — that both fall inside a single straddling bucket must
+    /// both be captured (the bucket max reflects both source intervals).
+    func testPreviousAndNextClipImpulsesInOneBucketAreBothCaptured() {
+        // Loud at index 4 (clip A trailing edge) AND index 5 (clip B leading edge).
+        let shared = WaveformPeakResult(
+            waveform: (0..<10).map { ($0 == 4 || $0 == 5) ? Float(1.0) : Float(0.0) },
+            duration: 10.0 / 40.0,
+            pointsPerSecond: 40
+        )
+        let c0 = clip(id: "c0", timeline: 0..<5, source: 0..<5, mediaFrames: 10)
+        let c1 = clip(id: "c1", timeline: 5..<10, source: 5..<10, mediaFrames: 10)
+        let synthesis = synthesize(clips: [c0, c1], totalFrames: 10) { _ in shared }!
+        // Bucket 3 = [4.5,6.0) intersects clip A [4.5,5)->peak 4 and clip B
+        // [5,6)->peak 5; both impulses land in the same bucket.
+        XCTAssertEqual(synthesis.waveform.waveform[3], 1.0, accuracy: 0.0001)
+        assertMatchesOracle([c0, c1], totalFrames: 10) { _ in shared }
+    }
+
+    func testAdjacentCutNoGapAndPureGapMatchOracleWithoutForcedPeak() {
+        // Adjacent cut (no gap): c0 then c1 share the boundary frame exactly.
+        let adjacent = [
+            clip(id: "c0", timeline: 0..<300, source: 0..<300),
+            clip(id: "c1", timeline: 300..<600, source: 300..<600)
+        ]
+        assertMatchesOracle(adjacent, totalFrames: 600) { _ in self.sourcePeaks }
+        // Pure gap in the middle: buckets fully inside [300,600) must be silent 0
+        // (no forced read of either neighbour) and counted as gaps.
+        let gapped = [
+            clip(id: "c0", timeline: 0..<300, source: 0..<300),
+            clip(id: "c1", timeline: 600..<900, source: 300..<600)
+        ]
+        let synthesis = synthesize(clips: gapped, totalFrames: 900) { _ in self.sourcePeaks }!
+        XCTAssertGreaterThan(synthesis.gapPointCount, 0)
+        // A point squarely in the gap (timeline frame ~450 -> output 450 at 60 pps).
+        XCTAssertEqual(synthesis.waveform.waveform[450], 0.0, accuracy: 0.0001)
+        assertMatchesOracle(gapped, totalFrames: 900) { _ in self.sourcePeaks }
+    }
+
+    func testOneFrameClipContributesAndMatchesOracle() {
+        // A single-frame clip surrounded by gaps: it must contribute exactly its
+        // one-frame source interval and match the brute-force oracle.
+        let oneFrame = clip(id: "cf", timeline: 100..<101, source: 200..<201)
+        let synthesis = synthesize(clips: [oneFrame], totalFrames: 300) { _ in self.sourcePeaks }!
+        XCTAssertEqual(synthesis.reusedClipCount, 1)
+        assertMatchesOracle([oneFrame], totalFrames: 300) { _ in self.sourcePeaks }
+    }
+
+    func testUnalignedFractionalSpeedBoundaryFlagsConservativeAndMatchesOracle() {
+        // A 1.5× time speed-up maps each output bucket onto 1.5 source peaks, so
+        // odd buckets straddle a fractional source-peak boundary — genuinely
+        // unaligned. (Integer speeds and equal-pps no-speed clips stay 1:1
+        // aligned, which is why the 96pps single-clip case is exact.) The
+        // synthesizer must (a) still match the independent oracle and (b) flag the
+        // fractional-edge buckets conservative rather than claim exact parity.
+        let mediaFrames = 600
+        let source = WaveformPeakResult(
+            waveform: (0..<mediaFrames).map { Float(($0 % 7)) / 7.0 },
+            duration: Double(mediaFrames) / 60.0,   // 60 pps source
+            pointsPerSecond: 60
+        )
+        // timeline span 200 frames reads source span 300 frames -> ratio 1.5.
+        let totalFrames = 200
+        let c = AISSProjectMappedClip(
+            id: "c0", order: 0, kind: .video, sourceURL: nil, displayName: "c0",
+            timelineStartFrame: 0, timelineEndFrame: totalFrames,
+            timelineStart: 0, timelineEnd: Double(totalFrames) / 60.0,
+            sourceFrameCount: 300, sourceDuration: 300.0 / 60.0,
+            sourceStartFrame: 0, sourceEndFrame: 300,
+            sourceMediaFrameCount: mediaFrames, sourceMediaDuration: Double(mediaFrames) / 60.0,
+            fps: 60, sourceSize: CGSize(width: 100, height: 100),
+            sourceInstanceID: "shared"
+        )
+        let synthesis = synthesize(clips: [c], totalFrames: totalFrames, fps: 60) { _ in source }!
+        XCTAssertEqual(synthesis.outputPointsPerSecond, 60)
+        XCTAssertGreaterThan(
+            synthesis.conservativeBucketCount, 0,
+            "fractional-speed edges must be flagged conservative, not exact"
+        )
+        assertMatchesOracle([c], totalFrames: totalFrames, fps: 60) { _ in source }
+    }
+
+    // MARK: - F3/F4 real PCM decode fixture (strict aligned parity)
+
+    func testAlignedReorderExactlyReconstructsRealPCMDecode() {
+        // Strict-path evidence: for an aligned reorder (cut on a whole source-peak
+        // boundary, no speed change) the synthesized composition waveform equals a
+        // REAL decode of the reordered PCM — computed by the production
+        // `WaveformPeaks.downsample` over the actually-rearranged samples, an
+        // independent decode oracle, not the synthesizer. This is the honest
+        // exact-reconstructible contract; unaligned edges are separately flagged
+        // conservative (see the 96pps test).
+        // Standard 60 fps timeline with a 60 pps source → 1 output bucket per
+        // source peak per timeline frame (outputPPS == fps, no non-standard-fps
+        // snapping), so an aligned reorder is exactly reconstructible.
+        let seconds = 10
+        let pps = 60
+        let frames = seconds * pps                   // 600 (1 frame per peak)
+        let sampleCount = 12000                       // decoupled from sampleRate
+        let samplesPerFrame = sampleCount / frames    // 20
+        var pcm = [Float](repeating: 0, count: sampleCount)
+        for i in 0..<sampleCount {
+            // Per-frame constant so each chunk's max is exactly the frame's value —
+            // removes chunk-phase ambiguity and makes the aligned reorder
+            // bit-comparable to a real decode.
+            let frame = i / samplesPerFrame
+            let base = Float((frame * 37) % 100) / 100.0
+            let amp: Float = frame < frames / 2 ? 0.5 : 1.0  // second half louder
+            pcm[i] = base * amp
+        }
+        let source = WaveformPeaks.downsample(
+            pcm, sampleRate: WaveformPeaks.sampleRate, pointsPerSecond: pps, duration: Double(seconds)
+        )
+        XCTAssertEqual(source.waveform.count, frames)
+        XCTAssertEqual(source.pointsPerSecond, pps)
+
+        // Reorder: timeline first half plays source second half and vice versa.
+        let c0 = AISSProjectMappedClip(
+            id: "c0", order: 0, kind: .video, sourceURL: nil, displayName: "c0",
+            timelineStartFrame: 0, timelineEndFrame: 300,
+            timelineStart: 0, timelineEnd: 5, sourceFrameCount: 300, sourceDuration: 5,
+            sourceStartFrame: 300, sourceEndFrame: 600,
+            sourceMediaFrameCount: frames, sourceMediaDuration: Double(seconds),
+            fps: 60, sourceSize: CGSize(width: 100, height: 100), sourceInstanceID: "shared"
+        )
+        let c1 = AISSProjectMappedClip(
+            id: "c1", order: 1, kind: .video, sourceURL: nil, displayName: "c1",
+            timelineStartFrame: 300, timelineEndFrame: 600,
+            timelineStart: 5, timelineEnd: 10, sourceFrameCount: 300, sourceDuration: 5,
+            sourceStartFrame: 0, sourceEndFrame: 300,
+            sourceMediaFrameCount: frames, sourceMediaDuration: Double(seconds),
+            fps: 60, sourceSize: CGSize(width: 100, height: 100), sourceInstanceID: "shared"
+        )
+        let synthesis = synthesize(clips: [c0, c1], totalFrames: 600, fps: 60) { _ in source }!
+        XCTAssertEqual(synthesis.conservativeBucketCount, 0, "aligned reorder is exact-reconstructible")
+        XCTAssertEqual(synthesis.outputPointsPerSecond, 60)
+
+        // Real decode of the actually-rearranged PCM.
+        func frameSlice(_ range: Range<Int>) -> [Float] {
+            Array(pcm[(range.lowerBound * samplesPerFrame)..<(range.upperBound * samplesPerFrame)])
+        }
+        let compositionPCM = frameSlice(300..<600) + frameSlice(0..<300)
+        let realDecode = WaveformPeaks.downsample(
+            compositionPCM, sampleRate: WaveformPeaks.sampleRate, pointsPerSecond: pps, duration: Double(seconds)
+        )
+        XCTAssertEqual(synthesis.waveform.waveform.count, realDecode.waveform.count)
+        for index in 0..<realDecode.waveform.count {
+            XCTAssertEqual(
+                synthesis.waveform.waveform[index],
+                realDecode.waveform[index],
+                accuracy: 0.01,
+                "aligned synthesis must equal the real PCM composition decode at \(index)"
+            )
+        }
+    }
+
+    // MARK: - F5 explicit source PPS metadata (no round-inference)
+
+    func testExplicitSourcePointsPerSecondOverridesRoundInference() {
+        // One 60 fps frame extracted at 96 pps -> ceil(96/60) = 2 peaks. Inferring
+        // round(peakCount / duration) = round(2 / (1/60)) = 120 pps is WRONG; the
+        // carried metadata (96) must win.
+        let frameDuration = 1.0 / 60.0
+        let withMetadata = WaveformPeakResult(
+            waveform: [0.5, 0.5], duration: frameDuration, pointsPerSecond: 96
+        )
+        let c = clip(id: "c0", timeline: 0..<1, source: 0..<1, mediaFrames: 1)
+        let synthesis = synthesize(clips: [c], totalFrames: 1) { _ in withMetadata }!
+        XCTAssertEqual(synthesis.outputPointsPerSecond, 96, "carried source pps must override inference")
+
+        // Legacy source with no carried density falls back to the (here wrong-ish)
+        // inference, documenting exactly why the metadata is required.
+        let legacy = WaveformPeakResult(waveform: [0.5, 0.5], duration: frameDuration)
+        let legacySynthesis = synthesize(clips: [c], totalFrames: 1) { _ in legacy }!
+        XCTAssertEqual(legacySynthesis.outputPointsPerSecond, 120, "legacy inference reproduces the documented error")
     }
 }
 

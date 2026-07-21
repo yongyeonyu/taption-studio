@@ -149,6 +149,12 @@ private nonisolated enum WaveformPeakDiskCache {
         let key: String
         let duration: TimeInterval
         let peakCount: Int
+        /// Extractor-selected output density persisted alongside the peaks so a
+        /// disk-cache hit carries the same explicit `pointsPerSecond` a fresh
+        /// extraction would. Optional so pre-existing (legacy) cache files, which
+        /// were written without this key, still decode — they resolve to `nil`
+        /// and the consumer safely falls back to the density inference.
+        let pointsPerSecond: Int?
     }
 
     static func load(for key: String) -> WaveformPeakResult? {
@@ -196,7 +202,11 @@ private nonisolated enum WaveformPeakDiskCache {
         }
 
         touch(url)
-        return WaveformPeakResult(waveform: peaks, duration: header.duration)
+        return WaveformPeakResult(
+            waveform: peaks,
+            duration: header.duration,
+            pointsPerSecond: header.pointsPerSecond
+        )
     }
 
     static func store(_ result: WaveformPeakResult, for key: String) {
@@ -218,7 +228,8 @@ private nonisolated enum WaveformPeakDiskCache {
             schema: schema,
             key: key,
             duration: result.duration,
-            peakCount: persistedPeaks.count
+            peakCount: persistedPeaks.count,
+            pointsPerSecond: result.pointsPerSecond
         )
         guard let headerData = try? JSONEncoder().encode(header) else {
             return

@@ -141,6 +141,17 @@ nonisolated enum NLECompositionWaveformSynthesizer {
         let reusedClipCount: Int
         let gapPointCount: Int
         let lastAudiblePointIndex: Int
+        /// Buckets whose source mapping landed exactly on whole source-peak
+        /// boundaries — exact-reconstructible from the source peaks.
+        let alignedBucketCount: Int
+        /// Buckets whose intersection mapped onto a fractional source-peak edge,
+        /// so the aggregated max is a *conservative over-read* of the partially
+        /// overlapped edge peaks rather than a bit-exact composition decode. This
+        /// is the honest partial-PCM-parity limit: aggregate source peaks cannot
+        /// reproduce a real per-bucket PCM decode when the bucket edge cuts a
+        /// source peak. The caller logs `conservativeBucketCount / pointCount` so a
+        /// device A/B run sees the exact conservative-fallback ratio.
+        let conservativeBucketCount: Int
         /// Number of clips sorted once up front (the `O(clips log clips)` term).
         let sortedClipCount: Int
         /// Total source peak samples read across every bucket's max aggregation
@@ -235,7 +246,8 @@ nonisolated enum NLECompositionWaveformSynthesizer {
                     sourceMediaFrameCount: clip.sourceMediaFrameCount,
                     peaks: peaks,
                     peakCount: peaks.count,
-                    sourceDuration: source.duration
+                    sourceDuration: source.duration,
+                    sourcePointsPerSecond: source.pointsPerSecond
                 )
             )
         }
@@ -258,19 +270,25 @@ nonisolated enum NLECompositionWaveformSynthesizer {
         // Defensive ceiling tied to real data (never the old fixed 96 000 cap):
         // reject only pathological inputs that would allocate hundreds of MB.
         guard pointCount <= 50_000_000 else { return .failure(.degenerateInput) }
-        let lastTimelineFrame = timelineTotalFrames - 1
+        let timelineTotalFramesDouble = Double(timelineTotalFrames)
 
         var output = [Float](repeating: 0, count: pointCount)
         var gapPointCount = 0
         var lastAudiblePointIndex = -1
         var reusedClipCount = 0
+        var alignedBucketCount = 0
+        var conservativeBucketCount = 0
         var contributedClipIDs = Set<String>()
         contributedClipIDs.reserveCapacity(resolvedSources.count)
 
-        // Monotonic cursor: output points are sampled in strictly increasing
-        // timeline order, and clips are start-sorted, so the covering clip only
-        // ever moves forward. `cursor` never rewinds → total advance steps across
-        // the whole loop are bounded by `resolvedSources.count`.
+        // Monotonic sweep: output buckets advance in strictly increasing timeline
+        // order and clips are start-sorted + non-overlapping, so the first clip
+        // that can still intersect the current (or any later) bucket only ever
+        // moves forward. `cursor` never rewinds; each bucket then scans the
+        // contiguous window of clips that intersect its half-open interval. Total
+        // clip visits across the whole loop are bounded by `points + clips`
+        // (clip–bucket incidences), so the complexity stays linear — never
+        // `points × clips`.
         var cursor = 0
         var complexitySteps = 0
         var sourceSampleReads = 0
@@ -280,75 +298,109 @@ nonisolated enum NLECompositionWaveformSynthesizer {
             let bucketStartTime = Double(pointIndex) / Double(outputPointsPerSecond)
             var bucketEndTime = Double(pointIndex + 1) / Double(outputPointsPerSecond)
             if bucketEndTime > timelineDuration { bucketEndTime = timelineDuration }
-            let bucketCenterTime = (bucketStartTime + bucketEndTime) / 2
 
-            var centerFrame = FrameClockSync.frame(
-                for: bucketCenterTime,
-                fps: normalizedFPS,
-                mode: .nearest
-            )
-            // Endpoint clamp (C3): the final sample instant can round up to the
-            // exclusive composition end frame. Clamp it into the last real frame
-            // so a full-span clip covers its final point instead of reporting an
-            // artificial trailing gap.
-            if centerFrame > lastTimelineFrame { centerFrame = lastTimelineFrame }
-            if centerFrame < 0 { centerFrame = 0 }
+            // Half-open timeline-frame interval [tlLo, tlHi) this bucket occupies.
+            // Clamp into the real composition frame range so the final bucket —
+            // whose exclusive end can round up to `timelineTotalFrames` — still
+            // intersects the last clip instead of reporting a trailing gap (C3).
+            var tlLo = bucketStartTime * normalizedFPS
+            var tlHi = bucketEndTime * normalizedFPS
+            if tlLo < 0 { tlLo = 0 }
+            if tlHi > timelineTotalFramesDouble { tlHi = timelineTotalFramesDouble }
+            if tlHi <= tlLo {
+                gapPointCount += 1
+                continue
+            }
 
-            // Advance the cursor past clips that end at/before the center frame.
+            // Advance the cursor past clips that end at/before this bucket's start
+            // — they cannot intersect this or any later bucket.
             while cursor < resolvedSources.count,
-                  centerFrame >= resolvedSources[cursor].timelineEndFrame {
+                  Double(resolvedSources[cursor].timelineEndFrame) <= tlLo {
                 cursor += 1
                 complexitySteps += 1
             }
-            guard cursor < resolvedSources.count else {
-                gapPointCount += 1
-                continue
-            }
-            let clip = resolvedSources[cursor]
-            guard centerFrame >= clip.timelineStartFrame else {
-                gapPointCount += 1
-                continue
-            }
 
-            // Rational mapping (C3): map this output bucket's *continuous*
-            // timeline-frame interval, clamped to the clip's timeline span, to a
-            // continuous source-frame interval via the clip's span ratio (exact
-            // when the source fps differs or the clip is speed/duration scaled),
-            // then to a half-open source *peak-index* interval by media density.
-            let ratio = Double(clip.sourceSpanFrames) / Double(clip.timelineSpanFrames)
-            let clipStart = Double(clip.timelineStartFrame)
-            let clipEnd = Double(clip.timelineEndFrame)
-            var tlLo = bucketStartTime * normalizedFPS
-            var tlHi = bucketEndTime * normalizedFPS
-            if tlLo < clipStart { tlLo = clipStart }
-            if tlHi > clipEnd { tlHi = clipEnd }
-            if tlHi <= tlLo { tlHi = tlLo }
-
-            let srcLoFrame = Double(clip.sourceStartFrame) + (tlLo - clipStart) * ratio
-            let srcHiFrame = Double(clip.sourceStartFrame) + (tlHi - clipStart) * ratio
-            let peakScale = Double(clip.peakCount) / Double(clip.sourceMediaFrameCount)
-            var peakLo = Int((srcLoFrame * peakScale).rounded(.down))
-            var peakHi = Int((srcHiFrame * peakScale).rounded(.up))
-            if peakLo < 0 { peakLo = 0 }
-            if peakHi > clip.peakCount { peakHi = clip.peakCount }
-            if peakHi <= peakLo { peakHi = min(clip.peakCount, peakLo + 1) }
-            if peakLo >= clip.peakCount { peakLo = clip.peakCount - 1; peakHi = clip.peakCount }
-
-            // C2 max aggregation: the bucket value is the max source peak over
-            // the whole mapped interval, preserving speed-up/down transients.
+            // Sweep every clip whose timeline interval intersects [tlLo, tlHi) and
+            // aggregate the max source peak over each contributing source
+            // sub-interval. Gaps (timeline not covered by any clip) contribute 0,
+            // and a zero-width intersection is skipped — never a forced peak read.
             var amplitude: Float = 0
-            var readIndex = peakLo
-            while readIndex < peakHi {
-                let sample = clip.peaks[readIndex]
-                if sample.isFinite, sample > amplitude { amplitude = sample }
-                readIndex += 1
-                sourceSampleReads += 1
+            var covered = false
+            var bucketIsConservative = false
+            var scan = cursor
+            while scan < resolvedSources.count,
+                  Double(resolvedSources[scan].timelineStartFrame) < tlHi {
                 complexitySteps += 1
+                let clip = resolvedSources[scan]
+                scan += 1
+                let clipStart = Double(clip.timelineStartFrame)
+                let clipEnd = Double(clip.timelineEndFrame)
+                let interLo = max(tlLo, clipStart)
+                let interHi = min(tlHi, clipEnd)
+                // Zero-width intersection: never force a peak read for it (C3).
+                guard interHi > interLo else { continue }
+
+                // Rational mapping (C3): map this contributing timeline
+                // sub-interval to a continuous source-frame interval via the
+                // clip's span ratio (exact when the source fps differs or the clip
+                // is speed/duration scaled), then to a half-open source
+                // *peak-index* interval by media density.
+                let ratio = Double(clip.sourceSpanFrames) / Double(clip.timelineSpanFrames)
+                let peakScale = Double(clip.peakCount) / Double(clip.sourceMediaFrameCount)
+                let srcLoFrame = Double(clip.sourceStartFrame) + (interLo - clipStart) * ratio
+                let srcHiFrame = Double(clip.sourceStartFrame) + (interHi - clipStart) * ratio
+                // Snap edges that are within tolerance of a whole peak boundary to
+                // that integer BEFORE floor/ceil. Without this, a mapped edge that
+                // is an exact integer in exact arithmetic but lands a float hair
+                // below it (e.g. 181.999999998) would floor to 181 and read an
+                // extra adjacent peak — silently turning an exactly-aligned bucket
+                // into a conservative over-read. Snapping keeps the strict aligned
+                // path exact and matches the alignment classification below.
+                let peakLoSnapped = Self.snappedToNearbyInteger(srcLoFrame * peakScale)
+                let peakHiSnapped = Self.snappedToNearbyInteger(srcHiFrame * peakScale)
+                var peakLo = Int(peakLoSnapped.rounded(.down))
+                var peakHi = Int(peakHiSnapped.rounded(.up))
+                if peakLo < 0 { peakLo = 0 }
+                if peakHi > clip.peakCount { peakHi = clip.peakCount }
+                // Positive-width intersection → srcHi > srcLo, so the floor/ceil
+                // peak interval is non-empty unless it sits entirely at the
+                // exclusive media end; skip that degenerate tail rather than
+                // reading a phantom peak.
+                guard peakHi > peakLo else { continue }
+                covered = true
+
+                // Alignment: exact-reconstructible only when the intersection maps
+                // onto whole source-peak boundaries. A fractional edge means this
+                // bucket's max is a conservative over-read of the partially
+                // overlapped edge peaks — flagged honestly, never claimed exact.
+                if !bucketIsConservative,
+                   !Self.isIntegerAligned(peakLoSnapped) || !Self.isIntegerAligned(peakHiSnapped) {
+                    bucketIsConservative = true
+                }
+
+                var readIndex = peakLo
+                while readIndex < peakHi {
+                    let sample = clip.peaks[readIndex]
+                    if sample.isFinite, sample > amplitude { amplitude = sample }
+                    readIndex += 1
+                    sourceSampleReads += 1
+                    complexitySteps += 1
+                }
+                if contributedClipIDs.insert(clip.id).inserted { reusedClipCount += 1 }
+            }
+
+            guard covered else {
+                gapPointCount += 1
+                continue
             }
             let sanitized = min(1, max(0, amplitude))
             output[pointIndex] = sanitized
             if sanitized > 0 { lastAudiblePointIndex = pointIndex }
-            if contributedClipIDs.insert(clip.id).inserted { reusedClipCount += 1 }
+            if bucketIsConservative {
+                conservativeBucketCount += 1
+            } else {
+                alignedBucketCount += 1
+            }
         }
 
         guard reusedClipCount > 0 else { return .failure(.emptyCoverage) }
@@ -366,6 +418,8 @@ nonisolated enum NLECompositionWaveformSynthesizer {
                 reusedClipCount: reusedClipCount,
                 gapPointCount: gapPointCount,
                 lastAudiblePointIndex: lastAudiblePointIndex,
+                alignedBucketCount: alignedBucketCount,
+                conservativeBucketCount: conservativeBucketCount,
                 sortedClipCount: sortedClipCount,
                 sourceSampleReads: sourceSampleReads,
                 complexitySteps: complexitySteps
@@ -394,20 +448,54 @@ nonisolated enum NLECompositionWaveformSynthesizer {
         }
     }
 
-    /// Output density: the finest actual source peak density among the resolved
-    /// clips (they share one source in the gated single-instance reuse path, so
-    /// this is that source's density = the device peak policy it was extracted
-    /// under). Rounded to the nearest integer, at least 1.
+    /// Output density = the source's *explicit* extractor-selected
+    /// `pointsPerSecond` when the source peaks carry it (F5). This is the device
+    /// peak policy the source was extracted under, preserved end-to-end instead
+    /// of being reverse-inferred with `round(peakCount / duration)` — an
+    /// inference that is wrong for short / ceil-rounded media (one 60 fps frame
+    /// at 96 pps → 2 peaks → an inferred 120 pps). Only legacy source peaks with
+    /// no carried density fall back to that inference, which is why the fixtures
+    /// exercise both a carried-metadata source and a legacy no-metadata source.
     private nonisolated static func resolvedOutputPointsPerSecond(
         _ resolvedSources: [ResolvedClip]
     ) -> Int {
-        var best = 0.0
+        var bestExplicit = 0
+        var bestInferred = 0.0
         for clip in resolvedSources {
-            let density = Double(clip.peakCount) / clip.sourceDuration
-            if density.isFinite, density > best { best = density }
+            if let pps = clip.sourcePointsPerSecond, pps > 0 {
+                if pps > bestExplicit { bestExplicit = pps }
+            } else {
+                let density = Double(clip.peakCount) / clip.sourceDuration
+                if density.isFinite, density > bestInferred { bestInferred = density }
+            }
         }
-        guard best.isFinite, best > 0 else { return 0 }
-        return max(1, Int(best.rounded()))
+        // Explicit metadata is authoritative; the inference is a legacy fallback.
+        if bestExplicit > 0 { return bestExplicit }
+        guard bestInferred.isFinite, bestInferred > 0 else { return 0 }
+        return max(1, Int(bestInferred.rounded()))
+    }
+
+    /// Tolerance (in peak-index units) within which a mapped source-peak edge is
+    /// treated as sitting exactly on a whole peak boundary. Absorbs the float
+    /// error of `time → frame → source-frame → peak-index` so exact-in-arithmetic
+    /// boundaries are neither over-read nor misclassified as conservative.
+    private nonisolated static let peakBoundaryTolerance = 0.000_001
+
+    /// Snaps an edge that is within `peakBoundaryTolerance` of a whole peak index
+    /// to that integer; otherwise returns it unchanged.
+    private nonisolated static func snappedToNearbyInteger(_ value: Double) -> Double {
+        guard value.isFinite else { return value }
+        let nearest = value.rounded()
+        return abs(value - nearest) <= peakBoundaryTolerance ? nearest : value
+    }
+
+    /// Whether a mapped source-peak edge sits (within tolerance) on a whole peak
+    /// boundary — the condition under which a bucket is exact-reconstructible from
+    /// the source peaks rather than a conservative edge over-read.
+    private nonisolated static func isIntegerAligned(_ value: Double) -> Bool {
+        guard value.isFinite else { return false }
+        let nearest = value.rounded()
+        return abs(value - nearest) <= peakBoundaryTolerance
     }
 
     /// A resolved video clip with its source peaks, in integer-frame space, for
@@ -423,5 +511,8 @@ nonisolated enum NLECompositionWaveformSynthesizer {
         let peaks: [Float]
         let peakCount: Int
         let sourceDuration: TimeInterval
+        /// Explicit extractor-selected density carried by the source peaks (F5),
+        /// or `nil` for a legacy source that predates the metadata.
+        let sourcePointsPerSecond: Int?
     }
 }

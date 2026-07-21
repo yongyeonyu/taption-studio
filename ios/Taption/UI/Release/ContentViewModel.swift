@@ -584,6 +584,25 @@ final class ContentViewModel: ObservableObject {
     /// exactly one terminal diagnostic (reused / fallback / superseded) so an
     /// orphaned source-reuse join can never publish against a stale generation.
     var nleSourceReuseTask: Task<Void, Never>?
+    /// Generation-scoped ownership of the in-flight *source* extraction, taken
+    /// over from `waveformLoadTask` when the NLE placeholder resets presentation
+    /// (F1). Instead of the placeholder cancelling the original source decode
+    /// before any reuse waiter exists, the placeholder *transfers* the live source
+    /// extraction here — uncancelled — so it survives to completion and the
+    /// composition reuse path can await/read it. Extraction stays 1; the
+    /// composition never re-decodes the same audio. Released (cancelled) with
+    /// exactly one terminal on project switch / new source / failure / consume.
+    var nleRetainedSourceExtractionTask: Task<WaveformAsyncLoadResult, Never>?
+    /// The primary source cache key the retained extraction is decoding, so the
+    /// reuse path only awaits it when it is the same source.
+    var nleRetainedSourceExtractionCacheKey: String?
+    /// Monotonic token for the retained source extraction; a stale token is
+    /// ignored so a superseding transfer / release never double-terminates.
+    var nleRetainedSourceExtractionGeneration = 0
+    /// Generations that have already emitted their single retained-extraction
+    /// terminal (released / cancelled), guaranteeing exactly one terminal per
+    /// generation. Bounded to the most recent handful.
+    var nleRetainedSourceExtractionTerminalGenerations: Set<Int> = []
     /// Monotonic token identifying the current source-reuse task. A late
     /// completion whose token no longer matches recognizes itself as superseded
     /// and neither publishes nor clears the live handle.
@@ -603,6 +622,18 @@ final class ContentViewModel: ObservableObject {
     /// (ON/OFF) is recorded in the log exactly once per session, making every
     /// device A/B run's flag state explicit before any reuse decision.
     var nleSourceReuseFlagStateLogged = false
+    /// Test-only override for the source-reuse feature gate. The shipped gate is
+    /// the process-env `AISS_NLE_WAVEFORM_SOURCE_REUSE` (default off, resolved once
+    /// per process), which a unit test cannot toggle in-process. When set, the
+    /// ownership-transfer / reuse seams read this instead, so the production-order
+    /// integration test can exercise the enabled path deterministically. `nil` in
+    /// shipping builds → the real flag is authoritative.
+    var nleSourceReuseEnabledOverride: Bool?
+    /// Effective reuse gate: the test override when present, else the shipped
+    /// process-env flag.
+    var isNLESourceReuseEnabled: Bool {
+        nleSourceReuseEnabledOverride ?? NLECompositionWaveformSynthesizer.isSourceReuseEnabled
+    }
     var nleMultisourceCompositionInFlightRequest: NLEMultisourceCompositionInFlightRequest?
     var pendingNLEMultisourcePlaybackGeneration: Int?
     var pendingNLEMultisourcePlaybackPreservesSelection = false
