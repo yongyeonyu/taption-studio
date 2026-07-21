@@ -62,16 +62,24 @@ struct ProductFeatureAccessTests {
         #expect(!AppEnvironment.isTestFlightSandboxReceiptURL(nil))
     }
 
-    @Test func releaseSurfaceKeepsInternalProductToolsHidden() {
+    @Test func releaseSurfaceShipsPaidToolsEnabledKeepingOnlyInternalDiagnosticsHidden() {
         defer { AppEnvironment.adminModeOverride = nil }
         AppEnvironment.adminModeOverride = nil
         let environment = AppEnvironment(environment: ["AISS_APP_CHANNEL": "release"])
         let manager = ProductManager(appEnvironment: environment)
 
         #expect(manager.surfaceMode == .release)
-        #expect(manager.featureAccessSnapshot.voiceTools == .hidden)
-        #expect(manager.featureAccessSnapshot.finalCutProjectExport == .hidden)
+        // Paid app — no free/paid tiering: every previously beta-gated tool ships
+        // enabled in the release surface too.
+        #expect(manager.featureAccessSnapshot.voiceTools == .enabled)
+        #expect(manager.featureAccessSnapshot.finalCutProjectExport == .enabled)
+        #expect(manager.featureAccessSnapshot.videoWithSubtitlesExport == .enabled)
+        #expect(manager.featureAccessSnapshot.lumaTools == .enabled)
+        #expect(manager.featureAccessSnapshot.customFontImport == .enabled)
+        #expect(manager.featureAccessSnapshot.speakerSettings == .enabled)
         #expect(manager.featureAccessSnapshot.iconAlignment == .enabled)
+        // Internal diagnostics stay build-scoped (release = not an internal build).
+        #expect(manager.featureAccessSnapshot.internalSettings == .hidden)
     }
 
     @Test func explicitlyActivatedInternalBetaSurfaceEnablesProductTools() {
