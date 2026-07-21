@@ -789,59 +789,187 @@ final class NLECompositionWaveformSynthesizerTests: XCTestCase {
         }
     }
 
-    /// Independent full-PCM composition-decode parity at both NTSC pulldowns, over
-    /// the FULL count with no `min()` truncation. The source and the (full-source)
-    /// composition PCM are decoded independently through `WaveformPeaks.downsample`.
-    /// `totalFrames` is chosen so `duration × 96` is an integer, so the last output
-    /// bucket is a whole bucket that is compared like every other — the exact bucket
-    /// the old fabricated-peaks `min(outWave.count, peakCount)` test masked.
-    func testNTSCFullPCMCompositionDecodeParityOverFullCount() {
-        let sampleRate = WaveformPeaks.sampleRate
+    /// P1-2 independent NTSC composition-PCM parity. Two *distinct* source PCMs are
+    /// each decoded independently through `WaveformPeaks.downsample`; the composition
+    /// PCM is built by **rearranging the source sample intervals in the sample/time
+    /// domain** — a leading gap (silence), a trimmed slice of source B, then a
+    /// reordered trimmed slice of source A — and decoded separately through the same
+    /// production `WaveformPeaks.downsample`. That composition decode is the expected
+    /// oracle; nothing copies the synthesizer's frame-ratio / floor-ceil / interval
+    /// mapping. The synthesizer (fed only the two source peak arrays) must match the
+    /// oracle over the FULL count — every bucket including the final endpoint — with
+    /// **no `min()` truncation**. Run at both NTSC pulldowns.
+    ///
+    /// Clip boundaries sit on 625-timeline-frame units, which land on whole output
+    /// buckets at 96 pps for both `30000/1001` and `60000/1001` (2002 and 1001 buckets
+    /// per unit), and each source's global-max sample sits inside its used region, so
+    /// the aggregate-peak synthesis and the real per-sample composition decode agree
+    /// bucket-for-bucket (0 conservative) rather than approximately.
+    func testNTSCIndependentCompositionPCMTrimReorderGapParityOverFullCount() {
         let pps = 96
-        // totalFrames = 625 → duration × 96 is integer at both NTSC rates
-        // (29.97 → 2002 points, 59.94 → 1001 points): no fractional tail bucket.
+        let samplesPerBucket = 20
+        // 3 units of 625 timeline frames: U0 gap, U1 = source B trim, U2 = source A trim.
+        let unitFrames = 625
+        let totalFrames = unitFrames * 3
         let cases: [(String, Double, Int)] = [
-            ("29.97", 30000.0 / 1001.0, 625),
-            ("59.94", 60000.0 / 1001.0, 625)
+            ("29.97", 30000.0 / 1001.0, 2002),   // buckets per 625-frame unit
+            ("59.94", 60000.0 / 1001.0, 1001)
         ]
-        for (label, fps, totalFrames) in cases {
+        for (label, fps, unitBuckets) in cases {
             let duration = FrameClockSync.time(for: totalFrames, fps: fps)
             let expectedCount = AudioWaveformExtractor.waveformPointCount(
                 duration: duration, pointsPerSecond: pps
             )
-            // duration × 96 is integer here → ceil == floor, no masked partial tail.
+            XCTAssertEqual(expectedCount, unitBuckets * 3,
+                           "\(label): 3 whole 625-frame units → \(unitBuckets * 3) whole buckets, clean full count")
             XCTAssertEqual(Double(expectedCount), (duration * Double(pps)).rounded(), accuracy: 0.5,
-                           "\(label): fixture keeps the final bucket whole for a clean full-count compare")
-            let sampleCount = expectedCount * (sampleRate / pps)   // whole samples/bucket
-            // Deterministic, per-sample-varying PCM so buckets genuinely differ.
-            var pcm = [Float](repeating: 0, count: sampleCount)
-            for i in 0..<sampleCount {
-                pcm[i] = Float((i * 41 + 7) % 100) / 100.0 * (i < sampleCount / 2 ? 0.6 : 1.0)
+                           "\(label): duration × 96 is integer so the final bucket is whole (no masked tail)")
+
+            let sourcePeakCount = unitBuckets * 3            // both sources span 3 units of peaks
+            let sourceDuration = Double(sourcePeakCount) / Double(pps)
+            let sourceSampleCount = sourcePeakCount * samplesPerBucket
+
+            // Two DISTINCT source PCMs. Each keeps raw samples in [0,1] with a single
+            // global-max 1.0 placed *inside* its used region, so its independent
+            // `downsample` normalization matches the composition decode's (both
+            // normalize to the same 1.0 present in the composition).
+            // Source A: used region is peaks [unitBuckets, 2*unitBuckets); place its
+            // 1.0 at the first used bucket.
+            var pcmA = [Float](repeating: 0, count: sourceSampleCount)
+            for i in 0..<sourceSampleCount {
+                pcmA[i] = 0.1 + Float((i * 31 + 13) % 80) / 100.0     // 0.1…0.89
             }
-            // Independent production decode of the source and the (identical, full
-            // source) composition PCM.
-            let source = WaveformPeaks.downsample(
-                pcm, sampleRate: sampleRate, pointsPerSecond: pps, duration: duration
+            pcmA[unitBuckets * samplesPerBucket] = 1.0               // global max, in A's used region
+            // Source B: distinct pattern; used region is peaks [0, unitBuckets); place
+            // its 1.0 at bucket 0.
+            var pcmB = [Float](repeating: 0, count: sourceSampleCount)
+            for i in 0..<sourceSampleCount {
+                pcmB[i] = 0.1 + Float((i * 17 + 41) % 70) / 100.0     // distinct 0.1…0.79
+            }
+            pcmB[0] = 1.0                                            // global max, in B's used region
+
+            let sourceA = WaveformPeaks.downsample(
+                pcmA, pointsPerSecond: pps, duration: sourceDuration
             )
+            let sourceB = WaveformPeaks.downsample(
+                pcmB, pointsPerSecond: pps, duration: sourceDuration
+            )
+            XCTAssertEqual(sourceA.waveform.count, sourcePeakCount, "\(label): source A decoded at 96 pps")
+            XCTAssertEqual(sourceB.waveform.count, sourcePeakCount, "\(label): source B decoded at 96 pps")
+            XCTAssertEqual(sourceA.pointsPerSecond, pps)
+            XCTAssertEqual(sourceB.pointsPerSecond, pps)
+
+            // Independently construct the composition PCM in the SAMPLE domain:
+            //   U0 [0, unitBuckets)          → silence (gap)
+            //   U1 [unitBuckets, 2*unit)     → source B peaks [0, unitBuckets)          (reordered first)
+            //   U2 [2*unit, 3*unit)          → source A peaks [unitBuckets, 2*unitBuckets) (trim of A)
+            func slice(_ pcm: [Float], bucketRange: Range<Int>) -> [Float] {
+                Array(pcm[(bucketRange.lowerBound * samplesPerBucket)..<(bucketRange.upperBound * samplesPerBucket)])
+            }
+            var compositionPCM = [Float](repeating: 0, count: unitBuckets * samplesPerBucket)  // U0 gap
+            compositionPCM += slice(pcmB, bucketRange: 0..<unitBuckets)                          // U1
+            compositionPCM += slice(pcmA, bucketRange: unitBuckets..<(2 * unitBuckets))          // U2
+            XCTAssertEqual(compositionPCM.count, expectedCount * samplesPerBucket)
             let compositionDecode = WaveformPeaks.downsample(
-                pcm, sampleRate: sampleRate, pointsPerSecond: pps, duration: duration
+                compositionPCM, pointsPerSecond: pps, duration: duration
             )
-            let clip = fullSourceClip(totalFrames: totalFrames, duration: duration, fps: fps)
-            let synthesis = synthesize(clips: [clip], totalFrames: totalFrames, fps: fps) { _ in source }!
-            XCTAssertEqual(synthesis.outputPointsPerSecond, pps)
-            XCTAssertEqual(synthesis.conservativeBucketCount, 0, "\(label): whole-bucket full source, 0 conservative")
-            XCTAssertEqual(synthesis.waveform.waveform.count, expectedCount,
-                           "\(label): full output count, final bucket included")
-            XCTAssertEqual(synthesis.gapPointCount, 0, "\(label): no dropped bucket")
-            XCTAssertEqual(synthesis.waveform.waveform.count, compositionDecode.waveform.count)
-            for index in 0..<compositionDecode.waveform.count {
-                XCTAssertEqual(
-                    synthesis.waveform.waveform[index], compositionDecode.waveform[index], accuracy: 0.0005,
-                    "\(label): bucket \(index) (incl final \(expectedCount - 1)) diverged from the real PCM decode"
+
+            // The two timeline clips (reorder + trim), boundaries on whole 625-frame
+            // units so they land on whole output buckets. Each maps 625 timeline frames
+            // → unitBuckets source frames/peaks at speed 1 (source frame == peak index,
+            // full media frame count == peak count).
+            func trimClip(
+                id: String, instance: String,
+                timeline: Range<Int>, source: Range<Int>
+            ) -> AISSProjectMappedClip {
+                AISSProjectMappedClip(
+                    id: id, order: 0, kind: .video, sourceURL: nil, displayName: id,
+                    timelineStartFrame: timeline.lowerBound, timelineEndFrame: timeline.upperBound,
+                    timelineStart: Double(timeline.lowerBound) / fps,
+                    timelineEnd: Double(timeline.upperBound) / fps,
+                    sourceFrameCount: source.count,
+                    sourceDuration: Double(source.count) / Double(pps),
+                    sourceStartFrame: source.lowerBound, sourceEndFrame: source.upperBound,
+                    sourceMediaFrameCount: sourcePeakCount, sourceMediaDuration: sourceDuration,
+                    fps: fps, sourceSize: CGSize(width: 100, height: 100), sourceInstanceID: instance
                 )
             }
+            let clipB = trimClip(id: "B", instance: "srcB",
+                                 timeline: unitFrames..<(2 * unitFrames), source: 0..<unitBuckets)
+            let clipA = trimClip(id: "A", instance: "srcA",
+                                 timeline: (2 * unitFrames)..<(3 * unitFrames),
+                                 source: unitBuckets..<(2 * unitBuckets))
+
+            let synthesis = synthesize(clips: [clipB, clipA], totalFrames: totalFrames, fps: fps) { clip in
+                clip.sourceInstanceID == "srcA" ? sourceA : sourceB
+            }
+            guard let synthesis else {
+                XCTFail("\(label): expected synthesis of the aligned trim/reorder/gap composition")
+                continue
+            }
+            XCTAssertEqual(synthesis.outputPointsPerSecond, pps, "\(label): output density = source 96 pps")
+            XCTAssertEqual(synthesis.conservativeBucketCount, 0,
+                           "\(label): whole-bucket-aligned trim/reorder is exact, 0 conservative")
+            XCTAssertEqual(synthesis.reusedClipCount, 2, "\(label): both source clips reused")
+            XCTAssertEqual(synthesis.gapPointCount, unitBuckets, "\(label): the leading U0 gap contributes silence")
+            // FULL-count parity — no min() truncation.
+            XCTAssertEqual(synthesis.waveform.waveform.count, expectedCount,
+                           "\(label): full output count, final endpoint included")
+            XCTAssertEqual(compositionDecode.waveform.count, expectedCount,
+                           "\(label): independent composition decode has the same full count")
+            for index in 0..<expectedCount {
+                XCTAssertEqual(
+                    synthesis.waveform.waveform[index], compositionDecode.waveform[index], accuracy: 0.0005,
+                    "\(label): bucket \(index) (incl final \(expectedCount - 1)) diverged from the independent composition-PCM decode"
+                )
+            }
+            // Explicit final-endpoint and gap checks (the buckets the old shared-PCM
+            // test never independently exercised).
             XCTAssertGreaterThan(synthesis.waveform.waveform[expectedCount - 1], 0.0,
                                  "\(label): final endpoint carries a real value, not a masked 0")
+            XCTAssertEqual(synthesis.waveform.waveform[0], 0.0, accuracy: 0.0005,
+                           "\(label): first (gap) bucket is silence in both")
+        }
+    }
+
+    /// P1-2 speed clause: a fractional-speed clip maps output buckets onto
+    /// fractional source-peak edges that an aggregate-peak resample cannot bit-exactly
+    /// reproduce from a real per-sample composition decode. Exact parity is therefore
+    /// impossible, so the synthesizer must DETERMINISTICALLY reject
+    /// (`conservativeBucketsPresent`) → the caller decodes the composition. Proven at
+    /// both NTSC rates; it never masks or publishes an approximate sped-up waveform.
+    func testNTSCFractionalSpeedClipRejectsToDecodeFallback() {
+        let pps = 96
+        let cases: [(String, Double)] = [
+            ("29.97", 30000.0 / 1001.0),
+            ("59.94", 60000.0 / 1001.0)
+        ]
+        for (label, fps) in cases {
+            let totalFrames = 625
+            let duration = FrameClockSync.time(for: totalFrames, fps: fps)
+            // A coherent 96 pps source, but the clip stretches 1000 source frames over
+            // the 625-frame unit (a fractional speed that does NOT align to whole
+            // output buckets), so interior buckets land on fractional source-peak edges.
+            let sourcePeakCount = 2002
+            let sourceDuration = Double(sourcePeakCount) / Double(pps)
+            let source = WaveformPeakResult(
+                waveform: (0..<sourcePeakCount).map { Float(($0 % 50) + 1) / 50.0 },
+                duration: sourceDuration, pointsPerSecond: pps
+            )
+            let clip = AISSProjectMappedClip(
+                id: "speed", order: 0, kind: .video, sourceURL: nil, displayName: "speed",
+                timelineStartFrame: 0, timelineEndFrame: totalFrames,
+                timelineStart: 0, timelineEnd: duration,
+                sourceFrameCount: 1000, sourceDuration: 1000.0 / Double(pps),
+                sourceStartFrame: 0, sourceEndFrame: 1000,
+                sourceMediaFrameCount: sourcePeakCount, sourceMediaDuration: sourceDuration,
+                fps: fps, sourceSize: CGSize(width: 100, height: 100), sourceInstanceID: "srcSpeed"
+            )
+            let result = NLECompositionWaveformSynthesizer.synthesizeResult(
+                clips: [clip], timelineFPS: fps, timelineTotalFrames: totalFrames
+            ) { _ in source }
+            XCTAssertEqual(result, .failure(.conservativeBucketsPresent),
+                           "\(label): a fractional-speed clip deterministically rejects to a decode fallback")
         }
     }
 

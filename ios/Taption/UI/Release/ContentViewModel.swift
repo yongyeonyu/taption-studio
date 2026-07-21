@@ -634,6 +634,14 @@ final class ContentViewModel: ObservableObject {
     /// generation has fully finalized. The map holds only the handful of
     /// concurrently in-flight generations.
     var nleSourceReuseTerminalLatches: [Int: NLEReuseTerminalLatch] = [:]
+    /// Per-attempt monotonic timing state for each in-flight source-reuse
+    /// generation (P1-1). Created at the arm site (owning the reuse-start uptime)
+    /// and captured by that generation's own task, which stamps each stage
+    /// boundary. A synchronous cancel/supersede winner reads the live snapshot to
+    /// log real `source_await_elapsed_ms` / `synthesis_elapsed_ms` /
+    /// `end_to_end_elapsed_ms` instead of dropping timing; the entry is removed
+    /// once the generation finalizes (by the winner or the late finalizer).
+    var nleSourceReuseTimingStates: [Int: NLEReuseTimingState] = [:]
     /// Set of composition build generations that have already emitted their one
     /// terminal build diagnostic (ok / error / stale / superseded). Guarantees
     /// exactly one terminal per generation: a superseded build's late completion
@@ -1270,14 +1278,24 @@ final class ContentViewModel: ObservableObject {
         waveformSpeechRegionSession.loadTask?.cancel()
         waveformSpeechRegionSession.deferredStartTask?.cancel()
         waveformSpeechRegionDisplayProgressTask?.cancel()
-        nleMultisourceCompositionTask?.cancel()
-        // F3 / P1-4: deinit cannot call the @MainActor reuse helpers, so directly
-        // cancel the owned source-reuse, retained-source-extraction and readiness
-        // observation task handles — the captured 30-minute extraction, AVAsset ref
-        // and 45 s readiness observer must not survive teardown.
-        nleSourceReuseTask?.cancel()
-        nleRetainedSourceExtractionTask?.cancel()
-        nleMultisourceReadinessObservationTask?.cancel()
+        // P2 terminal-aware teardown: when deinit runs on the main actor (the
+        // @MainActor model's normal lifetime — SwiftUI releases it on main, and
+        // every in-flight task captures `self` weakly so an off-main last-release
+        // is not expected), funnel the NLE cleanup through the same supersede path
+        // clear/close/exit use. That records exactly one composition terminal and
+        // one source-reuse terminal (with real P1-1 timing), releases the retained
+        // source extraction and cancels the 45 s readiness observation. An off-main
+        // deinit (should it ever happen) still tears the handles down directly.
+        if Thread.isMainThread {
+            MainActor.assumeIsolated {
+                performNLEDeinitTerminalTeardown()
+            }
+        } else {
+            nleMultisourceCompositionTask?.cancel()
+            nleSourceReuseTask?.cancel()
+            nleRetainedSourceExtractionTask?.cancel()
+            nleMultisourceReadinessObservationTask?.cancel()
+        }
         nleMultisourceReadinessObservationTask = nil
         nleMultisourceCompositionInFlightRequest = nil
         pendingNLEMultisourcePlaybackGeneration = nil

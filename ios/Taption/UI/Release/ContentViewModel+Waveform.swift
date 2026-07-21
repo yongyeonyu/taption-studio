@@ -66,6 +66,81 @@ nonisolated struct NLEWaveformTaskProvenance: Equatable, Sendable {
     }
 }
 
+/// Per-attempt monotonic timing state for a source-reuse generation (P1-1). One
+/// state is created when a reuse arms (owning the reuse-start uptime), stored in
+/// `nleSourceReuseTimingStates` and *captured by that generation's own task*. The
+/// task stamps each stage boundary (source-await start/elapsed, synthesis
+/// start/elapsed) off the main actor as it progresses; a synchronous
+/// cancel/supersede winner reads the live snapshot on the main actor and logs the
+/// real `source_await_elapsed_ms`, `synthesis_elapsed_ms` (with an explicit
+/// `*_stage_started` flag and 0 when a stage never began) and
+/// `end_to_end_elapsed_ms` instead of dropping timing. Lock-guarded and
+/// `@unchecked Sendable` so the off-main task writer and the main-actor reader
+/// never race — no extra main-actor hop per stage. The winner claims the single
+/// terminal, so the later finalizer never double-logs.
+final class NLEReuseTimingState: @unchecked Sendable {
+    private let lock = NSLock()
+    /// Monotonic reuse-start baseline (never mutated after init).
+    let startedUptime: TimeInterval
+    private var storedSourceAwaitStartedUptime: TimeInterval?
+    private var storedSourceAwaitElapsedMilliseconds: Int?
+    private var storedSynthesisStartedUptime: TimeInterval?
+    private var storedSynthesisElapsedMilliseconds: Int?
+
+    init(startedUptime: TimeInterval) {
+        self.startedUptime = startedUptime
+    }
+
+    func markSourceAwaitStarted(_ uptime: TimeInterval) {
+        lock.lock(); storedSourceAwaitStartedUptime = uptime; lock.unlock()
+    }
+    func markSourceAwaitElapsed(_ milliseconds: Int) {
+        lock.lock(); storedSourceAwaitElapsedMilliseconds = milliseconds; lock.unlock()
+    }
+    func markSynthesisStarted(_ uptime: TimeInterval) {
+        lock.lock(); storedSynthesisStartedUptime = uptime; lock.unlock()
+    }
+    func markSynthesisElapsed(_ milliseconds: Int) {
+        lock.lock(); storedSynthesisElapsedMilliseconds = milliseconds; lock.unlock()
+    }
+
+    /// Immutable snapshot of the current stage timing for the synchronous winner.
+    func snapshot() -> NLEReuseTimingSnapshot {
+        lock.lock(); defer { lock.unlock() }
+        return NLEReuseTimingSnapshot(
+            startedUptime: startedUptime,
+            sourceAwaitStartedUptime: storedSourceAwaitStartedUptime,
+            sourceAwaitElapsedMilliseconds: storedSourceAwaitElapsedMilliseconds,
+            synthesisStartedUptime: storedSynthesisStartedUptime,
+            synthesisElapsedMilliseconds: storedSynthesisElapsedMilliseconds
+        )
+    }
+}
+
+/// Immutable snapshot of a reuse attempt's raw stage timing (P1-1). Pure input to
+/// `ContentViewModel.nleReuseSynchronousTiming` so the synchronous-winner field
+/// computation is unit-testable without a live model or a real clock.
+nonisolated struct NLEReuseTimingSnapshot: Equatable, Sendable {
+    let startedUptime: TimeInterval
+    let sourceAwaitStartedUptime: TimeInterval?
+    let sourceAwaitElapsedMilliseconds: Int?
+    let synthesisStartedUptime: TimeInterval?
+    let synthesisElapsedMilliseconds: Int?
+}
+
+/// Terminal timing a synchronous cancel/supersede winner logs (P1-1). A finished
+/// stage reports its recorded elapsed; an in-progress stage reports the live
+/// `now − stageStart`; an unstarted stage reports `0` with `stageStarted == false`.
+/// Every field is nonnegative and each stage elapsed is `≤ endToEnd` (ordered),
+/// because each stage began at/after the reuse start and cannot outlast it.
+nonisolated struct NLEReuseSynchronousTiming: Equatable, Sendable {
+    let endToEndElapsedMilliseconds: Int
+    let sourceAwaitElapsedMilliseconds: Int
+    let sourceAwaitStageStarted: Bool
+    let synthesisElapsedMilliseconds: Int
+    let synthesisStageStarted: Bool
+}
+
 struct WaveformProgressApplicationState: Equatable {
     // Relaxed with WaveformProgressPublishPolicy: partial waveforms apply
     // early and often so the track fills in visibly instead of appearing
@@ -1620,16 +1695,20 @@ extension ContentViewModel {
             // cancelInFlightNLESourceReuse.
             if let previousGeneration = nleSourceReuseActiveGeneration,
                claimNLESourceReuseTerminal(previousGeneration) {
+                // P1-1: the synchronous winner logs the superseded generation's real
+                // monotonic stage timing from its live state, not a dropped 0.
                 logAutomation(
                     "nle_multisource_waveform_source_reuse_superseded",
-                    fields: [
-                        "reason": .string(reason),
-                        "source_cache_key": .string(sourceKey),
-                        "reuse_generation": .int(previousGeneration),
-                        "cancelled": .bool(true),
-                        "status": .string("superseded_by_new_reuse")
-                    ]
+                    fields: nleSourceReuseSynchronousTimingFields(forGeneration: previousGeneration)
+                        .merging([
+                            "reason": .string(reason),
+                            "source_cache_key": .string(sourceKey),
+                            "reuse_generation": .int(previousGeneration),
+                            "cancelled": .bool(true),
+                            "status": .string("superseded_by_new_reuse")
+                        ]) { _, new in new }
                 )
+                nleSourceReuseTimingStates[previousGeneration] = nil
             }
             nleSourceReuseGeneration &+= 1
             let reuseGeneration = nleSourceReuseGeneration
@@ -1642,6 +1721,12 @@ extension ContentViewModel {
             nleSourceReuseTask?.cancel()
             // F8: monotonic end-to-end timing baseline for this reuse attempt.
             let reuseStartedUptime = ProcessInfo.processInfo.systemUptime
+            // P1-1: per-attempt timing state, stored in the live map and captured by
+            // this attempt's task below. The task stamps each stage boundary as it
+            // runs, so a synchronous cancel/supersede winner logs this attempt's real
+            // monotonic stage timing instead of dropping it.
+            let timingState = NLEReuseTimingState(startedUptime: reuseStartedUptime)
+            nleSourceReuseTimingStates[reuseGeneration] = timingState
             nleSourceReuseTask = Task { [weak self] in
                 // F2 cancel-before-start: a project switch / supersede between
                 // arming this task and its first line still routes through the one
@@ -1673,6 +1758,7 @@ extension ContentViewModel {
                 // back to the shared resident/in-flight peaks when there is no
                 // retained task (e.g. peaks already resident from a prior open).
                 let sourceAwaitStartedUptime = ProcessInfo.processInfo.systemUptime
+                timingState.markSourceAwaitStarted(sourceAwaitStartedUptime)
                 var resolved: (peaks: WaveformPeakResult?, wasInFlight: Bool)
                 if let retainedSourceExtractionTask {
                     let sourceResult = await retainedSourceExtractionTask.value
@@ -1689,6 +1775,7 @@ extension ContentViewModel {
                     )
                 }
                 let sourceAwaitElapsedMS = ContentViewModel.elapsedMilliseconds(since: sourceAwaitStartedUptime)
+                timingState.markSourceAwaitElapsed(sourceAwaitElapsedMS)
                 // F2 cancel-mid-source-await: routes through the same finalizer.
                 if Task.isCancelled {
                     await MainActor.run { [weak self] in
@@ -1717,6 +1804,7 @@ extension ContentViewModel {
                 // on a bounded stride, so a project switch mid-synthesis stops the
                 // long computation immediately instead of running to completion.
                 let synthesisStartedUptime = ProcessInfo.processInfo.systemUptime
+                timingState.markSynthesisStarted(synthesisStartedUptime)
                 let synthesisChild = Task.detached { () -> NLESourceReuseOutcome in
                     let videoClips = clips.filter {
                         $0.kind == .video && $0.timelineEndFrame > $0.timelineStartFrame
@@ -1754,6 +1842,7 @@ extension ContentViewModel {
                     synthesisChild.cancel()
                 }
                 let synthesisElapsedMS = ContentViewModel.elapsedMilliseconds(since: synthesisStartedUptime)
+                timingState.markSynthesisElapsed(synthesisElapsedMS)
                 // A supersede/switch that lands only after synthesis finished is
                 // still a cancellation for terminal purposes.
                 let finalOutcome: NLESourceReuseOutcome = Task.isCancelled
@@ -1785,6 +1874,77 @@ extension ContentViewModel {
         /// compute it without hopping to the main actor.
         nonisolated static func elapsedMilliseconds(since startUptime: TimeInterval) -> Int {
             max(0, Int((ProcessInfo.processInfo.systemUptime - startUptime) * 1000))
+        }
+
+        /// Pure P1-1 seam: the real monotonic timing a synchronous cancel/supersede
+        /// winner logs, from a reuse attempt's raw stage snapshot and the current
+        /// uptime. A finished stage reports its recorded elapsed; an in-progress
+        /// stage reports `now − stageStart`; an unstarted stage reports `0` with
+        /// `stageStarted == false`. Every field is nonnegative and each stage is
+        /// `≤ endToEnd` (each stage began at/after the reuse start), so the winner's
+        /// terminal log carries ordered, real values rather than a dropped 0.
+        nonisolated static func nleReuseSynchronousTiming(
+            snapshot: NLEReuseTimingSnapshot,
+            nowUptime: TimeInterval
+        ) -> NLEReuseSynchronousTiming {
+            let endToEnd = max(0, Int((nowUptime - snapshot.startedUptime) * 1000))
+            let sourceAwaitStarted = snapshot.sourceAwaitStartedUptime != nil
+            let sourceAwaitMS: Int
+            if let recorded = snapshot.sourceAwaitElapsedMilliseconds {
+                sourceAwaitMS = max(0, recorded)
+            } else if let started = snapshot.sourceAwaitStartedUptime {
+                sourceAwaitMS = max(0, Int((nowUptime - started) * 1000))
+            } else {
+                sourceAwaitMS = 0
+            }
+            let synthesisStarted = snapshot.synthesisStartedUptime != nil
+            let synthesisMS: Int
+            if let recorded = snapshot.synthesisElapsedMilliseconds {
+                synthesisMS = max(0, recorded)
+            } else if let started = snapshot.synthesisStartedUptime {
+                synthesisMS = max(0, Int((nowUptime - started) * 1000))
+            } else {
+                synthesisMS = 0
+            }
+            // Clamp each stage to the end-to-end envelope so an in-progress read
+            // taken a hair after the baseline can never report a stage longer than
+            // the whole attempt (keeps the ordered invariant the test asserts).
+            return NLEReuseSynchronousTiming(
+                endToEndElapsedMilliseconds: endToEnd,
+                sourceAwaitElapsedMilliseconds: min(sourceAwaitMS, endToEnd),
+                sourceAwaitStageStarted: sourceAwaitStarted,
+                synthesisElapsedMilliseconds: min(synthesisMS, endToEnd),
+                synthesisStageStarted: synthesisStarted
+            )
+        }
+
+        /// The synchronous-winner timing log fields for `generation`, read from its
+        /// live timing state (P1-1). Falls back to explicit zeros / unstarted flags
+        /// when no state is registered (e.g. a generation that never armed), so the
+        /// terminal log always carries the timing keys.
+        func nleSourceReuseSynchronousTimingFields(
+            forGeneration generation: Int
+        ) -> [String: AutomationLogValue] {
+            guard let state = nleSourceReuseTimingStates[generation] else {
+                return [
+                    "end_to_end_elapsed_ms": .int(0),
+                    "source_await_elapsed_ms": .int(0),
+                    "source_await_stage_started": .bool(false),
+                    "synthesis_elapsed_ms": .int(0),
+                    "synthesis_stage_started": .bool(false)
+                ]
+            }
+            let timing = ContentViewModel.nleReuseSynchronousTiming(
+                snapshot: state.snapshot(),
+                nowUptime: ProcessInfo.processInfo.systemUptime
+            )
+            return [
+                "end_to_end_elapsed_ms": .int(timing.endToEndElapsedMilliseconds),
+                "source_await_elapsed_ms": .int(timing.sourceAwaitElapsedMilliseconds),
+                "source_await_stage_started": .bool(timing.sourceAwaitStageStarted),
+                "synthesis_elapsed_ms": .int(timing.synthesisElapsedMilliseconds),
+                "synthesis_stage_started": .bool(timing.synthesisStageStarted)
+            ]
         }
 
         /// Claims the single reuse terminal for `generation`, returning `true` only
@@ -1851,6 +2011,7 @@ extension ContentViewModel {
                     nleSourceReuseActiveGeneration = nil
                 }
                 nleSourceReuseTerminalLatches[generation] = nil
+                nleSourceReuseTimingStates[generation] = nil
                 return
             }
             let isStale = ContentViewModel.nleSourceReusePublishIsStale(
@@ -1881,6 +2042,7 @@ extension ContentViewModel {
                     nleSourceReuseActiveGeneration = nil
                 }
                 nleSourceReuseTerminalLatches[generation] = nil
+                nleSourceReuseTimingStates[generation] = nil
             }
 
             if case .cancelled(let phase) = outcome {
@@ -2060,14 +2222,19 @@ extension ContentViewModel {
             // tidies its handle), so no detached orphan lingers.
             if let generation = nleSourceReuseActiveGeneration,
                claimNLESourceReuseTerminal(generation) {
+                // P1-1: log this generation's real monotonic stage timing (whatever
+                // stage it had reached) so a synchronous project-switch/supersede
+                // winner records source_await/synthesis/end_to_end instead of 0.
                 logAutomation(
                     "nle_multisource_waveform_source_reuse_superseded",
-                    fields: [
-                        "reuse_generation": .int(generation),
-                        "cancelled": .bool(true),
-                        "status": .string("cancelled_project_switch_or_supersede")
-                    ]
+                    fields: nleSourceReuseSynchronousTimingFields(forGeneration: generation)
+                        .merging([
+                            "reuse_generation": .int(generation),
+                            "cancelled": .bool(true),
+                            "status": .string("cancelled_project_switch_or_supersede")
+                        ]) { _, new in new }
                 )
+                nleSourceReuseTimingStates[generation] = nil
             }
             nleSourceReuseTask?.cancel()
             nleSourceReuseTask = nil

@@ -224,4 +224,80 @@ final class NLEPlayerReadinessTruthTests: XCTestCase {
         XCTAssertTrue(readinessTask.isCancelled, "deinit cancels the readiness observation task")
         await readinessTask.value
     }
+
+    /// P2: deinit is terminal-aware, not a bare handle cancel. With an in-flight
+    /// composition build, an armed source-reuse (its terminal latch + timing state),
+    /// a retained source extraction and a live 45 s readiness observation all present,
+    /// releasing the model must — via the same supersede path clear/close/exit use —
+    /// record EXACTLY one composition terminal, EXACTLY one source-reuse terminal,
+    /// release the retained extraction exactly once, cancel the readiness observation,
+    /// and cancel every captured task handle (so no captured 30-minute decode / AVAsset
+    /// ref / 45 s observer survives teardown). Before P2 the deinit `.cancel()`-ed the
+    /// handles with no terminal and could leave the retained extraction unreleased.
+    @MainActor
+    func testDeinitIsTerminalAwareForCompositionReuseRetainedAndReadiness() async {
+        var compositionTerminals = 0
+        var sourceReuseTerminals = 0
+        var extractionReleases = 0
+
+        let compositionTask = Task<Void, Never> { try? await Task.sleep(nanoseconds: 5_000_000_000) }
+        let readinessTask = Task<Void, Never> { try? await Task.sleep(nanoseconds: 5_000_000_000) }
+        let sourceReuseTask = Task<Void, Never> { try? await Task.sleep(nanoseconds: 5_000_000_000) }
+        let retainedTask = Task<WaveformAsyncLoadResult, Never> {
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
+            return WaveformAsyncLoadResult(
+                requestID: UUID(),
+                waveform: WaveformPeakResult(waveform: [0.5], duration: 1, pointsPerSecond: 60),
+                cache: .empty, elapsedMilliseconds: 0, isCancelled: true,
+                cacheHit: false, cacheSource: "x"
+            )
+        }
+
+        do {
+            let model = ContentViewModel(previewMode: false, automationLogger: { event, _ in
+                switch event {
+                case "nle_multisource_composition_superseded": compositionTerminals += 1
+                case "nle_multisource_waveform_source_reuse_superseded": sourceReuseTerminals += 1
+                case "nle_multisource_waveform_source_extraction_released": extractionReleases += 1
+                default: break
+                }
+            })
+            // In-flight composition build (generation 7).
+            model.nleMultisourceCompositionGeneration = 7
+            model.nleMultisourceCompositionInFlightRequest = ContentViewModel.NLEMultisourceCompositionInFlightRequest(
+                generation: 7, cacheKey: "composition-key", reason: "build",
+                targetFrame: 0, preservesExistingSpeechRanges: false,
+                preservesExistingWaveform: false, startsPlaybackWhenReady: false,
+                preservingSelectionForEditingOnPlaybackStart: false, projectOpenTraceContext: nil
+            )
+            model.nleMultisourceCompositionTask = compositionTask
+            model.nleMultisourceReadinessObservationTask = readinessTask
+            // Armed source-reuse (generation 9) with its terminal latch + timing state.
+            model.nleSourceReuseGeneration = 9
+            model.nleSourceReuseActiveGeneration = 9
+            model.nleSourceReuseTerminalLatches[9] = NLEReuseTerminalLatch()
+            model.nleSourceReuseTimingStates[9] = NLEReuseTimingState(
+                startedUptime: ProcessInfo.processInfo.systemUptime
+            )
+            model.nleSourceReuseTask = sourceReuseTask
+            // Retained source extraction (generation 3) with a captured decode.
+            model.nleRetainedSourceExtractionTask = retainedTask
+            model.nleRetainedSourceExtractionCacheKey = "source-key"
+            model.nleRetainedSourceExtractionGeneration = 3
+        }
+        // The model is released here; its @MainActor deinit runs on the main actor.
+
+        XCTAssertEqual(compositionTerminals, 1, "exactly one composition terminal at deinit")
+        XCTAssertEqual(sourceReuseTerminals, 1, "exactly one source-reuse terminal at deinit")
+        XCTAssertEqual(extractionReleases, 1, "retained extraction released exactly once at deinit")
+        XCTAssertTrue(compositionTask.isCancelled, "composition build task cancelled")
+        XCTAssertTrue(readinessTask.isCancelled, "45 s readiness observation cancelled")
+        XCTAssertTrue(sourceReuseTask.isCancelled, "source-reuse task cancelled")
+        XCTAssertTrue(retainedTask.isCancelled, "retained source extraction cancelled (captured decode/asset released)")
+
+        await compositionTask.value
+        await readinessTask.value
+        await sourceReuseTask.value
+        _ = await retainedTask.value
+    }
 }

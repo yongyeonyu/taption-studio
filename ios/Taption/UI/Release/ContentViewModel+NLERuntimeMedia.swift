@@ -857,6 +857,37 @@ extension ContentViewModel {
         return true
     }
 
+    /// P2 deinit-capable terminal-aware NLE teardown. Funnels through the same
+    /// supersede path `clearNLETimeline` / `closeCurrentVideo` / `exitEditorSession`
+    /// use, so tearing the model down records **exactly one** in-flight composition
+    /// terminal and **exactly one** source-reuse terminal (with real P1-1 timing),
+    /// releases the retained source extraction (dropping its captured 30-minute
+    /// decode / AVAsset ref) and cancels the bounded 45 s readiness observation —
+    /// instead of a bare handle `.cancel()` that emits no terminal and can leave the
+    /// retained extraction / readiness observer alive past teardown. Idempotent, so
+    /// a deinit after an explicit clear/close is a no-op. `@MainActor`; deinit
+    /// invokes it via `MainActor.assumeIsolated` only when it runs on the main actor
+    /// (the model's normal lifetime), falling back to direct cancels otherwise.
+    func performNLEDeinitTerminalTeardown() {
+        cancelInFlightNLEMultisourceComposition(
+            reason: "deinit",
+            superseding: "deinit",
+            supersedingGeneration: nleMultisourceCompositionGeneration
+        )
+        // `cancelInFlightNLEMultisourceComposition` already cancels the owned
+        // source-reuse (claiming its terminal + releasing the retained extraction)
+        // and the readiness observation. Drop any residual per-attempt bookkeeping
+        // so no captured latch / timing state / retained handle survives teardown.
+        nleSourceReuseTask?.cancel()
+        nleSourceReuseTask = nil
+        nleSourceReuseActiveGeneration = nil
+        nleSourceReuseTerminalLatches.removeAll()
+        nleSourceReuseTimingStates.removeAll()
+        releaseRetainedNLESourceExtraction(status: "released_deinit")
+        nleMultisourceReadinessObservationTask?.cancel()
+        nleMultisourceReadinessObservationTask = nil
+    }
+
     static func nlePlayerTimeControlStatus(_ status: AVPlayer.TimeControlStatus?) -> String {
         switch status {
         case .paused?:

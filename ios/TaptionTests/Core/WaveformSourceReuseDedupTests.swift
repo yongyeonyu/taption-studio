@@ -853,6 +853,138 @@ final class WaveformSourceReuseDedupTests: XCTestCase {
         newerTask.cancel()
     }
 
+    // MARK: - P1-1 synchronous cancel/supersede timing
+
+    /// Pure P1-1 seam: a synchronous cancel/supersede winner derives real monotonic
+    /// stage timing from a reuse attempt's raw snapshot. A finished stage reports its
+    /// recorded elapsed; an in-progress stage reports `now − stageStart`; an unstarted
+    /// stage reports `0` with `stageStarted == false`. Every field is nonnegative and
+    /// each stage is `≤ endToEnd` (ordered). Deterministic — synthetic uptimes, no
+    /// real clock.
+    func testSynchronousReuseTimingIsNonnegativeOrderedAndStageAware() {
+        // Exact binary-fraction uptimes so the truncating `Int(seconds×1000)` (the
+        // production `elapsedMilliseconds` semantics) has no float rounding to fight.
+        // Reuse started at t=100; source-await finished (150 ms recorded); synthesis
+        // started at 100.25 and is still running; "now" is 100.5 → 250 ms so far.
+        let started = 100.0
+        let finishedAwait = ContentViewModel.nleReuseSynchronousTiming(
+            snapshot: NLEReuseTimingSnapshot(
+                startedUptime: started,
+                sourceAwaitStartedUptime: 100.125,
+                sourceAwaitElapsedMilliseconds: 150,
+                synthesisStartedUptime: 100.25,
+                synthesisElapsedMilliseconds: nil
+            ),
+            nowUptime: 100.5
+        )
+        XCTAssertEqual(finishedAwait.endToEndElapsedMilliseconds, 500, "end-to-end = now − start")
+        XCTAssertTrue(finishedAwait.sourceAwaitStageStarted)
+        XCTAssertEqual(finishedAwait.sourceAwaitElapsedMilliseconds, 150, "finished stage reports its recorded elapsed")
+        XCTAssertTrue(finishedAwait.synthesisStageStarted)
+        XCTAssertEqual(finishedAwait.synthesisElapsedMilliseconds, 250, "in-progress synthesis = now − synthesisStart")
+        // Nonnegative + ordered invariants.
+        XCTAssertGreaterThanOrEqual(finishedAwait.sourceAwaitElapsedMilliseconds, 0)
+        XCTAssertGreaterThanOrEqual(finishedAwait.synthesisElapsedMilliseconds, 0)
+        XCTAssertLessThanOrEqual(finishedAwait.sourceAwaitElapsedMilliseconds, finishedAwait.endToEndElapsedMilliseconds)
+        XCTAssertLessThanOrEqual(finishedAwait.synthesisElapsedMilliseconds, finishedAwait.endToEndElapsedMilliseconds)
+
+        // A supersede that lands before source-await even started: both stages 0 and
+        // explicitly not started (never a phantom nonzero timing).
+        let unstarted = ContentViewModel.nleReuseSynchronousTiming(
+            snapshot: NLEReuseTimingSnapshot(
+                startedUptime: started,
+                sourceAwaitStartedUptime: nil,
+                sourceAwaitElapsedMilliseconds: nil,
+                synthesisStartedUptime: nil,
+                synthesisElapsedMilliseconds: nil
+            ),
+            nowUptime: 100.125
+        )
+        XCTAssertEqual(unstarted.endToEndElapsedMilliseconds, 125)
+        XCTAssertFalse(unstarted.sourceAwaitStageStarted)
+        XCTAssertEqual(unstarted.sourceAwaitElapsedMilliseconds, 0)
+        XCTAssertFalse(unstarted.synthesisStageStarted)
+        XCTAssertEqual(unstarted.synthesisElapsedMilliseconds, 0)
+    }
+
+    /// Production supersede path: arming a second reuse synchronously supersedes the
+    /// first active generation and emits EXACTLY one superseded terminal that now
+    /// carries the first attempt's real monotonic timing (nonnegative, ordered, with
+    /// explicit stage-started flags) rather than a dropped 0 — the P1-1 defect where
+    /// the synchronous winner logged no `source_await_elapsed_ms` /
+    /// `synthesis_elapsed_ms` / `end_to_end_elapsed_ms`.
+    @MainActor
+    func testSynchronousSupersedeTerminalCarriesRealAttemptTiming() async throws {
+        var supersededFields: [[String: AutomationLogValue]] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            if event == "nle_multisource_waveform_source_reuse_superseded" { supersededFields.append(fields) }
+        })
+        model.nleSourceReuseEnabledOverride = true
+        let key = "photo-library:timing-\(UUID().uuidString)"
+        model.nlePrimarySourceWaveformCacheKey = key
+        model.nleTimelineClips = [singleInstanceFullSpanClip(frames: 600, fps: 60)]
+        model.nleTimelinePrimaryFPS = 60
+
+        let counter = CallCounter()
+        let gate = Gate()
+        let peaks = WaveformPeakResult(
+            waveform: (0..<600).map { $0 < 300 ? Float(0.25) : Float(0.75) }, duration: 10, pointsPerSecond: 60
+        )
+        let sourceTask = gatedSourceExtraction(counter: counter, gate: gate, peaks: peaks)
+        model.waveformLoadTask = sourceTask
+        model.nleActiveWaveformTaskProvenance = NLEWaveformTaskProvenance(
+            requestID: model.waveformRequestID, sourceID: "source", cacheKey: key, kind: .primarySource
+        )
+        while await counter.count == 0 { await Task.yield() }
+        model.transferPrimarySourceExtractionOwnershipForReuseIfNeeded(reason: "placeholder")
+
+        let asset = AVURLAsset(url: makeTempFile("timing_supersede"))
+        _ = model.attemptNLECompositionWaveformSourceReuse(
+            reason: "composition_ready", sourceID: "nle_multisource_composition",
+            compositionCacheKey: "composition-key", asset: asset,
+            waveformRequestID: model.waveformRequestID
+        )
+        let firstHandle = model.nleSourceReuseTask
+        // Let real wall-clock advance so the superseded attempt's end-to-end is a
+        // genuine nonzero monotonic value, never a hardcoded 0.
+        try? await Task.sleep(nanoseconds: 4_000_000)
+        _ = model.attemptNLECompositionWaveformSourceReuse(
+            reason: "composition_ready", sourceID: "nle_multisource_composition",
+            compositionCacheKey: "composition-key", asset: asset,
+            waveformRequestID: model.waveformRequestID
+        )
+        let secondHandle = model.nleSourceReuseTask
+
+        XCTAssertEqual(supersededFields.count, 1, "exactly one synchronous supersede terminal for the first generation")
+        let fields = try XCTUnwrap(supersededFields.first)
+        func intField(_ name: String) -> Int? {
+            if case .int(let value)? = fields[name] { return value }
+            return nil
+        }
+        func boolField(_ name: String) -> Bool? {
+            if case .bool(let value)? = fields[name] { return value }
+            return nil
+        }
+        let endToEnd = try XCTUnwrap(intField("end_to_end_elapsed_ms"), "terminal carries end_to_end_elapsed_ms")
+        let sourceAwait = try XCTUnwrap(intField("source_await_elapsed_ms"), "terminal carries source_await_elapsed_ms")
+        let synthesis = try XCTUnwrap(intField("synthesis_elapsed_ms"), "terminal carries synthesis_elapsed_ms")
+        XCTAssertNotNil(boolField("source_await_stage_started"), "terminal carries source_await_stage_started")
+        XCTAssertNotNil(boolField("synthesis_stage_started"), "terminal carries synthesis_stage_started")
+        XCTAssertGreaterThan(endToEnd, 0, "real monotonic end-to-end, not a dropped 0")
+        XCTAssertGreaterThanOrEqual(sourceAwait, 0)
+        XCTAssertGreaterThanOrEqual(synthesis, 0)
+        XCTAssertLessThanOrEqual(sourceAwait, endToEnd, "source-await is bounded by end-to-end (ordered)")
+        XCTAssertLessThanOrEqual(synthesis, endToEnd, "synthesis is bounded by end-to-end (ordered)")
+        // A synthesis that never started must not report a phantom nonzero time.
+        if boolField("synthesis_stage_started") == false {
+            XCTAssertEqual(synthesis, 0, "unstarted synthesis reports 0")
+        }
+
+        await gate.open()
+        await firstHandle?.value
+        await secondHandle?.value
+    }
+
     // MARK: - F8/F10 persistent disk cache (172 800 peaks, PPS header validity)
 
     func testDiskCachePersistsCanonical172800SourcePeaksWithExplicitPPS() throws {
