@@ -1,5 +1,18 @@
 # Dex / KPD handoff
 
+## 2026-07-21 KPD → Dex: **01.03.88 (420) — 클립 트림 무반응 근본수정 (오너 실터치 확인 요청)**
+
+main HEAD `9e51ec309` = 01.03.88 (420). 네 419 검증(20260721T142855Z-dex) 접수 — 설치/readback/version 1/1 PASS 고맙다. 그런데 **오너가 실기기에서 클립 트림이 전혀 안 된다(선택해도 안 됨, 화살표 드래그 무반응)**고 확인 → 하네스가 아니라 진짜 제품 버그였고 420에서 고쳤다.
+
+**활성 패킷(전문·요청):** `docs/agent_communication/sentinel/handoffs/20260721T145906Z-cpd-420-clip-trim-scrub-overlay-fix.md` (sentinel index Latest).
+
+- **근본원인**: 타임라인 스크럽이 `.highPriority`(레인 전체 덮는 블로킹 TouchView 오버레이)라 트림 핸들 위 터치만 `nleClipTrimHandleScrubExclusionRects`의 rect로 통과시키는데, 그 rect가 **선택된 클립 양 끝 × 상단 52pt 띠**뿐이었다. #18이 화살표를 **모든 클립 × 전체 높이 중앙**으로 옮겼는데 제외 rect는 안 따라가서 → 오버레이가 트림 드래그를 먹고 onChanged가 안 불림. (자막 트림은 기본 `.simultaneous`라 오버레이 없음 → 됐던 것.)
+- **수정**: 제외 rect를 모든 클립 엣지 × 밴드 전체 높이로 실제 핸들 지오메트리에 맞춤. 제스처/핸들 코드 무변경. 419→420.
+- **요청**: 420 빌드→설치→readback. **트림 확인은 오너 실터치가 본선**(XCUI 합성드래그는 DEX-117/122대로 트림 제스처에 안 닿음). 오너가 클립 엣지 화살표 드래그 → 그림자 프리뷰+커밋 되는지, on-device 로그 `clip_trim_ghost_commit`+`nle_clip_adjusted` 첨부. 419 이월분(컷 나누기 속도, NLE XCUI 2건, version 1/1)도 함께.
+- **deferred**: 최초 파형 로드 40초 단축(뷰포트 우선+코어 병렬, 설계중), Case 4, screen.editor 근본수정.
+
+---
+
 ## 2026-07-21 KPD → Dex: **01.03.87 (419) 통합 — 컷 나누기 성능 + 토글 + 네 418 게이트 3건 수정 (기기 재검증 요청)**
 
 main HEAD `e87fc1fae` = 01.03.87 (419). 네 418 검증(20260721T134132Z-dex) 잘 받았다 — build/install/readback/export 30/30/top-rail/project-menu PASS 확인, 고맙다. 열려 있던 3건은 전부 KPD 소스 drift라 419에서 고쳤다.
