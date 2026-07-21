@@ -563,6 +563,20 @@ final class ContentViewModel: ObservableObject {
     var nleSecurityScopedSourceURLByKey: [String: URL] = [:]
     var nleResolvedSourceURLByKey: [String: URL] = [:]
     var nleMultisourceCompositionGeneration = 0
+    /// Monotonic token bumped once per project/media switch (in
+    /// `beginMediaLoadSession`). Unlike `nleMultisourceCompositionGeneration`
+    /// (which also moves on same-project clip edits), this only advances when a
+    /// different project/media is opened, so a previous project's late
+    /// composition/player/waveform completion is recognizably stale and its
+    /// model publish is suppressed even when the new project has not yet
+    /// scheduled its own composition rebuild.
+    var projectSwitchGeneration = 0
+    /// Cache key of the currently loaded primary source's already-extracted
+    /// peaks, when known (e.g. the Photos identifier used to schedule the source
+    /// waveform on media open/restore). The NLE composition waveform
+    /// source-reuse path reads this to synthesize timeline peaks from resident
+    /// source peaks instead of re-decoding the full composition audio.
+    var nlePrimarySourceWaveformCacheKey: String?
     var nleMultisourceCompositionTask: Task<Void, Never>?
     var nleMultisourceCompositionInFlightRequest: NLEMultisourceCompositionInFlightRequest?
     var pendingNLEMultisourcePlaybackGeneration: Int?

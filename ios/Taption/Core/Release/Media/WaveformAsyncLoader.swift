@@ -47,6 +47,12 @@ private actor WaveformAsyncPeakMemoizer {
         inFlight.removeAll()
     }
 
+    func storedKeyCountForTesting() -> Int {
+        storage.count
+    }
+
+    static var maxEntriesForTesting: Int { maxEntries }
+
     func extractionTask(
         for key: String,
         create: @escaping @Sendable () async -> WaveformPeakResult
@@ -809,11 +815,30 @@ enum WaveformAsyncLoader {
         "timeline_pts_v2|\(base)"
     }
 
+    /// Returns already-resident source peaks for an explicit cache key (memory,
+    /// then disk), WITHOUT starting an extraction. Used by the NLE composition
+    /// waveform source-reuse path to synthesize timeline peaks from source peaks
+    /// instead of decoding the composition audio. Returns `nil` on a cache miss
+    /// so the caller falls back to a full decode.
+    nonisolated static func residentSourcePeaks(forCacheKey cacheKey: String) async -> WaveformPeakResult? {
+        guard !cacheKey.isEmpty else { return nil }
+        let memoizedKey = memoizedCacheKey(base: cacheKey)
+        return await cachedWaveform(for: memoizedKey)?.waveform
+    }
+
     nonisolated static func resetWaveformPeakCachesForTesting(includeDisk: Bool = true) async {
         await purgeMemoryCaches()
         if includeDisk {
             WaveformPeakDiskCache.removeAll()
         }
+    }
+
+    nonisolated static func memoizedStoredKeyCountForTesting() async -> Int {
+        await WaveformAsyncPeakMemoizer.shared.storedKeyCountForTesting()
+    }
+
+    nonisolated static var memoizerMaxEntriesForTesting: Int {
+        WaveformAsyncPeakMemoizer.maxEntriesForTesting
     }
 
     nonisolated static func purgeMemoryCaches() async {

@@ -690,6 +690,22 @@ extension ContentViewModel {
                 )
             }
             guard waveformRequestID == result.requestID else {
+                // Terminal diagnostic (C2): a waveform extraction whose request
+                // was superseded (project/media switched, composition rebuilt)
+                // returns here silently — leaving an orphaned extraction with no
+                // terminal event in the log, and proving a stale publish was
+                // suppressed (its peaks never reach the model).
+                logAutomation(
+                    "waveform_load_superseded",
+                    fields: [
+                        "filename": .string(filename),
+                        "elapsed_ms": .int(result.elapsedMilliseconds),
+                        "cancelled": .bool(result.isCancelled),
+                        "peak_count": .int(result.waveform.waveform.count),
+                        "cache_source": .string(result.cacheSource),
+                        "status": .string("superseded_before_publish")
+                    ]
+                )
                 return
             }
             waveformLoadTask = nil
@@ -1036,6 +1052,17 @@ extension ContentViewModel {
             let currentSpeechRegion = waveformSpeechRegionSession.matches(result.speechRegion.requestID)
             guard currentWaveform || currentSpeechRegion else {
                 waveformSpeechRegionCombinedLoadTask = nil
+                logAutomation(
+                    "waveform_load_superseded",
+                    fields: [
+                        "filename": .string(filename),
+                        "source": .string("nle_multisource_composition"),
+                        "waveform_elapsed_ms": .int(result.waveform.elapsedMilliseconds),
+                        "peak_count": .int(result.waveform.waveform.waveform.count),
+                        "cancelled": .bool(result.waveform.isCancelled || result.speechRegion.isCancelled),
+                        "status": .string("superseded_before_publish")
+                    ]
+                )
                 return
             }
             waveformSpeechRegionCombinedLoadTask = nil
@@ -1119,6 +1146,10 @@ extension ContentViewModel {
         }
 
         func beginMediaLoadSession() -> MediaLoadSessionContext {
+            projectSwitchGeneration &+= 1
+            // A new switch invalidates any prior primary source-peak key; it is
+            // re-set only when a source with a known peak-cache key is attached.
+            nlePrimarySourceWaveformCacheKey = nil
             let metadataRequestID = UUID()
             self.metadataRequestID = metadataRequestID
             metadataLoadTask?.cancel()
@@ -1386,6 +1417,15 @@ extension ContentViewModel {
                     )
                 }
             } else {
+                if attemptNLECompositionWaveformSourceReuse(
+                    reason: reason,
+                    sourceID: sourceID,
+                    compositionCacheKey: cacheKey,
+                    asset: asset,
+                    waveformRequestID: waveformRequestID
+                ) {
+                    return
+                }
                 scheduleWaveformLoad(
                     from: asset,
                     sourceID: sourceID,
@@ -1393,6 +1433,101 @@ extension ContentViewModel {
                     requestID: waveformRequestID
                 )
             }
+        }
+
+        /// Source-space reuse (C3/C4/C5, gated by `AISS_NLE_WAVEFORM_SOURCE_REUSE`,
+        /// default off). When every video clip descends from one media instance
+        /// whose raw source peaks are already resident, synthesize the timeline
+        /// composition peaks from those source peaks (exact source→timeline frame
+        /// mapping over cut/gap/trim/reorder) instead of decoding the full
+        /// composition audio. Returns `true` once it owns `waveformRequestID` —
+        /// it either publishes the synthesized peaks or falls back to the full
+        /// decode itself. Returns `false` when reuse does not apply so the caller
+        /// performs the normal decode. A different / missing source aborts
+        /// synthesis, so wrong peaks can never reach the display.
+        @discardableResult
+        func attemptNLECompositionWaveformSourceReuse(
+            reason: String,
+            sourceID: String,
+            compositionCacheKey: String?,
+            asset: AVAsset,
+            waveformRequestID: UUID
+        ) -> Bool {
+            guard NLECompositionWaveformSynthesizer.isSourceReuseEnabled,
+                  let sourceKey = nlePrimarySourceWaveformCacheKey else {
+                return false
+            }
+            let clips = nleTimelineClips
+            let videoClips = clips.filter {
+                $0.kind == .video && $0.timelineEndFrame > $0.timelineStartFrame
+            }
+            let sourceInstanceIDs = Set(videoClips.map { $0.sourceInstanceID })
+            // Only the single-media-instance case is safe to reuse from one
+            // resident source; multi-source/multi-instance compositions decode.
+            guard !videoClips.isEmpty, sourceInstanceIDs.count == 1 else {
+                return false
+            }
+            let timelineFPS = nleTimelinePrimaryFPS
+            let timelineTotalFrames = max(videoState.totalFrames, nleTimelineTotalFrames)
+            let capturedRequestID = waveformRequestID
+            Task { [weak self] in
+                let residentSourcePeaks = await WaveformAsyncLoader.residentSourcePeaks(
+                    forCacheKey: sourceKey
+                )
+                await MainActor.run { [weak self] in
+                    guard let self, self.waveformRequestID == capturedRequestID else { return }
+                    if let residentSourcePeaks,
+                       let synthesis = NLECompositionWaveformSynthesizer.synthesize(
+                        clips: clips,
+                        timelineFPS: timelineFPS,
+                        timelineTotalFrames: timelineTotalFrames,
+                        sourcePeaks: { _ in residentSourcePeaks }
+                       ) {
+                        let result = WaveformAsyncLoader.makeResult(
+                            requestID: capturedRequestID,
+                            sourceID: sourceID,
+                            durationHint: self.videoState.duration > 0
+                                ? self.videoState.duration
+                                : synthesis.waveform.duration,
+                            fps: self.videoState.fps,
+                            waveform: synthesis.waveform,
+                            elapsedMilliseconds: 0,
+                            cacheHit: true,
+                            cacheSource: "nle_source_reuse"
+                        )
+                        self.logAutomation(
+                            "nle_multisource_waveform_source_reused",
+                            fields: [
+                                "reason": .string(reason),
+                                "source_cache_key": .string(sourceKey),
+                                "reused_clip_count": .int(synthesis.reusedClipCount),
+                                "gap_point_count": .int(synthesis.gapPointCount),
+                                "peak_count": .int(synthesis.waveform.waveform.count),
+                                "last_audible_point_index": .int(synthesis.lastAudiblePointIndex),
+                                "status": .string("synthesized_from_source")
+                            ]
+                        )
+                        self.applyWaveformLoadResult(result, filename: sourceID)
+                    } else {
+                        self.logAutomation(
+                            "nle_multisource_waveform_source_reuse_fallback",
+                            fields: [
+                                "reason": .string(reason),
+                                "source_cache_key": .string(sourceKey),
+                                "resident_source_peaks": .bool(residentSourcePeaks != nil),
+                                "status": .string("decoding_composition")
+                            ]
+                        )
+                        self.scheduleWaveformLoad(
+                            from: asset,
+                            sourceID: sourceID,
+                            cacheKey: compositionCacheKey,
+                            requestID: capturedRequestID
+                        )
+                    }
+                }
+            }
+            return true
         }
 
         func updateSpeechRegionLoadProgress(requestID: UUID, progress: Double) {

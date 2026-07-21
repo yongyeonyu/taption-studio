@@ -623,6 +623,15 @@ extension ContentViewModel {
         }
     }
 
+    /// Truthful player readiness: the current item exists AND its status is
+    /// `.readyToPlay`. Player existence alone is not readiness — a fresh
+    /// `AVPlayer` reports a non-nil player while `currentItem.status` is still
+    /// `.unknown` for the ~21 s the composition takes to reach ready in the
+    /// owner project-open log. Every `is_player_ready` field uses this.
+    static func nlePlayerIsReady(_ status: AVPlayerItem.Status?) -> Bool {
+        status == .readyToPlay
+    }
+
     static func nlePlayerTimeControlStatus(_ status: AVPlayer.TimeControlStatus?) -> String {
         switch status {
         case .paused?:
@@ -748,7 +757,7 @@ extension ContentViewModel {
                     "reason": .string(reason),
                     "clip_count": .int(clips.count),
                     "cache_key": .string(compositionCacheKey),
-                    "is_player_ready": .bool(player != nil),
+                    "is_player_ready": .bool(Self.nlePlayerIsReady(player?.currentItem?.status)),
                     "target_frame": .int(clampedFrame),
                     "starts_playback_when_ready": .bool(startsPlaybackWhenReady),
                     "preserves_existing_speech_ranges": .bool(preservesExistingSpeechRanges),
@@ -845,6 +854,9 @@ extension ContentViewModel {
 
         nleMultisourceCompositionGeneration += 1
         let generation = nleMultisourceCompositionGeneration
+        // Capture the project-switch token so a completion that lands after the
+        // user has switched to a different project publishes nothing (C1).
+        let rebuildProjectSwitchGeneration = projectSwitchGeneration
         if startsPlaybackWhenReady {
             pendingNLEMultisourcePlaybackGeneration = generation
             pendingNLEMultisourcePlaybackPreservesSelection = preservingSelectionForEditingOnPlaybackStart
@@ -864,6 +876,23 @@ extension ContentViewModel {
             videoClips.map { "\($0.timelineTrackType)|\($0.timelineTrackOrder)|\($0.timelineTrackID)" }
         ).count
         let startedAt = ProcessInfo.processInfo.systemUptime
+        // Terminal diagnostic for the previous-project / previous-edit composition
+        // task this rebuild supersedes. The prior cancel was silent, so an
+        // orphaned composition/player build (e.g. a project switched away before
+        // its player reached readyToPlay) left no terminal event in the log.
+        if let superseded = nleMultisourceCompositionInFlightRequest {
+            logAutomation(
+                "nle_multisource_composition_superseded",
+                fields: [
+                    "superseded_generation": .int(superseded.generation),
+                    "superseded_reason": .string(superseded.reason),
+                    "superseding_generation": .int(generation),
+                    "superseding_reason": .string(reason),
+                    "had_in_flight_task": .bool(nleMultisourceCompositionTask != nil),
+                    "status": .string("cancelled")
+                ]
+            )
+        }
         nleMultisourceCompositionTask?.cancel()
         nleMultisourceCompositionInFlightRequest = NLEMultisourceCompositionInFlightRequest(
             generation: generation,
@@ -943,6 +972,22 @@ extension ContentViewModel {
                 let compositionBuildElapsedMS = buildProduct.elapsedMilliseconds
                 await MainActor.run {
                     guard let self else { return }
+                    guard self.projectSwitchGeneration == rebuildProjectSwitchGeneration else {
+                        self.logAutomation(
+                            "nle_multisource_composition_rebuild_stale",
+                            fields: self.fieldsWithProjectOpenTrace([
+                                "reason": .string(reason),
+                                "generation": .int(generation),
+                                "current_generation": .int(self.nleMultisourceCompositionGeneration),
+                                "project_switch_generation": .int(rebuildProjectSwitchGeneration),
+                                "current_project_switch_generation": .int(self.projectSwitchGeneration),
+                                "clip_count": .int(clips.count),
+                                "status": .string("stale_project_result_ignored")
+                            ], context: projectOpenTraceContext)
+                        )
+                        self.clearNLEMultisourceCompositionInFlightRequest(generation: generation)
+                        return
+                    }
                     guard self.nleMultisourceCompositionGeneration == generation else {
                         self.logAutomation(
                             "nle_multisource_composition_rebuild_stale",
@@ -1054,7 +1099,7 @@ extension ContentViewModel {
                             "player_apply_elapsed_ms": .int(playerApplyElapsedMS),
                             "seek_apply_elapsed_ms": .int(seekElapsedMS),
                             "waveform_reload_schedule_elapsed_ms": .int(waveformReloadScheduleElapsedMS),
-                            "is_player_ready": .bool(self.player != nil),
+                            "is_player_ready": .bool(Self.nlePlayerIsReady(self.player?.currentItem?.status)),
                             "item_status": .string(Self.nlePlayerItemStatus(self.player?.currentItem?.status)),
                             "starts_playback_when_ready": .bool(completionStartsPlaybackWhenReady),
                             "status": .string("ok")
@@ -1111,7 +1156,7 @@ extension ContentViewModel {
                     "generation": .int(generation),
                     "clip_count": .int(clipCount),
                     "target_frame": .int(targetFrame),
-                    "is_player_ready": .bool(player != nil),
+                    "is_player_ready": .bool(itemStatus == "ready_to_play"),
                     "player_ready": .bool(itemStatus == "ready_to_play"),
                     "item_status": .string(itemStatus),
                     "time_control_status": .string(Self.nlePlayerTimeControlStatus(player?.timeControlStatus)),
@@ -1150,7 +1195,7 @@ extension ContentViewModel {
                             "generation": .int(generation),
                             "clip_count": .int(clipCount),
                             "target_frame": .int(targetFrame),
-                            "is_player_ready": .bool(self.player != nil),
+                            "is_player_ready": .bool(itemStatus == "ready_to_play"),
                             "player_ready": .bool(itemStatus == "ready_to_play"),
                             "item_status": .string(itemStatus),
                             "time_control_status": .string(Self.nlePlayerTimeControlStatus(self.player?.timeControlStatus)),
@@ -1177,7 +1222,7 @@ extension ContentViewModel {
                     "generation": .int(generation),
                     "clip_count": .int(clipCount),
                     "target_frame": .int(targetFrame),
-                    "is_player_ready": .bool(self.player != nil),
+                    "is_player_ready": .bool(itemStatus == "ready_to_play"),
                     "player_ready": .bool(itemStatus == "ready_to_play"),
                     "item_status": .string(itemStatus),
                     "time_control_status": .string(Self.nlePlayerTimeControlStatus(self.player?.timeControlStatus)),

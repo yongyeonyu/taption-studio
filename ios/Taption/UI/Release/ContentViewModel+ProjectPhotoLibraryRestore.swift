@@ -122,10 +122,15 @@ extension ContentViewModel {
             requestID: loadSession.metadataRequestID,
             status: Self.projectPhotoPlayerItemStatus(player?.currentItem?.status)
         )
+        let primarySourceCacheKey = "photo-library:\(requestedIdentifier)"
+        // Remember the source's peak-cache key so the NLE composition waveform
+        // can be synthesized from these resident source peaks on reopen instead
+        // of re-decoding the composition audio (gated, default off).
+        nlePrimarySourceWaveformCacheKey = primarySourceCacheKey
         scheduleWaveformLoad(
             from: video.asset,
             sourceID: video.displayName,
-            cacheKey: "photo-library:\(requestedIdentifier)",
+            cacheKey: primarySourceCacheKey,
             requestID: loadSession.waveformRequestID
         )
         markProjectOpenWaveformDeferredStartedIfNeeded(
@@ -161,7 +166,7 @@ extension ContentViewModel {
             fields: fieldsWithProjectOpenTrace([
                 "project": .string(AutomationLogger.pathTail(projectURL)),
                 "filename": .string(video.displayName),
-                "is_player_ready": .bool(player != nil),
+                "is_player_ready": .bool(player?.currentItem?.status == .readyToPlay),
                 "item_status": .string(Self.projectPhotoPlayerItemStatus(player?.currentItem?.status)),
                 "time_control_status": .string(Self.projectPhotoTimeControlStatus(player?.timeControlStatus)),
                 "reason_for_waiting": .string(player?.reasonForWaitingToPlay?.rawValue ?? "none"),
@@ -206,7 +211,7 @@ extension ContentViewModel {
                     "source": .string("photo_library_project"),
                     "nle_video_clip_count": .int(projectVideoClipCount),
                     "nle_runtime_attached_clip_count": .int(attachedClipCount),
-                    "is_player_ready": .bool(player != nil),
+                    "is_player_ready": .bool(itemStatus == "ready_to_play"),
                     "player_ready": .bool(itemStatus == "ready_to_play"),
                     "item_status": .string(itemStatus),
                     "time_control_status": .string(Self.projectPhotoTimeControlStatus(player?.timeControlStatus)),
@@ -246,7 +251,7 @@ extension ContentViewModel {
                             "source": .string("photo_library_project"),
                             "nle_video_clip_count": .int(projectVideoClipCount),
                             "nle_runtime_attached_clip_count": .int(attachedClipCount),
-                            "is_player_ready": .bool(self.player != nil),
+                            "is_player_ready": .bool(itemStatus == "ready_to_play"),
                             "player_ready": .bool(itemStatus == "ready_to_play"),
                             "item_status": .string(itemStatus),
                             "time_control_status": .string(Self.projectPhotoTimeControlStatus(self.player?.timeControlStatus)),
@@ -274,7 +279,7 @@ extension ContentViewModel {
                     "source": .string("photo_library_project"),
                     "nle_video_clip_count": .int(projectVideoClipCount),
                     "nle_runtime_attached_clip_count": .int(attachedClipCount),
-                    "is_player_ready": .bool(self.player != nil),
+                    "is_player_ready": .bool(itemStatus == "ready_to_play"),
                     "player_ready": .bool(itemStatus == "ready_to_play"),
                     "item_status": .string(itemStatus),
                     "time_control_status": .string(Self.projectPhotoTimeControlStatus(self.player?.timeControlStatus)),

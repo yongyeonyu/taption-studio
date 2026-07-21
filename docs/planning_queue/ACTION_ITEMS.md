@@ -632,6 +632,27 @@ phasing and guardrails: `docs/planning_queue/subtitle_learning_feature_design_20
 
 ### Runtime optimization execution queue
 
+#### Project-open waveform lifecycle + source-space reuse (candidate `01.03.91` (423), Dex-gated) — 2026-07-22
+
+Grounded in owner iPad log
+`ios/Reports/Automation/owner-current-file-open-delay-20260722/20260722-012913-ipad-current-file-open-delay-latest.jsonl`
+(open of `taption-heydealer-first180s_1.fcpxml`: ready_to_play ~21.7 s, waveform
+~51.6 s `cache_hit=false`, prior extraction orphaned with no terminal event).
+Candidate on branch `kpd/project-open-waveform-reuse` (off `origin/main@714369dbf`),
+NOT merged to `main`:
+
+- `projectSwitchGeneration` stale-guard so a previous project's late
+  composition/player completion publishes nothing (stale publish 0).
+- Terminal diagnostics `nle_multisource_composition_superseded` /
+  `waveform_load_superseded` on the previously-silent supersede paths.
+- `is_player_ready` = `currentItem.status == .readyToPlay` at every NLE/photo-restore log site.
+- Pure `NLECompositionWaveformSynthesizer` (source→timeline peak mapping over
+  cut/gap/trim/reorder, different-source isolation), wired behind
+  `AISS_NLE_WAVEFORM_SOURCE_REUSE` (default off); 421 parallel-decode flag +
+  serial fallback preserved.
+- Focused unit tests added; device open-delay improvement UNVERIFIED (default-off
+  reuse path pending Dex device measurement).
+
 This section is the sole active owner of the remaining runtime optimization
 work. The former standalone worklist was consolidated here and deleted on
 `2026-07-13`. Completed execution items were removed after checking current
