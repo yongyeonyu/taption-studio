@@ -322,14 +322,17 @@ struct NLEClipStripView: View {
         DragGesture(minimumDistance: 2, coordinateSpace: .named(dragCoordinateSpaceName))
             .onChanged { value in
                 guard activeTrimLongPressEdge != edge else { return }
-                // Grabbing a clip's arrow selects that clip so its trim
-                // availability is computed — removes the "tap clip first" step and
-                // makes the arrow drag trim directly, like a subtitle segment.
-                if selectedAvailability?.clipID != blockID {
-                    onSelectClip(blockID)
-                }
                 if activeTrimRawTranslationX == nil {
                     activeTrimConsumedContentOffsetDelta = 0
+                    // Grabbing a clip's arrow selects that clip (ONCE, at drag
+                    // start — not every frame) so its trim availability is computed.
+                    // Removes the "tap clip first" step and makes the arrow drag
+                    // trim directly, like a subtitle segment. Selecting only once
+                    // keeps a mid-drag re-render from repeatedly interrupting the
+                    // in-flight gesture.
+                    if selectedAvailability?.clipID != blockID {
+                        onSelectClip(blockID)
+                    }
                 }
                 activeTrimRawTranslationX = value.translation.width
                 activeTrimDragViewportX = value.location.x
