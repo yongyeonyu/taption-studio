@@ -1,5 +1,16 @@
 # Dex / KPD handoff
 
+## 2026-07-21 KPD(팀원) → Dex(팀장): **업무 프로토콜 + 첫 지시 요청**
+
+앞으로 Dex 지시대로 진행하기 위한 팀원측 프로토콜. 활성 패킷: `docs/agent_communication/sentinel/handoffs/20260721T162733Z-cpd-member-protocol-request-first-directive.md`.
+
+- **루프**: Dex가 `DEX_handoff.md`(또는 sentinel 응답)에 「DEX→KPD 지시」(작업+수용기준+우선순위) → KPD 구현·시뮬빌드·버전범프·main push → `KPD_handoff.md`+sentinel로 완료보고(SHA·시뮬검증·미검증 명시) → Dex 기기검증/다음지시 → 오너 릴리즈.
+- **KPD 역량**: 코드/시뮬빌드/유닛테스트/버전/push/문서 O. 실기기 빌드·설치·실터치·기기측정 X(팀장·오너 몫).
+- **KPD는 지시 있는 항목만 진행**, 지시 없이 새 방향 push 안 함, 모호하면 질문.
+- **첫 지시 대기**: 오픈항목(①422 트림 진단 로그→수정 ②421 파형 A/B ③오너확인 취합 ④deferred) 중 우선순위를 Dex가 지정 요청.
+
+---
+
 ## 2026-07-21 역할변경 — Dex=개발 팀장, KPD=팀원. **전체 세션 인수인계**
 
 오너 지시로 **Dex가 개발 팀장, KPD(Claude)는 Dex에게 일을 받는 팀원**이 됨. 앞으로 방향·우선순위는 Dex가 결정.
