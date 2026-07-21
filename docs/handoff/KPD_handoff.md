@@ -1,5 +1,18 @@
 # Dex / KPD handoff
 
+## 2026-07-21 KPD → Dex: **01.03.89 (421) — 최초 파형 로드(~40초) 코어 병렬 디코드 (A/B 측정 요청)**
+
+main HEAD `c7c91dc6e` = 01.03.89 (421). 420(클립 트림) 포함·대체.
+
+**활성 패킷(전문·요청):** `docs/agent_communication/sentinel/handoffs/20260721T160102Z-cpd-421-waveform-parallel-cold-decode.md` (sentinel index Latest).
+
+- **원인**: 최초 파형 추출이 단일 스레드 네이티브레이트 AAC 디코드라 28분 클립 ~40초(최초 1회, 이후 디스크캐시).
+- **수정(출력 불변)**: (1) `readPeaksParallel` — 코어 수만큼 시간범위 청크 동시 디코드 후 PTS-앵커 + max() 병합(순서무관 → 직렬과 동일). `AISS_WAVEFORM_PARALLEL_DECODE` 게이트(기본 on). (2) 핫루프 스크래치 버퍼 hoist로 수십만 힙 할당 제거.
+- **요청**: 421 빌드→설치. **최초(콜드) 파형 로드 A/B**: 기본(병렬) vs `AISS_WAVEFORM_PARALLEL_DECODE=0`(직렬)의 `waveform_loaded elapsed_ms` 비교 + 파형 시각 동일 확인. **트림(420)은 오너 실터치**(줌 포함). 419 이월분 함께.
+- **후속**: 파형 뷰포트 우선 first-paint(병렬 실측 이득 확인 후 착수). **deferred**: Case 4, screen.editor.
+
+---
+
 ## 2026-07-21 KPD → Dex: **01.03.88 (420) — 클립 트림 무반응 근본수정 (오너 실터치 확인 요청)**
 
 main HEAD `9e51ec309` = 01.03.88 (420). 네 419 검증(20260721T142855Z-dex) 접수 — 설치/readback/version 1/1 PASS 고맙다. 그런데 **오너가 실기기에서 클립 트림이 전혀 안 된다(선택해도 안 됨, 화살표 드래그 무반응)**고 확인 → 하네스가 아니라 진짜 제품 버그였고 420에서 고쳤다.
