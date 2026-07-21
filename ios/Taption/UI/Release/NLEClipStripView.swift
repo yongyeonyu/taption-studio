@@ -229,33 +229,31 @@ struct NLEClipStripView: View {
                 isSelected: block.isSelected,
                 isPlaying: isPlaying
             ) {
-                if let selectedAvailability,
-                   selectedAvailability.clipID == block.id {
-                    clipTrimDragHandles(
-                        totalFrames: max(totalFrames, block.timelineEndFrame),
-                        visualWidth: visualWidth
-                    )
-                    .frame(
-                        width: visualWidth,
-                        height: trimHandleSurfaceHeight,
-                        alignment: .center
-                    )
-                    .zIndex(2)
-                } else {
-                    clipTrimInactiveHandles(visualWidth: visualWidth)
-                        .zIndex(1)
-                }
+                // Owner 2026-07-21: trim like a subtitle segment — every clip's
+                // arrows are directly draggable (no "tap clip to select first").
+                // The drag auto-selects the clip it is on (see clipTrimDragGesture).
+                clipTrimDragHandles(
+                    blockID: block.id,
+                    totalFrames: max(totalFrames, block.timelineEndFrame),
+                    visualWidth: visualWidth
+                )
+                .frame(
+                    width: visualWidth,
+                    height: trimHandleSurfaceHeight,
+                    alignment: .center
+                )
+                .zIndex(2)
             }
         }
         .frame(width: hitWidth, height: trimHandleSurfaceHeight, alignment: .top)
         .position(x: geometry.centerX, y: trimHandleSurfaceHeight / 2)
     }
 
-    private func clipTrimDragHandles(totalFrames: Int, visualWidth: CGFloat) -> some View {
+    private func clipTrimDragHandles(blockID: String, totalFrames: Int, visualWidth: CGFloat) -> some View {
         HStack(spacing: 0) {
-            clipTrimDragHandle(edge: .leading, totalFrames: totalFrames)
+            clipTrimDragHandle(blockID: blockID, edge: .leading, totalFrames: totalFrames)
             Spacer(minLength: 0)
-            clipTrimDragHandle(edge: .trailing, totalFrames: totalFrames)
+            clipTrimDragHandle(blockID: blockID, edge: .trailing, totalFrames: totalFrames)
         }
         .frame(width: visualWidth, height: trimHandleSurfaceHeight, alignment: .center)
         .padding(.horizontal, 1)
@@ -274,6 +272,7 @@ struct NLEClipStripView: View {
     }
 
     private func clipTrimDragHandle(
+        blockID: String,
         edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
         totalFrames: Int
     ) -> some View {
@@ -283,10 +282,9 @@ struct NLEClipStripView: View {
             phase: trimPhase
         )
             .contentShape(Rectangle())
-            .highPriorityGesture(clipTrimDragGesture(edge: edge, totalFrames: totalFrames))
+            .highPriorityGesture(clipTrimDragGesture(blockID: blockID, edge: edge, totalFrames: totalFrames))
             .simultaneousGesture(clipTrimMergeProposalGesture(edge: edge, totalFrames: totalFrames))
             .simultaneousGesture(clipPreviousGapDoubleTapGesture(edge: edge))
-            .simultaneousGesture(clipTrimArmTapGesture(edge: edge))
             .accessibilityLabel(edge == .leading ? "Trim clip leading edge" : "Trim clip trailing edge")
             .accessibilityValue(trimPhase.accessibilityValue)
             .accessibilityIdentifier(edge == .leading ? "handle.nle_clip.leading.trim" : "handle.nle_clip.trailing.trim")
@@ -317,12 +315,19 @@ struct NLEClipStripView: View {
     }
 
     private func clipTrimDragGesture(
+        blockID: String,
         edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
         totalFrames: Int
     ) -> some Gesture {
         DragGesture(minimumDistance: 2, coordinateSpace: .named(dragCoordinateSpaceName))
             .onChanged { value in
                 guard activeTrimLongPressEdge != edge else { return }
+                // Grabbing a clip's arrow selects that clip so its trim
+                // availability is computed — removes the "tap clip first" step and
+                // makes the arrow drag trim directly, like a subtitle segment.
+                if selectedAvailability?.clipID != blockID {
+                    onSelectClip(blockID)
+                }
                 if activeTrimRawTranslationX == nil {
                     activeTrimConsumedContentOffsetDelta = 0
                 }
