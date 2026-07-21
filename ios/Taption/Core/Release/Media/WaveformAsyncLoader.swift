@@ -564,6 +564,47 @@ final class WaveformDecodeCounters: @unchecked Sendable {
     }
 }
 
+/// Process-scoped snapshot of the last source-reuse stage timing (source-wait /
+/// synthesis / end-to-end, in milliseconds), captured at the real reuse-completion
+/// boundary so the run-scoped `nle_waveform_decode_counts` diagnostic can surface
+/// the reuse stage costs alongside the decode counts. Reset per media-load session
+/// (so a non-reuse open reports zero, not a stale prior reuse). A single
+/// lock-guarded write per completed reuse is far off any frame hot path.
+final class NLEWaveformReuseTimingSnapshot: @unchecked Sendable {
+    static let shared = NLEWaveformReuseTimingSnapshot()
+
+    private let lock = NSLock()
+    private var recorded = false
+    private var sourceWaitMS = 0
+    private var synthesisMS = 0
+    private var endToEndMS = 0
+
+    func record(sourceWaitMS: Int, synthesisMS: Int, endToEndMS: Int) {
+        lock.lock()
+        recorded = true
+        self.sourceWaitMS = max(0, sourceWaitMS)
+        self.synthesisMS = max(0, synthesisMS)
+        self.endToEndMS = max(0, endToEndMS)
+        lock.unlock()
+    }
+
+    /// (recorded, sourceWaitMS, synthesisMS, endToEndMS). `recorded` is false when
+    /// no reuse completed this session — the diagnostic then reports source/synth 0.
+    func current() -> (recorded: Bool, sourceWaitMS: Int, synthesisMS: Int, endToEndMS: Int) {
+        lock.lock(); defer { lock.unlock() }
+        return (recorded, sourceWaitMS, synthesisMS, endToEndMS)
+    }
+
+    func reset() {
+        lock.lock()
+        recorded = false
+        sourceWaitMS = 0
+        synthesisMS = 0
+        endToEndMS = 0
+        lock.unlock()
+    }
+}
+
 enum WaveformAsyncLoader {
     /// Wraps a real extractor invocation so the process-scoped decode counters
     /// bump exactly around an actual decode boundary (F12). Only the branches that

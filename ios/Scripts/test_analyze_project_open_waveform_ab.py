@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
-"""Locks the project-open waveform A/B analyzer's fail-closed gates.
+"""Locks the project-open waveform A/B analyzer's fail-closed gates (PR19 rev11).
 
-Covers the happy 12-run pass plus the four contradictions the analyzer must catch
+Covers the happy 12-run pass plus every contradiction the analyzer must catch
 before any reuse-default promotion: wrong fixture hash, wrong cue count, a
-zero-execution run, and a decode-count contradiction of the A/B claim.
+zero-execution run, a decode-count contradiction of the A/B claim, an actual
+duration / nominal-FPS mismatch, a missing covariate (heartbeat / RSS / thermal),
+a missing milestone (player-ready / waveform-visible), and a missing or duplicated
+lifecycle event on the designated ON run. Null is not proof.
 """
 from __future__ import annotations
 
@@ -18,6 +21,9 @@ import unittest
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ANALYZER = REPO_ROOT / "ios/Scripts/analyze_project_open_waveform_ab.py"
 
+CANONICAL_DURATION = 1800.021333
+CANONICAL_FPS = "60000/1001"
+
 
 def sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
@@ -30,15 +36,24 @@ def make_srt(cue_count: int) -> bytes:
     return ("\n".join(blocks) + "\n").encode("utf-8")
 
 
-def decode_count_event(reuse_flag: str, cold: bool) -> dict:
+def decode_count_event(reuse_flag: str, cold: bool, *,
+                       composition_override: int | None = None) -> dict:
     on = reuse_flag == "1"
     comp = 0 if on else (1 if cold else 0)
+    if composition_override is not None:
+        comp = composition_override
     src = 1 if (on or cold) else 0
     return {
         "event": "nle_waveform_decode_counts",
         "reason": "waveform_visible",
         "reuse_enabled": on,
+        "reuse_flag_raw": reuse_flag,
+        "reuse_flag_source": "environment",
+        "reuse_source_applicable": True,
+        "reuse_outcome": "reused" if on else "disabled",
+        "reuse_cache_source": "nle_source_reuse" if on else "extracted",
         "source_cache_key_present": True,
+        "source_cache_key_length": 42,
         "source_cache_identity_hash": "deadbeef",
         "source_decode_started": src,
         "source_decode_completed": src,
@@ -50,37 +65,65 @@ def decode_count_event(reuse_flag: str, cold: bool) -> dict:
         "subtitle_count": 1000,
         "waveform_point_count": 172800,
         "waveform_points_per_second": 96.0,
+        "source_wait_ms": 12,
+        "synthesis_ms": 8,
+        "end_to_end_ms": 1234,
         "status": "emitted",
     }
 
 
-def write_run_log(path: Path, reuse_flag: str, cold: bool, *, executed: bool = True,
-                  composition_override: int | None = None) -> None:
-    events = []
-    if executed:
-        event = decode_count_event(reuse_flag, cold)
-        if composition_override is not None:
-            event["composition_decode_completed"] = composition_override
-            event["composition_decode_started"] = composition_override
-        events.append(event)
-        events.append({"event": "waveform_loaded", "peak_count": 172800})
-        events.append({"event": "ui_heartbeat", "interval_ms": 8.0})
-        events.append({"event": "ui_heartbeat", "interval_ms": 16.0})
-    else:
-        # A launch that never opened the project — only a boot marker.
-        events.append({"event": "app_launched"})
+def full_run_events(reuse_flag: str, cold: bool, index: int, *,
+                    lifecycle: bool = False,
+                    fps_numerator: int = 60000, fps_denominator: int = 1001,
+                    duration: float = CANONICAL_DURATION,
+                    cue_count: int = 1000,
+                    composition_override: int | None = None,
+                    drop: set[str] | None = None,
+                    lifecycle_events: list[str] | None = None) -> list[dict]:
+    drop = drop or set()
+    events: list[dict] = []
+
+    def add(name: str, event: dict) -> None:
+        if name not in drop:
+            events.append(event)
+
+    add("decode", decode_count_event(reuse_flag, cold,
+                                      composition_override=composition_override))
+    add("identity", {
+        "event": "project_open_waveform_ab_identity",
+        "run_id": f"run-{index}", "session_id": f"S-{index}",
+        "media_sha256": "x", "subtitle_sha256": "y",
+        "subtitle_cue_count": cue_count,
+        "measured_duration_seconds": duration,
+        "measured_nominal_fps": f"{fps_numerator}/{fps_denominator}",
+        "measured_nominal_fps_numerator": fps_numerator,
+        "measured_nominal_fps_denominator": fps_denominator,
+        "clip_count": 3,
+    })
+    add("player_ready", {"event": "project_open_player_ready", "wall_ms": 420.0})
+    add("waveform_visible", {"event": "project_open_waveform_visible", "wall_ms": 1400.0})
+    add("terminal", {"event": "waveform_loaded", "peak_count": 172800})
+    add("heartbeat", {"event": "ui_heartbeat_summary", "sample_count": 12,
+                      "p50_ms": 8.0, "p95_ms": 16.0, "max_ms": 20.0})
+    add("rss", {"event": "process_rss_sample", "rss_kb": 512000})
+    add("covariate", {"event": "resource_covariate",
+                      "thermal_state": "nominal", "memory_pressure": "normal"})
+    if lifecycle:
+        for name in (lifecycle_events if lifecycle_events is not None
+                     else ["project_closed", "project_switched", "app_will_terminate"]):
+            events.append({"event": name})
+    return events
+
+
+def write_events(path: Path, events: list[dict]) -> None:
     with path.open("w", encoding="utf-8") as handle:
         for event in events:
             handle.write(json.dumps(event) + "\n")
 
 
-CANONICAL_DURATION = 1800.021333
-CANONICAL_FPS = "60000/1001"
-
-
 def build_manifest(tmp: Path, *, media_bytes: bytes, srt_bytes: bytes,
                    expected_media_sha: str, expected_srt_sha: str,
-                   expected_cue_count: int, mutate=None) -> Path:
+                   expected_cue_count: int, run_mutator=None, mutate=None) -> Path:
     media = tmp / "canonical.mp4"
     srt = tmp / "canonical.srt"
     media.write_bytes(media_bytes)
@@ -93,11 +136,22 @@ def build_manifest(tmp: Path, *, media_bytes: bytes, srt_bytes: bytes,
             for cold in (True, False):
                 index += 1
                 group = ("off" if reuse_flag == "0" else "on") + ("_cold" if cold else "_warm")
+                designated = index == 12
                 log = tmp / f"run-{index}.jsonl"
-                write_run_log(log, reuse_flag, cold)
+                kwargs: dict = {}
+                if run_mutator:
+                    kwargs = run_mutator(index, reuse_flag, cold) or {}
+                # A mutator may force lifecycle emission onto a non-designated run
+                # to prove the contamination gate; the manifest still designates
+                # only index 12.
+                run_lifecycle = kwargs.pop("lifecycle", designated)
+                events = full_run_events(reuse_flag, cold, index,
+                                         lifecycle=run_lifecycle, **kwargs)
+                write_events(log, events)
                 runs.append({
                     "index": index, "group": group, "reuse_flag": reuse_flag,
-                    "rep": rep, "cold": cold, "log": log.name,
+                    "rep": rep, "cold": cold, "lifecycle_assert": designated,
+                    "log": log.name,
                 })
 
     manifest = {
@@ -145,7 +199,6 @@ class ProjectOpenWaveformABAnalyzerTests(unittest.TestCase):
             report = json.loads(result.stdout)
             self.assertTrue(report["pass"])
             self.assertEqual(len(report["runs"]), 12)
-            # OFF cold decoded the composition; ON never did.
             self.assertEqual(report["groups"]["on_cold"]["composition_decode_completed_total"], 0)
             self.assertEqual(report["groups"]["on_warm"]["composition_decode_completed_total"], 0)
             self.assertGreaterEqual(
@@ -176,38 +229,138 @@ class ProjectOpenWaveformABAnalyzerTests(unittest.TestCase):
             tmp = Path(d)
             manifest_path = self._base(tmp)
             manifest = json.loads(manifest_path.read_text())
-            # Wipe one run's log of any decode evidence.
             victim = tmp / manifest["runs"][5]["log"]
-            write_run_log(victim, manifest["runs"][5]["reuse_flag"],
-                          manifest["runs"][5]["cold"], executed=False)
+            write_events(victim, [{"event": "app_launched"}])
             result = run_analyzer(manifest_path)
             self.assertEqual(result.returncode, 1)
             self.assertIn("zero-execution", result.stderr)
 
     def test_reuse_on_but_composition_decoded_fails_closed(self) -> None:
         with tempfile.TemporaryDirectory() as d:
-            tmp = Path(d)
-            manifest_path = self._base(tmp)
-            manifest = json.loads(manifest_path.read_text())
-            on_run = next(r for r in manifest["runs"] if r["reuse_flag"] == "1")
-            write_run_log(tmp / on_run["log"], "1", on_run["cold"],
-                          composition_override=1)
-            result = run_analyzer(manifest_path)
+            def mutator(index, reuse_flag, cold):
+                return {"composition_override": 1} if reuse_flag == "1" else {}
+            manifest = self._base(Path(d), run_mutator=mutator)
+            result = run_analyzer(manifest)
             self.assertEqual(result.returncode, 1)
             self.assertIn("decode contradiction", result.stderr)
 
     def test_off_cold_never_decoded_composition_fails_closed(self) -> None:
         with tempfile.TemporaryDirectory() as d:
-            tmp = Path(d)
-            manifest_path = self._base(tmp)
-            manifest = json.loads(manifest_path.read_text())
-            off_cold = next(
-                r for r in manifest["runs"] if r["reuse_flag"] == "0" and r["cold"]
-            )
-            write_run_log(tmp / off_cold["log"], "0", True, composition_override=0)
-            result = run_analyzer(manifest_path)
+            def mutator(index, reuse_flag, cold):
+                return {"composition_override": 0} if (reuse_flag == "0" and cold) else {}
+            manifest = self._base(Path(d), run_mutator=mutator)
+            result = run_analyzer(manifest)
             self.assertEqual(result.returncode, 1)
             self.assertIn("decode contradiction", result.stderr)
+
+    def test_duration_mismatch_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            def mutator(index, reuse_flag, cold):
+                return {"duration": 1799.0} if index == 4 else {}
+            manifest = self._base(Path(d), run_mutator=mutator)
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("duration mismatch", result.stderr)
+
+    def test_fps_mismatch_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            def mutator(index, reuse_flag, cold):
+                return {"fps_numerator": 30, "fps_denominator": 1} if index == 7 else {}
+            manifest = self._base(Path(d), run_mutator=mutator)
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("fps mismatch", result.stderr)
+
+    def test_missing_heartbeat_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            def mutator(index, reuse_flag, cold):
+                return {"drop": {"heartbeat"}} if index == 3 else {}
+            manifest = self._base(Path(d), run_mutator=mutator)
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("heartbeat", result.stderr)
+
+    def test_missing_rss_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            def mutator(index, reuse_flag, cold):
+                return {"drop": {"rss"}} if index == 2 else {}
+            manifest = self._base(Path(d), run_mutator=mutator)
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("rss_peak_kb", result.stderr)
+
+    def test_missing_thermal_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            def mutator(index, reuse_flag, cold):
+                return {"drop": {"covariate"}} if index == 5 else {}
+            manifest = self._base(Path(d), run_mutator=mutator)
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1)
+            self.assertTrue(
+                "thermal_state" in result.stderr or "memory_pressure" in result.stderr
+            )
+
+    def test_missing_player_ready_milestone_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            def mutator(index, reuse_flag, cold):
+                return {"drop": {"player_ready"}} if index == 1 else {}
+            manifest = self._base(Path(d), run_mutator=mutator)
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("player_ready_ms", result.stderr)
+
+    def test_missing_waveform_visible_milestone_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            def mutator(index, reuse_flag, cold):
+                return {"drop": {"waveform_visible"}} if index == 6 else {}
+            manifest = self._base(Path(d), run_mutator=mutator)
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("waveform_visible_ms", result.stderr)
+
+    def test_lifecycle_missing_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            def mutator(index, reuse_flag, cold):
+                return {"lifecycle_events": ["project_closed"]} if index == 12 else {}
+            manifest = self._base(Path(d), run_mutator=mutator)
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("lifecycle contradiction", result.stderr)
+
+    def test_lifecycle_duplicate_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            def mutator(index, reuse_flag, cold):
+                if index == 12:
+                    return {"lifecycle_events": [
+                        "project_closed", "project_closed",
+                        "project_switched", "app_will_terminate",
+                    ]}
+                return {}
+            manifest = self._base(Path(d), run_mutator=mutator)
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("lifecycle contradiction", result.stderr)
+
+    def test_lifecycle_on_non_designated_run_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            # Force a lifecycle event onto a run the manifest does not designate.
+            def mutator(index, reuse_flag, cold):
+                if index == 8:
+                    return {"lifecycle": True, "lifecycle_events": ["project_closed"]}
+                return {}
+            # full_run_events only emits lifecycle when lifecycle=True; the manifest
+            # marks only index 12 as designated, so index 8 becomes contamination.
+            media_bytes = b"canonical-mp4-bytes"
+            srt_bytes = make_srt(1000)
+            manifest = build_manifest(
+                Path(d), media_bytes=media_bytes, srt_bytes=srt_bytes,
+                expected_media_sha=sha256_bytes(media_bytes),
+                expected_srt_sha=sha256_bytes(srt_bytes),
+                expected_cue_count=1000, run_mutator=mutator,
+            )
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("lifecycle contradiction", result.stderr)
 
 
 if __name__ == "__main__":

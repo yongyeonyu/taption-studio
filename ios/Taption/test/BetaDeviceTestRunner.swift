@@ -323,6 +323,11 @@ extension ContentViewModel {
                 configuration: configuration,
                 proofLogger: proofLogger
             )
+        case .projectOpenWaveformAB:
+            await performProjectOpenWaveformABBetaDeviceTest(
+                configuration: configuration,
+                proofLogger: proofLogger
+            )
         case .speechRecognition:
             await performSpeechRecognitionBetaDeviceTest(
                 configuration: configuration,

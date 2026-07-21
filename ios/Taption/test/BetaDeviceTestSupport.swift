@@ -30,6 +30,7 @@ nonisolated enum BetaDeviceTestPlan: String {
     case av1CancelCleanup = "av1_cancel_cleanup"
     case interactionPerformance = "interaction_performance"
     case shiftArrowTextSelection = "shift_arrow_text_selection"
+    case projectOpenWaveformAB = "project_open_waveform_ab"
 }
 
 nonisolated enum BetaDeviceTestRequiredInterfaceOrientation: String {

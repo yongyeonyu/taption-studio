@@ -25,9 +25,19 @@
 # Dex can prove "12 launches, exactly one build/install, no unintended repetition"
 # before connecting USB.
 #
-# This script performs NO USB/device work in plan-only mode. The live path shells
-# out to run_beta_device_test.sh once per launch; the owner/Dex runs that on a
-# connected device.
+# The LIVE path actually drives the 12 launches: it requires a connected DEVICE_ID
+# plus the canonical MP4/SRT fixture, then shells to run_beta_device_test.sh once
+# per launch (TEST_PLAN=project_open_waveform_ab) — exactly one build/install on
+# the first launch, every warm launch reusing its paired cold's staged remote
+# media (SKIP_BUILD=1 SKIP_MEDIA_COPY=1 into the SAME remote namespace), the single
+# designated ON run additionally executing the close/project-switch/exit lifecycle
+# — preserving every launch's command, log, metadata and a run manifest, then
+# automatically invokes analyze_project_open_waveform_ab.py over the collected
+# logs. It does not defer the driver back to a human: the only thing it cannot do
+# itself is physically connect the USB device.
+#
+# RUN_BETA_DEVICE_TEST_BIN overrides the per-launch executable (a test seam); it
+# defaults to run_beta_device_test.sh.
 
 set -euo pipefail
 
@@ -51,11 +61,16 @@ fi
 # Canonical immutable fixture (staged remote media). The analyzer re-verifies
 # these hashes/counts from the actual staged files and per-run logs; they are
 # repeated here only so a live run refuses to stage the wrong media.
-CANONICAL_MEDIA_SHA256="230239ebfb408d04ba1fae3edc15e64818448d9f606937b3742b2ff8ed350dae"
-CANONICAL_SUBTITLE_SHA256="24e8386eaa6b9643cb17ff4f5d46378ac7393756e408bbb5d92100a59c30c82d"
-CANONICAL_DURATION_SECONDS="1800.021333"
-CANONICAL_SUBTITLE_COUNT="1000"
-CANONICAL_SOURCE_FPS="60000/1001"
+# The pins default to the immutable canonical fixture identity. They are
+# overridable only so the host-side driver test can drive the full pipeline
+# against a synthetic fixture; the analyzer and the in-app plan each re-verify the
+# real hashes independently (the in-app plan against its own Swift-side constants),
+# so an override cannot make a live device run pass on the wrong media.
+CANONICAL_MEDIA_SHA256="${CANONICAL_MEDIA_SHA256:-230239ebfb408d04ba1fae3edc15e64818448d9f606937b3742b2ff8ed350dae}"
+CANONICAL_SUBTITLE_SHA256="${CANONICAL_SUBTITLE_SHA256:-24e8386eaa6b9643cb17ff4f5d46378ac7393756e408bbb5d92100a59c30c82d}"
+CANONICAL_DURATION_SECONDS="${CANONICAL_DURATION_SECONDS:-1800.021333}"
+CANONICAL_SUBTITLE_COUNT="${CANONICAL_SUBTITLE_COUNT:-1000}"
+CANONICAL_SOURCE_FPS="${CANONICAL_SOURCE_FPS:-60000/1001}"
 
 RUN_STAMP="${RUN_STAMP:-plan}"
 OUTPUT_DIR="${OUTPUT_DIR:-$ROOT_DIR/Reports/BetaDeviceTest/project-open-waveform-ab-$RUN_STAMP}"
@@ -124,14 +139,153 @@ if [[ "$PLAN_ONLY" == "1" ]]; then
   exit 0
 fi
 
-# ---- Live device path (owner/Dex, connected device) -------------------------
+# ---- Live device path (connected device) ------------------------------------
+RUN_BETA_DEVICE_TEST_BIN="${RUN_BETA_DEVICE_TEST_BIN:-$SCRIPT_DIR/run_beta_device_test.sh}"
+CANONICAL_MEDIA_PATH="${CANONICAL_MEDIA_PATH:-}"
+CANONICAL_SUBTITLE_PATH="${CANONICAL_SUBTITLE_PATH:-}"
+REMOTE_NAMESPACE_ROOT="${REMOTE_NAMESPACE_ROOT:-Library/Caches/TaptionBetaDeviceTest}"
+
+if [[ -z "${DEVICE_ID:-}" ]]; then
+  echo "DEVICE_ID is not set. The live 12-launch A/B needs a connected device." >&2
+  echo "Set DEVICE_ID=<device-id> (see: xcrun devicectl list devices), or run with" >&2
+  echo "PLAN_ONLY=1 / --dry-run to only emit the launch plan." >&2
+  exit 2
+fi
+if [[ -z "$CANONICAL_MEDIA_PATH" || ! -f "$CANONICAL_MEDIA_PATH" ]]; then
+  echo "CANONICAL_MEDIA_PATH must point at the canonical MP4 fixture: '$CANONICAL_MEDIA_PATH'" >&2
+  exit 2
+fi
+if [[ -z "$CANONICAL_SUBTITLE_PATH" || ! -f "$CANONICAL_SUBTITLE_PATH" ]]; then
+  echo "CANONICAL_SUBTITLE_PATH must point at the canonical SRT fixture: '$CANONICAL_SUBTITLE_PATH'" >&2
+  exit 2
+fi
+
 mkdir -p "$OUTPUT_DIR"
 printf '%s\n' "$PLAN_JSON" > "$OUTPUT_DIR/plan.json"
+COMMANDS_LOG="$OUTPUT_DIR/commands.log"
+: > "$COMMANDS_LOG"
 
-echo "Live 12-launch A/B is a device operation and is intentionally not run here." >&2
-echo "Each launch shells to run_beta_device_test.sh with the plan's flags:" >&2
-echo "  AISS_NLE_WAVEFORM_SOURCE_REUSE=<reuse_flag> SKIP_BUILD=<skip_build> SKIP_MEDIA_COPY=<skip_media_copy>" >&2
-echo "  TAPTION_BETA_DEVICE_TEST_PLAN=project_open_waveform_ab" >&2
-echo "Then analyze with analyze_project_open_waveform_ab.py over $OUTPUT_DIR." >&2
-echo "Refusing to drive USB automatically; set PLAN_ONLY=1 to only emit the plan." >&2
-exit 3
+MEDIA_FILENAME="canonical.mp4"
+SUBTITLE_FILENAME="canonical.srt"
+
+# Drive each planned launch in order. The plan interleaves each cold launch with
+# its paired warm launch, so the warm reuses the cold's freshly staged remote
+# namespace with no rebuild/reinstall.
+LAUNCH_COUNT=$(printf '%s' "$PLAN_JSON" | python3 -c 'import sys,json; print(len(json.load(sys.stdin)))')
+for ((i = 0; i < LAUNCH_COUNT; i++)); do
+  row=$(printf '%s' "$PLAN_JSON" | python3 -c 'import sys,json; print(json.dumps(json.load(sys.stdin)['"$i"']))')
+  index=$(printf '%s' "$row" | python3 -c 'import sys,json;print(json.load(sys.stdin)["index"])')
+  group=$(printf '%s' "$row" | python3 -c 'import sys,json;print(json.load(sys.stdin)["group"])')
+  reuse_flag=$(printf '%s' "$row" | python3 -c 'import sys,json;print(json.load(sys.stdin)["reuse_flag"])')
+  skip_build=$(printf '%s' "$row" | python3 -c 'import sys,json;print("1" if json.load(sys.stdin)["skip_build"] else "0")')
+  skip_media=$(printf '%s' "$row" | python3 -c 'import sys,json;print("1" if json.load(sys.stdin)["skip_media_copy"] else "0")')
+  namespace=$(printf '%s' "$row" | python3 -c 'import sys,json;print(json.load(sys.stdin)["media_namespace"])')
+  lifecycle=$(printf '%s' "$row" | python3 -c 'import sys,json;print("1" if json.load(sys.stdin)["lifecycle_assert"] else "0")')
+
+  run_report_dir="$OUTPUT_DIR/run-$index"
+  remote_test_dir="$REMOTE_NAMESPACE_ROOT/reuse-$RUN_STAMP-$namespace"
+  run_env=(
+    "DEVICE_ID=$DEVICE_ID"
+    "TEST_PLAN=project_open_waveform_ab"
+    "TAPTION_BETA_DEVICE_TEST_PLAN=project_open_waveform_ab"
+    "MEDIA_PATH=$CANONICAL_MEDIA_PATH"
+    "MEDIA_FILENAME=$MEDIA_FILENAME"
+    "SUBTITLE_PATH=$CANONICAL_SUBTITLE_PATH"
+    "SUBTITLE_FILENAME=$SUBTITLE_FILENAME"
+    "STAGE_PAIRED_SUBTITLE=1"
+    "SKIP_BUILD=$skip_build"
+    "SKIP_MEDIA_COPY=$skip_media"
+    "REMOTE_TEST_DIR=$remote_test_dir"
+    "REPORT_DIR=$run_report_dir"
+    "RUN_ID=reuse-$RUN_STAMP-$index"
+    "DURATION_SECONDS=1800"
+    "ANALYZE_BETA_DEVICE_TEST=0"
+    "AISS_NLE_WAVEFORM_SOURCE_REUSE=$reuse_flag"
+    "AISS_PROJECT_OPEN_WAVEFORM_AB_LIFECYCLE=$lifecycle"
+    "AB_GROUP=$group"
+  )
+
+  {
+    printf 'launch index=%s group=%s reuse=%s skip_build=%s skip_media=%s namespace=%s lifecycle=%s\n' \
+      "$index" "$group" "$reuse_flag" "$skip_build" "$skip_media" "$namespace" "$lifecycle"
+    printf 'env %s %s\n' "${run_env[*]}" "$RUN_BETA_DEVICE_TEST_BIN"
+  } >> "$COMMANDS_LOG"
+
+  launch_status=0
+  env "${run_env[@]}" "$RUN_BETA_DEVICE_TEST_BIN" \
+    > "$OUTPUT_DIR/run-$index.stdout.log" 2> "$OUTPUT_DIR/run-$index.stderr.log" \
+    || launch_status=$?
+
+  collected_log="$run_report_dir/beta-device-test.jsonl"
+  run_log_dest="$OUTPUT_DIR/run-$index.jsonl"
+  if [[ -f "$collected_log" ]]; then
+    cp "$collected_log" "$run_log_dest"
+  else
+    : > "$run_log_dest"
+  fi
+
+  python3 - "$OUTPUT_DIR/run-$index.meta.json" "$index" "$group" "$reuse_flag" \
+    "$skip_build" "$skip_media" "$namespace" "$lifecycle" "$launch_status" \
+    "$remote_test_dir" "$run_report_dir" <<'PY'
+import json, sys
+(dest, index, group, reuse_flag, skip_build, skip_media,
+ namespace, lifecycle, status, remote, report) = sys.argv[1:12]
+json.dump({
+    "index": int(index), "group": group, "reuse_flag": reuse_flag,
+    "skip_build": skip_build == "1", "skip_media_copy": skip_media == "1",
+    "media_namespace": namespace, "lifecycle_assert": lifecycle == "1",
+    "launch_exit_status": int(status),
+    "remote_test_dir": remote, "report_dir": report,
+}, open(dest, "w"), indent=2)
+PY
+done
+
+# ---- Manifest + automatic analysis -----------------------------------------
+CANONICAL_MEDIA_SHA256_ACTUAL=$(python3 -c 'import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$CANONICAL_MEDIA_PATH")
+CANONICAL_SUBTITLE_SHA256_ACTUAL=$(python3 -c 'import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$CANONICAL_SUBTITLE_PATH")
+
+MANIFEST_PATH="$OUTPUT_DIR/manifest.json"
+python3 - "$MANIFEST_PATH" "$PLAN_JSON" "$CANONICAL_MEDIA_PATH" "$CANONICAL_SUBTITLE_PATH" \
+  "$CANONICAL_MEDIA_SHA256" "$CANONICAL_SUBTITLE_SHA256" \
+  "$CANONICAL_DURATION_SECONDS" "$CANONICAL_SUBTITLE_COUNT" "$CANONICAL_SOURCE_FPS" \
+  "$CANONICAL_MEDIA_SHA256_ACTUAL" "$CANONICAL_SUBTITLE_SHA256_ACTUAL" <<'PY'
+import json, sys
+(dest, plan_json, media_path, subtitle_path, media_sha, subtitle_sha,
+ duration, cue_count, fps, media_sha_actual, subtitle_sha_actual) = sys.argv[1:12]
+plan = json.loads(plan_json)
+runs = [{
+    "index": r["index"], "group": r["group"], "reuse_flag": r["reuse_flag"],
+    "rep": r["rep"], "cold": r["cold"], "lifecycle_assert": r["lifecycle_assert"],
+    "log": f"run-{r['index']}.jsonl",
+} for r in plan]
+# The pinned canonical hashes and the freshly recomputed hashes must agree, or the
+# fixture on disk is not the immutable canonical media the analyzer expects.
+if media_sha_actual != media_sha:
+    sys.stderr.write(f"canonical media hash drift: {media_sha_actual} != pinned {media_sha}\n")
+    raise SystemExit(3)
+if subtitle_sha_actual != subtitle_sha:
+    sys.stderr.write(f"canonical subtitle hash drift: {subtitle_sha_actual} != pinned {subtitle_sha}\n")
+    raise SystemExit(3)
+json.dump({
+    "media_path": media_path,
+    "subtitle_path": subtitle_path,
+    "expected_media_sha256": media_sha,
+    "expected_subtitle_sha256": subtitle_sha,
+    "expected_subtitle_count": int(cue_count),
+    "expected_duration_seconds": float(duration),
+    "expected_source_fps": fps,
+    "runs": runs,
+}, open(dest, "w"), indent=2)
+PY
+
+echo "manifest=$MANIFEST_PATH"
+echo "commands=$COMMANDS_LOG"
+echo "output_dir=$OUTPUT_DIR"
+echo "Analyzing collected 12-run logs..." >&2
+python3 "$SCRIPT_DIR/analyze_project_open_waveform_ab.py" \
+  --manifest "$MANIFEST_PATH" \
+  --json-out "$OUTPUT_DIR/analysis.json" \
+  --tsv-out "$OUTPUT_DIR/analysis.tsv"
+analysis_status=$?
+echo "analysis=$OUTPUT_DIR/analysis.json"
+exit "$analysis_status"

@@ -4,6 +4,18 @@ import AVFoundation
 import Photos
 import os
 
+/// Main-actor mirror of the last `nle_waveform_decode_counts` field set emitted at
+/// the waveform-visible milestone. The production diagnostic writes to the
+/// app-wide automation log (which accumulates across relaunches); this mirror lets
+/// a DEBUG beta device-test plan re-emit the exact same real decoder-boundary
+/// evidence into its own per-launch proof log. Reset per media-load session.
+@MainActor
+final class NLEWaveformDecodeCountsMirror {
+    static let shared = NLEWaveformDecodeCountsMirror()
+    var lastFields: [String: AutomationLogValue]?
+    func reset() { lastFields = nil }
+}
+
 /// Off-main-actor outcome of the NLE composition waveform source-reuse task, so
 /// all validation / synthesis crosses back to the main actor as a single
 /// `Sendable` value the publisher switches on (C3).
@@ -975,7 +987,7 @@ extension ContentViewModel {
                     ]
                 )
             }
-            logWaveformDecodeCounts(reason: "waveform_visible", filename: filename)
+            logWaveformDecodeCounts(reason: "waveform_visible", filename: filename, result: result)
         }
 
         /// F12 run-scoped decode/reuse diagnostic at the waveform-visible
@@ -987,7 +999,19 @@ extension ContentViewModel {
         /// identity hash, waveform point count / points-per-second, and clip /
         /// subtitle counts. Bounded (one event per completed load), never on a
         /// frame hot path.
-        func logWaveformDecodeCounts(reason: String, filename: String) {
+        ///
+        /// Beyond the raw decode counts it also reports, from actual production
+        /// boundaries available at this apply site (never a test-runner intent):
+        /// the raw / source / effective reuse flags, whether source-space reuse was
+        /// applicable, the resolved reuse outcome and the completed load's cache
+        /// source / hit, the source-wait / synthesis / end-to-end stage timing, and
+        /// the source cache key length. These let the device A/B prove the reuse
+        /// outcome and cost, not just the composition-decode-count contrast.
+        func logWaveformDecodeCounts(
+            reason: String,
+            filename: String,
+            result: WaveformAsyncLoadResult
+        ) {
             let counters = WaveformDecodeCounters.shared
             let durationSeconds = waveformCache.descriptor.duration
             let pointCount = waveformPeaks.count
@@ -995,29 +1019,54 @@ extension ContentViewModel {
                 ? (Double(pointCount) / durationSeconds * 100).rounded() / 100
                 : 0
             let sourceKey = nlePrimarySourceWaveformCacheKey
-            logAutomation(
-                "nle_waveform_decode_counts",
-                fields: [
+            let reuseFlag = NLECompositionWaveformSynthesizer.sourceReuseFlag
+            let reuseEnabled = isNLESourceReuseEnabled
+            let sourceApplicable = sourceKey != nil
+            let compositionDecoded = counters.completed(.composition)
+            let reuseOutcome: String
+            if result.cacheSource == "nle_source_reuse" {
+                reuseOutcome = "reused"
+            } else if reuseEnabled && sourceApplicable {
+                reuseOutcome = compositionDecoded > 0 ? "fallback" : "no_reuse"
+            } else {
+                reuseOutcome = "disabled"
+            }
+            let reuseTiming = NLEWaveformReuseTimingSnapshot.shared.current()
+            let fields: [String: AutomationLogValue] = [
                     "reason": .string(reason),
                     "filename": .string(filename),
-                    "reuse_enabled": .bool(isNLESourceReuseEnabled),
+                    "reuse_enabled": .bool(reuseEnabled),
+                    "reuse_flag_raw": .string(reuseFlag.rawValue ?? "absent"),
+                    "reuse_flag_source": .string(reuseFlag.source.rawValue),
+                    "reuse_source_applicable": .bool(sourceApplicable),
+                    "reuse_outcome": .string(reuseOutcome),
+                    "reuse_cache_source": .string(result.cacheSource),
+                    "cache_hit": .bool(result.cacheHit),
                     "source_cache_key_present": .bool(sourceKey != nil),
+                    "source_cache_key_length": .int(sourceKey?.count ?? 0),
                     "source_cache_identity_hash": .string(
                         sourceKey.map(Self.stableIdentityHash) ?? "none"
                     ),
                     "source_decode_started": .int(counters.started(.source)),
                     "source_decode_completed": .int(counters.completed(.source)),
                     "composition_decode_started": .int(counters.started(.composition)),
-                    "composition_decode_completed": .int(counters.completed(.composition)),
+                    "composition_decode_completed": .int(compositionDecoded),
                     "other_decode_started": .int(counters.started(.other)),
                     "other_decode_completed": .int(counters.completed(.other)),
                     "clip_count": .int(nleTimelineClips.count),
                     "subtitle_count": .int(subtitles.count),
                     "waveform_point_count": .int(pointCount),
                     "waveform_points_per_second": .double(pointsPerSecond),
+                    "source_wait_ms": .int(reuseTiming.sourceWaitMS),
+                    "synthesis_ms": .int(reuseTiming.synthesisMS),
+                    "end_to_end_ms": .int(result.elapsedMilliseconds),
                     "status": .string("emitted")
-                ]
-            )
+            ]
+            logAutomation("nle_waveform_decode_counts", fields: fields)
+            // Mirror the exact production event so a beta device-test proof log can
+            // carry the same real decoder-boundary evidence without depending on the
+            // app-wide automation log (which accumulates across relaunches).
+            NLEWaveformDecodeCountsMirror.shared.lastFields = fields
         }
 
         /// Stable, run-independent FNV-1a hash of a cache identity string so a
@@ -1421,6 +1470,10 @@ extension ContentViewModel {
             // waveform-visible diagnostic reports only this session's decodes even
             // when the process is reused (e.g. project switch without relaunch).
             WaveformDecodeCounters.shared.reset()
+            // Same run-scoping for the reuse stage timing snapshot, so a fresh open
+            // reports source-wait/synthesis 0 rather than a stale prior reuse.
+            NLEWaveformReuseTimingSnapshot.shared.reset()
+            NLEWaveformDecodeCountsMirror.shared.reset()
             let metadataRequestID = UUID()
             self.metadataRequestID = metadataRequestID
             metadataLoadTask?.cancel()
@@ -2125,6 +2178,14 @@ extension ContentViewModel {
                 "synthesis_elapsed_ms": .int(synthesisElapsedMilliseconds),
                 "end_to_end_elapsed_ms": .int(reuseElapsedMilliseconds)
             ]
+            // Capture this reuse's stage timing at the real completion boundary so
+            // the run-scoped decode-counts diagnostic can report source-wait and
+            // synthesis costs (reset per media-load session).
+            NLEWaveformReuseTimingSnapshot.shared.record(
+                sourceWaitMS: sourceAwaitElapsedMilliseconds,
+                synthesisMS: synthesisElapsedMilliseconds,
+                endToEndMS: reuseElapsedMilliseconds
+            )
             guard claimNLESourceReuseTerminal(generation, latch: terminalLatch) else {
                 // A supersede / project switch already emitted this generation's
                 // one terminal and owns the retained-extraction lifecycle; only
