@@ -176,6 +176,27 @@ struct ContentView: View {
     }
 
     @ViewBuilder
+    private var projectExportPopupOverlay: some View {
+        if !model.previewMode, model.isProjectExportPopupPresented {
+            ZStack {
+                Color.black.opacity(0.62)
+                    .ignoresSafeArea()
+                    .onTapGesture { model.dismissProjectExportPopup() }
+                ProjectExportPopupView(
+                    excludeVideo: $model.fcpExportExcludeVideo,
+                    targetIsMacbook: $model.fcpExportTargetIsMacbook,
+                    onExportLuma: { model.exportProjectAsLuma() },
+                    onExportFinalCut: { model.exportProjectAsFinalCut() },
+                    onCancel: { model.dismissProjectExportPopup() }
+                )
+                .shadow(color: Color.black.opacity(0.7), radius: 18, x: 0, y: 10)
+            }
+            .transition(.opacity)
+            .zIndex(1_100)
+        }
+    }
+
+    @ViewBuilder
     private var projectBrowserOverlay: some View {
         if !model.previewMode, model.isProjectBrowserPresented {
             GeometryReader { proxy in
@@ -437,6 +458,7 @@ struct ContentView: View {
         mainNavigationStack
             .environment(\.editorInterfaceSettings, model.editorInterfaceSettings)
             .overlay { projectBrowserOverlay }
+            .overlay { projectExportPopupOverlay }
             .onReceive(
                 NotificationCenter.default.publisher(
                     for: .taptionAdaptiveEditorPresentationQualityDidChange
@@ -701,6 +723,7 @@ struct ContentView: View {
                 }
             },
             onOpenProjectFile: { model.presentProjectBrowser() },
+            onPresentProjectExport: { model.presentProjectExportPopup() },
             onOpenRecentProject: { entry in
                 model.openRecentProject(entry)
             },

@@ -7,6 +7,7 @@ struct PhoneVideoOverlayMainMenuButton: View {
     let onOpenFiles: () -> Void
     let onOpenVideo: () -> Void
     let onOpenProjectFile: () -> Void
+    var onPresentProjectExport: () -> Void = {}
     let onSave: () -> Void
     let showsFCPXMLMenu: Bool
     let onExportFCPXML: (FinalCutProjectExportVideoMode) -> Void
@@ -101,6 +102,7 @@ struct PhoneBottomMenuBarView: View {
     let onOpenFiles: () -> Void
     let onOpenVideo: () -> Void
     let onOpenProjectFile: () -> Void
+    var onPresentProjectExport: () -> Void = {}
     let whisperRecognitionMenuState: WhisperRecognitionMenuState
     let showsSTT2CandidateControls: Bool
     let onSTTRecognitionMenu: () -> Void

@@ -1026,6 +1026,13 @@ extension EditorCanvasView {
                     activeSubtitleSelectionMove = nil
                     onOpenProjectFile()
                 },
+                onPresentProjectExport: {
+                    cancelVoiceInputPanels()
+                    onStopVoiceScriptAuthoring()
+                    pendingSubtitleSelectionAction = nil
+                    activeSubtitleSelectionMove = nil
+                    onPresentProjectExport()
+                },
                 whisperRecognitionMenuState: whisperRecognitionMenuState,
                 showsSTT2CandidateControls: showsSTT2CandidateControls,
                 onSTTRecognitionMenu: {
@@ -1258,6 +1265,10 @@ extension EditorCanvasView {
             onOpenProjectFile: {
                 preparePhoneMainMenuAction()
                 onOpenProjectFile()
+            },
+            onPresentProjectExport: {
+                preparePhoneMainMenuAction()
+                onPresentProjectExport()
             },
             onSave: {
                 NotificationCenter.default.post(

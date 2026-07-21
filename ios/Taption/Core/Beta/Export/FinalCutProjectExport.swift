@@ -471,6 +471,7 @@ nonisolated enum FinalCutProjectExport {
         mediaReferenceMode: FinalCutProjectExportMediaReferenceMode = .absolute,
         styleSettings: SubtitleStyleSettings = .desktopDefault,
         clips: [FinalCutProjectExportClip] = [],
+        subtitleRepresentation: FinalCutProjectExportSubtitleRepresentation = .title,
         fileManager: FileManager = .default
     ) throws -> URL {
         let filename = defaultFilename(videoURL: video.fileURL, srtURL: srtSidecarURL)
@@ -486,7 +487,8 @@ nonisolated enum FinalCutProjectExport {
                 videoMode: videoMode,
                 mediaReferenceMode: mediaReferenceMode,
                 styleSettings: styleSettings,
-                clips: clips
+                clips: clips,
+                subtitleRepresentation: subtitleRepresentation
             )
             try xml.write(to: outputURL, atomically: true, encoding: .utf8)
             return outputURL
