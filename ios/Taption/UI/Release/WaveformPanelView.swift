@@ -525,28 +525,43 @@ struct WaveformPanelView: View {
         widgetTopY: CGFloat
     ) -> [CGRect] {
         guard NLEClipTrimHandlesVisualPolicy.isEnabled,
-              nleTimelineClips.count > 1,
-              let selectedNLEClipID,
-              let selectedClip = nleTimelineClips.first(where: { $0.id == selectedNLEClipID }) else {
+              nleTimelineClips.count > 1 else {
             return []
         }
         let resolvedTotalFrames = max(totalFrames, nleTimelineClips.map(\.timelineEndFrame).max() ?? 1)
-        let startX = NLEClipStripTimelineLayout.contentX(
-            forFrame: selectedClip.timelineStartFrame,
-            totalFrames: resolvedTotalFrames,
-            contentWidth: layout.contentWidth,
-            viewportWidth: layout.viewportWidth
-        ) + layout.contentOffsetX
-        let endX = NLEClipStripTimelineLayout.contentX(
-            forFrame: selectedClip.timelineEndFrame,
-            totalFrames: resolvedTotalFrames,
-            contentWidth: layout.contentWidth,
-            viewportWidth: layout.viewportWidth
-        ) + layout.contentOffsetX
         let hitSize = BoundaryHandleInteractionTuning.touchTargetSize
-        let hitY = max(0, widgetTopY + 4 - 6)
-        let hitHeight = min(max(1, canvasSize.height - hitY), hitSize)
-        return [startX, endX].compactMap { centerX in
+        // The scrub gesture is `.highPriority`, i.e. a blocking TouchView overlay
+        // over the whole lane; only touches inside these rects fall through to the
+        // clip trim DragGesture. Two things must match the ACTUAL handle geometry
+        // or the overlay swallows the drag and trim never fires (owner 2026-07-21:
+        // "클립 트림이 안 됨, 선택해도 안 됨 / 아무 반응 없음"):
+        //   1. The interactive arrows sit at the vertical CENTER of the full
+        //      waveform-height strip (NLEClipStripView is mounted with
+        //      trimHandleSurfaceHeight == waveformHeight), so the pass-through must
+        //      span the FULL band, not a touchTargetSize-tall strip pinned to top.
+        //   2. Every clip's arrows are directly draggable (#18, no "tap to select
+        //      first"), so emit a column for EVERY clip edge, not just the selected.
+        let hitY = max(0, widgetTopY)
+        let hitHeight = max(1, canvasSize.height - hitY)
+        var edgeCenterXs: [CGFloat] = []
+        edgeCenterXs.reserveCapacity(nleTimelineClips.count * 2)
+        for clip in nleTimelineClips {
+            let startX = NLEClipStripTimelineLayout.contentX(
+                forFrame: clip.timelineStartFrame,
+                totalFrames: resolvedTotalFrames,
+                contentWidth: layout.contentWidth,
+                viewportWidth: layout.viewportWidth
+            ) + layout.contentOffsetX
+            let endX = NLEClipStripTimelineLayout.contentX(
+                forFrame: clip.timelineEndFrame,
+                totalFrames: resolvedTotalFrames,
+                contentWidth: layout.contentWidth,
+                viewportWidth: layout.viewportWidth
+            ) + layout.contentOffsetX
+            edgeCenterXs.append(startX)
+            edgeCenterXs.append(endX)
+        }
+        return edgeCenterXs.compactMap { centerX in
             let rect = CGRect(
                 x: centerX - hitSize / 2,
                 y: hitY,
