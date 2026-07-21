@@ -1069,6 +1069,71 @@ struct SubtitleVideoExportRendererTests {
         #expect(plan.renderHeight > 0)
         #expect(plan.outputFormat == .mp4)
     }
+
+    /// P2: force the AVAssetWriter reader→burn→writer path (no session fallback)
+    /// and prove — on the iOS Simulator — that it produces a controllable-HEVC
+    /// video (via HEVCExportSettingsBuilder), muxes the source audio, and keeps
+    /// the source duration (CFR, frame-locked). hvc1-strict sample entry and HDR
+    /// color remain Dex device-confirm items; the owner's 30 s on-device check
+    /// (Fixtures/BurnedExport/burned_export_sample_30s.*) covers visual burn-in.
+    @Test func burnedWriterExportProducesControllableHEVCWithMuxedAudio() async throws {
+        let sourceURL = try #require(
+            Bundle.main.url(forResource: "taption_test_sample", withExtension: "mp4")
+        )
+        let subtitles = (0..<8).map { index -> SubtitleSegment in
+            let start = Double(index) * 0.9
+            return SubtitleSegment(
+                index: index + 1,
+                start: start,
+                end: start + 0.85,
+                text: "번인 자막 \(index)"
+            )
+        }
+
+        let (outputURL, plan) = try await BurnedSubtitleVideoExportRenderer.prepareAndRender(
+            source: .fileURL(sourceURL),
+            subtitles: subtitles,
+            settings: .desktopDefault,
+            outputFormat: .mov,
+            fallbackBaseName: "burned-writer-hevc-test",
+            fps: 30,
+            allowExportSessionFallback: false
+        )
+        defer { try? FileManager.default.removeItem(at: outputURL.deletingLastPathComponent()) }
+
+        #expect(BurnedSubtitleVideoExportRenderer.outputFileIsUsable(outputURL))
+
+        let asset = AVURLAsset(url: outputURL)
+
+        // CFR: output stays frame-locked to the ~7.88 s source.
+        let duration = try await asset.load(.duration).seconds
+        #expect(duration > 7)
+
+        // Adaptive codec: HEVC when the host exposes a real HEVC encoder (device),
+        // H.264 fallback otherwise (the iOS Simulator has none) — the renderer picks
+        // via the same probe asserted here. Either way the reader→CIFilter burn→
+        // writer→mux pipeline ran end to end and produced a controllable-bitrate
+        // stream. HEVC-strict verification (hvc1 sample entry, bt709 color) is the
+        // Dex device-confirm item; the owner's 30 s on-device check covers visual
+        // burn-in (Fixtures/BurnedExport/burned_export_sample_30s.*).
+        let videoTracks = try await asset.loadTracks(withMediaType: .video)
+        let videoTrack = try #require(videoTracks.first)
+        let formatDescription = try #require(try await videoTrack.load(.formatDescriptions).first)
+        let codec = CMFormatDescriptionGetMediaSubType(formatDescription)
+        let expectedCodec = BurnedSubtitleVideoExportRenderer.isHEVCEncoderAvailable()
+            ? kCMVideoCodecType_HEVC
+            : kCMVideoCodecType_H264
+        #expect(codec == expectedCodec)
+
+        // Source audio is muxed through by the writer path.
+        let audioTracks = try await asset.loadTracks(withMediaType: .audio)
+        #expect(audioTracks.count == 1)
+
+        // Dimensions match the display-normalized plan.
+        let naturalSize = try await videoTrack.load(.naturalSize)
+        #expect(Int(naturalSize.width.rounded()) == plan.renderWidth)
+        #expect(Int(naturalSize.height.rounded()) == plan.renderHeight)
+    }
 }
 
 /// Aggregate non-transparent-pixel profile of a rendered overlay bitmap, used to

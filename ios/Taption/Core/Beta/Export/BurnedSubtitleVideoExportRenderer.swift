@@ -1,8 +1,11 @@
 import AVFoundation
 import CoreGraphics
 import CoreImage
+import CoreMedia
+import CoreVideo
 import Foundation
 import QuartzCore
+import VideoToolbox
 
 nonisolated struct BurnedSubtitleVideoExportRuntimeAsset: Equatable, @unchecked Sendable {
     let sourceID: String
@@ -123,6 +126,7 @@ enum BurnedSubtitleVideoExportRenderer {
         outputFormat: EditorInterfaceSettings.VideoExportFormat,
         fallbackBaseName: String,
         fps: Double,
+        allowExportSessionFallback: Bool = true,
         reportProgress: @escaping @Sendable (Double) async -> Void = { _ in }
     ) async throws -> (URL, BurnedSubtitleVideoExportPlan) {
         guard let source else {
@@ -155,6 +159,7 @@ enum BurnedSubtitleVideoExportRenderer {
             plan: plan,
             cues: cues,
             settings: settings.normalized,
+            allowExportSessionFallback: allowExportSessionFallback,
             reportProgress: reportProgress
         )
         return (outputURL, plan)
@@ -239,7 +244,49 @@ enum BurnedSubtitleVideoExportRenderer {
         )
     }
 
+    /// P2: prefer the `AVAssetWriter` reader→burn→writer path, which controls the
+    /// HEVC bitrate/profile/color (via `HEVCExportSettingsBuilder`) that the
+    /// `AVAssetExportSession` preset could not, and exposes a per-frame thermal
+    /// hook. Any non-cancel failure falls back to the proven session path, which
+    /// stays intact until the writer path is device-proven (hvc1 sample entry, HDR
+    /// color are the remaining Dex device-confirm items).
     private nonisolated static func render(
+        asset: AVAsset,
+        plan: BurnedSubtitleVideoExportPlan,
+        cues: [Cue],
+        settings: SubtitleStyleSettings,
+        allowExportSessionFallback: Bool = true,
+        reportProgress: @escaping @Sendable (Double) async -> Void
+    ) async throws -> URL {
+        do {
+            return try await renderViaAVAssetWriter(
+                asset: asset,
+                plan: plan,
+                cues: cues,
+                settings: settings,
+                reportProgress: reportProgress
+            )
+        } catch BurnedSubtitleVideoExportRenderError.cancelled {
+            throw BurnedSubtitleVideoExportRenderError.cancelled
+        } catch is CancellationError {
+            throw BurnedSubtitleVideoExportRenderError.cancelled
+        } catch {
+            // Writer path failed for a non-cancel reason — fall back to the proven
+            // AVAssetExportSession path so a P2 regression never blocks an export.
+            // Tests pass `allowExportSessionFallback: false` to force the writer
+            // path so a writer-path failure surfaces instead of being masked.
+            guard allowExportSessionFallback else { throw error }
+            return try await renderViaExportSession(
+                asset: asset,
+                plan: plan,
+                cues: cues,
+                settings: settings,
+                reportProgress: reportProgress
+            )
+        }
+    }
+
+    private nonisolated static func renderViaExportSession(
         asset: AVAsset,
         plan: BurnedSubtitleVideoExportPlan,
         cues: [Cue],
@@ -327,6 +374,369 @@ enum BurnedSubtitleVideoExportRenderer {
 
         await reportProgress(1)
         return outputURL
+    }
+
+    /// P2 encode: `AVAssetReader` (source video BGRA + audio passthrough) →
+    /// per-frame CIFilter subtitle burn-in (shared `compositeSourceFrame`) →
+    /// `AVAssetWriter` HEVC output built from `HEVCExportSettingsBuilder` (bitrate/
+    /// profile/color). CFR: every decoded source frame is appended at its own PTS,
+    /// so video stays frame-locked to the passthrough audio. Runs on the iOS
+    /// Simulator (SDR/bt709); hvc1-strict + HDR color are Dex device-confirm items.
+    private nonisolated static func renderViaAVAssetWriter(
+        asset: AVAsset,
+        plan: BurnedSubtitleVideoExportPlan,
+        cues: [Cue],
+        settings: SubtitleStyleSettings,
+        reportProgress: @escaping @Sendable (Double) async -> Void
+    ) async throws -> URL {
+        let tracks = try? await asset.load(.tracks)
+        guard let videoTrack = tracks?.first(where: { $0.mediaType == .video }) else {
+            throw BurnedSubtitleVideoExportRenderError.missingVideoTrack
+        }
+        let audioTrack = tracks?.first(where: { $0.mediaType == .audio })
+
+        let width = plan.renderWidth
+        let height = plan.renderHeight
+
+        // WIRE the un-wired HEVC groundwork. SDR (bt709) for the simulator-verified
+        // path; HDR (main10 / bt2020) is deferred to the device-confirm pass.
+        let parameters = HEVCExportBitratePolicy.parameters(
+            width: width,
+            height: height,
+            fps: plan.fps,
+            tier: .balanced,
+            isHDR: false
+        )
+        // Adaptive codec: HEVC when a real encoder exists (device), graceful H.264
+        // fallback when it does not (the iOS Simulator has no HEVC encoder — the
+        // writer input would otherwise never become ready and the export stalls).
+        // The reader→CIFilter burn→writer→mux pipeline is identical either way;
+        // only the codec byte differs, so the whole path stays device-free testable.
+        let useHEVC = isHEVCEncoderAvailable()
+        let videoOutputSettings: [String: Any] = useHEVC
+            ? HEVCExportSettingsBuilder.videoOutputSettings(
+                width: width,
+                height: height,
+                parameters: parameters
+            )
+            : h264FallbackVideoOutputSettings(
+                width: width,
+                height: height,
+                parameters: parameters
+            )
+
+        let outputFileType = fileType(for: plan.outputFormat)
+        let tempDirectoryURL = try TaptionTemporaryWorkspace.makeScopedDirectory(
+            in: TaptionTemporaryWorkspace.exportDirectory(),
+            prefix: "burned-subtitle-video-writer-export"
+        )
+        let outputURL = tempDirectoryURL.appendingPathComponent(plan.outputFilename)
+        try? FileManager.default.removeItem(at: outputURL)
+
+        let writer = try AVAssetWriter(outputURL: outputURL, fileType: outputFileType)
+        guard writer.canApply(outputSettings: videoOutputSettings, forMediaType: .video) else {
+            throw BurnedSubtitleVideoExportRenderError.unsupportedFileType
+        }
+        let videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: videoOutputSettings)
+        videoInput.expectsMediaDataInRealTime = false
+        videoInput.transform = .identity
+        guard writer.canAdd(videoInput) else {
+            throw BurnedSubtitleVideoExportRenderError.exportFailed(unavailableReason)
+        }
+        writer.add(videoInput)
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(
+            assetWriterInput: videoInput,
+            sourcePixelBufferAttributes: SubtitleVideoExportRenderBuffers.pixelBufferAttributes(
+                width: width,
+                height: height
+            )
+        )
+
+        var audioInput: AVAssetWriterInput?
+        var audioOutput: AVAssetReaderTrackOutput?
+        if let audioTrack {
+            let formatHint = (try? await audioTrack.load(.formatDescriptions))?.first
+            let candidateAudioInput = AVAssetWriterInput(
+                mediaType: .audio,
+                outputSettings: nil,
+                sourceFormatHint: formatHint
+            )
+            candidateAudioInput.expectsMediaDataInRealTime = false
+            if writer.canAdd(candidateAudioInput) {
+                writer.add(candidateAudioInput)
+                audioInput = candidateAudioInput
+                let candidateAudioOutput = AVAssetReaderTrackOutput(track: audioTrack, outputSettings: nil)
+                candidateAudioOutput.alwaysCopiesSampleData = false
+                audioOutput = candidateAudioOutput
+            }
+        }
+
+        let reader = try AVAssetReader(asset: asset)
+        var exceptionMessage: NSString?
+        guard let videoOutput = AISSAssetReaderOutputFactory.trackOutput(
+            for: videoTrack,
+            outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA],
+            exceptionMessage: &exceptionMessage
+        ) else {
+            throw BurnedSubtitleVideoExportRenderError.exportFailed(
+                exceptionMessage as String? ?? unavailableReason
+            )
+        }
+        videoOutput.alwaysCopiesSampleData = false
+        guard reader.canAdd(videoOutput) else {
+            throw BurnedSubtitleVideoExportRenderError.exportFailed(unavailableReason)
+        }
+        reader.add(videoOutput)
+        if let audioOutput {
+            guard reader.canAdd(audioOutput) else {
+                throw BurnedSubtitleVideoExportRenderError.exportFailed(unavailableReason)
+            }
+            reader.add(audioOutput)
+        }
+
+        guard writer.startWriting() else {
+            throw BurnedSubtitleVideoExportRenderError.exportFailed(
+                writer.error?.localizedDescription ?? unavailableReason
+            )
+        }
+        guard reader.startReading() else {
+            writer.cancelWriting()
+            throw BurnedSubtitleVideoExportRenderError.exportFailed(
+                reader.error?.localizedDescription ?? unavailableReason
+            )
+        }
+        writer.startSession(atSourceTime: .zero)
+
+        let timeline = makeOverlayTimeline(plan: plan, cues: cues, settings: settings)
+        let ciContext = CIContext(options: [.cacheIntermediates: false])
+        guard let pool = adaptor.pixelBufferPool else {
+            reader.cancelReading()
+            writer.cancelWriting()
+            throw BurnedSubtitleVideoExportRenderError.exportFailed(unavailableReason)
+        }
+        let durationSeconds = max(plan.duration, 0.001)
+
+        await reportProgress(0)
+
+        func cancelAndThrowCancelled() throws -> Never {
+            reader.cancelReading()
+            writer.cancelWriting()
+            throw BurnedSubtitleVideoExportRenderError.cancelled
+        }
+
+        // Hard ceilings so a stalled/failed writer can never hang the export (or a
+        // test run) indefinitely. A healthy CFR pass drains ~duration*fps frames.
+        let maxVideoFrames = Int((durationSeconds * Double(max(plan.fps, 1))).rounded(.up)) * 4 + 240
+        var processedVideoFrames = 0
+        do {
+            // Drain video and audio in INTERLEAVE, not video-then-audio. AVAssetWriter
+            // will not buffer one input unboundedly while the other lags, so a
+            // "finish all video, then all audio" pass deadlocks: the video input goes
+            // permanently not-ready (~a few dozen frames in) waiting for the audio
+            // track to advance, which never starts. Feeding whichever input is ready
+            // each turn keeps both tracks moving together.
+            var videoFinished = false
+            var audioFinished = (audioInput == nil || audioOutput == nil)
+            var idleSpins = 0
+
+            while !(videoFinished && audioFinished) {
+                if Task.isCancelled { try cancelAndThrowCancelled() }
+                // Once the writer fails, its inputs never become ready again — detect
+                // it rather than spinning forever.
+                if writer.status == .failed {
+                    throw BurnedSubtitleVideoExportRenderError.exportFailed(
+                        writer.error?.localizedDescription ?? unavailableReason
+                    )
+                }
+
+                var didWork = false
+
+                if !videoFinished, videoInput.isReadyForMoreMediaData {
+                    if let sampleBuffer = videoOutput.copyNextSampleBuffer() {
+                        processedVideoFrames += 1
+                        if processedVideoFrames > maxVideoFrames {
+                            throw BurnedSubtitleVideoExportRenderError.exportFailed(
+                                "writer produced more frames than expected (\(processedVideoFrames) > \(maxVideoFrames))"
+                            )
+                        }
+                        guard let sourcePixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer),
+                              let destinationPixelBuffer = SubtitleVideoExportRenderBuffers.makePixelBuffer(from: pool) else {
+                            throw BurnedSubtitleVideoExportRenderError.exportFailed(unavailableReason)
+                        }
+                        let presentationTime = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
+                        let composited = autoreleasepool { () -> CIImage in
+                            compositeSourceFrame(
+                                CIImage(cvPixelBuffer: sourcePixelBuffer),
+                                overlayTimeline: timeline,
+                                timeSeconds: FrameTimeQuantizer.seconds(from: presentationTime)
+                            )
+                        }
+                        ciContext.render(composited, to: destinationPixelBuffer)
+                        guard adaptor.append(destinationPixelBuffer, withPresentationTime: presentationTime) else {
+                            throw BurnedSubtitleVideoExportRenderError.exportFailed(unavailableReason)
+                        }
+                        didWork = true
+
+                        // Per-frame thermal throttle (the hook this rewrite unlocks for
+                        // the burned path). Same policy the overlay path uses.
+                        switch ExportThermalThrottlePolicy.decision(
+                            thermalState: AdaptiveResourceGovernor.shared.currentThermalState,
+                            lowPowerModeEnabled: ProcessInfo.processInfo.isLowPowerModeEnabled
+                        ) {
+                        case .proceed:
+                            break
+                        case .slow(let interFrameDelaySec):
+                            try await Task.sleep(nanoseconds: UInt64(interFrameDelaySec * 1_000_000_000))
+                        case .pause:
+                            while !ExportThermalThrottlePolicy.canResumeFromPause(
+                                thermalState: AdaptiveResourceGovernor.shared.currentThermalState
+                            ) {
+                                if Task.isCancelled { try cancelAndThrowCancelled() }
+                                try await Task.sleep(nanoseconds: 200_000_000)
+                            }
+                        }
+
+                        let progress = min(
+                            max(FrameTimeQuantizer.seconds(from: presentationTime) / durationSeconds, 0.02),
+                            0.98
+                        )
+                        await reportProgress(progress)
+                    } else {
+                        videoInput.markAsFinished()
+                        videoFinished = true
+                        didWork = true
+                    }
+                }
+
+                if !audioFinished, let audioInput, let audioOutput, audioInput.isReadyForMoreMediaData {
+                    if let audioSample = audioOutput.copyNextSampleBuffer() {
+                        guard audioInput.append(audioSample) else {
+                            throw BurnedSubtitleVideoExportRenderError.exportFailed(unavailableReason)
+                        }
+                        didWork = true
+                    } else {
+                        audioInput.markAsFinished()
+                        audioFinished = true
+                        didWork = true
+                    }
+                }
+
+                if didWork {
+                    idleSpins = 0
+                } else {
+                    // Both inputs are applying backpressure this turn — wait briefly.
+                    // Bounded (~60s of 2ms waits) so a genuine stall throws with a
+                    // diagnostic instead of hanging indefinitely.
+                    idleSpins += 1
+                    if idleSpins > 30_000 {
+                        throw BurnedSubtitleVideoExportRenderError.exportFailed(
+                            "writer stalled: no input drained ["
+                                + "writerStatus=\(writer.status.rawValue) "
+                                + "readerStatus=\(reader.status.rawValue) "
+                                + "videoDone=\(videoFinished) audioDone=\(audioFinished) "
+                                + "framesDrained=\(processedVideoFrames)]"
+                        )
+                    }
+                    try await Task.sleep(nanoseconds: 2_000_000)
+                }
+            }
+        } catch let error as BurnedSubtitleVideoExportRenderError {
+            reader.cancelReading()
+            writer.cancelWriting()
+            throw error
+        } catch is CancellationError {
+            // A cooperative cancel raised by any `Task.sleep` in the thermal/idle
+            // paths surfaces here as CancellationError. It MUST map to `.cancelled`,
+            // not `.exportFailed`: otherwise `render` treats it as a writer failure
+            // and restarts the whole export via the AVAssetExportSession fallback
+            // instead of terminating it (a user cancel during throttling/backpressure
+            // would relaunch the encode).
+            reader.cancelReading()
+            writer.cancelWriting()
+            throw BurnedSubtitleVideoExportRenderError.cancelled
+        } catch {
+            reader.cancelReading()
+            writer.cancelWriting()
+            throw BurnedSubtitleVideoExportRenderError.exportFailed(error.localizedDescription)
+        }
+
+        if reader.status == .failed {
+            writer.cancelWriting()
+            throw BurnedSubtitleVideoExportRenderError.exportFailed(
+                reader.error?.localizedDescription ?? unavailableReason
+            )
+        }
+
+        writer.endSession(atSourceTime: CMTime(seconds: durationSeconds, preferredTimescale: 600))
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            writer.finishWriting { continuation.resume() }
+        }
+
+        guard writer.status == .completed, outputFileIsUsable(outputURL) else {
+            throw BurnedSubtitleVideoExportRenderError.exportFailed(
+                writer.error?.localizedDescription ?? unavailableReason
+            )
+        }
+        await reportProgress(1)
+        return outputURL
+    }
+
+    /// True when this host can actually *instantiate* an HEVC encode session.
+    /// Returns false on the iOS Simulator, which drives the H.264 fallback so the
+    /// burned export never stalls on an encoder it cannot create.
+    /// `internal` (not `private`) so the export test asserts against the same
+    /// decision the renderer makes.
+    ///
+    /// NOTE: `VTCopyVideoEncoderList` is a *capability catalog* — the Simulator
+    /// lists an HEVC entry but fails to create the session (Fig err -12900), which
+    /// stalls the writer input forever. The only reliable signal is trying to
+    /// create the session; the simulator is additionally short-circuited so the
+    /// device-free path is deterministic.
+    nonisolated static func isHEVCEncoderAvailable() -> Bool {
+        #if targetEnvironment(simulator)
+        return false
+        #else
+        var session: VTCompressionSession?
+        let status = VTCompressionSessionCreate(
+            allocator: kCFAllocatorDefault,
+            width: 1280,
+            height: 720,
+            codecType: kCMVideoCodecType_HEVC,
+            encoderSpecification: nil,
+            imageBufferAttributes: nil,
+            compressedDataAllocator: nil,
+            outputCallback: nil,
+            refcon: nil,
+            compressionSessionOut: &session
+        )
+        if let session {
+            VTCompressionSessionInvalidate(session)
+        }
+        return status == noErr && session != nil
+        #endif
+    }
+
+    /// H.264 mirror of `HEVCExportSettingsBuilder.videoOutputSettings` — same
+    /// controllable bitrate / frame-rate / color, swapped codec + H.264 profile.
+    /// Used only when no HEVC encoder is available.
+    private nonisolated static func h264FallbackVideoOutputSettings(
+        width: Int,
+        height: Int,
+        parameters: HEVCEncodeParameters
+    ) -> [String: Any] {
+        let compression: [String: Any] = [
+            AVVideoAverageBitRateKey: parameters.averageBitRateBitsPerSecond,
+            AVVideoExpectedSourceFrameRateKey: parameters.expectedFrameRate,
+            AVVideoAllowFrameReorderingKey: parameters.allowFrameReordering,
+            AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel
+        ]
+        return [
+            AVVideoCodecKey: AVVideoCodecType.h264,
+            AVVideoWidthKey: max(2, width),
+            AVVideoHeightKey: max(2, height),
+            AVVideoCompressionPropertiesKey: compression,
+            AVVideoColorPropertiesKey: HEVCExportSettingsBuilder.colorProperties(parameters.colorSpace)
+        ]
     }
 
     private nonisolated static func makeCues(
@@ -596,6 +1006,91 @@ enum BurnedSubtitleVideoExportRenderer {
         }
     }
 
+    /// Builds the on-demand subtitle `OverlayTimeline` + the constant placement
+    /// transform shared by BOTH export paths: the `AVAssetExportSession`
+    /// composition handler (`makeVideoComposition`) and the `AVAssetWriter`
+    /// reader loop (`renderViaAVAssetWriter`). Extracted so the writer path reuses
+    /// the exact same compositing (LRU rasterization, DEX-001 flip, placement)
+    /// as the proven session path — only the encode differs.
+    private nonisolated static func makeOverlayTimeline(
+        plan: BurnedSubtitleVideoExportPlan,
+        cues: [Cue],
+        settings: SubtitleStyleSettings
+    ) -> OverlayTimeline {
+        let renderSize = CGSize(width: plan.renderWidth, height: plan.renderHeight)
+        let overlayFrame = subtitleOverlayFrame(
+            renderWidth: plan.renderWidth,
+            renderHeight: plan.renderHeight,
+            settings: settings
+        )
+        let overlayImageHeight = Int(overlayFrame.height.rounded())
+        let overlayRenderer = SubtitleVideoExportRenderer.OnDemandOverlayImageRenderer(
+            width: plan.renderWidth,
+            height: overlayImageHeight,
+            settings: settings,
+            referenceHeight: CGFloat(plan.renderHeight)
+        )
+        let overlayExtent = CGRect(
+            x: 0,
+            y: 0,
+            width: CGFloat(plan.renderWidth),
+            height: CGFloat(overlayImageHeight)
+        )
+        let scaleX = overlayExtent.width > 0 ? overlayFrame.width / overlayExtent.width : 1
+        let scaleY = overlayExtent.height > 0 ? overlayFrame.height / overlayExtent.height : 1
+        // DEX-001 vertical flip: CoreImage y grows upward, the overlay bitmap is
+        // drawn top-left; flip it inside its own extent so it composites upright.
+        let verticalFlip = CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: 0, ty: overlayExtent.maxY + overlayExtent.minY)
+        let placement = verticalFlip
+            .concatenating(CGAffineTransform(scaleX: scaleX, y: scaleY))
+            .concatenating(CGAffineTransform(
+                translationX: overlayFrame.minX,
+                y: renderSize.height - overlayFrame.maxY
+            ))
+        return OverlayTimeline(
+            startTimes: cues.map(\.timing.startTime),
+            endTimes: cues.map(\.timing.endTime),
+            signatures: cues.map(\.renderedCue.renderSignature),
+            renderedCues: cues.map(\.renderedCue),
+            renderer: overlayRenderer,
+            placement: placement,
+            renderSize: renderSize,
+            capacity: 24
+        )
+    }
+
+    /// Composites the active subtitle overlay (if any) onto a display-oriented
+    /// source `CIImage` at `timeSeconds`, normalized into the timeline's render
+    /// size and cropped to it. Shared by the composition handler and the writer
+    /// loop so both paths burn identical pixels.
+    private nonisolated static func compositeSourceFrame(
+        _ source: CIImage,
+        overlayTimeline timeline: OverlayTimeline,
+        timeSeconds: TimeInterval
+    ) -> CIImage {
+        let renderSize = timeline.renderSize
+        let renderRect = timeline.renderRect
+        let extent = source.extent
+        let scaledSource: CIImage
+        if extent.width > 0, extent.height > 0,
+           abs(extent.width - renderSize.width) > 0.5
+            || abs(extent.height - renderSize.height) > 0.5
+            || extent.minX != 0 || extent.minY != 0 {
+            let normalize = CGAffineTransform(translationX: -extent.minX, y: -extent.minY)
+                .concatenating(CGAffineTransform(
+                    scaleX: renderSize.width / extent.width,
+                    y: renderSize.height / extent.height
+                ))
+            scaledSource = source.transformed(by: normalize)
+        } else {
+            scaledSource = source
+        }
+        guard let overlay = timeline.overlay(at: timeSeconds) else {
+            return scaledSource.cropped(to: renderRect)
+        }
+        return overlay.composited(over: scaledSource).cropped(to: renderRect)
+    }
+
     private nonisolated static func makeVideoComposition(
         asset: AVAsset,
         videoTrack: AVAssetTrack,
@@ -606,111 +1101,20 @@ enum BurnedSubtitleVideoExportRenderer {
         let renderSize = CGSize(width: plan.renderWidth, height: plan.renderHeight)
         let nominalFrameRate = (try? await videoTrack.load(.nominalFrameRate)) ?? 0
 
-        let overlayFrame = subtitleOverlayFrame(
-            renderWidth: plan.renderWidth,
-            renderHeight: plan.renderHeight,
-            settings: settings
-        )
-
-        // Rather than materializing one full-width overlay bitmap per distinct cue
-        // up front (which grew to hundreds of MB / GB of resident memory on long,
-        // mostly-unique subtitle tracks), the timeline rasterizes each overlay ON
-        // DEMAND the first time its cue becomes active and keeps only the most
-        // recent handful behind a small signature-keyed LRU. The per-frame handler
-        // still composites just the single active cue, and adjacent repeated cues
-        // still share one bitmap, so the composited output is identical — only the
-        // lifetime of each overlay bitmap changes.
-        //
-        // The renderer reuses one shared render style (font, metrics) and decodes
-        // each speaker avatar once for the whole export, exactly as the previous
-        // batch rasterization did.
-        let overlayImageHeight = Int(overlayFrame.height.rounded())
-        let overlayRenderer = SubtitleVideoExportRenderer.OnDemandOverlayImageRenderer(
-            width: plan.renderWidth,
-            height: overlayImageHeight,
-            settings: settings,
-            referenceHeight: CGFloat(plan.renderHeight)
-        )
-
-        // Every overlay shares the same source dimensions (renderWidth × the
-        // overlay-frame height), so the scale/flip/translate that positions a
-        // bitmap into the render frame's CoreImage space is a constant — computed
-        // once here and reused for every cue. `overlayExtent` mirrors the extent of
-        // a `CIImage(cgImage:)` built from that fixed-size bitmap.
-        let overlayExtent = CGRect(
-            x: 0,
-            y: 0,
-            width: CGFloat(plan.renderWidth),
-            height: CGFloat(overlayImageHeight)
-        )
-        let scaleX = overlayExtent.width > 0 ? overlayFrame.width / overlayExtent.width : 1
-        let scaleY = overlayExtent.height > 0 ? overlayFrame.height / overlayExtent.height : 1
-        // `AVMutableVideoComposition.videoComposition(with:applyingCIFiltersWithHandler:)`
-        // hands back `request.sourceImage` in the video buffer's own vertical
-        // orientation, which is inverted relative to a plain `CIImage(cgImage:)`
-        // built from our top-left-drawn overlay bitmap. Without correcting this
-        // the burned subtitle rendered upside down over an upright video
-        // (DEX-001). Flip the overlay vertically inside its own extent so it
-        // matches the source frame; the coordinate conversion only ever
-        // disagrees on the y axis, so no horizontal mirror is needed.
-        let verticalFlip = CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: 0, ty: overlayExtent.maxY + overlayExtent.minY)
-        // CoreImage y grows upward, so the overlay's bottom edge sits at
-        // renderHeight - overlayFrame.maxY (the same visual position the
-        // top-left overlayFrame described).
-        let placement = verticalFlip
-            .concatenating(CGAffineTransform(scaleX: scaleX, y: scaleY))
-            .concatenating(CGAffineTransform(
-                translationX: overlayFrame.minX,
-                y: renderSize.height - overlayFrame.maxY
-            ))
-
-        let timeline = OverlayTimeline(
-            startTimes: cues.map(\.timing.startTime),
-            endTimes: cues.map(\.timing.endTime),
-            signatures: cues.map(\.renderedCue.renderSignature),
-            renderedCues: cues.map(\.renderedCue),
-            renderer: overlayRenderer,
-            placement: placement,
-            renderSize: renderSize,
-            // Keep the most-recent distinct overlays resident; adjacent repeated
-            // cues stay deduped while memory stays O(cache) instead of O(cues).
-            capacity: 24
-        )
+        // Shared on-demand LRU compositing (see makeOverlayTimeline): the overlay
+        // is rasterized on first active use and kept behind a small signature-keyed
+        // cache; the handler composites just the single active cue.
+        let timeline = makeOverlayTimeline(plan: plan, cues: cues, settings: settings)
 
         guard let composition = try? await AVMutableVideoComposition.videoComposition(
             with: asset,
             applyingCIFiltersWithHandler: { request in
                 autoreleasepool {
-                    let renderSize = timeline.renderSize
-                    let renderRect = timeline.renderRect
-                    let source = request.sourceImage
-                    let extent = source.extent
-                    // Normalize the (display-oriented) source frame into the render
-                    // size. This is a no-op when they already match and transparently
-                    // absorbs the case where the pipeline hands back a natural-size
-                    // frame that differs from the even-rounded render dimensions.
-                    let scaledSource: CIImage
-                    if extent.width > 0, extent.height > 0,
-                       abs(extent.width - renderSize.width) > 0.5
-                        || abs(extent.height - renderSize.height) > 0.5
-                        || extent.minX != 0 || extent.minY != 0 {
-                        let normalize = CGAffineTransform(translationX: -extent.minX, y: -extent.minY)
-                            .concatenating(CGAffineTransform(
-                                scaleX: renderSize.width / extent.width,
-                                y: renderSize.height / extent.height
-                            ))
-                        scaledSource = source.transformed(by: normalize)
-                    } else {
-                        scaledSource = source
-                    }
-
-                    guard let overlay = timeline.overlay(
-                        at: FrameTimeQuantizer.seconds(from: request.compositionTime)
-                    ) else {
-                        request.finish(with: scaledSource.cropped(to: renderRect), context: nil)
-                        return
-                    }
-                    let composited = overlay.composited(over: scaledSource).cropped(to: renderRect)
+                    let composited = compositeSourceFrame(
+                        request.sourceImage,
+                        overlayTimeline: timeline,
+                        timeSeconds: FrameTimeQuantizer.seconds(from: request.compositionTime)
+                    )
                     request.finish(with: composited, context: nil)
                 }
             }
