@@ -378,6 +378,16 @@ nonisolated final class AdaptiveResourceGovernor: @unchecked Sendable {
         state.withLock { $0.budget }
     }
 
+    /// The governor's live thermal signal — debounced by the
+    /// `thermalStateDidChangeNotification` observer and honoring the
+    /// `AISS_FORCE_RESOURCE_THERMAL` override. Read by the mid-export thermal
+    /// throttle (`ExportThermalThrottlePolicy`) so a single thermal source drives
+    /// both the resource budget and encode pacing, and so device automation can
+    /// force a state to exercise the throttle without physically overheating.
+    var currentThermalState: ProcessInfo.ThermalState {
+        state.withLock { $0.signals.thermalState }
+    }
+
     /// Installs the main-actor device snapshot before runtime observers start.
     /// Subsequent background re-samples retain this hardware baseline and only
     /// vary thermal, power, memory, activity, and interaction signals.

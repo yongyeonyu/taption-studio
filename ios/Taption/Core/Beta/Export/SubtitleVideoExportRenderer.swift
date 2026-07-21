@@ -609,6 +609,42 @@ enum SubtitleVideoExportRenderer {
                 lastAppendedSignature = activeCueSignature
                 appendedAnyFrame = true
                 lastAppendedFrame = frame
+
+                // Thermal throttle (P1, ★always-120Hz / thermal-first invariant).
+                // Appends are the sustained hardware-encoder work in this VFR
+                // loop (they happen only on content change), so pace/pause right
+                // after a real append — never on no-content frames, which do no
+                // encoder work. The thermal source is the AdaptiveResourceGovernor
+                // (one debounced signal, also driven by AISS_FORCE_RESOURCE_THERMAL
+                // for device automation). This runs off the main actor (the
+                // renderer is nonisolated on a background Task); the pause loop
+                // stays cancellable and tears the writer down on cancel exactly
+                // like the loop's other exits, so the export Task's cancel lever
+                // still works while thermally paused.
+                switch ExportThermalThrottlePolicy.decision(
+                    thermalState: AdaptiveResourceGovernor.shared.currentThermalState,
+                    lowPowerModeEnabled: ProcessInfo.processInfo.isLowPowerModeEnabled
+                ) {
+                case .proceed:
+                    break
+                case .slow(let interFrameDelaySec):
+                    try await Task.sleep(
+                        nanoseconds: UInt64(interFrameDelaySec * 1_000_000_000)
+                    )
+                case .pause:
+                    while !ExportThermalThrottlePolicy.canResumeFromPause(
+                        thermalState: AdaptiveResourceGovernor.shared.currentThermalState
+                    ) {
+                        if Task.isCancelled {
+                            writerInput.markAsFinished()
+                            writer.cancelWriting()
+                            throw SubtitleVideoExportRenderError.cancelled
+                        }
+                        // 200ms cool-down poll — long enough to shed heat, short
+                        // enough that a user cancel is honored promptly.
+                        try await Task.sleep(nanoseconds: 200_000_000)
+                    }
+                }
             }
 
             let progress = Double(frame + 1) / Double(max(plan.totalFrames, 1))
