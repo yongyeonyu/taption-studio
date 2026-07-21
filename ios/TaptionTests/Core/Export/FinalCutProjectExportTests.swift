@@ -68,6 +68,80 @@ struct FinalCutProjectExportTests {
         #expect(!xml.contains(">gap<"))
     }
 
+    @Test func captionRepresentationEmitsEditableCaptionTrackWithITTRole() throws {
+        let video = FinalCutProjectExportVideo(
+            fileURL: URL(fileURLWithPath: "/Users/example/Movie.mov"),
+            duration: 10,
+            fps: 30,
+            width: 1920,
+            height: 1080
+        )
+        let subtitles = [
+            SubtitleSegment(index: 1, start: 1, end: 2, text: "안녕하세요"),
+            SubtitleSegment(index: 2, start: 3, end: 4, text: "Second & <line>")
+        ]
+
+        let xml = try FinalCutProjectExport.makeXML(
+            video: video,
+            subtitles: subtitles,
+            srtSidecarURL: URL(fileURLWithPath: "/Users/example/Movie.srt"),
+            subtitleRepresentation: .caption(format: .itt, languageCode: "ko")
+        )
+
+        // Owner (round 1): editable caption TRACK, not a styled <title> overlay.
+        #expect(xml.contains(#"<caption lane="1""#))
+        #expect(xml.contains(#"role="iTT?captionFormat=ITT.ko""#))
+        #expect(xml.contains(#"<text placement="bottom">"#))
+        #expect(xml.contains("</caption>"))
+        // Content is XML-escaped and non-Latin (Korean) survives.
+        #expect(xml.contains("안녕하세요"))
+        #expect(xml.contains("Second &amp; &lt;line&gt;"))
+        // The subtitle spine entries are captions, not <title> overlays.
+        #expect(!xml.contains(#"<title ref="r3" lane="1""#))
+    }
+
+    @Test func captionRepresentationCEA608UsesLine21Role() throws {
+        let video = FinalCutProjectExportVideo(
+            fileURL: URL(fileURLWithPath: "/Users/example/Movie.mov"),
+            duration: 5,
+            fps: 30,
+            width: 1280,
+            height: 720
+        )
+        let subtitles = [SubtitleSegment(index: 1, start: 1, end: 2, text: "Broadcast")]
+
+        let xml = try FinalCutProjectExport.makeXML(
+            video: video,
+            subtitles: subtitles,
+            srtSidecarURL: URL(fileURLWithPath: "/Users/example/Movie.srt"),
+            subtitleRepresentation: .caption(format: .cea608, languageCode: "en")
+        )
+
+        #expect(xml.contains(#"role="CEA608?captionFormat=CEA-608.Line21;channel=CC1""#))
+        #expect(xml.contains(#"<caption lane="1""#))
+    }
+
+    @Test func defaultRepresentationStillEmitsTitleOverlayNotCaption() throws {
+        // Guard: the native-save default path is unchanged (still <title>, no <caption>).
+        let video = FinalCutProjectExportVideo(
+            fileURL: URL(fileURLWithPath: "/Users/example/Movie.mov"),
+            duration: 5,
+            fps: 30,
+            width: 1280,
+            height: 720
+        )
+        let subtitles = [SubtitleSegment(index: 1, start: 1, end: 2, text: "Hello")]
+
+        let xml = try FinalCutProjectExport.makeXML(
+            video: video,
+            subtitles: subtitles,
+            srtSidecarURL: URL(fileURLWithPath: "/Users/example/Movie.srt")
+        )
+
+        #expect(xml.contains(#"<title ref="r3" lane="1""#))
+        #expect(!xml.contains("<caption"))
+    }
+
     @Test func relativeMediaReferenceUsesSameFolderFilenameForFinalCutImport() throws {
         let video = FinalCutProjectExportVideo(
             fileURL: URL(fileURLWithPath: "/Users/example/Movie & Trailer.mov"),
