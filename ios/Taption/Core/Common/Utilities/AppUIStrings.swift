@@ -21,6 +21,7 @@ enum AppUIStrings {
     static let restartMenuTitle = "Restart"
     static let saveMenuTitle = "Save"
     static let fcpxmlExportMenuTitle = "FCPXML"
+    static let finalCutBundleExportMenuTitle = "Final Cut Pro (Bundle)"
     static let lumaMenuTitle = "Luma"
     static let lumaAddToProjectMenuTitle = "Add to Project"
     static let lumaNewProjectMenuTitle = "New Project"

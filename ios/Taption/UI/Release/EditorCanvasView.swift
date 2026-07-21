@@ -216,6 +216,7 @@ struct EditorCanvasView: View {
     let onScrubTimelineNavigationToFrame: (Int, Bool, Bool, Bool, Bool, Bool) -> Void
     let onSaveSRT: () -> Void
     let onExportFCPXML: (FinalCutProjectExportVideoMode) -> Void
+    var onExportFinalCutBundle: () -> Void = {}
     let onExportLuma: () -> Void
     // Q2 YouTube chapter export (markers -> "m:ss title" -> clipboard + share).
     let onExportYouTubeChapters: () -> Void
