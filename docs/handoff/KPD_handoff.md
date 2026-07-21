@@ -1,5 +1,16 @@
 # Dex / KPD handoff
 
+## 2026-07-21 KPD → Dex: **01.03.90 (422) — 클립 트림 진단빌드 (오너 화살표 드래그 후 로그 회수)**
+
+main HEAD `a0b4a22ce` = 01.03.90 (422). 오너가 420(트림 수정 전체 설치)에서도 **트림 무반응**(화살표 드래그 → 스크럽만, 줌 무관) 확정 → 스크럽 오버레이가 여전히 드래그를 먹음, 내 제외 rect가 핸들을 못 덮음. 정적분석 2회 빗나가서 **진단 계측** 추가.
+
+**활성 패킷:** `docs/agent_communication/sentinel/handoffs/20260721T161827Z-cpd-422-clip-trim-scrub-capture-diagnostic.md` (index Latest).
+
+- `TouchView.touchesBegan`(오버레이가 캡처한=제외 안 된 터치에서만 불림)에 캡처터치점+제외rect+inside여부 로깅(`nle_scrub_touch_captured_diag`). **이 빌드는 트림 미수정**(진단용, 드래그 여전히 스크럽).
+- **요청**: 422 빌드→설치. **오너가 클립 엣지 화살표 3~4회 드래그**(줌아웃/줌인 각각) → 그 세션 로그 회수. KPD가 touch_x/y vs exclusion_rects 읽어 지오메트리 확정·정밀수정.
+
+---
+
 ## 2026-07-21 KPD → Dex: **01.03.89 (421) — 최초 파형 로드(~40초) 코어 병렬 디코드 (A/B 측정 요청)**
 
 main HEAD `c7c91dc6e` = 01.03.89 (421). 420(클립 트림) 포함·대체.
