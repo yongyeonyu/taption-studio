@@ -541,6 +541,13 @@ struct WaveformPanelView: View {
         //      span the FULL band, not a touchTargetSize-tall strip pinned to top.
         //   2. Every clip's arrows are directly draggable (#18, no "tap to select
         //      first"), so emit a column for EVERY clip edge, not just the selected.
+        //   3. Content→viewport is `contentX - contentOffsetX` here: the waveform
+        //      and every other content layer in this view scroll with
+        //      `.offset(x: -contentOffsetX)`, and the clip strip aligns to them.
+        //      The old `+ contentOffsetX` was a sign error that only matched at
+        //      zero scroll, so a zoomed/scrolled timeline (contentOffsetX != 0)
+        //      put the exclusion column on the wrong side of the arrow and the
+        //      scrub overlay ate the drag.
         let hitY = max(0, widgetTopY)
         let hitHeight = max(1, canvasSize.height - hitY)
         var edgeCenterXs: [CGFloat] = []
@@ -551,13 +558,13 @@ struct WaveformPanelView: View {
                 totalFrames: resolvedTotalFrames,
                 contentWidth: layout.contentWidth,
                 viewportWidth: layout.viewportWidth
-            ) + layout.contentOffsetX
+            ) - layout.contentOffsetX
             let endX = NLEClipStripTimelineLayout.contentX(
                 forFrame: clip.timelineEndFrame,
                 totalFrames: resolvedTotalFrames,
                 contentWidth: layout.contentWidth,
                 viewportWidth: layout.viewportWidth
-            ) + layout.contentOffsetX
+            ) - layout.contentOffsetX
             edgeCenterXs.append(startX)
             edgeCenterXs.append(endX)
         }

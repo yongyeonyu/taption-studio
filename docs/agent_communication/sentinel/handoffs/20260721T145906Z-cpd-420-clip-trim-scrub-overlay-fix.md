@@ -25,7 +25,12 @@ DEX_REVIEW_READY
 
 반면 #18에서 트림 화살표를 **모든 클립 × 전체 파형 높이 중앙**(`trimHandleSurfaceHeight == waveformHeight`)으로 옮겼다. → 오너가 노리는 화살표(밴드 중앙)가 제외 창(상단 52pt) 밖에 있어서 스크럽 오버레이가 드래그를 먹고 `clipTrimDragGesture.onChanged`가 아예 안 불림 → "아무 반응 없음". (자막 세그먼트 트림이 되는 이유: 그 트랙은 기본 `.simultaneous`(비블로킹) 스크럽이라 오버레이가 없음.)
 
-수정: 제외 컬럼을 **모든 클립 엣지 × 밴드 전체 높이**로 실제 핸들 지오메트리에 맞춤 → 중앙 화살표가 항상 통과 창 안에 든다. `WaveformPanelView.nleClipTrimHandleScrubExclusionRects`만 수정, 제스처/핸들 코드는 무변경.
+수정(3축, `WaveformPanelView.nleClipTrimHandleScrubExclusionRects`만 — 제스처/핸들 코드 무변경):
+1. **세로(항상)**: 제외 밴드를 상단 52pt → **밴드 전체 높이**(핸들이 세로 중앙에 있음).
+2. **가로(줌/스크롤 시)**: `contentX + contentOffsetX` → **`contentX − contentOffsetX`**. 이 뷰의 파형·모든 콘텐츠 레이어가 `-contentOffsetX`로 스크롤되고 클립 스트립도 거기 정렬되는데, 기존 `+`는 zero-scroll에서만 맞던 부호오류라 줌 상태(로그상 offset≈−855)에선 제외 컬럼이 화살표 반대쪽에 놓였다. (오너가 줌 상태로 테스트 → 세로만 고쳐선 부족, 가로도 필요.)
+3. **전 클립**: 선택 클립 한정 → **모든 클립 엣지**(#18 "선택 없이 바로 드래그").
+
+가로 부호는 파일 내 지배적 컨벤션(-contentOffsetX)에 근거한 고신뢰 추론이나 **줌 상태 실터치 확인이 최종 검증**(시뮬로는 터치 못 잡음).
 
 버전 419→420(제품 수정이라 새 설치 필요). validate_version.sh PASS, 시뮬 BUILD SUCCEEDED, version checkpoint 1/1 PASS(420).
 
