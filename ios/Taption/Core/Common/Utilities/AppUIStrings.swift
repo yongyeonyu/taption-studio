@@ -34,6 +34,7 @@ enum AppUIStrings {
     static let projectExportExcludeVideo = "Exclude Video"
     static let projectExportTargetIPad = "For iPad"
     static let projectExportTargetMacBook = "For MacBook"
+    static let finalCutBundleExportMenuTitle = "Final Cut Pro (Bundle)"
     static let lumaMenuTitle = "Luma"
     static let lumaAddToProjectMenuTitle = "Add to Project"
     static let lumaNewProjectMenuTitle = "New Project"

@@ -821,6 +821,7 @@ struct ContentView: View {
             },
             onSaveSRT: { model.requestProjectSave() },
             onExportFCPXML: { mode in model.requestFCPXMLExport(videoMode: mode) },
+            onExportFinalCutBundle: { model.requestFinalCutBundleExport() },
             onExportLuma: { isLumaExportActionSheetPresented = true },
             onExportYouTubeChapters: { model.exportYouTubeChapters() },
             showsYouTubeChaptersMenu: model.canExportYouTubeChapters,

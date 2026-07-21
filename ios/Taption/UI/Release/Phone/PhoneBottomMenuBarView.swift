@@ -11,6 +11,7 @@ struct PhoneVideoOverlayMainMenuButton: View {
     let onSave: () -> Void
     let showsFCPXMLMenu: Bool
     let onExportFCPXML: (FinalCutProjectExportVideoMode) -> Void
+    var onExportFinalCutBundle: () -> Void = {}
     let showsLumaMenu: Bool
     let onExportLuma: () -> Void
     var showsYouTubeChaptersMenu: Bool = false
@@ -36,6 +37,7 @@ struct PhoneVideoOverlayMainMenuButton: View {
             Button(text(AppUIStrings.saveMenuTitle, key: "menu.save"), action: onSave)
             if showsFCPXMLMenu {
                 Menu(text(AppUIStrings.fcpxmlExportMenuTitle)) {
+                    Button(text(AppUIStrings.finalCutBundleExportMenuTitle)) { onExportFinalCutBundle() }
                     Button(text(AppUIStrings.fcpxmlExportIPadMenuTitle)) { onExportFCPXML(.ipad) }
                     Button(text(AppUIStrings.fcpxmlExportMacBookMenuTitle)) { onExportFCPXML(.macbook) }
                     Button(text(AppUIStrings.fcpxmlExportExcludeVideoMenuTitle)) { onExportFCPXML(.excludeVideo) }
@@ -140,6 +142,7 @@ struct PhoneBottomMenuBarView: View {
     var onToggleEditMode: (() -> Void)? = nil
     let onSaveSRT: () -> Void
     let onExportFCPXML: (FinalCutProjectExportVideoMode) -> Void
+    var onExportFinalCutBundle: () -> Void = {}
     let onExportLuma: () -> Void
     var onExportYouTubeChapters: () -> Void = {}
     let onStyle: () -> Void
@@ -327,6 +330,9 @@ struct PhoneBottomMenuBarView: View {
             Button(uiText(AppUIStrings.saveMenuTitle, key: MainMenuTranslationKey.save), action: onSaveSRT)
             if showsFCPXMLMenu {
                 Menu(uiText(AppUIStrings.fcpxmlExportMenuTitle)) {
+                    Button(uiText(AppUIStrings.finalCutBundleExportMenuTitle)) {
+                        onExportFinalCutBundle()
+                    }
                     Button(uiText(AppUIStrings.fcpxmlExportIPadMenuTitle)) {
                         onExportFCPXML(.ipad)
                     }
