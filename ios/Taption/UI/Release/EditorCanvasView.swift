@@ -168,6 +168,7 @@ struct EditorCanvasView: View {
     let onOpenFiles: () -> Void
     let onOpenVideo: () -> Void
     let onOpenProjectFile: () -> Void
+    var onPresentProjectExport: () -> Void = {}
     let onOpenRecentProject: (RecentProjectEntry) -> Void
     let onJumpBackward: () -> Void
     let onStepBackwardFrame: () -> Void

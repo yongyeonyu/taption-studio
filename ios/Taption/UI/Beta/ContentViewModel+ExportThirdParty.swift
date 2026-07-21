@@ -460,7 +460,8 @@ extension ContentViewModel {
                             videoMode: videoMode,
                             mediaReferenceMode: .absolute,
                             styleSettings: self.subtitleStyleSettings,
-                            clips: exportClips
+                            clips: exportClips,
+                            subtitleRepresentation: .caption(format: .itt, languageCode: "ko")
                         )
                         self.completePreparedFCPXMLExport(
                             outputURL: outputURL,
@@ -481,7 +482,8 @@ extension ContentViewModel {
                             videoMode: videoMode,
                             mediaReferenceMode: .absolute,
                             styleSettings: self.subtitleStyleSettings,
-                            clips: exportClips
+                            clips: exportClips,
+                            subtitleRepresentation: .caption(format: .itt, languageCode: "ko")
                         )
                         self.completePreparedFCPXMLExport(
                             outputURL: outputURL,
@@ -934,7 +936,8 @@ extension ContentViewModel {
             videoMode: videoMode,
             mediaReferenceMode: .relativeToFCPXML,
             styleSettings: styleSettings,
-            clips: clips
+            clips: clips,
+            subtitleRepresentation: .caption(format: .itt, languageCode: "ko")
         )
         try Task.checkCancellation()
         await progressRelay.report(1)

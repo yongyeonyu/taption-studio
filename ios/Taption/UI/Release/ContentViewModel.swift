@@ -455,6 +455,12 @@ final class ContentViewModel: ObservableObject {
     @Published var isSubtitleVideoExportPickerPresented = false
     @Published var isFCPXMLExportPickerPresented = false
     @Published var isLumaExportPickerPresented = false
+    /// "프로젝트 내보내기" popup (owner 2026-07-21): Luma + Final Cut in one sheet.
+    @Published var isProjectExportPopupPresented = false
+    /// Final Cut export options in the popup. Owner defaults: 영상 제외 = ON,
+    /// target = 아이패드용.
+    @Published var fcpExportExcludeVideo = true
+    @Published var fcpExportTargetIsMacbook = false
     @Published var srtExportFilename: String
     @Published var subtitleVideoExportPreparedURL: URL?
     @Published var fcpxmlExportPreparedURL: URL?

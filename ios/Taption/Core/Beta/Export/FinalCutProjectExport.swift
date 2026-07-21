@@ -85,6 +85,37 @@ nonisolated enum FinalCutProjectExportVideoMode: String, CaseIterable, Equatable
 nonisolated enum FinalCutProjectExportMediaReferenceMode: Equatable, Sendable {
     case absolute
     case relativeToFCPXML
+    /// `Media/<filename>` — used by the Final Cut Pro bundle export, where the
+    /// source media is copied into a `Media/` subfolder next to the `.fcpxml`.
+    case relativeToBundleMedia
+}
+
+/// FCPXML caption format for the editable caption-track representation. iTT is the
+/// default (positional + non-Latin/Korean-friendly); CEA-608 is broadcast-standard
+/// but style-limited. Which one Final Cut Pro opens+edits most cleanly is a
+/// device-verify item (parked): the owner will confirm in real FCP later.
+nonisolated enum FinalCutCaptionFormat: Equatable, Sendable {
+    case itt
+    case cea608
+
+    /// The FCPXML `<caption>` `role` string encoding the caption format.
+    func roleString(languageCode: String) -> String {
+        switch self {
+        case .itt:
+            return "iTT?captionFormat=ITT.\(languageCode)"
+        case .cea608:
+            return "CEA608?captionFormat=CEA-608.Line21;channel=CC1"
+        }
+    }
+}
+
+/// How subtitles are represented in the exported FCPXML. `.title` (default) keeps
+/// the proven styled-overlay `<title>` output unchanged — every existing native
+/// save + test path stays byte-identical. `.caption` emits editable `<caption>`
+/// track elements (owner's choice for the Final Cut Pro bundle export).
+nonisolated enum FinalCutProjectExportSubtitleRepresentation: Equatable, Sendable {
+    case title
+    case caption(format: FinalCutCaptionFormat, languageCode: String)
 }
 
 enum FinalCutProjectExportError: LocalizedError, Equatable {
@@ -171,7 +202,8 @@ nonisolated enum FinalCutProjectExport {
         projectName: String? = nil,
         styleSettings: SubtitleStyleSettings = .desktopDefault,
         clips: [FinalCutProjectExportClip] = [],
-        allowsEmptySubtitles: Bool = false
+        allowsEmptySubtitles: Bool = false,
+        subtitleRepresentation: FinalCutProjectExportSubtitleRepresentation = .title
     ) throws -> String {
         // Phase 1 multiclip: when `clips` is non-empty the exporter lays the video
         // clips as the lane-0 primary storyline (offset/start/duration + gaps) and
@@ -290,7 +322,8 @@ nonisolated enum FinalCutProjectExport {
                 ),
                 placements: captionPlacements,
                 timebase: timebase,
-                calibratedYStr: calibratedYStr
+                calibratedYStr: calibratedYStr,
+                subtitleRepresentation: subtitleRepresentation
             ))
         } else {
             if videoMode.includesVideoReference {
@@ -304,14 +337,15 @@ nonisolated enum FinalCutProjectExport {
             }
 
             for placement in captionPlacements {
-                lines.append(contentsOf: [
-                    #"            <title ref="r3" lane="\#(placement.lane)" offset="\#(timebase.timeString(frame: placement.startFrame))" duration="\#(timebase.timeString(frame: placement.endFrame - placement.startFrame))" name="\#(xmlAttribute(placement.subtitle.text))">"#,
-                    #"              <param name="Position" key="9999/999166631/999166633/1/100/101" value="0 \#(calibratedYStr)"/>"#,
-                    #"              <text>"#,
-                    #"                <text-style ref="ts1">\#(xmlText(placement.subtitle.text))</text-style>"#,
-                    #"              </text>"#,
-                    #"            </title>"#
-                ])
+                lines.append(contentsOf: subtitleSpineLines(
+                    text: placement.subtitle.text,
+                    lane: placement.lane,
+                    offset: timebase.timeString(frame: placement.startFrame),
+                    duration: timebase.timeString(frame: placement.endFrame - placement.startFrame),
+                    representation: subtitleRepresentation,
+                    calibratedYStr: calibratedYStr,
+                    indent: "            "
+                ))
             }
 
             lines.append(videoMode.includesVideoReference ? #"            </asset-clip>"# : #"            </gap>"#)
@@ -437,6 +471,7 @@ nonisolated enum FinalCutProjectExport {
         mediaReferenceMode: FinalCutProjectExportMediaReferenceMode = .absolute,
         styleSettings: SubtitleStyleSettings = .desktopDefault,
         clips: [FinalCutProjectExportClip] = [],
+        subtitleRepresentation: FinalCutProjectExportSubtitleRepresentation = .title,
         fileManager: FileManager = .default
     ) throws -> URL {
         let filename = defaultFilename(videoURL: video.fileURL, srtURL: srtSidecarURL)
@@ -452,7 +487,8 @@ nonisolated enum FinalCutProjectExport {
                 videoMode: videoMode,
                 mediaReferenceMode: mediaReferenceMode,
                 styleSettings: styleSettings,
-                clips: clips
+                clips: clips,
+                subtitleRepresentation: subtitleRepresentation
             )
             try xml.write(to: outputURL, atomically: true, encoding: .utf8)
             return outputURL
@@ -520,6 +556,8 @@ nonisolated enum FinalCutProjectExport {
             return fileURL.absoluteString
         case .relativeToFCPXML:
             return relativeMediaPathComponent(fileURL.lastPathComponent)
+        case .relativeToBundleMedia:
+            return "Media/" + relativeMediaPathComponent(fileURL.lastPathComponent)
         }
     }
 
@@ -719,11 +757,49 @@ nonisolated enum FinalCutProjectExport {
         return elements
     }
 
+    /// Emits one subtitle spine entry — a styled `<title>` overlay or an editable
+    /// `<caption>` track element — at the given base indent. The `.title` branch
+    /// reproduces the proven output byte-for-byte (unchanged native-save behavior);
+    /// `.caption` is the owner's Final Cut Pro editable-caption-track path.
+    private nonisolated static func subtitleSpineLines(
+        text: String,
+        lane: Int,
+        offset: String,
+        duration: String,
+        representation: FinalCutProjectExportSubtitleRepresentation,
+        calibratedYStr: String,
+        indent: String
+    ) -> [String] {
+        let name = xmlAttribute(text)
+        let inner = xmlText(text)
+        switch representation {
+        case .title:
+            return [
+                #"\#(indent)<title ref="r3" lane="\#(lane)" offset="\#(offset)" duration="\#(duration)" name="\#(name)">"#,
+                #"\#(indent)  <param name="Position" key="9999/999166631/999166633/1/100/101" value="0 \#(calibratedYStr)"/>"#,
+                #"\#(indent)  <text>"#,
+                #"\#(indent)    <text-style ref="ts1">\#(inner)</text-style>"#,
+                #"\#(indent)  </text>"#,
+                #"\#(indent)</title>"#
+            ]
+        case .caption(let format, let languageCode):
+            let role = xmlAttribute(format.roleString(languageCode: languageCode))
+            return [
+                #"\#(indent)<caption lane="\#(lane)" offset="\#(offset)" duration="\#(duration)" name="\#(name)" role="\#(role)">"#,
+                #"\#(indent)  <text placement="bottom">"#,
+                #"\#(indent)    <text-style ref="ts1">\#(inner)</text-style>"#,
+                #"\#(indent)  </text>"#,
+                #"\#(indent)</caption>"#
+            ]
+        }
+    }
+
     private nonisolated static func multiclipSpineLines(
         elements: [SpineElement],
         placements: [CaptionPlacement],
         timebase: FinalCutProjectTimebase,
-        calibratedYStr: String
+        calibratedYStr: String,
+        subtitleRepresentation: FinalCutProjectExportSubtitleRepresentation
     ) -> [String] {
         var lines: [String] = []
         for element in elements {
@@ -761,14 +837,15 @@ nonisolated enum FinalCutProjectExport {
                 // in-point — `clippedStart − element.seqStart`, matching the proven
                 // single-clip path. Duration uses the boundary-clipped range.
                 let localStartFrame = max(0, title.startFrame - element.seqStartFrame)
-                lines.append(contentsOf: [
-                    #"              <title ref="r3" lane="\#(placement.lane)" offset="\#(timebase.timeString(frame: localStartFrame))" duration="\#(timebase.timeString(frame: title.endFrame - title.startFrame))" name="\#(xmlAttribute(placement.subtitle.text))">"#,
-                    #"                <param name="Position" key="9999/999166631/999166633/1/100/101" value="0 \#(calibratedYStr)"/>"#,
-                    #"                <text>"#,
-                    #"                  <text-style ref="ts1">\#(xmlText(placement.subtitle.text))</text-style>"#,
-                    #"                </text>"#,
-                    #"              </title>"#
-                ])
+                lines.append(contentsOf: subtitleSpineLines(
+                    text: placement.subtitle.text,
+                    lane: placement.lane,
+                    offset: timebase.timeString(frame: localStartFrame),
+                    duration: timebase.timeString(frame: title.endFrame - title.startFrame),
+                    representation: subtitleRepresentation,
+                    calibratedYStr: calibratedYStr,
+                    indent: "              "
+                ))
             }
             lines.append(closeTag)
         }

@@ -17,6 +17,7 @@ struct PadBottomMenuBarView: View {
     let onOpenFiles: () -> Void
     let onOpenVideo: () -> Void
     let onOpenProjectFile: () -> Void
+    var onPresentProjectExport: () -> Void = {}
     let whisperRecognitionMenuState: WhisperRecognitionMenuState
     let showsSTT2CandidateControls: Bool
     let onSTTRecognitionMenu: () -> Void
@@ -169,7 +170,7 @@ struct PadBottomMenuBarView: View {
             )
             footerButton(.openFiles, AppUIStrings.openFilesMenuTitle, translationKey: MainMenuTranslationKey.file, action: onOpenFiles)
             footerButton(.openVideo, AppUIStrings.openVideoMenuTitle, translationKey: MainMenuTranslationKey.video, action: onOpenVideo)
-            footerButton(.openProject, AppUIStrings.openProjectMenuTitle, translationKey: MainMenuTranslationKey.project, action: onOpenProjectFile)
+            projectMenu
             footerButton(
                 .save,
                 AppUIStrings.saveMenuTitle,
@@ -179,12 +180,6 @@ struct PadBottomMenuBarView: View {
                     : nil,
                 action: onSaveSRT
             )
-            if showsFCPXMLMenu {
-                fcpxmlMenu
-            }
-            if showsLumaMenu {
-                lumaMenu
-            }
             if showsYouTubeChaptersMenu {
                 youTubeChaptersMenu
             }
@@ -201,6 +196,34 @@ struct PadBottomMenuBarView: View {
             minHeight: 34,
             action: onExportYouTubeChapters
         )
+    }
+
+    private var projectMenu: some View {
+        Menu {
+            Button(uiText(AppUIStrings.projectMenuImport)) { onOpenProjectFile() }
+            Button(uiText(AppUIStrings.projectMenuExport)) { onPresentProjectExport() }
+            Divider()
+            Button(uiText(AppUIStrings.projectMenuCancel), role: .cancel) {}
+        } label: {
+            BottomMenuTextLabel(
+                title: uiText(AppUIStrings.projectMenuTitle),
+                fontSize: 16,
+                minWidth: 44,
+                minHeight: 34,
+                showsPremiumBadge: false
+            )
+                .foregroundStyle(
+                    BottomMenuItemPresentation.foregroundColor(
+                        isEnabled: true,
+                        isSelected: selectedMenuID == .openProject,
+                        whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
+                    )
+                    .opacity(BottomMenuItemPresentation.enabledTextOpacity)
+                )
+                .offset(y: BottomMenuItemPresentation.loweredTextOffsetY(forControlHeight: 34))
+        }
+        .accessibilityLabel(uiText(AppUIStrings.projectMenuTitle))
+        .accessibilityIdentifier("button.project_menu")
     }
 
     private var fcpxmlMenu: some View {
