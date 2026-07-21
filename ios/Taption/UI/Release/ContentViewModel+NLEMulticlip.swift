@@ -435,6 +435,14 @@ extension ContentViewModel {
         nleTimelinePrimaryFPS = FrameClockSync.defaultFPS
         pendingNLETimelineMediaOpen = nil
         clearNLERuntimeMediaRegistry()
+        // F3: video close / editor exit / clear all route through here, so cancel
+        // the owned source-reuse task and release the retained source extraction
+        // (its captured 30-minute decode + AVAsset ref) here — otherwise they can
+        // survive teardown. Also drop any stale primary-source key / task
+        // provenance so a later media open never adopts them.
+        cancelInFlightNLESourceReuse()
+        nlePrimarySourceWaveformCacheKey = nil
+        nleActiveWaveformTaskProvenance = nil
         nleMultisourceCompositionGeneration += 1
         nleMultisourceCompositionTask?.cancel()
         nleMultisourceCompositionTask = nil

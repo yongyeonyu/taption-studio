@@ -140,7 +140,19 @@ private nonisolated enum WaveformPeakDiskCache {
     private static let schema = "taption.waveform.peak_cache.v3.\(AudioVideoAbsoluteFrameMapper.cacheSchemaComponent)"
     private static let magic = Data("TPWFPEAK2".utf8)
     private static let fileExtension = "tpwf"
-    private static let maximumPeakCount = WaveformPeaks.maxDisplayPoints
+    /// Per-file source-peak ceiling (F10). Decoupled from the 96 000
+    /// *display*-downsample cap: canonical long-source peaks are the raw
+    /// extractor output (30 min × 96 pps = 172 800 points), which the old
+    /// display cap silently refused to persist, forcing a full re-decode on every
+    /// warm reopen. 524 288 peaks (~2 MB per file at 4 bytes/point) admits the
+    /// canonical 172 800 plus generous headroom while staying inside the bounded
+    /// global budget below (≥ 48 files fit in 96 MB, but only 24 are kept).
+    static let maximumPeakCount = 524_288
+    /// Header-declared density (points/second) must be a plausible extractor
+    /// value; anything outside this range is treated as corruption and rejected
+    /// (F8). Legacy files carry no density (`nil`) and remain valid.
+    static let minimumValidPointsPerSecond = 1
+    static let maximumValidPointsPerSecond = 100_000
     private static let maximumStoredFiles = 24
     private static let maximumStoredBytes = 96 * 1024 * 1024
 
@@ -185,6 +197,7 @@ private nonisolated enum WaveformPeakDiskCache {
               header.duration > 0,
               header.peakCount > 0,
               header.peakCount <= maximumPeakCount,
+              isPointsPerSecondHeaderValid(header),
               data.count >= offset + header.peakCount * MemoryLayout<UInt32>.size
         else {
             return nil
@@ -207,6 +220,22 @@ private nonisolated enum WaveformPeakDiskCache {
             duration: header.duration,
             pointsPerSecond: header.pointsPerSecond
         )
+    }
+
+    /// F8 header validity: a `nil` density is a valid legacy file. A present
+    /// density must be positive, in the plausible extractor range, and *coherent*
+    /// with the stored `peakCount ≈ duration × pps` (a corrupted density that
+    /// disagrees with the peak count is rejected rather than trusted). The
+    /// coherence band absorbs the extractor's `ceil` rounding plus a small
+    /// fractional slack for composition-derived densities.
+    private static func isPointsPerSecondHeaderValid(_ header: Header) -> Bool {
+        guard let pps = header.pointsPerSecond else { return true }
+        guard pps >= minimumValidPointsPerSecond, pps <= maximumValidPointsPerSecond else {
+            return false
+        }
+        let expected = header.duration * Double(pps)
+        let tolerance = max(2.0, expected * 0.02)
+        return abs(Double(header.peakCount) - expected) <= tolerance
     }
 
     static func store(_ result: WaveformPeakResult, for key: String) {
@@ -267,6 +296,12 @@ private nonisolated enum WaveformPeakDiskCache {
 
     private static func fileURL(for key: String) -> URL? {
         cacheDirectory()?.appendingPathComponent(hashedFilename(for: key)).appendingPathExtension(fileExtension)
+    }
+
+    /// Test seam: the on-disk path a given key hashes to, so a corruption test can
+    /// overwrite the bytes and assert the loader rejects the file.
+    static func fileURLForTesting(_ key: String) -> URL? {
+        fileURL(for: key)
     }
 
     private static func hashedFilename(for key: String) -> String {
@@ -893,6 +928,30 @@ enum WaveformAsyncLoader {
         if includeDisk {
             WaveformPeakDiskCache.removeAll()
         }
+    }
+
+    // MARK: - F8/F10 persistent-cache test seams
+
+    /// Persists source peaks to the on-disk cache under `key` (F10), so a test can
+    /// prove a canonical 172 800-point long source survives an app restart /
+    /// memory purge and reloads with its explicit density intact.
+    nonisolated static func storeDiskPeaksForTesting(_ result: WaveformPeakResult, forKey key: String) {
+        WaveformPeakDiskCache.store(result, for: key)
+    }
+
+    /// Reads source peaks back from the on-disk cache under `key`.
+    nonisolated static func loadDiskPeaksForTesting(forKey key: String) -> WaveformPeakResult? {
+        WaveformPeakDiskCache.load(for: key)
+    }
+
+    /// The on-disk path `key` maps to, so a corruption test can overwrite it.
+    nonisolated static func diskCacheFileURLForTesting(forKey key: String) -> URL? {
+        WaveformPeakDiskCache.fileURLForTesting(key)
+    }
+
+    /// The bounded per-file source-peak ceiling (F10).
+    nonisolated static var diskCacheMaximumPeakCountForTesting: Int {
+        WaveformPeakDiskCache.maximumPeakCount
     }
 
     nonisolated static func memoizedStoredKeyCountForTesting() async -> Int {

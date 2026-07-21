@@ -174,7 +174,30 @@ nonisolated enum NLECompositionWaveformSynthesizer {
         case overlappingClips
         case missingSourcePeaks
         case emptyCoverage
+        /// The bounded cancellation check fired mid-synthesis (F7): a project
+        /// switch / supersede cancelled the reuse while the loop was running, so
+        /// it stopped immediately instead of finishing a now-useless computation.
+        case cancelled
+        /// At least one output bucket mapped onto a fractional source-peak edge
+        /// after contiguous-cut coalescing, so its aggregated max is a
+        /// conservative over-read that cannot bit-exactly reproduce a real
+        /// partial-PCM composition decode (F6). Waveform truth must not change,
+        /// so the caller decodes the composition instead of publishing an
+        /// approximate waveform — the safe fallback. Genuine contiguous cut /
+        /// gap / reorder / integer-speed edits coalesce to whole-peak boundaries
+        /// and never hit this; arbitrary fractional trim / speed does.
+        case conservativeBucketsPresent
     }
+
+    /// Realistic bounded ceiling on synthesized output points (F8). Replaces the
+    /// old 50 000 000 guard (~400 MB with the normalize copy). The canonical
+    /// long-source target is a 30-minute source at the device 96 pps high-tier
+    /// policy = 172 800 points; this cap admits a generous multiple of that for
+    /// slow-motion / high-density timelines while still rejecting pathological
+    /// inputs before they allocate hundreds of MB. At 4 bytes/point the ceiling
+    /// is ~16 MB of peak floats, and synthesis normalizes in place (no second
+    /// full-array copy), so peak transient memory stays bounded.
+    nonisolated static let maximumSynthesizedPointCount = 4_000_000
 
     /// Attempts to build composition peaks from source peaks, returning the
     /// synthesis or the precise reason it was rejected.
@@ -192,8 +215,10 @@ nonisolated enum NLECompositionWaveformSynthesizer {
         clips: [AISSProjectMappedClip],
         timelineFPS: Double,
         timelineTotalFrames: Int,
+        isCancelled: () -> Bool = { false },
         sourcePeaks: (AISSProjectMappedClip) -> WaveformPeakResult?
     ) -> Result<Synthesis, Rejection> {
+        if isCancelled() { return .failure(.cancelled) }
         let normalizedFPS = FrameClockSync.normalizeFPS(timelineFPS)
         guard normalizedFPS > 0, timelineTotalFrames > 0 else {
             return .failure(.degenerateInput)
@@ -238,6 +263,8 @@ nonisolated enum NLECompositionWaveformSynthesizer {
             resolvedSources.append(
                 ResolvedClip(
                     id: clip.id,
+                    originalClipIDs: [clip.id],
+                    sourceInstanceID: clip.sourceInstanceID,
                     timelineStartFrame: clip.timelineStartFrame,
                     timelineEndFrame: clip.timelineEndFrame,
                     timelineSpanFrames: timelineSpanFrames,
@@ -251,6 +278,17 @@ nonisolated enum NLECompositionWaveformSynthesizer {
                 )
             )
         }
+
+        // F6 contiguous-cut coalescing: fold every run of clips that came from
+        // the *same source instance*, are timeline-adjacent, source-adjacent, and
+        // share the same rational speed back into a single span BEFORE synthesis.
+        // A 14-way (or N-way) contiguous split of one source at arbitrary frame
+        // boundaries is therefore reconstructed as the original uncut span, so its
+        // buckets land on whole source-peak boundaries (exact) instead of tripping
+        // the conservative reject at every internal cut. Non-contiguous edits
+        // (trim / reorder / gap / speed change / different instance) never
+        // coalesce and remain individually classified.
+        resolvedSources = coalesceContiguousSourceRuns(resolvedSources)
 
         let timelineDuration = FrameClockSync.time(for: timelineTotalFrames, fps: normalizedFPS)
         guard timelineDuration.isFinite, timelineDuration > 0 else {
@@ -267,9 +305,11 @@ nonisolated enum NLECompositionWaveformSynthesizer {
             duration: timelineDuration,
             pointsPerSecond: outputPointsPerSecond
         )
-        // Defensive ceiling tied to real data (never the old fixed 96 000 cap):
-        // reject only pathological inputs that would allocate hundreds of MB.
-        guard pointCount <= 50_000_000 else { return .failure(.degenerateInput) }
+        // Bounded, realistic ceiling (F8) — see maximumSynthesizedPointCount.
+        // Rejects pathological inputs before allocating the output buffer.
+        guard pointCount <= maximumSynthesizedPointCount else {
+            return .failure(.degenerateInput)
+        }
         let timelineTotalFramesDouble = Double(timelineTotalFrames)
 
         var output = [Float](repeating: 0, count: pointCount)
@@ -294,6 +334,13 @@ nonisolated enum NLECompositionWaveformSynthesizer {
         var sourceSampleReads = 0
 
         for pointIndex in 0..<pointCount {
+            // F7 bounded cancellation: a 30-minute / 172 800-point synthesis is
+            // long enough that a project switch mid-loop must abort it now instead
+            // of burning CPU/memory to completion. Checked on a coarse stride so
+            // the check itself never dominates the hot loop.
+            if pointIndex & 0x3FFF == 0, isCancelled() {
+                return .failure(.cancelled)
+            }
             complexitySteps += 1
             let bucketStartTime = Double(pointIndex) / Double(outputPointsPerSecond)
             var bucketEndTime = Double(pointIndex + 1) / Double(outputPointsPerSecond)
@@ -346,7 +393,16 @@ nonisolated enum NLECompositionWaveformSynthesizer {
                 // is speed/duration scaled), then to a half-open source
                 // *peak-index* interval by media density.
                 let ratio = Double(clip.sourceSpanFrames) / Double(clip.timelineSpanFrames)
-                let peakScale = Double(clip.peakCount) / Double(clip.sourceMediaFrameCount)
+                // F5: source frame → peak index via the source's *time axis*, not
+                // by stretching the ceil-rounded peak array. When the source peaks
+                // carry their explicit extractor density, one source frame is
+                // `sourceDuration * pps / sourceMediaFrameCount` peak-indices wide,
+                // which cancels the timeline↔source fps mismatch exactly (a
+                // full-source 1:1 clip at 59.94 fps / 96 pps then maps every bucket
+                // onto a whole peak boundary). Only legacy source peaks with no
+                // carried density fall back to `peakCount / sourceMediaFrameCount`.
+                // `peakCount` is used solely as the clamp upper bound below.
+                let peakScale = Self.sourceFrameToPeakScale(clip)
                 let srcLoFrame = Double(clip.sourceStartFrame) + (interLo - clipStart) * ratio
                 let srcHiFrame = Double(clip.sourceStartFrame) + (interHi - clipStart) * ratio
                 // Snap edges that are within tolerance of a whole peak boundary to
@@ -386,7 +442,13 @@ nonisolated enum NLECompositionWaveformSynthesizer {
                     sourceSampleReads += 1
                     complexitySteps += 1
                 }
-                if contributedClipIDs.insert(clip.id).inserted { reusedClipCount += 1 }
+                // Count every *original* clip folded into this (possibly
+                // coalesced) span, so `reusedClipCount` reflects the real number
+                // of timeline clips reused even after contiguous-run coalescing.
+                for originalID in clip.originalClipIDs
+                where contributedClipIDs.insert(originalID).inserted {
+                    reusedClipCount += 1
+                }
             }
 
             guard covered else {
@@ -405,15 +467,32 @@ nonisolated enum NLECompositionWaveformSynthesizer {
 
         guard reusedClipCount > 0 else { return .failure(.emptyCoverage) }
 
+        // F6 conservative-correctness gate: waveform truth must not change. If any
+        // bucket landed on a fractional source-peak edge after contiguous-cut
+        // coalescing, its aggregated max is a conservative over-read that cannot
+        // reproduce a real partial-PCM decode — so rather than publish an
+        // approximate (potentially phantom-spike) waveform, reject and let the
+        // caller decode the composition. The caller logs the conservative count in
+        // the fallback reason so a device A/B run measures how often this fires.
+        guard conservativeBucketCount == 0 else {
+            return .failure(.conservativeBucketsPresent)
+        }
+
         // C2 normalization parity: apply the same global-max normalization the
         // real extractor applies to its decoded peaks, over the composition's
         // included samples only. Trimming the global-max region out of the
         // timeline therefore rescales exactly as a real composition decode would.
-        let normalized = WaveformPeaks.normalize(output)
+        // Normalized *in place* (F8): no second full-array allocation, so peak
+        // transient memory stays one output buffer.
+        normalizeInPlace(&output)
 
         return .success(
             Synthesis(
-                waveform: WaveformPeakResult(waveform: normalized, duration: timelineDuration),
+                waveform: WaveformPeakResult(
+                    waveform: output,
+                    duration: timelineDuration,
+                    pointsPerSecond: outputPointsPerSecond
+                ),
                 outputPointsPerSecond: outputPointsPerSecond,
                 reusedClipCount: reusedClipCount,
                 gapPointCount: gapPointCount,
@@ -433,12 +512,14 @@ nonisolated enum NLECompositionWaveformSynthesizer {
         clips: [AISSProjectMappedClip],
         timelineFPS: Double,
         timelineTotalFrames: Int,
+        isCancelled: () -> Bool = { false },
         sourcePeaks: (AISSProjectMappedClip) -> WaveformPeakResult?
     ) -> Synthesis? {
         switch synthesizeResult(
             clips: clips,
             timelineFPS: timelineFPS,
             timelineTotalFrames: timelineTotalFrames,
+            isCancelled: isCancelled,
             sourcePeaks: sourcePeaks
         ) {
         case .success(let synthesis):
@@ -475,6 +556,21 @@ nonisolated enum NLECompositionWaveformSynthesizer {
         return max(1, Int(bestInferred.rounded()))
     }
 
+    /// Pure test seam for the F5 density resolution: explicit carried density
+    /// wins; only a legacy `nil` density falls back to `round(peakCount /
+    /// duration)` — the inference that is wrong for short / ceil-rounded media.
+    /// Mirrors the per-source rule inside `resolvedOutputPointsPerSecond`.
+    nonisolated static func resolvedOutputPointsPerSecondForTesting(
+        explicitPointsPerSecond: Int?,
+        peakCount: Int,
+        sourceDuration: TimeInterval
+    ) -> Int {
+        if let pps = explicitPointsPerSecond, pps > 0 { return pps }
+        let density = Double(peakCount) / sourceDuration
+        guard density.isFinite, density > 0 else { return 0 }
+        return max(1, Int(density.rounded()))
+    }
+
     /// Tolerance (in peak-index units) within which a mapped source-peak edge is
     /// treated as sitting exactly on a whole peak boundary. Absorbs the float
     /// error of `time → frame → source-frame → peak-index` so exact-in-arithmetic
@@ -502,6 +598,13 @@ nonisolated enum NLECompositionWaveformSynthesizer {
     /// the monotonic-cursor synthesis loop.
     private nonisolated struct ResolvedClip {
         let id: String
+        /// Every original timeline clip folded into this span by contiguous-run
+        /// coalescing (F6). A never-coalesced clip carries just its own id, so
+        /// `reusedClipCount` stays an honest count of real clips reused.
+        let originalClipIDs: [String]
+        /// Per-instance lineage token; only clips from the same source instance
+        /// may coalesce.
+        let sourceInstanceID: String
         let timelineStartFrame: Int
         let timelineEndFrame: Int
         let timelineSpanFrames: Int
@@ -514,5 +617,98 @@ nonisolated enum NLECompositionWaveformSynthesizer {
         /// Explicit extractor-selected density carried by the source peaks (F5),
         /// or `nil` for a legacy source that predates the metadata.
         let sourcePointsPerSecond: Int?
+    }
+
+    /// Source frame → source-peak-index scale (F5). With explicit carried density
+    /// this is the source's own time-axis mapping (`sourceDuration * pps /
+    /// sourceMediaFrameCount`), which cancels the timeline↔source fps mismatch so
+    /// unedited / integer-speed spans map onto whole peak boundaries. Legacy
+    /// source peaks with no density fall back to the ceil-rounded array stretch.
+    private nonisolated static func sourceFrameToPeakScale(_ clip: ResolvedClip) -> Double {
+        if let pps = clip.sourcePointsPerSecond,
+           pps > 0,
+           clip.sourceDuration.isFinite,
+           clip.sourceDuration > 0,
+           clip.sourceMediaFrameCount > 0 {
+            return clip.sourceDuration * Double(pps) / Double(clip.sourceMediaFrameCount)
+        }
+        return Double(clip.peakCount) / Double(clip.sourceMediaFrameCount)
+    }
+
+    /// Global-max normalization performed in place to avoid a second full-length
+    /// allocation (F8). Matches `WaveformPeaks.normalize` value-for-value.
+    private nonisolated static func normalizeInPlace(_ peaks: inout [Float]) {
+        var maxPeak: Float = 0
+        for value in peaks where value > maxPeak { maxPeak = value }
+        guard maxPeak > 0.000_001 else { return }
+        for index in peaks.indices {
+            peaks[index] = max(0, min(1, peaks[index] / maxPeak))
+        }
+    }
+
+    /// F6: fold each maximal run of start-sorted clips that share a source
+    /// instance, are timeline-adjacent, source-adjacent (forward), and share the
+    /// same rational speed into one span. This reconstructs an N-way contiguous
+    /// split of a single source as its original uncut span so its buckets stay
+    /// whole-peak aligned. Any break in the run (gap, reorder, trim jump, speed
+    /// change, different instance) starts a new span. Non-video / degenerate
+    /// clips never reach here.
+    private nonisolated static func coalesceContiguousSourceRuns(
+        _ clips: [ResolvedClip]
+    ) -> [ResolvedClip] {
+        guard clips.count >= 2 else { return clips }
+        var coalesced: [ResolvedClip] = []
+        coalesced.reserveCapacity(clips.count)
+        var current = clips[0]
+        for next in clips.dropFirst() {
+            if canCoalesce(current, next) {
+                current = merge(current, next)
+            } else {
+                coalesced.append(current)
+                current = next
+            }
+        }
+        coalesced.append(current)
+        return coalesced
+    }
+
+    /// Whether `next` continues `previous` as an internal cut of one contiguous
+    /// source span (same instance, timeline- and source-adjacent, equal rational
+    /// speed). Speed equality is a cross-multiplied integer comparison so no float
+    /// tolerance is involved.
+    private nonisolated static func canCoalesce(
+        _ previous: ResolvedClip,
+        _ next: ResolvedClip
+    ) -> Bool {
+        previous.sourceInstanceID == next.sourceInstanceID
+            && previous.sourceMediaFrameCount == next.sourceMediaFrameCount
+            && previous.peakCount == next.peakCount
+            && previous.timelineEndFrame == next.timelineStartFrame
+            && previous.sourceStartFrame + previous.sourceSpanFrames == next.sourceStartFrame
+            && previous.sourceSpanFrames * next.timelineSpanFrames
+                == next.sourceSpanFrames * previous.timelineSpanFrames
+    }
+
+    /// Merges `next` into `previous` (only called when `canCoalesce` holds), so
+    /// the timeline and source spans join and every original clip id is retained.
+    private nonisolated static func merge(
+        _ previous: ResolvedClip,
+        _ next: ResolvedClip
+    ) -> ResolvedClip {
+        ResolvedClip(
+            id: previous.id,
+            originalClipIDs: previous.originalClipIDs + next.originalClipIDs,
+            sourceInstanceID: previous.sourceInstanceID,
+            timelineStartFrame: previous.timelineStartFrame,
+            timelineEndFrame: next.timelineEndFrame,
+            timelineSpanFrames: previous.timelineSpanFrames + next.timelineSpanFrames,
+            sourceStartFrame: previous.sourceStartFrame,
+            sourceSpanFrames: previous.sourceSpanFrames + next.sourceSpanFrames,
+            sourceMediaFrameCount: previous.sourceMediaFrameCount,
+            peaks: previous.peaks,
+            peakCount: previous.peakCount,
+            sourceDuration: previous.sourceDuration,
+            sourcePointsPerSecond: previous.sourcePointsPerSecond
+        )
     }
 }

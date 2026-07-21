@@ -200,6 +200,13 @@ final class WaveformSourceReuseDedupTests: XCTestCase {
         )
         let sourceTask = gatedSourceExtraction(counter: counter, gate: gate, peaks: peaks)
         model.waveformLoadTask = sourceTask
+        // F1: the in-flight decode's tracked provenance is the primary raw source,
+        // so ownership transfer is allowed to adopt it (mirrors what
+        // startWaveformLoad(from:asset:cacheKey:) records in production).
+        model.nleActiveWaveformTaskProvenance = NLEWaveformTaskProvenance(
+            requestID: model.waveformRequestID, sourceID: "source",
+            cacheKey: key, kind: .primarySource
+        )
         while await counter.count == 0 { await Task.yield() }
 
         // Placeholder step 1: transfer ownership out of the presentation slot.
@@ -258,6 +265,13 @@ final class WaveformSourceReuseDedupTests: XCTestCase {
         )
         let sourceTask = gatedSourceExtraction(counter: counter, gate: gate, peaks: peaks)
         model.waveformLoadTask = sourceTask
+        // F1: the in-flight decode's tracked provenance is the primary raw source,
+        // so ownership transfer is allowed to adopt it (mirrors what
+        // startWaveformLoad(from:asset:cacheKey:) records in production).
+        model.nleActiveWaveformTaskProvenance = NLEWaveformTaskProvenance(
+            requestID: model.waveformRequestID, sourceID: "source",
+            cacheKey: key, kind: .primarySource
+        )
         while await counter.count == 0 { await Task.yield() }
 
         // Placeholder transfers the source extraction (production order).
@@ -311,6 +325,13 @@ final class WaveformSourceReuseDedupTests: XCTestCase {
         )
         let sourceTask = gatedSourceExtraction(counter: counter, gate: gate, peaks: peaks)
         model.waveformLoadTask = sourceTask
+        // F1: the in-flight decode's tracked provenance is the primary raw source,
+        // so ownership transfer is allowed to adopt it (mirrors what
+        // startWaveformLoad(from:asset:cacheKey:) records in production).
+        model.nleActiveWaveformTaskProvenance = NLEWaveformTaskProvenance(
+            requestID: model.waveformRequestID, sourceID: "source",
+            cacheKey: key, kind: .primarySource
+        )
         while await counter.count == 0 { await Task.yield() }
         model.transferPrimarySourceExtractionOwnershipForReuseIfNeeded(reason: "placeholder")
         let retainedGeneration = model.nleRetainedSourceExtractionGeneration
@@ -360,6 +381,13 @@ final class WaveformSourceReuseDedupTests: XCTestCase {
         let peaks = WaveformPeakResult(waveform: [], duration: 0)
         let sourceTask = gatedSourceExtraction(counter: counter, gate: gate, peaks: peaks)
         model.waveformLoadTask = sourceTask
+        // F1: the in-flight decode's tracked provenance is the primary raw source,
+        // so ownership transfer is allowed to adopt it (mirrors what
+        // startWaveformLoad(from:asset:cacheKey:) records in production).
+        model.nleActiveWaveformTaskProvenance = NLEWaveformTaskProvenance(
+            requestID: model.waveformRequestID, sourceID: "source",
+            cacheKey: key, kind: .primarySource
+        )
         while await counter.count == 0 { await Task.yield() }
         model.transferPrimarySourceExtractionOwnershipForReuseIfNeeded(reason: "placeholder")
 
@@ -447,6 +475,284 @@ final class WaveformSourceReuseDedupTests: XCTestCase {
             capturedRequestID: rid, currentRequestID: rid,
             capturedProjectSwitchGeneration: 5, currentProjectSwitchGeneration: 5
         ))
+    }
+
+    // MARK: - F1 task provenance (composition task must not transfer as source)
+
+    /// Regression: after a reuse miss schedules a *composition* decode into
+    /// `waveformLoadTask`, a rapid next rebuild's placeholder must NOT transfer
+    /// that composition task as if it were the raw source extraction — its
+    /// provenance kind is `.composition`, so the guard refuses it and the safe
+    /// fallback is taken. Adopting it would corrupt trim/reorder/gap mapping.
+    @MainActor
+    func testCompositionTaskInSlotIsNotTransferredAsRawSource() async {
+        var skipped = 0
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, _ in
+            if event == "nle_multisource_waveform_source_extraction_transfer_skipped" { skipped += 1 }
+        })
+        model.nleSourceReuseEnabledOverride = true
+        let key = "photo-library:test-\(UUID().uuidString)"
+        model.nlePrimarySourceWaveformCacheKey = key
+
+        let counter = CallCounter()
+        let gate = Gate()
+        let compositionPeaks = WaveformPeakResult(
+            waveform: Array(repeating: Float(0.5), count: 600), duration: 10, pointsPerSecond: 60
+        )
+        let compositionTask = gatedSourceExtraction(counter: counter, gate: gate, peaks: compositionPeaks)
+        model.waveformLoadTask = compositionTask
+        // A composition-audio fallback decode occupies the slot (NOT the primary
+        // source): its provenance kind is `.composition`.
+        model.nleActiveWaveformTaskProvenance = NLEWaveformTaskProvenance(
+            requestID: model.waveformRequestID, sourceID: "nle_multisource_composition",
+            cacheKey: "composition-key", kind: .composition
+        )
+        while await counter.count == 0 { await Task.yield() }
+
+        model.transferPrimarySourceExtractionOwnershipForReuseIfNeeded(reason: "next_rebuild")
+        XCTAssertNil(
+            model.nleRetainedSourceExtractionTask,
+            "a composition decode must never be adopted as the raw source extraction"
+        )
+        XCTAssertNotNil(model.waveformLoadTask, "the composition decode stays in the slot")
+        XCTAssertEqual(skipped, 1, "the refused transfer was logged for A/B provability")
+
+        await gate.open()
+        _ = await compositionTask.value
+    }
+
+    // MARK: - F4 real placeholder production wiring
+
+    /// Drives the ACTUAL `beginNLEMultisourceWaveformPlaceholder` production
+    /// function (not a manual transfer): source start → real placeholder (transfers
+    /// + resets presentation) → delayed composition completion arms reuse →
+    /// extraction count 1, composition decode count 0, exactly one reuse publish.
+    @MainActor
+    func testRealPlaceholderTransfersSourceThenReuseSynthesizesDecodeZero() async {
+        var releasedTerminals = 0
+        var compositionDecodeSchedules = 0
+        var reusePublishes = 0
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, _ in
+            if event == "nle_multisource_waveform_source_extraction_released" { releasedTerminals += 1 }
+            if event == "waveform_load_started" { compositionDecodeSchedules += 1 }
+            if event == "nle_multisource_waveform_source_reused" { reusePublishes += 1 }
+        })
+        model.nleSourceReuseEnabledOverride = true
+        let key = "photo-library:test-\(UUID().uuidString)"
+        model.nlePrimarySourceWaveformCacheKey = key
+        model.nleTimelineClips = [singleInstanceFullSpanClip(frames: 600, fps: 60)]
+        model.nleTimelinePrimaryFPS = 60
+
+        let counter = CallCounter()
+        let gate = Gate()
+        let peaks = WaveformPeakResult(
+            waveform: (0..<600).map { $0 < 300 ? Float(0.25) : Float(0.75) },
+            duration: 10, pointsPerSecond: 60
+        )
+        let sourceTask = gatedSourceExtraction(counter: counter, gate: gate, peaks: peaks)
+        model.waveformLoadTask = sourceTask
+        model.nleActiveWaveformTaskProvenance = NLEWaveformTaskProvenance(
+            requestID: model.waveformRequestID, sourceID: "source", cacheKey: key, kind: .primarySource
+        )
+        while await counter.count == 0 { await Task.yield() }
+
+        // ACTUAL production placeholder: transfers source ownership, resets slot.
+        model.beginNLEMultisourceWaveformPlaceholder(reason: "nle_multisource_rebuild", clipCount: 1)
+        XCTAssertNil(model.waveformLoadTask, "placeholder detached the source task from the slot")
+        XCTAssertNotNil(model.nleRetainedSourceExtractionTask, "source extraction retained, not cancelled")
+
+        let asset = AVURLAsset(url: makeTempFile("real_placeholder"))
+        _ = model.attemptNLECompositionWaveformSourceReuse(
+            reason: "composition_ready", sourceID: "nle_multisource_composition",
+            compositionCacheKey: "composition-key", asset: asset,
+            waveformRequestID: model.waveformRequestID
+        )
+        await gate.open()
+        await model.nleSourceReuseTask?.value
+
+        let calls = await counter.count
+        XCTAssertEqual(calls, 1, "extraction count 1")
+        XCTAssertEqual(compositionDecodeSchedules, 0, "composition decode count 0")
+        XCTAssertEqual(reusePublishes, 1, "exactly one reuse publish/terminal")
+        XCTAssertFalse(model.waveformPeaks.isEmpty, "synthesized composition peaks published")
+        XCTAssertNil(model.nleRetainedSourceExtractionTask, "retained extraction released after consume")
+        XCTAssertEqual(releasedTerminals, 1)
+    }
+
+    // MARK: - F3 lifecycle teardown (close/exit funnel through clearNLETimeline)
+
+    /// `closeCurrentVideo` (and `exitEditorSession`) funnel through
+    /// `clearNLETimeline`, which must cancel the owned reuse task, release the
+    /// retained extraction (dropping its captured AVAsset ref) with exactly one
+    /// terminal, and clear the primary-source key + provenance.
+    @MainActor
+    func testCloseCurrentVideoCancelsReuseAndReleasesRetainedExtraction() async {
+        var releasedTerminals = 0
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, _ in
+            if event == "nle_multisource_waveform_source_extraction_released" { releasedTerminals += 1 }
+        })
+        model.nleSourceReuseEnabledOverride = true
+        let key = "photo-library:test-\(UUID().uuidString)"
+        model.nlePrimarySourceWaveformCacheKey = key
+        model.nleTimelineClips = [singleInstanceFullSpanClip(frames: 600, fps: 60)]
+        model.nleTimelinePrimaryFPS = 60
+
+        let counter = CallCounter()
+        let gate = Gate()
+        let peaks = WaveformPeakResult(
+            waveform: Array(repeating: Float(0.5), count: 600), duration: 10, pointsPerSecond: 60
+        )
+        let sourceTask = gatedSourceExtraction(counter: counter, gate: gate, peaks: peaks)
+        model.waveformLoadTask = sourceTask
+        model.nleActiveWaveformTaskProvenance = NLEWaveformTaskProvenance(
+            requestID: model.waveformRequestID, sourceID: "source", cacheKey: key, kind: .primarySource
+        )
+        while await counter.count == 0 { await Task.yield() }
+        model.transferPrimarySourceExtractionOwnershipForReuseIfNeeded(reason: "placeholder")
+        let asset = AVURLAsset(url: makeTempFile("close_asset"))
+        _ = model.attemptNLECompositionWaveformSourceReuse(
+            reason: "composition_ready", sourceID: "nle_multisource_composition",
+            compositionCacheKey: "composition-key", asset: asset,
+            waveformRequestID: model.waveformRequestID
+        )
+        XCTAssertNotNil(model.nleSourceReuseTask)
+        XCTAssertNotNil(model.nleRetainedSourceExtractionTask)
+
+        model.closeCurrentVideo()
+        XCTAssertNil(model.nleSourceReuseTask, "reuse task cancelled on close")
+        XCTAssertNil(model.nleRetainedSourceExtractionTask, "retained extraction released on close")
+        XCTAssertNil(model.nlePrimarySourceWaveformCacheKey, "primary source key cleared on close")
+        XCTAssertNil(model.nleActiveWaveformTaskProvenance, "task provenance cleared on close")
+        XCTAssertEqual(releasedTerminals, 1, "retained extraction released exactly once on close")
+
+        await gate.open()
+        let result = await sourceTask.value
+        XCTAssertTrue(result.isCancelled, "the closed-away source extraction was cancelled")
+    }
+
+    // MARK: - F2 terminal exactly-once across cancel + late completion
+
+    /// A project switch that cancels the reuse before its gated source resolves
+    /// must emit exactly ONE terminal — claimed synchronously by
+    /// `cancelInFlightNLESourceReuse`; the task's late completion recognizes the
+    /// already-claimed terminal and does not emit a second (nor zero).
+    @MainActor
+    func testCancelBeforeSourceResolvesEmitsExactlyOneTerminal() async {
+        var terminals = 0
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, _ in
+            if event == "nle_multisource_waveform_source_reuse_superseded" { terminals += 1 }
+        })
+        model.nleSourceReuseEnabledOverride = true
+        let key = "photo-library:test-\(UUID().uuidString)"
+        model.nlePrimarySourceWaveformCacheKey = key
+        model.nleTimelineClips = [singleInstanceFullSpanClip(frames: 600, fps: 60)]
+        model.nleTimelinePrimaryFPS = 60
+
+        let counter = CallCounter()
+        let gate = Gate()
+        let peaks = WaveformPeakResult(
+            waveform: Array(repeating: Float(0.5), count: 600), duration: 10, pointsPerSecond: 60
+        )
+        let sourceTask = gatedSourceExtraction(counter: counter, gate: gate, peaks: peaks)
+        model.waveformLoadTask = sourceTask
+        model.nleActiveWaveformTaskProvenance = NLEWaveformTaskProvenance(
+            requestID: model.waveformRequestID, sourceID: "source", cacheKey: key, kind: .primarySource
+        )
+        while await counter.count == 0 { await Task.yield() }
+        model.transferPrimarySourceExtractionOwnershipForReuseIfNeeded(reason: "placeholder")
+        let asset = AVURLAsset(url: makeTempFile("cancel_before"))
+        _ = model.attemptNLECompositionWaveformSourceReuse(
+            reason: "composition_ready", sourceID: "nle_multisource_composition",
+            compositionCacheKey: "composition-key", asset: asset,
+            waveformRequestID: model.waveformRequestID
+        )
+        // Capture the handle before the switch nils it, so the late completion is
+        // awaited deterministically.
+        let reuseHandle = model.nleSourceReuseTask
+        model.cancelInFlightNLESourceReuse()   // project switch cancels mid-await
+        await gate.open()
+        await reuseHandle?.value
+
+        XCTAssertEqual(terminals, 1, "exactly one terminal across synchronous cancel + late completion")
+    }
+
+    // MARK: - F8/F10 persistent disk cache (172 800 peaks, PPS header validity)
+
+    func testDiskCachePersistsCanonical172800SourcePeaksWithExplicitPPS() throws {
+        let key = "disk-172800-\(UUID().uuidString)"
+        let url = try XCTUnwrap(WaveformAsyncLoader.diskCacheFileURLForTesting(forKey: key))
+        defer { try? FileManager.default.removeItem(at: url) }
+        XCTAssertGreaterThanOrEqual(
+            WaveformAsyncLoader.diskCacheMaximumPeakCountForTesting, 172_800,
+            "the disk cache cap must admit a 30-min 96 pps source (F10)"
+        )
+        let result = WaveformPeakResult(
+            waveform: [Float](repeating: 0.5, count: 172_800), duration: 1800, pointsPerSecond: 96
+        )
+        WaveformAsyncLoader.storeDiskPeaksForTesting(result, forKey: key)
+        let loaded = WaveformAsyncLoader.loadDiskPeaksForTesting(forKey: key)
+        XCTAssertEqual(loaded?.waveform.count, 172_800, "canonical long source persists across restart")
+        XCTAssertEqual(loaded?.pointsPerSecond, 96, "explicit density round-trips")
+        XCTAssertEqual(loaded?.duration ?? 0, 1800, accuracy: 0.001)
+    }
+
+    func testDiskCacheLegacyMissingPPSStillLoads() throws {
+        let key = "disk-legacy-\(UUID().uuidString)"
+        let url = try XCTUnwrap(WaveformAsyncLoader.diskCacheFileURLForTesting(forKey: key))
+        defer { try? FileManager.default.removeItem(at: url) }
+        // No carried density (legacy writer). duration 0.06 s, 6 peaks -> 100 pps.
+        let result = WaveformPeakResult(waveform: [0.1, 0.2, 0.3, 0.4, 0.5, 0.6], duration: 0.06)
+        WaveformAsyncLoader.storeDiskPeaksForTesting(result, forKey: key)
+        let loaded = WaveformAsyncLoader.loadDiskPeaksForTesting(forKey: key)
+        XCTAssertEqual(loaded?.waveform.count, 6, "legacy no-density file still loads")
+        XCTAssertNil(loaded?.pointsPerSecond, "legacy density resolves to nil")
+    }
+
+    func testDiskCacheNewPPSRoundTrips() throws {
+        let key = "disk-pps-\(UUID().uuidString)"
+        let url = try XCTUnwrap(WaveformAsyncLoader.diskCacheFileURLForTesting(forKey: key))
+        defer { try? FileManager.default.removeItem(at: url) }
+        let count = 480
+        let result = WaveformPeakResult(
+            waveform: (0..<count).map { Float($0 % 5) / 5.0 }, duration: 5, pointsPerSecond: 96
+        )
+        WaveformAsyncLoader.storeDiskPeaksForTesting(result, forKey: key)
+        let loaded = WaveformAsyncLoader.loadDiskPeaksForTesting(forKey: key)
+        XCTAssertEqual(loaded?.pointsPerSecond, 96)
+        XCTAssertEqual(loaded?.waveform.count, count)
+    }
+
+    func testDiskCacheIncoherentPPSHeaderIsRejected() throws {
+        let key = "disk-incoherent-\(UUID().uuidString)"
+        let url = try XCTUnwrap(WaveformAsyncLoader.diskCacheFileURLForTesting(forKey: key))
+        defer { try? FileManager.default.removeItem(at: url) }
+        // 100 peaks over 5 s claiming 96 pps (expected ~480) — density disagrees
+        // with the peak count, so the loader rejects it as corrupt (F8 coherence).
+        let result = WaveformPeakResult(
+            waveform: Array(repeating: Float(0.5), count: 100), duration: 5, pointsPerSecond: 96
+        )
+        WaveformAsyncLoader.storeDiskPeaksForTesting(result, forKey: key)
+        XCTAssertNil(
+            WaveformAsyncLoader.loadDiskPeaksForTesting(forKey: key),
+            "an incoherent density header must be rejected, not trusted"
+        )
+    }
+
+    func testDiskCacheBitCorruptionIsRejected() throws {
+        let key = "disk-corrupt-\(UUID().uuidString)"
+        let url = try XCTUnwrap(WaveformAsyncLoader.diskCacheFileURLForTesting(forKey: key))
+        defer { try? FileManager.default.removeItem(at: url) }
+        let result = WaveformPeakResult(
+            waveform: (0..<480).map { Float($0) / 480.0 }, duration: 5, pointsPerSecond: 96
+        )
+        WaveformAsyncLoader.storeDiskPeaksForTesting(result, forKey: key)
+        XCTAssertNotNil(WaveformAsyncLoader.loadDiskPeaksForTesting(forKey: key), "valid file loads first")
+        // Overwrite the magic/header bytes with garbage.
+        try Data(repeating: 0xFF, count: 128).write(to: url)
+        XCTAssertNil(
+            WaveformAsyncLoader.loadDiskPeaksForTesting(forKey: key),
+            "a corrupted file is rejected, never crashes or returns garbage peaks"
+        )
     }
 
     func testMemoizerStoredKeysStayBounded() async {

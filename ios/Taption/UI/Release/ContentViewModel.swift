@@ -577,6 +577,14 @@ final class ContentViewModel: ObservableObject {
     /// source-reuse path reads this to synthesize timeline peaks from resident
     /// source peaks instead of re-decoding the full composition audio.
     var nlePrimarySourceWaveformCacheKey: String?
+    /// Provenance of whatever task is currently held in `waveformLoadTask` (F1).
+    /// It records the request/source/cache identity and *kind* of the active
+    /// waveform decode so `transferPrimarySourceExtractionOwnershipForReuseIfNeeded`
+    /// only ever adopts a genuine primary raw-source extraction — never a
+    /// composition-decode or file task that merely happens to occupy the slot.
+    /// Set together with `waveformLoadTask` at every start and cleared at every
+    /// apply / cancel / transfer, so provenance and the task never drift apart.
+    var nleActiveWaveformTaskProvenance: NLEWaveformTaskProvenance?
     var nleMultisourceCompositionTask: Task<Void, Never>?
     /// Owned, generation-scoped handle for the NLE composition waveform
     /// source-reuse task (C1). It is never a bare `Task`: it is cancelled and
@@ -607,6 +615,17 @@ final class ContentViewModel: ObservableObject {
     /// completion whose token no longer matches recognizes itself as superseded
     /// and neither publishes nor clears the live handle.
     var nleSourceReuseGeneration = 0
+    /// Generation of the source-reuse task currently in flight, or `nil` when
+    /// none is armed. Lets a project switch / supersede finalize the *active*
+    /// generation's terminal synchronously (F2) instead of relying on the
+    /// detached task's late completion to claim it.
+    var nleSourceReuseActiveGeneration: Int?
+    /// Generations that have already emitted their single reuse terminal
+    /// (reused / fallback / superseded / cancelled), guaranteeing exactly one
+    /// terminal per generation across every exit path — success, fallback,
+    /// rejection, cancel-before-start, cancel-mid-await, cancel-during-synthesis,
+    /// project switch and supersede (F2). Bounded to the most recent handful.
+    var nleSourceReuseTerminalGenerations: Set<Int> = []
     /// Set of composition build generations that have already emitted their one
     /// terminal build diagnostic (ok / error / stale / superseded). Guarantees
     /// exactly one terminal per generation: a superseded build's late completion
@@ -1244,6 +1263,11 @@ final class ContentViewModel: ObservableObject {
         waveformSpeechRegionSession.deferredStartTask?.cancel()
         waveformSpeechRegionDisplayProgressTask?.cancel()
         nleMultisourceCompositionTask?.cancel()
+        // F3: deinit cannot call the @MainActor reuse helpers, so directly cancel
+        // the owned source-reuse and retained-source-extraction task handles — the
+        // captured 30-minute extraction and AVAsset ref must not survive teardown.
+        nleSourceReuseTask?.cancel()
+        nleRetainedSourceExtractionTask?.cancel()
         nleMultisourceCompositionInFlightRequest = nil
         pendingNLEMultisourcePlaybackGeneration = nil
         pendingNLEMultisourcePlaybackPreservesSelection = false
