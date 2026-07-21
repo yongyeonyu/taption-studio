@@ -6,7 +6,7 @@ import CoreMedia
 import CryptoKit
 import UIKit
 
-/// PR19 rev11 in-app project-open waveform source-reuse A/B plan.
+/// PR19 rev12 in-app project-open waveform source-reuse A/B plan.
 ///
 /// This DEBUG-only beta device-test plan opens the staged immutable canonical MP4
 /// plus its paired SRT and proves — from the real device, not from plan metadata —
@@ -20,14 +20,20 @@ import UIKit
 ///     the single source clip, so no source content changes),
 ///   * real player-ready and waveform-visible terminals are each awaited
 ///     independently under bounded timeouts,
-///   * the run/session identity, heartbeat p50/p95/max, process RSS, thermal and
-///     memory-pressure covariates, and the mirrored production
-///     `nle_waveform_decode_counts` decoder-boundary evidence are emitted, and
+///   * the host-forwarded run identity (unique run index/id/group/namespace/flag)
+///     and the build identity (app version/build/commit) are emitted verbatim,
+///   * heartbeat stall and process RSS are sampled *throughout* the project open /
+///     load window — not idle after completion — and summarized (p50/p95/max, RSS
+///     peak),
+///   * the mirrored production `nle_waveform_decode_counts` decoder-boundary
+///     evidence and the real production `waveform_loaded` terminal (with its
+///     media-load-session generation) are emitted, never a synthesized marker, and
 ///   * on the single designated ON run, close / project-switch / exit are actually
-///     executed exactly once each.
+///     executed and each proves its postcondition (timeline torn down, a distinct
+///     awaited second load with its own correlated terminal, player released).
 ///
-/// Every proof row lands in the per-launch beta proof log so the host analyzer
-/// reads real evidence, never a null it must trust.
+/// Any failed prerequisite is counted; the completion row reports the honest
+/// failure count and an `ok`/`failed` status the host analyzer rejects when not ok.
 extension ContentViewModel {
     // Canonical immutable fixture identity. Kept in lockstep with
     // run_project_open_waveform_ab.sh / the analyzer manifest; a live run refuses
@@ -47,7 +53,21 @@ extension ContentViewModel {
     ) async {
         let startedUptime = ProcessInfo.processInfo.systemUptime
         let environment = ProcessInfo.processInfo.environment
-        let runID = configuration.testDirectory.lastPathComponent
+        // The host forwards a UNIQUE per-launch run id; the remote directory name is
+        // shared between a cold launch and its warm pair, so it can never identify a
+        // single launch. Fall back to the directory only when the host id is absent.
+        let runID = Self.projectOpenWaveformABNonEmpty(
+            environment["TAPTION_BETA_DEVICE_TEST_HOST_RUN_ID"]
+        ) ?? configuration.testDirectory.lastPathComponent
+        let hostRunIndex = Self.projectOpenWaveformABNonEmpty(
+            environment["TAPTION_BETA_DEVICE_TEST_HOST_RUN_INDEX"]
+        ) ?? "unset"
+        let hostGroup = Self.projectOpenWaveformABNonEmpty(
+            environment["TAPTION_BETA_DEVICE_TEST_HOST_GROUP"]
+        ) ?? "unset"
+        let hostNamespace = Self.projectOpenWaveformABNonEmpty(
+            environment["TAPTION_BETA_DEVICE_TEST_HOST_NAMESPACE"]
+        ) ?? "unset"
         let sessionID = AutomationLogger.automationSessionID
         var failures: [String] = []
 
@@ -60,6 +80,10 @@ extension ContentViewModel {
             logAutomation("beta_device_test_failed", fields: fields)
             proofLogger.log("beta_device_test_failed", fields: fields)
         }
+
+        // A fresh terminal-mirror window for this launch so the terminals it reads
+        // belong to this plan's own loads, not a prior process's.
+        NLEWaveformTerminalMirror.shared.reset()
 
         // --- Media presence -------------------------------------------------
         guard FileManager.default.fileExists(atPath: configuration.mediaURL.path) else {
@@ -108,6 +132,15 @@ extension ContentViewModel {
             failures.append("nominal_fps_mismatch:\(fpsRatio.numerator)/\(fpsRatio.denominator)")
         }
 
+        // --- Sample heartbeat stall + RSS THROUGHOUT the open/load window ---
+        // Started before the project open and stopped only once the waveform is
+        // visible, so the p50/p95/max stall and RSS peak describe the actual load,
+        // not an idle process after everything already settled.
+        let loadSampler = ProjectOpenWaveformABLoadSampler()
+        let samplingTask = Task { @MainActor [weak self] in
+            await self?.projectOpenWaveformABSampleDuringLoad(loadSampler)
+        }
+
         // --- Open the project (real waveform load kicks off here) -----------
         let preparedMedia = prepareBetaDeviceTestMedia(
             mediaURL: configuration.mediaURL,
@@ -146,6 +179,12 @@ extension ContentViewModel {
 
         let waveformVisible = await waitForProjectOpenWaveformABWaveformVisible(timeoutSeconds: 90)
         let waveformVisibleMS = (ProcessInfo.processInfo.systemUptime - startedUptime) * 1000
+
+        // Stop sampling now that the load reached its terminal (or timed out), and
+        // await the sampler task so its samples are fully recorded before summary.
+        loadSampler.stop()
+        _ = await samplingTask.value
+
         if waveformVisible {
             proofLogger.log("project_open_waveform_visible", fields: [
                 "wall_ms": .double((waveformVisibleMS * 100).rounded() / 100),
@@ -153,15 +192,27 @@ extension ContentViewModel {
                 "run_id": .string(runID),
                 "status": .string("ok")
             ])
-            // Exactly-one waveform terminal for this launch's proof log.
-            proofLogger.log("waveform_loaded", fields: [
-                "peak_count": .int(waveformPeaks.count),
-                "run_id": .string(runID),
-                "status": .string(waveformPeaks.isEmpty ? "empty" : "ok")
-            ])
         } else {
             failures.append("waveform_visible_timeout")
         }
+
+        // --- Real production terminal for THIS load generation --------------
+        // Read the mirrored production `waveform_loaded` terminal instead of
+        // synthesizing one. The initial open must have produced exactly one.
+        let initialTerminals = NLEWaveformTerminalMirror.shared.terminals
+        if let terminal = initialTerminals.last {
+            proofLogger.log("waveform_loaded", fields: [
+                "peak_count": .int(terminal.peakCount),
+                "load_generation": .int(terminal.generation),
+                "cache_source": .string(terminal.cacheSource),
+                "waveform_state": .string(terminal.state),
+                "run_id": .string(runID),
+                "status": .string(terminal.peakCount == 0 ? "empty" : "ok")
+            ])
+        } else {
+            failures.append("waveform_terminal_absent")
+        }
+        let initialTerminalCount = initialTerminals.count
 
         // --- Mirror the real production decode-boundary evidence ------------
         if let decodeFields = NLEWaveformDecodeCountsMirror.shared.lastFields {
@@ -170,22 +221,22 @@ extension ContentViewModel {
             failures.append("decode_counts_absent")
         }
 
-        // --- Covariates: heartbeat / RSS / thermal / memory pressure -------
-        let heartbeat = await measureBetaDeviceTestMainActorHeartbeat()
-        proofLogger.log("ui_heartbeat_summary", fields: [
-            "sample_count": .int(heartbeat.sampleCount),
-            "interval_ms": .double(heartbeat.intervalMs),
-            "p50_ms": .double((heartbeat.p50Ms * 1000).rounded() / 1000),
-            "p95_ms": .double((heartbeat.p95Ms * 1000).rounded() / 1000),
-            "max_ms": .double((heartbeat.maxMs * 1000).rounded() / 1000),
+        // --- Covariates: heartbeat stall (during load) / RSS peak ----------
+        let stall = loadSampler.summary()
+        if stall.sampleCount < 1 {
+            failures.append("during_load_heartbeat_absent")
+        }
+        proofLogger.log("ui_heartbeat_stall_summary", fields: [
+            "phase": .string("during_load"),
+            "sample_count": .int(stall.sampleCount),
+            "p50_ms": .double((stall.p50Ms * 1000).rounded() / 1000),
+            "p95_ms": .double((stall.p95Ms * 1000).rounded() / 1000),
+            "max_ms": .double((stall.maxMs * 1000).rounded() / 1000),
+            "rss_peak_kb": .int(stall.rssPeakKB),
             "run_id": .string(runID)
         ])
+        // Retain the idle covariates too (thermal / memory pressure vocabulary).
         let resource = PlaybackResourceSampler.memoryOnlySample()
-        proofLogger.log("process_rss_sample", fields: [
-            "rss_kb": .int(max(0, resource.processRSSBytes / 1024)),
-            "rss_bytes": .int(resource.processRSSBytes),
-            "run_id": .string(runID)
-        ])
         proofLogger.log("resource_covariate", fields: [
             "thermal_state": .string(betaDeviceTestThermalState()),
             "memory_pressure": .string(resource.pressureStage),
@@ -193,11 +244,14 @@ extension ContentViewModel {
             "run_id": .string(runID)
         ])
 
-        // --- Run / session + media identity --------------------------------
+        // --- Run / session + build + media identity ------------------------
         let identity = Self.betaDeviceTestRunStoreIdentity()
         proofLogger.log("project_open_waveform_ab_identity", fields: [
             "run_id": .string(runID),
             "session_id": .string(sessionID),
+            "host_run_index": .string(hostRunIndex),
+            "host_group": .string(hostGroup),
+            "host_namespace": .string(hostNamespace),
             "app_version": .string(identity.appVersion),
             "app_build": .string(identity.appBuild),
             "commit_sha": .string(identity.commitSHA),
@@ -220,20 +274,23 @@ extension ContentViewModel {
         // --- Designated ON lifecycle: close / project-switch / exit --------
         let lifecycleRequested = environment["AISS_PROJECT_OPEN_WAVEFORM_AB_LIFECYCLE"] == "1"
         if lifecycleRequested {
-            await performProjectOpenWaveformABLifecycle(
+            let lifecycleFailures = await performProjectOpenWaveformABLifecycle(
                 configuration: configuration,
                 subtitleURL: subtitleURL,
                 measuredDuration: measuredDuration,
                 measuredFPSFloat: measuredFPSFloat,
                 runID: runID,
+                initialTerminalCount: initialTerminalCount,
                 proofLogger: proofLogger
             )
+            failures.append(contentsOf: lifecycleFailures)
         }
 
         // --- Completion -----------------------------------------------------
         var completedFields = betaDeviceTestFields(configuration: configuration)
         completedFields["run_id"] = .string(runID)
         completedFields["session_id"] = .string(sessionID)
+        completedFields["host_run_index"] = .string(hostRunIndex)
         completedFields["clip_count"] = .int(clipCount)
         completedFields["player_ready"] = .bool(playerReady)
         completedFields["waveform_visible"] = .bool(waveformVisible)
@@ -249,28 +306,47 @@ extension ContentViewModel {
     }
 
     /// Executes real close / project-switch / exit operations on the single
-    /// designated ON run, emitting one evidence row at each real boundary. This is
-    /// genuine operation execution, not plan metadata: the timeline is actually
-    /// torn down, the media is actually re-opened as a new session, and the player
-    /// is actually released before the exit marker.
+    /// designated ON run and proves each postcondition. Returns the list of
+    /// postcondition failures so the caller folds them into the honest completion
+    /// status — a lifecycle step that did not actually happen fails the run rather
+    /// than logging an unconditional `ok`.
     private func performProjectOpenWaveformABLifecycle(
         configuration: BetaDeviceTestConfiguration,
         subtitleURL: URL,
         measuredDuration: Double,
         measuredFPSFloat: Double,
         runID: String,
+        initialTerminalCount: Int,
         proofLogger: BetaDeviceTestFileEventLogger
-    ) async {
-        // Close: tear down the NLE timeline.
+    ) async -> [String] {
+        var lifecycleFailures: [String] = []
+
+        // Close: tear down the NLE timeline and release the player. The proof row
+        // reports the ACTUAL postcondition (clips torn down, player released), and
+        // its status is derived from that postcondition, not asserted blindly.
         clearNLETimeline()
+        player = nil
+        cancelWaveformLoad(resetState: true)
         try? await Task.sleep(nanoseconds: 250_000_000)
+        let clipCountAfterClose = nleTimelineClips.count
+        let playerPresentAfterClose = player != nil
+        let closeOK = clipCountAfterClose == 0 && !playerPresentAfterClose
+        if !closeOK {
+            lifecycleFailures.append("close_postcondition:clips=\(clipCountAfterClose),player=\(playerPresentAfterClose)")
+        }
         proofLogger.log("project_closed", fields: [
             "run_id": .string(runID),
-            "clip_count_after_close": .int(nleTimelineClips.count),
-            "status": .string("ok")
+            "clip_count_after_close": .int(clipCountAfterClose),
+            "player_present_after_close": .bool(playerPresentAfterClose),
+            "waveform_state_after_close": .string(waveformLoadState.accessibilityValue),
+            "status": .string(closeOK ? "ok" : "failed")
         ])
 
-        // Project-switch: re-open the same media as a fresh media-load session.
+        // Project-switch: re-open the same media as a genuinely new media-load
+        // session (a fresh switch generation) and AWAIT its waveform-visible
+        // result. The status honors the awaited result; a switch that never became
+        // visible fails rather than logging `ok`.
+        let switchGenerationBefore = projectSwitchGeneration
         _ = prepareBetaDeviceTestMedia(
             mediaURL: configuration.mediaURL,
             duration: measuredDuration > 0
@@ -283,22 +359,86 @@ extension ContentViewModel {
                 : Double(Self.projectOpenWaveformABExpectedFPSNumerator)
                     / Double(Self.projectOpenWaveformABExpectedFPSDenominator)
         )
-        _ = await waitForProjectOpenWaveformABWaveformVisible(timeoutSeconds: 60)
+        let switchGenerationAdvanced = projectSwitchGeneration > switchGenerationBefore
+        let switchVisible = await waitForProjectOpenWaveformABWaveformVisible(timeoutSeconds: 60)
+        let clipCountAfterSwitch = nleTimelineClips.count
+        // A real distinct second load must have produced a NEW terminal generation.
+        let terminalsAfterSwitch = NLEWaveformTerminalMirror.shared.terminals
+        let secondTerminal = terminalsAfterSwitch.count > initialTerminalCount
+            ? terminalsAfterSwitch.last
+            : nil
+        let secondTerminalDistinct = (secondTerminal?.generation).map { generation in
+            terminalsAfterSwitch.prefix(initialTerminalCount).allSatisfy { $0.generation != generation }
+        } ?? false
+        let switchOK = switchGenerationAdvanced && switchVisible
+            && clipCountAfterSwitch > 0 && secondTerminalDistinct
+        if !switchOK {
+            lifecycleFailures.append(
+                "switch_postcondition:gen=\(switchGenerationAdvanced),visible=\(switchVisible),clips=\(clipCountAfterSwitch),terminal=\(secondTerminalDistinct)"
+            )
+        }
         proofLogger.log("project_switched", fields: [
             "run_id": .string(runID),
-            "clip_count_after_switch": .int(nleTimelineClips.count),
+            "clip_count_after_switch": .int(clipCountAfterSwitch),
+            "switch_waveform_visible": .bool(switchVisible),
+            "switch_generation_advanced": .bool(switchGenerationAdvanced),
             "waveform_state": .string(waveformLoadState.accessibilityValue),
-            "status": .string("ok")
+            "status": .string(switchOK ? "ok" : "failed")
         ])
+        // Emit the real SECOND terminal, correlated by its distinct generation.
+        if let terminal = secondTerminal {
+            proofLogger.log("waveform_loaded", fields: [
+                "peak_count": .int(terminal.peakCount),
+                "load_generation": .int(terminal.generation),
+                "cache_source": .string(terminal.cacheSource),
+                "waveform_state": .string(terminal.state),
+                "run_id": .string(runID),
+                "status": .string(terminal.peakCount == 0 ? "empty" : "ok")
+            ])
+        }
 
-        // Exit: release the player / timeline before the terminate marker.
+        // Exit: release the player / timeline before the terminate marker and
+        // prove the release postcondition.
         cancelWaveformLoad(resetState: true)
         clearNLETimeline()
         player = nil
+        let playerPresentAfterTerminate = player != nil
+        let clipCountAfterTerminate = nleTimelineClips.count
+        let terminateOK = !playerPresentAfterTerminate && clipCountAfterTerminate == 0
+        if !terminateOK {
+            lifecycleFailures.append(
+                "terminate_postcondition:player=\(playerPresentAfterTerminate),clips=\(clipCountAfterTerminate)"
+            )
+        }
         proofLogger.log("app_will_terminate", fields: [
             "run_id": .string(runID),
-            "status": .string("ok")
+            "player_present_after_terminate": .bool(playerPresentAfterTerminate),
+            "clip_count_after_terminate": .int(clipCountAfterTerminate),
+            "status": .string(terminateOK ? "ok" : "failed")
         ])
+        return lifecycleFailures
+    }
+
+    /// Runs a bounded main-actor sampling loop that records the scheduling stall
+    /// (elapsed beyond the requested sleep) and the process RSS while the caller
+    /// drives the project open / load. Cooperative: it stops as soon as the sampler
+    /// is told to, and it interleaves with the load's own `await` suspension points.
+    private func projectOpenWaveformABSampleDuringLoad(
+        _ sampler: ProjectOpenWaveformABLoadSampler
+    ) async {
+        let intervalNanoseconds: UInt64 = 16_000_000
+        let intervalMs = Double(intervalNanoseconds) / 1_000_000
+        // Hard cap so a pathological load cannot spin the sampler unbounded.
+        var iterations = 0
+        while sampler.isRunning() && iterations < 6_000 {
+            iterations += 1
+            let started = ProcessInfo.processInfo.systemUptime
+            try? await Task.sleep(nanoseconds: intervalNanoseconds)
+            let elapsedMs = max(0, (ProcessInfo.processInfo.systemUptime - started) * 1_000)
+            let stallMs = max(0, elapsedMs - intervalMs)
+            let rss = PlaybackResourceSampler.memoryOnlySample()
+            sampler.record(stallMs: stallMs, rssKB: max(0, rss.processRSSBytes / 1024))
+        }
     }
 
     /// Splits the single source clip into contiguous same-source clips until at
@@ -393,6 +533,14 @@ extension ContentViewModel {
         }
     }
 
+    static func projectOpenWaveformABNonEmpty(_ value: String?) -> String? {
+        guard let value = value?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !value.isEmpty else {
+            return nil
+        }
+        return value
+    }
+
     /// Streaming SHA-256 so a multi-minute media file is hashed without loading it
     /// whole into memory.
     static func projectOpenWaveformABFileSHA256(_ url: URL) -> String? {
@@ -436,6 +584,53 @@ extension ContentViewModel {
             return (best.0, best.1)
         }
         return (Int((fps * 1000).rounded()), 1000)
+    }
+}
+
+/// Main-actor accumulator for the during-load heartbeat-stall / RSS sampler. Kept
+/// tiny and lock-free because it is only ever touched on the main actor (the plan
+/// and its sampling task both run there).
+@MainActor
+final class ProjectOpenWaveformABLoadSampler {
+    struct Summary {
+        let sampleCount: Int
+        let p50Ms: Double
+        let p95Ms: Double
+        let maxMs: Double
+        let rssPeakKB: Int
+    }
+
+    private var stallSamplesMs: [Double] = []
+    private var rssPeakKB: Int = 0
+    private var running = true
+
+    func isRunning() -> Bool { running }
+    func stop() { running = false }
+
+    func record(stallMs: Double, rssKB: Int) {
+        stallSamplesMs.append(stallMs)
+        rssPeakKB = max(rssPeakKB, rssKB)
+    }
+
+    func summary() -> Summary {
+        Summary(
+            sampleCount: stallSamplesMs.count,
+            p50Ms: Self.percentile(stallSamplesMs, percentile: 50),
+            p95Ms: Self.percentile(stallSamplesMs, percentile: 95),
+            maxMs: stallSamplesMs.max() ?? 0,
+            rssPeakKB: rssPeakKB
+        )
+    }
+
+    private static func percentile(_ values: [Double], percentile: Double) -> Double {
+        guard !values.isEmpty else { return 0 }
+        let ordered = values.sorted()
+        if ordered.count == 1 { return ordered[0] }
+        let rank = (percentile / 100.0) * Double(ordered.count - 1)
+        let low = Int(rank)
+        let high = min(low + 1, ordered.count - 1)
+        let frac = rank - Double(low)
+        return ordered[low] + (ordered[high] - ordered[low]) * frac
     }
 }
 #endif

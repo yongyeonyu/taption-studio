@@ -16,6 +16,37 @@ final class NLEWaveformDecodeCountsMirror {
     func reset() { lastFields = nil }
 }
 
+/// Main-actor mirror of the real production `waveform_loaded` terminals, one entry
+/// per completed load generation. Unlike the decode-counts mirror (which keeps only
+/// the last field set), this preserves the ordered list of terminals so a DEBUG
+/// beta device-test plan can prove, from the actual production apply site, that the
+/// initial project-open load and a later real project-switch load are two DISTINCT
+/// terminals — never a single synthesized proof-only marker. Each terminal carries
+/// the media-load-session generation that produced it so the plan can correlate a
+/// specific load to its terminal instead of counting markers.
+@MainActor
+final class NLEWaveformTerminalMirror {
+    struct Terminal {
+        let generation: Int
+        let peakCount: Int
+        let state: String
+        let cacheSource: String
+    }
+    static let shared = NLEWaveformTerminalMirror()
+    private(set) var terminals: [Terminal] = []
+    func record(generation: Int, peakCount: Int, state: String, cacheSource: String) {
+        terminals.append(
+            Terminal(generation: generation, peakCount: peakCount, state: state, cacheSource: cacheSource)
+        )
+        // Bounded ring so normal app usage cannot grow this without limit; the
+        // beta plan only ever inspects the two terminals of its own session pair.
+        if terminals.count > 32 {
+            terminals.removeFirst(terminals.count - 32)
+        }
+    }
+    func reset() { terminals.removeAll() }
+}
+
 /// Off-main-actor outcome of the NLE composition waveform source-reuse task, so
 /// all validation / synthesis crosses back to the main actor as a single
 /// `Sendable` value the publisher switches on (C3).
@@ -974,6 +1005,15 @@ extension ContentViewModel {
                     "state": .string(waveformLoadState.accessibilityValue),
                     "status": .string(result.waveform.waveform.isEmpty ? "empty" : "ok")
                 ]
+            )
+            // Mirror the real terminal (with the media-load-session generation that
+            // produced it) so a beta device-test plan can carry the exact production
+            // terminal per load generation rather than synthesizing a marker.
+            NLEWaveformTerminalMirror.shared.record(
+                generation: projectSwitchGeneration,
+                peakCount: waveformPeaks.count,
+                state: waveformLoadState.accessibilityValue,
+                cacheSource: result.cacheSource
             )
             if waveformLoadState.usesFallbackTimeline {
                 logAutomation(

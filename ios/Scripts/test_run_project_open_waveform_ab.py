@@ -26,45 +26,80 @@ SCRIPT = REPO_ROOT / "ios/Scripts/run_project_open_waveform_ab.sh"
 # and emits a complete analyzer-valid project_open_waveform_ab proof log for one
 # launch into $REPORT_DIR, so the live driver path can be driven end-to-end with
 # no connected device.
+# A test double for run_beta_device_test.sh. It reads the SAME host-forwarded
+# identity the real script forwards into the device ENV_JSON (host run id/index/
+# namespace, expected build identity, expected canonical hashes) and emits a
+# complete rev12 analyzer-valid proof log: a unique per-launch run id, canonical-
+# bound identity hashes, real correlated waveform terminal(s), a during-load
+# heartbeat-stall summary with an RSS peak, honest completion status, and — on the
+# build launch — the installed-app readback artifact the analyzer's provenance gate
+# requires. ON is faster than OFF so the A/B improvement gate is exercised.
 FAKE_BIN = r"""#!/usr/bin/env bash
 set -euo pipefail
 mkdir -p "$REPORT_DIR"
 echo "$SKIP_BUILD $REMOTE_TEST_DIR" >> "$AB_INVOCATION_LOG"
+if [[ "${SKIP_BUILD:-0}" == "0" ]]; then
+  printf '{"apps":[{"bundleIdentifier":"com.taption.app","version":"%s","build":"%s"}]}\n' \
+    "${AB_EXPECTED_APP_VERSION:-}" "${AB_EXPECTED_APP_BUILD:-}" > "$REPORT_DIR/device-installed-app.json"
+fi
 on=0; [[ "${AISS_NLE_WAVEFORM_SOURCE_REUSE:-0}" == "1" ]] && on=1
 cold=0; [[ "${AB_GROUP:-}" == *_cold ]] && cold=1
-if [[ "$on" == "1" ]]; then comp=0; outcome=reused; csource=nle_source_reuse; renabled=true
-else comp=$([[ "$cold" == "1" ]] && echo 1 || echo 0); outcome=disabled; csource=extracted; renabled=false; fi
+if [[ "$on" == "1" ]]; then comp=0; outcome=reused; csource=nle_source_reuse; renabled=true; e2e=900
+else comp=$([[ "$cold" == "1" ]] && echo 1 || echo 0); outcome=disabled; csource=extracted; renabled=false; e2e=1400; fi
 src=$([[ "$on" == "1" || "$cold" == "1" ]] && echo 1 || echo 0)
 python3 - "$REPORT_DIR/beta-device-test.jsonl" "$renabled" "$comp" "$src" "$outcome" \
-  "$csource" "${AISS_PROJECT_OPEN_WAVEFORM_AB_LIFECYCLE:-0}" "${RUN_ID:-r}" \
-  "${AISS_NLE_WAVEFORM_SOURCE_REUSE:-unset}" <<'PY'
+  "$csource" "${AISS_PROJECT_OPEN_WAVEFORM_AB_LIFECYCLE:-0}" \
+  "${TAPTION_BETA_DEVICE_TEST_HOST_RUN_ID:-r}" "${AISS_NLE_WAVEFORM_SOURCE_REUSE:-unset}" \
+  "${AB_EXPECTED_APP_VERSION:-}" "${AB_EXPECTED_APP_BUILD:-}" "${AB_EXPECTED_COMMIT_SHA:-}" \
+  "${AB_EXPECTED_MEDIA_SHA256:-}" "${AB_EXPECTED_SUBTITLE_SHA256:-}" \
+  "${TAPTION_BETA_DEVICE_TEST_HOST_RUN_INDEX:-0}" \
+  "${TAPTION_BETA_DEVICE_TEST_HOST_NAMESPACE:-ns}" "$e2e" <<'PY'
 import json, sys
-dest, renabled, comp, src, outcome, csource, lifecycle, run_id, flag_raw = sys.argv[1:10]
-comp=int(comp); src=int(src)
+(dest, renabled, comp, src, outcome, csource, lifecycle, run_id, flag_raw,
+ app_version, app_build, commit_sha, media_sha, subtitle_sha, host_index,
+ namespace, e2e) = sys.argv[1:18]
+comp=int(comp); src=int(src); e2e=int(e2e)
+# Cold and its paired warm share a namespace, so a namespace-derived cache identity
+# agrees within a pair (as a real reused staged fixture would).
+cache_identity = "ident-" + namespace
 ev=[{"event":"nle_waveform_decode_counts","reason":"waveform_visible",
   "reuse_enabled":renabled=="true","reuse_flag_raw":flag_raw,"reuse_flag_source":"environment",
   "reuse_source_applicable":True,"reuse_outcome":outcome,"reuse_cache_source":csource,
-  "source_cache_key_present":True,"source_cache_key_length":42,"source_cache_identity_hash":"deadbeef",
+  "source_cache_key_present":True,"source_cache_key_length":42,"source_cache_identity_hash":cache_identity,
   "source_decode_started":src,"source_decode_completed":src,
   "composition_decode_started":comp,"composition_decode_completed":comp,
   "other_decode_started":0,"other_decode_completed":0,"clip_count":3,"subtitle_count":1000,
   "waveform_point_count":172800,"waveform_points_per_second":96.0,
-  "source_wait_ms":12,"synthesis_ms":8,"end_to_end_ms":1234,"status":"emitted"},
+  "source_wait_ms":12,"synthesis_ms":8,"end_to_end_ms":e2e,"status":"emitted"},
  {"event":"project_open_waveform_ab_identity","run_id":run_id,"session_id":"S-"+run_id,
-  "media_sha256":"x","subtitle_sha256":"y","subtitle_cue_count":1000,
+  "host_run_index":host_index,"app_version":app_version,"app_build":app_build,"commit_sha":commit_sha,
+  "reuse_flag_requested":flag_raw,
+  "media_sha256":media_sha,"subtitle_sha256":subtitle_sha,"subtitle_cue_count":1000,
   "measured_duration_seconds":1800.021333,"measured_nominal_fps":"60000/1001",
   "measured_nominal_fps_numerator":60000,"measured_nominal_fps_denominator":1001,"clip_count":3},
- {"event":"project_open_player_ready","wall_ms":420.0},
- {"event":"project_open_waveform_visible","wall_ms":1400.0},
- {"event":"waveform_loaded","peak_count":172800},
- {"event":"ui_heartbeat_summary","sample_count":12,"p50_ms":8.0,"p95_ms":16.0,"max_ms":20.0},
- {"event":"process_rss_sample","rss_kb":512000},
- {"event":"resource_covariate","thermal_state":"nominal","memory_pressure":"normal"}]
+ {"event":"project_open_player_ready","wall_ms":420.0,"run_id":run_id},
+ {"event":"project_open_waveform_visible","wall_ms":1400.0,"run_id":run_id},
+ {"event":"waveform_loaded","peak_count":172800,"load_generation":1,"run_id":run_id,"status":"ok"},
+ {"event":"ui_heartbeat_stall_summary","phase":"during_load","sample_count":12,
+  "p50_ms":8.0,"p95_ms":16.0,"max_ms":20.0,"rss_peak_kb":512000,"run_id":run_id},
+ {"event":"resource_covariate","thermal_state":"nominal","memory_pressure":"normal","run_id":run_id}]
 if lifecycle=="1":
-    ev += [{"event":"project_closed"},{"event":"project_switched"},{"event":"app_will_terminate"}]
-ev.append({"event":"beta_device_test_completed","status":"ok"})
+    ev += [
+      {"event":"project_closed","run_id":run_id,"clip_count_after_close":0,
+       "player_present_after_close":False,"status":"ok"},
+      {"event":"project_switched","run_id":run_id,"clip_count_after_switch":3,
+       "switch_waveform_visible":True,"switch_generation_advanced":True,"status":"ok"},
+      {"event":"waveform_loaded","peak_count":172800,"load_generation":2,"run_id":run_id,"status":"ok"},
+      {"event":"app_will_terminate","run_id":run_id,"player_present_after_terminate":False,
+       "clip_count_after_terminate":0,"status":"ok"}]
+ev.append({"event":"beta_device_test_completed","status":"ok","failure_count":0,
+           "run_id":run_id,"session_id":"S-"+run_id})
 open(dest,"w").write("\n".join(json.dumps(e) for e in ev)+"\n")
 PY
+if [[ -n "${AB_FAKE_FAIL_INDEX:-}" && "${TAPTION_BETA_DEVICE_TEST_HOST_RUN_INDEX:-}" == "${AB_FAKE_FAIL_INDEX}" ]]; then
+  echo "status=failed"
+  exit 9
+fi
 echo "status=completed"
 """
 
@@ -84,11 +119,13 @@ def _make_fixtures(tmp: Path):
     return media, srt, media_sha, srt_sha, fake
 
 
-def drive_live(tmp: Path) -> tuple[subprocess.CompletedProcess, Path]:
+def drive_live(tmp: Path, *, out: Path | None = None,
+               extra_env: dict | None = None) -> tuple[subprocess.CompletedProcess, Path]:
     media, srt, media_sha, srt_sha, fake = _make_fixtures(tmp)
-    out = tmp / "out"
+    out = out or (tmp / "out")
     inv = tmp / "invocations.log"
-    inv.write_text("")
+    if not inv.exists():
+        inv.write_text("")
     env = {
         "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
         "DEVICE_ID": "fake-device",
@@ -101,6 +138,8 @@ def drive_live(tmp: Path) -> tuple[subprocess.CompletedProcess, Path]:
         "CANONICAL_MEDIA_SHA256": media_sha,
         "CANONICAL_SUBTITLE_SHA256": srt_sha,
     }
+    if extra_env:
+        env.update(extra_env)
     completed = subprocess.run(
         ["bash", str(SCRIPT)], check=False, text=True, capture_output=True, env=env,
     )
@@ -221,6 +260,45 @@ class ProjectOpenWaveformABLiveDriverTests(unittest.TestCase):
                     and m["media_namespace"] == meta["media_namespace"]
                 )
                 self.assertEqual(meta["remote_test_dir"], paired["remote_test_dir"])
+
+    def test_live_runner_refuses_existing_output_dir(self) -> None:
+        # A second run over a populated output must be refused so stale cached logs
+        # cannot masquerade as a fresh cold run (rev12 no-stale-proof gate).
+        with tempfile.TemporaryDirectory() as d:
+            first, out = drive_live(Path(d))
+            self.assertEqual(first.returncode, 0, first.stderr + first.stdout)
+            second, _ = drive_live(Path(d), out=out)
+            self.assertEqual(second.returncode, 5, second.stderr + second.stdout)
+            self.assertIn("Refusing to reuse", second.stderr)
+
+    def test_live_runner_clean_output_dir_allows_rerun(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            first, out = drive_live(Path(d))
+            self.assertEqual(first.returncode, 0, first.stderr + first.stdout)
+            second, _ = drive_live(Path(d), out=out, extra_env={"CLEAN_OUTPUT_DIR": "1"})
+            self.assertEqual(second.returncode, 0, second.stderr + second.stdout)
+
+    def test_live_runner_nonzero_launch_fails_analysis(self) -> None:
+        # A nonzero launch is folded into the manifest and gated by the analyzer;
+        # a reproduced all-launches-nonzero second run must never pass.
+        with tempfile.TemporaryDirectory() as d:
+            completed, out = drive_live(Path(d), extra_env={"AB_FAKE_FAIL_INDEX": "5"})
+            self.assertNotEqual(completed.returncode, 0, completed.stderr + completed.stdout)
+            report = json.loads((out / "analysis.json").read_text())
+            self.assertFalse(report["pass"])
+            self.assertTrue(any("launch failure" in f for f in report["failures"]))
+
+    def test_live_runner_forwards_host_identity_env(self) -> None:
+        # The runner must forward the unique per-launch host identity AND the
+        # lifecycle flag into the child (rev11 forwarded neither).
+        with tempfile.TemporaryDirectory() as d:
+            _, out = drive_live(Path(d))
+            for i in range(1, 13):
+                log = (out / f"run-{i}.jsonl").read_text()
+                self.assertIn(f"reuse-test-{i}", log, f"run-{i} run id")
+            # The designated ON lifecycle run (index 12) actually ran its lifecycle.
+            last = (out / "run-12.jsonl").read_text()
+            self.assertIn("project_switched", last)
 
     def test_live_runner_requires_device_id(self) -> None:
         with tempfile.TemporaryDirectory() as d:

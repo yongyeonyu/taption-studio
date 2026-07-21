@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
-"""Locks the project-open waveform A/B analyzer's fail-closed gates (PR19 rev11).
+"""Locks the project-open waveform A/B analyzer's fail-closed gates (PR19 rev12).
 
 Covers the happy 12-run pass plus every contradiction the analyzer must catch
-before any reuse-default promotion: wrong fixture hash, wrong cue count, a
-zero-execution run, a decode-count contradiction of the A/B claim, an actual
-duration / nominal-FPS mismatch, a missing covariate (heartbeat / RSS / thermal),
-a missing milestone (player-ready / waveform-visible), and a missing or duplicated
-lifecycle event on the designated ON run. Null is not proof.
+before any reuse-default promotion. rev12 replaces the rev11 happy-path identity
+hashes "x"/"y" with canonical-bound values and adds the adversarial cases Dex's
+static probe exposed: an in-app identity bound to the WRONG device media, a
+completion row with status=failed, a reproduced all-launches-nonzero-exit second
+run, a launch that exited nonzero, a reuse-flag disagreement, a broken cold/warm
+cache-identity pair, an incomplete decode, a marker-only lifecycle whose
+postcondition never held, a missing correlated second terminal, an A/B with no ON
+improvement, and a missing installed-app readback. Null is not proof.
 """
 from __future__ import annotations
 
@@ -23,6 +26,15 @@ ANALYZER = REPO_ROOT / "ios/Scripts/analyze_project_open_waveform_ab.py"
 
 CANONICAL_DURATION = 1800.021333
 CANONICAL_FPS = "60000/1001"
+RUN_STAMP = "teststamp"
+APP_VERSION = "01.03.91"
+APP_BUILD = "423"
+COMMIT_SHA = "c2e75c1"
+BUNDLE_ID = "com.taption.app"
+# OFF is deliberately slower than ON so the A/B improvement gate is satisfied by a
+# well-formed run and fails when ON does not actually help.
+OFF_E2E_MS = 1400
+ON_E2E_MS = 900
 
 
 def sha256_bytes(data: bytes) -> str:
@@ -37,7 +49,9 @@ def make_srt(cue_count: int) -> bytes:
 
 
 def decode_count_event(reuse_flag: str, cold: bool, *,
-                       composition_override: int | None = None) -> dict:
+                       composition_override: int | None = None,
+                       cache_identity: str = "deadbeef",
+                       e2e_ms: int | None = None) -> dict:
     on = reuse_flag == "1"
     comp = 0 if on else (1 if cold else 0)
     if composition_override is not None:
@@ -54,7 +68,7 @@ def decode_count_event(reuse_flag: str, cold: bool, *,
         "reuse_cache_source": "nle_source_reuse" if on else "extracted",
         "source_cache_key_present": True,
         "source_cache_key_length": 42,
-        "source_cache_identity_hash": "deadbeef",
+        "source_cache_identity_hash": cache_identity,
         "source_decode_started": src,
         "source_decode_completed": src,
         "composition_decode_started": comp,
@@ -67,19 +81,36 @@ def decode_count_event(reuse_flag: str, cold: bool, *,
         "waveform_points_per_second": 96.0,
         "source_wait_ms": 12,
         "synthesis_ms": 8,
-        "end_to_end_ms": 1234,
+        "end_to_end_ms": (ON_E2E_MS if on else OFF_E2E_MS) if e2e_ms is None else e2e_ms,
         "status": "emitted",
     }
 
 
 def full_run_events(reuse_flag: str, cold: bool, index: int, *,
+                    run_id: str, session_id: str,
+                    media_sha: str, subtitle_sha: str,
+                    app_version: str = APP_VERSION, app_build: str = APP_BUILD,
+                    commit_sha: str = COMMIT_SHA,
+                    reuse_flag_requested: str | None = None,
                     lifecycle: bool = False,
                     fps_numerator: int = 60000, fps_denominator: int = 1001,
                     duration: float = CANONICAL_DURATION,
                     cue_count: int = 1000,
                     composition_override: int | None = None,
+                    cache_identity: str = "deadbeef",
+                    e2e_ms: int | None = None,
+                    heartbeat_p95: float = 16.0,
+                    rss_peak_kb: int | None = 512000,
+                    completion_status: str | None = None,
+                    completion_failure_count: int = 0,
+                    close_clip_count: int = 0,
+                    switch_visible: bool = True,
+                    switch_clip_count: int = 3,
+                    terminate_player_present: bool = False,
+                    second_terminal: bool = True,
                     drop: set[str] | None = None,
-                    lifecycle_events: list[str] | None = None) -> list[dict]:
+                    lifecycle_events: list[str] | None = None,
+                    extra_events: list[dict] | None = None) -> list[dict]:
     drop = drop or set()
     events: list[dict] = []
 
@@ -88,11 +119,15 @@ def full_run_events(reuse_flag: str, cold: bool, index: int, *,
             events.append(event)
 
     add("decode", decode_count_event(reuse_flag, cold,
-                                      composition_override=composition_override))
+                                      composition_override=composition_override,
+                                      cache_identity=cache_identity, e2e_ms=e2e_ms))
     add("identity", {
         "event": "project_open_waveform_ab_identity",
-        "run_id": f"run-{index}", "session_id": f"S-{index}",
-        "media_sha256": "x", "subtitle_sha256": "y",
+        "run_id": run_id, "session_id": session_id,
+        "host_run_index": str(index),
+        "app_version": app_version, "app_build": app_build, "commit_sha": commit_sha,
+        "reuse_flag_requested": reuse_flag if reuse_flag_requested is None else reuse_flag_requested,
+        "media_sha256": media_sha, "subtitle_sha256": subtitle_sha,
         "subtitle_cue_count": cue_count,
         "measured_duration_seconds": duration,
         "measured_nominal_fps": f"{fps_numerator}/{fps_denominator}",
@@ -100,18 +135,50 @@ def full_run_events(reuse_flag: str, cold: bool, index: int, *,
         "measured_nominal_fps_denominator": fps_denominator,
         "clip_count": 3,
     })
-    add("player_ready", {"event": "project_open_player_ready", "wall_ms": 420.0})
-    add("waveform_visible", {"event": "project_open_waveform_visible", "wall_ms": 1400.0})
-    add("terminal", {"event": "waveform_loaded", "peak_count": 172800})
-    add("heartbeat", {"event": "ui_heartbeat_summary", "sample_count": 12,
-                      "p50_ms": 8.0, "p95_ms": 16.0, "max_ms": 20.0})
-    add("rss", {"event": "process_rss_sample", "rss_kb": 512000})
+    add("player_ready", {"event": "project_open_player_ready", "wall_ms": 420.0, "run_id": run_id})
+    add("waveform_visible", {"event": "project_open_waveform_visible", "wall_ms": 1400.0, "run_id": run_id})
+    add("terminal", {"event": "waveform_loaded", "peak_count": 172800,
+                     "load_generation": 1, "run_id": run_id, "status": "ok"})
+    stall = {"event": "ui_heartbeat_stall_summary", "phase": "during_load",
+             "sample_count": 12, "p50_ms": 8.0, "p95_ms": heartbeat_p95, "max_ms": 20.0,
+             "run_id": run_id}
+    if "rss" not in drop and rss_peak_kb is not None:
+        stall["rss_peak_kb"] = rss_peak_kb
+    add("heartbeat", stall)
     add("covariate", {"event": "resource_covariate",
-                      "thermal_state": "nominal", "memory_pressure": "normal"})
+                      "thermal_state": "nominal", "memory_pressure": "normal", "run_id": run_id})
     if lifecycle:
         for name in (lifecycle_events if lifecycle_events is not None
-                     else ["project_closed", "project_switched", "app_will_terminate"]):
-            events.append({"event": name})
+                     else ["project_closed", "project_switched", "second_terminal", "app_will_terminate"]):
+            if name == "project_closed":
+                events.append({"event": "project_closed", "run_id": run_id,
+                               "clip_count_after_close": close_clip_count,
+                               "player_present_after_close": False,
+                               "status": "ok" if close_clip_count == 0 else "failed"})
+            elif name == "project_switched":
+                events.append({"event": "project_switched", "run_id": run_id,
+                               "clip_count_after_switch": switch_clip_count,
+                               "switch_waveform_visible": switch_visible,
+                               "switch_generation_advanced": True,
+                               "status": "ok" if (switch_visible and switch_clip_count > 0) else "failed"})
+            elif name == "second_terminal":
+                if second_terminal:
+                    events.append({"event": "waveform_loaded", "peak_count": 172800,
+                                   "load_generation": 2, "run_id": run_id, "status": "ok"})
+            elif name == "app_will_terminate":
+                events.append({"event": "app_will_terminate", "run_id": run_id,
+                               "player_present_after_terminate": terminate_player_present,
+                               "clip_count_after_terminate": 0,
+                               "status": "ok" if not terminate_player_present else "failed"})
+            else:
+                events.append({"event": name, "run_id": run_id})
+    if extra_events:
+        events.extend(extra_events)
+    if "completion" not in drop:
+        events.append({"event": "beta_device_test_completed",
+                       "status": completion_status or "ok",
+                       "failure_count": completion_failure_count,
+                       "run_id": run_id, "session_id": session_id})
     return events
 
 
@@ -123,11 +190,14 @@ def write_events(path: Path, events: list[dict]) -> None:
 
 def build_manifest(tmp: Path, *, media_bytes: bytes, srt_bytes: bytes,
                    expected_media_sha: str, expected_srt_sha: str,
-                   expected_cue_count: int, run_mutator=None, mutate=None) -> Path:
+                   expected_cue_count: int, run_mutator=None, mutate=None,
+                   readback_present: bool = True) -> Path:
     media = tmp / "canonical.mp4"
     srt = tmp / "canonical.srt"
     media.write_bytes(media_bytes)
     srt.write_bytes(srt_bytes)
+    media_sha = sha256_bytes(media_bytes)
+    srt_sha = sha256_bytes(srt_bytes)
 
     runs = []
     index = 0
@@ -138,20 +208,31 @@ def build_manifest(tmp: Path, *, media_bytes: bytes, srt_bytes: bytes,
                 group = ("off" if reuse_flag == "0" else "on") + ("_cold" if cold else "_warm")
                 designated = index == 12
                 log = tmp / f"run-{index}.jsonl"
+                run_id = f"reuse-{RUN_STAMP}-{index}"
+                session_id = f"S-{RUN_STAMP}-{index}"
                 kwargs: dict = {}
                 if run_mutator:
                     kwargs = run_mutator(index, reuse_flag, cold) or {}
-                # A mutator may force lifecycle emission onto a non-designated run
-                # to prove the contamination gate; the manifest still designates
-                # only index 12.
+                launch_exit_status = kwargs.pop("launch_exit_status", 0)
+                manifest_run_id = kwargs.pop("manifest_run_id", run_id)
                 run_lifecycle = kwargs.pop("lifecycle", designated)
                 events = full_run_events(reuse_flag, cold, index,
+                                         run_id=kwargs.pop("run_id", run_id),
+                                         session_id=kwargs.pop("session_id", session_id),
+                                         media_sha=kwargs.pop("media_sha", media_sha),
+                                         subtitle_sha=kwargs.pop("subtitle_sha", srt_sha),
                                          lifecycle=run_lifecycle, **kwargs)
                 write_events(log, events)
                 runs.append({
                     "index": index, "group": group, "reuse_flag": reuse_flag,
                     "rep": rep, "cold": cold, "lifecycle_assert": designated,
                     "log": log.name,
+                    "expected_run_id": manifest_run_id,
+                    "launch_exit_status": launch_exit_status,
+                    "remote_test_dir": f"remote/reuse-{RUN_STAMP}-ns-reuse{reuse_flag}-rep{rep}",
+                    "media_namespace": f"ns-reuse{reuse_flag}-rep{rep}",
+                    "skip_build": index != 1,
+                    "skip_media_copy": not cold,
                 })
 
     manifest = {
@@ -162,6 +243,13 @@ def build_manifest(tmp: Path, *, media_bytes: bytes, srt_bytes: bytes,
         "expected_subtitle_count": expected_cue_count,
         "expected_duration_seconds": CANONICAL_DURATION,
         "expected_source_fps": CANONICAL_FPS,
+        "expected_app_version": APP_VERSION,
+        "expected_app_build": APP_BUILD,
+        "expected_commit_sha": COMMIT_SHA,
+        "host_run_stamp": RUN_STAMP,
+        "bundle_id": BUNDLE_ID,
+        "installed_app_readback": {"path": str(tmp / "device-installed-app.json"),
+                                   "present": readback_present},
         "runs": runs,
     }
     if mutate:
@@ -197,13 +285,14 @@ class ProjectOpenWaveformABAnalyzerTests(unittest.TestCase):
             result = run_analyzer(manifest)
             self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
             report = json.loads(result.stdout)
-            self.assertTrue(report["pass"])
+            self.assertTrue(report["pass"], report["failures"])
             self.assertEqual(len(report["runs"]), 12)
             self.assertEqual(report["groups"]["on_cold"]["composition_decode_completed_total"], 0)
             self.assertEqual(report["groups"]["on_warm"]["composition_decode_completed_total"], 0)
             self.assertGreaterEqual(
                 report["groups"]["off_cold"]["composition_decode_completed_total"], 3
             )
+            self.assertTrue(report["ab_acceptance"]["cold_improved"])
 
     def test_wrong_media_hash_fails_closed(self) -> None:
         with tempfile.TemporaryDirectory() as d:
@@ -211,6 +300,19 @@ class ProjectOpenWaveformABAnalyzerTests(unittest.TestCase):
             result = run_analyzer(manifest)
             self.assertEqual(result.returncode, 1)
             self.assertIn("media sha256 mismatch", result.stderr)
+
+    def test_wrong_device_identity_media_hash_fails_closed(self) -> None:
+        # Dex adversarial probe: an in-app identity bound to WRONG-DEVICE-MEDIA must
+        # fail even though the on-disk fixture is the real canonical media.
+        with tempfile.TemporaryDirectory() as d:
+            def mutator(index, reuse_flag, cold):
+                if index == 1:
+                    return {"media_sha": "WRONG-DEVICE-MEDIA", "subtitle_sha": "WRONG-DEVICE-SRT"}
+                return {}
+            manifest = self._base(Path(d), run_mutator=mutator)
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("identity mismatch", result.stderr)
 
     def test_wrong_cue_count_fails_closed(self) -> None:
         with tempfile.TemporaryDirectory() as d:
@@ -252,6 +354,29 @@ class ProjectOpenWaveformABAnalyzerTests(unittest.TestCase):
             result = run_analyzer(manifest)
             self.assertEqual(result.returncode, 1)
             self.assertIn("decode contradiction", result.stderr)
+
+    def test_decode_incomplete_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            def mutator(index, reuse_flag, cold):
+                # A composition decode that started but never completed on an OFF cold.
+                if index == 1:
+                    return {"extra_events": [{
+                        "event": "nle_waveform_decode_counts", "reason": "waveform_visible",
+                        "reuse_enabled": False, "reuse_flag_raw": "0", "reuse_flag_source": "environment",
+                        "reuse_source_applicable": True, "reuse_outcome": "disabled",
+                        "reuse_cache_source": "extracted", "source_cache_key_present": True,
+                        "source_cache_key_length": 42, "source_cache_identity_hash": "deadbeef",
+                        "source_decode_started": 1, "source_decode_completed": 1,
+                        "composition_decode_started": 2, "composition_decode_completed": 1,
+                        "other_decode_started": 0, "other_decode_completed": 0,
+                        "clip_count": 3, "subtitle_count": 1000, "waveform_point_count": 172800,
+                        "waveform_points_per_second": 96.0, "source_wait_ms": 12, "synthesis_ms": 8,
+                        "end_to_end_ms": OFF_E2E_MS, "status": "emitted"}]}
+                return {}
+            manifest = self._base(Path(d), run_mutator=mutator)
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("decode incomplete", result.stderr)
 
     def test_duration_mismatch_fails_closed(self) -> None:
         with tempfile.TemporaryDirectory() as d:
@@ -318,6 +443,122 @@ class ProjectOpenWaveformABAnalyzerTests(unittest.TestCase):
             self.assertEqual(result.returncode, 1)
             self.assertIn("waveform_visible_ms", result.stderr)
 
+    def test_completion_status_failed_fails_closed(self) -> None:
+        # Dex adversarial probe: a completion row with status=failed must fail.
+        with tempfile.TemporaryDirectory() as d:
+            def mutator(index, reuse_flag, cold):
+                return {"completion_status": "failed", "completion_failure_count": 2} if index == 1 else {}
+            manifest = self._base(Path(d), run_mutator=mutator)
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("completion contradiction", result.stderr)
+
+    def test_completion_missing_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            def mutator(index, reuse_flag, cold):
+                return {"drop": {"completion"}} if index == 4 else {}
+            manifest = self._base(Path(d), run_mutator=mutator)
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("completion contradiction", result.stderr)
+
+    def test_beta_device_test_failed_row_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            def mutator(index, reuse_flag, cold):
+                return {"extra_events": [{"event": "beta_device_test_failed", "stage": "x"}]} if index == 9 else {}
+            manifest = self._base(Path(d), run_mutator=mutator)
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("beta_device_test_failed", result.stderr)
+
+    def test_all_launches_nonzero_exit_fails_closed(self) -> None:
+        # A reproduced all-12-exit-9 second run over the same output must NOT pass.
+        with tempfile.TemporaryDirectory() as d:
+            def mutator(index, reuse_flag, cold):
+                return {"launch_exit_status": 9}
+            manifest = self._base(Path(d), run_mutator=mutator)
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("launch failure", result.stderr)
+
+    def test_single_launch_nonzero_exit_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            def mutator(index, reuse_flag, cold):
+                return {"launch_exit_status": 1} if index == 5 else {}
+            manifest = self._base(Path(d), run_mutator=mutator)
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("launch failure", result.stderr)
+
+    def test_reuse_flag_disagreement_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            def mutator(index, reuse_flag, cold):
+                return {"reuse_flag_requested": "1"} if (reuse_flag == "0" and index == 1) else {}
+            manifest = self._base(Path(d), run_mutator=mutator)
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("flag mismatch", result.stderr)
+
+    def test_commit_sha_mismatch_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            def mutator(index, reuse_flag, cold):
+                return {"commit_sha": "deadbee"} if index == 2 else {}
+            manifest = self._base(Path(d), run_mutator=mutator)
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("identity mismatch", result.stderr)
+
+    def test_duplicate_run_id_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            # Two launches carry the same in-app run id (stale-proof masquerade).
+            def mutator(index, reuse_flag, cold):
+                if index == 2:
+                    return {"run_id": f"reuse-{RUN_STAMP}-1", "manifest_run_id": f"reuse-{RUN_STAMP}-1"}
+                return {}
+            manifest = self._base(Path(d), run_mutator=mutator)
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("identity contradiction", result.stderr)
+
+    def test_cache_pairing_mismatch_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            # The warm launch of pair (off, rep1) reports a different cache identity
+            # than its cold, so it did not reuse the cold's staged media.
+            def mutator(index, reuse_flag, cold):
+                return {"cache_identity": "feedface"} if index == 2 else {}
+            manifest = self._base(Path(d), run_mutator=mutator)
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("cache identity pairing", result.stderr)
+
+    def test_lifecycle_close_postcondition_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            # The close marker fires but the timeline was never torn down.
+            def mutator(index, reuse_flag, cold):
+                return {"close_clip_count": 3} if index == 12 else {}
+            manifest = self._base(Path(d), run_mutator=mutator)
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("close postcondition", result.stderr)
+
+    def test_lifecycle_switch_not_visible_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            def mutator(index, reuse_flag, cold):
+                return {"switch_visible": False} if index == 12 else {}
+            manifest = self._base(Path(d), run_mutator=mutator)
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("never became visible", result.stderr)
+
+    def test_second_terminal_missing_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            def mutator(index, reuse_flag, cold):
+                return {"second_terminal": False} if index == 12 else {}
+            manifest = self._base(Path(d), run_mutator=mutator)
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("terminal contradiction", result.stderr)
+
     def test_lifecycle_missing_fails_closed(self) -> None:
         with tempfile.TemporaryDirectory() as d:
             def mutator(index, reuse_flag, cold):
@@ -327,40 +568,42 @@ class ProjectOpenWaveformABAnalyzerTests(unittest.TestCase):
             self.assertEqual(result.returncode, 1)
             self.assertIn("lifecycle contradiction", result.stderr)
 
-    def test_lifecycle_duplicate_fails_closed(self) -> None:
+    def test_lifecycle_on_non_designated_run_fails_closed(self) -> None:
         with tempfile.TemporaryDirectory() as d:
             def mutator(index, reuse_flag, cold):
-                if index == 12:
-                    return {"lifecycle_events": [
-                        "project_closed", "project_closed",
-                        "project_switched", "app_will_terminate",
-                    ]}
+                if index == 8:
+                    return {"lifecycle": True, "lifecycle_events": ["project_closed"]}
                 return {}
             manifest = self._base(Path(d), run_mutator=mutator)
             result = run_analyzer(manifest)
             self.assertEqual(result.returncode, 1)
             self.assertIn("lifecycle contradiction", result.stderr)
 
-    def test_lifecycle_on_non_designated_run_fails_closed(self) -> None:
+    def test_ab_no_improvement_fails_closed(self) -> None:
         with tempfile.TemporaryDirectory() as d:
-            # Force a lifecycle event onto a run the manifest does not designate.
+            # ON cold is not faster than OFF cold — the A/B claim is unproven.
             def mutator(index, reuse_flag, cold):
-                if index == 8:
-                    return {"lifecycle": True, "lifecycle_events": ["project_closed"]}
-                return {}
-            # full_run_events only emits lifecycle when lifecycle=True; the manifest
-            # marks only index 12 as designated, so index 8 becomes contamination.
-            media_bytes = b"canonical-mp4-bytes"
-            srt_bytes = make_srt(1000)
-            manifest = build_manifest(
-                Path(d), media_bytes=media_bytes, srt_bytes=srt_bytes,
-                expected_media_sha=sha256_bytes(media_bytes),
-                expected_srt_sha=sha256_bytes(srt_bytes),
-                expected_cue_count=1000, run_mutator=mutator,
-            )
+                return {"e2e_ms": OFF_E2E_MS} if reuse_flag == "1" else {}
+            manifest = self._base(Path(d), run_mutator=mutator)
             result = run_analyzer(manifest)
             self.assertEqual(result.returncode, 1)
-            self.assertIn("lifecycle contradiction", result.stderr)
+            self.assertIn("a/b acceptance", result.stderr)
+
+    def test_ab_rss_regression_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            def mutator(index, reuse_flag, cold):
+                return {"rss_peak_kb": 5_000_000} if reuse_flag == "1" else {}
+            manifest = self._base(Path(d), run_mutator=mutator)
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("a/b acceptance", result.stderr)
+
+    def test_installed_app_readback_absent_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            manifest = self._base(Path(d), readback_present=False)
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("installed-app readback", result.stderr)
 
 
 if __name__ == "__main__":

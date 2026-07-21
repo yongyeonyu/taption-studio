@@ -72,7 +72,16 @@ CANONICAL_DURATION_SECONDS="${CANONICAL_DURATION_SECONDS:-1800.021333}"
 CANONICAL_SUBTITLE_COUNT="${CANONICAL_SUBTITLE_COUNT:-1000}"
 CANONICAL_SOURCE_FPS="${CANONICAL_SOURCE_FPS:-60000/1001}"
 
-RUN_STAMP="${RUN_STAMP:-plan}"
+# RUN_STAMP is unique by default so a fresh live run never reuses a prior run's
+# remote media namespace or local output. The plan-only path never stages media, so
+# it keeps the stable "plan" stamp. A caller may pin RUN_STAMP explicitly, but then
+# the OUTPUT_DIR guard below refuses to overwrite an existing run unless
+# CLEAN_OUTPUT_DIR=1, so stale cache/logs cannot masquerade as a new cold run.
+if [[ "$PLAN_ONLY" == "1" ]]; then
+  RUN_STAMP="${RUN_STAMP:-plan}"
+else
+  RUN_STAMP="${RUN_STAMP:-$(date -u +%Y%m%dT%H%M%SZ)-$$}"
+fi
 OUTPUT_DIR="${OUTPUT_DIR:-$ROOT_DIR/Reports/BetaDeviceTest/project-open-waveform-ab-$RUN_STAMP}"
 
 # ---- Plan construction ------------------------------------------------------
@@ -144,6 +153,7 @@ RUN_BETA_DEVICE_TEST_BIN="${RUN_BETA_DEVICE_TEST_BIN:-$SCRIPT_DIR/run_beta_devic
 CANONICAL_MEDIA_PATH="${CANONICAL_MEDIA_PATH:-}"
 CANONICAL_SUBTITLE_PATH="${CANONICAL_SUBTITLE_PATH:-}"
 REMOTE_NAMESPACE_ROOT="${REMOTE_NAMESPACE_ROOT:-Library/Caches/TaptionBetaDeviceTest}"
+BUNDLE_ID_FOR_READBACK="${BUNDLE_ID:-com.taption.app}"
 
 if [[ -z "${DEVICE_ID:-}" ]]; then
   echo "DEVICE_ID is not set. The live 12-launch A/B needs a connected device." >&2
@@ -159,6 +169,33 @@ if [[ -z "$CANONICAL_SUBTITLE_PATH" || ! -f "$CANONICAL_SUBTITLE_PATH" ]]; then
   echo "CANONICAL_SUBTITLE_PATH must point at the canonical SRT fixture: '$CANONICAL_SUBTITLE_PATH'" >&2
   exit 2
 fi
+
+# Refuse (or, with CLEAN_OUTPUT_DIR=1, clean) a pre-existing output directory so a
+# stale run's cached logs/manifest/analysis cannot be re-read and pass as a fresh
+# cold run. This is the local half of the "no stale proof" gate; the unique
+# RUN_STAMP is the remote half (each cold launch stages a run-stamped remote
+# namespace no prior run ever wrote).
+if [[ -e "$OUTPUT_DIR" ]]; then
+  if [[ -n "$(ls -A "$OUTPUT_DIR" 2>/dev/null)" ]]; then
+    if [[ "${CLEAN_OUTPUT_DIR:-0}" == "1" ]]; then
+      echo "Cleaning existing non-empty OUTPUT_DIR before the run: $OUTPUT_DIR" >&2
+      rm -rf "${OUTPUT_DIR:?}/"*
+    else
+      echo "OUTPUT_DIR already exists and is non-empty: $OUTPUT_DIR" >&2
+      echo "Refusing to reuse it so stale cache/logs cannot masquerade as a new cold run." >&2
+      echo "Use a fresh RUN_STAMP/OUTPUT_DIR, or pass CLEAN_OUTPUT_DIR=1 to wipe it." >&2
+      exit 5
+    fi
+  fi
+fi
+
+# Pinned build identity for provenance + the analyzer's exact-SHA binding. Read
+# from source so the manifest expectation is derived from the very tree being
+# built; on device the app emits its own compiled BuildInfo/AppVersion values and
+# the analyzer fails closed if they disagree with these.
+EXPECTED_APP_VERSION="$(sed -n 's/.*static let current = "\(.*\)".*/\1/p' "$ROOT_DIR/Taption/Core/Common/AppVersion.swift" | head -n 1)"
+EXPECTED_APP_BUILD="$(sed -n 's/.*CURRENT_PROJECT_VERSION = \(.*\);/\1/p' "$ROOT_DIR/taption.xcodeproj/project.pbxproj" | sort -u | head -n 1)"
+EXPECTED_COMMIT_SHA="$(sed -n 's/.*static let commitSHA = "\(.*\)".*/\1/p' "$ROOT_DIR/Taption/Core/Common/BuildInfo.swift" | head -n 1)"
 
 mkdir -p "$OUTPUT_DIR"
 printf '%s\n' "$PLAN_JSON" > "$OUTPUT_DIR/plan.json"
@@ -203,6 +240,21 @@ for ((i = 0; i < LAUNCH_COUNT; i++)); do
     "AISS_NLE_WAVEFORM_SOURCE_REUSE=$reuse_flag"
     "AISS_PROJECT_OPEN_WAVEFORM_AB_LIFECYCLE=$lifecycle"
     "AB_GROUP=$group"
+    # Unique per-launch host identity forwarded into the device ENV_JSON so the
+    # in-app plan binds each of the 12 proof logs to its own launch (the remote
+    # directory name alone is shared between a cold launch and its warm pair).
+    "TAPTION_BETA_DEVICE_TEST_HOST_RUN_ID=reuse-$RUN_STAMP-$index"
+    "TAPTION_BETA_DEVICE_TEST_HOST_RUN_INDEX=$index"
+    "TAPTION_BETA_DEVICE_TEST_HOST_GROUP=$group"
+    "TAPTION_BETA_DEVICE_TEST_HOST_NAMESPACE=$namespace"
+    # Expected build identity, so the harness seam (fake runner) can echo the same
+    # values the manifest pins. The real run_beta_device_test.sh ignores these and
+    # the real app emits its own compiled BuildInfo/AppVersion independently.
+    "AB_EXPECTED_APP_VERSION=$EXPECTED_APP_VERSION"
+    "AB_EXPECTED_APP_BUILD=$EXPECTED_APP_BUILD"
+    "AB_EXPECTED_COMMIT_SHA=$EXPECTED_COMMIT_SHA"
+    "AB_EXPECTED_MEDIA_SHA256=$CANONICAL_MEDIA_SHA256"
+    "AB_EXPECTED_SUBTITLE_SHA256=$CANONICAL_SUBTITLE_SHA256"
   )
 
   {
@@ -244,20 +296,21 @@ done
 CANONICAL_MEDIA_SHA256_ACTUAL=$(python3 -c 'import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$CANONICAL_MEDIA_PATH")
 CANONICAL_SUBTITLE_SHA256_ACTUAL=$(python3 -c 'import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$CANONICAL_SUBTITLE_PATH")
 
+INSTALLED_APP_READBACK_PATH="$OUTPUT_DIR/run-1/device-installed-app.json"
+
 MANIFEST_PATH="$OUTPUT_DIR/manifest.json"
 python3 - "$MANIFEST_PATH" "$PLAN_JSON" "$CANONICAL_MEDIA_PATH" "$CANONICAL_SUBTITLE_PATH" \
   "$CANONICAL_MEDIA_SHA256" "$CANONICAL_SUBTITLE_SHA256" \
   "$CANONICAL_DURATION_SECONDS" "$CANONICAL_SUBTITLE_COUNT" "$CANONICAL_SOURCE_FPS" \
-  "$CANONICAL_MEDIA_SHA256_ACTUAL" "$CANONICAL_SUBTITLE_SHA256_ACTUAL" <<'PY'
-import json, sys
+  "$CANONICAL_MEDIA_SHA256_ACTUAL" "$CANONICAL_SUBTITLE_SHA256_ACTUAL" \
+  "$OUTPUT_DIR" "$RUN_STAMP" "$EXPECTED_APP_VERSION" "$EXPECTED_APP_BUILD" \
+  "$EXPECTED_COMMIT_SHA" "$INSTALLED_APP_READBACK_PATH" "$BUNDLE_ID_FOR_READBACK" <<'PY'
+import json, os, sys
 (dest, plan_json, media_path, subtitle_path, media_sha, subtitle_sha,
- duration, cue_count, fps, media_sha_actual, subtitle_sha_actual) = sys.argv[1:12]
+ duration, cue_count, fps, media_sha_actual, subtitle_sha_actual,
+ output_dir, run_stamp, app_version, app_build, commit_sha,
+ readback_path, bundle_id) = sys.argv[1:19]
 plan = json.loads(plan_json)
-runs = [{
-    "index": r["index"], "group": r["group"], "reuse_flag": r["reuse_flag"],
-    "rep": r["rep"], "cold": r["cold"], "lifecycle_assert": r["lifecycle_assert"],
-    "log": f"run-{r['index']}.jsonl",
-} for r in plan]
 # The pinned canonical hashes and the freshly recomputed hashes must agree, or the
 # fixture on disk is not the immutable canonical media the analyzer expects.
 if media_sha_actual != media_sha:
@@ -266,6 +319,38 @@ if media_sha_actual != media_sha:
 if subtitle_sha_actual != subtitle_sha:
     sys.stderr.write(f"canonical subtitle hash drift: {subtitle_sha_actual} != pinned {subtitle_sha}\n")
     raise SystemExit(3)
+
+runs = []
+for r in plan:
+    idx = r["index"]
+    meta_path = os.path.join(output_dir, f"run-{idx}.meta.json")
+    meta = {}
+    if os.path.exists(meta_path):
+        with open(meta_path) as handle:
+            meta = json.load(handle)
+    runs.append({
+        "index": idx, "group": r["group"], "reuse_flag": r["reuse_flag"],
+        "rep": r["rep"], "cold": r["cold"], "lifecycle_assert": r["lifecycle_assert"],
+        "log": f"run-{idx}.jsonl",
+        # Unique per-launch identity the in-app plan must echo back verbatim.
+        "expected_run_id": f"reuse-{run_stamp}-{idx}",
+        # Launch meta + exit status folded straight into the manifest (rev12): the
+        # analyzer gates on these, so a nonzero or missing launch fails closed.
+        "launch_exit_status": meta.get("launch_exit_status"),
+        "remote_test_dir": meta.get("remote_test_dir"),
+        "media_namespace": meta.get("media_namespace"),
+        "skip_build": meta.get("skip_build"),
+        "skip_media_copy": meta.get("skip_media_copy"),
+    })
+
+# Installed-app readback provenance from the single build/install launch.
+readback_present = False
+if os.path.exists(readback_path):
+    try:
+        readback_present = bundle_id in open(readback_path, encoding="utf-8", errors="replace").read()
+    except OSError:
+        readback_present = False
+
 json.dump({
     "media_path": media_path,
     "subtitle_path": subtitle_path,
@@ -274,6 +359,15 @@ json.dump({
     "expected_subtitle_count": int(cue_count),
     "expected_duration_seconds": float(duration),
     "expected_source_fps": fps,
+    "expected_app_version": app_version,
+    "expected_app_build": app_build,
+    "expected_commit_sha": commit_sha,
+    "host_run_stamp": run_stamp,
+    "bundle_id": bundle_id,
+    "installed_app_readback": {
+        "path": readback_path,
+        "present": readback_present,
+    },
     "runs": runs,
 }, open(dest, "w"), indent=2)
 PY

@@ -137,16 +137,17 @@ def analyze_run(run: dict[str, Any], log_path: Path) -> dict[str, Any]:
     reuse_outcome_event: str | None = None
     player_ready_ms: float | None = None
     waveform_visible_ms: float | None = None
-    heartbeat_summary: dict[str, Any] | None = None
-    heartbeat_ms: list[float] = []
+    stall_summary: dict[str, Any] | None = None
     rss_peak_kb: float | None = None
     thermal_state: str | None = None
     memory_pressure: str | None = None
     cancellation_count = 0
-    terminal_count = 0
-    project_closed_count = 0
-    project_switched_count = 0
-    app_terminate_count = 0
+    terminals: list[dict[str, Any]] = []
+    completions: list[dict[str, Any]] = []
+    failed_rows = 0
+    project_closed: list[dict[str, Any]] = []
+    project_switched: list[dict[str, Any]] = []
+    app_terminated: list[dict[str, Any]] = []
 
     for event in iter_events(log_path):
         name = event.get("event")
@@ -168,12 +169,11 @@ def analyze_run(run: dict[str, Any], log_path: Path) -> dict[str, Any]:
             value = numeric(event.get("wall_ms"))
             if value is not None:
                 waveform_visible_ms = value
-        elif name == "ui_heartbeat_summary":
-            heartbeat_summary = event
-        elif name == "ui_heartbeat":
-            value = numeric(event.get("interval_ms"))
-            if value is not None:
-                heartbeat_ms.append(value)
+        elif name == "ui_heartbeat_stall_summary" and event.get("phase") == "during_load":
+            stall_summary = event
+            peak = numeric(event.get("rss_peak_kb"))
+            if peak is not None:
+                rss_peak_kb = peak if rss_peak_kb is None else max(rss_peak_kb, peak)
         elif name == "process_rss_sample":
             value = numeric(event.get("rss_kb"))
             if value is not None:
@@ -184,27 +184,31 @@ def analyze_run(run: dict[str, Any], log_path: Path) -> dict[str, Any]:
         elif name in ("waveform_load_cancelled", "nle_multisource_waveform_source_reuse_superseded"):
             cancellation_count += 1
         elif name in ("waveform_loaded", "nle_multisource_waveform_source_extraction_released"):
-            terminal_count += 1
+            terminals.append(event)
+        elif name == "beta_device_test_completed":
+            completions.append(event)
+        elif name == "beta_device_test_failed":
+            failed_rows += 1
         elif name == "project_closed":
-            project_closed_count += 1
+            project_closed.append(event)
         elif name == "project_switched":
-            project_switched_count += 1
+            project_switched.append(event)
         elif name == "app_will_terminate":
-            app_terminate_count += 1
+            app_terminated.append(event)
 
     dc = decode_counts or {}
     ident = identity or {}
 
-    # Prefer the explicit heartbeat summary; otherwise fold raw ui_heartbeat rows.
-    if heartbeat_summary is not None:
+    # Heartbeat comes ONLY from the during-load stall summary: an idle-after-load
+    # summary is not proof of behavior during the open. Null when the run never
+    # streamed a during-load stall summary (a fail-closed condition downstream).
+    if stall_summary is not None:
         heartbeat = {
-            "count": heartbeat_summary.get("sample_count"),
-            "p50": numeric(heartbeat_summary.get("p50_ms")),
-            "p95": numeric(heartbeat_summary.get("p95_ms")),
-            "max": numeric(heartbeat_summary.get("max_ms")),
+            "count": stall_summary.get("sample_count"),
+            "p50": numeric(stall_summary.get("p50_ms")),
+            "p95": numeric(stall_summary.get("p95_ms")),
+            "max": numeric(stall_summary.get("max_ms")),
         }
-    elif heartbeat_ms:
-        heartbeat = summarize(heartbeat_ms)
     else:
         heartbeat = {"count": None, "p50": None, "p95": None, "max": None}
 
@@ -251,6 +255,14 @@ def analyze_run(run: dict[str, Any], log_path: Path) -> dict[str, Any]:
         "identity_subtitle_cue_count": ident.get("subtitle_cue_count"),
         "run_id": ident.get("run_id"),
         "session_id": ident.get("session_id"),
+        "identity_app_version": ident.get("app_version"),
+        "identity_app_build": ident.get("app_build"),
+        "identity_commit_sha": ident.get("commit_sha"),
+        "identity_reuse_flag_requested": ident.get("reuse_flag_requested"),
+        "identity_host_run_index": ident.get("host_run_index"),
+        # Launch meta folded from the manifest run entry (not the proof log).
+        "launch_exit_status": run.get("launch_exit_status"),
+        "expected_run_id": run.get("expected_run_id"),
         "player_ready_ms": player_ready_ms,
         "waveform_visible_ms": waveform_visible_ms,
         "heartbeat": heartbeat,
@@ -258,10 +270,16 @@ def analyze_run(run: dict[str, Any], log_path: Path) -> dict[str, Any]:
         "thermal_state": thermal_state,
         "memory_pressure": memory_pressure,
         "cancellation_count": cancellation_count,
-        "terminal_count": terminal_count,
-        "project_closed_count": project_closed_count,
-        "project_switched_count": project_switched_count,
-        "app_terminate_count": app_terminate_count,
+        "terminal_count": len(terminals),
+        "terminals": terminals,
+        "completions": completions,
+        "failed_rows": failed_rows,
+        "project_closed": project_closed,
+        "project_switched": project_switched,
+        "app_terminated": app_terminated,
+        "project_closed_count": len(project_closed),
+        "project_switched_count": len(project_switched),
+        "app_terminate_count": len(app_terminated),
     }
 
 
@@ -413,12 +431,120 @@ def check_run(result: dict[str, Any], manifest: dict[str, Any],
                 f"reuse-outcome contradiction: OFF {tag} reports reuse outcome {outcome!r}"
             )
 
-    # --- Exact-once terminal ------------------------------------------------
-    if result["terminal_count"] != 1:
+    # --- Launch exit status (folded from the manifest, not the proof log) ---
+    launch = result.get("launch_exit_status")
+    if not _is_int(launch):
+        failures.append(f"missing evidence: {tag} has no integer launch_exit_status in the manifest")
+    elif launch != 0:
+        failures.append(f"launch failure: {tag} launch_exit_status={launch} is nonzero")
+
+    # --- Unique per-launch run identity + build identity binding -------------
+    expected_run_id = result.get("expected_run_id")
+    run_id = result.get("run_id")
+    if isinstance(expected_run_id, str):
+        if run_id != expected_run_id:
+            failures.append(
+                f"identity mismatch: {tag} run_id={run_id!r} != expected {expected_run_id!r}"
+            )
+    for field, key, label in (
+        ("identity_app_version", "expected_app_version", "app_version"),
+        ("identity_app_build", "expected_app_build", "app_build"),
+        ("identity_commit_sha", "expected_commit_sha", "commit_sha"),
+    ):
+        expected = manifest.get(key)
+        if expected is not None and result.get(field) != str(expected):
+            failures.append(
+                f"identity mismatch: {tag} {label}={result.get(field)!r} != expected {str(expected)!r}"
+            )
+    # The in-app media / subtitle identity hashes must equal the pinned canonical
+    # fixture (Dex rev11 #4: rev11 collected them but never compared, so a
+    # WRONG-DEVICE-MEDIA identity passed).
+    if result.get("identity_media_sha256") != manifest["expected_media_sha256"]:
         failures.append(
-            f"terminal contradiction: {tag} waveform terminal fired "
-            f"{result['terminal_count']} time(s), want exactly 1"
+            f"identity mismatch: {tag} identity media_sha256={result.get('identity_media_sha256')!r} "
+            f"!= pinned {manifest['expected_media_sha256']!r}"
         )
+    if result.get("identity_subtitle_sha256") != manifest["expected_subtitle_sha256"]:
+        failures.append(
+            f"identity mismatch: {tag} identity subtitle_sha256={result.get('identity_subtitle_sha256')!r} "
+            f"!= pinned {manifest['expected_subtitle_sha256']!r}"
+        )
+
+    # --- Requested / raw / effective flag agreement -------------------------
+    expected_flag = str(result.get("reuse_flag"))
+    if result.get("identity_reuse_flag_requested") != expected_flag:
+        failures.append(
+            f"flag mismatch: {tag} reuse_flag_requested="
+            f"{result.get('identity_reuse_flag_requested')!r} != manifest flag {expected_flag!r}"
+        )
+    if result.get("reuse_flag_raw") != expected_flag:
+        failures.append(
+            f"flag mismatch: {tag} reuse_flag_raw={result.get('reuse_flag_raw')!r} "
+            f"!= manifest flag {expected_flag!r}"
+        )
+    enabled = result.get("reuse_enabled")
+    if isinstance(enabled, bool) and enabled != (expected_flag == "1"):
+        failures.append(
+            f"flag mismatch: {tag} reuse_enabled={enabled} disagrees with manifest flag {expected_flag}"
+        )
+
+    # --- Decode started == completed (no partial/aborted decodes) -----------
+    for started_f, completed_f, label in (
+        ("source_decode_started", "source_decode_completed", "source"),
+        ("composition_decode_started", "composition_decode_completed", "composition"),
+    ):
+        started = result.get(started_f)
+        completed = result.get(completed_f)
+        if _is_int(started) and _is_int(completed) and started != completed:
+            failures.append(
+                f"decode incomplete: {tag} {label} started={started} != completed={completed}"
+            )
+
+    # --- Honest completion (Dex rev11 #3/#4): exactly one completion, ok, no
+    # failures, and no beta_device_test_failed rows ---------------------------
+    completions = result.get("completions") or []
+    if len(completions) != 1:
+        failures.append(
+            f"completion contradiction: {tag} has {len(completions)} completion row(s), want exactly 1"
+        )
+    else:
+        comp = completions[0]
+        if comp.get("status") != "ok":
+            failures.append(
+                f"completion contradiction: {tag} completion status={comp.get('status')!r} is not ok"
+            )
+        fc = comp.get("failure_count")
+        if not _is_int(fc):
+            failures.append(f"completion contradiction: {tag} completion has no integer failure_count")
+        elif fc != 0:
+            failures.append(f"completion contradiction: {tag} completion failure_count={fc} is nonzero")
+    if result.get("failed_rows"):
+        failures.append(
+            f"completion contradiction: {tag} emitted {result['failed_rows']} "
+            f"beta_device_test_failed row(s)"
+        )
+
+    # --- Real correlated terminals (Dex rev11 #5): the initial open produces one
+    # terminal; the designated lifecycle run produces a distinct second terminal on
+    # the project switch. Each terminal carries its own load generation and run id.
+    terminals = result.get("terminals") or []
+    expected_terminals = 2 if result["lifecycle_assert"] else 1
+    if len(terminals) != expected_terminals:
+        failures.append(
+            f"terminal contradiction: {tag} waveform terminal fired {len(terminals)} "
+            f"time(s), want exactly {expected_terminals}"
+        )
+    generations = [t.get("load_generation") for t in terminals]
+    if any(not _is_int(g) for g in generations):
+        failures.append(f"terminal contradiction: {tag} a waveform terminal has no integer load_generation")
+    elif len(set(generations)) != len(generations):
+        failures.append(f"terminal contradiction: {tag} duplicate terminal load_generation {generations}")
+    for terminal in terminals:
+        if terminal.get("run_id") != run_id:
+            failures.append(
+                f"terminal contradiction: {tag} terminal run_id={terminal.get('run_id')!r} "
+                f"!= run identity {run_id!r}"
+            )
 
 
 def check_lifecycle(analyzed: list[dict[str, Any]], failures: list[str]) -> None:
@@ -442,6 +568,38 @@ def check_lifecycle(analyzed: list[dict[str, Any]], failures: list[str]) -> None
                         f"lifecycle contradiction: designated {tag} {label} "
                         f"executed {count} time(s), want exactly 1"
                     )
+            # Postconditions, not markers: the close must actually tear the timeline
+            # down, the switch must have become visible (awaited), and the exit must
+            # have released the player. A status that is not ok fails too.
+            close = (result["project_closed"] or [{}])[0]
+            if close.get("status") != "ok":
+                failures.append(f"lifecycle contradiction: designated {tag} project_closed status not ok")
+            if close.get("clip_count_after_close") not in (0,):
+                failures.append(
+                    f"lifecycle contradiction: designated {tag} close postcondition "
+                    f"clip_count_after_close={close.get('clip_count_after_close')!r}, want 0"
+                )
+            switch = (result["project_switched"] or [{}])[0]
+            if switch.get("status") != "ok":
+                failures.append(f"lifecycle contradiction: designated {tag} project_switched status not ok")
+            if switch.get("switch_waveform_visible") is not True:
+                failures.append(
+                    f"lifecycle contradiction: designated {tag} project switch never became visible "
+                    f"(switch_waveform_visible={switch.get('switch_waveform_visible')!r})"
+                )
+            if not _is_int(switch.get("clip_count_after_switch")) or (switch.get("clip_count_after_switch") or 0) < 1:
+                failures.append(
+                    f"lifecycle contradiction: designated {tag} project switch produced no clips "
+                    f"(clip_count_after_switch={switch.get('clip_count_after_switch')!r})"
+                )
+            terminate = (result["app_terminated"] or [{}])[0]
+            if terminate.get("status") != "ok":
+                failures.append(f"lifecycle contradiction: designated {tag} app_will_terminate status not ok")
+            if terminate.get("player_present_after_terminate") is not False:
+                failures.append(
+                    f"lifecycle contradiction: designated {tag} exit did not release the player "
+                    f"(player_present_after_terminate={terminate.get('player_present_after_terminate')!r})"
+                )
         else:
             if closed or switched or terminated:
                 failures.append(
@@ -449,6 +607,118 @@ def check_lifecycle(analyzed: list[dict[str, Any]], failures: list[str]) -> None
                     f"lifecycle event (closed={closed} switched={switched} "
                     f"terminated={terminated}), want 0"
                 )
+
+
+def check_unique_identities(analyzed: list[dict[str, Any]], failures: list[str]) -> None:
+    """Every launch must carry a present, unique run id AND session id. A shared id
+    (rev11: cold/warm pairs derived the same directory-based run id) means two logs
+    cannot be told apart, so stale/duplicated proof could masquerade as distinct."""
+    for field in ("run_id", "session_id"):
+        seen: dict[str, int] = {}
+        for result in analyzed:
+            value = result.get(field)
+            tag = f"run {result['index']} ({result['group']})"
+            if not isinstance(value, str) or not value.strip():
+                failures.append(f"missing evidence: {tag} has no {field}")
+                continue
+            seen[value] = seen.get(value, 0) + 1
+        for value, count in seen.items():
+            if count > 1:
+                failures.append(
+                    f"identity contradiction: {field}={value!r} appears on {count} runs, want unique per launch"
+                )
+
+
+def check_cache_identity_pairing(analyzed: list[dict[str, Any]], failures: list[str]) -> None:
+    """Each cold launch and its paired warm launch (same reuse flag + rep) reuse the
+    exact staged media, so they must share one present, non-null source-cache
+    identity hash. A mismatch means the warm launch did not actually reuse the
+    cold's media; a missing hash means the identity seam never resolved."""
+    pairs: dict[tuple[Any, Any], list[dict[str, Any]]] = {}
+    for result in analyzed:
+        pairs.setdefault((result.get("reuse_flag"), result.get("rep")), []).append(result)
+    for (flag, rep), members in pairs.items():
+        hashes = set()
+        for result in members:
+            value = result.get("source_cache_identity_hash")
+            tag = f"run {result['index']} ({result['group']})"
+            if not isinstance(value, str) or not value.strip() or value == "none":
+                failures.append(f"cache identity: {tag} has no source_cache_identity_hash")
+            else:
+                hashes.add(value)
+        if len(hashes) > 1:
+            failures.append(
+                f"cache identity pairing: reuse_flag={flag} rep={rep} cold/warm disagree "
+                f"on source_cache_identity_hash {sorted(hashes)}"
+            )
+
+
+def _median(values: list[float]) -> float | None:
+    return percentile(values, 50)
+
+
+def check_ab_acceptance(analyzed: list[dict[str, Any]], failures: list[str]) -> dict[str, Any]:
+    """Explicit A/B acceptance appropriate to the canonical 30m/1000 gate: reuse ON
+    must measurably improve the cold end-to-end load and must not regress the warm
+    path, the during-load UI stall (heartbeat p95), or the RSS peak."""
+    def e2e(group: str) -> list[float]:
+        return [r["end_to_end_ms"] for r in analyzed
+                if r["group"] == group and _is_number(r["end_to_end_ms"])]
+
+    def hb_p95(prefix: str) -> list[float]:
+        return [r["heartbeat"]["p95"] for r in analyzed
+                if r["group"].startswith(prefix) and _is_number(r["heartbeat"].get("p95"))]
+
+    def rss(prefix: str) -> list[float]:
+        return [r["rss_peak_kb"] for r in analyzed
+                if r["group"].startswith(prefix) and _is_number(r["rss_peak_kb"])]
+
+    result: dict[str, Any] = {}
+    off_cold, on_cold = _median(e2e("off_cold")), _median(e2e("on_cold"))
+    off_warm, on_warm = _median(e2e("off_warm")), _median(e2e("on_warm"))
+    off_hb, on_hb = _median(hb_p95("off")), _median(hb_p95("on"))
+    off_rss, on_rss = (max(rss("off")) if rss("off") else None), (max(rss("on")) if rss("on") else None)
+    result["off_cold_e2e_p50"] = off_cold
+    result["on_cold_e2e_p50"] = on_cold
+    result["off_warm_e2e_p50"] = off_warm
+    result["on_warm_e2e_p50"] = on_warm
+    result["off_heartbeat_p95_p50"] = off_hb
+    result["on_heartbeat_p95_p50"] = on_hb
+    result["off_rss_peak_max_kb"] = off_rss
+    result["on_rss_peak_max_kb"] = on_rss
+
+    if off_cold is None or on_cold is None:
+        failures.append("a/b acceptance: missing cold end-to-end timing for OFF or ON")
+    elif not (on_cold < off_cold):
+        failures.append(
+            f"a/b acceptance: reuse ON did not improve cold load (on_cold={on_cold} !< off_cold={off_cold})"
+        )
+    result["cold_improved"] = (off_cold is not None and on_cold is not None and on_cold < off_cold)
+
+    # No warm regression: ON warm must be within 10% + 25ms of OFF warm.
+    if off_warm is not None and on_warm is not None:
+        warm_ceiling = off_warm * 1.10 + 25.0
+        result["warm_ceiling_ms"] = warm_ceiling
+        if on_warm > warm_ceiling:
+            failures.append(
+                f"a/b acceptance: reuse ON regressed the warm load (on_warm={on_warm} > {warm_ceiling:.1f})"
+            )
+
+    # No UI regression: ON during-load stall p95 within 5ms of OFF.
+    if off_hb is not None and on_hb is not None and on_hb > off_hb + 5.0:
+        failures.append(
+            f"a/b acceptance: reuse ON regressed UI stall p95 (on={on_hb} > off={off_hb} + 5ms)"
+        )
+
+    # No RSS regression: ON peak within 15% + 50MB of OFF peak.
+    if off_rss is not None and on_rss is not None:
+        rss_ceiling = off_rss * 1.15 + 51200
+        result["rss_ceiling_kb"] = rss_ceiling
+        if on_rss > rss_ceiling:
+            failures.append(
+                f"a/b acceptance: reuse ON regressed RSS peak (on={on_rss}kb > {rss_ceiling:.0f}kb)"
+            )
+    return result
 
 
 def analyze(manifest: dict[str, Any], base_dir: Path) -> dict[str, Any]:
@@ -487,6 +757,14 @@ def analyze(manifest: dict[str, Any], base_dir: Path) -> dict[str, Any]:
                 f"subtitle cue count mismatch: got {cue_count} want {manifest['expected_subtitle_count']}"
             )
 
+    # ---- Installed-app readback gate ---------------------------------------
+    readback = manifest.get("installed_app_readback")
+    if readback is not None and not readback.get("present"):
+        failures.append(
+            "installed-app readback: the built bundle was not confirmed present on the "
+            f"device after install (readback={readback.get('path')})"
+        )
+
     # ---- Matrix shape gate --------------------------------------------------
     runs = manifest.get("runs", [])
     group_tally: dict[str, int] = {}
@@ -508,6 +786,11 @@ def analyze(manifest: dict[str, Any], base_dir: Path) -> dict[str, Any]:
 
     if analyzed:
         check_lifecycle(analyzed, failures)
+        check_unique_identities(analyzed, failures)
+        check_cache_identity_pairing(analyzed, failures)
+
+    # ---- A/B acceptance (ON improvement + no UI/RSS regression) ------------
+    ab_acceptance = check_ab_acceptance(analyzed, failures)
 
     # ---- Grouped timing / heartbeat -----------------------------------------
     groups: dict[str, Any] = {}
@@ -536,6 +819,8 @@ def analyze(manifest: dict[str, Any], base_dir: Path) -> dict[str, Any]:
         "fixture": fixture,
         "expected_duration_seconds": manifest.get("expected_duration_seconds"),
         "expected_source_fps": manifest.get("expected_source_fps"),
+        "installed_app_readback": manifest.get("installed_app_readback"),
+        "ab_acceptance": ab_acceptance,
         "runs": analyzed,
         "groups": groups,
     }
