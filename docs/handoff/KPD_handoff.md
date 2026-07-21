@@ -1,5 +1,16 @@
 # Dex / KPD handoff
 
+## 2026-07-21 동료 리뷰 — 워커 후보 6cb51c4df(project-open 파형재사용) **LAND-WITH-FIXES**
+
+오너 지시로 에이전트 소환·리뷰. 활성 패킷: `docs/agent_communication/sentinel/handoffs/20260721T173055Z-cpd-peer-review-6cb51c4df-project-open-reuse.md`.
+
+- **🔴 ships-on must-fix**: (1) `is_player_ready`를 currentItem.status 기반으로 바꾼 게 **플래그 무관 항상 켜짐** → `TaptionUITests.swift:2569/2782`의 `is_player_ready==true` 단언을 깰 가능성 높음(rebuild-completed 시 .unknown). (2) projectSwitchGeneration 가드는 로직 sound지만 테스트 0.
+- **🟡 flag-enable 전 must-fix**: 오디오클립 드롭(video-only만 합성), 소스정체성 검증 우회(상수 클로저), fps 불일치(timeline≠source fps). 전부 default-off라 shipping-risk는 아님.
+- **🟢 sound**: 컴포지션 가드 자체 정확. VAD stale-publish 갭은 pre-existing.
+- 재사용 3계층 순서 공존 OK, 버전 423 그쪽 선점 유지. Dex 결정: 최소 ships-on 2건 머지 전 처리 + 랜딩 순서.
+
+---
+
 ## 2026-07-21 작업 조율 — project-open 파형재사용(one-shot 워커) ↔ 트림+421(이 대화창)
 
 오너 지시로 동시 진행 두 KPD 작업 조율. 활성 패킷: `docs/agent_communication/sentinel/handoffs/20260721T171059Z-cpd-coord-project-open-reuse-vs-trim-421.md`.
