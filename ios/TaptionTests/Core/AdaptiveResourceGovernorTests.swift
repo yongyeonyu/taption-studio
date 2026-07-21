@@ -227,6 +227,25 @@ struct AdaptiveResourceGovernorTests {
         #expect(governor.currentBudget.analysisTaskPriority == .background)
     }
 
+    @Test func governorCurrentThermalStateReflectsForcedOverride() {
+        // The mid-export thermal throttle (ExportThermalThrottlePolicy) reads
+        // `currentThermalState`. Device automation forces a state via
+        // AISS_FORCE_RESOURCE_THERMAL to exercise the throttle without physically
+        // overheating; this locks that the accessor surfaces the forced value.
+        let cases: [(String, ProcessInfo.ThermalState)] = [
+            ("nominal", .nominal),
+            ("fair", .fair),
+            ("serious", .serious),
+            ("critical", .critical)
+        ]
+        for (value, expected) in cases {
+            let governor = AdaptiveResourceGovernor(
+                environment: ["AISS_FORCE_RESOURCE_THERMAL": value]
+            )
+            #expect(governor.currentThermalState == expected)
+        }
+    }
+
     @Test func backgroundAnalysisGateRetainsIndependentGestureSourcesUntilAllEnd() {
         let gate = BackgroundAnalysisInteractionGate()
         #expect(!gate.isInteractionActive)
