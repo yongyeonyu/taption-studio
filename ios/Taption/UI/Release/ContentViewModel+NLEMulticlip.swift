@@ -730,7 +730,8 @@ extension ContentViewModel {
             scheduleNLEMultisourcePlayerRebuild(
                 reason: "clip_split",
                 focusFrame: result.splitFrame,
-                preservesExistingSpeechRanges: true
+                preservesExistingSpeechRanges: true,
+                preservesExistingWaveform: true
             )
         }
         logAutomation(

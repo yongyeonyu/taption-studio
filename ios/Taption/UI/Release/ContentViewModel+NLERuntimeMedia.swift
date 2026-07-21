@@ -714,6 +714,7 @@ extension ContentViewModel {
         reason: String,
         focusFrame: Int? = nil,
         preservesExistingSpeechRanges: Bool = false,
+        preservesExistingWaveform: Bool = false,
         startsPlaybackWhenReady: Bool = false,
         preservingSelectionForEditingOnPlaybackStart: Bool = false,
         projectOpenTraceContext: ProjectOpenTraceContext? = nil
@@ -803,6 +804,11 @@ extension ContentViewModel {
             inFlight.targetFrame = targetFrame
             inFlight.preservesExistingSpeechRanges =
                 inFlight.preservesExistingSpeechRanges || preservesExistingSpeechRanges
+            // Only reuse resident peaks if EVERY coalesced request is same-source
+            // (a split). If any coalesced sibling changes audio topology, force the
+            // full reload so peaks stay correct.
+            inFlight.preservesExistingWaveform =
+                inFlight.preservesExistingWaveform && preservesExistingWaveform
             inFlight.startsPlaybackWhenReady =
                 inFlight.startsPlaybackWhenReady || startsPlaybackWhenReady
             inFlight.preservingSelectionForEditingOnPlaybackStart =
@@ -865,6 +871,7 @@ extension ContentViewModel {
             reason: reason,
             targetFrame: targetFrame,
             preservesExistingSpeechRanges: preservesExistingSpeechRanges,
+            preservesExistingWaveform: preservesExistingWaveform,
             startsPlaybackWhenReady: startsPlaybackWhenReady,
             preservingSelectionForEditingOnPlaybackStart: preservingSelectionForEditingOnPlaybackStart,
             projectOpenTraceContext: projectOpenTraceContext
@@ -958,6 +965,8 @@ extension ContentViewModel {
                     let completionStartsPlaybackWhenReady = request?.startsPlaybackWhenReady ?? startsPlaybackWhenReady
                     let completionPreservesExistingSpeechRanges =
                         request?.preservesExistingSpeechRanges ?? preservesExistingSpeechRanges
+                    let completionPreservesExistingWaveform =
+                        request?.preservesExistingWaveform ?? preservesExistingWaveform
                     let completionProjectOpenTraceContext =
                         request?.projectOpenTraceContext ?? projectOpenTraceContext
                     let mainActorApplyStartedAt = ProcessInfo.processInfo.systemUptime
@@ -1008,7 +1017,8 @@ extension ContentViewModel {
                         reason: completionReason,
                         cacheKey: waveformCacheKey,
                         assetOverride: composition,
-                        preservesExistingSpeechRanges: completionPreservesExistingSpeechRanges
+                        preservesExistingSpeechRanges: completionPreservesExistingSpeechRanges,
+                        preservesExistingWaveform: completionPreservesExistingWaveform
                     )
                     let waveformReloadScheduleElapsedMS = nleMulticlipOperationElapsedMilliseconds(
                         since: waveformReloadStartedAt

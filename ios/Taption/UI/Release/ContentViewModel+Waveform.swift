@@ -1283,7 +1283,8 @@ extension ContentViewModel {
             reason: String,
             cacheKey: String?,
             assetOverride: AVAsset? = nil,
-            preservesExistingSpeechRanges: Bool = false
+            preservesExistingSpeechRanges: Bool = false,
+            preservesExistingWaveform: Bool = false
         ) {
             guard let runtimeOverrides = loadedMediaRuntimeOverrides,
                   runtimeOverrides.prefersPlayerAssetWaveformReload,
@@ -1294,6 +1295,32 @@ extension ContentViewModel {
                     fields: [
                         "reason": .string(reason),
                         "status": .string("missing_player_asset_or_runtime_override")
+                    ]
+                )
+                return
+            }
+
+            // Same-source edits (clip split) do NOT change the audio at any timeline
+            // position — the timeline duration and every sample stay byte-identical,
+            // only a cut point is inserted. When peaks are already resident we reuse
+            // them instead of dropping to `[]` and re-decoding the full asset (~11.5s
+            // on a 28-min clip). Only splitNLEClip passes preservesExistingWaveform;
+            // any topology change that alters audio (trim/ripple/reorder/multi-source
+            // append) leaves it false and forces the full reload below.
+            if preservesExistingWaveform,
+               !waveformPresentationStore.state.peaks.isEmpty,
+               case .loaded = waveformPresentationStore.state.loadState {
+                // `loadedMediaRuntimeOverrides.waveformCacheKey` was already set to
+                // the new composition key by the rebuild completion before this call,
+                // so the resident peaks are correctly re-keyed — we just keep them.
+                logAutomation(
+                    "nle_multisource_waveform_reload_skipped",
+                    fields: [
+                        "reason": .string(reason),
+                        "status": .string("reused_existing_peaks"),
+                        "source_id": .string(sourceID),
+                        "cache_key": .string(cacheKey ?? ""),
+                        "peak_count": .int(waveformPresentationStore.state.peaks.count)
                     ]
                 )
                 return

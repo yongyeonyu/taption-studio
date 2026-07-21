@@ -42,14 +42,15 @@ struct ProjectExportPopupView: View {
                 Toggle(AppUIStrings.projectExportExcludeVideo, isOn: $excludeVideo)
                     .accessibilityIdentifier("toggle.project_export.exclude_video")
 
-                if !excludeVideo {
-                    Picker("", selection: $targetIsMacbook) {
-                        Text(AppUIStrings.projectExportTargetIPad).tag(false)
-                        Text(AppUIStrings.projectExportTargetMacBook).tag(true)
-                    }
-                    .pickerStyle(.segmented)
-                    .accessibilityIdentifier("picker.project_export.target")
+                // 맥북/아이패드 토글은 영상 제외 설정과 무관하게 항상 활성 (owner
+                // 2026-07-21): "For iPad / For MacBook 스위치는 Exclude video 설정과
+                // 상관없이 활성화 되어야 함." → 경우의 수 4개(fcpxml±영상, 루마±영상).
+                Picker("", selection: $targetIsMacbook) {
+                    Text(AppUIStrings.projectExportTargetIPad).tag(false)
+                    Text(AppUIStrings.projectExportTargetMacBook).tag(true)
                 }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("picker.project_export.target")
             }
 
             Button(AppUIStrings.projectMenuCancel, action: onCancel)

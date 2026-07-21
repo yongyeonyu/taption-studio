@@ -276,6 +276,7 @@ final class ContentViewModel: ObservableObject {
         let reason: String
         var targetFrame: Int
         var preservesExistingSpeechRanges: Bool
+        var preservesExistingWaveform: Bool
         var startsPlaybackWhenReady: Bool
         var preservingSelectionForEditingOnPlaybackStart: Bool
         var projectOpenTraceContext: ProjectOpenTraceContext?
