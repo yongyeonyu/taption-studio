@@ -644,6 +644,16 @@ enum BurnedSubtitleVideoExportRenderer {
             reader.cancelReading()
             writer.cancelWriting()
             throw error
+        } catch is CancellationError {
+            // A cooperative cancel raised by any `Task.sleep` in the thermal/idle
+            // paths surfaces here as CancellationError. It MUST map to `.cancelled`,
+            // not `.exportFailed`: otherwise `render` treats it as a writer failure
+            // and restarts the whole export via the AVAssetExportSession fallback
+            // instead of terminating it (a user cancel during throttling/backpressure
+            // would relaunch the encode).
+            reader.cancelReading()
+            writer.cancelWriting()
+            throw BurnedSubtitleVideoExportRenderError.cancelled
         } catch {
             reader.cancelReading()
             writer.cancelWriting()
