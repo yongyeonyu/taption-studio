@@ -149,6 +149,81 @@ class BetaDeviceTestNLEFlagsTests(unittest.TestCase):
             "0",
         )
 
+    def test_waveform_source_reuse_flag_keeps_tristate_contract(self) -> None:
+        # rev10 device A/B: unset omits the flag (device default OFF), explicit
+        # 0/1 is validated and forwarded verbatim.
+        self.assertEqual(
+            resolve_flags()["AISS_NLE_WAVEFORM_SOURCE_REUSE"],
+            "unset",
+        )
+        self.assertEqual(
+            resolve_flags(AISS_NLE_WAVEFORM_SOURCE_REUSE="0")[
+                "AISS_NLE_WAVEFORM_SOURCE_REUSE"
+            ],
+            "0",
+        )
+        self.assertEqual(
+            resolve_flags(AISS_NLE_WAVEFORM_SOURCE_REUSE="1")[
+                "AISS_NLE_WAVEFORM_SOURCE_REUSE"
+            ],
+            "1",
+        )
+
+    def test_waveform_parallel_decode_flag_keeps_tristate_contract(self) -> None:
+        self.assertEqual(
+            resolve_flags()["AISS_WAVEFORM_PARALLEL_DECODE"],
+            "unset",
+        )
+        self.assertEqual(
+            resolve_flags(AISS_WAVEFORM_PARALLEL_DECODE="0")[
+                "AISS_WAVEFORM_PARALLEL_DECODE"
+            ],
+            "0",
+        )
+        self.assertEqual(
+            resolve_flags(AISS_WAVEFORM_PARALLEL_DECODE="1")[
+                "AISS_WAVEFORM_PARALLEL_DECODE"
+            ],
+            "1",
+        )
+
+    def test_waveform_reuse_flags_independent(self) -> None:
+        # One flag explicit must not force a default onto the other; the unset
+        # one still omits so the device keeps its own compiled default.
+        flags = resolve_flags(AISS_NLE_WAVEFORM_SOURCE_REUSE="1")
+        self.assertEqual(flags["AISS_NLE_WAVEFORM_SOURCE_REUSE"], "1")
+        self.assertEqual(flags["AISS_WAVEFORM_PARALLEL_DECODE"], "unset")
+
+    def test_invalid_waveform_source_reuse_fails_closed(self) -> None:
+        completed = subprocess.run(
+            ["bash", str(SCRIPT)],
+            check=False,
+            text=True,
+            capture_output=True,
+            env={
+                "PATH": "/usr/bin:/bin",
+                "PRINT_RESOLVED_NLE_FLAGS": "1",
+                "AISS_NLE_WAVEFORM_SOURCE_REUSE": "2",
+            },
+        )
+        self.assertEqual(completed.returncode, 2, completed.stdout + completed.stderr)
+        self.assertIn("AISS_NLE_WAVEFORM_SOURCE_REUSE must be 0 or 1", completed.stderr)
+
+    def test_invalid_waveform_parallel_decode_fails_closed(self) -> None:
+        completed = subprocess.run(
+            ["bash", str(SCRIPT)],
+            check=False,
+            text=True,
+            capture_output=True,
+            env={
+                "PATH": "/usr/bin:/bin",
+                "PRINT_RESOLVED_NLE_FLAGS": "1",
+                "AISS_WAVEFORM_PARALLEL_DECODE": "yes",
+            },
+        )
+        self.assertEqual(completed.returncode, 2, completed.stdout + completed.stderr)
+        self.assertIn("AISS_WAVEFORM_PARALLEL_DECODE must be 0 or 1", completed.stderr)
+
     def test_invalid_label_fails_closed(self) -> None:
         completed = subprocess.run(
             ["bash", str(SCRIPT)],

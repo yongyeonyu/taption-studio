@@ -417,6 +417,9 @@ nonisolated struct WaveformAsyncLoadRequest: Equatable, Sendable {
     let fps: Double
     let publishesProgress: Bool
     let refreshesCachedResult: Bool
+    /// What the decode counters attribute a real decode of this request to (F12).
+    /// A file-URL open is the primary source by default.
+    let decodeRole: WaveformDecodeRole
 
     init(
         requestID: UUID,
@@ -425,7 +428,8 @@ nonisolated struct WaveformAsyncLoadRequest: Equatable, Sendable {
         durationHint: TimeInterval? = nil,
         fps: Double,
         publishesProgress: Bool = true,
-        refreshesCachedResult: Bool = false
+        refreshesCachedResult: Bool = false,
+        decodeRole: WaveformDecodeRole = .source
     ) {
         self.requestID = requestID
         self.url = url
@@ -434,6 +438,7 @@ nonisolated struct WaveformAsyncLoadRequest: Equatable, Sendable {
         self.fps = fps
         self.publishesProgress = publishesProgress
         self.refreshesCachedResult = refreshesCachedResult
+        self.decodeRole = decodeRole
     }
 }
 
@@ -447,6 +452,10 @@ nonisolated struct WaveformAsyncAssetLoadRequest: @unchecked Sendable {
     let priorityFrameWindow: AudioWaveformExtractor.PriorityFrameWindow?
     let publishesProgress: Bool
     let refreshesCachedResult: Bool
+    /// What the decode counters attribute a real decode of this request to (F12).
+    /// The caller tags a primary-source asset `.source` and a composition-audio
+    /// fallback `.composition`.
+    let decodeRole: WaveformDecodeRole
 
     init(
         requestID: UUID,
@@ -457,7 +466,8 @@ nonisolated struct WaveformAsyncAssetLoadRequest: @unchecked Sendable {
         fps: Double,
         priorityFrameWindow: AudioWaveformExtractor.PriorityFrameWindow? = nil,
         publishesProgress: Bool = true,
-        refreshesCachedResult: Bool = false
+        refreshesCachedResult: Bool = false,
+        decodeRole: WaveformDecodeRole = .other
     ) {
         self.requestID = requestID
         self.asset = asset
@@ -468,6 +478,7 @@ nonisolated struct WaveformAsyncAssetLoadRequest: @unchecked Sendable {
         self.priorityFrameWindow = priorityFrameWindow
         self.publishesProgress = publishesProgress
         self.refreshesCachedResult = refreshesCachedResult
+        self.decodeRole = decodeRole
     }
 }
 
@@ -491,7 +502,84 @@ nonisolated enum WaveformAsyncLoadProgressNotification {
     nonisolated static let cachedPreviewKind = "cached_preview"
 }
 
+/// What kind of media a real waveform decode is extracting, so the process-scoped
+/// decode counters can prove a source-reuse A/B directly from the decoder (F12).
+nonisolated enum WaveformDecodeRole: String, Sendable {
+    /// The primary raw source media itself (file-URL open or the primary-source
+    /// asset). Its peaks are what the composition reuse synthesizes from.
+    case source
+    /// The assembled multisource *composition* audio (the full-decode fallback a
+    /// reuse miss/rejection scheduled). With reuse ON this count stays 0.
+    case composition
+    /// Any other waveform decode with no reuse-relevant identity.
+    case other
+}
+
+/// Process-scoped decode-execution counters (rev10, F12). Bumped at the *real*
+/// extractor boundary — only when a brand-new full audio decode actually starts,
+/// never when the memoizer joins an in-flight extraction or a resident / disk
+/// cache hit short-circuits it. A device A/B reads these run-scoped counts to
+/// prove the reuse claim from the decoder itself rather than from test-runner
+/// intent: with source reuse ON, `completed(.composition)` stays 0 while
+/// `completed(.source)` is 1; with reuse OFF, `completed(.composition)` is 1.
+/// A decode is tens of seconds, so a single lock-guarded bump per boundary is far
+/// off any hot path. The ContentViewModel resets these per media-load session so
+/// each project-open reports its own counts even if the process is reused.
+final class WaveformDecodeCounters: @unchecked Sendable {
+    static let shared = WaveformDecodeCounters()
+
+    private let lock = NSLock()
+    private var startedByRole: [String: Int] = [:]
+    private var completedByRole: [String: Int] = [:]
+
+    func markStarted(_ role: WaveformDecodeRole) {
+        lock.lock()
+        startedByRole[role.rawValue, default: 0] += 1
+        lock.unlock()
+    }
+
+    func markCompleted(_ role: WaveformDecodeRole) {
+        lock.lock()
+        completedByRole[role.rawValue, default: 0] += 1
+        lock.unlock()
+    }
+
+    func started(_ role: WaveformDecodeRole) -> Int {
+        lock.lock(); defer { lock.unlock() }
+        return startedByRole[role.rawValue, default: 0]
+    }
+
+    func completed(_ role: WaveformDecodeRole) -> Int {
+        lock.lock(); defer { lock.unlock() }
+        return completedByRole[role.rawValue, default: 0]
+    }
+
+    /// Clears all counts so the next media-load session's decodes are counted from
+    /// zero. Called on the main actor at `beginMediaLoadSession`.
+    func reset() {
+        lock.lock()
+        startedByRole = [:]
+        completedByRole = [:]
+        lock.unlock()
+    }
+}
+
 enum WaveformAsyncLoader {
+    /// Wraps a real extractor invocation so the process-scoped decode counters
+    /// bump exactly around an actual decode boundary (F12). Only the branches that
+    /// truly run the extractor — a memoizer miss or an un-cacheable request — call
+    /// this, so a joined in-flight extraction / resident cache hit is never
+    /// counted as a fresh decode.
+    private nonisolated static func countingDecode(
+        role: WaveformDecodeRole,
+        _ body: () async -> WaveformPeakResult
+    ) async -> WaveformPeakResult {
+        WaveformDecodeCounters.shared.markStarted(role)
+        let result = await body()
+        WaveformDecodeCounters.shared.markCompleted(role)
+        return result
+    }
+
     nonisolated static func load(request: WaveformAsyncLoadRequest) -> Task<WaveformAsyncLoadResult, Never> {
         load(request: request, extractor: { url, progressHandler in
             await AudioWaveformExtractor.load(
@@ -531,18 +619,20 @@ enum WaveformAsyncLoader {
             }
 
             guard let cacheKey = resolvedCacheKey(for: request) else {
-                let waveform = await AudioWaveformExtractor.load(
-                    from: request.asset,
-                    framesPerSecondHint: request.fps,
-                    priorityFrameWindow: request.priorityFrameWindow,
-                    progressHandler: request.publishesProgress ? progressPublisher(
-                        requestID: request.requestID,
-                        sourceID: request.sourceID,
-                        durationHint: request.durationHint,
-                        fps: request.fps,
-                        startedAt: start
-                    ) : nil
-                )
+                let waveform = await countingDecode(role: request.decodeRole) {
+                    await AudioWaveformExtractor.load(
+                        from: request.asset,
+                        framesPerSecondHint: request.fps,
+                        priorityFrameWindow: request.priorityFrameWindow,
+                        progressHandler: request.publishesProgress ? progressPublisher(
+                            requestID: request.requestID,
+                            sourceID: request.sourceID,
+                            durationHint: request.durationHint,
+                            fps: request.fps,
+                            startedAt: start
+                        ) : nil
+                    )
+                }
                 if Task.isCancelled {
                     return cancelledResult(
                         requestID: request.requestID,
@@ -561,18 +651,20 @@ enum WaveformAsyncLoader {
             }
 
             let sharedTask = await WaveformAsyncPeakMemoizer.shared.extractionTask(for: cacheKey) {
-                await AudioWaveformExtractor.load(
-                    from: request.asset,
-                    framesPerSecondHint: request.fps,
-                    priorityFrameWindow: request.priorityFrameWindow,
-                    progressHandler: request.publishesProgress ? progressPublisher(
-                        requestID: request.requestID,
-                        sourceID: request.sourceID,
-                        durationHint: request.durationHint,
-                        fps: request.fps,
-                        startedAt: start
-                    ) : nil
-                )
+                await countingDecode(role: request.decodeRole) {
+                    await AudioWaveformExtractor.load(
+                        from: request.asset,
+                        framesPerSecondHint: request.fps,
+                        priorityFrameWindow: request.priorityFrameWindow,
+                        progressHandler: request.publishesProgress ? progressPublisher(
+                            requestID: request.requestID,
+                            sourceID: request.sourceID,
+                            durationHint: request.durationHint,
+                            fps: request.fps,
+                            startedAt: start
+                        ) : nil
+                    )
+                }
             }
             let waveform = await awaitSharedWaveform(sharedTask)
             if Task.isCancelled {
@@ -633,16 +725,18 @@ enum WaveformAsyncLoader {
             }
 
             guard let cacheKey = cacheKey(for: request.url) else {
-                let waveform = await extractor(
-                    request.url,
-                    progressPublisher(
-                        requestID: request.requestID,
-                        sourceID: request.sourceID,
-                        durationHint: request.durationHint,
-                        fps: request.fps,
-                        startedAt: start
+                let waveform = await countingDecode(role: request.decodeRole) {
+                    await extractor(
+                        request.url,
+                        progressPublisher(
+                            requestID: request.requestID,
+                            sourceID: request.sourceID,
+                            durationHint: request.durationHint,
+                            fps: request.fps,
+                            startedAt: start
+                        )
                     )
-                )
+                }
                 if Task.isCancelled {
                     return cancelledResult(for: request, startedAt: start)
                 }
@@ -654,16 +748,18 @@ enum WaveformAsyncLoader {
             }
 
             let sharedTask = await WaveformAsyncPeakMemoizer.shared.extractionTask(for: cacheKey) {
-                await extractor(
-                    request.url,
-                    progressPublisher(
-                        requestID: request.requestID,
-                        sourceID: request.sourceID,
-                        durationHint: request.durationHint,
-                        fps: request.fps,
-                        startedAt: start
+                await countingDecode(role: request.decodeRole) {
+                    await extractor(
+                        request.url,
+                        progressPublisher(
+                            requestID: request.requestID,
+                            sourceID: request.sourceID,
+                            durationHint: request.durationHint,
+                            fps: request.fps,
+                            startedAt: start
+                        )
                     )
-                )
+                }
             }
             let waveform = await awaitSharedWaveform(sharedTask)
             if Task.isCancelled {
@@ -861,7 +957,14 @@ enum WaveformAsyncLoader {
     /// source-reuse path uses this exact base as its `forCacheKey:` argument so a
     /// composition reuse joins the same in-flight extraction the raw source open
     /// started. Single source of truth for `cacheKey(for:)`.
-    private nonisolated static func fileCacheKeyBase(for url: URL) -> String? {
+    ///
+    /// Exposed (internal) so a file-backed primary source open can store the
+    /// identical stable identity in `nlePrimarySourceWaveformCacheKey` (F11): the
+    /// composition reuse path re-applies `memoizedCacheKey` to this exact base and
+    /// therefore joins the same in-flight decode rather than starting a second one.
+    /// Returns `nil` for a non-file URL or an unreadable file, so the caller keeps
+    /// its legacy nil-key/`.file` provenance.
+    nonisolated static func fileCacheKeyBase(for url: URL) -> String? {
         let fileURL = url.standardizedFileURL
         guard fileURL.isFileURL else {
             return nil

@@ -64,6 +64,78 @@ final class WaveformSourceReuseDedupTests: XCTestCase {
         await WaveformAsyncLoader.resetWaveformPeakCachesForTesting()
     }
 
+    func testFileCacheKeyIdentityEqualityAndSizeMtimeInvalidation() throws {
+        // F11: the file-source identity a primary open stores in
+        // `nlePrimarySourceWaveformCacheKey` is stable for an unchanged file and
+        // invalidates on a size OR mtime change, so an edited/replaced media file
+        // never reuses stale peaks.
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("wf_identity_\(UUID().uuidString).bin")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try Data([0x01, 0x02, 0x03, 0x04]).write(to: url)
+
+        let base = try XCTUnwrap(WaveformAsyncLoader.fileCacheKeyBaseForTesting(url))
+        let baseAgain = try XCTUnwrap(WaveformAsyncLoader.fileCacheKeyBaseForTesting(url))
+        XCTAssertEqual(base, baseAgain, "Same file (path+size+mtime) → identical stable identity.")
+        XCTAssertTrue(base.hasPrefix("file|"), "Identity base is the shared file namespace.")
+
+        // Size change invalidates identity.
+        try Data([0x01, 0x02, 0x03, 0x04, 0x05, 0x06]).write(to: url)
+        let baseAfterSize = try XCTUnwrap(WaveformAsyncLoader.fileCacheKeyBaseForTesting(url))
+        XCTAssertNotEqual(base, baseAfterSize, "A different file size must invalidate the identity.")
+
+        // Mtime change (same size) invalidates identity.
+        let future = Date(timeIntervalSinceNow: 120)
+        try FileManager.default.setAttributes([.modificationDate: future], ofItemAtPath: url.path)
+        let baseAfterMtime = try XCTUnwrap(WaveformAsyncLoader.fileCacheKeyBaseForTesting(url))
+        XCTAssertNotEqual(baseAfterSize, baseAfterMtime, "A newer mtime must invalidate the identity.")
+
+        // A non-file URL has no file identity (Photos keeps its own namespace).
+        XCTAssertNil(WaveformAsyncLoader.fileCacheKeyBaseForTesting(
+            URL(string: "https://example.com/a.mp4")!
+        ))
+    }
+
+    func testDecodeCountersBumpOnceAtRealBoundaryAndAttributeRole() async throws {
+        // F12: the process-scoped decode counters bump at the real decoder
+        // boundary only — two loads of the same source share one extraction, so
+        // `source` completes exactly once and `composition` never bumps. A
+        // composition-role decode attributes to `composition` without touching the
+        // source count. This is the raw evidence the device A/B analyzer reads.
+        await WaveformAsyncLoader.resetWaveformPeakCachesForTesting()
+        WaveformDecodeCounters.shared.reset()
+        let sourceURL = makeTempFile("counter_source")
+        defer { try? FileManager.default.removeItem(at: sourceURL) }
+
+        let extractor: @Sendable (URL) async -> WaveformPeakResult = { _ in
+            WaveformPeakResult(waveform: [0.2, 0.3, 0.4, 0.5], duration: 1)
+        }
+        _ = await WaveformAsyncLoader.load(request: request(sourceURL), extractor: extractor).value
+        _ = await WaveformAsyncLoader.load(request: request(sourceURL), extractor: extractor).value
+        XCTAssertEqual(WaveformDecodeCounters.shared.started(.source), 1, "one real source decode")
+        XCTAssertEqual(WaveformDecodeCounters.shared.completed(.source), 1, "extraction count 1")
+        XCTAssertEqual(WaveformDecodeCounters.shared.completed(.composition), 0, "composition decode count 0")
+
+        let compositionURL = makeTempFile("counter_comp")
+        defer { try? FileManager.default.removeItem(at: compositionURL) }
+        let compositionRequest = WaveformAsyncLoadRequest(
+            requestID: UUID(),
+            url: compositionURL,
+            sourceID: compositionURL.lastPathComponent,
+            fps: 60,
+            decodeRole: .composition
+        )
+        _ = await WaveformAsyncLoader.load(request: compositionRequest, extractor: extractor).value
+        XCTAssertEqual(WaveformDecodeCounters.shared.completed(.composition), 1, "composition decode counted")
+        XCTAssertEqual(
+            WaveformDecodeCounters.shared.completed(.source), 1,
+            "a composition decode must not bump the source count"
+        )
+
+        WaveformDecodeCounters.shared.reset()
+        await WaveformAsyncLoader.resetWaveformPeakCachesForTesting()
+    }
+
     func testConcurrentInFlightSameSourceExtractsOnce() async {
         // C2: two concurrent loads of the same source share ONE extraction — the
         // second joins the in-flight decode rather than starting a second one.

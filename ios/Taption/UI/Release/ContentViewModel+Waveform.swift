@@ -741,14 +741,36 @@ extension ContentViewModel {
             )
             let task = waveformLoader(request)
             waveformLoadTask = task
-            // F1 provenance: a file-URL decode is never a transferable primary
-            // raw-source extraction.
-            nleActiveWaveformTaskProvenance = NLEWaveformTaskProvenance(
-                requestID: requestID,
-                sourceID: url.lastPathComponent,
-                cacheKey: nil,
-                kind: .file
-            )
+            // F11 file-source identity: a plain file-URL open is the primary
+            // single-source media (Files import / device harness stage). Adopt the
+            // exact stable file cache identity WaveformAsyncLoader keys this decode
+            // under (standardized path + size + mtime, then the shared memoization
+            // namespace re-derived by the reuse consumer) as
+            // `nlePrimarySourceWaveformCacheKey` and mark the in-flight task
+            // `.primarySource`, so a later composition open can join this same
+            // extraction instead of decoding the composition audio again. Reuse is
+            // still fully gated by `isNLESourceReuseEnabled` (default OFF), so this
+            // only changes behavior when the flag is explicitly on. A nil base
+            // (non-file URL / unreadable) keeps the legacy nil-key/`.file`
+            // provenance, and any non-primary key mismatch is still refused by the
+            // ownership-transfer guard.
+            let fileSourceCacheKey = WaveformAsyncLoader.fileCacheKeyBase(for: url)
+            if let fileSourceCacheKey {
+                nlePrimarySourceWaveformCacheKey = fileSourceCacheKey
+                nleActiveWaveformTaskProvenance = NLEWaveformTaskProvenance(
+                    requestID: requestID,
+                    sourceID: url.lastPathComponent,
+                    cacheKey: fileSourceCacheKey,
+                    kind: .primarySource
+                )
+            } else {
+                nleActiveWaveformTaskProvenance = NLEWaveformTaskProvenance(
+                    requestID: requestID,
+                    sourceID: url.lastPathComponent,
+                    cacheKey: nil,
+                    kind: .file
+                )
+            }
             Task { [weak self] in
                 let result = await task.value
                 await MainActor.run { [weak self] in
@@ -764,6 +786,21 @@ extension ContentViewModel {
             requestID: UUID
         ) {
             deferredWaveformStartTask?.cancel()
+            // F1 provenance / F12 decode role share one identity decision: this
+            // asset decode is the transferable *primary source* extraction only
+            // when its cache key is exactly the current primary-source key; any
+            // other keyed asset decode (a composition-audio fallback keyed on the
+            // composition) is `.composition`, and an unkeyed asset is `.other`.
+            let taskKind: NLEWaveformTaskKind = (cacheKey != nil
+                && cacheKey == nlePrimarySourceWaveformCacheKey)
+                ? .primarySource
+                : (cacheKey == nil ? .other : .composition)
+            let decodeRole: WaveformDecodeRole
+            switch taskKind {
+            case .primarySource: decodeRole = .source
+            case .composition: decodeRole = .composition
+            case .file, .other: decodeRole = .other
+            }
             let request = WaveformAsyncAssetLoadRequest(
                 requestID: requestID,
                 asset: asset,
@@ -776,7 +813,8 @@ extension ContentViewModel {
                 // completed waveform, so one full pass is both faster and stable.
                 priorityFrameWindow: nil,
                 publishesProgress: false,
-                refreshesCachedResult: true
+                refreshesCachedResult: true,
+                decodeRole: decodeRole
             )
             logAutomation(
                 "waveform_load_started",
@@ -794,15 +832,6 @@ extension ContentViewModel {
             )
             let task = WaveformAsyncLoader.load(request: request)
             waveformLoadTask = task
-            // F1 provenance: this asset decode is the transferable *primary
-            // source* extraction only when its cache key is exactly the current
-            // primary-source key; any other asset decode (a composition-audio
-            // fallback keyed on the composition) is `.composition` and must never
-            // be adopted as raw-source peaks.
-            let taskKind: NLEWaveformTaskKind = (cacheKey != nil
-                && cacheKey == nlePrimarySourceWaveformCacheKey)
-                ? .primarySource
-                : (cacheKey == nil ? .other : .composition)
             nleActiveWaveformTaskProvenance = NLEWaveformTaskProvenance(
                 requestID: requestID,
                 sourceID: sourceID,
@@ -946,6 +975,61 @@ extension ContentViewModel {
                     ]
                 )
             }
+            logWaveformDecodeCounts(reason: "waveform_visible", filename: filename)
+        }
+
+        /// F12 run-scoped decode/reuse diagnostic at the waveform-visible
+        /// milestone. Emits the process-scoped decode-execution counts (source vs
+        /// composition, started/completed) captured at the real decoder boundary —
+        /// so a device A/B proves, directly from the decoder, that reuse ON keeps
+        /// the composition decode count at 0 while OFF decodes the composition
+        /// once — plus the resolved reuse flag, the stable file/source cache
+        /// identity hash, waveform point count / points-per-second, and clip /
+        /// subtitle counts. Bounded (one event per completed load), never on a
+        /// frame hot path.
+        func logWaveformDecodeCounts(reason: String, filename: String) {
+            let counters = WaveformDecodeCounters.shared
+            let durationSeconds = waveformCache.descriptor.duration
+            let pointCount = waveformPeaks.count
+            let pointsPerSecond = durationSeconds > 0
+                ? (Double(pointCount) / durationSeconds * 100).rounded() / 100
+                : 0
+            let sourceKey = nlePrimarySourceWaveformCacheKey
+            logAutomation(
+                "nle_waveform_decode_counts",
+                fields: [
+                    "reason": .string(reason),
+                    "filename": .string(filename),
+                    "reuse_enabled": .bool(isNLESourceReuseEnabled),
+                    "source_cache_key_present": .bool(sourceKey != nil),
+                    "source_cache_identity_hash": .string(
+                        sourceKey.map(Self.stableIdentityHash) ?? "none"
+                    ),
+                    "source_decode_started": .int(counters.started(.source)),
+                    "source_decode_completed": .int(counters.completed(.source)),
+                    "composition_decode_started": .int(counters.started(.composition)),
+                    "composition_decode_completed": .int(counters.completed(.composition)),
+                    "other_decode_started": .int(counters.started(.other)),
+                    "other_decode_completed": .int(counters.completed(.other)),
+                    "clip_count": .int(nleTimelineClips.count),
+                    "subtitle_count": .int(subtitles.count),
+                    "waveform_point_count": .int(pointCount),
+                    "waveform_points_per_second": .double(pointsPerSecond),
+                    "status": .string("emitted")
+                ]
+            )
+        }
+
+        /// Stable, run-independent FNV-1a hash of a cache identity string so a
+        /// device A/B can compare the file/source identity across the cold and
+        /// warm launches of a pair (Swift's `hashValue` is per-process randomized
+        /// and would differ every launch).
+        nonisolated static func stableIdentityHash(_ value: String) -> String {
+            var hash: UInt64 = 1_469_598_103_934_665_603
+            for byte in value.utf8 {
+                hash = (hash ^ UInt64(byte)) &* 1_099_511_628_211
+            }
+            return String(hash, radix: 16)
         }
 
         func applyWaveformLoadProgress(
@@ -1333,6 +1417,10 @@ extension ContentViewModel {
             // A new switch invalidates any prior primary source-peak key; it is
             // re-set only when a source with a known peak-cache key is attached.
             nlePrimarySourceWaveformCacheKey = nil
+            // F12: run-scope the decode-execution counters to this open so the
+            // waveform-visible diagnostic reports only this session's decodes even
+            // when the process is reused (e.g. project switch without relaunch).
+            WaveformDecodeCounters.shared.reset()
             let metadataRequestID = UUID()
             self.metadataRequestID = metadataRequestID
             metadataLoadTask?.cancel()
