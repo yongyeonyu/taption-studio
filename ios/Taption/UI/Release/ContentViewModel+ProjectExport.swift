@@ -28,13 +28,22 @@ extension ContentViewModel {
 
     /// 파이널컷 프로젝트로 내보내기 "출력".
     func exportProjectAsFinalCut() {
+        let mode = resolvedFCPExportVideoMode
         isProjectExportPopupPresented = false
-        requestFCPXMLExport(videoMode: resolvedFCPExportVideoMode)
+        // Defer to the next runloop so the popup overlay finishes dismissing before
+        // the export flow presents its picker — SwiftUI drops a presentation that
+        // starts in the same cycle as the overlay teardown (owner: "출력 눌러도
+        // 반응 없음").
+        DispatchQueue.main.async { [weak self] in
+            self?.requestFCPXMLExport(videoMode: mode)
+        }
     }
 
     /// 루마퓨전 프로젝트로 내보내기 "출력".
     func exportProjectAsLuma() {
         isProjectExportPopupPresented = false
-        requestLumaExport(action: .newProject)
+        DispatchQueue.main.async { [weak self] in
+            self?.requestLumaExport(action: .newProject)
+        }
     }
 }
