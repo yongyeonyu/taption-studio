@@ -862,9 +862,9 @@ final class WaveformSourceReuseDedupTests: XCTestCase {
     /// each stage is `≤ endToEnd` (ordered). Deterministic — synthetic uptimes, no
     /// real clock.
     func testSynchronousReuseTimingIsNonnegativeOrderedAndStageAware() {
-        // Exact binary-fraction uptimes so the truncating `Int(seconds×1000)` (the
-        // production `elapsedMilliseconds` semantics) has no float rounding to fight.
-        // Reuse started at t=100; source-await finished (150 ms recorded); synthesis
+        // Exact binary-fraction uptimes give clean expected values here; the separate
+        // decimal-boundary tests below prove the shared rounded conversion no longer
+        // truncates. Reuse started at t=100; source-await finished (150 ms recorded); synthesis
         // started at 100.25 and is still running; "now" is 100.5 → 250 ms so far.
         let started = 100.0
         let finishedAwait = ContentViewModel.nleReuseSynchronousTiming(
@@ -905,6 +905,61 @@ final class WaveformSourceReuseDedupTests: XCTestCase {
         XCTAssertEqual(unstarted.sourceAwaitElapsedMilliseconds, 0)
         XCTAssertFalse(unstarted.synthesisStageStarted)
         XCTAssertEqual(unstarted.synthesisElapsedMilliseconds, 0)
+    }
+
+    /// P2 timing: the single monotonic delta→ms conversion rounds to **nearest** and
+    /// is finite/nonnegative. The decimal boundary `100.02 − 100.0 = 0.02 s` must log
+    /// as 20 ms — the exact regression the old `Int(delta * 1000)` truncation dropped
+    /// to 19 (the float product is `19.999…`), which prior revisions masked by choosing
+    /// binary-fraction test inputs instead of fixing the conversion.
+    func testMonotonicElapsedMillisecondsRoundsToNearestAndIsFiniteNonnegative() {
+        // Decimal boundary: 0.02 s → 20 ms, not a truncated 19.
+        XCTAssertEqual(
+            ContentViewModel.monotonicElapsedMilliseconds(from: 100.0, to: 100.02), 20,
+            "0.02 s rounds to 20 ms (truncation would drop the float 19.999… to 19)"
+        )
+        // More non-binary decimal boundaries.
+        XCTAssertEqual(ContentViewModel.monotonicElapsedMilliseconds(from: 0, to: 0.1), 100)
+        XCTAssertEqual(ContentViewModel.monotonicElapsedMilliseconds(from: 10.0, to: 10.037), 37)
+        XCTAssertEqual(ContentViewModel.monotonicElapsedMilliseconds(from: 200.0, to: 200.29), 290)
+        // Sub-millisecond: nearest rounding, not blanket floor-to-0.
+        XCTAssertEqual(ContentViewModel.monotonicElapsedMilliseconds(from: 0, to: 0.0004), 0, "0.4 ms rounds down to 0")
+        XCTAssertEqual(ContentViewModel.monotonicElapsedMilliseconds(from: 0, to: 0.0006), 1, "0.6 ms rounds up to 1")
+        // Negative / reversed clock clamps to 0 — never a negative ms or a trap.
+        XCTAssertEqual(ContentViewModel.monotonicElapsedMilliseconds(from: 100.0, to: 99.0), 0)
+        XCTAssertEqual(ContentViewModel.monotonicElapsedMilliseconds(from: 100.0, to: 100.0), 0)
+        // Non-finite deltas clamp to 0 instead of trapping the `Int()` conversion.
+        XCTAssertEqual(ContentViewModel.monotonicElapsedMilliseconds(from: 0, to: .infinity), 0)
+        XCTAssertEqual(ContentViewModel.monotonicElapsedMilliseconds(from: 0, to: .nan), 0)
+        XCTAssertEqual(ContentViewModel.monotonicElapsedMilliseconds(from: -.infinity, to: .infinity), 0)
+    }
+
+    /// P2 timing through the synchronous-winner seam: a recorded (finished) stage, an
+    /// in-progress stage and the end-to-end envelope all round to nearest, stay
+    /// nonnegative and remain ordered (each stage ≤ end-to-end) for **decimal**
+    /// (non-binary) uptimes the old truncation would have skewed low.
+    func testSynchronousReuseTimingRoundsDecimalStagesAndStaysOrdered() {
+        let timing = ContentViewModel.nleReuseSynchronousTiming(
+            snapshot: NLEReuseTimingSnapshot(
+                startedUptime: 100.0,
+                sourceAwaitStartedUptime: 100.0,
+                sourceAwaitElapsedMilliseconds: 8,   // recorded (finished) stage
+                synthesisStartedUptime: 100.008,     // in-progress
+                synthesisElapsedMilliseconds: nil
+            ),
+            nowUptime: 100.02
+        )
+        // 0.02 s end-to-end → 20 ms rounded (truncation would log 19).
+        XCTAssertEqual(timing.endToEndElapsedMilliseconds, 20, "0.02 s → 20 ms rounded, not a truncated 19")
+        XCTAssertTrue(timing.sourceAwaitStageStarted)
+        XCTAssertEqual(timing.sourceAwaitElapsedMilliseconds, 8, "finished stage reports its recorded 8 ms")
+        XCTAssertTrue(timing.synthesisStageStarted)
+        // 100.02 − 100.008 = 0.012 s → 12 ms rounded (truncation would log 11).
+        XCTAssertEqual(timing.synthesisElapsedMilliseconds, 12, "in-progress synthesis 0.012 s → 12 ms rounded, not 11")
+        XCTAssertGreaterThanOrEqual(timing.sourceAwaitElapsedMilliseconds, 0)
+        XCTAssertGreaterThanOrEqual(timing.synthesisElapsedMilliseconds, 0)
+        XCTAssertLessThanOrEqual(timing.sourceAwaitElapsedMilliseconds, timing.endToEndElapsedMilliseconds)
+        XCTAssertLessThanOrEqual(timing.synthesisElapsedMilliseconds, timing.endToEndElapsedMilliseconds)
     }
 
     /// Production supersede path: arming a second reuse synchronously supersedes the

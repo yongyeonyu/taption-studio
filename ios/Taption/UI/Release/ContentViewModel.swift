@@ -1248,7 +1248,17 @@ final class ContentViewModel: ObservableObject {
         invalidateTimelineCache()
     }
 
-    deinit {
+    // P2: an *isolated* deinit (SE-0371). The class is `@MainActor`, so the deinit
+    // adopts that isolation: whatever executor drops the last strong reference —
+    // the main actor during the model's normal SwiftUI lifetime, or a detached /
+    // off-main task that happened to hold the final reference — the runtime hops the
+    // deinit body onto the main actor and runs it exactly once. That removes the old
+    // `Thread.isMainThread` gamble (which ran the shared terminal-aware teardown only
+    // on a main-thread release and silently degraded an off-main release to bare
+    // handle `.cancel()`s with no terminal / no retained-extraction release) and the
+    // `MainActor.assumeIsolated` it depended on. Every path now funnels through the
+    // same supersede teardown.
+    isolated deinit {
         mediaOpenPreparationTask?.cancel()
         waveformLoadTask?.cancel()
         waveformSpeechRegionCombinedLoadTask?.cancel()
@@ -1278,24 +1288,15 @@ final class ContentViewModel: ObservableObject {
         waveformSpeechRegionSession.loadTask?.cancel()
         waveformSpeechRegionSession.deferredStartTask?.cancel()
         waveformSpeechRegionDisplayProgressTask?.cancel()
-        // P2 terminal-aware teardown: when deinit runs on the main actor (the
-        // @MainActor model's normal lifetime — SwiftUI releases it on main, and
-        // every in-flight task captures `self` weakly so an off-main last-release
-        // is not expected), funnel the NLE cleanup through the same supersede path
-        // clear/close/exit use. That records exactly one composition terminal and
-        // one source-reuse terminal (with real P1-1 timing), releases the retained
-        // source extraction and cancels the 45 s readiness observation. An off-main
-        // deinit (should it ever happen) still tears the handles down directly.
-        if Thread.isMainThread {
-            MainActor.assumeIsolated {
-                performNLEDeinitTerminalTeardown()
-            }
-        } else {
-            nleMultisourceCompositionTask?.cancel()
-            nleSourceReuseTask?.cancel()
-            nleRetainedSourceExtractionTask?.cancel()
-            nleMultisourceReadinessObservationTask?.cancel()
-        }
+        // P2 terminal-aware teardown: the isolated deinit already runs on the main
+        // actor for every last-release executor, so the NLE cleanup funnels through
+        // the same supersede path clear/close/exit use — directly, with no
+        // `Thread.isMainThread` branch and no `MainActor.assumeIsolated`. That records
+        // exactly one composition terminal and one source-reuse terminal (with real
+        // P1-1 timing), releases the retained source extraction and cancels the 45 s
+        // readiness observation, whether the final reference dropped on the main actor
+        // or off it.
+        performNLEDeinitTerminalTeardown()
         nleMultisourceReadinessObservationTask = nil
         nleMultisourceCompositionInFlightRequest = nil
         pendingNLEMultisourcePlaybackGeneration = nil

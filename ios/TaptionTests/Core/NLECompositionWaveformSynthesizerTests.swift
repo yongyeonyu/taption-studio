@@ -789,116 +789,130 @@ final class NLECompositionWaveformSynthesizerTests: XCTestCase {
         }
     }
 
-    /// P1-2 independent NTSC composition-PCM parity. Two *distinct* source PCMs are
-    /// each decoded independently through `WaveformPeaks.downsample`; the composition
-    /// PCM is built by **rearranging the source sample intervals in the sample/time
-    /// domain** — a leading gap (silence), a trimmed slice of source B, then a
-    /// reordered trimmed slice of source A — and decoded separately through the same
-    /// production `WaveformPeaks.downsample`. That composition decode is the expected
-    /// oracle; nothing copies the synthesizer's frame-ratio / floor-ceil / interval
-    /// mapping. The synthesizer (fed only the two source peak arrays) must match the
+    /// P1-2 independent NTSC composition-PCM parity, built entirely from **real 48 kHz
+    /// PCM in the video-frame coordinate domain** — no fabricated per-bucket sample
+    /// count, no "source frame index == peak index", no forced `sourceMediaFrameCount ==
+    /// peakCount`. Two *distinct* 48 kHz source PCMs (each 1875 real NTSC video frames)
+    /// are decoded independently through the production `WaveformPeaks.downsample`. The
+    /// composition PCM is assembled by **rearranging the source audio-sample intervals in
+    /// the sample/time domain** — a leading gap (silence), a trimmed slice of source B,
+    /// then a reordered trimmed slice of source A — and decoded separately through the
+    /// same reducer. That composition decode is the expected oracle; nothing copies the
+    /// synthesizer's frame-ratio / floor-ceil / interval mapping. The synthesizer (fed
+    /// only the two source peak arrays and video-frame clip coordinates) must match the
     /// oracle over the FULL count — every bucket including the final endpoint — with
     /// **no `min()` truncation**. Run at both NTSC pulldowns.
     ///
-    /// Clip boundaries sit on 625-timeline-frame units, which land on whole output
-    /// buckets at 96 pps for both `30000/1001` and `60000/1001` (2002 and 1001 buckets
-    /// per unit), and each source's global-max sample sits inside its used region, so
-    /// the aggregate-peak synthesis and the real per-sample composition decode agree
-    /// bucket-for-bucket (0 conservative) rather than approximately.
+    /// The 625-frame unit is what makes this exact: at 48 kHz / 96 pps, `625 / fps`
+    /// seconds is an integer number of both audio samples and output buckets for both
+    /// `30000/1001` and `60000/1001` (proven independently below), so clip boundaries
+    /// land on whole audio-sample AND whole output-bucket edges. Each source's global-max
+    /// sample sits inside its used region, so the aggregate-peak synthesis and the real
+    /// per-sample composition decode normalize identically and agree bucket-for-bucket
+    /// (0 conservative) rather than approximately.
     func testNTSCIndependentCompositionPCMTrimReorderGapParityOverFullCount() {
         let pps = 96
-        let samplesPerBucket = 20
-        // 3 units of 625 timeline frames: U0 gap, U1 = source B trim, U2 = source A trim.
+        let sampleRate = 48_000                       // real audio sample rate
         let unitFrames = 625
-        let totalFrames = unitFrames * 3
-        let cases: [(String, Double, Int)] = [
-            ("29.97", 30000.0 / 1001.0, 2002),   // buckets per 625-frame unit
-            ("59.94", 60000.0 / 1001.0, 1001)
+        let sourceMediaFrames = unitFrames * 3        // 1875 real NTSC video frames
+        let totalFrames = sourceMediaFrames
+        // (label, fps, expected unitSamples at 48 kHz, expected unitBuckets at 96 pps).
+        let cases: [(String, Double, Int, Int)] = [
+            ("29.97", 30000.0 / 1001.0, 1_001_000, 2002),
+            ("59.94", 60000.0 / 1001.0,   500_500, 1001)
         ]
-        for (label, fps, unitBuckets) in cases {
+        for (label, fps, expectedUnitSamples, expectedUnitBuckets) in cases {
+            // Independent proof of the unit arithmetic (not read off the synthesizer):
+            // 625 video frames is exactly `expectedUnitSamples` audio samples and exactly
+            // `expectedUnitBuckets` output buckets — no rounding.
+            let unitDuration = Double(unitFrames) / fps
+            let unitSamplesExact = Double(sampleRate) * unitDuration
+            let unitBucketsExact = Double(pps) * unitDuration
+            XCTAssertEqual(unitSamplesExact, unitSamplesExact.rounded(),
+                           "\(label): 48 kHz × (625/fps) is an exact integer sample count")
+            XCTAssertEqual(unitBucketsExact, unitBucketsExact.rounded(),
+                           "\(label): 96 pps × (625/fps) is an exact integer bucket count")
+            XCTAssertEqual(Int(unitSamplesExact), expectedUnitSamples, "\(label): unit sample count")
+            XCTAssertEqual(Int(unitBucketsExact), expectedUnitBuckets, "\(label): unit bucket count")
+            let unitSamples = expectedUnitSamples
+            let unitBuckets = expectedUnitBuckets
+            let samplesPerBucket = sampleRate / pps
+            XCTAssertEqual(samplesPerBucket, 500)
+            XCTAssertEqual(unitSamples, unitBuckets * samplesPerBucket,
+                           "\(label): unit samples partition into whole 500-sample buckets")
+
+            let sourceSampleCount = unitSamples * 3
+            let sourcePeakCount = unitBuckets * 3
+            let sourceDuration = FrameClockSync.time(for: sourceMediaFrames, fps: fps)
             let duration = FrameClockSync.time(for: totalFrames, fps: fps)
             let expectedCount = AudioWaveformExtractor.waveformPointCount(
                 duration: duration, pointsPerSecond: pps
             )
-            XCTAssertEqual(expectedCount, unitBuckets * 3,
-                           "\(label): 3 whole 625-frame units → \(unitBuckets * 3) whole buckets, clean full count")
-            XCTAssertEqual(Double(expectedCount), (duration * Double(pps)).rounded(), accuracy: 0.5,
-                           "\(label): duration × 96 is integer so the final bucket is whole (no masked tail)")
+            XCTAssertEqual(expectedCount, sourcePeakCount,
+                           "\(label): 3 whole 625-frame units → \(sourcePeakCount) whole buckets, clean full count")
 
-            let sourcePeakCount = unitBuckets * 3            // both sources span 3 units of peaks
-            let sourceDuration = Double(sourcePeakCount) / Double(pps)
-            let sourceSampleCount = sourcePeakCount * samplesPerBucket
-
-            // Two DISTINCT source PCMs. Each keeps raw samples in [0,1] with a single
-            // global-max 1.0 placed *inside* its used region, so its independent
-            // `downsample` normalization matches the composition decode's (both
-            // normalize to the same 1.0 present in the composition).
-            // Source A: used region is peaks [unitBuckets, 2*unitBuckets); place its
-            // 1.0 at the first used bucket.
+            // Two DISTINCT real 48 kHz PCMs (1875 video frames each). Raw samples in
+            // (0,1); each has a single global-max 1.0 placed *inside its used region* so
+            // its independent `downsample` normalization matches the composition decode's.
+            //   Source B used region = video frames [0, 625)     → samples [0, unitSamples)
+            //   Source A used region = video frames [625, 1250)  → samples [unitSamples, 2·unitSamples)
             var pcmA = [Float](repeating: 0, count: sourceSampleCount)
-            for i in 0..<sourceSampleCount {
-                pcmA[i] = 0.1 + Float((i * 31 + 13) % 80) / 100.0     // 0.1…0.89
-            }
-            pcmA[unitBuckets * samplesPerBucket] = 1.0               // global max, in A's used region
-            // Source B: distinct pattern; used region is peaks [0, unitBuckets); place
-            // its 1.0 at bucket 0.
             var pcmB = [Float](repeating: 0, count: sourceSampleCount)
             for i in 0..<sourceSampleCount {
-                pcmB[i] = 0.1 + Float((i * 17 + 41) % 70) / 100.0     // distinct 0.1…0.79
+                pcmA[i] = 0.1 + Float((i * 31 + 13) % 80) / 100.0     // 0.10…0.89
+                pcmB[i] = 0.1 + Float((i * 17 + 41) % 70) / 100.0     // distinct 0.10…0.79
             }
-            pcmB[0] = 1.0                                            // global max, in B's used region
+            pcmA[unitSamples] = 1.0            // A global max, first sample of A's used region
+            pcmB[0] = 1.0                      // B global max, first sample of B's used region
 
             let sourceA = WaveformPeaks.downsample(
-                pcmA, pointsPerSecond: pps, duration: sourceDuration
+                pcmA, sampleRate: sampleRate, pointsPerSecond: pps, duration: sourceDuration
             )
             let sourceB = WaveformPeaks.downsample(
-                pcmB, pointsPerSecond: pps, duration: sourceDuration
+                pcmB, sampleRate: sampleRate, pointsPerSecond: pps, duration: sourceDuration
             )
             XCTAssertEqual(sourceA.waveform.count, sourcePeakCount, "\(label): source A decoded at 96 pps")
             XCTAssertEqual(sourceB.waveform.count, sourcePeakCount, "\(label): source B decoded at 96 pps")
             XCTAssertEqual(sourceA.pointsPerSecond, pps)
             XCTAssertEqual(sourceB.pointsPerSecond, pps)
 
-            // Independently construct the composition PCM in the SAMPLE domain:
-            //   U0 [0, unitBuckets)          → silence (gap)
-            //   U1 [unitBuckets, 2*unit)     → source B peaks [0, unitBuckets)          (reordered first)
-            //   U2 [2*unit, 3*unit)          → source A peaks [unitBuckets, 2*unitBuckets) (trim of A)
-            func slice(_ pcm: [Float], bucketRange: Range<Int>) -> [Float] {
-                Array(pcm[(bucketRange.lowerBound * samplesPerBucket)..<(bucketRange.upperBound * samplesPerBucket)])
-            }
-            var compositionPCM = [Float](repeating: 0, count: unitBuckets * samplesPerBucket)  // U0 gap
-            compositionPCM += slice(pcmB, bucketRange: 0..<unitBuckets)                          // U1
-            compositionPCM += slice(pcmA, bucketRange: unitBuckets..<(2 * unitBuckets))          // U2
-            XCTAssertEqual(compositionPCM.count, expectedCount * samplesPerBucket)
+            // Independently assemble the composition PCM in the AUDIO-SAMPLE domain by
+            // rearranging real source samples (nothing peak-based):
+            //   U0 [frames 0..625)     → silence (gap)
+            //   U1 [frames 625..1250)  → source B audio for frames [0, 625)        (reordered first)
+            //   U2 [frames 1250..1875) → source A audio for frames [625, 1250)      (trim of A)
+            var compositionPCM = [Float](repeating: 0, count: unitSamples)     // U0 silence
+            compositionPCM += Array(pcmB[0..<unitSamples])                     // U1 = B frames [0,625)
+            compositionPCM += Array(pcmA[unitSamples..<(2 * unitSamples)])     // U2 = A frames [625,1250)
+            XCTAssertEqual(compositionPCM.count, sourceSampleCount)
             let compositionDecode = WaveformPeaks.downsample(
-                compositionPCM, pointsPerSecond: pps, duration: duration
+                compositionPCM, sampleRate: sampleRate, pointsPerSecond: pps, duration: duration
             )
 
-            // The two timeline clips (reorder + trim), boundaries on whole 625-frame
-            // units so they land on whole output buckets. Each maps 625 timeline frames
-            // → unitBuckets source frames/peaks at speed 1 (source frame == peak index,
-            // full media frame count == peak count).
+            // The two timeline clips (reorder + trim), all coordinates in the VIDEO-FRAME
+            // domain: real trimmed frame spans, real 1875-frame source media count, real
+            // NTSC fps. Speed is 1 (625 timeline frames ← 625 source frames).
             func trimClip(
                 id: String, instance: String,
-                timeline: Range<Int>, source: Range<Int>
+                timeline: Range<Int>, sourceFrames: Range<Int>
             ) -> AISSProjectMappedClip {
                 AISSProjectMappedClip(
                     id: id, order: 0, kind: .video, sourceURL: nil, displayName: id,
                     timelineStartFrame: timeline.lowerBound, timelineEndFrame: timeline.upperBound,
                     timelineStart: Double(timeline.lowerBound) / fps,
                     timelineEnd: Double(timeline.upperBound) / fps,
-                    sourceFrameCount: source.count,
-                    sourceDuration: Double(source.count) / Double(pps),
-                    sourceStartFrame: source.lowerBound, sourceEndFrame: source.upperBound,
-                    sourceMediaFrameCount: sourcePeakCount, sourceMediaDuration: sourceDuration,
+                    sourceFrameCount: sourceFrames.count,
+                    sourceDuration: Double(sourceFrames.count) / fps,
+                    sourceStartFrame: sourceFrames.lowerBound, sourceEndFrame: sourceFrames.upperBound,
+                    sourceMediaFrameCount: sourceMediaFrames, sourceMediaDuration: sourceDuration,
                     fps: fps, sourceSize: CGSize(width: 100, height: 100), sourceInstanceID: instance
                 )
             }
             let clipB = trimClip(id: "B", instance: "srcB",
-                                 timeline: unitFrames..<(2 * unitFrames), source: 0..<unitBuckets)
+                                 timeline: unitFrames..<(2 * unitFrames), sourceFrames: 0..<unitFrames)
             let clipA = trimClip(id: "A", instance: "srcA",
                                  timeline: (2 * unitFrames)..<(3 * unitFrames),
-                                 source: unitBuckets..<(2 * unitBuckets))
+                                 sourceFrames: unitFrames..<(2 * unitFrames))
 
             let synthesis = synthesize(clips: [clipB, clipA], totalFrames: totalFrames, fps: fps) { clip in
                 clip.sourceInstanceID == "srcA" ? sourceA : sourceB
@@ -912,7 +926,7 @@ final class NLECompositionWaveformSynthesizerTests: XCTestCase {
                            "\(label): whole-bucket-aligned trim/reorder is exact, 0 conservative")
             XCTAssertEqual(synthesis.reusedClipCount, 2, "\(label): both source clips reused")
             XCTAssertEqual(synthesis.gapPointCount, unitBuckets, "\(label): the leading U0 gap contributes silence")
-            // FULL-count parity — no min() truncation.
+            // FULL-count parity — every bucket incl. the final endpoint, no min() truncation.
             XCTAssertEqual(synthesis.waveform.waveform.count, expectedCount,
                            "\(label): full output count, final endpoint included")
             XCTAssertEqual(compositionDecode.waveform.count, expectedCount,
@@ -923,8 +937,7 @@ final class NLECompositionWaveformSynthesizerTests: XCTestCase {
                     "\(label): bucket \(index) (incl final \(expectedCount - 1)) diverged from the independent composition-PCM decode"
                 )
             }
-            // Explicit final-endpoint and gap checks (the buckets the old shared-PCM
-            // test never independently exercised).
+            // Explicit final-endpoint and gap checks over the real decode.
             XCTAssertGreaterThan(synthesis.waveform.waveform[expectedCount - 1], 0.0,
                                  "\(label): final endpoint carries a real value, not a masked 0")
             XCTAssertEqual(synthesis.waveform.waveform[0], 0.0, accuracy: 0.0005,
@@ -932,41 +945,89 @@ final class NLECompositionWaveformSynthesizerTests: XCTestCase {
         }
     }
 
-    /// P1-2 speed clause: a fractional-speed clip maps output buckets onto
-    /// fractional source-peak edges that an aggregate-peak resample cannot bit-exactly
-    /// reproduce from a real per-sample composition decode. Exact parity is therefore
-    /// impossible, so the synthesizer must DETERMINISTICALLY reject
-    /// (`conservativeBucketsPresent`) → the caller decodes the composition. Proven at
-    /// both NTSC rates; it never masks or publishes an approximate sped-up waveform.
+    /// P1-2 speed clause, built from **real 48 kHz PCM in the video-frame domain** with
+    /// an independent **time-stretch full-decode oracle**. A clip plays 1000 real source
+    /// frames over a 625-frame timeline unit (speed 1.6), so the timeline→source map is a
+    /// genuine per-sample resample. The composition audio the caller would decode is
+    /// built by time-compressing the real source samples (`sourceSample = timelineSample ×
+    /// 1.6`) and decoding through the production `WaveformPeaks.downsample` — the true
+    /// fallback oracle. A whole-source-peak reuse cannot bit-match it: the source's loud
+    /// impulse lives at source-peak index 800, but the time-stretch decode places its
+    /// energy at output bucket 500 — a different bucket — so peak-domain parity is
+    /// arithmetically impossible. The synthesizer must therefore DETERMINISTICALLY reject
+    /// (`conservativeBucketsPresent`) so the caller decodes; it never masks or publishes
+    /// an approximate sped-up waveform. Proven at both NTSC rates.
     func testNTSCFractionalSpeedClipRejectsToDecodeFallback() {
         let pps = 96
-        let cases: [(String, Double)] = [
-            ("29.97", 30000.0 / 1001.0),
-            ("59.94", 60000.0 / 1001.0)
+        let sampleRate = 48_000
+        let unitFrames = 625
+        let sourceMediaFrames = unitFrames * 3         // 1875 real video frames
+        let clipSourceFrames = 1000                    // trim → speed 1000/625 = 1.6
+        let speed = Double(clipSourceFrames) / Double(unitFrames)
+        let impulseSample = 400_000                    // inside the used source region for both rates
+        // (label, fps, unitSamples at 48 kHz, unitBuckets at 96 pps)
+        let cases: [(String, Double, Int, Int)] = [
+            ("29.97", 30000.0 / 1001.0, 1_001_000, 2002),
+            ("59.94", 60000.0 / 1001.0,   500_500, 1001)
         ]
-        for (label, fps) in cases {
-            let totalFrames = 625
-            let duration = FrameClockSync.time(for: totalFrames, fps: fps)
-            // A coherent 96 pps source, but the clip stretches 1000 source frames over
-            // the 625-frame unit (a fractional speed that does NOT align to whole
-            // output buckets), so interior buckets land on fractional source-peak edges.
-            let sourcePeakCount = 2002
-            let sourceDuration = Double(sourcePeakCount) / Double(pps)
-            let source = WaveformPeakResult(
-                waveform: (0..<sourcePeakCount).map { Float(($0 % 50) + 1) / 50.0 },
-                duration: sourceDuration, pointsPerSecond: pps
+        for (label, fps, unitSamples, unitBuckets) in cases {
+            let sourceSampleCount = unitSamples * 3
+            let sourceDuration = FrameClockSync.time(for: sourceMediaFrames, fps: fps)
+            // Real 48 kHz source PCM: quiet floor with one loud impulse.
+            var pcmSource = [Float](repeating: 0.2, count: sourceSampleCount)
+            pcmSource[impulseSample] = 1.0
+            let source = WaveformPeaks.downsample(
+                pcmSource, sampleRate: sampleRate, pointsPerSecond: pps, duration: sourceDuration
             )
+            XCTAssertEqual(source.pointsPerSecond, pps, "\(label): source carries explicit 96 pps")
+            let sourceArgmax = source.waveform.firstIndex(of: source.waveform.max() ?? 0)
+            XCTAssertEqual(sourceArgmax, impulseSample / (sampleRate / pps),
+                           "\(label): source impulse sits at source-peak index 800")
+
+            // Independent time-stretch full-decode oracle: the composition audio the
+            // caller decodes on the fallback path. Timeline sample s ← source sample
+            // s × speed (1.6), then production downsample over the timeline duration.
+            let timelineDuration = FrameClockSync.time(for: unitFrames, fps: fps)
+            let timelineSampleCount = unitSamples          // 625 frames = one whole unit
+            var compositionPCM = [Float](repeating: 0.2, count: timelineSampleCount)
+            for s in 0..<timelineSampleCount {
+                let srcIndex = Int(Double(s) * speed)
+                if srcIndex < sourceSampleCount { compositionPCM[s] = pcmSource[srcIndex] }
+            }
+            let oracle = WaveformPeaks.downsample(
+                compositionPCM, sampleRate: sampleRate, pointsPerSecond: pps, duration: timelineDuration
+            )
+            let expectedCount = AudioWaveformExtractor.waveformPointCount(
+                duration: timelineDuration, pointsPerSecond: pps
+            )
+            XCTAssertEqual(expectedCount, unitBuckets, "\(label): whole 625-frame unit → \(unitBuckets) buckets")
+            XCTAssertEqual(oracle.waveform.count, expectedCount, "\(label): full-count time-stretch decode oracle")
+            let oracleArgmax = oracle.waveform.firstIndex(of: oracle.waveform.max() ?? 0)
+            // Deterministic: the impulse (source sample 400 000) time-compresses to
+            // composition sample 400 000 / 1.6 = 250 000 → output bucket 250 000 / 500 = 500.
+            let expectedOracleBucket = 500
+            XCTAssertEqual(oracleArgmax, expectedOracleBucket,
+                           "\(label): the time-stretch decode places the impulse at output bucket 500")
+            // Exact peak-domain parity is impossible: the decode's energy is at a
+            // DIFFERENT output bucket than the source-peak identity index.
+            XCTAssertNotEqual(oracleArgmax, sourceArgmax,
+                              "\(label): a whole-source-peak reuse cannot reproduce the time-stretch decode")
+
+            // Video-frame-domain fractional-speed clip: 1000 source frames over 625
+            // timeline frames, real 1875-frame source media.
             let clip = AISSProjectMappedClip(
                 id: "speed", order: 0, kind: .video, sourceURL: nil, displayName: "speed",
-                timelineStartFrame: 0, timelineEndFrame: totalFrames,
-                timelineStart: 0, timelineEnd: duration,
-                sourceFrameCount: 1000, sourceDuration: 1000.0 / Double(pps),
-                sourceStartFrame: 0, sourceEndFrame: 1000,
-                sourceMediaFrameCount: sourcePeakCount, sourceMediaDuration: sourceDuration,
+                timelineStartFrame: 0, timelineEndFrame: unitFrames,
+                timelineStart: 0, timelineEnd: timelineDuration,
+                sourceFrameCount: clipSourceFrames, sourceDuration: Double(clipSourceFrames) / fps,
+                sourceStartFrame: 0, sourceEndFrame: clipSourceFrames,
+                sourceMediaFrameCount: sourceMediaFrames, sourceMediaDuration: sourceDuration,
                 fps: fps, sourceSize: CGSize(width: 100, height: 100), sourceInstanceID: "srcSpeed"
             )
+            // Deterministic conservative rejection → the caller decodes the composition
+            // (the oracle above), never a masked approximate sped-up waveform.
             let result = NLECompositionWaveformSynthesizer.synthesizeResult(
-                clips: [clip], timelineFPS: fps, timelineTotalFrames: totalFrames
+                clips: [clip], timelineFPS: fps, timelineTotalFrames: unitFrames
             ) { _ in source }
             XCTAssertEqual(result, .failure(.conservativeBucketsPresent),
                            "\(label): a fractional-speed clip deterministically rejects to a decode fallback")

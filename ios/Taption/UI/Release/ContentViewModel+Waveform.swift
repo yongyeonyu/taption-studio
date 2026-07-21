@@ -1869,11 +1869,30 @@ extension ContentViewModel {
             return true
         }
 
+        /// The single monotonic `TimeInterval` delta → milliseconds conversion for
+        /// every reuse timing diagnostic (P2). One finite/nonnegative policy with
+        /// explicit **nearest** rounding, replacing the scattered `Int(delta * 1000)`
+        /// truncation that logged e.g. `100.02 − 100.0 = 0.02 s` as `19 ms` instead of
+        /// `20 ms` (float `0.019999…` floored). A negative delta (clock ran backwards
+        /// / reversed args), a non-finite delta (`NaN`/`±∞`), or a magnitude past
+        /// `Int` all clamp deterministically to `0` / `Int.max` rather than trapping.
+        nonisolated static func monotonicElapsedMilliseconds(
+            from startUptime: TimeInterval, to endUptime: TimeInterval
+        ) -> Int {
+            let delta = endUptime - startUptime
+            guard delta.isFinite, delta > 0 else { return 0 }
+            let milliseconds = (delta * 1000).rounded()  // .toNearestOrAwayFromZero
+            guard milliseconds.isFinite else { return 0 }
+            guard milliseconds < Double(Int.max) else { return .max }
+            return Int(milliseconds)
+        }
+
         /// Monotonic elapsed milliseconds since a `systemUptime` baseline, for the
         /// reuse timing diagnostics (F8). Nonisolated so the off-main task body can
-        /// compute it without hopping to the main actor.
+        /// compute it without hopping to the main actor. Routes through the single
+        /// rounded conversion so no caller truncates.
         nonisolated static func elapsedMilliseconds(since startUptime: TimeInterval) -> Int {
-            max(0, Int((ProcessInfo.processInfo.systemUptime - startUptime) * 1000))
+            monotonicElapsedMilliseconds(from: startUptime, to: ProcessInfo.processInfo.systemUptime)
         }
 
         /// Pure P1-1 seam: the real monotonic timing a synchronous cancel/supersede
@@ -1887,13 +1906,13 @@ extension ContentViewModel {
             snapshot: NLEReuseTimingSnapshot,
             nowUptime: TimeInterval
         ) -> NLEReuseSynchronousTiming {
-            let endToEnd = max(0, Int((nowUptime - snapshot.startedUptime) * 1000))
+            let endToEnd = monotonicElapsedMilliseconds(from: snapshot.startedUptime, to: nowUptime)
             let sourceAwaitStarted = snapshot.sourceAwaitStartedUptime != nil
             let sourceAwaitMS: Int
             if let recorded = snapshot.sourceAwaitElapsedMilliseconds {
                 sourceAwaitMS = max(0, recorded)
             } else if let started = snapshot.sourceAwaitStartedUptime {
-                sourceAwaitMS = max(0, Int((nowUptime - started) * 1000))
+                sourceAwaitMS = monotonicElapsedMilliseconds(from: started, to: nowUptime)
             } else {
                 sourceAwaitMS = 0
             }
@@ -1902,7 +1921,7 @@ extension ContentViewModel {
             if let recorded = snapshot.synthesisElapsedMilliseconds {
                 synthesisMS = max(0, recorded)
             } else if let started = snapshot.synthesisStartedUptime {
-                synthesisMS = max(0, Int((nowUptime - started) * 1000))
+                synthesisMS = monotonicElapsedMilliseconds(from: started, to: nowUptime)
             } else {
                 synthesisMS = 0
             }

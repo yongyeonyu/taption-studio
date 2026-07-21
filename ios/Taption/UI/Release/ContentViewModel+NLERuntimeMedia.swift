@@ -865,9 +865,11 @@ extension ContentViewModel {
     /// decode / AVAsset ref) and cancels the bounded 45 s readiness observation —
     /// instead of a bare handle `.cancel()` that emits no terminal and can leave the
     /// retained extraction / readiness observer alive past teardown. Idempotent, so
-    /// a deinit after an explicit clear/close is a no-op. `@MainActor`; deinit
-    /// invokes it via `MainActor.assumeIsolated` only when it runs on the main actor
-    /// (the model's normal lifetime), falling back to direct cancels otherwise.
+    /// a deinit after an explicit clear/close is a no-op. `@MainActor`; the model's
+    /// *isolated* deinit runs on the main actor for every last-release executor and
+    /// calls this directly (no `Thread.isMainThread` branch, no
+    /// `MainActor.assumeIsolated`), so a main-actor and an off-main last release tear
+    /// down identically.
     func performNLEDeinitTerminalTeardown() {
         cancelInFlightNLEMultisourceComposition(
             reason: "deinit",

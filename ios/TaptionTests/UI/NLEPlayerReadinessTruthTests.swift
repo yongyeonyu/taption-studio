@@ -225,21 +225,53 @@ final class NLEPlayerReadinessTruthTests: XCTestCase {
         await readinessTask.value
     }
 
-    /// P2: deinit is terminal-aware, not a bare handle cancel. With an in-flight
-    /// composition build, an armed source-reuse (its terminal latch + timing state),
-    /// a retained source extraction and a live 45 s readiness observation all present,
-    /// releasing the model must — via the same supersede path clear/close/exit use —
-    /// record EXACTLY one composition terminal, EXACTLY one source-reuse terminal,
-    /// release the retained extraction exactly once, cancel the readiness observation,
-    /// and cancel every captured task handle (so no captured 30-minute decode / AVAsset
-    /// ref / 45 s observer survives teardown). Before P2 the deinit `.cancel()`-ed the
-    /// handles with no terminal and could leave the retained extraction unreleased.
-    @MainActor
-    func testDeinitIsTerminalAwareForCompositionReuseRetainedAndReadiness() async {
-        var compositionTerminals = 0
-        var sourceReuseTerminals = 0
-        var extractionReleases = 0
+    /// Thread-safe teardown-effect counters. The isolated deinit always runs its
+    /// teardown (and therefore the automation logger) on the main actor, but the
+    /// LAST strong release may originate off the main actor; the counters are read on
+    /// the main actor only after the teardown has settled.
+    private final class TeardownCounters: @unchecked Sendable {
+        private let lock = NSLock()
+        private var composition = 0
+        private var sourceReuse = 0
+        private var extraction = 0
+        func record(_ event: String) {
+            lock.lock(); defer { lock.unlock() }
+            switch event {
+            case "nle_multisource_composition_superseded": composition += 1
+            case "nle_multisource_waveform_source_reuse_superseded": sourceReuse += 1
+            case "nle_multisource_waveform_source_extraction_released": extraction += 1
+            default: break
+            }
+        }
+        var snapshot: (composition: Int, sourceReuse: Int, extraction: Int) {
+            lock.lock(); defer { lock.unlock() }
+            return (composition, sourceReuse, extraction)
+        }
+    }
 
+    /// Holds the *sole* strong reference to an armed model so a test can drop it on a
+    /// chosen executor (main or off-main) and drive the isolated deinit.
+    private final class ModelBox: @unchecked Sendable {
+        var model: ContentViewModel?
+    }
+
+    /// The captured task handles an armed model owns, so a test can assert each was
+    /// cancelled by teardown.
+    private struct ArmedDeinitTasks {
+        let composition: Task<Void, Never>
+        let readiness: Task<Void, Never>
+        let sourceReuse: Task<Void, Never>
+        let retained: Task<WaveformAsyncLoadResult, Never>
+    }
+
+    /// Builds and arms a model with an in-flight composition build, an armed
+    /// source-reuse (terminal latch + timing state), a retained source extraction and
+    /// a live 45 s readiness observation, then hands its **sole** strong reference to a
+    /// `ModelBox`. On return the only owner of the model is `box.model` (this builder's
+    /// local reference has gone out of scope), so the caller controls exactly where the
+    /// last release — and thus the deinit — happens.
+    @MainActor
+    private func armModelBoxForDeinit(counters: TeardownCounters) -> (ModelBox, ArmedDeinitTasks) {
         let compositionTask = Task<Void, Never> { try? await Task.sleep(nanoseconds: 5_000_000_000) }
         let readinessTask = Task<Void, Never> { try? await Task.sleep(nanoseconds: 5_000_000_000) }
         let sourceReuseTask = Task<Void, Never> { try? await Task.sleep(nanoseconds: 5_000_000_000) }
@@ -252,52 +284,109 @@ final class NLEPlayerReadinessTruthTests: XCTestCase {
                 cacheHit: false, cacheSource: "x"
             )
         }
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, _ in
+            counters.record(event)
+        })
+        // In-flight composition build (generation 7).
+        model.nleMultisourceCompositionGeneration = 7
+        model.nleMultisourceCompositionInFlightRequest = ContentViewModel.NLEMultisourceCompositionInFlightRequest(
+            generation: 7, cacheKey: "composition-key", reason: "build",
+            targetFrame: 0, preservesExistingSpeechRanges: false,
+            preservesExistingWaveform: false, startsPlaybackWhenReady: false,
+            preservingSelectionForEditingOnPlaybackStart: false, projectOpenTraceContext: nil
+        )
+        model.nleMultisourceCompositionTask = compositionTask
+        model.nleMultisourceReadinessObservationTask = readinessTask
+        // Armed source-reuse (generation 9) with its terminal latch + timing state.
+        model.nleSourceReuseGeneration = 9
+        model.nleSourceReuseActiveGeneration = 9
+        model.nleSourceReuseTerminalLatches[9] = NLEReuseTerminalLatch()
+        model.nleSourceReuseTimingStates[9] = NLEReuseTimingState(
+            startedUptime: ProcessInfo.processInfo.systemUptime
+        )
+        model.nleSourceReuseTask = sourceReuseTask
+        // Retained source extraction (generation 3) with a captured decode.
+        model.nleRetainedSourceExtractionTask = retainedTask
+        model.nleRetainedSourceExtractionCacheKey = "source-key"
+        model.nleRetainedSourceExtractionGeneration = 3
 
-        do {
-            let model = ContentViewModel(previewMode: false, automationLogger: { event, _ in
-                switch event {
-                case "nle_multisource_composition_superseded": compositionTerminals += 1
-                case "nle_multisource_waveform_source_reuse_superseded": sourceReuseTerminals += 1
-                case "nle_multisource_waveform_source_extraction_released": extractionReleases += 1
-                default: break
-                }
-            })
-            // In-flight composition build (generation 7).
-            model.nleMultisourceCompositionGeneration = 7
-            model.nleMultisourceCompositionInFlightRequest = ContentViewModel.NLEMultisourceCompositionInFlightRequest(
-                generation: 7, cacheKey: "composition-key", reason: "build",
-                targetFrame: 0, preservesExistingSpeechRanges: false,
-                preservesExistingWaveform: false, startsPlaybackWhenReady: false,
-                preservingSelectionForEditingOnPlaybackStart: false, projectOpenTraceContext: nil
-            )
-            model.nleMultisourceCompositionTask = compositionTask
-            model.nleMultisourceReadinessObservationTask = readinessTask
-            // Armed source-reuse (generation 9) with its terminal latch + timing state.
-            model.nleSourceReuseGeneration = 9
-            model.nleSourceReuseActiveGeneration = 9
-            model.nleSourceReuseTerminalLatches[9] = NLEReuseTerminalLatch()
-            model.nleSourceReuseTimingStates[9] = NLEReuseTimingState(
-                startedUptime: ProcessInfo.processInfo.systemUptime
-            )
-            model.nleSourceReuseTask = sourceReuseTask
-            // Retained source extraction (generation 3) with a captured decode.
-            model.nleRetainedSourceExtractionTask = retainedTask
-            model.nleRetainedSourceExtractionCacheKey = "source-key"
-            model.nleRetainedSourceExtractionGeneration = 3
+        let box = ModelBox()
+        box.model = model
+        return (box, ArmedDeinitTasks(
+            composition: compositionTask, readiness: readinessTask,
+            sourceReuse: sourceReuseTask, retained: retainedTask
+        ))
+        // `model` (this builder's local) is released here → `box.model` is the sole owner.
+    }
+
+    private func assertTeardownEffects(
+        _ counters: TeardownCounters, _ tasks: ArmedDeinitTasks,
+        file: StaticString = #filePath, line: UInt = #line
+    ) {
+        let snapshot = counters.snapshot
+        XCTAssertEqual(snapshot.composition, 1, "exactly one composition terminal at deinit", file: file, line: line)
+        XCTAssertEqual(snapshot.sourceReuse, 1, "exactly one source-reuse terminal at deinit", file: file, line: line)
+        XCTAssertEqual(snapshot.extraction, 1, "retained extraction released exactly once at deinit", file: file, line: line)
+        XCTAssertTrue(tasks.composition.isCancelled, "composition build task cancelled", file: file, line: line)
+        XCTAssertTrue(tasks.readiness.isCancelled, "45 s readiness observation cancelled", file: file, line: line)
+        XCTAssertTrue(tasks.sourceReuse.isCancelled, "source-reuse task cancelled", file: file, line: line)
+        XCTAssertTrue(tasks.retained.isCancelled, "retained source extraction cancelled (captured decode/asset released)", file: file, line: line)
+    }
+
+    /// P2 (main-actor last release): dropping the sole reference **on the main actor**
+    /// runs the isolated deinit synchronously and inline. Via the same supersede path
+    /// clear/close/exit use it records EXACTLY one composition terminal, EXACTLY one
+    /// source-reuse terminal, releases the retained extraction exactly once, cancels
+    /// the readiness observation and cancels every captured task handle (so no captured
+    /// 30-minute decode / AVAsset ref / 45 s observer survives teardown).
+    @MainActor
+    func testDeinitIsTerminalAwareForCompositionReuseRetainedAndReadiness() async {
+        let counters = TeardownCounters()
+        let (box, tasks) = armModelBoxForDeinit(counters: counters)
+        // Last release on the main actor: an isolated deinit whose isolation matches
+        // the releasing executor runs synchronously, so the effects are visible on the
+        // next line with no polling.
+        box.model = nil
+        assertTeardownEffects(counters, tasks)
+
+        await tasks.composition.value
+        await tasks.readiness.value
+        await tasks.sourceReuse.value
+        _ = await tasks.retained.value
+    }
+
+    /// P2 (off-main last release): even when the FINAL strong reference is dropped on a
+    /// detached / off-main executor — the case the old `Thread.isMainThread` deinit
+    /// silently degraded to bare `.cancel()`s with no terminal / no retained-extraction
+    /// release — the isolated deinit hops the shared terminal-aware teardown onto the
+    /// main actor and runs it EXACTLY once: one composition terminal, one source-reuse
+    /// terminal, one retained-extraction release, every handle cancelled. A late
+    /// finalizer must not add a duplicate terminal.
+    @MainActor
+    func testDeinitIsTerminalAwareWhenLastReleaseHappensOffMain() async {
+        let counters = TeardownCounters()
+        let (box, tasks) = armModelBoxForDeinit(counters: counters)
+        // Drop the sole reference OFF the main actor. The @MainActor-isolated deinit
+        // cannot run on this background executor, so the runtime enqueues its teardown
+        // as a job on the main actor.
+        await Task.detached { box.model = nil }.value
+        // Drain the main actor until the enqueued isolated-deinit teardown has run
+        // (bounded so a regression fails instead of hanging), then a further drain to
+        // prove no late finalizer double-terminals.
+        var waited = 0
+        while counters.snapshot.composition == 0, waited < 400 {
+            await Task.yield()
+            try? await Task.sleep(nanoseconds: 5_000_000)
+            waited += 1
         }
-        // The model is released here; its @MainActor deinit runs on the main actor.
+        for _ in 0..<20 { await Task.yield() }
 
-        XCTAssertEqual(compositionTerminals, 1, "exactly one composition terminal at deinit")
-        XCTAssertEqual(sourceReuseTerminals, 1, "exactly one source-reuse terminal at deinit")
-        XCTAssertEqual(extractionReleases, 1, "retained extraction released exactly once at deinit")
-        XCTAssertTrue(compositionTask.isCancelled, "composition build task cancelled")
-        XCTAssertTrue(readinessTask.isCancelled, "45 s readiness observation cancelled")
-        XCTAssertTrue(sourceReuseTask.isCancelled, "source-reuse task cancelled")
-        XCTAssertTrue(retainedTask.isCancelled, "retained source extraction cancelled (captured decode/asset released)")
+        assertTeardownEffects(counters, tasks)
+        XCTAssertNil(box.model, "the off-main release deallocated the model")
 
-        await compositionTask.value
-        await readinessTask.value
-        await sourceReuseTask.value
-        _ = await retainedTask.value
+        await tasks.composition.value
+        await tasks.readiness.value
+        await tasks.sourceReuse.value
+        _ = await tasks.retained.value
     }
 }
