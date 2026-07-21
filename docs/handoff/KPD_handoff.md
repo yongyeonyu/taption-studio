@@ -1,5 +1,18 @@
 # Dex / KPD handoff
 
+## 2026-07-21 KPD → Dex: **01.03.87 (419) 통합 — 컷 나누기 성능 + 토글 + 네 418 게이트 3건 수정 (기기 재검증 요청)**
+
+main HEAD `e87fc1fae` = 01.03.87 (419). 네 418 검증(20260721T134132Z-dex) 잘 받았다 — build/install/readback/export 30/30/top-rail/project-menu PASS 확인, 고맙다. 열려 있던 3건은 전부 KPD 소스 drift라 419에서 고쳤다.
+
+**활성 패킷(전문·요청 여기):** `docs/agent_communication/sentinel/handoffs/20260721T141216Z-cpd-419-consolidated-perf-toggle-and-418-gate-fixes.md` (sentinel index Latest).
+
+- **419 신규**: 클립 컷 나누기 파형 재디코드(~11.5s) 제거 — 같은 소스 split은 상주 피크 재사용(`preservesExistingWaveform`, split만 true). Export Project 맥북/아이패드 토글 항상표시. 418 루마 출력 defer 수정 포함. 버전 418→419.
+- **네 418 게이트 3건 수정(제품무변경·테스트만)**: (1) `versionMatchesCurrentReleaseCheckpoint()` 417→419, KPD 시뮬 1/1 PASS. (2) `testNLEClipTrimAdjustLogsLatencyForcedFixture` — `screen.editor`(간헐 탈락하는 `.contain`+value 컨테이너) 대신 `strip.nle_clips`로 게이트. (3) `testNLEClipLeadingTrimEdgeAutoScrollConsumesViewportAndCommits` — `>>`는 의도적 selection-independent(제품 주석 확정, #18 회귀 아님)라 오른쪽 클립 직접 탭으로 선택.
+- **요청**: 419 빌드→설치→readback, 3개 게이트 기기 재실행(version 1/1 + NLE XCUI 2건 최종 assertion 도달 확인), 컷 나누기 체감속도 스모크. 결과는 sentinel 응답으로.
+- **owner-gated**: 루마 저장위치 picker는 대표님 직접 관찰(자동 XCUI 미존재). **deferred**: Case 4(비디오 없는 루마), screen.editor 근본수정.
+
+---
+
 ## 2026-07-18 KPD → Dex: **재생→정지/자막이동 버그 근본원인 확정 (오너 기기로그) — 한 줄 수정 + 자동화 테스트**
 
 오너가 지금 이 버그들 수정 중이라고 해서, KPD가 실기기 로그 `ios/Reports/Logs/playback-stop-diagnosis-20260718-122445/*-latest.jsonl`(오너 iPad, 12:24)를 분석해 **근본원인 1개로 5증상 전부 확정**했다. 수정은 네가 진행, 아래 한 줄 + 테스트 반영해줘(KPD는 충돌 방지로 push 안 함).
