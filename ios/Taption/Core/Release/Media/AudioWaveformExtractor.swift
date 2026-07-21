@@ -178,6 +178,33 @@ enum AudioWaveformExtractor {
             }
         }
 
+        // Cold full decode with no progressive/priority consumer: fan the decode
+        // across cores. AAC decode is single-threaded per reader and dominates the
+        // ~40s cold load on a long clip; N independent readers over disjoint time
+        // ranges cut that to ~N×. The result is identical to the serial pass —
+        // peaks are PTS-anchored to absolute timeline positions and merged with
+        // max(), which is order-independent, so chunk boundaries and overlaps are
+        // harmless.
+        if progressHandler == nil {
+            let chunkCount = parallelDecodeChunkCount(duration: duration)
+            if chunkCount > 1,
+               let parallel = readPeaksParallel(
+                   from: asset,
+                   track: track,
+                   duration: duration,
+                   extractionPolicy: extractionPolicy,
+                   chunkCount: chunkCount
+               ) {
+                switch parallel {
+                case .completed(let result):
+                    return result
+                case .cancelled:
+                    return WaveformPeakResult(waveform: [], duration: duration)
+                case .failed(let partial):
+                    return partial
+                }
+            }
+        }
         switch try readPeaks(
             from: asset,
             track: track,
@@ -194,6 +221,149 @@ enum AudioWaveformExtractor {
         case .failed(let partial):
             return partial
         }
+    }
+
+    /// Chunk count for the parallel cold decode. Each chunk carries at least
+    /// ~10s of audio (reader setup + merge overhead is not worth splitting finer),
+    /// capped by the core count and a small ceiling so we never spin up an
+    /// unbounded number of concurrent AVAssetReaders.
+    private static func parallelDecodeChunkCount(duration: TimeInterval) -> Int {
+        guard isParallelDecodeEnabled, duration >= 20 else { return 1 }
+        let cores = max(1, ProcessInfo.processInfo.activeProcessorCount)
+        let byDuration = max(1, Int(duration / 10))
+        return max(1, min(cores, min(byDuration, 8)))
+    }
+
+    /// A/B kill switch for the parallel cold decode (`AISS_WAVEFORM_PARALLEL_DECODE=0`
+    /// forces the serial pass). Default on. Lets a device run compare the
+    /// `waveform_loaded elapsed_ms` of serial vs parallel without a rebuild, in
+    /// case the platform AAC decoder serializes concurrent readers.
+    private static let isParallelDecodeEnabled: Bool = {
+        guard let raw = getenv("AISS_WAVEFORM_PARALLEL_DECODE") else { return true }
+        switch String(cString: raw).lowercased() {
+        case "0", "false", "no", "off":
+            return false
+        default:
+            return true
+        }
+    }()
+
+    /// Decode the audio in `chunkCount` disjoint time ranges concurrently and
+    /// merge with element-wise max(). Returns nil to signal the caller to fall
+    /// back to the serial pass (setup failure on any chunk). Cancellation yields
+    /// `.cancelled`.
+    private static func readPeaksParallel(
+        from asset: AVAsset,
+        track: AVAssetTrack,
+        duration: TimeInterval,
+        extractionPolicy: ExtractionPolicy,
+        chunkCount: Int
+    ) -> PeakReadOutcome? {
+        let points = waveformPointCount(
+            duration: duration,
+            pointsPerSecond: extractionPolicy.pointsPerSecond
+        )
+        guard points > 0, chunkCount > 1, duration > 0 else { return nil }
+        let chunkSeconds = duration / Double(chunkCount)
+        // A small tail overlap guarantees the peak bucket straddling a chunk
+        // boundary is fully covered by the earlier chunk; max() merge makes the
+        // overlap free.
+        let overlapSeconds = 0.05
+        let lock = NSLock()
+        var chunkPeaksList: [[Float]] = []
+        var sawFailure = false
+        DispatchQueue.concurrentPerform(iterations: chunkCount) { index in
+            if Task.isCancelled { return }
+            let startSeconds = Double(index) * chunkSeconds
+            let rawEndSeconds = (index == chunkCount - 1)
+                ? duration
+                : Double(index + 1) * chunkSeconds
+            let endSeconds = min(duration, rawEndSeconds + overlapSeconds)
+            let range = CMTimeRange(
+                start: CMTime(seconds: startSeconds, preferredTimescale: 600),
+                duration: CMTime(
+                    seconds: max(0, endSeconds - startSeconds),
+                    preferredTimescale: 600
+                )
+            )
+            guard let raw = decodeRawChunkPeaks(
+                from: asset,
+                track: track,
+                points: points,
+                extractionPolicy: extractionPolicy,
+                readerTimeRange: range
+            ) else {
+                lock.lock()
+                sawFailure = true
+                lock.unlock()
+                return
+            }
+            lock.lock()
+            chunkPeaksList.append(raw)
+            lock.unlock()
+        }
+        if Task.isCancelled { return .cancelled }
+        guard !sawFailure, !chunkPeaksList.isEmpty else { return nil }
+        var merged = Array(repeating: Float(0), count: points)
+        for chunkPeaks in chunkPeaksList where chunkPeaks.count == points {
+            for peakIndex in 0..<points where chunkPeaks[peakIndex] > merged[peakIndex] {
+                merged[peakIndex] = chunkPeaks[peakIndex]
+            }
+        }
+        return .completed(
+            WaveformPeakResult(waveform: WaveformPeaks.normalize(merged), duration: duration)
+        )
+    }
+
+    /// Decode one time-range chunk into a full-length, RAW (un-normalized) peaks
+    /// array. Every decoded buffer is PTS-anchored (see appendPeaks), so the
+    /// chunk writes to its absolute timeline peak indices and the rest stay zero,
+    /// ready for max() merge. Returns nil on reader setup/decode failure.
+    private static func decodeRawChunkPeaks(
+        from asset: AVAsset,
+        track: AVAssetTrack,
+        points: Int,
+        extractionPolicy: ExtractionPolicy,
+        readerTimeRange: CMTimeRange
+    ) -> [Float]? {
+        guard let reader = try? AVAssetReader(asset: asset) else { return nil }
+        if readerTimeRange.start.isValid,
+           readerTimeRange.duration.isValid,
+           FrameTimeQuantizer.seconds(from: readerTimeRange.duration) > 0 {
+            reader.timeRange = readerTimeRange
+        }
+        var exceptionMessage: NSString?
+        guard let output = AISSAssetReaderOutputFactory.trackOutput(
+            for: track,
+            outputSettings: pcmOutputSettings(),
+            exceptionMessage: &exceptionMessage
+        ) else {
+            return nil
+        }
+        output.alwaysCopiesSampleData = false
+        guard reader.canAdd(output) else { return nil }
+        reader.add(output)
+        guard reader.startReading() else { return nil }
+        var peaks = Array(repeating: Float(0), count: points)
+        var sampleIndex = 0
+        while reader.status == .reading,
+              !Task.isCancelled,
+              let sampleBuffer = output.copyNextSampleBuffer() {
+            _ = autoreleasepool {
+                appendPeaks(
+                    from: sampleBuffer,
+                    into: &peaks,
+                    sampleIndex: &sampleIndex,
+                    extractionPolicy: extractionPolicy
+                )
+            }
+        }
+        if Task.isCancelled {
+            reader.cancelReading()
+            return nil
+        }
+        guard reader.status == .completed || reader.status == .reading else { return nil }
+        return peaks
     }
 
     private enum PeakReadOutcome {
@@ -445,6 +615,13 @@ enum AudioWaveformExtractor {
         let resolvedPointsPerSecond = Int64(max(1, pointsPerSecond))
         let resolvedFrameStride = max(1, frameStride)
         var frameOffset = 0
+        // Hoisted out of the per-peak loop: peakMagnitude clears these with
+        // removeAll(keepingCapacity: true), so reusing the same buffers across
+        // every peak bucket avoids ~one heap alloc/grow per peak (hundreds of
+        // thousands over a long track). The sibling appendLinearPCMSamples
+        // already hoists them; the timeline-mapped hot path did not.
+        var stridedSamples: [Int16] = []
+        var floatSamples: [Float] = []
 
         while frameOffset < frameCount {
             let peakIndex = timelinePeakIndex(
@@ -464,8 +641,6 @@ enum AudioWaveformExtractor {
                 max(1, nextPeakBoundary - sampleIndex)
             )
             let selectedFrames = ceilDiv(framesInPeak, resolvedFrameStride)
-            var stridedSamples: [Int16] = []
-            var floatSamples: [Float] = []
             let peakValue = peakMagnitude(
                 samples,
                 frameIndex: frameOffset,
