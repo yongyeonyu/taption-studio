@@ -48,6 +48,24 @@ nonisolated struct NLEWaveformTaskProvenance: Equatable, Sendable {
     let kind: NLEWaveformTaskKind
 }
 
+/// Per-attempt terminal token for a source-reuse generation (P1-3). One latch is
+/// created when a reuse arms, stored in `nleSourceReuseTerminalLatches` and
+/// captured by that generation's own task. `claim()` returns `true` exactly once;
+/// because the running task holds a strong reference to its latch, the terminal
+/// state cannot be pruned/evicted before the task acknowledges — so a very late
+/// completion recognizes its own already-claimed terminal instead of minting a
+/// fresh one. Main-actor confined (only touched from `@MainActor` reuse helpers).
+@MainActor final class NLEReuseTerminalLatch {
+    private(set) var isClaimed = false
+
+    /// Claims the single terminal for this attempt. `true` the first time only.
+    func claim() -> Bool {
+        guard !isClaimed else { return false }
+        isClaimed = true
+        return true
+    }
+}
+
 struct WaveformProgressApplicationState: Equatable {
     // Relaxed with WaveformProgressPublishPolicy: partial waveforms apply
     // early and often so the track fills in visibly instead of appearing
@@ -1581,10 +1599,18 @@ extension ContentViewModel {
             // F1: the retained source extraction transferred out of the placeholder
             // for this exact source, if any, so reuse awaits *that* surviving decode
             // rather than racing the memoizer. Only when it decodes the same source.
-            let retainedSourceExtractionTask: Task<WaveformAsyncLoadResult, Never>? =
+            let adoptedRetainedExtraction =
                 nleRetainedSourceExtractionCacheKey == sourceKey
-                    ? nleRetainedSourceExtractionTask
-                    : nil
+                    && nleRetainedSourceExtractionTask != nil
+            let retainedSourceExtractionTask: Task<WaveformAsyncLoadResult, Never>? =
+                adoptedRetainedExtraction ? nleRetainedSourceExtractionTask : nil
+            // P1-3 identity-checked release: capture the *generation* of the retained
+            // extraction this attempt actually adopts, so its terminal releases only
+            // that exact holder — never a newer global retained extraction that a
+            // later transfer installed. `nil` when this attempt reads resident peaks
+            // (it then owns no retained extraction to release).
+            let capturedRetainedExtractionGeneration: Int? =
+                adoptedRetainedExtraction ? nleRetainedSourceExtractionGeneration : nil
 
             // C1/F2: owned, generation-scoped task handle (never a bare Task).
             // Arming a new reuse first finalizes the previous active generation's
@@ -1608,6 +1634,11 @@ extension ContentViewModel {
             nleSourceReuseGeneration &+= 1
             let reuseGeneration = nleSourceReuseGeneration
             nleSourceReuseActiveGeneration = reuseGeneration
+            // P1-3: this attempt's own terminal token, stored in the live map and
+            // captured by its task below — so the terminal survives until the task
+            // acknowledges, whatever else arms in the meantime.
+            let terminalLatch = NLEReuseTerminalLatch()
+            nleSourceReuseTerminalLatches[reuseGeneration] = terminalLatch
             nleSourceReuseTask?.cancel()
             // F8: monotonic end-to-end timing baseline for this reuse attempt.
             let reuseStartedUptime = ProcessInfo.processInfo.systemUptime
@@ -1629,7 +1660,9 @@ extension ContentViewModel {
                             wasInFlight: false,
                             reuseElapsedMilliseconds: ContentViewModel.elapsedMilliseconds(since: reuseStartedUptime),
                             sourceAwaitElapsedMilliseconds: 0,
-                            synthesisElapsedMilliseconds: 0
+                            synthesisElapsedMilliseconds: 0,
+                            terminalLatch: terminalLatch,
+                            capturedRetainedExtractionGeneration: capturedRetainedExtractionGeneration
                         )
                     }
                     return
@@ -1670,7 +1703,9 @@ extension ContentViewModel {
                             wasInFlight: resolved.wasInFlight,
                             reuseElapsedMilliseconds: ContentViewModel.elapsedMilliseconds(since: reuseStartedUptime),
                             sourceAwaitElapsedMilliseconds: sourceAwaitElapsedMS,
-                            synthesisElapsedMilliseconds: 0
+                            synthesisElapsedMilliseconds: 0,
+                            terminalLatch: terminalLatch,
+                            capturedRetainedExtractionGeneration: capturedRetainedExtractionGeneration
                         )
                     }
                     return
@@ -1736,7 +1771,9 @@ extension ContentViewModel {
                         outcome: finalOutcome, wasInFlight: resolved.wasInFlight,
                         reuseElapsedMilliseconds: ContentViewModel.elapsedMilliseconds(since: reuseStartedUptime),
                         sourceAwaitElapsedMilliseconds: sourceAwaitElapsedMS,
-                        synthesisElapsedMilliseconds: synthesisElapsedMS
+                        synthesisElapsedMilliseconds: synthesisElapsedMS,
+                        terminalLatch: terminalLatch,
+                        capturedRetainedExtractionGeneration: capturedRetainedExtractionGeneration
                     )
                 }
             }
@@ -1751,18 +1788,27 @@ extension ContentViewModel {
         }
 
         /// Claims the single reuse terminal for `generation`, returning `true` only
-        /// the first time (F2). Bounded to the most recent handful of generations.
+        /// the first time (F2 / P1-3). Per-attempt latch ownership, never pruned by
+        /// count: the arm site and the generation's own task pass `latch` (the
+        /// attempt's own token, alive for as long as the task runs); a project
+        /// switch / supersede claims by generation via the live map. A lookup miss
+        /// on the no-latch path means the generation already finalized (its entry
+        /// was removed) — its single terminal is spent, so it is *not* re-minted
+        /// (which is exactly the double-terminal / wrong-release the old
+        /// `suffix(8)` prune allowed a very late completion to trigger).
         @discardableResult
-        func claimNLESourceReuseTerminal(_ generation: Int) -> Bool {
-            guard nleSourceReuseTerminalGenerations.insert(generation).inserted else {
+        func claimNLESourceReuseTerminal(
+            _ generation: Int,
+            latch: NLEReuseTerminalLatch? = nil
+        ) -> Bool {
+            if let latch {
+                nleSourceReuseTerminalLatches[generation] = latch
+                return latch.claim()
+            }
+            guard let existing = nleSourceReuseTerminalLatches[generation] else {
                 return false
             }
-            if nleSourceReuseTerminalGenerations.count > 16 {
-                nleSourceReuseTerminalGenerations = Set(
-                    nleSourceReuseTerminalGenerations.sorted().suffix(8)
-                )
-            }
-            return true
+            return existing.claim()
         }
 
         /// The single main-actor finalizer every reuse exit routes through (F2/F8).
@@ -1786,7 +1832,9 @@ extension ContentViewModel {
             wasInFlight: Bool,
             reuseElapsedMilliseconds: Int,
             sourceAwaitElapsedMilliseconds: Int,
-            synthesisElapsedMilliseconds: Int
+            synthesisElapsedMilliseconds: Int,
+            terminalLatch: NLEReuseTerminalLatch,
+            capturedRetainedExtractionGeneration: Int?
         ) {
             let timingFields: [String: AutomationLogValue] = [
                 "reuse_started_elapsed_ms": .int(reuseElapsedMilliseconds),
@@ -1794,14 +1842,15 @@ extension ContentViewModel {
                 "synthesis_elapsed_ms": .int(synthesisElapsedMilliseconds),
                 "end_to_end_elapsed_ms": .int(reuseElapsedMilliseconds)
             ]
-            guard claimNLESourceReuseTerminal(generation) else {
+            guard claimNLESourceReuseTerminal(generation, latch: terminalLatch) else {
                 // A supersede / project switch already emitted this generation's
                 // one terminal and owns the retained-extraction lifecycle; only
-                // drop our own stale handle.
+                // drop our own stale handle and retire this attempt's spent latch.
                 if nleSourceReuseGeneration == generation { nleSourceReuseTask = nil }
                 if nleSourceReuseActiveGeneration == generation {
                     nleSourceReuseActiveGeneration = nil
                 }
+                nleSourceReuseTerminalLatches[generation] = nil
                 return
             }
             let isStale = ContentViewModel.nleSourceReusePublishIsStale(
@@ -1814,13 +1863,24 @@ extension ContentViewModel {
                 currentProjectSwitchGeneration: projectSwitchGeneration
             )
             defer {
-                // F2: the winning terminal always releases the retained extraction
-                // (consumed) and drops the live handle for its generation.
-                releaseRetainedNLESourceExtraction(status: "released_after_reuse_terminal")
+                // F2 / P1-3: the winning terminal releases *only* the retained
+                // extraction this attempt actually consumed — identity-checked by
+                // generation + cache key — so a late completion never releases a
+                // newer global retained extraction a subsequent transfer installed.
+                // A reuse that read resident peaks owns no retained extraction and
+                // releases nothing here. Then drop the live handle and retire the
+                // attempt's latch for its generation.
+                if let capturedRetainedExtractionGeneration,
+                   nleRetainedSourceExtractionTask != nil,
+                   nleRetainedSourceExtractionGeneration == capturedRetainedExtractionGeneration,
+                   nleRetainedSourceExtractionCacheKey == sourceKey {
+                    releaseRetainedNLESourceExtraction(status: "released_after_reuse_terminal")
+                }
                 if nleSourceReuseGeneration == generation { nleSourceReuseTask = nil }
                 if nleSourceReuseActiveGeneration == generation {
                     nleSourceReuseActiveGeneration = nil
                 }
+                nleSourceReuseTerminalLatches[generation] = nil
             }
 
             if case .cancelled(let phase) = outcome {
@@ -2095,15 +2155,11 @@ extension ContentViewModel {
             task.cancel()
             nleRetainedSourceExtractionTask = nil
             nleRetainedSourceExtractionCacheKey = nil
-            // Exactly-one terminal per generation.
+            // Exactly-one terminal per generation. P1-3: never pruned — each
+            // retained generation is released exactly once synchronously from a
+            // main-actor helper (no late detached task reclaims it), so a stale
+            // generation can never be re-released or re-logged.
             if nleRetainedSourceExtractionTerminalGenerations.insert(generation).inserted {
-                if nleRetainedSourceExtractionTerminalGenerations.count > 16 {
-                    nleRetainedSourceExtractionTerminalGenerations = Set(
-                        nleRetainedSourceExtractionTerminalGenerations
-                            .sorted()
-                            .suffix(8)
-                    )
-                }
                 logAutomation(
                     "nle_multisource_waveform_source_extraction_released",
                     fields: [

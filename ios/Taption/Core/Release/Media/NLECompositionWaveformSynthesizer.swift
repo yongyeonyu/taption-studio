@@ -173,6 +173,15 @@ nonisolated enum NLECompositionWaveformSynthesizer {
         case noVideoClips
         case overlappingClips
         case missingSourcePeaks
+        /// P1-1 fail-closed: a covered source clip carried no explicit *validated*
+        /// extractor density (`pointsPerSecond`), or a density that is out of range
+        /// or incoherent with its peak count. NLE source reuse must never
+        /// reverse-infer density / stretch the ceil-rounded peak array for reuse —
+        /// that inference is wrong for short / ceil-rounded / NTSC media (one 60 fps
+        /// frame at 96 pps → 2 peaks → an inferred 120 pps). A legacy no-PPS entry
+        /// stays readable for ordinary display, but reuse rejects here so the caller
+        /// decodes the composition instead of publishing knowingly-wrong timing.
+        case missingSourceDensity
         case emptyCoverage
         /// The bounded cancellation check fired mid-synthesis (F7): a project
         /// switch / supersede cancelled the reuse while the loop was running, so
@@ -260,6 +269,17 @@ nonisolated enum NLECompositionWaveformSynthesizer {
                   source.duration > 0 else {
                 return .failure(.missingSourcePeaks)
             }
+            // P1-1 fail-closed: reuse requires an *explicit, validated* source
+            // density. A legacy no-PPS entry (or an out-of-range / incoherent one)
+            // is rejected here so the caller decodes the composition instead of
+            // publishing a reverse-inferred, stretched, knowingly-wrong waveform.
+            guard let validatedPointsPerSecond = validatedExplicitSourceDensity(
+                pointsPerSecond: source.pointsPerSecond,
+                peakCount: peaks.count,
+                duration: source.duration
+            ) else {
+                return .failure(.missingSourceDensity)
+            }
             resolvedSources.append(
                 ResolvedClip(
                     id: clip.id,
@@ -274,7 +294,7 @@ nonisolated enum NLECompositionWaveformSynthesizer {
                     peaks: peaks,
                     peakCount: peaks.count,
                     sourceDuration: source.duration,
-                    sourcePointsPerSecond: source.pointsPerSecond
+                    sourcePointsPerSecond: validatedPointsPerSecond
                 )
             )
         }
@@ -529,31 +549,48 @@ nonisolated enum NLECompositionWaveformSynthesizer {
         }
     }
 
-    /// Output density = the source's *explicit* extractor-selected
-    /// `pointsPerSecond` when the source peaks carry it (F5). This is the device
-    /// peak policy the source was extracted under, preserved end-to-end instead
-    /// of being reverse-inferred with `round(peakCount / duration)` — an
-    /// inference that is wrong for short / ceil-rounded media (one 60 fps frame
-    /// at 96 pps → 2 peaks → an inferred 120 pps). Only legacy source peaks with
-    /// no carried density fall back to that inference, which is why the fixtures
-    /// exercise both a carried-metadata source and a legacy no-metadata source.
+    /// P1-1: a source clip is reuse-eligible only with an *explicit* density that
+    /// is positive, in the plausible extractor range, and *coherent* with its peak
+    /// count (`peakCount ≈ duration × pps`). Mirrors the disk-cache header
+    /// coherence gate so an out-of-range / corrupt / incoherent density is rejected
+    /// rather than trusted, and a legacy `nil` density fails closed. Returns the
+    /// validated density, or `nil` to reject the clip (→ `.missingSourceDensity`).
+    /// The coherence band absorbs the extractor's floor/ceil rounding at short and
+    /// NTSC durations.
+    nonisolated static func validatedExplicitSourceDensity(
+        pointsPerSecond: Int?,
+        peakCount: Int,
+        duration: TimeInterval
+    ) -> Int? {
+        guard let pps = pointsPerSecond,
+              pps >= 1,
+              pps <= 100_000,
+              peakCount > 0,
+              duration.isFinite,
+              duration > 0 else {
+            return nil
+        }
+        let expected = duration * Double(pps)
+        let tolerance = max(2.0, expected * 0.02)
+        guard abs(Double(peakCount) - expected) <= tolerance else { return nil }
+        return pps
+    }
+
+    /// Output density = the source's *explicit validated* extractor-selected
+    /// `pointsPerSecond` (F5 / P1-1). This is the device peak policy the source was
+    /// extracted under, preserved end-to-end — never reverse-inferred with
+    /// `round(peakCount / duration)`, an inference that is wrong for short /
+    /// ceil-rounded media (one 60 fps frame at 96 pps → 2 peaks → an inferred 120
+    /// pps). Every `ResolvedClip` already carries a validated density (a legacy
+    /// no-PPS source fails closed at resolve time), so this simply takes the max.
     private nonisolated static func resolvedOutputPointsPerSecond(
         _ resolvedSources: [ResolvedClip]
     ) -> Int {
         var bestExplicit = 0
-        var bestInferred = 0.0
-        for clip in resolvedSources {
-            if let pps = clip.sourcePointsPerSecond, pps > 0 {
-                if pps > bestExplicit { bestExplicit = pps }
-            } else {
-                let density = Double(clip.peakCount) / clip.sourceDuration
-                if density.isFinite, density > bestInferred { bestInferred = density }
-            }
+        for clip in resolvedSources where clip.sourcePointsPerSecond > bestExplicit {
+            bestExplicit = clip.sourcePointsPerSecond
         }
-        // Explicit metadata is authoritative; the inference is a legacy fallback.
-        if bestExplicit > 0 { return bestExplicit }
-        guard bestInferred.isFinite, bestInferred > 0 else { return 0 }
-        return max(1, Int(bestInferred.rounded()))
+        return bestExplicit
     }
 
     /// Pure test seam for the F5 density resolution: explicit carried density
@@ -614,25 +651,29 @@ nonisolated enum NLECompositionWaveformSynthesizer {
         let peaks: [Float]
         let peakCount: Int
         let sourceDuration: TimeInterval
-        /// Explicit extractor-selected density carried by the source peaks (F5),
-        /// or `nil` for a legacy source that predates the metadata.
-        let sourcePointsPerSecond: Int?
+        /// Explicit, validated extractor-selected density carried by the source
+        /// peaks (F5 / P1-1). Non-optional: a clip only becomes a `ResolvedClip`
+        /// after `validatedExplicitSourceDensity` accepts a positive, in-range,
+        /// peak-count-coherent density, so reuse never reverse-infers or stretches
+        /// a legacy no-PPS array. A legacy source without density fails closed
+        /// before reaching here (`.missingSourceDensity`).
+        let sourcePointsPerSecond: Int
     }
 
-    /// Source frame → source-peak-index scale (F5). With explicit carried density
-    /// this is the source's own time-axis mapping (`sourceDuration * pps /
-    /// sourceMediaFrameCount`), which cancels the timeline↔source fps mismatch so
-    /// unedited / integer-speed spans map onto whole peak boundaries. Legacy
-    /// source peaks with no density fall back to the ceil-rounded array stretch.
+    /// Source frame → source-peak-index scale (F5 / P1-1). Always the source's own
+    /// time-axis mapping from its explicit validated density (`sourceDuration * pps
+    /// / sourceMediaFrameCount`), which cancels the timeline↔source fps mismatch so
+    /// unedited / integer-speed spans map onto whole peak boundaries. The legacy
+    /// ceil-rounded array-stretch fallback is gone: a source without a validated
+    /// density never reaches synthesis (`.missingSourceDensity`). The degenerate
+    /// guard only defends against a non-finite duration.
     private nonisolated static func sourceFrameToPeakScale(_ clip: ResolvedClip) -> Double {
-        if let pps = clip.sourcePointsPerSecond,
-           pps > 0,
-           clip.sourceDuration.isFinite,
-           clip.sourceDuration > 0,
-           clip.sourceMediaFrameCount > 0 {
-            return clip.sourceDuration * Double(pps) / Double(clip.sourceMediaFrameCount)
+        guard clip.sourceDuration.isFinite,
+              clip.sourceDuration > 0,
+              clip.sourceMediaFrameCount > 0 else {
+            return 0
         }
-        return Double(clip.peakCount) / Double(clip.sourceMediaFrameCount)
+        return clip.sourceDuration * Double(clip.sourcePointsPerSecond) / Double(clip.sourceMediaFrameCount)
     }
 
     /// Global-max normalization performed in place to avoid a second full-length

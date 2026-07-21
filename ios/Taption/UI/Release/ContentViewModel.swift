@@ -609,7 +609,10 @@ final class ContentViewModel: ObservableObject {
     var nleRetainedSourceExtractionGeneration = 0
     /// Generations that have already emitted their single retained-extraction
     /// terminal (released / cancelled), guaranteeing exactly one terminal per
-    /// generation. Bounded to the most recent handful.
+    /// generation. P1-3: no longer pruned — each generation is released exactly
+    /// once synchronously (never reclaimed by a late detached task), so a stale
+    /// generation can never re-log or re-release. One `Int` per media transfer is
+    /// negligible over a session.
     var nleRetainedSourceExtractionTerminalGenerations: Set<Int> = []
     /// Monotonic token identifying the current source-reuse task. A late
     /// completion whose token no longer matches recognizes itself as superseded
@@ -620,12 +623,17 @@ final class ContentViewModel: ObservableObject {
     /// generation's terminal synchronously (F2) instead of relying on the
     /// detached task's late completion to claim it.
     var nleSourceReuseActiveGeneration: Int?
-    /// Generations that have already emitted their single reuse terminal
-    /// (reused / fallback / superseded / cancelled), guaranteeing exactly one
-    /// terminal per generation across every exit path — success, fallback,
-    /// rejection, cancel-before-start, cancel-mid-await, cancel-during-synthesis,
-    /// project switch and supersede (F2). Bounded to the most recent handful.
-    var nleSourceReuseTerminalGenerations: Set<Int> = []
+    /// Per-attempt terminal ownership for the source-reuse task (P1-3). Each armed
+    /// reuse generation gets its own `NLEReuseTerminalLatch`, stored here and
+    /// *captured by its own task*, so the terminal state survives until that task
+    /// acknowledges (finalizes) no matter how many newer generations arm in the
+    /// meantime — it is never pruned out from under a still-running late completion
+    /// (the old `Set` + `suffix(8)` prune could drop a claimed generation, letting
+    /// a very late cancelled task reclaim a "fresh" terminal and wrongly release
+    /// the current global retained extraction). The entry is removed only once its
+    /// generation has fully finalized. The map holds only the handful of
+    /// concurrently in-flight generations.
+    var nleSourceReuseTerminalLatches: [Int: NLEReuseTerminalLatch] = [:]
     /// Set of composition build generations that have already emitted their one
     /// terminal build diagnostic (ok / error / stale / superseded). Guarantees
     /// exactly one terminal per generation: a superseded build's late completion
@@ -1263,11 +1271,14 @@ final class ContentViewModel: ObservableObject {
         waveformSpeechRegionSession.deferredStartTask?.cancel()
         waveformSpeechRegionDisplayProgressTask?.cancel()
         nleMultisourceCompositionTask?.cancel()
-        // F3: deinit cannot call the @MainActor reuse helpers, so directly cancel
-        // the owned source-reuse and retained-source-extraction task handles — the
-        // captured 30-minute extraction and AVAsset ref must not survive teardown.
+        // F3 / P1-4: deinit cannot call the @MainActor reuse helpers, so directly
+        // cancel the owned source-reuse, retained-source-extraction and readiness
+        // observation task handles — the captured 30-minute extraction, AVAsset ref
+        // and 45 s readiness observer must not survive teardown.
         nleSourceReuseTask?.cancel()
         nleRetainedSourceExtractionTask?.cancel()
+        nleMultisourceReadinessObservationTask?.cancel()
+        nleMultisourceReadinessObservationTask = nil
         nleMultisourceCompositionInFlightRequest = nil
         pendingNLEMultisourcePlaybackGeneration = nil
         pendingNLEMultisourcePlaybackPreservesSelection = false

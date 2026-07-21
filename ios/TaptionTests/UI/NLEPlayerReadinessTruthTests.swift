@@ -156,4 +156,72 @@ final class NLEPlayerReadinessTruthTests: XCTestCase {
         XCTAssertNil(terminal, "cancelled observation returns nil after cleanup")
         continuation.finish()
     }
+
+    // MARK: - P1-4 terminal-aware lifecycle teardown
+
+    /// Installs an in-flight composition build with a live readiness observation,
+    /// then drives a teardown seam. Asserts the terminal-aware path recorded exactly
+    /// one composition terminal, cancelled + nilled the readiness observation and
+    /// composition task, and cleared the in-flight request. Before P1-4 the clear
+    /// path nil-ed the composition task directly (no terminal) and left the 45 s
+    /// readiness observation running past teardown.
+    @MainActor
+    private func assertTerminalAwareTeardown(
+        _ teardown: (ContentViewModel) -> Void
+    ) async {
+        var compositionTerminals = 0
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, _ in
+            if event == "nle_multisource_composition_superseded" { compositionTerminals += 1 }
+        })
+        model.nleMultisourceCompositionGeneration = 7
+        model.nleMultisourceCompositionInFlightRequest = ContentViewModel.NLEMultisourceCompositionInFlightRequest(
+            generation: 7, cacheKey: "composition-key", reason: "build",
+            targetFrame: 0, preservesExistingSpeechRanges: false,
+            preservesExistingWaveform: false, startsPlaybackWhenReady: false,
+            preservingSelectionForEditingOnPlaybackStart: false, projectOpenTraceContext: nil
+        )
+        // Bounded stand-ins for the in-flight build + its 45 s readiness observer.
+        let compositionTask = Task<Void, Never> { try? await Task.sleep(nanoseconds: 5_000_000_000) }
+        let readinessTask = Task<Void, Never> { try? await Task.sleep(nanoseconds: 5_000_000_000) }
+        model.nleMultisourceCompositionTask = compositionTask
+        model.nleMultisourceReadinessObservationTask = readinessTask
+
+        teardown(model)
+
+        XCTAssertEqual(compositionTerminals, 1, "exactly one composition terminal recorded via the terminal-aware path")
+        XCTAssertTrue(readinessTask.isCancelled, "the 45 s readiness observation must not outlive teardown")
+        XCTAssertTrue(compositionTask.isCancelled, "the composition build task was cancelled")
+        XCTAssertNil(model.nleMultisourceReadinessObservationTask, "readiness observation handle nilled")
+        XCTAssertNil(model.nleMultisourceCompositionTask, "composition task handle nilled")
+        XCTAssertNil(model.nleMultisourceCompositionInFlightRequest, "in-flight composition request cleared")
+        await compositionTask.value
+        await readinessTask.value
+    }
+
+    func testClearNLETimelineRecordsOneCompositionTerminalAndCancelsReadiness() async {
+        await assertTerminalAwareTeardown { $0.clearNLETimeline() }
+    }
+
+    func testCloseCurrentVideoFunnelsThroughTerminalAwareTeardown() async {
+        await assertTerminalAwareTeardown { $0.closeCurrentVideo() }
+    }
+
+    func testExitEditorSessionFunnelsThroughTerminalAwareTeardown() async {
+        await assertTerminalAwareTeardown { $0.exitEditorSession() }
+    }
+
+    /// The deinit path must also cancel the readiness observation directly (it
+    /// cannot call the `@MainActor` helpers). Proven by capturing the observation
+    /// handle, releasing the model, and observing the handle was cancelled.
+    @MainActor
+    func testDeinitCancelsReadinessObservation() async {
+        let readinessTask = Task<Void, Never> { try? await Task.sleep(nanoseconds: 5_000_000_000) }
+        do {
+            let model = ContentViewModel(previewMode: false)
+            model.nleMultisourceReadinessObservationTask = readinessTask
+        }
+        // The model is released here; deinit must have cancelled the observation.
+        XCTAssertTrue(readinessTask.isCancelled, "deinit cancels the readiness observation task")
+        await readinessTask.value
+    }
 }

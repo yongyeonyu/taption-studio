@@ -430,25 +430,32 @@ extension ContentViewModel {
     }
 
     func clearNLETimeline() {
+        // F3 / P1-4: video close / editor exit / clear-all funnel through here.
+        // Tear down the owned composition build, its readiness observation, and the
+        // source-reuse task + retained source extraction through the *terminal-aware*
+        // `cancelInFlightNLEMultisourceComposition` BEFORE resetting the registry and
+        // timeline state — so the superseded build records its one terminal, the
+        // readiness observation is cancelled/nilled (it must not outlive teardown),
+        // and the retained 30-minute decode + AVAsset ref are released. The old path
+        // nil-ed the composition task directly (no terminal) and never cancelled the
+        // readiness observation. `cancelInFlightNLEMultisourceComposition` also calls
+        // `cancelInFlightNLESourceReuse` and clears the in-flight request + pending
+        // playback generation, so those are not duplicated here.
+        nleMultisourceCompositionGeneration += 1
+        cancelInFlightNLEMultisourceComposition(
+            reason: "clear_nle_timeline",
+            superseding: "clear_nle_timeline",
+            supersedingGeneration: nleMultisourceCompositionGeneration
+        )
         nleTimelineClips = []
         selectedNLEClipID = nil
         nleTimelinePrimaryFPS = FrameClockSync.defaultFPS
         pendingNLETimelineMediaOpen = nil
         clearNLERuntimeMediaRegistry()
-        // F3: video close / editor exit / clear all route through here, so cancel
-        // the owned source-reuse task and release the retained source extraction
-        // (its captured 30-minute decode + AVAsset ref) here — otherwise they can
-        // survive teardown. Also drop any stale primary-source key / task
-        // provenance so a later media open never adopts them.
-        cancelInFlightNLESourceReuse()
+        // Drop any stale primary-source key / task provenance so a later media
+        // open never adopts them.
         nlePrimarySourceWaveformCacheKey = nil
         nleActiveWaveformTaskProvenance = nil
-        nleMultisourceCompositionGeneration += 1
-        nleMultisourceCompositionTask?.cancel()
-        nleMultisourceCompositionTask = nil
-        nleMultisourceCompositionInFlightRequest = nil
-        pendingNLEMultisourcePlaybackGeneration = nil
-        pendingNLEMultisourcePlaybackPreservesSelection = false
         pendingNLEMultisourcePlaybackAfterRuntimeReattach = false
         pendingNLEMultisourcePlaybackAfterRuntimeReattachPreservesSelection = false
     }

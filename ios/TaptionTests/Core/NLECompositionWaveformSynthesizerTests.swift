@@ -16,9 +16,11 @@ final class NLECompositionWaveformSynthesizerTests: XCTestCase {
     /// Source peaks: first half quiet (0.25), second half loud (0.75); density
     /// 60 pps (600 peaks / 10 s) so source frame N ≈ peak index N.
     private var sourcePeaks: WaveformPeakResult {
+        // 600 peaks over 10 s → explicit validated 60 pps (P1-1: reuse requires it).
         WaveformPeakResult(
             waveform: (0..<mediaFrames).map { $0 < mediaFrames / 2 ? Float(0.25) : Float(0.75) },
-            duration: Double(mediaFrames) / 60.0
+            duration: Double(mediaFrames) / 60.0,
+            pointsPerSecond: 60
         )
     }
 
@@ -305,7 +307,8 @@ final class NLECompositionWaveformSynthesizerTests: XCTestCase {
         let impulseIndex = 200
         let impulseSource = WaveformPeakResult(
             waveform: (0..<mediaFrames).map { $0 == impulseIndex ? Float(1.0) : Float(0.0) },
-            duration: Double(mediaFrames) / 60.0
+            duration: Double(mediaFrames) / 60.0,
+            pointsPerSecond: 60
         )
         let c = clip(id: "c0", timeline: 0..<300, source: 0..<600)
         let synthesis = synthesize(clips: [c], totalFrames: 300) { _ in impulseSource }!
@@ -325,7 +328,8 @@ final class NLECompositionWaveformSynthesizerTests: XCTestCase {
         // Source: moderate 0.5 in [0,500), a loud 1.0 spike in [500,600).
         let spikeSource = WaveformPeakResult(
             waveform: (0..<mediaFrames).map { $0 < 500 ? Float(0.5) : Float(1.0) },
-            duration: Double(mediaFrames) / 60.0
+            duration: Double(mediaFrames) / 60.0,
+            pointsPerSecond: 60
         )
         // Trim to source [0,500): the 1.0 spike is excluded from the timeline.
         let c = clip(id: "c0", timeline: 0..<500, source: 0..<500)
@@ -352,7 +356,8 @@ final class NLECompositionWaveformSynthesizerTests: XCTestCase {
         let totalFrames = seconds * 60 // 60 fps timeline
         let source = WaveformPeakResult(
             waveform: [Float](repeating: 0.5, count: seconds * pps),
-            duration: Double(seconds)
+            duration: Double(seconds),
+            pointsPerSecond: pps
         )
         let mediaFrames = totalFrames
         let c = AISSProjectMappedClip(
@@ -392,8 +397,8 @@ final class NLECompositionWaveformSynthesizerTests: XCTestCase {
     }
 
     func testDifferentSourcesAreNotCrossReused() {
-        let quiet = WaveformPeakResult(waveform: Array(repeating: Float(0.20), count: mediaFrames), duration: 10)
-        let loud = WaveformPeakResult(waveform: Array(repeating: Float(0.90), count: mediaFrames), duration: 10)
+        let quiet = WaveformPeakResult(waveform: Array(repeating: Float(0.20), count: mediaFrames), duration: 10, pointsPerSecond: 60)
+        let loud = WaveformPeakResult(waveform: Array(repeating: Float(0.90), count: mediaFrames), duration: 10, pointsPerSecond: 60)
         let c0 = clip(id: "c0", timeline: 0..<300, source: 0..<300, instance: "inst_quiet")
         let c1 = clip(id: "c1", timeline: 300..<600, source: 0..<300, instance: "inst_loud")
         let synthesis = synthesize(clips: [c0, c1], totalFrames: 600) { $0.id == "c0" ? quiet : loud }!
@@ -419,7 +424,8 @@ final class NLECompositionWaveformSynthesizerTests: XCTestCase {
         let totalFrames = clipCount * framesPerClip
         let smallSource = WaveformPeakResult(
             waveform: (0..<framesPerClip).map { $0 < framesPerClip / 2 ? Float(0.3) : Float(0.7) },
-            duration: Double(framesPerClip) / 60.0
+            duration: Double(framesPerClip) / 60.0,
+            pointsPerSecond: 60
         )
         var clips: [AISSProjectMappedClip] = []
         clips.reserveCapacity(clipCount)
@@ -674,60 +680,208 @@ final class NLECompositionWaveformSynthesizerTests: XCTestCase {
         )
     }
 
-    // MARK: - F5 explicit-PPS frame-rate matrix vs a real PCM decode
+    // MARK: - P1-2 independent real-PCM decode oracle (NTSC, full count)
+
+    private func fullSourceClip(totalFrames: Int, duration: TimeInterval, fps: Double) -> AISSProjectMappedClip {
+        AISSProjectMappedClip(
+            id: "c0", order: 0, kind: .video, sourceURL: nil, displayName: "c0",
+            timelineStartFrame: 0, timelineEndFrame: totalFrames,
+            timelineStart: 0, timelineEnd: duration,
+            sourceFrameCount: totalFrames, sourceDuration: duration,
+            sourceStartFrame: 0, sourceEndFrame: totalFrames,
+            sourceMediaFrameCount: totalFrames, sourceMediaDuration: duration,
+            fps: fps, sourceSize: CGSize(width: 100, height: 100), sourceInstanceID: "shared"
+        )
+    }
+
+    /// Independent REAL-PCM decode oracle at production `waveformPointCount`
+    /// (**ceil**) resolution: it buckets raw PCM directly on the output time grid
+    /// (`[i/pps,(i+1)/pps)` max, final bucket clamped to `duration`), then
+    /// global-max normalizes — exactly what a real `AudioWaveformExtractor` pass
+    /// over the composition audio yields. It deliberately uses the ceil
+    /// `waveformPointCount`, **not** the floored `WaveformPeaks.downsample` count
+    /// which would silently drop the final partial bucket (the very masking P1-2
+    /// removes). It shares only `waveformPointCount` with production and never
+    /// remaps peaks, so it is a genuinely independent decode reference for the
+    /// source-remap synthesis.
+    private func realPCMDecodeCeil(
+        _ pcm: [Float], sampleRate: Int, pointsPerSecond: Int, duration: TimeInterval
+    ) -> WaveformPeakResult {
+        let pointCount = AudioWaveformExtractor.waveformPointCount(
+            duration: duration, pointsPerSecond: pointsPerSecond
+        )
+        var out = [Float](repeating: 0, count: pointCount)
+        for i in 0..<pointCount {
+            let t0 = Double(i) / Double(pointsPerSecond)
+            var t1 = Double(i + 1) / Double(pointsPerSecond)
+            if t1 > duration { t1 = duration }
+            guard t1 > t0 else { continue }
+            var lo = Int((t0 * Double(sampleRate)).rounded(.down))
+            var hi = Int((t1 * Double(sampleRate)).rounded(.up))
+            if lo < 0 { lo = 0 }
+            if hi > pcm.count { hi = pcm.count }
+            var peak: Float = 0
+            var k = lo
+            while k < hi { peak = max(peak, abs(pcm[k])); k += 1 }
+            out[i] = peak
+        }
+        if let maxPeak = out.max(), maxPeak > 0.000001 {
+            out = out.map { max(0, min(1, $0 / maxPeak)) }
+        }
+        return WaveformPeakResult(waveform: out, duration: duration, pointsPerSecond: pointsPerSecond)
+    }
 
     /// A full-source 1:1 clip at each broadcast frame rate — including the
-    /// 1000/1001 pulldowns and 96 pps device density — must map every source peak
-    /// onto exactly one output bucket via the explicit-PPS time axis (0
-    /// conservative), so a loud impulse at source peak `P` lands at output index
-    /// `P`, never floor-shifted to `P-1`. The old `peakCount / sourceMediaFrameCount`
-    /// stretch produced a fractional scale at 29.97 / 59.94 and would misplace the
-    /// impulse; the time-axis scale `sourceDuration × 96 / mediaFrames = 96 / fps`
-    /// cancels the fps↔pps mismatch exactly. The source duration is the
-    /// frame-clock (ceil-rounded) timeline duration, so the clip is a genuine
-    /// native-fps span, and the source peaks equal a real PCM decode of that span.
-    func testExplicitPPSFrameRateMatrixMapsImpulseToExactSourceIndex() {
+    /// 1000/1001 pulldowns and 96 pps device density — maps every source peak onto
+    /// exactly one output bucket via the explicit-PPS time axis (0 conservative), so
+    /// a loud impulse at source peak `P` lands at output index `P`, never
+    /// floor-shifted (the old `peakCount / sourceMediaFrameCount` stretch would
+    /// misplace it at 29.97 / 59.94). The source peaks are a REAL decode of
+    /// independently-built PCM through the production `WaveformPeaks.downsample`,
+    /// not fabricated peaks, and the whole composition is compared to the
+    /// independent time-axis oracle over the FULL output count — every bucket
+    /// including the final endpoint — with no `min()` truncation.
+    func testExplicitPPSFrameRateMatrixMapsImpulseFromRealPCMOverFullCount() {
         let rates: [(String, Double)] = [
             ("23.976", 24000.0 / 1001.0), ("24", 24), ("25", 25),
             ("29.97", 30000.0 / 1001.0), ("30", 30), ("50", 50),
             ("59.94", 60000.0 / 1001.0), ("60", 60)
         ]
         let pps = 96
+        let sampleRate = WaveformPeaks.sampleRate
         for (label, fps) in rates {
             let totalFrames = Int((5.0 * fps).rounded())              // ~5 s of frames
-            // Frame-clock timeline duration = native source duration (time-consistent).
             let sourceDuration = FrameClockSync.time(for: totalFrames, fps: fps)
-            let peakCount = max(1, Int(sourceDuration * Double(pps)))  // 96 pps source peaks
-            let impulseIndex = peakCount / 2
-            // Real per-peak signal (a "decode"): quiet floor with one loud impulse.
-            let sourceWave = (0..<peakCount).map { $0 == impulseIndex ? Float(1.0) : Float(0.2) }
-            let source = WaveformPeakResult(
-                waveform: sourceWave, duration: sourceDuration, pointsPerSecond: pps
+            let sampleCount = max(2, Int((sourceDuration * Double(sampleRate)).rounded()))
+            // Real PCM: quiet floor with one loud impulse near mid-source.
+            var pcm = [Float](repeating: 0.2, count: sampleCount)
+            pcm[sampleCount / 2] = 1.0
+            // Production decode of the source via `WaveformPeaks.downsample`, which
+            // carries the explicit 96 pps density.
+            let source = WaveformPeaks.downsample(
+                pcm, sampleRate: sampleRate, pointsPerSecond: pps, duration: sourceDuration
             )
-            let clip = AISSProjectMappedClip(
-                id: "c0", order: 0, kind: .video, sourceURL: nil, displayName: "c0",
-                timelineStartFrame: 0, timelineEndFrame: totalFrames,
-                timelineStart: 0, timelineEnd: sourceDuration,
-                sourceFrameCount: totalFrames, sourceDuration: sourceDuration,
-                sourceStartFrame: 0, sourceEndFrame: totalFrames,
-                sourceMediaFrameCount: totalFrames, sourceMediaDuration: sourceDuration,
-                fps: fps, sourceSize: CGSize(width: 100, height: 100), sourceInstanceID: "shared"
-            )
+            XCTAssertEqual(source.pointsPerSecond, pps, "\(label): source carries explicit density")
+            let clip = fullSourceClip(totalFrames: totalFrames, duration: sourceDuration, fps: fps)
             let synthesis = synthesize(clips: [clip], totalFrames: totalFrames, fps: fps) { _ in source }!
             XCTAssertEqual(synthesis.outputPointsPerSecond, pps, "\(label): output density = source 96 pps")
             XCTAssertEqual(synthesis.conservativeBucketCount, 0, "\(label): full-source 1:1 is whole-peak aligned")
             let outWave = synthesis.waveform.waveform
-            // The impulse maps to its exact source index (not floor-shifted).
-            let outMax = outWave.max() ?? 0
-            XCTAssertEqual(outMax, 1.0, accuracy: 0.0001, "\(label): impulse preserved")
-            XCTAssertEqual(outWave.firstIndex(of: outMax), impulseIndex,
-                           "\(label): impulse must land at its source index via time mapping")
-            // Whole overlap equals the real per-peak decode (normalized identically).
-            let overlap = min(outWave.count, peakCount)
-            for index in 0..<overlap {
-                XCTAssertEqual(outWave[index], sourceWave[index], accuracy: 0.02,
-                               "\(label): bucket \(index) diverged from the real decode")
+            // Full-count parity against the independent time-axis oracle — every
+            // bucket incl. the final endpoint (a gap when the source's floored count
+            // leaves the ceil-rounded last output bucket uncovered, resolved
+            // identically by both), with NO `min()` masking.
+            let oracle = referenceWaveform(
+                clips: [clip], fps: fps, totalFrames: totalFrames,
+                outputPointsPerSecond: pps
+            ) { _ in source }
+            XCTAssertEqual(outWave.count, oracle.count, "\(label): full output count incl final endpoint")
+            for index in 0..<outWave.count {
+                XCTAssertEqual(outWave[index], oracle[index], accuracy: 0.0005,
+                               "\(label): bucket \(index) diverged from the independent oracle")
             }
+            // The impulse maps to its exact source-peak index via the time axis.
+            let sourceImpulseIndex = source.waveform.firstIndex(of: source.waveform.max() ?? 0)
+            let outMax = outWave.max() ?? 0
+            XCTAssertEqual(outMax, 1.0, accuracy: 0.0001, "\(label): impulse amplitude preserved")
+            XCTAssertEqual(outWave.firstIndex(of: outMax), sourceImpulseIndex,
+                           "\(label): impulse must land at its source index via time mapping")
+        }
+    }
+
+    /// Independent full-PCM composition-decode parity at both NTSC pulldowns, over
+    /// the FULL count with no `min()` truncation. The source and the (full-source)
+    /// composition PCM are decoded independently through `WaveformPeaks.downsample`.
+    /// `totalFrames` is chosen so `duration × 96` is an integer, so the last output
+    /// bucket is a whole bucket that is compared like every other — the exact bucket
+    /// the old fabricated-peaks `min(outWave.count, peakCount)` test masked.
+    func testNTSCFullPCMCompositionDecodeParityOverFullCount() {
+        let sampleRate = WaveformPeaks.sampleRate
+        let pps = 96
+        // totalFrames = 625 → duration × 96 is integer at both NTSC rates
+        // (29.97 → 2002 points, 59.94 → 1001 points): no fractional tail bucket.
+        let cases: [(String, Double, Int)] = [
+            ("29.97", 30000.0 / 1001.0, 625),
+            ("59.94", 60000.0 / 1001.0, 625)
+        ]
+        for (label, fps, totalFrames) in cases {
+            let duration = FrameClockSync.time(for: totalFrames, fps: fps)
+            let expectedCount = AudioWaveformExtractor.waveformPointCount(
+                duration: duration, pointsPerSecond: pps
+            )
+            // duration × 96 is integer here → ceil == floor, no masked partial tail.
+            XCTAssertEqual(Double(expectedCount), (duration * Double(pps)).rounded(), accuracy: 0.5,
+                           "\(label): fixture keeps the final bucket whole for a clean full-count compare")
+            let sampleCount = expectedCount * (sampleRate / pps)   // whole samples/bucket
+            // Deterministic, per-sample-varying PCM so buckets genuinely differ.
+            var pcm = [Float](repeating: 0, count: sampleCount)
+            for i in 0..<sampleCount {
+                pcm[i] = Float((i * 41 + 7) % 100) / 100.0 * (i < sampleCount / 2 ? 0.6 : 1.0)
+            }
+            // Independent production decode of the source and the (identical, full
+            // source) composition PCM.
+            let source = WaveformPeaks.downsample(
+                pcm, sampleRate: sampleRate, pointsPerSecond: pps, duration: duration
+            )
+            let compositionDecode = WaveformPeaks.downsample(
+                pcm, sampleRate: sampleRate, pointsPerSecond: pps, duration: duration
+            )
+            let clip = fullSourceClip(totalFrames: totalFrames, duration: duration, fps: fps)
+            let synthesis = synthesize(clips: [clip], totalFrames: totalFrames, fps: fps) { _ in source }!
+            XCTAssertEqual(synthesis.outputPointsPerSecond, pps)
+            XCTAssertEqual(synthesis.conservativeBucketCount, 0, "\(label): whole-bucket full source, 0 conservative")
+            XCTAssertEqual(synthesis.waveform.waveform.count, expectedCount,
+                           "\(label): full output count, final bucket included")
+            XCTAssertEqual(synthesis.gapPointCount, 0, "\(label): no dropped bucket")
+            XCTAssertEqual(synthesis.waveform.waveform.count, compositionDecode.waveform.count)
+            for index in 0..<compositionDecode.waveform.count {
+                XCTAssertEqual(
+                    synthesis.waveform.waveform[index], compositionDecode.waveform[index], accuracy: 0.0005,
+                    "\(label): bucket \(index) (incl final \(expectedCount - 1)) diverged from the real PCM decode"
+                )
+            }
+            XCTAssertGreaterThan(synthesis.waveform.waveform[expectedCount - 1], 0.0,
+                                 "\(label): final endpoint carries a real value, not a masked 0")
+        }
+    }
+
+    /// The counterpart: with a production-parity CEIL-count source at an NTSC
+    /// duration whose `duration × 96` is FRACTIONAL, the final output bucket is a
+    /// conservative over-read of the last source peak that cannot bit-exactly
+    /// reproduce a real partial-PCM decode. The synthesizer REJECTS the whole
+    /// composition (`conservativeBucketsPresent`) so the caller decodes — it never
+    /// masks or publishes a wrong final partial endpoint.
+    func testNTSCFractionalFinalBucketRejectsToDecodeFallbackNotMasked() {
+        let sampleRate = WaveformPeaks.sampleRate
+        let pps = 96
+        let cases: [(String, Double, Int)] = [
+            ("29.97", 30000.0 / 1001.0, 150),   // ≈ 5.005 s → 96 × 5.005 = 480.48 → ceil 481
+            ("59.94", 60000.0 / 1001.0, 300)    // ≈ 5.005 s → same fractional tail
+        ]
+        for (label, fps, totalFrames) in cases {
+            let duration = FrameClockSync.time(for: totalFrames, fps: fps)
+            let expectedCount = AudioWaveformExtractor.waveformPointCount(
+                duration: duration, pointsPerSecond: pps
+            )
+            XCTAssertGreaterThan(Double(expectedCount), duration * Double(pps),
+                                 "\(label): fixture must exercise a fractional final bucket")
+            let sampleCount = max(2, Int((duration * Double(sampleRate)).rounded()))
+            var pcm = [Float](repeating: 0, count: sampleCount)
+            for i in 0..<sampleCount {
+                pcm[i] = Float((i * 41 + 7) % 100) / 100.0 * (i < sampleCount / 2 ? 0.6 : 1.0)
+            }
+            // Production-parity ceil-count source (matches AudioWaveformExtractor,
+            // which sizes peaks by ceil `waveformPointCount`).
+            let source = realPCMDecodeCeil(
+                pcm, sampleRate: sampleRate, pointsPerSecond: pps, duration: duration
+            )
+            XCTAssertEqual(source.waveform.count, expectedCount, "\(label): source at production ceil count")
+            let clip = fullSourceClip(totalFrames: totalFrames, duration: duration, fps: fps)
+            let result = NLECompositionWaveformSynthesizer.synthesizeResult(
+                clips: [clip], timelineFPS: fps, timelineTotalFrames: totalFrames
+            ) { _ in source }
+            XCTAssertEqual(result, .failure(.conservativeBucketsPresent),
+                           "\(label): fractional final bucket rejects to a decode fallback, never a masked endpoint")
         }
     }
 

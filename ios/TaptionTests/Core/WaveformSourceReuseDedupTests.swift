@@ -676,6 +676,183 @@ final class WaveformSourceReuseDedupTests: XCTestCase {
         XCTAssertEqual(terminals, 1, "exactly one terminal across synchronous cancel + late completion")
     }
 
+    // MARK: - P1-1 legacy no-PPS source fails closed to a composition decode
+
+    /// A legacy source whose peaks carry NO explicit `pointsPerSecond` must never
+    /// be synthesized/published for NLE source reuse (reverse-inferring a density
+    /// and stretching the array is knowingly-wrong timing). The reuse rejects with
+    /// the fail-closed `missingSourceDensity` reason and falls back to a real
+    /// composition decode: composition decode count ≥ 1, reuse publish 0.
+    @MainActor
+    func testLegacyNoPPSSourcePeaksRejectReuseAndFallBackToCompositionDecode() async {
+        var reusePublishes = 0
+        var compositionDecodeSchedules = 0
+        var fallbackRejections: [String] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            if event == "nle_multisource_waveform_source_reused" { reusePublishes += 1 }
+            if event == "waveform_load_started" { compositionDecodeSchedules += 1 }
+            if event == "nle_multisource_waveform_source_reuse_fallback",
+               case .string(let rejection)? = fields["rejection"] {
+                fallbackRejections.append(rejection)
+            }
+        })
+        model.nleSourceReuseEnabledOverride = true
+        let key = "photo-library:test-\(UUID().uuidString)"
+        model.nlePrimarySourceWaveformCacheKey = key
+        model.nleTimelineClips = [singleInstanceFullSpanClip(frames: 600, fps: 60)]
+        model.nleTimelinePrimaryFPS = 60
+
+        let counter = CallCounter()
+        let gate = Gate()
+        // LEGACY source peaks: no carried pointsPerSecond (predates the metadata).
+        let legacyPeaks = WaveformPeakResult(
+            waveform: (0..<600).map { $0 < 300 ? Float(0.25) : Float(0.75) }, duration: 10
+        )
+        XCTAssertNil(legacyPeaks.pointsPerSecond, "fixture models a legacy no-density source")
+        let sourceTask = gatedSourceExtraction(counter: counter, gate: gate, peaks: legacyPeaks)
+        model.waveformLoadTask = sourceTask
+        model.nleActiveWaveformTaskProvenance = NLEWaveformTaskProvenance(
+            requestID: model.waveformRequestID, sourceID: "source", cacheKey: key, kind: .primarySource
+        )
+        while await counter.count == 0 { await Task.yield() }
+        model.transferPrimarySourceExtractionOwnershipForReuseIfNeeded(reason: "placeholder")
+
+        let asset = AVURLAsset(url: makeTempFile("legacy_nopps"))
+        _ = model.attemptNLECompositionWaveformSourceReuse(
+            reason: "composition_ready", sourceID: "nle_multisource_composition",
+            compositionCacheKey: "composition-key", asset: asset,
+            waveformRequestID: model.waveformRequestID
+        )
+        await gate.open()
+        await model.nleSourceReuseTask?.value
+
+        XCTAssertEqual(reusePublishes, 0, "a legacy no-PPS source must never publish reuse timing")
+        XCTAssertGreaterThanOrEqual(compositionDecodeSchedules, 1, "reuse fell back to a real composition decode")
+        XCTAssertTrue(
+            fallbackRejections.contains(NLECompositionWaveformSynthesizer.Rejection.missingSourceDensity.rawValue),
+            "the fallback reason is the fail-closed missing-density rejection, got \(fallbackRejections)"
+        )
+        let calls = await counter.count
+        XCTAssertEqual(calls, 1, "the source still decoded exactly once")
+        XCTAssertNil(model.nleRetainedSourceExtractionTask, "retained extraction released on the reject/fallback path")
+    }
+
+    // MARK: - P1-3 per-attempt terminal ownership across many gated late completions
+
+    /// More than 17 reuse generations arm against one gated source extraction, each
+    /// superseding the previous, then all late-complete at once. Each generation
+    /// terminalizes EXACTLY once (no late completion reclaims a pruned generation to
+    /// double-terminal or wrongly release the retained extraction), only the newest
+    /// publishes, and the retained extraction is released exactly once.
+    @MainActor
+    func testManyGatedLateCompletionsTerminalizeExactlyOnceNewestPublishesDoubleReleaseZero() async {
+        var supersededTerminals = 0
+        var reusePublishes = 0
+        var extractionReleases = 0
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, _ in
+            if event == "nle_multisource_waveform_source_reuse_superseded" { supersededTerminals += 1 }
+            if event == "nle_multisource_waveform_source_reused" { reusePublishes += 1 }
+            if event == "nle_multisource_waveform_source_extraction_released" { extractionReleases += 1 }
+        })
+        model.nleSourceReuseEnabledOverride = true
+        let key = "photo-library:test-\(UUID().uuidString)"
+        model.nlePrimarySourceWaveformCacheKey = key
+        model.nleTimelineClips = [singleInstanceFullSpanClip(frames: 600, fps: 60)]
+        model.nleTimelinePrimaryFPS = 60
+
+        let counter = CallCounter()
+        let gate = Gate()
+        let peaks = WaveformPeakResult(
+            waveform: (0..<600).map { $0 < 300 ? Float(0.25) : Float(0.75) }, duration: 10, pointsPerSecond: 60
+        )
+        let sourceTask = gatedSourceExtraction(counter: counter, gate: gate, peaks: peaks)
+        model.waveformLoadTask = sourceTask
+        model.nleActiveWaveformTaskProvenance = NLEWaveformTaskProvenance(
+            requestID: model.waveformRequestID, sourceID: "source", cacheKey: key, kind: .primarySource
+        )
+        while await counter.count == 0 { await Task.yield() }
+        model.transferPrimarySourceExtractionOwnershipForReuseIfNeeded(reason: "placeholder")
+
+        let asset = AVURLAsset(url: makeTempFile("many_supersede"))
+        let attempts = 20   // > 17 gated late completions
+        var handles: [Task<Void, Never>?] = []
+        for _ in 0..<attempts {
+            _ = model.attemptNLECompositionWaveformSourceReuse(
+                reason: "composition_ready", sourceID: "nle_multisource_composition",
+                compositionCacheKey: "composition-key", asset: asset,
+                waveformRequestID: model.waveformRequestID
+            )
+            handles.append(model.nleSourceReuseTask)
+        }
+        // Each arm after the first synchronously superseded the previous active gen.
+        XCTAssertEqual(supersededTerminals, attempts - 1, "one synchronous supersede terminal per arm")
+
+        await gate.open()
+        for handle in handles { await handle?.value }
+
+        // Every generation terminalized exactly once: (attempts-1) superseded + 1
+        // published. The old suffix(8) prune would let a very late completion of a
+        // pruned generation reclaim a fresh terminal → an extra terminal here.
+        XCTAssertEqual(supersededTerminals, attempts - 1,
+                       "no extra terminal from a late completion reclaiming a pruned generation")
+        XCTAssertEqual(reusePublishes, 1, "only the newest generation publishes — publish double 0")
+        XCTAssertEqual(extractionReleases, 1, "retained extraction released exactly once — double release 0")
+        XCTAssertFalse(model.waveformPeaks.isEmpty, "the surviving newest reuse published synthesized peaks")
+        XCTAssertNil(model.nleRetainedSourceExtractionTask, "retained extraction consumed and released")
+        XCTAssertTrue(model.nleSourceReuseTerminalLatches.isEmpty,
+                      "all per-attempt latches retired after acknowledgement")
+    }
+
+    /// Identity-checked release (P1-3): a reuse that armed while it owned retained
+    /// extraction *generation 3* must NOT, when it finalizes as a late winner,
+    /// release the newer global retained extraction (*generation 5*) that a later
+    /// transfer installed — it only releases the exact holder it captured.
+    @MainActor
+    func testLateWinnerNeverReleasesNewerRetainedExtractionItDoesNotOwn() {
+        var extractionReleases = 0
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, _ in
+            if event == "nle_multisource_waveform_source_extraction_released" { extractionReleases += 1 }
+        })
+        // A newer retained extraction (generation 5, keyB) is the current global one.
+        let newerTask = Task<WaveformAsyncLoadResult, Never> {
+            WaveformAsyncLoadResult(
+                requestID: UUID(),
+                waveform: WaveformPeakResult(waveform: [0.5], duration: 1, pointsPerSecond: 60),
+                cache: .empty, elapsedMilliseconds: 0, isCancelled: false,
+                cacheHit: false, cacheSource: "x"
+            )
+        }
+        model.nleRetainedSourceExtractionTask = newerTask
+        model.nleRetainedSourceExtractionCacheKey = "keyB"
+        model.nleRetainedSourceExtractionGeneration = 5
+
+        // A reuse that armed earlier owned retained generation 3 (since superseded by
+        // 5) and now finalizes as a winner. Its identity check must refuse to touch
+        // the newer retained extraction.
+        let latch = NLEReuseTerminalLatch()
+        model.nleSourceReuseGeneration = 9
+        model.nleSourceReuseActiveGeneration = 9
+        model.nleSourceReuseTerminalLatches[9] = latch
+        let asset = AVURLAsset(url: makeTempFile("identity"))
+        model.completeNLESourceReuse(
+            generation: 9, reason: "late_winner", sourceID: "s", sourceKey: "keyA",
+            compositionCacheKey: nil, asset: asset,
+            capturedRequestID: model.waveformRequestID,
+            capturedProjectSwitchGeneration: model.projectSwitchGeneration,
+            durationHint: 10, videoFPS: 60,
+            outcome: .cancelled(phase: "after_synthesis"), wasInFlight: false,
+            reuseElapsedMilliseconds: 1, sourceAwaitElapsedMilliseconds: 1, synthesisElapsedMilliseconds: 0,
+            terminalLatch: latch, capturedRetainedExtractionGeneration: 3
+        )
+
+        XCTAssertNotNil(model.nleRetainedSourceExtractionTask,
+                        "the newer retained extraction (gen 5) must survive a late completion that owned gen 3")
+        XCTAssertEqual(model.nleRetainedSourceExtractionGeneration, 5, "newer retained generation untouched")
+        XCTAssertEqual(model.nleRetainedSourceExtractionCacheKey, "keyB")
+        XCTAssertEqual(extractionReleases, 0, "no release of a retained extraction the attempt did not own")
+        newerTask.cancel()
+    }
+
     // MARK: - F8/F10 persistent disk cache (172 800 peaks, PPS header validity)
 
     func testDiskCachePersistsCanonical172800SourcePeaksWithExplicitPPS() throws {
