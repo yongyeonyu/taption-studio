@@ -578,6 +578,15 @@ final class ContentViewModel: ObservableObject {
     /// source peaks instead of re-decoding the full composition audio.
     var nlePrimarySourceWaveformCacheKey: String?
     var nleMultisourceCompositionTask: Task<Void, Never>?
+    /// Bounded readiness observation for the current composition player item
+    /// (`currentItem.status` KVO/async), cancelled on project switch or when a
+    /// newer rebuild supersedes this one. Kept so a stale/superseded observation
+    /// never logs a late ready/timeout against the wrong generation.
+    var nleMultisourceReadinessObservationTask: Task<Void, Never>?
+    /// One-shot latch so the `AISS_NLE_WAVEFORM_SOURCE_REUSE` rollback-gate state
+    /// (ON/OFF) is recorded in the log exactly once per session, making every
+    /// device A/B run's flag state explicit before any reuse decision.
+    var nleSourceReuseFlagStateLogged = false
     var nleMultisourceCompositionInFlightRequest: NLEMultisourceCompositionInFlightRequest?
     var pendingNLEMultisourcePlaybackGeneration: Int?
     var pendingNLEMultisourcePlaybackPreservesSelection = false

@@ -85,6 +85,24 @@ private actor WaveformAsyncPeakMemoizer {
         )
     }
 
+    /// Joins an *already in-flight* extraction as a new waiter without ever
+    /// starting one. Returns `nil` when nothing is in flight for the key. The
+    /// added waiter keeps the shared extraction alive even if the original
+    /// requester cancels, so the source-reuse path can await the same decode
+    /// instead of launching a second (composition) decode of the same audio.
+    func joinInFlightExtraction(for key: String) -> SharedTask? {
+        guard var existing = inFlight[key] else { return nil }
+        let waiterID = UUID()
+        existing.waiterIDs.insert(waiterID)
+        inFlight[key] = existing
+        return SharedTask(
+            key: key,
+            extractionID: existing.id,
+            waiterID: waiterID,
+            task: existing.task
+        )
+    }
+
     func cancelWaiter(for sharedTask: SharedTask) {
         guard var existing = inFlight[sharedTask.key], existing.id == sharedTask.extractionID else {
             return
@@ -793,7 +811,11 @@ enum WaveformAsyncLoader {
         return nil
     }
 
-    private nonisolated static func cacheKey(for url: URL) -> String? {
+    /// The un-memoized file identity base for a URL (path + size + mtime). The
+    /// source-reuse path uses this exact base as its `forCacheKey:` argument so a
+    /// composition reuse joins the same in-flight extraction the raw source open
+    /// started. Single source of truth for `cacheKey(for:)`.
+    private nonisolated static func fileCacheKeyBase(for url: URL) -> String? {
         let fileURL = url.standardizedFileURL
         guard fileURL.isFileURL else {
             return nil
@@ -801,12 +823,23 @@ enum WaveformAsyncLoader {
         let resourceValues = try? fileURL.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
         let fileSize = resourceValues?.fileSize ?? 0
         let modifiedAt = Int((resourceValues?.contentModificationDate?.timeIntervalSince1970 ?? 0).rounded())
-        return memoizedCacheKey(base: [
+        return [
             "file",
             fileURL.path,
             String(fileSize),
             String(modifiedAt)
-        ].joined(separator: "|"))
+        ].joined(separator: "|")
+    }
+
+    private nonisolated static func cacheKey(for url: URL) -> String? {
+        fileCacheKeyBase(for: url).map { memoizedCacheKey(base: $0) }
+    }
+
+    /// Test hook: the same file-identity base a live source open would use, so a
+    /// test can drive `residentOrInFlightSourcePeaks(forCacheKey:)` against a
+    /// real in-flight extraction of a temp file.
+    nonisolated static func fileCacheKeyBaseForTesting(_ url: URL) -> String? {
+        fileCacheKeyBase(for: url)
     }
 
     private nonisolated static func memoizedCacheKey(
@@ -815,15 +848,33 @@ enum WaveformAsyncLoader {
         "timeline_pts_v2|\(base)"
     }
 
-    /// Returns already-resident source peaks for an explicit cache key (memory,
-    /// then disk), WITHOUT starting an extraction. Used by the NLE composition
-    /// waveform source-reuse path to synthesize timeline peaks from source peaks
-    /// instead of decoding the composition audio. Returns `nil` on a cache miss
-    /// so the caller falls back to a full decode.
-    nonisolated static func residentSourcePeaks(forCacheKey cacheKey: String) async -> WaveformPeakResult? {
-        guard !cacheKey.isEmpty else { return nil }
+    /// Source-reuse readiness for a cache key: returns resident peaks if already
+    /// extracted, OR — critically — *awaits an in-flight extraction of the same
+    /// source* rather than starting a second decode. When a project opens while
+    /// the raw source waveform is still being extracted (the common owner case),
+    /// this joins that extraction so the composition path never re-decodes the
+    /// same audio. Returns `(nil, false)` only on a true miss (neither resident
+    /// nor in flight), so the caller then falls back to a full composition
+    /// decode. `wasInFlight` is `true` when the peaks came from a joined
+    /// in-flight extraction, for bounded diagnostics.
+    nonisolated static func residentOrInFlightSourcePeaks(
+        forCacheKey cacheKey: String
+    ) async -> (peaks: WaveformPeakResult?, wasInFlight: Bool) {
+        guard !cacheKey.isEmpty else { return (nil, false) }
         let memoizedKey = memoizedCacheKey(base: cacheKey)
-        return await cachedWaveform(for: memoizedKey)?.waveform
+        if let cached = await cachedWaveform(for: memoizedKey)?.waveform {
+            return (cached, false)
+        }
+        guard let sharedTask = await WaveformAsyncPeakMemoizer.shared
+            .joinInFlightExtraction(for: memoizedKey) else {
+            return (nil, false)
+        }
+        let waveform = await awaitSharedWaveform(sharedTask)
+        guard !waveform.waveform.isEmpty else { return (nil, true) }
+        // Memoize the joined result (no-op if the original owner already stored
+        // and removed the in-flight entry); this never launches a new decode.
+        await WaveformAsyncPeakMemoizer.shared.storeCompletedResult(waveform, for: sharedTask)
+        return (waveform, true)
     }
 
     nonisolated static func resetWaveformPeakCachesForTesting(includeDisk: Bool = true) async {

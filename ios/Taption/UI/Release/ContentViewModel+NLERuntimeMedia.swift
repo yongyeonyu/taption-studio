@@ -632,6 +632,163 @@ extension ContentViewModel {
         status == .readyToPlay
     }
 
+    /// Bounded observation window for reaching a terminal `currentItem.status`
+    /// (C7). Long enough to capture the owner project-open case where the
+    /// composition player existed ~21.7 s before its item reached `.readyToPlay`
+    /// — replacing the previous 1-second poll that logged a premature "timeout".
+    static let nlePlayerReadinessObservationTimeoutSeconds: Double = 45
+
+    enum NLEPlayerReadinessOutcome: String, Equatable, Sendable {
+        case ready
+        case failed
+        case cancelled
+        case timedOut
+    }
+
+    struct NLEPlayerReadinessResolution: Equatable, Sendable {
+        let outcome: NLEPlayerReadinessOutcome
+        let elapsedSeconds: Double
+        let observedTransitionCount: Int
+    }
+
+    /// Pure reducer over time-stamped item-status transitions (C7). Records the
+    /// terminal milestone (`ready` / `failed`) at the instant it actually occurs
+    /// — even when that is far past a naive 1-second poll (the owner log reached
+    /// ready ~21.7 s in). A still-`.unknown` status never ends observation early;
+    /// only a real bounded timeout or an explicit cancel does. A terminal status
+    /// arriving after the timeout is reported as `timedOut`, not `ready`.
+    static func resolveNLEPlayerReadiness(
+        transitions: [(elapsedSeconds: Double, status: AVPlayerItem.Status)],
+        timeoutSeconds: Double,
+        cancelledAtSeconds: Double? = nil
+    ) -> NLEPlayerReadinessResolution {
+        var observed = 0
+        for transition in transitions {
+            let elapsed = transition.elapsedSeconds
+            if let cancelledAt = cancelledAtSeconds,
+               cancelledAt <= timeoutSeconds,
+               cancelledAt <= elapsed {
+                return NLEPlayerReadinessResolution(
+                    outcome: .cancelled,
+                    elapsedSeconds: cancelledAt,
+                    observedTransitionCount: observed
+                )
+            }
+            if elapsed > timeoutSeconds { break }
+            observed += 1
+            switch transition.status {
+            case .readyToPlay:
+                return NLEPlayerReadinessResolution(
+                    outcome: .ready,
+                    elapsedSeconds: elapsed,
+                    observedTransitionCount: observed
+                )
+            case .failed:
+                return NLEPlayerReadinessResolution(
+                    outcome: .failed,
+                    elapsedSeconds: elapsed,
+                    observedTransitionCount: observed
+                )
+            default:
+                continue
+            }
+        }
+        if let cancelledAt = cancelledAtSeconds, cancelledAt <= timeoutSeconds {
+            return NLEPlayerReadinessResolution(
+                outcome: .cancelled,
+                elapsedSeconds: cancelledAt,
+                observedTransitionCount: observed
+            )
+        }
+        return NLEPlayerReadinessResolution(
+            outcome: .timedOut,
+            elapsedSeconds: timeoutSeconds,
+            observedTransitionCount: observed
+        )
+    }
+
+    /// Async KVO bridge: observes `item.status` and returns the terminal status
+    /// (`.readyToPlay` / `.failed`) as soon as it arrives, or `nil` on the
+    /// bounded timeout. Unlike a fixed poll, this waits for the real milestone,
+    /// so a 21+ second ready is recorded truthfully. The observation is always
+    /// invalidated (stream termination) whichever branch wins.
+    nonisolated static func observeNLEItemStatusUntilTerminal(
+        _ item: AVPlayerItem,
+        timeoutSeconds: Double
+    ) async -> AVPlayerItem.Status? {
+        let (stream, continuation) = AsyncStream.makeStream(of: AVPlayerItem.Status.self)
+        let observation = item.observe(\.status, options: [.initial, .new]) { observed, _ in
+            continuation.yield(observed.status)
+        }
+        defer {
+            observation.invalidate()
+            continuation.finish()
+        }
+
+        return await withTaskGroup(of: AVPlayerItem.Status?.self) { group in
+            group.addTask {
+                for await status in stream {
+                    if status == .readyToPlay || status == .failed {
+                        return status
+                    }
+                }
+                return nil
+            }
+            group.addTask {
+                try? await Task.sleep(
+                    nanoseconds: UInt64(max(0, timeoutSeconds) * 1_000_000_000)
+                )
+                return nil
+            }
+            let first = await group.next() ?? nil
+            group.cancelAll()
+            return first
+        }
+    }
+
+    /// Cancels any in-flight composition build / player rebuild and releases the
+    /// pending-playback + in-flight-request + readiness-observation references,
+    /// emitting **exactly one** terminal `nle_multisource_composition_superseded`
+    /// diagnostic when there was live work to cancel (C1). Idempotent: a second
+    /// call with nothing in flight logs nothing and mutates nothing, so a project
+    /// switch followed by the next rebuild's supersede path never double-logs.
+    @discardableResult
+    func cancelInFlightNLEMultisourceComposition(
+        reason: String,
+        superseding: String,
+        supersedingGeneration: Int
+    ) -> Bool {
+        let hadTask = nleMultisourceCompositionTask != nil
+        let superseded = nleMultisourceCompositionInFlightRequest
+        let hadPendingPlayback = pendingNLEMultisourcePlaybackGeneration != nil
+        let hadReadinessObservation = nleMultisourceReadinessObservationTask != nil
+        guard hadTask || superseded != nil || hadPendingPlayback || hadReadinessObservation else {
+            return false
+        }
+        nleMultisourceCompositionTask?.cancel()
+        nleMultisourceCompositionTask = nil
+        nleMultisourceReadinessObservationTask?.cancel()
+        nleMultisourceReadinessObservationTask = nil
+        logAutomation(
+            "nle_multisource_composition_superseded",
+            fields: [
+                "superseded_generation": .int(superseded?.generation ?? -1),
+                "superseded_reason": .string(superseded?.reason ?? "none"),
+                "superseding_generation": .int(supersedingGeneration),
+                "superseding_reason": .string(reason),
+                "superseding_source": .string(superseding),
+                "had_in_flight_task": .bool(hadTask),
+                "had_pending_playback": .bool(hadPendingPlayback),
+                "had_readiness_observation": .bool(hadReadinessObservation),
+                "status": .string("cancelled")
+            ]
+        )
+        nleMultisourceCompositionInFlightRequest = nil
+        pendingNLEMultisourcePlaybackGeneration = nil
+        pendingNLEMultisourcePlaybackPreservesSelection = false
+        return true
+    }
+
     static func nlePlayerTimeControlStatus(_ status: AVPlayer.TimeControlStatus?) -> String {
         switch status {
         case .paused?:
@@ -857,6 +1014,17 @@ extension ContentViewModel {
         // Capture the project-switch token so a completion that lands after the
         // user has switched to a different project publishes nothing (C1).
         let rebuildProjectSwitchGeneration = projectSwitchGeneration
+        // Cancel + terminally diagnose the previous-project / previous-edit
+        // composition work this rebuild supersedes, releasing its task, pending
+        // playback and readiness observation before we arm the new generation
+        // (C1: exactly one terminal diagnostic per superseded build). Done before
+        // the new pending-playback/in-flight refs are set below so we never clear
+        // this rebuild's own state.
+        cancelInFlightNLEMultisourceComposition(
+            reason: reason,
+            superseding: "player_rebuild",
+            supersedingGeneration: generation
+        )
         if startsPlaybackWhenReady {
             pendingNLEMultisourcePlaybackGeneration = generation
             pendingNLEMultisourcePlaybackPreservesSelection = preservingSelectionForEditingOnPlaybackStart
@@ -876,24 +1044,8 @@ extension ContentViewModel {
             videoClips.map { "\($0.timelineTrackType)|\($0.timelineTrackOrder)|\($0.timelineTrackID)" }
         ).count
         let startedAt = ProcessInfo.processInfo.systemUptime
-        // Terminal diagnostic for the previous-project / previous-edit composition
-        // task this rebuild supersedes. The prior cancel was silent, so an
-        // orphaned composition/player build (e.g. a project switched away before
-        // its player reached readyToPlay) left no terminal event in the log.
-        if let superseded = nleMultisourceCompositionInFlightRequest {
-            logAutomation(
-                "nle_multisource_composition_superseded",
-                fields: [
-                    "superseded_generation": .int(superseded.generation),
-                    "superseded_reason": .string(superseded.reason),
-                    "superseding_generation": .int(generation),
-                    "superseding_reason": .string(reason),
-                    "had_in_flight_task": .bool(nleMultisourceCompositionTask != nil),
-                    "status": .string("cancelled")
-                ]
-            )
-        }
-        nleMultisourceCompositionTask?.cancel()
+        // The previous build was already cancelled + terminally diagnosed above
+        // (cancelInFlightNLEMultisourceComposition); arm the new in-flight request.
         nleMultisourceCompositionInFlightRequest = NLEMultisourceCompositionInFlightRequest(
             generation: generation,
             cacheKey: compositionCacheKey,
@@ -985,6 +1137,10 @@ extension ContentViewModel {
                                 "status": .string("stale_project_result_ignored")
                             ], context: projectOpenTraceContext)
                         )
+                        // C6: generation-safe cleanup of every ref this stale
+                        // result owns — pending playback and the in-flight request
+                        // — so a superseded completion leaves nothing dangling.
+                        self.clearPendingNLEMultisourcePlaybackRequest(generation: generation)
                         self.clearNLEMultisourceCompositionInFlightRequest(generation: generation)
                         return
                     }
@@ -999,6 +1155,10 @@ extension ContentViewModel {
                                 "status": .string("stale_result_ignored")
                             ], context: projectOpenTraceContext)
                         )
+                        // C6: generation-safe cleanup of every ref this stale
+                        // result owns — pending playback and the in-flight request
+                        // — so a superseded completion leaves nothing dangling.
+                        self.clearPendingNLEMultisourcePlaybackRequest(generation: generation)
                         self.clearNLEMultisourceCompositionInFlightRequest(generation: generation)
                         return
                     }
@@ -1177,44 +1337,38 @@ extension ContentViewModel {
             return
         }
 
-        Task { @MainActor [weak self, weak item] in
-            for attempt in 1...10 {
-                try? await Task.sleep(nanoseconds: 100_000_000)
-                guard let self,
-                      let item,
-                      self.nleMultisourceCompositionGeneration == generation,
-                      self.player?.currentItem === item else {
-                    return
-                }
-                let itemStatus = Self.nlePlayerItemStatus(item.status)
-                if itemStatus != "unknown" {
-                    self.logAutomation(
-                        "nle_multisource_player_ready",
-                        fields: self.fieldsWithProjectOpenTrace([
-                            "reason": .string(reason),
-                            "generation": .int(generation),
-                            "clip_count": .int(clipCount),
-                            "target_frame": .int(targetFrame),
-                            "is_player_ready": .bool(itemStatus == "ready_to_play"),
-                            "player_ready": .bool(itemStatus == "ready_to_play"),
-                            "item_status": .string(itemStatus),
-                            "time_control_status": .string(Self.nlePlayerTimeControlStatus(self.player?.timeControlStatus)),
-                            "reason_for_waiting": .string(self.player?.reasonForWaitingToPlay?.rawValue ?? "none"),
-                            "ready_probe_attempt": .int(attempt),
-                            "status": .string(itemStatus == "ready_to_play" ? "ready" : "not_ready")
-                        ], context: projectOpenTraceContext)
-                    )
-                    return
-                }
-            }
-
-            guard let self,
-                  let item,
+        // C7: observe the real `currentItem.status` milestone via KVO (async
+        // bridge) up to a bounded 45-second window, instead of a 1-second poll
+        // that logged a premature "timeout". A 21+ second ready is recorded as a
+        // terminal `ready`; only a genuine timeout or a supersede/cancel ends it.
+        let startUptime = ProcessInfo.processInfo.systemUptime
+        let timeoutSeconds = Self.nlePlayerReadinessObservationTimeoutSeconds
+        nleMultisourceReadinessObservationTask?.cancel()
+        nleMultisourceReadinessObservationTask = Task { @MainActor [weak self, weak item] in
+            guard let item else { return }
+            let terminalStatus = await Self.observeNLEItemStatusUntilTerminal(
+                item,
+                timeoutSeconds: timeoutSeconds
+            )
+            guard !Task.isCancelled,
+                  let self,
                   self.nleMultisourceCompositionGeneration == generation,
                   self.player?.currentItem === item else {
                 return
             }
+            let elapsedMS = Int(
+                max(0, ProcessInfo.processInfo.systemUptime - startUptime) * 1000
+            )
             let itemStatus = Self.nlePlayerItemStatus(item.status)
+            let status: String
+            switch terminalStatus {
+            case .readyToPlay?:
+                status = "ready"
+            case .failed?:
+                status = "failed"
+            default:
+                status = "timeout"
+            }
             self.logAutomation(
                 "nle_multisource_player_ready",
                 fields: self.fieldsWithProjectOpenTrace([
@@ -1227,10 +1381,13 @@ extension ContentViewModel {
                     "item_status": .string(itemStatus),
                     "time_control_status": .string(Self.nlePlayerTimeControlStatus(self.player?.timeControlStatus)),
                     "reason_for_waiting": .string(self.player?.reasonForWaitingToPlay?.rawValue ?? "none"),
-                    "ready_probe_attempt": .int(10),
-                    "status": .string("timeout")
+                    "observation": .string("status_kvo"),
+                    "observation_timeout_seconds": .double(timeoutSeconds),
+                    "ready_elapsed_ms": .int(elapsedMS),
+                    "status": .string(status)
                 ], context: projectOpenTraceContext)
             )
+            self.nleMultisourceReadinessObservationTask = nil
         }
     }
 

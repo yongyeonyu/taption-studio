@@ -1147,6 +1147,15 @@ extension ContentViewModel {
 
         func beginMediaLoadSession() -> MediaLoadSessionContext {
             projectSwitchGeneration &+= 1
+            // C1: a project/media switch immediately cancels and terminally
+            // diagnoses any in-flight composition build / player rebuild from the
+            // outgoing project, releasing its task, pending playback and readiness
+            // observation now — not lazily when the next rebuild happens to run.
+            cancelInFlightNLEMultisourceComposition(
+                reason: "media_load_session",
+                superseding: "project_switch",
+                supersedingGeneration: projectSwitchGeneration
+            )
             // A new switch invalidates any prior primary source-peak key; it is
             // re-set only when a source with a known peak-cache key is attached.
             nlePrimarySourceWaveformCacheKey = nil
@@ -1453,6 +1462,25 @@ extension ContentViewModel {
             asset: AVAsset,
             waveformRequestID: UUID
         ) -> Bool {
+            // C8 rollback gate: record the single feature-flag state once per
+            // session so every device A/B run shows ON/OFF explicitly in the log.
+            // Default is OFF (safe installed-app behavior); the reuse path stays
+            // fully inert until AISS_NLE_WAVEFORM_SOURCE_REUSE is enabled, and the
+            // 421 AISS_WAVEFORM_PARALLEL_DECODE flag + serial fallback are
+            // untouched by this gate.
+            if !nleSourceReuseFlagStateLogged {
+                nleSourceReuseFlagStateLogged = true
+                logAutomation(
+                    "nle_multisource_waveform_source_reuse_flag",
+                    fields: [
+                        "enabled": .bool(NLECompositionWaveformSynthesizer.isSourceReuseEnabled),
+                        "flag": .string("AISS_NLE_WAVEFORM_SOURCE_REUSE"),
+                        "status": .string(
+                            NLECompositionWaveformSynthesizer.isSourceReuseEnabled ? "on" : "off"
+                        )
+                    ]
+                )
+            }
             guard NLECompositionWaveformSynthesizer.isSourceReuseEnabled,
                   let sourceKey = nlePrimarySourceWaveformCacheKey else {
                 return false
@@ -1471,18 +1499,35 @@ extension ContentViewModel {
             let timelineTotalFrames = max(videoState.totalFrames, nleTimelineTotalFrames)
             let capturedRequestID = waveformRequestID
             Task { [weak self] in
-                let residentSourcePeaks = await WaveformAsyncLoader.residentSourcePeaks(
+                // C2: reuse resident source peaks, OR await an in-flight source
+                // extraction of the same audio instead of starting a second
+                // (composition) decode. A true miss returns nil peaks so we fall
+                // back to the full composition decode below.
+                let resolved = await WaveformAsyncLoader.residentOrInFlightSourcePeaks(
                     forCacheKey: sourceKey
                 )
+                // C5: synthesize OFF the main actor — the reducer is pure and
+                // O(points + clips), so even a 30-min / 300-clip project never
+                // stalls the main actor. Only publishing happens on main.
+                let synthesisResult: Result<
+                    NLECompositionWaveformSynthesizer.Synthesis,
+                    NLECompositionWaveformSynthesizer.Rejection
+                >?
+                if let residentSourcePeaks = resolved.peaks {
+                    synthesisResult = await Task.detached {
+                        NLECompositionWaveformSynthesizer.synthesizeResult(
+                            clips: clips,
+                            timelineFPS: timelineFPS,
+                            timelineTotalFrames: timelineTotalFrames,
+                            sourcePeaks: { _ in residentSourcePeaks }
+                        )
+                    }.value
+                } else {
+                    synthesisResult = nil
+                }
                 await MainActor.run { [weak self] in
                     guard let self, self.waveformRequestID == capturedRequestID else { return }
-                    if let residentSourcePeaks,
-                       let synthesis = NLECompositionWaveformSynthesizer.synthesize(
-                        clips: clips,
-                        timelineFPS: timelineFPS,
-                        timelineTotalFrames: timelineTotalFrames,
-                        sourcePeaks: { _ in residentSourcePeaks }
-                       ) {
+                    if case .success(let synthesis)? = synthesisResult {
                         let result = WaveformAsyncLoader.makeResult(
                             requestID: capturedRequestID,
                             sourceID: sourceID,
@@ -1500,21 +1545,31 @@ extension ContentViewModel {
                             fields: [
                                 "reason": .string(reason),
                                 "source_cache_key": .string(sourceKey),
+                                "source_awaited_in_flight": .bool(resolved.wasInFlight),
                                 "reused_clip_count": .int(synthesis.reusedClipCount),
                                 "gap_point_count": .int(synthesis.gapPointCount),
                                 "peak_count": .int(synthesis.waveform.waveform.count),
                                 "last_audible_point_index": .int(synthesis.lastAudiblePointIndex),
+                                "synthesis_complexity_steps": .int(synthesis.complexitySteps),
                                 "status": .string("synthesized_from_source")
                             ]
                         )
                         self.applyWaveformLoadResult(result, filename: sourceID)
                     } else {
+                        let rejection: String
+                        if case .failure(let reason)? = synthesisResult {
+                            rejection = reason.rawValue
+                        } else {
+                            rejection = "source_peaks_unavailable"
+                        }
                         self.logAutomation(
                             "nle_multisource_waveform_source_reuse_fallback",
                             fields: [
                                 "reason": .string(reason),
                                 "source_cache_key": .string(sourceKey),
-                                "resident_source_peaks": .bool(residentSourcePeaks != nil),
+                                "resident_source_peaks": .bool(resolved.peaks != nil),
+                                "source_awaited_in_flight": .bool(resolved.wasInFlight),
+                                "rejection": .string(rejection),
                                 "status": .string("decoding_composition")
                             ]
                         )
