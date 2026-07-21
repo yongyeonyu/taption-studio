@@ -4,6 +4,19 @@ import AVFoundation
 import Photos
 import os
 
+/// Off-main-actor outcome of the NLE composition waveform source-reuse task, so
+/// all validation / synthesis crosses back to the main actor as a single
+/// `Sendable` value the publisher switches on (C3).
+nonisolated enum NLESourceReuseOutcome: Sendable {
+    case synthesized(NLECompositionWaveformSynthesizer.Synthesis)
+    /// The source peaks were neither resident nor obtainable from an in-flight
+    /// extraction (a true miss or an empty / no-audio source) — decode instead.
+    case missingSource(wasInFlight: Bool)
+    /// Synthesis was rejected for a precise reason (overlap, missing, degenerate,
+    /// multi-instance) — decode instead.
+    case rejected(String)
+}
+
 struct WaveformProgressApplicationState: Equatable {
     // Relaxed with WaveformProgressPublishPolicy: partial waveforms apply
     // early and often so the track fills in visibly instead of appearing
@@ -1156,6 +1169,11 @@ extension ContentViewModel {
                 superseding: "project_switch",
                 supersedingGeneration: projectSwitchGeneration
             )
+            // C1: a project switch also cancels and releases the owned
+            // source-reuse task immediately (its captured project-switch
+            // generation is now stale), so a previous project's source/reuse
+            // work and its captured asset ref are dropped now, not lazily.
+            cancelInFlightNLESourceReuse()
             // A new switch invalidates any prior primary source-peak key; it is
             // re-set only when a source with a known peak-cache key is attached.
             nlePrimarySourceWaveformCacheKey = nil
@@ -1462,22 +1480,25 @@ extension ContentViewModel {
             asset: AVAsset,
             waveformRequestID: UUID
         ) -> Bool {
-            // C8 rollback gate: record the single feature-flag state once per
-            // session so every device A/B run shows ON/OFF explicitly in the log.
-            // Default is OFF (safe installed-app behavior); the reuse path stays
-            // fully inert until AISS_NLE_WAVEFORM_SOURCE_REUSE is enabled, and the
-            // 421 AISS_WAVEFORM_PARALLEL_DECODE flag + serial fallback are
-            // untouched by this gate.
+            // C5/C8 rollback gate: record the resolved feature-flag state once
+            // per session — raw value, source (absent-default vs environment),
+            // effective bool, and whether the raw value was invalid — so every
+            // device A/B run shows exactly how the flag was interpreted. Default
+            // is OFF; the reuse path stays fully inert until the flag is enabled,
+            // and the 421 AISS_WAVEFORM_PARALLEL_DECODE flag + serial fallback
+            // are untouched.
             if !nleSourceReuseFlagStateLogged {
                 nleSourceReuseFlagStateLogged = true
+                let flag = NLECompositionWaveformSynthesizer.sourceReuseFlag
                 logAutomation(
                     "nle_multisource_waveform_source_reuse_flag",
                     fields: [
-                        "enabled": .bool(NLECompositionWaveformSynthesizer.isSourceReuseEnabled),
                         "flag": .string("AISS_NLE_WAVEFORM_SOURCE_REUSE"),
-                        "status": .string(
-                            NLECompositionWaveformSynthesizer.isSourceReuseEnabled ? "on" : "off"
-                        )
+                        "raw": .string(flag.rawValue ?? "absent"),
+                        "source": .string(flag.source.rawValue),
+                        "effective": .bool(flag.effective),
+                        "invalid_raw": .bool(flag.isInvalidRaw),
+                        "status": .string(flag.statusDescription)
                     ]
                 )
             }
@@ -1485,56 +1506,109 @@ extension ContentViewModel {
                   let sourceKey = nlePrimarySourceWaveformCacheKey else {
                 return false
             }
+            // Cheap main-actor captures only. All heavy validation / filter /
+            // Set / sort / synthesis run off the main actor below (C3).
             let clips = nleTimelineClips
-            let videoClips = clips.filter {
-                $0.kind == .video && $0.timelineEndFrame > $0.timelineStartFrame
-            }
-            let sourceInstanceIDs = Set(videoClips.map { $0.sourceInstanceID })
-            // Only the single-media-instance case is safe to reuse from one
-            // resident source; multi-source/multi-instance compositions decode.
-            guard !videoClips.isEmpty, sourceInstanceIDs.count == 1 else {
-                return false
-            }
             let timelineFPS = nleTimelinePrimaryFPS
             let timelineTotalFrames = max(videoState.totalFrames, nleTimelineTotalFrames)
             let capturedRequestID = waveformRequestID
-            Task { [weak self] in
-                // C2: reuse resident source peaks, OR await an in-flight source
-                // extraction of the same audio instead of starting a second
-                // (composition) decode. A true miss returns nil peaks so we fall
-                // back to the full composition decode below.
+            let capturedProjectSwitchGeneration = projectSwitchGeneration
+            let durationHint = videoState.duration
+            let videoFPS = videoState.fps
+
+            // C1: owned, generation-scoped task handle (never a bare Task). A new
+            // reuse supersedes and cancels the prior one; project switch /
+            // composition supersede cancel it via cancelInFlightNLESourceReuse.
+            nleSourceReuseGeneration &+= 1
+            let reuseGeneration = nleSourceReuseGeneration
+            nleSourceReuseTask?.cancel()
+            nleSourceReuseTask = Task { [weak self] in
+                // C2: reuse resident source peaks, OR await (join) an in-flight
+                // source extraction of the same audio instead of starting a
+                // second (composition) decode. This join holds a waiter, so the
+                // source extraction survives even if the presentation/placeholder
+                // path cancels the original source waiter — the source extraction
+                // is thereby kept separate from the presentation task.
                 let resolved = await WaveformAsyncLoader.residentOrInFlightSourcePeaks(
                     forCacheKey: sourceKey
                 )
-                // C5: synthesize OFF the main actor — the reducer is pure and
-                // O(points + clips), so even a 30-min / 300-clip project never
-                // stalls the main actor. Only publishing happens on main.
-                let synthesisResult: Result<
-                    NLECompositionWaveformSynthesizer.Synthesis,
-                    NLECompositionWaveformSynthesizer.Rejection
-                >?
-                if let residentSourcePeaks = resolved.peaks {
-                    synthesisResult = await Task.detached {
-                        NLECompositionWaveformSynthesizer.synthesizeResult(
-                            clips: clips,
-                            timelineFPS: timelineFPS,
-                            timelineTotalFrames: timelineTotalFrames,
-                            sourcePeaks: { _ in residentSourcePeaks }
-                        )
-                    }.value
-                } else {
-                    synthesisResult = nil
-                }
+                // C3/C5: validate single-instance + filter + Set + synthesize OFF
+                // the main actor. The reducer is O(clips log clips + points +
+                // mapped source samples), so even a 30-min / 300-clip project
+                // never stalls the main actor. Only publishing happens on main.
+                let outcome = await Task.detached { () -> NLESourceReuseOutcome in
+                    let videoClips = clips.filter {
+                        $0.kind == .video && $0.timelineEndFrame > $0.timelineStartFrame
+                    }
+                    let sourceInstanceIDs = Set(videoClips.map { $0.sourceInstanceID })
+                    // Only the single-media-instance case is safe to reuse from
+                    // one resident source; multi-source/instance compositions
+                    // decode.
+                    guard !videoClips.isEmpty, sourceInstanceIDs.count == 1 else {
+                        return .rejected("multi_instance_or_empty")
+                    }
+                    guard let residentSourcePeaks = resolved.peaks else {
+                        // True miss (neither resident nor an in-flight decode) or
+                        // an empty / no-audio source result: fall back to decode.
+                        return .missingSource(wasInFlight: resolved.wasInFlight)
+                    }
+                    switch NLECompositionWaveformSynthesizer.synthesizeResult(
+                        clips: clips,
+                        timelineFPS: timelineFPS,
+                        timelineTotalFrames: timelineTotalFrames,
+                        sourcePeaks: { _ in residentSourcePeaks }
+                    ) {
+                    case .success(let synthesis):
+                        return .synthesized(synthesis)
+                    case .failure(let rejection):
+                        return .rejected(rejection.rawValue)
+                    }
+                }.value
+
                 await MainActor.run { [weak self] in
-                    guard let self, self.waveformRequestID == capturedRequestID else { return }
-                    if case .success(let synthesis)? = synthesisResult {
+                    guard let self else { return }
+                    // C1 terminal-once: a superseded / project-switched / cancelled
+                    // reuse task neither publishes nor re-decodes; it emits exactly
+                    // one terminal `superseded` diagnostic and releases the handle
+                    // it still owns. The staleness decision is a pure seam so the
+                    // "join during A→B switch" ownership contract is provable.
+                    let isStale = ContentViewModel.nleSourceReusePublishIsStale(
+                        cancelled: Task.isCancelled,
+                        capturedReuseGeneration: reuseGeneration,
+                        currentReuseGeneration: self.nleSourceReuseGeneration,
+                        capturedRequestID: capturedRequestID,
+                        currentRequestID: self.waveformRequestID,
+                        capturedProjectSwitchGeneration: capturedProjectSwitchGeneration,
+                        currentProjectSwitchGeneration: self.projectSwitchGeneration
+                    )
+                    if isStale {
+                        self.logAutomation(
+                            "nle_multisource_waveform_source_reuse_superseded",
+                            fields: [
+                                "reason": .string(reason),
+                                "source_cache_key": .string(sourceKey),
+                                "reuse_generation": .int(reuseGeneration),
+                                "current_reuse_generation": .int(self.nleSourceReuseGeneration),
+                                "project_switch_generation": .int(capturedProjectSwitchGeneration),
+                                "current_project_switch_generation": .int(self.projectSwitchGeneration),
+                                "cancelled": .bool(Task.isCancelled),
+                                "status": .string("superseded_before_publish")
+                            ]
+                        )
+                        if self.nleSourceReuseGeneration == reuseGeneration {
+                            self.nleSourceReuseTask = nil
+                        }
+                        return
+                    }
+                    switch outcome {
+                    case .synthesized(let synthesis):
                         let result = WaveformAsyncLoader.makeResult(
                             requestID: capturedRequestID,
                             sourceID: sourceID,
-                            durationHint: self.videoState.duration > 0
-                                ? self.videoState.duration
+                            durationHint: durationHint > 0
+                                ? durationHint
                                 : synthesis.waveform.duration,
-                            fps: self.videoState.fps,
+                            fps: videoFPS,
                             waveform: synthesis.waveform,
                             elapsedMilliseconds: 0,
                             cacheHit: true,
@@ -1549,29 +1623,36 @@ extension ContentViewModel {
                                 "reused_clip_count": .int(synthesis.reusedClipCount),
                                 "gap_point_count": .int(synthesis.gapPointCount),
                                 "peak_count": .int(synthesis.waveform.waveform.count),
+                                "output_points_per_second": .int(synthesis.outputPointsPerSecond),
+                                "sorted_clip_count": .int(synthesis.sortedClipCount),
+                                "source_sample_reads": .int(synthesis.sourceSampleReads),
                                 "last_audible_point_index": .int(synthesis.lastAudiblePointIndex),
                                 "synthesis_complexity_steps": .int(synthesis.complexitySteps),
                                 "status": .string("synthesized_from_source")
                             ]
                         )
                         self.applyWaveformLoadResult(result, filename: sourceID)
-                    } else {
-                        let rejection: String
-                        if case .failure(let reason)? = synthesisResult {
-                            rejection = reason.rawValue
-                        } else {
-                            rejection = "source_peaks_unavailable"
-                        }
-                        self.logAutomation(
-                            "nle_multisource_waveform_source_reuse_fallback",
-                            fields: [
-                                "reason": .string(reason),
-                                "source_cache_key": .string(sourceKey),
-                                "resident_source_peaks": .bool(resolved.peaks != nil),
-                                "source_awaited_in_flight": .bool(resolved.wasInFlight),
-                                "rejection": .string(rejection),
-                                "status": .string("decoding_composition")
-                            ]
+                    case .missingSource(let wasInFlight):
+                        self.logNLESourceReuseFallback(
+                            reason: reason,
+                            sourceKey: sourceKey,
+                            residentSourcePeaks: false,
+                            wasInFlight: wasInFlight,
+                            rejection: "source_peaks_unavailable"
+                        )
+                        self.scheduleWaveformLoad(
+                            from: asset,
+                            sourceID: sourceID,
+                            cacheKey: compositionCacheKey,
+                            requestID: capturedRequestID
+                        )
+                    case .rejected(let rejection):
+                        self.logNLESourceReuseFallback(
+                            reason: reason,
+                            sourceKey: sourceKey,
+                            residentSourcePeaks: resolved.peaks != nil,
+                            wasInFlight: resolved.wasInFlight,
+                            rejection: rejection
                         )
                         self.scheduleWaveformLoad(
                             from: asset,
@@ -1580,9 +1661,64 @@ extension ContentViewModel {
                             requestID: capturedRequestID
                         )
                     }
+                    self.nleSourceReuseTask = nil
                 }
             }
             return true
+        }
+
+        /// Pure staleness seam for the owned source-reuse task's publish gate
+        /// (C1). A reuse result must not publish (and instead emits its one
+        /// `superseded` terminal) when the task was cancelled, a newer reuse
+        /// superseded it (`reuseGeneration`), the waveform request moved on
+        /// (`requestID`), or the project switched (`projectSwitchGeneration`).
+        /// Extracted so "join during an A→B project switch" and supersede
+        /// ownership are provable without a live ContentViewModel.
+        nonisolated static func nleSourceReusePublishIsStale(
+            cancelled: Bool,
+            capturedReuseGeneration: Int,
+            currentReuseGeneration: Int,
+            capturedRequestID: UUID,
+            currentRequestID: UUID,
+            capturedProjectSwitchGeneration: Int,
+            currentProjectSwitchGeneration: Int
+        ) -> Bool {
+            cancelled
+                || capturedReuseGeneration != currentReuseGeneration
+                || capturedRequestID != currentRequestID
+                || capturedProjectSwitchGeneration != currentProjectSwitchGeneration
+        }
+
+        /// Terminal fallback diagnostic for the reuse task: reuse did not apply
+        /// (missing/mismatched source or a rejected synthesis) so the full
+        /// composition decode runs instead.
+        func logNLESourceReuseFallback(
+            reason: String,
+            sourceKey: String,
+            residentSourcePeaks: Bool,
+            wasInFlight: Bool,
+            rejection: String
+        ) {
+            logAutomation(
+                "nle_multisource_waveform_source_reuse_fallback",
+                fields: [
+                    "reason": .string(reason),
+                    "source_cache_key": .string(sourceKey),
+                    "resident_source_peaks": .bool(residentSourcePeaks),
+                    "source_awaited_in_flight": .bool(wasInFlight),
+                    "rejection": .string(rejection),
+                    "status": .string("decoding_composition")
+                ]
+            )
+        }
+
+        /// Cancels and releases the owned source-reuse task on a project switch
+        /// or composition supersede (C1). The cancelled task emits its single
+        /// `superseded` terminal when it lands; the handle is released here so no
+        /// stale source/reuse work or captured asset ref lingers.
+        func cancelInFlightNLESourceReuse() {
+            nleSourceReuseTask?.cancel()
+            nleSourceReuseTask = nil
         }
 
         func updateSpeechRegionLoadProgress(requestID: UUID, progress: Double) {

@@ -724,10 +724,30 @@ extension ContentViewModel {
             observation.invalidate()
             continuation.finish()
         }
+        return await awaitTerminalItemStatus(statuses: stream, timeoutSeconds: timeoutSeconds)
+    }
 
-        return await withTaskGroup(of: AVPlayerItem.Status?.self) { group in
+    /// Injectable async seam under the KVO bridge (C4). Consumes item-status
+    /// transitions from `statuses` and returns the terminal
+    /// (`.readyToPlay` / `.failed`) as soon as it arrives, or `nil` when the
+    /// bounded timeout elapses first or the stream finishes with no terminal
+    /// (the item was replaced / invalidated). The production path feeds a
+    /// KVO-backed stream and a real sleep; a test feeds a synthetic stream and an
+    /// injected `sleep` to verify ready-21.7s, failed, 45s-timeout, item
+    /// replacement and cancel cleanup deterministically — the same seam, not a
+    /// parallel mock.
+    nonisolated static func awaitTerminalItemStatus(
+        statuses: AsyncStream<AVPlayerItem.Status>,
+        timeoutSeconds: Double,
+        sleep: @Sendable @escaping (Double) async -> Void = { seconds in
+            try? await Task.sleep(
+                nanoseconds: UInt64(max(0, seconds) * 1_000_000_000)
+            )
+        }
+    ) async -> AVPlayerItem.Status? {
+        await withTaskGroup(of: AVPlayerItem.Status?.self) { group in
             group.addTask {
-                for await status in stream {
+                for await status in statuses {
                     if status == .readyToPlay || status == .failed {
                         return status
                     }
@@ -735,9 +755,7 @@ extension ContentViewModel {
                 return nil
             }
             group.addTask {
-                try? await Task.sleep(
-                    nanoseconds: UInt64(max(0, timeoutSeconds) * 1_000_000_000)
-                )
+                await sleep(timeoutSeconds)
                 return nil
             }
             let first = await group.next() ?? nil
@@ -758,6 +776,11 @@ extension ContentViewModel {
         superseding: String,
         supersedingGeneration: Int
     ) -> Bool {
+        // C1: a composition supersede also cancels the owned source-reuse task,
+        // since its resident/in-flight peaks would publish against the old
+        // waveform request. Done unconditionally (before the has-work guard) so
+        // a stale reuse is dropped even when no composition build is in flight.
+        cancelInFlightNLESourceReuse()
         let hadTask = nleMultisourceCompositionTask != nil
         let superseded = nleMultisourceCompositionInFlightRequest
         let hadPendingPlayback = pendingNLEMultisourcePlaybackGeneration != nil
@@ -769,23 +792,68 @@ extension ContentViewModel {
         nleMultisourceCompositionTask = nil
         nleMultisourceReadinessObservationTask?.cancel()
         nleMultisourceReadinessObservationTask = nil
-        logAutomation(
-            "nle_multisource_composition_superseded",
-            fields: [
-                "superseded_generation": .int(superseded?.generation ?? -1),
-                "superseded_reason": .string(superseded?.reason ?? "none"),
-                "superseding_generation": .int(supersedingGeneration),
-                "superseding_reason": .string(reason),
-                "superseding_source": .string(superseding),
-                "had_in_flight_task": .bool(hadTask),
-                "had_pending_playback": .bool(hadPendingPlayback),
-                "had_readiness_observation": .bool(hadReadinessObservation),
-                "status": .string("cancelled")
-            ]
-        )
+        // C4 terminal-once: mark the superseded build's generation terminal so
+        // its late completion (stale / failed / cancelled) does not emit a second
+        // `rebuild_*` terminal. If it was already terminal (e.g. it just finished
+        // ok before this supersede), do not emit a duplicate `superseded` either.
+        if let supersededGeneration = superseded?.generation,
+           recordNLEMultisourceBuildTerminal(supersededGeneration) {
+            logAutomation(
+                "nle_multisource_composition_superseded",
+                fields: [
+                    "superseded_generation": .int(supersededGeneration),
+                    "superseded_reason": .string(superseded?.reason ?? "none"),
+                    "superseding_generation": .int(supersedingGeneration),
+                    "superseding_reason": .string(reason),
+                    "superseding_source": .string(superseding),
+                    "had_in_flight_task": .bool(hadTask),
+                    "had_pending_playback": .bool(hadPendingPlayback),
+                    "had_readiness_observation": .bool(hadReadinessObservation),
+                    "status": .string("cancelled")
+                ]
+            )
+        } else if superseded == nil {
+            // No in-flight request generation to attribute (only pending playback
+            // / readiness observation existed); still record the supersede event.
+            logAutomation(
+                "nle_multisource_composition_superseded",
+                fields: [
+                    "superseded_generation": .int(-1),
+                    "superseded_reason": .string("none"),
+                    "superseding_generation": .int(supersedingGeneration),
+                    "superseding_reason": .string(reason),
+                    "superseding_source": .string(superseding),
+                    "had_in_flight_task": .bool(hadTask),
+                    "had_pending_playback": .bool(hadPendingPlayback),
+                    "had_readiness_observation": .bool(hadReadinessObservation),
+                    "status": .string("cancelled")
+                ]
+            )
+        }
         nleMultisourceCompositionInFlightRequest = nil
         pendingNLEMultisourcePlaybackGeneration = nil
         pendingNLEMultisourcePlaybackPreservesSelection = false
+        return true
+    }
+
+    /// C4: records that build `generation` has emitted its single terminal
+    /// diagnostic. Returns `true` the first time (the caller should log), `false`
+    /// on any subsequent terminal for the same generation (the caller must stay
+    /// silent but may still clean up). The retained set is bounded so it never
+    /// grows unbounded across a long editing session.
+    @discardableResult
+    func recordNLEMultisourceBuildTerminal(_ generation: Int) -> Bool {
+        guard !nleMultisourceBuildTerminalGenerations.contains(generation) else {
+            return false
+        }
+        nleMultisourceBuildTerminalGenerations.insert(generation)
+        if nleMultisourceBuildTerminalGenerations.count > 128 {
+            // Drop the oldest (smallest) generations; only recent generations can
+            // still have an in-flight completion racing a supersede.
+            let cutoff = generation - 64
+            nleMultisourceBuildTerminalGenerations = nleMultisourceBuildTerminalGenerations
+                .filter { $0 > cutoff }
+        }
         return true
     }
 
@@ -1125,18 +1193,23 @@ extension ContentViewModel {
                 await MainActor.run {
                     guard let self else { return }
                     guard self.projectSwitchGeneration == rebuildProjectSwitchGeneration else {
-                        self.logAutomation(
-                            "nle_multisource_composition_rebuild_stale",
-                            fields: self.fieldsWithProjectOpenTrace([
-                                "reason": .string(reason),
-                                "generation": .int(generation),
-                                "current_generation": .int(self.nleMultisourceCompositionGeneration),
-                                "project_switch_generation": .int(rebuildProjectSwitchGeneration),
-                                "current_project_switch_generation": .int(self.projectSwitchGeneration),
-                                "clip_count": .int(clips.count),
-                                "status": .string("stale_project_result_ignored")
-                            ], context: projectOpenTraceContext)
-                        )
+                        // C4 terminal-once: if this generation was already
+                        // superseded (its `superseded` terminal fired), stay
+                        // silent — but always clean up its refs.
+                        if self.recordNLEMultisourceBuildTerminal(generation) {
+                            self.logAutomation(
+                                "nle_multisource_composition_rebuild_stale",
+                                fields: self.fieldsWithProjectOpenTrace([
+                                    "reason": .string(reason),
+                                    "generation": .int(generation),
+                                    "current_generation": .int(self.nleMultisourceCompositionGeneration),
+                                    "project_switch_generation": .int(rebuildProjectSwitchGeneration),
+                                    "current_project_switch_generation": .int(self.projectSwitchGeneration),
+                                    "clip_count": .int(clips.count),
+                                    "status": .string("stale_project_result_ignored")
+                                ], context: projectOpenTraceContext)
+                            )
+                        }
                         // C6: generation-safe cleanup of every ref this stale
                         // result owns — pending playback and the in-flight request
                         // — so a superseded completion leaves nothing dangling.
@@ -1145,16 +1218,18 @@ extension ContentViewModel {
                         return
                     }
                     guard self.nleMultisourceCompositionGeneration == generation else {
-                        self.logAutomation(
-                            "nle_multisource_composition_rebuild_stale",
-                            fields: self.fieldsWithProjectOpenTrace([
-                                "reason": .string(reason),
-                                "generation": .int(generation),
-                                "current_generation": .int(self.nleMultisourceCompositionGeneration),
-                                "clip_count": .int(clips.count),
-                                "status": .string("stale_result_ignored")
-                            ], context: projectOpenTraceContext)
-                        )
+                        if self.recordNLEMultisourceBuildTerminal(generation) {
+                            self.logAutomation(
+                                "nle_multisource_composition_rebuild_stale",
+                                fields: self.fieldsWithProjectOpenTrace([
+                                    "reason": .string(reason),
+                                    "generation": .int(generation),
+                                    "current_generation": .int(self.nleMultisourceCompositionGeneration),
+                                    "clip_count": .int(clips.count),
+                                    "status": .string("stale_result_ignored")
+                                ], context: projectOpenTraceContext)
+                            )
+                        }
                         // C6: generation-safe cleanup of every ref this stale
                         // result owns — pending playback and the in-flight request
                         // — so a superseded completion leaves nothing dangling.
@@ -1239,6 +1314,11 @@ extension ContentViewModel {
                     let mainActorApplyElapsedMS = nleMulticlipOperationElapsedMilliseconds(
                         since: mainActorApplyStartedAt
                     )
+                    // C4 terminal-once: this generation's authoritative terminal
+                    // is `ok`; record it so a later supersede cannot emit a second
+                    // terminal for the same generation. A superseded generation
+                    // can never reach here (both generation guards passed).
+                    _ = self.recordNLEMultisourceBuildTerminal(generation)
                     self.logAutomation(
                         "nle_multisource_composition_rebuild_completed",
                         fields: self.fieldsWithProjectOpenTrace([
@@ -1279,18 +1359,26 @@ extension ContentViewModel {
                           self.nleMultisourceCompositionGeneration == generation else {
                         return
                     }
-                    self.logAutomation(
-                        "nle_multisource_composition_rebuild_failed",
-                        fields: self.fieldsWithProjectOpenTrace([
-                            "reason": .string(reason),
-                            "generation": .int(generation),
-                            "clip_count": .int(clips.count),
-                            "operation_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: startedAt)),
-                            "composition_rebuild_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: startedAt)),
-                            "error": .string(error.localizedDescription),
-                            "status": .string("error")
-                        ], context: projectOpenTraceContext)
-                    )
+                    // C4 terminal-once: a build cancelled by a project switch (or
+                    // any supersede) already emitted its single `superseded`
+                    // terminal — its thrown CancellationError must NOT add a second
+                    // `rebuild_failed` terminal. A genuine build error (first
+                    // terminal for this generation) still logs. Cleanup always runs.
+                    if self.recordNLEMultisourceBuildTerminal(generation) {
+                        self.logAutomation(
+                            "nle_multisource_composition_rebuild_failed",
+                            fields: self.fieldsWithProjectOpenTrace([
+                                "reason": .string(reason),
+                                "generation": .int(generation),
+                                "clip_count": .int(clips.count),
+                                "cancelled": .bool((error as? CancellationError) != nil),
+                                "operation_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: startedAt)),
+                                "composition_rebuild_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: startedAt)),
+                                "error": .string(error.localizedDescription),
+                                "status": .string("error")
+                            ], context: projectOpenTraceContext)
+                        )
+                    }
                     self.clearPendingNLEMultisourcePlaybackRequest(generation: generation)
                     self.clearNLEMultisourceCompositionInFlightRequest(generation: generation)
                     self.nleMultisourceCompositionTask = nil
@@ -1359,16 +1447,25 @@ extension ContentViewModel {
             let elapsedMS = Int(
                 max(0, ProcessInfo.processInfo.systemUptime - startUptime) * 1000
             )
-            let itemStatus = Self.nlePlayerItemStatus(item.status)
-            let status: String
+            // C4 snapshot: the readiness verdict is the OBSERVED terminal from
+            // the bounded window, not a live re-read of `item.status`. Reading the
+            // live status separately (`live_item_status`) keeps a timeout that
+            // coincides with the item racing to ready *after* the window from
+            // being logged as a false `ready` — the two are recorded distinctly.
+            let observedStatus: String
+            let observedItemStatus: String
             switch terminalStatus {
             case .readyToPlay?:
-                status = "ready"
+                observedStatus = "ready"
+                observedItemStatus = "ready_to_play"
             case .failed?:
-                status = "failed"
+                observedStatus = "failed"
+                observedItemStatus = "failed"
             default:
-                status = "timeout"
+                observedStatus = "timeout"
+                observedItemStatus = "unknown"
             }
+            let liveItemStatus = Self.nlePlayerItemStatus(item.status)
             self.logAutomation(
                 "nle_multisource_player_ready",
                 fields: self.fieldsWithProjectOpenTrace([
@@ -1376,15 +1473,16 @@ extension ContentViewModel {
                     "generation": .int(generation),
                     "clip_count": .int(clipCount),
                     "target_frame": .int(targetFrame),
-                    "is_player_ready": .bool(itemStatus == "ready_to_play"),
-                    "player_ready": .bool(itemStatus == "ready_to_play"),
-                    "item_status": .string(itemStatus),
+                    "is_player_ready": .bool(terminalStatus == .readyToPlay),
+                    "player_ready": .bool(terminalStatus == .readyToPlay),
+                    "item_status": .string(observedItemStatus),
+                    "live_item_status": .string(liveItemStatus),
                     "time_control_status": .string(Self.nlePlayerTimeControlStatus(self.player?.timeControlStatus)),
                     "reason_for_waiting": .string(self.player?.reasonForWaitingToPlay?.rawValue ?? "none"),
                     "observation": .string("status_kvo"),
                     "observation_timeout_seconds": .double(timeoutSeconds),
                     "ready_elapsed_ms": .int(elapsedMS),
-                    "status": .string(status)
+                    "status": .string(observedStatus)
                 ], context: projectOpenTraceContext)
             )
             self.nleMultisourceReadinessObservationTask = nil

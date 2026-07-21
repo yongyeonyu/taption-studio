@@ -578,6 +578,22 @@ final class ContentViewModel: ObservableObject {
     /// source peaks instead of re-decoding the full composition audio.
     var nlePrimarySourceWaveformCacheKey: String?
     var nleMultisourceCompositionTask: Task<Void, Never>?
+    /// Owned, generation-scoped handle for the NLE composition waveform
+    /// source-reuse task (C1). It is never a bare `Task`: it is cancelled and
+    /// released on project switch / composition supersede, and always ends with
+    /// exactly one terminal diagnostic (reused / fallback / superseded) so an
+    /// orphaned source-reuse join can never publish against a stale generation.
+    var nleSourceReuseTask: Task<Void, Never>?
+    /// Monotonic token identifying the current source-reuse task. A late
+    /// completion whose token no longer matches recognizes itself as superseded
+    /// and neither publishes nor clears the live handle.
+    var nleSourceReuseGeneration = 0
+    /// Set of composition build generations that have already emitted their one
+    /// terminal build diagnostic (ok / error / stale / superseded). Guarantees
+    /// exactly one terminal per generation: a superseded build's late completion
+    /// still cleans up its refs but does not emit a second `rebuild_*` terminal
+    /// (C4). Bounded — only the most recent generations are retained.
+    var nleMultisourceBuildTerminalGenerations: Set<Int> = []
     /// Bounded readiness observation for the current composition player item
     /// (`currentItem.status` KVO/async), cancelled on project switch or when a
     /// newer rebuild supersedes this one. Kept so a stale/superseded observation

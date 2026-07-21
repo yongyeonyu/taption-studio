@@ -13,49 +13,149 @@ import Foundation
 /// composition peaks can be assembled from the source peaks with an exact
 /// source→timeline mapping.
 ///
-/// This type is pure and `nonisolated`: it takes the mapped clips plus a
-/// per-clip source-peaks provider and returns the timeline peaks, or `nil` when
-/// synthesis is not safe (any required source peaks missing / mismatched, or
-/// overlapping video spans that a source resample cannot reproduce). A `nil`
-/// result means the caller must fall back to the full composition decode — so a
-/// wrong-source reuse can never reach the display.
+/// Decoder parity (C2): the synthesized waveform matches what a real
+/// `AudioWaveformExtractor` decode of the composition would produce, not a
+/// convenient approximation:
+///   * output density is the *source's own actual peak density* (which is the
+///     current device peak policy the source was extracted under) — never a
+///     hardcoded 100 pps or a 96 000-point display cap;
+///   * each output bucket is the **max** peak over the *whole* source interval
+///     that bucket maps to (half-open), so a sped-up clip that packs many
+///     source samples into one timeline bucket keeps its transient peak instead
+///     of point-sampling a single source index;
+///   * the final composition waveform is normalized with the same global-max
+///     `WaveformPeaks.normalize` the extractor applies, so trimming out the
+///     global-max region rescales exactly like a real composition decode.
 ///
-/// Complexity is `O(points + clips)`: clips are pre-sorted once and a single
-/// monotonic cursor advances through them as the output samples move forward in
-/// timeline order, so no point re-scans the clip list. The caller is expected to
-/// run `synthesize` off the main actor (it is `nonisolated` and allocates only
-/// the output buffer) so a 30-minute / 300-clip project never stalls the main
-/// actor.
+/// This type is pure and `nonisolated`: it takes the mapped clips plus a
+/// per-clip source-peaks provider and returns the timeline peaks, or a precise
+/// rejection when synthesis is not safe (any required source peaks missing /
+/// mismatched, or overlapping video spans that a source resample cannot
+/// reproduce). A rejection means the caller must fall back to the full
+/// composition decode — so a wrong-source reuse can never reach the display.
+///
+/// Complexity is honestly `O(clips log clips + points + mapped source
+/// samples)`: clips are sorted once (`sortedClipCount` steps), a single
+/// monotonic cursor advances through them as output samples move forward in
+/// timeline order (so no point re-scans the clip list), and each output bucket
+/// reads exactly the source samples it aggregates (`sourceSampleReads`). The
+/// caller runs `synthesize` off the main actor (it is `nonisolated`) so a
+/// 30-minute / 300-clip project never stalls the main actor.
 nonisolated enum NLECompositionWaveformSynthesizer {
 
-    /// Feature gate mirroring the 421 `AISS_WAVEFORM_PARALLEL_DECODE` idiom
-    /// (getenv, `0/false/no/off` disables). Defaults to **off** so the shipped
-    /// behavior is unchanged until the owner/Dex enable and device-measure it.
-    /// The 421 parallel-decode flag and its serial fallback are untouched.
-    nonisolated static let isSourceReuseEnabled: Bool = {
-        guard let raw = getenv("AISS_NLE_WAVEFORM_SOURCE_REUSE") else { return false }
-        switch String(cString: raw).lowercased() {
-        case "1", "true", "yes", "on":
-            return true
-        default:
-            return false
+    // MARK: - C5 feature-flag resolver
+
+    /// Where the `AISS_NLE_WAVEFORM_SOURCE_REUSE` value came from.
+    nonisolated enum FeatureFlagSource: String, Equatable, Sendable {
+        /// No environment value present — the shipped default.
+        case absentDefault
+        /// An explicit environment value was parsed (valid or invalid).
+        case environment
+    }
+
+    /// Full resolution of the reuse feature flag, distinguishing an absent
+    /// default, an explicit `0`, an explicit `1`, and an unrecognized raw value.
+    /// Every field is logged (raw / source / effective / invalid) so a device
+    /// A/B run shows exactly how the flag was interpreted before any reuse
+    /// decision.
+    nonisolated struct FeatureFlagResolution: Equatable, Sendable {
+        let rawValue: String?
+        let source: FeatureFlagSource
+        let effective: Bool
+        /// `true` when a value was present but not one of the recognized
+        /// on/off tokens — it falls back to the default-off effective value but
+        /// is flagged so an operator sees the typo instead of a silent off.
+        let isInvalidRaw: Bool
+
+        var statusDescription: String {
+            if isInvalidRaw { return "invalid_raw_default_off" }
+            switch source {
+            case .absentDefault:
+                return "absent_default_off"
+            case .environment:
+                return effective ? "on" : "off"
+            }
         }
+    }
+
+    /// Pure resolver over a raw flag value (injected in tests, `getenv` in
+    /// production). Default is **off**: absent and unrecognized both resolve to
+    /// `effective == false`, but they are reported distinctly.
+    nonisolated static func resolveSourceReuseFlag(rawValue: String?) -> FeatureFlagResolution {
+        guard let rawValue else {
+            return FeatureFlagResolution(
+                rawValue: nil,
+                source: .absentDefault,
+                effective: false,
+                isInvalidRaw: false
+            )
+        }
+        switch rawValue.lowercased() {
+        case "1", "true", "yes", "on":
+            return FeatureFlagResolution(
+                rawValue: rawValue,
+                source: .environment,
+                effective: true,
+                isInvalidRaw: false
+            )
+        case "0", "false", "no", "off":
+            return FeatureFlagResolution(
+                rawValue: rawValue,
+                source: .environment,
+                effective: false,
+                isInvalidRaw: false
+            )
+        default:
+            return FeatureFlagResolution(
+                rawValue: rawValue,
+                source: .environment,
+                effective: false,
+                isInvalidRaw: true
+            )
+        }
+    }
+
+    /// Resolved flag for the running process, from the environment. Mirrors the
+    /// 421 `AISS_WAVEFORM_PARALLEL_DECODE` getenv idiom without touching it.
+    nonisolated static let sourceReuseFlag: FeatureFlagResolution = {
+        guard let raw = getenv("AISS_NLE_WAVEFORM_SOURCE_REUSE") else {
+            return resolveSourceReuseFlag(rawValue: nil)
+        }
+        return resolveSourceReuseFlag(rawValue: String(cString: raw))
     }()
 
-    /// Result of a synthesis attempt, carrying coverage diagnostics so the
-    /// caller can log a bounded, non-hot-path record of what was reused.
+    /// Effective on/off for the reuse path. Defaults to **off** so the shipped
+    /// behavior is unchanged until the owner/Dex enable and device-measure it.
+    nonisolated static var isSourceReuseEnabled: Bool { sourceReuseFlag.effective }
+
+    // MARK: - Synthesis
+
+    /// Result of a synthesis attempt, carrying coverage + honest-complexity
+    /// diagnostics so the caller can log a bounded, non-hot-path record of what
+    /// was reused and how much work it cost.
     nonisolated struct Synthesis: Equatable, Sendable {
         let waveform: WaveformPeakResult
+        /// Output density actually used (= the source's own peak density, i.e.
+        /// the device peak policy the source was extracted under).
+        let outputPointsPerSecond: Int
         let reusedClipCount: Int
         let gapPointCount: Int
         let lastAudiblePointIndex: Int
-        /// Total cursor-advance + point-sample steps performed. Used by tests to
-        /// prove the `O(points + clips)` bound: it must stay within a small
-        /// constant multiple of `pointCount + clipCount`, never `points × clips`.
+        /// Number of clips sorted once up front (the `O(clips log clips)` term).
+        let sortedClipCount: Int
+        /// Total source peak samples read across every bucket's max aggregation
+        /// (the `mapped source samples` term). For a normal-speed timeline this
+        /// is ≈ pointCount; for a sped-up clip it grows with the source interval
+        /// each bucket spans.
+        let sourceSampleReads: Int
+        /// Total steps performed: `points + cursor advances + sourceSampleReads`.
+        /// It stays within a small constant multiple of
+        /// `pointCount + clipCount + sourceSampleReads`, never `points × clips`,
+        /// so the honest complexity is provable rather than self-referential.
         let complexitySteps: Int
     }
 
-    /// Why a synthesis attempt returned `nil`, so the caller can log a precise
+    /// Why a synthesis attempt was rejected, so the caller can log a precise
     /// fallback reason instead of a generic "reuse did not apply".
     nonisolated enum Rejection: String, Equatable, Sendable, Error {
         case degenerateInput
@@ -72,8 +172,6 @@ nonisolated enum NLECompositionWaveformSynthesizer {
     ///   - clips: the mapped timeline clips (video clips are used).
     ///   - timelineFPS: the timeline frame rate.
     ///   - timelineTotalFrames: total timeline frames (composition length).
-    ///   - pointsPerSecond: output resolution (defaults to the extractor's).
-    ///   - maxPoints: hard cap on output points (defaults to the display cap).
     ///   - sourcePeaks: returns the resident source peaks for a clip, or `nil`
     ///     when that clip's source has not been extracted yet. Returning `nil`
     ///     for any covered video clip aborts synthesis, which guarantees a
@@ -83,19 +181,19 @@ nonisolated enum NLECompositionWaveformSynthesizer {
         clips: [AISSProjectMappedClip],
         timelineFPS: Double,
         timelineTotalFrames: Int,
-        pointsPerSecond: Int = WaveformPeaks.pointsPerSecond,
-        maxPoints: Int = WaveformPeaks.maxDisplayPoints,
         sourcePeaks: (AISSProjectMappedClip) -> WaveformPeakResult?
     ) -> Result<Synthesis, Rejection> {
         let normalizedFPS = FrameClockSync.normalizeFPS(timelineFPS)
-        guard normalizedFPS > 0, timelineTotalFrames > 0, pointsPerSecond > 0, maxPoints > 0 else {
+        guard normalizedFPS > 0, timelineTotalFrames > 0 else {
             return .failure(.degenerateInput)
         }
 
-        // Only real, non-degenerate video spans contribute audio.
+        // Only real, non-degenerate video spans contribute audio. Sorting once
+        // is the sole `O(clips log clips)` term (reported as sortedClipCount).
         let videoClips = clips
             .filter { $0.kind == .video && $0.timelineEndFrame > $0.timelineStartFrame }
             .sorted { $0.timelineStartFrame < $1.timelineStartFrame }
+        let sortedClipCount = videoClips.count
         guard !videoClips.isEmpty else { return .failure(.noVideoClips) }
 
         // Overlapping video spans would require a real audio *mix* (summing two
@@ -121,7 +219,9 @@ nonisolated enum NLECompositionWaveformSynthesizer {
             guard !peaks.isEmpty,
                   clip.sourceMediaFrameCount > 0,
                   timelineSpanFrames > 0,
-                  sourceSpanFrames > 0 else {
+                  sourceSpanFrames > 0,
+                  source.duration.isFinite,
+                  source.duration > 0 else {
                 return .failure(.missingSourcePeaks)
             }
             resolvedSources.append(
@@ -134,7 +234,8 @@ nonisolated enum NLECompositionWaveformSynthesizer {
                     sourceSpanFrames: sourceSpanFrames,
                     sourceMediaFrameCount: clip.sourceMediaFrameCount,
                     peaks: peaks,
-                    peakCount: peaks.count
+                    peakCount: peaks.count,
+                    sourceDuration: source.duration
                 )
             )
         }
@@ -144,8 +245,19 @@ nonisolated enum NLECompositionWaveformSynthesizer {
             return .failure(.degenerateInput)
         }
 
-        let rawPointCount = Int((timelineDuration * Double(pointsPerSecond)).rounded())
-        let pointCount = max(1, min(maxPoints, rawPointCount))
+        // C2: output density = the source's actual peak density (which is the
+        // current device peak policy it was extracted under). No hardcoded 100
+        // pps and no 96 000-point display cap: the composition is decoded to the
+        // same number of points a real extractor pass would produce.
+        let outputPointsPerSecond = resolvedOutputPointsPerSecond(resolvedSources)
+        guard outputPointsPerSecond > 0 else { return .failure(.degenerateInput) }
+        let pointCount = AudioWaveformExtractor.waveformPointCount(
+            duration: timelineDuration,
+            pointsPerSecond: outputPointsPerSecond
+        )
+        // Defensive ceiling tied to real data (never the old fixed 96 000 cap):
+        // reject only pathological inputs that would allocate hundreds of MB.
+        guard pointCount <= 50_000_000 else { return .failure(.degenerateInput) }
         let lastTimelineFrame = timelineTotalFrames - 1
 
         var output = [Float](repeating: 0, count: pointCount)
@@ -158,56 +270,82 @@ nonisolated enum NLECompositionWaveformSynthesizer {
         // Monotonic cursor: output points are sampled in strictly increasing
         // timeline order, and clips are start-sorted, so the covering clip only
         // ever moves forward. `cursor` never rewinds → total advance steps across
-        // the whole loop are bounded by `resolvedSources.count`, giving
-        // `O(points + clips)` overall rather than `O(points × clips)`.
+        // the whole loop are bounded by `resolvedSources.count`.
         var cursor = 0
         var complexitySteps = 0
+        var sourceSampleReads = 0
 
         for pointIndex in 0..<pointCount {
             complexitySteps += 1
-            let centerFraction = (Double(pointIndex) + 0.5) / Double(pointCount)
-            let timelineTime = centerFraction * timelineDuration
-            var timelineFrame = FrameClockSync.frame(for: timelineTime, fps: normalizedFPS, mode: .nearest)
-            // Endpoint clamp: the final sample instant can round up to the
-            // exclusive composition end frame. Clamp it back into the last real
-            // frame so a full-span clip covers its final point instead of
-            // reporting an artificial trailing gap (C3: endpoint gap 0).
-            if timelineFrame > lastTimelineFrame { timelineFrame = lastTimelineFrame }
-            if timelineFrame < 0 { timelineFrame = 0 }
+            let bucketStartTime = Double(pointIndex) / Double(outputPointsPerSecond)
+            var bucketEndTime = Double(pointIndex + 1) / Double(outputPointsPerSecond)
+            if bucketEndTime > timelineDuration { bucketEndTime = timelineDuration }
+            let bucketCenterTime = (bucketStartTime + bucketEndTime) / 2
 
-            // Advance the cursor past clips that end at/before this frame.
+            var centerFrame = FrameClockSync.frame(
+                for: bucketCenterTime,
+                fps: normalizedFPS,
+                mode: .nearest
+            )
+            // Endpoint clamp (C3): the final sample instant can round up to the
+            // exclusive composition end frame. Clamp it into the last real frame
+            // so a full-span clip covers its final point instead of reporting an
+            // artificial trailing gap.
+            if centerFrame > lastTimelineFrame { centerFrame = lastTimelineFrame }
+            if centerFrame < 0 { centerFrame = 0 }
+
+            // Advance the cursor past clips that end at/before the center frame.
             while cursor < resolvedSources.count,
-                  timelineFrame >= resolvedSources[cursor].timelineEndFrame {
+                  centerFrame >= resolvedSources[cursor].timelineEndFrame {
                 cursor += 1
                 complexitySteps += 1
             }
             guard cursor < resolvedSources.count else {
-                // Past the last clip → remaining points are gaps.
                 gapPointCount += 1
                 continue
             }
             let clip = resolvedSources[cursor]
-            guard timelineFrame >= clip.timelineStartFrame else {
-                // In a gap before the next clip starts.
+            guard centerFrame >= clip.timelineStartFrame else {
                 gapPointCount += 1
                 continue
             }
 
-            // Rational mapping (C3): map the timeline fraction *within this clip*
-            // to the source fraction within the clip's source range, then to a
-            // source peak index by media fraction. Using the ratio of spans —
-            // not a raw 1:1 frame offset — keeps mapping exact when the source
-            // fps differs from the timeline fps or the clip is speed/duration
-            // scaled (timelineSpanFrames ≠ sourceSpanFrames).
-            let offsetInClip = timelineFrame - clip.timelineStartFrame
-            let fracInClip = min(1, max(0, Double(offsetInClip) / Double(clip.timelineSpanFrames)))
-            let sourceFrame = Double(clip.sourceStartFrame) + fracInClip * Double(clip.sourceSpanFrames)
-            let sourceFraction = min(1, max(0, sourceFrame / Double(clip.sourceMediaFrameCount)))
-            var sourceIndex = Int((sourceFraction * Double(clip.peakCount)).rounded(.down))
-            if sourceIndex >= clip.peakCount { sourceIndex = clip.peakCount - 1 }
-            if sourceIndex < 0 { sourceIndex = 0 }
-            let amplitude = clip.peaks[sourceIndex]
-            let sanitized = amplitude.isFinite ? min(1, max(0, amplitude)) : 0
+            // Rational mapping (C3): map this output bucket's *continuous*
+            // timeline-frame interval, clamped to the clip's timeline span, to a
+            // continuous source-frame interval via the clip's span ratio (exact
+            // when the source fps differs or the clip is speed/duration scaled),
+            // then to a half-open source *peak-index* interval by media density.
+            let ratio = Double(clip.sourceSpanFrames) / Double(clip.timelineSpanFrames)
+            let clipStart = Double(clip.timelineStartFrame)
+            let clipEnd = Double(clip.timelineEndFrame)
+            var tlLo = bucketStartTime * normalizedFPS
+            var tlHi = bucketEndTime * normalizedFPS
+            if tlLo < clipStart { tlLo = clipStart }
+            if tlHi > clipEnd { tlHi = clipEnd }
+            if tlHi <= tlLo { tlHi = tlLo }
+
+            let srcLoFrame = Double(clip.sourceStartFrame) + (tlLo - clipStart) * ratio
+            let srcHiFrame = Double(clip.sourceStartFrame) + (tlHi - clipStart) * ratio
+            let peakScale = Double(clip.peakCount) / Double(clip.sourceMediaFrameCount)
+            var peakLo = Int((srcLoFrame * peakScale).rounded(.down))
+            var peakHi = Int((srcHiFrame * peakScale).rounded(.up))
+            if peakLo < 0 { peakLo = 0 }
+            if peakHi > clip.peakCount { peakHi = clip.peakCount }
+            if peakHi <= peakLo { peakHi = min(clip.peakCount, peakLo + 1) }
+            if peakLo >= clip.peakCount { peakLo = clip.peakCount - 1; peakHi = clip.peakCount }
+
+            // C2 max aggregation: the bucket value is the max source peak over
+            // the whole mapped interval, preserving speed-up/down transients.
+            var amplitude: Float = 0
+            var readIndex = peakLo
+            while readIndex < peakHi {
+                let sample = clip.peaks[readIndex]
+                if sample.isFinite, sample > amplitude { amplitude = sample }
+                readIndex += 1
+                sourceSampleReads += 1
+                complexitySteps += 1
+            }
+            let sanitized = min(1, max(0, amplitude))
             output[pointIndex] = sanitized
             if sanitized > 0 { lastAudiblePointIndex = pointIndex }
             if contributedClipIDs.insert(clip.id).inserted { reusedClipCount += 1 }
@@ -215,12 +353,21 @@ nonisolated enum NLECompositionWaveformSynthesizer {
 
         guard reusedClipCount > 0 else { return .failure(.emptyCoverage) }
 
+        // C2 normalization parity: apply the same global-max normalization the
+        // real extractor applies to its decoded peaks, over the composition's
+        // included samples only. Trimming the global-max region out of the
+        // timeline therefore rescales exactly as a real composition decode would.
+        let normalized = WaveformPeaks.normalize(output)
+
         return .success(
             Synthesis(
-                waveform: WaveformPeakResult(waveform: output, duration: timelineDuration),
+                waveform: WaveformPeakResult(waveform: normalized, duration: timelineDuration),
+                outputPointsPerSecond: outputPointsPerSecond,
                 reusedClipCount: reusedClipCount,
                 gapPointCount: gapPointCount,
                 lastAudiblePointIndex: lastAudiblePointIndex,
+                sortedClipCount: sortedClipCount,
+                sourceSampleReads: sourceSampleReads,
                 complexitySteps: complexitySteps
             )
         )
@@ -232,16 +379,12 @@ nonisolated enum NLECompositionWaveformSynthesizer {
         clips: [AISSProjectMappedClip],
         timelineFPS: Double,
         timelineTotalFrames: Int,
-        pointsPerSecond: Int = WaveformPeaks.pointsPerSecond,
-        maxPoints: Int = WaveformPeaks.maxDisplayPoints,
         sourcePeaks: (AISSProjectMappedClip) -> WaveformPeakResult?
     ) -> Synthesis? {
         switch synthesizeResult(
             clips: clips,
             timelineFPS: timelineFPS,
             timelineTotalFrames: timelineTotalFrames,
-            pointsPerSecond: pointsPerSecond,
-            maxPoints: maxPoints,
             sourcePeaks: sourcePeaks
         ) {
         case .success(let synthesis):
@@ -249,6 +392,22 @@ nonisolated enum NLECompositionWaveformSynthesizer {
         case .failure:
             return nil
         }
+    }
+
+    /// Output density: the finest actual source peak density among the resolved
+    /// clips (they share one source in the gated single-instance reuse path, so
+    /// this is that source's density = the device peak policy it was extracted
+    /// under). Rounded to the nearest integer, at least 1.
+    private nonisolated static func resolvedOutputPointsPerSecond(
+        _ resolvedSources: [ResolvedClip]
+    ) -> Int {
+        var best = 0.0
+        for clip in resolvedSources {
+            let density = Double(clip.peakCount) / clip.sourceDuration
+            if density.isFinite, density > best { best = density }
+        }
+        guard best.isFinite, best > 0 else { return 0 }
+        return max(1, Int(best.rounded()))
     }
 
     /// A resolved video clip with its source peaks, in integer-frame space, for
@@ -263,5 +422,6 @@ nonisolated enum NLECompositionWaveformSynthesizer {
         let sourceMediaFrameCount: Int
         let peaks: [Float]
         let peakCount: Int
+        let sourceDuration: TimeInterval
     }
 }

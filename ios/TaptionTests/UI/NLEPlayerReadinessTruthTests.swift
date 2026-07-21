@@ -79,4 +79,81 @@ final class NLEPlayerReadinessTruthTests: XCTestCase {
         XCTAssertEqual(resolution.outcome, .timedOut)
         XCTAssertEqual(resolution.elapsedSeconds, 45, accuracy: 0.0001)
     }
+
+    // MARK: - C4 injectable async seam under the production KVO bridge
+
+    /// A sleep that never resolves within the test (the terminal/stream branch
+    /// is expected to win first); it stays cancellation-aware so `cancelAll`
+    /// tears it down.
+    private let neverFiringSleep: @Sendable (Double) async -> Void = { _ in
+        try? await Task.sleep(nanoseconds: 3_600 * 1_000_000_000)
+    }
+    /// A sleep that returns immediately, simulating the bounded window elapsing.
+    private let immediateTimeoutSleep: @Sendable (Double) async -> Void = { _ in }
+
+    func testAsyncSeamReturnsReadyWhenItemReachesReadyToPlay() async {
+        // The owner project-open case: the item stays `.unknown` for a long time,
+        // then reaches `.readyToPlay` (~21.7 s). The seam returns `.readyToPlay`
+        // regardless of elapsed time; the timeout never wins.
+        let (stream, continuation) = AsyncStream.makeStream(of: AVPlayerItem.Status.self)
+        continuation.yield(.unknown)
+        continuation.yield(.readyToPlay)
+        let terminal = await ContentViewModel.awaitTerminalItemStatus(
+            statuses: stream, timeoutSeconds: 45, sleep: neverFiringSleep
+        )
+        XCTAssertEqual(terminal, .readyToPlay)
+        continuation.finish()
+    }
+
+    func testAsyncSeamReturnsFailedTerminal() async {
+        let (stream, continuation) = AsyncStream.makeStream(of: AVPlayerItem.Status.self)
+        continuation.yield(.unknown)
+        continuation.yield(.failed)
+        let terminal = await ContentViewModel.awaitTerminalItemStatus(
+            statuses: stream, timeoutSeconds: 45, sleep: neverFiringSleep
+        )
+        XCTAssertEqual(terminal, .failed)
+        continuation.finish()
+    }
+
+    func testAsyncSeamReturnsNilOnBoundedTimeout() async {
+        // Status stays `.unknown` and never reaches a terminal; the bounded
+        // window elapses (injected immediate sleep) and the seam returns nil ->
+        // logged as `timeout`, never a false late ready.
+        let (stream, continuation) = AsyncStream.makeStream(of: AVPlayerItem.Status.self)
+        continuation.yield(.unknown)
+        let terminal = await ContentViewModel.awaitTerminalItemStatus(
+            statuses: stream, timeoutSeconds: 45, sleep: immediateTimeoutSleep
+        )
+        XCTAssertNil(terminal)
+        continuation.finish()
+    }
+
+    func testAsyncSeamReturnsNilWhenItemReplacedBeforeTerminal() async {
+        // Item replacement / invalidation finishes the KVO stream with no
+        // terminal; the seam returns nil rather than hanging on the old item.
+        let (stream, continuation) = AsyncStream.makeStream(of: AVPlayerItem.Status.self)
+        continuation.yield(.unknown)
+        continuation.finish()
+        let terminal = await ContentViewModel.awaitTerminalItemStatus(
+            statuses: stream, timeoutSeconds: 45, sleep: neverFiringSleep
+        )
+        XCTAssertNil(terminal)
+    }
+
+    func testAsyncSeamCancelsCleanlyWithoutHanging() async {
+        // A cancelled observation task must tear down both the stream consumer
+        // and the timeout sleep and return promptly (cancel cleanup), not leak.
+        let (stream, continuation) = AsyncStream.makeStream(of: AVPlayerItem.Status.self)
+        continuation.yield(.unknown) // never a terminal
+        let task = Task {
+            await ContentViewModel.awaitTerminalItemStatus(
+                statuses: stream, timeoutSeconds: 45, sleep: self.neverFiringSleep
+            )
+        }
+        task.cancel()
+        let terminal = await task.value
+        XCTAssertNil(terminal, "cancelled observation returns nil after cleanup")
+        continuation.finish()
+    }
 }

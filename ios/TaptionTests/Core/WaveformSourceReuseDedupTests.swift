@@ -127,6 +127,122 @@ final class WaveformSourceReuseDedupTests: XCTestCase {
         await WaveformAsyncLoader.resetWaveformPeakCachesForTesting()
     }
 
+    // MARK: - C1 production-order lifecycle: ownership / cancellation
+
+    func testSourceExtractionSurvivesPlaceholderCancelDuringJoinWithoutSecondDecode() async {
+        // Production order: the source waveform extraction starts on media open;
+        // the composition rebuild + placeholder presentation reset can cancel the
+        // ORIGINAL source waiter; the reuse join must have taken ownership (a
+        // second waiter) so the source extraction survives and is reused — never
+        // a second (composition) decode. Proves extraction count == 1.
+        await WaveformAsyncLoader.resetWaveformPeakCachesForTesting()
+        let url = makeTempFile("survive")
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let counter = CallCounter()
+        let gate = Gate()
+        let extractor: @Sendable (URL) async -> WaveformPeakResult = { _ in
+            await counter.bump()
+            await gate.wait()
+            return WaveformPeakResult(waveform: [0.7, 0.7, 0.7, 0.7], duration: 1)
+        }
+
+        // 1. Source extraction starts (media open).
+        let sourceLoad = WaveformAsyncLoader.load(request: request(url), extractor: extractor)
+        while await counter.count == 0 { await Task.yield() }
+
+        // 2. Reuse joins the in-flight extraction (ownership transfer): a second
+        //    waiter now keeps it alive.
+        let base = try! XCTUnwrap(WaveformAsyncLoader.fileCacheKeyBaseForTesting(url))
+        async let joined = WaveformAsyncLoader.residentOrInFlightSourcePeaks(forCacheKey: base)
+        try? await Task.sleep(nanoseconds: 40_000_000)
+
+        // 3. Placeholder / presentation reset cancels the ORIGINAL source waiter.
+        sourceLoad.cancel()
+        try? await Task.sleep(nanoseconds: 20_000_000)
+
+        // 4. Release the (surviving) extraction.
+        await gate.open()
+        let joinedResult = await joined
+        _ = await sourceLoad.value
+
+        let calls = await counter.count
+        XCTAssertEqual(calls, 1, "extraction count must be 1 — the join owns the surviving extraction, no second decode")
+        XCTAssertNotNil(joinedResult.peaks, "the surviving extraction's peaks are reused")
+        XCTAssertTrue(joinedResult.wasInFlight)
+        await WaveformAsyncLoader.resetWaveformPeakCachesForTesting()
+    }
+
+    func testEmptyOrNoAudioSourceResultReportsMissForDecodeFallback() async {
+        // An empty / no-audio source result must resolve to a miss (nil peaks) so
+        // the reuse task falls back to a full composition decode and cleans up —
+        // it must not publish an empty waveform.
+        await WaveformAsyncLoader.resetWaveformPeakCachesForTesting()
+        let url = makeTempFile("empty")
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let gate = Gate()
+        let extractor: @Sendable (URL) async -> WaveformPeakResult = { _ in
+            await gate.wait()
+            return WaveformPeakResult(waveform: [], duration: 0) // no audio
+        }
+        let sourceLoad = WaveformAsyncLoader.load(request: request(url), extractor: extractor)
+        try? await Task.sleep(nanoseconds: 30_000_000)
+        let base = try! XCTUnwrap(WaveformAsyncLoader.fileCacheKeyBaseForTesting(url))
+        async let joined = WaveformAsyncLoader.residentOrInFlightSourcePeaks(forCacheKey: base)
+        try? await Task.sleep(nanoseconds: 20_000_000)
+        await gate.open()
+        let joinedResult = await joined
+        _ = await sourceLoad.value
+
+        XCTAssertNil(joinedResult.peaks, "empty source result must report a miss so the caller decodes")
+        await WaveformAsyncLoader.resetWaveformPeakCachesForTesting()
+    }
+
+    func testReusePublishStalenessSeamAcrossSwitchSupersedeAndCancel() {
+        // The owned reuse task's publish gate (C1). Fresh generation publishes;
+        // an A→B project switch, a newer reuse, a moved waveform request, or a
+        // cancel all mark it stale so it emits its single `superseded` terminal
+        // instead of publishing.
+        let rid = UUID()
+        let otherRID = UUID()
+        // Fresh: nothing moved -> not stale.
+        XCTAssertFalse(ContentViewModel.nleSourceReusePublishIsStale(
+            cancelled: false,
+            capturedReuseGeneration: 3, currentReuseGeneration: 3,
+            capturedRequestID: rid, currentRequestID: rid,
+            capturedProjectSwitchGeneration: 5, currentProjectSwitchGeneration: 5
+        ))
+        // Join during an A→B project switch -> stale.
+        XCTAssertTrue(ContentViewModel.nleSourceReusePublishIsStale(
+            cancelled: false,
+            capturedReuseGeneration: 3, currentReuseGeneration: 3,
+            capturedRequestID: rid, currentRequestID: rid,
+            capturedProjectSwitchGeneration: 5, currentProjectSwitchGeneration: 6
+        ))
+        // Superseded by a newer reuse -> stale.
+        XCTAssertTrue(ContentViewModel.nleSourceReusePublishIsStale(
+            cancelled: false,
+            capturedReuseGeneration: 3, currentReuseGeneration: 4,
+            capturedRequestID: rid, currentRequestID: rid,
+            capturedProjectSwitchGeneration: 5, currentProjectSwitchGeneration: 5
+        ))
+        // Waveform request moved on -> stale.
+        XCTAssertTrue(ContentViewModel.nleSourceReusePublishIsStale(
+            cancelled: false,
+            capturedReuseGeneration: 3, currentReuseGeneration: 3,
+            capturedRequestID: rid, currentRequestID: otherRID,
+            capturedProjectSwitchGeneration: 5, currentProjectSwitchGeneration: 5
+        ))
+        // Cancelled -> stale.
+        XCTAssertTrue(ContentViewModel.nleSourceReusePublishIsStale(
+            cancelled: true,
+            capturedReuseGeneration: 3, currentReuseGeneration: 3,
+            capturedRequestID: rid, currentRequestID: rid,
+            capturedProjectSwitchGeneration: 5, currentProjectSwitchGeneration: 5
+        ))
+    }
+
     func testMemoizerStoredKeysStayBounded() async {
         await WaveformAsyncLoader.resetWaveformPeakCachesForTesting()
         let maxEntries = WaveformAsyncLoader.memoizerMaxEntriesForTesting
