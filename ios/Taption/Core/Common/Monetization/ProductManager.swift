@@ -76,15 +76,19 @@ final class ProductManager {
     }
 
     var featureAccessSnapshot: FeatureAccessSnapshot {
-        let exposesBetaTools = surfaceMode == .beta
+        // Paid app — no free/paid tiering (owner 2026-07-21). These tools were
+        // beta-gated (`surfaceMode == .beta`), hidden in every normal .release run;
+        // `isPremiumActive` is already always true, so the beta gate was the only
+        // thing hiding them. Ship them all enabled. (`internalSettings` stays
+        // build-scoped — it's a dev diagnostic surface, not a paid feature.)
         return FeatureAccessSnapshot(
             internalSettings: appEnvironment.isInternalBuild ? .enabled : .hidden,
-            voiceTools: exposesBetaTools ? .enabled : .hidden,
-            finalCutProjectExport: exposesBetaTools ? .enabled : .hidden,
-            lumaTools: exposesBetaTools ? .enabled : .hidden,
-            videoWithSubtitlesExport: exposesBetaTools ? .enabled : .hidden,
-            customFontImport: exposesBetaTools ? .enabled : .hidden,
-            speakerSettings: exposesBetaTools ? .enabled : .hidden,
+            voiceTools: .enabled,
+            finalCutProjectExport: .enabled,
+            lumaTools: .enabled,
+            videoWithSubtitlesExport: .enabled,
+            customFontImport: .enabled,
+            speakerSettings: .enabled,
             iconAlignment: .enabled
         )
     }
