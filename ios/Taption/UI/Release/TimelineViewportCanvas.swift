@@ -2074,6 +2074,29 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
             let admitted = PencilInputPolicy.admissible(touches)
             guard let point = admitted.first?.location(in: self) else { return }
             trackedTouches.formUnion(admitted)
+            // DIAG (clip-trim scrub-capture): this overlay only reaches touchesBegan
+            // for touches it CAPTURED for scrub — i.e. touches point(inside:) did NOT
+            // exclude. Logging the captured point + the current exclusion rects tells
+            // us, for a trim-arrow touch the owner reports as "scrubs instead of
+            // trims", whether the rects were empty (guard failed) or present but
+            // geometrically missing the arrow (which axis / how far). Once per
+            // touch-down, low volume.
+            AutomationLogger.shared.log(
+                "nle_scrub_touch_captured_diag",
+                fields: [
+                    "touch_x": .double(Double(point.x)),
+                    "touch_y": .double(Double(point.y)),
+                    "bounds_w": .double(Double(bounds.width)),
+                    "bounds_h": .double(Double(bounds.height)),
+                    "exclusion_rect_count": .int(touchExclusionRects.count),
+                    "exclusion_rects": .string(
+                        touchExclusionRects
+                            .map { "\(Int($0.minX)),\(Int($0.minY)),\(Int($0.width)),\(Int($0.height))" }
+                            .joined(separator: ";")
+                    ),
+                    "inside_any_exclusion": .bool(touchExclusionRects.contains { $0.contains(point) })
+                ]
+            )
             onTouchPhaseChanged?(.began, point)
         }
 
