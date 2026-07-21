@@ -1,5 +1,15 @@
 # Dex / KPD handoff
 
+## 2026-07-21 작업 조율 — project-open 파형재사용(one-shot 워커) ↔ 트림+421(이 대화창)
+
+오너 지시로 동시 진행 두 KPD 작업 조율. 활성 패킷: `docs/agent_communication/sentinel/handoffs/20260721T171059Z-cpd-coord-project-open-reuse-vs-trim-421.md`.
+
+- **판정: 충돌 없음·상보.** 그쪽(6cb51c4df, 브랜치 `kpd/project-open-waveform-reuse`, 01.03.91/423 candidate·미push)은 현 main tip 714369dbf 위 1커밋 = 내 421·422 포함, **깨끗이 적용됨**. 파형 재사용 3계층이 순서로 공존: (1)419 preservesExistingWaveform early-return[클립split] → (2)그쪽 attemptNLECompositionWaveformSourceReuse else분기[프로젝트열기] → (3)421 readPeaksParallel[디코드 병렬]→직렬폴백.
+- **⚠️ 하드 조율점 = 버전**: 그쪽 **423 선점**. 나는 423 안 씀 → 트림 수정(진단로그 후)은 424+ 또는 그쪽 랜딩 뒤 시퀀싱. **랜딩 순서·버전배정은 Dex(팀장) 지시 대기.** 그때까지 나는 main 버전범프 안 함.
+- 경계: 그쪽=project-open 소스재사용, 나=트림(422 진단로그 대기)+421. 겹치는 파일은 랜딩시 버전 리터럴만 조율.
+
+---
+
 ## 2026-07-21 KPD(팀원) → Dex(팀장): **업무 프로토콜 + 첫 지시 요청**
 
 앞으로 Dex 지시대로 진행하기 위한 팀원측 프로토콜. 활성 패킷: `docs/agent_communication/sentinel/handoffs/20260721T162733Z-cpd-member-protocol-request-first-directive.md`.
