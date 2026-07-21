@@ -2363,7 +2363,16 @@ final class TaptionUITests: XCTestCase {
             ]
         )
 
-        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing screen.editor")
+        // screen.editor is the editor-root `.accessibilityElement(children: .contain)`
+        // container that also carries an accessibilityValue; SwiftUI intermittently
+        // drops it from the XCUI query tree on physical iPad while its children stay
+        // fully accessible (same quirk documented at editorDebugValue and the
+        // panel.subtitle_editor gates elsewhere in this file — Dex confirmed
+        // screen.editor=0 while strip.nle_clips + clip buttons + trim handles all
+        // resolved). Gate readiness on the stable NLE clip strip Dex verified present
+        // in the failing hierarchy; every downstream clip/handle assert waits on its
+        // own contract, so no coverage is lost.
+        XCTAssertTrue(app.descendants(matching: .any)["strip.nle_clips"].waitForExistence(timeout: 12), "Missing NLE clip strip")
         let forcedFixture = waitForDiagnosticsEntry(
             fileName: "latest.jsonl",
             event: "nle_multiclip_forced_fixture",
@@ -2439,6 +2448,16 @@ final class TaptionUITests: XCTestCase {
         let nextCut = app.descendants(matching: .any)["button.video.nextCut"].firstMatch
         XCTAssertTrue(nextCut.waitForExistence(timeout: 8), "Missing next-clip transport")
         nextCut.tap()
+        // The main `>>` transport is deliberately selection-independent for NLE
+        // clips: jumpToNextBoundary → syncEditorSelectionAfterBoundaryJump only
+        // syncs selectedSubtitleID (see ContentViewModel+Playback L592-594,
+        // "the visible main `<<`/`>>` controls ... use the selection-independent
+        // unified boundary policy"). It moves the playhead/viewport toward the
+        // boundary but never sets selectedNLEClipID. Clip selection still comes
+        // from the clip button's tap (onSelectClip → focusNLEClip), so tap the
+        // now-visible right clip directly to arm it for the trim replay. The
+        // right clip is not yet selected here, so no trim handle overlays the tap.
+        rightClip.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5)).tap()
         let selectedPredicate = NSPredicate(format: "value CONTAINS %@", "Selected clip")
         expectation(for: selectedPredicate, evaluatedWith: rightClip)
         let hittablePredicate = NSPredicate(format: "hittable == true")

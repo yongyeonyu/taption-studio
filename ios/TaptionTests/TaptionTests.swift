@@ -10,12 +10,16 @@ import Testing
 
 struct TaptionTests {
 
+    // Deliberate release-version tripwire: bump these literals in lockstep with
+    // AppVersion.swift + pbxproj on every version bump (validate_version.sh checks
+    // the source/pbxproj consistency; this checkpoint forces the bump to be
+    // acknowledged in the test suite too).
     @MainActor
     @Test func versionMatchesCurrentReleaseCheckpoint() async throws {
-        #expect(AppVersion.current == "01.03.85")
-        #expect(AppVersion.releaseTag == "v01.03.85")
-        #expect(AppVersion.documentVersion == "01.03.85-ios")
-        #expect(AppVersion.initialBuildNumber == "417")
+        #expect(AppVersion.current == "01.03.87")
+        #expect(AppVersion.releaseTag == "v01.03.87")
+        #expect(AppVersion.documentVersion == "01.03.87-ios")
+        #expect(AppVersion.initialBuildNumber == "419")
     }
 
 }
