@@ -23,7 +23,11 @@ enum TimelineScrubPlayheadRoutePolicy {
         /// `localPlayheadFrame`; the full Canvas body does not re-evaluate.
         case retainedSpineLeaf
         /// Commit the frame into `localPlayheadFrame` `@State` (legacy SwiftUI
-        /// playhead marker / line). Triggers a Canvas body evaluation.
+        /// playhead line). NOTE: the only visible SwiftUI playhead leaf is the
+        /// 1pt line drawn when `showsLine` is true; `TimelineViewportPlayheadView`
+        /// declares `showsMarker` but never renders a separate marker circle, so
+        /// there is no stale SwiftUI marker in either lane. Triggers a Canvas
+        /// body evaluation.
         case localStateCommit
     }
 

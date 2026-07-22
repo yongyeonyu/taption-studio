@@ -305,6 +305,30 @@ struct TimelineZoomStateTests {
         #expect(scales.last == TimelineZoomState.maximumScale)
     }
 
+    @Test func zoomOutButtonSequenceFromMaximumToFitProducesExactDisplayedPercents() {
+        // PR20 D3 harness contract: driving the real zoomOut() button from the
+        // maximum anchor back to fit yields exactly 22 scales. This is NOT the
+        // mirror of the zoomIn list — zoomOut divides from 4_800 while zoomIn
+        // multiplies from 1.0, so the intermediate logarithmic percents differ.
+        var state = TimelineZoomState(scale: TimelineZoomState.maximumScale)
+        var scales: [Double] = [state.scale]
+        while state.scale > TimelineZoomState.fitScale {
+            let previous = state.scale
+            state.zoomOut()
+            #expect(state.scale < previous)
+            scales.append(state.scale)
+        }
+        let percents = scales.map { TimelineZoomState.displayPercent(forScale: $0) }
+
+        #expect(scales.count == 22)
+        #expect(percents == [
+            100, 95, 90, 86, 81, 76, 71, 67, 62, 57, 52,
+            47, 43, 38, 33, 28, 23, 19, 14, 9, 4, 0
+        ])
+        #expect(scales.first == TimelineZoomState.maximumScale)
+        #expect(scales.last == TimelineZoomState.fitScale)
+    }
+
     @Test func retainedSpineRoutesIntermediateScrubToLeafWithoutStateCommit() {
         // Spine on + non-interpolating (scrub preview / paused): the retained
         // CALayer leaf moves the playhead, so no localPlayheadFrame @State write
