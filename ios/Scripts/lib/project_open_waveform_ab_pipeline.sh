@@ -352,6 +352,10 @@ ab_run_live() {
       "STAGE_PAIRED_SUBTITLE=1"
       "SKIP_BUILD=$skip_build"
       "SKIP_MEDIA_COPY=$skip_media"
+      # The acceptance analyzer consumes the separately copied JSONL/structured receipts;
+      # copying the whole remote test directory would duplicate the 1.86 GB canonical
+      # fixture on every launch and exhaust the host before the 12-run matrix completes.
+      "SKIP_OUTPUT_COPY=1"
       "REMOTE_TEST_DIR=$remote_test_dir"
       "REPORT_DIR=$run_report_dir"
       "RUN_ID=reuse-$run_stamp-$index"
@@ -384,6 +388,12 @@ ab_run_live() {
     env "${run_env[@]}" "$run_beta_device_test_bin" \
       > "$output_dir/run-$index.stdout.log" 2> "$output_dir/run-$index.stderr.log" \
       || launch_status=$?
+
+    # The cold-run staging media is a byte-identical temporary copy used only by the
+    # completed device transfer. Keep receipts, hashes, subtitle and logs, but release the
+    # large local duplicate before the next cold run. The immutable canonical source is
+    # outside this output tree and is never removed.
+    rm -f "$run_report_dir/staging/test/$media_filename"
 
     local collected_log="$run_report_dir/beta-device-test.jsonl"
     local run_log_dest="$output_dir/run-$index.jsonl"

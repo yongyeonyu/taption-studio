@@ -381,6 +381,19 @@ class ProjectOpenWaveformABLiveDriverTests(unittest.TestCase):
                 self.assertTrue((out / f"run-{i}.jsonl").exists(), f"run-{i}.jsonl")
                 self.assertTrue((out / f"run-{i}.meta.json").exists(), f"run-{i}.meta.json")
 
+    def test_production_matrix_avoids_large_output_and_staging_duplicates(self) -> None:
+        text = PIPELINE_LIB.read_text()
+        self.assertIn('"SKIP_OUTPUT_COPY=1"', text)
+        self.assertIn('rm -f "$run_report_dir/staging/test/$media_filename"', text)
+
+    def test_device_build_log_gets_success_marker_only_after_wrapper_success(self) -> None:
+        text = (REPO_ROOT / "ios/Scripts/run_beta_device_test.sh").read_text()
+        build_call = text.index('run_xcodebuild_quiet "$BUILD_LOG_PATH"')
+        marker = text.index('** BUILD SUCCEEDED **', build_call)
+        install = text.index('devicectl device install app', build_call)
+        self.assertLess(build_call, marker)
+        self.assertLess(marker, install)
+
     def test_live_runner_full_pipeline_shape_ok_but_not_production(self) -> None:
         # End-to-end: 12 driven launches + automatic analysis over the collected logs. The
         # SYNTHETIC (test-harness) run is shape-valid but is NEVER a production acceptance —

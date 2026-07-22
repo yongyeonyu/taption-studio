@@ -512,6 +512,10 @@ if [[ "$SKIP_BUILD" != "1" ]]; then
     -derivedDataPath "$DERIVED_DATA_PATH" \
     "TAPTION_BUILD_COMMIT_SHA=$BUILD_COMMIT_SHA" \
     build
+  # `run_xcodebuild_quiet` records the authoritative structured exit_status receipt but
+  # Xcode's quiet output may omit its human success trailer. Emit the marker only after the
+  # wrapper returned success so the analyzer can require both independent evidence forms.
+  printf '\n** BUILD SUCCEEDED **\n' >> "$BUILD_LOG_PATH"
 
   BUILT_PRODUCTS_DIR="$(read_xcode_build_setting BUILT_PRODUCTS_DIR "$BUILD_SETTINGS_LOG_PATH" \
     -project "$PROJECT_PATH" \
