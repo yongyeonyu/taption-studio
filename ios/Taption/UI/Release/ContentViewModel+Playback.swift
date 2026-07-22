@@ -772,7 +772,17 @@ extension ContentViewModel {
                     state,
                     reason: pausedLivePositionReason
                 )
-            } else {
+            } else if state != videoState {
+                // D3: after a scrub release, the settled paused-seek time
+                // observer re-reports the exact frame the release already
+                // committed. `@Published` fires objectWillChange with no
+                // equality check, so an unguarded same-frame write here is a
+                // second redundant root publish per release (device
+                // root_publish_count == 2 for a single committed release).
+                // Elide the same-value write — silentVideoState is already
+                // updated above and the exact final seek/selection is unchanged.
+                // This matches the equality guard in previewTimelinePosition and
+                // seek; a genuinely new paused position still publishes.
                 videoState = state
             }
             return
@@ -935,6 +945,16 @@ extension ContentViewModel {
               nleTimelineClips.count > 1,
               let syncedClipID = syncedNLEClipID(at: frame),
               syncedClipID != selectedNLEClipID else {
+            return false
+        }
+        // D3: during an intermediate global-canvas overview drag tick the
+        // selected clip is a deferred-until-release root publish. The computed
+        // synced clip is discarded here; the release tick republishes the final
+        // clip once through this same path with the flag cleared.
+        if isDeferringGlobalCanvasOverviewSelectionPublication {
+            #if DEBUG
+            editingLatencyOverviewDeferredSelectionSuppressedCount += 1
+            #endif
             return false
         }
         selectedNLEClipID = syncedClipID

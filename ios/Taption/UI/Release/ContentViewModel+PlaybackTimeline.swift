@@ -361,6 +361,17 @@ extension ContentViewModel {
         bypassesVADSnapping: Bool = false,
         usesGlobalCanvasOverviewSeekThrottle: Bool = false
     ) {
+        // D3: an intermediate global-canvas overview tick crosses hundreds of
+        // subtitle/clip boundaries. `previewTimelinePosition`/`seek` run before
+        // the existing overview selection defer (`shouldSyncNavigationSelection`
+        // below) and leak root `selectedNLEClipID` and `selectedSubtitleID`.
+        // Suppress both root publishes for the duration of this intermediate
+        // tick — the leaf playhead still tracks every input. The release tick
+        // (`finished`) leaves the flag off so the final selection publishes
+        // exactly once through the normal path.
+        isDeferringGlobalCanvasOverviewSelectionPublication =
+            usesGlobalCanvasOverviewSeekThrottle && !finished
+        defer { isDeferringGlobalCanvasOverviewSelectionPublication = false }
         flushDeferredPlaybackTimelineCacheInvalidationIfNeeded(reason: "timeline_scrub_started")
         flushDeferredPlayheadSnapCandidateRefreshIfNeeded(reason: "timeline_scrub_started")
         guard editableTimelineTotalFrames > 0 else { return }

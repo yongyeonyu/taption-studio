@@ -661,6 +661,10 @@ extension ContentViewModel {
                 "d3_zoom_sweep_failing_scale_count": .int(d3ZoomSweep.failingScaleCount),
                 "d3_zoom_sweep_warm_p95_worst_ms": .double((d3ZoomSweep.warmP95WorstMs * 100).rounded() / 100),
                 "d3_zoom_sweep_mid_scrub_root_publish_total": .int(d3ZoomSweep.midScrubRootPublishTotal),
+                "d3_zoom_sweep_mid_drag_selected_subtitle_publish_total": .int(d3ZoomSweep.midDragSelectedSubtitlePublishTotal),
+                "d3_zoom_sweep_mid_drag_selected_nle_clip_publish_total": .int(d3ZoomSweep.midDragSelectedNLEClipPublishTotal),
+                "d3_zoom_sweep_overview_deferred_selection_suppressed_total": .int(d3ZoomSweep.overviewDeferredSelectionSuppressedTotal),
+                "d3_zoom_sweep_root_publish_worst_count": .int(d3ZoomSweep.rootPublishWorstCount),
                 "triangle_interaction_failure_count": .int(triangleInteractionFailureCount),
                 "editing_latency_case_count": .int(tierBSeedResult.caseCount + matrixResult.caseCount),
                 "editing_latency_catalog_coverage_passed": .bool(
@@ -1072,6 +1076,14 @@ extension ContentViewModel {
         let warmP95WorstMs: Double
         let warmMaxWorstMs: Double
         let midScrubRootPublishTotal: Int
+        // D3 selection fan-out: summed across every scale. Mid-drag selection
+        // publishes must be 0 (both), the suppressed count proves the gate
+        // executed, and no scale may commit more than one root video-state
+        // publish (release only, redundant same-frame settle elided).
+        let midDragSelectedSubtitlePublishTotal: Int
+        let midDragSelectedNLEClipPublishTotal: Int
+        let overviewDeferredSelectionSuppressedTotal: Int
+        let rootPublishWorstCount: Int
     }
 
     /// PR20 D3: sweep BOTH real toolbar directions — EVERY `zoomIn()` step from
@@ -1117,6 +1129,10 @@ extension ContentViewModel {
         var warmP95WorstMs = 0.0
         var warmMaxWorstMs = 0.0
         var midScrubRootPublishTotal = 0
+        var midDragSelectedSubtitlePublishTotal = 0
+        var midDragSelectedNLEClipPublishTotal = 0
+        var overviewDeferredSelectionSuppressedTotal = 0
+        var rootPublishWorstCount = 0
         var zoomInScaleCount = 0
         var zoomOutScaleCount = 0
         var directionSequencesExact = true
@@ -1137,6 +1153,9 @@ extension ContentViewModel {
                 editingLatencyMidScrubVideoStatePublishCount = 0
                 editingLatencyScrubSeekDecisionCount = 0
                 editingLatencyScrubSeekCompletionCount = 0
+                editingLatencySelectedSubtitlePublishCount = 0
+                editingLatencySelectedNLEClipPublishCount = 0
+                editingLatencyOverviewDeferredSelectionSuppressedCount = 0
 
                 var tierC = EditingLatencyTierCAccumulator()
                 tierC.record(
@@ -1170,6 +1189,18 @@ extension ContentViewModel {
                     requestWallMS.append(max(0, ProcessInfo.processInfo.systemUptime - started) * 1_000)
                     _ = await probe.waitForInputCommit(expectedSampleCount: expected)
                 }
+                // Capture the selection fan-out counters BEFORE the release tick.
+                // Across the 36 intermediate overview ticks both root selection
+                // publishes must be 0 while the gate suppressed real pending
+                // publishes (suppressed > 0). The release publishes the final
+                // selection once through the normal path, so reading these after
+                // the release would fold in the expected single release publish.
+                let midDragSelectedSubtitlePublishes = editingLatencySelectedSubtitlePublishCount
+                let midDragSelectedClipPublishes = editingLatencySelectedNLEClipPublishCount
+                let overviewSelectionSuppressed = editingLatencyOverviewDeferredSelectionSuppressedCount
+                midDragSelectedSubtitlePublishTotal += midDragSelectedSubtitlePublishes
+                midDragSelectedNLEClipPublishTotal += midDragSelectedClipPublishes
+                overviewDeferredSelectionSuppressedTotal += overviewSelectionSuppressed
                 // One final release commit (the single root publish).
                 scrubTimelineNavigation(
                     toFrame: FrameClockSync.clampedFrame(lower + span, totalFrames: totalFrames),
@@ -1187,6 +1218,12 @@ extension ContentViewModel {
 
                 let midScrubPublishCount = editingLatencyMidScrubVideoStatePublishCount
                 midScrubRootPublishTotal += midScrubPublishCount
+                // Committed root video-state publishes across the whole sweep
+                // (36 intermediate + 1 release). With the redundant same-frame
+                // settle elided, a scale commits at most one root publish
+                // (the exact release), so this must stay <= 1.
+                let committedRootPublishCount = editingLatencyVideoStatePublishCount
+                rootPublishWorstCount = max(rootPublishWorstCount, committedRootPublishCount)
                 let inputLatency = tierB.inputLatency
                 warmP95WorstMs = max(warmP95WorstMs, inputLatency.p95Milliseconds)
                 warmMaxWorstMs = max(warmMaxWorstMs, inputLatency.maximumMilliseconds)
@@ -1194,10 +1231,20 @@ extension ContentViewModel {
                 let measuredPercent = TimelineZoomState.displayPercent(forScale: scale)
                 let expectedPercent = stepIndex < lane.expected.count ? lane.expected[stepIndex] : -1
                 let stepPercentExact = measuredPercent == expectedPercent
+                // D3 selection fan-out contract for this scale: both mid-drag
+                // root selection publishes are 0 AND the gate proved it executed
+                // (suppressed real pending publishes). Fail closed otherwise.
+                let selectionFanoutContractPassed =
+                    midDragSelectedSubtitlePublishes == 0
+                    && midDragSelectedClipPublishes == 0
+                    && overviewSelectionSuppressed > 0
+                let committedRootPublishContractPassed = committedRootPublishCount <= 1
                 let scalePassed = inputLatency.p95Milliseconds <= warmP95BudgetMS
                     && inputLatency.maximumMilliseconds <= warmMaxBudgetMS
                     && midScrubPublishCount == 0
                     && stepPercentExact
+                    && selectionFanoutContractPassed
+                    && committedRootPublishContractPassed
                 if !scalePassed { failingScaleCount += 1 }
 
                 let requestSummary = EditingLatencyDistributionSummary.make(samplesMS: requestWallMS)
@@ -1229,9 +1276,14 @@ extension ContentViewModel {
                     ),
                     "body_eval_by_surface": .string(tierB.counters.bodyEvalCountsSummary),
                     "top_body_eval_surface": .string(tierB.counters.topBodyEvalSurface),
-                    "root_publish_count": .int(editingLatencyVideoStatePublishCount),
+                    "root_publish_count": .int(committedRootPublishCount),
+                    "committed_root_publish_contract_passed": .bool(committedRootPublishContractPassed),
                     "mid_scrub_root_publish_count": .int(midScrubPublishCount),
                     "mid_scrub_root_publish_contract_passed": .bool(midScrubPublishCount == 0),
+                    "mid_drag_selected_subtitle_publish_count": .int(midDragSelectedSubtitlePublishes),
+                    "mid_drag_selected_nle_clip_publish_count": .int(midDragSelectedClipPublishes),
+                    "overview_deferred_selection_suppressed_count": .int(overviewSelectionSuppressed),
+                    "d3_root_selection_publish_contract_passed": .bool(selectionFanoutContractPassed),
                     "seek_decision_count": .int(editingLatencyScrubSeekDecisionCount),
                     "seek_completion_count": .int(editingLatencyScrubSeekCompletionCount),
                     "cpu_percent_p50": .double(tierCSummary.cpu.p50Milliseconds),
@@ -1277,6 +1329,10 @@ extension ContentViewModel {
             && zoomOutScaleCount == 22
             && directionSequencesExact
             && midScrubRootPublishTotal == 0
+            && midDragSelectedSubtitlePublishTotal == 0
+            && midDragSelectedNLEClipPublishTotal == 0
+            && overviewDeferredSelectionSuppressedTotal > 0
+            && rootPublishWorstCount <= 1
         logBetaDeviceTestAssertion(
             "interaction_performance_d3_retained_playhead_zoom_sweep",
             passed: passed,
@@ -1291,6 +1347,16 @@ extension ContentViewModel {
                 "warm_p95_budget_ms": .double(warmP95BudgetMS),
                 "warm_max_budget_ms": .double(warmMaxBudgetMS),
                 "mid_scrub_root_publish_total": .int(midScrubRootPublishTotal),
+                "mid_drag_selected_subtitle_publish_total": .int(midDragSelectedSubtitlePublishTotal),
+                "mid_drag_selected_nle_clip_publish_total": .int(midDragSelectedNLEClipPublishTotal),
+                "overview_deferred_selection_suppressed_total": .int(overviewDeferredSelectionSuppressedTotal),
+                "d3_root_selection_publish_contract_passed": .bool(
+                    midDragSelectedSubtitlePublishTotal == 0
+                        && midDragSelectedNLEClipPublishTotal == 0
+                        && overviewDeferredSelectionSuppressedTotal > 0
+                ),
+                "root_publish_worst_count": .int(rootPublishWorstCount),
+                "committed_root_publish_contract_passed": .bool(rootPublishWorstCount <= 1),
                 "render_spine_enabled": .bool(TimelineRenderSpinePolicy.isEnabled)
             ],
             proofLogger: proofLogger
@@ -1304,7 +1370,11 @@ extension ContentViewModel {
             failingScaleCount: failingScaleCount,
             warmP95WorstMs: warmP95WorstMs,
             warmMaxWorstMs: warmMaxWorstMs,
-            midScrubRootPublishTotal: midScrubRootPublishTotal
+            midScrubRootPublishTotal: midScrubRootPublishTotal,
+            midDragSelectedSubtitlePublishTotal: midDragSelectedSubtitlePublishTotal,
+            midDragSelectedNLEClipPublishTotal: midDragSelectedNLEClipPublishTotal,
+            overviewDeferredSelectionSuppressedTotal: overviewDeferredSelectionSuppressedTotal,
+            rootPublishWorstCount: rootPublishWorstCount
         )
     }
 

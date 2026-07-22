@@ -1,0 +1,357 @@
+import Combine
+import CoreGraphics
+import Foundation
+import Testing
+@testable import Taption
+
+/// D3 — 30-minute / 1000-subtitle global-canvas overview drag root-selection
+/// fan-out (adapted from PR20 `bf078a8e5` for the current retained-playhead
+/// source).
+///
+/// During an intermediate global-canvas overview drag tick
+/// (`usesGlobalCanvasOverviewSeekThrottle == true`, `finished == false`) the
+/// playhead crosses hundreds of subtitle and NLE-clip boundaries.
+/// `scrubTimelineNavigation → previewTimelinePosition` (and any throttled
+/// `seek`) previously published root `@Published selectedSubtitleID` and
+/// `selectedNLEClipID` on every crossing, invalidating the whole editor tree.
+/// The bounded fix suppresses BOTH root selection publishes for the duration of
+/// each intermediate overview tick while the leaf playhead (`playTimePublisher`)
+/// keeps tracking every input, then publishes each final selection at most once
+/// on release. Waveform scrub and detailed (non-overview) navigation keep their
+/// live selection semantics.
+@Suite(.serialized)
+@MainActor
+struct GlobalCanvasOverviewSelectionDeferralTests {
+
+    // MARK: - Core contract
+
+    @Test func intermediateOverviewDragDefersRootSelectionAndKeepsLeafLive() {
+        let fixture = makeFixture(sourceName: "d3-overview-defer.mp4")
+        let model = fixture.model
+
+        var subtitlePublishes = 0
+        var clipPublishes = 0
+        var leafFrames: [Int] = []
+        let subtitleCancellable = model.$selectedSubtitleID.dropFirst().sink { _ in subtitlePublishes += 1 }
+        let clipCancellable = model.$selectedNLEClipID.dropFirst().sink { _ in clipPublishes += 1 }
+        let leafCancellable = model.playTimePublisher.sink { leafFrames.append($0.currentFrame) }
+
+        // 36 intermediate overview ticks crossing many subtitle + clip boundaries,
+        // mirroring the D3 device harness (bypassesVADSnapping + overview throttle).
+        let targets = overviewDragFrames(count: 36)
+        for target in targets {
+            model.scrubTimelineNavigation(
+                toFrame: target,
+                finished: false,
+                timelineIsExpanded: true,
+                bypassesVADSnapping: true,
+                usesGlobalCanvasOverviewSeekThrottle: true
+            )
+        }
+
+        withExtendedLifetime((subtitleCancellable, clipCancellable, leafCancellable)) {
+            // Root selection publishes 0/0 across all intermediate ticks.
+            #expect(subtitlePublishes == 0)
+            #expect(clipPublishes == 0)
+            // The gate actually suppressed real pending publishes (not a no-op):
+            // the same drag on the detailed path publishes selection live.
+            #expect(model.editingLatencyOverviewDeferredSelectionSuppressedCount > 0)
+            #expect(model.editingLatencySelectedSubtitlePublishCount == 0)
+            #expect(model.editingLatencySelectedNLEClipPublishCount == 0)
+            // Leaf playhead tracked every distinct input.
+            #expect(leafFrames == targets)
+            // Root video state stayed frozen; the live mirror followed the finger.
+            #expect(model.videoState.currentFrame == 0)
+            #expect(model.silentVideoState.currentFrame == targets.last!)
+            // No cross-tick pending selection state armed.
+            #expect(model.isDeferringGlobalCanvasOverviewSelectionPublication == false)
+        }
+    }
+
+    @Test func overviewReleasePublishesFinalSelectionExactlyOnce() {
+        let fixture = makeFixture(sourceName: "d3-overview-release.mp4")
+        let model = fixture.model
+        // Release lands inside a known subtitle and a known clip.
+        let releaseSegment = fixture.subtitles[10]
+        let releaseFrame = FrameClockSync.frame(for: releaseSegment.start + 0.2, fps: 30, mode: .nearest)
+        let expectedClipID = model.syncedNLEClipID(at: releaseFrame)
+        #expect(expectedClipID != nil)
+
+        // Drive a few intermediate ticks first (all deferred), then release.
+        for target in overviewDragFrames(count: 12) {
+            model.scrubTimelineNavigation(
+                toFrame: target, finished: false, timelineIsExpanded: true,
+                bypassesVADSnapping: true, usesGlobalCanvasOverviewSeekThrottle: true
+            )
+        }
+
+        var subtitleValues: [UUID?] = []
+        var clipValues: [String?] = []
+        let subtitleCancellable = model.$selectedSubtitleID.dropFirst().sink { subtitleValues.append($0) }
+        let clipCancellable = model.$selectedNLEClipID.dropFirst().sink { clipValues.append($0) }
+
+        model.scrubTimelineNavigation(
+            toFrame: releaseFrame,
+            finished: true,
+            timelineIsExpanded: true,
+            bypassesVADSnapping: true,
+            usesGlobalCanvasOverviewSeekThrottle: true
+        )
+
+        withExtendedLifetime((subtitleCancellable, clipCancellable)) {
+            // Each root selection publishes at most once on release, with the
+            // exact final value for the release frame.
+            #expect(subtitleValues.count <= 1)
+            #expect(clipValues.count <= 1)
+            #expect(model.selectedSubtitleID == releaseSegment.id)
+            #expect(model.selectedNLEClipID == expectedClipID)
+            // Release commits the exact final root video frame.
+            #expect(model.videoState.currentFrame == releaseFrame)
+        }
+    }
+
+    // MARK: - Non-regression: detailed navigation keeps live selection
+
+    @Test func detailedNavigationScrubKeepsLiveSelection() {
+        let fixture = makeFixture(sourceName: "d2-detailed-live.mp4")
+        let model = fixture.model
+
+        var subtitlePublishes = 0
+        var clipPublishes = 0
+        let subtitleCancellable = model.$selectedSubtitleID.dropFirst().sink { _ in subtitlePublishes += 1 }
+        let clipCancellable = model.$selectedNLEClipID.dropFirst().sink { _ in clipPublishes += 1 }
+
+        // Same crossing drag WITHOUT the overview throttle: detailed navigation
+        // must keep publishing selection live every time it crosses a boundary.
+        for target in overviewDragFrames(count: 36) {
+            model.scrubTimelineNavigation(
+                toFrame: target,
+                finished: false,
+                timelineIsExpanded: true,
+                bypassesVADSnapping: true,
+                usesGlobalCanvasOverviewSeekThrottle: false
+            )
+        }
+
+        withExtendedLifetime((subtitleCancellable, clipCancellable)) {
+            #expect(subtitlePublishes > 0)
+            #expect(clipPublishes > 0)
+            // The overview-defer flag never armed on the detailed path.
+            #expect(model.editingLatencyOverviewDeferredSelectionSuppressedCount == 0)
+        }
+    }
+
+    // MARK: - Edge cases
+
+    @Test func cancelWithoutReleasePublishesNoSelectionAndLeavesFlagClear() {
+        let fixture = makeFixture(sourceName: "d3-cancel.mp4")
+        let model = fixture.model
+        let initialSubtitle = model.selectedSubtitleID
+        let initialClip = model.selectedNLEClipID
+
+        var subtitlePublishes = 0
+        var clipPublishes = 0
+        let subtitleCancellable = model.$selectedSubtitleID.dropFirst().sink { _ in subtitlePublishes += 1 }
+        let clipCancellable = model.$selectedNLEClipID.dropFirst().sink { _ in clipPublishes += 1 }
+
+        // Intermediate ticks then the gesture is cancelled (no `finished` tick).
+        for target in overviewDragFrames(count: 20) {
+            model.scrubTimelineNavigation(
+                toFrame: target, finished: false, timelineIsExpanded: true,
+                bypassesVADSnapping: true, usesGlobalCanvasOverviewSeekThrottle: true
+            )
+        }
+
+        withExtendedLifetime((subtitleCancellable, clipCancellable)) {
+            // Deferred-until-release: a cancelled overview drag never mutates root
+            // selection, and no cross-tick pending state lingers.
+            #expect(subtitlePublishes == 0)
+            #expect(clipPublishes == 0)
+            #expect(model.selectedSubtitleID == initialSubtitle)
+            #expect(model.selectedNLEClipID == initialClip)
+            #expect(model.isDeferringGlobalCanvasOverviewSelectionPublication == false)
+            #expect(model.pendingPlaybackSelectionSyncID == nil)
+        }
+    }
+
+    @Test func singleClipTimelineNeverPublishesClipSelectionDuringOverview() {
+        let fixture = makeFixture(sourceName: "d3-single-clip.mp4", clipCount: 1)
+        let model = fixture.model
+        #expect(model.nleTimelineClips.count == 1)
+
+        var clipPublishes = 0
+        let clipCancellable = model.$selectedNLEClipID.dropFirst().sink { _ in clipPublishes += 1 }
+
+        for target in overviewDragFrames(count: 24) {
+            model.scrubTimelineNavigation(
+                toFrame: target, finished: false, timelineIsExpanded: true,
+                bypassesVADSnapping: true, usesGlobalCanvasOverviewSeekThrottle: true
+            )
+        }
+        model.scrubTimelineNavigation(
+            toFrame: overviewDragFrames(count: 24).last!, finished: true, timelineIsExpanded: true,
+            bypassesVADSnapping: true, usesGlobalCanvasOverviewSeekThrottle: true
+        )
+
+        withExtendedLifetime(clipCancellable) {
+            // A single-clip timeline has no clip selection to sync at all.
+            #expect(clipPublishes == 0)
+            #expect(model.selectedNLEClipID == nil)
+        }
+    }
+
+    @Test func overviewReleaseIntoGapResolvesFinalSubtitleAndClipExactly() {
+        let fixture = makeFixture(sourceName: "d3-release-gap.mp4")
+        let model = fixture.model
+        // A frame between two subtitles (in the constructed inter-cue gap).
+        let before = fixture.subtitles[8]
+        let after = fixture.subtitles[9]
+        let gapMidSeconds = (before.end + after.start) / 2
+        let gapFrame = FrameClockSync.frame(for: gapMidSeconds, fps: 30, mode: .nearest)
+        let expectedClipID = model.syncedNLEClipID(at: gapFrame)
+
+        for target in overviewDragFrames(count: 12) {
+            model.scrubTimelineNavigation(
+                toFrame: target, finished: false, timelineIsExpanded: true,
+                bypassesVADSnapping: true, usesGlobalCanvasOverviewSeekThrottle: true
+            )
+        }
+        model.scrubTimelineNavigation(
+            toFrame: gapFrame, finished: true, timelineIsExpanded: true,
+            bypassesVADSnapping: true, usesGlobalCanvasOverviewSeekThrottle: true
+        )
+
+        // The final clip resolves through the single clip-sync writer exactly.
+        #expect(model.selectedNLEClipID == expectedClipID)
+        #expect(model.videoState.currentFrame == gapFrame)
+    }
+
+    // MARK: - Single-release root video-state publish (D3 req #3)
+
+    /// A settled paused-seek time-observer update re-reports the exact frame the
+    /// scrub release already committed. The equality guard in
+    /// `applyPlaybackTickState` must elide that same-frame write so a release
+    /// commits at most one root video-state publish (device root_publish_count
+    /// == 2 → 1). A genuinely new paused frame still publishes.
+    @Test func settledSameFramePausedTickDoesNotRepublishRootVideoState() {
+        let fixture = makeFixture(sourceName: "d3-single-release.mp4")
+        let model = fixture.model
+        let committedFrame = 600
+        let committed = TimelinePlayerSync.synchronizedTimelineState(
+            from: model.videoState,
+            targetFrame: committedFrame
+        )
+        model.videoState = committed
+        #expect(model.videoState.currentFrame == committedFrame)
+
+        var rootPublishes = 0
+        let cancellable = model.$videoState.dropFirst().sink { _ in rootPublishes += 1 }
+
+        withExtendedLifetime(cancellable) {
+            // Settled same-frame observer tick: no new root publish.
+            model.applyPlaybackTickState(committed)
+            #expect(rootPublishes == 0)
+            #expect(model.videoState.currentFrame == committedFrame)
+
+            // A genuinely different paused frame still publishes exactly once.
+            let moved = TimelinePlayerSync.synchronizedTimelineState(
+                from: model.videoState,
+                targetFrame: committedFrame + 30
+            )
+            model.applyPlaybackTickState(moved)
+            #expect(rootPublishes == 1)
+            #expect(model.videoState.currentFrame == committedFrame + 30)
+        }
+    }
+
+    /// End-to-end: a single overview release commits the root video state exactly
+    /// once (the DEBUG per-scale device counter must stay <= 1).
+    @Test func overviewReleaseCommitsRootVideoStateAtMostOnce() {
+        let fixture = makeFixture(sourceName: "d3-release-once.mp4")
+        let model = fixture.model
+        let releaseFrame = FrameClockSync.frame(
+            for: fixture.subtitles[6].start + 0.2, fps: 30, mode: .nearest
+        )
+
+        for target in overviewDragFrames(count: 18) {
+            model.scrubTimelineNavigation(
+                toFrame: target, finished: false, timelineIsExpanded: true,
+                bypassesVADSnapping: true, usesGlobalCanvasOverviewSeekThrottle: true
+            )
+        }
+
+        model.editingLatencyVideoStatePublishCount = 0
+        model.scrubTimelineNavigation(
+            toFrame: releaseFrame, finished: true, timelineIsExpanded: true,
+            bypassesVADSnapping: true, usesGlobalCanvasOverviewSeekThrottle: true
+        )
+        #expect(model.editingLatencyVideoStatePublishCount <= 1)
+        #expect(model.videoState.currentFrame == releaseFrame)
+    }
+
+    // MARK: - Fixture
+
+    private struct Fixture {
+        let model: ContentViewModel
+        let subtitles: [SubtitleSegment]
+        let clips: [AISSProjectMappedClip]
+    }
+
+    /// 30 fps, ~2-minute editable window with 30 dense cues (90-frame cue,
+    /// 30-frame gap) and `clipCount` contiguous clips — enough boundary density
+    /// that an overview drag crosses many subtitle and clip edges.
+    private func makeFixture(sourceName: String, clipCount: Int = 6) -> Fixture {
+        let model = ContentViewModel(previewMode: false)
+        let totalFrames = 3_600
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: FrameClockSync.time(for: totalFrames, fps: 30),
+            currentFrame: 0,
+            totalFrames: totalFrames,
+            fps: 30,
+            resolution: .zero,
+            sourceName: sourceName
+        )
+        var subtitles: [SubtitleSegment] = []
+        for i in 0..<30 {
+            let startFrame = 90 + i * 120
+            let start = FrameClockSync.time(for: startFrame, fps: 30)
+            let end = FrameClockSync.time(for: startFrame + 90, fps: 30)
+            subtitles.append(SubtitleSegment(index: i + 1, start: start, end: end, text: "Cue \(i + 1)"))
+        }
+        model.subtitles = subtitles
+
+        var clips: [AISSProjectMappedClip] = []
+        let clipSpan = max(1, totalFrames / max(1, clipCount))
+        for c in 0..<clipCount {
+            let startFrame = c * clipSpan
+            let endFrame = (c == clipCount - 1) ? totalFrames : (c + 1) * clipSpan
+            clips.append(makeClip(id: "clip_\(c)", startFrame: startFrame, endFrame: endFrame))
+        }
+        model.nleTimelineClips = clips
+        return Fixture(model: model, subtitles: subtitles, clips: clips)
+    }
+
+    /// Evenly spaced intermediate targets sweeping across the cue/clip field.
+    private func overviewDragFrames(count: Int) -> [Int] {
+        (0..<count).map { 120 + $0 * 90 }
+    }
+
+    private func makeClip(id: String, startFrame: Int, endFrame: Int) -> AISSProjectMappedClip {
+        AISSProjectMappedClip(
+            id: id,
+            order: startFrame,
+            kind: .video,
+            sourceURL: URL(fileURLWithPath: "/tmp/\(id).mp4"),
+            displayName: id,
+            timelineStartFrame: startFrame,
+            timelineEndFrame: endFrame,
+            timelineStart: FrameClockSync.time(for: startFrame, fps: 30),
+            timelineEnd: FrameClockSync.time(for: endFrame, fps: 30),
+            sourceFrameCount: endFrame - startFrame,
+            sourceDuration: FrameClockSync.time(for: endFrame - startFrame, fps: 30),
+            fps: 30,
+            sourceSize: nil
+        )
+    }
+}
