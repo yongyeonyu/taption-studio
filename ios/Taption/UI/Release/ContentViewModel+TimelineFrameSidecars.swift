@@ -30,6 +30,7 @@ nonisolated enum TimelineFrameSidecarIndexBuilder {
                 end: FrameClockSync.time(for: record.endFrame, fps: normalizedFPS),
                 text: record.text,
                 speaker: record.speaker,
+                speakerLineAssignments: record.speakerLineAssignments,
                 isGap: record.isGap,
                 source: record.source
             )
@@ -49,10 +50,18 @@ nonisolated enum TimelineFrameSidecarIndexBuilder {
     }
 
     /// Reconstructs the mapped clips (frame-native) from the persisted records.
+    /// Every derived field is produced exactly the way `FinalCutProjectImport`
+    /// `reconstruct` would, so a fast-path clip is byte-for-byte equal to the
+    /// canonical slow-path clip: `sourceStart`/`sourceEnd` seconds are passed
+    /// explicitly (frame-derived), and `sourceSize` is `nil` — not `.zero` — when
+    /// the record carries no dimensions (reconstruct always leaves it `nil`).
     static func clips(from records: [ClipFrameRecord]) -> [AISSProjectMappedClip] {
         records.map { record in
             let sourceFPS = record.sourceFPS.framesPerSecond
             let trimmedSourceFrameCount = max(0, record.sourceEndFrame - record.sourceStartFrame)
+            let sourceSize: CGSize? = record.sourceWidth > 0 && record.sourceHeight > 0
+                ? CGSize(width: record.sourceWidth, height: record.sourceHeight)
+                : nil
             return AISSProjectMappedClip(
                 id: record.id,
                 timelineTrackID: record.trackID,
@@ -70,9 +79,11 @@ nonisolated enum TimelineFrameSidecarIndexBuilder {
                 sourceDuration: FrameClockSync.time(for: trimmedSourceFrameCount, fps: sourceFPS),
                 sourceStartFrame: record.sourceStartFrame,
                 sourceEndFrame: record.sourceEndFrame,
+                sourceStart: FrameClockSync.time(for: record.sourceStartFrame, fps: sourceFPS),
+                sourceEnd: FrameClockSync.time(for: record.sourceEndFrame, fps: sourceFPS),
                 sourceMediaFrameCount: record.sourceMediaFrameCount,
                 fps: sourceFPS,
-                sourceSize: CGSize(width: record.sourceWidth, height: record.sourceHeight),
+                sourceSize: sourceSize,
                 sourceInstanceID: record.sourceInstanceID
             )
         }
@@ -105,7 +116,8 @@ extension ContentViewModel {
                 text: segment.text,
                 speaker: segment.speaker,
                 isGap: segment.isGap,
-                source: segment.source
+                source: segment.source,
+                speakerLineAssignments: segment.speakerLineAssignments
             )
         }
     }
@@ -335,5 +347,89 @@ extension ContentViewModel {
             return false
         }
         return true
+    }
+
+    /// rev430 atomic E2: builds the FCPXML open plan from the validated frame
+    /// sidecars with ZERO FCPXML/SRT semantic parsing — only the raw canonical
+    /// bytes' size + SHA-256 authenticate the bundle. Hydrates the subtitle/clip
+    /// arrays (with their stable UUIDs and per-clip lineage) directly from the
+    /// persisted frame records, so the caller can install identical user-visible
+    /// state without `FinalCutProjectImport.parse`/`reconstruct` or `SRTParser`.
+    ///
+    /// Fails closed (returns nil → canonical parse slow path) for every case the
+    /// fast path cannot trust: unreadable canonical FCPXML, no validated Taption
+    /// asset bundle (a foreign/legacy/third-party FCPXML or a stale/hash-broken
+    /// `.assets` tree), or a missing / corrupt / cross-generation / hash-mismatched
+    /// frame sidecar. The canonical FCPXML + SRT stay the sole hash authority: any
+    /// external edit to either document invalidates the bundle and re-parses.
+    func makeValidatedFrameSidecarOpenPlan(url: URL) -> FCPXMLProjectOpenPlan? {
+        // Raw canonical bytes only — never a semantic parse on this path.
+        guard let fcpxmlData = try? Data(contentsOf: url) else { return nil }
+        // Require the validated Taption asset bundle: it carries the trusted edit
+        // environment / markers / styles / speech ranges the fast path installs.
+        // A foreign FCPXML (no manifest → nil) or a stale/hash-broken tree (throws)
+        // is not trusted, so the fast path declines and the slow path degrades it.
+        guard let assetState = try? TaptionFCPXMLProjectAssetsReader.validatedState(for: url) else {
+            return nil
+        }
+        let projectUserSettings = try? TaptionFCPXMLProjectAssetsReader
+            .validatedProjectUserSettings(for: url)
+
+        let srtURL = TaptionFCPXMLProjectWriter.srtSidecarURL(for: url)
+        let srtData = (try? Data(contentsOf: srtURL)) ?? Data()
+
+        let outcome = TimelineFrameSidecarStore.restore(
+            projectURL: url,
+            expectedProjectIdentity: url.lastPathComponent,
+            canonicalFCPXMLData: fcpxmlData,
+            canonicalSRTData: srtData
+        )
+        guard case .restored(let hydrated) = outcome else {
+            // A project saved before atomic E has no manifest — the common case,
+            // not a fault. Only an actual mismatch/corruption is worth logging.
+            if case .miss(let reason) = outcome, reason != "manifest_missing" {
+                logAutomation(
+                    "project_timeline_frame_sidecar_fast_path_fallback",
+                    fields: [
+                        "project": .string(url.lastPathComponent),
+                        "reason": .string(reason),
+                        "status": .string("canonical_parse_fallback")
+                    ]
+                )
+            }
+            return nil
+        }
+
+        // Hydrate the frame-native arrays directly. `normalizeFPS` maps the stored
+        // rational fps back to the same canonical rate the parse path would derive,
+        // so every frame→seconds projection below matches the slow path exactly.
+        let fps = FrameClockSync.normalizeFPS(hydrated.manifest.fps.framesPerSecond)
+        let clips = TimelineFrameSidecarIndexBuilder.clips(from: hydrated.clips)
+        let subtitles = TimelineFrameSidecarIndexBuilder.subtitleSegments(
+            from: hydrated.subtitles,
+            fps: fps
+        )
+        logAutomation(
+            "project_timeline_frame_sidecar_fast_path",
+            fields: [
+                "project": .string(url.lastPathComponent),
+                "save_generation": .int(hydrated.manifest.saveGeneration),
+                "subtitle_record_count": .int(hydrated.subtitles.count),
+                "clip_record_count": .int(hydrated.clips.count),
+                "total_frames": .int(hydrated.manifest.totalFrames),
+                "status": .string("hydrated")
+            ]
+        )
+        return FCPXMLProjectOpenPlan(
+            url: url,
+            fps: fps,
+            clips: clips,
+            importedSubtitles: subtitles,
+            subtitleSource: "canonical_frame_sidecar",
+            assetState: assetState,
+            projectUserSettings: projectUserSettings,
+            projectAssetStateWasReset: false,
+            isFastPath: true
+        )
     }
 }

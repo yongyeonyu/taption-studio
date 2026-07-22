@@ -70,6 +70,33 @@ nonisolated enum AISSProjectTimelineFrameSidecarStore {
         let speaker: String?
         let isGap: Bool
         let source: String?
+        /// rev430 atomic E2: per-line speaker/color assignments, so the pre-parse
+        /// fast path restores the exact styled subtitle the canonical SRT would
+        /// parse. Optional + trailing so records written before E2 (and plain
+        /// unstyled subtitles) still decode and construct with `nil`.
+        let speakerLineAssignments: [String?]?
+
+        init(
+            id: String,
+            index: Int,
+            startFrame: Int,
+            endFrame: Int,
+            text: String,
+            speaker: String?,
+            isGap: Bool,
+            source: String?,
+            speakerLineAssignments: [String?]? = nil
+        ) {
+            self.id = id
+            self.index = index
+            self.startFrame = startFrame
+            self.endFrame = endFrame
+            self.text = text
+            self.speaker = speaker
+            self.isGap = isGap
+            self.source = source
+            self.speakerLineAssignments = speakerLineAssignments
+        }
 
         enum CodingKeys: String, CodingKey {
             case id
@@ -80,6 +107,7 @@ nonisolated enum AISSProjectTimelineFrameSidecarStore {
             case speaker
             case isGap = "is_gap"
             case source
+            case speakerLineAssignments = "speaker_line_assignments"
         }
     }
 

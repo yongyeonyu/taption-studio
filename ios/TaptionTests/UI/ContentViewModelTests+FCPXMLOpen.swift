@@ -531,6 +531,350 @@ extension ContentViewModelTests {
         #expect(!model.restoreProjectBundledWaveformPeaksIfPossible(url: videoURL, requestID: model.waveformRequestID))
     }
 
+    // MARK: - rev430 atomic E2: pre-parse validated-frame-sidecar fast path
+
+    private struct FrameSidecarOpenExpectation {
+        let subtitles: [SubtitleSegment]
+        let clips: [AISSProjectMappedClip]
+        let totalFrames: Int
+        let fps: Double
+        let selectedClipID: String?
+        let currentFrame: Int
+        let markers: [TimelineMarker]
+    }
+
+    /// Writes a Taption FCPXML project, opens it ONCE through the canonical
+    /// parse/reconstruct slow path to capture the ground-truth arrays, then
+    /// persists the timeline frame sidecars bound to the exact canonical FCPXML +
+    /// SRT bytes — so a *second* open of the same URL takes the pre-parse fast
+    /// path. Returns the project URL and the slow-path expectation to compare
+    /// against. `videoURL` need not exist on disk (a metadata-only open).
+    private func stageValidatedFrameSidecarProject(
+        dir: URL,
+        videoURL: URL,
+        clipCount: Int,
+        framesPerClip: Int,
+        subtitles: [SubtitleSegment],
+        selectedClipIndex: Int,
+        playheadFrame: Int,
+        markers: [AISSProjectMarker] = []
+    ) throws -> (url: URL, expected: FrameSidecarOpenExpectation) {
+        func atFrame(_ frame: Int) -> TimeInterval { (Double(frame) + 0.5) / 30.0 }
+        func lengthFrames(_ frames: Int) -> TimeInterval { (Double(frames) - 0.5) / 30.0 }
+        let totalFrameCount = clipCount * framesPerClip
+        let video = FinalCutProjectExportVideo(
+            fileURL: videoURL, displayName: videoURL.lastPathComponent,
+            duration: atFrame(totalFrameCount), fps: 30, width: 160, height: 90
+        )
+        // Contiguous same-source split (a pure cut list).
+        let clips = (0..<clipCount).map { i in
+            FinalCutProjectExportClip(
+                fileURL: videoURL, displayName: "clip_\(i)",
+                timelineStart: i == 0 ? 0 : atFrame(i * framesPerClip),
+                sourceStart: i == 0 ? 0 : atFrame(i * framesPerClip),
+                duration: lengthFrames(framesPerClip)
+            )
+        }
+        let env = TaptionEditEnvironment(
+            editor: TaptionEditEnvironment.EditorState(
+                lastPlayheadFrame: playheadFrame,
+                selectedNLEClipID: "fcpxml_clip_\(selectedClipIndex)",
+                subtitleStorage: "external_srt",
+                subtitleSRTPath: "FrameSidecar.srt",
+                subtitleSegmentCount: subtitles.count,
+                canvasDisplay: nil
+            ),
+            media: TaptionEditEnvironment.MediaIdentity(
+                mediaSource: "file", photoLibraryIdentifier: nil, securityScopedBookmarkBase64: nil
+            ),
+            sttTracks: nil, vad: nil
+        )
+        let projectURL = dir.appendingPathComponent("FrameSidecar.fcpxml")
+        _ = try TaptionFCPXMLProjectWriter().write(
+            to: projectURL, video: video, subtitles: subtitles, clips: clips,
+            environment: env, styleSettings: SubtitleStyleSettings(), markers: markers
+        )
+
+        // Ground truth via the canonical slow path (no frame sidecar exists yet).
+        let expectedModel = ContentViewModel(previewMode: false, automationLogger: { _, _ in })
+        expectedModel.loadFCPXMLProject(from: projectURL)
+        let expected = FrameSidecarOpenExpectation(
+            subtitles: expectedModel.subtitles,
+            clips: expectedModel.nleTimelineClips,
+            totalFrames: expectedModel.videoState.totalFrames,
+            fps: expectedModel.videoState.fps,
+            selectedClipID: expectedModel.selectedNLEClipID,
+            currentFrame: expectedModel.videoState.currentFrame,
+            markers: expectedModel.timelineMarkers.markers
+        )
+
+        // Persist the frame sidecars bound to the exact canonical bytes so the next
+        // open authenticates and hydrates from them (mirrors the app save flow).
+        let fcpxmlData = try Data(contentsOf: projectURL)
+        let srtData = try Data(
+            contentsOf: TaptionFCPXMLProjectWriter.srtSidecarURL(for: projectURL)
+        )
+        let rate = FrameTimeQuantizer.rate(for: expected.fps)
+        let saved = AISSProjectTimelineFrameSidecarStore.save(
+            subtitleRecords: ContentViewModel.timelineSubtitleFrameRecords(
+                from: expected.subtitles, fps: expected.fps
+            ),
+            clipRecords: ContentViewModel.timelineClipFrameRecords(from: expected.clips),
+            fps: AISSProjectTimelineFrameSidecarStore.RationalRate(
+                numerator: Int(rate.numerator), denominator: Int(rate.denominator)
+            ),
+            totalFrames: expected.totalFrames,
+            canonicalFCPXMLData: fcpxmlData,
+            canonicalSRTData: srtData,
+            saveGeneration: 1,
+            projectIdentity: projectURL.lastPathComponent,
+            projectURL: projectURL
+        )
+        #expect(saved)
+        return (projectURL, expected)
+    }
+
+    /// The valid fast path opens the project with ZERO FCPXML parse/reconstruct and
+    /// ZERO SRT parse, and reconstructs user-visible arrays/IDs/text/timing/clip
+    /// semantics identical to the canonical slow path.
+    @Test func fcpxmlFastPathOpensFromFrameSidecarsWithZeroParsing() async throws {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory
+            .appendingPathComponent("FCPXMLFastPath-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: dir) }
+        let videoURL = dir.appendingPathComponent("fast_source.mov")
+        try await makeTinyNLEVideo(at: videoURL, frameCount: 60)
+
+        func atFrame(_ frame: Int) -> TimeInterval { (Double(frame) + 0.5) / 30.0 }
+        let subtitles = [
+            SubtitleSegment(index: 1, start: atFrame(2), end: atFrame(18), text: "First line"),
+            SubtitleSegment(index: 2, start: atFrame(20), end: atFrame(40),
+                            text: "Second crossing the clip", speaker: "A")
+        ]
+        let (url, expected) = try stageValidatedFrameSidecarProject(
+            dir: dir, videoURL: videoURL, clipCount: 2, framesPerClip: 30,
+            subtitles: subtitles, selectedClipIndex: 1, playheadFrame: 33,
+            markers: [AISSProjectMarker(id: "m1", frame: 24, time: atFrame(24), fps: 30,
+                                        label: "Cut", color: TimelineMarker.defaultColorHex)]
+        )
+
+        var loadedEvents: [[String: AutomationLogValue]] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            if event == "fcpxml_project_loaded" { loadedEvents.append(fields) }
+        })
+        model.loadFCPXMLProject(from: url)
+
+        // Zero canonical parsing on the fast path.
+        #expect(model.fcpxmlOpenParseInvocations == 0)
+        #expect(model.fcpxmlOpenReconstructInvocations == 0)
+        #expect(model.fcpxmlOpenSRTParseInvocations == 0)
+        #expect(loadedEvents.last?["fast_path"] == .bool(true))
+        #expect(loadedEvents.last?["subtitle_source"] == .string("canonical_frame_sidecar"))
+
+        // User-visible arrays identical to the canonical slow path.
+        #expect(model.subtitles == expected.subtitles)
+        #expect(model.nleTimelineClips == expected.clips)
+        #expect(model.videoState.totalFrames == expected.totalFrames)
+        #expect(abs(model.videoState.fps - expected.fps) < 0.0001)
+        #expect(model.selectedNLEClipID == expected.selectedClipID)
+        #expect(model.videoState.currentFrame == expected.currentFrame)
+        #expect(model.timelineMarkers.markers == expected.markers)
+    }
+
+    /// The fast path restores the exact stable subtitle UUIDs the sidecar stored,
+    /// and does so deterministically across repeated reopens.
+    @Test func fcpxmlFastPathRestoresStableSubtitleUUIDs() async throws {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory
+            .appendingPathComponent("FCPXMLFastPathUUID-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: dir) }
+        let videoURL = dir.appendingPathComponent("uuid_source.mov")
+
+        func atFrame(_ frame: Int) -> TimeInterval { (Double(frame) + 0.5) / 30.0 }
+        let subtitles = [
+            SubtitleSegment(index: 1, start: atFrame(1), end: atFrame(10), text: "alpha"),
+            SubtitleSegment(index: 2, start: atFrame(12), end: atFrame(24), text: "beta")
+        ]
+        let (url, expected) = try stageValidatedFrameSidecarProject(
+            dir: dir, videoURL: videoURL, clipCount: 1, framesPerClip: 30,
+            subtitles: subtitles, selectedClipIndex: 0, playheadFrame: 0
+        )
+
+        let first = ContentViewModel(previewMode: false, automationLogger: { _, _ in })
+        first.loadFCPXMLProject(from: url)
+        #expect(first.fcpxmlOpenParseInvocations == 0)
+        #expect(first.subtitles.map(\.id) == expected.subtitles.map(\.id))
+
+        // Stable across a second reopen (no fresh-UUID churn).
+        let second = ContentViewModel(previewMode: false, automationLogger: { _, _ in })
+        second.loadFCPXMLProject(from: url)
+        #expect(second.subtitles.map(\.id) == first.subtitles.map(\.id))
+    }
+
+    /// The fast path installs the FrameClockSegmentIndex (inside `timelineCache`),
+    /// the SyncedClipIndex and the TimelineCache into the real view-model
+    /// properties, so the first lookup/repaint recomputes NOTHING.
+    @Test func fcpxmlFastPathPrewarmsIndexesWithZeroRecompute() throws {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory
+            .appendingPathComponent("FCPXMLFastPathIndex-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: dir) }
+        let videoURL = dir.appendingPathComponent("index_source.mov")
+
+        func atFrame(_ frame: Int) -> TimeInterval { (Double(frame) + 0.5) / 30.0 }
+        let subtitles = (0..<12).map { i in
+            SubtitleSegment(index: i + 1, start: atFrame(i * 7), end: atFrame(i * 7 + 5),
+                            text: "row \(i)")
+        }
+        let (url, _) = try stageValidatedFrameSidecarProject(
+            dir: dir, videoURL: videoURL, clipCount: 3, framesPerClip: 30,
+            subtitles: subtitles, selectedClipIndex: 0, playheadFrame: 8
+        )
+
+        let model = ContentViewModel(previewMode: false, automationLogger: { _, _ in })
+        model.loadFCPXMLProject(from: url)
+        #expect(model.fcpxmlOpenParseInvocations == 0)
+
+        // Three indexes installed on the real properties: TimelineCache (which
+        // carries the FrameClockSegmentIndex) and the SyncedClipIndex.
+        let cache = try #require(model.timelineCache)
+        #expect(model.nleSyncedClipIndex != nil)
+        // The installed frame index resolves every subtitle by its sidecar frame
+        // range, keyed by the restored stable UUID.
+        for subtitle in model.subtitles {
+            let midFrame = FrameClockSync.frame(
+                for: (subtitle.start + subtitle.end) / 2, fps: model.videoState.fps
+            )
+            #expect(cache.displayedSubtitleFrameIndex.activeSegmentID(currentFrame: midFrame) == subtitle.id)
+        }
+
+        // First lookup / repaint recomputes nothing (cache hit, no rebuild).
+        model.betaDeviceTimelineFullRebuildCount = 0
+        _ = model.displayedSubtitles
+        _ = model.timelineDerivedState()
+        _ = model.editorSubtitles
+        #expect(model.betaDeviceTimelineFullRebuildCount == 0)
+        // Playhead sync reuses the prewarmed synced-clip index.
+        #expect(model.syncedNLEClipID(at: 8) != nil)
+    }
+
+    /// 30-minute-scale proof: 1,000 subtitles + 314 clips hydrate with zero
+    /// parse/reconstruct/SRT parse, arrays exact, and all three indexes prewarmed.
+    @Test func fcpxmlFastPath30MinuteThousandCaptionScaleHydratesZeroParse() throws {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory
+            .appendingPathComponent("FCPXMLFastPathScale-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: dir) }
+        // Metadata-only open (source need not exist) so 314 clips install without a
+        // heavy real-media composition build.
+        let videoURL = dir.appendingPathComponent("scale_source.mov")
+
+        let clipCount = 314
+        let framesPerClip = 172   // 314 * 172 = 54,008 frames ≈ 30 min @ 30 fps
+        func atFrame(_ frame: Int) -> TimeInterval { (Double(frame) + 0.5) / 30.0 }
+        // 1,000 non-overlapping subtitles spread across the timeline.
+        let subtitles = (0..<1000).map { i in
+            SubtitleSegment(index: i + 1, start: atFrame(i * 54), end: atFrame(i * 54 + 40),
+                            text: "caption \(i)")
+        }
+        let (url, expected) = try stageValidatedFrameSidecarProject(
+            dir: dir, videoURL: videoURL, clipCount: clipCount, framesPerClip: framesPerClip,
+            subtitles: subtitles, selectedClipIndex: 200, playheadFrame: 12_345
+        )
+        #expect(expected.subtitles.count == 1000)
+        #expect(expected.clips.count == 314)
+
+        let model = ContentViewModel(previewMode: false, automationLogger: { _, _ in })
+        model.loadFCPXMLProject(from: url)
+
+        #expect(model.fcpxmlOpenParseInvocations == 0)
+        #expect(model.fcpxmlOpenReconstructInvocations == 0)
+        #expect(model.fcpxmlOpenSRTParseInvocations == 0)
+        #expect(model.subtitles.count == 1000)
+        #expect(model.nleTimelineClips.count == 314)
+        #expect(model.subtitles == expected.subtitles)
+        #expect(model.nleTimelineClips == expected.clips)
+        // Three indexes prewarmed.
+        #expect(model.timelineCache != nil)
+        #expect(model.nleSyncedClipIndex != nil)
+        model.betaDeviceTimelineFullRebuildCount = 0
+        _ = model.displayedSubtitles
+        #expect(model.betaDeviceTimelineFullRebuildCount == 0)
+        #expect(model.selectedNLEClipID == expected.selectedClipID)
+    }
+
+    /// A corrupt frame manifest fails closed: the open re-parses the canonical
+    /// FCPXML/SRT (parse/reconstruct invoked) and still restores the project.
+    @Test func fcpxmlCorruptFrameSidecarFallsBackToCanonicalParse() async throws {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory
+            .appendingPathComponent("FCPXMLFastPathCorrupt-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: dir) }
+        let videoURL = dir.appendingPathComponent("corrupt_source.mov")
+
+        func atFrame(_ frame: Int) -> TimeInterval { (Double(frame) + 0.5) / 30.0 }
+        let subtitles = [SubtitleSegment(index: 1, start: atFrame(2), end: atFrame(18), text: "hi")]
+        let (url, expected) = try stageValidatedFrameSidecarProject(
+            dir: dir, videoURL: videoURL, clipCount: 2, framesPerClip: 30,
+            subtitles: subtitles, selectedClipIndex: 0, playheadFrame: 0
+        )
+        // Corrupt the frame manifest so restore fails closed.
+        try Data("{ not valid json".utf8).write(
+            to: AISSProjectTimelineFrameSidecarStore.manifestURL(projectURL: url)
+        )
+
+        var loadedEvents: [[String: AutomationLogValue]] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            if event == "fcpxml_project_loaded" { loadedEvents.append(fields) }
+        })
+        model.loadFCPXMLProject(from: url)
+
+        #expect(model.fcpxmlOpenParseInvocations >= 1)
+        #expect(model.fcpxmlOpenReconstructInvocations >= 1)
+        #expect(loadedEvents.last?["fast_path"] == .bool(false))
+        #expect(model.nleTimelineClips.count == expected.clips.count)
+        #expect(model.subtitles.count == expected.subtitles.count)
+    }
+
+    /// An external edit to the canonical FCPXML bytes (SHA mismatch) fails closed:
+    /// the sidecar is not trusted and the open re-parses the canonical documents.
+    @Test func fcpxmlEditedCanonicalBytesFallBackToCanonicalParse() async throws {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory
+            .appendingPathComponent("FCPXMLFastPathEdit-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: dir) }
+        let videoURL = dir.appendingPathComponent("edit_source.mov")
+
+        func atFrame(_ frame: Int) -> TimeInterval { (Double(frame) + 0.5) / 30.0 }
+        let subtitles = [SubtitleSegment(index: 1, start: atFrame(2), end: atFrame(18), text: "hi")]
+        let (url, expected) = try stageValidatedFrameSidecarProject(
+            dir: dir, videoURL: videoURL, clipCount: 1, framesPerClip: 60,
+            subtitles: subtitles, selectedClipIndex: 0, playheadFrame: 0
+        )
+        // Append a trailing comment: harmless to the line-based parser, but the raw
+        // bytes' SHA no longer matches the manifest, so the fast path must decline.
+        var xml = try String(contentsOf: url, encoding: .utf8)
+        xml += "\n<!-- external tool touched this -->\n"
+        try xml.write(to: url, atomically: true, encoding: .utf8)
+
+        var loadedEvents: [[String: AutomationLogValue]] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            if event == "fcpxml_project_loaded" { loadedEvents.append(fields) }
+        })
+        model.loadFCPXMLProject(from: url)
+
+        #expect(model.fcpxmlOpenParseInvocations >= 1)
+        #expect(loadedEvents.last?["fast_path"] == .bool(false))
+        #expect(model.subtitles.count == expected.subtitles.count)
+        #expect(model.nleTimelineClips.count == expected.clips.count)
+    }
+
     private func makeModel(countingWith box: WaveformLoaderInvocationBox) -> ContentViewModel {
         ContentViewModel(
             previewMode: false,

@@ -919,6 +919,14 @@ final class ContentViewModel: ObservableObject {
 #if DEBUG
     var betaDeviceTimelineFullRebuildCount = 0
     var betaDeviceTimelineBuildProfileRecorder: ((TimelineCacheBuildProfile) -> Void)?
+    /// rev430 atomic E2 test seam: per-open counts of the canonical slow-path
+    /// FCPXML parse / reconstruct / SRT parse. Reset at the top of every
+    /// `loadFCPXMLProject`, incremented only at the slow-path call sites, so the
+    /// validated-frame-sidecar fast path leaves all three at 0. MainActor-isolated
+    /// instance state (no cross-test data race with the parse-based suites).
+    var fcpxmlOpenParseInvocations = 0
+    var fcpxmlOpenReconstructInvocations = 0
+    var fcpxmlOpenSRTParseInvocations = 0
 #endif
     var playbackTimelineCacheSnapshot: TimelineCache?
     var playheadSnapCandidateCache: PlayheadSnapCandidateCache?

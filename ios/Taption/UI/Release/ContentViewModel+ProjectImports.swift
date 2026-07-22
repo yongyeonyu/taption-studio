@@ -435,6 +435,26 @@ extension ContentViewModel {
         }
     }
 
+    /// The fully resolved inputs for opening a Taption-authored FCPXML project,
+    /// produced by EITHER the rev430 atomic E2 validated-frame-sidecar fast path
+    /// (zero FCPXML/SRT parsing) or the canonical parse/reconstruct slow path.
+    /// `applyOpenedFCPXMLProject` installs identical user-visible state from either.
+    struct FCPXMLProjectOpenPlan {
+        let url: URL
+        let fps: Double
+        let clips: [AISSProjectMappedClip]
+        /// Slow path: freshly parsed subtitles to normalize. Fast path: the final,
+        /// overlap-repaired, stable-id subtitles hydrated straight from the sidecar.
+        let importedSubtitles: [SubtitleSegment]
+        let subtitleSource: String
+        let assetState: TaptionFCPXMLProjectAssetState?
+        let projectUserSettings: TaptionProjectUserSettingsAsset?
+        let projectAssetStateWasReset: Bool
+        /// True only for the pre-parse sidecar fast path: skips import
+        /// normalization + overlap repair (the sidecar is already the final truth).
+        let isFastPath: Bool
+    }
+
     /// Opens a Taption-authored FCPXML as a project — the native FCPXML open
     /// path (ACTION_ITEMS item#2). Parses the spine + titles back into the
     /// in-app clip/subtitle model (`FinalCutProjectImport.parse`/`reconstruct`,
@@ -454,6 +474,23 @@ extension ContentViewModel {
                 url.stopAccessingSecurityScopedResource()
             }
         }
+#if DEBUG
+        fcpxmlOpenParseInvocations = 0
+        fcpxmlOpenReconstructInvocations = 0
+        fcpxmlOpenSRTParseInvocations = 0
+#endif
+
+        // rev430 atomic E2: pre-parse validated-frame-sidecar fast path. Reads only
+        // the raw FCPXML/SRT bytes (size + SHA-256) to authenticate the bundle, then
+        // hydrates the subtitle/clip arrays, stable UUIDs and per-clip lineage
+        // directly from the frame sidecars — ZERO `FinalCutProjectImport`
+        // parse/reconstruct and ZERO `SRTParser` parsing. Any missing / stale /
+        // corrupt / cross-generation / foreign / hash-mismatched bundle returns nil
+        // and falls through to the canonical parse slow path below (fail-closed).
+        if let fastPlan = makeValidatedFrameSidecarOpenPlan(url: url) {
+            applyOpenedFCPXMLProject(fastPlan)
+            return
+        }
 
         guard let xml = try? String(contentsOf: url, encoding: .utf8) else {
             statusMessage = AppUIStrings.projectLoadFailed(url.lastPathComponent)
@@ -469,6 +506,9 @@ extension ContentViewModel {
         }
 
         let parsed = FinalCutProjectImport.parse(xml)
+#if DEBUG
+        fcpxmlOpenParseInvocations += 1
+#endif
 
         // Taption-authored projects validate every `<name>.assets` hash before
         // using app-only state. A third-party standalone FCPXML has no manifest
@@ -526,11 +566,10 @@ extension ContentViewModel {
             parsed,
             authoritativeLineage: authoritativeClipLineage
         )
+#if DEBUG
+        fcpxmlOpenReconstructInvocations += 1
+#endif
         let fps = FrameClockSync.normalizeFPS(parsed.fps)
-        let clips = reconstructed.clips
-        let totalFrames = max(0, clips.map(\.timelineEndFrame).max() ?? 0)
-        let editEnvironment = assetState?.editEnvironment
-        let restoredWorkspace = editEnvironment?.editor?.workspace
         let canonicalSRTURL = TaptionFCPXMLProjectWriter.srtSidecarURL(for: url)
         let canonicalSubtitles: [SubtitleSegment]?
         let subtitleSource: String
@@ -541,11 +580,46 @@ extension ContentViewModel {
             // may be split at clip boundaries, so rebuilding the document from
             // those titles can grow or shift subtitles on every save/reopen.
             canonicalSubtitles = SRTParser.parse(canonicalSRT)
+#if DEBUG
+            fcpxmlOpenSRTParseInvocations += 1
+#endif
             subtitleSource = "canonical_assets_srt"
         } else {
             canonicalSubtitles = nil
             subtitleSource = "fcpxml_titles"
         }
+        applyOpenedFCPXMLProject(
+            FCPXMLProjectOpenPlan(
+                url: url,
+                fps: fps,
+                clips: reconstructed.clips,
+                importedSubtitles: canonicalSubtitles ?? reconstructed.subtitles,
+                subtitleSource: subtitleSource,
+                assetState: assetState,
+                projectUserSettings: projectUserSettings,
+                projectAssetStateWasReset: projectAssetStateWasReset,
+                isFastPath: false
+            )
+        )
+    }
+
+    /// Installs the fully resolved FCPXML project state — the tail shared by the
+    /// canonical parse slow path and the rev430 atomic E2 validated-frame-sidecar
+    /// fast path. Both produce identical user-visible state (clips, subtitle
+    /// text/timing/order, selection, playhead, markers, settings); the ONLY
+    /// difference is the source of `plan.clips` / `plan.importedSubtitles` and
+    /// that the fast path skips import normalization + overlap repair because the
+    /// sidecar already stores the final, clean, stable-id arrays.
+    func applyOpenedFCPXMLProject(_ plan: FCPXMLProjectOpenPlan) {
+        let url = plan.url
+        let fps = plan.fps
+        let clips = plan.clips
+        let assetState = plan.assetState
+        let projectUserSettings = plan.projectUserSettings
+        let totalFrames = max(0, clips.map(\.timelineEndFrame).max() ?? 0)
+        let editEnvironment = assetState?.editEnvironment
+        let restoredWorkspace = editEnvironment?.editor?.workspace
+        let canonicalSRTURL = TaptionFCPXMLProjectWriter.srtSidecarURL(for: url)
         // Restore the saved selected clip only when its id still exists in the
         // reconstructed spine; otherwise select the first clip.
         let restoredSelectedClipID = editEnvironment?.editor?.selectedNLEClipID
@@ -618,10 +692,16 @@ extension ContentViewModel {
             }
         }
 
-        subtitles = normalizedImportedSubtitles(
-            canonicalSubtitles ?? reconstructed.subtitles,
-            fps: currentImportedSubtitleNormalizationFPS
-        )
+        // Fast path: the sidecar already stores the final, overlap-repaired,
+        // renumbered subtitles with their stable UUIDs — install them verbatim.
+        // Slow path: normalize the freshly parsed import (quantization/silence/
+        // renumber) exactly as before.
+        subtitles = plan.isFastPath
+            ? plan.importedSubtitles
+            : normalizedImportedSubtitles(
+                plan.importedSubtitles,
+                fps: currentImportedSubtitleNormalizationFPS
+            )
         let restoredPlayheadFrame: Int? = editEnvironment?.editor?.lastPlayheadFrame.flatMap { frame in
             guard frame >= 0, frame <= totalFrames else { return nil }
             return frame
@@ -679,8 +759,12 @@ extension ContentViewModel {
         // the overlap auto-repair on load (`project_load`); FCPXML did not, so the
         // overlaps only cleared once the video attached (`video_metadata` context).
         // Run the same repair here so reopening a saved FCPXML project shows clean
-        // subtitles immediately, with or without the video reconnected.
-        _ = autoRepairImportedSubtitleErrorsIfNeeded(context: "fcpxml_load")
+        // subtitles immediately, with or without the video reconnected. The fast
+        // path skips it — the sidecar frames are already the post-repair truth (no
+        // rational round-trip happened), so repair would be a guaranteed no-op.
+        if !plan.isFastPath {
+            _ = autoRepairImportedSubtitleErrorsIfNeeded(context: "fcpxml_load")
+        }
 
         // Restore the saved playhead (edit status) when it lands inside the
         // timeline; frame 0 / out-of-range leaves the default start position.
@@ -719,17 +803,28 @@ extension ContentViewModel {
         )
 
         let displayTitle = url.deletingPathExtension().lastPathComponent
-        // rev430 atomic E: on a valid reopen, hydrate the frame arrays and prewarm
-        // the synced-clip index directly from the persisted subtitle/clip frame
-        // sidecars (validated against the canonical FCPXML/SRT just parsed) before
-        // the recompute prewarm. A missing/stale/corrupt bundle falls closed to the
-        // normal recompute path — the canonical documents remain the authority.
-        let frameSidecarHydrated = hydrateProjectTimelineFrameSidecarsIfPossible(
-            url: url,
-            canonicalSubtitles: subtitles,
-            canonicalClips: nleTimelineClips,
-            fps: fps
-        )
+        // rev430 atomic E/E2: on a valid reopen, hydrate the frame arrays and
+        // prewarm the in-memory indexes directly from the persisted subtitle/clip
+        // frame sidecars. The fast path already hydrated the arrays before this
+        // applicator ran, so it only (re)installs the synced-clip index eagerly; the
+        // slow path validates the sidecar against the freshly parsed canonical
+        // arrays (no partial trust) before eagerly installing. Either way the
+        // FrameClockSegmentIndex + TimelineCache are installed by the prewarm below,
+        // which reuses the just-installed subtitles/clips (no re-projection parse).
+        let frameSidecarHydrated: Bool
+        if plan.isFastPath {
+            if nleTimelineClips.count > 1 {
+                nleSyncedClipIndex = NLEMulticlipTimelinePlanner.SyncedClipIndex(clips: nleTimelineClips)
+            }
+            frameSidecarHydrated = true
+        } else {
+            frameSidecarHydrated = hydrateProjectTimelineFrameSidecarsIfPossible(
+                url: url,
+                canonicalSubtitles: subtitles,
+                canonicalClips: nleTimelineClips,
+                fps: fps
+            )
+        }
         // The degraded-open notice must survive to the end of the load —
         // stamping it at validation time got overwritten by this loaded
         // message before the user could read it (Dex device run).
@@ -738,7 +833,7 @@ extension ContentViewModel {
                 ? "fcpxml_project_load_frame_sidecar"
                 : "fcpxml_project_load"
         )
-        statusMessage = assetState == nil && projectAssetStateWasReset
+        statusMessage = assetState == nil && plan.projectAssetStateWasReset
             ? AppUIStrings.projectAssetStateResetMessage
             : AppUIStrings.projectLoadedMessage(displayTitle, subtitleCount: subtitles.count)
         logAutomation(
@@ -747,7 +842,8 @@ extension ContentViewModel {
                 "filename": .string(AutomationLogger.pathTail(url)),
                 "clip_count": .int(clips.count),
                 "segment_count": .int(subtitles.count),
-                "subtitle_source": .string(subtitleSource),
+                "subtitle_source": .string(plan.subtitleSource),
+                "fast_path": .bool(plan.isFastPath),
                 "total_frames": .int(totalFrames),
                 "media_attached": .bool(mediaExists),
                 "edit_environment": .bool(editEnvironment != nil),
