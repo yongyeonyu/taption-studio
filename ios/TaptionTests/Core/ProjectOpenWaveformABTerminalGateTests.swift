@@ -1,7 +1,8 @@
 import XCTest
 @testable import Taption
 
-/// Reproduction of the warm-run terminal-ordering contract (PR19 rev15).
+/// Reproduction of the warm-run terminal-ordering + exact-request-identity contract
+/// (PR19 rev16).
 ///
 /// The observed warm project-open reaches two earlier UI milestones long before the
 /// real production waveform terminal:
@@ -11,29 +12,41 @@ import XCTest
 ///                                completed at,
 ///   * production terminal ~36s — the real `waveform_loaded` terminal PLUS its paired
 ///                                decode-boundary counts for THIS media-load
-///                                generation.
+///                                generation AND the SAME waveform request id.
 ///
 /// `ProjectOpenWaveformABTerminalGate.productionTerminalReached` is the plan's
 /// completion predicate. These tests prove the plan waits for the ~36s production
 /// terminal — never completing at the ~2s preview or the ~22s visible candidate —
-/// and fails closed if the bounded wait expires first or the terminal belongs to a
-/// different generation.
+/// and fails closed if the bounded wait expires first, the terminal belongs to a
+/// different generation, or the terminal and its decode counts describe DIFFERENT
+/// requests within the same generation (rev16: correlation is by the exact
+/// (generation, requestID) pair, never generation alone).
 final class ProjectOpenWaveformABTerminalGateTests: XCTestCase {
+
+    private static func identity(_ generation: Int, _ requestID: UUID)
+        -> ProjectOpenWaveformABTerminalGate.TerminalIdentity {
+        ProjectOpenWaveformABTerminalGate.TerminalIdentity(generation: generation, requestID: requestID)
+    }
 
     /// Virtual milestone timeline mirroring the observed warm run.
     private struct Timeline {
         let generation: Int
+        let requestID = UUID()
         let cachedPreviewMs: Double = 2_000
         let waveformVisibleMs: Double = 22_000
         let productionTerminalMs: Double = 36_000
 
         /// Mirror state as a pure function of virtual elapsed time: the production
-        /// terminal and its decode counts appear together only at ~36s.
-        func terminalGenerations(atMs ms: Double) -> [Int] {
-            ms >= productionTerminalMs ? [generation] : []
+        /// terminal and its decode counts appear together only at ~36s, sharing one
+        /// exact (generation, requestID) pair.
+        func terminals(atMs ms: Double) -> [ProjectOpenWaveformABTerminalGate.TerminalIdentity] {
+            ms >= productionTerminalMs ? [identity(generation, requestID)] : []
         }
         func decodeCountsGeneration(atMs ms: Double) -> Int? {
             ms >= productionTerminalMs ? generation : nil
+        }
+        func decodeCountsRequestID(atMs ms: Double) -> UUID? {
+            ms >= productionTerminalMs ? requestID : nil
         }
         func decodeCountsPresent(atMs ms: Double) -> Bool {
             ms >= productionTerminalMs
@@ -41,8 +54,9 @@ final class ProjectOpenWaveformABTerminalGateTests: XCTestCase {
         func reached(atMs ms: Double) -> Bool {
             ProjectOpenWaveformABTerminalGate.productionTerminalReached(
                 requiredGeneration: generation,
-                terminalGenerations: terminalGenerations(atMs: ms),
+                terminals: terminals(atMs: ms),
                 decodeCountsGeneration: decodeCountsGeneration(atMs: ms),
+                decodeCountsRequestID: decodeCountsRequestID(atMs: ms),
                 decodeCountsPresent: decodeCountsPresent(atMs: ms)
             )
         }
@@ -92,8 +106,9 @@ final class ProjectOpenWaveformABTerminalGateTests: XCTestCase {
         // has not — not the production terminal.
         XCTAssertFalse(ProjectOpenWaveformABTerminalGate.productionTerminalReached(
             requiredGeneration: 5,
-            terminalGenerations: [],
+            terminals: [],
             decodeCountsGeneration: 5,
+            decodeCountsRequestID: UUID(),
             decodeCountsPresent: true
         ))
     }
@@ -101,37 +116,80 @@ final class ProjectOpenWaveformABTerminalGateTests: XCTestCase {
     func testTerminalPresentButDecodeCountsMissingIsNotReached() {
         XCTAssertFalse(ProjectOpenWaveformABTerminalGate.productionTerminalReached(
             requiredGeneration: 5,
-            terminalGenerations: [5],
+            terminals: [Self.identity(5, UUID())],
             decodeCountsGeneration: nil,
+            decodeCountsRequestID: nil,
             decodeCountsPresent: false
         ))
     }
 
     func testStaleOtherGenerationTerminalDoesNotSatisfyCurrentGeneration() {
+        let prior = UUID()
+        let current = UUID()
         // A terminal + decode counts from a PRIOR load generation must not satisfy
         // the current generation's gate.
         XCTAssertFalse(ProjectOpenWaveformABTerminalGate.productionTerminalReached(
             requiredGeneration: 9,
-            terminalGenerations: [8],
+            terminals: [Self.identity(8, prior)],
             decodeCountsGeneration: 8,
+            decodeCountsRequestID: prior,
             decodeCountsPresent: true
         ))
-        // Only when THIS generation's terminal + counts land does it pass.
+        // Only when THIS generation's terminal + counts land (same request id) does
+        // it pass.
         XCTAssertTrue(ProjectOpenWaveformABTerminalGate.productionTerminalReached(
             requiredGeneration: 9,
-            terminalGenerations: [8, 9],
+            terminals: [Self.identity(8, prior), Self.identity(9, current)],
             decodeCountsGeneration: 9,
+            decodeCountsRequestID: current,
             decodeCountsPresent: true
         ))
     }
 
     func testDecodeCountsGenerationMismatchIsNotReached() {
+        let rid = UUID()
         // Terminal for the current gen present, but decode counts still stamped to
         // the prior generation (not yet updated) — not reached.
         XCTAssertFalse(ProjectOpenWaveformABTerminalGate.productionTerminalReached(
             requiredGeneration: 9,
-            terminalGenerations: [9],
+            terminals: [Self.identity(9, rid)],
             decodeCountsGeneration: 8,
+            decodeCountsRequestID: rid,
+            decodeCountsPresent: true
+        ))
+    }
+
+    func testSameGenerationDifferentRequestIsNotReached() {
+        // rev16: within one generation, an earlier terminal (request A) and later
+        // decode counts (request B) must NOT be cross-assembled. Only the exact
+        // (generation, requestID) pair satisfies the gate.
+        let requestA = UUID()
+        let requestB = UUID()
+        XCTAssertFalse(ProjectOpenWaveformABTerminalGate.productionTerminalReached(
+            requiredGeneration: 4,
+            terminals: [Self.identity(4, requestA)],
+            decodeCountsGeneration: 4,
+            decodeCountsRequestID: requestB,
+            decodeCountsPresent: true
+        ))
+        // The correct pair (same request) passes.
+        XCTAssertTrue(ProjectOpenWaveformABTerminalGate.productionTerminalReached(
+            requiredGeneration: 4,
+            terminals: [Self.identity(4, requestA), Self.identity(4, requestB)],
+            decodeCountsGeneration: 4,
+            decodeCountsRequestID: requestB,
+            decodeCountsPresent: true
+        ))
+    }
+
+    func testDecodeCountsPresentButNoRequestIDIsNotReached() {
+        // Decode counts flagged present for the generation but carrying no request id
+        // cannot correlate to any terminal — fail closed.
+        XCTAssertFalse(ProjectOpenWaveformABTerminalGate.productionTerminalReached(
+            requiredGeneration: 6,
+            terminals: [Self.identity(6, UUID())],
+            decodeCountsGeneration: 6,
+            decodeCountsRequestID: nil,
             decodeCountsPresent: true
         ))
     }

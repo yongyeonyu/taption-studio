@@ -56,7 +56,9 @@ def make_srt(cue_count: int) -> bytes:
 def decode_count_event(reuse_flag: str, cold: bool, *,
                        composition_override: int | None = None,
                        cache_identity: str = "deadbeef",
-                       e2e_ms: int | None = None) -> dict:
+                       e2e_ms: int | None = None,
+                       generation: int = 1,
+                       request_id: str = "req-1") -> dict:
     on = reuse_flag == "1"
     comp = 0 if on else (1 if cold else 0)
     if composition_override is not None:
@@ -65,6 +67,9 @@ def decode_count_event(reuse_flag: str, cold: bool, *,
     return {
         "event": "nle_waveform_decode_counts",
         "reason": "waveform_visible",
+        # Exact production-request identity the analyzer correlates to the terminal.
+        "load_generation": generation,
+        "waveform_request_id": request_id,
         "reuse_enabled": on,
         "reuse_flag_raw": reuse_flag,
         "reuse_flag_source": "environment",
@@ -118,11 +123,25 @@ def full_run_events(reuse_flag: str, cold: bool, index: int, *,
                     terminal_peak_count: int = 172800,
                     terminal_state: str = "loaded 172800 peaks 5 cache levels",
                     terminal_cache_source: str = "extracted",
+                    initial_request_id: str | None = None,
+                    switch_terminal_generation: int = 2,
+                    switch_terminal_request_id: str | None = None,
+                    switch_decode_generation: int = 2,
+                    switch_decode_request_id: str | None = None,
+                    switch_production_terminal_reached: bool = True,
+                    identity_overrides: dict | None = None,
+                    identity_drop: set[str] | None = None,
                     drop: set[str] | None = None,
                     lifecycle_events: list[str] | None = None,
                     extra_events: list[dict] | None = None) -> list[dict]:
     drop = drop or set()
     events: list[dict] = []
+    # Exact production-request identities: the initial open (generation 1) and the
+    # lifecycle switch (generation 2) each carry a distinct request id shared by their
+    # terminal AND their decode-counts row.
+    rid1 = initial_request_id if initial_request_id is not None else f"req-{run_id}-1"
+    rid2 = switch_terminal_request_id if switch_terminal_request_id is not None else f"req-{run_id}-2"
+    switch_dec_rid = switch_decode_request_id if switch_decode_request_id is not None else rid2
 
     def add(name: str, event: dict) -> None:
         if name not in drop:
@@ -130,8 +149,9 @@ def full_run_events(reuse_flag: str, cold: bool, index: int, *,
 
     add("decode", decode_count_event(reuse_flag, cold,
                                       composition_override=composition_override,
-                                      cache_identity=cache_identity, e2e_ms=e2e_ms))
-    add("identity", {
+                                      cache_identity=cache_identity, e2e_ms=e2e_ms,
+                                      generation=1, request_id=rid1))
+    identity_event = {
         "event": "project_open_waveform_ab_identity",
         "run_id": run_id, "session_id": session_id,
         "host_run_index": str(index),
@@ -149,11 +169,17 @@ def full_run_events(reuse_flag: str, cold: bool, index: int, *,
         "measured_nominal_fps_numerator": fps_numerator,
         "measured_nominal_fps_denominator": fps_denominator,
         "clip_count": 3,
-    })
+    }
+    if identity_overrides:
+        identity_event.update(identity_overrides)
+    for key in (identity_drop or set()):
+        identity_event.pop(key, None)
+    add("identity", identity_event)
     add("player_ready", {"event": "project_open_player_ready", "wall_ms": 420.0, "run_id": run_id})
     add("waveform_visible", {"event": "project_open_waveform_visible", "wall_ms": 1400.0, "run_id": run_id})
     add("terminal", {"event": "waveform_loaded", "peak_count": terminal_peak_count,
-                     "load_generation": 1, "run_id": run_id, "status": terminal_status,
+                     "load_generation": 1, "load_request_id": rid1,
+                     "run_id": run_id, "status": terminal_status,
                      "waveform_state": terminal_state, "cache_source": terminal_cache_source})
     stall = {"event": "ui_heartbeat_stall_summary", "phase": "during_load",
              "sample_count": 12, "p50_ms": 8.0, "p95_ms": heartbeat_p95, "max_ms": 20.0,
@@ -165,23 +191,41 @@ def full_run_events(reuse_flag: str, cold: bool, index: int, *,
                       "thermal_state": "nominal", "memory_pressure": "normal", "run_id": run_id})
     if lifecycle:
         for name in (lifecycle_events if lifecycle_events is not None
-                     else ["project_closed", "project_switched", "second_terminal", "app_will_terminate"]):
+                     else ["project_closed", "project_switched", "second_terminal",
+                           "switch_decode", "app_will_terminate"]):
             if name == "project_closed":
                 events.append({"event": "project_closed", "run_id": run_id,
                                "clip_count_after_close": close_clip_count,
                                "player_present_after_close": False,
                                "status": "ok" if close_clip_count == 0 else "failed"})
             elif name == "project_switched":
+                switch_ok = (switch_visible and switch_clip_count > 0
+                             and switch_production_terminal_reached
+                             and switch_terminal_generation == switch_decode_generation
+                             and rid2 == switch_dec_rid)
                 events.append({"event": "project_switched", "run_id": run_id,
                                "clip_count_after_switch": switch_clip_count,
                                "switch_waveform_visible": switch_visible,
                                "switch_generation_advanced": True,
-                               "status": "ok" if (switch_visible and switch_clip_count > 0) else "failed"})
+                               "switch_production_terminal_reached": switch_production_terminal_reached,
+                               "switch_terminal_generation": switch_terminal_generation,
+                               "switch_terminal_request_id": rid2,
+                               "switch_decode_generation": switch_decode_generation,
+                               "switch_decode_request_id": switch_dec_rid,
+                               "status": "ok" if switch_ok else "failed"})
             elif name == "second_terminal":
                 if second_terminal:
                     events.append({"event": "waveform_loaded", "peak_count": terminal_peak_count,
-                                   "load_generation": 2, "run_id": run_id, "status": terminal_status,
+                                   "load_generation": switch_terminal_generation,
+                                   "load_request_id": rid2,
+                                   "run_id": run_id, "status": terminal_status,
                                    "waveform_state": terminal_state, "cache_source": terminal_cache_source})
+            elif name == "switch_decode":
+                events.append(decode_count_event(reuse_flag, cold,
+                                                 composition_override=composition_override,
+                                                 cache_identity=cache_identity, e2e_ms=e2e_ms,
+                                                 generation=switch_decode_generation,
+                                                 request_id=switch_dec_rid))
             elif name == "app_will_terminate":
                 events.append({"event": "app_will_terminate", "run_id": run_id,
                                "player_present_after_terminate": terminate_player_present,
@@ -845,6 +889,182 @@ class ProjectOpenWaveformABAnalyzerTests(unittest.TestCase):
             result = run_analyzer(manifest)
             self.assertEqual(result.returncode, 1)
             self.assertIn("topology", result.stderr)
+
+    # --- rev16 gate 2/3: exact (generation, requestID) terminal↔decode --------
+    def test_initial_terminal_without_request_id_fails_closed(self) -> None:
+        # A terminal missing its load_request_id cannot be exactly correlated.
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            manifest_path = self._base(tmp)
+            manifest = json.loads(manifest_path.read_text())
+            log = tmp / manifest["runs"][2]["log"]
+            events = [json.loads(line) for line in log.read_text().splitlines() if line.strip()]
+            for e in events:
+                if e.get("event") == "waveform_loaded":
+                    e.pop("load_request_id", None)
+            write_events(log, events)
+            result = run_analyzer(manifest_path)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("terminal contradiction", result.stderr)
+
+    def test_terminal_decode_request_id_mismatch_fails_closed(self) -> None:
+        # Within a generation, an earlier terminal (request A) and later decode counts
+        # (request B) must not be cross-assembled: the decode row carries a DIFFERENT
+        # request id than the terminal, so the exact-pair correlation fails.
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            manifest_path = self._base(tmp)
+            manifest = json.loads(manifest_path.read_text())
+            log = tmp / manifest["runs"][3]["log"]
+            events = [json.loads(line) for line in log.read_text().splitlines() if line.strip()]
+            for e in events:
+                if e.get("event") == "nle_waveform_decode_counts":
+                    e["waveform_request_id"] = "req-some-other-request"
+            write_events(log, events)
+            result = run_analyzer(manifest_path)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("terminal contradiction", result.stderr)
+
+    def test_switch_terminal_only_no_switch_decode_fails_closed(self) -> None:
+        # rev16: the switch terminal exists but its correlated decode-counts row is
+        # missing — the second terminal cannot be exactly correlated.
+        with tempfile.TemporaryDirectory() as d:
+            def mutator(index, reuse_flag, cold):
+                return {"lifecycle_events":
+                        ["project_closed", "project_switched", "second_terminal", "app_will_terminate"]} \
+                    if index == 12 else {}
+            manifest = self._base(Path(d), run_mutator=mutator)
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("terminal contradiction", result.stderr)
+
+    def test_switch_decode_stale_generation_fails_closed(self) -> None:
+        # The switch decode counts are stamped to the initial generation (1), not the
+        # switch generation (2): the second terminal has no correlated decode row and
+        # the explicit switch identity is inconsistent.
+        with tempfile.TemporaryDirectory() as d:
+            def mutator(index, reuse_flag, cold):
+                return {"switch_decode_generation": 1} if index == 12 else {}
+            manifest = self._base(Path(d), run_mutator=mutator)
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1)
+            self.assertTrue(
+                "terminal contradiction" in result.stderr
+                or "lifecycle contradiction" in result.stderr
+            )
+
+    def test_switch_decode_other_request_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            def mutator(index, reuse_flag, cold):
+                return {"switch_decode_request_id": "req-unrelated"} if index == 12 else {}
+            manifest = self._base(Path(d), run_mutator=mutator)
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1)
+            self.assertTrue(
+                "terminal contradiction" in result.stderr
+                or "lifecycle contradiction" in result.stderr
+            )
+
+    def test_switch_production_terminal_not_reached_fails_closed(self) -> None:
+        # The switch wait timed out: switch_production_terminal_reached is False.
+        with tempfile.TemporaryDirectory() as d:
+            def mutator(index, reuse_flag, cold):
+                return {"switch_production_terminal_reached": False} if index == 12 else {}
+            manifest = self._base(Path(d), run_mutator=mutator)
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("did not reach its production terminal", result.stderr)
+
+    def test_switch_terminal_wrong_generation_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            def mutator(index, reuse_flag, cold):
+                return {"switch_terminal_generation": 3} if index == 12 else {}
+            manifest = self._base(Path(d), run_mutator=mutator)
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1)
+            self.assertTrue(
+                "terminal contradiction" in result.stderr
+                or "lifecycle contradiction" in result.stderr
+            )
+
+    # --- rev16 gate 6: explicit duration evidence required & cross-checked ----
+    def test_missing_explicit_video_timeline_duration_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            def mutator(index, reuse_flag, cold):
+                return {"identity_drop": {"measured_video_timeline_duration_seconds"}} if index == 4 else {}
+            manifest = self._base(Path(d), run_mutator=mutator)
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("measured_video_timeline_duration_seconds", result.stderr)
+
+    def test_missing_video_track_duration_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            def mutator(index, reuse_flag, cold):
+                return {"identity_drop": {"measured_video_track_duration_seconds"}} if index == 6 else {}
+            manifest = self._base(Path(d), run_mutator=mutator)
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("measured_video_track_duration_seconds", result.stderr)
+
+    def test_zero_audio_track_duration_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            def mutator(index, reuse_flag, cold):
+                return {"identity_overrides": {"measured_audio_track_duration_seconds": 0}} if index == 7 else {}
+            manifest = self._base(Path(d), run_mutator=mutator)
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("measured_audio_track_duration_seconds", result.stderr)
+
+    def test_nonfinite_video_track_duration_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            def mutator(index, reuse_flag, cold):
+                return {"identity_overrides": {"measured_video_track_duration_seconds": float("inf")}} \
+                    if index == 8 else {}
+            manifest = self._base(Path(d), run_mutator=mutator)
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("measured_video_track_duration_seconds", result.stderr)
+
+    def test_duration_alias_disagreement_fails_closed(self) -> None:
+        # measured_duration_seconds (legacy alias) and the explicit video-timeline field
+        # are the same AVURLAsset.duration meaning; a divergence is a contradiction.
+        with tempfile.TemporaryDirectory() as d:
+            def mutator(index, reuse_flag, cold):
+                return {"identity_overrides": {"measured_duration_seconds": 1800.010}} if index == 5 else {}
+            manifest = self._base(Path(d), run_mutator=mutator)
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("duration contradiction", result.stderr)
+
+    def test_event_expected_container_disagrees_with_manifest_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            def mutator(index, reuse_flag, cold):
+                return {"identity_overrides": {"expected_container_duration_seconds": 1800.5}} if index == 9 else {}
+            manifest = self._base(Path(d), run_mutator=mutator)
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("duration contradiction", result.stderr)
+
+    def test_container_not_greater_than_video_timeline_fails_closed(self) -> None:
+        # Contradictory measurement: the container/audio duration collapsed to below the
+        # video-timeline duration (it must run ~0.018s longer).
+        with tempfile.TemporaryDirectory() as d:
+            def mutator(index, reuse_flag, cold):
+                return {"identity_overrides": {"measured_audio_track_duration_seconds": 1800.0}} if index == 10 else {}
+            manifest = self._base(Path(d), run_mutator=mutator)
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("duration contradiction", result.stderr)
+
+    def test_wrong_video_track_duration_fails_closed(self) -> None:
+        # A video-track duration off the canonical 1800.002300 by more than a frame.
+        with tempfile.TemporaryDirectory() as d:
+            def mutator(index, reuse_flag, cold):
+                return {"identity_overrides": {"measured_video_track_duration_seconds": 1799.5}} if index == 3 else {}
+            manifest = self._base(Path(d), run_mutator=mutator)
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("video-track duration mismatch", result.stderr)
 
 
 if __name__ == "__main__":

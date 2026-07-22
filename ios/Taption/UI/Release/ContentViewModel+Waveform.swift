@@ -17,9 +17,17 @@ final class NLEWaveformDecodeCountsMirror {
     /// device-test plan can prove the decode-boundary evidence belongs to THIS
     /// load generation (never a stale prior load) before it completes.
     var lastGeneration: Int?
+    /// The waveform request id that produced `lastFields`. The (generation,
+    /// requestID) pair — not the generation alone — identifies the exact production
+    /// request, so a beta device-test plan can prove the decode-boundary evidence
+    /// and the waveform terminal describe the SAME request within a generation
+    /// (never an earlier source/placeholder/composition/retry request cross-assembled
+    /// with a later one).
+    var lastRequestID: UUID?
     func reset() {
         lastFields = nil
         lastGeneration = nil
+        lastRequestID = nil
     }
 }
 
@@ -35,15 +43,21 @@ final class NLEWaveformDecodeCountsMirror {
 final class NLEWaveformTerminalMirror {
     struct Terminal {
         let generation: Int
+        /// The waveform request id that produced this terminal. The exact
+        /// (generation, requestID) pair identifies the production request, so the
+        /// plan correlates a terminal to its decode-boundary counts by both — never
+        /// by generation alone (multiple source/placeholder/composition/retry
+        /// requests can share one generation).
+        let requestID: UUID
         let peakCount: Int
         let state: String
         let cacheSource: String
     }
     static let shared = NLEWaveformTerminalMirror()
     private(set) var terminals: [Terminal] = []
-    func record(generation: Int, peakCount: Int, state: String, cacheSource: String) {
+    func record(generation: Int, requestID: UUID, peakCount: Int, state: String, cacheSource: String) {
         terminals.append(
-            Terminal(generation: generation, peakCount: peakCount, state: state, cacheSource: cacheSource)
+            Terminal(generation: generation, requestID: requestID, peakCount: peakCount, state: state, cacheSource: cacheSource)
         )
         // Bounded ring so normal app usage cannot grow this without limit; the
         // beta plan only ever inspects the two terminals of its own session pair.
@@ -63,15 +77,35 @@ final class NLEWaveformTerminalMirror {
 /// completes at the preview. Extracted so the ordering can be unit-tested against a
 /// simulated cached-preview → visible → terminal timeline without a device.
 enum ProjectOpenWaveformABTerminalGate {
+    /// Identity of one mirrored production terminal: its media-load generation and
+    /// the waveform request id that produced it.
+    struct TerminalIdentity: Equatable {
+        let generation: Int
+        let requestID: UUID
+    }
+
+    /// The production terminal for a load generation is reached only when the paired
+    /// decoder-boundary counts are present for THIS generation AND a real
+    /// `waveform_loaded` terminal exists whose EXACT (generation, requestID) pair
+    /// equals the decode counts' (generation, requestID). Correlating by generation
+    /// alone would let an earlier source/placeholder/composition/retry terminal be
+    /// cross-assembled with a later request's decode counts inside the same
+    /// generation; requiring the exact request id closes that.
     static func productionTerminalReached(
         requiredGeneration: Int,
-        terminalGenerations: [Int],
+        terminals: [TerminalIdentity],
         decodeCountsGeneration: Int?,
+        decodeCountsRequestID: UUID?,
         decodeCountsPresent: Bool
     ) -> Bool {
-        terminalGenerations.contains(requiredGeneration)
-            && decodeCountsPresent
-            && decodeCountsGeneration == requiredGeneration
+        guard decodeCountsPresent,
+              decodeCountsGeneration == requiredGeneration,
+              let requestID = decodeCountsRequestID else {
+            return false
+        }
+        return terminals.contains {
+            $0.generation == requiredGeneration && $0.requestID == requestID
+        }
     }
 }
 
@@ -1039,6 +1073,7 @@ extension ContentViewModel {
             // terminal per load generation rather than synthesizing a marker.
             NLEWaveformTerminalMirror.shared.record(
                 generation: projectSwitchGeneration,
+                requestID: result.requestID,
                 peakCount: waveformPeaks.count,
                 state: waveformLoadState.accessibilityValue,
                 cacheSource: result.cacheSource
@@ -1103,6 +1138,12 @@ extension ContentViewModel {
             let fields: [String: AutomationLogValue] = [
                     "reason": .string(reason),
                     "filename": .string(filename),
+                    // Exact production-request identity so a beta device-test plan and
+                    // the host analyzer can correlate THESE decode counts to the
+                    // `waveform_loaded` terminal of the SAME (generation, requestID)
+                    // pair — never generation alone.
+                    "load_generation": .int(projectSwitchGeneration),
+                    "waveform_request_id": .string(result.requestID.uuidString),
                     "reuse_enabled": .bool(reuseEnabled),
                     "reuse_flag_raw": .string(reuseFlag.rawValue ?? "absent"),
                     "reuse_flag_source": .string(reuseFlag.source.rawValue),
@@ -1138,6 +1179,7 @@ extension ContentViewModel {
             // waveform terminal of the SAME open (not a stale prior load).
             NLEWaveformDecodeCountsMirror.shared.lastFields = fields
             NLEWaveformDecodeCountsMirror.shared.lastGeneration = projectSwitchGeneration
+            NLEWaveformDecodeCountsMirror.shared.lastRequestID = result.requestID
         }
 
         /// Stable, run-independent FNV-1a hash of a cache identity string so a

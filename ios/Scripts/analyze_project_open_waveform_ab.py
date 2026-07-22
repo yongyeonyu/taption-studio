@@ -45,6 +45,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import sys
 from pathlib import Path
 from typing import Any
@@ -58,6 +59,19 @@ EXPECTED_GROUPS = {
 
 # One frame at the canonical 60000/1001 fps, in seconds.
 CANONICAL_FRAME_SECONDS = 1001.0 / 60000.0
+
+# The three DISTINCT canonical durations of the immutable 30-minute / 1000-cue
+# fixture, each a different meaning that must be verified within its own allowed
+# frame bound (never one value stretched by a wider tolerance to hide a conflation):
+#   * video-timeline = AVURLAsset.duration (what the NLE timeline uses) — 1800.003s,
+#   * video-track    = the video track's own CMTimeRange duration     — 1800.002300s,
+#   * container/audio = the audio track's duration (~0.018s longer)    — 1800.021333s.
+CANONICAL_VIDEO_TIMELINE_DURATION = 1800.003
+CANONICAL_VIDEO_TRACK_DURATION = 1800.002300
+CANONICAL_CONTAINER_DURATION = 1800.021333
+# Two field values are the same AVURLAsset.duration meaning, so they must match to a
+# tight numeric epsilon (not a frame): a divergence means one was faked.
+DURATION_EQUALITY_EPSILON = 1e-6
 
 REUSE_OUTCOME_VALUES = {"reused", "fallback", "no_reuse", "disabled"}
 
@@ -136,6 +150,7 @@ def parse_ratio(value) -> tuple[int, int] | None:
 
 def analyze_run(run: dict[str, Any], log_path: Path) -> dict[str, Any]:
     decode_counts: dict[str, Any] | None = None
+    decode_counts_all: list[dict[str, Any]] = []
     identity: dict[str, Any] | None = None
     reuse_outcome_event: str | None = None
     player_ready_ms: float | None = None
@@ -155,7 +170,13 @@ def analyze_run(run: dict[str, Any], log_path: Path) -> dict[str, Any]:
     for event in iter_events(log_path):
         name = event.get("event")
         if name == "nle_waveform_decode_counts":
-            decode_counts = event
+            # Keep every decode-counts row: a lifecycle run carries a second one for
+            # the project-switch load. The FIRST row describes the initial open (the
+            # A/B decode/reuse gates read it); all rows feed the exact terminal↔decode
+            # (generation, requestID) correlation.
+            decode_counts_all.append(event)
+            if decode_counts is None:
+                decode_counts = event
         elif name in ("project_open_waveform_ab_identity", "project_open_media_identity"):
             identity = event
         elif name == "nle_multisource_waveform_source_reused":
@@ -300,6 +321,7 @@ def analyze_run(run: dict[str, Any], log_path: Path) -> dict[str, Any]:
         "cancellation_count": cancellation_count,
         "terminal_count": len(terminals),
         "terminals": terminals,
+        "decode_counts_all": decode_counts_all,
         "completions": completions,
         "failed_rows": failed_rows,
         "project_closed": project_closed,
@@ -317,6 +339,10 @@ def _is_number(value) -> bool:
 
 def _is_int(value) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _is_finite_positive(value) -> bool:
+    return _is_number(value) and math.isfinite(value) and value > 0
 
 
 def check_run(result: dict[str, Any], manifest: dict[str, Any],
@@ -411,43 +437,98 @@ def check_run(result: dict[str, Any], manifest: dict[str, Any],
             f"count mismatch: {tag} measured cue count={cue_count} want {expected_subs}"
         )
 
-    # --- Duration / FPS derived from actual on-device measurement ----------
+    # --- Explicit duration evidence (rev16: all required, finite, positive) ----
+    # Every explicit duration meaning is REQUIRED, must be finite and > 0, and is
+    # cross-checked. rev15 gated only the legacy `measured_duration_seconds`, so the
+    # explicit video-timeline / video-track / audio-track fields could be missing,
+    # zero, nonfinite or contradictory and still pass. Now:
+    #   * measured_video_timeline_duration_seconds == measured_duration_seconds alias,
+    #   * event expected_video_timeline / expected_container == the manifest's,
+    #   * each of the three canonical meanings within its allowed frame bound,
+    #   * video-timeline within one frame of the manifest expectation (acceptance),
+    #   * no collapse/inversion between the video-timeline and the container value.
+    frame = CANONICAL_FRAME_SECONDS
     if not result["identity_present"]:
         failures.append(f"missing evidence: {tag} has no media-identity event")
     else:
-        # Acceptance gate: the app's VIDEO-TIMELINE duration (AVURLAsset.duration,
-        # `measured_duration_seconds`) must land within one frame of the expected
-        # VIDEO-TIMELINE duration — NOT the container/audio duration (a DIFFERENT
-        # meaning). rev14 gated the video-timeline value against the container value
-        # and failed one frame short. Prefer the explicit key; fall back to the
-        # backward-compatible `expected_duration_seconds` (also the video-timeline).
-        expected_duration = numeric(manifest.get("expected_video_timeline_duration_seconds"))
-        if expected_duration is None:
-            expected_duration = numeric(manifest.get("expected_duration_seconds"))
-        measured_duration = result.get("measured_duration_seconds")
-        if not _is_number(measured_duration):
-            failures.append(f"missing evidence: {tag} has no measured_duration_seconds")
-        elif expected_duration is not None:
-            if abs(measured_duration - expected_duration) > CANONICAL_FRAME_SECONDS:
+        def require_duration(field: str):
+            value = result.get(field)
+            if not _is_finite_positive(value):
                 failures.append(
-                    f"video-timeline duration mismatch: {tag} measured {measured_duration} vs "
-                    f"expected {expected_duration} (> one {CANONICAL_FRAME_SECONDS:.9f}s frame)"
+                    f"missing evidence: {tag} {field}={value!r} must be a finite positive duration"
                 )
-        # Separate evidence: the container/audio duration is a DIFFERENT quantity and
-        # is NOT the acceptance gate (the immutable fixture identity is already pinned
-        # by the MP4/SRT SHA-256). When both the expected and measured container
-        # durations are present, cross-check them within a tolerant 3-frame bound as a
-        # secondary fixture sanity signal — never a tight one-frame gate on this value.
-        expected_container = result.get("expected_container_duration_seconds")
-        if expected_container is None:
-            expected_container = numeric(manifest.get("expected_container_duration_seconds"))
-        measured_container = result.get("measured_audio_track_duration_seconds")
-        if _is_number(measured_container) and measured_container > 0 and expected_container is not None:
-            if abs(measured_container - expected_container) > (3.0 * CANONICAL_FRAME_SECONDS):
-                failures.append(
-                    f"container duration evidence mismatch: {tag} measured container "
-                    f"{measured_container} vs expected {expected_container} (> three frames)"
-                )
+                return None
+            return value
+
+        vt_timeline = require_duration("measured_video_timeline_duration_seconds")
+        vt_legacy = require_duration("measured_duration_seconds")
+        vt_track = require_duration("measured_video_track_duration_seconds")
+        vt_audio = require_duration("measured_audio_track_duration_seconds")
+        ev_expected_timeline = require_duration("expected_video_timeline_duration_seconds")
+        ev_expected_container = require_duration("expected_container_duration_seconds")
+
+        manifest_timeline = numeric(manifest.get("expected_video_timeline_duration_seconds"))
+        if manifest_timeline is None:
+            manifest_timeline = numeric(manifest.get("expected_duration_seconds"))
+        manifest_container = numeric(manifest.get("expected_container_duration_seconds"))
+
+        # The legacy alias and the explicit video-timeline field are the same
+        # AVURLAsset.duration meaning: they must match to a tight epsilon.
+        if _is_number(vt_timeline) and _is_number(vt_legacy) \
+                and abs(vt_timeline - vt_legacy) > DURATION_EQUALITY_EPSILON:
+            failures.append(
+                f"duration contradiction: {tag} measured_duration_seconds={vt_legacy} != "
+                f"measured_video_timeline_duration_seconds={vt_timeline}"
+            )
+        # The event's expected video-timeline / container must equal the manifest's.
+        if _is_number(ev_expected_timeline) and manifest_timeline is not None \
+                and abs(ev_expected_timeline - manifest_timeline) > DURATION_EQUALITY_EPSILON:
+            failures.append(
+                f"duration contradiction: {tag} event expected_video_timeline_duration_seconds="
+                f"{ev_expected_timeline} != manifest {manifest_timeline}"
+            )
+        if _is_number(ev_expected_container) and manifest_container is not None \
+                and abs(ev_expected_container - manifest_container) > DURATION_EQUALITY_EPSILON:
+            failures.append(
+                f"duration contradiction: {tag} event expected_container_duration_seconds="
+                f"{ev_expected_container} != manifest {manifest_container}"
+            )
+        # Acceptance gate: video-timeline within one frame of the manifest expectation.
+        if _is_number(vt_timeline) and manifest_timeline is not None \
+                and abs(vt_timeline - manifest_timeline) > frame:
+            failures.append(
+                f"video-timeline duration mismatch: {tag} measured {vt_timeline} vs "
+                f"expected {manifest_timeline} (> one {frame:.9f}s frame)"
+            )
+        # Each canonical meaning within its own allowed frame bound.
+        if _is_number(vt_timeline) \
+                and abs(vt_timeline - CANONICAL_VIDEO_TIMELINE_DURATION) > frame:
+            failures.append(
+                f"video-timeline duration mismatch: {tag} measured {vt_timeline} vs "
+                f"canonical {CANONICAL_VIDEO_TIMELINE_DURATION} (> one frame)"
+            )
+        if _is_number(vt_track) \
+                and abs(vt_track - CANONICAL_VIDEO_TRACK_DURATION) > frame:
+            failures.append(
+                f"video-track duration mismatch: {tag} measured {vt_track} vs "
+                f"canonical {CANONICAL_VIDEO_TRACK_DURATION} (> one frame)"
+            )
+        if _is_number(vt_audio) \
+                and abs(vt_audio - CANONICAL_CONTAINER_DURATION) > (3.0 * frame):
+            failures.append(
+                f"container duration evidence mismatch: {tag} measured container "
+                f"{vt_audio} vs canonical {CANONICAL_CONTAINER_DURATION} (> three frames)"
+            )
+        # Contradiction: the container/audio duration must be strictly greater than
+        # the video-timeline duration (the trailing audio runs ~0.018s past the last
+        # video frame). Collapsing them to one value (the rev14 conflation) or
+        # inverting them is a contradictory measurement.
+        if _is_number(vt_timeline) and _is_number(vt_audio) and vt_audio <= vt_timeline:
+            failures.append(
+                f"duration contradiction: {tag} audio/container duration {vt_audio} is not "
+                f"greater than the video-timeline {vt_timeline}"
+            )
+
         expected_fps = parse_ratio(manifest.get("expected_source_fps"))
         measured_fps = result.get("measured_nominal_fps")
         if measured_fps is None:
@@ -540,16 +621,19 @@ def check_run(result: dict[str, Any], manifest: dict[str, Any],
         )
 
     # --- Decode started == completed (no partial/aborted decodes) -----------
-    for started_f, completed_f, label in (
-        ("source_decode_started", "source_decode_completed", "source"),
-        ("composition_decode_started", "composition_decode_completed", "composition"),
-    ):
-        started = result.get(started_f)
-        completed = result.get(completed_f)
-        if _is_int(started) and _is_int(completed) and started != completed:
-            failures.append(
-                f"decode incomplete: {tag} {label} started={started} != completed={completed}"
-            )
+    # Checked across EVERY decode-counts row (a lifecycle run carries a second one for
+    # the switch load), so a partial/aborted decode in any row fails closed.
+    for dc_row in (result.get("decode_counts_all") or []):
+        for started_f, completed_f, label in (
+            ("source_decode_started", "source_decode_completed", "source"),
+            ("composition_decode_started", "composition_decode_completed", "composition"),
+        ):
+            started = dc_row.get(started_f)
+            completed = dc_row.get(completed_f)
+            if _is_int(started) and _is_int(completed) and started != completed:
+                failures.append(
+                    f"decode incomplete: {tag} {label} started={started} != completed={completed}"
+                )
 
     # --- Honest completion (Dex rev11 #3/#4): exactly one completion, ok, no
     # failures, and no beta_device_test_failed rows ---------------------------
@@ -632,6 +716,32 @@ def check_run(result: dict[str, Any], manifest: dict[str, Any],
                 f"terminal contradiction: {tag} terminal is not correlated to a decode/cache identity"
             )
 
+    # --- Exact (generation, requestID) terminal↔decode correlation (rev16) ----
+    # Every terminal must pair with a decode-counts row that shares its EXACT
+    # (load_generation, request id). Correlating by generation alone would let an
+    # earlier source/placeholder/composition/retry terminal be cross-assembled with a
+    # later request's decode counts inside one generation. The initial open and the
+    # lifecycle switch obey the identical contract (a lifecycle run carries two
+    # terminals and two exactly-correlated decode rows).
+    decode_pairs: set[tuple[int, str]] = set()
+    for dc in (result.get("decode_counts_all") or []):
+        gen = dc.get("load_generation")
+        rid = dc.get("waveform_request_id")
+        if _is_int(gen) and isinstance(rid, str) and rid.strip():
+            decode_pairs.add((gen, rid))
+    for terminal in terminals:
+        gen = terminal.get("load_generation")
+        rid = terminal.get("load_request_id")
+        if not _is_int(gen) or not isinstance(rid, str) or not rid.strip():
+            failures.append(
+                f"terminal contradiction: {tag} terminal has no (load_generation, load_request_id) identity"
+            )
+        elif (gen, rid) not in decode_pairs:
+            failures.append(
+                f"terminal contradiction: {tag} terminal (generation={gen}, request={rid}) has no "
+                f"exactly-correlated decode-counts row"
+            )
+
     # --- Host process termination bound to acceptance (rev13 gate 5) ----------
     # The in-app app_will_terminate marker is NOT host termination. Every run must
     # carry a real devicectl terminate acknowledgement folded from the manifest.
@@ -698,6 +808,38 @@ def check_lifecycle(analyzed: list[dict[str, Any]], failures: list[str]) -> None
                     f"lifecycle contradiction: designated {tag} project switch produced no clips "
                     f"(clip_count_after_switch={switch.get('clip_count_after_switch')!r})"
                 )
+            # rev16: the switch must have reached its OWN production terminal, and the
+            # explicit switch terminal / decode identity evidence must be present and
+            # mutually consistent (same generation + request id). A switch that found a
+            # terminal but never its correlated decode counts (or reached no production
+            # terminal at all) fails here — it can no longer pass on any new terminal.
+            if switch.get("switch_production_terminal_reached") is not True:
+                failures.append(
+                    f"lifecycle contradiction: designated {tag} switch did not reach its production "
+                    f"terminal (switch_production_terminal_reached={switch.get('switch_production_terminal_reached')!r})"
+                )
+            switch_term_gen = switch.get("switch_terminal_generation")
+            switch_term_rid = switch.get("switch_terminal_request_id")
+            switch_dec_gen = switch.get("switch_decode_generation")
+            switch_dec_rid = switch.get("switch_decode_request_id")
+            if not _is_int(switch_term_gen) or not isinstance(switch_term_rid, str) or not switch_term_rid.strip():
+                failures.append(
+                    f"lifecycle contradiction: designated {tag} switch has no (terminal generation, "
+                    f"request id) identity (generation={switch_term_gen!r}, request={switch_term_rid!r})"
+                )
+            if not _is_int(switch_dec_gen) or not isinstance(switch_dec_rid, str) or not switch_dec_rid.strip():
+                failures.append(
+                    f"lifecycle contradiction: designated {tag} switch has no (decode generation, "
+                    f"request id) identity (generation={switch_dec_gen!r}, request={switch_dec_rid!r})"
+                )
+            if (_is_int(switch_term_gen) and _is_int(switch_dec_gen)
+                    and isinstance(switch_term_rid, str) and isinstance(switch_dec_rid, str)):
+                if switch_term_gen != switch_dec_gen or switch_term_rid != switch_dec_rid:
+                    failures.append(
+                        f"lifecycle contradiction: designated {tag} switch terminal identity "
+                        f"({switch_term_gen},{switch_term_rid}) != decode identity "
+                        f"({switch_dec_gen},{switch_dec_rid})"
+                    )
             terminate = (result["app_terminated"] or [{}])[0]
             if terminate.get("status") != "ok":
                 failures.append(f"lifecycle contradiction: designated {tag} app_will_terminate status not ok")

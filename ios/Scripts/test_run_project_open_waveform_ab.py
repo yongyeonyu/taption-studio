@@ -13,6 +13,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -20,6 +21,57 @@ import unittest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = REPO_ROOT / "ios/Scripts/run_project_open_waveform_ab.sh"
+ANALYZER = REPO_ROOT / "ios/Scripts/analyze_project_open_waveform_ab.py"
+
+_GIT_ENV = {
+    "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t.test",
+    "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t.test",
+    "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_SYSTEM": "/dev/null",
+    "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+    "HOME": os.environ.get("HOME", "/tmp"),
+}
+
+
+def _git(repo: Path, *args: str, **kwargs) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", "-C", str(repo), *args],
+                          check=True, text=True, capture_output=True,
+                          env=_GIT_ENV, **kwargs)
+
+
+def make_temp_repo(tmp: Path) -> Path:
+    """A clean, committed throwaway git worktree that carries a COPY of the runner +
+    analyzer plus the minimal product-source dirs the clean-source gate scopes and the
+    version parse reads. rev16 drives the synthetic pipeline against this real temp git
+    HEAD — never by spoofing the production provenance seam — so the exact-SHA binding
+    and the fail-closed clean-source gate operate on controllable committed source."""
+    repo = tmp / "repo"
+    if (repo / ".git").exists():
+        return repo
+    scripts = repo / "ios/Scripts"
+    scripts.mkdir(parents=True)
+    shutil.copy(SCRIPT, scripts / "run_project_open_waveform_ab.sh")
+    shutil.copy(ANALYZER, scripts / "analyze_project_open_waveform_ab.py")
+    common = repo / "ios/Taption/Core/Common"
+    common.mkdir(parents=True)
+    (common / "AppVersion.swift").write_text(
+        'enum AppVersion {\n    static let current = "01.03.91"\n}\n'
+    )
+    tests = repo / "ios/TaptionTests"
+    tests.mkdir(parents=True)
+    (tests / ".keep").write_text("")
+    proj = repo / "ios/taption.xcodeproj"
+    proj.mkdir(parents=True)
+    (proj / "project.pbxproj").write_text(
+        "objects = {\n    CURRENT_PROJECT_VERSION = 423;\n};\n"
+    )
+    _git(repo, "init", "-q")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "init")
+    return repo
+
+
+def temp_repo_head(repo: Path) -> str:
+    return _git(repo, "rev-parse", "HEAD").stdout.strip()
 
 
 # A test double for run_beta_device_test.sh: records the launch (its SKIP_BUILD)
@@ -80,15 +132,24 @@ completion_failed = (completion_fail_index != "" and host_index == completion_fa
 # Cold and its paired warm share a namespace, so a namespace-derived cache identity
 # agrees within a pair (as a real reused staged fixture would).
 cache_identity = "ident-" + namespace
-ev=[{"event":"nle_waveform_decode_counts","reason":"waveform_visible",
-  "reuse_enabled":renabled=="true","reuse_flag_raw":flag_raw,"reuse_flag_source":"environment",
-  "reuse_source_applicable":True,"reuse_outcome":outcome,"reuse_cache_source":csource,
-  "source_cache_key_present":True,"source_cache_key_length":42,"source_cache_identity_hash":cache_identity,
-  "source_decode_started":src,"source_decode_completed":src,
-  "composition_decode_started":comp,"composition_decode_completed":comp,
-  "other_decode_started":0,"other_decode_completed":0,"clip_count":3,"subtitle_count":1000,
-  "waveform_point_count":172800,"waveform_points_per_second":96.0,
-  "source_wait_ms":12,"synthesis_ms":8,"end_to_end_ms":e2e,"status":"emitted"},
+# Exact production-request identity: the initial open's terminal + decode counts share
+# (generation 1, rid1); the lifecycle switch's terminal + decode counts share
+# (generation 2, rid2). The analyzer correlates by the exact (generation, requestID)
+# pair, so both must be emitted and consistent.
+rid1 = "req-" + run_id + "-1"
+rid2 = "req-" + run_id + "-2"
+def decode_row(gen, rid):
+    return {"event":"nle_waveform_decode_counts","reason":"waveform_visible",
+      "load_generation":gen,"waveform_request_id":rid,
+      "reuse_enabled":renabled=="true","reuse_flag_raw":flag_raw,"reuse_flag_source":"environment",
+      "reuse_source_applicable":True,"reuse_outcome":outcome,"reuse_cache_source":csource,
+      "source_cache_key_present":True,"source_cache_key_length":42,"source_cache_identity_hash":cache_identity,
+      "source_decode_started":src,"source_decode_completed":src,
+      "composition_decode_started":comp,"composition_decode_completed":comp,
+      "other_decode_started":0,"other_decode_completed":0,"clip_count":3,"subtitle_count":1000,
+      "waveform_point_count":172800,"waveform_points_per_second":96.0,
+      "source_wait_ms":12,"synthesis_ms":8,"end_to_end_ms":e2e,"status":"emitted"}
+ev=[decode_row(1, rid1),
  {"event":"project_open_waveform_ab_identity","run_id":run_id,"session_id":"S-"+run_id,
   "host_run_index":host_index,"app_version":app_version,"app_build":app_build,"commit_sha":commit_sha,
   "reuse_flag_requested":flag_raw,
@@ -102,7 +163,8 @@ ev=[{"event":"nle_waveform_decode_counts","reason":"waveform_visible",
   "measured_nominal_fps_numerator":60000,"measured_nominal_fps_denominator":1001,"clip_count":3},
  {"event":"project_open_player_ready","wall_ms":420.0,"run_id":run_id},
  {"event":"project_open_waveform_visible","wall_ms":1400.0,"run_id":run_id},
- {"event":"waveform_loaded","peak_count":172800,"load_generation":1,"run_id":run_id,"status":"ok",
+ {"event":"waveform_loaded","peak_count":172800,"load_generation":1,"load_request_id":rid1,
+  "run_id":run_id,"status":"ok",
   "waveform_state":"loaded 172800 peaks 5 cache levels","cache_source":csource},
  {"event":"ui_heartbeat_stall_summary","phase":"during_load","sample_count":12,
   "p50_ms":8.0,"p95_ms":16.0,"max_ms":20.0,"rss_peak_kb":512000,"run_id":run_id},
@@ -112,9 +174,14 @@ if lifecycle=="1":
       {"event":"project_closed","run_id":run_id,"clip_count_after_close":0,
        "player_present_after_close":False,"status":"ok"},
       {"event":"project_switched","run_id":run_id,"clip_count_after_switch":3,
-       "switch_waveform_visible":True,"switch_generation_advanced":True,"status":"ok"},
-      {"event":"waveform_loaded","peak_count":172800,"load_generation":2,"run_id":run_id,"status":"ok",
+       "switch_waveform_visible":True,"switch_generation_advanced":True,
+       "switch_production_terminal_reached":True,
+       "switch_terminal_generation":2,"switch_terminal_request_id":rid2,
+       "switch_decode_generation":2,"switch_decode_request_id":rid2,"status":"ok"},
+      {"event":"waveform_loaded","peak_count":172800,"load_generation":2,"load_request_id":rid2,
+       "run_id":run_id,"status":"ok",
        "waveform_state":"loaded 172800 peaks 5 cache levels","cache_source":csource},
+      decode_row(2, rid2),
       {"event":"app_will_terminate","run_id":run_id,"player_present_after_terminate":False,
        "clip_count_after_terminate":0,"status":"ok"}]
 ev.append({"event":"beta_device_test_completed",
@@ -156,7 +223,16 @@ def _make_fixtures(tmp: Path):
 
 
 def drive_live(tmp: Path, *, out: Path | None = None,
-               extra_env: dict | None = None) -> tuple[subprocess.CompletedProcess, Path]:
+               extra_env: dict | None = None,
+               mutate_repo=None) -> tuple[subprocess.CompletedProcess, Path]:
+    # Drive the runner COPY inside a clean temp git repo. The exact-SHA binding and the
+    # clean-source gate both operate on that repo's committed HEAD; no provenance spoof
+    # seam exists. `mutate_repo(repo)` can dirty the repo (uncommitted product source,
+    # a submodule) to exercise the fail-closed clean-source gate before the run.
+    repo = make_temp_repo(tmp)
+    script = repo / "ios/Scripts/run_project_open_waveform_ab.sh"
+    if mutate_repo is not None:
+        mutate_repo(repo)
     media, srt, media_sha, srt_sha, fake = _make_fixtures(tmp)
     out = out or (tmp / "out")
     inv = tmp / "invocations.log"
@@ -164,6 +240,11 @@ def drive_live(tmp: Path, *, out: Path | None = None,
         inv.write_text("")
     env = {
         "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+        "HOME": os.environ.get("HOME", "/tmp"),
+        # Hermetic git: the runner's clean-source gate must see untracked files
+        # regardless of the host's global status.showUntrackedFiles setting.
+        "GIT_CONFIG_GLOBAL": "/dev/null",
+        "GIT_CONFIG_SYSTEM": "/dev/null",
         "DEVICE_ID": "fake-device",
         "RUN_STAMP": "test",
         "OUTPUT_DIR": str(out),
@@ -175,18 +256,14 @@ def drive_live(tmp: Path, *, out: Path | None = None,
         "CANONICAL_SUBTITLE_PATH": str(srt),
         "CANONICAL_MEDIA_SHA256": media_sha,
         "CANONICAL_SUBTITLE_SHA256": srt_sha,
-        # The runner binds the manifest commit expectation UNCONDITIONALLY to git HEAD.
-        # This synthetic driver spoofs a non-HEAD SHA, so it must engage the explicit
-        # test-only opt-in (AB_TEST_ONLY_SPOOF_COMMIT_SHA=1) which is honored ONLY with a
-        # non-default runner binary (already overridden above) and is inert on the live
-        # gate. The fake driver then echoes this matching identity with no git call.
-        "TAPTION_BUILD_COMMIT_SHA": "deadbeefcafebabefeedface0123456789abcdef",
-        "AB_TEST_ONLY_SPOOF_COMMIT_SHA": "1",
+        # No TAPTION_BUILD_COMMIT_SHA override: the runner derives the manifest commit
+        # expectation from the temp repo HEAD and forwards it to the fake, which echoes
+        # that exact identity back — so provenance agrees with no spoof.
     }
     if extra_env:
         env.update(extra_env)
     completed = subprocess.run(
-        ["bash", str(SCRIPT)], check=False, text=True, capture_output=True, env=env,
+        ["bash", str(script)], check=False, text=True, capture_output=True, env=env,
     )
     return completed, out
 
@@ -422,88 +499,130 @@ class ProjectOpenWaveformABLiveDriverTests(unittest.TestCase):
             self.assertEqual(completed.returncode, 2)
             self.assertIn("CANONICAL_MEDIA_PATH", completed.stderr)
 
-    # --- rev14 gate 1: exact-SHA provenance is not caller-spoofable -----------
-    def _production_env(self, tmp: Path, out: Path, **extra: str) -> dict:
-        """Env for the LIVE gate: the DEFAULT real runner binary (no seam override), so
-        the test-only spoof opt-in is inert. Reaches the exact-SHA gate before any device
-        work (DEVICE_ID + canonical fixtures + fresh OUTPUT_DIR are all present)."""
-        media, srt, _, _, _ = _make_fixtures(tmp)
-        env = {
-            "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
-            "DEVICE_ID": "fake-device",
-            "RUN_STAMP": "test",
-            "OUTPUT_DIR": str(out),
-            "CANONICAL_MEDIA_PATH": str(media),
-            "CANONICAL_SUBTITLE_PATH": str(srt),
-        }
-        env.update(extra)
-        return env
-
-    def test_live_runner_rejects_mismatched_commit_sha_in_production(self) -> None:
+    # --- rev16 gate 4: the SHA spoof seam is removed entirely ----------------
+    def test_live_runner_rejects_mismatched_commit_sha(self) -> None:
         # A caller-supplied stale/parent SHA must be rejected before build/install so it
         # cannot make the manifest expectation and the injected artifact identity agree
-        # on a false value. No opt-in, default (real) runner binary = live gate.
+        # on a false value. Driven inside the clean temp repo, HEAD is the temp commit.
         with tempfile.TemporaryDirectory() as d:
-            out = Path(d) / "out"
-            env = self._production_env(Path(d), out, **{
+            completed, out = drive_live(Path(d), extra_env={
                 "TAPTION_BUILD_COMMIT_SHA": "1" * 40,
             })
-            completed = subprocess.run(
-                ["bash", str(SCRIPT)], check=False, text=True, capture_output=True, env=env,
-            )
             self.assertEqual(completed.returncode, 2, completed.stderr + completed.stdout)
             self.assertIn("does not equal git HEAD", completed.stderr)
             # It exited before staging any manifest/analysis artifact.
             self.assertFalse((out / "manifest.json").exists())
             self.assertFalse((out / "analysis.json").exists())
 
-    def test_spoof_opt_in_is_inert_on_the_live_gate(self) -> None:
-        # The test-only opt-in must be UNAVAILABLE to the live gate: even with
-        # AB_TEST_ONLY_SPOOF_COMMIT_SHA=1, a mismatched SHA is still rejected when the
-        # real runner binary is in use (the live device path).
-        with tempfile.TemporaryDirectory() as d:
-            out = Path(d) / "out"
-            env = self._production_env(Path(d), out, **{
-                "TAPTION_BUILD_COMMIT_SHA": "1" * 40,
-                "AB_TEST_ONLY_SPOOF_COMMIT_SHA": "1",
-            })
-            completed = subprocess.run(
-                ["bash", str(SCRIPT)], check=False, text=True, capture_output=True, env=env,
-            )
-            self.assertEqual(completed.returncode, 2, completed.stderr + completed.stdout)
-            self.assertIn("does not equal git HEAD", completed.stderr)
-            self.assertFalse((out / "manifest.json").exists())
-
-    def test_dex_reproduction_spoofed_sha_without_opt_in_fails_closed(self) -> None:
-        # Dex rev13 reproduction: the committed synthetic driver (fake runner binary) with
-        # TAPTION_BUILD_COMMIT_SHA=1111… made the manifest expect 1111… and analysis pass.
-        # Without the explicit opt-in, rev14 must fail closed with no false PASS.
+    def test_removed_spoof_opt_in_has_no_effect(self) -> None:
+        # rev16 removed the AB_TEST_ONLY_SPOOF_COMMIT_SHA opt-in and the runner-path
+        # check. Even with the old opt-in set to 1 (which rev15 honored with a non-default
+        # runner binary — the fake IS non-default), a mismatched SHA is still rejected: a
+        # wrapper/symlink can no longer spoof provenance while doing real work.
         with tempfile.TemporaryDirectory() as d:
             completed, out = drive_live(Path(d), extra_env={
                 "TAPTION_BUILD_COMMIT_SHA": "1" * 40,
-                "AB_TEST_ONLY_SPOOF_COMMIT_SHA": "0",
+                "AB_TEST_ONLY_SPOOF_COMMIT_SHA": "1",
             })
             self.assertEqual(completed.returncode, 2, completed.stderr + completed.stdout)
             self.assertIn("does not equal git HEAD", completed.stderr)
             self.assertFalse((out / "manifest.json").exists())
-            self.assertFalse((out / "analysis.json").exists())
+
+    def test_no_spoof_seam_in_script_source(self) -> None:
+        # Static guarantee: the spoof-seam identifiers are gone from the runner source,
+        # so no future caller can re-enable a provenance override.
+        text = SCRIPT.read_text()
+        self.assertNotIn("AB_TEST_ONLY_SPOOF_COMMIT_SHA", text)
+        self.assertNotIn("_ab_spoof_seam_available", text)
 
     def test_live_runner_binds_expected_sha_to_git_head(self) -> None:
-        # The manifest expectation must equal the exact worktree HEAD, independent of any
-        # matching-or-absent caller override. Drive with no spoof (opt-in off, no override)
-        # and confirm the manifest commit SHA is git rev-parse HEAD.
-        head = subprocess.run(
-            ["git", "-C", str(REPO_ROOT), "rev-parse", "HEAD"],
-            check=True, text=True, capture_output=True,
-        ).stdout.strip()
+        # The manifest expectation must equal the exact temp-repo HEAD, with no caller
+        # override at all. Drive with no injection and confirm the manifest commit SHA is
+        # the temp git rev-parse HEAD, and the in-app identity echoes the same value.
         with tempfile.TemporaryDirectory() as d:
-            # Forward the true HEAD as the (matching) injection value; no spoof needed.
-            _, out = drive_live(Path(d), extra_env={
-                "TAPTION_BUILD_COMMIT_SHA": head,
-                "AB_TEST_ONLY_SPOOF_COMMIT_SHA": "0",
-            })
+            _, out = drive_live(Path(d))
+            head = temp_repo_head(Path(d) / "repo")
             manifest = json.loads((out / "manifest.json").read_text())
             self.assertEqual(manifest["expected_commit_sha"], head)
+            report = json.loads((out / "analysis.json").read_text())
+            self.assertTrue(report["pass"], report["failures"])
+
+    # --- rev16 gate 5: fail-closed clean-source gate before build ------------
+    def test_dirty_tracked_product_source_fails_closed(self) -> None:
+        # Uncommitted changes to tracked product source must abort before build so a
+        # binary built from that source cannot carry the clean HEAD SHA.
+        def dirty(repo: Path) -> None:
+            (repo / "ios/Taption/Core/Common/AppVersion.swift").write_text(
+                'enum AppVersion {\n    static let current = "01.03.91"\n} // uncommitted\n'
+            )
+        with tempfile.TemporaryDirectory() as d:
+            completed, out = drive_live(Path(d), mutate_repo=dirty)
+            self.assertEqual(completed.returncode, 7, completed.stderr + completed.stdout)
+            self.assertIn("product source is dirty", completed.stderr)
+            self.assertFalse((out / "manifest.json").exists())
+
+    def test_untracked_product_source_fails_closed(self) -> None:
+        # An untracked new source file under a gated dir also aborts.
+        def dirty(repo: Path) -> None:
+            (repo / "ios/Scripts/rogue_helper.py").write_text("x = 1\n")
+        with tempfile.TemporaryDirectory() as d:
+            completed, out = drive_live(Path(d), mutate_repo=dirty)
+            self.assertEqual(completed.returncode, 7, completed.stderr + completed.stdout)
+            self.assertIn("product source is dirty", completed.stderr)
+
+    def test_dirty_xcodeproj_fails_closed(self) -> None:
+        def dirty(repo: Path) -> None:
+            (repo / "ios/taption.xcodeproj/project.pbxproj").write_text(
+                "objects = {\n    CURRENT_PROJECT_VERSION = 423;\n}; // tampered\n"
+            )
+        with tempfile.TemporaryDirectory() as d:
+            completed, out = drive_live(Path(d), mutate_repo=dirty)
+            self.assertEqual(completed.returncode, 7, completed.stderr + completed.stdout)
+            self.assertIn("product source is dirty", completed.stderr)
+
+    def test_dirty_docs_and_reports_do_not_trip_source_gate(self) -> None:
+        # Build/runtime artifacts (Reports/) and repo docs/ are OUTSIDE the product
+        # source gate: dirtying them must NOT abort the run.
+        def dirty(repo: Path) -> None:
+            (repo / "ios/Reports").mkdir(parents=True, exist_ok=True)
+            (repo / "ios/Reports/artifact.txt").write_text("output\n")
+            (repo / "docs").mkdir(parents=True, exist_ok=True)
+            (repo / "docs/note.md").write_text("doc\n")
+        with tempfile.TemporaryDirectory() as d:
+            completed, out = drive_live(Path(d), mutate_repo=dirty)
+            self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
+            report = json.loads((out / "analysis.json").read_text())
+            self.assertTrue(report["pass"], report["failures"])
+
+    def test_dirty_source_override_allows_run(self) -> None:
+        # The escape hatch (AB_ALLOW_DIRTY_SOURCE=1) is the only way to proceed with a
+        # dirty tree — never used for a real acceptance run, but proves the gate is the
+        # thing blocking, not something else.
+        def dirty(repo: Path) -> None:
+            (repo / "ios/Scripts/rogue_helper.py").write_text("x = 1\n")
+        with tempfile.TemporaryDirectory() as d:
+            completed, _ = drive_live(Path(d), mutate_repo=dirty,
+                                      extra_env={"AB_ALLOW_DIRTY_SOURCE": "1"})
+            self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
+
+    def test_dirty_submodule_fails_closed(self) -> None:
+        # A dirty submodule working tree under a gated dir aborts before build.
+        def add_dirty_submodule(repo: Path) -> None:
+            inner = repo.parent / "inner"
+            inner.mkdir()
+            _git(inner, "init", "-q")
+            (inner / "f.txt").write_text("v1\n")
+            _git(inner, "add", "-A")
+            _git(inner, "commit", "-qm", "inner")
+            _git(repo, "-c", "protocol.file.allow=always",
+                 "submodule", "add", str(inner), "ios/Taption/Vendor/inner")
+            _git(repo, "commit", "-qm", "add submodule")
+            # Dirty the checked-out submodule working tree (uncommitted content).
+            (repo / "ios/Taption/Vendor/inner/f.txt").write_text("v2-uncommitted\n")
+        with tempfile.TemporaryDirectory() as d:
+            completed, out = drive_live(Path(d), mutate_repo=add_dirty_submodule)
+            self.assertEqual(completed.returncode, 7, completed.stderr + completed.stdout)
+            self.assertFalse((out / "manifest.json").exists())
 
     def test_live_runner_stale_remote_namespace_fails_closed(self) -> None:
         # rev13 gate 4: a pinned-stamp rerun whose remote cold namespace still

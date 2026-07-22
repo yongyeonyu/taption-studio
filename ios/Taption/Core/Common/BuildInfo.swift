@@ -1,9 +1,13 @@
 import Foundation
 
 /// Build provenance surfaced in the diagnostics log header so a captured log can
-/// be tied to the exact source it was built from. `commitSHA` / `buildTag` are
-/// updated on every substantive push (the branch has no build-phase git script),
-/// so if a log shows an old tag the device is running a stale build.
+/// be tied to the exact source it was built from. `commitSHA` is the source pin
+/// updated on every substantive push (the branch has no build-phase git script) and
+/// is INFORMATIONAL ONLY. `buildTag` is NOT a hand-updated source string: it is
+/// composed at read time from the compiled artifact's own version/build number and
+/// the artifact-injected commit SHA, so it can never drift out of sync with the
+/// build the way a manually bumped label did (rev14 shipped a binary whose literal
+/// still read "rev13"). The authoritative exact-SHA identity is `compiledCommitSHA`.
 enum BuildInfo {
     /// Short git SHA of the branch tip this source was last synced to. Updated on
     /// each substantive push. INFORMATIONAL ONLY: a source constant can never equal

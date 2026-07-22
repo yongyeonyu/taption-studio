@@ -227,25 +227,47 @@ if [[ -z "$EXPECTED_COMMIT_SHA" ]]; then
   exit 2
 fi
 
-# TAPTION_BUILD_COMMIT_SHA is honored only as the build-injection value and only when it
-# EXACTLY equals git HEAD; a mismatched caller override is rejected here, before any
-# build/install/stage. A synthetic host-driver test may drive a spoofed SHA ONLY through
-# an explicit test-only opt-in that is UNAVAILABLE to the live device gate: it requires
-# BOTH AB_TEST_ONLY_SPOOF_COMMIT_SHA=1 AND a non-default (synthetic) per-launch runner
-# binary that performs no real device work. The live gate uses the real
-# run_beta_device_test.sh, so the flag is inert on it and a spoof is always rejected.
-_ab_default_run_bin="$SCRIPT_DIR/run_beta_device_test.sh"
-_ab_spoof_seam_available=0
-if [[ "${AB_TEST_ONLY_SPOOF_COMMIT_SHA:-0}" == "1" && "$RUN_BETA_DEVICE_TEST_BIN" != "$_ab_default_run_bin" ]]; then
-  _ab_spoof_seam_available=1
-fi
+# TAPTION_BUILD_COMMIT_SHA is honored ONLY as the build-injection value and ONLY when
+# it EXACTLY equals git HEAD; a mismatched caller override is rejected here, before any
+# build/install/stage, with NO exception. rev15 kept a test-only spoof opt-in (an env
+# flag plus a non-default runner-binary path) that let the manifest expectation be
+# overridden to a spoofed SHA; a wrapper/symlink around the real runner satisfied the
+# path check while still doing real USB work, so caller-controlled provenance could
+# pass. That seam is removed: the acceptance SHA is UNCONDITIONALLY the
+# exact worktree HEAD and there is no override path. Synthetic host-driver tests exercise
+# the full pipeline against a real temp git HEAD (a committed throwaway worktree), never
+# by spoofing this production provenance seam.
 if [[ -n "${TAPTION_BUILD_COMMIT_SHA:-}" && "$TAPTION_BUILD_COMMIT_SHA" != "$EXPECTED_COMMIT_SHA" ]]; then
-  if [[ "$_ab_spoof_seam_available" == "1" ]]; then
-    EXPECTED_COMMIT_SHA="$TAPTION_BUILD_COMMIT_SHA"
-  else
-    echo "TAPTION_BUILD_COMMIT_SHA=$TAPTION_BUILD_COMMIT_SHA does not equal git HEAD $EXPECTED_COMMIT_SHA." >&2
-    echo "The acceptance SHA is bound to the exact worktree HEAD; refusing to build/install a spoofed provenance." >&2
-    exit 2
+  echo "TAPTION_BUILD_COMMIT_SHA=$TAPTION_BUILD_COMMIT_SHA does not equal git HEAD $EXPECTED_COMMIT_SHA." >&2
+  echo "The acceptance SHA is bound to the exact worktree HEAD; refusing to build/install a spoofed provenance." >&2
+  exit 2
+fi
+
+# ---- Fail-closed clean-source gate (rev16) ----------------------------------
+# The acceptance SHA is bound to git HEAD, so the build MUST come from that exact
+# committed source. Reject any dirty tracked/untracked PRODUCT source (the app,
+# tests, scripts, and the Xcode project) or dirty submodule before build/install/hash
+# — a binary compiled from uncommitted product code would otherwise carry the clean
+# HEAD SHA and pass exact-SHA analysis. Build/runtime artifacts (Reports/, repo docs/)
+# are deliberately OUTSIDE this gate: they are outputs, not the product source the
+# acceptance SHA identifies. Overridable ONLY as an explicit, loudly-logged escape
+# hatch that is never engaged by the synthetic tests (they run in a clean temp repo).
+SOURCE_CLEAN_PATHSPECS=(Taption TaptionTests Scripts taption.xcodeproj)
+if [[ "${AB_ALLOW_DIRTY_SOURCE:-0}" != "1" ]]; then
+  dirty_source="$(git -C "$ROOT_DIR" status --porcelain -- "${SOURCE_CLEAN_PATHSPECS[@]}" 2>/dev/null || true)"
+  if [[ -n "$dirty_source" ]]; then
+    echo "Refusing to build: product source is dirty (tracked/untracked changes not in HEAD)." >&2
+    echo "A binary built from uncommitted source would falsely carry the clean HEAD SHA (rev16)." >&2
+    echo "Dirty paths:" >&2
+    printf '%s\n' "$dirty_source" >&2
+    echo "Commit/stash the changes, or set AB_ALLOW_DIRTY_SOURCE=1 to override (never for a real acceptance run)." >&2
+    exit 7
+  fi
+  dirty_submodule="$(git -C "$ROOT_DIR" submodule status --recursive 2>/dev/null | grep -E '^[+U]' || true)"
+  if [[ -n "$dirty_submodule" ]]; then
+    echo "Refusing to build: a submodule is dirty or on an uncommitted checkout (rev16)." >&2
+    printf '%s\n' "$dirty_submodule" >&2
+    exit 7
   fi
 fi
 

@@ -259,13 +259,20 @@ extension ContentViewModel {
         }
 
         // --- Real production terminal for THIS load generation --------------
-        // Read the mirrored production `waveform_loaded` terminal for this load
-        // generation instead of synthesizing one, or the newest matching terminal.
+        // Read the mirrored production `waveform_loaded` terminal for the EXACT
+        // (generation, requestID) pair the decode-boundary counts belong to — never
+        // by generation alone (an earlier source/placeholder/composition/retry
+        // terminal in the same generation must not be cross-assembled with a later
+        // request's decode counts), and never a synthesized marker.
         let initialTerminals = NLEWaveformTerminalMirror.shared.terminals
-        if let terminal = initialTerminals.last(where: { $0.generation == loadGeneration }) {
+        let initialDecodeRequestID = NLEWaveformDecodeCountsMirror.shared.lastRequestID
+        if let terminal = initialTerminals.last(where: {
+            $0.generation == loadGeneration && $0.requestID == initialDecodeRequestID
+        }) {
             proofLogger.log("waveform_loaded", fields: [
                 "peak_count": .int(terminal.peakCount),
                 "load_generation": .int(terminal.generation),
+                "load_request_id": .string(terminal.requestID.uuidString),
                 "cache_source": .string(terminal.cacheSource),
                 "waveform_state": .string(terminal.state),
                 "run_id": .string(runID),
@@ -278,10 +285,12 @@ extension ContentViewModel {
         let initialTerminalCount = initialTerminals.count
 
         // --- Mirror the real production decode-boundary evidence ------------
-        // The decode-counts must belong to THIS load generation; a stale prior
-        // generation's counts are not proof of this open.
+        // The decode-counts must belong to THIS load generation AND carry a request
+        // id (the fields already embed load_generation + waveform_request_id); a
+        // stale prior generation's counts are not proof of this open.
         if let decodeFields = NLEWaveformDecodeCountsMirror.shared.lastFields,
-           NLEWaveformDecodeCountsMirror.shared.lastGeneration == loadGeneration {
+           NLEWaveformDecodeCountsMirror.shared.lastGeneration == loadGeneration,
+           NLEWaveformDecodeCountsMirror.shared.lastRequestID != nil {
             proofLogger.log("nle_waveform_decode_counts", fields: decodeFields)
         } else {
             failures.append("decode_counts_absent")
@@ -449,24 +458,40 @@ extension ContentViewModel {
         let switchVisible = await waitForProjectOpenWaveformABWaveformVisible(timeoutSeconds: 60)
         // The switch's waveform-visible is a UI milestone too; wait (fail-closed) for
         // the switch generation's production terminal + decode counts before reading
-        // the second terminal, so the switch load also proves its real terminal.
-        _ = await waitForProjectOpenWaveformABProductionTerminal(
+        // the second terminal, so the switch load also proves its real terminal. The
+        // returned result is REQUIRED in switchOK — a switch that never reached its
+        // production terminal fails the run rather than passing on any new terminal.
+        let switchProductionTerminalReached = await waitForProjectOpenWaveformABProductionTerminal(
             generation: switchLoadGeneration,
             timeoutSeconds: 90
         )
         let clipCountAfterSwitch = nleTimelineClips.count
-        // A real distinct second load must have produced a NEW terminal generation.
+        // The switch's decode-boundary evidence: it must belong to the switch
+        // generation and carry a request id. The (generation, requestID) pair is the
+        // production request identity the second terminal must match exactly.
+        let switchDecodeGeneration = NLEWaveformDecodeCountsMirror.shared.lastGeneration
+        let switchRequestID = NLEWaveformDecodeCountsMirror.shared.lastRequestID
+        // A real distinct second load must have produced a NEW terminal whose EXACT
+        // (generation, requestID) equals the switch generation's decode counts. There
+        // is NO fallback to "any new terminal" and NO generation-only match: the
+        // second terminal generation must be switchLoadGeneration exactly, and its
+        // request id must equal the switch decode counts' request id.
         let terminalsAfterSwitch = NLEWaveformTerminalMirror.shared.terminals
-        let secondTerminal = terminalsAfterSwitch.last(where: { $0.generation == switchLoadGeneration })
-            ?? (terminalsAfterSwitch.count > initialTerminalCount ? terminalsAfterSwitch.last : nil)
-        let secondTerminalDistinct = (secondTerminal?.generation).map { generation in
-            terminalsAfterSwitch.prefix(initialTerminalCount).allSatisfy { $0.generation != generation }
-        } ?? false
+        let secondTerminal = terminalsAfterSwitch.last(where: {
+            $0.generation == switchLoadGeneration && $0.requestID == switchRequestID
+        })
+        let secondTerminalDistinct = secondTerminal != nil
+            && terminalsAfterSwitch.prefix(initialTerminalCount).allSatisfy {
+                $0.generation != switchLoadGeneration
+            }
         let switchOK = switchGenerationAdvanced && switchVisible
             && clipCountAfterSwitch > 0 && secondTerminalDistinct
+            && switchProductionTerminalReached
+            && switchDecodeGeneration == switchLoadGeneration
+            && switchRequestID != nil
         if !switchOK {
             lifecycleFailures.append(
-                "switch_postcondition:gen=\(switchGenerationAdvanced),visible=\(switchVisible),clips=\(clipCountAfterSwitch),terminal=\(secondTerminalDistinct)"
+                "switch_postcondition:gen=\(switchGenerationAdvanced),visible=\(switchVisible),clips=\(clipCountAfterSwitch),terminal=\(secondTerminalDistinct),production_terminal=\(switchProductionTerminalReached),decode_gen_match=\(switchDecodeGeneration == switchLoadGeneration)"
             )
         }
         proofLogger.log("project_switched", fields: [
@@ -474,19 +499,41 @@ extension ContentViewModel {
             "clip_count_after_switch": .int(clipCountAfterSwitch),
             "switch_waveform_visible": .bool(switchVisible),
             "switch_generation_advanced": .bool(switchGenerationAdvanced),
+            // Explicit switch production-terminal / decode identity evidence the host
+            // analyzer requires and cross-checks against the second terminal + the
+            // second decode-counts row (all must be present and mutually consistent).
+            "switch_production_terminal_reached": .bool(switchProductionTerminalReached),
+            "switch_terminal_generation": secondTerminal.map { .int($0.generation) } ?? .string("absent"),
+            "switch_terminal_request_id": secondTerminal.map { .string($0.requestID.uuidString) } ?? .string("absent"),
+            "switch_decode_generation": switchDecodeGeneration.map { .int($0) } ?? .string("absent"),
+            "switch_decode_request_id": switchRequestID.map { .string($0.uuidString) } ?? .string("absent"),
             "waveform_state": .string(waveformLoadState.accessibilityValue),
             "status": .string(switchOK ? "ok" : "failed")
         ])
-        // Emit the real SECOND terminal, correlated by its distinct generation.
+        // Emit the real SECOND terminal, correlated by its exact (generation,
+        // requestID) pair.
         if let terminal = secondTerminal {
             proofLogger.log("waveform_loaded", fields: [
                 "peak_count": .int(terminal.peakCount),
                 "load_generation": .int(terminal.generation),
+                "load_request_id": .string(terminal.requestID.uuidString),
                 "cache_source": .string(terminal.cacheSource),
                 "waveform_state": .string(terminal.state),
                 "run_id": .string(runID),
                 "status": .string(terminal.peakCount == 0 ? "empty" : "ok")
             ])
+        }
+        // Emit the second exactly-correlated decode-boundary row for the switch load
+        // (the fields embed load_generation + waveform_request_id), so the switch
+        // terminal has its own paired decode counts in the proof log — never the
+        // initial open's counts reused. A switch whose decode counts never landed for
+        // this generation fails the run.
+        if let switchDecodeFields = NLEWaveformDecodeCountsMirror.shared.lastFields,
+           switchDecodeGeneration == switchLoadGeneration,
+           switchRequestID != nil {
+            proofLogger.log("nle_waveform_decode_counts", fields: switchDecodeFields)
+        } else {
+            lifecycleFailures.append("switch_decode_counts_absent")
         }
 
         // Exit: release the player / timeline before the terminate marker and
@@ -602,8 +649,14 @@ extension ContentViewModel {
         func reached() -> Bool {
             ProjectOpenWaveformABTerminalGate.productionTerminalReached(
                 requiredGeneration: generation,
-                terminalGenerations: NLEWaveformTerminalMirror.shared.terminals.map(\.generation),
+                terminals: NLEWaveformTerminalMirror.shared.terminals.map {
+                    ProjectOpenWaveformABTerminalGate.TerminalIdentity(
+                        generation: $0.generation,
+                        requestID: $0.requestID
+                    )
+                },
                 decodeCountsGeneration: NLEWaveformDecodeCountsMirror.shared.lastGeneration,
+                decodeCountsRequestID: NLEWaveformDecodeCountsMirror.shared.lastRequestID,
                 decodeCountsPresent: NLEWaveformDecodeCountsMirror.shared.lastFields != nil
             )
         }
