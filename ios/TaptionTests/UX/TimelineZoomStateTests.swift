@@ -283,6 +283,53 @@ struct TimelineZoomStateTests {
         #expect(!state.isPinchInteractionActive)
     }
 
+    @Test func zoomInButtonSequenceFromFitToMaximumProducesExactDisplayedPercents() {
+        // PR20 D3 harness contract: driving the real zoomIn() button from fit to
+        // maximum yields exactly 22 scales at these displayed percentages.
+        var state = TimelineZoomState()
+        var scales: [Double] = [state.scale]
+        while state.scale < TimelineZoomState.maximumScale {
+            let previous = state.scale
+            state.zoomIn()
+            #expect(state.scale > previous)
+            scales.append(state.scale)
+        }
+        let percents = scales.map { TimelineZoomState.displayPercent(forScale: $0) }
+
+        #expect(scales.count == 22)
+        #expect(percents == [
+            0, 5, 10, 14, 19, 24, 29, 33, 38, 43, 48,
+            53, 57, 62, 67, 72, 77, 81, 86, 91, 96, 100
+        ])
+        #expect(scales.first == TimelineZoomState.fitScale)
+        #expect(scales.last == TimelineZoomState.maximumScale)
+    }
+
+    @Test func retainedSpineRoutesIntermediateScrubToLeafWithoutStateCommit() {
+        // Spine on + non-interpolating (scrub preview / paused): the retained
+        // CALayer leaf moves the playhead, so no localPlayheadFrame @State write
+        // and no full Canvas body evaluation per input.
+        #expect(TimelineScrubPlayheadRoutePolicy.route(
+            renderSpineEnabled: true,
+            isInterpolatingPlayback: false
+        ) == .retainedSpineLeaf)
+        // Spine off (A/B lane): the legacy @State commit stays the only driver.
+        #expect(TimelineScrubPlayheadRoutePolicy.route(
+            renderSpineEnabled: false,
+            isInterpolatingPlayback: false
+        ) == .localStateCommit)
+        // Interpolating playback: the interpolated render clock owns the frame,
+        // so no per-publish @State commit regardless of the spine flag.
+        #expect(TimelineScrubPlayheadRoutePolicy.route(
+            renderSpineEnabled: true,
+            isInterpolatingPlayback: true
+        ) == .retainedSpineLeaf)
+        #expect(TimelineScrubPlayheadRoutePolicy.route(
+            renderSpineEnabled: false,
+            isInterpolatingPlayback: true
+        ) == .retainedSpineLeaf)
+    }
+
     @Test func cancelPinchSettlesInteractionFlagWithoutChangingScale() {
         var state = TimelineZoomState()
         state.zoomToScale(3)

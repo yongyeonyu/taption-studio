@@ -394,6 +394,9 @@ extension ContentViewModel {
             minimumPreviewFrameDelta: minimumFrameDelta
         )
         let exactSeek = PlaybackSeekPolicy.timelineScrubRequiresExactSeek(finished: finished)
+        #if DEBUG
+        editingLatencyScrubSeekDecisionCount += 1
+        #endif
         if !shouldSeek {
             timelineNavigationCoalescedPreviewCount += 1
         }
@@ -406,6 +409,11 @@ extension ContentViewModel {
             timelineNavigationCoalescedPreviewCount += 1
         }
         let didPerformSeek = shouldSeek && !shouldDeferOverviewSeek
+        #if DEBUG
+        if didPerformSeek {
+            editingLatencyScrubSeekCompletionCount += 1
+        }
+        #endif
         if didPerformSeek {
             let coalescedPreviewCount = timelineNavigationCoalescedPreviewCount
             timelineNavigationCoalescedPreviewCount = 0

@@ -346,6 +346,11 @@ final class ContentViewModel: ObservableObject {
     #if DEBUG
     var editingLatencyVideoStatePublishCount = 0
     var editingLatencyMidScrubVideoStatePublishCount = 0
+    // PR20 D3 device harness: per-scale scrub seek instrumentation. A decision
+    // is one `shouldSeek` evaluation (one input tick); a completion is a seek
+    // actually dispatched to the player that tick.
+    var editingLatencyScrubSeekDecisionCount = 0
+    var editingLatencyScrubSeekCompletionCount = 0
     #endif
     @Published var videoState: VideoPresentationState {
         didSet {

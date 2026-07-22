@@ -595,6 +595,17 @@ extension ContentViewModel {
             )
         }
 
+        let d3ZoomSweep = await runD3RetainedPlayheadZoomSweepBenchmark(
+            scrubRange: (totalFrames / 4)..<(totalFrames * 3 / 4),
+            totalFrames: totalFrames,
+            viewportWidth: viewportWidth,
+            configuration: configuration,
+            proofLogger: proofLogger
+        )
+        if !d3ZoomSweep.passed {
+            acceptanceFailureCount += 1
+        }
+
         let tierBSeedResult = await performEditingLatencyTierBSeedCases(
             segment: dragSegment,
             sourceRows: sourceRows,
@@ -643,6 +654,10 @@ extension ContentViewModel {
                     viewportPanBenchmark.p95ImprovementPercent
                 ),
                 "zoom_failure_count": .int(zoomFailureCount),
+                "d3_zoom_sweep_scale_count": .int(d3ZoomSweep.scaleCount),
+                "d3_zoom_sweep_failing_scale_count": .int(d3ZoomSweep.failingScaleCount),
+                "d3_zoom_sweep_warm_p95_worst_ms": .double((d3ZoomSweep.warmP95WorstMs * 100).rounded() / 100),
+                "d3_zoom_sweep_mid_scrub_root_publish_total": .int(d3ZoomSweep.midScrubRootPublishTotal),
                 "triangle_interaction_failure_count": .int(triangleInteractionFailureCount),
                 "editing_latency_case_count": .int(tierBSeedResult.caseCount + matrixResult.caseCount),
                 "editing_latency_catalog_coverage_passed": .bool(
@@ -987,6 +1002,227 @@ extension ContentViewModel {
             let progress = Double(index) / Double(count - 1)
             return triangleScale * pow(maximumScale / triangleScale, progress)
         }
+    }
+
+    /// Every actual `zoomIn()` toolbar-button step from fit scale (displayed 0%)
+    /// through maximum scale (displayed 100%). Driving the real
+    /// `TimelineZoomState.zoomIn()` reproduces the button exactly — 22 scales at
+    /// displayed 0,5,10,14,19,24,29,33,38,43,48,53,57,62,67,72,77,81,86,91,96,100.
+    func interactionPerformanceZoomInButtonScales() -> [Double] {
+        var state = TimelineZoomState()
+        var scales: [Double] = [state.scale]
+        while state.scale < TimelineZoomState.maximumScale {
+            let previous = state.scale
+            state.zoomIn()
+            guard state.scale > previous else { break }
+            scales.append(state.scale)
+        }
+        return scales
+    }
+
+    struct D3RetainedPlayheadZoomSweepResult {
+        let scaleCount: Int
+        let passed: Bool
+        let failingScaleCount: Int
+        let warmP95WorstMs: Double
+        let warmMaxWorstMs: Double
+        let midScrubRootPublishTotal: Int
+    }
+
+    /// PR20 D3: sweep EVERY `zoomIn()` button step from fit to maximum (22
+    /// scales) and, at each scale, drive a real global-canvas intermediate scrub
+    /// (36 preview ticks + one release commit) through the actual model path.
+    /// Per scale we log request wall, input-to-leaf p50/p95/max, dropped
+    /// intervals, Canvas body evals by surface, root publishes, seek
+    /// decisions/completions, CPU/RSS/thermal and max FPS. Bounded sampling only.
+    func runD3RetainedPlayheadZoomSweepBenchmark(
+        scrubRange: Range<Int>,
+        totalFrames: Int,
+        viewportWidth: CGFloat,
+        configuration: BetaDeviceTestConfiguration,
+        proofLogger: BetaDeviceTestFileEventLogger
+    ) async -> D3RetainedPlayheadZoomSweepResult {
+        let scales = interactionPerformanceZoomInButtonScales()
+        let intermediateTickCount = 36
+        let maxFPS = UIScreen.main.maximumFramesPerSecond
+        let warmP95BudgetMS = 1_000.0 / 60.0    // 16.67
+        let warmMaxBudgetMS = 1_000.0 / 30.0    // 33.33
+
+        let originalZoom = timelineZoomScale
+        let originalOffset = timelineViewportContentOffsetX
+        let originalVideoState = videoState
+        let originalSilentVideoState = silentVideoState
+        let originalSelectedID = selectedSubtitleID
+        let originallyPlaying = isPlaying
+
+        let lower = max(0, scrubRange.lowerBound)
+        let span = max(1, scrubRange.upperBound - scrubRange.lowerBound)
+
+        var failingScaleCount = 0
+        var warmP95WorstMs = 0.0
+        var warmMaxWorstMs = 0.0
+        var midScrubRootPublishTotal = 0
+
+        for (stepIndex, scale) in scales.enumerated() {
+            timelineZoomScale = scale
+            activeTimelineScrubPreviewFrame = nil
+            editingLatencyVideoStatePublishCount = 0
+            editingLatencyMidScrubVideoStatePublishCount = 0
+            editingLatencyScrubSeekDecisionCount = 0
+            editingLatencyScrubSeekCompletionCount = 0
+
+            var tierC = EditingLatencyTierCAccumulator()
+            tierC.record(
+                sample: PlaybackResourceSampler.sample(),
+                thermalState: Self.editingLatencyThermalStateLabel(ProcessInfo.processInfo.thermalState)
+            )
+
+            let probe = EditingLatencyTierBProbe(
+                caseID: "D3Z\(stepIndex)",
+                maximumFramesPerSecond: maxFPS
+            )
+            await probe.start()
+
+            var requestWallMS: [Double] = []
+            requestWallMS.reserveCapacity(intermediateTickCount)
+            for tick in 0..<intermediateTickCount {
+                let progress = Double(tick) / Double(max(1, intermediateTickCount - 1))
+                let targetFrame = FrameClockSync.clampedFrame(
+                    lower + Int(progress * Double(span)),
+                    totalFrames: totalFrames
+                )
+                let expected = probe.recordInputEvent()
+                let started = ProcessInfo.processInfo.systemUptime
+                scrubTimelineNavigation(
+                    toFrame: targetFrame,
+                    finished: false,
+                    timelineIsExpanded: true,
+                    bypassesVADSnapping: true,
+                    usesGlobalCanvasOverviewSeekThrottle: true
+                )
+                requestWallMS.append(max(0, ProcessInfo.processInfo.systemUptime - started) * 1_000)
+                _ = await probe.waitForInputCommit(expectedSampleCount: expected)
+            }
+            // One final release commit (the single root publish).
+            scrubTimelineNavigation(
+                toFrame: FrameClockSync.clampedFrame(lower + span, totalFrames: totalFrames),
+                finished: true,
+                timelineIsExpanded: true,
+                bypassesVADSnapping: true,
+                usesGlobalCanvasOverviewSeekThrottle: true
+            )
+
+            let tierB = probe.stop()
+            tierC.record(
+                sample: PlaybackResourceSampler.sample(),
+                thermalState: Self.editingLatencyThermalStateLabel(ProcessInfo.processInfo.thermalState)
+            )
+
+            let midScrubPublishCount = editingLatencyMidScrubVideoStatePublishCount
+            midScrubRootPublishTotal += midScrubPublishCount
+            let inputLatency = tierB.inputLatency
+            warmP95WorstMs = max(warmP95WorstMs, inputLatency.p95Milliseconds)
+            warmMaxWorstMs = max(warmMaxWorstMs, inputLatency.maximumMilliseconds)
+
+            let scalePassed = inputLatency.p95Milliseconds <= warmP95BudgetMS
+                && inputLatency.maximumMilliseconds <= warmMaxBudgetMS
+                && midScrubPublishCount == 0
+            if !scalePassed { failingScaleCount += 1 }
+
+            let requestSummary = EditingLatencyDistributionSummary.make(samplesMS: requestWallMS)
+            let tierCSummary = tierC.summary
+            var fields: [String: AutomationLogValue] = [
+                "measurement_lane": .string("d3_retained_playhead_zoom_in_button_sweep"),
+                "proof_scope": .string("physical_device_global_canvas_intermediate_scrub_retained_leaf"),
+                "zoom_step_index": .int(stepIndex),
+                "zoom_step_count": .int(scales.count),
+                "zoom_scale": .double((scale * 100).rounded() / 100),
+                "zoom_percent": .int(TimelineZoomState.displayPercent(forScale: scale)),
+                "intermediate_tick_count": .int(intermediateTickCount),
+                "request_wall_p50_ms": .double(requestSummary.p50Milliseconds),
+                "request_wall_p95_ms": .double(requestSummary.p95Milliseconds),
+                "request_wall_max_ms": .double(requestSummary.maximumMilliseconds),
+                "input_to_leaf_p50_ms": .double(inputLatency.p50Milliseconds),
+                "input_to_leaf_p95_ms": .double(inputLatency.p95Milliseconds),
+                "input_to_leaf_max_ms": .double(inputLatency.maximumMilliseconds),
+                "input_to_leaf_sample_count": .int(inputLatency.sampleCount),
+                "input_commit_timeout_count": .int(tierB.inputTimeoutCount),
+                "dropped_interval_count": .int(tierB.frameTiming.overBudgetCount),
+                "body_eval_count": .int(tierB.counters.bodyEvalCount),
+                "timeline_viewport_canvas_body_eval_count": .int(
+                    tierB.counters.bodyEvalCountsBySurface["timelineViewportCanvas"] ?? 0
+                ),
+                "body_eval_by_surface": .string(tierB.counters.bodyEvalCountsSummary),
+                "top_body_eval_surface": .string(tierB.counters.topBodyEvalSurface),
+                "root_publish_count": .int(editingLatencyVideoStatePublishCount),
+                "mid_scrub_root_publish_count": .int(midScrubPublishCount),
+                "mid_scrub_root_publish_contract_passed": .bool(midScrubPublishCount == 0),
+                "seek_decision_count": .int(editingLatencyScrubSeekDecisionCount),
+                "seek_completion_count": .int(editingLatencyScrubSeekCompletionCount),
+                "cpu_percent_p50": .double(tierCSummary.cpu.p50Milliseconds),
+                "cpu_percent_p95": .double(tierCSummary.cpu.p95Milliseconds),
+                "cpu_percent_max": .double(tierCSummary.cpu.maximumMilliseconds),
+                "rss_start_bytes": .int(tierCSummary.rssStartBytes),
+                "rss_end_bytes": .int(tierCSummary.rssEndBytes),
+                "rss_peak_bytes": .int(tierCSummary.rssPeakBytes),
+                "thermal_start": .string(tierCSummary.thermalStart),
+                "thermal_end": .string(tierCSummary.thermalEnd),
+                "thermal_worst": .string(tierCSummary.thermalWorst),
+                "maximum_frames_per_second": .int(tierB.maximumFramesPerSecond),
+                "refresh_held": .bool(tierB.refreshHeld),
+                "render_spine_enabled": .bool(TimelineRenderSpinePolicy.isEnabled),
+                "warm_p95_budget_ms": .double(warmP95BudgetMS),
+                "warm_max_budget_ms": .double(warmMaxBudgetMS),
+                "scale_passed": .bool(scalePassed)
+            ]
+            fields.merge(tierB.frameTiming.fields) { current, _ in current }
+            logAutomation("interaction_performance_d3_retained_playhead_zoom_sweep", fields: fields)
+            proofLogger.log("interaction_performance_d3_retained_playhead_zoom_sweep", fields: fields)
+
+            // Restore per-scale mutated state before the next scale.
+            activeTimelineScrubPreviewFrame = nil
+            videoState = originalVideoState
+            silentVideoState = originalSilentVideoState
+            selectedSubtitleID = originalSelectedID
+        }
+
+        if isPlaying != originallyPlaying {
+            togglePlayback(preservingSelectionForEditing: true)
+        }
+        timelineZoomScale = originalZoom
+        timelineViewportContentOffsetX = originalOffset
+        videoState = originalVideoState
+        silentVideoState = originalSilentVideoState
+        selectedSubtitleID = originalSelectedID
+        activeTimelineScrubPreviewFrame = nil
+
+        let passed = failingScaleCount == 0
+            && scales.count == 22
+            && midScrubRootPublishTotal == 0
+        logBetaDeviceTestAssertion(
+            "interaction_performance_d3_retained_playhead_zoom_sweep",
+            passed: passed,
+            fields: [
+                "zoom_step_count": .int(scales.count),
+                "expected_zoom_step_count": .int(22),
+                "failing_scale_count": .int(failingScaleCount),
+                "warm_p95_worst_ms": .double((warmP95WorstMs * 100).rounded() / 100),
+                "warm_max_worst_ms": .double((warmMaxWorstMs * 100).rounded() / 100),
+                "warm_p95_budget_ms": .double(warmP95BudgetMS),
+                "warm_max_budget_ms": .double(warmMaxBudgetMS),
+                "mid_scrub_root_publish_total": .int(midScrubRootPublishTotal),
+                "render_spine_enabled": .bool(TimelineRenderSpinePolicy.isEnabled)
+            ],
+            proofLogger: proofLogger
+        )
+        return D3RetainedPlayheadZoomSweepResult(
+            scaleCount: scales.count,
+            passed: passed,
+            failingScaleCount: failingScaleCount,
+            warmP95WorstMs: warmP95WorstMs,
+            warmMaxWorstMs: warmMaxWorstMs,
+            midScrubRootPublishTotal: midScrubRootPublishTotal
+        )
     }
 
     private func interactionPerformanceClipFixture(

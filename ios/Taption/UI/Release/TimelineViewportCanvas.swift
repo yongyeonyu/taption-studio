@@ -1470,8 +1470,21 @@ struct TimelineViewportCanvas<Content: View>: View {
             }
             .onReceive(playTimePublisher ?? PassthroughSubject<(currentTime: TimeInterval, currentFrame: Int), Never>()) { timeInfo in
                 let isInterpolatingPlayback = followsPlaybackCentered && !isPlayheadScrubbing
-                if !isInterpolatingPlayback {
+                // PR20 D3: during an intermediate scrub-preview publish, let the
+                // retained TimelineRenderSpine CALayer leaf move the playhead and
+                // skip the localPlayheadFrame @State write so the full Canvas body
+                // does not re-evaluate per input. The committed frame still lands
+                // in localPlayheadFrame via onChange(of: videoState.currentFrame)
+                // on release (the one final commit). With the spine flag off the
+                // legacy @State path stays the only playhead driver.
+                switch TimelineScrubPlayheadRoutePolicy.route(
+                    renderSpineEnabled: TimelineRenderSpinePolicy.isEnabled,
+                    isInterpolatingPlayback: isInterpolatingPlayback
+                ) {
+                case .localStateCommit:
                     localPlayheadFrame = Double(timeInfo.currentFrame)
+                case .retainedSpineLeaf:
+                    break
                 }
                 var updatedState = videoState
                 updatedState.currentTime = timeInfo.currentTime
