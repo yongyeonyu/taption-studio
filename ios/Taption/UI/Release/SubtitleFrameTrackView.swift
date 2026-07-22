@@ -1013,6 +1013,7 @@ struct SubtitleFrameTrackView: View, Equatable {
             zoomState: context.zoomState,
             viewportState: context.viewportState,
             followsPlaybackCentered: context.followsPlaybackCentered,
+            isActuallyPlaying: context.isPlaying,
             circleY: focusesSubtitleSliceTarget
                 ? subtitleSliceHandleCenterY
                 : CGFloat(PlayheadVisualState.subtitleTrackRestingY),

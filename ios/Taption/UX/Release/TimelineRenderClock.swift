@@ -303,4 +303,31 @@ nonisolated enum TimelineRenderSpinePolicy {
             return defaultIsEnabled
         }
     }()
+
+    /// PR20 rev429 (owner P0): the retained playhead CALayer leaf is allowed to
+    /// be the *sole* visible playhead driver — the scrub/paused route may skip
+    /// the proven SwiftUI `@State` body invalidation and the legacy render-clock
+    /// sync — ONLY once its presentation position is executable-proofed moving on
+    /// device (retained/leaf X advances over scrub ticks, playback advances
+    /// monotonically, no blank-frame interval). Until that physical proof lands
+    /// this stays OFF, so the proven SwiftUI playhead + legacy interpolating clock
+    /// keep driving visible motion in every mode. `AISS_NLE_RETAINED_PLAYHEAD_PROVEN=1`
+    /// flips it on for the A/B lane after the device proof passes. The retained
+    /// spine layers still mount (dark A/B data) while `isEnabled` is on; this flag
+    /// only governs whether they are trusted to *replace* the proven invalidation.
+    nonisolated static let defaultRetainedPlayheadPresentationProven = false
+
+    nonisolated static let retainedPlayheadPresentationProven: Bool = {
+        guard let rawValue = getenv("AISS_NLE_RETAINED_PLAYHEAD_PROVEN") else {
+            return defaultRetainedPlayheadPresentationProven
+        }
+        switch String(cString: rawValue).lowercased() {
+        case "1", "true", "yes", "on":
+            return true
+        case "0", "false", "no", "off":
+            return false
+        default:
+            return defaultRetainedPlayheadPresentationProven
+        }
+    }()
 }

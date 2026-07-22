@@ -550,3 +550,106 @@ nonisolated struct TimelineViewportState: Equatable, Sendable {
         )
     }
 }
+
+/// Which far side of the retained overscan window must refill after the visible
+/// viewport crossed the bounded margin threshold.
+nonisolated enum TimelineViewportOverscanRefillSide: Equatable, Sendable {
+    case none
+    case leading
+    case trailing
+}
+
+/// PR20 rev429: a bounded three-viewport overscan window for retained timeline
+/// render data (waveform columns, clip geometry, subtitle geometry). It
+/// precomputes ONE viewport of frames to the left, the current viewport, and ONE
+/// viewport to the right, so a drag can translate the retained content instead of
+/// rebuilding it; the far side is refilled only after the visible viewport crosses
+/// a bounded margin threshold.
+///
+/// Pure value type — geometry only, no allocation of the actual render data. It is
+/// the precompute *plan*; wiring it into `SubtitleSegmentRenderWindow`, the
+/// waveform column cache and the clip-strip cache is the render-integration step
+/// (an OPEN device-perf gate). Callers keep the existing visible-frame math
+/// (`TimelineViewportLayout.visibleFrameRange`) as the input so the retained union
+/// always contains the exact visible range.
+nonisolated struct TimelineViewportOverscanWindow: Equatable, Sendable {
+    let totalFrames: Int
+    /// Inclusive visible bounds (as returned by `layout.visibleFrameRange`).
+    let visibleLowerFrame: Int
+    let visibleUpperFrame: Int
+    /// Frames spanned by one viewport — the per-side overscan amount.
+    let viewportFrameSpan: Int
+    /// Inclusive retained bounds: the union of leading + current + trailing.
+    let retainedLowerFrame: Int
+    let retainedUpperFrame: Int
+
+    /// Precomputed leading (left) overscan frame count, 0 at the timeline start.
+    var leadingFrameCount: Int { max(0, visibleLowerFrame - retainedLowerFrame) }
+    /// Precomputed trailing (right) overscan frame count, 0 at the timeline end.
+    var trailingFrameCount: Int { max(0, retainedUpperFrame - visibleUpperFrame) }
+    var retainedFrameCount: Int { max(0, retainedUpperFrame - retainedLowerFrame) }
+
+    /// The retained union as an inclusive range (safe even when the window
+    /// collapses to a single frame on a degenerate timeline).
+    var retainedFrameRange: ClosedRange<Int> {
+        retainedLowerFrame...max(retainedLowerFrame, retainedUpperFrame)
+    }
+
+    /// Whether the retained union already reaches the timeline start / end, in
+    /// which case that side can never be refilled further.
+    var reachesTimelineStart: Bool { retainedLowerFrame <= 0 }
+    var reachesTimelineEnd: Bool { retainedUpperFrame >= totalFrames }
+
+    /// Build the three-viewport window from the current visible frame range.
+    /// `overscanViewportMultiple: 1` yields the left-one / current / right-one
+    /// layout; the multiple is bounded so a pathological caller cannot request an
+    /// unbounded precompute.
+    static func make(
+        visibleFrameRange: ClosedRange<Int>,
+        totalFrames: Int,
+        overscanViewportMultiple: Int = 1
+    ) -> TimelineViewportOverscanWindow {
+        let resolvedTotal = max(1, totalFrames)
+        let lower = max(0, min(resolvedTotal, visibleFrameRange.lowerBound))
+        let upper = max(lower, min(resolvedTotal, visibleFrameRange.upperBound))
+        let span = max(1, upper - lower)
+        let multiple = min(4, max(0, overscanViewportMultiple))
+        let retainedLower = max(0, lower - span * multiple)
+        let retainedUpper = min(resolvedTotal, upper + span * multiple)
+        return TimelineViewportOverscanWindow(
+            totalFrames: resolvedTotal,
+            visibleLowerFrame: lower,
+            visibleUpperFrame: upper,
+            viewportFrameSpan: span,
+            retainedLowerFrame: retainedLower,
+            retainedUpperFrame: retainedUpper
+        )
+    }
+
+    /// Given a NEW visible range translated within this retained window, decide
+    /// whether a far side must refill. The window is refilled only once the
+    /// remaining precomputed margin on a side drops below
+    /// `thresholdFraction * viewportFrameSpan` — so a drag that stays inside the
+    /// retained union translates content with no refill. Never refills past the
+    /// timeline start / end. Returns the closer under-threshold side first.
+    func refillSide(
+        forVisibleFrameRange newVisibleFrameRange: ClosedRange<Int>,
+        thresholdFraction: Double = 0.5
+    ) -> TimelineViewportOverscanRefillSide {
+        let lower = max(0, min(totalFrames, newVisibleFrameRange.lowerBound))
+        let upper = max(lower, min(totalFrames, newVisibleFrameRange.upperBound))
+        let fraction = min(1, max(0, thresholdFraction.isFinite ? thresholdFraction : 0.5))
+        let threshold = Int((Double(viewportFrameSpan) * fraction).rounded())
+        let leadingMargin = lower - retainedLowerFrame
+        let trailingMargin = retainedUpperFrame - upper
+        let canRefillLeading = retainedLowerFrame > 0 && leadingMargin < threshold
+        let canRefillTrailing = retainedUpperFrame < totalFrames && trailingMargin < threshold
+        if canRefillLeading && (!canRefillTrailing || leadingMargin <= trailingMargin) {
+            return .leading
+        }
+        if canRefillTrailing {
+            return .trailing
+        }
+        return .none
+    }
+}

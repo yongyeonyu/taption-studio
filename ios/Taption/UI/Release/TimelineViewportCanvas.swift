@@ -983,6 +983,11 @@ struct TimelineViewportCanvas<Content: View>: View {
     @Binding var zoomState: TimelineZoomState
     @Binding var viewportState: TimelineViewportState
     let followsPlaybackCentered: Bool
+    /// The ACTUAL player `isPlaying` (rev429). Playback-clock truth is derived
+    /// from this, never from `followsPlaybackCentered` (a centered-follow mode,
+    /// not playback) — so the playhead interpolates during playback in centered,
+    /// non-centered overview, fit-to-view, editable and read-only modes alike.
+    let isActuallyPlaying: Bool
     let circleY: CGFloat
     let allowsPan: Bool
     let allowsPinch: Bool
@@ -1033,6 +1038,7 @@ struct TimelineViewportCanvas<Content: View>: View {
         zoomState: Binding<TimelineZoomState>,
         viewportState: Binding<TimelineViewportState>,
         followsPlaybackCentered: Bool,
+        isActuallyPlaying: Bool = false,
         circleY: CGFloat,
         allowsPan: Bool = true,
         allowsPinch: Bool = true,
@@ -1068,6 +1074,7 @@ struct TimelineViewportCanvas<Content: View>: View {
         self._zoomState = zoomState
         self._viewportState = viewportState
         self.followsPlaybackCentered = followsPlaybackCentered
+        self.isActuallyPlaying = isActuallyPlaying
         self.circleY = circleY
         self.allowsPan = allowsPan
         self.allowsPinch = allowsPinch
@@ -1191,7 +1198,10 @@ struct TimelineViewportCanvas<Content: View>: View {
                 localWidth: proxy.size.width
             )
             let laneSize = CGSize(width: laneViewportWidth, height: proxy.size.height)
-            let isInterpolatingPlayback = followsPlaybackCentered && !isPlayheadScrubbing
+            let isInterpolatingPlayback = TimelineScrubPlayheadRoutePolicy.isInterpolatingPlayback(
+                isActuallyPlaying: isActuallyPlaying,
+                isScrubbing: isPlayheadScrubbing
+            )
             #if DEBUG
             let _ = NLEReactiveBodyInstrumentationPolicy.logReactiveBodyEval(
                 surface: "timelineViewportCanvas",
@@ -1248,10 +1258,18 @@ struct TimelineViewportCanvas<Content: View>: View {
                     .frame(width: layout.contentWidth, height: proxy.size.height)
                     .offset(x: layout.contentOffsetX)
 
-                if TimelineRenderSpinePolicy.isEnabled {
-                    // Engine path (dark by default): retained CALayer playhead
-                    // moved per vsync by the single spine render clock — no
-                    // SwiftUI body work per tick.
+                if TimelineRenderSpinePolicy.isEnabled,
+                   TimelineRenderSpinePolicy.retainedPlayheadPresentationProven {
+                    // Engine path: retained CALayer playhead moved per vsync by
+                    // the single spine render clock — no SwiftUI body work per
+                    // tick. rev429: taken ONLY once the retained leaf's
+                    // presentation position is executable-proofed moving on device
+                    // (retainedPlayheadPresentationProven). Until then the proven
+                    // SwiftUI playhead in the else branch stays the visible driver,
+                    // so a non-moving CALayer can never leave the waveform/track
+                    // with no visible playhead (waveform sets showsPlayheadMarker
+                    // false and this branch drew showsLine false — a dead layer
+                    // meant no playhead at all).
                     //
                     // Gate the host mount on `videoState.totalFrames > 0` so the
                     // retained playhead line is absent on the empty home state,
@@ -1358,14 +1376,14 @@ struct TimelineViewportCanvas<Content: View>: View {
                 playbackRenderClock.sync(
                     videoState: videoState,
                     totalFrames: totalFrames,
-                    isPlaying: followsPlaybackCentered && !isActive
+                    isPlaying: isActuallyPlaying && !isActive
                 )
             }
             .onChange(of: videoState.currentTime) { _, _ in
                 playbackRenderClock.sync(
                     videoState: videoState,
                     totalFrames: totalFrames,
-                    isPlaying: followsPlaybackCentered && !isPlayheadScrubbing
+                    isPlaying: isActuallyPlaying && !isPlayheadScrubbing
                 )
             }
             .onChange(of: videoState.currentFrame) { _, _ in
@@ -1373,23 +1391,35 @@ struct TimelineViewportCanvas<Content: View>: View {
                 playbackRenderClock.sync(
                     videoState: videoState,
                     totalFrames: totalFrames,
-                    isPlaying: followsPlaybackCentered && !isPlayheadScrubbing
+                    isPlaying: isActuallyPlaying && !isPlayheadScrubbing
                 )
                 if !syncSelectionFocusIfNeeded(layout) {
                     syncPlaybackCenterIfNeeded(layout)
                 }
             }
             .onChange(of: followsPlaybackCentered) { _, followsPlayback in
+                // followsPlaybackCentered drives viewport centering only; the
+                // render clock's playing truth comes from isActuallyPlaying.
                 playbackRenderClock.sync(
                     videoState: videoState,
                     totalFrames: totalFrames,
-                    isPlaying: followsPlayback && !isPlayheadScrubbing
+                    isPlaying: isActuallyPlaying && !isPlayheadScrubbing
                 )
                 if followsPlayback, !syncSelectionFocusIfNeeded(layout) {
                     syncPlaybackCenterIfNeeded(layout)
                 } else if !followsPlayback {
                     persistPlaybackCenterForCurrentFrame(layout)
                 }
+            }
+            .onChange(of: isActuallyPlaying) { _, _ in
+                // rev429: actual playback start/stop re-anchors the interpolating
+                // render clock so the playhead advances (or settles) immediately,
+                // independent of centered-follow mode.
+                playbackRenderClock.sync(
+                    videoState: videoState,
+                    totalFrames: totalFrames,
+                    isPlaying: isActuallyPlaying && !isPlayheadScrubbing
+                )
             }
             .onChange(of: selectionFocusToken) { _, _ in
                 syncSelectionFocusIfNeeded(layout)
@@ -1413,7 +1443,7 @@ struct TimelineViewportCanvas<Content: View>: View {
                 playbackRenderClock.sync(
                     videoState: videoState,
                     totalFrames: totalFrames,
-                    isPlaying: followsPlaybackCentered && !isPlayheadScrubbing
+                    isPlaying: isActuallyPlaying && !isPlayheadScrubbing
                 )
                 if !syncSelectionFocusIfNeeded(layout) && !syncPlaybackCenterIfNeeded(layout) {
                     // A restored workspace offset is where the user actually
@@ -1445,7 +1475,7 @@ struct TimelineViewportCanvas<Content: View>: View {
                 playbackRenderClock.sync(
                     videoState: videoState,
                     totalFrames: totalFrames,
-                    isPlaying: followsPlaybackCentered && !isPlayheadScrubbing
+                    isPlaying: isActuallyPlaying && !isPlayheadScrubbing
                 )
                 // Async project metadata lands here during load — the last
                 // automatic recenter of the load window. Consume the restored
@@ -1469,17 +1499,23 @@ struct TimelineViewportCanvas<Content: View>: View {
                 }
             }
             .onReceive(playTimePublisher ?? PassthroughSubject<(currentTime: TimeInterval, currentFrame: Int), Never>()) { timeInfo in
-                let isInterpolatingPlayback = followsPlaybackCentered && !isPlayheadScrubbing
-                // PR20 D3: during an intermediate scrub-preview publish, let the
-                // retained TimelineRenderSpine CALayer leaf move the playhead and
-                // skip the localPlayheadFrame @State write so the full Canvas body
-                // does not re-evaluate per input. The committed frame still lands
-                // in localPlayheadFrame via onChange(of: videoState.currentFrame)
-                // on release (the one final commit). With the spine flag off the
-                // legacy @State path stays the only playhead driver.
+                let isInterpolatingPlayback = TimelineScrubPlayheadRoutePolicy.isInterpolatingPlayback(
+                    isActuallyPlaying: isActuallyPlaying,
+                    isScrubbing: isPlayheadScrubbing
+                )
+                // PR20 rev429: an intermediate scrub-preview publish commits the
+                // frame into localPlayheadFrame (the proven SwiftUI body
+                // invalidation) so the playhead moves visibly. The retained
+                // CALayer leaf only *replaces* that proven path once its
+                // presentation position is executable-proofed on device
+                // (retainedPlayheadPresentationProven); until then the @State
+                // commit stays the visible driver. The committed frame also lands
+                // via onChange(of: videoState.currentFrame) on release.
                 switch TimelineScrubPlayheadRoutePolicy.route(
                     renderSpineEnabled: TimelineRenderSpinePolicy.isEnabled,
-                    isInterpolatingPlayback: isInterpolatingPlayback
+                    isActuallyPlaying: isActuallyPlaying,
+                    isScrubbing: isPlayheadScrubbing,
+                    retainedPlayheadPresentationProven: TimelineRenderSpinePolicy.retainedPlayheadPresentationProven
                 ) {
                 case .localStateCommit:
                     localPlayheadFrame = Double(timeInfo.currentFrame)
@@ -1500,20 +1536,21 @@ struct TimelineViewportCanvas<Content: View>: View {
                         contentWidth: layout.contentWidth,
                         viewportWidth: layout.viewportWidth,
                         fallbackTime: timeInfo.currentTime,
-                        isPlaying: followsPlaybackCentered && !isPlayheadScrubbing
+                        isPlaying: isActuallyPlaying && !isPlayheadScrubbing
                     )
                 }
                 configurePlaybackRenderClock(viewportWidth: layout.viewportWidth)
-                // PR20 D3 rev428: skip the legacy render-clock sync for a
-                // spine-enabled non-interpolating paused scrub tick. The retained
-                // spineRenderClock already moved the CALayer leaf above; the
-                // legacy clock's @Published interpolatedTime write would otherwise
-                // re-evaluate the whole Canvas body per input (the D3 leak). With
-                // the spine off (A/B lane) or during actual/centered interpolating
-                // playback the legacy clock still owns the frame and must sync.
+                // PR20 rev429: the legacy interpolating render clock stays the
+                // proven visual playhead invalidation. Keep syncing during actual
+                // playback (it advances the playhead in every mode) and for any
+                // scrub/paused publish UNLESS the retained CALayer leaf is both
+                // live and executable-proofed. Skipping this sync before that proof
+                // is exactly what froze the drag/playhead on rev428.
                 if TimelineScrubPlayheadRoutePolicy.shouldSyncLegacyPlaybackRenderClock(
                     renderSpineEnabled: TimelineRenderSpinePolicy.isEnabled,
-                    isInterpolatingPlayback: isInterpolatingPlayback
+                    isActuallyPlaying: isActuallyPlaying,
+                    isScrubbing: isPlayheadScrubbing,
+                    retainedPlayheadPresentationProven: TimelineRenderSpinePolicy.retainedPlayheadPresentationProven
                 ) {
                     let shouldStartRenderClock = !TimelineRenderPerformanceTuning.shouldDeferPlaybackRenderClockStart()
                     playbackRenderClock.sync(

@@ -133,6 +133,7 @@ struct WaveformPanelView: View {
                     zoomState: $zoomState,
                     viewportState: $viewportState,
                     followsPlaybackCentered: followsPlaybackCentered,
+                    isActuallyPlaying: isPlaying,
                     circleY: waveformPlayheadCenterY,
                     allowsPan: false,
                     allowsPinch: false,

@@ -329,57 +329,161 @@ struct TimelineZoomStateTests {
         #expect(scales.last == TimelineZoomState.fitScale)
     }
 
-    @Test func retainedSpineRoutesIntermediateScrubToLeafWithoutStateCommit() {
-        // Spine on + non-interpolating (scrub preview / paused): the retained
-        // CALayer leaf moves the playhead, so no localPlayheadFrame @State write
-        // and no full Canvas body evaluation per input.
+    @Test func interpolatingPlaybackTruthComesFromActualPlayingNotCenteredFollow() {
+        // rev429 root-cause: the interpolating-playback truth is the ACTUAL
+        // player isPlaying gated by the scrub-preview state — never the
+        // centered-follow mode. Playing + not scrubbing is interpolating in every
+        // viewport mode (centered, non-centered overview, fit-to-view).
+        #expect(TimelineScrubPlayheadRoutePolicy.isInterpolatingPlayback(
+            isActuallyPlaying: true,
+            isScrubbing: false
+        ))
+        // A scrub-preview drag is never interpolating playback, even if the
+        // player is technically still playing — the finger owns the frame.
+        #expect(!TimelineScrubPlayheadRoutePolicy.isInterpolatingPlayback(
+            isActuallyPlaying: true,
+            isScrubbing: true
+        ))
+        // Paused: never interpolating.
+        #expect(!TimelineScrubPlayheadRoutePolicy.isInterpolatingPlayback(
+            isActuallyPlaying: false,
+            isScrubbing: false
+        ))
+    }
+
+    @Test func unprovenRetainedLeafKeepsProvenStateCommitForScrub() {
+        // rev429 fix: until the retained CALayer presentation is
+        // executable-proofed on device, a scrub-preview / paused publish commits
+        // to localPlayheadFrame (the proven SwiftUI body invalidation) so the
+        // playhead moves visibly — even with the spine enabled. This is the
+        // rev428 drag/playhead freeze fix.
         #expect(TimelineScrubPlayheadRoutePolicy.route(
             renderSpineEnabled: true,
-            isInterpolatingPlayback: false
-        ) == .retainedSpineLeaf)
-        // Spine off (A/B lane): the legacy @State commit stays the only driver.
-        #expect(TimelineScrubPlayheadRoutePolicy.route(
-            renderSpineEnabled: false,
-            isInterpolatingPlayback: false
+            isActuallyPlaying: false,
+            isScrubbing: true,
+            retainedPlayheadPresentationProven: false
         ) == .localStateCommit)
-        // Interpolating playback: the interpolated render clock owns the frame,
-        // so no per-publish @State commit regardless of the spine flag.
-        #expect(TimelineScrubPlayheadRoutePolicy.route(
-            renderSpineEnabled: true,
-            isInterpolatingPlayback: true
-        ) == .retainedSpineLeaf)
+        // Spine off (A/B lane): legacy @State commit is the only driver.
         #expect(TimelineScrubPlayheadRoutePolicy.route(
             renderSpineEnabled: false,
-            isInterpolatingPlayback: true
+            isActuallyPlaying: false,
+            isScrubbing: true,
+            retainedPlayheadPresentationProven: false
+        ) == .localStateCommit)
+        // Once the retained leaf is executable-proofed, the spine-on scrub route
+        // skips the @State write (the intended perf optimization).
+        #expect(TimelineScrubPlayheadRoutePolicy.route(
+            renderSpineEnabled: true,
+            isActuallyPlaying: false,
+            isScrubbing: true,
+            retainedPlayheadPresentationProven: true
+        ) == .retainedSpineLeaf)
+        // Interpolating playback: the interpolating clock owns the frame, so no
+        // per-publish @State commit regardless of spine/proof flags.
+        #expect(TimelineScrubPlayheadRoutePolicy.route(
+            renderSpineEnabled: false,
+            isActuallyPlaying: true,
+            isScrubbing: false,
+            retainedPlayheadPresentationProven: false
         ) == .retainedSpineLeaf)
     }
 
-    @Test func spineEnabledPausedScrubSkipsLegacyRenderClockSync() {
-        // Spine on + non-interpolating (paused overview scrub): the retained
-        // spine clock already moves the CALayer leaf, so the legacy
-        // @StateObject render clock must NOT sync — its @Published
-        // interpolatedTime write would re-evaluate the whole Canvas body per
-        // scrub input (the D3 fan-out leak).
+    @Test func legacyRenderClockSyncStaysProvenUntilRetainedLeafProofed() {
+        // rev429 fix: the legacy interpolating render clock is the proven visual
+        // invalidation. A scrub/paused publish MUST keep syncing it until the
+        // retained CALayer leaf is both live and executable-proofed. Skipping the
+        // sync before that proof is exactly what froze the drag on rev428.
         #expect(TimelineScrubPlayheadRoutePolicy.shouldSyncLegacyPlaybackRenderClock(
             renderSpineEnabled: true,
-            isInterpolatingPlayback: false
+            isActuallyPlaying: false,
+            isScrubbing: true,
+            retainedPlayheadPresentationProven: false
+        ) == true)
+        // Spine off (A/B lane): legacy clock must keep syncing.
+        #expect(TimelineScrubPlayheadRoutePolicy.shouldSyncLegacyPlaybackRenderClock(
+            renderSpineEnabled: false,
+            isActuallyPlaying: false,
+            isScrubbing: true,
+            retainedPlayheadPresentationProven: false
+        ) == true)
+        // Only spine-on AND executable-proofed skips the legacy sync.
+        #expect(TimelineScrubPlayheadRoutePolicy.shouldSyncLegacyPlaybackRenderClock(
+            renderSpineEnabled: true,
+            isActuallyPlaying: false,
+            isScrubbing: true,
+            retainedPlayheadPresentationProven: true
         ) == false)
-        // Spine off (A/B lane): the legacy @State clock is the only playhead
-        // driver and must keep syncing.
-        #expect(TimelineScrubPlayheadRoutePolicy.shouldSyncLegacyPlaybackRenderClock(
-            renderSpineEnabled: false,
-            isInterpolatingPlayback: false
-        ) == true)
-        // Actual / centered interpolating playback: the interpolating clock owns
-        // the frame and must run regardless of the spine flag.
+        // Actual playback (any mode): the interpolating clock must always run so
+        // the playhead advances — independent of centered-follow.
         #expect(TimelineScrubPlayheadRoutePolicy.shouldSyncLegacyPlaybackRenderClock(
             renderSpineEnabled: true,
-            isInterpolatingPlayback: true
+            isActuallyPlaying: true,
+            isScrubbing: false,
+            retainedPlayheadPresentationProven: true
         ) == true)
-        #expect(TimelineScrubPlayheadRoutePolicy.shouldSyncLegacyPlaybackRenderClock(
-            renderSpineEnabled: false,
-            isInterpolatingPlayback: true
-        ) == true)
+    }
+
+    @Test func overscanWindowPrecomputesThreeViewportsAroundVisible() {
+        // 100..<200 visible on a 1000-frame timeline: one viewport of overscan on
+        // each side (span 100) → retained 0? no, 100-100=0..300.
+        let window = TimelineViewportOverscanWindow.make(
+            visibleFrameRange: 100...200,
+            totalFrames: 1_000
+        )
+        #expect(window.viewportFrameSpan == 100)
+        #expect(window.leadingFrameCount == 100)
+        #expect(window.trailingFrameCount == 100)
+        #expect(window.retainedLowerFrame == 0)
+        #expect(window.retainedUpperFrame == 300)
+        #expect(window.retainedFrameRange == 0...300)
+        #expect(window.retainedFrameCount == 300)
+    }
+
+    @Test func overscanWindowClampsAtTimelineEnds() {
+        // Hard against the start: no leading overscan, still one viewport trailing.
+        let atStart = TimelineViewportOverscanWindow.make(
+            visibleFrameRange: 0...80,
+            totalFrames: 500
+        )
+        #expect(atStart.leadingFrameCount == 0)
+        #expect(atStart.reachesTimelineStart)
+        #expect(atStart.retainedUpperFrame == 160)
+        // Hard against the end: no trailing overscan, still one viewport leading.
+        let atEnd = TimelineViewportOverscanWindow.make(
+            visibleFrameRange: 420...500,
+            totalFrames: 500
+        )
+        #expect(atEnd.trailingFrameCount == 0)
+        #expect(atEnd.reachesTimelineEnd)
+        #expect(atEnd.retainedLowerFrame == 340)
+    }
+
+    @Test func overscanWindowRefillsOnlyFarSideAfterBoundedThreshold() {
+        // Retained 0...300 (visible 100...200, span 100). Threshold 0.5 → 50.
+        let window = TimelineViewportOverscanWindow.make(
+            visibleFrameRange: 100...200,
+            totalFrames: 1_000
+        )
+        // Translate a little forward, still deep inside the retained union: no
+        // refill — the drag just translates retained content.
+        #expect(window.refillSide(forVisibleFrameRange: 130...230) == .none)
+        // Push the trailing edge near the retained end (trailing margin < 50):
+        // refill the trailing far side only.
+        #expect(window.refillSide(forVisibleFrameRange: 240...290) == .trailing)
+        // Push the leading edge near the retained start (leading margin < 50):
+        // refill the leading far side only.
+        let midWindow = TimelineViewportOverscanWindow.make(
+            visibleFrameRange: 400...500,
+            totalFrames: 1_000
+        )
+        // Retained 300...600. Move leading edge to 330 (margin 30 < 50).
+        #expect(midWindow.refillSide(forVisibleFrameRange: 330...430) == .leading)
+        // At the timeline start the leading side can never refill further.
+        let startWindow = TimelineViewportOverscanWindow.make(
+            visibleFrameRange: 0...100,
+            totalFrames: 1_000
+        )
+        #expect(startWindow.refillSide(forVisibleFrameRange: 0...100) == .none)
     }
 
     @Test func cancelPinchSettlesInteractionFlagWithoutChangingScale() {

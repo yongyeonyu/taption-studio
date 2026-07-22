@@ -1137,6 +1137,18 @@ extension ContentViewModel {
         var zoomOutScaleCount = 0
         var directionSequencesExact = true
 
+        // rev429 visible-movement proof (geometry level; the on-device pixel proof
+        // stays an OPEN physical gate). "A scale cannot pass if movement proof
+        // fails": across every scale the projected retained playhead leaf X must
+        // actually move over the scrub ticks (never freeze at one frame — the
+        // rev428 symptom), advance monotonically, produce no blank/undefined tick,
+        // land a preview seek completion, and the release must match the exact
+        // frame. Folded into scalePassed → failingScaleCount below.
+        var movementWorstLeafDeltaPx = Double.greatestFiniteMagnitude
+        var movementMonotonicViolationTotal = 0
+        var movementBlankFrameTickTotal = 0
+        var movementReleaseFrameMismatchTotal = 0
+
         for lane in lanes {
             let measuredPercents = lane.scales.map { TimelineZoomState.displayPercent(forScale: $0) }
             let sequenceExact = lane.scales.count == 22 && measuredPercents == lane.expected
@@ -1169,6 +1181,20 @@ extension ContentViewModel {
                 )
                 await probe.start()
 
+                // rev429 leaf-movement capture: a viewport centered on the scrub
+                // start so the projected playhead X advances as the finger scrubs.
+                let proofZoomState = TimelineZoomState(scale: scale)
+                let proofContentWidth = proofZoomState.contentWidth(fitting: viewportWidth)
+                var proofViewportState = TimelineViewportState()
+                proofViewportState.centerOnFrame(
+                    lower,
+                    totalFrames: totalFrames,
+                    viewportWidth: viewportWidth,
+                    contentWidth: proofContentWidth
+                )
+                var leafScreenXs: [CGFloat] = []
+                leafScreenXs.reserveCapacity(intermediateTickCount)
+
                 var requestWallMS: [Double] = []
                 requestWallMS.reserveCapacity(intermediateTickCount)
                 for tick in 0..<intermediateTickCount {
@@ -1177,6 +1203,15 @@ extension ContentViewModel {
                         lower + Int(progress * Double(span)),
                         totalFrames: totalFrames
                     )
+                    leafScreenXs.append(TimelineViewportLayout.make(
+                        viewportWidth: viewportWidth,
+                        currentFrame: targetFrame,
+                        totalFrames: totalFrames,
+                        zoomState: proofZoomState,
+                        viewportState: proofViewportState,
+                        followsPlaybackCentered: false,
+                        usesFixedCenterPlayhead: false
+                    ).playheadScreenX)
                     let expected = probe.recordInputEvent()
                     let started = ProcessInfo.processInfo.systemUptime
                     scrubTimelineNavigation(
@@ -1202,13 +1237,40 @@ extension ContentViewModel {
                 midDragSelectedNLEClipPublishTotal += midDragSelectedClipPublishes
                 overviewDeferredSelectionSuppressedTotal += overviewSelectionSuppressed
                 // One final release commit (the single root publish).
+                let releaseTargetFrame = FrameClockSync.clampedFrame(lower + span, totalFrames: totalFrames)
                 scrubTimelineNavigation(
-                    toFrame: FrameClockSync.clampedFrame(lower + span, totalFrames: totalFrames),
+                    toFrame: releaseTargetFrame,
                     finished: true,
                     timelineIsExpanded: true,
                     bypassesVADSnapping: true,
                     usesGlobalCanvasOverviewSeekThrottle: true
                 )
+
+                // rev429 movement proof for this scale (computed against the exact
+                // frames driven above). Release exact-frame match is read before the
+                // per-scale videoState restore below.
+                let releaseFrameMatched = videoState.currentFrame == releaseTargetFrame
+                if !releaseFrameMatched { movementReleaseFrameMismatchTotal += 1 }
+                let finiteLeafXs = leafScreenXs.filter { $0.isFinite }
+                let leafBlankTickCount = leafScreenXs.count - finiteLeafXs.count
+                movementBlankFrameTickTotal += leafBlankTickCount
+                var leafMonotonicViolationCount = 0
+                if finiteLeafXs.count >= 2 {
+                    for index in 1..<finiteLeafXs.count where finiteLeafXs[index] + 0.01 < finiteLeafXs[index - 1] {
+                        leafMonotonicViolationCount += 1
+                    }
+                }
+                movementMonotonicViolationTotal += leafMonotonicViolationCount
+                let leafScreenXDeltaPx = finiteLeafXs.isEmpty
+                    ? 0
+                    : Double((finiteLeafXs.max() ?? 0) - (finiteLeafXs.min() ?? 0))
+                movementWorstLeafDeltaPx = min(movementWorstLeafDeltaPx, leafScreenXDeltaPx)
+                let seekCompletionCount = editingLatencyScrubSeekCompletionCount
+                let movementProofPassed = leafScreenXDeltaPx > 0
+                    && leafMonotonicViolationCount == 0
+                    && leafBlankTickCount == 0
+                    && releaseFrameMatched
+                    && seekCompletionCount > 0
 
                 let tierB = probe.stop()
                 tierC.record(
@@ -1245,6 +1307,7 @@ extension ContentViewModel {
                     && stepPercentExact
                     && selectionFanoutContractPassed
                     && committedRootPublishContractPassed
+                    && movementProofPassed
                 if !scalePassed { failingScaleCount += 1 }
 
                 let requestSummary = EditingLatencyDistributionSummary.make(samplesMS: requestWallMS)
@@ -1286,6 +1349,15 @@ extension ContentViewModel {
                     "d3_root_selection_publish_contract_passed": .bool(selectionFanoutContractPassed),
                     "seek_decision_count": .int(editingLatencyScrubSeekDecisionCount),
                     "seek_completion_count": .int(editingLatencyScrubSeekCompletionCount),
+                    // rev429 visible-movement proof (geometry level).
+                    "movement_leaf_screen_x_delta_px": .double((leafScreenXDeltaPx * 100).rounded() / 100),
+                    "movement_leaf_monotonic_violation_count": .int(leafMonotonicViolationCount),
+                    "movement_blank_frame_tick_count": .int(leafBlankTickCount),
+                    "movement_release_frame_matched": .bool(releaseFrameMatched),
+                    "movement_release_target_frame": .int(releaseTargetFrame),
+                    "movement_committed_frame": .int(videoState.currentFrame),
+                    "movement_seek_completion_count": .int(seekCompletionCount),
+                    "movement_proof_passed": .bool(movementProofPassed),
                     "cpu_percent_p50": .double(tierCSummary.cpu.p50Milliseconds),
                     "cpu_percent_p95": .double(tierCSummary.cpu.p95Milliseconds),
                     "cpu_percent_max": .double(tierCSummary.cpu.maximumMilliseconds),
@@ -1324,6 +1396,64 @@ extension ContentViewModel {
         selectedSubtitleID = originalSelectedID
         activeTimelineScrubPreviewFrame = nil
 
+        // rev429 playback-advance proof: the playhead must visibly advance during
+        // playback in BOTH centered (content scrolls under a fixed centered
+        // playhead → content offset moves) and non-centered (playhead X moves
+        // across fixed content) modes. Geometry level; on-device pixel proof OPEN.
+        let advanceScales = interactionPerformanceZoomInButtonScales()
+        let advanceZoom = TimelineZoomState(scale: advanceScales[advanceScales.count / 2])
+        let advanceContentWidth = advanceZoom.contentWidth(fitting: viewportWidth)
+        var advanceViewportState = TimelineViewportState()
+        advanceViewportState.centerOnFrame(
+            lower,
+            totalFrames: totalFrames,
+            viewportWidth: viewportWidth,
+            contentWidth: advanceContentWidth
+        )
+        var nonCenteredLeafXs: [CGFloat] = []
+        var centeredContentOffsets: [CGFloat] = []
+        let advanceTickCount = 24
+        for tick in 0..<advanceTickCount {
+            let progress = Double(tick) / Double(max(1, advanceTickCount - 1))
+            let frame = FrameClockSync.clampedFrame(lower + Int(progress * Double(span)), totalFrames: totalFrames)
+            nonCenteredLeafXs.append(TimelineViewportLayout.make(
+                viewportWidth: viewportWidth,
+                currentFrame: frame,
+                totalFrames: totalFrames,
+                zoomState: advanceZoom,
+                viewportState: advanceViewportState,
+                followsPlaybackCentered: false,
+                usesFixedCenterPlayhead: false
+            ).playheadScreenX)
+            let playheadContentX = advanceContentWidth * CGFloat(frame) / CGFloat(max(1, totalFrames))
+            centeredContentOffsets.append(TimelineViewportState.centeredPlaybackContentOffset(
+                viewportWidth: viewportWidth,
+                contentWidth: advanceContentWidth,
+                playheadContentX: playheadContentX
+            ))
+        }
+        func isMonotonicNonDecreasing(_ values: [CGFloat]) -> Bool {
+            guard values.count >= 2 else { return false }
+            for index in 1..<values.count where values[index] + 0.01 < values[index - 1] { return false }
+            return true
+        }
+        func isMonotonicNonIncreasing(_ values: [CGFloat]) -> Bool {
+            guard values.count >= 2 else { return false }
+            for index in 1..<values.count where values[index] > values[index - 1] + 0.01 { return false }
+            return true
+        }
+        let nonCenteredAdvanceDeltaPx = Double((nonCenteredLeafXs.max() ?? 0) - (nonCenteredLeafXs.min() ?? 0))
+        let centeredAdvanceDeltaPx = Double((centeredContentOffsets.max() ?? 0) - (centeredContentOffsets.min() ?? 0))
+        let nonCenteredAdvancePassed = nonCenteredAdvanceDeltaPx > 0 && isMonotonicNonDecreasing(nonCenteredLeafXs)
+        let centeredAdvancePassed = centeredAdvanceDeltaPx > 0 && isMonotonicNonIncreasing(centeredContentOffsets)
+        let movementWorstLeafDeltaResolved = movementWorstLeafDeltaPx.isFinite ? movementWorstLeafDeltaPx : 0
+        let movementProofSweepPassed = movementWorstLeafDeltaResolved > 0
+            && movementMonotonicViolationTotal == 0
+            && movementBlankFrameTickTotal == 0
+            && movementReleaseFrameMismatchTotal == 0
+            && nonCenteredAdvancePassed
+            && centeredAdvancePassed
+
         let passed = failingScaleCount == 0
             && zoomInScaleCount == 22
             && zoomOutScaleCount == 22
@@ -1333,6 +1463,7 @@ extension ContentViewModel {
             && midDragSelectedNLEClipPublishTotal == 0
             && overviewDeferredSelectionSuppressedTotal > 0
             && rootPublishWorstCount <= 1
+            && movementProofSweepPassed
         logBetaDeviceTestAssertion(
             "interaction_performance_d3_retained_playhead_zoom_sweep",
             passed: passed,
@@ -1357,7 +1488,22 @@ extension ContentViewModel {
                 ),
                 "root_publish_worst_count": .int(rootPublishWorstCount),
                 "committed_root_publish_contract_passed": .bool(rootPublishWorstCount <= 1),
-                "render_spine_enabled": .bool(TimelineRenderSpinePolicy.isEnabled)
+                "render_spine_enabled": .bool(TimelineRenderSpinePolicy.isEnabled),
+                "retained_playhead_presentation_proven": .bool(
+                    TimelineRenderSpinePolicy.retainedPlayheadPresentationProven
+                ),
+                // rev429 visible-movement proof summary. Movement is proven at the
+                // geometry level (projected retained leaf X / centered content
+                // offset); the on-device pixel proof stays an OPEN physical gate.
+                "movement_proof_sweep_passed": .bool(movementProofSweepPassed),
+                "movement_worst_leaf_screen_x_delta_px": .double((movementWorstLeafDeltaResolved * 100).rounded() / 100),
+                "movement_monotonic_violation_total": .int(movementMonotonicViolationTotal),
+                "movement_blank_frame_tick_total": .int(movementBlankFrameTickTotal),
+                "movement_release_frame_mismatch_total": .int(movementReleaseFrameMismatchTotal),
+                "playback_non_centered_advance_passed": .bool(nonCenteredAdvancePassed),
+                "playback_non_centered_advance_delta_px": .double((nonCenteredAdvanceDeltaPx * 100).rounded() / 100),
+                "playback_centered_advance_passed": .bool(centeredAdvancePassed),
+                "playback_centered_advance_offset_delta_px": .double((centeredAdvanceDeltaPx * 100).rounded() / 100)
             ],
             proofLogger: proofLogger
         )
