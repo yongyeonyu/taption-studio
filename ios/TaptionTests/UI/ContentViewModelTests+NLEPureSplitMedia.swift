@@ -353,7 +353,8 @@ struct NLEPureSplitProjectOpenMediaTests {
         #expect(routeEvent?.1["nle_multisource_composition_rebuild_requested"] == .int(0))
         #expect(routeEvent?.1["nle_multisource_composition_rebuild_completed"] == .int(0))
         #expect(routeEvent?.1["single_loaded_source_identity"] == .bool(true))
-        #expect(routeEvent?.1["player_present"] == .bool(true))
+        #expect(routeEvent?.1["player_present"] == .bool(false))
+        #expect(routeEvent?.1["status"] == .string("player_preparation_scheduled"))
         // Player asset identity is recorded as a stable digest, never the raw URL/key.
         guard case .string(let digest)? = routeEvent?.1["player_asset_identity_digest"] else {
             Issue.record("Expected a player asset identity digest.")
@@ -368,7 +369,13 @@ struct NLEPureSplitProjectOpenMediaTests {
         // reopen — the direct source player is ready instead.
         #expect(!recorder.events.contains { $0.0 == "nle_multisource_composition_rebuild_started" })
         #expect(!recorder.events.contains { $0.0 == "nle_multisource_composition_rebuild_completed" })
+        await model.directProjectOpenPlayerPreparationTask?.value
         #expect(model.player != nil)
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_project_open_media_route"
+                && fields["status"] == .string("direct_source_ready")
+                && fields["player_present"] == .bool(true)
+        })
         #expect(model.loadedMediaRuntimeOverrides == nil)
 
         // Burned export uses the ORIGINAL loaded file (no composition override built).
@@ -512,6 +519,7 @@ struct NLEPureSplitProjectOpenMediaTests {
         model.selectedVideoURL = sourceURL
         let clips = pureSplitClips(count: 4, sourcePath: sourceURL.path)
         model.replaceNLETimeline(with: clips, selectedClipID: clips.first?.id, primaryFPS: 30)
+        await model.directProjectOpenPlayerPreparationTask?.value
 
         // The direct route cleared the stale composition override and prepared the
         // original file player.
@@ -528,6 +536,7 @@ struct NLEPureSplitProjectOpenMediaTests {
 
         // Reopen the same identity a second time — still direct, still no stale override.
         model.replaceNLETimeline(with: clips, selectedClipID: clips.first?.id, primaryFPS: 30)
+        await model.directProjectOpenPlayerPreparationTask?.value
         #expect(model.loadedMediaRuntimeOverrides == nil)
         #expect(model.player != nil)
         #expect(!recorder.events.contains { $0.0 == "nle_multisource_composition_rebuild_started" })
@@ -610,6 +619,7 @@ struct NLEPureSplitFCPXMLReopenLineageTests {
         #expect(routeEvent(recorder)?.1["composition_rebuild_requested"] == .bool(false))
         #expect(!recorder.events.contains { $0.0 == "nle_multisource_composition_rebuild_started" })
         #expect(model.loadedMediaRuntimeOverrides == nil)
+        await model.directProjectOpenPlayerPreparationTask?.value
         #expect(model.player != nil)
 
         // The shared lineage was restored from the sidecar (one non-empty token

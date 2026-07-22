@@ -618,6 +618,7 @@ final class ContentViewModel: ObservableObject {
     var nleResolvedSourceURLByKey: [String: URL] = [:]
     var nleMultisourceCompositionGeneration = 0
     var nleMultisourceCompositionTask: Task<Void, Never>?
+    var directProjectOpenPlayerPreparationTask: Task<Void, Never>?
     var nleMultisourceCompositionInFlightRequest: NLEMultisourceCompositionInFlightRequest?
     var pendingNLEMultisourcePlaybackGeneration: Int?
     var pendingNLEMultisourcePlaybackPreservesSelection = false
@@ -1245,6 +1246,7 @@ final class ContentViewModel: ObservableObject {
         waveformSpeechRegionSession.loadTask?.cancel()
         waveformSpeechRegionSession.deferredStartTask?.cancel()
         waveformSpeechRegionDisplayProgressTask?.cancel()
+        directProjectOpenPlayerPreparationTask?.cancel()
         nleMultisourceCompositionTask?.cancel()
         nleMultisourceCompositionInFlightRequest = nil
         pendingNLEMultisourcePlaybackGeneration = nil

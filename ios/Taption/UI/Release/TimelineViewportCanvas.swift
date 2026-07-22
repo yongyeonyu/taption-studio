@@ -1346,6 +1346,8 @@ struct TimelineViewportCanvas<Content: View>: View {
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
             .clipped()
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("timeline.surface.\(diagnosticSurfaceRole)")
             .timelineViewportGestures(
                 zoomState: $zoomState,
                 viewportState: $viewportState,

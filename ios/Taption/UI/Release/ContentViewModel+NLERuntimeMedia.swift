@@ -932,6 +932,8 @@ extension ContentViewModel {
 
         nleMultisourceCompositionGeneration += 1
         let generation = nleMultisourceCompositionGeneration
+        directProjectOpenPlayerPreparationTask?.cancel()
+        directProjectOpenPlayerPreparationTask = nil
         if startsPlaybackWhenReady {
             pendingNLEMultisourcePlaybackGeneration = generation
             pendingNLEMultisourcePlaybackPreservesSelection = preservingSelectionForEditingOnPlaybackStart
@@ -1537,20 +1539,49 @@ extension ContentViewModel {
         pendingNLEMultisourcePlaybackAfterRuntimeReattachPreservesSelection = false
         loadedMediaRuntimeOverrides = nil
 
-        // Prepare the ORIGINAL file player once. Reuse the reconciled whole-file runtime
-        // asset when present (an AVURLAsset of the entire source) so no second asset is
-        // created; else build one from the resolved on-disk URL.
+        // Ask AVFoundation to load the long-file properties asynchronously before
+        // creating AVPlayerItem on the main actor. This preserves actor safety and
+        // prevents project restore from synchronously probing the source file.
         let sourceAsset = nleRuntimeAssetByClipID[firstVideoClip.id]
             ?? Self.previewAsset(for: resolvedURL)
-        prepareLoadedMediaPlayer(for: sourceAsset)
-        seek(
-            toFrame: FrameClockSync.clampedFrame(
-                videoState.currentFrame,
-                totalFrames: max(videoState.totalFrames, nleTimelineTotalFrames)
-            ),
-            exact: true,
-            clearsSelection: false
+        let generation = nleMultisourceCompositionGeneration
+        let targetFrame = FrameClockSync.clampedFrame(
+            videoState.currentFrame,
+            totalFrames: max(videoState.totalFrames, nleTimelineTotalFrames)
         )
+        let startedAt = ProcessInfo.processInfo.systemUptime
+        directProjectOpenPlayerPreparationTask?.cancel()
+        directProjectOpenPlayerPreparationTask = Task { [weak self] in
+            var preloadStatus = "ready"
+            do {
+                _ = try await sourceAsset.load(.isPlayable)
+                _ = try await sourceAsset.load(.duration)
+            } catch is CancellationError {
+                return
+            } catch {
+                // Keep playback available if metadata preloading fails; the normal
+                // AVPlayerItem path can still recover and report its own diagnostics.
+                preloadStatus = "fallback_after_preload_error"
+            }
+            guard !Task.isCancelled, let self,
+                  self.nleMultisourceCompositionGeneration == generation else { return }
+            self.prepareLoadedMediaPlayer(for: sourceAsset)
+            self.seek(toFrame: targetFrame, exact: true, clearsSelection: false)
+            self.logAutomation(
+                "nle_project_open_media_route",
+                fields: self.fieldsWithProjectOpenTrace([
+                    "route": .string("direct_source_identity"),
+                    "clip_count": .int(clips.count),
+                    "composition_generation": .int(generation),
+                    "player_present": .bool(self.player != nil),
+                    "preload_status": .string(preloadStatus),
+                    "player_prepare_elapsed_ms": .double(
+                        Double(nleMulticlipOperationElapsedMilliseconds(since: startedAt))
+                    ),
+                    "status": .string("direct_source_ready")
+                ], context: self.currentProjectOpenTraceContext())
+            )
+        }
 
         // Load the waveform peaks from the direct source (identical samples to the
         // composition, same decode cost, but no composition build). Restored speech
@@ -1571,7 +1602,7 @@ extension ContentViewModel {
                 "player_asset_identity_digest": .string(
                     Self.nleWaveformCacheKeyDigest(Self.nleRuntimeSourceKey(for: resolvedURL))
                 ),
-                "status": .string("direct_source_ready")
+                "status": .string("player_preparation_scheduled")
             ], context: currentProjectOpenTraceContext())
         )
         return true

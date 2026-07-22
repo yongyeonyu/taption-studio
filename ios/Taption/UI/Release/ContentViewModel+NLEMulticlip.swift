@@ -457,6 +457,8 @@ extension ContentViewModel {
         pendingNLETimelineMediaOpen = nil
         clearNLERuntimeMediaRegistry()
         nleMultisourceCompositionGeneration += 1
+        directProjectOpenPlayerPreparationTask?.cancel()
+        directProjectOpenPlayerPreparationTask = nil
         nleMultisourceCompositionTask?.cancel()
         nleMultisourceCompositionTask = nil
         nleMultisourceCompositionInFlightRequest = nil

@@ -1,4 +1,13 @@
 import SwiftUI
+import UIKit
+
+nonisolated enum TimelineViewportNavigationRecognizerPolicy {
+    static let minimumPanTouches = 1
+    static let maximumPanTouches = 2
+    static func allowsHorizontalPan(velocity: CGPoint) -> Bool {
+        abs(velocity.x) >= abs(velocity.y)
+    }
+}
 
 struct TimelineViewportGestureModifier: ViewModifier {
     @Binding var zoomState: TimelineZoomState
@@ -12,84 +21,88 @@ struct TimelineViewportGestureModifier: ViewModifier {
 
     @State private var isPinching = false
     @State private var hasActivePan = false
-    // Mirrors the live pinch via `.updating`; SwiftUI resets @GestureState
-    // automatically when the system CANCELS the gesture (a case
-    // `.onEnded` never sees), so watching it flip false while `isPinching`
-    // is still true is the cancellation signal that settles
-    // `TimelineZoomState.isPinchInteractionActive`.
-    @GestureState private var isPinchGestureActive = false
-    @GestureState private var isPanGestureActive = false
 
     @ViewBuilder
     func body(content: Content) -> some View {
-        let base = content
+        content
             .contentShape(Rectangle())
-            .accessibilityValue("Timeline zoom \(Int((zoomState.scale * 100).rounded())) percent")
-        if allowsPan, allowsPinch {
-            base.simultaneousGesture(pinchGesture)
-                .gesture(panGesture)
-                .onChange(of: isPinchGestureActive) { _, active in
-                    settlePinchIfCancelled(isGestureActive: active)
-                }
-                .onChange(of: isPanGestureActive) { _, active in
-                    settlePanIfCancelled(isGestureActive: active)
-                }
-        } else if allowsPan {
-            base.gesture(panGesture)
-                .onChange(of: isPanGestureActive) { _, active in
-                    settlePanIfCancelled(isGestureActive: active)
-                }
-        } else if allowsPinch {
-            base.simultaneousGesture(pinchGesture)
-                .onChange(of: isPinchGestureActive) { _, active in
-                    settlePinchIfCancelled(isGestureActive: active)
-                }
-        } else {
-            base
-        }
+            .accessibilityValue(
+                "Timeline zoom \(Int((zoomState.scale * 100).rounded())) percent "
+                    + "offset \(Int(viewportState.contentOffsetX.rounded()))"
+            )
+            .background {
+                TimelineViewportMultitouchLayer(
+                    allowsPan: allowsPan,
+                    allowsPinch: allowsPinch,
+                    onPinch: handleUIKitPinch,
+                    onPan: handleUIKitPan
+                )
+                .allowsHitTesting(false)
+            }
     }
 
     /// System cancellation path: `.onEnded` never ran, so a stuck
     /// `isPinchInteractionActive` would freeze the static-surface
     /// movement fast path forever.
-    private func settlePinchIfCancelled(isGestureActive: Bool) {
-        guard !isGestureActive, isPinching else { return }
+    private func cancelPinch() {
+        guard isPinching else { return }
         zoomState.cancelPinch()
         isPinching = false
     }
 
-    private func settlePanIfCancelled(isGestureActive: Bool) {
-        guard !isGestureActive, hasActivePan else { return }
+    private func cancelPan() {
+        guard hasActivePan else { return }
         viewportState.cancelPan()
         hasActivePan = false
     }
 
-    private var pinchGesture: some Gesture {
-        MagnificationGesture(minimumScaleDelta: 0.01)
-            .updating($isPinchGestureActive) { _, state, _ in
-                state = true
-            }
-            .onChanged { magnification in
-                if !isPinching {
-                    zoomState.beginPinch()
-                    viewportState.releasePlaybackFollow()
-                    isPinching = true
-                    onUserNavigationStarted()
-                }
-                zoomState.updateDetailedPinch(magnification: magnification)
-                alignViewportToPlayhead(
-                    oldContentWidth: contentWidth,
-                    playheadContentX: playheadContentX
-                )
-            }
-            .onEnded { magnification in
-                zoomState.endDetailedPinch(magnification: magnification)
-                alignViewportToPlayhead(
-                    oldContentWidth: contentWidth,
-                    playheadContentX: playheadContentX
-                )
-                isPinching = false
-            }
+    private func handleUIKitPinch(_ phase: UIGestureRecognizer.State, _ scale: CGFloat) {
+        switch phase {
+        case .began:
+            zoomState.beginPinch(); viewportState.releasePlaybackFollow()
+            isPinching = true; onUserNavigationStarted()
+        case .changed:
+            if !isPinching { handleUIKitPinch(.began, 1) }
+            zoomState.updateDetailedPinch(magnification: scale)
+            alignViewportToPlayhead(oldContentWidth: contentWidth, playheadContentX: playheadContentX)
+        case .ended:
+            guard isPinching else { return }
+            zoomState.endDetailedPinch(magnification: scale)
+            alignViewportToPlayhead(oldContentWidth: contentWidth, playheadContentX: playheadContentX)
+            isPinching = false
+        case .cancelled, .failed:
+            cancelPinch()
+        default: break
+        }
+    }
+
+    private func handleUIKitPan(_ phase: UIGestureRecognizer.State, _ translation: CGPoint) {
+        switch phase {
+        case .began:
+            onUserNavigationStarted(); viewportState.releasePlaybackFollow()
+            let resolved = TimelineViewportState.resolvedContentOffset(
+                viewportWidth: viewportWidth, contentWidth: contentWidth,
+                requestedContentOffsetX: viewportState.contentOffsetX,
+                playheadContentX: playheadContentX, keepsPlayheadVisible: true
+            )
+            viewportState.beginPan(resolvedContentOffsetX: resolved); hasActivePan = true
+        case .changed:
+            guard abs(translation.x) >= abs(translation.y) else { return }
+            if !hasActivePan { handleUIKitPan(.began, .zero) }
+            viewportState.updatePan(
+                translationX: translation.x, viewportWidth: viewportWidth,
+                contentWidth: contentWidth, playheadContentX: playheadContentX
+            )
+        case .ended:
+            guard hasActivePan else { return }
+            viewportState.endPan(
+                translationX: translation.x, viewportWidth: viewportWidth,
+                contentWidth: contentWidth, playheadContentX: playheadContentX
+            ); hasActivePan = false
+        case .cancelled, .failed:
+            cancelPan()
+        default: break
+        }
     }
 
     private func alignViewportToPlayhead(oldContentWidth: CGFloat, playheadContentX: CGFloat) {
@@ -105,68 +118,75 @@ struct TimelineViewportGestureModifier: ViewModifier {
         )
     }
 
-    private var panGesture: some Gesture {
-        DragGesture(minimumDistance: 8, coordinateSpace: .local)
-            .updating($isPanGestureActive) { _, state, _ in
-                state = true
-            }
-            .onChanged { value in
-                guard abs(value.translation.width) >= abs(value.translation.height) else {
-                    return
-                }
-                let trace = TimelineDragPerformanceTrace.begin("swiftui_viewport_pan_changed")
-                if !hasActivePan {
-                    onUserNavigationStarted()
-                    viewportState.releasePlaybackFollow()
-                    guard !zoomState.isFitToView else {
-                        viewportState.resetToFit()
-                        hasActivePan = true
-                        TimelineDragPerformanceTrace.end(trace)
-                        return
-                    }
-                    let resolvedOffset = TimelineViewportState.resolvedContentOffset(
-                        viewportWidth: viewportWidth,
-                        contentWidth: contentWidth,
-                        requestedContentOffsetX: viewportState.contentOffsetX,
-                        playheadContentX: playheadContentX,
-                        keepsPlayheadVisible: true
-                    )
-                    viewportState.beginPan(resolvedContentOffsetX: resolvedOffset)
-                    hasActivePan = true
-                }
-                guard !zoomState.isFitToView else {
-                    viewportState.resetToFit()
-                    TimelineDragPerformanceTrace.end(trace)
-                    return
-                }
-                viewportState.updatePan(
-                    translationX: value.translation.width,
-                    viewportWidth: viewportWidth,
-                    contentWidth: contentWidth,
-                    playheadContentX: playheadContentX
+}
+
+/// Window-level owner filtered to this viewport. Because it is installed above
+/// every SwiftUI/UIKit child, ruler, clip and subtitle hit-testing cannot swallow
+/// navigation. It never cancels child touches and recognizes alongside them.
+private struct TimelineViewportMultitouchLayer: UIViewRepresentable {
+    let allowsPan: Bool
+    let allowsPinch: Bool
+    let onPinch: (UIGestureRecognizer.State, CGFloat) -> Void
+    let onPan: (UIGestureRecognizer.State, CGPoint) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeUIView(context: Context) -> HostView {
+        let view = HostView(); view.isUserInteractionEnabled = false
+        view.coordinator = context.coordinator; return view
+    }
+    func updateUIView(_ view: HostView, context: Context) {
+        context.coordinator.update(host: view, layer: self)
+        context.coordinator.install(on: view.window)
+    }
+    static func dismantleUIView(_ view: HostView, coordinator: Coordinator) {
+        coordinator.uninstall(); view.coordinator = nil
+    }
+
+    final class HostView: UIView {
+        weak var coordinator: Coordinator?
+        override func didMoveToWindow() { super.didMoveToWindow(); coordinator?.install(on: window) }
+    }
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        weak var host: HostView?; weak var window: UIWindow?
+        var pinch: UIPinchGestureRecognizer?; var pan: UIPanGestureRecognizer?
+        var allowsPan = false; var allowsPinch = false
+        var onPinch: (UIGestureRecognizer.State, CGFloat) -> Void = { _, _ in }
+        var onPan: (UIGestureRecognizer.State, CGPoint) -> Void = { _, _ in }
+
+        func update(host: HostView, layer: TimelineViewportMultitouchLayer) {
+            self.host = host; allowsPan = layer.allowsPan; allowsPinch = layer.allowsPinch
+            onPinch = layer.onPinch; onPan = layer.onPan
+            pinch?.isEnabled = allowsPinch; pan?.isEnabled = allowsPan
+        }
+        func install(on window: UIWindow?) {
+            guard self.window !== window else { return }; uninstall(); guard let window else { return }
+            let pinch = UIPinchGestureRecognizer(target: self, action: #selector(didPinch(_:)))
+            pinch.cancelsTouchesInView = false; pinch.delegate = self; pinch.isEnabled = allowsPinch
+            let pan = UIPanGestureRecognizer(target: self, action: #selector(didPan(_:)))
+            pan.minimumNumberOfTouches = TimelineViewportNavigationRecognizerPolicy.minimumPanTouches
+            pan.maximumNumberOfTouches = TimelineViewportNavigationRecognizerPolicy.maximumPanTouches
+            pan.cancelsTouchesInView = false; pan.delegate = self; pan.isEnabled = allowsPan
+            window.addGestureRecognizer(pinch); window.addGestureRecognizer(pan)
+            self.window = window; self.pinch = pinch; self.pan = pan
+        }
+        func uninstall() {
+            if let pinch { window?.removeGestureRecognizer(pinch) }
+            if let pan { window?.removeGestureRecognizer(pan) }
+            pinch = nil; pan = nil; window = nil
+        }
+        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+            guard let host, host.bounds.contains(recognizer.location(in: host)) else { return false }
+            if let pan = recognizer as? UIPanGestureRecognizer {
+                return TimelineViewportNavigationRecognizerPolicy.allowsHorizontalPan(
+                    velocity: pan.velocity(in: window)
                 )
-                TimelineDragPerformanceTrace.end(
-                    trace,
-                    fields: [
-                        "translation_x": .double(Double(value.translation.width)),
-                        "content_offset_x": .double(Double(viewportState.contentOffsetX))
-                    ]
-                )
             }
-            .onEnded { value in
-                guard hasActivePan else {
-                    return
-                }
-                let trace = TimelineDragPerformanceTrace.begin("swiftui_viewport_pan_ended")
-                viewportState.endPan(
-                    translationX: value.translation.width,
-                    viewportWidth: viewportWidth,
-                    contentWidth: contentWidth,
-                    playheadContentX: playheadContentX
-                )
-                hasActivePan = false
-                TimelineDragPerformanceTrace.end(trace)
-            }
+            return true
+        }
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+            shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool { true }
+        @objc func didPinch(_ recognizer: UIPinchGestureRecognizer) { onPinch(recognizer.state, recognizer.scale) }
+        @objc func didPan(_ recognizer: UIPanGestureRecognizer) { onPan(recognizer.state, recognizer.translation(in: window)) }
     }
 }
 
