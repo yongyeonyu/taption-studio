@@ -293,3 +293,242 @@ struct NLEPureSplitMediaTests {
         #expect(exportURL == sourceURL)
     }
 }
+
+/// rev430 atomic B — existing pure-split project OPEN direct-source fast path.
+///
+/// Reopening a saved same-source clip-split project restores the per-clip model through
+/// `replaceNLETimeline`. When the restored clips are a strict pure single-loaded-source
+/// full-length identity AND the loaded playback selection is that same on-disk file, the
+/// open must serve playback/waveform/export through the ORIGINAL file player once and
+/// must NOT build the N-segment AVComposition. These tests pin the direct route (zero
+/// composition rebuild), the loaded-source-mismatch and every classifier-false fallback
+/// to the composition route (rebuild 1), and that a repeated reopen leaves no stale
+/// composition override behind.
+@MainActor
+struct NLEPureSplitProjectOpenMediaTests {
+    private func pureSplitClips(
+        count: Int,
+        sourcePath: String,
+        instanceID: String = "instance-open",
+        segmentFrames: Int = 10
+    ) -> [AISSProjectMappedClip] {
+        (0..<count).map { index in
+            makeNLESaveClip(
+                id: index == 0 ? "clip_open" : "clip_open_cut_\(index)",
+                order: index,
+                sourcePath: sourcePath,
+                startFrame: index * segmentFrames,
+                endFrame: (index + 1) * segmentFrames,
+                sourceStartFrame: index * segmentFrames,
+                sourceEndFrame: (index + 1) * segmentFrames,
+                sourceMediaFrameCount: count * segmentFrames,
+                sourceInstanceID: instanceID
+            )
+        }
+    }
+
+    // MARK: - Direct route (314-clip pure load → rebuild 0)
+
+    @Test func pureSplitProjectOpenTakesDirectSourceRouteWithZeroCompositionRebuild() async throws {
+        let recorder = AutomationEventRecorder()
+        // The real source stays a tiny fixture; the 314-clip identity is metadata-driven
+        // (the classifier walks the clip model, not the file), and the direct route opens
+        // the original file exactly once — no per-clip composition segment is built. The
+        // 1,000-subtitle shape is orthogonal to the media route, so it is not modelled.
+        let sourceURL = temporaryNLEVideoURL(filename: "rev430b-pure-open.mov")
+        try await makeTinyNLEVideo(at: sourceURL, frameCount: 30)
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+
+        let clips = pureSplitClips(count: 314, sourcePath: sourceURL.path)
+        model.videoState = .empty
+        model.selectedVideoURL = sourceURL
+        model.replaceNLETimeline(with: clips, selectedClipID: clips.first?.id, primaryFPS: 30)
+
+        let routeEvent = recorder.events.last { $0.0 == "nle_project_open_media_route" }
+        #expect(routeEvent?.1["route"] == .string("direct_source_identity"))
+        #expect(routeEvent?.1["clip_count"] == .int(314))
+        #expect(routeEvent?.1["composition_rebuild_requested"] == .bool(false))
+        #expect(routeEvent?.1["nle_multisource_composition_rebuild_requested"] == .int(0))
+        #expect(routeEvent?.1["nle_multisource_composition_rebuild_completed"] == .int(0))
+        #expect(routeEvent?.1["single_loaded_source_identity"] == .bool(true))
+        #expect(routeEvent?.1["player_present"] == .bool(true))
+        // Player asset identity is recorded as a stable digest, never the raw URL/key.
+        guard case .string(let digest)? = routeEvent?.1["player_asset_identity_digest"] else {
+            Issue.record("Expected a player asset identity digest.")
+            return
+        }
+        #expect(digest != "none")
+        #expect(digest.count <= 16)
+        #expect(digest != ContentViewModel.nleRuntimeSourceKey(for: sourceURL))
+        #expect(!digest.contains(sourceURL.path))
+
+        // No composition rebuild was ever requested or started for a pure single-source
+        // reopen — the direct source player is ready instead.
+        #expect(!recorder.events.contains { $0.0 == "nle_multisource_composition_rebuild_started" })
+        #expect(!recorder.events.contains { $0.0 == "nle_multisource_composition_rebuild_completed" })
+        #expect(model.player != nil)
+        #expect(model.loadedMediaRuntimeOverrides == nil)
+
+        // Burned export uses the ORIGINAL loaded file (no composition override built).
+        #expect(model.nleTimelineOutputMatchesSingleLoadedSource)
+        guard case .fileURL(let exportURL)? = model.burnedSubtitleVideoExportSource else {
+            Issue.record("Expected the original loaded file as the direct-open export source.")
+            return
+        }
+        #expect(exportURL == sourceURL)
+        await waitForViewModelTasks()
+    }
+
+    // MARK: - Loaded-source mismatch + every classifier-false case → composition route
+
+    @Test func loadedSourceMismatchAndFalseCasesFallBackToCompositionRebuild() async throws {
+        let sourceURL = temporaryNLEVideoURL(filename: "rev430b-false-primary.mov")
+        let otherURL = temporaryNLEVideoURL(filename: "rev430b-false-other.mov")
+        try await makeTinyNLEVideo(at: sourceURL, frameCount: 60)
+        try await makeTinyNLEVideo(at: otherURL, frameCount: 60)
+
+        func pure(_ instanceID: String) -> [AISSProjectMappedClip] {
+            pureSplitClips(count: 3, sourcePath: sourceURL.path, instanceID: instanceID, segmentFrames: 20)
+        }
+
+        struct Scenario {
+            let name: String
+            let clips: [AISSProjectMappedClip]
+            let selected: URL?
+        }
+
+        let scenarios: [Scenario] = [
+            // Loaded-source mismatch: a pure single-source identity, but nothing loaded.
+            Scenario(name: "no_loaded_source", clips: pure("instance-open"), selected: nil),
+            // Loaded-source mismatch: the loaded file is a DIFFERENT source than the clips.
+            Scenario(name: "different_loaded_source", clips: pure("instance-open"), selected: otherURL),
+            // Reopened-FCPXML shape: contiguous same-file full cover, but a fresh
+            // sourceInstanceID per clip (FinalCutProjectImport mints one per spine clip).
+            Scenario(
+                name: "different_source_instance",
+                clips: (0..<3).map { index in
+                    makeNLESaveClip(
+                        id: "clip_\(index)", order: index, sourcePath: sourceURL.path,
+                        startFrame: index * 20, endFrame: (index + 1) * 20,
+                        sourceStartFrame: index * 20, sourceEndFrame: (index + 1) * 20,
+                        sourceMediaFrameCount: 60, sourceInstanceID: "instance-\(index)"
+                    )
+                },
+                selected: sourceURL
+            ),
+            // Trimmed tail: the timeline covers only [0..40] of a 60-frame media.
+            Scenario(
+                name: "trimmed_tail",
+                clips: [
+                    makeNLESaveClip(
+                        id: "clip_0", order: 0, sourcePath: sourceURL.path,
+                        startFrame: 0, endFrame: 20, sourceStartFrame: 0, sourceEndFrame: 20,
+                        sourceMediaFrameCount: 60, sourceInstanceID: "instance-open"
+                    ),
+                    makeNLESaveClip(
+                        id: "clip_1", order: 1, sourcePath: sourceURL.path,
+                        startFrame: 20, endFrame: 40, sourceStartFrame: 20, sourceEndFrame: 40,
+                        sourceMediaFrameCount: 60, sourceInstanceID: "instance-open"
+                    )
+                ],
+                selected: sourceURL
+            ),
+            // Multi-source concatenation.
+            Scenario(
+                name: "multi_source",
+                clips: [
+                    makeNLESaveClip(
+                        id: "clip_a", order: 0, sourcePath: sourceURL.path,
+                        startFrame: 0, endFrame: 30, sourceStartFrame: 0, sourceEndFrame: 30,
+                        sourceMediaFrameCount: 30, sourceInstanceID: "instance-a"
+                    ),
+                    makeNLESaveClip(
+                        id: "clip_b", order: 1, sourcePath: otherURL.path,
+                        startFrame: 30, endFrame: 60, sourceStartFrame: 0, sourceEndFrame: 30,
+                        sourceMediaFrameCount: 30, sourceInstanceID: "instance-b"
+                    )
+                ],
+                selected: sourceURL
+            )
+        ]
+
+        for scenario in scenarios {
+            let recorder = AutomationEventRecorder()
+            let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            })
+            model.videoState = .empty
+            if let selected = scenario.selected {
+                model.selectedVideoURL = selected
+            }
+            model.replaceNLETimeline(
+                with: scenario.clips,
+                selectedClipID: scenario.clips.first?.id,
+                primaryFPS: 30
+            )
+
+            let routeEvent = recorder.events.last { $0.0 == "nle_project_open_media_route" }
+            #expect(
+                routeEvent?.1["route"] == .string("composition_rebuild"),
+                "\(scenario.name) should take the composition route"
+            )
+            #expect(
+                !recorder.events.contains { event, fields in
+                    event == "nle_project_open_media_route"
+                        && fields["route"] == .string("direct_source_identity")
+                },
+                "\(scenario.name) must not take the direct route"
+            )
+            #expect(
+                recorder.events.contains { $0.0 == "nle_multisource_composition_rebuild_started" },
+                "\(scenario.name) should start one composition rebuild"
+            )
+            await waitForViewModelTasks()
+        }
+    }
+
+    // MARK: - Repeated reopen leaves no stale composition override
+
+    @Test func repeatedReopenClearsStaleCompositionOverride() async throws {
+        let recorder = AutomationEventRecorder()
+        let sourceURL = temporaryNLEVideoURL(filename: "rev430b-reopen.mov")
+        try await makeTinyNLEVideo(at: sourceURL, frameCount: 40)
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+
+        // A prior multi-source project left a composition export/waveform override
+        // resident; a clean pure-split reopen must drop it so nothing stale leaks through.
+        model.loadedMediaRuntimeOverrides = ContentViewModel.LoadedMediaRuntimeOverrides(
+            exportSource: nil,
+            waveformSourceID: "nle_multisource_composition",
+            waveformCacheKey: "stale_prior_project_key"
+        )
+        model.videoState = .empty
+        model.selectedVideoURL = sourceURL
+        let clips = pureSplitClips(count: 4, sourcePath: sourceURL.path)
+        model.replaceNLETimeline(with: clips, selectedClipID: clips.first?.id, primaryFPS: 30)
+
+        // The direct route cleared the stale composition override and prepared the
+        // original file player.
+        #expect(model.loadedMediaRuntimeOverrides == nil)
+        #expect(model.player != nil)
+        let routeEvent = recorder.events.last { $0.0 == "nle_project_open_media_route" }
+        #expect(routeEvent?.1["route"] == .string("direct_source_identity"))
+        #expect(!recorder.events.contains { $0.0 == "nle_multisource_composition_rebuild_started" })
+        guard case .fileURL(let exportURL)? = model.burnedSubtitleVideoExportSource else {
+            Issue.record("Expected the original file export source after a clean direct reopen.")
+            return
+        }
+        #expect(exportURL == sourceURL)
+
+        // Reopen the same identity a second time — still direct, still no stale override.
+        model.replaceNLETimeline(with: clips, selectedClipID: clips.first?.id, primaryFPS: 30)
+        #expect(model.loadedMediaRuntimeOverrides == nil)
+        #expect(model.player != nil)
+        #expect(!recorder.events.contains { $0.0 == "nle_multisource_composition_rebuild_started" })
+        await waitForViewModelTasks()
+    }
+}

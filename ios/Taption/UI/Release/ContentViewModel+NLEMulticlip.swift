@@ -401,7 +401,28 @@ extension ContentViewModel {
             details: videoState.details,
             sourceTimecode: videoState.sourceTimecode
         )
-        scheduleNLEMultisourcePlayerRebuild(reason: "project_metadata")
+        // rev430 atomic B: a restored pure single-loaded-source full-length identity
+        // timeline (a same-source clip-split project whose loaded file matches the clip
+        // source) already plays / waveforms / exports byte-for-byte through the ORIGINAL
+        // file, so prepare that direct player once instead of building the N-segment
+        // AVComposition. Fail closed to the existing composition rebuild for any
+        // trim/reorder/gap/overlap/multi-source/different-instance timeline or a
+        // loaded-source mismatch (missing/moved file or a Photos-library project).
+        if !prepareDirectSingleLoadedSourcePlayerForProjectOpen(clips: clips) {
+            logAutomation(
+                "nle_project_open_media_route",
+                fields: fieldsWithProjectOpenTrace([
+                    "route": .string("composition_rebuild"),
+                    "clip_count": .int(clips.count),
+                    "composition_rebuild_requested": .bool(true),
+                    "single_loaded_source_identity": .bool(
+                        Self.nleTimelineOutputMatchesSingleLoadedSource(clips: clips)
+                    ),
+                    "status": .string("composition_route")
+                ], context: currentProjectOpenTraceContext())
+            )
+            scheduleNLEMultisourcePlayerRebuild(reason: "project_metadata")
+        }
         scheduleNLEPhotoLibraryRuntimeReattachmentIfNeeded(reason: "project_metadata")
         logAutomation(
             "nle_multiclip_timeline_updated",
