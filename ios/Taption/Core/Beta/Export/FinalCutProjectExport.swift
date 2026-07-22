@@ -53,13 +53,24 @@ nonisolated struct FinalCutProjectExportClip: Equatable, Sendable {
     let timelineStart: TimeInterval
     let sourceStart: TimeInterval
     let duration: TimeInterval
+    /// App-only lineage carried alongside the spine geometry so the Taption
+    /// project sidecar can persist it (rev430 atomic C). The interoperable FCPXML
+    /// (`makeXML`) never reads these — they exist purely to round-trip the
+    /// per-instance token and real source media length into `ClipState`, letting a
+    /// saved pure split restore its exact shared lineage on reopen. Nil for a clip
+    /// with no known lineage (e.g. the single-clip fallback), which the sidecar
+    /// then simply omits.
+    let sourceInstanceID: String?
+    let sourceMediaFrameCount: Int?
 
     nonisolated init(
         fileURL: URL?,
         displayName: String,
         timelineStart: TimeInterval,
         sourceStart: TimeInterval,
-        duration: TimeInterval
+        duration: TimeInterval,
+        sourceInstanceID: String? = nil,
+        sourceMediaFrameCount: Int? = nil
     ) {
         self.fileURL = fileURL?.standardizedFileURL
         let trimmedName = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -69,6 +80,9 @@ nonisolated struct FinalCutProjectExportClip: Equatable, Sendable {
         self.timelineStart = max(0, timelineStart.isFinite ? timelineStart : 0)
         self.sourceStart = max(0, sourceStart.isFinite ? sourceStart : 0)
         self.duration = max(0, duration.isFinite ? duration : 0)
+        let trimmedInstanceID = sourceInstanceID?.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.sourceInstanceID = (trimmedInstanceID?.isEmpty == false) ? trimmedInstanceID : nil
+        self.sourceMediaFrameCount = sourceMediaFrameCount.map { max(0, $0) }
     }
 }
 

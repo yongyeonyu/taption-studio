@@ -155,7 +155,12 @@ nonisolated struct TaptionFCPXMLProjectWriter {
                     timelineStart: $0.timelineStart,
                     sourceStart: $0.sourceStart,
                     duration: $0.duration,
-                    sourceURL: $0.fileURL?.absoluteString
+                    sourceURL: $0.fileURL?.absoluteString,
+                    // Persist the app-only lineage the FCPXML spine drops so a
+                    // reopen restores the exact per-instance identity and real
+                    // media length (rev430 atomic C).
+                    sourceInstanceID: $0.sourceInstanceID,
+                    sourceMediaFrameCount: $0.sourceMediaFrameCount
                 )
             }
         )
@@ -336,6 +341,31 @@ nonisolated struct TaptionFCPXMLProjectAssetState: Codable, Equatable, Sendable 
         let sourceStart: TimeInterval
         let duration: TimeInterval
         let sourceURL: String?
+        /// App-only per-instance lineage the interoperable FCPXML spine cannot
+        /// carry (rev430 atomic C): the source-instance token (split siblings share
+        /// one; independent re-adds stay distinct) and the real source media frame
+        /// count (so reopen can tell a full-length split from a tail-trimmed one).
+        /// Optional so sidecars written before this metadata existed still decode.
+        let sourceInstanceID: String?
+        let sourceMediaFrameCount: Int?
+
+        init(
+            displayName: String,
+            timelineStart: TimeInterval,
+            sourceStart: TimeInterval,
+            duration: TimeInterval,
+            sourceURL: String?,
+            sourceInstanceID: String? = nil,
+            sourceMediaFrameCount: Int? = nil
+        ) {
+            self.displayName = displayName
+            self.timelineStart = timelineStart
+            self.sourceStart = sourceStart
+            self.duration = duration
+            self.sourceURL = sourceURL
+            self.sourceInstanceID = sourceInstanceID
+            self.sourceMediaFrameCount = sourceMediaFrameCount
+        }
     }
 
     struct ReferenceTrackState: Codable, Equatable, Sendable {

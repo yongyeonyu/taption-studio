@@ -404,8 +404,10 @@ struct NLEPureSplitProjectOpenMediaTests {
             Scenario(name: "no_loaded_source", clips: pure("instance-open"), selected: nil),
             // Loaded-source mismatch: the loaded file is a DIFFERENT source than the clips.
             Scenario(name: "different_loaded_source", clips: pure("instance-open"), selected: otherURL),
-            // Reopened-FCPXML shape: contiguous same-file full cover, but a fresh
-            // sourceInstanceID per clip (FinalCutProjectImport mints one per spine clip).
+            // Independently re-added same-file instances: contiguous full cover, but
+            // a distinct sourceInstanceID per clip (the Taption sidecar preserves the
+            // separate lineage; reconstruction shares a token only within one asset
+            // resource, never across independent re-adds).
             Scenario(
                 name: "different_source_instance",
                 clips: (0..<3).map { index in
@@ -529,6 +531,183 @@ struct NLEPureSplitProjectOpenMediaTests {
         #expect(model.loadedMediaRuntimeOverrides == nil)
         #expect(model.player != nil)
         #expect(!recorder.events.contains { $0.0 == "nle_multisource_composition_rebuild_started" })
+        await waitForViewModelTasks()
+    }
+}
+
+/// rev430 atomic C — a REAL saved FCPXML pure split reopened through the full
+/// `loadFCPXMLProject` chain (write sidecar → parse → reconstruct → replaceNLETimeline).
+/// The sidecar preserves the shared source-instance lineage and real media length the
+/// interoperable FCPXML spine drops, so the reconstructed spine is a strict pure
+/// single-loaded-source identity and the open serves the ORIGINAL file player once
+/// instead of building the N-segment composition. Tail-trim and independent same-URL
+/// re-adds must still take the composition route via that restored lineage.
+@MainActor
+struct NLEPureSplitFCPXMLReopenLineageTests {
+    private func writeSavedProject(
+        at projectURL: URL,
+        videoURL: URL,
+        mappedClips: [AISSProjectMappedClip],
+        totalMediaFrames: Int
+    ) throws {
+        let video = FinalCutProjectExportVideo(
+            fileURL: videoURL,
+            displayName: videoURL.lastPathComponent,
+            duration: FrameClockSync.time(for: totalMediaFrames, fps: 30),
+            fps: 30,
+            width: 160,
+            height: 90
+        )
+        let exportClips = FinalCutProjectExport.exportClips(from: mappedClips)
+        _ = try TaptionFCPXMLProjectWriter().write(
+            to: projectURL,
+            video: video,
+            subtitles: [SubtitleSegment(index: 1, start: 0.1, end: 0.4, text: "hi")],
+            clips: exportClips,
+            environment: .empty,
+            styleSettings: SubtitleStyleSettings()
+        )
+    }
+
+    private func routeEvent(
+        _ recorder: AutomationEventRecorder
+    ) -> (String, [String: AutomationLogValue])? {
+        recorder.events.last { $0.0 == "nle_project_open_media_route" }
+    }
+
+    // MARK: - Genuine pure split → direct route with restored shared lineage
+
+    @Test func savedPureSplitFCPXMLReopenTakesDirectRouteViaSidecarLineage() async throws {
+        let videoURL = temporaryNLEVideoURL(filename: "rev430c-pure.mov")
+        try await makeTinyNLEVideo(at: videoURL, frameCount: 60)
+        let projectURL = videoURL.deletingLastPathComponent().appendingPathComponent("PureSplit.fcpxml")
+
+        // One 60-frame source cut into 6 contiguous pieces sharing one instance — a
+        // genuine pure split (cover == media).
+        let mappedClips = (0..<6).map { index in
+            makeNLESaveClip(
+                id: index == 0 ? "cut" : "cut_\(index)",
+                order: index,
+                sourcePath: videoURL.path,
+                startFrame: index * 10,
+                endFrame: (index + 1) * 10,
+                sourceStartFrame: index * 10,
+                sourceEndFrame: (index + 1) * 10,
+                sourceMediaFrameCount: 60,
+                sourceInstanceID: "pure-split-instance"
+            )
+        }
+        try writeSavedProject(at: projectURL, videoURL: videoURL, mappedClips: mappedClips, totalMediaFrames: 60)
+
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        model.loadFCPXMLProject(from: projectURL)
+
+        // Direct route fired — no composition build for a pure single-source reopen.
+        #expect(routeEvent(recorder)?.1["route"] == .string("direct_source_identity"))
+        #expect(routeEvent(recorder)?.1["composition_rebuild_requested"] == .bool(false))
+        #expect(!recorder.events.contains { $0.0 == "nle_multisource_composition_rebuild_started" })
+        #expect(model.loadedMediaRuntimeOverrides == nil)
+        #expect(model.player != nil)
+
+        // The shared lineage was restored from the sidecar (one non-empty token
+        // across all restored clips) and the timeline is a single-loaded-source identity.
+        #expect(model.nleTimelineClips.count == 6)
+        #expect(Set(model.nleTimelineClips.map(\.sourceInstanceID)).count == 1)
+        #expect(model.nleTimelineClips.first?.sourceInstanceID.isEmpty == false)
+        #expect(model.nleTimelineOutputMatchesSingleLoadedSource)
+
+        // Burned export uses the ORIGINAL loaded file (no composition override built).
+        guard case .fileURL(let exportURL)? = model.burnedSubtitleVideoExportSource else {
+            Issue.record("Expected the original loaded file as the direct-open export source.")
+            return
+        }
+        #expect(exportURL.lastPathComponent == videoURL.lastPathComponent)
+        await waitForViewModelTasks()
+    }
+
+    // MARK: - Tail-trimmed split → composition route (real media length guards it)
+
+    @Test func savedTailTrimmedSplitFCPXMLReopenTakesCompositionRoute() async throws {
+        let videoURL = temporaryNLEVideoURL(filename: "rev430c-trim.mov")
+        try await makeTinyNLEVideo(at: videoURL, frameCount: 60)
+        let projectURL = videoURL.deletingLastPathComponent().appendingPathComponent("TrimSplit.fcpxml")
+
+        // Split covering only [0,50] of a real 60-frame media — a genuine tail trim.
+        // The sidecar preserves the real 60-frame media length, so the reopened
+        // classifier can tell this is NOT a full-length identity.
+        let mappedClips = (0..<5).map { index in
+            makeNLESaveClip(
+                id: index == 0 ? "cut" : "cut_\(index)",
+                order: index,
+                sourcePath: videoURL.path,
+                startFrame: index * 10,
+                endFrame: (index + 1) * 10,
+                sourceStartFrame: index * 10,
+                sourceEndFrame: (index + 1) * 10,
+                sourceMediaFrameCount: 60,
+                sourceInstanceID: "trim-split-instance"
+            )
+        }
+        try writeSavedProject(at: projectURL, videoURL: videoURL, mappedClips: mappedClips, totalMediaFrames: 60)
+
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        model.loadFCPXMLProject(from: projectURL)
+
+        #expect(routeEvent(recorder)?.1["route"] == .string("composition_rebuild"))
+        #expect(!recorder.events.contains { event, fields in
+            event == "nle_project_open_media_route"
+                && fields["route"] == .string("direct_source_identity")
+        })
+        #expect(recorder.events.contains { $0.0 == "nle_multisource_composition_rebuild_started" })
+        #expect(!model.nleTimelineOutputMatchesSingleLoadedSource)
+        await waitForViewModelTasks()
+    }
+
+    // MARK: - Independent same-URL re-adds → composition route (distinct lineage)
+
+    @Test func savedDistinctReaddSameURLFCPXMLReopenTakesCompositionRoute() async throws {
+        let videoURL = temporaryNLEVideoURL(filename: "rev430c-readd.mov")
+        try await makeTinyNLEVideo(at: videoURL, frameCount: 60)
+        let projectURL = videoURL.deletingLastPathComponent().appendingPathComponent("Readd.fcpxml")
+
+        // Two independent adds of the SAME file, tiling [0,60] contiguously. Geometry
+        // alone looks like a split, so ONLY the preserved distinct instance ids keep
+        // this off the direct route.
+        let mappedClips = [
+            makeNLESaveClip(
+                id: "add_a", order: 0, sourcePath: videoURL.path,
+                startFrame: 0, endFrame: 30, sourceStartFrame: 0, sourceEndFrame: 30,
+                sourceMediaFrameCount: 60, sourceInstanceID: "readd-a"
+            ),
+            makeNLESaveClip(
+                id: "add_b", order: 1, sourcePath: videoURL.path,
+                startFrame: 30, endFrame: 60, sourceStartFrame: 30, sourceEndFrame: 60,
+                sourceMediaFrameCount: 60, sourceInstanceID: "readd-b"
+            )
+        ]
+        try writeSavedProject(at: projectURL, videoURL: videoURL, mappedClips: mappedClips, totalMediaFrames: 60)
+
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        model.loadFCPXMLProject(from: projectURL)
+
+        // The distinct lineage survived the round trip, so the two same-URL instances
+        // never collapse to a single-loaded-source identity.
+        #expect(Set(model.nleTimelineClips.map(\.sourceInstanceID)).count == 2)
+        #expect(routeEvent(recorder)?.1["route"] == .string("composition_rebuild"))
+        #expect(!recorder.events.contains { event, fields in
+            event == "nle_project_open_media_route"
+                && fields["route"] == .string("direct_source_identity")
+        })
+        #expect(!model.nleTimelineOutputMatchesSingleLoadedSource)
         await waitForViewModelTasks()
     }
 }

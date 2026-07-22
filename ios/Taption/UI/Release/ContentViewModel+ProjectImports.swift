@@ -469,10 +469,6 @@ extension ContentViewModel {
         }
 
         let parsed = FinalCutProjectImport.parse(xml)
-        let reconstructed = FinalCutProjectImport.reconstruct(parsed)
-        let fps = FrameClockSync.normalizeFPS(parsed.fps)
-        let clips = reconstructed.clips
-        let totalFrames = max(0, clips.map(\.timelineEndFrame).max() ?? 0)
 
         // Taption-authored projects validate every `<name>.assets` hash before
         // using app-only state. A third-party standalone FCPXML has no manifest
@@ -505,6 +501,34 @@ extension ContentViewModel {
                 ]
             )
         }
+        // Prefer the Taption sidecar's authoritative per-clip lineage (the exact
+        // source-instance token and real media length) so a saved pure split
+        // restores its shared lineage and full-length identity precisely — the
+        // interoperable FCPXML spine carries neither. The per-clip source/timeline
+        // geometry rides along so `reconstruct` can verify each entry actually maps
+        // to the spine clip at its index (clip-for-clip, all-or-nothing) before
+        // trusting it. Without a validated sidecar, or on any misalignment,
+        // `reconstruct` derives a deterministic shared token from the resolved
+        // source + asset resource ref instead (rev430 atomic C).
+        let authoritativeClipLineage = assetState.map { state in
+            state.clips.map {
+                FinalCutProjectImport.ClipSourceLineage(
+                    sourceInstanceID: $0.sourceInstanceID,
+                    sourceMediaFrameCount: $0.sourceMediaFrameCount,
+                    sourceURL: $0.sourceURL,
+                    timelineStart: $0.timelineStart,
+                    sourceStart: $0.sourceStart,
+                    duration: $0.duration
+                )
+            }
+        }
+        let reconstructed = FinalCutProjectImport.reconstruct(
+            parsed,
+            authoritativeLineage: authoritativeClipLineage
+        )
+        let fps = FrameClockSync.normalizeFPS(parsed.fps)
+        let clips = reconstructed.clips
+        let totalFrames = max(0, clips.map(\.timelineEndFrame).max() ?? 0)
         let editEnvironment = assetState?.editEnvironment
         let restoredWorkspace = editEnvironment?.editor?.workspace
         let canonicalSRTURL = TaptionFCPXMLProjectWriter.srtSidecarURL(for: url)

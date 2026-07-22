@@ -12,6 +12,28 @@ struct FinalCutProjectImportAppModelTests {
         FinalCutProjectExportVideo(displayName: "rt", duration: atFrame(200), fps: 30, width: 1920, height: 1080)
     }
 
+    /// Builds sidecar lineage whose source + timeline geometry aligns exactly with
+    /// the parsed spine (source/timeline taken straight from the parsed clips), so a
+    /// test can vary only the lineage tokens/media length under test. Real saves
+    /// produce this alignment because the sidecar stores the same clip geometry the
+    /// spine was written from.
+    private func alignedLineage(
+        for parsed: FinalCutProjectImport.ParsedProject,
+        instanceIDs: [String?],
+        mediaFrames: [Int?]
+    ) -> [FinalCutProjectImport.ClipSourceLineage] {
+        parsed.clips.enumerated().map { index, clip in
+            FinalCutProjectImport.ClipSourceLineage(
+                sourceInstanceID: instanceIDs[index],
+                sourceMediaFrameCount: mediaFrames[index],
+                sourceURL: parsed.assetSources[clip.assetRef],
+                timelineStart: FrameClockSync.time(for: clip.timelineStartFrame, fps: parsed.fps),
+                sourceStart: FrameClockSync.time(for: clip.sourceStartFrame, fps: parsed.fps),
+                duration: FrameClockSync.time(for: clip.durationFrame, fps: parsed.fps)
+            )
+        }
+    }
+
     @Test func reconstructsClipsAndSubtitlesFromExportedFCPXML() throws {
         let src = URL(fileURLWithPath: "/tmp/movie.mov")
         let clips = [
@@ -65,5 +87,181 @@ struct FinalCutProjectImportAppModelTests {
         let recon = FinalCutProjectImport.reconstruct(FinalCutProjectImport.parse(xml))
         #expect(recon.subtitles.count == 1)
         #expect(abs(recon.subtitles[0].start - 150.0 / 30.0) < 0.02)
+    }
+
+    // MARK: - rev430 atomic C: reconstructed source-instance lineage
+
+    /// A same-source clip split (one video cut into pieces) exports to one shared
+    /// `<asset>` resource, so reconstruction must give every piece ONE shared,
+    /// non-empty lineage token — the identity the direct-open route needs.
+    @Test func reconstructSharesOneSourceInstanceIDAcrossSameSourceSplit() throws {
+        let src = URL(fileURLWithPath: "/tmp/movie.mov")
+        let clips = [
+            FinalCutProjectExportClip(fileURL: src, displayName: "ClipA",
+                                      timelineStart: 0, sourceStart: 0, duration: lengthFrames(100)),
+            FinalCutProjectExportClip(fileURL: src, displayName: "ClipB",
+                                      timelineStart: atFrame(100), sourceStart: atFrame(100), duration: lengthFrames(100))
+        ]
+        let xml = try FinalCutProjectExport.makeXML(
+            video: video(), subtitles: [SubtitleSegment(index: 1, start: atFrame(5), end: atFrame(20), text: "x")],
+            srtSidecarURL: URL(fileURLWithPath: "/tmp/rt.srt"), clips: clips
+        )
+        let recon = FinalCutProjectImport.reconstruct(FinalCutProjectImport.parse(xml))
+        let ids = Set(recon.clips.map(\.sourceInstanceID))
+        #expect(ids.count == 1)
+        #expect(recon.clips.first?.sourceInstanceID.isEmpty == false)
+    }
+
+    /// Two different source files are two `<asset>` resources, so their clips must
+    /// reconstruct to DISTINCT lineage tokens (never a shared single-source identity).
+    @Test func reconstructAssignsDistinctSourceInstanceIDsForDifferentSources() throws {
+        let srcA = URL(fileURLWithPath: "/tmp/a.mov")
+        let srcB = URL(fileURLWithPath: "/tmp/b.mov")
+        let clips = [
+            FinalCutProjectExportClip(fileURL: srcA, displayName: "A",
+                                      timelineStart: 0, sourceStart: 0, duration: lengthFrames(100)),
+            FinalCutProjectExportClip(fileURL: srcB, displayName: "B",
+                                      timelineStart: atFrame(100), sourceStart: 0, duration: lengthFrames(100))
+        ]
+        let xml = try FinalCutProjectExport.makeXML(
+            video: video(), subtitles: [SubtitleSegment(index: 1, start: atFrame(5), end: atFrame(20), text: "x")],
+            srtSidecarURL: URL(fileURLWithPath: "/tmp/rt.srt"), clips: clips
+        )
+        let recon = FinalCutProjectImport.reconstruct(FinalCutProjectImport.parse(xml))
+        #expect(recon.clips.count == 2)
+        #expect(recon.clips[0].sourceInstanceID != recon.clips[1].sourceInstanceID)
+        #expect(recon.clips.allSatisfy { !$0.sourceInstanceID.isEmpty })
+    }
+
+    /// The token is derived deterministically (no random UUIDs), so reopening the
+    /// same FCPXML repeatedly yields identical lineage every time — the property the
+    /// classifier depends on across repeated reopen.
+    @Test func reconstructSourceInstanceIDsAreStableAcrossRepeatedReconstruct() throws {
+        let src = URL(fileURLWithPath: "/tmp/movie.mov")
+        let clips = [
+            FinalCutProjectExportClip(fileURL: src, displayName: "A",
+                                      timelineStart: 0, sourceStart: 0, duration: lengthFrames(100)),
+            FinalCutProjectExportClip(fileURL: src, displayName: "B",
+                                      timelineStart: atFrame(100), sourceStart: atFrame(100), duration: lengthFrames(100))
+        ]
+        let xml = try FinalCutProjectExport.makeXML(
+            video: video(), subtitles: [SubtitleSegment(index: 1, start: atFrame(5), end: atFrame(20), text: "x")],
+            srtSidecarURL: URL(fileURLWithPath: "/tmp/rt.srt"), clips: clips
+        )
+        let first = FinalCutProjectImport.reconstruct(FinalCutProjectImport.parse(xml)).clips.map(\.sourceInstanceID)
+        let second = FinalCutProjectImport.reconstruct(FinalCutProjectImport.parse(xml)).clips.map(\.sourceInstanceID)
+        #expect(first == second)
+    }
+
+    /// The Taption sidecar's exact lineage wins over the derived token: two
+    /// independent re-adds of the SAME file stay distinct (their real tokens), and
+    /// the real source media length is restored so a trim can be told from a full
+    /// cover. A count mismatch is ignored so the derived rule still applies.
+    @Test func reconstructAppliesAuthoritativeSidecarLineageOverDerivedToken() throws {
+        let src = URL(fileURLWithPath: "/tmp/movie.mov")
+        let clips = [
+            FinalCutProjectExportClip(fileURL: src, displayName: "A",
+                                      timelineStart: 0, sourceStart: 0, duration: lengthFrames(100)),
+            FinalCutProjectExportClip(fileURL: src, displayName: "B",
+                                      timelineStart: atFrame(100), sourceStart: atFrame(100), duration: lengthFrames(100))
+        ]
+        let parsed = try FinalCutProjectImport.parse(
+            FinalCutProjectExport.makeXML(
+                video: video(), subtitles: [SubtitleSegment(index: 1, start: atFrame(5), end: atFrame(20), text: "x")],
+                srtSidecarURL: URL(fileURLWithPath: "/tmp/rt.srt"), clips: clips
+            )
+        )
+
+        // Derived default (no sidecar) shares one token for the same-source split.
+        #expect(Set(FinalCutProjectImport.reconstruct(parsed).clips.map(\.sourceInstanceID)).count == 1)
+
+        // Authoritative lineage from the sidecar (geometry aligned to the spine)
+        // keeps two re-adds distinct and restores the real media length.
+        let lineage = alignedLineage(
+            for: parsed,
+            instanceIDs: ["readd-a", "readd-b"],
+            mediaFrames: [200, 200]
+        )
+        let overridden = FinalCutProjectImport.reconstruct(parsed, authoritativeLineage: lineage)
+        #expect(overridden.clips.map(\.sourceInstanceID) == ["readd-a", "readd-b"])
+        #expect(overridden.clips.allSatisfy { $0.sourceMediaFrameCount == 200 })
+
+        // A count mismatch cannot align, so the derived rule takes over again.
+        let mismatched = FinalCutProjectImport.reconstruct(
+            parsed,
+            authoritativeLineage: [
+                FinalCutProjectImport.ClipSourceLineage(
+                    sourceInstanceID: "only-one", sourceMediaFrameCount: 200,
+                    sourceURL: src.standardizedFileURL.absoluteString,
+                    timelineStart: 0, sourceStart: 0, duration: lengthFrames(100)
+                )
+            ]
+        )
+        #expect(Set(mismatched.clips.map(\.sourceInstanceID)).count == 1)
+        #expect(mismatched.clips.first?.sourceInstanceID != "only-one")
+    }
+
+    /// No partial trust: a lineage whose count matches but whose per-clip source or
+    /// timeline geometry does NOT line up with the spine is rejected in full — every
+    /// clip falls back to the deterministic derived token, and none of the sidecar
+    /// tokens leak through. This is the guard against a corrupted or clip-for-clip
+    /// misaligned sidecar binding a token/media length onto the wrong clip.
+    @Test func reconstructRejectsMisalignedSidecarLineageAndFallsBackToDerived() throws {
+        let src = URL(fileURLWithPath: "/tmp/movie.mov")
+        let clips = [
+            FinalCutProjectExportClip(fileURL: src, displayName: "A",
+                                      timelineStart: 0, sourceStart: 0, duration: lengthFrames(100)),
+            FinalCutProjectExportClip(fileURL: src, displayName: "B",
+                                      timelineStart: atFrame(100), sourceStart: atFrame(100), duration: lengthFrames(100))
+        ]
+        let parsed = try FinalCutProjectImport.parse(
+            FinalCutProjectExport.makeXML(
+                video: video(), subtitles: [SubtitleSegment(index: 1, start: atFrame(5), end: atFrame(20), text: "x")],
+                srtSidecarURL: URL(fileURLWithPath: "/tmp/rt.srt"), clips: clips
+            )
+        )
+        let derived = FinalCutProjectImport.reconstruct(parsed).clips.map(\.sourceInstanceID)
+
+        // A media length (999) far above any clip's source-out so "applied" would
+        // be unmistakable — the derived fallback can only reach a clip's own source
+        // end (≤ 200 here), so seeing 999 anywhere would prove a leak.
+        let leakMediaFrames = 999
+
+        // Wrong source URL at index 0 → the whole array is rejected.
+        let wrongSource = [
+            FinalCutProjectImport.ClipSourceLineage(
+                sourceInstanceID: "keep-a", sourceMediaFrameCount: leakMediaFrames,
+                sourceURL: URL(fileURLWithPath: "/tmp/OTHER.mov").standardizedFileURL.absoluteString,
+                timelineStart: 0, sourceStart: 0, duration: lengthFrames(100)
+            ),
+            FinalCutProjectImport.ClipSourceLineage(
+                sourceInstanceID: "keep-b", sourceMediaFrameCount: leakMediaFrames,
+                sourceURL: src.standardizedFileURL.absoluteString,
+                timelineStart: atFrame(100), sourceStart: atFrame(100), duration: lengthFrames(100)
+            )
+        ]
+        let rejectedSource = FinalCutProjectImport.reconstruct(parsed, authoritativeLineage: wrongSource)
+        #expect(rejectedSource.clips.map(\.sourceInstanceID) == derived)
+        #expect(!rejectedSource.clips.contains { $0.sourceInstanceID == "keep-a" || $0.sourceInstanceID == "keep-b" })
+        // No partial trust: the rejected sidecar's media length never leaks either.
+        #expect(!rejectedSource.clips.contains { $0.sourceMediaFrameCount == leakMediaFrames })
+
+        // Right source, but a swapped/misaligned timeline placement at index 1
+        // (clip B's slot carries clip A's start) → also rejected in full.
+        let wrongTimeline = [
+            FinalCutProjectImport.ClipSourceLineage(
+                sourceInstanceID: "keep-a", sourceMediaFrameCount: leakMediaFrames,
+                sourceURL: src.standardizedFileURL.absoluteString,
+                timelineStart: 0, sourceStart: 0, duration: lengthFrames(100)
+            ),
+            FinalCutProjectImport.ClipSourceLineage(
+                sourceInstanceID: "keep-b", sourceMediaFrameCount: leakMediaFrames,
+                sourceURL: src.standardizedFileURL.absoluteString,
+                timelineStart: 0, sourceStart: 0, duration: lengthFrames(100)
+            )
+        ]
+        let rejectedTimeline = FinalCutProjectImport.reconstruct(parsed, authoritativeLineage: wrongTimeline)
+        #expect(rejectedTimeline.clips.map(\.sourceInstanceID) == derived)
+        #expect(!rejectedTimeline.clips.contains { $0.sourceMediaFrameCount == leakMediaFrames })
     }
 }

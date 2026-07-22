@@ -20,7 +20,11 @@ extension FinalCutProjectExportClip {
             displayName: mappedClip.displayName,
             timelineStart: mappedClip.timelineStart,
             sourceStart: mappedClip.sourceStart,
-            duration: mappedClip.sourceEnd - mappedClip.sourceStart
+            duration: mappedClip.sourceEnd - mappedClip.sourceStart,
+            // Carry the app-only lineage so the sidecar can restore the exact
+            // per-instance token and real media length (rev430 atomic C).
+            sourceInstanceID: mappedClip.sourceInstanceID,
+            sourceMediaFrameCount: mappedClip.sourceMediaFrameCount
         )
     }
 }
@@ -101,7 +105,12 @@ extension FinalCutProjectExport {
                     timelineStart: FrameClockSync.time(for: lower, fps: normalizedFPS),
                     sourceStart: clip.sourceStart
                         + FrameClockSync.time(for: relativeStartFrames, fps: normalizedFPS),
-                    duration: FrameClockSync.time(for: upper - lower, fps: normalizedFPS)
+                    duration: FrameClockSync.time(for: upper - lower, fps: normalizedFPS),
+                    // A same-source split keeps the parent's lineage: every piece
+                    // is the one import instance, sharing its token and real media
+                    // length (rev430 atomic C).
+                    sourceInstanceID: clip.sourceInstanceID,
+                    sourceMediaFrameCount: clip.sourceMediaFrameCount
                 )
             }
         }
