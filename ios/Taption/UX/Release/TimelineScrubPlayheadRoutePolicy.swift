@@ -48,4 +48,27 @@ enum TimelineScrubPlayheadRoutePolicy {
         // playhead when the spine is live; otherwise fall back to @State.
         return renderSpineEnabled ? .retainedSpineLeaf : .localStateCommit
     }
+
+    /// PR20 D3 rev428: whether `TimelineViewportCanvas` should still call
+    /// `TimelinePlaybackRenderClock.sync` for a non-interpolating scrub-preview
+    /// leaf tick.
+    ///
+    /// The legacy clock is a `@StateObject` whose `sync` mutates the
+    /// `@Published interpolatedTime` anchor on every changed input. That publish
+    /// re-evaluates the *entire* `TimelineViewportCanvas.body` per scrub tick —
+    /// the D3 fan-out leak — even though, with the retained render spine active,
+    /// the CALayer playhead leaf already moves from the single `TimelineRenderClock`.
+    ///
+    /// Skip the legacy sync only for a spine-enabled, non-interpolating paused
+    /// scrub publish. Keep syncing during actual/centered interpolating playback
+    /// (the interpolating clock must run) and whenever the spine is off (the
+    /// legacy `@State` fallback lane is the only playhead driver and must stay
+    /// anchored).
+    static func shouldSyncLegacyPlaybackRenderClock(
+        renderSpineEnabled: Bool,
+        isInterpolatingPlayback: Bool
+    ) -> Bool {
+        if isInterpolatingPlayback { return true }
+        return !renderSpineEnabled
+    }
 }

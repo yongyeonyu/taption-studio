@@ -372,6 +372,16 @@ extension ContentViewModel {
         isDeferringGlobalCanvasOverviewSelectionPublication =
             usesGlobalCanvasOverviewSeekThrottle && !finished
         defer { isDeferringGlobalCanvasOverviewSelectionPublication = false }
+        // rev428: the synchronous flag above only gates this call stack. Keep a
+        // gesture-persistent flag armed across intermediate overview ticks so
+        // delayed async seek / time-observer callbacks stay deferred too. Clear
+        // it before the exact release (and on any non-overview transition) so the
+        // final selection publishes exactly once through the normal path below.
+        if finished {
+            isGlobalCanvasOverviewSelectionDeferralActive = false
+        } else {
+            isGlobalCanvasOverviewSelectionDeferralActive = usesGlobalCanvasOverviewSeekThrottle
+        }
         flushDeferredPlaybackTimelineCacheInvalidationIfNeeded(reason: "timeline_scrub_started")
         flushDeferredPlayheadSnapCandidateRefreshIfNeeded(reason: "timeline_scrub_started")
         guard editableTimelineTotalFrames > 0 else { return }

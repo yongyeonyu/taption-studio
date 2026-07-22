@@ -950,8 +950,11 @@ extension ContentViewModel {
         // D3: during an intermediate global-canvas overview drag tick the
         // selected clip is a deferred-until-release root publish. The computed
         // synced clip is discarded here; the release tick republishes the final
-        // clip once through this same path with the flag cleared.
-        if isDeferringGlobalCanvasOverviewSelectionPublication {
+        // clip once through this same path with the flag cleared. rev428: the
+        // gate is the gesture-persistent computed property so a delayed async
+        // seek / time-observer callback (this runs from publishLivePlaybackPosition
+        // on the paused scrub tick) stays deferred too.
+        if shouldDeferGlobalCanvasOverviewSelectionPublication {
             #if DEBUG
             editingLatencyOverviewDeferredSelectionSuppressedCount += 1
             #endif

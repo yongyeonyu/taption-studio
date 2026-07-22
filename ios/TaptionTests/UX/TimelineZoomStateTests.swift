@@ -354,6 +354,34 @@ struct TimelineZoomStateTests {
         ) == .retainedSpineLeaf)
     }
 
+    @Test func spineEnabledPausedScrubSkipsLegacyRenderClockSync() {
+        // Spine on + non-interpolating (paused overview scrub): the retained
+        // spine clock already moves the CALayer leaf, so the legacy
+        // @StateObject render clock must NOT sync — its @Published
+        // interpolatedTime write would re-evaluate the whole Canvas body per
+        // scrub input (the D3 fan-out leak).
+        #expect(TimelineScrubPlayheadRoutePolicy.shouldSyncLegacyPlaybackRenderClock(
+            renderSpineEnabled: true,
+            isInterpolatingPlayback: false
+        ) == false)
+        // Spine off (A/B lane): the legacy @State clock is the only playhead
+        // driver and must keep syncing.
+        #expect(TimelineScrubPlayheadRoutePolicy.shouldSyncLegacyPlaybackRenderClock(
+            renderSpineEnabled: false,
+            isInterpolatingPlayback: false
+        ) == true)
+        // Actual / centered interpolating playback: the interpolating clock owns
+        // the frame and must run regardless of the spine flag.
+        #expect(TimelineScrubPlayheadRoutePolicy.shouldSyncLegacyPlaybackRenderClock(
+            renderSpineEnabled: true,
+            isInterpolatingPlayback: true
+        ) == true)
+        #expect(TimelineScrubPlayheadRoutePolicy.shouldSyncLegacyPlaybackRenderClock(
+            renderSpineEnabled: false,
+            isInterpolatingPlayback: true
+        ) == true)
+    }
+
     @Test func cancelPinchSettlesInteractionFlagWithoutChangingScale() {
         var state = TimelineZoomState()
         state.zoomToScale(3)

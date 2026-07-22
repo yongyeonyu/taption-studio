@@ -289,6 +289,131 @@ struct GlobalCanvasOverviewSelectionDeferralTests {
         #expect(model.videoState.currentFrame == releaseFrame)
     }
 
+    // MARK: - Delayed asynchronous callbacks (rev428)
+
+    /// The synchronous `defer` only spans the `scrubTimelineNavigation` call
+    /// stack. A periodic time-observer / settled-seek callback lands *after* it
+    /// clears (`syncPlaybackState → applyPlaybackTickState →
+    /// publishLivePlaybackPosition / syncPlaybackActiveSubtitleIfNeeded`). While
+    /// the overview preview gesture is still active these delayed callbacks must
+    /// stay deferred too, or the root selection republishes 1–3 times mid-drag.
+    @Test func delayedAsyncCallbackDuringOverviewGestureStaysDeferred() {
+        let fixture = makeFixture(sourceName: "d3-async-defer.mp4")
+        let model = fixture.model
+
+        // Drive intermediate overview ticks. After the last synchronous call
+        // returns the per-call flag is cleared but the gesture-persistent flag
+        // stays armed while a live preview frame exists.
+        for target in overviewDragFrames(count: 18) {
+            model.scrubTimelineNavigation(
+                toFrame: target, finished: false, timelineIsExpanded: true,
+                bypassesVADSnapping: true, usesGlobalCanvasOverviewSeekThrottle: true
+            )
+        }
+        #expect(model.isDeferringGlobalCanvasOverviewSelectionPublication == false)
+        #expect(model.isGlobalCanvasOverviewSelectionDeferralActive == true)
+        #expect(model.activeTimelineScrubPreviewFrame != nil)
+        #expect(model.shouldDeferGlobalCanvasOverviewSelectionPublication == true)
+
+        var subtitlePublishes = 0
+        var clipPublishes = 0
+        let subtitleCancellable = model.$selectedSubtitleID.dropFirst().sink { _ in subtitlePublishes += 1 }
+        let clipCancellable = model.$selectedNLEClipID.dropFirst().sink { _ in clipPublishes += 1 }
+        let suppressedBefore = model.editingLatencyOverviewDeferredSelectionSuppressedCount
+
+        // Simulate delayed async callbacks (the periodic time-observer sinks)
+        // landing on new subtitle + clip frames while the gesture is still active.
+        for i in [12, 20, 26] {
+            let lateFrame = FrameClockSync.frame(
+                for: fixture.subtitles[i].start + 0.1, fps: 30, mode: .nearest
+            )
+            let lateState = TimelinePlayerSync.synchronizedTimelineState(
+                from: model.silentVideoState, targetFrame: lateFrame
+            )
+            _ = model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: lateFrame)
+            model.publishLivePlaybackPosition(lateState, reason: "timeline_scrub_tick")
+        }
+
+        withExtendedLifetime((subtitleCancellable, clipCancellable)) {
+            // No root selection publish from the delayed callbacks.
+            #expect(subtitlePublishes == 0)
+            #expect(clipPublishes == 0)
+            // The persistent gate elided real pending publishes (not a no-op).
+            #expect(model.editingLatencyOverviewDeferredSelectionSuppressedCount > suppressedBefore)
+            // No cross-tick pending selection state armed by the async path.
+            #expect(model.pendingPlaybackSelectionSyncID == nil)
+        }
+    }
+
+    /// After the exact release the gesture-persistent flag is cleared and the
+    /// preview frame is nil. A late settled callback re-reporting the already
+    /// committed release frame must not republish the (already final) selection —
+    /// preventing a stale late double-publish.
+    @Test func lateCallbackAfterReleaseDoesNotRepublishFinalSelection() {
+        let fixture = makeFixture(sourceName: "d3-late-release.mp4")
+        let model = fixture.model
+        let releaseSeg = fixture.subtitles[10]
+        let releaseFrame = FrameClockSync.frame(for: releaseSeg.start + 0.2, fps: 30, mode: .nearest)
+
+        for target in overviewDragFrames(count: 12) {
+            model.scrubTimelineNavigation(
+                toFrame: target, finished: false, timelineIsExpanded: true,
+                bypassesVADSnapping: true, usesGlobalCanvasOverviewSeekThrottle: true
+            )
+        }
+        model.scrubTimelineNavigation(
+            toFrame: releaseFrame, finished: true, timelineIsExpanded: true,
+            bypassesVADSnapping: true, usesGlobalCanvasOverviewSeekThrottle: true
+        )
+        #expect(model.selectedSubtitleID == releaseSeg.id)
+        #expect(model.isGlobalCanvasOverviewSelectionDeferralActive == false)
+        #expect(model.activeTimelineScrubPreviewFrame == nil)
+        #expect(model.shouldDeferGlobalCanvasOverviewSelectionPublication == false)
+
+        var subtitlePublishes = 0
+        var clipPublishes = 0
+        let subtitleCancellable = model.$selectedSubtitleID.dropFirst().sink { _ in subtitlePublishes += 1 }
+        let clipCancellable = model.$selectedNLEClipID.dropFirst().sink { _ in clipPublishes += 1 }
+
+        // A settled time-observer callback re-reporting the committed release
+        // frame after the gesture ended.
+        let committed = TimelinePlayerSync.synchronizedTimelineState(
+            from: model.silentVideoState, targetFrame: releaseFrame
+        )
+        _ = model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: releaseFrame)
+        model.publishLivePlaybackPosition(committed, reason: "timeline_scrub_tick")
+
+        withExtendedLifetime((subtitleCancellable, clipCancellable)) {
+            // The release already committed the final selection; no republish.
+            #expect(subtitlePublishes == 0)
+            #expect(clipPublishes == 0)
+        }
+    }
+
+    /// Non-overview transition mid-gesture clears the persistent flag so a
+    /// following delayed callback publishes live again (detailed lane semantics).
+    @Test func nonOverviewTransitionClearsPersistentDeferral() {
+        let fixture = makeFixture(sourceName: "d3-nonoverview-transition.mp4")
+        let model = fixture.model
+
+        for target in overviewDragFrames(count: 10) {
+            model.scrubTimelineNavigation(
+                toFrame: target, finished: false, timelineIsExpanded: true,
+                bypassesVADSnapping: true, usesGlobalCanvasOverviewSeekThrottle: true
+            )
+        }
+        #expect(model.isGlobalCanvasOverviewSelectionDeferralActive == true)
+
+        // Transition to detailed (non-overview) navigation without finishing.
+        model.scrubTimelineNavigation(
+            toFrame: overviewDragFrames(count: 10).last!, finished: false,
+            timelineIsExpanded: true, bypassesVADSnapping: true,
+            usesGlobalCanvasOverviewSeekThrottle: false
+        )
+        // The persistent overview deferral is dropped on the non-overview tick.
+        #expect(model.isGlobalCanvasOverviewSelectionDeferralActive == false)
+    }
+
     // MARK: - Fixture
 
     private struct Fixture {

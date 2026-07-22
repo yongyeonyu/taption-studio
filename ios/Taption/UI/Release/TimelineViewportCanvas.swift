@@ -1504,12 +1504,24 @@ struct TimelineViewportCanvas<Content: View>: View {
                     )
                 }
                 configurePlaybackRenderClock(viewportWidth: layout.viewportWidth)
-                let shouldStartRenderClock = !TimelineRenderPerformanceTuning.shouldDeferPlaybackRenderClockStart()
-                playbackRenderClock.sync(
-                    videoState: updatedState,
-                    totalFrames: totalFrames,
-                    isPlaying: isInterpolatingPlayback && shouldStartRenderClock
-                )
+                // PR20 D3 rev428: skip the legacy render-clock sync for a
+                // spine-enabled non-interpolating paused scrub tick. The retained
+                // spineRenderClock already moved the CALayer leaf above; the
+                // legacy clock's @Published interpolatedTime write would otherwise
+                // re-evaluate the whole Canvas body per input (the D3 leak). With
+                // the spine off (A/B lane) or during actual/centered interpolating
+                // playback the legacy clock still owns the frame and must sync.
+                if TimelineScrubPlayheadRoutePolicy.shouldSyncLegacyPlaybackRenderClock(
+                    renderSpineEnabled: TimelineRenderSpinePolicy.isEnabled,
+                    isInterpolatingPlayback: isInterpolatingPlayback
+                ) {
+                    let shouldStartRenderClock = !TimelineRenderPerformanceTuning.shouldDeferPlaybackRenderClockStart()
+                    playbackRenderClock.sync(
+                        videoState: updatedState,
+                        totalFrames: totalFrames,
+                        isPlaying: isInterpolatingPlayback && shouldStartRenderClock
+                    )
+                }
             }
         }
     }

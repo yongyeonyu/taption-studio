@@ -579,7 +579,10 @@ extension ContentViewModel {
         // cross-tick state) — the release tick republishes the final selection
         // once through the normal path with the flag cleared. Projection and
         // marker bookkeeping in `syncPlaybackActiveSubtitleIfNeeded` still runs.
-        if isDeferringGlobalCanvasOverviewSelectionPublication {
+        // rev428: the gesture-persistent computed gate also suppresses delayed
+        // async time-observer callbacks that reach here after the synchronous
+        // tick's defer already cleared the per-call flag.
+        if shouldDeferGlobalCanvasOverviewSelectionPublication {
             #if DEBUG
             editingLatencyOverviewDeferredSelectionSuppressedCount += 1
             #endif

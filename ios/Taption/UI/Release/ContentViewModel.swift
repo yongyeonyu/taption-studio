@@ -360,6 +360,28 @@ final class ContentViewModel: ObservableObject {
     /// Waveform scrub and detailed timeline navigation never set it, so their
     /// live selection semantics are unchanged.
     var isDeferringGlobalCanvasOverviewSelectionPublication = false
+    /// PR20 D3 rev428: the synchronous flag above only covers the
+    /// `scrubTimelineNavigation` call stack. Asynchronous seek / periodic
+    /// time-observer callbacks (`syncPlaybackState → applyPlaybackTickState →
+    /// publishLivePlaybackPosition / syncPlaybackActiveSubtitleIfNeeded`) arrive
+    /// *after* the synchronous `defer` cleared it and would republish the root
+    /// selection 1–3 times per gesture. This gesture-persistent flag stays set
+    /// for the whole active overview preview so those delayed callbacks stay
+    /// deferred too. It is armed on an intermediate overview tick, cleared before
+    /// the exact release (so the final selection publishes exactly once), and
+    /// cleared safely whenever the scrub preview ends (cancel, playback toggle,
+    /// media swap, or a non-overview transition) via
+    /// `activeTimelineScrubPreviewFrame`'s `didSet`.
+    var isGlobalCanvasOverviewSelectionDeferralActive = false
+    /// Unified gate for the two root selection publish points. Deferred while the
+    /// synchronous overview tick runs OR while a gesture-persistent overview
+    /// preview is active (guarded by a live scrub-preview frame so a stale flag
+    /// can never suppress selection once the preview cleared).
+    var shouldDeferGlobalCanvasOverviewSelectionPublication: Bool {
+        isDeferringGlobalCanvasOverviewSelectionPublication
+            || (isGlobalCanvasOverviewSelectionDeferralActive
+                && activeTimelineScrubPreviewFrame != nil)
+    }
     #if DEBUG
     var editingLatencyVideoStatePublishCount = 0
     var editingLatencyMidScrubVideoStatePublishCount = 0
@@ -860,7 +882,17 @@ final class ContentViewModel: ObservableObject {
     var waveformSeekCoalescer = TimelineScrubSeekCoalescer()
     var timelineNavigationSeekCoalescer = TimelineScrubSeekCoalescer()
     var timelineNavigationCoalescedPreviewCount = 0
-    var activeTimelineScrubPreviewFrame: Int?
+    var activeTimelineScrubPreviewFrame: Int? {
+        didSet {
+            // PR20 D3 rev428: the overview preview gesture ended (release, cancel,
+            // playback toggle, or media swap all clear this). Drop the persistent
+            // async selection-deferral so late callbacks after the preview publish
+            // normally and no stale gate lingers.
+            if activeTimelineScrubPreviewFrame == nil {
+                isGlobalCanvasOverviewSelectionDeferralActive = false
+            }
+        }
+    }
     var photoLibraryVideoLoadRequestID = UUID()
     var activeImportSecurityScopedURLs: [URL] = []
     var activeCompanionFolderAccesses: [ResolvedCompanionFolderAccess] = []
