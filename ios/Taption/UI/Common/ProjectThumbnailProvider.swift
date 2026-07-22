@@ -314,13 +314,12 @@ nonisolated enum ProjectBrowserVideoPathResolver {
             return sourcePath
         }
 
-        if let documentsURL,
-           let documentsRange = sourcePath.range(of: "/Documents/") {
-            let relativePath = String(sourcePath[documentsRange.upperBound...])
-            let relocated = documentsURL.appendingPathComponent(relativePath).standardizedFileURL.path
-            if fileManager.fileExists(atPath: relocated) {
-                return relocated
-            }
+        if let relocated = relocatedApplicationContainerDocumentsPath(
+            forStaleAbsolutePath: sourcePath,
+            documentsURL: documentsURL,
+            fileManager: fileManager
+        ) {
+            return relocated
         }
 
         if sourcePath.contains(".app/") {
@@ -332,6 +331,68 @@ nonisolated enum ProjectBrowserVideoPathResolver {
             }
         }
         return nil
+    }
+
+    /// rev431 atomic G — the shared, fail-closed "stale app-container Documents"
+    /// media relocator reused by BOTH the project-browser poster resolver above
+    /// and the project-open playback recovery (`ContentViewModel`
+    /// `healingStaleApplicationContainerDocumentsClips`).
+    ///
+    /// iOS mints a fresh Data-container UUID on every reinstall, so a project that
+    /// persisted an absolute
+    /// `…/Containers/Data/Application/<OLD-UUID>/Documents/<relative>` media path
+    /// can no longer open that file after reinstall even though the identical
+    /// `<relative>` file survives under the NEW container's Documents (project
+    /// bundles restore their media into the current Documents). This maps the OLD
+    /// absolute path to the current one by its Documents-relative tail and returns
+    /// it only when that exact file exists now.
+    ///
+    /// Fail-closed (returns `nil`) for every non-app-container-Documents input:
+    /// - no `/Containers/Data/Application/` marker → external / iCloud / Files
+    ///   provider / a non-container absolute path (and `ph://`, which is not a path);
+    /// - the container subpath is `Library/`, `Library/Caches/` or `tmp/` (no
+    ///   `/Documents/` directly under the container UUID) → Library/Caches;
+    /// - the segment between `Application/` and `/Documents/` is not a single
+    ///   component (a garbled/nested tree, or a `/Documents/` nested under
+    ///   Library/Caches) → ambiguous;
+    /// - an empty Documents-relative tail, or a relocation that escapes the current
+    ///   Documents directory (`../`);
+    /// - the relocated file does not exist on disk now → absent.
+    static func relocatedApplicationContainerDocumentsPath(
+        forStaleAbsolutePath sourcePath: String,
+        documentsURL: URL? = FileManager.default.urls(
+            for: .documentDirectory,
+            in: .userDomainMask
+        ).first,
+        fileManager: FileManager = .default
+    ) -> String? {
+        guard let documentsURL else { return nil }
+        // App-container marker: reject external / non-container absolute paths.
+        guard let applicationRange = sourcePath.range(of: "/Containers/Data/Application/") else {
+            return nil
+        }
+        let containerSubpath = sourcePath[applicationRange.upperBound...]
+        // The container subpath must be `<UUID>/Documents/<relative>`. A path with
+        // no `/Documents/` under the container UUID is Library/Caches/tmp — fail closed.
+        guard let documentsRange = containerSubpath.range(of: "/Documents/") else {
+            return nil
+        }
+        // The segment between `Application/` and `/Documents/` must be exactly the
+        // container UUID (one path component). A `/` here means `/Documents/` sits
+        // under Library/Caches/etc. or a nested tree — ambiguous, fail closed.
+        let containerID = containerSubpath[..<documentsRange.lowerBound]
+        guard !containerID.isEmpty, !containerID.contains("/") else { return nil }
+        let relativePath = String(containerSubpath[documentsRange.upperBound...])
+        guard !relativePath.isEmpty else { return nil }
+        let relocated = documentsURL
+            .appendingPathComponent(relativePath)
+            .standardizedFileURL
+        // Confinement: the standardized relocation must stay inside the current
+        // Documents directory (reject `../` escapes) before trusting the file.
+        let documentsPrefix = documentsURL.standardizedFileURL.path
+        guard relocated.path.hasPrefix(documentsPrefix + "/") else { return nil }
+        guard fileManager.fileExists(atPath: relocated.path) else { return nil }
+        return relocated.path
     }
 }
 

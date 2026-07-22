@@ -613,7 +613,13 @@ extension ContentViewModel {
     func applyOpenedFCPXMLProject(_ plan: FCPXMLProjectOpenPlan) {
         let url = plan.url
         let fps = plan.fps
-        let clips = plan.clips
+        // rev431 atomic G: before deriving the primary media / building the player,
+        // relocate any stale app-container `/Documents/` clip source (a reinstall
+        // mints a new container UUID) onto the current Documents file. The primary
+        // media below is derived from `clips.first`, and `replaceNLETimeline` leases
+        // every clip source, so healing the whole array here keeps the primary and
+        // all matching clip URLs coherent (a same-source split stays one identity).
+        let clips = healingStaleApplicationContainerDocumentsClips(plan.clips)
         let assetState = plan.assetState
         let projectUserSettings = plan.projectUserSettings
         let totalFrames = max(0, clips.map(\.timelineEndFrame).max() ?? 0)

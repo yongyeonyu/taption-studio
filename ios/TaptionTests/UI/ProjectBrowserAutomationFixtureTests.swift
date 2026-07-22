@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Testing
 @testable import Taption
@@ -175,5 +176,151 @@ import Testing
         )
 
         #expect(resolved == relocatedVideoURL.standardizedFileURL.path)
+    }
+
+    // MARK: - rev431 atomic G: stale app-container Documents media relocation
+
+    @Test func relocatorMapsStaleApplicationContainerDocumentsSourceToCurrentDocuments() throws {
+        let documentsURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+            .appendingPathComponent("Documents", isDirectory: true)
+        let relocated = documentsURL
+            .appendingPathComponent("clips", isDirectory: true)
+            .appendingPathComponent("master.mov")
+        try FileManager.default.createDirectory(
+            at: relocated.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        defer { try? FileManager.default.removeItem(at: documentsURL.deletingLastPathComponent()) }
+        try Data().write(to: relocated)
+
+        let stale = "/var/mobile/Containers/Data/Application/OLD-UUID/Documents/clips/master.mov"
+        let resolved = ProjectBrowserVideoPathResolver.relocatedApplicationContainerDocumentsPath(
+            forStaleAbsolutePath: stale,
+            documentsURL: documentsURL,
+            fileManager: .default
+        )
+
+        #expect(resolved == relocated.standardizedFileURL.path)
+    }
+
+    @Test func relocatorFailsClosedForLibraryCachesExternalAmbiguousEscapeAndAbsentSources() throws {
+        let documentsURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+            .appendingPathComponent("Documents", isDirectory: true)
+        try FileManager.default.createDirectory(at: documentsURL, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: documentsURL.deletingLastPathComponent()) }
+
+        func resolve(_ path: String) -> String? {
+            ProjectBrowserVideoPathResolver.relocatedApplicationContainerDocumentsPath(
+                forStaleAbsolutePath: path,
+                documentsURL: documentsURL,
+                fileManager: .default
+            )
+        }
+
+        // Library / Caches container subpaths carry no `/Documents/` under the UUID.
+        #expect(resolve("/var/mobile/Containers/Data/Application/OLD/Library/master.mov") == nil)
+        #expect(resolve("/var/mobile/Containers/Data/Application/OLD/Library/Caches/master.mov") == nil)
+        // External / Files-provider: has `/Documents/` but no app-container marker.
+        #expect(resolve("/Users/someone/Documents/master.mov") == nil)
+        // Ambiguous: the segment before `/Documents/` is not a single container UUID
+        // (a `/Documents/` nested under Library/Caches).
+        #expect(resolve("/var/mobile/Containers/Data/Application/OLD/Library/Caches/Documents/master.mov") == nil)
+        // Escape: `../` must not leave the current Documents directory.
+        #expect(resolve("/var/mobile/Containers/Data/Application/OLD/Documents/../Library/master.mov") == nil)
+        // Absent: correct app-container Documents shape but no such file exists now.
+        #expect(resolve("/var/mobile/Containers/Data/Application/OLD/Documents/missing/master.mov") == nil)
+    }
+
+    @Test func healCoreResolvesOncePerUniqueSourceAndHealsAll314MatchingClips() {
+        let staleSource = URL(
+            fileURLWithPath: "/var/mobile/Containers/Data/Application/OLD/Documents/clips/master.mov"
+        )
+        let relocatedSource = URL(
+            fileURLWithPath: "/var/mobile/Containers/Data/Application/NEW/Documents/clips/master.mov"
+        )
+        let sharedInstanceID = "instance-shared"
+        let clipCount = 314
+        var clips: [AISSProjectMappedClip] = (0..<clipCount).map { index in
+            AISSProjectMappedClip(
+                id: "clip_\(index)",
+                order: index,
+                kind: .video,
+                sourceURL: staleSource,
+                displayName: "master.mov",
+                timelineStartFrame: index * 30,
+                timelineEndFrame: (index + 1) * 30,
+                timelineStart: Double(index),
+                timelineEnd: Double(index + 1),
+                sourceFrameCount: 30,
+                sourceDuration: 1,
+                sourceStartFrame: index * 30,
+                sourceEndFrame: (index + 1) * 30,
+                sourceMediaFrameCount: clipCount * 30,
+                fps: 30,
+                sourceSize: CGSize(width: 1920, height: 1080),
+                sourceInstanceID: sharedInstanceID
+            )
+        }
+        // Fail-closed siblings that must stay untouched: a Photos source (not a
+        // file URL, so it never reaches the resolver) and a generated nil source.
+        clips.append(
+            AISSProjectMappedClip(
+                id: "clip_photos",
+                order: clipCount,
+                kind: .video,
+                sourceURL: URL(string: "ph:///PHOTO%2DID"),
+                displayName: "Camera Roll.mov",
+                timelineStartFrame: clipCount * 30,
+                timelineEndFrame: (clipCount + 1) * 30,
+                timelineStart: Double(clipCount),
+                timelineEnd: Double(clipCount + 1),
+                sourceFrameCount: 30,
+                sourceDuration: 1,
+                fps: 30,
+                sourceSize: CGSize(width: 1920, height: 1080)
+            )
+        )
+        clips.append(
+            AISSProjectMappedClip(
+                id: "clip_nil",
+                order: clipCount + 1,
+                kind: .video,
+                sourceURL: nil,
+                displayName: "Generated",
+                timelineStartFrame: (clipCount + 1) * 30,
+                timelineEndFrame: (clipCount + 2) * 30,
+                timelineStart: Double(clipCount + 1),
+                timelineEnd: Double(clipCount + 2),
+                sourceFrameCount: 30,
+                sourceDuration: 1,
+                fps: 30,
+                sourceSize: nil
+            )
+        )
+
+        var relocateInvocations: [String] = []
+        let result = ContentViewModel.healingStaleApplicationContainerDocumentsClips(clips) { sourceURL in
+            relocateInvocations.append(sourceURL.standardizedFileURL.path)
+            return sourceURL.standardizedFileURL.path == staleSource.standardizedFileURL.path
+                ? relocatedSource
+                : nil
+        }
+
+        // Resolve EXACTLY once per unique source: all 314 share one file source;
+        // the ph:// source is not a file URL and never reaches the resolver.
+        #expect(relocateInvocations == [staleSource.standardizedFileURL.path])
+        #expect(result.resolvedSourceCount == 1)
+        #expect(result.relocatedSourceCount == 1)
+        #expect(result.healedClipCount == clipCount)
+        // Every same-source clip healed coherently to the SAME relocated URL, with
+        // its shared split lineage preserved.
+        let healedVideoClips = Array(result.clips.prefix(clipCount))
+        #expect(healedVideoClips.allSatisfy { $0.sourceURL == relocatedSource })
+        #expect(healedVideoClips.allSatisfy { $0.sourceInstanceID == sharedInstanceID })
+        // Fail-closed siblings unchanged.
+        #expect(result.clips[clipCount].sourceURL == URL(string: "ph:///PHOTO%2DID"))
+        #expect(result.clips[clipCount + 1].sourceURL == nil)
     }
 }
