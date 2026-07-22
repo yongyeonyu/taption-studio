@@ -43,6 +43,7 @@ nonisolated enum FinalCutProjectBundleExport {
     nonisolated enum BundleError: LocalizedError, Equatable {
         case writeFailed(String)
         case zipFailed(String)
+        case missingMedia(String)
 
         var errorDescription: String? {
             switch self {
@@ -50,6 +51,8 @@ nonisolated enum FinalCutProjectBundleExport {
                 return "Final Cut Pro bundle write failed: \(reason)"
             case .zipFailed(let reason):
                 return "Final Cut Pro bundle zip failed: \(reason)"
+            case .missingMedia(let filename):
+                return "Final Cut Pro bundle media is missing: \(filename)"
             }
         }
     }
@@ -93,8 +96,7 @@ nonisolated enum FinalCutProjectBundleExport {
                 seen.insert(file.bundleFilename)
 
                 guard fileManager.fileExists(atPath: file.sourceURL.path) else {
-                    missing.append(file.bundleFilename)
-                    continue
+                    throw BundleError.missingMedia(file.bundleFilename)
                 }
                 let destination = mediaDir.appendingPathComponent(file.bundleFilename)
                 try? fileManager.removeItem(at: destination)

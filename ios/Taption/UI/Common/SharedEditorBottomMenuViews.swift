@@ -110,7 +110,6 @@ struct BottomMenuBarView: View {
     var onToggleEditMode: (() -> Void)? = nil
     let onSaveSRT: () -> Void
     let onExportFCPXML: (FinalCutProjectExportVideoMode) -> Void
-    var onExportFinalCutBundle: () -> Void = {}
     let onExportLuma: () -> Void
     var onExportYouTubeChapters: () -> Void = {}
     let onStyle: () -> Void
@@ -168,7 +167,6 @@ struct BottomMenuBarView: View {
                     onToggleEditMode: onToggleEditMode,
                     onSaveSRT: onSaveSRT,
                     onExportFCPXML: onExportFCPXML,
-                    onExportFinalCutBundle: onExportFinalCutBundle,
                     onExportLuma: onExportLuma,
                     onExportYouTubeChapters: onExportYouTubeChapters,
                     onStyle: onStyle,
@@ -218,7 +216,6 @@ struct BottomMenuBarView: View {
                     onToggleEditMode: onToggleEditMode,
                     onSaveSRT: onSaveSRT,
                     onExportFCPXML: onExportFCPXML,
-                    onExportFinalCutBundle: onExportFinalCutBundle,
                     onExportLuma: onExportLuma,
                     onExportYouTubeChapters: onExportYouTubeChapters,
                     onStyle: onStyle,

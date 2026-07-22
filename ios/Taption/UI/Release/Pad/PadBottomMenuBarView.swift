@@ -50,7 +50,6 @@ struct PadBottomMenuBarView: View {
     var onToggleEditMode: (() -> Void)? = nil
     let onSaveSRT: () -> Void
     let onExportFCPXML: (FinalCutProjectExportVideoMode) -> Void
-    var onExportFinalCutBundle: () -> Void = {}
     let onExportLuma: () -> Void
     var onExportYouTubeChapters: () -> Void = {}
     let onStyle: () -> Void
@@ -229,9 +228,6 @@ struct PadBottomMenuBarView: View {
 
     private var fcpxmlMenu: some View {
         Menu {
-            Button(uiText(AppUIStrings.finalCutBundleExportMenuTitle)) {
-                onExportFinalCutBundle()
-            }
             Button(uiText(AppUIStrings.fcpxmlExportIPadMenuTitle)) {
                 onExportFCPXML(.ipad)
             }

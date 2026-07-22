@@ -35,7 +35,11 @@ extension ContentViewModel {
         // starts in the same cycle as the overlay teardown (owner: "출력 눌러도
         // 반응 없음").
         DispatchQueue.main.async { [weak self] in
-            self?.requestFCPXMLExport(videoMode: mode)
+            if mode == .macbook {
+                self?.requestFinalCutBundleExport()
+            } else {
+                self?.requestFCPXMLExport(videoMode: mode)
+            }
         }
     }
 

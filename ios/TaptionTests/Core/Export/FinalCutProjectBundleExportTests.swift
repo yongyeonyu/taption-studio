@@ -49,7 +49,7 @@ struct FinalCutProjectBundleExportTests {
         #expect(result.zipURL.lastPathComponent == "My Project.zip")
     }
 
-    @Test func makeBundleSkipsMissingSourceMediaWithoutFailing() throws {
+    @Test func makeBundleFailsClosedWhenSourceMediaIsMissing() throws {
         let fm = FileManager.default
         let work = try makeTempDir()
         defer { try? fm.removeItem(at: work) }
@@ -58,17 +58,15 @@ struct FinalCutProjectBundleExportTests {
         try Data("x".utf8).write(to: present)
         let absent = work.appendingPathComponent("gone.mov") // never created
 
-        let result = try FinalCutProjectBundleExport.makeBundle(
-            name: "P",
-            fcpxml: "<fcpxml/>",
-            srt: nil,
-            media: [.init(sourceURL: present), .init(sourceURL: absent)],
-            into: work
-        )
-
-        #expect(result.copiedMediaCount == 1)
-        #expect(result.skippedMissingMedia == ["gone.mov"])
-        #expect(fm.fileExists(atPath: result.zipURL.path))
+        #expect(throws: FinalCutProjectBundleExport.BundleError.missingMedia("gone.mov")) {
+            _ = try FinalCutProjectBundleExport.makeBundle(
+                name: "P",
+                fcpxml: "<fcpxml/>",
+                srt: nil,
+                media: [.init(sourceURL: present), .init(sourceURL: absent)],
+                into: work
+            )
+        }
     }
 
     @Test func emitterAndBundleAgreeOnRelativeMediaPaths() throws {

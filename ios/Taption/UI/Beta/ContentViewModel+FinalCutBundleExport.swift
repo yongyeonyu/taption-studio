@@ -177,8 +177,7 @@ extension ContentViewModel {
                 suggestedName: clip.displayName,
                 into: directory
             ) else {
-                // No resolvable media (neither a readable file nor a Photos asset).
-                continue
+                throw FinalCutProjectBundleExport.BundleError.missingMedia(clip.displayName)
             }
             resolved.append(
                 FinalCutProjectExportClip(
@@ -204,7 +203,7 @@ extension ContentViewModel {
             suggestedName: video.displayName,
             into: directory
         ) else {
-            return video
+            throw FinalCutProjectBundleExport.BundleError.missingMedia(video.displayName)
         }
         return FinalCutProjectExportVideo(
             fileURL: resolvedURL,

@@ -1105,7 +1105,7 @@ extension EditorCanvasView {
                 },
                 isVoiceEnabled: featureAccessSnapshot.voiceTools.isEnabled,
                 showsVoiceMenu: featureAccessSnapshot.voiceTools.isVisible,
-                showsFCPXMLMenu: true, // paid app → Final Cut Pro export always available
+                showsFCPXMLMenu: featureAccessSnapshot.finalCutProjectExport.isVisible,
                 showsLumaMenu: featureAccessSnapshot.lumaTools.isVisible,
                 showsYouTubeChaptersMenu: showsYouTubeChaptersMenu,
                 isVoiceScriptModeActive: voiceScriptState.isActive
@@ -1190,14 +1190,6 @@ extension EditorCanvasView {
                     }
                     persistCurrentTimelineWorkspace()
                     onExportFCPXML(mode)
-                },
-                onExportFinalCutBundle: {
-                    cancelVoiceInputPanels()
-                    onStopVoiceScriptAuthoring()
-                    pendingSubtitleSelectionAction = nil
-                    activeSubtitleSelectionMove = nil
-                    persistCurrentTimelineWorkspace()
-                    onExportFinalCutBundle()
                 },
                 onExportLuma: {
                     cancelVoiceInputPanels()
@@ -1287,7 +1279,7 @@ extension EditorCanvasView {
                 persistCurrentTimelineWorkspace()
                 onSaveSRT()
             },
-            showsFCPXMLMenu: true, // paid app → Final Cut Pro export always available
+            showsFCPXMLMenu: featureAccessSnapshot.finalCutProjectExport.isVisible,
             onExportFCPXML: { mode in
                 preparePhoneMainMenuAction()
                 guard isPremiumActive else {
@@ -1296,11 +1288,6 @@ extension EditorCanvasView {
                 }
                 persistCurrentTimelineWorkspace()
                 onExportFCPXML(mode)
-            },
-            onExportFinalCutBundle: {
-                preparePhoneMainMenuAction()
-                persistCurrentTimelineWorkspace()
-                onExportFinalCutBundle()
             },
             showsLumaMenu: featureAccessSnapshot.lumaTools.isVisible,
             onExportLuma: {
