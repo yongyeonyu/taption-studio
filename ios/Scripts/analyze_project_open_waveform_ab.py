@@ -1071,6 +1071,22 @@ def _find_device_entry(listing_json: Any, device_id: str) -> dict[str, Any] | No
     return None
 
 
+def _devicectl_outcome(payload: Any) -> str | None:
+    """The structured success marker shared by every `devicectl ... --json-output`
+    receipt (jsonVersion 3): info.outcome. A successful operation reports 'success'."""
+    if not isinstance(payload, dict):
+        return None
+    outcome = (payload.get("info") or {}).get("outcome")
+    return outcome if isinstance(outcome, str) else None
+
+
+def _devicectl_device(payload: Any) -> Any:
+    """result.deviceIdentifier — the exact device the operation ran against."""
+    if not isinstance(payload, dict):
+        return None
+    return (payload.get("result") or {}).get("deviceIdentifier")
+
+
 def check_physical_provenance(manifest: dict[str, Any], resolve, failures: list[str]) -> dict[str, Any]:
     """rev18 physical-USB gate. In production the run must carry STRUCTURED devicectl JSON
     receipts bound to the connected device and this run — a plain text echo or a merely
@@ -1143,15 +1159,44 @@ def check_physical_provenance(manifest: dict[str, Any], resolve, failures: list[
                 "device listing JSON"
             )
         else:
-            transport = (entry.get("connectionProperties") or {}).get("transportType")
-            if not isinstance(transport, str) or not transport.strip():
+            # rev19: a non-empty transportType string is NOT enough — a network/companion
+            # link, a disconnected tunnel or a SIMULATED device could all carry one. The
+            # connected acceptance device must be a WIRED, CONNECTED, PHYSICAL device.
+            conn = entry.get("connectionProperties") or {}
+            hw = entry.get("hardwareProperties") or {}
+            transport = conn.get("transportType")
+            tunnel = conn.get("tunnelState")
+            reality = hw.get("reality")
+            evidence["transport_type"] = transport
+            evidence["tunnel_state"] = tunnel
+            evidence["reality"] = reality
+            # Preserve the exact matched structured record so the report retains the
+            # provenance evidence rather than a boolean.
+            evidence["device_record"] = {
+                "identifier": entry.get("identifier"),
+                "connectionProperties": conn,
+                "hardwareProperties": {
+                    k: hw.get(k) for k in ("reality", "udid", "serialNumber", "deviceType")
+                    if hw.get(k) is not None
+                },
+                "deviceProperties": entry.get("deviceProperties"),
+            }
+            if not isinstance(transport, str) or transport.strip().lower() != "wired":
                 failures.append(
-                    "physical provenance: no host USB transport evidence "
-                    "(connectionProperties.transportType) for the connected device"
+                    "physical provenance: connected device transportType="
+                    f"{transport!r} is not host USB 'wired'"
                 )
-            else:
-                evidence["transport_type"] = transport
-                evidence["tunnel_state"] = (entry.get("connectionProperties") or {}).get("tunnelState")
+            if not isinstance(tunnel, str) or tunnel.strip().lower() != "connected":
+                failures.append(
+                    "physical provenance: connected device tunnelState="
+                    f"{tunnel!r} is not 'connected'"
+                )
+            if not isinstance(reality, str) or reality.strip().lower() != "physical":
+                failures.append(
+                    "physical provenance: connected device hardwareProperties.reality="
+                    f"{reality!r} is not 'physical' (a simulated device is not a physical "
+                    "acceptance)"
+                )
 
     def parsed_json(rel: str) -> Any:
         path = resolve(rel)
@@ -1173,7 +1218,8 @@ def check_physical_provenance(manifest: dict[str, Any], resolve, failures: list[
     for run in manifest.get("runs", []):
         idx = run.get("index")
         run_ev: dict[str, Any] = {}
-        # (3) Structured launch receipt with an integer PID.
+        # (3) Structured launch receipt: a successful devicectl launch outcome, bound to
+        # THIS acceptance device, carrying a positive integer PID.
         launch = parsed_json(f"run-{idx}/device-launch.json")
         launch_pid = None
         if not isinstance(launch, dict):
@@ -1182,6 +1228,17 @@ def check_physical_provenance(manifest: dict[str, Any], resolve, failures: list[
                 "device-launch.json"
             )
         else:
+            if _devicectl_outcome(launch) != "success":
+                failures.append(
+                    f"physical provenance (run {idx}): device-launch.json outcome="
+                    f"{_devicectl_outcome(launch)!r} is not a successful devicectl launch"
+                )
+            launch_device = _devicectl_device(launch)
+            if launch_device is not None and str(launch_device) != device_id:
+                failures.append(
+                    f"physical provenance (run {idx}): device-launch.json ran against device "
+                    f"{launch_device!r} != acceptance device {device_id!r}"
+                )
             launch_pid = ((launch.get("result") or {}).get("process") or {}).get("processIdentifier")
             if not _is_int(launch_pid) or launch_pid <= 0:
                 failures.append(
@@ -1191,8 +1248,11 @@ def check_physical_provenance(manifest: dict[str, Any], resolve, failures: list[
                 launch_pid = None
         run_ev["launch_pid"] = launch_pid
 
-        # (4) Terminate receipt bound to the SAME run: PID matches the launch PID and the
-        # bundle id is the acceptance bundle. (Existence/ack/status is gated in check_run.)
+        # (4) Terminate receipt bound to the SAME run. The host-authored
+        # device-terminate-result.json (folded as host_terminate) is a shell-exit summary; it
+        # is NOT proof of a real devicectl termination. rev19 parses the RAW
+        # `device-terminate.json` and requires a successful devicectl outcome against THIS
+        # device whose terminated processIdentifier matches the launched PID.
         host_terminate = run.get("host_terminate")
         if isinstance(host_terminate, dict):
             term_pid = host_terminate.get("pid")
@@ -1207,13 +1267,119 @@ def check_physical_provenance(manifest: dict[str, Any], resolve, failures: list[
                     f"physical provenance (run {idx}): terminate PID {term_pid} does not match "
                     f"the launched PID {launch_pid} (launch/terminate are not the same process)"
                 )
+        term_raw = parsed_json(f"run-{idx}/device-terminate.json")
+        if not isinstance(term_raw, dict):
+            failures.append(
+                f"physical provenance (run {idx}): missing/unparseable RAW device-terminate.json "
+                "(a host-authored device-terminate-result.json is not a devicectl receipt)"
+            )
+        else:
+            if _devicectl_outcome(term_raw) != "success":
+                failures.append(
+                    f"physical provenance (run {idx}): device-terminate.json outcome="
+                    f"{_devicectl_outcome(term_raw)!r} is not a successful devicectl terminate"
+                )
+            term_device = _devicectl_device(term_raw)
+            if term_device is not None and str(term_device) != device_id:
+                failures.append(
+                    f"physical provenance (run {idx}): device-terminate.json ran against device "
+                    f"{term_device!r} != acceptance device {device_id!r}"
+                )
+            raw_term_pid = ((term_raw.get("result") or {}).get("process") or {}).get("processIdentifier")
+            run_ev["terminate_raw_pid"] = raw_term_pid
+            if launch_pid is not None and (not _is_int(raw_term_pid) or raw_term_pid != launch_pid):
+                failures.append(
+                    f"physical provenance (run {idx}): device-terminate.json terminated PID "
+                    f"{raw_term_pid!r} does not match the launched PID {launch_pid} "
+                    "(launch/terminate are not the same process on this device)"
+                )
 
-        # (5) The build launch carries the parsed installed-app readback bound to the
-        # acceptance bundle + version, plus raw build/install outcomes.
+        # (5) The build launch carries STRUCTURED build + install outcomes plus the parsed
+        # installed-app readback. rev19: a non-empty log is not an outcome — the machine-
+        # readable xcodebuild receipt must report exit 0 with a BUILD SUCCEEDED marker and no
+        # BUILD FAILED text, and the devicectl install must be a parsed successful outcome on
+        # THIS device installing THIS bundle.
         if idx == 1:
+            # --- Build receipt: xcodebuild exit/status + BUILD SUCCEEDED marker -----------
             require_raw(f"run-{idx}/device-build.log", idx)
-            require_raw(f"run-{idx}/device-install.log", idx)
+            build_receipt = parsed_json(f"run-{idx}/device-build.log.json")
+            if not isinstance(build_receipt, dict):
+                failures.append(
+                    f"physical provenance (run {idx}): missing/unparseable machine-readable "
+                    "build receipt device-build.log.json"
+                )
+            elif build_receipt.get("exit_status") != 0:
+                failures.append(
+                    f"physical provenance (run {idx}): build receipt exit_status="
+                    f"{build_receipt.get('exit_status')!r} is not 0 (the build did not succeed)"
+                )
+            build_log_path = resolve(f"run-{idx}/device-build.log")
+            if build_log_path.exists():
+                build_text = build_log_path.read_text(encoding="utf-8", errors="replace")
+                if "BUILD FAILED" in build_text or "\nerror:" in build_text or build_text.startswith("error:"):
+                    failures.append(
+                        f"physical provenance (run {idx}): device-build.log reports a BUILD "
+                        "FAILED / error outcome"
+                    )
+                if "BUILD SUCCEEDED" not in build_text:
+                    failures.append(
+                        f"physical provenance (run {idx}): device-build.log has no BUILD "
+                        "SUCCEEDED marker (a non-empty log is not a successful build)"
+                    )
+            # --- Install receipt: parsed successful devicectl install outcome -------------
+            install = parsed_json(f"run-{idx}/device-install.json")
+            if not isinstance(install, dict):
+                failures.append(
+                    f"physical provenance (run {idx}): missing/unparseable structured "
+                    "device-install.json (a non-empty device-install.log is not an install receipt)"
+                )
+            else:
+                if _devicectl_outcome(install) != "success":
+                    failures.append(
+                        f"physical provenance (run {idx}): device-install.json outcome="
+                        f"{_devicectl_outcome(install)!r} is not a successful devicectl install"
+                    )
+                install_device = _devicectl_device(install)
+                if install_device is not None and str(install_device) != device_id:
+                    failures.append(
+                        f"physical provenance (run {idx}): device-install.json installed on device "
+                        f"{install_device!r} != acceptance device {device_id!r}"
+                    )
+                installed_apps = ((install.get("result") or {}).get("installedApplications"))
+                installed_match = None
+                if isinstance(installed_apps, list):
+                    installed_match = next(
+                        (a for a in installed_apps if isinstance(a, dict)
+                         and a.get("bundleID") == bundle_id),
+                        None,
+                    )
+                if installed_match is None:
+                    failures.append(
+                        f"physical provenance (run {idx}): device-install.json does not confirm a "
+                        f"successful install of bundle {bundle_id!r}"
+                    )
+                else:
+                    url = installed_match.get("installationURL")
+                    run_ev["install_url"] = url
+                    if not isinstance(url, str) or not url.strip():
+                        failures.append(
+                            f"physical provenance (run {idx}): device-install.json carries no "
+                            "installationURL path for the installed bundle"
+                        )
+            # --- Installed-app readback: parsed identity on THIS device -------------------
             installed = parsed_json(f"run-{idx}/device-installed-app.json")
+            if isinstance(installed, dict):
+                if _devicectl_outcome(installed) != "success":
+                    failures.append(
+                        f"physical provenance (run {idx}): device-installed-app.json outcome="
+                        f"{_devicectl_outcome(installed)!r} is not a successful devicectl readback"
+                    )
+                readback_device = _devicectl_device(installed)
+                if readback_device is not None and str(readback_device) != device_id:
+                    failures.append(
+                        f"physical provenance (run {idx}): device-installed-app.json read back device "
+                        f"{readback_device!r} != acceptance device {device_id!r}"
+                    )
             apps = ((installed or {}).get("result") or {}).get("apps") if isinstance(installed, dict) else None
             match = None
             if isinstance(apps, list):

@@ -71,6 +71,7 @@ PACKAGE_RESOLVE_LOG_PATH="$REPORT_DIR/device-package-resolve.log"
 BUILD_LOG_PATH="$REPORT_DIR/device-build.log"
 BUILD_SETTINGS_LOG_PATH="$REPORT_DIR/device-build-settings.log"
 INSTALL_LOG_PATH="$REPORT_DIR/device-install.log"
+INSTALL_JSON_PATH="$REPORT_DIR/device-install.json"
 INSTALLED_APP_READBACK_JSON="$REPORT_DIR/device-installed-app.json"
 INSTALLED_APP_READBACK_PARSED_JSON="$REPORT_DIR/device-installed-app-parsed.json"
 INSTALLED_APP_READBACK_LOG="$REPORT_DIR/device-installed-app.log"
@@ -526,7 +527,11 @@ if [[ "$SKIP_BUILD" != "1" ]]; then
     -derivedDataPath "$DERIVED_DATA_PATH")"
   APP_PATH="$BUILT_PRODUCTS_DIR/$FULL_PRODUCT_NAME"
 
-  xcrun devicectl device install app --device "$DEVICE_ID" "$APP_PATH" >"$INSTALL_LOG_PATH" 2>&1
+  # rev19: capture the RAW structured install receipt (--json-output) so the analyzer can
+  # verify the parsed successful outcome, the exact device, the installed bundle id and the
+  # installation path — a non-empty text log is not proof of a successful install.
+  xcrun devicectl device install app --device "$DEVICE_ID" \
+    --json-output "$INSTALL_JSON_PATH" "$APP_PATH" >"$INSTALL_LOG_PATH" 2>&1
 
   # Installed-app readback after the single install (rev13 gate 3): PARSE the
   # devicectl JSON and require the bundle id AND, when the expectations are set, the

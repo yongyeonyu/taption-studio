@@ -97,38 +97,63 @@ ab_emit_plan() {
 # submodule before build/install/hash. Build/runtime artifacts (Reports/) and repo docs/
 # stay OUTSIDE the gate. There is NO dirty-source override.
 #
-# rev18: the status query is forced to enumerate ALL untracked files on the command line
-# (`-c status.showUntrackedFiles=all` + `--porcelain=v1 --untracked-files=all`) inside a
-# sanitized Git config environment (GIT_CONFIG_GLOBAL/SYSTEM=/dev/null, GIT_CONFIG_NOSYSTEM=1)
-# so a caller/global `status.showUntrackedFiles=no` can no longer hide an untracked build
-# input while the script records the tree as clean. A failure of the status/submodule
-# command itself fails closed (it is never treated as clean).
+# rev19: the gate must be independent of EVERY exclude/ignore source — repository-local
+# `core.excludesFile`, `.git/info/exclude`, an in-tree `.gitignore`, and any caller/global/
+# system Git config — because Xcode synchronized folders compile any file physically present
+# under the source dirs, so an ignored/untracked build input must never be hidden. Two
+# independent enumerations run inside a fully sanitized Git config environment
+# (GIT_CONFIG_GLOBAL/SYSTEM=/dev/null, GIT_CONFIG_NOSYSTEM=1, `-c core.excludesFile=/dev/null`):
+#   1. `git status --porcelain=v1 --untracked-files=all` — reports tracked-dirty and
+#      non-ignored untracked build inputs with readable paths.
+#   2. `git ls-files --others` WITHOUT `--exclude-standard` — lists EVERY untracked file
+#      regardless of any exclude/ignore rule, so a hostile local core.excludesFile /
+#      .git/info/exclude / caller env can no longer bury an untracked build input.
+# A failure of any enumeration itself fails closed (it is never treated as clean).
 ab_clean_source_gate() {
   local root_dir="$1"
   local pathspecs=(
     Taption TaptionTests TaptionTestsApp TaptionUITests Scripts
     Packages ThirdParty Config taption.xcodeproj
   )
+  local -a git_clean=(
+    env GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_NOSYSTEM=1
+    git -C "$root_dir" -c core.excludesFile=/dev/null
+  )
   local dirty_source
-  if ! dirty_source="$(GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_NOSYSTEM=1 \
-        git -C "$root_dir" -c status.showUntrackedFiles=all \
+  if ! dirty_source="$("${git_clean[@]}" -c status.showUntrackedFiles=all \
         status --porcelain=v1 --untracked-files=all -- "${pathspecs[@]}")"; then
-    echo "Refusing to build: 'git status' failed; cannot prove the product source is clean (rev18)." >&2
+    echo "Refusing to build: 'git status' failed; cannot prove the product source is clean (rev19)." >&2
     echo "The acceptance SHA is bound to git HEAD; a build whose source cannot be proven clean fails closed." >&2
     exit 7
   fi
-  if [[ -n "$dirty_source" ]]; then
+  # Exclude-proof: enumerate ALL untracked files (including ignored ones) with no exclude
+  # source honored at all, so no local/global/system/caller exclude can hide a build input.
+  # Python bytecode caches (`*.pyc`) and macOS `.DS_Store` are the only genuinely non-build
+  # artifacts that appear under the gated dirs (Scripts tooling); they are filtered out so a
+  # real acceptance run is not false-tripped, while every other ignored/untracked file — the
+  # actual threat (e.g. a hidden `.swift`/framework build input) — still fails the gate.
+  local all_untracked
+  if ! all_untracked="$("${git_clean[@]}" ls-files --others -- "${pathspecs[@]}")"; then
+    echo "Refusing to build: 'git ls-files --others' failed; cannot prove no hidden build input (rev19)." >&2
+    exit 7
+  fi
+  local hidden_untracked
+  hidden_untracked="$(printf '%s\n' "$all_untracked" | grep -Ev '\.pyc$|(^|/)\.DS_Store$' || true)"
+  if [[ -n "$dirty_source" || -n "$hidden_untracked" ]]; then
     echo "Refusing to build: product source is dirty (tracked/untracked changes not in HEAD)." >&2
-    echo "A binary built from uncommitted source would falsely carry the clean HEAD SHA (rev18)." >&2
+    echo "A binary built from uncommitted or ignored source would falsely carry the clean HEAD SHA (rev19)." >&2
     echo "Dirty paths:" >&2
     printf '%s\n' "$dirty_source" >&2
+    if [[ -n "$hidden_untracked" ]]; then
+      echo "Untracked/ignored build inputs (exclude-proof enumeration):" >&2
+      printf '%s\n' "$hidden_untracked" >&2
+    fi
     echo "Commit or stash the changes; there is no dirty-source override for a real acceptance run." >&2
     exit 7
   fi
   local submodule_status
-  if ! submodule_status="$(GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_NOSYSTEM=1 \
-        git -C "$root_dir" submodule status --recursive)"; then
-    echo "Refusing to build: 'git submodule status' failed; cannot prove submodules are clean (rev18)." >&2
+  if ! submodule_status="$("${git_clean[@]}" submodule status --recursive)"; then
+    echo "Refusing to build: 'git submodule status' failed; cannot prove submodules are clean (rev19)." >&2
     exit 7
   fi
   local dirty_submodule

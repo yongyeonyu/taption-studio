@@ -684,6 +684,14 @@ class ProjectOpenWaveformABLiveDriverTests(unittest.TestCase):
         self.assertIn("GIT_CONFIG_GLOBAL=/dev/null", text)
         self.assertIn("GIT_CONFIG_SYSTEM=/dev/null", text)
         self.assertIn("GIT_CONFIG_NOSYSTEM=1", text)
+        # rev19: independent of EVERY exclude source. The command-line core.excludesFile
+        # override neutralizes local/global core.excludesFile, and an `ls-files --others`
+        # enumeration WITHOUT --exclude-standard ignores .git/info/exclude / .gitignore /
+        # core.excludesFile entirely, so no exclude can hide an untracked build input.
+        self.assertIn("-c core.excludesFile=/dev/null", text)
+        self.assertIn("ls-files --others", text)
+        gate = text.split("ab_clean_source_gate", 1)[-1]
+        self.assertNotIn("--exclude-standard", gate)
         # No error-swallowing: the status/submodule commands fail closed (exit 7).
         self.assertNotIn("2>/dev/null)\"", text.split("ab_clean_source_gate", 1)[-1][:1200])
         self.assertIn('if ! dirty_source="$(', text)
@@ -750,6 +758,65 @@ class ProjectOpenWaveformABLiveDriverTests(unittest.TestCase):
                                  f"{gated}: {completed.stderr}{completed.stdout}")
                 self.assertIn("product source is dirty", completed.stderr)
                 self.assertFalse((out / "manifest.json").exists())
+
+    def test_hidden_via_local_core_excludesfile_fails_closed(self) -> None:
+        # rev19 R3: a repository-LOCAL core.excludesFile (in .git/config) that would hide a
+        # rogue build input under a gated dir must NOT fool the gate. The command-line
+        # `-c core.excludesFile=/dev/null` overrides it and the exclude-proof `ls-files
+        # --others` enumeration ignores every exclude source, so the tree still fails closed.
+        for gated in ("Packages", "ThirdParty"):
+            with self.subTest(path=gated), tempfile.TemporaryDirectory() as d:
+                d = Path(d)
+                def dirty(repo: Path, _g=gated) -> None:
+                    excludes = repo / ".git" / "local.excludes"
+                    excludes.write_text(f"ios/{_g}/rogue.swift\n")
+                    subprocess.run(
+                        ["git", "-C", str(repo), "config", "--local",
+                         "core.excludesFile", str(excludes)],
+                        check=True, env=_GIT_ENV, text=True, capture_output=True)
+                    (repo / "ios" / _g / "rogue.swift").write_text("class Rogue {}\n")
+                completed, out = drive_live(d, mutate_repo=dirty)
+                self.assertEqual(completed.returncode, 7,
+                                 f"{gated}: {completed.stderr}{completed.stdout}")
+                self.assertIn("product source is dirty", completed.stderr)
+                self.assertFalse((out / "manifest.json").exists())
+
+    def test_hidden_via_git_info_exclude_fails_closed(self) -> None:
+        # rev19 R3: `.git/info/exclude` is NOT controlled by core.excludesFile, so the porcelain
+        # status still honors it even with the config sanitized — this is the exact hole the
+        # exclude-proof `git ls-files --others` (no --exclude-standard) enumeration closes.
+        for gated in ("Packages", "ThirdParty"):
+            with self.subTest(path=gated), tempfile.TemporaryDirectory() as d:
+                d = Path(d)
+                def dirty(repo: Path, _g=gated) -> None:
+                    exclude = repo / ".git" / "info" / "exclude"
+                    exclude.parent.mkdir(parents=True, exist_ok=True)
+                    prior = exclude.read_text() if exclude.exists() else ""
+                    exclude.write_text(prior + f"ios/{_g}/rogue.swift\n")
+                    (repo / "ios" / _g / "rogue.swift").write_text("class Rogue {}\n")
+                completed, out = drive_live(d, mutate_repo=dirty)
+                self.assertEqual(completed.returncode, 7,
+                                 f"{gated}: {completed.stderr}{completed.stdout}")
+                self.assertIn("product source is dirty", completed.stderr)
+                self.assertFalse((out / "manifest.json").exists())
+
+    def test_clean_gate_pyc_noise_does_not_trip(self) -> None:
+        # In the real repo `.pyc` is gitignored, so the porcelain status is clean and ONLY the
+        # exclude-proof `ls-files --others` belt surfaces the bytecode caches. The belt filters
+        # `*.pyc` (not an iOS build input) so a real acceptance run — which may have run the
+        # in-tree Python tests — is not false-tripped. The `.gitignore` lives at ios/ (outside
+        # the gated pathspecs) so it does not itself dirty the gate.
+        def dirty(repo: Path) -> None:
+            (repo / "ios/.gitignore").write_text("__pycache__/\n*.pyc\n")
+            cache = repo / "ios/Scripts/__pycache__"
+            cache.mkdir(parents=True, exist_ok=True)
+            (cache / "analyze.cpython-314.pyc").write_bytes(b"\x00\x01")
+        with tempfile.TemporaryDirectory() as d:
+            completed, out = drive_live(Path(d), mutate_repo=dirty)
+            self.assertNotEqual(completed.returncode, 7,
+                                completed.stderr + completed.stdout)
+            report = json.loads((out / "analysis.json").read_text())
+            self.assertTrue(report["shape_ok"], report["failures"])
 
     # --- rev17 P1 #2/#4: production live seams + physical provenance ----------
     def test_production_script_has_no_synthetic_seam(self) -> None:

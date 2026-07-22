@@ -251,25 +251,55 @@ def write_events(path: Path, events: list[dict]) -> None:
 
 DEVICE_ID = "00008112-000A1B2C3D4E5F"
 TRANSPORT_TYPE = "wired"
+TUNNEL_STATE = "connected"
+REALITY = "physical"
+
+
+def _devicectl_receipt(command_type: str, device_id: str, outcome: str, result: dict) -> dict:
+    """A devicectl `--json-output` receipt (jsonVersion 3): the structured success marker is
+    info.outcome and the exact device is result.deviceIdentifier."""
+    return {
+        "info": {"outcome": outcome, "commandType": command_type, "jsonVersion": 3},
+        "result": {"deviceIdentifier": device_id, **result},
+    }
 
 
 def write_production_receipts(tmp: Path, runs: list[dict], *, device_id: str = DEVICE_ID,
                               bundle_id: str = BUNDLE_ID,
                               version: str = APP_VERSION, build: str = APP_BUILD,
                               transport_type: str | None = TRANSPORT_TYPE,
+                              tunnel_state: str | None = TUNNEL_STATE,
+                              reality: str | None = REALITY,
                               omit_launch_for: set[int] | None = None,
                               launch_pid_override: dict[int, int] | None = None,
                               omit_build_log: bool = False,
+                              build_marker: str = "** BUILD SUCCEEDED **",
+                              build_exit_status: int = 0,
+                              omit_build_receipt: bool = False,
+                              launch_outcome: str = "success",
+                              terminate_outcome: str = "success",
+                              install_outcome: str = "success",
+                              readback_outcome: str = "success",
+                              omit_terminate_json_for: set[int] | None = None,
+                              omit_install_json: bool = False,
+                              receipt_device_id: str | None = None,
+                              install_bundle_id: str | None = None,
+                              install_url: str | None = "file:///private/var/containers/Bundle/Application/AAAA/Taption.app/",
                               installed_bundle_id: str | None = None,
                               installed_version: str | None = None,
                               device_in_listing: bool = True,
                               device_in_listing_json: bool = True) -> tuple[str, str]:
-    """Write the STRUCTURED devicectl JSON receipts the rev18 production provenance gate
-    parses: the text + JSON device listing (with host USB transport evidence), each run's
-    device-launch.json (PID matching its host_terminate PID), and the build launch's
-    build/install logs + installed-app readback JSON. Returns (listing_log, listing_json)."""
+    """Write the STRUCTURED devicectl JSON receipts the rev19 production provenance gate
+    parses. The device listing JSON must prove a WIRED / CONNECTED / PHYSICAL device; every
+    launch/terminate/install/readback receipt must carry a successful devicectl outcome bound
+    to THIS device; the build launch carries a machine-readable build receipt (exit 0 + BUILD
+    SUCCEEDED marker) and a structured install receipt. `receipt_device_id` lets a negative
+    test emit a receipt whose device does not match the acceptance device. Returns
+    (listing_log, listing_json)."""
     omit_launch_for = omit_launch_for or set()
+    omit_terminate_json_for = omit_terminate_json_for or set()
     launch_pid_override = launch_pid_override or {}
+    rdev = receipt_device_id or device_id
     listing_log = "device-listing.log"
     listing_json = "device-listing.json"
     (tmp / listing_log).write_text(
@@ -277,38 +307,70 @@ def write_production_receipts(tmp: Path, runs: list[dict], *, device_id: str = D
          else "Devices:\n(none)\n"),
         encoding="utf-8",
     )
-    conn: dict = {"tunnelState": "connected"}
+    conn: dict = {}
     if transport_type is not None:
         conn["transportType"] = transport_type
+    if tunnel_state is not None:
+        conn["tunnelState"] = tunnel_state
+    hardware: dict = {"udid": device_id}
+    if reality is not None:
+        hardware["reality"] = reality
     devices = []
     if device_in_listing_json:
         devices.append({
             "identifier": device_id,
             "connectionProperties": conn,
             "deviceProperties": {"name": "Taption iPad"},
-            "hardwareProperties": {"udid": device_id},
+            "hardwareProperties": hardware,
         })
     (tmp / listing_json).write_text(json.dumps({"result": {"devices": devices}}), encoding="utf-8")
     for run in runs:
         idx = run["index"]
         rundir = tmp / f"run-{idx}"
         rundir.mkdir(parents=True, exist_ok=True)
+        pid = launch_pid_override.get(idx, run.get("host_terminate", {}).get("pid", 1000 + idx))
         if idx not in omit_launch_for:
-            pid = launch_pid_override.get(idx, run.get("host_terminate", {}).get("pid", 1000 + idx))
             (rundir / "device-launch.json").write_text(
-                json.dumps({"result": {"process": {"processIdentifier": pid}}}),
+                json.dumps(_devicectl_receipt(
+                    "devicectl.device.process.launch", rdev, launch_outcome,
+                    {"process": {"processIdentifier": pid}})),
+                encoding="utf-8",
+            )
+        if idx not in omit_terminate_json_for:
+            (rundir / "device-terminate.json").write_text(
+                json.dumps(_devicectl_receipt(
+                    "devicectl.device.process.terminate", rdev, terminate_outcome,
+                    {"process": {"processIdentifier": pid},
+                     "signal": {"name": "SIGTERM", "value": 15}})),
                 encoding="utf-8",
             )
         if idx == 1:
             if not omit_build_log:
-                (rundir / "device-build.log").write_text("BUILD SUCCEEDED\n", encoding="utf-8")
+                (rundir / "device-build.log").write_text(f"{build_marker}\n", encoding="utf-8")
+            if not omit_build_receipt:
+                (rundir / "device-build.log.json").write_text(
+                    json.dumps({"tool": "xcodebuild", "exit_status": build_exit_status}),
+                    encoding="utf-8",
+                )
             (rundir / "device-install.log").write_text("Installed com.taption.app\n", encoding="utf-8")
+            if not omit_install_json:
+                (rundir / "device-install.json").write_text(
+                    json.dumps(_devicectl_receipt(
+                        "devicectl.device.install.app", rdev, install_outcome,
+                        {"installedApplications": [{
+                            "bundleID": install_bundle_id or bundle_id,
+                            "installationURL": install_url,
+                        }]})),
+                    encoding="utf-8",
+                )
             (rundir / "device-installed-app.json").write_text(
-                json.dumps({"result": {"apps": [{
-                    "bundleIdentifier": installed_bundle_id or bundle_id,
-                    "version": installed_version or version,
-                    "bundleVersion": build,
-                }]}}),
+                json.dumps(_devicectl_receipt(
+                    "devicectl.device.info.apps", rdev, readback_outcome,
+                    {"apps": [{
+                        "bundleIdentifier": installed_bundle_id or bundle_id,
+                        "version": installed_version or version,
+                        "bundleVersion": build,
+                    }]})),
                 encoding="utf-8",
             )
     return listing_log, listing_json
@@ -504,13 +566,173 @@ class ProjectOpenWaveformABAnalyzerTests(unittest.TestCase):
             self.assertTrue(any("device-launch.json" in f for f in report["failures"]), report["failures"])
 
     def test_production_missing_transport_evidence_fails_closed(self) -> None:
-        # No connectionProperties.transportType → host USB transport evidence unavailable.
+        # No connectionProperties.transportType → not provably wired → fails closed.
         with tempfile.TemporaryDirectory() as d:
             manifest = self._production(Path(d), receipts={"transport_type": None})
             result = run_analyzer(manifest)
             self.assertEqual(result.returncode, 1, result.stdout)
             report = json.loads(result.stdout)
-            self.assertTrue(any("USB transport" in f for f in report["failures"]), report["failures"])
+            self.assertFalse(report["production_acceptance"])
+            self.assertTrue(any("transportType" in f and "wired" in f for f in report["failures"]),
+                            report["failures"])
+
+    def test_production_network_transport_fails_closed(self) -> None:
+        # rev19: a network/localNetwork link is not host USB — pass must be false.
+        with tempfile.TemporaryDirectory() as d:
+            manifest = self._production(Path(d), receipts={"transport_type": "localNetwork"})
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1, result.stdout)
+            report = json.loads(result.stdout)
+            self.assertFalse(report["pass"])
+            self.assertFalse(report["production_acceptance"])
+            self.assertTrue(any("transportType" in f and "wired" in f for f in report["failures"]),
+                            report["failures"])
+
+    def test_production_disconnected_tunnel_fails_closed(self) -> None:
+        # rev19: a disconnected tunnel is not a connected device — pass must be false.
+        with tempfile.TemporaryDirectory() as d:
+            manifest = self._production(Path(d), receipts={"tunnel_state": "disconnected"})
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1, result.stdout)
+            report = json.loads(result.stdout)
+            self.assertFalse(report["pass"])
+            self.assertFalse(report["production_acceptance"])
+            self.assertTrue(any("tunnelState" in f and "connected" in f for f in report["failures"]),
+                            report["failures"])
+
+    def test_production_simulated_reality_fails_closed(self) -> None:
+        # rev19: a simulated device is never a physical acceptance — pass must be false.
+        with tempfile.TemporaryDirectory() as d:
+            manifest = self._production(Path(d), receipts={"reality": "simulator"})
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1, result.stdout)
+            report = json.loads(result.stdout)
+            self.assertFalse(report["pass"])
+            self.assertFalse(report["production_acceptance"])
+            self.assertTrue(any("reality" in f and "physical" in f for f in report["failures"]),
+                            report["failures"])
+
+    def test_production_preserves_matched_device_record(self) -> None:
+        # rev19: the exact matched structured device record is retained in the report.
+        with tempfile.TemporaryDirectory() as d:
+            manifest = self._production(Path(d))
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            report = json.loads(result.stdout)
+            record = report["physical_provenance"]["device_record"]
+            self.assertEqual(record["identifier"], DEVICE_ID)
+            self.assertEqual(record["connectionProperties"]["transportType"], TRANSPORT_TYPE)
+            self.assertEqual(record["connectionProperties"]["tunnelState"], TUNNEL_STATE)
+            self.assertEqual(record["hardwareProperties"]["reality"], REALITY)
+
+    def test_production_build_receipt_nonzero_exit_fails_closed(self) -> None:
+        # rev19 assertion 2: a machine-readable build receipt with a nonzero exit is not a
+        # successful build, even if the text log looks fine.
+        with tempfile.TemporaryDirectory() as d:
+            manifest = self._production(Path(d), receipts={"build_exit_status": 65})
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1, result.stdout)
+            report = json.loads(result.stdout)
+            self.assertFalse(report["production_acceptance"])
+            self.assertTrue(any("exit_status" in f for f in report["failures"]), report["failures"])
+
+    def test_production_build_failed_text_fails_closed(self) -> None:
+        # rev19 assertion 2: a BUILD FAILED text log must not pass just because it is non-empty.
+        with tempfile.TemporaryDirectory() as d:
+            manifest = self._production(
+                Path(d), receipts={"build_marker": "** BUILD FAILED **\nerror: compile failed"})
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1, result.stdout)
+            report = json.loads(result.stdout)
+            self.assertFalse(report["production_acceptance"])
+            self.assertTrue(any("BUILD" in f for f in report["failures"]), report["failures"])
+
+    def test_production_missing_build_receipt_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            manifest = self._production(Path(d), receipts={"omit_build_receipt": True})
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1, result.stdout)
+            report = json.loads(result.stdout)
+            self.assertTrue(any("build receipt device-build.log.json" in f for f in report["failures"]),
+                            report["failures"])
+
+    def test_production_missing_install_json_fails_closed(self) -> None:
+        # rev19 assertion 2: a non-empty device-install.log is not an install receipt.
+        with tempfile.TemporaryDirectory() as d:
+            manifest = self._production(Path(d), receipts={"omit_install_json": True})
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1, result.stdout)
+            report = json.loads(result.stdout)
+            self.assertTrue(any("structured device-install.json" in f for f in report["failures"]),
+                            report["failures"])
+
+    def test_production_install_outcome_failure_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            manifest = self._production(Path(d), receipts={"install_outcome": "failure"})
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1, result.stdout)
+            report = json.loads(result.stdout)
+            self.assertTrue(any("device-install.json outcome" in f for f in report["failures"]),
+                            report["failures"])
+
+    def test_production_install_wrong_bundle_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            manifest = self._production(Path(d), receipts={"install_bundle_id": "com.evil.app"})
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1, result.stdout)
+            report = json.loads(result.stdout)
+            self.assertTrue(any("does not confirm a successful install" in f
+                                for f in report["failures"]), report["failures"])
+
+    def test_production_install_missing_url_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            manifest = self._production(Path(d), receipts={"install_url": None})
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1, result.stdout)
+            report = json.loads(result.stdout)
+            self.assertTrue(any("no installationURL" in f for f in report["failures"]),
+                            report["failures"])
+
+    def test_production_launch_outcome_failure_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            manifest = self._production(Path(d), receipts={"launch_outcome": "failure"})
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1, result.stdout)
+            report = json.loads(result.stdout)
+            self.assertTrue(any("device-launch.json outcome" in f for f in report["failures"]),
+                            report["failures"])
+
+    def test_production_terminate_json_missing_fails_closed(self) -> None:
+        # rev19 assertion 2: a host-authored device-terminate-result.json is not a devicectl
+        # receipt; the RAW device-terminate.json must be present and successful.
+        with tempfile.TemporaryDirectory() as d:
+            manifest = self._production(Path(d), receipts={"omit_terminate_json_for": {4}})
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1, result.stdout)
+            report = json.loads(result.stdout)
+            self.assertTrue(any("RAW device-terminate.json" in f for f in report["failures"]),
+                            report["failures"])
+
+    def test_production_terminate_outcome_failure_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            manifest = self._production(Path(d), receipts={"terminate_outcome": "failure"})
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1, result.stdout)
+            report = json.loads(result.stdout)
+            self.assertTrue(any("device-terminate.json outcome" in f for f in report["failures"]),
+                            report["failures"])
+
+    def test_production_receipt_device_mismatch_fails_closed(self) -> None:
+        # rev19: a receipt whose result.deviceIdentifier is not the acceptance device fails
+        # closed across launch/terminate/install/readback (not the same device this run).
+        with tempfile.TemporaryDirectory() as d:
+            manifest = self._production(Path(d), receipts={"receipt_device_id": "OTHER-DEVICE-UDID"})
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1, result.stdout)
+            report = json.loads(result.stdout)
+            self.assertFalse(report["production_acceptance"])
+            self.assertTrue(any("acceptance device" in f for f in report["failures"]),
+                            report["failures"])
 
     def test_production_device_absent_from_structured_listing_fails_closed(self) -> None:
         with tempfile.TemporaryDirectory() as d:
