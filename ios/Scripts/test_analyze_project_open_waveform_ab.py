@@ -328,6 +328,11 @@ def build_manifest(tmp: Path, *, media_bytes: bytes, srt_bytes: bytes,
         "expected_app_build": APP_BUILD,
         "expected_commit_sha": COMMIT_SHA,
         "host_run_stamp": RUN_STAMP,
+        # These analyzer tests drive synthetic proof logs, not a connected device, so the
+        # manifest is a test-harness run: the rev17 physical-USB provenance gate is skipped
+        # and the run is (correctly) non-production. Production-mode provenance is covered
+        # by the dedicated test below.
+        "harness_mode": "test",
         "bundle_id": BUNDLE_ID,
         "installed_app_readback": {
             "path": str(tmp / "device-installed-app.json"),
@@ -386,6 +391,27 @@ class ProjectOpenWaveformABAnalyzerTests(unittest.TestCase):
                 report["groups"]["off_cold"]["composition_decode_completed_total"], 3
             )
             self.assertTrue(report["ab_acceptance"]["cold_improved"])
+
+    def test_production_mode_without_raw_device_evidence_fails_closed(self) -> None:
+        # rev17: a run relabeled harness_mode="production" but carrying only synthetic JSON
+        # (no raw devicectl listing / launch / build / install / readback logs) fails the
+        # physical-USB provenance gate and is never a production acceptance.
+        def mutate(manifest, tmp):
+            manifest["harness_mode"] = "production"
+            manifest["device_identity"] = {
+                "device_id": "00008112-000AAA",
+                "listing_log": "device-listing.log",
+                "listing_present": False,
+            }
+        with tempfile.TemporaryDirectory() as d:
+            manifest = self._base(Path(d), mutate=mutate)
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1, result.stderr + result.stdout)
+            report = json.loads(result.stdout)
+            self.assertFalse(report["pass"])
+            self.assertFalse(report["production_acceptance"])
+            self.assertTrue(any("physical provenance" in f for f in report["failures"]),
+                            report["failures"])
 
     def test_wrong_media_hash_fails_closed(self) -> None:
         with tempfile.TemporaryDirectory() as d:

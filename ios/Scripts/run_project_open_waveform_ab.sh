@@ -36,8 +36,14 @@
 # logs. It does not defer the driver back to a human: the only thing it cannot do
 # itself is physically connect the USB device.
 #
-# RUN_BETA_DEVICE_TEST_BIN overrides the per-launch executable (a test seam); it
-# defaults to run_beta_device_test.sh.
+# The production acceptance command drives the COMMITTED per-launch executable
+# (run_beta_device_test.sh) and the COMMITTED remote-namespace probe unconditionally
+# from the canonical script directory; it does NOT read RUN_BETA_DEVICE_TEST_BIN or
+# REMOTE_NAMESPACE_PROBE_BIN. Those seams — and a synthetic pipeline in general — are
+# reachable ONLY under the internal test-harness gate (AB_INTERNAL_TEST_HARNESS=1),
+# which stamps the run harness_mode="test" so its analysis can never be presented as a
+# production acceptance (the analyzer's production_acceptance stays false). A fake
+# DEVICE_ID plus a fake runner therefore cannot synthesize a production PASS (rev17).
 
 set -euo pipefail
 
@@ -158,11 +164,34 @@ if [[ "$PLAN_ONLY" == "1" ]]; then
 fi
 
 # ---- Live device path (connected device) ------------------------------------
-RUN_BETA_DEVICE_TEST_BIN="${RUN_BETA_DEVICE_TEST_BIN:-$SCRIPT_DIR/run_beta_device_test.sh}"
-# rev13 gate 4 seam: proves each cold launch's remote namespace is absent (or fails
-# closed) before staging. Overridable so a stale-remote negative test can simulate a
-# present namespace with no connected device.
-REMOTE_NAMESPACE_PROBE_BIN="${REMOTE_NAMESPACE_PROBE_BIN:-$SCRIPT_DIR/probe_remote_cold_namespace.sh}"
+# Production vs internal-test-harness gate (rev17). The per-launch executable and the
+# remote-namespace probe are caller-replaceable ONLY inside the harness; the production
+# acceptance command pins the committed defaults at the canonical script path and
+# refuses any override, so no synthetic runner/probe can be selected by a real run.
+AB_INTERNAL_TEST_HARNESS="${AB_INTERNAL_TEST_HARNESS:-0}"
+if [[ "$AB_INTERNAL_TEST_HARNESS" == "1" ]]; then
+  HARNESS_MODE="test"
+  # Test-only seams: a synthetic runner/probe can drive the full pipeline with no USB.
+  # The run is stamped harness_mode="test" so its analysis is never a production PASS.
+  RUN_BETA_DEVICE_TEST_BIN="${RUN_BETA_DEVICE_TEST_BIN:-$SCRIPT_DIR/run_beta_device_test.sh}"
+  REMOTE_NAMESPACE_PROBE_BIN="${REMOTE_NAMESPACE_PROBE_BIN:-$SCRIPT_DIR/probe_remote_cold_namespace.sh}"
+else
+  HARNESS_MODE="production"
+  # Committed executables only — caller overrides are ignored. This is what makes a
+  # fake runner + fake device unable to synthesize a production analysis PASS.
+  RUN_BETA_DEVICE_TEST_BIN="$SCRIPT_DIR/run_beta_device_test.sh"
+  REMOTE_NAMESPACE_PROBE_BIN="$SCRIPT_DIR/probe_remote_cold_namespace.sh"
+  for committed_bin in "$RUN_BETA_DEVICE_TEST_BIN" "$REMOTE_NAMESPACE_PROBE_BIN"; do
+    if [[ ! -f "$committed_bin" || ! -x "$committed_bin" ]]; then
+      echo "Production acceptance requires the committed executable at: $committed_bin (rev17)." >&2
+      exit 2
+    fi
+    case "$committed_bin" in
+      "$SCRIPT_DIR/"*) : ;;
+      *) echo "Refusing a non-canonical device runner/probe path: $committed_bin (rev17)." >&2; exit 2 ;;
+    esac
+  done
+fi
 CANONICAL_MEDIA_PATH="${CANONICAL_MEDIA_PATH:-}"
 CANONICAL_SUBTITLE_PATH="${CANONICAL_SUBTITLE_PATH:-}"
 REMOTE_NAMESPACE_ROOT="${REMOTE_NAMESPACE_ROOT:-Library/Caches/TaptionBetaDeviceTest}"
@@ -243,32 +272,43 @@ if [[ -n "${TAPTION_BUILD_COMMIT_SHA:-}" && "$TAPTION_BUILD_COMMIT_SHA" != "$EXP
   exit 2
 fi
 
-# ---- Fail-closed clean-source gate (rev16) ----------------------------------
+# ---- Fail-closed clean-source gate (rev17) ----------------------------------
 # The acceptance SHA is bound to git HEAD, so the build MUST come from that exact
-# committed source. Reject any dirty tracked/untracked PRODUCT source (the app,
-# tests, scripts, and the Xcode project) or dirty submodule before build/install/hash
-# — a binary compiled from uncommitted product code would otherwise carry the clean
-# HEAD SHA and pass exact-SHA analysis. Build/runtime artifacts (Reports/, repo docs/)
-# are deliberately OUTSIDE this gate: they are outputs, not the product source the
-# acceptance SHA identifies. Overridable ONLY as an explicit, loudly-logged escape
-# hatch that is never engaged by the synthetic tests (they run in a clean temp repo).
-SOURCE_CLEAN_PATHSPECS=(Taption TaptionTests Scripts taption.xcodeproj)
-if [[ "${AB_ALLOW_DIRTY_SOURCE:-0}" != "1" ]]; then
-  dirty_source="$(git -C "$ROOT_DIR" status --porcelain -- "${SOURCE_CLEAN_PATHSPECS[@]}" 2>/dev/null || true)"
-  if [[ -n "$dirty_source" ]]; then
-    echo "Refusing to build: product source is dirty (tracked/untracked changes not in HEAD)." >&2
-    echo "A binary built from uncommitted source would falsely carry the clean HEAD SHA (rev16)." >&2
-    echo "Dirty paths:" >&2
-    printf '%s\n' "$dirty_source" >&2
-    echo "Commit/stash the changes, or set AB_ALLOW_DIRTY_SOURCE=1 to override (never for a real acceptance run)." >&2
-    exit 7
-  fi
-  dirty_submodule="$(git -C "$ROOT_DIR" submodule status --recursive 2>/dev/null | grep -E '^[+U]' || true)"
-  if [[ -n "$dirty_submodule" ]]; then
-    echo "Refusing to build: a submodule is dirty or on an uncommitted checkout (rev16)." >&2
-    printf '%s\n' "$dirty_submodule" >&2
-    exit 7
-  fi
+# committed source. Reject ANY dirty tracked/untracked build-linked local input or dirty
+# submodule before build/install/hash — a binary compiled from uncommitted code/config
+# would otherwise carry the clean HEAD SHA and pass exact-SHA analysis. The gate now
+# covers every local source/config/framework/test-host/UI-test input the Xcode project
+# links, not just the app/tests/scripts (rev16 omitted Packages/ThirdParty/Config and the
+# test-host/UI-test targets). Build/runtime artifacts (Reports/) and repo docs/ stay
+# OUTSIDE the gate: they are outputs, not the product source the acceptance SHA
+# identifies. There is NO dirty-source override: the check ALWAYS runs, and a failure of
+# the Git status/submodule command itself fails closed (it is never treated as clean).
+SOURCE_CLEAN_PATHSPECS=(
+  Taption TaptionTests TaptionTestsApp TaptionUITests Scripts
+  Packages ThirdParty Config taption.xcodeproj
+)
+if ! dirty_source="$(git -C "$ROOT_DIR" status --porcelain -- "${SOURCE_CLEAN_PATHSPECS[@]}")"; then
+  echo "Refusing to build: 'git status' failed; cannot prove the product source is clean (rev17)." >&2
+  echo "The acceptance SHA is bound to git HEAD; a build whose source cannot be proven clean fails closed." >&2
+  exit 7
+fi
+if [[ -n "$dirty_source" ]]; then
+  echo "Refusing to build: product source is dirty (tracked/untracked changes not in HEAD)." >&2
+  echo "A binary built from uncommitted source would falsely carry the clean HEAD SHA (rev17)." >&2
+  echo "Dirty paths:" >&2
+  printf '%s\n' "$dirty_source" >&2
+  echo "Commit or stash the changes; there is no dirty-source override for a real acceptance run." >&2
+  exit 7
+fi
+if ! submodule_status="$(git -C "$ROOT_DIR" submodule status --recursive)"; then
+  echo "Refusing to build: 'git submodule status' failed; cannot prove submodules are clean (rev17)." >&2
+  exit 7
+fi
+dirty_submodule="$(printf '%s\n' "$submodule_status" | grep -E '^[+U]' || true)"
+if [[ -n "$dirty_submodule" ]]; then
+  echo "Refusing to build: a submodule is dirty or on an uncommitted checkout (rev17)." >&2
+  printf '%s\n' "$dirty_submodule" >&2
+  exit 7
 fi
 
 mkdir -p "$OUTPUT_DIR"
@@ -475,6 +515,32 @@ CANONICAL_SUBTITLE_SHA256_ACTUAL=$(stream_sha256 "$CANONICAL_SUBTITLE_PATH")
 INSTALLED_APP_READBACK_PATH="$OUTPUT_DIR/run-1/device-installed-app.json"
 INSTALLED_APP_READBACK_PARSED_PATH="$OUTPUT_DIR/run-1/device-installed-app-parsed.json"
 
+# ---- Connected-device identity (rev17 physical provenance) -------------------
+# Capture the RAW `devicectl list devices` output and confirm the acceptance DEVICE_ID
+# appears in it, so the manifest binds the run to a physically connected device. In the
+# internal test harness there is no USB; the listing is skipped and the analyzer marks
+# the run non-production instead of demanding raw devicectl evidence.
+DEVICE_LISTING_LOG="$OUTPUT_DIR/device-listing.log"
+DEVICE_LISTING_PRESENT=false
+if [[ "$HARNESS_MODE" == "production" ]]; then
+  if xcrun devicectl list devices >"$DEVICE_LISTING_LOG" 2>&1; then
+    if grep -q -- "$DEVICE_ID" "$DEVICE_LISTING_LOG"; then
+      DEVICE_LISTING_PRESENT=true
+    fi
+  fi
+fi
+PROVENANCE_JSON="$(python3 - "$HARNESS_MODE" "$DEVICE_ID" "$(basename "$DEVICE_LISTING_LOG")" "$DEVICE_LISTING_PRESENT" <<'PY'
+import json, sys
+harness_mode, device_id, listing_log, listing_present = sys.argv[1:5]
+print(json.dumps({
+    "harness_mode": harness_mode,
+    "device_id": device_id,
+    "device_listing_log": listing_log,
+    "device_listing_present": listing_present == "true",
+}))
+PY
+)"
+
 MANIFEST_PATH="$OUTPUT_DIR/manifest.json"
 python3 - "$MANIFEST_PATH" "$PLAN_JSON" "$CANONICAL_MEDIA_PATH" "$CANONICAL_SUBTITLE_PATH" \
   "$CANONICAL_MEDIA_SHA256" "$CANONICAL_SUBTITLE_SHA256" \
@@ -483,13 +549,14 @@ python3 - "$MANIFEST_PATH" "$PLAN_JSON" "$CANONICAL_MEDIA_PATH" "$CANONICAL_SUBT
   "$OUTPUT_DIR" "$RUN_STAMP" "$EXPECTED_APP_VERSION" "$EXPECTED_APP_BUILD" \
   "$EXPECTED_COMMIT_SHA" "$INSTALLED_APP_READBACK_PATH" "$BUNDLE_ID_FOR_READBACK" \
   "$INSTALLED_APP_READBACK_PARSED_PATH" "$CANONICAL_CONTAINER_DURATION_SECONDS" \
-  "$ABORTED_INDEX" "$ABORT_REASON" <<'PY'
+  "$ABORTED_INDEX" "$ABORT_REASON" "$PROVENANCE_JSON" <<'PY'
 import json, os, sys
 (dest, plan_json, media_path, subtitle_path, media_sha, subtitle_sha,
  duration, cue_count, fps, media_sha_actual, subtitle_sha_actual,
  output_dir, run_stamp, app_version, app_build, commit_sha,
  readback_path, bundle_id, readback_parsed_path,
  container_duration, aborted_index, abort_reason) = sys.argv[1:23]
+provenance = json.loads(sys.argv[23])
 plan = json.loads(plan_json)
 # The pinned canonical hashes and the freshly recomputed hashes must agree, or the
 # fixture on disk is not the immutable canonical media the analyzer expects.
@@ -567,6 +634,15 @@ json.dump({
     "expected_app_build": app_build,
     "expected_commit_sha": commit_sha,
     "host_run_stamp": run_stamp,
+    # rev17 physical-provenance binding. In production the analyzer demands raw devicectl
+    # evidence (device listing + per-run launch/build/install/readback logs) bound to this
+    # connected device; a "test" harness_mode marks the run non-production (no USB).
+    "harness_mode": provenance["harness_mode"],
+    "device_identity": {
+        "device_id": provenance["device_id"],
+        "listing_log": provenance["device_listing_log"],
+        "listing_present": provenance["device_listing_present"],
+    },
     "bundle_id": bundle_id,
     "installed_app_readback": {
         "path": readback_path,

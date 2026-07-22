@@ -1048,8 +1048,58 @@ def check_ab_acceptance(analyzed: list[dict[str, Any]], failures: list[str]) -> 
     return result
 
 
+def check_physical_provenance(manifest: dict[str, Any], resolve, failures: list[str]) -> None:
+    """rev17 physical-USB gate. In production the run must carry RAW devicectl evidence
+    bound to the connected device — a plain JSON echo cannot satisfy it:
+
+      * the connected DEVICE_ID confirmed in the raw `xcrun devicectl list devices`
+        capture, and
+      * per-launch raw `device-launch.log`, plus the build launch's raw
+        `device-build.log` / `device-install.log` / `device-installed-app.log`
+        (build/install/readback), each present and non-empty.
+
+    (Host termination is separately gated by the folded devicectl terminate
+    acknowledgement in check_run.) In the internal test harness there is no USB, so
+    harness_mode=="test" skips this gate and the run is marked non-production; a synthetic
+    analysis can therefore never present itself as a production acceptance PASS."""
+    harness_mode = manifest.get("harness_mode", "production")
+    if harness_mode != "production":
+        return
+    device = manifest.get("device_identity")
+    if not isinstance(device, dict) or not device.get("device_id"):
+        failures.append("physical provenance: no connected device identity recorded in the manifest")
+        return
+    device_id = str(device["device_id"])
+    listing_rel = device.get("listing_log")
+    listing = resolve(listing_rel) if listing_rel else None
+    if device.get("listing_present") is not True or listing is None or not listing.exists():
+        failures.append(
+            "physical provenance: the connected device was not confirmed in the raw "
+            "`xcrun devicectl list devices` output"
+        )
+    elif device_id not in listing.read_text(encoding="utf-8", errors="replace"):
+        failures.append(
+            f"physical provenance: device id {device_id!r} absent from the raw device listing"
+        )
+
+    def require_raw(rel: str, index: Any) -> None:
+        path = resolve(rel)
+        if not path.exists() or path.stat().st_size == 0:
+            failures.append(
+                f"physical provenance (run {index}): missing/empty raw devicectl evidence {rel}"
+            )
+
+    for run in manifest.get("runs", []):
+        idx = run.get("index")
+        require_raw(f"run-{idx}/device-launch.log", idx)
+        if idx == 1:
+            for name in ("device-build.log", "device-install.log", "device-installed-app.log"):
+                require_raw(f"run-{idx}/{name}", idx)
+
+
 def analyze(manifest: dict[str, Any], base_dir: Path) -> dict[str, Any]:
     failures: list[str] = []
+    harness_mode = manifest.get("harness_mode", "production")
 
     def resolve(p: str) -> Path:
         path = Path(p)
@@ -1144,6 +1194,9 @@ def analyze(manifest: dict[str, Any], base_dir: Path) -> dict[str, Any]:
         check_cache_identity_pairing(analyzed, failures)
         check_topology(analyzed, failures)
 
+    # ---- Physical-USB provenance gate (rev17) ------------------------------
+    check_physical_provenance(manifest, resolve, failures)
+
     # ---- A/B acceptance (ON improvement + no UI/RSS regression) ------------
     ab_acceptance = check_ab_acceptance(analyzed, failures)
 
@@ -1170,6 +1223,11 @@ def analyze(manifest: dict[str, Any], base_dir: Path) -> dict[str, Any]:
 
     return {
         "pass": not failures,
+        # A production acceptance PASS requires BOTH a clean production run and no
+        # failures. A synthetic/test-harness run (harness_mode="test") is never a
+        # production acceptance even when its pipeline `pass` is true.
+        "harness_mode": harness_mode,
+        "production_acceptance": harness_mode == "production" and not failures,
         "failures": failures,
         "fixture": fixture,
         "expected_duration_seconds": manifest.get("expected_duration_seconds"),

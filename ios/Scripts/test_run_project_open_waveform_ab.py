@@ -23,6 +23,14 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = REPO_ROOT / "ios/Scripts/run_project_open_waveform_ab.sh"
 ANALYZER = REPO_ROOT / "ios/Scripts/analyze_project_open_waveform_ab.py"
 
+# Every build-linked local input the acceptance build compiles or links, all covered by
+# the rev17 fail-closed clean-source gate (product, tests, test-host, UI tests, scripts,
+# SPM packages, third-party frameworks, build config, and the Xcode project).
+GATED_SOURCE_DIRS = [
+    "Taption", "TaptionTests", "TaptionTestsApp", "TaptionUITests", "Scripts",
+    "Packages", "ThirdParty", "Config", "taption.xcodeproj",
+]
+
 _GIT_ENV = {
     "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t.test",
     "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t.test",
@@ -64,6 +72,13 @@ def make_temp_repo(tmp: Path) -> Path:
     (proj / "project.pbxproj").write_text(
         "objects = {\n    CURRENT_PROJECT_VERSION = 423;\n};\n"
     )
+    # Seed a tracked marker in every gated build-linked dir so the expanded clean-source
+    # gate has a committed file per path class to dirty (tracked) and an empty dir to add
+    # an untracked file into.
+    for name in GATED_SOURCE_DIRS:
+        gate_dir = repo / "ios" / name
+        gate_dir.mkdir(parents=True, exist_ok=True)
+        (gate_dir / ".gate_seed").write_text("seed\n")
     _git(repo, "init", "-q")
     _git(repo, "add", "-A")
     _git(repo, "commit", "-qm", "init")
@@ -248,6 +263,10 @@ def drive_live(tmp: Path, *, out: Path | None = None,
         "DEVICE_ID": "fake-device",
         "RUN_STAMP": "test",
         "OUTPUT_DIR": str(out),
+        # The synthetic runner/probe seams are reachable ONLY under the internal test
+        # harness. The production acceptance command never sets this and ignores the
+        # overrides, so a fake device/runner cannot synthesize a production PASS.
+        "AB_INTERNAL_TEST_HARNESS": "1",
         "RUN_BETA_DEVICE_TEST_BIN": str(fake),
         # Default to the absent probe so cold launches proceed with no real device.
         "REMOTE_NAMESPACE_PROBE_BIN": str(tmp / "fake_probe_absent.sh"),
@@ -594,16 +613,152 @@ class ProjectOpenWaveformABLiveDriverTests(unittest.TestCase):
             report = json.loads((out / "analysis.json").read_text())
             self.assertTrue(report["pass"], report["failures"])
 
-    def test_dirty_source_override_allows_run(self) -> None:
-        # The escape hatch (AB_ALLOW_DIRTY_SOURCE=1) is the only way to proceed with a
-        # dirty tree — never used for a real acceptance run, but proves the gate is the
-        # thing blocking, not something else.
+    def test_no_dirty_source_override_exists(self) -> None:
+        # rev17: the AB_ALLOW_DIRTY_SOURCE escape hatch is removed. Even set to 1, a dirty
+        # tree must still fail closed — there is no way to build an acceptance from
+        # uncommitted product source.
         def dirty(repo: Path) -> None:
             (repo / "ios/Scripts/rogue_helper.py").write_text("x = 1\n")
         with tempfile.TemporaryDirectory() as d:
-            completed, _ = drive_live(Path(d), mutate_repo=dirty,
-                                      extra_env={"AB_ALLOW_DIRTY_SOURCE": "1"})
+            completed, out = drive_live(Path(d), mutate_repo=dirty,
+                                        extra_env={"AB_ALLOW_DIRTY_SOURCE": "1"})
+            self.assertEqual(completed.returncode, 7, completed.stderr + completed.stdout)
+            self.assertIn("product source is dirty", completed.stderr)
+            self.assertFalse((out / "manifest.json").exists())
+
+    def test_dirty_tracked_each_gated_path_class_fails_closed(self) -> None:
+        # Every build-linked path class must fail closed when a TRACKED file under it is
+        # dirtied (rev16 omitted Packages/ThirdParty/Config and the test-host/UI-test dirs).
+        for name in GATED_SOURCE_DIRS:
+            with self.subTest(path=name), tempfile.TemporaryDirectory() as d:
+                def dirty(repo: Path, _n=name) -> None:
+                    (repo / "ios" / _n / ".gate_seed").write_text("tampered\n")
+                completed, out = drive_live(Path(d), mutate_repo=dirty)
+                self.assertEqual(completed.returncode, 7,
+                                 f"{name}: {completed.stderr}{completed.stdout}")
+                self.assertIn("product source is dirty", completed.stderr)
+                self.assertFalse((out / "manifest.json").exists())
+
+    def test_untracked_each_gated_path_class_fails_closed(self) -> None:
+        # Every build-linked path class must fail closed on an UNTRACKED new file under it.
+        for name in GATED_SOURCE_DIRS:
+            with self.subTest(path=name), tempfile.TemporaryDirectory() as d:
+                def dirty(repo: Path, _n=name) -> None:
+                    (repo / "ios" / _n / ".gate_untracked").write_text("x\n")
+                completed, out = drive_live(Path(d), mutate_repo=dirty)
+                self.assertEqual(completed.returncode, 7,
+                                 f"{name}: {completed.stderr}{completed.stdout}")
+                self.assertIn("product source is dirty", completed.stderr)
+                self.assertFalse((out / "manifest.json").exists())
+
+    def test_clean_source_gate_is_fail_closed_in_source(self) -> None:
+        # Static guarantee for rev17 P1 #1: no dirty-source override, no error-swallowing
+        # on the Git status/submodule commands, and the expanded pathspec set is present.
+        text = SCRIPT.read_text()
+        self.assertNotIn("AB_ALLOW_DIRTY_SOURCE", text)
+        # The status/submodule commands must not convert a Git error into an empty-clean
+        # result: no `2>/dev/null` and no `|| true` on the porcelain/submodule status.
+        self.assertNotIn("status --porcelain -- \"${SOURCE_CLEAN_PATHSPECS[@]}\" 2>/dev/null", text)
+        self.assertIn('if ! dirty_source="$(git -C "$ROOT_DIR" status --porcelain', text)
+        self.assertIn('if ! submodule_status="$(git -C "$ROOT_DIR" submodule status --recursive)"', text)
+        for name in GATED_SOURCE_DIRS:
+            self.assertIn(name, text, name)
+
+    def test_git_status_command_failure_fails_closed(self) -> None:
+        # A failure of the `git status` command itself must fail closed (exit 7), never be
+        # treated as a clean tree. A git shim that fails only on `status` (rev-parse HEAD
+        # still succeeds) isolates the clean-source gate's fail-closed behavior.
+        real_git = shutil.which("git") or "/usr/bin/git"
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            repo = make_temp_repo(d)
+            media, srt, media_sha, srt_sha, fake = _make_fixtures(d)
+            bindir = d / "bin"
+            bindir.mkdir()
+            (bindir / "git").write_text(
+                "#!/bin/sh\n"
+                'for a in "$@"; do [ "$a" = "status" ] && exit 128; done\n'
+                f'exec {real_git} "$@"\n'
+            )
+            (bindir / "git").chmod(0o755)
+            completed = subprocess.run(
+                ["bash", str(repo / "ios/Scripts/run_project_open_waveform_ab.sh")],
+                check=False, text=True, capture_output=True,
+                env={
+                    "PATH": f"{bindir}:{os.environ.get('PATH', '/usr/bin:/bin')}",
+                    "HOME": os.environ.get("HOME", "/tmp"),
+                    "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_SYSTEM": "/dev/null",
+                    "DEVICE_ID": "fake-device", "RUN_STAMP": "test",
+                    "OUTPUT_DIR": str(d / "out"),
+                    "AB_INTERNAL_TEST_HARNESS": "1",
+                    "RUN_BETA_DEVICE_TEST_BIN": str(fake),
+                    "REMOTE_NAMESPACE_PROBE_BIN": str(d / "fake_probe_absent.sh"),
+                    "AB_INVOCATION_LOG": str(d / "inv.log"),
+                    "CANONICAL_MEDIA_PATH": str(media),
+                    "CANONICAL_SUBTITLE_PATH": str(srt),
+                    "CANONICAL_MEDIA_SHA256": media_sha,
+                    "CANONICAL_SUBTITLE_SHA256": srt_sha,
+                },
+            )
+            self.assertEqual(completed.returncode, 7, completed.stderr + completed.stdout)
+            self.assertIn("cannot prove the product source is clean", completed.stderr)
+
+    # --- rev17 P1 #2/#4: production live seams + physical provenance ----------
+    def test_production_command_cannot_select_fake_runner(self) -> None:
+        # Static guarantee: the caller-replaceable runner/probe defaults are honored ONLY
+        # inside the internal test-harness branch; the production branch pins the committed
+        # canonical paths with no env override.
+        text = SCRIPT.read_text()
+        self.assertIn("AB_INTERNAL_TEST_HARNESS", text)
+        self.assertIn('RUN_BETA_DEVICE_TEST_BIN="$SCRIPT_DIR/run_beta_device_test.sh"', text)
+        self.assertIn('REMOTE_NAMESPACE_PROBE_BIN="$SCRIPT_DIR/probe_remote_cold_namespace.sh"', text)
+        harness_branch, _, production_branch = text.partition('HARNESS_MODE="production"')
+        self.assertIn("RUN_BETA_DEVICE_TEST_BIN:-", harness_branch)
+        # The override default must NOT appear in the production branch.
+        self.assertNotIn("RUN_BETA_DEVICE_TEST_BIN:-", production_branch)
+        self.assertNotIn("REMOTE_NAMESPACE_PROBE_BIN:-", production_branch)
+
+    def test_synthetic_pipeline_is_not_a_production_acceptance(self) -> None:
+        # The synthetic (no-USB) pipeline may pass its shape checks, but it is stamped
+        # harness_mode="test" and is NEVER a production acceptance, so a fake device/runner
+        # cannot manufacture an acceptance PASS.
+        with tempfile.TemporaryDirectory() as d:
+            completed, out = drive_live(Path(d))
             self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
+            report = json.loads((out / "analysis.json").read_text())
+            self.assertTrue(report["pass"], report["failures"])
+            self.assertEqual(report["harness_mode"], "test")
+            self.assertFalse(report["production_acceptance"])
+            manifest = json.loads((out / "manifest.json").read_text())
+            self.assertEqual(manifest["harness_mode"], "test")
+
+    def test_analyzer_production_mode_requires_raw_device_evidence(self) -> None:
+        # In production mode the analyzer demands raw devicectl evidence (device listing +
+        # per-run launch/build/install/readback logs). A synthetic run relabeled
+        # "production" — which only echoed JSON — fails closed with a physical-provenance
+        # failure and is never a production acceptance.
+        with tempfile.TemporaryDirectory() as d:
+            _, out = drive_live(Path(d))
+            manifest_path = out / "manifest.json"
+            manifest = json.loads(manifest_path.read_text())
+            manifest["harness_mode"] = "production"
+            manifest["device_identity"] = {
+                "device_id": "fake-device",
+                "listing_log": "device-listing.log",
+                "listing_present": False,
+            }
+            manifest_path.write_text(json.dumps(manifest))
+            out2 = out / "analysis-production.json"
+            subprocess.run(
+                ["python3", str(ANALYZER), "--manifest", str(manifest_path),
+                 "--json-out", str(out2), "--tsv-out", str(out / "a.tsv")],
+                check=False, text=True, capture_output=True,
+            )
+            report = json.loads(out2.read_text())
+            self.assertFalse(report["pass"])
+            self.assertFalse(report["production_acceptance"])
+            self.assertTrue(any("physical provenance" in f for f in report["failures"]),
+                            report["failures"])
 
     def test_dirty_submodule_fails_closed(self) -> None:
         # A dirty submodule working tree under a gated dir aborts before build.
