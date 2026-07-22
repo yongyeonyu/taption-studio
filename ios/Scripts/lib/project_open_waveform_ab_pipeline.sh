@@ -151,17 +151,55 @@ ab_clean_source_gate() {
     echo "Commit or stash the changes; there is no dirty-source override for a real acceptance run." >&2
     exit 7
   fi
-  local submodule_status
-  if ! submodule_status="$("${git_clean[@]}" submodule status --recursive)"; then
-    echo "Refusing to build: 'git submodule status' failed; cannot prove submodules are clean (rev19)." >&2
+  # Inspect only gitlinks inside the build-linked source pathspecs. The repository also
+  # carries historical mode-160000 entries under generated `build-device/SourcePackages`
+  # without `.gitmodules` mappings; a repository-wide `git submodule status` therefore
+  # fails before a clean production build can start even though those generated paths are
+  # deliberately outside this source gate. For every in-scope gitlink, validate the index
+  # OID against its own checkout and require a completely clean nested worktree. Running
+  # recursive status from the checkout (rather than from the outer repository) keeps real
+  # nested submodules fail-closed without depending on an outer `.gitmodules` mapping.
+  local gitlink_entries
+  if ! gitlink_entries="$("${git_clean[@]}" ls-files --stage -- "${pathspecs[@]}" | awk '$1 == "160000" && $3 == "0"')"; then
+    echo "Refusing to build: cannot enumerate gated gitlinks from the index (rev20)." >&2
     exit 7
   fi
-  local dirty_submodule
-  dirty_submodule="$(printf '%s\n' "$submodule_status" | grep -E '^[+U]' || true)"
-  if [[ -n "$dirty_submodule" ]]; then
-    echo "Refusing to build: a submodule is dirty or on an uncommitted checkout (rev18)." >&2
-    printf '%s\n' "$dirty_submodule" >&2
-    exit 7
+  if [[ -n "$gitlink_entries" ]]; then
+    local gitlink_meta gitlink_path gitlink_mode gitlink_oid gitlink_stage
+    while IFS=$'\t' read -r gitlink_meta gitlink_path; do
+      read -r gitlink_mode gitlink_oid gitlink_stage <<< "$gitlink_meta"
+      local gitlink_checkout="$root_dir/$gitlink_path"
+      local gitlink_top gitlink_head gitlink_dirty gitlink_nested
+      if [[ ! -d "$gitlink_checkout" ]] || \
+         ! gitlink_top="$(git -C "$gitlink_checkout" rev-parse --show-toplevel 2>/dev/null)" || \
+         [[ "$(cd "$gitlink_checkout" 2>/dev/null && pwd -P)" != "$(cd "$gitlink_top" 2>/dev/null && pwd -P)" ]]; then
+        echo "Refusing to build: gated gitlink '$gitlink_path' has no inspectable checkout (rev20)." >&2
+        exit 7
+      fi
+      if ! gitlink_head="$(git -C "$gitlink_checkout" rev-parse HEAD 2>/dev/null)" || \
+         [[ "$gitlink_head" != "$gitlink_oid" ]]; then
+        echo "Refusing to build: gated gitlink '$gitlink_path' HEAD ${gitlink_head:-missing} != index $gitlink_oid (rev20)." >&2
+        exit 7
+      fi
+      if ! gitlink_dirty="$(git -C "$gitlink_checkout" status --porcelain=v1 --untracked-files=all 2>/dev/null)"; then
+        echo "Refusing to build: cannot inspect gated gitlink '$gitlink_path' worktree (rev20)." >&2
+        exit 7
+      fi
+      if [[ -n "$gitlink_dirty" ]]; then
+        echo "Refusing to build: gated gitlink '$gitlink_path' is dirty (rev20)." >&2
+        printf '%s\n' "$gitlink_dirty" >&2
+        exit 7
+      fi
+      if ! gitlink_nested="$(git -C "$gitlink_checkout" submodule status --recursive 2>/dev/null)"; then
+        echo "Refusing to build: nested submodule inspection failed for gated gitlink '$gitlink_path' (rev20)." >&2
+        exit 7
+      fi
+      if printf '%s\n' "$gitlink_nested" | grep -Eq '^[+U-]'; then
+        echo "Refusing to build: gated gitlink '$gitlink_path' has an uninitialized, mismatched, or conflicted nested submodule (rev20)." >&2
+        printf '%s\n' "$gitlink_nested" >&2
+        exit 7
+      fi
+    done <<< "$gitlink_entries"
   fi
 }
 

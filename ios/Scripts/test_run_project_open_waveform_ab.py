@@ -692,10 +692,13 @@ class ProjectOpenWaveformABLiveDriverTests(unittest.TestCase):
         self.assertIn("ls-files --others", text)
         gate = text.split("ab_clean_source_gate", 1)[-1]
         self.assertNotIn("--exclude-standard", gate)
-        # No error-swallowing: the status/submodule commands fail closed (exit 7).
+        # No error-swallowing: status and gated-gitlink enumeration fail closed (exit 7).
         self.assertNotIn("2>/dev/null)\"", text.split("ab_clean_source_gate", 1)[-1][:1200])
         self.assertIn('if ! dirty_source="$(', text)
-        self.assertIn('if ! submodule_status="$(', text)
+        self.assertIn('if ! gitlink_entries="$(', text)
+        self.assertIn('ls-files --stage -- "${pathspecs[@]}"', text)
+        self.assertIn('rev-parse --show-toplevel', text)
+        self.assertIn('rev-parse HEAD', text)
         for name in GATED_SOURCE_DIRS:
             self.assertIn(name, text, name)
 
@@ -938,6 +941,84 @@ class ProjectOpenWaveformABLiveDriverTests(unittest.TestCase):
             (repo / "ios/Taption/Vendor/inner/f.txt").write_text("v2-uncommitted\n")
         with tempfile.TemporaryDirectory() as d:
             completed, out = drive_live(Path(d), mutate_repo=add_dirty_submodule)
+            self.assertEqual(completed.returncode, 7, completed.stderr + completed.stdout)
+            self.assertFalse((out / "manifest.json").exists())
+
+    def test_clean_mapped_submodule_passes_source_gate(self) -> None:
+        def add_clean_submodule(repo: Path) -> None:
+            inner = repo.parent / "inner"
+            inner.mkdir()
+            _git(inner, "init", "-q")
+            (inner / "f.txt").write_text("v1\n")
+            _git(inner, "add", "-A")
+            _git(inner, "commit", "-qm", "inner")
+            _git(repo, "-c", "protocol.file.allow=always",
+                 "submodule", "add", str(inner), "ios/Taption/Vendor/inner")
+            _git(repo, "commit", "-qm", "add clean submodule")
+        with tempfile.TemporaryDirectory() as d:
+            completed, out = drive_live(Path(d), mutate_repo=add_clean_submodule)
+            self.assertNotEqual(completed.returncode, 7,
+                                completed.stderr + completed.stdout)
+            self.assertTrue((out / "analysis.json").exists())
+
+    def test_clean_unmapped_gitlink_passes_source_gate(self) -> None:
+        def add_clean_unmapped_gitlink(repo: Path) -> None:
+            inner = repo.parent / "inner"
+            inner.mkdir()
+            _git(inner, "init", "-q")
+            (inner / "f.txt").write_text("v1\n")
+            _git(inner, "add", "-A")
+            _git(inner, "commit", "-qm", "inner")
+            oid = _git(inner, "rev-parse", "HEAD").stdout.strip()
+            checkout = repo / "ios/Taption/Vendor/inner"
+            checkout.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copytree(inner, checkout)
+            _git(repo, "update-index", "--add", "--cacheinfo",
+                 f"160000,{oid},ios/Taption/Vendor/inner")
+            _git(repo, "commit", "-qm", "add clean unmapped gitlink")
+        with tempfile.TemporaryDirectory() as d:
+            completed, out = drive_live(Path(d), mutate_repo=add_clean_unmapped_gitlink)
+            self.assertNotEqual(completed.returncode, 7,
+                                completed.stderr + completed.stdout)
+            self.assertTrue((out / "analysis.json").exists())
+
+    def test_missing_unmapped_gitlink_fails_closed(self) -> None:
+        def add_missing_gitlink(repo: Path) -> None:
+            inner = repo.parent / "inner"
+            inner.mkdir()
+            _git(inner, "init", "-q")
+            (inner / "f.txt").write_text("v1\n")
+            _git(inner, "add", "-A")
+            _git(inner, "commit", "-qm", "inner")
+            oid = _git(inner, "rev-parse", "HEAD").stdout.strip()
+            _git(repo, "update-index", "--add", "--cacheinfo",
+                 f"160000,{oid},ios/Taption/Vendor/inner")
+            _git(repo, "commit", "-qm", "add missing unmapped gitlink")
+        with tempfile.TemporaryDirectory() as d:
+            completed, out = drive_live(Path(d), mutate_repo=add_missing_gitlink)
+            self.assertEqual(completed.returncode, 7, completed.stderr + completed.stdout)
+            self.assertFalse((out / "manifest.json").exists())
+
+    def test_mismatched_unmapped_gitlink_fails_closed(self) -> None:
+        def add_mismatched_gitlink(repo: Path) -> None:
+            inner = repo.parent / "inner"
+            inner.mkdir()
+            _git(inner, "init", "-q")
+            (inner / "f.txt").write_text("v1\n")
+            _git(inner, "add", "-A")
+            _git(inner, "commit", "-qm", "inner-v1")
+            expected = _git(inner, "rev-parse", "HEAD").stdout.strip()
+            (inner / "f.txt").write_text("v2\n")
+            _git(inner, "add", "-A")
+            _git(inner, "commit", "-qm", "inner-v2")
+            checkout = repo / "ios/Taption/Vendor/inner"
+            checkout.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copytree(inner, checkout)
+            _git(repo, "update-index", "--add", "--cacheinfo",
+                 f"160000,{expected},ios/Taption/Vendor/inner")
+            _git(repo, "commit", "-qm", "add mismatched unmapped gitlink")
+        with tempfile.TemporaryDirectory() as d:
+            completed, out = drive_live(Path(d), mutate_repo=add_mismatched_gitlink)
             self.assertEqual(completed.returncode, 7, completed.stderr + completed.stdout)
             self.assertFalse((out / "manifest.json").exists())
 
