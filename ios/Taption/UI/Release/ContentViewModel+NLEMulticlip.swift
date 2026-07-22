@@ -726,12 +726,17 @@ extension ContentViewModel {
             sourceTimecode: videoState.sourceTimecode
         )
         if !defersExpensiveMediaRefresh {
-            seek(toFrame: result.splitFrame, exact: true, clearsSelection: false)
-            scheduleNLEMultisourcePlayerRebuild(
-                reason: "clip_split",
+            // rev430 pure clip split: inserting a cut boundary does not change any
+            // source sample, the timeline duration or the playback output, so keep the
+            // current player/`currentItem` asset, the resident waveform peaks/cache and
+            // any in-flight waveform load exactly — no AVComposition/player rebuild, no
+            // waveform reload, no re-decode. The exact seek to the cut still runs, and
+            // a change that is NOT a proven-pure split falls back to the full rebuild.
+            finalizeNLEClipSplitMedia(
+                previousClips: previousClips,
+                updatedClips: result.clips,
                 focusFrame: result.splitFrame,
-                preservesExistingSpeechRanges: true,
-                preservesExistingWaveform: true
+                reason: "clip_split"
             )
         }
         logAutomation(
@@ -902,21 +907,33 @@ extension ContentViewModel {
         progressiveClipAnalysisEditSnapshot = nil
         progressiveClipAnalysisSubtitlesBefore = nil
         let didChange = snapshot != currentNLETimelineEditSnapshot() || subtitlesBefore != subtitles
+        // A batch of pure same-source splits inserts cut boundaries only, so the media
+        // output stays byte-identical. Keep exactly one undo registration and one
+        // persistence, and route media finalize through the rev430 zero-rebuild path
+        // (which fails closed to a single composition rebuild for any non-pure or
+        // multi-source change). The finalize outcome drives the batch log so it
+        // reports whether a composition rebuild was actually requested.
+        var mediaOutcome: NLEClipSplitMediaOutcome?
         if didChange {
             registerNLETimelineEdit(before: snapshot, beforeSubtitles: subtitlesBefore)
             refreshNLETimelineUnsavedChanges()
-            scheduleNLEMultisourcePlayerRebuild(
-                reason: "clip_analysis_batch_completed",
+            mediaOutcome = finalizeNLEClipSplitMedia(
+                previousClips: snapshot.nleTimelineClips,
+                updatedClips: nleTimelineClips,
                 focusFrame: focusFrame,
-                preservesExistingSpeechRanges: true
+                reason: "clip_analysis_batch_completed"
             )
         }
+        let compositionRebuildRequested = didChange && !(mediaOutcome?.tookZeroRebuildRoute ?? false)
         logAutomation(
             "clip_analysis_edit_batch_completed",
             fields: [
                 "clip_count_after": .int(nleTimelineClips.count),
                 "subtitle_count_after": .int(subtitles.count),
-                "single_composition_rebuild_requested": .bool(didChange),
+                "single_composition_rebuild_requested": .bool(compositionRebuildRequested),
+                "composition_rebuild_requested": .bool(compositionRebuildRequested),
+                "media_output_unchanged": .bool(mediaOutcome?.mediaOutputUnchanged ?? true),
+                "single_loaded_source_identity": .bool(mediaOutcome?.singleLoadedSourceIdentity ?? false),
                 "status": .string(didChange ? "ok" : "unchanged")
             ]
         )

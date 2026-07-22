@@ -1829,7 +1829,12 @@ final class ContentViewModel: ObservableObject {
         if let override = loadedMediaRuntimeOverrides?.exportSource {
             return override
         }
-        if nleTimelineClips.count > 1 {
+        // rev430: a pure same-source split keeps a single direct-loaded-source
+        // identity timeline — no composition override is built, yet it emits
+        // byte-identical media, so burned export can still use the ORIGINAL loaded
+        // source. A genuine multi-clip timeline (trim/reorder/gap/overlap/multi-source)
+        // has no single direct source and must build the composition first.
+        if nleTimelineClips.count > 1, !nleTimelineOutputMatchesSingleLoadedSource {
             return nil
         }
         if let selectedVideoURL {

@@ -1784,10 +1784,21 @@ extension ContentViewModelTests {
         model.completeProgressiveClipAnalysisEditBatch(focusFrame: 75)
 
         #expect(model.canUndoSubtitleEdit == true)
-        #expect(recorder.events.filter { $0.0 == "nle_multisource_composition_rebuild_started" }.count <= 1)
+        // rev430: a batch of pure same-source splits keeps the single direct-loaded
+        // source, so it takes the zero-rebuild route — no composition rebuild is
+        // started, and the batch reports the media output as unchanged.
+        #expect(recorder.events.filter { $0.0 == "nle_multisource_composition_rebuild_started" }.isEmpty)
         #expect(recorder.events.contains { event, fields in
             event == "clip_analysis_edit_batch_completed"
-                && fields["single_composition_rebuild_requested"] == .bool(true)
+                && fields["single_composition_rebuild_requested"] == .bool(false)
+                && fields["composition_rebuild_requested"] == .bool(false)
+                && fields["media_output_unchanged"] == .bool(true)
+                && fields["single_loaded_source_identity"] == .bool(true)
+        })
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_clip_split_media_preserved"
+                && fields["composition_rebuild_requested"] == .bool(false)
+                && fields["status"] == .string("zero_rebuild_zero_recompute")
         })
         #expect(model.undoSubtitleEdit())
         #expect(model.nleTimelineClips.count == 1)
