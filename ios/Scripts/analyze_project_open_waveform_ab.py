@@ -263,6 +263,14 @@ def analyze_run(run: dict[str, Any], log_path: Path) -> dict[str, Any]:
         # Launch meta folded from the manifest run entry (not the proof log).
         "launch_exit_status": run.get("launch_exit_status"),
         "expected_run_id": run.get("expected_run_id"),
+        # Actual host-side outcomes folded from the manifest (rev13 gates 4/5/7).
+        "host_terminate": run.get("host_terminate"),
+        "actual_execution": run.get("actual_execution"),
+        "remote_namespace_precheck": run.get("remote_namespace_precheck"),
+        "skip_build": run.get("skip_build"),
+        "skip_media_copy": run.get("skip_media_copy"),
+        "remote_test_dir": run.get("remote_test_dir"),
+        "media_namespace": run.get("media_namespace"),
         "player_ready_ms": player_ready_ms,
         "waveform_visible_ms": waveform_visible_ms,
         "heartbeat": heartbeat,
@@ -539,11 +547,66 @@ def check_run(result: dict[str, Any], manifest: dict[str, Any],
         failures.append(f"terminal contradiction: {tag} a waveform terminal has no integer load_generation")
     elif len(set(generations)) != len(generations):
         failures.append(f"terminal contradiction: {tag} duplicate terminal load_generation {generations}")
+    # Fail-closed terminal semantics (rev13 gate 6): a terminal that fired is not
+    # proof of a loaded waveform unless it reports status ok, a positive peak count,
+    # a loaded waveform state, a valid cache source, and correlates to this run's
+    # identity + decode/cache evidence. The rev12 analyzer counted terminals only, so
+    # mutating all 13 to status=empty/peak_count=0 still passed; these checks make
+    # that reproduction fail.
+    run_cache_identity = result.get("source_cache_identity_hash")
+    run_has_cache_identity = (isinstance(run_cache_identity, str)
+                              and bool(run_cache_identity.strip())
+                              and run_cache_identity != "none")
     for terminal in terminals:
         if terminal.get("run_id") != run_id:
             failures.append(
                 f"terminal contradiction: {tag} terminal run_id={terminal.get('run_id')!r} "
                 f"!= run identity {run_id!r}"
+            )
+        if terminal.get("status") != "ok":
+            failures.append(
+                f"terminal contradiction: {tag} terminal status={terminal.get('status')!r} is not ok"
+            )
+        peak = terminal.get("peak_count")
+        if not _is_int(peak) or peak <= 0:
+            failures.append(
+                f"terminal contradiction: {tag} terminal peak_count={terminal.get('peak_count')!r} must be > 0"
+            )
+        state = terminal.get("waveform_state")
+        if not isinstance(state, str) or not state.startswith("loaded"):
+            failures.append(
+                f"terminal contradiction: {tag} terminal waveform_state={state!r} is not a loaded state"
+            )
+        cache_source = terminal.get("cache_source")
+        if not isinstance(cache_source, str) or not cache_source.strip() or cache_source == "none":
+            failures.append(
+                f"terminal contradiction: {tag} terminal has no valid cache_source ({cache_source!r})"
+            )
+        # Correlation with decode/cache identity: a real terminal belongs to a run
+        # that actually resolved its source-cache identity seam.
+        if not run_has_cache_identity:
+            failures.append(
+                f"terminal contradiction: {tag} terminal is not correlated to a decode/cache identity"
+            )
+
+    # --- Host process termination bound to acceptance (rev13 gate 5) ----------
+    # The in-app app_will_terminate marker is NOT host termination. Every run must
+    # carry a real devicectl terminate acknowledgement folded from the manifest.
+    host_terminate = result.get("host_terminate")
+    if not isinstance(host_terminate, dict):
+        failures.append(f"terminate contradiction: {tag} has no host_terminate acknowledgement in the manifest")
+    else:
+        if host_terminate.get("status") != "terminated":
+            failures.append(
+                f"terminate contradiction: {tag} host terminate status={host_terminate.get('status')!r} is not 'terminated'"
+            )
+        if host_terminate.get("acknowledged") is not True:
+            failures.append(
+                f"terminate contradiction: {tag} host termination was not acknowledged"
+            )
+        if not _is_int(host_terminate.get("pid")):
+            failures.append(
+                f"terminate contradiction: {tag} host terminate has no integer pid acknowledgement"
             )
 
 
@@ -627,6 +690,85 @@ def check_unique_identities(analyzed: list[dict[str, Any]], failures: list[str])
                 failures.append(
                     f"identity contradiction: {field}={value!r} appears on {count} runs, want unique per launch"
                 )
+
+
+def check_topology(analyzed: list[dict[str, Any]], failures: list[str]) -> None:
+    """Prove the ACTUAL 12-run topology, not requested plan metadata (rev13 gate 7):
+    exactly indices 1..N, exactly one real build/install on run 1, the other N-1 real
+    skips, each cold actually staging a unique remote namespace, each warm actually
+    skipping the copy and sharing ONLY its paired cold's namespace, no cross-pair
+    reuse. Enforced against each run's persisted actual execution result."""
+    n = len(analyzed)
+    indices = sorted(r.get("index") for r in analyzed)
+    if indices != list(range(1, n + 1)):
+        failures.append(f"topology: run indices {indices} are not exactly 1..{n}")
+
+    built_indices: list[Any] = []
+    for result in analyzed:
+        tag = f"run {result['index']} ({result['group']})"
+        actual = result.get("actual_execution")
+        if not isinstance(actual, dict):
+            failures.append(f"topology: {tag} has no actual_execution result in the manifest")
+            continue
+        is_build_run = result.get("index") == 1
+        built = bool(actual.get("built"))
+        installed = bool(actual.get("installed"))
+        if built:
+            built_indices.append(result.get("index"))
+        # Exactly run 1 builds + installs; every other run must be a real skip.
+        if is_build_run:
+            if not (built and installed):
+                failures.append(f"topology: build run {tag} did not actually build+install")
+            if result.get("skip_build") is not False:
+                failures.append(f"topology: build run {tag} skip_build must be false")
+        else:
+            if built or installed:
+                failures.append(f"topology: {tag} unexpectedly built/installed (want a skip)")
+            if result.get("skip_build") is not True:
+                failures.append(f"topology: {tag} skip_build must be true")
+
+        # Cold stages fresh media; warm reuses without a copy.
+        cold = bool(result.get("cold"))
+        staged = bool(actual.get("staged_media"))
+        if cold:
+            if not staged:
+                failures.append(f"topology: cold {tag} did not actually stage media")
+            if result.get("skip_media_copy") is not False:
+                failures.append(f"topology: cold {tag} skip_media_copy must be false")
+        else:
+            if staged:
+                failures.append(f"topology: warm {tag} unexpectedly staged media (want reuse)")
+            if result.get("skip_media_copy") is not True:
+                failures.append(f"topology: warm {tag} skip_media_copy must be true")
+
+    if len(built_indices) != 1 or (built_indices and built_indices[0] != 1):
+        failures.append(
+            f"topology: exactly one actual build/install on run 1 required, found {sorted(built_indices)}"
+        )
+
+    # Cold namespaces must be unique; each cold/warm pair shares exactly one remote
+    # namespace and no other pair reuses it.
+    cold_namespaces = [r.get("media_namespace") for r in analyzed if r.get("cold")]
+    if len(cold_namespaces) != len(set(cold_namespaces)):
+        failures.append(f"topology: cold media namespaces are not unique: {cold_namespaces}")
+
+    remote_by_pair: dict[tuple[Any, Any], set] = {}
+    remote_owner: dict[Any, set] = {}
+    for result in analyzed:
+        pair = (result.get("reuse_flag"), result.get("rep"))
+        remote = result.get("remote_test_dir")
+        remote_by_pair.setdefault(pair, set()).add(remote)
+        remote_owner.setdefault(remote, set()).add(pair)
+    for pair, remotes in remote_by_pair.items():
+        if len(remotes) != 1:
+            failures.append(
+                f"topology: pair reuse_flag={pair[0]} rep={pair[1]} used multiple remote dirs {sorted(map(str, remotes))}"
+            )
+    for remote, pairs in remote_owner.items():
+        if len(pairs) != 1:
+            failures.append(
+                f"topology: remote namespace {remote!r} reused across pairs {sorted(map(str, pairs))} (cross-pair reuse)"
+            )
 
 
 def check_cache_identity_pairing(analyzed: list[dict[str, Any]], failures: list[str]) -> None:
@@ -757,13 +899,40 @@ def analyze(manifest: dict[str, Any], base_dir: Path) -> dict[str, Any]:
                 f"subtitle cue count mismatch: got {cue_count} want {manifest['expected_subtitle_count']}"
             )
 
-    # ---- Installed-app readback gate ---------------------------------------
+    # ---- Installed-app readback gate (rev13 gate 3) ------------------------
+    # Require the PARSED devicectl identity — bundle id present AND exact version /
+    # bundleVersion — not a present-only substring. A stale build of any version can
+    # satisfy a grep; it cannot satisfy an exact version/build match.
     readback = manifest.get("installed_app_readback")
-    if readback is not None and not readback.get("present"):
-        failures.append(
-            "installed-app readback: the built bundle was not confirmed present on the "
-            f"device after install (readback={readback.get('path')})"
-        )
+    if readback is not None:
+        if not readback.get("present"):
+            failures.append(
+                "installed-app readback: the built bundle was not confirmed present on the "
+                f"device after install (readback={readback.get('path')})"
+            )
+        parsed = readback.get("parsed")
+        if not isinstance(parsed, dict):
+            failures.append(
+                "installed-app readback: no parsed devicectl identity "
+                f"(parsed_path={readback.get('parsed_path')})"
+            )
+        else:
+            if parsed.get("matched") is not True:
+                failures.append(
+                    f"installed-app readback: parsed identity did not match ({parsed.get('failures')})"
+                )
+            expected_version = manifest.get("expected_app_version")
+            expected_build = manifest.get("expected_app_build")
+            if expected_version is not None and str(parsed.get("version")) != str(expected_version):
+                failures.append(
+                    f"installed-app readback: installed version={parsed.get('version')!r} "
+                    f"!= expected {str(expected_version)!r}"
+                )
+            if expected_build is not None and str(parsed.get("bundle_version")) != str(expected_build):
+                failures.append(
+                    f"installed-app readback: installed bundleVersion={parsed.get('bundle_version')!r} "
+                    f"!= expected {str(expected_build)!r}"
+                )
 
     # ---- Matrix shape gate --------------------------------------------------
     runs = manifest.get("runs", [])
@@ -788,6 +957,7 @@ def analyze(manifest: dict[str, Any], base_dir: Path) -> dict[str, Any]:
         check_lifecycle(analyzed, failures)
         check_unique_identities(analyzed, failures)
         check_cache_identity_pairing(analyzed, failures)
+        check_topology(analyzed, failures)
 
     # ---- A/B acceptance (ON improvement + no UI/RSS regression) ------------
     ab_acceptance = check_ab_acceptance(analyzed, failures)

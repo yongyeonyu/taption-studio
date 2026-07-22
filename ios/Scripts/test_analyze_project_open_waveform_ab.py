@@ -108,6 +108,10 @@ def full_run_events(reuse_flag: str, cold: bool, index: int, *,
                     switch_clip_count: int = 3,
                     terminate_player_present: bool = False,
                     second_terminal: bool = True,
+                    terminal_status: str = "ok",
+                    terminal_peak_count: int = 172800,
+                    terminal_state: str = "loaded 172800 peaks 5 cache levels",
+                    terminal_cache_source: str = "extracted",
                     drop: set[str] | None = None,
                     lifecycle_events: list[str] | None = None,
                     extra_events: list[dict] | None = None) -> list[dict]:
@@ -137,8 +141,9 @@ def full_run_events(reuse_flag: str, cold: bool, index: int, *,
     })
     add("player_ready", {"event": "project_open_player_ready", "wall_ms": 420.0, "run_id": run_id})
     add("waveform_visible", {"event": "project_open_waveform_visible", "wall_ms": 1400.0, "run_id": run_id})
-    add("terminal", {"event": "waveform_loaded", "peak_count": 172800,
-                     "load_generation": 1, "run_id": run_id, "status": "ok"})
+    add("terminal", {"event": "waveform_loaded", "peak_count": terminal_peak_count,
+                     "load_generation": 1, "run_id": run_id, "status": terminal_status,
+                     "waveform_state": terminal_state, "cache_source": terminal_cache_source})
     stall = {"event": "ui_heartbeat_stall_summary", "phase": "during_load",
              "sample_count": 12, "p50_ms": 8.0, "p95_ms": heartbeat_p95, "max_ms": 20.0,
              "run_id": run_id}
@@ -163,8 +168,9 @@ def full_run_events(reuse_flag: str, cold: bool, index: int, *,
                                "status": "ok" if (switch_visible and switch_clip_count > 0) else "failed"})
             elif name == "second_terminal":
                 if second_terminal:
-                    events.append({"event": "waveform_loaded", "peak_count": 172800,
-                                   "load_generation": 2, "run_id": run_id, "status": "ok"})
+                    events.append({"event": "waveform_loaded", "peak_count": terminal_peak_count,
+                                   "load_generation": 2, "run_id": run_id, "status": terminal_status,
+                                   "waveform_state": terminal_state, "cache_source": terminal_cache_source})
             elif name == "app_will_terminate":
                 events.append({"event": "app_will_terminate", "run_id": run_id,
                                "player_present_after_terminate": terminate_player_present,
@@ -191,7 +197,10 @@ def write_events(path: Path, events: list[dict]) -> None:
 def build_manifest(tmp: Path, *, media_bytes: bytes, srt_bytes: bytes,
                    expected_media_sha: str, expected_srt_sha: str,
                    expected_cue_count: int, run_mutator=None, mutate=None,
-                   readback_present: bool = True) -> Path:
+                   readback_present: bool = True,
+                   readback_matched: bool = True,
+                   readback_version: str = APP_VERSION,
+                   readback_build: str = APP_BUILD) -> Path:
     media = tmp / "canonical.mp4"
     srt = tmp / "canonical.srt"
     media.write_bytes(media_bytes)
@@ -216,6 +225,18 @@ def build_manifest(tmp: Path, *, media_bytes: bytes, srt_bytes: bytes,
                 launch_exit_status = kwargs.pop("launch_exit_status", 0)
                 manifest_run_id = kwargs.pop("manifest_run_id", run_id)
                 run_lifecycle = kwargs.pop("lifecycle", designated)
+                remote_test_dir = f"remote/reuse-{RUN_STAMP}-ns-reuse{reuse_flag}-rep{rep}"
+                # Actual host-side outcomes (rev13 gates 5/7): well-formed defaults,
+                # overridable per run for the adversarial cases.
+                host_terminate = kwargs.pop("host_terminate", {
+                    "status": "terminated", "pid": 1000 + index,
+                    "acknowledged": True, "required": True, "bundle_id": BUNDLE_ID,
+                })
+                actual_execution = kwargs.pop("actual_execution", {
+                    "built": index == 1, "installed": index == 1,
+                    "staged_media": cold, "skip_build": index != 1,
+                    "skip_media_copy": not cold, "remote_test_dir": remote_test_dir,
+                })
                 events = full_run_events(reuse_flag, cold, index,
                                          run_id=kwargs.pop("run_id", run_id),
                                          session_id=kwargs.pop("session_id", session_id),
@@ -229,10 +250,13 @@ def build_manifest(tmp: Path, *, media_bytes: bytes, srt_bytes: bytes,
                     "log": log.name,
                     "expected_run_id": manifest_run_id,
                     "launch_exit_status": launch_exit_status,
-                    "remote_test_dir": f"remote/reuse-{RUN_STAMP}-ns-reuse{reuse_flag}-rep{rep}",
+                    "remote_test_dir": remote_test_dir,
                     "media_namespace": f"ns-reuse{reuse_flag}-rep{rep}",
                     "skip_build": index != 1,
                     "skip_media_copy": not cold,
+                    "remote_namespace_precheck": "absent" if cold else "reuse_paired_cold",
+                    "host_terminate": host_terminate,
+                    "actual_execution": actual_execution,
                 })
 
     manifest = {
@@ -248,8 +272,20 @@ def build_manifest(tmp: Path, *, media_bytes: bytes, srt_bytes: bytes,
         "expected_commit_sha": COMMIT_SHA,
         "host_run_stamp": RUN_STAMP,
         "bundle_id": BUNDLE_ID,
-        "installed_app_readback": {"path": str(tmp / "device-installed-app.json"),
-                                   "present": readback_present},
+        "installed_app_readback": {
+            "path": str(tmp / "device-installed-app.json"),
+            "parsed_path": str(tmp / "device-installed-app-parsed.json"),
+            "present": readback_present,
+            "parsed": {
+                "bundle_id": BUNDLE_ID,
+                "version": readback_version,
+                "bundle_version": readback_build,
+                "matched": readback_matched,
+            },
+            "version": readback_version,
+            "bundle_version": readback_build,
+            "matched": readback_matched,
+        },
         "runs": runs,
     }
     if mutate:
@@ -604,6 +640,169 @@ class ProjectOpenWaveformABAnalyzerTests(unittest.TestCase):
             result = run_analyzer(manifest)
             self.assertEqual(result.returncode, 1)
             self.assertIn("installed-app readback", result.stderr)
+
+    # --- rev13 gate 3: installed-app exact version/build --------------------
+    def test_installed_version_mismatch_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            manifest = self._base(Path(d), readback_version="09.99.99")
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("installed-app readback", result.stderr)
+            self.assertIn("version", result.stderr)
+
+    def test_installed_build_mismatch_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            manifest = self._base(Path(d), readback_build="999")
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("bundleVersion", result.stderr)
+
+    def test_installed_readback_not_matched_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            manifest = self._base(Path(d), readback_matched=False)
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("did not match", result.stderr)
+
+    # --- rev13 gate 5: host process termination bound to acceptance ---------
+    def test_host_terminate_failed_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            def mutator(index, reuse_flag, cold):
+                if index == 3:
+                    return {"host_terminate": {"status": "terminate_failed", "pid": 5,
+                                               "acknowledged": False, "required": True}}
+                return {}
+            manifest = self._base(Path(d), run_mutator=mutator)
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("terminate contradiction", result.stderr)
+
+    def test_host_terminate_missing_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            def mutator(index, reuse_flag, cold):
+                return {"host_terminate": None} if index == 7 else {}
+            manifest = self._base(Path(d), run_mutator=mutator)
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("terminate contradiction", result.stderr)
+
+    def test_host_terminate_pid_missing_fails_closed(self) -> None:
+        # A terminate that claims "terminated" but never acknowledged a real PID.
+        with tempfile.TemporaryDirectory() as d:
+            def mutator(index, reuse_flag, cold):
+                if index == 2:
+                    return {"host_terminate": {"status": "terminated", "pid": None,
+                                               "acknowledged": True, "required": True}}
+                return {}
+            manifest = self._base(Path(d), run_mutator=mutator)
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("terminate contradiction", result.stderr)
+
+    def test_in_app_marker_is_not_host_termination(self) -> None:
+        # The in-app app_will_terminate marker (present in the designated lifecycle
+        # run) does not substitute for a real host terminate acknowledgement.
+        with tempfile.TemporaryDirectory() as d:
+            def mutator(index, reuse_flag, cold):
+                return {"host_terminate": {"status": "not_attempted", "pid": None,
+                                           "acknowledged": False}} if index == 12 else {}
+            manifest = self._base(Path(d), run_mutator=mutator)
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("terminate contradiction", result.stderr)
+
+    # --- rev13 gate 6: fail-closed terminal semantics -----------------------
+    def test_all_terminals_status_empty_peak_zero_fails_closed(self) -> None:
+        # Dex adversarial reproduction: mutating all 13 terminals to
+        # status=empty / peak_count=0 passed the rev12 analyzer. It must fail now.
+        with tempfile.TemporaryDirectory() as d:
+            def mutator(index, reuse_flag, cold):
+                return {"terminal_status": "empty", "terminal_peak_count": 0,
+                        "terminal_state": "fallback no waveform"}
+            manifest = self._base(Path(d), run_mutator=mutator)
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("terminal contradiction", result.stderr)
+
+    def test_terminal_not_loaded_state_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            def mutator(index, reuse_flag, cold):
+                return {"terminal_state": "cancelled"} if index == 4 else {}
+            manifest = self._base(Path(d), run_mutator=mutator)
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("terminal contradiction", result.stderr)
+
+    def test_terminal_missing_cache_source_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            def mutator(index, reuse_flag, cold):
+                return {"terminal_cache_source": ""} if index == 5 else {}
+            manifest = self._base(Path(d), run_mutator=mutator)
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("cache_source", result.stderr)
+
+    # --- rev13 gate 7: actual 12-run topology enforcement -------------------
+    def test_topology_two_build_runs_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            def mutate(manifest, tmp):
+                manifest["runs"][1]["actual_execution"]["built"] = True
+                manifest["runs"][1]["actual_execution"]["installed"] = True
+            manifest = self._base(Path(d), mutate=mutate)
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("topology", result.stderr)
+
+    def test_topology_build_run_did_not_build_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            def mutate(manifest, tmp):
+                manifest["runs"][0]["actual_execution"]["built"] = False
+                manifest["runs"][0]["actual_execution"]["installed"] = False
+            manifest = self._base(Path(d), mutate=mutate)
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("topology", result.stderr)
+
+    def test_topology_cold_did_not_stage_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            def mutate(manifest, tmp):
+                # run 3 (off_cold rep2) actually staged no media.
+                manifest["runs"][2]["actual_execution"]["staged_media"] = False
+            manifest = self._base(Path(d), mutate=mutate)
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("topology", result.stderr)
+
+    def test_topology_warm_staged_media_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            def mutate(manifest, tmp):
+                # run 2 (off_warm rep1) unexpectedly staged its own media.
+                manifest["runs"][1]["actual_execution"]["staged_media"] = True
+            manifest = self._base(Path(d), mutate=mutate)
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("topology", result.stderr)
+
+    def test_topology_cross_pair_remote_reuse_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            def mutate(manifest, tmp):
+                # run 4 reuses run 1's remote namespace (a different cold/warm pair).
+                manifest["runs"][3]["remote_test_dir"] = manifest["runs"][0]["remote_test_dir"]
+                manifest["runs"][3]["actual_execution"]["remote_test_dir"] = \
+                    manifest["runs"][0]["remote_test_dir"]
+            manifest = self._base(Path(d), mutate=mutate)
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("topology", result.stderr)
+
+    def test_topology_missing_actual_execution_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            def mutate(manifest, tmp):
+                manifest["runs"][6]["actual_execution"] = None
+            manifest = self._base(Path(d), mutate=mutate)
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("topology", result.stderr)
 
 
 if __name__ == "__main__":

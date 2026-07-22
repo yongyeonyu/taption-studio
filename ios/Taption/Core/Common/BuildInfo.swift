@@ -6,13 +6,31 @@ import Foundation
 /// so if a log shows an old tag the device is running a stale build.
 enum BuildInfo {
     /// Short git SHA of the branch tip this source was last synced to. Updated on
-    /// each substantive push.
+    /// each substantive push. INFORMATIONAL ONLY: a source constant can never equal
+    /// the commit that changes it (its own hash depends on this file's bytes), so it
+    /// is NOT on the exact-SHA acceptance path. The authoritative compiled identity
+    /// is `compiledCommitSHA`, injected into the built artifact at build time.
     static let commitSHA = "e0330e347"
 
     /// Human-readable build generation tag (bumped every substantive push). Lets
     /// the owner confirm at a glance whether the installed build is current.
-    static let buildTag = "PR19 rev12 device A/B false-evidence elimination"
+    static let buildTag = "PR19 rev13 close rev12 false-proof gates"
 
     /// Date this build tag was set (yyyy-MM-dd), for quick staleness checks.
     static let sourceDate = "2026-07-22"
+
+    /// The EXACT full git HEAD injected into the built app artifact's Info.plist at
+    /// build time via the `TAPTION_BUILD_COMMIT_SHA` build setting
+    /// (`Taption/Info.plist` → `TaptionBuildCommitSHA`). This is read from the
+    /// compiled bundle, so it is independent of the `commitSHA` source pin above and
+    /// of the runner's `git rev-parse HEAD` manifest expectation. A stale binary
+    /// (built from a parent SHA) carries that parent's injected value and fails the
+    /// analyzer's exact-SHA gate. Empty when a build did not inject it — which also
+    /// fails the gate, so an unstamped binary can never masquerade as current.
+    static var compiledCommitSHA: String {
+        guard let value = Bundle.main.object(forInfoDictionaryKey: "TaptionBuildCommitSHA") as? String else {
+            return ""
+        }
+        return value.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
 }

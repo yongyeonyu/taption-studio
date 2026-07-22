@@ -150,6 +150,10 @@ fi
 
 # ---- Live device path (connected device) ------------------------------------
 RUN_BETA_DEVICE_TEST_BIN="${RUN_BETA_DEVICE_TEST_BIN:-$SCRIPT_DIR/run_beta_device_test.sh}"
+# rev13 gate 4 seam: proves each cold launch's remote namespace is absent (or fails
+# closed) before staging. Overridable so a stale-remote negative test can simulate a
+# present namespace with no connected device.
+REMOTE_NAMESPACE_PROBE_BIN="${REMOTE_NAMESPACE_PROBE_BIN:-$SCRIPT_DIR/probe_remote_cold_namespace.sh}"
 CANONICAL_MEDIA_PATH="${CANONICAL_MEDIA_PATH:-}"
 CANONICAL_SUBTITLE_PATH="${CANONICAL_SUBTITLE_PATH:-}"
 REMOTE_NAMESPACE_ROOT="${REMOTE_NAMESPACE_ROOT:-Library/Caches/TaptionBetaDeviceTest}"
@@ -189,13 +193,24 @@ if [[ -e "$OUTPUT_DIR" ]]; then
   fi
 fi
 
-# Pinned build identity for provenance + the analyzer's exact-SHA binding. Read
-# from source so the manifest expectation is derived from the very tree being
-# built; on device the app emits its own compiled BuildInfo/AppVersion values and
-# the analyzer fails closed if they disagree with these.
+# Pinned build identity for provenance + the analyzer's exact-SHA binding.
+#
+# App version/build are read from source (kept in lockstep with the built Info.plist
+# by validate_version.sh). The exact commit SHA, however, is derived INDEPENDENTLY
+# from git — NOT from BuildInfo.commitSHA (rev13 gate 1): a source constant can never
+# equal the commit that changes it, so pinning the manifest expectation to that
+# constant is circular. The manifest expects `git rev-parse HEAD`, and that exact
+# full HEAD is injected into the built artifact's Info.plist (TaptionBuildCommitSHA)
+# at build time; on device the app reads that compiled value and the analyzer fails
+# closed if the two independent sources disagree (a stale/parent-SHA binary fails).
 EXPECTED_APP_VERSION="$(sed -n 's/.*static let current = "\(.*\)".*/\1/p' "$ROOT_DIR/Taption/Core/Common/AppVersion.swift" | head -n 1)"
 EXPECTED_APP_BUILD="$(sed -n 's/.*CURRENT_PROJECT_VERSION = \(.*\);/\1/p' "$ROOT_DIR/taption.xcodeproj/project.pbxproj" | sort -u | head -n 1)"
-EXPECTED_COMMIT_SHA="$(sed -n 's/.*static let commitSHA = "\(.*\)".*/\1/p' "$ROOT_DIR/Taption/Core/Common/BuildInfo.swift" | head -n 1)"
+EXPECTED_COMMIT_SHA="${TAPTION_BUILD_COMMIT_SHA:-$(git -C "$ROOT_DIR" rev-parse HEAD 2>/dev/null || echo "")}"
+if [[ -z "$EXPECTED_COMMIT_SHA" ]]; then
+  echo "Could not resolve the exact git HEAD for the manifest commit expectation." >&2
+  echo "Run inside the git worktree, or pass TAPTION_BUILD_COMMIT_SHA=<full-sha>." >&2
+  exit 2
+fi
 
 mkdir -p "$OUTPUT_DIR"
 printf '%s\n' "$PLAN_JSON" > "$OUTPUT_DIR/plan.json"
@@ -221,6 +236,29 @@ for ((i = 0; i < LAUNCH_COUNT; i++)); do
 
   run_report_dir="$OUTPUT_DIR/run-$index"
   remote_test_dir="$REMOTE_NAMESPACE_ROOT/reuse-$RUN_STAMP-$namespace"
+
+  # rev13 gate 4: before a cold launch stages fresh media, prove its remote
+  # namespace is absent (or fail closed). A warm launch deliberately reuses its
+  # paired cold's just-staged namespace and is not re-probed.
+  if [[ "$skip_media" == "0" ]]; then
+    namespace_probe_status=0
+    env DEVICE_ID="$DEVICE_ID" \
+        BUNDLE_ID="$BUNDLE_ID_FOR_READBACK" \
+        REMOTE_TEST_DIR="$remote_test_dir" \
+        REMOTE_NAMESPACE_PROBE_JSON="$OUTPUT_DIR/run-$index.remote-namespace-probe.json" \
+        "$REMOTE_NAMESPACE_PROBE_BIN" \
+        >"$OUTPUT_DIR/run-$index.remote-namespace-probe.log" 2>&1 || namespace_probe_status=$?
+    if [[ "$namespace_probe_status" != "0" ]]; then
+      echo "Remote cold namespace preflight failed for run $index ($remote_test_dir)." >&2
+      echo "Refusing to stage a cold run over stale remote state (rev13 gate 4)." >&2
+      echo "See $OUTPUT_DIR/run-$index.remote-namespace-probe.log" >&2
+      exit 6
+    fi
+    remote_namespace_precheck="absent"
+  else
+    remote_namespace_precheck="reuse_paired_cold"
+  fi
+
   run_env=(
     "DEVICE_ID=$DEVICE_ID"
     "TEST_PLAN=project_open_waveform_ab"
@@ -248,13 +286,18 @@ for ((i = 0; i < LAUNCH_COUNT; i++)); do
     "TAPTION_BETA_DEVICE_TEST_HOST_GROUP=$group"
     "TAPTION_BETA_DEVICE_TEST_HOST_NAMESPACE=$namespace"
     # Expected build identity, so the harness seam (fake runner) can echo the same
-    # values the manifest pins. The real run_beta_device_test.sh ignores these and
-    # the real app emits its own compiled BuildInfo/AppVersion independently.
+    # values the manifest pins. The real run_beta_device_test.sh ignores the AB_*
+    # aliases and the real app emits its own compiled Info.plist values independently.
     "AB_EXPECTED_APP_VERSION=$EXPECTED_APP_VERSION"
     "AB_EXPECTED_APP_BUILD=$EXPECTED_APP_BUILD"
     "AB_EXPECTED_COMMIT_SHA=$EXPECTED_COMMIT_SHA"
     "AB_EXPECTED_MEDIA_SHA256=$CANONICAL_MEDIA_SHA256"
     "AB_EXPECTED_SUBTITLE_SHA256=$CANONICAL_SUBTITLE_SHA256"
+    # Real child inputs (rev13): inject the exact HEAD into the built artifact and
+    # require the exact installed version/build on the readback of the build launch.
+    "TAPTION_BUILD_COMMIT_SHA=$EXPECTED_COMMIT_SHA"
+    "EXPECTED_APP_VERSION=$EXPECTED_APP_VERSION"
+    "EXPECTED_APP_BUILD=$EXPECTED_APP_BUILD"
   )
 
   {
@@ -276,27 +319,60 @@ for ((i = 0; i < LAUNCH_COUNT; i++)); do
     : > "$run_log_dest"
   fi
 
+  # Fold the child's ACTUAL terminate + execution result artifacts (rev13 gates
+  # 5/7) into the per-run meta, plus the cold-namespace precheck (gate 4), so the
+  # manifest carries real host-side outcomes rather than requested plan metadata.
   python3 - "$OUTPUT_DIR/run-$index.meta.json" "$index" "$group" "$reuse_flag" \
     "$skip_build" "$skip_media" "$namespace" "$lifecycle" "$launch_status" \
-    "$remote_test_dir" "$run_report_dir" <<'PY'
-import json, sys
+    "$remote_test_dir" "$run_report_dir" "$remote_namespace_precheck" <<'PY'
+import json, os, sys
 (dest, index, group, reuse_flag, skip_build, skip_media,
- namespace, lifecycle, status, remote, report) = sys.argv[1:12]
+ namespace, lifecycle, status, remote, report, precheck) = sys.argv[1:13]
+
+def load(name):
+    path = os.path.join(report, name)
+    if os.path.exists(path):
+        try:
+            with open(path) as handle:
+                return json.load(handle)
+        except (OSError, json.JSONDecodeError):
+            return None
+    return None
+
+terminate = load("device-terminate-result.json")
+execution = load("device-execution-result.json")
 json.dump({
     "index": int(index), "group": group, "reuse_flag": reuse_flag,
     "skip_build": skip_build == "1", "skip_media_copy": skip_media == "1",
     "media_namespace": namespace, "lifecycle_assert": lifecycle == "1",
     "launch_exit_status": int(status),
     "remote_test_dir": remote, "report_dir": report,
+    "remote_namespace_precheck": precheck,
+    "host_terminate": terminate,
+    "actual_execution": execution,
 }, open(dest, "w"), indent=2)
 PY
 done
 
 # ---- Manifest + automatic analysis -----------------------------------------
-CANONICAL_MEDIA_SHA256_ACTUAL=$(python3 -c 'import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$CANONICAL_MEDIA_PATH")
-CANONICAL_SUBTITLE_SHA256_ACTUAL=$(python3 -c 'import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$CANONICAL_SUBTITLE_PATH")
+# Stream the host SHA-256 in bounded 1 MiB chunks (rev13 gate 2): the canonical MP4
+# is ~1.86 GB, so an open-read-whole would balloon host memory. This mirrors the
+# device-side streaming hasher exactly.
+stream_sha256() {
+  python3 - "$1" <<'PY'
+import hashlib, sys
+digest = hashlib.sha256()
+with open(sys.argv[1], "rb") as handle:
+    for chunk in iter(lambda: handle.read(1 << 20), b""):
+        digest.update(chunk)
+print(digest.hexdigest())
+PY
+}
+CANONICAL_MEDIA_SHA256_ACTUAL=$(stream_sha256 "$CANONICAL_MEDIA_PATH")
+CANONICAL_SUBTITLE_SHA256_ACTUAL=$(stream_sha256 "$CANONICAL_SUBTITLE_PATH")
 
 INSTALLED_APP_READBACK_PATH="$OUTPUT_DIR/run-1/device-installed-app.json"
+INSTALLED_APP_READBACK_PARSED_PATH="$OUTPUT_DIR/run-1/device-installed-app-parsed.json"
 
 MANIFEST_PATH="$OUTPUT_DIR/manifest.json"
 python3 - "$MANIFEST_PATH" "$PLAN_JSON" "$CANONICAL_MEDIA_PATH" "$CANONICAL_SUBTITLE_PATH" \
@@ -304,12 +380,13 @@ python3 - "$MANIFEST_PATH" "$PLAN_JSON" "$CANONICAL_MEDIA_PATH" "$CANONICAL_SUBT
   "$CANONICAL_DURATION_SECONDS" "$CANONICAL_SUBTITLE_COUNT" "$CANONICAL_SOURCE_FPS" \
   "$CANONICAL_MEDIA_SHA256_ACTUAL" "$CANONICAL_SUBTITLE_SHA256_ACTUAL" \
   "$OUTPUT_DIR" "$RUN_STAMP" "$EXPECTED_APP_VERSION" "$EXPECTED_APP_BUILD" \
-  "$EXPECTED_COMMIT_SHA" "$INSTALLED_APP_READBACK_PATH" "$BUNDLE_ID_FOR_READBACK" <<'PY'
+  "$EXPECTED_COMMIT_SHA" "$INSTALLED_APP_READBACK_PATH" "$BUNDLE_ID_FOR_READBACK" \
+  "$INSTALLED_APP_READBACK_PARSED_PATH" <<'PY'
 import json, os, sys
 (dest, plan_json, media_path, subtitle_path, media_sha, subtitle_sha,
  duration, cue_count, fps, media_sha_actual, subtitle_sha_actual,
  output_dir, run_stamp, app_version, app_build, commit_sha,
- readback_path, bundle_id) = sys.argv[1:19]
+ readback_path, bundle_id, readback_parsed_path) = sys.argv[1:20]
 plan = json.loads(plan_json)
 # The pinned canonical hashes and the freshly recomputed hashes must agree, or the
 # fixture on disk is not the immutable canonical media the analyzer expects.
@@ -341,15 +418,30 @@ for r in plan:
         "media_namespace": meta.get("media_namespace"),
         "skip_build": meta.get("skip_build"),
         "skip_media_copy": meta.get("skip_media_copy"),
+        # Actual host-side outcomes (rev13 gates 4/5/7): the real termination
+        # acknowledgement, the real per-launch execution result, and the cold
+        # namespace precheck — enforced by the analyzer, not just recorded.
+        "remote_namespace_precheck": meta.get("remote_namespace_precheck"),
+        "host_terminate": meta.get("host_terminate"),
+        "actual_execution": meta.get("actual_execution"),
     })
 
-# Installed-app readback provenance from the single build/install launch.
+# Installed-app readback provenance from the single build/install launch (rev13
+# gate 3): persist the PARSED identity (bundle id, exact version, bundleVersion),
+# not a present-only substring boolean.
 readback_present = False
 if os.path.exists(readback_path):
     try:
         readback_present = bundle_id in open(readback_path, encoding="utf-8", errors="replace").read()
     except OSError:
         readback_present = False
+readback_parsed = None
+if os.path.exists(readback_parsed_path):
+    try:
+        with open(readback_parsed_path) as handle:
+            readback_parsed = json.load(handle)
+    except (OSError, json.JSONDecodeError):
+        readback_parsed = None
 
 json.dump({
     "media_path": media_path,
@@ -366,7 +458,12 @@ json.dump({
     "bundle_id": bundle_id,
     "installed_app_readback": {
         "path": readback_path,
+        "parsed_path": readback_parsed_path,
         "present": readback_present,
+        "parsed": readback_parsed,
+        "version": (readback_parsed or {}).get("version"),
+        "bundle_version": (readback_parsed or {}).get("bundle_version"),
+        "matched": (readback_parsed or {}).get("matched"),
     },
     "runs": runs,
 }, open(dest, "w"), indent=2)

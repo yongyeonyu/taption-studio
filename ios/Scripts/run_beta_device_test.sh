@@ -7,6 +7,15 @@ SCHEME="${SCHEME:-Taption}"
 CONFIGURATION="${CONFIGURATION:-Debug}"
 BUNDLE_ID="${BUNDLE_ID:-com.taption.app}"
 TEST_PLAN="${TEST_PLAN:-nle_playback}"
+# Exact-SHA provenance (PR19 rev13 gate 1): the full git HEAD injected into the
+# built artifact's Info.plist (TaptionBuildCommitSHA) at build time. Independent of
+# BuildInfo.commitSHA (a source pin that cannot equal the commit that changes it).
+# Callers (the A/B runner) forward the exact HEAD; otherwise resolve it locally.
+BUILD_COMMIT_SHA="${TAPTION_BUILD_COMMIT_SHA:-$(git -C "$ROOT_DIR" rev-parse HEAD 2>/dev/null || echo "")}"
+# Exact installed-app readback expectations (rev13 gate 3): when set, the readback
+# must list the bundle id AND this exact version/build, or the run fails closed.
+EXPECTED_APP_VERSION="${EXPECTED_APP_VERSION:-}"
+EXPECTED_APP_BUILD="${EXPECTED_APP_BUILD:-}"
 WHISPER_MODEL_ID="${WHISPER_MODEL_ID:-${TAPTION_BETA_DEVICE_TEST_MODEL_ID:-}}"
 EXPECTED_CODEC="${EXPECTED_CODEC:-${TAPTION_BETA_DEVICE_TEST_EXPECTED_CODEC:-}}"
 USE_CURRENT_IPAD_VIDEO="${USE_CURRENT_IPAD_VIDEO:-${TAPTION_BETA_DEVICE_TEST_USE_CURRENT_VIDEO:-0}}"
@@ -59,7 +68,10 @@ BUILD_LOG_PATH="$REPORT_DIR/device-build.log"
 BUILD_SETTINGS_LOG_PATH="$REPORT_DIR/device-build-settings.log"
 INSTALL_LOG_PATH="$REPORT_DIR/device-install.log"
 INSTALLED_APP_READBACK_JSON="$REPORT_DIR/device-installed-app.json"
+INSTALLED_APP_READBACK_PARSED_JSON="$REPORT_DIR/device-installed-app-parsed.json"
 INSTALLED_APP_READBACK_LOG="$REPORT_DIR/device-installed-app.log"
+EXECUTION_RESULT_JSON="$REPORT_DIR/device-execution-result.json"
+TERMINATE_RESULT_JSON="$REPORT_DIR/device-terminate-result.json"
 LAUNCH_LOG_PATH="$REPORT_DIR/device-launch.log"
 LAUNCH_JSON_PATH="$REPORT_DIR/device-launch.json"
 TERMINATE_LOG_PATH="$REPORT_DIR/device-terminate.log"
@@ -316,10 +328,42 @@ source "$ROOT_DIR/Scripts/lib/xcode_logging.sh"
 
 LAUNCHED_PID=""
 TERMINATE_COMPLETED=0
+# Terminate acknowledgement (rev13 gate 5): the ACTUAL host devicectl process
+# termination bound to acceptance. `terminated` only when devicectl acknowledges a
+# real PID; the in-app `app_will_terminate` marker is NOT host termination.
+TERMINATE_RESULT_STATUS="not_attempted"
+
+write_terminate_result_json() {
+  python3 - "$TERMINATE_RESULT_JSON" "$TERMINATE_RESULT_STATUS" "${LAUNCHED_PID:-}" \
+    "$BUNDLE_ID" "$TERMINATE_AFTER_TEST" <<'PY'
+import json, sys
+dest, status, pid, bundle_id, required = sys.argv[1:6]
+json.dump({
+    "status": status,
+    "pid": int(pid) if pid.isdigit() else None,
+    "bundle_id": bundle_id,
+    "required": required == "1",
+    "acknowledged": status == "terminated",
+}, open(dest, "w"), indent=2)
+PY
+}
 
 terminate_launched_app() {
   local reason="${1:-exit}"
-  if [[ "$TERMINATE_AFTER_TEST" != "1" || -z "$LAUNCHED_PID" || "$TERMINATE_COMPLETED" == "1" ]]; then
+  if [[ "$TERMINATE_COMPLETED" == "1" ]]; then
+    return 0
+  fi
+  if [[ "$TERMINATE_AFTER_TEST" != "1" ]]; then
+    TERMINATE_RESULT_STATUS="not_required"
+    write_terminate_result_json
+    return 0
+  fi
+  if [[ -z "$LAUNCHED_PID" ]]; then
+    # Required but no PID acknowledgement to terminate — fail closed.
+    TERMINATE_COMPLETED=1
+    TERMINATE_RESULT_STATUS="pid_missing"
+    { echo "reason=$reason"; echo "pid="; echo "bundle_id=$BUNDLE_ID"; echo "status=pid_missing"; } >"$TERMINATE_STATUS_PATH"
+    write_terminate_result_json
     return 0
   fi
   TERMINATE_COMPLETED=1
@@ -336,10 +380,13 @@ terminate_launched_app() {
       --log-output "$TERMINATE_LOG_PATH" \
       >/dev/null 2>&1; then
     echo "status=terminated" >>"$TERMINATE_STATUS_PATH"
+    TERMINATE_RESULT_STATUS="terminated"
   else
     echo "status=terminate_failed" >>"$TERMINATE_STATUS_PATH"
     echo "terminate failed for pid=$LAUNCHED_PID; see $TERMINATE_LOG_PATH" >>"$TERMINATE_LOG_PATH"
+    TERMINATE_RESULT_STATUS="terminate_failed"
   fi
+  write_terminate_result_json
 }
 
 cleanup_launched_app() {
@@ -445,6 +492,7 @@ if [[ "$SKIP_BUILD" != "1" ]]; then
     -configuration "$CONFIGURATION" \
     -destination "platform=iOS,id=$DEVICE_ID" \
     -derivedDataPath "$DERIVED_DATA_PATH" \
+    "TAPTION_BUILD_COMMIT_SHA=$BUILD_COMMIT_SHA" \
     build
 
   BUILT_PRODUCTS_DIR="$(read_xcode_build_setting BUILT_PRODUCTS_DIR "$BUILD_SETTINGS_LOG_PATH" \
@@ -463,16 +511,23 @@ if [[ "$SKIP_BUILD" != "1" ]]; then
 
   xcrun devicectl device install app --device "$DEVICE_ID" "$APP_PATH" >"$INSTALL_LOG_PATH" 2>&1
 
-  # Installed-app readback after the single install (rev12): prove the bundle is
-  # actually present on the device before any launch, and keep the readback JSON as
-  # a provenance artifact. A build/install that did not land must fail here rather
-  # than let a stale previously-installed build masquerade as the new one.
+  # Installed-app readback after the single install (rev13 gate 3): PARSE the
+  # devicectl JSON and require the bundle id AND, when the expectations are set, the
+  # EXACT version and bundleVersion — not a mere substring grep, which a stale build
+  # of any version would satisfy. The parsed values are persisted so the manifest
+  # and analyzer carry the real installed identity, not a present-only boolean.
   if xcrun devicectl device info apps \
       --device "$DEVICE_ID" \
       --json-output "$INSTALLED_APP_READBACK_JSON" \
       >"$INSTALLED_APP_READBACK_LOG" 2>&1; then
-    if ! grep -q "$BUNDLE_ID" "$INSTALLED_APP_READBACK_JSON"; then
-      echo "Installed-app readback did not list $BUNDLE_ID after install; see $INSTALLED_APP_READBACK_LOG" >&2
+    if ! python3 "$ROOT_DIR/Scripts/parse_installed_app_readback.py" \
+        --readback "$INSTALLED_APP_READBACK_JSON" \
+        --bundle-id "$BUNDLE_ID" \
+        --expected-version "$EXPECTED_APP_VERSION" \
+        --expected-build "$EXPECTED_APP_BUILD" \
+        --out "$INSTALLED_APP_READBACK_PARSED_JSON" \
+        >>"$INSTALLED_APP_READBACK_LOG" 2>&1; then
+      echo "Installed-app readback did not match $BUNDLE_ID $EXPECTED_APP_VERSION ($EXPECTED_APP_BUILD); see $INSTALLED_APP_READBACK_LOG" >&2
       exit 7
     fi
   else
@@ -856,6 +911,35 @@ fi
 
 terminate_launched_app "after_test"
 echo "terminate_status=$TERMINATE_STATUS_PATH"
+echo "terminate_result=$TERMINATE_RESULT_JSON"
+
+# Execution-result artifact (rev13 gate 7): what this launch ACTUALLY did, so the
+# manifest/analyzer enforce the real 12-run topology (one build/install, 11 skips,
+# cold stages media, warm reuses) instead of trusting requested plan metadata.
+_built=0; _installed=0
+if [[ "$SKIP_BUILD" != "1" ]]; then _built=1; _installed=1; fi
+_staged_media=0
+if [[ "$SKIP_MEDIA_COPY" != "1" ]]; then _staged_media=1; fi
+python3 - "$EXECUTION_RESULT_JSON" "$_built" "$_installed" "$_staged_media" \
+  "$SKIP_BUILD" "$SKIP_MEDIA_COPY" "$REMOTE_TEST_DIR" <<'PY'
+import json, sys
+dest, built, installed, staged, skip_build, skip_media, remote = sys.argv[1:8]
+json.dump({
+    "built": built == "1", "installed": installed == "1",
+    "staged_media": staged == "1",
+    "skip_build": skip_build == "1", "skip_media_copy": skip_media == "1",
+    "remote_test_dir": remote,
+}, open(dest, "w"), indent=2)
+PY
+echo "execution_result=$EXECUTION_RESULT_JSON"
+
+# Fail closed (rev13 gate 5): host termination bound to acceptance. When the run
+# required termination but devicectl never acknowledged a real PID kill, the run
+# fails rather than trusting the in-app release marker.
+if [[ "$TERMINATE_AFTER_TEST" == "1" && "$TERMINATE_RESULT_STATUS" != "terminated" ]]; then
+  echo "host process termination not acknowledged (status=$TERMINATE_RESULT_STATUS); see $TERMINATE_JSON_PATH" >&2
+  exit 8
+fi
 
 if [[ "$status" != "completed" ]]; then
   exit 1

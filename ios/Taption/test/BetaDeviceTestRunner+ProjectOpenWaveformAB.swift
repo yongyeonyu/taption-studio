@@ -254,7 +254,13 @@ extension ContentViewModel {
             "host_namespace": .string(hostNamespace),
             "app_version": .string(identity.appVersion),
             "app_build": .string(identity.appBuild),
-            "commit_sha": .string(identity.commitSHA),
+            // Authoritative exact-SHA identity: the full git HEAD compiled into this
+            // artifact's Info.plist at build time. The analyzer compares this against
+            // the runner's independent `git rev-parse HEAD` manifest expectation, so a
+            // stale/parent-SHA or unstamped binary fails. NOT the source pin.
+            "commit_sha": .string(BuildInfo.compiledCommitSHA),
+            // Informational only (source pin; cannot equal the commit that changes it).
+            "source_commit_sha": .string(identity.commitSHA),
             "build_tag": .string(identity.buildTag),
             "reuse_flag_requested": .string(
                 environment["AISS_NLE_WAVEFORM_SOURCE_REUSE"] ?? "unset"

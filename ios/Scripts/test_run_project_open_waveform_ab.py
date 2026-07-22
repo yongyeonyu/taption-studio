@@ -39,9 +39,25 @@ set -euo pipefail
 mkdir -p "$REPORT_DIR"
 echo "$SKIP_BUILD $REMOTE_TEST_DIR" >> "$AB_INVOCATION_LOG"
 if [[ "${SKIP_BUILD:-0}" == "0" ]]; then
-  printf '{"apps":[{"bundleIdentifier":"com.taption.app","version":"%s","build":"%s"}]}\n' \
+  # Real devicectl schema (result.apps[].bundleIdentifier/version/bundleVersion).
+  printf '{"result":{"apps":[{"bundleIdentifier":"com.taption.app","version":"%s","bundleVersion":"%s"}]}}\n' \
     "${AB_EXPECTED_APP_VERSION:-}" "${AB_EXPECTED_APP_BUILD:-}" > "$REPORT_DIR/device-installed-app.json"
+  # Parsed identity the analyzer's rev13 gate 3 requires.
+  printf '{"bundle_id":"com.taption.app","version":"%s","bundle_version":"%s","matched":true}\n' \
+    "${AB_EXPECTED_APP_VERSION:-}" "${AB_EXPECTED_APP_BUILD:-}" > "$REPORT_DIR/device-installed-app-parsed.json"
 fi
+# Actual per-launch host outcomes (rev13 gates 5/7): a well-formed terminate
+# acknowledgement and execution result for every launch.
+_built=false; _installed=false; _staged=false
+[[ "${SKIP_BUILD:-0}" == "0" ]] && { _built=true; _installed=true; }
+[[ "${SKIP_MEDIA_COPY:-0}" == "0" ]] && _staged=true
+printf '{"status":"terminated","pid":%s,"acknowledged":true,"required":true,"bundle_id":"com.taption.app"}\n' \
+  "$(( 1000 + ${TAPTION_BETA_DEVICE_TEST_HOST_RUN_INDEX:-0} ))" > "$REPORT_DIR/device-terminate-result.json"
+printf '{"built":%s,"installed":%s,"staged_media":%s,"skip_build":%s,"skip_media_copy":%s,"remote_test_dir":"%s"}\n' \
+  "$_built" "$_installed" "$_staged" \
+  "$([[ "${SKIP_BUILD:-0}" == "1" ]] && echo true || echo false)" \
+  "$([[ "${SKIP_MEDIA_COPY:-0}" == "1" ]] && echo true || echo false)" \
+  "${REMOTE_TEST_DIR:-}" > "$REPORT_DIR/device-execution-result.json"
 on=0; [[ "${AISS_NLE_WAVEFORM_SOURCE_REUSE:-0}" == "1" ]] && on=1
 cold=0; [[ "${AB_GROUP:-}" == *_cold ]] && cold=1
 if [[ "$on" == "1" ]]; then comp=0; outcome=reused; csource=nle_source_reuse; renabled=true; e2e=900
@@ -79,7 +95,8 @@ ev=[{"event":"nle_waveform_decode_counts","reason":"waveform_visible",
   "measured_nominal_fps_numerator":60000,"measured_nominal_fps_denominator":1001,"clip_count":3},
  {"event":"project_open_player_ready","wall_ms":420.0,"run_id":run_id},
  {"event":"project_open_waveform_visible","wall_ms":1400.0,"run_id":run_id},
- {"event":"waveform_loaded","peak_count":172800,"load_generation":1,"run_id":run_id,"status":"ok"},
+ {"event":"waveform_loaded","peak_count":172800,"load_generation":1,"run_id":run_id,"status":"ok",
+  "waveform_state":"loaded 172800 peaks 5 cache levels","cache_source":csource},
  {"event":"ui_heartbeat_stall_summary","phase":"during_load","sample_count":12,
   "p50_ms":8.0,"p95_ms":16.0,"max_ms":20.0,"rss_peak_kb":512000,"run_id":run_id},
  {"event":"resource_covariate","thermal_state":"nominal","memory_pressure":"normal","run_id":run_id}]
@@ -89,7 +106,8 @@ if lifecycle=="1":
        "player_present_after_close":False,"status":"ok"},
       {"event":"project_switched","run_id":run_id,"clip_count_after_switch":3,
        "switch_waveform_visible":True,"switch_generation_advanced":True,"status":"ok"},
-      {"event":"waveform_loaded","peak_count":172800,"load_generation":2,"run_id":run_id,"status":"ok"},
+      {"event":"waveform_loaded","peak_count":172800,"load_generation":2,"run_id":run_id,"status":"ok",
+       "waveform_state":"loaded 172800 peaks 5 cache levels","cache_source":csource},
       {"event":"app_will_terminate","run_id":run_id,"player_present_after_terminate":False,
        "clip_count_after_terminate":0,"status":"ok"}]
 ev.append({"event":"beta_device_test_completed","status":"ok","failure_count":0,
@@ -116,6 +134,14 @@ def _make_fixtures(tmp: Path):
     fake = tmp / "fake_run_beta.sh"
     fake.write_text(FAKE_BIN)
     fake.chmod(0o755)
+    # Remote cold-namespace probe seams (rev13 gate 4): absent (exit 0) is the
+    # default; present (exit 12) simulates stale remote state for the negative test.
+    probe_absent = tmp / "fake_probe_absent.sh"
+    probe_absent.write_text("#!/usr/bin/env bash\nexit 0\n")
+    probe_absent.chmod(0o755)
+    probe_present = tmp / "fake_probe_present.sh"
+    probe_present.write_text('#!/usr/bin/env bash\necho "stale remote namespace" >&2\nexit 12\n')
+    probe_present.chmod(0o755)
     return media, srt, media_sha, srt_sha, fake
 
 
@@ -132,11 +158,16 @@ def drive_live(tmp: Path, *, out: Path | None = None,
         "RUN_STAMP": "test",
         "OUTPUT_DIR": str(out),
         "RUN_BETA_DEVICE_TEST_BIN": str(fake),
+        # Default to the absent probe so cold launches proceed with no real device.
+        "REMOTE_NAMESPACE_PROBE_BIN": str(tmp / "fake_probe_absent.sh"),
         "AB_INVOCATION_LOG": str(inv),
         "CANONICAL_MEDIA_PATH": str(media),
         "CANONICAL_SUBTITLE_PATH": str(srt),
         "CANONICAL_MEDIA_SHA256": media_sha,
         "CANONICAL_SUBTITLE_SHA256": srt_sha,
+        # The runner resolves the manifest commit expectation from git HEAD; pin it
+        # explicitly so the fake driver echoes a matching identity with no git call.
+        "TAPTION_BUILD_COMMIT_SHA": "deadbeefcafebabefeedface0123456789abcdef",
     }
     if extra_env:
         env.update(extra_env)
@@ -326,6 +357,39 @@ class ProjectOpenWaveformABLiveDriverTests(unittest.TestCase):
             )
             self.assertEqual(completed.returncode, 2)
             self.assertIn("CANONICAL_MEDIA_PATH", completed.stderr)
+
+    def test_live_runner_stale_remote_namespace_fails_closed(self) -> None:
+        # rev13 gate 4: a pinned-stamp rerun whose remote cold namespace still
+        # exists (probe reports present) must fail closed before staging a cold run.
+        with tempfile.TemporaryDirectory() as d:
+            completed, _ = drive_live(Path(d), extra_env={
+                "REMOTE_NAMESPACE_PROBE_BIN": str(Path(d) / "fake_probe_present.sh"),
+            })
+            self.assertEqual(completed.returncode, 6, completed.stderr + completed.stdout)
+            self.assertIn("Remote cold namespace preflight failed", completed.stderr)
+
+    def test_live_runner_persists_actual_topology_and_terminate(self) -> None:
+        # rev13 gates 3/5/7: the manifest must carry the ACTUAL per-run execution
+        # result, host terminate acknowledgement, and parsed installed-app identity.
+        with tempfile.TemporaryDirectory() as d:
+            _, out = drive_live(Path(d))
+            manifest = json.loads((out / "manifest.json").read_text())
+            runs = manifest["runs"]
+            self.assertEqual(len(runs), 12)
+            built = [r for r in runs if r["actual_execution"]["built"]]
+            self.assertEqual(len(built), 1)
+            self.assertEqual(built[0]["index"], 1)
+            cold_staged = [r for r in runs
+                           if r["cold"] and r["actual_execution"]["staged_media"]]
+            self.assertEqual(len(cold_staged), 6)
+            for r in runs:
+                self.assertEqual(r["host_terminate"]["status"], "terminated")
+                self.assertTrue(r["host_terminate"]["acknowledged"])
+                self.assertIsInstance(r["host_terminate"]["pid"], int)
+            readback = manifest["installed_app_readback"]
+            self.assertTrue(readback["parsed"]["matched"])
+            self.assertEqual(readback["version"], "01.03.91")
+            self.assertEqual(readback["bundle_version"], "423")
 
 
 if __name__ == "__main__":
