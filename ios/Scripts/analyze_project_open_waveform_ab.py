@@ -1048,28 +1048,64 @@ def check_ab_acceptance(analyzed: list[dict[str, Any]], failures: list[str]) -> 
     return result
 
 
-def check_physical_provenance(manifest: dict[str, Any], resolve, failures: list[str]) -> None:
-    """rev17 physical-USB gate. In production the run must carry RAW devicectl evidence
-    bound to the connected device — a plain JSON echo cannot satisfy it:
+def _find_device_entry(listing_json: Any, device_id: str) -> dict[str, Any] | None:
+    """Locate the connected-device record for device_id inside a parsed
+    `devicectl list devices --json-output` payload. Match on any identity string field
+    (identifier / udid / serial), robust to minor devicectl schema variance."""
+    if not isinstance(listing_json, dict):
+        return None
+    devices = (listing_json.get("result") or {}).get("devices")
+    if not isinstance(devices, list):
+        return None
+    for entry in devices:
+        if not isinstance(entry, dict):
+            continue
+        candidates = [
+            entry.get("identifier"),
+            (entry.get("hardwareProperties") or {}).get("udid"),
+            (entry.get("hardwareProperties") or {}).get("serialNumber"),
+            (entry.get("deviceProperties") or {}).get("ecid"),
+        ]
+        if any(isinstance(c, str) and c == device_id for c in candidates):
+            return entry
+    return None
 
-      * the connected DEVICE_ID confirmed in the raw `xcrun devicectl list devices`
-        capture, and
-      * per-launch raw `device-launch.log`, plus the build launch's raw
-        `device-build.log` / `device-install.log` / `device-installed-app.log`
-        (build/install/readback), each present and non-empty.
 
-    (Host termination is separately gated by the folded devicectl terminate
-    acknowledgement in check_run.) In the internal test harness there is no USB, so
-    harness_mode=="test" skips this gate and the run is marked non-production; a synthetic
-    analysis can therefore never present itself as a production acceptance PASS."""
+def check_physical_provenance(manifest: dict[str, Any], resolve, failures: list[str]) -> dict[str, Any]:
+    """rev18 physical-USB gate. In production the run must carry STRUCTURED devicectl JSON
+    receipts bound to the connected device and this run — a plain text echo or a merely
+    non-empty file cannot satisfy it:
+
+      * the connected DEVICE_ID confirmed in BOTH the raw text `devicectl list devices`
+        capture AND the parsed `--json-output` device record, whose host USB transport
+        evidence (connectionProperties.transportType) must be present (fail closed if not);
+      * per-launch parsed `device-launch.json` with an integer processIdentifier (PID),
+        and — bound to the same run — a host terminate acknowledgement whose PID matches
+        the launch PID and whose bundle id is the acceptance bundle;
+      * the build launch's parsed installed-app readback (bundle id + exact version) plus
+        the raw `device-build.log` / `device-install.log` build/install outcomes.
+
+    The parsed evidence is returned and preserved in the report. In the internal test
+    harness there is no USB, so harness_mode=="test" skips this gate and the run is marked
+    non-production; a synthetic analysis can therefore never present itself as a production
+    acceptance PASS."""
     harness_mode = manifest.get("harness_mode", "production")
+    evidence: dict[str, Any] = {"harness_mode": harness_mode, "runs": {}}
     if harness_mode != "production":
-        return
+        evidence["skipped"] = "non-production harness"
+        return evidence
+
+    bundle_id = str(manifest.get("bundle_id") or "com.taption.app")
+    evidence["bundle_id"] = bundle_id
+
     device = manifest.get("device_identity")
     if not isinstance(device, dict) or not device.get("device_id"):
         failures.append("physical provenance: no connected device identity recorded in the manifest")
-        return
+        return evidence
     device_id = str(device["device_id"])
+    evidence["device_id"] = device_id
+
+    # (1) Raw text listing — the device id must appear in the raw capture.
     listing_rel = device.get("listing_log")
     listing = resolve(listing_rel) if listing_rel else None
     if device.get("listing_present") is not True or listing is None or not listing.exists():
@@ -1082,6 +1118,50 @@ def check_physical_provenance(manifest: dict[str, Any], resolve, failures: list[
             f"physical provenance: device id {device_id!r} absent from the raw device listing"
         )
 
+    # (2) Structured listing JSON — parse the connected-device record and require host USB
+    # transport evidence. Unavailable transport evidence fails closed.
+    listing_json_rel = device.get("listing_json")
+    listing_json_path = resolve(listing_json_rel) if listing_json_rel else None
+    if device.get("listing_json_present") is not True or listing_json_path is None \
+            or not listing_json_path.exists():
+        failures.append(
+            "physical provenance: missing the structured `devicectl list devices "
+            "--json-output` capture required to prove host USB transport"
+        )
+    else:
+        try:
+            listing_json = json.loads(listing_json_path.read_text(encoding="utf-8", errors="replace"))
+        except (OSError, json.JSONDecodeError):
+            listing_json = None
+            failures.append(
+                "physical provenance: the structured device listing JSON could not be parsed"
+            )
+        entry = _find_device_entry(listing_json, device_id)
+        if entry is None:
+            failures.append(
+                f"physical provenance: device id {device_id!r} absent from the structured "
+                "device listing JSON"
+            )
+        else:
+            transport = (entry.get("connectionProperties") or {}).get("transportType")
+            if not isinstance(transport, str) or not transport.strip():
+                failures.append(
+                    "physical provenance: no host USB transport evidence "
+                    "(connectionProperties.transportType) for the connected device"
+                )
+            else:
+                evidence["transport_type"] = transport
+                evidence["tunnel_state"] = (entry.get("connectionProperties") or {}).get("tunnelState")
+
+    def parsed_json(rel: str) -> Any:
+        path = resolve(rel)
+        if not path.exists() or path.stat().st_size == 0:
+            return None
+        try:
+            return json.loads(path.read_text(encoding="utf-8", errors="replace"))
+        except (OSError, json.JSONDecodeError):
+            return None
+
     def require_raw(rel: str, index: Any) -> None:
         path = resolve(rel)
         if not path.exists() or path.stat().st_size == 0:
@@ -1089,12 +1169,85 @@ def check_physical_provenance(manifest: dict[str, Any], resolve, failures: list[
                 f"physical provenance (run {index}): missing/empty raw devicectl evidence {rel}"
             )
 
+    runs_by_index = {r.get("index"): r for r in manifest.get("runs", [])}
     for run in manifest.get("runs", []):
         idx = run.get("index")
-        require_raw(f"run-{idx}/device-launch.log", idx)
+        run_ev: dict[str, Any] = {}
+        # (3) Structured launch receipt with an integer PID.
+        launch = parsed_json(f"run-{idx}/device-launch.json")
+        launch_pid = None
+        if not isinstance(launch, dict):
+            failures.append(
+                f"physical provenance (run {idx}): missing/unparseable structured "
+                "device-launch.json"
+            )
+        else:
+            launch_pid = ((launch.get("result") or {}).get("process") or {}).get("processIdentifier")
+            if not _is_int(launch_pid) or launch_pid <= 0:
+                failures.append(
+                    f"physical provenance (run {idx}): device-launch.json has no positive "
+                    f"integer processIdentifier (got {launch_pid!r})"
+                )
+                launch_pid = None
+        run_ev["launch_pid"] = launch_pid
+
+        # (4) Terminate receipt bound to the SAME run: PID matches the launch PID and the
+        # bundle id is the acceptance bundle. (Existence/ack/status is gated in check_run.)
+        host_terminate = run.get("host_terminate")
+        if isinstance(host_terminate, dict):
+            term_pid = host_terminate.get("pid")
+            run_ev["terminate_pid"] = term_pid
+            if host_terminate.get("bundle_id") != bundle_id:
+                failures.append(
+                    f"physical provenance (run {idx}): terminate bundle "
+                    f"{host_terminate.get('bundle_id')!r} != acceptance bundle {bundle_id!r}"
+                )
+            if launch_pid is not None and _is_int(term_pid) and term_pid != launch_pid:
+                failures.append(
+                    f"physical provenance (run {idx}): terminate PID {term_pid} does not match "
+                    f"the launched PID {launch_pid} (launch/terminate are not the same process)"
+                )
+
+        # (5) The build launch carries the parsed installed-app readback bound to the
+        # acceptance bundle + version, plus raw build/install outcomes.
         if idx == 1:
-            for name in ("device-build.log", "device-install.log", "device-installed-app.log"):
-                require_raw(f"run-{idx}/{name}", idx)
+            require_raw(f"run-{idx}/device-build.log", idx)
+            require_raw(f"run-{idx}/device-install.log", idx)
+            installed = parsed_json(f"run-{idx}/device-installed-app.json")
+            apps = ((installed or {}).get("result") or {}).get("apps") if isinstance(installed, dict) else None
+            match = None
+            if isinstance(apps, list):
+                match = next(
+                    (a for a in apps if isinstance(a, dict) and a.get("bundleIdentifier") == bundle_id),
+                    None,
+                )
+            if match is None:
+                failures.append(
+                    f"physical provenance (run {idx}): device-installed-app.json does not confirm "
+                    f"bundle {bundle_id!r} on the connected device"
+                )
+            else:
+                exp_version = manifest.get("expected_app_version")
+                exp_build = manifest.get("expected_app_build")
+                run_ev["installed_version"] = match.get("version")
+                run_ev["installed_build"] = match.get("bundleVersion")
+                if exp_version is not None and str(match.get("version")) != str(exp_version):
+                    failures.append(
+                        f"physical provenance (run {idx}): installed version "
+                        f"{match.get('version')!r} != expected {str(exp_version)!r}"
+                    )
+                if exp_build is not None and str(match.get("bundleVersion")) != str(exp_build):
+                    failures.append(
+                        f"physical provenance (run {idx}): installed bundleVersion "
+                        f"{match.get('bundleVersion')!r} != expected {str(exp_build)!r}"
+                    )
+        evidence["runs"][idx] = run_ev
+
+    # Every planned run must carry the per-run launch receipt; a missing run index is
+    # already flagged as a missing run log, but bind it here too for completeness.
+    if not runs_by_index:
+        failures.append("physical provenance: manifest carries no runs to prove")
+    return evidence
 
 
 def analyze(manifest: dict[str, Any], base_dir: Path) -> dict[str, Any]:
@@ -1139,7 +1292,12 @@ def analyze(manifest: dict[str, Any], base_dir: Path) -> dict[str, Any]:
     # bundleVersion — not a present-only substring. A stale build of any version can
     # satisfy a grep; it cannot satisfy an exact version/build match.
     readback = manifest.get("installed_app_readback")
-    if readback is not None:
+    if harness_mode == "production" and not isinstance(readback, dict):
+        failures.append(
+            "installed-app readback: production acceptance requires an installed_app_readback "
+            "record in the manifest (missing/None is not a default production pass)"
+        )
+    if isinstance(readback, dict):
         if not readback.get("present"):
             failures.append(
                 "installed-app readback: the built bundle was not confirmed present on the "
@@ -1194,8 +1352,8 @@ def analyze(manifest: dict[str, Any], base_dir: Path) -> dict[str, Any]:
         check_cache_identity_pairing(analyzed, failures)
         check_topology(analyzed, failures)
 
-    # ---- Physical-USB provenance gate (rev17) ------------------------------
-    check_physical_provenance(manifest, resolve, failures)
+    # ---- Physical-USB provenance gate (rev17/rev18) ------------------------
+    physical_provenance = check_physical_provenance(manifest, resolve, failures)
 
     # ---- A/B acceptance (ON improvement + no UI/RSS regression) ------------
     ab_acceptance = check_ab_acceptance(analyzed, failures)
@@ -1221,14 +1379,21 @@ def analyze(manifest: dict[str, Any], base_dir: Path) -> dict[str, Any]:
             ),
         }
 
+    # rev18 SINGLE SUCCESS DEFINITION: the ONLY headline pass — and the ONLY exit-0 — is a
+    # current-session physical-device acceptance. `production_acceptance` is that definition;
+    # `pass` is made identical to it, so a synthetic/test-harness run (harness_mode="test"),
+    # or any production run with failures, has pass=false and a nonzero exit. `shape_ok`
+    # separately reports whether the pipeline-shape gates held, so the synthetic test driver
+    # can still assert the pipeline is well-formed without ever manufacturing a production
+    # PASS.
+    production_acceptance = harness_mode == "production" and not failures
     return {
-        "pass": not failures,
-        # A production acceptance PASS requires BOTH a clean production run and no
-        # failures. A synthetic/test-harness run (harness_mode="test") is never a
-        # production acceptance even when its pipeline `pass` is true.
+        "pass": production_acceptance,
+        "shape_ok": not failures,
         "harness_mode": harness_mode,
-        "production_acceptance": harness_mode == "production" and not failures,
+        "production_acceptance": production_acceptance,
         "failures": failures,
+        "physical_provenance": physical_provenance,
         "fixture": fixture,
         "expected_duration_seconds": manifest.get("expected_duration_seconds"),
         "expected_video_timeline_duration_seconds": manifest.get(

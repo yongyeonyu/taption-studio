@@ -249,13 +249,80 @@ def write_events(path: Path, events: list[dict]) -> None:
             handle.write(json.dumps(event) + "\n")
 
 
+DEVICE_ID = "00008112-000A1B2C3D4E5F"
+TRANSPORT_TYPE = "wired"
+
+
+def write_production_receipts(tmp: Path, runs: list[dict], *, device_id: str = DEVICE_ID,
+                              bundle_id: str = BUNDLE_ID,
+                              version: str = APP_VERSION, build: str = APP_BUILD,
+                              transport_type: str | None = TRANSPORT_TYPE,
+                              omit_launch_for: set[int] | None = None,
+                              launch_pid_override: dict[int, int] | None = None,
+                              omit_build_log: bool = False,
+                              installed_bundle_id: str | None = None,
+                              installed_version: str | None = None,
+                              device_in_listing: bool = True,
+                              device_in_listing_json: bool = True) -> tuple[str, str]:
+    """Write the STRUCTURED devicectl JSON receipts the rev18 production provenance gate
+    parses: the text + JSON device listing (with host USB transport evidence), each run's
+    device-launch.json (PID matching its host_terminate PID), and the build launch's
+    build/install logs + installed-app readback JSON. Returns (listing_log, listing_json)."""
+    omit_launch_for = omit_launch_for or set()
+    launch_pid_override = launch_pid_override or {}
+    listing_log = "device-listing.log"
+    listing_json = "device-listing.json"
+    (tmp / listing_log).write_text(
+        (f"Devices:\n{device_id}  Taption iPad  connected\n" if device_in_listing
+         else "Devices:\n(none)\n"),
+        encoding="utf-8",
+    )
+    conn: dict = {"tunnelState": "connected"}
+    if transport_type is not None:
+        conn["transportType"] = transport_type
+    devices = []
+    if device_in_listing_json:
+        devices.append({
+            "identifier": device_id,
+            "connectionProperties": conn,
+            "deviceProperties": {"name": "Taption iPad"},
+            "hardwareProperties": {"udid": device_id},
+        })
+    (tmp / listing_json).write_text(json.dumps({"result": {"devices": devices}}), encoding="utf-8")
+    for run in runs:
+        idx = run["index"]
+        rundir = tmp / f"run-{idx}"
+        rundir.mkdir(parents=True, exist_ok=True)
+        if idx not in omit_launch_for:
+            pid = launch_pid_override.get(idx, run.get("host_terminate", {}).get("pid", 1000 + idx))
+            (rundir / "device-launch.json").write_text(
+                json.dumps({"result": {"process": {"processIdentifier": pid}}}),
+                encoding="utf-8",
+            )
+        if idx == 1:
+            if not omit_build_log:
+                (rundir / "device-build.log").write_text("BUILD SUCCEEDED\n", encoding="utf-8")
+            (rundir / "device-install.log").write_text("Installed com.taption.app\n", encoding="utf-8")
+            (rundir / "device-installed-app.json").write_text(
+                json.dumps({"result": {"apps": [{
+                    "bundleIdentifier": installed_bundle_id or bundle_id,
+                    "version": installed_version or version,
+                    "bundleVersion": build,
+                }]}}),
+                encoding="utf-8",
+            )
+    return listing_log, listing_json
+
+
 def build_manifest(tmp: Path, *, media_bytes: bytes, srt_bytes: bytes,
                    expected_media_sha: str, expected_srt_sha: str,
                    expected_cue_count: int, run_mutator=None, mutate=None,
                    readback_present: bool = True,
                    readback_matched: bool = True,
                    readback_version: str = APP_VERSION,
-                   readback_build: str = APP_BUILD) -> Path:
+                   readback_build: str = APP_BUILD,
+                   production: bool = False,
+                   receipts=None) -> Path:
     media = tmp / "canonical.mp4"
     srt = tmp / "canonical.srt"
     media.write_bytes(media_bytes)
@@ -350,6 +417,17 @@ def build_manifest(tmp: Path, *, media_bytes: bytes, srt_bytes: bytes,
         },
         "runs": runs,
     }
+    if production:
+        listing_log, listing_json = write_production_receipts(
+            tmp, runs, **(receipts or {}))
+        manifest["harness_mode"] = "production"
+        manifest["device_identity"] = {
+            "device_id": (receipts or {}).get("device_id", DEVICE_ID),
+            "listing_log": listing_log,
+            "listing_present": (receipts or {}).get("device_in_listing", True),
+            "listing_json": listing_json,
+            "listing_json_present": True,
+        }
     if mutate:
         mutate(manifest, tmp)
     path = tmp / "manifest.json"
@@ -377,13 +455,19 @@ class ProjectOpenWaveformABAnalyzerTests(unittest.TestCase):
         kwargs.update(overrides)
         return build_manifest(tmp, **kwargs)
 
-    def test_happy_path_passes(self) -> None:
+    def test_happy_path_shape_ok_but_not_production_acceptance(self) -> None:
+        # rev18: a well-formed SYNTHETIC (harness_mode="test") run has shape_ok=true but is
+        # NEVER a production acceptance — pass=false and a nonzero exit. The single success
+        # (physical acceptance) is covered by the production-mode tests below.
         with tempfile.TemporaryDirectory() as d:
             manifest = self._base(Path(d))
             result = run_analyzer(manifest)
-            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            self.assertEqual(result.returncode, 1, result.stderr + result.stdout)
             report = json.loads(result.stdout)
-            self.assertTrue(report["pass"], report["failures"])
+            self.assertTrue(report["shape_ok"], report["failures"])
+            self.assertFalse(report["pass"])
+            self.assertFalse(report["production_acceptance"])
+            self.assertEqual(report["harness_mode"], "test")
             self.assertEqual(len(report["runs"]), 12)
             self.assertEqual(report["groups"]["on_cold"]["composition_decode_completed_total"], 0)
             self.assertEqual(report["groups"]["on_warm"]["composition_decode_completed_total"], 0)
@@ -391,6 +475,90 @@ class ProjectOpenWaveformABAnalyzerTests(unittest.TestCase):
                 report["groups"]["off_cold"]["composition_decode_completed_total"], 3
             )
             self.assertTrue(report["ab_acceptance"]["cold_improved"])
+
+    def _production(self, tmp: Path, *, receipts=None, **overrides) -> Path:
+        return self._base(tmp, production=True, receipts=receipts, **overrides)
+
+    def test_production_happy_path_is_acceptance(self) -> None:
+        # rev18 single success: a production run carrying full STRUCTURED devicectl evidence
+        # (device listing JSON with USB transport, per-run launch PID matching terminate PID,
+        # build/install logs + parsed installed-app readback) is the ONLY thing that passes.
+        with tempfile.TemporaryDirectory() as d:
+            manifest = self._production(Path(d))
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            report = json.loads(result.stdout)
+            self.assertTrue(report["pass"], report["failures"])
+            self.assertTrue(report["production_acceptance"])
+            self.assertEqual(report["harness_mode"], "production")
+            self.assertEqual(report["physical_provenance"]["transport_type"], TRANSPORT_TYPE)
+            self.assertEqual(report["physical_provenance"]["runs"]["1"]["installed_build"], APP_BUILD)
+
+    def test_production_missing_launch_pid_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            manifest = self._production(Path(d), receipts={"omit_launch_for": {5}})
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1, result.stdout)
+            report = json.loads(result.stdout)
+            self.assertFalse(report["production_acceptance"])
+            self.assertTrue(any("device-launch.json" in f for f in report["failures"]), report["failures"])
+
+    def test_production_missing_transport_evidence_fails_closed(self) -> None:
+        # No connectionProperties.transportType → host USB transport evidence unavailable.
+        with tempfile.TemporaryDirectory() as d:
+            manifest = self._production(Path(d), receipts={"transport_type": None})
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1, result.stdout)
+            report = json.loads(result.stdout)
+            self.assertTrue(any("USB transport" in f for f in report["failures"]), report["failures"])
+
+    def test_production_device_absent_from_structured_listing_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            manifest = self._production(Path(d), receipts={"device_in_listing_json": False})
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1, result.stdout)
+            report = json.loads(result.stdout)
+            self.assertTrue(any("structured device listing" in f for f in report["failures"]),
+                            report["failures"])
+
+    def test_production_terminate_pid_not_launch_pid_fails_closed(self) -> None:
+        # A terminate PID that is not the launched PID is not the same process.
+        with tempfile.TemporaryDirectory() as d:
+            manifest = self._production(Path(d), receipts={"launch_pid_override": {3: 424242}})
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1, result.stdout)
+            report = json.loads(result.stdout)
+            self.assertTrue(any("does not match the launched PID" in f for f in report["failures"]),
+                            report["failures"])
+
+    def test_production_wrong_installed_bundle_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            manifest = self._production(Path(d), receipts={"installed_bundle_id": "com.evil.app"})
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1, result.stdout)
+            report = json.loads(result.stdout)
+            self.assertTrue(any("does not confirm bundle" in f for f in report["failures"]),
+                            report["failures"])
+
+    def test_production_missing_build_log_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            manifest = self._production(Path(d), receipts={"omit_build_log": True})
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1, result.stdout)
+            report = json.loads(result.stdout)
+            self.assertTrue(any("device-build.log" in f for f in report["failures"]), report["failures"])
+
+    def test_production_missing_readback_record_fails_closed(self) -> None:
+        # rev18 R6: required manifest fields are not optional/default in production.
+        def mutate(manifest, tmp):
+            manifest.pop("installed_app_readback", None)
+        with tempfile.TemporaryDirectory() as d:
+            manifest = self._production(Path(d), mutate=mutate)
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1, result.stdout)
+            report = json.loads(result.stdout)
+            self.assertTrue(any("requires an installed_app_readback" in f for f in report["failures"]),
+                            report["failures"])
 
     def test_production_mode_without_raw_device_evidence_fails_closed(self) -> None:
         # rev17: a run relabeled harness_mode="production" but carrying only synthetic JSON
@@ -520,7 +688,10 @@ class ProjectOpenWaveformABAnalyzerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             manifest = self._base(Path(d))
             result = run_analyzer(manifest)
-            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            # Shape-level pass (no duration failure); this is a synthetic run so the headline
+            # pass/exit stays non-production (covered elsewhere).
+            report = json.loads(result.stdout)
+            self.assertTrue(report["shape_ok"], report["failures"])
             self.assertNotIn("duration mismatch", result.stderr)
 
     def test_container_duration_evidence_wildly_off_fails_closed(self) -> None:

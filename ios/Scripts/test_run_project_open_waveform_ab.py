@@ -21,7 +21,12 @@ import unittest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = REPO_ROOT / "ios/Scripts/run_project_open_waveform_ab.sh"
+# The TEST-ONLY synthetic driver: a separate entry point that sources the shared pipeline
+# library directly and never invokes the production script (rev18). Synthetic pipeline
+# coverage drives THIS, not the production acceptance script.
+HARNESS = REPO_ROOT / "ios/Scripts/test_project_open_waveform_ab_harness.sh"
 ANALYZER = REPO_ROOT / "ios/Scripts/analyze_project_open_waveform_ab.py"
+PIPELINE_LIB = REPO_ROOT / "ios/Scripts/lib/project_open_waveform_ab_pipeline.sh"
 
 # Every build-linked local input the acceptance build compiles or links, all covered by
 # the rev17 fail-closed clean-source gate (product, tests, test-host, UI tests, scripts,
@@ -58,7 +63,10 @@ def make_temp_repo(tmp: Path) -> Path:
     scripts = repo / "ios/Scripts"
     scripts.mkdir(parents=True)
     shutil.copy(SCRIPT, scripts / "run_project_open_waveform_ab.sh")
+    shutil.copy(HARNESS, scripts / "test_project_open_waveform_ab_harness.sh")
     shutil.copy(ANALYZER, scripts / "analyze_project_open_waveform_ab.py")
+    (scripts / "lib").mkdir(parents=True)
+    shutil.copy(PIPELINE_LIB, scripts / "lib/project_open_waveform_ab_pipeline.sh")
     common = repo / "ios/Taption/Core/Common"
     common.mkdir(parents=True)
     (common / "AppVersion.swift").write_text(
@@ -245,7 +253,10 @@ def drive_live(tmp: Path, *, out: Path | None = None,
     # seam exists. `mutate_repo(repo)` can dirty the repo (uncommitted product source,
     # a submodule) to exercise the fail-closed clean-source gate before the run.
     repo = make_temp_repo(tmp)
-    script = repo / "ios/Scripts/run_project_open_waveform_ab.sh"
+    # Drive the TEST-ONLY synthetic harness driver, NOT the production script. The driver
+    # sources the shared pipeline library directly; the production script has no synthetic
+    # path and would refuse the fake-runner env outright (rev18).
+    script = repo / "ios/Scripts/test_project_open_waveform_ab_harness.sh"
     if mutate_repo is not None:
         mutate_repo(repo)
     media, srt, media_sha, srt_sha, fake = _make_fixtures(tmp)
@@ -263,10 +274,8 @@ def drive_live(tmp: Path, *, out: Path | None = None,
         "DEVICE_ID": "fake-device",
         "RUN_STAMP": "test",
         "OUTPUT_DIR": str(out),
-        # The synthetic runner/probe seams are reachable ONLY under the internal test
-        # harness. The production acceptance command never sets this and ignores the
-        # overrides, so a fake device/runner cannot synthesize a production PASS.
-        "AB_INTERNAL_TEST_HARNESS": "1",
+        # The synthetic runner/probe seams live ONLY in this test-only driver's env; the
+        # production script has no such seam and refuses these vars entirely.
         "RUN_BETA_DEVICE_TEST_BIN": str(fake),
         # Default to the absent probe so cold launches proceed with no real device.
         "REMOTE_NAMESPACE_PROBE_BIN": str(tmp / "fake_probe_absent.sh"),
@@ -372,14 +381,18 @@ class ProjectOpenWaveformABLiveDriverTests(unittest.TestCase):
                 self.assertTrue((out / f"run-{i}.jsonl").exists(), f"run-{i}.jsonl")
                 self.assertTrue((out / f"run-{i}.meta.json").exists(), f"run-{i}.meta.json")
 
-    def test_live_runner_full_pipeline_passes(self) -> None:
-        # End-to-end: 12 driven launches + automatic analysis over the collected
-        # logs must pass and exit 0 on a well-formed run.
+    def test_live_runner_full_pipeline_shape_ok_but_not_production(self) -> None:
+        # End-to-end: 12 driven launches + automatic analysis over the collected logs. The
+        # SYNTHETIC (test-harness) run is shape-valid but is NEVER a production acceptance —
+        # exit is nonzero and report pass=false (rev18 single success = physical acceptance).
         with tempfile.TemporaryDirectory() as d:
             completed, out = drive_live(Path(d))
-            self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
+            self.assertNotEqual(completed.returncode, 0, completed.stderr + completed.stdout)
             report = json.loads((out / "analysis.json").read_text())
-            self.assertTrue(report["pass"], report["failures"])
+            self.assertTrue(report["shape_ok"], report["failures"])
+            self.assertFalse(report["pass"])
+            self.assertFalse(report["production_acceptance"])
+            self.assertEqual(report["harness_mode"], "test")
             self.assertEqual(len(report["runs"]), 12)
 
     def test_live_runner_warm_reuses_paired_cold_remote_namespace(self) -> None:
@@ -407,7 +420,8 @@ class ProjectOpenWaveformABLiveDriverTests(unittest.TestCase):
         # cannot masquerade as a fresh cold run (rev12 no-stale-proof gate).
         with tempfile.TemporaryDirectory() as d:
             first, out = drive_live(Path(d))
-            self.assertEqual(first.returncode, 0, first.stderr + first.stdout)
+            self.assertNotEqual(first.returncode, 0, first.stderr + first.stdout)
+            self.assertTrue((out / "analysis.json").exists())
             second, _ = drive_live(Path(d), out=out)
             self.assertEqual(second.returncode, 5, second.stderr + second.stdout)
             self.assertIn("Refusing to reuse", second.stderr)
@@ -415,9 +429,13 @@ class ProjectOpenWaveformABLiveDriverTests(unittest.TestCase):
     def test_live_runner_clean_output_dir_allows_rerun(self) -> None:
         with tempfile.TemporaryDirectory() as d:
             first, out = drive_live(Path(d))
-            self.assertEqual(first.returncode, 0, first.stderr + first.stdout)
+            self.assertTrue((out / "analysis.json").exists(), first.stderr + first.stdout)
             second, _ = drive_live(Path(d), out=out, extra_env={"CLEAN_OUTPUT_DIR": "1"})
-            self.assertEqual(second.returncode, 0, second.stderr + second.stdout)
+            # CLEAN_OUTPUT_DIR lets the rerun proceed past the no-stale-proof guard (not
+            # exit 5); it re-analyzes and, being synthetic, stays non-production.
+            self.assertNotEqual(second.returncode, 5, second.stderr + second.stdout)
+            report = json.loads((out / "analysis.json").read_text())
+            self.assertTrue(report["shape_ok"], report["failures"])
 
     def test_live_runner_nonzero_launch_fails_analysis(self) -> None:
         # A nonzero launch is folded into the manifest and gated by the analyzer;
@@ -472,7 +490,6 @@ class ProjectOpenWaveformABLiveDriverTests(unittest.TestCase):
         # Control: with no injected failure the runner never aborts; all 12 launch.
         with tempfile.TemporaryDirectory() as d:
             completed, out = drive_live(Path(d))
-            self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
             invocations = (Path(d) / "invocations.log").read_text().splitlines()
             self.assertEqual(len(invocations), 12)
             manifest = json.loads((out / "manifest.json").read_text())
@@ -548,11 +565,12 @@ class ProjectOpenWaveformABLiveDriverTests(unittest.TestCase):
             self.assertFalse((out / "manifest.json").exists())
 
     def test_no_spoof_seam_in_script_source(self) -> None:
-        # Static guarantee: the spoof-seam identifiers are gone from the runner source,
-        # so no future caller can re-enable a provenance override.
-        text = SCRIPT.read_text()
-        self.assertNotIn("AB_TEST_ONLY_SPOOF_COMMIT_SHA", text)
-        self.assertNotIn("_ab_spoof_seam_available", text)
+        # Static guarantee: the spoof-seam identifiers are gone from BOTH the production
+        # script and the shared library, so no future caller can re-enable a provenance
+        # override.
+        for text in (SCRIPT.read_text(), PIPELINE_LIB.read_text()):
+            self.assertNotIn("AB_TEST_ONLY_SPOOF_COMMIT_SHA", text)
+            self.assertNotIn("_ab_spoof_seam_available", text)
 
     def test_live_runner_binds_expected_sha_to_git_head(self) -> None:
         # The manifest expectation must equal the exact temp-repo HEAD, with no caller
@@ -564,7 +582,7 @@ class ProjectOpenWaveformABLiveDriverTests(unittest.TestCase):
             manifest = json.loads((out / "manifest.json").read_text())
             self.assertEqual(manifest["expected_commit_sha"], head)
             report = json.loads((out / "analysis.json").read_text())
-            self.assertTrue(report["pass"], report["failures"])
+            self.assertTrue(report["shape_ok"], report["failures"])
 
     # --- rev16 gate 5: fail-closed clean-source gate before build ------------
     def test_dirty_tracked_product_source_fails_closed(self) -> None:
@@ -609,9 +627,10 @@ class ProjectOpenWaveformABLiveDriverTests(unittest.TestCase):
             (repo / "docs/note.md").write_text("doc\n")
         with tempfile.TemporaryDirectory() as d:
             completed, out = drive_live(Path(d), mutate_repo=dirty)
-            self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
+            # The clean-source gate passes (docs/Reports are outside it) so the pipeline runs
+            # to completion; being synthetic it stays non-production but shape-valid.
             report = json.loads((out / "analysis.json").read_text())
-            self.assertTrue(report["pass"], report["failures"])
+            self.assertTrue(report["shape_ok"], report["failures"])
 
     def test_no_dirty_source_override_exists(self) -> None:
         # rev17: the AB_ALLOW_DIRTY_SOURCE escape hatch is removed. Even set to 1, a dirty
@@ -652,15 +671,23 @@ class ProjectOpenWaveformABLiveDriverTests(unittest.TestCase):
                 self.assertFalse((out / "manifest.json").exists())
 
     def test_clean_source_gate_is_fail_closed_in_source(self) -> None:
-        # Static guarantee for rev17 P1 #1: no dirty-source override, no error-swallowing
-        # on the Git status/submodule commands, and the expanded pathspec set is present.
-        text = SCRIPT.read_text()
+        # Static guarantee (rev18): the clean-source gate lives in the shared library, forces
+        # command-line untracked enumeration inside a sanitized Git config env, has no
+        # dirty-source override, does not swallow a Git error into an empty-clean result, and
+        # covers the expanded pathspec set.
+        text = PIPELINE_LIB.read_text()
         self.assertNotIn("AB_ALLOW_DIRTY_SOURCE", text)
-        # The status/submodule commands must not convert a Git error into an empty-clean
-        # result: no `2>/dev/null` and no `|| true` on the porcelain/submodule status.
-        self.assertNotIn("status --porcelain -- \"${SOURCE_CLEAN_PATHSPECS[@]}\" 2>/dev/null", text)
-        self.assertIn('if ! dirty_source="$(git -C "$ROOT_DIR" status --porcelain', text)
-        self.assertIn('if ! submodule_status="$(git -C "$ROOT_DIR" submodule status --recursive)"', text)
+        # rev18: forced untracked enumeration + sanitized config so a caller/global
+        # status.showUntrackedFiles=no cannot hide an untracked build input.
+        self.assertIn("-c status.showUntrackedFiles=all", text)
+        self.assertIn("status --porcelain=v1 --untracked-files=all", text)
+        self.assertIn("GIT_CONFIG_GLOBAL=/dev/null", text)
+        self.assertIn("GIT_CONFIG_SYSTEM=/dev/null", text)
+        self.assertIn("GIT_CONFIG_NOSYSTEM=1", text)
+        # No error-swallowing: the status/submodule commands fail closed (exit 7).
+        self.assertNotIn("2>/dev/null)\"", text.split("ab_clean_source_gate", 1)[-1][:1200])
+        self.assertIn('if ! dirty_source="$(', text)
+        self.assertIn('if ! submodule_status="$(', text)
         for name in GATED_SOURCE_DIRS:
             self.assertIn(name, text, name)
 
@@ -682,7 +709,7 @@ class ProjectOpenWaveformABLiveDriverTests(unittest.TestCase):
             )
             (bindir / "git").chmod(0o755)
             completed = subprocess.run(
-                ["bash", str(repo / "ios/Scripts/run_project_open_waveform_ab.sh")],
+                ["bash", str(repo / "ios/Scripts/test_project_open_waveform_ab_harness.sh")],
                 check=False, text=True, capture_output=True,
                 env={
                     "PATH": f"{bindir}:{os.environ.get('PATH', '/usr/bin:/bin')}",
@@ -690,7 +717,6 @@ class ProjectOpenWaveformABLiveDriverTests(unittest.TestCase):
                     "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_SYSTEM": "/dev/null",
                     "DEVICE_ID": "fake-device", "RUN_STAMP": "test",
                     "OUTPUT_DIR": str(d / "out"),
-                    "AB_INTERNAL_TEST_HARNESS": "1",
                     "RUN_BETA_DEVICE_TEST_BIN": str(fake),
                     "REMOTE_NAMESPACE_PROBE_BIN": str(d / "fake_probe_absent.sh"),
                     "AB_INVOCATION_LOG": str(d / "inv.log"),
@@ -703,30 +729,99 @@ class ProjectOpenWaveformABLiveDriverTests(unittest.TestCase):
             self.assertEqual(completed.returncode, 7, completed.stderr + completed.stdout)
             self.assertIn("cannot prove the product source is clean", completed.stderr)
 
+    def test_hidden_untracked_source_still_fails_closed(self) -> None:
+        # rev18 R3: a caller/global `status.showUntrackedFiles=no` must NOT hide an untracked
+        # build input under a gated dir (Packages / ThirdParty). The gate forces command-line
+        # untracked enumeration in a sanitized Git config env, so the dirty tree still fails
+        # closed (exit 7) even with the hostile global config pointed at the runner.
+        for gated in ("Packages", "ThirdParty"):
+            with self.subTest(path=gated), tempfile.TemporaryDirectory() as d:
+                d = Path(d)
+                # A global gitconfig that would suppress untracked files if honored.
+                hostile = d / "hostile.gitconfig"
+                hostile.write_text("[status]\n\tshowUntrackedFiles = no\n")
+                def dirty(repo: Path, _g=gated) -> None:
+                    (repo / "ios" / _g / ".gate_untracked").write_text("rogue\n")
+                completed, out = drive_live(
+                    d, mutate_repo=dirty,
+                    extra_env={"GIT_CONFIG_GLOBAL": str(hostile)},
+                )
+                self.assertEqual(completed.returncode, 7,
+                                 f"{gated}: {completed.stderr}{completed.stdout}")
+                self.assertIn("product source is dirty", completed.stderr)
+                self.assertFalse((out / "manifest.json").exists())
+
     # --- rev17 P1 #2/#4: production live seams + physical provenance ----------
-    def test_production_command_cannot_select_fake_runner(self) -> None:
-        # Static guarantee: the caller-replaceable runner/probe defaults are honored ONLY
-        # inside the internal test-harness branch; the production branch pins the committed
-        # canonical paths with no env override.
+    def test_production_script_has_no_synthetic_seam(self) -> None:
+        # rev18 structural separation: the production script has NO harness branch and NO
+        # caller-selectable runner/probe seam. It pins the committed device runner/probe
+        # unconditionally and refuses the synthetic-harness env outright.
         text = SCRIPT.read_text()
-        self.assertIn("AB_INTERNAL_TEST_HARNESS", text)
-        self.assertIn('RUN_BETA_DEVICE_TEST_BIN="$SCRIPT_DIR/run_beta_device_test.sh"', text)
-        self.assertIn('REMOTE_NAMESPACE_PROBE_BIN="$SCRIPT_DIR/probe_remote_cold_namespace.sh"', text)
-        harness_branch, _, production_branch = text.partition('HARNESS_MODE="production"')
-        self.assertIn("RUN_BETA_DEVICE_TEST_BIN:-", harness_branch)
-        # The override default must NOT appear in the production branch.
-        self.assertNotIn("RUN_BETA_DEVICE_TEST_BIN:-", production_branch)
-        self.assertNotIn("REMOTE_NAMESPACE_PROBE_BIN:-", production_branch)
+        # It only NAMES the var in the refusal list; it never reads or assigns it.
+        self.assertNotIn("AB_INTERNAL_TEST_HARNESS=", text)
+        self.assertNotIn("${AB_INTERNAL_TEST_HARNESS", text)
+        # The runner/probe are pinned to the committed executables with no env default.
+        self.assertIn('AB_RUNNER_BIN="$SCRIPT_DIR/run_beta_device_test.sh"', text)
+        self.assertIn('AB_PROBE_BIN="$SCRIPT_DIR/probe_remote_cold_namespace.sh"', text)
+        self.assertNotIn("RUN_BETA_DEVICE_TEST_BIN:-", text)
+        self.assertNotIn("REMOTE_NAMESPACE_PROBE_BIN:-", text)
+        self.assertNotIn('HARNESS_MODE="test"', text)
+        # It refuses the synthetic/override env before doing anything.
+        self.assertIn("FORBIDDEN_PRODUCTION_ENV", text)
+        self.assertIn('AB_HARNESS_MODE="production"', text)
+
+    def test_production_script_refuses_synthetic_env(self) -> None:
+        # Setting ANY synthetic-harness / identity-override env makes the production command
+        # fail before it starts — it can never be degraded into a no-USB synthetic success.
+        for var in ("AB_INTERNAL_TEST_HARNESS", "RUN_BETA_DEVICE_TEST_BIN",
+                    "REMOTE_NAMESPACE_PROBE_BIN", "AB_RUNNER_BIN", "AB_PROBE_BIN",
+                    "CANONICAL_MEDIA_SHA256", "CANONICAL_SUBTITLE_SHA256",
+                    "CANONICAL_SOURCE_FPS", "AB_ALLOW_DIRTY_SOURCE", "AB_HARNESS_MODE"):
+            with self.subTest(var=var):
+                completed = subprocess.run(
+                    ["bash", str(SCRIPT)], check=False, text=True, capture_output=True,
+                    env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+                         "PLAN_ONLY": "1", var: "x"},
+                )
+                self.assertEqual(completed.returncode, 2, f"{var}: {completed.stderr}")
+                self.assertIn("refuses the synthetic/override env", completed.stderr)
+
+    def test_production_script_hard_pins_canonical_identity(self) -> None:
+        # The canonical fixture identity is hard-pinned literals with no env override.
+        text = SCRIPT.read_text()
+        self.assertIn('AB_CANONICAL_MEDIA_SHA256="230239ebfb408d04ba1fae3edc15e64818448d9f606937b3742b2ff8ed350dae"', text)
+        self.assertIn('AB_CANONICAL_SUBTITLE_COUNT="1000"', text)
+        self.assertIn('AB_CANONICAL_VIDEO_TIMELINE_DURATION_SECONDS="1800.003"', text)
+        self.assertIn('AB_CANONICAL_VIDEO_TRACK_DURATION_SECONDS="1800.002300"', text)
+        self.assertIn('AB_CANONICAL_CONTAINER_DURATION_SECONDS="1800.021333"', text)
+        self.assertIn('AB_CANONICAL_SOURCE_FPS="60000/1001"', text)
+        # No caller-overridable canonical env defaults anywhere in the production script.
+        self.assertNotIn("CANONICAL_MEDIA_SHA256:-", text)
+        self.assertNotIn("CANONICAL_SOURCE_FPS:-", text)
+
+    def test_test_harness_driver_never_invokes_production_script(self) -> None:
+        # The test-only synthetic driver sources the shared library DIRECTLY and must never
+        # call the production script (rev18 R2).
+        text = HARNESS.read_text()
+        self.assertIn("source \"$SCRIPT_DIR/lib/project_open_waveform_ab_pipeline.sh\"", text)
+        self.assertIn('AB_HARNESS_MODE="test"', text)
+        # No EXECUTABLE reference to the production script (comments may mention it by name).
+        code_lines = [ln for ln in text.splitlines() if not ln.lstrip().startswith("#")]
+        self.assertFalse(
+            any("run_project_open_waveform_ab.sh" in ln for ln in code_lines),
+            "the test driver must never invoke the production script",
+        )
 
     def test_synthetic_pipeline_is_not_a_production_acceptance(self) -> None:
-        # The synthetic (no-USB) pipeline may pass its shape checks, but it is stamped
-        # harness_mode="test" and is NEVER a production acceptance, so a fake device/runner
-        # cannot manufacture an acceptance PASS.
+        # The synthetic (no-USB) pipeline may pass its SHAPE checks, but it is stamped
+        # harness_mode="test", so report pass=false and the process exit is nonzero: a fake
+        # device/runner can never manufacture an acceptance PASS (rev18 single success).
         with tempfile.TemporaryDirectory() as d:
             completed, out = drive_live(Path(d))
-            self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
+            self.assertNotEqual(completed.returncode, 0, completed.stderr + completed.stdout)
             report = json.loads((out / "analysis.json").read_text())
-            self.assertTrue(report["pass"], report["failures"])
+            self.assertTrue(report["shape_ok"], report["failures"])
+            self.assertFalse(report["pass"])
             self.assertEqual(report["harness_mode"], "test")
             self.assertFalse(report["production_acceptance"])
             manifest = json.loads((out / "manifest.json").read_text())
