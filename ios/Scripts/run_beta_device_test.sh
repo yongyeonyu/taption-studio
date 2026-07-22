@@ -7,11 +7,15 @@ SCHEME="${SCHEME:-Taption}"
 CONFIGURATION="${CONFIGURATION:-Debug}"
 BUNDLE_ID="${BUNDLE_ID:-com.taption.app}"
 TEST_PLAN="${TEST_PLAN:-nle_playback}"
-# Exact-SHA provenance (PR19 rev13 gate 1): the full git HEAD injected into the
-# built artifact's Info.plist (TaptionBuildCommitSHA) at build time. Independent of
+# Exact-SHA provenance (PR19 rev13 gate 1, hardened rev14): the injected commit SHA is
+# the exact worktree HEAD injected into the built artifact's Info.plist
+# (TaptionBuildCommitSHA) at build time — NOT a caller override. Independent of
 # BuildInfo.commitSHA (a source pin that cannot equal the commit that changes it).
-# Callers (the A/B runner) forward the exact HEAD; otherwise resolve it locally.
-BUILD_COMMIT_SHA="${TAPTION_BUILD_COMMIT_SHA:-$(git -C "$ROOT_DIR" rev-parse HEAD 2>/dev/null || echo "")}"
+# A caller TAPTION_BUILD_COMMIT_SHA is honored only when it EXACTLY equals git HEAD; a
+# mismatch is rejected before build/install (enforced in the build block below). The
+# A/B runner forwards the exact HEAD, so a real device build always agrees.
+GIT_HEAD_COMMIT_SHA="$(git -C "$ROOT_DIR" rev-parse HEAD 2>/dev/null || echo "")"
+BUILD_COMMIT_SHA="$GIT_HEAD_COMMIT_SHA"
 # Exact installed-app readback expectations (rev13 gate 3): when set, the readback
 # must list the bundle id AND this exact version/build, or the run fails closed.
 EXPECTED_APP_VERSION="${EXPECTED_APP_VERSION:-}"
@@ -472,6 +476,19 @@ if [[ "$SKIP_MEDIA_COPY" == "1" ]]; then
 fi
 
 if [[ "$SKIP_BUILD" != "1" ]]; then
+  # Exact-SHA provenance gate (rev14): refuse to build/install a spoofed provenance. The
+  # injected commit SHA must be the exact worktree HEAD; a caller TAPTION_BUILD_COMMIT_SHA
+  # is honored only when it equals HEAD. The A/B runner forwards the exact HEAD, so a real
+  # device build always agrees; a mismatched direct caller fails closed here.
+  if [[ -z "$GIT_HEAD_COMMIT_SHA" ]]; then
+    echo "Could not resolve git HEAD for exact-SHA provenance; run inside the git worktree." >&2
+    exit 2
+  fi
+  if [[ -n "${TAPTION_BUILD_COMMIT_SHA:-}" && "$TAPTION_BUILD_COMMIT_SHA" != "$GIT_HEAD_COMMIT_SHA" ]]; then
+    echo "TAPTION_BUILD_COMMIT_SHA=$TAPTION_BUILD_COMMIT_SHA does not equal git HEAD $GIT_HEAD_COMMIT_SHA; refusing to build a spoofed provenance." >&2
+    exit 2
+  fi
+
   if [[ -f "$SOURCE_PACKAGES_PATH/workspace-state.json" ]] && ! awk -v expected="\"path\" : \"$SOURCE_PACKAGES_PATH/artifacts/" '
     /"path" : "\// && index($0, expected) == 0 { invalid = 1 }
     END { exit invalid ? 1 : 0 }

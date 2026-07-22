@@ -205,11 +205,39 @@ fi
 # closed if the two independent sources disagree (a stale/parent-SHA binary fails).
 EXPECTED_APP_VERSION="$(sed -n 's/.*static let current = "\(.*\)".*/\1/p' "$ROOT_DIR/Taption/Core/Common/AppVersion.swift" | head -n 1)"
 EXPECTED_APP_BUILD="$(sed -n 's/.*CURRENT_PROJECT_VERSION = \(.*\);/\1/p' "$ROOT_DIR/taption.xcodeproj/project.pbxproj" | sort -u | head -n 1)"
-EXPECTED_COMMIT_SHA="${TAPTION_BUILD_COMMIT_SHA:-$(git -C "$ROOT_DIR" rev-parse HEAD 2>/dev/null || echo "")}"
+
+# Exact-SHA provenance (rev13 gate 1, hardened rev14): the acceptance/expected commit
+# SHA is bound UNCONDITIONALLY to the exact worktree HEAD — never a caller override.
+# rev13 resolved it as ${TAPTION_BUILD_COMMIT_SHA:-git HEAD}, so a caller could supply a
+# stale/parent SHA and make BOTH the manifest expectation and the injected artifact
+# identity agree on that false value (Dex spoofed 1111… → manifest expected 1111… → pass).
+EXPECTED_COMMIT_SHA="$(git -C "$ROOT_DIR" rev-parse HEAD 2>/dev/null || echo "")"
 if [[ -z "$EXPECTED_COMMIT_SHA" ]]; then
   echo "Could not resolve the exact git HEAD for the manifest commit expectation." >&2
-  echo "Run inside the git worktree, or pass TAPTION_BUILD_COMMIT_SHA=<full-sha>." >&2
+  echo "Run the live A/B inside the git worktree." >&2
   exit 2
+fi
+
+# TAPTION_BUILD_COMMIT_SHA is honored only as the build-injection value and only when it
+# EXACTLY equals git HEAD; a mismatched caller override is rejected here, before any
+# build/install/stage. A synthetic host-driver test may drive a spoofed SHA ONLY through
+# an explicit test-only opt-in that is UNAVAILABLE to the live device gate: it requires
+# BOTH AB_TEST_ONLY_SPOOF_COMMIT_SHA=1 AND a non-default (synthetic) per-launch runner
+# binary that performs no real device work. The live gate uses the real
+# run_beta_device_test.sh, so the flag is inert on it and a spoof is always rejected.
+_ab_default_run_bin="$SCRIPT_DIR/run_beta_device_test.sh"
+_ab_spoof_seam_available=0
+if [[ "${AB_TEST_ONLY_SPOOF_COMMIT_SHA:-0}" == "1" && "$RUN_BETA_DEVICE_TEST_BIN" != "$_ab_default_run_bin" ]]; then
+  _ab_spoof_seam_available=1
+fi
+if [[ -n "${TAPTION_BUILD_COMMIT_SHA:-}" && "$TAPTION_BUILD_COMMIT_SHA" != "$EXPECTED_COMMIT_SHA" ]]; then
+  if [[ "$_ab_spoof_seam_available" == "1" ]]; then
+    EXPECTED_COMMIT_SHA="$TAPTION_BUILD_COMMIT_SHA"
+  else
+    echo "TAPTION_BUILD_COMMIT_SHA=$TAPTION_BUILD_COMMIT_SHA does not equal git HEAD $EXPECTED_COMMIT_SHA." >&2
+    echo "The acceptance SHA is bound to the exact worktree HEAD; refusing to build/install a spoofed provenance." >&2
+    exit 2
+  fi
 fi
 
 mkdir -p "$OUTPUT_DIR"

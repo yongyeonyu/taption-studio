@@ -165,9 +165,13 @@ def drive_live(tmp: Path, *, out: Path | None = None,
         "CANONICAL_SUBTITLE_PATH": str(srt),
         "CANONICAL_MEDIA_SHA256": media_sha,
         "CANONICAL_SUBTITLE_SHA256": srt_sha,
-        # The runner resolves the manifest commit expectation from git HEAD; pin it
-        # explicitly so the fake driver echoes a matching identity with no git call.
+        # The runner binds the manifest commit expectation UNCONDITIONALLY to git HEAD.
+        # This synthetic driver spoofs a non-HEAD SHA, so it must engage the explicit
+        # test-only opt-in (AB_TEST_ONLY_SPOOF_COMMIT_SHA=1) which is honored ONLY with a
+        # non-default runner binary (already overridden above) and is inert on the live
+        # gate. The fake driver then echoes this matching identity with no git call.
         "TAPTION_BUILD_COMMIT_SHA": "deadbeefcafebabefeedface0123456789abcdef",
+        "AB_TEST_ONLY_SPOOF_COMMIT_SHA": "1",
     }
     if extra_env:
         env.update(extra_env)
@@ -357,6 +361,89 @@ class ProjectOpenWaveformABLiveDriverTests(unittest.TestCase):
             )
             self.assertEqual(completed.returncode, 2)
             self.assertIn("CANONICAL_MEDIA_PATH", completed.stderr)
+
+    # --- rev14 gate 1: exact-SHA provenance is not caller-spoofable -----------
+    def _production_env(self, tmp: Path, out: Path, **extra: str) -> dict:
+        """Env for the LIVE gate: the DEFAULT real runner binary (no seam override), so
+        the test-only spoof opt-in is inert. Reaches the exact-SHA gate before any device
+        work (DEVICE_ID + canonical fixtures + fresh OUTPUT_DIR are all present)."""
+        media, srt, _, _, _ = _make_fixtures(tmp)
+        env = {
+            "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+            "DEVICE_ID": "fake-device",
+            "RUN_STAMP": "test",
+            "OUTPUT_DIR": str(out),
+            "CANONICAL_MEDIA_PATH": str(media),
+            "CANONICAL_SUBTITLE_PATH": str(srt),
+        }
+        env.update(extra)
+        return env
+
+    def test_live_runner_rejects_mismatched_commit_sha_in_production(self) -> None:
+        # A caller-supplied stale/parent SHA must be rejected before build/install so it
+        # cannot make the manifest expectation and the injected artifact identity agree
+        # on a false value. No opt-in, default (real) runner binary = live gate.
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / "out"
+            env = self._production_env(Path(d), out, **{
+                "TAPTION_BUILD_COMMIT_SHA": "1" * 40,
+            })
+            completed = subprocess.run(
+                ["bash", str(SCRIPT)], check=False, text=True, capture_output=True, env=env,
+            )
+            self.assertEqual(completed.returncode, 2, completed.stderr + completed.stdout)
+            self.assertIn("does not equal git HEAD", completed.stderr)
+            # It exited before staging any manifest/analysis artifact.
+            self.assertFalse((out / "manifest.json").exists())
+            self.assertFalse((out / "analysis.json").exists())
+
+    def test_spoof_opt_in_is_inert_on_the_live_gate(self) -> None:
+        # The test-only opt-in must be UNAVAILABLE to the live gate: even with
+        # AB_TEST_ONLY_SPOOF_COMMIT_SHA=1, a mismatched SHA is still rejected when the
+        # real runner binary is in use (the live device path).
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / "out"
+            env = self._production_env(Path(d), out, **{
+                "TAPTION_BUILD_COMMIT_SHA": "1" * 40,
+                "AB_TEST_ONLY_SPOOF_COMMIT_SHA": "1",
+            })
+            completed = subprocess.run(
+                ["bash", str(SCRIPT)], check=False, text=True, capture_output=True, env=env,
+            )
+            self.assertEqual(completed.returncode, 2, completed.stderr + completed.stdout)
+            self.assertIn("does not equal git HEAD", completed.stderr)
+            self.assertFalse((out / "manifest.json").exists())
+
+    def test_dex_reproduction_spoofed_sha_without_opt_in_fails_closed(self) -> None:
+        # Dex rev13 reproduction: the committed synthetic driver (fake runner binary) with
+        # TAPTION_BUILD_COMMIT_SHA=1111… made the manifest expect 1111… and analysis pass.
+        # Without the explicit opt-in, rev14 must fail closed with no false PASS.
+        with tempfile.TemporaryDirectory() as d:
+            completed, out = drive_live(Path(d), extra_env={
+                "TAPTION_BUILD_COMMIT_SHA": "1" * 40,
+                "AB_TEST_ONLY_SPOOF_COMMIT_SHA": "0",
+            })
+            self.assertEqual(completed.returncode, 2, completed.stderr + completed.stdout)
+            self.assertIn("does not equal git HEAD", completed.stderr)
+            self.assertFalse((out / "manifest.json").exists())
+            self.assertFalse((out / "analysis.json").exists())
+
+    def test_live_runner_binds_expected_sha_to_git_head(self) -> None:
+        # The manifest expectation must equal the exact worktree HEAD, independent of any
+        # matching-or-absent caller override. Drive with no spoof (opt-in off, no override)
+        # and confirm the manifest commit SHA is git rev-parse HEAD.
+        head = subprocess.run(
+            ["git", "-C", str(REPO_ROOT), "rev-parse", "HEAD"],
+            check=True, text=True, capture_output=True,
+        ).stdout.strip()
+        with tempfile.TemporaryDirectory() as d:
+            # Forward the true HEAD as the (matching) injection value; no spoof needed.
+            _, out = drive_live(Path(d), extra_env={
+                "TAPTION_BUILD_COMMIT_SHA": head,
+                "AB_TEST_ONLY_SPOOF_COMMIT_SHA": "0",
+            })
+            manifest = json.loads((out / "manifest.json").read_text())
+            self.assertEqual(manifest["expected_commit_sha"], head)
 
     def test_live_runner_stale_remote_namespace_fails_closed(self) -> None:
         # rev13 gate 4: a pinned-stamp rerun whose remote cold namespace still
