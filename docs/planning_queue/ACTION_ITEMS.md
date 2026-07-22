@@ -113,6 +113,384 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 
 ## Priority 1 — current-session device inputs
 
+### Owner-reported project reopen, waveform/global-canvas and long-video clip-cut batch — 2026-07-22
+
+- Queue-only capture from the owner; no source implementation or verification has
+  started. Owner screenshot: `IMG_0325.heic` (28:12 media, no subtitles,
+  `Loading waveform...`).
+- Persisted clip-cut deletion: after creating clip cuts, closing the project and
+  reopening it, every persisted cut boundary must restore its visible `X` delete
+  control and the boundary must be deletable. Reopen must restore the same
+  boundary identity/deletion capability, not only the split clip geometry.
+- Pre-waveform ruler alignment: when a project has no subtitles and waveform
+  loading is still pending, the waveform ruler, time ticks, playhead and empty
+  waveform grid must already share the same frame-to-X transform. The owner
+  screenshot shows the pre-load ruler/grid origins and tick spacing visibly
+  misaligned; loading completion currently makes them align and must not be the
+  first point at which geometry becomes correct.
+- Global Canvas interaction: the entire global-canvas surface, including empty
+  regions away from materialized items, must support two-finger pinch zoom and
+  drag panning. The ruler, NLE clip segments and subtitle segments must expose
+  the same pinch/pan gestures when the touch begins directly on them; their tap,
+  selection, trim and edit hit regions must not swallow an actual two-finger
+  transform or canvas pan. Gesture availability must not depend on touching a
+  subtitle, clip, marker or other rendered node.
+- Physical clip-trim/subtitle-sync gate: drag the selected clip's leading and
+  trailing arrows with a real finger in both shorten and extend directions.
+  Require the clip boundary and only the subtitle touching that edited edge to
+  move together; every unrelated subtitle's index/text/start/end checksum must
+  remain identical, a touched zero-length result must delete only that subtitle,
+  and clip plus subtitle must undo/redo as exactly one history operation while
+  preserving the playhead. Save, exit and reopen, then compare semantic clip
+  source/timeline ranges and subtitle text/timing. Existing forced-model and
+  synthetic XCUI drag paths do not enter the real SwiftUI arrow gesture and
+  cannot close this physical gate by themselves.
+- Bottom status/log placement: when the bottom status/log message is presented
+  near the upper edge of its region, its text must not be clipped by the border.
+  Move the message downward into the region's safe interior while preserving
+  the current log content and behavior.
+- Project menu wording and routes:
+  - rename the upper `Export Project` action to `Export`;
+  - rename the current `Import Project` action to `Open`;
+  - add a separate `Import` action that presents the Files browser and accepts a
+    selected folder when it has the Taption project format, then loads that
+    project through the canonical project reader;
+  - keep `Open` for the existing project-opening route and do not silently
+    reinterpret arbitrary folders as Taption projects.
+- Long-video clip-cut latency: on the owner's approximately 28-minute media,
+  requesting a clip cut currently leaves a long delay before the cut appears.
+  Investigate waveform recomputation/reload and any full-timeline rebuild as
+  candidate causes. Reuse the already prepared waveform and NLE timeline state;
+  publish the lightweight split immediately, and coalesce or defer expensive
+  composition, derived-layout and persistence work rather than recomputing the
+  waveform for each cut.
+- Current-iPad log-backed cost benchmark: the owner observes additional severe
+  delays in the physical-device runtime log. Preserve the exact same owner media
+  shown in `IMG_0325.heic` as the baseline/candidate fixture instead of replacing
+  it with a synthetic or shorter sample. Capture a fresh current-session USB-iPad
+  app/iCloud log on the exact tested SHA and correlate each visible stall with
+  monotonic start/end signposts, duration and invocation count.
+- Current local-container evidence was collected from the paired iPad Pro 12.9-inch
+  (6th generation) on installed `01.03.88 (420)` at `2026-07-22 01:17 KST`:
+  - automation/runtime log: `ios/Reports/Automation/owner-current-local-log-20260722/20260722-011743-ipad-current-local-log-latest.jsonl`
+    (`5,345` records / `3,083,902` bytes, SHA-256
+    `dbb2e3da5c62409eb708eb0baacbaf21ffe369b0721154709f30f733fb22db3f`);
+  - physical input log: `ios/Reports/Automation/owner-current-local-log-20260722/20260722-011743-ipad-current-local-log-input.jsonl`
+    (`1,738` records / `5,702,489` bytes, SHA-256
+    `a05c3bd3528ba54ca7d80cfe10eda5d68b87199ad8c1df126053db6b815cdcde`);
+  - app metadata uses the same output prefix and reads back
+    `com.taption.app 01.03.88 (420)`. The log does not embed a Git SHA, so the
+    exact source SHA remains a required link in the controlled rerun. No current
+    iCloud `TaptionLogs-*.txt` was present; this evidence is the directly copied
+    app-container log.
+- Fixed benchmark project: use the exact `test` project exercised by the latest
+  logs, not a recreated or synthetic project. A read-only post-session snapshot
+  was copied from the iPad app container at `Documents/project/test` to
+  `ios/Reports/Automation/owner-current-local-log-20260722/test-project-fixture/`.
+  Its canonical file is `test.fcpxml` (`14 clips`, 60 fps, `1722.583333 s`,
+  `103355` analysis frames; SHA-256
+  `94efeff9a267d67ca7c5eaa50248a1fbf33cee2d459001ff10a81730132fa585`).
+  Keep this snapshot immutable and run every baseline/candidate trial on a fresh
+  duplicate or restored copy so the owner's on-device project is never mutated.
+  The media is Photos-backed and is not bundled in the copied project folder;
+  fail closed if its recorded Photos asset identifier or source duration/frame
+  rate cannot be resolved on the test iPad. Preserve the project snapshot,
+  manifest hashes, exact tested SHA and installed version/build with every result.
+- Exercise this fixed project for cold open, unchanged warm reopen, cut while
+  waveform extraction is in flight, cut after the waveform is warm, save/close/
+  reopen and restored-boundary `X` deletion. Use the same project for global-
+  canvas pinch/pan and two-finger slice latency measurements so functional and
+  performance results remain directly comparable to the latest log.
+- Caption-generation benchmark and retained result: the fixed seed currently has
+  no subtitles. Preserve that no-subtitle seed for pre-waveform geometry and
+  cold-start comparisons, then create a fresh duplicate and run the canonical
+  public Auto Caption/STT1 route over the complete `1722.583333 s` timeline.
+  Measure download/model-load, audio preparation, inference, incremental first-
+  subtitle publication, final assembly, cut-alignment reconciliation and final
+  project/SRT save separately, recording wall time, CPU, peak RSS, thermal state,
+  generated subtitle count and peak in-memory model residency on the exact tested
+  SHA and installed version/build. Do not enable STT2 unless a separately labelled
+  comparison is explicitly requested.
+- After the caption run, save the generated subtitles into a new captioned-project
+  fixture without overwriting the immutable no-subtitle seed. Close and reopen
+  that saved derivative and prove subtitle IDs, text/order, frame timings, cut
+  alignment, selected state, canonical FCPXML, SRT and manifest hashes round-trip
+  unchanged. Preserve the captioned project folder, raw current-session iPad log,
+  benchmark report and exact model/policy version together so later large-project
+  editing, save/reopen and performance regressions can reuse the same result.
+- Latest file-open delay evidence (`01.03.88 (420)`, connected iPad, collected at
+  `2026-07-22 01:29 KST`) is preserved at
+  `ios/Reports/Automation/owner-current-file-open-delay-20260722/20260722-012913-ipad-current-file-open-delay-latest.jsonl`
+  with the matching `-input.jsonl` and app metadata. Opening
+  `taption-heydealer-first180s_1.fcpxml` parsed/restored the 4-clip, 25-subtitle
+  project in `14 ms`, attached the Photos runtime by `338 ms` and completed the
+  NLE composition by `402 ms`, but actual `ready_to_play` arrived only after
+  `21.715 s`; the composition waveform completed after `51.607 s`
+  (`elapsed_ms=51136`, `cache_hit=false`). The project reader is not the measured
+  bottleneck. Treat player readiness and waveform completion as independent
+  asynchronous states and do not block project-open interaction on either.
+- File-open responsiveness improvement: publish the decoded project/timeline as
+  soon as canonical restore and runtime attachment are valid, show an explicit
+  lightweight player/waveform loading state, and keep menus, timeline navigation
+  and non-media editing responsive while AVPlayer and waveform work continue.
+  Do not report `is_player_ready=true` while `item_status=unknown`; the current log
+  does so at runtime attachment even though the later authoritative
+  `nle_multisource_player_ready` event is `21.377 s` away. Instrument
+  open-request-to-project-visible, first-interactive-frame, runtime-attached,
+  actual-ready-to-play and waveform-visible as separate milestones.
+- Project-switch cancellation/reuse: this slow open began about `15.7 s` after a
+  previous 14-clip project had started its own uncached full waveform extraction.
+  The log contains no explicit terminal cancellation/completion for that prior
+  extraction before the new project starts another extraction. On project switch,
+  cancel and release stale project-specific composition/player work, but retain
+  reusable source-asset waveform work keyed by stable Photos/source identity;
+  generation-gate every completion so stale work cannot mutate the new project.
+  Log requested/cancelled/reused/completed byte/work counts and prove that only
+  the active project owns player/composition publication. Record memory-pressure
+  stage as a covariate—the device had recently moved from critical to warning—but
+  do not claim it as the cause without a controlled normal-pressure comparison.
+- Confirmed 420 long-video cost finding: the actual NLE split is not the slow
+  operation. At `16:07:59.462Z` the 14th clip split completed in `1 ms`; its
+  player composition rebuild completed in `52 ms`, but the split immediately
+  requested `waveform_only_preserving_speech_region` with
+  `deferred_expensive_media_refresh=false`, and the resulting full
+  `nle_multisource_composition` waveform extraction completed only after
+  `43,969 ms` with `cache_hit=false`. Across the collected log, clip split p95
+  is `10 ms`, composition rebuild max/p95 is `193 ms`, while waveform load
+  max/p95 is `44,825 ms`. Treat cut visibility and waveform completion as
+  independent product states; the lightweight cut must appear immediately.
+- Confirmed cache failure: the exact same 13-clip composition cache key was
+  requested at `16:02:00.627Z` and again at `16:07:40.331Z` (length `3,840`,
+  independently hashed to the same prefix `c9b5fa0fad0a87ce`). The first
+  extraction took `41,523 ms`; the unchanged project reopen did not reuse it and
+  started another cache-miss extraction. Adding one cut changed the topology key
+  to length `4,171` and caused another `43,969 ms` cache miss. A reopened
+  unchanged composition must hit persistent/resident waveform data, while a cut
+  over the same source media must remap existing source peaks rather than decode
+  the complete composition again.
+- Confirmed in-flight restart: on the `test` project reopen, an original-media
+  waveform load and a composition waveform load started near `16:07:40Z`.
+  Nineteen seconds later the cut path cancelled/replaced the still-loading
+  waveform and began another full extraction; only the final request completed.
+  Preserve an in-flight source extraction across topology-only edits, make stale
+  request cancellation/completion observable, and apply the completed source
+  peaks to the newest NLE segment map instead of discarding work.
+- Confirmed touch-latency split: post-decision movement-to-visual work is fast
+  (`2.74 ms` p95, `3.42 ms` max), but touch-down-to-first-preview is `71.01 ms`
+  p95 and `94.10 ms` max. By gesture kind, first-preview p95 is approximately
+  `51 ms` for pan, `72 ms` for pinch and `94 ms` for two-finger slice. One
+  physical slice waited `59.92 ms` for arbitration and `93.58 ms` from pending
+  to mode lock. Optimize gesture intent classification/first provisional preview
+  rather than the already-fast post-lock render path.
+- Viewport publication fan-out is a measured secondary candidate. In 56 physical
+  drag summaries, the log reports `694` visual-callback model commits and `738`
+  SwiftUI publishes. One 49-move pan reported 50 commits and 41 publishes. These
+  are viewport-state changes rather than proven subtitle-document mutations, so
+  first verify subscribers and main-thread cost, then coalesce to display-link or
+  changed-value cadence without reducing finger tracking fidelity.
+- Project persistence is a separate correctness/I/O concern. Four
+  `fcpxml_project_save_failed` records report `Open a Files video before exporting
+  FCPXML.` from both debounce and explicit save paths. The latest session also
+  emitted 20 successful project saves, including multiple saves during rapid
+  cut work. Add elapsed/bytes/writer-reason signposts before calling this a
+  performance root, fix the Photos/project route failure, and batch redundant
+  full manifest/SRT/project writes while preserving crash durability.
+- Benchmark cold project open and warmed repeat operation separately. At minimum,
+  measure project decode/restore, waveform cache lookup/load/generation, clip-cut
+  detection and split publication, subtitle/cut reconciliation, NLE clip-cache
+  mutation, global-canvas/timeline derived-layout rebuild, player-composition
+  rebuild and project autosave. Record wall time, main-thread time, invocation
+  count, p50/p95/max, CPU, peak RSS and thermal state across repeatable runs.
+- Rank optimization work by measured exclusive cost and user-visible blocking
+  time. The current log proves waveform extraction/restart as the dominant
+  explicit elapsed cost; CPU/RSS, exact visible-cut publication latency and
+  save I/O cost remain unmeasured and must not be inferred. Promote changes only
+  when the same-media baseline/candidate comparison reduces the targeted cost
+  without changing cut frames, waveform samples, restored project state, undo
+  behavior or export output; retain raw logs and the benchmark command/report
+  with the result.
+- Optimization order for this lane:
+  1. decouple visible NLE cut publication from waveform completion;
+  2. extract/cache the underlying source waveform once and represent NLE output
+     as lightweight source-range mappings;
+  3. make unchanged project reopen a real memory/disk cache hit;
+  4. preserve or reuse in-flight/partial extraction across a topology-only cut;
+  5. reduce gesture first-decision/first-preview latency toward one display frame;
+  6. measure and coalesce viewport-state publication fan-out;
+  7. instrument, then batch project autosave I/O without weakening durability.
+- Planned execution split: Dex owns the functional restore/menu/gesture/layout
+  implementation, integration and exact-SHA USB-iPad gate. KPD owns the bounded
+  long-running cost map and core clip-cut/NLE/waveform algorithm optimization,
+  with baseline/candidate measurements and staged PRs; KPD optimization must not
+  change cut frames, project format, undo meaning, waveform truth or export
+  output.
+- Current PR #19 gate (`2026-07-22`): revision-4 head
+  `19c863585b2a7e8d66c546d9d0dea7f724afcd53` remains **STATIC FAIL** before
+  USB installation. The true final focused bundle is
+  `pr19-rev4-focused-20260722T035450.xcresult` (`43/43 PASS`) and the adjacent
+  bundle is `pr19-rev4-adjacent-20260722T035552.xcresult` (`22/22 PASS`); the
+  handoff's cited `...035215.xcresult` is stale and actually failed `42/43`.
+  Passing counts do not close the lane: revision 4 can mis-tag an in-flight
+  composition decode as the primary source task, has zero-terminal cancellation
+  exits and incomplete close/deinit cleanup, stretches ceil-rounded 29.97/59.94
+  source peak coordinates, publishes unproven conservative edge buckets, cannot
+  cancel detached synthesis promptly, records reuse time as `0 ms`, drops PPS on
+  the synthesized result and cannot persist the canonical `172,800`-peak source
+  because the disk-cache limit remains `96,000`. Revision 5 is assigned to KPD;
+  it must prove actual production-function ordering, task provenance, exact-once
+  lifecycle terminals, exact time-axis mapping, safe coalescing of contiguous
+  same-source cuts, conservative fallback, bounded cancellation/memory/cache and
+  real A/B timing before the exact-SHA USB gate opens.
+- Required proof when execution is approved:
+  - create multiple cuts, save/close/reopen, confirm every `X` is visible and
+    delete each restored boundary;
+  - capture pre-load and post-load geometry on a no-subtitle project and prove
+    ruler/grid/playhead alignment in both states;
+  - exercise pinch zoom and drag pan from multiple empty points and with touch
+    down directly on the ruler, an NLE clip segment and a subtitle segment;
+    confirm one-finger selection/trim/edit remains unchanged and two-finger
+    transforms are not captured by those child surfaces;
+  - run all four selected-clip leading/trailing shorten/extend real-finger drags,
+    a touched-subtitle deletion case, one-step undo/redo and save/exit/reopen;
+    preserve pre/mid/post screenshots, a screen recording, production gesture
+    events and a machine-readable before/after semantic frame comparison;
+  - visually confirm the status/log line is not border-clipped and confirm the
+    `Export` / `Open` / `Import` menu routes, including valid/invalid folder
+    handling;
+  - on the same approximately 28-minute fixture, record cut-request-to-visible-
+    split p50/p95, waveform recomputation count, timeline/composition rebuild
+    counts, CPU and peak RSS before/after. A warmed source must not recompute the
+    waveform merely because one cut is added;
+  - keep focused project round-trip, cut deletion/undo, shared viewport-transform,
+    global-canvas gesture arbitration, project import and export-equivalence
+    tests separate from the final real-device visual/performance gate.
+
+### Photos-backed video LumaFusion export — owner blocker, 2026-07-22
+
+- Owner report: when the currently opened video comes from the iPad Photos
+  library, `LumaFusion Export` does not reach a usable save-location picker or
+  produce an importable `.lfpackage`. Files-backed fixtures are not sufficient
+  proof for this item.
+- Reproduce on the connected USB iPad with a real Photos-backed video that is
+  already present in the album. Preserve the exact tested Git SHA, installed
+  version/build, Photos asset identifier (redacted/hash form is acceptable),
+  source duration/frame rate, current-session automation/input log and the
+  bottom status-message text from the failed attempt.
+- Trace the complete route separately: Photos asset resolution/security access,
+  local media materialization, package preparation, package/file existence and
+  byte count, next-runloop picker presentation, picker completion/cancellation,
+  and LumaFusion import/open result. A picker that appears without a valid
+  package, or a valid package that cannot be imported by LumaFusion, is not PASS.
+- Current-root evidence: `fallbackFinalCutProjectExportVideo` omits `fileURL`
+  for a Photos source and `prepareLumaNewProjectExport` intentionally returns
+  `lumaProjectPhotosUnsupportedMessage`; the existing package writer requires
+  readable local URLs. Replace that unsupported contract rather than merely
+  bypassing the guard.
+- Do not require the owner to first export the album video to Files. If
+  LumaFusion requires a file URL, materialize a bounded temporary local copy from
+  the Photos asset, keep progress/cancellation visible, use the canonical media
+  compatibility route, and delete temporary package/media artifacts only after
+  picker completion or explicit cancellation. Never mutate or delete the album
+  asset.
+- Materialize every unique Photos-backed NLE source once, then remap every
+  matching package clip to that owned local URL while preserving clip order,
+  timeline/source start, duration, cut/trim semantics and subtitle rows. One
+  primary-video copy is insufficient when mapped clips retain `ph://` sources.
+  Two Photos assets with the same display filename must receive collision-safe
+  package names and remain associated with the correct clips.
+- Use a generation-scoped, owned Luma preparation transaction. It must clean the
+  package directory, staged media and partial files on authorization failure,
+  materialization/package error, explicit cancellation, stale generation,
+  project switch, picker completion and picker cancellation. Stale generation A
+  must neither present nor remove generation B. Add visible bounded progress and
+  make the existing export Cancel action cancel this transaction, not only
+  subtitle-video export.
+- Preflight storage for the temporary media copy plus package copy, validate
+  nonzero output/video track/duration before packaging, and fail explicitly for
+  ZIP32 entry/package limits instead of creating a corrupt package. Update the
+  Photos privacy copy to explain that normal playback remains direct while an
+  explicitly requested Luma export uses a bounded temporary copy.
+- Keep the `01.03.86 (418)` next-runloop presentation deferral for both
+  LumaFusion and Final Cut Pro paths. Diagnose whether the remaining blocker is
+  Photos authorization/asset availability, package preparation, premature
+  temporary-file cleanup, or presentation-state overlap; do not add arbitrary
+  delays or silently fall back to an empty package.
+- Required focused tests: one Photos source split into multiple clips is
+  materialized once with exact timing; same-named distinct Photos assets remain
+  distinct; authorization/asset-unavailable/zero-byte/no-video/insufficient-space
+  and ZIP32 failures remain explicit; package artifacts survive through picker
+  completion; cancellation and every failed/stale path clean bounded temporary
+  artifacts; stale export generations cannot present a picker or delete current
+  work; default/explicit cancellation progress is monotonic; privacy wording is
+  updated; and existing Files-backed Luma/FCPXML export behavior remains
+  unchanged. Preserve a source assertion for the next-runloop presentation
+  deferral.
+- Required physical PASS: on the exact candidate SHA, build/install/readback on
+  the connected iPad; open the album video; request LumaFusion export; observe
+  the save-location picker; save the `.lfpackage`; import/open it in the installed
+  LumaFusion app; and verify media duration, clip order/cuts and subtitle overlay
+  rows against Taption. Owner real-touch confirmation remains the final behavior
+  gate even when XCUI proves the pre-picker/package path.
+- The current 28-minute owner project has no subtitles, and the Luma request
+  rejects empty-subtitle projects before reaching Photos handling. For the Luma
+  device gate, first use the controlled subtitle that this benchmark is required
+  to generate/save (or another nonempty controlled subtitle); otherwise the run
+  proves only `no_subtitles`, not Photos materialization or Luma import.
+
+### Continuous whole-app top-10 latency loop — owner directive, 2026-07-22
+
+- Continue until the owner explicitly stops the loop. Measure the complete app
+  workflow, keep a ranked top-10 table of user-visible delays, and improve the
+  largest exclusive cost first. After each accepted optimization, rerun the same
+  matrix and replace the ranking with current evidence; do not keep optimizing a
+  formerly expensive path after another path becomes the dominant delay.
+- Canonical optimization fixture is exactly 30 minutes with 1,000 subtitles:
+  `ios/Reports/BetaDeviceTest/release-01.03.73-405-interaction-performance-30m-1000-baseline/staging/test/taption-perf-30m.mp4`
+  (`HEVC/AAC`, 1280x720, 60000/1001 fps, `1800.021333 s`,
+  `1,865,556,934` bytes, SHA-256
+  `230239ebfb408d04ba1fae3edc15e64818448d9f606937b3742b2ff8ed350dae`)
+  paired with `taption-perf-30m.srt` (exactly `1,000` cues,
+  `94,893` bytes, SHA-256
+  `24e8386eaa6b9643cb17ff4f5d46378ac7393756e408bbb5d92100a59c30c82d`).
+  Preserve this pair unchanged and verify both hashes before every run.
+- The 28-minute Photos-backed no-subtitle owner project remains a separate cold
+  open/waveform/Luma reproduction fixture. It may find a bug or establish the
+  causal path, but an optimization is not promoted until it also passes the
+  canonical 30-minute/1,000-subtitle comparison without changing subtitle text,
+  order, frame timing, waveform truth, cut boundaries, project round-trip,
+  playback or export output.
+- The top-10 table must cover at least: cold/warm project open, player ready,
+  waveform first render, timeline cold materialization, cue selection, scrub,
+  pan/pinch/two-finger slice first preview, split/merge/trim/move, typing/commit,
+  undo/redo, save/reopen, auto-caption stages and export preparation. Record
+  wall time, main-thread time, invocation count, p50/p95/max, CPU, peak RSS,
+  thermal state, dropped frames, body evaluations and cache hit/miss provenance.
+- Execution loop: Dex freezes the baseline, acceptance criteria and exact
+  device/fixture; KPD performs one bounded core-cost optimization in an isolated
+  clean branch and opens a labelled PR; Dex reviews the exact head, proves
+  focused counts, builds/installs/reads back on the USB iPad and runs the same
+  A/B. PASS-only merge; FAIL returns to KPD with the failed assertion and raw
+  evidence. One PR addresses one ranked cost so rollback and attribution remain
+  unambiguous.
+- Measurement correction for the provisional rank-3 `902.98 ms` result: the B3
+  harness calls `previewTimelinePosition()` only and measures pending-input age
+  at the next `CADisplayLink`; it does not issue or await an AVPlayer seek. A
+  timed-out input remains pending and can be resolved by a later tick, so this
+  number is render/root-state backlog rather than exclusive decoder or player
+  cost. Split subsequent runs into request wall time, leaf-playhead display,
+  actual player seek completion, pending depth/timeouts and root body-evaluation
+  fan-out before assigning an owner.
+- Next bounded interaction candidate after the project-open/waveform PR: for the
+  global-canvas overview path only, defer subtitle and NLE clip selection
+  publication during drag just as root `videoState` is already intended to be
+  deferred; publish the final video/subtitle/NLE selection at most once on
+  release. Do not alter waveform scrub or detailed timeline navigation live
+  selection. On the fixed 30-minute/1,000-subtitle iPad fixture require 36
+  intermediate inputs with zero root video/subtitle/NLE selection publishes,
+  one exact release commit, zero Tier-B timeouts, warm input-to-leaf-display p95
+  `<=16.67 ms`, max `<=33.33 ms`, at least 50% fewer body evaluations and D1/D2
+  latency/body-evaluation non-regression within 10%.
+
 ### 8–60초 read-only 밴드 정적 텍스트 미표시 (의도적 보류) — 2026-07-17
 
 - v337이 밴드에서 세그먼트를 고대비 aggregated bar로 복구했지만, 정적 텍스트
@@ -203,8 +581,17 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   arrow pair, analysis boundary pins/markers, selected-clip green waveform and
   yellow selection border, subtitle-track outer box and waveform outer box.
   Keep red/green beans and hit regions. Only the clip under the playhead uses a
-  yellow waveform. Subtitle text uses the same width-based clipped filename
-  presentation as clip labels, with no fixed 45-second visibility cutoff.
+  yellow waveform. Subtitle-segment text has no fixed 45-second visibility
+  cutoff. If the complete subtitle text does not fit inside its current segment
+  width, reduce only that segment's display font through bounded legible steps
+  until the text fits; do not change the document text, timing, row height,
+  selection hit region or export rendering. Represent every source newline with
+  a compact fluorescent-red-family leading newline marker at the corresponding
+  visual break so the owner can see that the following text starts after a line
+  break. The marker is presentation-only and must not be inserted into copied,
+  edited, saved, imported or exported subtitle text. At the minimum supported
+  display font, preserve deterministic clipping/ellipsis rather than allowing
+  text or the marker to overlap adjacent segments.
 - Marker/project contract: user markers use red fill with a yellow outline;
   keyboard `M` and ruler creation share one path. Tap edits a memo, long press
   deletes, and memo content persists in the project asset. Persist selected
@@ -217,11 +604,12 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   adding an intuitive keyboard emoji. Standardize visible text-button height
   and font through shared metrics without shrinking the 44-point hit target.
 - Validation gate: focused gesture, keyboard, NLE trim/subtitle sync, undo/redo,
-  marker/project round-trip, render-policy and export equivalence tests; generic
+  marker/project round-trip, adaptive subtitle-segment font fitting, newline-
+  marker presentation and copy/save/export text equivalence tests; generic
   Debug/Release builds; then connected-iPad install and physical/log proof for
-  both gesture paths, keyboard behavior, trim/undo, marker memo/reopen, 120 Hz,
-  dropped frames and RSS. Only after this gate may the next TestFlight upload
-  proceed.
+  both gesture paths, keyboard behavior, trim/undo, short/long/multiline segment
+  text at narrow and wide zoom, marker memo/reopen, 120 Hz, dropped frames and
+  RSS. Only after this gate may the next TestFlight upload proceed.
 
 ### Integrated edit-mode interaction — physical proof only
 
