@@ -719,10 +719,25 @@ extension ContentViewModel {
         )
 
         let displayTitle = url.deletingPathExtension().lastPathComponent
+        // rev430 atomic E: on a valid reopen, hydrate the frame arrays and prewarm
+        // the synced-clip index directly from the persisted subtitle/clip frame
+        // sidecars (validated against the canonical FCPXML/SRT just parsed) before
+        // the recompute prewarm. A missing/stale/corrupt bundle falls closed to the
+        // normal recompute path — the canonical documents remain the authority.
+        let frameSidecarHydrated = hydrateProjectTimelineFrameSidecarsIfPossible(
+            url: url,
+            canonicalSubtitles: subtitles,
+            canonicalClips: nleTimelineClips,
+            fps: fps
+        )
         // The degraded-open notice must survive to the end of the load —
         // stamping it at validation time got overwritten by this loaded
         // message before the user could read it (Dex device run).
-        prewarmLoadedProjectEditingRuntime(source: "fcpxml_project_load")
+        prewarmLoadedProjectEditingRuntime(
+            source: frameSidecarHydrated
+                ? "fcpxml_project_load_frame_sidecar"
+                : "fcpxml_project_load"
+        )
         statusMessage = assetState == nil && projectAssetStateWasReset
             ? AppUIStrings.projectAssetStateResetMessage
             : AppUIStrings.projectLoadedMessage(displayTitle, subtitleCount: subtitles.count)

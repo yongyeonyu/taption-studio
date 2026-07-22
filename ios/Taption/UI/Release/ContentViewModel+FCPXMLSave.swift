@@ -134,6 +134,16 @@ extension ContentViewModel {
             // media exceeds the global display cache cap and is never persisted
             // there). Independent of VAD, keyed by original media identity.
             saveProjectBundledWaveformPeaksIfPossible(projectURL: result.projectURL)
+            // rev430 atomic E: bundle the timeline subtitle + clip FRAME sidecars
+            // (sorted half-open ranges keyed by stable id) at the next monotonic
+            // generation, bound to the exact canonical FCPXML + SRT just written,
+            // so a valid reopen hydrates the frame arrays and prewarms the
+            // subtitle/clip indexes instead of re-projecting every segment/clip.
+            saveProjectTimelineFrameSidecarsIfPossible(
+                result: result,
+                savedSubtitles: subtitles,
+                fps: videoState.normalizedFPS
+            )
             projectEditableFinalTrackURL = result.srtSidecarURL
             if createdVideoOnlyBlankSubtitle, let blankSubtitle = subtitles.first {
                 self.subtitles = subtitles
