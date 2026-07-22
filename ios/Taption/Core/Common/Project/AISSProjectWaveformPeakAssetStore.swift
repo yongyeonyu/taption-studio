@@ -1,0 +1,243 @@
+import CryptoKit
+import Foundation
+
+/// Persists the canonical source waveform peaks as a project asset so reopening a
+/// saved project restores the timeline waveform instantly instead of re-decoding
+/// the source. This is the fix for the owner's reported "saved project open
+/// latency" on long media: a 30-minute source produces roughly 172,800 peaks (30
+/// minutes at up to 96 points/second), which exceeds the global display cache cap
+/// (`WaveformPeaks.maxDisplayPoints`, 96,000) and is therefore never persisted
+/// there — so every reopen re-extracts from scratch.
+///
+/// The payload reuses the exact verified `TPWFPEAK2` binary codec
+/// (`WaveformPeakBinaryCodec`) the disk cache uses — no separate format — but
+/// carries the full canonical waveform (`maximumPeakCount` well above the display
+/// cap). The waveform identity is the ORIGINAL media identity
+/// (`canonicalMediaFingerprint`, `WaveformAsyncLoader.canonicalMediaCacheKey`): it
+/// never includes the NLE cut list or a clip signature, so a pure split / reorder
+/// / trim of a single source keeps the same identity and is not rekeyed.
+///
+/// Layout inside `<project>.assets/`:
+/// - `waveform-peaks.tpwpeak` — the codec-encoded peaks. The header key is the
+///   canonical media fingerprint, so the payload self-validates against the media
+///   identity independent of the manifest.
+/// - `waveform-peaks.manifest.json` — role, schema, save generation, byte size,
+///   SHA-256, and the canonical media fingerprint. Any manifest / hash /
+///   generation / source mismatch — or a missing or corrupt payload — fails
+///   closed (`RestoreOutcome.miss`) and the caller re-extracts from the canonical
+///   media. Save stages a temp file, reads it back, verifies size + hash +
+///   decode, then commits the payload and (last) the manifest, rolling back on
+///   any failure.
+nonisolated enum AISSProjectWaveformPeakAssetStore {
+    static let assetFilename = "waveform-peaks.tpwpeak"
+    static let manifestFilename = "waveform-peaks.manifest.json"
+    static let role = "canonical_source_waveform_peaks"
+    static let schema = "taption.project.waveform_peaks.v1"
+
+    /// Format generation. Bumping it fails closed against every asset written by
+    /// an earlier generation (legacy fallback) without needing a schema change.
+    static let saveGeneration = 1
+
+    /// Holds the full canonical source waveform — 30 minutes at 96 points/second
+    /// is ~172,800 peaks, with headroom for multi-hour media — well above the
+    /// 96,000 display-cache cap. Encode and decode fail closed above this bound.
+    static let maximumPeakCount = 1_048_576
+
+    struct Manifest: Codable, Equatable {
+        let schema: String
+        let role: String
+        let saveGeneration: Int
+        let byteSize: Int
+        let sha256: String
+        let canonicalMediaFingerprint: String
+        let peakCount: Int
+        let duration: TimeInterval
+
+        enum CodingKeys: String, CodingKey {
+            case schema
+            case role
+            case sha256
+            case duration
+            case saveGeneration = "save_generation"
+            case byteSize = "byte_size"
+            case canonicalMediaFingerprint = "canonical_media_fingerprint"
+            case peakCount = "peak_count"
+        }
+    }
+
+    enum RestoreOutcome: Equatable {
+        case restored(WaveformPeakResult)
+        case miss(reason: String)
+    }
+
+    static func assetURL(projectURL: URL) -> URL {
+        TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: projectURL)
+            .appendingPathComponent(assetFilename)
+    }
+
+    static func manifestURL(projectURL: URL) -> URL {
+        TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: projectURL)
+            .appendingPathComponent(manifestFilename)
+    }
+
+    /// A short, non-reversible digest of an arbitrarily long fingerprint (file
+    /// paths / composition keys can be huge), plus its length — logged instead of
+    /// the raw key so the automation log stays compact and readable.
+    static func fingerprintDigest(_ fingerprint: String) -> String {
+        String(hexDigest(Data(fingerprint.utf8)).prefix(16))
+    }
+
+    /// Exports `peaks` into the project assets keyed by `canonicalMediaFingerprint`.
+    /// Returns `false` (writing nothing durable) when the peaks are empty, exceed
+    /// the bound, the fingerprint is empty, or the staged payload fails readback.
+    @discardableResult
+    static func save(
+        peaks: [Float],
+        duration: TimeInterval,
+        canonicalMediaFingerprint: String,
+        projectURL: URL,
+        fileManager: FileManager = .default
+    ) -> Bool {
+        guard !canonicalMediaFingerprint.isEmpty,
+              let payload = WaveformPeakBinaryCodec.encode(
+                  WaveformPeakResult(waveform: peaks, duration: duration),
+                  key: canonicalMediaFingerprint,
+                  schema: schema,
+                  maximumPeakCount: maximumPeakCount
+              )
+        else {
+            return false
+        }
+
+        let sha = hexDigest(payload)
+        let manifest = Manifest(
+            schema: schema,
+            role: role,
+            saveGeneration: saveGeneration,
+            byteSize: payload.count,
+            sha256: sha,
+            canonicalMediaFingerprint: canonicalMediaFingerprint,
+            peakCount: peaks.count,
+            duration: duration
+        )
+        guard let manifestData = try? sortedJSONEncoder.encode(manifest) else {
+            return false
+        }
+
+        let assetURL = assetURL(projectURL: projectURL)
+        let manifestURL = manifestURL(projectURL: projectURL)
+        let directory = assetURL.deletingLastPathComponent()
+        let token = UUID().uuidString
+        let assetTempURL = directory.appendingPathComponent("\(assetFilename).tmp-\(token)")
+        let manifestTempURL = directory.appendingPathComponent("\(manifestFilename).tmp-\(token)")
+
+        do {
+            try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+
+            // Temp stage → readback + size + hash + decode verify BEFORE the live
+            // asset is touched, so a partial write can never replace a good asset.
+            try payload.write(to: assetTempURL)
+            let readback = try Data(contentsOf: assetTempURL)
+            guard readback.count == payload.count,
+                  hexDigest(readback) == sha,
+                  WaveformPeakBinaryCodec.decode(
+                      readback,
+                      expectedKey: canonicalMediaFingerprint,
+                      schema: schema,
+                      maximumPeakCount: maximumPeakCount
+                  ) != nil
+            else {
+                try? fileManager.removeItem(at: assetTempURL)
+                return false
+            }
+
+            try manifestData.write(to: manifestTempURL)
+
+            // Commit the payload first, then the manifest last: a reader validating
+            // manifest → payload never sees a manifest that outruns its payload.
+            try atomicallyReplace(at: assetURL, with: assetTempURL, fileManager: fileManager)
+            do {
+                try atomicallyReplace(at: manifestURL, with: manifestTempURL, fileManager: fileManager)
+            } catch {
+                // A committed payload with no fresh manifest fails closed on
+                // restore (the old manifest's hash no longer matches), so drop the
+                // now-orphaned payload to keep the asset pair consistent.
+                try? fileManager.removeItem(at: assetURL)
+                try? fileManager.removeItem(at: manifestTempURL)
+                return false
+            }
+            return true
+        } catch {
+            try? fileManager.removeItem(at: assetTempURL)
+            try? fileManager.removeItem(at: manifestTempURL)
+            return false
+        }
+    }
+
+    /// Reads the bundled peaks, failing closed on a missing, corrupt, or
+    /// mismatched (manifest / hash / generation / source) asset. `expectedFingerprint`
+    /// is the current media's canonical identity — a media change since the save
+    /// yields `.miss(reason: "source_mismatch")`.
+    static func restore(
+        projectURL: URL,
+        expectedFingerprint: String,
+        fileManager: FileManager = .default
+    ) -> RestoreOutcome {
+        let manifestURL = manifestURL(projectURL: projectURL)
+        let assetURL = assetURL(projectURL: projectURL)
+
+        guard let manifestData = try? Data(contentsOf: manifestURL) else {
+            return .miss(reason: "manifest_missing")
+        }
+        guard let manifest = try? JSONDecoder().decode(Manifest.self, from: manifestData) else {
+            return .miss(reason: "manifest_corrupt")
+        }
+        guard manifest.schema == schema, manifest.role == role else {
+            return .miss(reason: "manifest_mismatch")
+        }
+        guard manifest.saveGeneration == saveGeneration else {
+            return .miss(reason: "generation_mismatch")
+        }
+        guard !expectedFingerprint.isEmpty,
+              manifest.canonicalMediaFingerprint == expectedFingerprint else {
+            return .miss(reason: "source_mismatch")
+        }
+        guard let payload = try? Data(contentsOf: assetURL) else {
+            return .miss(reason: "payload_missing")
+        }
+        guard payload.count == manifest.byteSize, hexDigest(payload) == manifest.sha256 else {
+            return .miss(reason: "hash_mismatch")
+        }
+        guard let result = WaveformPeakBinaryCodec.decode(
+            payload,
+            expectedKey: expectedFingerprint,
+            schema: schema,
+            maximumPeakCount: maximumPeakCount
+        ) else {
+            return .miss(reason: "payload_corrupt")
+        }
+        return .restored(result)
+    }
+
+    private static func atomicallyReplace(
+        at destinationURL: URL,
+        with stagedURL: URL,
+        fileManager: FileManager
+    ) throws {
+        if fileManager.fileExists(atPath: destinationURL.path) {
+            _ = try fileManager.replaceItemAt(destinationURL, withItemAt: stagedURL)
+        } else {
+            try fileManager.moveItem(at: stagedURL, to: destinationURL)
+        }
+    }
+
+    private static func hexDigest(_ data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
+    private static var sortedJSONEncoder: JSONEncoder {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        return encoder
+    }
+}

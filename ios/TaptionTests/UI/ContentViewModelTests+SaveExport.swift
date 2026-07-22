@@ -543,4 +543,92 @@ extension ContentViewModelTests {
         #expect(model.statusMessage == AppUIStrings.editorExitedMessage)
         #expect(model.isHomeScreen == true)
     }
+
+    // MARK: - rev430 atomic D: project-bundled canonical waveform peaks
+
+    @Test func projectBundledWaveformPeakSaveWritesAssetAndRestores() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("wf-peak-save-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let videoURL = dir.appendingPathComponent("source.mov")
+        try Data("bundled-waveform-source".utf8).write(to: videoURL)
+        let projectURL = dir.appendingPathComponent("Bundled.fcpxml")
+
+        let model = ContentViewModel(previewMode: false, automationLogger: { _, _ in })
+        model.replaceSelectedVideoURL(with: videoURL)
+        let peaks: [Float] = [0.15, 0.6, 0.9, 0.3]
+        model.waveformPeaks = peaks
+        model.waveformCache = WaveformLowResolutionCache.build(
+            peaks: peaks, duration: 4, fps: 30, sourceID: "source.mov"
+        )
+
+        model.saveProjectBundledWaveformPeaksIfPossible(projectURL: projectURL)
+
+        #expect(FileManager.default.fileExists(
+            atPath: AISSProjectWaveformPeakAssetStore.assetURL(projectURL: projectURL).path
+        ))
+        #expect(FileManager.default.fileExists(
+            atPath: AISSProjectWaveformPeakAssetStore.manifestURL(projectURL: projectURL).path
+        ))
+
+        let fingerprint = try #require(WaveformAsyncLoader.canonicalMediaCacheKey(for: videoURL))
+        #expect(AISSProjectWaveformPeakAssetStore.restore(
+            projectURL: projectURL, expectedFingerprint: fingerprint
+        ) == .restored(WaveformPeakResult(waveform: peaks, duration: 4)))
+    }
+
+    /// The bundled peak asset and the combined waveform/VAD asset must coexist in
+    /// the same `<project>.assets/` directory without either clobbering the other.
+    @Test func projectBundledWaveformPeakAndVADAssetsCoexist() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("wf-peak-vad-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let vadKey = "coexist-vad-\(UUID().uuidString)"
+        defer {
+            WaveformSpeechRegionCombinedDiskCache.removePayloadForTesting(for: vadKey)
+            try? FileManager.default.removeItem(at: dir)
+        }
+        let videoURL = dir.appendingPathComponent("source.mov")
+        try Data("coexist-waveform-source".utf8).write(to: videoURL)
+        let projectURL = dir.appendingPathComponent("Coexist.fcpxml")
+
+        WaveformSpeechRegionCombinedDiskCache.store(
+            AudioWaveformSpeechExtractionResult(
+                waveform: WaveformPeakResult(waveform: [0.2, 0.8], duration: 3),
+                speech: AudioSpeechRegionExtractionResult(
+                    speechRanges: [WaveformSpeechRange(start: 0.3, end: 2.4)],
+                    duration: 3,
+                    detectorLabel: "test-detector",
+                    detectorSource: "test-source"
+                )
+            ),
+            for: vadKey
+        )
+
+        let model = ContentViewModel(previewMode: false, automationLogger: { _, _ in })
+        model.replaceSelectedVideoURL(with: videoURL)
+        model.waveformVADProjectAssetResolvedCacheKey = vadKey
+        let peaks: [Float] = [0.1, 0.5, 0.9]
+        model.waveformPeaks = peaks
+        model.waveformCache = WaveformLowResolutionCache.build(
+            peaks: peaks, duration: 3, fps: 30, sourceID: "source.mov"
+        )
+
+        model.saveWaveformVADProjectAssetIfPossible(projectURL: projectURL)
+        model.saveProjectBundledWaveformPeaksIfPossible(projectURL: projectURL)
+
+        #expect(FileManager.default.fileExists(
+            atPath: AISSProjectVADAssetStore.assetURL(projectURL: projectURL).path
+        ))
+        #expect(FileManager.default.fileExists(
+            atPath: AISSProjectVADAssetStore.keySidecarURL(projectURL: projectURL).path
+        ))
+        #expect(FileManager.default.fileExists(
+            atPath: AISSProjectWaveformPeakAssetStore.assetURL(projectURL: projectURL).path
+        ))
+        #expect(FileManager.default.fileExists(
+            atPath: AISSProjectWaveformPeakAssetStore.manifestURL(projectURL: projectURL).path
+        ))
+    }
 }

@@ -111,14 +111,17 @@ private struct WaveformCachedPeakResult: Sendable {
     let source: String
 }
 
-private nonisolated enum WaveformPeakDiskCache {
-    private static let folderName = "TaptionWaveformPeakCache"
-    private static let schema = "taption.waveform.peak_cache.v3.\(AudioVideoAbsoluteFrameMapper.cacheSchemaComponent)"
-    private static let magic = Data("TPWFPEAK2".utf8)
-    private static let fileExtension = "tpwf"
-    private static let maximumPeakCount = WaveformPeaks.maxDisplayPoints
-    private static let maximumStoredFiles = 24
-    private static let maximumStoredBytes = 96 * 1024 * 1024
+/// Shared little-endian binary codec for a `WaveformPeakResult`: a `TPWFPEAK2`
+/// magic, a JSON header (`schema`/`key`/`duration`/`peakCount`), then the peaks
+/// as IEEE-754 bit patterns. Extracted verbatim from `WaveformPeakDiskCache` so
+/// the project-bundled waveform asset (`AISSProjectWaveformPeakAssetStore`)
+/// reuses the exact verified framing, per-value `[0, 1]` clamp,
+/// finite/positive-duration guard, and `peakCount` bound instead of duplicating
+/// the format. Callers pass the schema and the maximum peak count, so the global
+/// display cache keeps its `WaveformPeaks.maxDisplayPoints` cap while the project
+/// asset can persist the full canonical waveform.
+nonisolated enum WaveformPeakBinaryCodec {
+    static let magic = Data("TPWFPEAK2".utf8)
 
     private struct Header: Codable {
         let schema: String
@@ -127,10 +130,59 @@ private nonisolated enum WaveformPeakDiskCache {
         let peakCount: Int
     }
 
-    static func load(for key: String) -> WaveformPeakResult? {
-        guard let url = fileURL(for: key),
-              let data = try? Data(contentsOf: url, options: .mappedIfSafe),
-              data.count >= magic.count + MemoryLayout<UInt32>.size,
+    /// Encodes `result` under `key`, returning `nil` when the peaks are empty,
+    /// exceed `maximumPeakCount`, or the duration is not finite and positive.
+    static func encode(
+        _ result: WaveformPeakResult,
+        key: String,
+        schema: String,
+        maximumPeakCount: Int
+    ) -> Data? {
+        guard !result.waveform.isEmpty,
+              result.waveform.count <= maximumPeakCount,
+              result.duration.isFinite,
+              result.duration > 0
+        else {
+            return nil
+        }
+
+        let persistedPeaks = result.waveform.map { peak -> Float in
+            guard peak.isFinite else { return Float(0) }
+            return max(Float(0), min(Float(1), abs(peak)))
+        }
+        let header = Header(
+            schema: schema,
+            key: key,
+            duration: result.duration,
+            peakCount: persistedPeaks.count
+        )
+        guard let headerData = try? JSONEncoder().encode(header) else {
+            return nil
+        }
+
+        var data = Data()
+        data.reserveCapacity(
+            magic.count + MemoryLayout<UInt32>.size + headerData.count + persistedPeaks.count * MemoryLayout<UInt32>.size
+        )
+        data.append(magic)
+        appendUInt32(UInt32(headerData.count), to: &data)
+        data.append(headerData)
+        for peak in persistedPeaks {
+            appendUInt32(peak.bitPattern, to: &data)
+        }
+        return data
+    }
+
+    /// Decodes `data`, returning `nil` (fail-closed) on any magic, header,
+    /// schema, key, duration, or bound mismatch — including a `peakCount` above
+    /// `maximumPeakCount` or a payload shorter than the declared peaks.
+    static func decode(
+        _ data: Data,
+        expectedKey: String,
+        schema: String,
+        maximumPeakCount: Int
+    ) -> WaveformPeakResult? {
+        guard data.count >= magic.count + MemoryLayout<UInt32>.size,
               data.prefix(magic.count) == magic
         else {
             return nil
@@ -150,7 +202,7 @@ private nonisolated enum WaveformPeakDiskCache {
         offset += resolvedHeaderLength
         guard let header = try? JSONDecoder().decode(Header.self, from: Data(headerData)),
               header.schema == schema,
-              header.key == key,
+              header.key == expectedKey,
               header.duration.isFinite,
               header.duration > 0,
               header.peakCount > 0,
@@ -170,45 +222,64 @@ private nonisolated enum WaveformPeakDiskCache {
             let peak = Float(bitPattern: rawValue)
             peaks.append(peak.isFinite ? max(0, min(1, peak)) : 0)
         }
-
-        touch(url)
         return WaveformPeakResult(waveform: peaks, duration: header.duration)
     }
 
+    private static func appendUInt32(_ value: UInt32, to data: inout Data) {
+        var littleEndian = value.littleEndian
+        withUnsafeBytes(of: &littleEndian) { buffer in
+            data.append(buffer.bindMemory(to: UInt8.self))
+        }
+    }
+
+    private static func readUInt32(from data: Data, offset: Int) -> UInt32? {
+        guard offset >= 0, data.count >= offset + MemoryLayout<UInt32>.size else {
+            return nil
+        }
+        var rawValue: UInt32 = 0
+        _ = withUnsafeMutableBytes(of: &rawValue) { buffer in
+            data.copyBytes(to: buffer, from: offset..<(offset + MemoryLayout<UInt32>.size))
+        }
+        return UInt32(littleEndian: rawValue)
+    }
+}
+
+private nonisolated enum WaveformPeakDiskCache {
+    private static let folderName = "TaptionWaveformPeakCache"
+    private static let schema = "taption.waveform.peak_cache.v3.\(AudioVideoAbsoluteFrameMapper.cacheSchemaComponent)"
+    private static let fileExtension = "tpwf"
+    private static let maximumPeakCount = WaveformPeaks.maxDisplayPoints
+    private static let maximumStoredFiles = 24
+    private static let maximumStoredBytes = 96 * 1024 * 1024
+
+    static func load(for key: String) -> WaveformPeakResult? {
+        guard let url = fileURL(for: key),
+              let data = try? Data(contentsOf: url, options: .mappedIfSafe),
+              let result = WaveformPeakBinaryCodec.decode(
+                  data,
+                  expectedKey: key,
+                  schema: schema,
+                  maximumPeakCount: maximumPeakCount
+              )
+        else {
+            return nil
+        }
+
+        touch(url)
+        return result
+    }
+
     static func store(_ result: WaveformPeakResult, for key: String) {
-        guard !result.waveform.isEmpty,
-              result.waveform.count <= maximumPeakCount,
-              result.duration.isFinite,
-              result.duration > 0,
-              let url = fileURL(for: key),
-              let directory = cacheDirectory()
+        guard let url = fileURL(for: key),
+              let directory = cacheDirectory(),
+              let data = WaveformPeakBinaryCodec.encode(
+                  result,
+                  key: key,
+                  schema: schema,
+                  maximumPeakCount: maximumPeakCount
+              )
         else {
             return
-        }
-
-        let persistedPeaks = result.waveform.map { peak in
-            guard peak.isFinite else { return Float(0) }
-            return max(Float(0), min(Float(1), abs(peak)))
-        }
-        let header = Header(
-            schema: schema,
-            key: key,
-            duration: result.duration,
-            peakCount: persistedPeaks.count
-        )
-        guard let headerData = try? JSONEncoder().encode(header) else {
-            return
-        }
-
-        var data = Data()
-        data.reserveCapacity(
-            magic.count + MemoryLayout<UInt32>.size + headerData.count + persistedPeaks.count * MemoryLayout<UInt32>.size
-        )
-        data.append(magic)
-        appendUInt32(UInt32(headerData.count), to: &data)
-        data.append(headerData)
-        for peak in persistedPeaks {
-            appendUInt32(peak.bitPattern, to: &data)
         }
 
         do {
@@ -272,24 +343,6 @@ private nonisolated enum WaveformPeakDiskCache {
                 try? FileManager.default.removeItem(at: entry.url)
             }
         }
-    }
-
-    private static func appendUInt32(_ value: UInt32, to data: inout Data) {
-        var littleEndian = value.littleEndian
-        withUnsafeBytes(of: &littleEndian) { buffer in
-            data.append(buffer.bindMemory(to: UInt8.self))
-        }
-    }
-
-    private static func readUInt32(from data: Data, offset: Int) -> UInt32? {
-        guard offset >= 0, data.count >= offset + MemoryLayout<UInt32>.size else {
-            return nil
-        }
-        var rawValue: UInt32 = 0
-        _ = withUnsafeMutableBytes(of: &rawValue) { buffer in
-            data.copyBytes(to: buffer, from: offset..<(offset + MemoryLayout<UInt32>.size))
-        }
-        return UInt32(littleEndian: rawValue)
     }
 }
 
@@ -807,6 +860,16 @@ enum WaveformAsyncLoader {
         base: String
     ) -> String {
         "timeline_pts_v2|\(base)"
+    }
+
+    /// The canonical original-media identity key the disk/memory caches use for a
+    /// plain file source — file identity only (standardized path + byte size +
+    /// mtime), never a cut list or NLE composition. Exposed so the project-bundled
+    /// waveform asset can fingerprint by original media identity: a pure
+    /// split/reorder/trim of that one source keeps the same key, while a genuine
+    /// media change (different bytes / mtime) yields a new key that fails closed.
+    nonisolated static func canonicalMediaCacheKey(for url: URL) -> String? {
+        cacheKey(for: url)
     }
 
     nonisolated static func resetWaveformPeakCachesForTesting(includeDisk: Bool = true) async {

@@ -129,6 +129,11 @@ extension ContentViewModel {
             // snapshot. Export the current combined waveform/VAD cache here so
             // explicit Save and the single edit-mode Exit save both persist it.
             saveWaveformVADProjectAssetIfPossible(projectURL: result.projectURL)
+            // rev430 atomic D: also bundle the canonical source waveform peaks so
+            // a reopen restores the timeline waveform without re-decoding (long
+            // media exceeds the global display cache cap and is never persisted
+            // there). Independent of VAD, keyed by original media identity.
+            saveProjectBundledWaveformPeaksIfPossible(projectURL: result.projectURL)
             projectEditableFinalTrackURL = result.srtSidecarURL
             if createdVideoOnlyBlankSubtitle, let blankSubtitle = subtitles.first {
                 self.subtitles = subtitles

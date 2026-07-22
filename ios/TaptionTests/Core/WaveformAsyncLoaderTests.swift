@@ -280,6 +280,122 @@ final class WaveformAsyncLoaderTests: XCTestCase {
         XCTAssertEqual(result.cache.descriptor.duration, 12, accuracy: 0.0001)
         XCTAssertEqual(result.cache.descriptor.fps, 24, accuracy: 0.0001)
     }
+
+    // MARK: - rev430 atomic D: shared peak codec + canonical media identity
+
+    /// The project-bundled peak asset must carry the FULL canonical waveform. A
+    /// 30-minute source at 96 points/second is ~172,800 peaks — far above the
+    /// 96,000 display cache cap — so the codec must round-trip that scale exactly.
+    func testProjectWaveformCodecRoundTripsCanonicalThirtyMinutePeakCount() throws {
+        let count = 172_799
+        let peaks = (0..<count).map { Float($0 % 100) / 100.0 }
+        let key = "canonical-media-fingerprint"
+        let schema = AISSProjectWaveformPeakAssetStore.schema
+        let maximum = AISSProjectWaveformPeakAssetStore.maximumPeakCount
+        XCTAssertGreaterThan(maximum, WaveformPeaks.maxDisplayPoints)
+
+        let data = try XCTUnwrap(
+            WaveformPeakBinaryCodec.encode(
+                WaveformPeakResult(waveform: peaks, duration: 1800),
+                key: key,
+                schema: schema,
+                maximumPeakCount: maximum
+            )
+        )
+        let decoded = try XCTUnwrap(
+            WaveformPeakBinaryCodec.decode(
+                data,
+                expectedKey: key,
+                schema: schema,
+                maximumPeakCount: maximum
+            )
+        )
+        XCTAssertEqual(decoded.waveform.count, count)
+        XCTAssertEqual(decoded.waveform, peaks)
+        XCTAssertEqual(decoded.duration, 1800, accuracy: 0.0001)
+    }
+
+    /// Fail-closed: over-bound peak counts are refused on encode, and a valid
+    /// payload decodes only under the exact key + schema — a wrong key (source
+    /// mismatch), wrong schema (legacy/generation drift), truncation, or foreign
+    /// bytes all return nil so the caller re-extracts from the canonical media.
+    func testProjectWaveformCodecFailsClosedOnBoundKeySchemaAndCorruption() throws {
+        let schema = AISSProjectWaveformPeakAssetStore.schema
+        let key = "identity-key"
+
+        // Over-bound peakCount is rejected at encode time.
+        XCTAssertNil(
+            WaveformPeakBinaryCodec.encode(
+                WaveformPeakResult(waveform: [Float](repeating: 0.5, count: 5), duration: 1),
+                key: key,
+                schema: schema,
+                maximumPeakCount: 4
+            )
+        )
+        // Empty peaks and non-positive duration are rejected too.
+        XCTAssertNil(
+            WaveformPeakBinaryCodec.encode(
+                WaveformPeakResult(waveform: [], duration: 1),
+                key: key, schema: schema, maximumPeakCount: 96_000
+            )
+        )
+        XCTAssertNil(
+            WaveformPeakBinaryCodec.encode(
+                WaveformPeakResult(waveform: [0.5], duration: 0),
+                key: key, schema: schema, maximumPeakCount: 96_000
+            )
+        )
+
+        let data = try XCTUnwrap(
+            WaveformPeakBinaryCodec.encode(
+                WaveformPeakResult(waveform: [0.1, 0.9, 0.4], duration: 2),
+                key: key, schema: schema, maximumPeakCount: 96_000
+            )
+        )
+        // Exact key + schema decodes.
+        XCTAssertNotNil(
+            WaveformPeakBinaryCodec.decode(data, expectedKey: key, schema: schema, maximumPeakCount: 96_000)
+        )
+        // Wrong key (media changed) fails closed.
+        XCTAssertNil(
+            WaveformPeakBinaryCodec.decode(data, expectedKey: "other", schema: schema, maximumPeakCount: 96_000)
+        )
+        // Wrong schema (legacy asset) fails closed.
+        XCTAssertNil(
+            WaveformPeakBinaryCodec.decode(data, expectedKey: key, schema: "taption.project.waveform_peaks.v0", maximumPeakCount: 96_000)
+        )
+        // Truncated payload fails closed.
+        XCTAssertNil(
+            WaveformPeakBinaryCodec.decode(Data(data.prefix(data.count - 4)), expectedKey: key, schema: schema, maximumPeakCount: 96_000)
+        )
+        // Foreign (non-magic) bytes fail closed.
+        XCTAssertNil(
+            WaveformPeakBinaryCodec.decode(Data("NOTPEAKS-payload".utf8), expectedKey: key, schema: schema, maximumPeakCount: 96_000)
+        )
+    }
+
+    /// The waveform identity is the ORIGINAL media identity (file path + size +
+    /// mtime) — never a cut list. It is therefore invariant across a pure
+    /// split/reorder/trim of that one source ("split → same identity") and only
+    /// changes when the underlying file bytes change.
+    func testCanonicalMediaCacheKeyDependsOnlyOnFileIdentityNotEdits() throws {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("canonical-identity-\(UUID().uuidString).mov")
+        try Data("original-media-bytes".utf8).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let first = try XCTUnwrap(WaveformAsyncLoader.canonicalMediaCacheKey(for: url))
+        let second = try XCTUnwrap(WaveformAsyncLoader.canonicalMediaCacheKey(for: url))
+        // Stable for the same file (a split/reorder/trim does not touch the file).
+        XCTAssertEqual(first, second)
+        XCTAssertFalse(first.contains("cut"))
+        XCTAssertFalse(first.contains("clip"))
+
+        // A genuine media change (different bytes → different size) rekeys.
+        try Data("original-media-bytes-plus-more".utf8).write(to: url)
+        let afterMediaChange = try XCTUnwrap(WaveformAsyncLoader.canonicalMediaCacheKey(for: url))
+        XCTAssertNotEqual(first, afterMediaChange)
+    }
 }
 
 private actor InvocationCounter {

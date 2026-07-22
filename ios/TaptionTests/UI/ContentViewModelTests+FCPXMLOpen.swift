@@ -416,4 +416,153 @@ extension ContentViewModelTests {
         #expect(model.subtitles.first?.text == "Must remain open")
         #expect(eventNames.contains("editor_session_exited") == false)
     }
+
+    // MARK: - rev430 atomic D: project-bundled waveform restore on open
+
+    /// A valid bundled waveform is restored directly into the presentation with
+    /// ZERO extraction — the injected loader (which stands in for the extractor)
+    /// is never invoked.
+    @Test func projectOpenRestoresBundledWaveformWithZeroExtraction() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("wf-open-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let videoURL = dir.appendingPathComponent("source.mov")
+        try Data("open-restore-source".utf8).write(to: videoURL)
+        let projectURL = dir.appendingPathComponent("ZeroExtract.fcpxml")
+
+        let fingerprint = try #require(WaveformAsyncLoader.canonicalMediaCacheKey(for: videoURL))
+        let bundledPeaks: [Float] = [0.2, 0.7, 0.5, 0.9]
+        #expect(AISSProjectWaveformPeakAssetStore.save(
+            peaks: bundledPeaks, duration: 4, canonicalMediaFingerprint: fingerprint, projectURL: projectURL
+        ))
+
+        let box = WaveformLoaderInvocationBox()
+        let model = makeModel(countingWith: box)
+        model.loadedAISSProjectURL = projectURL
+        model.replaceSelectedVideoURL(with: videoURL)
+        model.videoState = VideoPresentationState(
+            currentTime: 0, duration: 4, currentFrame: 0, totalFrames: 120,
+            fps: 30, resolution: CGSize(width: 160, height: 90), sourceName: "source.mov"
+        )
+        let requestID = UUID()
+        model.waveformRequestID = requestID
+
+        model.startWaveformLoad(from: videoURL, requestID: requestID)
+
+        #expect(box.count == 0)
+        #expect(model.waveformPeaks == bundledPeaks)
+        if case .loaded = model.waveformLoadState {} else {
+            Issue.record("expected loaded waveform state after bundle restore")
+        }
+    }
+
+    /// A corrupt bundle fails closed: the normal extraction path runs (the
+    /// injected loader IS invoked once).
+    @Test func projectOpenWithCorruptBundleFallsBackToExtraction() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("wf-open-corrupt-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let videoURL = dir.appendingPathComponent("source.mov")
+        try Data("open-corrupt-source".utf8).write(to: videoURL)
+        let projectURL = dir.appendingPathComponent("Corrupt.fcpxml")
+
+        let fingerprint = try #require(WaveformAsyncLoader.canonicalMediaCacheKey(for: videoURL))
+        #expect(AISSProjectWaveformPeakAssetStore.save(
+            peaks: [0.2, 0.7, 0.5], duration: 3, canonicalMediaFingerprint: fingerprint, projectURL: projectURL
+        ))
+        // Corrupt the payload so byteSize / SHA-256 no longer match the manifest.
+        let assetURL = AISSProjectWaveformPeakAssetStore.assetURL(projectURL: projectURL)
+        var payload = try Data(contentsOf: assetURL)
+        payload.append(contentsOf: [0xAB, 0xCD, 0xEF])
+        try payload.write(to: assetURL, options: .atomic)
+
+        let box = WaveformLoaderInvocationBox()
+        let model = makeModel(countingWith: box)
+        model.loadedAISSProjectURL = projectURL
+        model.replaceSelectedVideoURL(with: videoURL)
+        model.videoState = VideoPresentationState(
+            currentTime: 0, duration: 3, currentFrame: 0, totalFrames: 90,
+            fps: 30, resolution: CGSize(width: 160, height: 90), sourceName: "source.mov"
+        )
+        let requestID = UUID()
+        model.waveformRequestID = requestID
+
+        model.startWaveformLoad(from: videoURL, requestID: requestID)
+
+        #expect(box.count == 1)
+    }
+
+    /// The bundled waveform identity is the ORIGINAL media identity: independent
+    /// of the NLE cut list (so a pure split keeps it), and a genuine media change
+    /// (different fingerprint) fails closed to extraction.
+    @Test func projectBundledWaveformIdentityIsOriginalMediaNotCutList() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("wf-open-identity-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let videoURL = dir.appendingPathComponent("source.mov")
+        try Data("identity-source".utf8).write(to: videoURL)
+        let projectURL = dir.appendingPathComponent("Identity.fcpxml")
+
+        let fingerprint = try #require(WaveformAsyncLoader.canonicalMediaCacheKey(for: videoURL))
+        #expect(AISSProjectWaveformPeakAssetStore.save(
+            peaks: [0.3, 0.6], duration: 2, canonicalMediaFingerprint: fingerprint, projectURL: projectURL
+        ))
+
+        let model = ContentViewModel(previewMode: false, automationLogger: { _, _ in })
+        model.loadedAISSProjectURL = projectURL
+        model.replaceSelectedVideoURL(with: videoURL)
+        model.videoState = VideoPresentationState(
+            currentTime: 0, duration: 2, currentFrame: 0, totalFrames: 60,
+            fps: 30, resolution: CGSize(width: 160, height: 90), sourceName: "source.mov"
+        )
+
+        // The CVM fingerprint is derived from the original media only (no cut
+        // list), so it matches the pure-file identity regardless of clip topology.
+        #expect(model.canonicalMediaWaveformFingerprint() == fingerprint)
+        // A split does not touch the file, so a reopen still restores the bundle.
+        #expect(model.restoreProjectBundledWaveformPeaksIfPossible(url: videoURL, requestID: model.waveformRequestID))
+
+        // A genuine media change rekeys → the old bundle fails closed.
+        try Data("identity-source-re-encoded-larger".utf8).write(to: videoURL)
+        model.waveformPeaks = []
+        #expect(!model.restoreProjectBundledWaveformPeaksIfPossible(url: videoURL, requestID: model.waveformRequestID))
+    }
+
+    private func makeModel(countingWith box: WaveformLoaderInvocationBox) -> ContentViewModel {
+        ContentViewModel(
+            previewMode: false,
+            waveformLoader: { request in
+                box.increment()
+                return Task {
+                    WaveformAsyncLoader.makeResult(
+                        for: request,
+                        waveform: WaveformPeakResult(waveform: [0.01], duration: 1),
+                        elapsedMilliseconds: 0
+                    )
+                }
+            },
+            automationLogger: { _, _ in }
+        )
+    }
+}
+
+/// Thread-safe invocation counter for the injected waveform loader. `@unchecked
+/// Sendable` because the `@Sendable` loader closure captures it; access is
+/// serialized by the lock.
+private final class WaveformLoaderInvocationBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = 0
+    func increment() {
+        lock.lock()
+        value += 1
+        lock.unlock()
+    }
+    var count: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return value
+    }
 }
