@@ -156,3 +156,37 @@ nonisolated enum NLEClipBoundaryGhostPolicy {
         }
     }
 }
+
+/// Immutable snapshot the clip-trim gesture captures at handle touch-down (KPD
+/// rev430 atomic F, owner 2026-07-22 "클립 트림 화살표 실제 제스처 소유·동기
+/// 가용성"). Grabbing an *un*selected clip's arrow used to arm the trim from the
+/// live `selectedAvailability` SwiftUI input, but `onSelectClip` fires on the
+/// same first drag tick and the re-render lands a frame later, so tick 1 saw a
+/// stale/nil availability and the trim never armed. The gesture instead resolves
+/// leading/trailing availability synchronously for the dragged `clipID` (from
+/// the clip list, not the selected-clip cache) and captures it here. The whole
+/// drag — ghost preview, edge auto-scroll, and the release commit bounds — reads
+/// from this frozen context, so it never waits for the selected-state re-render.
+///
+/// `sourceStartFrame`/`sourceEndFrame`/`sourceMediaFrameCount` snapshot the
+/// dragged clip's source-media bounds at capture; the achievable timeline range
+/// the view clamps the ghost to is already folded into `availability`
+/// (`previousGapFrames`, `trailingLengthenRoomFrames`, `minimumFrameCount`), so
+/// the source fields document the frozen media envelope the release commit lands
+/// inside without the view having to re-read the mutable clip model mid-drag.
+nonisolated struct NLEClipTrimInteractionContext: Equatable, Sendable {
+    let clipID: String
+    let edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge
+    let timelineStartFrame: Int
+    let timelineEndFrame: Int
+    let sourceStartFrame: Int
+    let sourceEndFrame: Int
+    let sourceMediaFrameCount: Int
+    let availability: NLEMulticlipTimelinePlanner.ClipAdjustmentAvailability
+
+    /// The dragged edge's current timeline frame (leading = clip start,
+    /// trailing = clip end) — the origin the ghost/commit measures from.
+    var edgeFrame: Int {
+        edge == .leading ? timelineStartFrame : timelineEndFrame
+    }
+}

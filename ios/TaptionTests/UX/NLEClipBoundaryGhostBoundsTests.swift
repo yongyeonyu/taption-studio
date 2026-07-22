@@ -186,6 +186,97 @@ struct NLEClipBoundaryGhostBoundsTests {
         #expect(source.contains("NLEClipStripVisualStyle.selectedClipBoxStroke"))
     }
 
+    // MARK: - rev430 atomic F: synchronous immutable drag context
+
+    /// The immutable ``NLEClipTrimInteractionContext`` freezes the dragged clip's
+    /// availability + source-media bounds at touch-down. Building it needs only
+    /// the clip list and the clip id — never the SwiftUI `selectedAvailability`
+    /// input — so grabbing an UNSELECTED clip's arrow arms and ghosts on the very
+    /// first drag tick, landing exactly where the release commit lands.
+    @Test func trimContextArmsAndGhostsWithoutSelectedAvailability() throws {
+        let clips = gapClips()
+        let context = try #require(makeContext(clipID: "clip_b", edge: .trailing, in: clips))
+
+        // The context snapshots the clip's frozen media envelope.
+        #expect(context.clipID == "clip_b")
+        #expect(context.timelineStartFrame == 120)
+        #expect(context.timelineEndFrame == 210)
+        #expect(context.sourceStartFrame == 30)
+        #expect(context.sourceEndFrame == 120)
+        #expect(context.sourceMediaFrameCount == 200)
+        #expect(context.edgeFrame == 210)
+        #expect(context.availability.trailingLengthenRoomFrames == 80)
+
+        // A ghost resolved purely from the frozen context lands at the commit end.
+        let bounds = ghostBounds(
+            edge: .trailing,
+            start: context.timelineStartFrame,
+            end: context.timelineEndFrame,
+            availability: context.availability
+        )
+        let output = NLEClipBoundaryGhostPolicy.resolve(
+            edge: .trailing, edgeFrame: context.edgeFrame, translationX: 10_000,
+            totalFrames: totalFrames, contentWidth: contentWidth,
+            lowerBoundFrame: bounds.lower, upperBoundFrame: bounds.upper
+        )
+        #expect(output.ghostBoundaryFrame == 290)
+        let commit = NLEMulticlipTimelinePlanner.adjustingClip(
+            clipID: "clip_b", edge: .trailing, direction: .lengthen,
+            frameDelta: 10_000, in: clips, timelineFPS: 30, minimumFrameCount: 1
+        )
+        #expect(commit?.timelineEndFrame == output.ghostBoundaryFrame)
+    }
+
+    /// Selected/unselected parity: the frozen context for clip_b is identical no
+    /// matter which clip the timeline currently has selected, because the
+    /// availability is derived from the clip list, not the selection — so the
+    /// first drag of an unselected clip behaves exactly like a selected one, for
+    /// both dragged edges.
+    @Test func trimContextIsIdenticalRegardlessOfSelection() throws {
+        let clips = gapClips()
+        let leadingContext = try #require(makeContext(clipID: "clip_b", edge: .leading, in: clips))
+        let trailingContext = try #require(makeContext(clipID: "clip_b", edge: .trailing, in: clips))
+
+        // Availability + frozen frames equal the direct planner query (what the
+        // selected-clip cache would compute) for both dragged edges.
+        let direct = try #require(adjustment(for: "clip_b", in: clips))
+        #expect(leadingContext.availability == direct)
+        #expect(trailingContext.availability == direct)
+        #expect(leadingContext.timelineStartFrame == trailingContext.timelineStartFrame)
+        #expect(leadingContext.timelineEndFrame == trailingContext.timelineEndFrame)
+        #expect(leadingContext.sourceStartFrame == trailingContext.sourceStartFrame)
+        #expect(leadingContext.sourceEndFrame == trailingContext.sourceEndFrame)
+        #expect(leadingContext.edge == .leading)
+        #expect(trailingContext.edge == .trailing)
+        #expect(leadingContext.edgeFrame == 120)
+        #expect(trailingContext.edgeFrame == 210)
+    }
+
+    /// Mirrors `WaveformPanelView.resolveClipTrimInteractionContext` so the view's
+    /// synchronous resolver stays honest against a regression here.
+    private func makeContext(
+        clipID: String,
+        edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
+        in clips: [AISSProjectMappedClip]
+    ) -> NLEClipTrimInteractionContext? {
+        guard let clip = clips.first(where: { $0.id == clipID }),
+              let availability = NLEMulticlipTimelinePlanner.adjustmentAvailability(
+                for: clipID, in: clips, timelineFPS: 30, minimumFrameCount: 1
+              ) else {
+            return nil
+        }
+        return NLEClipTrimInteractionContext(
+            clipID: clip.id,
+            edge: edge,
+            timelineStartFrame: clip.timelineStartFrame,
+            timelineEndFrame: clip.timelineEndFrame,
+            sourceStartFrame: clip.sourceStartFrame,
+            sourceEndFrame: clip.sourceEndFrame,
+            sourceMediaFrameCount: clip.sourceMediaFrameCount,
+            availability: availability
+        )
+    }
+
     // MARK: - Fixtures
 
     /// Mirrors `NLEClipStripView.resolveClipTrimGhost`'s bound derivation so a

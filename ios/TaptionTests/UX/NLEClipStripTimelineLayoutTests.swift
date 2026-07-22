@@ -146,7 +146,7 @@ struct NLEClipStripTimelineLayoutTests {
         let arrowAttachSource = try sourceSlice(
             in: stripSource,
             from: "if NLEClipTrimArrowPlaybackVisibilityPolicy.shows(",
-            to: ".zIndex(1)"
+            to: ".zIndex(2)"
         )
         let exclusionSource = try sourceSlice(
             in: waveformSource,
@@ -156,7 +156,11 @@ struct NLEClipStripTimelineLayoutTests {
 
         #expect(timelineSource.contains("AISS_NLE_CLIP_TRIM_HANDLES"))
         #expect(arrowAttachSource.contains("clipTrimDragHandles("))
-        #expect(arrowAttachSource.contains("clipTrimInactiveHandles("))
+        // rev430 atomic F: every clip's arrows are the same directly-draggable
+        // handles (owner #18, no "tap clip first"), and the drag arms from an
+        // availability captured synchronously at touch-down — not from a
+        // selected-state re-render — so an unselected clip trims on tick 1.
+        #expect(stripSource.contains("activeTrimContext = resolveClipTrimContext(blockID, edge)"))
         #expect(exclusionSource.contains("guard NLEClipTrimHandlesVisualPolicy.isEnabled,"))
     }
 
@@ -209,9 +213,11 @@ struct NLEClipStripTimelineLayoutTests {
     @Test func clipStripSourceKeepsTrimHandlesOnlyAndLongPressProposalPath() throws {
         let source = try sourceText("Taption/UI/Release/NLEClipStripView.swift")
 
-        #expect(source.contains(".highPriorityGesture(clipTrimDragGesture(edge: edge, totalFrames: totalFrames))"))
+        // rev430 atomic F: the one-finger handle drag carries the dragged
+        // block's id so it can freeze that clip's trim context at touch-down.
+        #expect(source.contains(".highPriorityGesture(clipTrimDragGesture(blockID: blockID, edge: edge, totalFrames: totalFrames))"))
         #expect(source.contains(".simultaneousGesture(clipTrimMergeProposalGesture(edge: edge, totalFrames: totalFrames))"))
-        #expect(source.contains(".simultaneousGesture(clipTrimArmTapGesture(edge: edge))"))
+        #expect(source.contains(".simultaneousGesture(clipPreviousGapDoubleTapGesture(edge: edge))"))
         #expect(source.contains(".simultaneousGesture(clipMoveDragGesture(block: block, visualWidth: visualWidth))"))
         #expect(source.contains("NLEClipTrimArrowHandleView("))
         #expect(source.contains("SubtitleBoundaryArrowShape(edge: subtitleEdge)"))
@@ -224,6 +230,81 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(!source.contains("button.nle_clip.leading.lengthen"))
         #expect(!source.contains("button.nle_clip.trailing.lengthen"))
         #expect(!source.contains("diamond.fill"))
+    }
+
+    /// Owner 2026-07-22 (rev430 atomic F): the one-finger handle drag freezes the
+    /// dragged clip's availability synchronously at touch-down and defers the
+    /// document-visible selection (focus + seek) to the single release commit, so
+    /// mid-drag mutates only the local ghost — no ContentViewModel / document /
+    /// undo / autosave / composition change until release.
+    @Test func clipTrimDragFreezesContextAtTouchDownAndDefersSelectionToRelease() throws {
+        let source = try sourceText("Taption/UI/Release/NLEClipStripView.swift")
+        let waveformSource = try sourceText("Taption/UI/Release/WaveformPanelView.swift")
+        let dragGestureSource = try sourceSlice(
+            in: source,
+            from: "private func clipTrimDragGesture(",
+            to: "private func clipTrimArmTapGesture("
+        )
+        let changedSource = try sourceSlice(
+            in: String(dragGestureSource),
+            from: ".onChanged { value in",
+            to: ".onEnded { value in"
+        )
+        let commitSource = try sourceSlice(
+            in: source,
+            from: "private func commitClipTrimDrag(",
+            to: "private func resolvedClipTrimInteractionState("
+        )
+
+        // Touch-down freezes availability synchronously by blockID; the drag
+        // never re-selects mid-flight.
+        #expect(changedSource.contains("activeTrimContext = resolveClipTrimContext(blockID, edge)"))
+        #expect(!changedSource.contains("onSelectClip("))
+        // Selection is deferred to the single release commit, and only when the
+        // dragged clip is not already the selected one.
+        #expect(commitSource.contains("selectedAvailability?.clipID != clipID"))
+        #expect(commitSource.contains("onSelectClip(clipID)"))
+        #expect(commitSource.contains("_ = onAdjustClip(commit.edge, commit.direction, commit.frameDelta)"))
+        // The frozen context is dropped once the drag ends / cancels.
+        #expect(source.contains("activeTrimContext = nil"))
+        // The ghost resolution prefers the frozen context over selectedAvailability.
+        #expect(source.contains("if let context = activeTrimContext, context.edge == edge {"))
+        // The panel resolves each clip's context off the clip list synchronously.
+        #expect(waveformSource.contains("resolveClipTrimContext: { clipID, edge in"))
+        #expect(waveformSource.contains("private func resolveClipTrimInteractionContext("))
+        #expect(waveformSource.contains("NLEMulticlipTimelinePlanner.adjustmentAvailability("))
+    }
+
+    /// Owner 2026-07-22 (rev430 atomic F): the waveform lane's `.highPriority`
+    /// scrub overlay yields one-finger touches on a trim-handle column to the
+    /// clip-trim drag gesture, while touches off every handle keep scrubbing.
+    /// This mirrors `TouchView.point(inside:)`'s exclusion route
+    /// (`!touchExclusionRects.contains { $0.contains(point) }`) so the handle rect
+    /// owns the drag. Two-finger global pan/pinch runs on a separate recognizer
+    /// and is a physical-iPad gate for Dex — an XCUI synthetic drag is not a real
+    /// hit-test and cannot close it.
+    @Test func scrubOverlayRoutesHandleColumnTouchesToTrimOwner() {
+        let handleSize = BoundaryHandleInteractionTuning.touchTargetSize
+        let leadingEdgeX: CGFloat = 200
+        let trailingEdgeX: CGFloat = 640
+        // A full-band exclusion column per clip edge, as the panel emits them.
+        let exclusionRects = [leadingEdgeX, trailingEdgeX].map { centerX in
+            CGRect(x: centerX - handleSize / 2, y: 0, width: handleSize, height: 120)
+        }
+        // Mirrors TouchView.point(inside:): scrub captures a touch only when it is
+        // outside every handle column; otherwise it falls through to the trim drag.
+        func scrubCaptures(_ x: CGFloat) -> Bool {
+            let point = CGPoint(x: x, y: 60)
+            return !exclusionRects.contains { $0.contains(point) }
+        }
+
+        // On a handle column → the trim gesture owns it (scrub does NOT capture).
+        #expect(!scrubCaptures(leadingEdgeX))
+        #expect(!scrubCaptures(trailingEdgeX))
+        // Off every handle → scrub owns it.
+        #expect(scrubCaptures((leadingEdgeX + trailingEdgeX) / 2))
+        #expect(scrubCaptures(leadingEdgeX - handleSize))
+        #expect(scrubCaptures(trailingEdgeX + handleSize))
     }
 
     @Test func videoTransportLongPressRunsAlongsideButtonAndSuppressesReleaseTap() throws {

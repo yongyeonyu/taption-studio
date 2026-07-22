@@ -86,6 +86,16 @@ struct NLEClipStripView: View {
         NLEMulticlipTimelinePlanner.ClipAdjustmentEdge?,
         Int?
     ) -> Void = { _, _ in }
+    /// Owner 2026-07-22 (rev430 atomic F): resolve the dragged clip's trim
+    /// availability + source-media bounds SYNCHRONOUSLY by `clipID` at handle
+    /// touch-down, independent of the SwiftUI `selectedAvailability` input. The
+    /// gesture freezes the result into an immutable ``NLEClipTrimInteractionContext``
+    /// and drives the whole drag from it, so an unselected clip's first drag tick
+    /// arms/ghosts without waiting for the `onSelectClip` re-render to land.
+    var resolveClipTrimContext: (
+        String,
+        NLEMulticlipTimelinePlanner.ClipAdjustmentEdge
+    ) -> NLEClipTrimInteractionContext? = { _, _ in nil }
     /// Owner 349: tap-to-delete a video-analysis cut boundary. Fires with the
     /// seam frame (a clip's trailing edge) for seams whose two clips are the
     /// same source video + contiguous; routed to the existing clip-join engine.
@@ -95,6 +105,10 @@ struct NLEClipStripView: View {
     @State private var trimEdgeAutoScrollClock = TimelineDragEdgeAutoScrollClock()
     @State private var trimEdgeAutoScrollSession = NLEClipTrimEdgeAutoScrollSession()
     @State private var activeTrimInteractionState = NLEClipTrimStagedInteractionState.inactive
+    /// The immutable trim context captured at the current drag's touch-down. It
+    /// owns the availability/frames the whole gesture reads, so the drag never
+    /// depends on `selectedAvailability` re-rendering after `onSelectClip`.
+    @State private var activeTrimContext: NLEClipTrimInteractionContext?
     @State private var activeTrimLongPressEdge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge?
     @State private var activeTrimRawTranslationX: CGFloat?
     @State private var activeTrimDragViewportX: CGFloat?
@@ -231,7 +245,8 @@ struct NLEClipStripView: View {
             ) {
                 // Owner 2026-07-21: trim like a subtitle segment — every clip's
                 // arrows are directly draggable (no "tap clip to select first").
-                // The drag auto-selects the clip it is on (see clipTrimDragGesture).
+                // The drag freezes the clip's trim context at touch-down and
+                // selects it on release (see clipTrimDragGesture).
                 clipTrimDragHandles(
                     blockID: block.id,
                     totalFrames: max(totalFrames, block.timelineEndFrame),
@@ -324,15 +339,16 @@ struct NLEClipStripView: View {
                 guard activeTrimLongPressEdge != edge else { return }
                 if activeTrimRawTranslationX == nil {
                     activeTrimConsumedContentOffsetDelta = 0
-                    // Grabbing a clip's arrow selects that clip (ONCE, at drag
-                    // start — not every frame) so its trim availability is computed.
-                    // Removes the "tap clip first" step and makes the arrow drag
-                    // trim directly, like a subtitle segment. Selecting only once
-                    // keeps a mid-drag re-render from repeatedly interrupting the
-                    // in-flight gesture.
-                    if selectedAvailability?.clipID != blockID {
-                        onSelectClip(blockID)
-                    }
+                    // rev430 atomic F: freeze the dragged clip's availability +
+                    // source-media bounds SYNCHRONOUSLY at touch-down, keyed by
+                    // blockID — not from `selectedAvailability`, which still shows
+                    // the previously selected clip until `onSelectClip`'s re-render
+                    // lands a tick later. The whole drag arms/ghosts/commits from
+                    // this frozen context, so grabbing an unselected clip's arrow
+                    // trims on the very first tick. Selection is a document-visible
+                    // focus/seek, so it is deferred to the single release commit;
+                    // mid-drag mutates only the local ghost preview.
+                    activeTrimContext = resolveClipTrimContext(blockID, edge)
                 }
                 activeTrimRawTranslationX = value.translation.width
                 activeTrimDragViewportX = value.location.x
@@ -500,6 +516,11 @@ struct NLEClipStripView: View {
         let edge = NLEMulticlipTimelinePlanner.ClipAdjustmentEdge.leading
         let rawTranslationX: CGFloat = 24
         activeTrimConsumedContentOffsetDelta = 0
+        // Drive the diagnostic replay through the same frozen-context path a real
+        // drag uses; falls back to the selected block if no resolver is wired.
+        if let block = selectedTrimBlock {
+            activeTrimContext = resolveClipTrimContext(block.id, edge)
+        }
         activeTrimRawTranslationX = rawTranslationX
         activeTrimDragViewportX = max(0, layout.viewportWidth - 4)
         updateClipTrimDragPreview(
@@ -634,6 +655,9 @@ struct NLEClipStripView: View {
         activeTrimDragViewportX = nil
         activeTrimAutoScrollTargetFrame = nil
         activeTrimConsumedContentOffsetDelta = 0
+        // Drop the frozen drag context so the next touch re-captures fresh
+        // availability and an idle probe/fallback doesn't read a stale clip.
+        activeTrimContext = nil
         if didAutoScroll {
             onEdgeAutoScrollFrameNudge(finalAutoScrollFrame, true)
         }
@@ -667,13 +691,27 @@ struct NLEClipStripView: View {
         translationX: CGFloat,
         totalFrames: Int
     ) -> NLEClipBoundaryGhostPolicy.Output? {
-        guard let block = selectedTrimBlock,
-              let availability = selectedAvailability else {
+        // Prefer the immutable context frozen at touch-down so an unselected
+        // clip's drag resolves from the clip it grabbed, not the stale
+        // `selectedAvailability`. `selectedTrimBlock`/`selectedAvailability`
+        // stay as the fallback for the diagnostic edge-auto-scroll replay probe.
+        let startFrame: Int
+        let endFrame: Int
+        let availability: NLEMulticlipTimelinePlanner.ClipAdjustmentAvailability
+        if let context = activeTrimContext, context.edge == edge {
+            startFrame = context.timelineStartFrame
+            endFrame = context.timelineEndFrame
+            availability = context.availability
+        } else if let block = selectedTrimBlock, let selected = selectedAvailability {
+            startFrame = block.timelineStartFrame
+            endFrame = block.timelineEndFrame
+            availability = selected
+        } else {
             return nil
         }
-        let frameCount = max(0, block.timelineEndFrame - block.timelineStartFrame)
+        let frameCount = max(0, endFrame - startFrame)
         let shortenRoom = max(0, frameCount - availability.minimumFrameCount)
-        let edgeFrame = clipTrimEdgeFrame(edge: edge, block: block)
+        let edgeFrame = edge == .leading ? startFrame : endFrame
         let lowerBound: Int
         let upperBound: Int
         switch edge {
@@ -704,26 +742,40 @@ struct NLEClipStripView: View {
         translationX: CGFloat,
         totalFrames: Int
     ) {
-        guard let block = selectedTrimBlock,
-              let ghost = resolveClipTrimGhost(
+        guard let ghost = resolveClipTrimGhost(
                 edge: edge,
                 translationX: translationX,
                 totalFrames: totalFrames
               ),
-              let commit = ghost.commit else {
+              let commit = ghost.commit,
+              let fromFrame = currentTrimEdgeFrame(edge: edge) else {
             return
         }
+        let clipID = activeTrimContext?.clipID ?? selectedTrimBlock?.id ?? ""
         AutomationLogger.shared.log(
             "clip_boundary_ghost_drag_committed",
             fields: [
-                "clip_id": .string(block.id),
+                "clip_id": .string(clipID),
                 "edge": .string(edge == .leading ? "leading" : "trailing"),
                 "direction": .string(commit.direction == .lengthen ? "lengthen" : "shorten"),
-                "from_frame": .int(clipTrimEdgeFrame(edge: edge, block: block)),
+                "from_frame": .int(fromFrame),
                 "to_frame": .int(ghost.ghostBoundaryFrame),
                 "frame_delta": .int(commit.frameDelta)
             ]
         )
+    }
+
+    /// The dragged edge's current timeline frame, preferring the frozen drag
+    /// context (so an unselected clip's drag reports the clip it grabbed) and
+    /// falling back to the selected block for the diagnostic replay probe.
+    private func currentTrimEdgeFrame(
+        edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge
+    ) -> Int? {
+        if let context = activeTrimContext, context.edge == edge {
+            return context.edgeFrame
+        }
+        guard let block = selectedTrimBlock else { return nil }
+        return clipTrimEdgeFrame(edge: edge, block: block)
     }
 
     private func commitClipTrimDrag(
@@ -737,6 +789,14 @@ struct NLEClipStripView: View {
             translationX: translationX,
             totalFrames: totalFrames
         )?.commit else { return }
+        // rev430 atomic F: selection was deferred from touch-down to here so the
+        // drag mutated nothing mid-flight. Select the dragged clip now (only when
+        // it isn't already selected) so the single `adjustSelectedNLEClip` commit
+        // re-times the clip the arrow belongs to. Both run synchronously in this
+        // release handler, so the model sees one atomic select-then-commit.
+        if let clipID = activeTrimContext?.clipID, selectedAvailability?.clipID != clipID {
+            onSelectClip(clipID)
+        }
         _ = onAdjustClip(commit.edge, commit.direction, commit.frameDelta)
     }
 
@@ -758,15 +818,19 @@ struct NLEClipStripView: View {
     private func clipTrimEdgeIsAvailable(
         _ edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge
     ) -> Bool {
-        guard let selectedAvailability else { return false }
+        // During a drag the frozen context owns the dragged clip's availability
+        // (covers both edges); idle/probe falls back to the selected clip.
+        guard let availability = activeTrimContext?.availability ?? selectedAvailability else {
+            return false
+        }
         switch edge {
         case .leading:
-            return selectedAvailability.canShortenLeading
-                || selectedAvailability.canLengthenLeading
-                || selectedAvailability.previousGapFrames > 0
+            return availability.canShortenLeading
+                || availability.canLengthenLeading
+                || availability.previousGapFrames > 0
         case .trailing:
-            return selectedAvailability.canShortenTrailing
-                || selectedAvailability.canLengthenTrailing
+            return availability.canShortenTrailing
+                || availability.canLengthenTrailing
         }
     }
 

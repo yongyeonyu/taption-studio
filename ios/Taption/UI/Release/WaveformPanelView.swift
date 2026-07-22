@@ -488,6 +488,9 @@ struct WaveformPanelView: View {
                             clipTrimGhostPreview = nil
                         }
                     },
+                    resolveClipTrimContext: { clipID, edge in
+                        resolveClipTrimInteractionContext(clipID: clipID, edge: edge)
+                    },
                     onDeleteCutBoundary: { frame in
                         onClipSliceEditTargetActivated()
                         onDeleteNLEClipCutBoundary(frame)
@@ -517,6 +520,38 @@ struct WaveformPanelView: View {
                 widgetHeight: widgetHeight
             )
         }
+    }
+
+    /// rev430 atomic F: resolve the dragged clip's trim availability + source
+    /// bounds SYNCHRONOUSLY by `clipID` so `NLEClipStripView` can freeze an
+    /// immutable trim context at touch-down. Computed straight off the clip list
+    /// with the same fps the panel's `selectedAvailability` and the release
+    /// `adjustSelectedNLEClip` commit use, so the ghost lands where release does —
+    /// even when the grabbed clip is not the currently selected one, so the arrow
+    /// arms on the first drag tick without a selected-state re-render.
+    private func resolveClipTrimInteractionContext(
+        clipID: String,
+        edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge
+    ) -> NLEClipTrimInteractionContext? {
+        guard let clip = nleTimelineClips.first(where: { $0.id == clipID }),
+              let availability = NLEMulticlipTimelinePlanner.adjustmentAvailability(
+                for: clipID,
+                in: nleTimelineClips,
+                timelineFPS: videoState.normalizedFPS,
+                minimumFrameCount: 1
+              ) else {
+            return nil
+        }
+        return NLEClipTrimInteractionContext(
+            clipID: clip.id,
+            edge: edge,
+            timelineStartFrame: clip.timelineStartFrame,
+            timelineEndFrame: clip.timelineEndFrame,
+            sourceStartFrame: clip.sourceStartFrame,
+            sourceEndFrame: clip.sourceEndFrame,
+            sourceMediaFrameCount: clip.sourceMediaFrameCount,
+            availability: availability
+        )
     }
 
     private func nleClipTrimHandleScrubExclusionRects(
