@@ -14,7 +14,9 @@ import UIKit
 ///
 ///   * the actual MP4 / SRT SHA-256 hashes match the canonical fixture,
 ///   * the SRT carries exactly 1000 cues,
-///   * the AVAsset's actual duration is within one 60000/1001 frame of 1800.021333s,
+///   * the AVAsset's actual video-timeline duration (AVURLAsset.duration, what the
+///     NLE timeline uses) is within one 60000/1001 frame of 1800.003s, with the
+///     video-track and container/audio durations recorded as separate evidence,
 ///   * the AVAsset video track's actual nominal FPS is 60000/1001,
 ///   * at least three contiguous same-source NLE clips exist (created by splitting
 ///     the single source clip, so no source content changes),
@@ -42,7 +44,21 @@ extension ContentViewModel {
         "230239ebfb408d04ba1fae3edc15e64818448d9f606937b3742b2ff8ed350dae"
     static let projectOpenWaveformABSubtitleSHA256 =
         "24e8386eaa6b9643cb17ff4f5d46378ac7393756e408bbb5d92100a59c30c82d"
-    static let projectOpenWaveformABExpectedDurationSeconds = 1800.021333
+    /// The app's real VIDEO-TIMELINE duration = `AVURLAsset.duration`, which is the
+    /// value `prepareBetaDeviceTestMedia` feeds the NLE timeline and every frame /
+    /// timecode projection consumes. This is the duration the acceptance gate must
+    /// match — measured on device as 1800.003s (ffprobe reports the video *stream* at
+    /// 1800.002300s; `AVURLAsset.duration` rounds it to the container timescale). It
+    /// is a DISTINCT meaning from the container/audio duration below and must never be
+    /// conflated with it (rev14 compared the video-timeline value against the
+    /// container value and failed one frame short).
+    static let projectOpenWaveformABExpectedVideoTimelineDurationSeconds = 1800.003
+    /// The container / audio duration of the same fixture — the trailing audio runs
+    /// ~0.018s past the last video frame, so the container is 1800.021333s. Recorded
+    /// as SEPARATE evidence only; it is never the video-timeline acceptance gate. The
+    /// immutable fixture identity itself is already pinned by the MP4/SRT SHA-256, so
+    /// this value needs no independent tolerance gate to guard against a wrong file.
+    static let projectOpenWaveformABExpectedContainerDurationSeconds = 1800.021333
     static let projectOpenWaveformABExpectedCueCount = 1000
     static let projectOpenWaveformABExpectedFPSNumerator = 60000
     static let projectOpenWaveformABExpectedFPSDenominator = 1001
@@ -110,21 +126,42 @@ extension ContentViewModel {
             failures.append("cue_count_mismatch:\(cueCount)")
         }
 
-        // --- Actual duration + nominal FPS from the AVAsset -----------------
+        // --- Actual durations + nominal FPS from the AVAsset -----------------
+        // Three distinct, deterministic durations of the canonical fixture, each
+        // recorded below as SEPARATE evidence — never one number stretched by a wider
+        // tolerance to paper over a semantic mismatch:
+        //   * video-timeline  = AVURLAsset.duration (what prepareBetaDeviceTestMedia
+        //                        feeds the NLE timeline)  — the acceptance gate,
+        //   * video-track     = the video track's own CMTimeRange duration
+        //                        (the ffprobe video *stream* duration),
+        //   * container/audio = the audio track's CMTimeRange duration (runs ~0.018s
+        //                        past the last video frame).
         let asset = AVURLAsset(url: configuration.mediaURL)
         var measuredDuration = 0.0
         if let loadedDuration = try? await asset.load(.duration) {
             measuredDuration = CMTimeGetSeconds(loadedDuration)
         }
         var measuredFPSFloat = 0.0
-        if let videoTrack = try? await asset.loadTracks(withMediaType: .video).first,
-           let rate = try? await videoTrack.load(.nominalFrameRate) {
-            measuredFPSFloat = Double(rate)
+        var measuredVideoTrackDuration = 0.0
+        if let videoTrack = try? await asset.loadTracks(withMediaType: .video).first {
+            if let rate = try? await videoTrack.load(.nominalFrameRate) {
+                measuredFPSFloat = Double(rate)
+            }
+            if let range = try? await videoTrack.load(.timeRange) {
+                measuredVideoTrackDuration = CMTimeGetSeconds(range.duration)
+            }
+        }
+        var measuredAudioTrackDuration = 0.0
+        if let audioTrack = try? await asset.loadTracks(withMediaType: .audio).first,
+           let range = try? await audioTrack.load(.timeRange) {
+            measuredAudioTrackDuration = CMTimeGetSeconds(range.duration)
         }
         let fpsRatio = Self.projectOpenWaveformABNominalFPSRatio(measuredFPSFloat)
         let frameSeconds = Double(Self.projectOpenWaveformABExpectedFPSDenominator)
             / Double(Self.projectOpenWaveformABExpectedFPSNumerator)
-        if abs(measuredDuration - Self.projectOpenWaveformABExpectedDurationSeconds) > frameSeconds {
+        // Acceptance gate: the app's real video-timeline duration must land within one
+        // frame of the expected VIDEO-TIMELINE duration — NOT the container value.
+        if abs(measuredDuration - Self.projectOpenWaveformABExpectedVideoTimelineDurationSeconds) > frameSeconds {
             failures.append("duration_out_of_tolerance:\(measuredDuration)")
         }
         if fpsRatio.numerator != Self.projectOpenWaveformABExpectedFPSNumerator
@@ -146,7 +183,7 @@ extension ContentViewModel {
             mediaURL: configuration.mediaURL,
             duration: measuredDuration > 0
                 ? measuredDuration
-                : Self.projectOpenWaveformABExpectedDurationSeconds,
+                : Self.projectOpenWaveformABExpectedVideoTimelineDurationSeconds,
             pairedSubtitleURL: subtitleURL,
             preparesNLETimeline: true,
             sourceFPS: measuredFPSFloat > 0
@@ -160,6 +197,13 @@ extension ContentViewModel {
         if clipCount < 3 {
             failures.append("insufficient_clips:\(clipCount)")
         }
+
+        // The media-load-session generation this project-open drives. The production
+        // waveform terminal + decode-boundary counts for THIS generation are the real
+        // completion signal; the waveform-visible UI milestone (which a warm cached
+        // preview reaches early) is not. Captured after the seed rebuild so it names
+        // the load that will produce the terminal.
+        let loadGeneration = projectSwitchGeneration
 
         // --- Independently await player-ready and waveform-visible ----------
         let playerReady = await waitForProjectOpenWaveformABPlayerReady(timeoutSeconds: 30)
@@ -177,14 +221,11 @@ extension ContentViewModel {
             failures.append("player_ready_timeout")
         }
 
+        // Waveform-visible is a UI milestone only: a warm cached preview reaches it
+        // (waveformLoadState == .loaded) well before the real production waveform
+        // pipeline finishes, so it is NOT the completion signal — just recorded.
         let waveformVisible = await waitForProjectOpenWaveformABWaveformVisible(timeoutSeconds: 90)
         let waveformVisibleMS = (ProcessInfo.processInfo.systemUptime - startedUptime) * 1000
-
-        // Stop sampling now that the load reached its terminal (or timed out), and
-        // await the sampler task so its samples are fully recorded before summary.
-        loadSampler.stop()
-        _ = await samplingTask.value
-
         if waveformVisible {
             proofLogger.log("project_open_waveform_visible", fields: [
                 "wall_ms": .double((waveformVisibleMS * 100).rounded() / 100),
@@ -196,17 +237,39 @@ extension ContentViewModel {
             failures.append("waveform_visible_timeout")
         }
 
+        // Now wait (fail-closed) for THIS load generation's PRODUCTION terminal —
+        // both the mirrored `waveform_loaded` terminal AND its paired decode-boundary
+        // counts, correlated by generation — before recording them and completing. A
+        // run that reached the cached preview but never the production terminal fails
+        // here; it never silently passes at the preview.
+        let productionTerminalReached = await waitForProjectOpenWaveformABProductionTerminal(
+            generation: loadGeneration,
+            timeoutSeconds: 120
+        )
+        let productionTerminalMS = (ProcessInfo.processInfo.systemUptime - startedUptime) * 1000
+
+        // Stop sampling now that the load reached its PRODUCTION terminal (or timed
+        // out): the during-load window ends at the real terminal, not at the preview.
+        // Await the sampler task so its samples are fully recorded before summary.
+        loadSampler.stop()
+        _ = await samplingTask.value
+
+        if !productionTerminalReached {
+            failures.append("production_terminal_timeout")
+        }
+
         // --- Real production terminal for THIS load generation --------------
-        // Read the mirrored production `waveform_loaded` terminal instead of
-        // synthesizing one. The initial open must have produced exactly one.
+        // Read the mirrored production `waveform_loaded` terminal for this load
+        // generation instead of synthesizing one, or the newest matching terminal.
         let initialTerminals = NLEWaveformTerminalMirror.shared.terminals
-        if let terminal = initialTerminals.last {
+        if let terminal = initialTerminals.last(where: { $0.generation == loadGeneration }) {
             proofLogger.log("waveform_loaded", fields: [
                 "peak_count": .int(terminal.peakCount),
                 "load_generation": .int(terminal.generation),
                 "cache_source": .string(terminal.cacheSource),
                 "waveform_state": .string(terminal.state),
                 "run_id": .string(runID),
+                "production_terminal_ms": .double((productionTerminalMS * 100).rounded() / 100),
                 "status": .string(terminal.peakCount == 0 ? "empty" : "ok")
             ])
         } else {
@@ -215,7 +278,10 @@ extension ContentViewModel {
         let initialTerminalCount = initialTerminals.count
 
         // --- Mirror the real production decode-boundary evidence ------------
-        if let decodeFields = NLEWaveformDecodeCountsMirror.shared.lastFields {
+        // The decode-counts must belong to THIS load generation; a stale prior
+        // generation's counts are not proof of this open.
+        if let decodeFields = NLEWaveformDecodeCountsMirror.shared.lastFields,
+           NLEWaveformDecodeCountsMirror.shared.lastGeneration == loadGeneration {
             proofLogger.log("nle_waveform_decode_counts", fields: decodeFields)
         } else {
             failures.append("decode_counts_absent")
@@ -268,7 +334,20 @@ extension ContentViewModel {
             "media_sha256": .string(mediaSHA),
             "subtitle_sha256": .string(subtitleSHA),
             "subtitle_cue_count": .int(cueCount),
+            // Video-timeline duration = AVURLAsset.duration (the app timeline value
+            // the acceptance gate matches). Kept as `measured_duration_seconds` for
+            // the analyzer's duration gate; re-emitted under an explicit name too.
             "measured_duration_seconds": .double(measuredDuration),
+            "measured_video_timeline_duration_seconds": .double(measuredDuration),
+            "expected_video_timeline_duration_seconds": .double(
+                Self.projectOpenWaveformABExpectedVideoTimelineDurationSeconds
+            ),
+            // The other two meanings recorded as SEPARATE evidence (not the gate).
+            "measured_video_track_duration_seconds": .double(measuredVideoTrackDuration),
+            "measured_audio_track_duration_seconds": .double(measuredAudioTrackDuration),
+            "expected_container_duration_seconds": .double(
+                Self.projectOpenWaveformABExpectedContainerDurationSeconds
+            ),
             "measured_nominal_fps": .string("\(fpsRatio.numerator)/\(fpsRatio.denominator)"),
             "measured_nominal_fps_numerator": .int(fpsRatio.numerator),
             "measured_nominal_fps_denominator": .int(fpsRatio.denominator),
@@ -357,7 +436,7 @@ extension ContentViewModel {
             mediaURL: configuration.mediaURL,
             duration: measuredDuration > 0
                 ? measuredDuration
-                : Self.projectOpenWaveformABExpectedDurationSeconds,
+                : Self.projectOpenWaveformABExpectedVideoTimelineDurationSeconds,
             pairedSubtitleURL: subtitleURL,
             preparesNLETimeline: true,
             sourceFPS: measuredFPSFloat > 0
@@ -366,13 +445,20 @@ extension ContentViewModel {
                     / Double(Self.projectOpenWaveformABExpectedFPSDenominator)
         )
         let switchGenerationAdvanced = projectSwitchGeneration > switchGenerationBefore
+        let switchLoadGeneration = projectSwitchGeneration
         let switchVisible = await waitForProjectOpenWaveformABWaveformVisible(timeoutSeconds: 60)
+        // The switch's waveform-visible is a UI milestone too; wait (fail-closed) for
+        // the switch generation's production terminal + decode counts before reading
+        // the second terminal, so the switch load also proves its real terminal.
+        _ = await waitForProjectOpenWaveformABProductionTerminal(
+            generation: switchLoadGeneration,
+            timeoutSeconds: 90
+        )
         let clipCountAfterSwitch = nleTimelineClips.count
         // A real distinct second load must have produced a NEW terminal generation.
         let terminalsAfterSwitch = NLEWaveformTerminalMirror.shared.terminals
-        let secondTerminal = terminalsAfterSwitch.count > initialTerminalCount
-            ? terminalsAfterSwitch.last
-            : nil
+        let secondTerminal = terminalsAfterSwitch.last(where: { $0.generation == switchLoadGeneration })
+            ?? (terminalsAfterSwitch.count > initialTerminalCount ? terminalsAfterSwitch.last : nil)
         let secondTerminalDistinct = (secondTerminal?.generation).map { generation in
             terminalsAfterSwitch.prefix(initialTerminalCount).allSatisfy { $0.generation != generation }
         } ?? false
@@ -501,6 +587,32 @@ extension ContentViewModel {
             try? await Task.sleep(nanoseconds: 100_000_000)
         }
         return player?.currentItem?.status == .readyToPlay
+    }
+
+    /// Fail-closed wait for the real production waveform terminal of `generation`:
+    /// BOTH the mirrored `waveform_loaded` terminal AND its paired decode-boundary
+    /// counts for that same media-load generation. The waveform-visible UI milestone
+    /// (reachable early by a warm cached preview) is deliberately NOT part of this
+    /// predicate, so the plan completes only on the production terminal. Returns false
+    /// on timeout — a run that never reached the terminal is a failure, never a pass.
+    func waitForProjectOpenWaveformABProductionTerminal(
+        generation: Int,
+        timeoutSeconds: Double
+    ) async -> Bool {
+        func reached() -> Bool {
+            ProjectOpenWaveformABTerminalGate.productionTerminalReached(
+                requiredGeneration: generation,
+                terminalGenerations: NLEWaveformTerminalMirror.shared.terminals.map(\.generation),
+                decodeCountsGeneration: NLEWaveformDecodeCountsMirror.shared.lastGeneration,
+                decodeCountsPresent: NLEWaveformDecodeCountsMirror.shared.lastFields != nil
+            )
+        }
+        let deadline = ProcessInfo.processInfo.systemUptime + max(0, timeoutSeconds)
+        while ProcessInfo.processInfo.systemUptime < deadline {
+            if reached() { return true }
+            try? await Task.sleep(nanoseconds: 150_000_000)
+        }
+        return reached()
     }
 
     func waitForProjectOpenWaveformABWaveformVisible(timeoutSeconds: Double) async -> Bool {

@@ -13,7 +13,14 @@ import os
 final class NLEWaveformDecodeCountsMirror {
     static let shared = NLEWaveformDecodeCountsMirror()
     var lastFields: [String: AutomationLogValue]?
-    func reset() { lastFields = nil }
+    /// The media-load-session generation that produced `lastFields`, so a beta
+    /// device-test plan can prove the decode-boundary evidence belongs to THIS
+    /// load generation (never a stale prior load) before it completes.
+    var lastGeneration: Int?
+    func reset() {
+        lastFields = nil
+        lastGeneration = nil
+    }
 }
 
 /// Main-actor mirror of the real production `waveform_loaded` terminals, one entry
@@ -45,6 +52,27 @@ final class NLEWaveformTerminalMirror {
         }
     }
     func reset() { terminals.removeAll() }
+}
+
+/// Pure, side-effect-free decision for the project-open waveform A/B plan's
+/// completion. The production terminal for a load generation is reached only when
+/// BOTH the real `waveform_loaded` terminal (matched by generation) and its paired
+/// decoder-boundary counts (same generation) are present. The waveform-visible UI
+/// milestone — which a warm cached preview reaches early — is intentionally NOT part
+/// of this predicate, so the plan waits for the production terminal and never
+/// completes at the preview. Extracted so the ordering can be unit-tested against a
+/// simulated cached-preview → visible → terminal timeline without a device.
+enum ProjectOpenWaveformABTerminalGate {
+    static func productionTerminalReached(
+        requiredGeneration: Int,
+        terminalGenerations: [Int],
+        decodeCountsGeneration: Int?,
+        decodeCountsPresent: Bool
+    ) -> Bool {
+        terminalGenerations.contains(requiredGeneration)
+            && decodeCountsPresent
+            && decodeCountsGeneration == requiredGeneration
+    }
 }
 
 /// Off-main-actor outcome of the NLE composition waveform source-reuse task, so
@@ -1105,8 +1133,11 @@ extension ContentViewModel {
             logAutomation("nle_waveform_decode_counts", fields: fields)
             // Mirror the exact production event so a beta device-test proof log can
             // carry the same real decoder-boundary evidence without depending on the
-            // app-wide automation log (which accumulates across relaunches).
+            // app-wide automation log (which accumulates across relaunches). Stamp
+            // the media-load generation so the plan can correlate these counts to the
+            // waveform terminal of the SAME open (not a stale prior load).
             NLEWaveformDecodeCountsMirror.shared.lastFields = fields
+            NLEWaveformDecodeCountsMirror.shared.lastGeneration = projectSwitchGeneration
         }
 
         /// Stable, run-independent FNV-1a hash of a cache identity string so a

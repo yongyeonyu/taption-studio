@@ -22,9 +22,12 @@ Fail-closed gates:
     cache identity, source/composition decode started+completed counts, the reuse
     outcome + cache source, and the source-wait / synthesis / end-to-end timing.
     Null is not proof: a missing value fails.
-  * Duration / FPS gate — each run's measured duration must land within one
-    60000/1001 frame of the expected duration and its measured nominal FPS must
-    equal the expected numerator/denominator exactly.
+  * Duration / FPS gate — each run's measured VIDEO-TIMELINE duration
+    (AVURLAsset.duration, what the NLE timeline uses) must land within one
+    60000/1001 frame of the expected video-timeline duration, and its measured
+    nominal FPS must equal the expected numerator/denominator exactly. The
+    container/audio duration is a DIFFERENT meaning, recorded as separate evidence
+    and cross-checked only within a tolerant multi-frame bound.
   * Decode-contradiction gate — a reuse-ON run that still decoded the composition,
     or an OFF cold baseline that never decoded it, contradicts the A/B claim.
   * Reuse-outcome gate — an ON run reporting a disabled/absent reuse outcome, or
@@ -248,7 +251,24 @@ def analyze_run(run: dict[str, Any], log_path: Path) -> dict[str, Any]:
         "synthesis_ms": numeric(dc.get("synthesis_ms")),
         "end_to_end_ms": numeric(dc.get("end_to_end_ms")),
         "identity_present": identity is not None,
+        # Video-timeline duration (AVURLAsset.duration) — the acceptance gate value.
         "measured_duration_seconds": numeric(ident.get("measured_duration_seconds")),
+        "measured_video_timeline_duration_seconds": numeric(
+            ident.get("measured_video_timeline_duration_seconds")
+        ),
+        # The other two meanings, recorded as SEPARATE evidence (not the gate).
+        "measured_video_track_duration_seconds": numeric(
+            ident.get("measured_video_track_duration_seconds")
+        ),
+        "measured_audio_track_duration_seconds": numeric(
+            ident.get("measured_audio_track_duration_seconds")
+        ),
+        "expected_video_timeline_duration_seconds": numeric(
+            ident.get("expected_video_timeline_duration_seconds")
+        ),
+        "expected_container_duration_seconds": numeric(
+            ident.get("expected_container_duration_seconds")
+        ),
         "measured_nominal_fps": fps,
         "identity_media_sha256": ident.get("media_sha256"),
         "identity_subtitle_sha256": ident.get("subtitle_sha256"),
@@ -395,15 +415,38 @@ def check_run(result: dict[str, Any], manifest: dict[str, Any],
     if not result["identity_present"]:
         failures.append(f"missing evidence: {tag} has no media-identity event")
     else:
-        expected_duration = numeric(manifest.get("expected_duration_seconds"))
+        # Acceptance gate: the app's VIDEO-TIMELINE duration (AVURLAsset.duration,
+        # `measured_duration_seconds`) must land within one frame of the expected
+        # VIDEO-TIMELINE duration — NOT the container/audio duration (a DIFFERENT
+        # meaning). rev14 gated the video-timeline value against the container value
+        # and failed one frame short. Prefer the explicit key; fall back to the
+        # backward-compatible `expected_duration_seconds` (also the video-timeline).
+        expected_duration = numeric(manifest.get("expected_video_timeline_duration_seconds"))
+        if expected_duration is None:
+            expected_duration = numeric(manifest.get("expected_duration_seconds"))
         measured_duration = result.get("measured_duration_seconds")
         if not _is_number(measured_duration):
             failures.append(f"missing evidence: {tag} has no measured_duration_seconds")
         elif expected_duration is not None:
             if abs(measured_duration - expected_duration) > CANONICAL_FRAME_SECONDS:
                 failures.append(
-                    f"duration mismatch: {tag} measured {measured_duration} vs expected "
-                    f"{expected_duration} (> one {CANONICAL_FRAME_SECONDS:.9f}s frame)"
+                    f"video-timeline duration mismatch: {tag} measured {measured_duration} vs "
+                    f"expected {expected_duration} (> one {CANONICAL_FRAME_SECONDS:.9f}s frame)"
+                )
+        # Separate evidence: the container/audio duration is a DIFFERENT quantity and
+        # is NOT the acceptance gate (the immutable fixture identity is already pinned
+        # by the MP4/SRT SHA-256). When both the expected and measured container
+        # durations are present, cross-check them within a tolerant 3-frame bound as a
+        # secondary fixture sanity signal — never a tight one-frame gate on this value.
+        expected_container = result.get("expected_container_duration_seconds")
+        if expected_container is None:
+            expected_container = numeric(manifest.get("expected_container_duration_seconds"))
+        measured_container = result.get("measured_audio_track_duration_seconds")
+        if _is_number(measured_container) and measured_container > 0 and expected_container is not None:
+            if abs(measured_container - expected_container) > (3.0 * CANONICAL_FRAME_SECONDS):
+                failures.append(
+                    f"container duration evidence mismatch: {tag} measured container "
+                    f"{measured_container} vs expected {expected_container} (> three frames)"
                 )
         expected_fps = parse_ratio(manifest.get("expected_source_fps"))
         measured_fps = result.get("measured_nominal_fps")
@@ -988,6 +1031,14 @@ def analyze(manifest: dict[str, Any], base_dir: Path) -> dict[str, Any]:
         "failures": failures,
         "fixture": fixture,
         "expected_duration_seconds": manifest.get("expected_duration_seconds"),
+        "expected_video_timeline_duration_seconds": manifest.get(
+            "expected_video_timeline_duration_seconds"
+        ),
+        "expected_container_duration_seconds": manifest.get(
+            "expected_container_duration_seconds"
+        ),
+        "aborted_after_index": manifest.get("aborted_after_index"),
+        "abort_reason": manifest.get("abort_reason"),
         "expected_source_fps": manifest.get("expected_source_fps"),
         "installed_app_readback": manifest.get("installed_app_readback"),
         "ab_acceptance": ab_acceptance,

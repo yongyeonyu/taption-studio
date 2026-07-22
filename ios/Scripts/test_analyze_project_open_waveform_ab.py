@@ -24,7 +24,12 @@ import unittest
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ANALYZER = REPO_ROOT / "ios/Scripts/analyze_project_open_waveform_ab.py"
 
-CANONICAL_DURATION = 1800.021333
+# Video-timeline duration (AVURLAsset.duration) — the acceptance gate value.
+CANONICAL_VIDEO_TIMELINE_DURATION = 1800.003
+# Container/audio duration — separate evidence only.
+CANONICAL_CONTAINER_DURATION = 1800.021333
+# Backward-compatible alias: the acceptance gate is the video-timeline duration.
+CANONICAL_DURATION = CANONICAL_VIDEO_TIMELINE_DURATION
 CANONICAL_FPS = "60000/1001"
 RUN_STAMP = "teststamp"
 APP_VERSION = "01.03.91"
@@ -95,6 +100,7 @@ def full_run_events(reuse_flag: str, cold: bool, index: int, *,
                     lifecycle: bool = False,
                     fps_numerator: int = 60000, fps_denominator: int = 1001,
                     duration: float = CANONICAL_DURATION,
+                    audio_track_duration: float = CANONICAL_CONTAINER_DURATION,
                     cue_count: int = 1000,
                     composition_override: int | None = None,
                     cache_identity: str = "deadbeef",
@@ -134,6 +140,11 @@ def full_run_events(reuse_flag: str, cold: bool, index: int, *,
         "media_sha256": media_sha, "subtitle_sha256": subtitle_sha,
         "subtitle_cue_count": cue_count,
         "measured_duration_seconds": duration,
+        "measured_video_timeline_duration_seconds": duration,
+        "expected_video_timeline_duration_seconds": CANONICAL_VIDEO_TIMELINE_DURATION,
+        "measured_video_track_duration_seconds": 1800.0023,
+        "measured_audio_track_duration_seconds": audio_track_duration,
+        "expected_container_duration_seconds": CANONICAL_CONTAINER_DURATION,
         "measured_nominal_fps": f"{fps_numerator}/{fps_denominator}",
         "measured_nominal_fps_numerator": fps_numerator,
         "measured_nominal_fps_denominator": fps_denominator,
@@ -265,7 +276,9 @@ def build_manifest(tmp: Path, *, media_bytes: bytes, srt_bytes: bytes,
         "expected_media_sha256": expected_media_sha,
         "expected_subtitle_sha256": expected_srt_sha,
         "expected_subtitle_count": expected_cue_count,
-        "expected_duration_seconds": CANONICAL_DURATION,
+        "expected_duration_seconds": CANONICAL_VIDEO_TIMELINE_DURATION,
+        "expected_video_timeline_duration_seconds": CANONICAL_VIDEO_TIMELINE_DURATION,
+        "expected_container_duration_seconds": CANONICAL_CONTAINER_DURATION,
         "expected_source_fps": CANONICAL_FPS,
         "expected_app_version": APP_VERSION,
         "expected_app_build": APP_BUILD,
@@ -422,6 +435,35 @@ class ProjectOpenWaveformABAnalyzerTests(unittest.TestCase):
             result = run_analyzer(manifest)
             self.assertEqual(result.returncode, 1)
             self.assertIn("duration mismatch", result.stderr)
+
+    def test_video_timeline_duration_accepted_though_distinct_from_container(self) -> None:
+        # Regression for the rev14 conflation: the measured video-timeline duration
+        # (1800.003) must PASS against the expected video-timeline (1800.003) even
+        # though it differs from the container/audio duration (1800.021333) by MORE
+        # than one frame. The old gate compared the video-timeline value against the
+        # container value and failed one frame short.
+        self.assertGreater(
+            abs(CANONICAL_VIDEO_TIMELINE_DURATION - CANONICAL_CONTAINER_DURATION),
+            1001.0 / 60000.0,
+            "test fixture must have the two durations differ by > one frame",
+        )
+        with tempfile.TemporaryDirectory() as d:
+            manifest = self._base(Path(d))
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            self.assertNotIn("duration mismatch", result.stderr)
+
+    def test_container_duration_evidence_wildly_off_fails_closed(self) -> None:
+        # The container/audio duration is recorded as separate evidence and
+        # cross-checked within a tolerant multi-frame bound; a value wildly off
+        # (a wrong fixture) still fails closed.
+        with tempfile.TemporaryDirectory() as d:
+            def mutator(index, reuse_flag, cold):
+                return {"audio_track_duration": 1700.0} if index == 5 else {}
+            manifest = self._base(Path(d), run_mutator=mutator)
+            result = run_analyzer(manifest)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("container duration evidence mismatch", result.stderr)
 
     def test_fps_mismatch_fails_closed(self) -> None:
         with tempfile.TemporaryDirectory() as d:

@@ -68,7 +68,16 @@ fi
 # so an override cannot make a live device run pass on the wrong media.
 CANONICAL_MEDIA_SHA256="${CANONICAL_MEDIA_SHA256:-230239ebfb408d04ba1fae3edc15e64818448d9f606937b3742b2ff8ed350dae}"
 CANONICAL_SUBTITLE_SHA256="${CANONICAL_SUBTITLE_SHA256:-24e8386eaa6b9643cb17ff4f5d46378ac7393756e408bbb5d92100a59c30c82d}"
-CANONICAL_DURATION_SECONDS="${CANONICAL_DURATION_SECONDS:-1800.021333}"
+# Two DISTINCT durations of the canonical fixture, kept as separate expectations:
+#   * video-timeline = AVURLAsset.duration (what the app's NLE timeline uses) —
+#     the analyzer's duration acceptance gate matches THIS value,
+#   * container/audio = the container/audio duration (~0.018s longer) — recorded as
+#     separate evidence, not the acceptance gate.
+# CANONICAL_DURATION_SECONDS is retained as a backward-compatible alias for the
+# video-timeline value so existing callers keep working.
+CANONICAL_VIDEO_TIMELINE_DURATION_SECONDS="${CANONICAL_VIDEO_TIMELINE_DURATION_SECONDS:-${CANONICAL_DURATION_SECONDS:-1800.003}}"
+CANONICAL_CONTAINER_DURATION_SECONDS="${CANONICAL_CONTAINER_DURATION_SECONDS:-1800.021333}"
+CANONICAL_DURATION_SECONDS="$CANONICAL_VIDEO_TIMELINE_DURATION_SECONDS"
 CANONICAL_SUBTITLE_COUNT="${CANONICAL_SUBTITLE_COUNT:-1000}"
 CANONICAL_SOURCE_FPS="${CANONICAL_SOURCE_FPS:-60000/1001}"
 
@@ -252,6 +261,11 @@ SUBTITLE_FILENAME="canonical.srt"
 # its paired warm launch, so the warm reuses the cold's freshly staged remote
 # namespace with no rebuild/reinstall.
 LAUNCH_COUNT=$(printf '%s' "$PLAN_JSON" | python3 -c 'import sys,json; print(len(json.load(sys.stdin)))')
+# rev15 gate 4: abort the matrix on the FIRST failed in-app completion / precondition
+# so a real FAIL does not keep re-copying the ~1.86 GB cold fixture for the remaining
+# launches. Empty until an abort actually happens.
+ABORTED_INDEX=""
+ABORT_REASON=""
 for ((i = 0; i < LAUNCH_COUNT; i++)); do
   row=$(printf '%s' "$PLAN_JSON" | python3 -c 'import sys,json; print(json.dumps(json.load(sys.stdin)['"$i"']))')
   index=$(printf '%s' "$row" | python3 -c 'import sys,json;print(json.load(sys.stdin)["index"])')
@@ -380,6 +394,43 @@ json.dump({
     "actual_execution": execution,
 }, open(dest, "w"), indent=2)
 PY
+
+  # rev15 gate 4: read this launch's ACTUAL in-app completion status from its
+  # collected proof log. A precondition failure returns early WITHOUT a completion
+  # event (status "absent"); an honest FAIL emits status "failed". Either — or a
+  # nonzero host launch exit — aborts the remaining launches immediately, BEFORE the
+  # next cold launch re-stages the ~1.86 GB fixture. The per-run terminate/meta
+  # evidence already written above is preserved; the manifest + analyzer still run
+  # over what was collected so the FAIL is explicit rather than silently truncated.
+  completion_status=$(python3 - "$run_log_dest" <<'PY'
+import json, sys
+status = "absent"
+try:
+    with open(sys.argv[1]) as handle:
+        for line in handle:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                obj = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if obj.get("event") == "beta_device_test_completed":
+                status = obj.get("status", "absent")
+except OSError:
+    pass
+print(status)
+PY
+)
+  printf 'result index=%s launch_exit=%s completion=%s\n' \
+    "$index" "$launch_status" "$completion_status" >> "$COMMANDS_LOG"
+  if [[ "$launch_status" != "0" || "$completion_status" != "ok" ]]; then
+    ABORTED_INDEX="$index"
+    ABORT_REASON="launch_exit=$launch_status,completion=$completion_status"
+    echo "Run $index FAILED ($ABORT_REASON). Aborting the remaining launches before the next cold ~1.86 GB fixture copy (rev15 gate 4)." >&2
+    printf 'aborted after index=%s reason=%s\n' "$ABORTED_INDEX" "$ABORT_REASON" >> "$COMMANDS_LOG"
+    break
+  fi
 done
 
 # ---- Manifest + automatic analysis -----------------------------------------
@@ -409,12 +460,14 @@ python3 - "$MANIFEST_PATH" "$PLAN_JSON" "$CANONICAL_MEDIA_PATH" "$CANONICAL_SUBT
   "$CANONICAL_MEDIA_SHA256_ACTUAL" "$CANONICAL_SUBTITLE_SHA256_ACTUAL" \
   "$OUTPUT_DIR" "$RUN_STAMP" "$EXPECTED_APP_VERSION" "$EXPECTED_APP_BUILD" \
   "$EXPECTED_COMMIT_SHA" "$INSTALLED_APP_READBACK_PATH" "$BUNDLE_ID_FOR_READBACK" \
-  "$INSTALLED_APP_READBACK_PARSED_PATH" <<'PY'
+  "$INSTALLED_APP_READBACK_PARSED_PATH" "$CANONICAL_CONTAINER_DURATION_SECONDS" \
+  "$ABORTED_INDEX" "$ABORT_REASON" <<'PY'
 import json, os, sys
 (dest, plan_json, media_path, subtitle_path, media_sha, subtitle_sha,
  duration, cue_count, fps, media_sha_actual, subtitle_sha_actual,
  output_dir, run_stamp, app_version, app_build, commit_sha,
- readback_path, bundle_id, readback_parsed_path) = sys.argv[1:20]
+ readback_path, bundle_id, readback_parsed_path,
+ container_duration, aborted_index, abort_reason) = sys.argv[1:23]
 plan = json.loads(plan_json)
 # The pinned canonical hashes and the freshly recomputed hashes must agree, or the
 # fixture on disk is not the immutable canonical media the analyzer expects.
@@ -477,8 +530,17 @@ json.dump({
     "expected_media_sha256": media_sha,
     "expected_subtitle_sha256": subtitle_sha,
     "expected_subtitle_count": int(cue_count),
+    # Video-timeline duration (AVURLAsset.duration) — the acceptance gate value.
+    # `expected_duration_seconds` stays as the analyzer's primary gate key.
     "expected_duration_seconds": float(duration),
+    "expected_video_timeline_duration_seconds": float(duration),
+    # Container/audio duration — separate evidence, not the acceptance gate.
+    "expected_container_duration_seconds": float(container_duration),
     "expected_source_fps": fps,
+    # rev15 gate 4: if the runner aborted the matrix on a failed launch, record it so
+    # the FAIL is explicit (the analyzer still fails closed on the missing run logs).
+    "aborted_after_index": int(aborted_index) if aborted_index else None,
+    "abort_reason": abort_reason or None,
     "expected_app_version": app_version,
     "expected_app_build": app_build,
     "expected_commit_sha": commit_sha,

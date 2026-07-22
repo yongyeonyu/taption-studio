@@ -12,9 +12,20 @@ enum BuildInfo {
     /// is `compiledCommitSHA`, injected into the built artifact at build time.
     static let commitSHA = "e0330e347"
 
-    /// Human-readable build generation tag (bumped every substantive push). Lets
-    /// the owner confirm at a glance whether the installed build is current.
-    static let buildTag = "PR19 rev13 close rev12 false-proof gates"
+    /// Human-readable build generation tag. ARTIFACT-DERIVED and generic so it can
+    /// never drift out of sync with the build the way a hand-typed revision string
+    /// does: rev14 shipped a binary whose literal still read "rev13". It is composed
+    /// from the compiled artifact's own version / build number (read from the bundle
+    /// Info.plist) and the short form of the artifact-injected commit SHA — NOT the
+    /// `commitSHA` source pin above, and never a manually bumped revision label. It
+    /// is therefore identity evidence, not an acceptance signal (the exact-SHA gate
+    /// still binds `compiledCommitSHA`).
+    static var buildTag: String {
+        let shortSHA = compiledCommitSHA.isEmpty
+            ? "unstamped"
+            : String(compiledCommitSHA.prefix(9))
+        return "Taption \(AppVersion.bundleShortVersion) (\(AppVersion.bundleBuildNumber)) \(shortSHA)"
+    }
 
     /// Date this build tag was set (yyyy-MM-dd), for quick staleness checks.
     static let sourceDate = "2026-07-22"

@@ -69,12 +69,14 @@ python3 - "$REPORT_DIR/beta-device-test.jsonl" "$renabled" "$comp" "$src" "$outc
   "${AB_EXPECTED_APP_VERSION:-}" "${AB_EXPECTED_APP_BUILD:-}" "${AB_EXPECTED_COMMIT_SHA:-}" \
   "${AB_EXPECTED_MEDIA_SHA256:-}" "${AB_EXPECTED_SUBTITLE_SHA256:-}" \
   "${TAPTION_BETA_DEVICE_TEST_HOST_RUN_INDEX:-0}" \
-  "${TAPTION_BETA_DEVICE_TEST_HOST_NAMESPACE:-ns}" "$e2e" <<'PY'
+  "${TAPTION_BETA_DEVICE_TEST_HOST_NAMESPACE:-ns}" "$e2e" \
+  "${AB_FAKE_COMPLETION_FAIL_INDEX:-}" <<'PY'
 import json, sys
 (dest, renabled, comp, src, outcome, csource, lifecycle, run_id, flag_raw,
  app_version, app_build, commit_sha, media_sha, subtitle_sha, host_index,
- namespace, e2e) = sys.argv[1:18]
+ namespace, e2e, completion_fail_index) = sys.argv[1:19]
 comp=int(comp); src=int(src); e2e=int(e2e)
+completion_failed = (completion_fail_index != "" and host_index == completion_fail_index)
 # Cold and its paired warm share a namespace, so a namespace-derived cache identity
 # agrees within a pair (as a real reused staged fixture would).
 cache_identity = "ident-" + namespace
@@ -91,7 +93,12 @@ ev=[{"event":"nle_waveform_decode_counts","reason":"waveform_visible",
   "host_run_index":host_index,"app_version":app_version,"app_build":app_build,"commit_sha":commit_sha,
   "reuse_flag_requested":flag_raw,
   "media_sha256":media_sha,"subtitle_sha256":subtitle_sha,"subtitle_cue_count":1000,
-  "measured_duration_seconds":1800.021333,"measured_nominal_fps":"60000/1001",
+  "measured_duration_seconds":1800.003,"measured_video_timeline_duration_seconds":1800.003,
+  "expected_video_timeline_duration_seconds":1800.003,
+  "measured_video_track_duration_seconds":1800.0023,
+  "measured_audio_track_duration_seconds":1800.021333,
+  "expected_container_duration_seconds":1800.021333,
+  "measured_nominal_fps":"60000/1001",
   "measured_nominal_fps_numerator":60000,"measured_nominal_fps_denominator":1001,"clip_count":3},
  {"event":"project_open_player_ready","wall_ms":420.0,"run_id":run_id},
  {"event":"project_open_waveform_visible","wall_ms":1400.0,"run_id":run_id},
@@ -110,7 +117,10 @@ if lifecycle=="1":
        "waveform_state":"loaded 172800 peaks 5 cache levels","cache_source":csource},
       {"event":"app_will_terminate","run_id":run_id,"player_present_after_terminate":False,
        "clip_count_after_terminate":0,"status":"ok"}]
-ev.append({"event":"beta_device_test_completed","status":"ok","failure_count":0,
+ev.append({"event":"beta_device_test_completed",
+           "status":"failed" if completion_failed else "ok",
+           "failure_count":1 if completion_failed else 0,
+           "failures":"duration_out_of_tolerance:1800.999" if completion_failed else "",
            "run_id":run_id,"session_id":"S-"+run_id})
 open(dest,"w").write("\n".join(json.dumps(e) for e in ev)+"\n")
 PY
@@ -322,6 +332,56 @@ class ProjectOpenWaveformABLiveDriverTests(unittest.TestCase):
             report = json.loads((out / "analysis.json").read_text())
             self.assertFalse(report["pass"])
             self.assertTrue(any("launch failure" in f for f in report["failures"]))
+
+    def test_live_runner_aborts_on_in_app_completion_fail(self) -> None:
+        # rev15 gate 4: a failed in-app completion (host launch exit 0, in-app
+        # status "failed" — the exact rev14 scenario) aborts the matrix immediately,
+        # so the remaining launches — including the next cold ~1.86 GB fixture copy —
+        # never run. Terminate/meta evidence for the launches that DID run is
+        # preserved and the analysis still fails closed.
+        with tempfile.TemporaryDirectory() as d:
+            completed, out = drive_live(Path(d), extra_env={"AB_FAKE_COMPLETION_FAIL_INDEX": "3"})
+            invocations = (Path(d) / "invocations.log").read_text().splitlines()
+            self.assertEqual(len(invocations), 3, completed.stderr + completed.stdout)
+            # Only runs 1..3 launched; 4..12 (including the next cold stage) did not.
+            for i in range(1, 4):
+                self.assertTrue((out / f"run-{i}.jsonl").exists(), f"run-{i}.jsonl")
+            for i in range(4, 13):
+                self.assertFalse((out / f"run-{i}.jsonl").exists(), f"run-{i} should not have launched")
+            manifest = json.loads((out / "manifest.json").read_text())
+            self.assertEqual(manifest["aborted_after_index"], 3)
+            self.assertIn("completion=failed", manifest["abort_reason"])
+            # Terminate evidence for the launches that ran is preserved.
+            for i in range(1, 4):
+                meta = json.loads((out / f"run-{i}.meta.json").read_text())
+                self.assertEqual(meta["host_terminate"]["status"], "terminated", meta)
+            # The analysis fails closed (missing runs 4..12) and echoes the abort.
+            report = json.loads((out / "analysis.json").read_text())
+            self.assertFalse(report["pass"])
+            self.assertEqual(report["aborted_after_index"], 3)
+
+    def test_live_runner_aborts_before_next_cold_stage(self) -> None:
+        # Failing a cold launch must stop BEFORE the next cold launch stages fresh
+        # media: exactly one cold staged before the failed one, none after.
+        with tempfile.TemporaryDirectory() as d:
+            # Index 1 is the build + first off_cold; failing it aborts before index 3
+            # (the next cold rep2 stage).
+            _, out = drive_live(Path(d), extra_env={"AB_FAKE_COMPLETION_FAIL_INDEX": "1"})
+            staged = [json.loads((out / f"run-{i}.meta.json").read_text())
+                      for i in range(1, 13) if (out / f"run-{i}.meta.json").exists()]
+            self.assertEqual([m["index"] for m in staged], [1])
+            self.assertTrue(bool(staged[0]["actual_execution"]["staged_media"]))
+
+    def test_live_runner_does_not_abort_on_all_ok(self) -> None:
+        # Control: with no injected failure the runner never aborts; all 12 launch.
+        with tempfile.TemporaryDirectory() as d:
+            completed, out = drive_live(Path(d))
+            self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
+            invocations = (Path(d) / "invocations.log").read_text().splitlines()
+            self.assertEqual(len(invocations), 12)
+            manifest = json.loads((out / "manifest.json").read_text())
+            self.assertIsNone(manifest["aborted_after_index"])
+            self.assertIsNone(manifest["abort_reason"])
 
     def test_live_runner_forwards_host_identity_env(self) -> None:
         # The runner must forward the unique per-launch host identity AND the
