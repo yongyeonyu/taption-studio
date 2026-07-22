@@ -258,6 +258,8 @@ extension ContentViewModel {
 
         editingLatencyVideoStatePublishCount = 0
         editingLatencyMidScrubVideoStatePublishCount = 0
+        editingLatencySelectedSubtitlePublishCount = 0
+        editingLatencySelectedNLEClipPublishCount = 0
         outcomes.append(await executeEditingLatencyCase(
             caseID: "D2",
             name: "Timeline navigation scrub drag",
@@ -266,7 +268,12 @@ extension ContentViewModel {
             additionalFieldsProvider: {
                 [
                     "mid_scrub_video_state_publish_count": .int(self.editingLatencyMidScrubVideoStatePublishCount),
-                    "step1_mid_scrub_publish_contract_passed": .bool(self.editingLatencyMidScrubVideoStatePublishCount == 0)
+                    "step1_mid_scrub_publish_contract_passed": .bool(self.editingLatencyMidScrubVideoStatePublishCount == 0),
+                    // D2 (ordinary detailed navigation) is NOT deferred: live
+                    // selection semantics are retained. Reported to prove the D3
+                    // gate did not regress detailed-navigation live selection.
+                    "mid_drag_selected_subtitle_publish_count": .int(self.editingLatencySelectedSubtitlePublishCount),
+                    "mid_drag_selected_nle_clip_publish_count": .int(self.editingLatencySelectedNLEClipPublishCount)
                 ]
             },
             configuration: configuration,
@@ -281,6 +288,9 @@ extension ContentViewModel {
 
         editingLatencyVideoStatePublishCount = 0
         editingLatencyMidScrubVideoStatePublishCount = 0
+        editingLatencySelectedSubtitlePublishCount = 0
+        editingLatencySelectedNLEClipPublishCount = 0
+        editingLatencyOverviewDeferredSelectionSuppressedCount = 0
         outcomes.append(await executeEditingLatencyCase(
             caseID: "D3",
             name: "Global canvas scrub",
@@ -289,7 +299,19 @@ extension ContentViewModel {
             additionalFieldsProvider: {
                 [
                     "mid_scrub_video_state_publish_count": .int(self.editingLatencyMidScrubVideoStatePublishCount),
-                    "step1_mid_scrub_publish_contract_passed": .bool(self.editingLatencyMidScrubVideoStatePublishCount == 0)
+                    "step1_mid_scrub_publish_contract_passed": .bool(self.editingLatencyMidScrubVideoStatePublishCount == 0),
+                    // D3 selection fan-out contract: during 36 intermediate overview
+                    // ticks, root selection (subtitle + NLE clip) must not publish;
+                    // the leaf playhead still tracks every input. The suppressed
+                    // count is the before/after evidence that the gate did work
+                    // rather than there being nothing to publish.
+                    "mid_drag_selected_subtitle_publish_count": .int(self.editingLatencySelectedSubtitlePublishCount),
+                    "mid_drag_selected_nle_clip_publish_count": .int(self.editingLatencySelectedNLEClipPublishCount),
+                    "overview_deferred_selection_suppressed_count": .int(self.editingLatencyOverviewDeferredSelectionSuppressedCount),
+                    "d3_root_selection_publish_contract_passed": .bool(
+                        self.editingLatencySelectedSubtitlePublishCount == 0
+                            && self.editingLatencySelectedNLEClipPublishCount == 0
+                    )
                 ]
             },
             configuration: configuration,

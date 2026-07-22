@@ -937,6 +937,16 @@ extension ContentViewModel {
               syncedClipID != selectedNLEClipID else {
             return false
         }
+        // D3: during an intermediate global-canvas overview drag tick the
+        // selected clip is a deferred-until-release root publish. The computed
+        // synced clip is discarded here; the release tick republishes the final
+        // clip once through this same path with the flag cleared.
+        if isDeferringGlobalCanvasOverviewSelectionPublication {
+            #if DEBUG
+            editingLatencyOverviewDeferredSelectionSuppressedCount += 1
+            #endif
+            return false
+        }
         selectedNLEClipID = syncedClipID
         return true
     }

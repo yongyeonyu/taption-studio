@@ -178,6 +178,20 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 - Third fix gate: bound `TimelineViewportCanvas` body-evaluation cascades and
   repeat C2/H1/H2 CPU/frame-health measurements. Keep the current matrix as the
   pre-fix baseline.
+- D3 global-canvas overview drag: the mid-scrub root fan-out was NOT `videoState`
+  (already `0`, confirmed by `editingLatencyMidScrubVideoStatePublishCount`) but
+  two selection publishes — `selectedNLEClipID` and `selectedSubtitleID` — leaked
+  by `previewTimelinePosition`/`seek` ahead of the existing overview defer. Bounded
+  fix: one gesture-scoped `isDeferringGlobalCanvasOverviewSelectionPublication`
+  flag gates both root publish points during an intermediate overview tick and
+  clears on the same synchronous call; release publishes each selection once
+  through the unchanged path. Source proof (branch
+  `kpd/d3-global-canvas-selection-defer`, off `4230b0182`): focused
+  `GlobalCanvasOverviewSelectionDeferralTests` `6/6`, adjacent playback-selection
+  `10/10`, `git diff --check` / `validate_version` / generic arm64 build all PASS
+  in foreground. Detailed navigation (D2) live selection unchanged. Device leaf
+  p95 / body-count A/B remains Dex's USB iPad gate. Evidence:
+  `docs/validation_evidence/d3_global_canvas_selection_fanout_20260722.md`.
 - Physical XCUI initialization timed out twice before test execution. Real
   portrait waveform scrub, boundary drag, typing and high-speed-camera
   finger-to-photon proof remain OPEN.

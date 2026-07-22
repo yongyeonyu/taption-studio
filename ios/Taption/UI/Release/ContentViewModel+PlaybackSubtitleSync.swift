@@ -573,6 +573,18 @@ extension ContentViewModel {
             pendingPlaybackSelectionSyncID = nil
             return "unchanged"
         }
+        // D3: during an intermediate global-canvas overview drag tick the
+        // active-subtitle selection is a deferred-until-release root publish.
+        // Do not publish and do not arm the playback pending mechanism (no
+        // cross-tick state) — the release tick republishes the final selection
+        // once through the normal path with the flag cleared. Projection and
+        // marker bookkeeping in `syncPlaybackActiveSubtitleIfNeeded` still runs.
+        if isDeferringGlobalCanvasOverviewSelectionPublication {
+            #if DEBUG
+            editingLatencyOverviewDeferredSelectionSuppressedCount += 1
+            #endif
+            return "deferred_global_canvas_overview"
+        }
         guard shouldDeferPlaybackSelectionSync else {
             selectedSubtitleID = selectionID
             pendingPlaybackSelectionSyncID = nil

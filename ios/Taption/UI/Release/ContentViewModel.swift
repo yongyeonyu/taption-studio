@@ -307,7 +307,13 @@ final class ContentViewModel: ObservableObject {
             invalidatePlayheadSnapCandidateCache(defersDuringActivePlayback: true)
         }
     }
-    @Published var selectedNLEClipID: String?
+    @Published var selectedNLEClipID: String? {
+        didSet {
+            #if DEBUG
+            editingLatencySelectedNLEClipPublishCount += 1
+            #endif
+        }
+    }
     @Published var nleTimelinePrimaryFPS: Double
     @Published var videoCanvasDisplaySettings: VideoCanvasDisplaySettings
     @Published var subtitles: [SubtitleSegment] {
@@ -343,9 +349,23 @@ final class ContentViewModel: ObservableObject {
     var playbackVisualActivationTask: Task<Void, Never>?
     var silentVideoState: VideoPresentationState
     var playbackSwiftUIPublishEventCount = 0
+    /// D3 global-canvas overview drag: while set, the two root selection publish
+    /// points (`syncSelectedNLEClipWithPlayhead` → `selectedNLEClipID`,
+    /// `applyPlaybackSelectionSyncIfNeeded` → `selectedSubtitleID`) suppress
+    /// publication so an intermediate overview tick stays leaf-only. The leaf
+    /// playhead (`playTimePublisher`) keeps tracking every input. Set only for
+    /// the duration of an intermediate `scrubTimelineNavigation` overview tick
+    /// and cleared on the same synchronous call; the release tick clears it so
+    /// the final selection publishes exactly once through the normal path.
+    /// Waveform scrub and detailed timeline navigation never set it, so their
+    /// live selection semantics are unchanged.
+    var isDeferringGlobalCanvasOverviewSelectionPublication = false
     #if DEBUG
     var editingLatencyVideoStatePublishCount = 0
     var editingLatencyMidScrubVideoStatePublishCount = 0
+    var editingLatencySelectedSubtitlePublishCount = 0
+    var editingLatencySelectedNLEClipPublishCount = 0
+    var editingLatencyOverviewDeferredSelectionSuppressedCount = 0
     #endif
     @Published var videoState: VideoPresentationState {
         didSet {
@@ -437,6 +457,9 @@ final class ContentViewModel: ObservableObject {
     @Published var isPlayheadSnapped: Bool = false
     @Published var selectedSubtitleID: UUID? {
         didSet {
+            #if DEBUG
+            editingLatencySelectedSubtitlePublishCount += 1
+            #endif
             if selectedSubtitleID != oldValue {
                 pendingPlaybackSelectionSyncID = nil
             }
