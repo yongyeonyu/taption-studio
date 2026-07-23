@@ -114,6 +114,18 @@
   - `ios/Taption/Core/Codecs/`
   - route-owner scaffold is implemented; current codec routing lives here
 
+### SpeakerRecognitionOwner
+- `ios/Taption/Core/Release/Speech/SpeakerDiarization.swift`
+  - data contracts and on-device acoustic window clustering
+- `ios/Taption/Core/Release/Speech/SpeakerDiarizationAudioExtractor.swift`
+  - AVFoundation 16 kHz mono PCM extraction
+- `ios/Taption/Core/Release/Speech/SpeakerDiarizationSubtitleAssembler.swift`
+  - speaker assignment and editable two-line dialogue assembly
+- `ios/Taption/UI/Release/ContentViewModel+SpeakerDiarization.swift`
+  - task lifecycle, progress, stale-result rejection and document commit
+- `ios/Taption/test/BetaDeviceTestRunner+SpeakerDiarization.swift`
+  - connected-device 30-minute / 1,000-cue proof plan
+
 ## Tests By Topic
 
 ### C1 Baseline UX
@@ -150,6 +162,9 @@
 ### C7 Codec Route
 - `ios/TaptionTests/Core/VideoPlaybackCodecRegistrationTests.swift`
 - `ios/TaptionTests/Core/Export/BurnedSubtitleVideoEncodingPolicyTests.swift`
+
+### Speaker Recognition
+- `ios/TaptionTests/Core/Speech/SpeakerDiarizationTests.swift`
 
 ## Reference Commands
 ```bash

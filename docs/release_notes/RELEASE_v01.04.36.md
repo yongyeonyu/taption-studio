@@ -1,8 +1,18 @@
-# Taption 01.04.35 (467)
+# Taption 01.04.36 (468)
 
-- Release app version: `01.04.35`
-- Document version: `01.04.35-ios`
-- App build number: `467`
+- Release app version: `01.04.36`
+- Document version: `01.04.36-ios`
+- App build number: `468`
+
+## Speaker-recognition ownership cleanup
+
+- Splits the 896-line mixed speaker source into focused acoustic clustering,
+  AVFoundation PCM extraction and editable subtitle-assembly owners without
+  changing their public types or behavior.
+- Moves the 30-minute connected-device speaker plan out of the general video
+  analysis runner and records the new ownership in `CODEMAP.md`.
+- Consolidates duplicated duration and nominal-FPS loading used by both device
+  plans into one metadata helper.
 
 ## On-device speaker-recognition quality
 
@@ -161,6 +171,18 @@
 
 ## Validation
 
+- Version, editable-language catalog and generic iOS build validation pass for
+  `01.04.36 (468)`.
+- Connected-iPad focused speaker and test-console suites pass `40/40` after
+  the owner split.
+- The refactored physical `speaker_diarization` plan again passes `3/3` over
+  the 30-minute / 1,000-cue fixture in 97.67 seconds, producing the identical
+  two speakers, 212 two-line dialogues, 788 output rows and exact
+  `0.0...1799.7` timing envelope as the pre-refactor run.
+- Installed-app readback is `01.04.36 (468)`. Current-session artifacts are
+  `ios/Reports/OptimizationStage6-SpeakerRefactor-Focused-iPad-010436.xcresult`
+  and
+  `ios/Reports/BetaDeviceTest/20260724T-stage6-speaker-refactor-30m1000-010436/`.
 - Version, editable-language catalog, 30-minute / 1,000-cue local fixture and
   generic iOS build validation pass for `01.04.35 (467)`.
 - Connected-iPad focused speaker and test-console suites pass `40/40` on iPad

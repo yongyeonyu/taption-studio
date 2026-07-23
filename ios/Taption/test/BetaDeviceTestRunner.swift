@@ -2739,6 +2739,29 @@ extension ContentViewModel {
         }
     }
 
+    func betaDeviceTestMediaMetadata(
+        for configuration: BetaDeviceTestConfiguration
+    ) async -> (duration: TimeInterval, sourceFPS: Double) {
+        let sourceAsset = Self.previewAsset(for: configuration.mediaURL)
+        var duration = configuration.duration
+        if let loadedDuration = try? await sourceAsset.load(.duration) {
+            let seconds = CMTimeGetSeconds(loadedDuration)
+            if seconds.isFinite && seconds > 0 {
+                duration = seconds
+            }
+        }
+        var sourceFPS = 30.0
+        if let sourceTracks = try? await sourceAsset.loadTracks(withMediaType: .video),
+           let sourceTrack = sourceTracks.first,
+           let loadedNominalFPS = try? await sourceTrack.load(.nominalFrameRate) {
+            let nominalFPS = Double(loadedNominalFPS)
+            if nominalFPS.isFinite && nominalFPS > 0 {
+                sourceFPS = nominalFPS
+            }
+        }
+        return (duration, sourceFPS)
+    }
+
     nonisolated static func betaDeviceTestFlag(
         _ key: String,
         in environment: [String: String],
