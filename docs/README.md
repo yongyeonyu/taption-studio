@@ -17,12 +17,14 @@ This index is the eighth core document.
 
 ## On-demand inputs
 
-`product_behavior/`, `speech_stt/`, `design/` and machine-readable
-`validation_evidence/` files are opened only when the current task directly
-touches those areas. They are not bootstrap material.
+`product_behavior/`, `speech_stt/`, `design/` and referenced machine-readable
+compatibility, licensing or release-input fixtures in `validation_evidence/`
+are opened only when the current task directly touches those areas. They are
+not bootstrap material.
 
 Generated build, test, device and runtime artifacts belong under
-`ios/Reports/`.
+`ios/Reports/`; dated run evidence and generated snapshots do not belong in
+`docs/`.
 
 ## History
 

@@ -14,6 +14,15 @@
 - Consolidates duplicated duration and nominal-FPS loading used by both device
   plans into one metadata helper.
 
+## Repository documentation hygiene
+
+- Removes 24 unreferenced dated run-evidence snapshots from `docs/`; current
+  build, test, device and runtime artifacts remain under ignored
+  `ios/Reports/`.
+- Retains referenced compatibility fixtures and current licensing or release
+  inputs, and clarifies that only those machine-readable inputs belong in the
+  on-demand documentation tree.
+
 ## On-device speaker-recognition quality
 
 - Replaces whole-subtitle acoustic averaging with license-clean, fully
