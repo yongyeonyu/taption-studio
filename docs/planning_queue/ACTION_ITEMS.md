@@ -111,6 +111,31 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 - current completed-proof baseline:
   `docs/validation_evidence/current_candidate_proof_v01.01.65.md`
 
+## Rescued phase feature re-integration onto main (rescue/phase*) — 2026-07-23
+
+Queued implementation workstream (owner: Dex); not a Priority-1 device gate — sequence at owner discretion. On 2026-07-23 the 9 un-merged phase feature tips (orphaned when an old kpd-main was reset to `b856d766a`) were recovered from dangling objects into `rescue/phase*` local branches (GC-safe). **None of these 9 are in main**; phase1/2/6 already landed and are excluded. All bases are 2026-07-16 while main is now `01.04.03` (the rev418–431 NLE overhaul + PR#14–18 + FCP bundle export sit in between).
+
+**Principle: do not merge/rebase these stale branches.** Re-graft each phase's net diff (`base..tip`) onto the then-current main as a small, verified, independently revertible landing.
+
+| phase | rescue branch | tip | base | commits | tier · area |
+|---|---|---|---|---|---|
+| phase15 | `rescue/phase15` | `e16f53037` | `56fc2dd7a` | 1 | A · release-readiness doc |
+| phase14 | `rescue/phase14` | `19b66d31e` | `56fc2dd7a` | 4 | A · TTS N1–N13 (Core/Release) |
+| phase11 | `rescue/phase11` | `6c818010d` | `eca81db11` | 5 | A · diarization FluidAudio J1–J6 |
+| phase10 | `rescue/phase10` | `525737612` | `eca81db11` | 4 | A · Batch Studio A2/A3 |
+| phase8 | `rescue/phase8` | `cf12b5438` | `eca81db11` | 7 | B · speech R1–R8 |
+| phase3 | `rescue/phase3` | `b4b46031c` | `56fc2dd7a` | 7 | B · lasso/translate buttons |
+| phase4 | `rescue/phase4` | `ded57196d` | `044709fec` | 1 | B · search/chapter/presets |
+| phase5 | `rescue/phase5` | `6077d5a8d` | `eca81db11` | 1 | C · clip/subtitle move I1–I6 |
+| phase12 | `rescue/phase12` | `f36f49095` | `eca81db11` | 6 | C · storage/sync T1/Q8/Q3/Q5/Q6 |
+
+Order (low-collision first → architecture-collision last):
+- **Tier A** (isolated, Core-heavy): phase10 → phase11 → phase14 → phase15. Do phase10 before phase8-R4 / phase14-N12 (Batch Studio queue inheritance).
+- **Tier B** (editor UI, shared-file conflicts): phase8 (engine isolated, UI/Release wiring conflicts), phase3, phase4. **phase3/4 already have partial grafts in main** (A4/A5/Q7 buttons; search/chapter wiring) — diff vs main and re-land only the missing parts (lasso, English translate, full style presets).
+- **Tier C** (design review before porting): phase5 vs the rev418–431 NLE/clip overhaul; phase12 vs rev430 project-bundle/sidecar + PR#17 project format + rev431 media relocation.
+
+Per-phase recipe: `b=$(git merge-base rescue/phaseN main); git worktree add /tmp/reland-phaseN main && cd /tmp/reland-phaseN && git cherry-pick $b..rescue/phaseN` → resolve shared-file conflicts to the current architecture → build + focused test + device verify → one small commit/PR + release patch/build bump per landing. Serialize landings (main advances continuously; re-graft onto then-current main each time; serial builds per disk-pressure policy). Keep `rescue/*` local branches until each phase lands.
+
 ## Priority 1 — current-session device inputs
 
 ### Owner-reported project reopen, waveform/global-canvas and long-video clip-cut batch — 2026-07-22
