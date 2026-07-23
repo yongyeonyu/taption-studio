@@ -12,14 +12,14 @@ struct HelpContentTests {
     // 6 merged categories (+2 legal = 8) so the topic list displays compactly.
     @Test func helpTopicsStayUniqueAndOrdered() async throws {
         let expectedTopics = [
-            "1. 시작하기: 열고 재생하기",
-            "2. 타임라인 이동과 확대",
-            "3. 자막 편집과 단축키",
-            "4. 클립과 컷 편집",
-            "5. 음성 인식과 영상 분석",
-            "6. 스타일과 내보내기",
+            "1. Get Started: Open and Play",
+            "2. Navigate and Zoom the Timeline",
+            "3. Edit Subtitles and Shortcuts",
+            "4. Edit Clips and Cuts",
+            "5. Speech Recognition and Video Analysis",
+            "6. Style and Export",
             "Privacy Policy",
-            "Open Source Notices"
+            "Open Source Licenses"
         ]
 
         #expect(HelpContent.topicTitles == expectedTopics)
@@ -107,7 +107,7 @@ struct HelpContentTests {
         }
     }
 
-    // Every topic must carry both Korean (authoring base) and English text so no
+    // Every topic must carry both English (authoring base) and Korean text so no
     // string is left half-localized after the reorganization.
     @Test func everyHelpTopicHasBothKoreanAndEnglishText() async throws {
         let koreanTopics = HelpLanguage.korean.immediateLocalizedTopics(from: HelpContent.topics)
@@ -229,7 +229,10 @@ struct HelpContentTests {
     }
 
     private func topicText(_ id: String) -> String {
-        guard let topic = HelpContent.topics.first(where: { $0.id == id }) else {
+        let koreanTopics = HelpLanguage.korean.immediateLocalizedTopics(
+            from: HelpContent.topics
+        )
+        guard let topic = koreanTopics.first(where: { $0.id == id }) else {
             return ""
         }
         let slideText = topic.slides.map(\.description).joined(separator: " ")

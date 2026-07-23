@@ -300,7 +300,7 @@ struct STTRecognitionMenuButton: View {
                 showsInlineProgress: showsInlineProgress
             ) ? editorInterfaceSettings.palette.accentPrimary : nil
         )
-        .accessibilityLabel("Auto Caption")
+        .accessibilityLabel(sttMenuTitle)
         .accessibilityValue(accessibilityValue)
         .accessibilityIdentifier("button.stt_recognition")
     }
@@ -393,9 +393,9 @@ struct STTRecognitionPopupView: View {
         }
         .alert(item: $guidance) { guidance in
             Alert(
-                title: Text(guidance.title),
-                message: Text(guidance.message),
-                primaryButton: .default(Text("OK")) {
+                title: Text(appUILocalization.text(guidance.title)),
+                message: Text(appUILocalization.text(guidance.message)),
+                primaryButton: .default(Text(appUILocalization.text("OK"))) {
                     switch guidance.action {
                     case .downloadSTT1:
                         onDownloadModel()
@@ -406,7 +406,7 @@ struct STTRecognitionPopupView: View {
                     }
                 },
                 secondaryButton: guidance.action == .acknowledge
-                    ? .cancel(Text("Close"))
+                    ? .cancel(Text(appUILocalization.text("Close")))
                     : .cancel()
             )
         }
@@ -418,7 +418,7 @@ struct STTRecognitionPopupView: View {
                 Text(appUILocalization.text(key: "menu.stt", source: AppUIStrings.sttMenuTitle))
                     .font(.system(size: 17, weight: .bold))
                     .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                Text(selectedModelStatusText)
+                Text(appUILocalization.text(selectedModelStatusText))
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
                     .lineLimit(1)
@@ -433,7 +433,7 @@ struct STTRecognitionPopupView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Close")
+            .accessibilityLabel(appUILocalization.text("Close"))
             .accessibilityIdentifier("button.stt_recognition.close")
         }
     }
@@ -523,7 +523,9 @@ struct STTRecognitionPopupView: View {
             title: "Large V3 Turbo",
             subtitle: "STT2 · 632 MB",
             isSelected: false,
-            trailingText: state.isSTT2TurboInstalled ? "Downloaded" : nil,
+            trailingText: state.isSTT2TurboInstalled
+                ? appUILocalization.text("Downloaded")
+                : nil,
             isInstalled: state.isSTT2TurboInstalled,
             isDownloading: isDownloadingSTT2Turbo,
             canDownload: true,
@@ -541,7 +543,7 @@ struct STTRecognitionPopupView: View {
     private var stt2Controls: some View {
         VStack(alignment: .leading, spacing: 7) {
             Toggle(
-                "Use STT2",
+                appUILocalization.text("Use STT2"),
                 isOn: Binding(
                     get: { state.usesSTT2Candidate },
                     set: { enabled in
@@ -559,7 +561,7 @@ struct STTRecognitionPopupView: View {
             .accessibilityIdentifier("toggle.stt_popup.use_stt2")
 
             Toggle(
-                "Full STT2 Comparison",
+                appUILocalization.text("Full STT2 Comparison"),
                 isOn: Binding(
                     get: { state.usesFullSTT2Comparison },
                     set: { enabled in
@@ -607,20 +609,24 @@ struct STTRecognitionPopupView: View {
 
     private var statusPanel: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(state.detailText)
+            Text(appUILocalization.text(state.detailText))
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                 .lineLimit(2)
                 .minimumScaleFactor(0.82)
             if showsSTT2CandidateControls {
-                Text(state.compactEnsembleStatusText)
+                Text(
+                    appUILocalization.text(
+                        state.compactEnsembleStatusText
+                    )
+                )
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
             }
             if let modelVersionStatusText {
-                Text(modelVersionStatusText)
+                Text(appUILocalization.text(modelVersionStatusText))
                     .font(.system(size: 10, weight: .semibold, design: .monospaced))
                     .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
                     .lineLimit(1)
@@ -736,6 +742,7 @@ private struct STTManagedModelRow: View {
     var downloadProgress: Double? = nil
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.appUILocalization) private var appUILocalization
 
     var body: some View {
         HStack(spacing: 6) {
@@ -745,16 +752,16 @@ private struct STTManagedModelRow: View {
                         .font(.system(size: 14, weight: .bold))
                         .foregroundStyle(isSelected ? editorInterfaceSettings.palette.accentPrimary : editorInterfaceSettings.palette.secondaryText)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(title)
+                        Text(appUILocalization.text(title))
                             .font(.system(size: 12, weight: .bold))
                             .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                        Text(subtitle)
+                        Text(appUILocalization.text(subtitle))
                             .font(.system(size: 9, weight: .medium))
                             .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
                     }
                     Spacer(minLength: 2)
                     if let trailingText {
-                        Text(trailingText)
+                        Text(appUILocalization.text(trailingText))
                             .font(.system(size: 9, weight: .bold))
                             .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
                             .lineLimit(1)
@@ -850,10 +857,11 @@ private struct STTPopupCommandButton: View {
     let action: () -> Void
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.appUILocalization) private var appUILocalization
 
     var body: some View {
         Button(action: action) {
-            Label(title, systemImage: systemImage)
+            Label(appUILocalization.text(title), systemImage: systemImage)
                 .font(.system(size: 12, weight: .bold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.82)
@@ -868,7 +876,7 @@ private struct STTPopupCommandButton: View {
         }
         .buttonStyle(.plain)
         .disabled(!isEnabled)
-        .accessibilityLabel(title)
+        .accessibilityLabel(appUILocalization.text(title))
     }
 
     private var foregroundColor: Color {

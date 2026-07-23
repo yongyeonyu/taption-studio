@@ -20,6 +20,7 @@ enum TaptionDiagnosticsLogPackageBuilder {
                 "status": .string("requested")
             ]
         )
+        AutomationLogger.shared.flush()
         InteractionDiagnosticsLogger.shared.flush()
 
         let outputDirectory = TaptionTemporaryWorkspace

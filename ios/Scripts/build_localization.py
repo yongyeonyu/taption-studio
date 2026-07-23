@@ -1,49 +1,45 @@
 #!/usr/bin/env python3
-"""Compile per-language UI-string authoring JSON into runtime .strings files.
+"""Build Taption's editable Language catalog into app resources.
 
-Authoring source of truth lives under ``ios/Taption/language/<lang3>/<namespace>.json``
-where ``<lang3>`` is a 3-letter language code (kor, jpn, eng, ...). Each file:
+The authoring source of truth is ``Language/screens/*.json`` at the repository
+root.  Every entry keeps all supported languages side by side:
 
     {
-      "schemaVersion": 1,
-      "languageID": "ko",            # optional; derived from folder when absent
-      "namespace": "main.menu",
-      "entries": [
-        { "key": "menu.file", "source": "File", "target": "파일" },
-        ...
-      ]
+      "variable": "openFilesMenuTitle",
+      "source": "File",
+      "eng": "File",
+      "kor": "파일",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
     }
 
-An entry contributes up to two runtime lines to ``Resources/<lproj>.lproj/Localizable.strings``:
-  * ``"<key>" = "<target>";``     — for views that localize by stable namespaced key
-  * ``"<source>" = "<target>";``  — for views that localize by the English source string
+``source`` is the stable legacy lookup value used by existing Swift call sites.
+Owners normally edit only the three-letter language fields.  ``N/A`` is not
+shipped as visible text: the app falls back to English immediately and requests
+an on-device Apple Translation result, which is cached by catalog signature.
 
-The generator is **overlay/merge**: it starts from the existing shipped ``.strings``
-(so nothing already translated is ever dropped) and lets JSON entries add/override.
-This makes migration incremental — move one namespace at a time into JSON, regenerate,
-and the diff is exactly that namespace. Legacy ``.strings`` lines not yet migrated are
-preserved verbatim.
-
-Auto-fill policy (owner spec): a language is only responsible for entries whose source
-strings appear in the English master set. ``report`` lists, per language, which master
-sources still lack a target ("없는 언어만 자동" — you fill only the gaps).
-
-Usage:
-    build_localization.py check           # non-zero exit if a JSON entry is missing/stale in .strings
-    build_localization.py write           # regenerate every <lang>.lproj/Localizable.strings
-    build_localization.py write --lang kor
-    build_localization.py report          # coverage gaps per language
+Commands:
+    build_localization.py write
+    build_localization.py check
+    build_localization.py report
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
+import subprocess
 import sys
+from collections import defaultdict
 from pathlib import Path
 
-# 3-letter authoring folder -> Apple .lproj identifier.
-LANG_FOLDER_TO_LPROJ = {
+LANG_FIELD_TO_LPROJ = {
     "eng": "en",
     "kor": "ko",
     "jpn": "ja",
@@ -54,238 +50,297 @@ LANG_FOLDER_TO_LPROJ = {
     "hin": "hi",
     "zho": "zh-Hans",
 }
+LANGUAGE_FIELDS = tuple(LANG_FIELD_TO_LPROJ)
+NOT_AVAILABLE = "N/A"
+SCHEMA_VERSION = 2
 
-# A key that looks like a namespaced identifier (lowercase, dotted, no spaces) rather
-# than an English source string. Used only to decide the default emit shape.
-NAMESPACED_KEY = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$")
-
-# "<key>" = "<value>"; with optional trailing comment, tolerant of escaped quotes.
-STRINGS_LINE = re.compile(r'^\s*"((?:[^"\\]|\\.)*)"\s*=\s*"((?:[^"\\]|\\.)*)"\s*;')
+STRINGS_LINE = re.compile(
+    r'^\s*"((?:[^"\\]|\\.)*)"\s*=\s*"((?:[^"\\]|\\.)*)"\s*;'
+)
+_UNESCAPE_MAP = {"n": "\n", "t": "\t", '"': '"', "\\": "\\"}
 
 
 def repo_root() -> Path:
-    # ios/Scripts/build_localization.py -> repo root
     return Path(__file__).resolve().parents[2]
 
 
 def language_dir(root: Path) -> Path:
-    return root / "ios" / "Taption" / "language"
+    return root / "Language" / "screens"
 
 
 def resources_dir(root: Path) -> Path:
     return root / "ios" / "Taption" / "Resources"
 
 
-_UNESCAPE_MAP = {"n": "\n", "t": "\t", '"': '"', "\\": "\\"}
-
-
-def _unescape(s: str) -> str:
-    # Targeted unescape that never re-decodes bytes, so multibyte UTF-8 is preserved.
-    if "\\" not in s:
-        return s
+def _unescape(value: str) -> str:
+    if "\\" not in value:
+        return value
     out: list[str] = []
-    i = 0
-    n = len(s)
-    while i < n:
-        c = s[i]
-        if c == "\\" and i + 1 < n:
-            nxt = s[i + 1]
-            out.append(_UNESCAPE_MAP.get(nxt, nxt))
-            i += 2
+    index = 0
+    while index < len(value):
+        char = value[index]
+        if char == "\\" and index + 1 < len(value):
+            next_char = value[index + 1]
+            out.append(_UNESCAPE_MAP.get(next_char, next_char))
+            index += 2
         else:
-            out.append(c)
-            i += 1
+            out.append(char)
+            index += 1
     return "".join(out)
 
 
-def _escape(s: str) -> str:
-    return s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+def _escape(value: str) -> str:
+    return (
+        value.replace("\\", "\\\\")
+        .replace('"', '\\"')
+        .replace("\n", "\\n")
+        .replace("\t", "\\t")
+    )
 
 
-def parse_strings(path: Path) -> "list[tuple[str, str]]":
-    """Return ordered (key, value) pairs; later duplicates win but keep first position."""
+def parse_strings(path: Path) -> list[tuple[str, str]]:
     pairs: list[tuple[str, str]] = []
     if not path.exists():
         return pairs
     for line in path.read_text(encoding="utf-8").splitlines():
-        m = STRINGS_LINE.match(line)
-        if m:
-            pairs.append((_unescape(m.group(1)), _unescape(m.group(2))))
+        match = STRINGS_LINE.match(line)
+        if match:
+            pairs.append((_unescape(match.group(1)), _unescape(match.group(2))))
     return pairs
 
 
-def load_language_entries(root: Path, lang_folder: str) -> "list[dict]":
-    """All entries authored for a language, across its namespace files (sorted by name)."""
-    folder = language_dir(root) / lang_folder
+def _read_screen(path: Path) -> tuple[str, list[dict]]:
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    if payload.get("schemaVersion") != SCHEMA_VERSION:
+        raise ValueError(
+            f"{path}: schemaVersion must be {SCHEMA_VERSION}, "
+            f"got {payload.get('schemaVersion')!r}"
+        )
+    screen = payload.get("screen")
+    if not isinstance(screen, str) or not screen.strip():
+        raise ValueError(f"{path}: non-empty screen is required")
+    entries = payload.get("entries")
+    if not isinstance(entries, list):
+        raise ValueError(f"{path}: entries must be an array")
+    return screen, entries
+
+
+def load_catalog(root: Path) -> list[dict]:
     entries: list[dict] = []
-    if not folder.exists():
-        return entries
-    for jf in sorted(folder.glob("*.json")):
-        payload = json.loads(jf.read_text(encoding="utf-8"))
-        for e in payload.get("entries", []):
-            entries.append(e)
+    seen_variables: dict[str, Path] = {}
+    seen_keys: dict[str, str] = {}
+    for path in sorted(language_dir(root).glob("*.json")):
+        screen, screen_entries = _read_screen(path)
+        for raw in screen_entries:
+            if not isinstance(raw, dict):
+                raise ValueError(f"{path}: every entry must be an object")
+            entry = dict(raw)
+            variable = entry.get("variable")
+            if not isinstance(variable, str) or not variable.strip():
+                raise ValueError(f"{path}: every entry needs a non-empty variable")
+            if variable in seen_variables:
+                raise ValueError(
+                    f"{path}: duplicate variable {variable!r}; "
+                    f"already in {seen_variables[variable]}"
+                )
+            seen_variables[variable] = path
+            entry["screen"] = screen
+            source = entry.get("source")
+            key = entry.get("key")
+            if not isinstance(source, str) or not source:
+                raise ValueError(f"{path}: {variable} needs a non-empty source")
+            if key is not None and (not isinstance(key, str) or not key):
+                raise ValueError(f"{path}: {variable} has an invalid key")
+            for field in LANGUAGE_FIELDS:
+                value = entry.get(field)
+                if not isinstance(value, str) or not value:
+                    raise ValueError(f"{path}: {variable} needs {field}")
+            if entry["eng"] == NOT_AVAILABLE:
+                raise ValueError(f"{path}: {variable} English base cannot be N/A")
+            if key:
+                previous = seen_keys.get(key)
+                if previous and previous != variable:
+                    raise ValueError(
+                        f"{path}: key {key!r} is used by both {previous} and {variable}"
+                    )
+                seen_keys[key] = variable
+            entries.append(entry)
+    if not entries:
+        raise ValueError(f"no catalog files found under {language_dir(root)}")
     return entries
 
 
-def emit_lines_for_entry(entry: dict) -> "list[tuple[str, str]]":
-    """(lookup_key, target) lines this entry contributes to the .strings file.
-
-    An entry with ``"emitSource": false`` contributes only the ``key`` line: the
-    English source is shared with another control, so it must NOT be written as a
-    source-keyed translation (that would clobber the other control). Views localize
-    such entries by key via ``text(key:source:)``, which falls back to the Swift
-    ``source:`` argument for English — no source line needed in .strings.
-    """
-    target = entry.get("target")
-    if target is None:
-        return []
-    lines: list[tuple[str, str]] = []
-    key = entry.get("key")
-    source = entry.get("source")
-    if not key and not source:
-        raise ValueError(f"entry needs key or source: {entry}")
-    if key:
-        lines.append((key, target))
-    if source and source != key and entry.get("emitSource", True):
-        lines.append((source, target))
-    return lines
+def target_for(entry: dict, language_field: str) -> str | None:
+    value = entry[language_field].strip()
+    if not value or value == NOT_AVAILABLE:
+        return None
+    return value
 
 
-def merged_pairs(root: Path, lang_folder: str) -> "list[tuple[str, str]]":
-    """Existing .strings (base) overlaid with JSON authoring entries."""
-    lproj = LANG_FOLDER_TO_LPROJ[lang_folder]
-    base = parse_strings(resources_dir(root) / f"{lproj}.lproj" / "Localizable.strings")
-    overlay: dict[str, str] = {}
-    for e in load_language_entries(root, lang_folder):
-        for k, v in emit_lines_for_entry(e):
-            overlay[k] = v
-    out: list[tuple[str, str]] = []
+def emitted_pairs(entries: list[dict], language_field: str) -> list[tuple[str, str]]:
+    pairs: list[tuple[str, str]] = []
+    positions: dict[str, int] = {}
+    for entry in entries:
+        target = target_for(entry, language_field)
+        if target is None:
+            continue
+        lookup_values = [entry["variable"]]
+        if entry.get("key"):
+            lookup_values.append(entry["key"])
+        if entry.get("emitSource", True):
+            lookup_values.append(entry["source"])
+        for lookup in lookup_values:
+            if lookup in positions:
+                pairs[positions[lookup]] = (lookup, target)
+            else:
+                positions[lookup] = len(pairs)
+                pairs.append((lookup, target))
+    return pairs
+
+
+def render_strings(entries: list[dict], language_field: str) -> str:
+    grouped: dict[str, list[dict]] = defaultdict(list)
+    for entry in entries:
+        if target_for(entry, language_field) is not None:
+            grouped[entry["screen"]].append(entry)
+
+    lines = [
+        "/* Generated from Language/screens. Edit the JSON catalog, not this file. */"
+    ]
     seen: set[str] = set()
-    for k, v in base:
-        out.append((k, overlay.get(k, v)))
-        seen.add(k)
-    for k, v in overlay.items():
-        if k not in seen:
-            out.append((k, v))
-            seen.add(k)
-    return out
-
-
-def render_strings(pairs: "list[tuple[str, str]]") -> str:
-    lines = [f'"{_escape(k)}" = "{_escape(v)}";' for k, v in pairs]
+    for screen in sorted(grouped):
+        lines.extend(["", f"/* Screen: {screen} */"])
+        for entry in grouped[screen]:
+            target = target_for(entry, language_field)
+            assert target is not None
+            lookups = [entry["variable"]]
+            if entry.get("key"):
+                lookups.append(entry["key"])
+            if entry.get("emitSource", True):
+                lookups.append(entry["source"])
+            for lookup in lookups:
+                if lookup in seen:
+                    continue
+                seen.add(lookup)
+                lines.append(f'"{_escape(lookup)}" = "{_escape(target)}";')
     return "\n".join(lines) + "\n"
 
 
-def authored_languages(root: Path) -> "list[str]":
-    base = language_dir(root)
-    if not base.exists():
-        return []
-    return sorted(
-        d.name for d in base.iterdir()
-        if d.is_dir() and d.name in LANG_FOLDER_TO_LPROJ and any(d.glob("*.json"))
+def runtime_payload(entries: list[dict]) -> dict:
+    canonical = json.dumps(
+        entries,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    signature = hashlib.sha256(canonical).hexdigest()[:24]
+    return {
+        "schemaVersion": SCHEMA_VERSION,
+        "signature": signature,
+        "languageFields": list(LANGUAGE_FIELDS),
+        "entries": entries,
+    }
+
+
+def render_runtime_catalog(entries: list[dict]) -> str:
+    return (
+        json.dumps(
+            runtime_payload(entries),
+            ensure_ascii=False,
+            indent=2,
+            sort_keys=False,
+        )
+        + "\n"
     )
 
 
-def overlay_for(root: Path, lang_folder: str) -> "dict[str, str]":
-    overlay: dict[str, str] = {}
-    for e in load_language_entries(root, lang_folder):
-        for k, v in emit_lines_for_entry(e):
-            overlay[k] = v
-    return overlay
+def expected_outputs(root: Path) -> dict[Path, str]:
+    entries = load_catalog(root)
+    outputs: dict[Path, str] = {}
+    for field, lproj in LANG_FIELD_TO_LPROJ.items():
+        outputs[
+            resources_dir(root) / f"{lproj}.lproj" / "Localizable.strings"
+        ] = render_strings(entries, field)
+    outputs[
+        resources_dir(root) / "LanguageCatalog.json"
+    ] = render_runtime_catalog(entries)
+    return outputs
 
 
-def rewrite_preserving(existing: str, overlay: "dict[str, str]") -> str:
-    """Update overridden values in place, preserve comments/blank lines/order, append new keys."""
-    out: list[str] = []
-    seen: set[str] = set()
-    for line in existing.splitlines():
-        m = STRINGS_LINE.match(line)
-        if m:
-            key = _unescape(m.group(1))
-            if key in overlay:
-                out.append(f'"{_escape(key)}" = "{_escape(overlay[key])}";')
-                seen.add(key)
-                continue
-        out.append(line)  # comment, blank, or non-overridden entry preserved verbatim
-    new_keys = [k for k in overlay if k not in seen]
-    if new_keys:
-        if out and out[-1].strip():
-            out.append("")
-        for k in new_keys:
-            out.append(f'"{_escape(k)}" = "{_escape(overlay[k])}";')
-    return "\n".join(out) + "\n"
-
-
-def cmd_write(root: Path, only: "str | None") -> int:
-    langs = [only] if only else authored_languages(root)
-    for lang in langs:
-        if lang not in LANG_FOLDER_TO_LPROJ:
-            print(f"unknown language folder: {lang}", file=sys.stderr)
-            return 2
-        lproj = LANG_FOLDER_TO_LPROJ[lang]
-        out_path = resources_dir(root) / f"{lproj}.lproj" / "Localizable.strings"
-        out_path.parent.mkdir(parents=True, exist_ok=True)
-        existing = out_path.read_text(encoding="utf-8") if out_path.exists() else ""
-        out_path.write_text(rewrite_preserving(existing, overlay_for(root, lang)), encoding="utf-8")
-        print(f"wrote {out_path.relative_to(root)}")
+def cmd_write(root: Path) -> int:
+    for path, content in expected_outputs(root).items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+        print(f"wrote {path.relative_to(root)}")
     return 0
 
 
 def cmd_check(root: Path) -> int:
-    """Fail if any JSON-authored line is absent or stale in the shipped .strings."""
     problems = 0
-    for lang in authored_languages(root):
-        lproj = LANG_FOLDER_TO_LPROJ[lang]
-        shipped = dict(parse_strings(resources_dir(root) / f"{lproj}.lproj" / "Localizable.strings"))
-        for e in load_language_entries(root, lang):
-            for k, v in emit_lines_for_entry(e):
-                if shipped.get(k) != v:
-                    problems += 1
-                    print(f"[{lang}] '{k}' -> shipped={shipped.get(k)!r} json={v!r}")
+    for path, expected in expected_outputs(root).items():
+        actual = path.read_text(encoding="utf-8") if path.exists() else None
+        if actual != expected:
+            problems += 1
+            print(f"stale or missing: {path.relative_to(root)}")
+    source_root = root / "ios" / "Taption" / "Core"
+    seed_script = root / "ios" / "Scripts" / "seed_language_catalog.py"
+    if source_root.exists() and seed_script.exists():
+        audit = subprocess.run(
+            [
+                sys.executable,
+                str(seed_script),
+                "--root",
+                str(root),
+                "--check",
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        if audit.stdout.strip():
+            print(audit.stdout.strip())
+        if audit.stderr.strip():
+            print(audit.stderr.strip(), file=sys.stderr)
+        if audit.returncode != 0:
+            problems += 1
     if problems:
-        print(f"{problems} JSON entr{'y' if problems == 1 else 'ies'} not reflected in .strings; run `write`.")
+        print(f"{problems} generated localization resource(s) are stale; run `write`.")
         return 1
-    print("check: all JSON authoring entries present in shipped .strings")
+    print("check: Language catalog and generated app resources match")
     return 0
 
 
 def cmd_report(root: Path) -> int:
-    """Per-language coverage: master English sources with no target yet."""
-    master: set[str] = set()
-    for e in load_language_entries(root, "eng"):
-        if e.get("source"):
-            master.add(e["source"])
-    # Fall back to union of all languages' sources when no eng master authored yet.
-    if not master:
-        for lang in authored_languages(root):
-            for e in load_language_entries(root, lang):
-                if e.get("source"):
-                    master.add(e["source"])
-    for lang in authored_languages(root):
-        if lang == "eng":
-            continue
-        translated = {e["source"] for e in load_language_entries(root, lang) if e.get("source") and e.get("target")}
-        missing = sorted(master - translated)
-        print(f"[{lang}] {len(translated)}/{len(master)} translated; {len(missing)} missing")
-        for s in missing[:40]:
-            print(f"    - {s}")
-        if len(missing) > 40:
-            print(f"    … +{len(missing) - 40} more")
+    entries = load_catalog(root)
+    print(f"catalog entries: {len(entries)}")
+    for field in LANGUAGE_FIELDS:
+        available = sum(target_for(entry, field) is not None for entry in entries)
+        missing = len(entries) - available
+        behavior = "English base" if field == "eng" else "on-device auto translation"
+        print(
+            f"[{field}] {available}/{len(entries)} authored; "
+            f"{missing} N/A -> {behavior}"
+        )
     return 0
 
 
-def main(argv: "list[str] | None" = None) -> int:
-    p = argparse.ArgumentParser(description="Compile UI localization JSON -> .strings")
-    p.add_argument("command", choices=["write", "check", "report"])
-    p.add_argument("--lang", help="restrict `write` to one 3-letter folder (e.g. kor)")
-    p.add_argument("--root", type=Path, default=None, help="repo root override (tests)")
-    args = p.parse_args(argv)
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Build editable Language JSON into Taption resources"
+    )
+    parser.add_argument("command", choices=["write", "check", "report"])
+    parser.add_argument("--root", type=Path, default=None, help="repo root override")
+    args = parser.parse_args(argv)
     root = args.root.resolve() if args.root else repo_root()
-    if args.command == "write":
-        return cmd_write(root, args.lang)
-    if args.command == "check":
-        return cmd_check(root)
-    return cmd_report(root)
+    try:
+        if args.command == "write":
+            return cmd_write(root)
+        if args.command == "check":
+            return cmd_check(root)
+        return cmd_report(root)
+    except (OSError, ValueError, json.JSONDecodeError) as error:
+        print(f"localization error: {error}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

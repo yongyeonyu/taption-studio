@@ -1,6 +1,6 @@
 import Foundation
 
-enum HelpLanguage: String, CaseIterable, Identifiable, Equatable {
+enum HelpLanguage: String, CaseIterable, Identifiable, Equatable, Sendable {
     case english = "en"
     case korean = "ko"
     case japanese = "ja"
@@ -18,7 +18,7 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable {
     }
 
     var needsTranslation: Bool {
-        self != .korean
+        self != .english && self != .korean
     }
 
     var shortLabel: String {
@@ -174,25 +174,16 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable {
     }
 
     func immediateLocalizedTopics(from topics: [HelpTopic]) -> [HelpTopic] {
-        guard needsTranslation else { return topics }
-
-        return topics.map { topic in
-            let localizedTitle = localizedTopicTitle(for: topic.id, fallback: topic.title)
-            let localizedSlides = topic.slides.map { slide in
-                HelpSlide(
-                    id: slide.id,
-                    imageName: slide.imageName,
-                    description: localizedSlideDescription(for: slide.id, fallback: slide.description)
-                )
-            }
-
-            return HelpTopic(
-                id: topic.id,
-                title: localizedTitle,
-                summary: immediateSummary(for: topic.id, localizedTitle: localizedTitle),
-                slides: localizedSlides
-            )
+        guard self != .english else { return topics }
+        if self == .korean {
+            let localized = AppLanguageCatalog.helpTopics(language: .korean)
+            let sourceIDs = topics.map(\.id)
+            guard localized.map(\.id) == sourceIDs else { return topics }
+            return localized
         }
+        // N/A languages show the editable English base immediately. The Help
+        // screen then runs Apple Translation from English and caches the result.
+        return topics
     }
 
     private func localizedTopicTitle(for topicID: String, fallback: String) -> String {

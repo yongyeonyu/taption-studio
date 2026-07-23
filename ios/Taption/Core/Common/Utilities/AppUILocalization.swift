@@ -11,16 +11,30 @@ private let appUILocalizationLogger = Logger(
 
 struct AppUILocalization: Equatable, Sendable {
     let language: HelpLanguage
+    let automaticTranslations: [String: String]
+
+    init(
+        language: HelpLanguage,
+        automaticTranslations: [String: String] = [:]
+    ) {
+        self.language = language
+        self.automaticTranslations = automaticTranslations
+    }
 
     static let english = AppUILocalization(language: .english)
 
     private var localizedBundle: Bundle {
         let langID: String
         switch language {
-        case .korean:
-            langID = "ko"
-        default:
-            langID = "en"
+        case .english: langID = "en"
+        case .korean: langID = "ko"
+        case .japanese: langID = "ja"
+        case .spanish: langID = "es"
+        case .french: langID = "fr"
+        case .german: langID = "de"
+        case .portuguese: langID = "pt"
+        case .hindi: langID = "hi"
+        case .chineseSimplified: langID = "zh-Hans"
         }
         #if DEBUG
         // Fallback specifically for testing environments where the bundle structure lacks localized subdirectories:
@@ -52,7 +66,13 @@ struct AppUILocalization: Equatable, Sendable {
     }
 
     func text(_ source: String) -> String {
-        guard language != .english else { return source }
+        if let catalogText = AppLanguageCatalog.localizedText(
+            source: source,
+            language: language,
+            automaticTranslations: automaticTranslations
+        ) {
+            return catalogText
+        }
         #if DEBUG
         let langID: String
         switch language {
@@ -75,7 +95,14 @@ struct AppUILocalization: Equatable, Sendable {
     }
 
     func text(key: String, source: String) -> String {
-        guard language != .english else { return source }
+        if let catalogText = AppLanguageCatalog.localizedText(
+            key: key,
+            source: source,
+            language: language,
+            automaticTranslations: automaticTranslations
+        ) {
+            return catalogText
+        }
         #if DEBUG
         let langID: String
         switch language {

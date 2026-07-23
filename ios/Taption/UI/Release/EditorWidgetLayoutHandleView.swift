@@ -102,6 +102,7 @@ struct EditorLayoutSplitHandleLayer: View {
     @State private var dragStartTopHeight: CGFloat?
     @State private var isDragActive = false
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.appUILocalization) private var appUILocalization
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -136,8 +137,16 @@ struct EditorLayoutSplitHandleLayer: View {
             )
             .zIndex(EditorLayoutLHandleTouchTarget.topmostZIndex)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(AppUIStrings.editorLayoutVerticalResizeHandleTitle)
-            .accessibilityHint("Drag the bottom-left corner to resize subtitle and video panels simultaneously")
+            .accessibilityLabel(
+                appUILocalization.text(
+                    AppUIStrings.editorLayoutVerticalResizeHandleTitle
+                )
+            )
+            .accessibilityHint(
+                appUILocalization.text(
+                    "Drag the bottom-left corner to resize subtitle and video panels simultaneously"
+                )
+            )
             .accessibilityIdentifier("handle.editor_layout.corner")
             .highPriorityGesture(
                 TapGesture(count: 2)
@@ -272,6 +281,7 @@ struct EditorLayoutEditingBottomLeftHandleView: View {
     @State private var dragStartSubtitleWidth: CGFloat?
     @State private var isDragActive = false
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.appUILocalization) private var appUILocalization
 
     var body: some View {
         LShapeHandle(isActive: isDragActive)
@@ -291,8 +301,16 @@ struct EditorLayoutEditingBottomLeftHandleView: View {
             .contentShape(Rectangle())
             .zIndex(EditorLayoutLHandleTouchTarget.topmostZIndex)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(AppUIStrings.editorLayoutVerticalResizeHandleTitle)
-            .accessibilityHint("Drag horizontally to resize the timeline and video panels")
+            .accessibilityLabel(
+                appUILocalization.text(
+                    AppUIStrings.editorLayoutVerticalResizeHandleTitle
+                )
+            )
+            .accessibilityHint(
+                appUILocalization.text(
+                    "Drag horizontally to resize the timeline and video panels"
+                )
+            )
             .accessibilityIdentifier("handle.editor_layout.editing_bottom_left")
             .highPriorityGesture(cornerDragGesture, including: .all)
     }

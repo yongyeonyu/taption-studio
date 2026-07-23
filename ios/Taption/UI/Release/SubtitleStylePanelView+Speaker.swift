@@ -543,7 +543,9 @@ extension SubtitleStylePopupView {
            let asset = avatarLibrarySnapshot.importedAssets.first(where: { $0.id == assetID }) {
             return asset.displayName
         }
-        return SpeakerAvatarCatalog.displayName(for: token) ?? token
+        return SpeakerAvatarCatalog.displayName(for: token)
+            .map(uiText)
+            ?? token
     }
 
     func reloadAvatarLibrarySnapshot() {
@@ -589,14 +591,14 @@ extension SubtitleStylePopupView {
     func localizedAvatarImportFailedMessage(_ reason: String) -> String {
         appUILocalization.text(
             AppUIStrings.subtitleStyleSpeakerAvatarImportFailedTemplate,
-            replacements: ["{reason}": reason]
+            replacements: ["{reason}": appUILocalization.text(reason)]
         )
     }
 
     func localizedAvatarSaveFailedMessage(_ reason: String) -> String {
         appUILocalization.text(
             AppUIStrings.subtitleStyleSpeakerAvatarSaveFailedTemplate,
-            replacements: ["{reason}": reason]
+            replacements: ["{reason}": appUILocalization.text(reason)]
         )
     }
 
@@ -610,7 +612,7 @@ extension SubtitleStylePopupView {
     func localizedFontImportFailedMessage(_ reason: String) -> String {
         appUILocalization.text(
             AppUIStrings.subtitleStyleFontImportFailedTemplate,
-            replacements: ["{reason}": reason]
+            replacements: ["{reason}": appUILocalization.text(reason)]
         )
     }
 

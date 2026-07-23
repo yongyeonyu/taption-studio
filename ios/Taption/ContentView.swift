@@ -10,6 +10,9 @@ struct ContentView: View {
     @State private var isHelpPresented = false
     @State private var didForceHelpPresentation = false
     @State private var appUILocalization = AppUILocalization.english
+    @State private var appUIAutomaticTranslations: [HelpLanguage: [String: String]] = [:]
+    @State private var pendingAppUITranslationLanguage: HelpLanguage?
+    @State private var appUITranslationConfiguration: TranslationSession.Configuration?
     @State private var isPhotoVideoPickerPresented = false
     @State private var selectedPhotoVideoItems: [PhotosPickerItem] = []
     @State private var isLumaExportActionSheetPresented = false
@@ -457,8 +460,12 @@ struct ContentView: View {
         #endif
         mainNavigationStack
             .environment(\.editorInterfaceSettings, model.editorInterfaceSettings)
+            .environment(\.locale, Locale(identifier: currentAppLanguage.id))
             .overlay { projectBrowserOverlay }
             .overlay { projectExportPopupOverlay }
+            .translationTask(appUITranslationConfiguration) { session in
+                await translateMissingAppUIStrings(with: session)
+            }
             .onReceive(
                 NotificationCenter.default.publisher(
                     for: .taptionAdaptiveEditorPresentationQualityDidChange
@@ -469,7 +476,91 @@ struct ContentView: View {
     }
 
     private func applyAppUILanguage(_ language: HelpLanguage) {
-        appUILocalization = AppUILocalization(language: language)
+        let cached = appUIAutomaticTranslations[language]
+            ?? AppLanguageTranslationCache.load(language: language)
+        appUIAutomaticTranslations[language] = cached
+        appUILocalization = AppUILocalization(
+            language: language,
+            automaticTranslations: cached
+        )
+
+        let requests = AppLanguageCatalog.automaticTranslationRequests(
+            for: language,
+            excluding: Set(cached.keys)
+        )
+        guard language != .english, !requests.isEmpty else {
+            pendingAppUITranslationLanguage = nil
+            appUITranslationConfiguration = nil
+            return
+        }
+
+        pendingAppUITranslationLanguage = language
+        appUITranslationConfiguration = TranslationSession.Configuration(
+            source: HelpLanguage.english.localeLanguage,
+            target: language.localeLanguage
+        )
+    }
+
+    private func translateMissingAppUIStrings(
+        with session: TranslationSession
+    ) async {
+        guard let language = pendingAppUITranslationLanguage else { return }
+        var values = appUIAutomaticTranslations[language]
+            ?? AppLanguageTranslationCache.load(language: language)
+        let pending = AppLanguageCatalog.automaticTranslationRequests(
+            for: language,
+            excluding: Set(values.keys)
+        )
+        guard !pending.isEmpty else {
+            pendingAppUITranslationLanguage = nil
+            appUITranslationConfiguration = nil
+            return
+        }
+
+        do {
+            let batchSize = 100
+            var startIndex = 0
+            while startIndex < pending.count {
+                guard pendingAppUITranslationLanguage == language else { return }
+                let endIndex = min(startIndex + batchSize, pending.count)
+                let batch = pending[startIndex..<endIndex]
+                let requests = batch.map {
+                    TranslationSession.Request(
+                        sourceText: $0.sourceText,
+                        clientIdentifier: $0.variable
+                    )
+                }
+                let responses = try await session.translations(from: requests)
+                for response in responses {
+                    guard let variable = response.clientIdentifier,
+                          !response.targetText.trimmingCharacters(
+                            in: .whitespacesAndNewlines
+                          ).isEmpty else {
+                        continue
+                    }
+                    values[variable] = response.targetText
+                }
+                startIndex = endIndex
+            }
+
+            appUIAutomaticTranslations[language] = values
+            AppLanguageTranslationCache.store(values, language: language)
+            if currentAppLanguage == language {
+                appUILocalization = AppUILocalization(
+                    language: language,
+                    automaticTranslations: values
+                )
+            }
+        } catch {
+            // English remains visible when an on-device language pack is
+            // unavailable or translation fails. A later language application
+            // retries only the still-missing catalog entries.
+        }
+
+        if pendingAppUITranslationLanguage == language {
+            pendingAppUITranslationLanguage = nil
+            appUITranslationConfiguration = nil
+        }
     }
 
     private func presentHelp() {

@@ -113,7 +113,7 @@ extension SubtitleStylePopupView {
         controlRow(title: uiText(AppUIStrings.subtitleStyleAlignmentTitle)) {
             HStack(spacing: 6) {
                 ForEach(SubtitleStyleAlignment.allCases, id: \.self) { alignment in
-                    Button(alignment.displayName) {
+                    Button(uiText(alignment.displayName)) {
                         draft.alignment = alignment
                     }
                     .buttonStyle(.plain)

@@ -3,6 +3,7 @@ import SwiftUI
 // SwiftUI surface for the Subtitle Learning menu. Logic lives in
 // SubtitleLearningViewModel + the pure status model.
 struct SubtitleLearningView: View {
+    @Environment(\.appUILocalization) private var appUILocalization
     @ObservedObject private var model: SubtitleLearningViewModel
     /// Supplies the current document's captions for a given language when the
     /// user taps train (injected by the host so this view stays document-free).
@@ -24,10 +25,10 @@ struct SubtitleLearningView: View {
 
     var body: some View {
         List {
-            Section("Word Correction Note") {
+            Section(appUILocalization.text("Word Correction Note")) {
                 Button(action: onEditCorrectionNote) {
                     HStack {
-                        Text("Correction Rules")
+                        Text(appUILocalization.text("Correction Rules"))
                         Spacer()
                         Text("\(model.correctionRuleCount)").foregroundStyle(.secondary)
                     }
@@ -35,7 +36,7 @@ struct SubtitleLearningView: View {
                 .accessibilityIdentifier("button.subtitle_learning.correction_note")
             }
 
-            Section("Subtitle Learning by Language") {
+            Section(appUILocalization.text("Subtitle Learning by Language")) {
                 ForEach(model.statuses) { status in
                     languageRow(status)
                         .disabled(model.isTraining(status.language))
@@ -43,10 +44,10 @@ struct SubtitleLearningView: View {
             }
 
             if let message = model.lastMessage {
-                Section { Text(message).font(.footnote).foregroundStyle(.secondary) }
+                Section { Text(appUILocalization.text(message)).font(.footnote).foregroundStyle(.secondary) }
             }
         }
-        .navigationTitle("Subtitle Learning")
+        .navigationTitle(appUILocalization.text("Subtitle Learning"))
         .accessibilityIdentifier("screen.subtitle_learning")
         .onAppear { model.observeSourceRevision(sourceRevision) }
         .onChange(of: sourceRevision) { _, revision in
@@ -60,7 +61,7 @@ struct SubtitleLearningView: View {
             HStack {
                 Text(status.language.uppercased()).font(.headline)
                 Spacer()
-                Button("Train") {
+                Button(appUILocalization.text("Train")) {
                     model.observeSourceRevision(sourceRevision)
                     model.trainLora(
                         language: status.language,
@@ -72,7 +73,7 @@ struct SubtitleLearningView: View {
                 .accessibilityIdentifier("button.subtitle_learning.train.\(status.language)")
             }
             kindRow(
-                title: "Segmentation (LoRA)",
+                title: appUILocalization.text("Segmentation (LoRA)"),
                 resolved: status.resolvedLora,
                 customTrained: status.customLoraTrained,
                 customActive: status.customLoraActive,
@@ -82,7 +83,7 @@ struct SubtitleLearningView: View {
                 setUseBuiltin: { model.setUseBuiltin($0, language: status.language, kind: .lora) }
             )
             kindRow(
-                title: "Timing (DL)",
+                title: appUILocalization.text("Timing (DL)"),
                 resolved: status.resolvedDL,
                 customTrained: status.customDLTrained,
                 customActive: status.customDLActive,

@@ -259,7 +259,12 @@ extension ContentViewModel {
     func scrubWaveform(toFrame frame: Int, finished: Bool, timelineIsExpanded: Bool = false) {
         flushDeferredPlaybackTimelineCacheInvalidationIfNeeded(reason: "waveform_scrub_started")
         flushDeferredPlayheadSnapCandidateRefreshIfNeeded(reason: "waveform_scrub_started")
-        guard editableTimelineTotalFrames > 0 else { return }
+        guard editableTimelineTotalFrames > 0 else {
+            if finished {
+                timelineNavigationScrubTelemetry.reset()
+            }
+            return
+        }
         let rawFrame = FrameClockSync.clampedFrame(frame, totalFrames: editableTimelineTotalFrames)
         let targetFrame = snapPlayheadFrameToVAD(rawFrame, timelineIsExpanded: timelineIsExpanded)
         guard targetFrame != silentVideoState.currentFrame || finished else { return }
@@ -394,6 +399,15 @@ extension ContentViewModel {
             isPlayheadSnapped = false
         }
         let targetFrame = bypassesVADSnapping ? rawFrame : snapPlayheadFrameToVAD(rawFrame, timelineIsExpanded: timelineIsExpanded)
+        let completedScrubTelemetry: TimelineScrubTelemetrySummary?
+        if finished {
+            completedScrubTelemetry = timelineNavigationScrubTelemetry.finish(
+                finalTargetFrame: targetFrame
+            )
+        } else {
+            timelineNavigationScrubTelemetry.recordIntermediateTick(targetFrame: targetFrame)
+            completedScrubTelemetry = nil
+        }
         activeTimelineScrubPreviewFrame = finished ? nil : targetFrame
         previewTimelinePosition(toFrame: targetFrame)
 
@@ -438,53 +452,80 @@ extension ContentViewModel {
         if didPerformSeek {
             let coalescedPreviewCount = timelineNavigationCoalescedPreviewCount
             timelineNavigationCoalescedPreviewCount = 0
-            logAutomation(
-                "timeline_drag_preview_updated",
-                fields: {
-                    [
-                        "raw_frame": .int(rawFrame),
-                        "target_frame": .int(targetFrame),
-                        "finished": .bool(finished),
-                        "timeline_is_expanded": .bool(timelineIsExpanded),
-                        "bypasses_vad_snapping": .bool(bypassesVADSnapping),
-                        "preview_frame_active": .bool(activeTimelineScrubPreviewFrame != nil),
-                        "will_seek": .bool(true),
-                        "seek_coalesced": .bool(false),
-                        "coalesced_preview_count": .int(coalescedPreviewCount),
-                        "exact_seek": .bool(exactSeek),
-                        "minimum_preview_interval_ms": .int(Int((interval * 1_000).rounded())),
-                        "minimum_preview_frame_delta": .int(minimumFrameDelta),
-                        "preview_seek_profile": .string(
-                            usesGlobalCanvasOverviewSeekThrottle ? "global_canvas_overview" : "default"
-                        ),
-                        "document_commit_count": .int(0),
-                        "autosave_count": .int(0),
-                        "undo_record_count": .int(0),
-                        "index_rebuild_count": .int(0),
-                        "video_decode_count": .int(0),
-                        "cut_analysis_count": .int(0)
-                    ]
-                }
-            )
+            if finished {
+                logAutomation(
+                    "timeline_drag_preview_updated",
+                    fields: {
+                        [
+                            "raw_frame": .int(rawFrame),
+                            "target_frame": .int(targetFrame),
+                            "finished": .bool(true),
+                            "timeline_is_expanded": .bool(timelineIsExpanded),
+                            "bypasses_vad_snapping": .bool(bypassesVADSnapping),
+                            "preview_frame_active": .bool(false),
+                            "will_seek": .bool(true),
+                            "seek_coalesced": .bool(false),
+                            "coalesced_preview_count": .int(coalescedPreviewCount),
+                            "exact_seek": .bool(exactSeek),
+                            "minimum_preview_interval_ms": .int(Int((interval * 1_000).rounded())),
+                            "minimum_preview_frame_delta": .int(minimumFrameDelta),
+                            "preview_seek_profile": .string(
+                                usesGlobalCanvasOverviewSeekThrottle ? "global_canvas_overview" : "default"
+                            ),
+                            "document_commit_count": .int(0),
+                            "autosave_count": .int(0),
+                            "undo_record_count": .int(0),
+                            "index_rebuild_count": .int(0),
+                            "video_decode_count": .int(0),
+                            "cut_analysis_count": .int(0)
+                        ]
+                    }
+                )
+            }
             seek(
                 toFrame: targetFrame,
                 exact: exactSeek,
                 clearsSelection: false,
                 usesScrubCoalescing: !finished
             )
+            if finished {
+                logAutomation(
+                    "timeline_drag_seek_performed",
+                    fields: [
+                        "target_frame": .int(targetFrame),
+                        "finished": .bool(true),
+                        "exact_seek": .bool(exactSeek),
+                        "bypasses_vad_snapping": .bool(bypassesVADSnapping),
+                        "coalesced_preview_count": .int(coalescedPreviewCount),
+                        "minimum_preview_interval_ms": .int(Int((interval * 1_000).rounded())),
+                        "minimum_preview_frame_delta": .int(minimumFrameDelta),
+                        "preview_seek_profile": .string(
+                            usesGlobalCanvasOverviewSeekThrottle ? "global_canvas_overview" : "default"
+                        )
+                    ]
+                )
+            } else {
+                timelineNavigationScrubTelemetry.recordIntermediateSeek()
+            }
+        }
+        if let completedScrubTelemetry {
             logAutomation(
-                "timeline_drag_seek_performed",
+                "timeline_drag_preview_batch_flushed",
                 fields: [
-                    "target_frame": .int(targetFrame),
-                    "finished": .bool(finished),
-                    "exact_seek": .bool(exactSeek),
-                    "bypasses_vad_snapping": .bool(bypassesVADSnapping),
-                    "coalesced_preview_count": .int(coalescedPreviewCount),
-                    "minimum_preview_interval_ms": .int(Int((interval * 1_000).rounded())),
-                    "minimum_preview_frame_delta": .int(minimumFrameDelta),
-                    "preview_seek_profile": .string(
-                        usesGlobalCanvasOverviewSeekThrottle ? "global_canvas_overview" : "default"
-                    )
+                    "intermediate_tick_count": .int(completedScrubTelemetry.intermediateTickCount),
+                    "intermediate_seek_count": .int(completedScrubTelemetry.intermediateSeekCount),
+                    "intermediate_coalesced_count": .int(completedScrubTelemetry.intermediateCoalescedCount),
+                    "first_target_frame": .int(completedScrubTelemetry.firstTargetFrame),
+                    "last_target_frame": .int(completedScrubTelemetry.lastTargetFrame),
+                    "minimum_target_frame": .int(completedScrubTelemetry.minimumTargetFrame),
+                    "maximum_target_frame": .int(completedScrubTelemetry.maximumTargetFrame),
+                    "final_target_frame": .int(completedScrubTelemetry.finalTargetFrame),
+                    "replaced_diagnostic_record_count": .int(
+                        completedScrubTelemetry.replacedDiagnosticRecordCount
+                    ),
+                    "document_commit_count": .int(0),
+                    "autosave_count": .int(0),
+                    "undo_record_count": .int(0)
                 ]
             )
         }

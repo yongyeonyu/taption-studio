@@ -742,6 +742,7 @@ private struct VoiceInputRecordingWaveformView: View {
     let levels: [Float]
     let recordingStartedUptime: TimeInterval?
     let compact: Bool
+    @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     private var displayedLevels: [Float] {
@@ -790,7 +791,9 @@ private struct VoiceInputRecordingWaveformView: View {
         }
         .overlay(Rectangle().stroke(editorInterfaceSettings.palette.accentPrimary.opacity(0.24), lineWidth: 1))
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Microphone waveform")
+        .accessibilityLabel(
+            appUILocalization.text("Microphone waveform")
+        )
         .accessibilityIdentifier("view.voice_input.microphone_waveform")
     }
 }

@@ -1113,6 +1113,20 @@ extension ContentViewModel {
                 "d3_zoom_sweep_direction_sequences_exact": .bool(d3ZoomSweep.directionSequencesExact),
                 "d3_zoom_sweep_failing_scale_count": .int(d3ZoomSweep.failingScaleCount),
                 "d3_zoom_sweep_warm_p95_worst_ms": .double((d3ZoomSweep.warmP95WorstMs * 100).rounded() / 100),
+                "d3_zero_zoom_scale_count": .int(d3ZoomSweep.zeroZoomScaleCount),
+                "d3_zero_zoom_p95_worst_ms": .double(
+                    (d3ZoomSweep.zeroZoomP95WorstMs * 100).rounded() / 100
+                ),
+                "d3_zero_zoom_max_worst_ms": .double(
+                    (d3ZoomSweep.zeroZoomMaxWorstMs * 100).rounded() / 100
+                ),
+                "d3_zero_zoom_one_frame_budget_passed": .bool(
+                    d3ZoomSweep.zeroZoomOneFrameBudgetPassed
+                ),
+                "d3_direct_touch_scale_count": .int(d3ZoomSweep.directTouchScaleCount),
+                "d3_direct_touch_all_scales_passed": .bool(
+                    d3ZoomSweep.directTouchAllScalesPassed
+                ),
                 "d3_zoom_sweep_mid_scrub_root_publish_total": .int(d3ZoomSweep.midScrubRootPublishTotal),
                 "d3_zoom_sweep_mid_drag_selected_subtitle_publish_total": .int(d3ZoomSweep.midDragSelectedSubtitlePublishTotal),
                 "d3_zoom_sweep_mid_drag_selected_nle_clip_publish_total": .int(d3ZoomSweep.midDragSelectedNLEClipPublishTotal),
@@ -1259,6 +1273,20 @@ extension ContentViewModel {
                 "d3_zoom_sweep_failing_scale_count": .int(d3ZoomSweep.failingScaleCount),
                 "d3_zoom_sweep_warm_p95_worst_ms": .double(
                     (d3ZoomSweep.warmP95WorstMs * 100).rounded() / 100
+                ),
+                "d3_zero_zoom_scale_count": .int(d3ZoomSweep.zeroZoomScaleCount),
+                "d3_zero_zoom_p95_worst_ms": .double(
+                    (d3ZoomSweep.zeroZoomP95WorstMs * 100).rounded() / 100
+                ),
+                "d3_zero_zoom_max_worst_ms": .double(
+                    (d3ZoomSweep.zeroZoomMaxWorstMs * 100).rounded() / 100
+                ),
+                "d3_zero_zoom_one_frame_budget_passed": .bool(
+                    d3ZoomSweep.zeroZoomOneFrameBudgetPassed
+                ),
+                "d3_direct_touch_scale_count": .int(d3ZoomSweep.directTouchScaleCount),
+                "d3_direct_touch_all_scales_passed": .bool(
+                    d3ZoomSweep.directTouchAllScalesPassed
                 ),
                 "maximum_frames_per_second": .int(UIScreen.main.maximumFramesPerSecond)
             ],
@@ -1658,6 +1686,12 @@ extension ContentViewModel {
         let midDragSelectedNLEClipPublishTotal: Int
         let overviewDeferredSelectionSuppressedTotal: Int
         let rootPublishWorstCount: Int
+        let zeroZoomScaleCount: Int
+        let zeroZoomP95WorstMs: Double
+        let zeroZoomMaxWorstMs: Double
+        let zeroZoomOneFrameBudgetPassed: Bool
+        let directTouchScaleCount: Int
+        let directTouchAllScalesPassed: Bool
     }
 
     /// PR20 D3: sweep BOTH real toolbar directions — EVERY `zoomIn()` step from
@@ -1681,7 +1715,8 @@ extension ContentViewModel {
     ) async -> D3RetainedPlayheadZoomSweepResult {
         let intermediateTickCount = 36
         let maxFPS = UIScreen.main.maximumFramesPerSecond
-        let warmP95BudgetMS = 1_000.0 / 60.0    // 16.67
+        let oneFrameBudgetMS = 1_000.0 / 120.0  // 8.333
+        let warmP95BudgetMS = oneFrameBudgetMS // 8.333 at every zoom
         let warmMaxBudgetMS = 1_000.0 / 30.0    // 33.33
 
         let originalZoom = timelineZoomScale
@@ -1707,6 +1742,11 @@ extension ContentViewModel {
         var midDragSelectedNLEClipPublishTotal = 0
         var overviewDeferredSelectionSuppressedTotal = 0
         var rootPublishWorstCount = 0
+        var zeroZoomScaleCount = 0
+        var zeroZoomP95WorstMs = 0.0
+        var zeroZoomMaxWorstMs = 0.0
+        var zeroZoomOneFrameBudgetPassed = true
+        var directTouchScaleCount = 0
         var zoomInScaleCount = 0
         var zoomOutScaleCount = 0
         var directionSequencesExact = true
@@ -1760,8 +1800,8 @@ extension ContentViewModel {
                 )
                 await probe.start()
 
-                // rev429 leaf-movement capture: a viewport centered on the scrub
-                // start so the projected playhead X advances as the finger scrubs.
+                // Direct-touch leaf-movement capture: use the shipped product
+                // policy so a fixed-center fallback cannot pass this proof.
                 let proofZoomState = TimelineZoomState(scale: scale)
                 let proofContentWidth = proofZoomState.contentWidth(fitting: viewportWidth)
                 var proofViewportState = TimelineViewportState()
@@ -1789,7 +1829,7 @@ extension ContentViewModel {
                         zoomState: proofZoomState,
                         viewportState: proofViewportState,
                         followsPlaybackCentered: false,
-                        usesFixedCenterPlayhead: false
+                        keepsPlayheadVisible: false
                     ).playheadScreenX)
                     let expected = probe.recordInputEvent()
                     let started = ProcessInfo.processInfo.systemUptime
@@ -1872,6 +1912,21 @@ extension ContentViewModel {
                 let measuredPercent = TimelineZoomState.displayPercent(forScale: scale)
                 let expectedPercent = stepIndex < lane.expected.count ? lane.expected[stepIndex] : -1
                 let stepPercentExact = measuredPercent == expectedPercent
+                let isZeroZoom = measuredPercent == 0
+                if isZeroZoom {
+                    zeroZoomScaleCount += 1
+                    zeroZoomP95WorstMs = max(
+                        zeroZoomP95WorstMs,
+                        inputLatency.p95Milliseconds
+                    )
+                    zeroZoomMaxWorstMs = max(
+                        zeroZoomMaxWorstMs,
+                        inputLatency.maximumMilliseconds
+                    )
+                    zeroZoomOneFrameBudgetPassed =
+                        zeroZoomOneFrameBudgetPassed
+                        && inputLatency.p95Milliseconds <= oneFrameBudgetMS
+                }
                 // D3 selection fan-out contract for this scale: both mid-drag
                 // root selection publishes are 0 AND the gate proved it executed
                 // (suppressed real pending publishes). Fail closed otherwise.
@@ -1880,8 +1935,20 @@ extension ContentViewModel {
                     && midDragSelectedClipPublishes == 0
                     && overviewSelectionSuppressed > 0
                 let committedRootPublishContractPassed = committedRootPublishCount <= 1
+                let productFixedCenterPlayheadEnabled =
+                    FixedCenterPlayheadScrollPolicy.usesFixedCenter(
+                        contentWidth: proofContentWidth,
+                        viewportWidth: viewportWidth
+                    )
+                if !productFixedCenterPlayheadEnabled {
+                    directTouchScaleCount += 1
+                }
+                let zeroZoomBudgetPassed =
+                    !isZeroZoom || inputLatency.p95Milliseconds <= oneFrameBudgetMS
                 let scalePassed = inputLatency.p95Milliseconds <= warmP95BudgetMS
                     && inputLatency.maximumMilliseconds <= warmMaxBudgetMS
+                    && zeroZoomBudgetPassed
+                    && !productFixedCenterPlayheadEnabled
                     && midScrubPublishCount == 0
                     && stepPercentExact
                     && selectionFanoutContractPassed
@@ -1951,6 +2018,12 @@ extension ContentViewModel {
                     "render_spine_enabled": .bool(TimelineRenderSpinePolicy.isEnabled),
                     "warm_p95_budget_ms": .double(warmP95BudgetMS),
                     "warm_max_budget_ms": .double(warmMaxBudgetMS),
+                    "zero_zoom_one_frame_budget_ms": .double(oneFrameBudgetMS),
+                    "zero_zoom_one_frame_budget_passed": .bool(zeroZoomBudgetPassed),
+                    "product_fixed_center_playhead_enabled": .bool(productFixedCenterPlayheadEnabled),
+                    "direct_touch_playhead_sync_passed": .bool(
+                        !productFixedCenterPlayheadEnabled && movementProofPassed
+                    ),
                     "scale_passed": .bool(scalePassed)
                 ]
                 fields.merge(tierB.frameTiming.fields) { current, _ in current }
@@ -2036,6 +2109,9 @@ extension ContentViewModel {
         let passed = failingScaleCount == 0
             && zoomInScaleCount == 22
             && zoomOutScaleCount == 22
+            && zeroZoomScaleCount == 2
+            && zeroZoomOneFrameBudgetPassed
+            && directTouchScaleCount == 44
             && directionSequencesExact
             && midScrubRootPublishTotal == 0
             && midDragSelectedSubtitlePublishTotal == 0
@@ -2056,6 +2132,15 @@ extension ContentViewModel {
                 "warm_max_worst_ms": .double((warmMaxWorstMs * 100).rounded() / 100),
                 "warm_p95_budget_ms": .double(warmP95BudgetMS),
                 "warm_max_budget_ms": .double(warmMaxBudgetMS),
+                "zero_zoom_scale_count": .int(zeroZoomScaleCount),
+                "zero_zoom_expected_scale_count": .int(2),
+                "zero_zoom_p95_worst_ms": .double((zeroZoomP95WorstMs * 100).rounded() / 100),
+                "zero_zoom_max_worst_ms": .double((zeroZoomMaxWorstMs * 100).rounded() / 100),
+                "zero_zoom_one_frame_budget_ms": .double(oneFrameBudgetMS),
+                "zero_zoom_one_frame_budget_passed": .bool(zeroZoomOneFrameBudgetPassed),
+                "direct_touch_scale_count": .int(directTouchScaleCount),
+                "direct_touch_expected_scale_count": .int(44),
+                "direct_touch_all_scales_passed": .bool(directTouchScaleCount == 44),
                 "mid_scrub_root_publish_total": .int(midScrubRootPublishTotal),
                 "mid_drag_selected_subtitle_publish_total": .int(midDragSelectedSubtitlePublishTotal),
                 "mid_drag_selected_nle_clip_publish_total": .int(midDragSelectedNLEClipPublishTotal),
@@ -2099,7 +2184,13 @@ extension ContentViewModel {
             midDragSelectedSubtitlePublishTotal: midDragSelectedSubtitlePublishTotal,
             midDragSelectedNLEClipPublishTotal: midDragSelectedNLEClipPublishTotal,
             overviewDeferredSelectionSuppressedTotal: overviewDeferredSelectionSuppressedTotal,
-            rootPublishWorstCount: rootPublishWorstCount
+            rootPublishWorstCount: rootPublishWorstCount,
+            zeroZoomScaleCount: zeroZoomScaleCount,
+            zeroZoomP95WorstMs: zeroZoomP95WorstMs,
+            zeroZoomMaxWorstMs: zeroZoomMaxWorstMs,
+            zeroZoomOneFrameBudgetPassed: zeroZoomOneFrameBudgetPassed,
+            directTouchScaleCount: directTouchScaleCount,
+            directTouchAllScalesPassed: directTouchScaleCount == 44
         )
     }
 

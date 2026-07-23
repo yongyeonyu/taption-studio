@@ -179,7 +179,10 @@ final class TimelineRenderClock {
     }
 
     private func contentOffsetXForSampledTime(_ time: TimeInterval) -> CGFloat {
-        guard FixedCenterPlayheadScrollPolicy.isEnabled else {
+        guard FixedCenterPlayheadScrollPolicy.usesFixedCenter(
+            contentWidth: contentWidth,
+            viewportWidth: viewportWidth
+        ) else {
             return contentOffsetX
         }
         let resolvedContentWidth = max(1, contentWidth)

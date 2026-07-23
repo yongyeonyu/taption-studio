@@ -337,7 +337,8 @@ struct TimelineViewportLayout: Equatable, Sendable {
         followsPlaybackCentered: Bool = false,
         displayScale: CGFloat = 0,
         frameXCache: TimelineFrameXCoordinateCache? = nil,
-        usesFixedCenterPlayhead: Bool = FixedCenterPlayheadScrollPolicy.isEnabled
+        usesFixedCenterPlayhead: Bool? = nil,
+        keepsPlayheadVisible: Bool = true
     ) -> TimelineViewportLayout {
         make(
             viewportWidth: viewportWidth,
@@ -348,7 +349,8 @@ struct TimelineViewportLayout: Equatable, Sendable {
             followsPlaybackCentered: followsPlaybackCentered,
             displayScale: displayScale,
             frameXCache: frameXCache,
-            usesFixedCenterPlayhead: usesFixedCenterPlayhead
+            usesFixedCenterPlayhead: usesFixedCenterPlayhead,
+            keepsPlayheadVisible: keepsPlayheadVisible
         )
     }
 
@@ -361,7 +363,8 @@ struct TimelineViewportLayout: Equatable, Sendable {
         followsPlaybackCentered: Bool = false,
         displayScale: CGFloat = 0,
         frameXCache: TimelineFrameXCoordinateCache? = nil,
-        usesFixedCenterPlayhead: Bool = FixedCenterPlayheadScrollPolicy.isEnabled
+        usesFixedCenterPlayhead: Bool? = nil,
+        keepsPlayheadVisible: Bool = true
     ) -> TimelineViewportLayout {
         let trace = TimelineDragPerformanceTrace.begin("viewport_layout_make")
         defer {
@@ -387,7 +390,12 @@ struct TimelineViewportLayout: Equatable, Sendable {
         let playheadContentX = matchingFrameXCache?.contentX(forFrame: clampedFrame)
             ?? contentWidth * CGFloat(clampedFrame) / CGFloat(resolvedTotalFrames)
 
-        if usesFixedCenterPlayhead {
+        let resolvedUsesFixedCenterPlayhead = usesFixedCenterPlayhead
+            ?? FixedCenterPlayheadScrollPolicy.usesFixedCenter(
+                contentWidth: contentWidth,
+                viewportWidth: resolvedViewportWidth
+            )
+        if resolvedUsesFixedCenterPlayhead {
             let centeredPlayheadX = pixelAligned(
                 FixedCenterPlayheadScrollPolicy.playheadX(viewportWidth: resolvedViewportWidth),
                 displayScale: displayScale
@@ -436,7 +444,7 @@ struct TimelineViewportLayout: Equatable, Sendable {
                 contentWidth: contentWidth,
                 requestedContentOffsetX: viewportState.contentOffsetX,
                 playheadContentX: playheadContentX,
-                keepsPlayheadVisible: true
+                keepsPlayheadVisible: keepsPlayheadVisible
             )
         }
         // Keep playhead rendering anchored in the visible viewport.
@@ -1239,7 +1247,8 @@ struct TimelineViewportCanvas<Content: View>: View {
                 viewportState: viewportState,
                 followsPlaybackCentered: followsPlaybackCentered,
                 displayScale: displayScale,
-                frameXCache: frameXCache
+                frameXCache: frameXCache,
+                keepsPlayheadVisible: !isPlayheadScrubbing
             )
             ZStack(alignment: .topLeading) {
                 if TimelineRenderSpinePolicy.isEnabled, let spineSegmentSurface {
@@ -1634,7 +1643,10 @@ struct TimelineViewportCanvas<Content: View>: View {
 
     @discardableResult
     private func syncPlaybackCenterIfNeeded(_ layout: TimelineViewportLayout) -> Bool {
-        if FixedCenterPlayheadScrollPolicy.isEnabled {
+        if FixedCenterPlayheadScrollPolicy.usesFixedCenter(
+            contentWidth: layout.contentWidth,
+            viewportWidth: layout.viewportWidth
+        ) {
             return true
         }
         guard followsPlaybackCentered, !zoomState.isFitToView else {
@@ -1664,7 +1676,10 @@ struct TimelineViewportCanvas<Content: View>: View {
     }
 
     private func persistPlaybackCenterForCurrentFrame(_ layout: TimelineViewportLayout) {
-        guard !FixedCenterPlayheadScrollPolicy.isEnabled else { return }
+        guard !FixedCenterPlayheadScrollPolicy.usesFixedCenter(
+            contentWidth: layout.contentWidth,
+            viewportWidth: layout.viewportWidth
+        ) else { return }
         guard !zoomState.isFitToView else { return }
         viewportState.followPlayheadCentered(
             viewportWidth: layout.viewportWidth,
@@ -2067,7 +2082,10 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
         }
 
         private func fixedCenterScrubAnchorIfNeeded(startLocation: CGPoint) -> (frame: Int, x: CGFloat)? {
-            guard FixedCenterPlayheadScrollPolicy.isEnabled else {
+            guard FixedCenterPlayheadScrollPolicy.usesFixedCenter(
+                contentWidth: layout.contentWidth,
+                viewportWidth: layout.viewportWidth
+            ) else {
                 return nil
             }
             return (

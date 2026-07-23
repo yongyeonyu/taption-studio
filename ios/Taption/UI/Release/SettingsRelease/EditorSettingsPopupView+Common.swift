@@ -33,7 +33,9 @@ extension EditorSettingsPopupView {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("\(title) info")
+            .accessibilityLabel(
+                appUILocalization.text("\(title) info")
+            )
             .accessibilityHint(detail)
             .accessibilityIdentifier("button.settings.info.\(sanitizedAccessibilityID(from: title))")
         }

@@ -80,7 +80,10 @@ struct TimelineDragEdgeAutoScrollModifier: ViewModifier {
             let beforeOffset = viewportState.wrappedValue.contentOffsetX
             var consumedDelta: CGFloat = 0
             let navigationMode: String
-            if FixedCenterPlayheadScrollPolicy.isEnabled,
+            if FixedCenterPlayheadScrollPolicy.usesFixedCenter(
+                contentWidth: layout.contentWidth,
+                viewportWidth: layout.viewportWidth
+            ),
                let onFixedCenterFrameNudge {
                 let currentFrame = layout.frame(
                     atViewportX: layout.viewportWidth / 2,
@@ -143,4 +146,3 @@ struct TimelineDragEdgeAutoScrollModifier: ViewModifier {
         AutomationLogger.shared.log("timeline_drag_edge_auto_scroll_probe", fields: payload)
     }
 }
-

@@ -318,6 +318,7 @@ struct VerticalVolumeSlider: View {
     let preservesKeyboardOnTouch: Bool
     let onKeyboardPreservingTouchBegan: () -> Void
     let onKeyboardPreservingTouchEnded: () -> Void
+    @Environment(\.appUILocalization) private var appUILocalization
 
     private var volumeTrackHeight: CGFloat {
         VideoVolumeSliderLayoutMetrics.trackHeight(compact: compact)
@@ -381,7 +382,9 @@ struct VerticalVolumeSlider: View {
                 }
                 .accessibilityElement()
                 .accessibilityIdentifier("button.video_panel.mute_toggle")
-                .accessibilityLabel("Toggle mute")
+                .accessibilityLabel(
+                    appUILocalization.text("Toggle mute")
+                )
 
             volumeSliderTrack
         }
@@ -473,7 +476,9 @@ struct VerticalVolumeSlider: View {
         .frame(width: trackContainerWidth, height: volumeTrackContainerHeight)
         .accessibilityElement(children: .ignore)
         .accessibilityIdentifier("slider.video_panel.volume")
-        .accessibilityLabel("Volume slider track")
+        .accessibilityLabel(
+            appUILocalization.text("Volume slider track")
+        )
         .accessibilityValue("\(Int(volume * 100))%")
         .padding(.top, volumeSliderTrackTopPadding)
         .onAppear {

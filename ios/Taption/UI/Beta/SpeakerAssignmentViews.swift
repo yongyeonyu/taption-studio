@@ -5,6 +5,7 @@ struct SpeakerChipView: View {
     var compact = false
     var isActive = false
     let action: () -> Void
+    @Environment(\.appUILocalization) private var appUILocalization
 
     var body: some View {
         let slot = SpeakerPresentation.slot(for: speaker)
@@ -13,7 +14,11 @@ struct SpeakerChipView: View {
                 Circle()
                     .fill(SpeakerPalette.color(hex: slot.colorHex))
                     .frame(width: compact ? 6 : 7, height: compact ? 6 : 7)
-                Text(compact ? slot.shortLabel : slot.name)
+                Text(
+                    compact
+                        ? slot.shortLabel
+                        : appUILocalization.text(slot.name)
+                )
                     .font(.system(size: compact ? 9 : 11, weight: .bold, design: .monospaced))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
@@ -29,7 +34,11 @@ struct SpeakerChipView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Assign \(slot.name)")
+        .accessibilityLabel(
+            appUILocalization.text(
+                "Assign \(appUILocalization.text(slot.name))"
+            )
+        )
         .accessibilityIdentifier("button.speaker_assign.\(slot.id)")
     }
 }
@@ -40,11 +49,13 @@ struct SpeakerLineAssignmentChipView: View {
     var compact = false
     var isActive = false
     let action: () -> Void
+    @Environment(\.appUILocalization) private var appUILocalization
 
     var body: some View {
         let slot = SpeakerPresentation.slotIfKnown(for: speaker)
         let accentColor = slot.map { SpeakerPalette.color(hex: $0.colorHex) } ?? Color.white.opacity(0.42)
-        let label = slot?.shortLabel ?? SpeakerPresentation.noneLabel
+        let label = slot?.shortLabel
+            ?? appUILocalization.text(SpeakerPresentation.noneLabel)
 
         Button(action: action) {
             HStack(spacing: compact ? 3 : 5) {
@@ -76,7 +87,11 @@ struct SpeakerLineAssignmentChipView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Assign line \(lineIndex + 1) \(slot?.name ?? SpeakerPresentation.noneLabel)")
+        .accessibilityLabel(
+            appUILocalization.text(
+                "Assign line \(lineIndex + 1) \(slot.map { appUILocalization.text($0.name) } ?? appUILocalization.text(SpeakerPresentation.noneLabel))"
+            )
+        )
         .accessibilityIdentifier("button.speaker_assign.line.\(lineIndex).\(slot?.id ?? "none")")
     }
 }
@@ -88,6 +103,7 @@ struct SpeakerLineAssignmentIconView: View {
     var iconWidth: CGFloat
     var lineHeight: CGFloat
     let action: () -> Void
+    @Environment(\.appUILocalization) private var appUILocalization
 
     var body: some View {
         let slot = SpeakerPresentation.slotIfKnown(for: speaker)
@@ -113,7 +129,11 @@ struct SpeakerLineAssignmentIconView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Assign line \(lineIndex + 1) \(slot?.name ?? SpeakerPresentation.noneLabel)")
+        .accessibilityLabel(
+            appUILocalization.text(
+                "Assign line \(lineIndex + 1) \(slot.map { appUILocalization.text($0.name) } ?? appUILocalization.text(SpeakerPresentation.noneLabel))"
+            )
+        )
         .accessibilityIdentifier("button.speaker_assign.icon.\(lineIndex).\(slot?.id ?? "none")")
     }
 }
@@ -122,6 +142,7 @@ struct SpeakerColorLaneView: View {
     let speaker: String?
     var isActive = false
     let action: () -> Void
+    @Environment(\.appUILocalization) private var appUILocalization
 
     var body: some View {
         let slot = SpeakerPresentation.slot(for: speaker)
@@ -132,7 +153,7 @@ struct SpeakerColorLaneView: View {
                 Rectangle()
                     .fill(SpeakerPalette.color(hex: slot.colorHex))
                     .frame(width: 3)
-                Text(slot.name)
+                Text(appUILocalization.text(slot.name))
                     .font(.system(size: 10, weight: .bold, design: .monospaced))
                     .foregroundStyle(SpeakerPalette.color(hex: slot.colorHex).opacity(0.96))
                     .lineLimit(1)
@@ -143,7 +164,11 @@ struct SpeakerColorLaneView: View {
             .overlay(Rectangle().stroke(Color.white.opacity(0.08), lineWidth: 1))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Assign \(slot.name)")
+        .accessibilityLabel(
+            appUILocalization.text(
+                "Assign \(appUILocalization.text(slot.name))"
+            )
+        )
         .accessibilityIdentifier("lane.speaker_assign.\(slot.id)")
     }
 }

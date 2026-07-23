@@ -4,6 +4,7 @@ struct SubtitleTextSliceControlView: View {
     let originalText: String
     let controlHeight: CGFloat
     @Binding var cursor: Int
+    @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     init(
@@ -94,7 +95,9 @@ struct SubtitleTextSliceControlView: View {
                     }
             )
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Original subtitle text slice")
+            .accessibilityLabel(
+                appUILocalization.text("Original subtitle text slice")
+            )
             .accessibilityValue("\(parts.left) | \(parts.right)")
             .accessibilityIdentifier("control.subtitle_text_slice")
         }

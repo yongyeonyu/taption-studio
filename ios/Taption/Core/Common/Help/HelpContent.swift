@@ -44,11 +44,11 @@ enum HelpContent {
     //    (`UIImage(named:)` guard in HelpScreenView), so an assigned name whose PNG
     //    is not in Assets.xcassets yet renders nothing — the Help looks unchanged
     //    until Dex adds the imageset.
-    // 6. Korean is the authoring base here; English lives in HelpLanguage.swift
-    //    (localizedTopicTitles/.english, immediateSummary/.english,
-    //    localizedSlideDescription). Keep both in sync when editing.
+    // 6. User-editable copy now lives in Language/screens/help.json. This Swift
+    //    list is retained only as a fail-safe if the generated bundle resource
+    //    is unavailable.
 
-    static let topics: [HelpTopic] = [
+    private static let fallbackTopics: [HelpTopic] = [
         topic(
             id: "help-getting-started",
             title: "1. 시작하기: 열고 재생하기",
@@ -318,6 +318,11 @@ enum HelpContent {
             ]
         )
     ]
+
+    static var topics: [HelpTopic] {
+        let catalogTopics = AppLanguageCatalog.helpTopics(language: .english)
+        return catalogTopics.isEmpty ? fallbackTopics : catalogTopics
+    }
 
     static var topicTitles: [String] {
         topics.map(\.title)

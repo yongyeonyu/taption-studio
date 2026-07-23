@@ -136,4 +136,29 @@ struct TimelineScrubSeekCoalescerTests {
         #expect(finishedSeek)
         #expect(coalescer.lastPreviewSeekFrame == nil)
     }
+
+    @Test func scrubTelemetryCondensesIntermediateSeeksIntoOneBoundedSummary() throws {
+        var telemetry = TimelineScrubTelemetryAccumulator()
+        telemetry.recordIntermediateTick(targetFrame: 30)
+        telemetry.recordIntermediateSeek()
+        telemetry.recordIntermediateTick(targetFrame: 28)
+        telemetry.recordIntermediateTick(targetFrame: 35)
+        telemetry.recordIntermediateSeek()
+
+        let capturedSummary = telemetry.finish(finalTargetFrame: 36)
+        let summary = try #require(capturedSummary)
+
+        #expect(summary.intermediateTickCount == 3)
+        #expect(summary.intermediateSeekCount == 2)
+        #expect(summary.intermediateCoalescedCount == 1)
+        #expect(summary.firstTargetFrame == 30)
+        #expect(summary.lastTargetFrame == 35)
+        #expect(summary.minimumTargetFrame == 28)
+        #expect(summary.maximumTargetFrame == 35)
+        #expect(summary.finalTargetFrame == 36)
+        #expect(summary.replacedDiagnosticRecordCount == 4)
+        #expect(telemetry.intermediateTickCount == 0)
+        #expect(telemetry.intermediateSeekCount == 0)
+        #expect(telemetry.finish(finalTargetFrame: 40) == nil)
+    }
 }

@@ -8,6 +8,15 @@ extension AppUIStrings {
     static let helpVersionTitle = "Version"
     static let helpCloseTitle = "Done"
     static let helpOpenedMessage = "Help opened."
+    static let subtitleLearningNoCaptionsMessage = "No captions are available to translate."
+    static let subtitleLearningPreparingTranslationMessage = "Preparing translation…"
+    static let subtitleLearningTranslationUnavailableMessage = "Translation is unavailable for this language pair."
+    static let subtitleLearningOriginalCaptionsMessage = "Translation returned the original captions."
+    static let subtitleLearningCaptionsChangedMessage = "Captions changed. Prepare bilingual export again."
+
+    static func subtitleLearningBilingualReadyMessage(_ translatedCount: Int) -> String {
+        "Bilingual export ready · \(translatedCount) translated captions"
+    }
 
     // Owner-approved commercial-NLE UX candidate: keyboard shortcuts help.
     static let shortcutsHelpTitleKey = "shortcuts.help.title"

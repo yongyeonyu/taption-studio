@@ -33,6 +33,7 @@ struct TimelineTrackpadView: View {
     let onKeyboardNavigationTouchEnded: () -> Void
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.appUILocalization) private var appUILocalization
 
     @State private var touchPoints: [TimelineTrackpadTouchPoint] = []
     @State private var isPlayheadMovementModeActive = false
@@ -241,7 +242,9 @@ struct TimelineTrackpadView: View {
                     .contentShape(Rectangle())
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("button.trackpad.two_finger_slice_replay")
-                    .accessibilityLabel("Two finger slice replay")
+                    .accessibilityLabel(
+                        appUILocalization.text("Two finger slice replay")
+                    )
                     .zIndex(20)
                 }
             }

@@ -1301,6 +1301,7 @@ private struct WhisperRecognitionMenuButton: View {
     let onStopRecognition: () -> Void
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.appUILocalization) private var appUILocalization
 
     private var selectedDescriptor: WhisperRecognitionModelDescriptor? {
         WhisperRecognitionModelCatalog.descriptor(for: state.selectedModelID)
@@ -1353,7 +1354,7 @@ private struct WhisperRecognitionMenuButton: View {
 
     var body: some View {
         Menu {
-            Section("Whisper Model") {
+            Section(appUILocalization.text("Whisper Model")) {
                 ForEach(WhisperRecognitionModelCatalog.primaryDescriptors, id: \.id) { descriptor in
                     Button {
                         onSelectModel(descriptor.id)
@@ -1365,11 +1366,11 @@ private struct WhisperRecognitionMenuButton: View {
                     }
                 }
             }
-            Section("Model Files") {
+            Section(appUILocalization.text("Model Files")) {
                 Button {
                     onDownloadModel()
                 } label: {
-                    Label("Download Model", systemImage: "arrow.down.circle")
+                    Label(appUILocalization.text("Download Model"), systemImage: "arrow.down.circle")
                 }
                 .disabled(
                     !selectedModelCanDownload
@@ -1382,7 +1383,7 @@ private struct WhisperRecognitionMenuButton: View {
                     Button {
                         onUpdateModel()
                     } label: {
-                        Label("Update Model", systemImage: "arrow.triangle.2.circlepath")
+                        Label(appUILocalization.text("Update Model"), systemImage: "arrow.triangle.2.circlepath")
                     }
                     .disabled(!selectedModelCanDownload || isModelOperationBusy || state.isRecognitionRunning)
                 }
@@ -1390,14 +1391,14 @@ private struct WhisperRecognitionMenuButton: View {
                 Button(role: .destructive) {
                     onDeleteModel()
                 } label: {
-                    Label("Delete Model", systemImage: "trash")
+                    Label(appUILocalization.text("Delete Model"), systemImage: "trash")
                 }
                 .disabled(!selectedModelCanDelete || isModelOperationBusy || state.isRecognitionRunning)
             }
-            Section("Auto Caption") {
+            Section(appUILocalization.text("Auto Caption")) {
                 if showsSTT2CandidateControls {
                     Toggle(
-                        "Use STT2",
+                        appUILocalization.text("Use STT2"),
                         isOn: Binding(
                             get: { state.usesSTT2Candidate },
                             set: onToggleSTT2Candidate
@@ -1409,25 +1410,25 @@ private struct WhisperRecognitionMenuButton: View {
                 Button {
                     onStartRecognition()
                 } label: {
-                    Label("Start Auto Caption", systemImage: "waveform.badge.mic")
+                    Label(appUILocalization.text("Start Auto Caption"), systemImage: "waveform.badge.mic")
                 }
                 .disabled(!canStartRecognition)
 
                 Button {
                     onStopRecognition()
                 } label: {
-                    Label("Stop Auto Caption", systemImage: "stop.circle")
+                    Label(appUILocalization.text("Stop Auto Caption"), systemImage: "stop.circle")
                 }
                 .disabled(!state.isRecognitionRunning)
             }
             Section {
-                Text(selectedModelStatusText)
+                Text(appUILocalization.text(selectedModelStatusText))
                 if let modelVersionStatusText {
-                    Text(modelVersionStatusText)
+                    Text(appUILocalization.text(modelVersionStatusText))
                 }
-                Text(state.detailText)
+                Text(appUILocalization.text(state.detailText))
                 if showsSTT2CandidateControls {
-                    Text(state.compactEnsembleStatusText)
+                    Text(appUILocalization.text(state.compactEnsembleStatusText))
                 }
                 if state.isRecognitionRunning {
                     Text("\(Int((state.progressFraction * 100).rounded()))%")
@@ -1459,7 +1460,7 @@ private struct WhisperRecognitionMenuButton: View {
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
-        .accessibilityLabel("Auto Caption")
+        .accessibilityLabel(appUILocalization.text("Auto Caption"))
         .accessibilityValue(accessibilityValue)
         .accessibilityIdentifier("button.subtitle_track.whisper_menu")
     }

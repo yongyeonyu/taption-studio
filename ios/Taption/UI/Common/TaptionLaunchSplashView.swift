@@ -14,6 +14,7 @@ import SwiftUI
 struct TaptionLaunchSplashView: View {
     let onFinished: () -> Void
 
+    @Environment(\.appUILocalization) private var appUILocalization
     @State private var settledBarIDs: Set<Int> = []
     @State private var showsWordmarkSpace = false
     @State private var showsWordmarkText = false
@@ -108,7 +109,7 @@ struct TaptionLaunchSplashView: View {
                     // afterwards (step 3) at 0.8 × 0.8 of the logo height.
                     // Weight/design chosen to sit beside the capsule logo
                     // without the toy-like feel of the rounded design.
-                    Text("Taption Studio")
+                    Text(appUILocalization.text("Taption Studio"))
                         // Avenir Next: iOS-bundled (no licensing/bundling needed),
                         // geometric humanist sans that sits well beside the
                         // capsule logo. Falls back to SF if ever unavailable.
@@ -128,7 +129,7 @@ struct TaptionLaunchSplashView: View {
         .opacity(isFadingOut ? 0 : 1)
         .ignoresSafeArea()
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Taption Studio")
+        .accessibilityLabel(appUILocalization.text("Taption Studio"))
         .accessibilityIdentifier("overlay.launch_splash")
         .onAppear(perform: runSequence)
     }

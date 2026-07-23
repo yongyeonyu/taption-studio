@@ -5,6 +5,7 @@ import Translation
 /// note models for the lifetime of the sheet while the editor remains the sole
 /// owner of canonical subtitle mutations.
 struct SubtitleLearningHostView: View {
+    @Environment(\.appUILocalization) private var appUILocalization
     let captions: [SubtitleSegment]
     let subtitleSourceRevision: Int
     let currentLanguageTag: String?
@@ -67,22 +68,22 @@ struct SubtitleLearningHostView: View {
             .safeAreaInset(edge: .bottom) {
                 VStack(spacing: 8) {
                     HStack {
-                        TextField("Translation target (for example, en or ja)", text: $translationTarget)
+                        TextField(appUILocalization.text("Translation target (for example, en or ja)"), text: $translationTarget)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                             .textFieldStyle(.roundedBorder)
-                        Button("Prepare Bilingual Export") {
+                        Button(appUILocalization.text("Prepare Bilingual Export")) {
                             prepareTranslation()
                         }
                         .buttonStyle(.bordered)
                         .accessibilityIdentifier("button.subtitle_learning.prepare_bilingual")
                     }
-                    Text("Translation is prepared off the editing path. SRT and FCPXML exports keep the original line above the translated line.")
+                    Text(appUILocalization.text("Translation is prepared off the editing path. SRT and FCPXML exports keep the original line above the translated line."))
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     if let translationStatus {
-                        Text(translationStatus)
+                        Text(appUILocalization.text(translationStatus))
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -93,13 +94,13 @@ struct SubtitleLearningHostView: View {
             }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("Close", action: onDismiss)
+                    Button(appUILocalization.text("Close"), action: onDismiss)
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button("Re-apply Corrections") {
+                    Button(appUILocalization.text("Re-apply Corrections")) {
                         onApplyWordCorrections(currentLanguageTag)
                     }
-                    Button("Correction Note") {
+                    Button(appUILocalization.text("Correction Note")) {
                         showsCorrectionNote = true
                     }
                 }
@@ -135,7 +136,7 @@ struct SubtitleLearningHostView: View {
             )
         }
         guard !sources.isEmpty else {
-            translationStatus = "No captions are available to translate."
+            translationStatus = AppUIStrings.subtitleLearningNoCaptionsMessage
             return
         }
         pendingTranslation = PendingTranslation(
@@ -144,7 +145,7 @@ struct SubtitleLearningHostView: View {
             sourceRevision: subtitleSourceRevision,
             captions: sources
         )
-        translationStatus = "Preparing translation…"
+        translationStatus = AppUIStrings.subtitleLearningPreparingTranslationMessage
         let source = Locale.Language(
             identifier: TranslateStage.translationLanguageID(currentLanguageTag)
         )
@@ -168,7 +169,7 @@ struct SubtitleLearningHostView: View {
             try await session.prepareTranslation()
         } catch {
             guard pendingTranslation?.id == request.id else { return }
-            translationStatus = "Translation is unavailable for this language pair."
+            translationStatus = AppUIStrings.subtitleLearningTranslationUnavailableMessage
             return
         }
         let stage = TranslateStage(targetLanguage: request.targetLanguage, session: session)
@@ -188,10 +189,10 @@ struct SubtitleLearningHostView: View {
         )
         translationStatus = if installed {
             translatedCount > 0
-                ? "Bilingual export ready · \(translatedCount) translated captions"
-                : "Translation returned the original captions."
+                ? AppUIStrings.subtitleLearningBilingualReadyMessage(translatedCount)
+                : AppUIStrings.subtitleLearningOriginalCaptionsMessage
         } else {
-            "Captions changed. Prepare bilingual export again."
+            AppUIStrings.subtitleLearningCaptionsChangedMessage
         }
         pendingTranslation = nil
     }

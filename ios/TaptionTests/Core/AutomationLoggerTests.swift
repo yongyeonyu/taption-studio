@@ -20,6 +20,7 @@ struct AutomationLoggerTests {
                 "status": .string("ok")
             ]
         )
+        logger.flush()
 
         let records = try readRecords(from: url)
         #expect(records.count == 1)
@@ -41,6 +42,7 @@ struct AutomationLoggerTests {
         try automationLogger.reset()
         automationLogger.log("app_launched")
         interactionLogger.log("input_touch_trackpad", flush: true)
+        automationLogger.flush()
         interactionLogger.flush()
 
         let automationRecords = try readRecords(from: automationURL)
@@ -59,6 +61,7 @@ struct AutomationLoggerTests {
         try logger.reset()
         logger.log("app_launched", fields: ["version": .string("00.00.00")])
         logger.log("screen_viewed", fields: ["screen": .string("editor")])
+        logger.flush()
 
         let lines = try String(contentsOf: url, encoding: .utf8)
             .split(separator: "\n")
@@ -74,6 +77,7 @@ struct AutomationLoggerTests {
         logger.log("before_reset")
         try logger.reset()
         logger.log("after_reset")
+        logger.flush()
 
         let records = try readRecords(from: url)
         #expect(records.count == 1)
@@ -279,6 +283,7 @@ struct AutomationLoggerTests {
         for index in 0..<12_000 {
             logger.log("bulk_event", fields: ["i": .int(index), "pad": .string(padding)])
         }
+        logger.flush()
         let size = (try FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.intValue ?? 0
         #expect(size <= 8_000_000)
         let records = try readRecords(from: url)

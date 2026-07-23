@@ -107,7 +107,10 @@ nonisolated struct TimelineFrameInput: Equatable, Sendable {
 
     /// Screen-space playhead x for the current viewport transform.
     func playheadScreenX(snapshot: TimelineSnapshot) -> CGFloat {
-        if FixedCenterPlayheadScrollPolicy.isEnabled {
+        if FixedCenterPlayheadScrollPolicy.usesFixedCenter(
+            contentWidth: contentWidth,
+            viewportWidth: viewportWidth
+        ) {
             return FixedCenterPlayheadScrollPolicy.playheadX(viewportWidth: viewportWidth)
         }
         return snapshot.contentX(forFrame: playheadFrame, contentWidth: contentWidth) + contentOffsetX

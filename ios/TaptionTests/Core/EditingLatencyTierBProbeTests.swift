@@ -39,6 +39,21 @@ import Testing
         #expect(summary.maximumMilliseconds == 5)
     }
 
+    @Test func inputCommitUsesCurrentPresentationTimestampNotNextDeadline() {
+        #expect(
+            EditingLatencyDisplayCommitTimestampPolicy.resolvedTimestamp(
+                timestamp: 10,
+                targetTimestamp: 10.008333
+            ) == 10
+        )
+        #expect(
+            EditingLatencyDisplayCommitTimestampPolicy.resolvedTimestamp(
+                timestamp: .nan,
+                targetTimestamp: 10.008333
+            ) == 10.008333
+        )
+    }
+
     @Test func consumedFrameWindowKeepsAnExplicitSingleInputBaseline() {
         var accumulator = PlaybackVSyncFrameTimingAccumulator()
         accumulator.record(timestamp: 1.0)
@@ -77,9 +92,9 @@ import Testing
         #expect(result.allocatedMainHopRatio == 0.5)
     }
 
-    @Test func matrixCatalogContainsThirtyFiveUniqueCases() {
-        #expect(EditingLatencyMatrixCatalog.caseIDs.count == 35)
-        #expect(Set(EditingLatencyMatrixCatalog.caseIDs).count == 35)
+    @Test func matrixCatalogContainsThirtyNineUniqueCases() {
+        #expect(EditingLatencyMatrixCatalog.caseIDs.count == 39)
+        #expect(Set(EditingLatencyMatrixCatalog.caseIDs).count == 39)
         #expect(EditingLatencyMatrixCatalog.caseIDs.first == "A1")
         #expect(EditingLatencyMatrixCatalog.caseIDs.last == "H2")
     }

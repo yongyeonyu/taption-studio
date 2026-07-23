@@ -76,7 +76,7 @@ struct PhoneVideoOverlayMainMenuButton: View {
                 .contentShape(Rectangle())
         }
         .menuOrder(.fixed)
-        .accessibilityLabel("Menu")
+        .accessibilityLabel(appUILocalization.text("Menu"))
         .accessibilityIdentifier("button.phone.video_overlay_menu")
     }
 

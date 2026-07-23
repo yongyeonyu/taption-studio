@@ -99,6 +99,7 @@ struct TaptionApp: App {
 #if DEBUG
 private struct ExitSecondarySceneRequestView: View {
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.appUILocalization) private var appUILocalization
 
     var body: some View {
         Button {
@@ -108,11 +109,12 @@ private struct ExitSecondarySceneRequestView: View {
                 .frame(width: 44, height: 44)
         }
         .accessibilityIdentifier("button.debug.openSecondaryScene")
-        .accessibilityLabel("Open secondary scene")
+        .accessibilityLabel(appUILocalization.text("Open secondary scene"))
     }
 }
 
 private struct ExitSceneCountProbe: View {
+    @Environment(\.appUILocalization) private var appUILocalization
     @State private var sceneCount = UIApplication.shared.connectedScenes.count
     @State private var openSessionCount = UIApplication.shared.openSessions.count
     @State private var exitSnapshotCount = 0
@@ -122,7 +124,7 @@ private struct ExitSceneCountProbe: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Text("Connected scenes: \(sceneCount)")
+            Text(appUILocalization.text("Connected scenes: \(sceneCount)"))
                 .font(.system(size: 1))
                 .frame(width: 1, height: 1)
                 .accessibilityIdentifier("label.debug.connectedSceneCount")

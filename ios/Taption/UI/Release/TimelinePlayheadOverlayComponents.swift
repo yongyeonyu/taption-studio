@@ -366,7 +366,10 @@ struct TimelinePlayheadOverlayView: View {
                 isLivePositionActive: isLivePositionActive,
                 keepsBaseXForLivePosition: TimelinePlayheadOverlayPositionPolicy
                     .keepsBaseXForLivePosition(
-                        usesFixedCenterPlayhead: FixedCenterPlayheadScrollPolicy.isEnabled,
+                        usesFixedCenterPlayhead: FixedCenterPlayheadScrollPolicy.usesFixedCenter(
+                            contentWidth: playheadScrubLayout.contentWidth,
+                            viewportWidth: playheadScrubLayout.viewportWidth
+                        ),
                         isPlaying: isPlaying,
                         contentWidth: playheadScrubLayout.contentWidth,
                         viewportWidth: playheadScrubLayout.viewportWidth

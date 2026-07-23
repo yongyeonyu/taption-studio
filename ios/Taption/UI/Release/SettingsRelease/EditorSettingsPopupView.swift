@@ -245,7 +245,7 @@ struct EditorSettingsPopupView: View {
                         }
 
                     VStack(spacing: 20) {
-                        Text("Save changes?")
+                        Text(uiText("Save changes?"))
                             .font(.system(size: 16, weight: .bold))
                             .foregroundStyle(Color.white)
 
@@ -253,7 +253,7 @@ struct EditorSettingsPopupView: View {
                             applyDraftSettingsAndDismiss()
                             isSaveConfirmationPresented = false
                         }) {
-                            Text("Save")
+                            Text(uiText("Save"))
                                 .font(.system(size: 14, weight: .bold))
                                 .foregroundStyle(Color.black)
                                 .frame(maxWidth: .infinity)

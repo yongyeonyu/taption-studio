@@ -896,6 +896,7 @@ final class ContentViewModel: ObservableObject {
     var waveformSeekCoalescer = TimelineScrubSeekCoalescer()
     var timelineNavigationSeekCoalescer = TimelineScrubSeekCoalescer()
     var timelineNavigationCoalescedPreviewCount = 0
+    var timelineNavigationScrubTelemetry = TimelineScrubTelemetryAccumulator()
     var activeTimelineScrubPreviewFrame: Int? {
         didSet {
             // PR20 D3 rev428: the overview preview gesture ended (release, cancel,
@@ -904,6 +905,7 @@ final class ContentViewModel: ObservableObject {
             // normally and no stale gate lingers.
             if activeTimelineScrubPreviewFrame == nil {
                 isGlobalCanvasOverviewSelectionDeferralActive = false
+                timelineNavigationScrubTelemetry.reset()
             }
         }
     }

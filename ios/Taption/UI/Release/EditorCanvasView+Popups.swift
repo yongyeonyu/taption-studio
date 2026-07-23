@@ -1377,12 +1377,23 @@ extension EditorCanvasView {
                             .tint(editorInterfaceSettings.palette.accentPrimary)
                             .frame(width: 260)
 
-                        Text(String(format: "Converting video to H.265 (HEVC)... %d%%", Int(visibleProgress * 100)))
+                        Text(
+                            appUILocalization.text(
+                                "Converting video to H.265 (HEVC)... {percent}%",
+                                replacements: [
+                                    "{percent}": "\(Int(visibleProgress * 100))"
+                                ]
+                            )
+                        )
                             .font(.system(size: 16, weight: .bold))
                             .foregroundColor(.white)
 
                         Button(action: onCancelAV1TranscodingActive) {
-                            Text("Cancel")
+                            Text(
+                                appUILocalization.text(
+                                    AppUIStrings.subtitleStyleCancelTitle
+                                )
+                            )
                                 .font(.system(size: 14, weight: .semibold))
                                 .foregroundColor(.red)
                                 .padding(.horizontal, 20)

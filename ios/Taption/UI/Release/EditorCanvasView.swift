@@ -1135,14 +1135,16 @@ struct EditorCanvasView: View {
         .accessibilityIdentifier("screen.editor")
         .overlay(alignment: .topLeading) {
             if ProcessInfo.processInfo.environment["AISS_ENABLE_KEYBOARD_HIDE_DEBUG"] == "1" {
-                Button("Editor diagnostics") {}
+                Button(appUILocalization.text("Editor diagnostics")) {}
                     .buttonStyle(.plain)
                     .font(.system(size: 1))
                     .frame(width: 2, height: 2)
                     .clipped()
                     .disabled(true)
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("Editor diagnostics")
+                    .accessibilityLabel(
+                        appUILocalization.text("Editor diagnostics")
+                    )
                     .accessibilityIdentifier("debug.editor.metrics")
                     .accessibilityValue(editorAccessibilityValue)
             }

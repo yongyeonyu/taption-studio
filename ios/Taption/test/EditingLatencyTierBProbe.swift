@@ -153,6 +153,24 @@ nonisolated struct EditingLatencyTierCSummary: Equatable, Sendable {
     let thermalWorst: String
 }
 
+/// `CADisplayLink.targetTimestamp` is the *next* display deadline. Using it as
+/// the completion time adds one synthetic refresh interval to input latency.
+/// The current callback's `timestamp` is the presentation boundary that can
+/// contain the already-committed retained-layer mutation.
+nonisolated enum EditingLatencyDisplayCommitTimestampPolicy {
+    static func resolvedTimestamp(
+        timestamp: TimeInterval,
+        targetTimestamp: TimeInterval
+    ) -> TimeInterval {
+        if timestamp.isFinite, timestamp >= 0 {
+            return timestamp
+        }
+        return targetTimestamp.isFinite && targetTimestamp >= 0
+            ? targetTimestamp
+            : 0
+    }
+}
+
 nonisolated struct EditingLatencyTierCAccumulator: Equatable, Sendable {
     private var cpuSamples: [Double] = []
     private var rssSamples: [Int] = []
@@ -300,7 +318,12 @@ final class EditingLatencyTierBProbe: NSObject {
 
     @objc private func displayLinkDidTick(_ displayLink: CADisplayLink) {
         frameTiming.record(timestamp: displayLink.targetTimestamp)
-        resolvePendingInputs(at: displayLink.targetTimestamp)
+        resolvePendingInputs(
+            at: EditingLatencyDisplayCommitTimestampPolicy.resolvedTimestamp(
+                timestamp: displayLink.timestamp,
+                targetTimestamp: displayLink.targetTimestamp
+            )
+        )
     }
 
     private func resolvePendingInputs(at uptime: TimeInterval) {

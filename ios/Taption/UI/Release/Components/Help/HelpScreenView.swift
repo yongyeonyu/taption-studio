@@ -58,7 +58,7 @@ struct HelpScreenView: View {
         _selectedLanguage = State(initialValue: language)
         _sourceTopics = State(initialValue: filteredTopics)
         _displayedTopics = State(initialValue: language.immediateLocalizedTopics(from: filteredTopics))
-        _translatedTopicCache = State(initialValue: [.korean: filteredTopics])
+        _translatedTopicCache = State(initialValue: [.english: filteredTopics])
     }
 
     var body: some View {
@@ -168,12 +168,12 @@ struct HelpScreenView: View {
         if plan.proofState == .persistedCache {
             translatedTopicCache[language] = plan.displayedTopics
         } else if plan.proofState == .sourceTopics {
-            translatedTopicCache[.korean] = sourceTopics
+            translatedTopicCache[.english] = sourceTopics
         }
 
-        translationConfiguration = (plan.needsTranslationTask && language != .korean)
+        translationConfiguration = (plan.needsTranslationTask && language.needsTranslation)
             ? TranslationSession.Configuration(
-                source: HelpLanguage.korean.localeLanguage,
+                source: HelpLanguage.english.localeLanguage,
                 target: language.localeLanguage
             )
             : nil
@@ -230,10 +230,18 @@ struct HelpScreenView: View {
         fileManager: FileManager = .default,
         cacheRootDirectory: URL? = nil
     ) -> HelpTranslationDisplayPlan {
-        guard language != .korean else {
+        guard language != .english else {
             return HelpTranslationDisplayPlan(
                 displayedTopics: topics,
                 proofState: .sourceTopics,
+                pendingTranslationLanguage: nil
+            )
+        }
+
+        if language == .korean {
+            return HelpTranslationDisplayPlan(
+                displayedTopics: language.immediateLocalizedTopics(from: topics),
+                proofState: .immediateLocalizedPreview,
                 pendingTranslationLanguage: nil
             )
         }
@@ -315,6 +323,7 @@ struct HelpScreenView: View {
 
 private struct HelpHeaderView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.appUILocalization) private var appUILocalization
     let language: HelpLanguage
     let versionLabel: String
     let onClose: () -> Void
@@ -322,12 +331,12 @@ private struct HelpHeaderView: View {
     var body: some View {
         HStack(alignment: .center, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(language.helpScreenTitle)
+                Text(appUILocalization.text(AppUIStrings.helpScreenTitle))
                     .font(.system(size: 22, weight: .bold))
                     .foregroundStyle(Color.white)
                     .lineLimit(1)
 
-                Text(language.helpScreenSubtitle)
+                Text(appUILocalization.text(AppUIStrings.helpScreenSubtitle))
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(Color.white.opacity(0.62))
                     .lineLimit(2)
@@ -335,7 +344,7 @@ private struct HelpHeaderView: View {
 
             Spacer(minLength: 12)
 
-            Text("\(language.versionTitle) \(versionLabel)")
+            Text("\(appUILocalization.text(AppUIStrings.helpVersionTitle)) \(versionLabel)")
                 .font(.system(size: 12, weight: .semibold, design: .monospaced))
                 .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.82))
                 .padding(.horizontal, 10)
@@ -344,7 +353,7 @@ private struct HelpHeaderView: View {
                 .overlay(Rectangle().stroke(editorInterfaceSettings.palette.accentPrimary.opacity(0.35), lineWidth: 1))
                 .accessibilityIdentifier("label.help.version")
 
-            Button(language.closeTitle, action: onClose)
+            Button(appUILocalization.text(AppUIStrings.helpCloseTitle), action: onClose)
                 .buttonStyle(.plain)
                 .font(.system(size: 13, weight: .bold))
                 .foregroundStyle(Color.white)
@@ -365,6 +374,7 @@ private struct HelpHeaderView: View {
 
 private struct HelpTopicListView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.appUILocalization) private var appUILocalization
     let topics: [HelpTopic]
     let language: HelpLanguage
     @Binding var selectedTopicID: String
@@ -387,7 +397,7 @@ private struct HelpTopicListView: View {
                     // Upper section: Scrollable regular help topics
                     ScrollView {
                         VStack(alignment: .leading, spacing: 5) {
-                            Text(language.topicsTitle)
+                            Text(appUILocalization.text(AppUIStrings.helpTopicsTitle))
                                 .font(.system(size: 11, weight: .bold, design: .monospaced))
                                 .foregroundStyle(Color.white.opacity(0.48))
                                 .padding(.horizontal, 12)
@@ -480,12 +490,8 @@ private struct HelpTranslationEntry {
     let id: String
     let text: String
 
-    private static func isLegalTopicID(_ topicID: String) -> Bool {
-        topicID == "help-privacy-policy" || topicID == "help-open-source-licenses"
-    }
-
     static func entries(from topics: [HelpTopic]) -> [HelpTranslationEntry] {
-        topics.filter { !isLegalTopicID($0.id) }.flatMap { topic in
+        topics.flatMap { topic in
             [
                 HelpTranslationEntry(id: topicTitleID(topic), text: topic.title),
                 HelpTranslationEntry(id: topicSummaryID(topic), text: topic.summary)
@@ -500,9 +506,6 @@ private struct HelpTranslationEntry {
         values: [String: String]
     ) -> [HelpTopic] {
         topics.map { topic in
-            if isLegalTopicID(topic.id) {
-                return topic
-            }
             return HelpTopic(
                 id: topic.id,
                 title: values[topicTitleID(topic)] ?? topic.title,

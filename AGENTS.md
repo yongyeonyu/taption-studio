@@ -57,6 +57,10 @@ technical inputs, not default reading. Old history is available through Git.
 - Do not rewrite unrelated files or clean someone else's changes.
 - Do not use destructive Git recovery commands unless the user explicitly
   requests them.
+- Put every new user-visible menu, button, help, status and accessibility text
+  in the matching `Language/screens/*.json` file. Keep `eng` as the required
+  base, use the reserved three-letter fields, and run
+  `python3 ios/Scripts/build_localization.py check`.
 - Do not change UI/UX beyond the owner's stated behavior.
 - Keep visible behavior functional before accepting performance gains:
   playback moves the playhead, drag updates the screen, and trim/cut edits
@@ -79,8 +83,15 @@ technical inputs, not default reading. Old history is available through Git.
 - Saved cut boundaries restore their delete control after project reopen.
 - Ruler, waveform, clip and subtitle lanes share one frame-to-X transform,
   including before waveform peaks finish loading.
+- At every zoom level, a direct timeline touch or one-finger scrub maps the
+  touch X to the exact current frame and moves the visible playhead to that X
+  in the same interaction update. Moving content beneath an immobile
+  fixed-center indicator is not a substitute for playhead motion.
 - Ruler, clip, subtitle and empty global-canvas regions support pan and
   two-finger zoom without losing selection, trim or edit semantics.
+- Playback continuously advances the retained playhead from the AVPlayer
+  timebase; drag and playback playhead motion must remain functional before
+  any performance result can pass.
 - Video-only Save creates one empty subtitle spanning the media duration.
 
 ## Validation

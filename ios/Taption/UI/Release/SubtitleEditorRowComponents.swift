@@ -178,7 +178,7 @@ extension SubtitleEditorRowView {
                 hasUnsavedTimingChange: hasUnsavedTimingChange,
                 hasUnsavedTextChange: hasUnsavedTextChange
             ) {
-                Text(editLogText)
+                Text(appUILocalization.text(editLogText))
                     .font(.system(size: 13, weight: .regular, design: .default))
                     .foregroundStyle(isTimingOverlapping ? overlapAccent.opacity(0.86) : Color.white.opacity(0.62))
                     .lineLimit(1)

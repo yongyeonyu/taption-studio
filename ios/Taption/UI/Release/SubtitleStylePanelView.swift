@@ -195,7 +195,7 @@ struct SubtitleStylePopupView: View {
                     .overlay {
                         Color.clear
                             .accessibilityElement(children: .ignore)
-                            .accessibilityLabel("Subtitle style panel")
+                            .accessibilityLabel(uiText("Subtitle style panel"))
                             .accessibilityIdentifier("panel.subtitle_style")
                     }
             }
@@ -225,7 +225,7 @@ struct SubtitleStylePopupView: View {
                         }
 
                     VStack(spacing: 20) {
-                        Text("Save changes?")
+                        Text(uiText("Save changes?"))
                             .font(.system(size: 16, weight: .bold))
                             .foregroundStyle(Color.white)
 
@@ -235,7 +235,7 @@ struct SubtitleStylePopupView: View {
                             isSaveConfirmationPresented = false
                             onCancel()
                         }) {
-                            Text("Save")
+                            Text(uiText("Save"))
                                 .font(.system(size: 14, weight: .bold))
                                 .foregroundStyle(Color.black)
                                 .frame(maxWidth: .infinity)

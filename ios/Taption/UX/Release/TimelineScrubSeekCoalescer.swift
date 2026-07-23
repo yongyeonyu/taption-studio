@@ -56,6 +56,81 @@ struct TimelineScrubSeekCoalescer: Equatable, Sendable {
     }
 }
 
+struct TimelineScrubTelemetrySummary: Equatable, Sendable {
+    let intermediateTickCount: Int
+    let intermediateSeekCount: Int
+    let firstTargetFrame: Int
+    let lastTargetFrame: Int
+    let minimumTargetFrame: Int
+    let maximumTargetFrame: Int
+    let finalTargetFrame: Int
+
+    var intermediateCoalescedCount: Int {
+        max(0, intermediateTickCount - intermediateSeekCount)
+    }
+
+    var replacedDiagnosticRecordCount: Int {
+        intermediateSeekCount * 2
+    }
+}
+
+/// Allocation-free gesture telemetry retained in memory until release.
+///
+/// Intermediate timeline ticks used to encode and append two JSON records per
+/// preview seek. The exact release still emits its detailed records; this
+/// accumulator replaces the hot-loop records with one bounded summary.
+struct TimelineScrubTelemetryAccumulator: Equatable, Sendable {
+    private(set) var intermediateTickCount = 0
+    private(set) var intermediateSeekCount = 0
+    private var firstTargetFrame: Int?
+    private var lastTargetFrame: Int?
+    private var minimumTargetFrame: Int?
+    private var maximumTargetFrame: Int?
+
+    mutating func recordIntermediateTick(targetFrame: Int) {
+        intermediateTickCount += 1
+        firstTargetFrame = firstTargetFrame ?? targetFrame
+        lastTargetFrame = targetFrame
+        minimumTargetFrame = min(minimumTargetFrame ?? targetFrame, targetFrame)
+        maximumTargetFrame = max(maximumTargetFrame ?? targetFrame, targetFrame)
+    }
+
+    mutating func recordIntermediateSeek() {
+        intermediateSeekCount += 1
+    }
+
+    mutating func finish(finalTargetFrame: Int) -> TimelineScrubTelemetrySummary? {
+        guard intermediateTickCount > 0,
+              let firstTargetFrame,
+              let lastTargetFrame,
+              let minimumTargetFrame,
+              let maximumTargetFrame else {
+            reset()
+            return nil
+        }
+        let summary = TimelineScrubTelemetrySummary(
+            intermediateTickCount: intermediateTickCount,
+            intermediateSeekCount: intermediateSeekCount,
+            firstTargetFrame: firstTargetFrame,
+            lastTargetFrame: lastTargetFrame,
+            minimumTargetFrame: minimumTargetFrame,
+            maximumTargetFrame: maximumTargetFrame,
+            finalTargetFrame: finalTargetFrame
+        )
+        reset()
+        return summary
+    }
+
+    mutating func reset() {
+        intermediateTickCount = 0
+        intermediateSeekCount = 0
+        firstTargetFrame = nil
+        lastTargetFrame = nil
+        minimumTargetFrame = nil
+        maximumTargetFrame = nil
+    }
+}
+
 enum TimelineScrubSeekPerformancePolicy {
     static let defaultPreviewFPS = Double(PlaybackRefreshClock.maximumDisplayFPS)
     static let expandedLongVideoPreviewFPS = 12.0

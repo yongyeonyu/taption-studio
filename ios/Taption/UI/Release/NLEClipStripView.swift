@@ -119,6 +119,7 @@ struct NLEClipStripView: View {
     var onDeleteCutBoundary: (Int) -> Void = { _ in }
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.appUILocalization) private var appUILocalization
     @State private var trimEdgeAutoScrollClock = TimelineDragEdgeAutoScrollClock()
     @State private var trimEdgeAutoScrollSession = NLEClipTrimEdgeAutoScrollSession()
     @State private var activeTrimInteractionState = NLEClipTrimStagedInteractionState.inactive
@@ -166,7 +167,11 @@ struct NLEClipStripView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Replay clip trim edge auto-scroll")
+                .accessibilityLabel(
+                    appUILocalization.text(
+                        "Replay clip trim edge auto-scroll"
+                    )
+                )
                 .accessibilityIdentifier("button.nle_clip.edge_auto_scroll_replay")
                 .position(
                     x: contentX(forFrame: selectedTrimBlock.timelineStartFrame),
@@ -824,7 +829,10 @@ struct NLEClipStripView: View {
             let beforeOffset = viewportState.contentOffsetX
             let consumedDelta: CGFloat
             let navigationMode: String
-            if FixedCenterPlayheadScrollPolicy.isEnabled {
+            if FixedCenterPlayheadScrollPolicy.usesFixedCenter(
+                contentWidth: layout.contentWidth,
+                viewportWidth: layout.viewportWidth
+            ) {
                 guard let nudge = TimelineDragEdgeAutoScrollPolicy.fixedCenterNudge(
                     requestedContentOffsetDelta: requestedDelta,
                     contentWidth: layout.contentWidth,

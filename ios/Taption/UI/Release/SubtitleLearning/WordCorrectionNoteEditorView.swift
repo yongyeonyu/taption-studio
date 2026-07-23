@@ -2,6 +2,7 @@ import SwiftUI
 
 // SwiftUI editor for the versioned Word Correction Note.
 struct WordCorrectionNoteEditorView: View {
+    @Environment(\.appUILocalization) private var appUILocalization
     @ObservedObject private var model: WordCorrectionNoteEditorViewModel
     @State private var newFrom = ""
     @State private var newTo = ""
@@ -14,61 +15,63 @@ struct WordCorrectionNoteEditorView: View {
     var body: some View {
         let _ = logKeyboardLifecycleFunction()
         List {
-            Section("Automatic Application") {
+            Section(appUILocalization.text("Automatic Application")) {
                 Toggle(
-                    "Apply enabled rules after Auto Caption",
+                    appUILocalization.text("Apply enabled rules after Auto Caption"),
                     isOn: Binding(
                         get: { model.autoApplyAfterRecognition },
                         set: model.setAutoApplyAfterRecognition
                     )
                 )
                 .accessibilityIdentifier("toggle.word_correction.auto_apply")
-                Text("This changes subtitle text only after recognition completes. Timing and frame boundaries are never changed.")
+                Text(appUILocalization.text("This changes subtitle text only after recognition completes. Timing and frame boundaries are never changed."))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
 
             if !model.suggestions.isEmpty {
-                Section("Suggested Rules") {
+                Section(appUILocalization.text("Suggested Rules")) {
                     ForEach(model.suggestions) { rule in
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Add rule?")
+                                Text(appUILocalization.text("Add rule?"))
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                                 Text("\(rule.from) → \(rule.to)")
                             }
                             Spacer()
-                            Button("Dismiss") { model.dismissSuggestion(rule) }
+                            Button(appUILocalization.text("Dismiss")) { model.dismissSuggestion(rule) }
                                 .buttonStyle(.borderless)
-                            Button("Add") { model.acceptSuggestion(rule) }
+                            Button(appUILocalization.text("Add")) { model.acceptSuggestion(rule) }
                                 .buttonStyle(.borderedProminent)
                         }
                     }
                 }
             }
 
-            Section("New Correction Rule") {
-                TextField("Recognized or incorrect text", text: $newFrom)
-                TextField("Preferred text", text: $newTo)
-                Picker("Match", selection: $newMatch) {
-                    Text("Whole Word").tag(WordCorrectionRule.Match.word)
-                    Text("Exact").tag(WordCorrectionRule.Match.exact)
-                    Text("Contains").tag(WordCorrectionRule.Match.contains)
+            Section(appUILocalization.text("New Correction Rule")) {
+                TextField(appUILocalization.text("Recognized or incorrect text"), text: $newFrom)
+                TextField(appUILocalization.text("Preferred text"), text: $newTo)
+                Picker(appUILocalization.text("Match"), selection: $newMatch) {
+                    Text(appUILocalization.text("Whole Word")).tag(WordCorrectionRule.Match.word)
+                    Text(appUILocalization.text("Exact")).tag(WordCorrectionRule.Match.exact)
+                    Text(appUILocalization.text("Contains")).tag(WordCorrectionRule.Match.contains)
                 }
-                Button("Add") {
+                Button(appUILocalization.text("Add")) {
                     model.addRule(from: newFrom, to: newTo, match: newMatch)
                     newFrom = ""; newTo = ""
                 }
                 .disabled(newFrom.trimmingCharacters(in: .whitespaces).isEmpty)
             }
 
-            Section("Rules (\(model.rules.count))") {
+            Section(appUILocalization.text("Rules (\(model.rules.count))")) {
                 ForEach(model.rules) { rule in
                     HStack {
                         VStack(alignment: .leading) {
-                            Text("\(rule.from) → \(rule.to.isEmpty ? "(Delete)" : rule.to)")
-                            Text(Self.matchLabel(rule.match) + (rule.scopeLanguage.map { " · \($0.uppercased())" } ?? ""))
+                            Text(
+                                "\(rule.from) → \(rule.to.isEmpty ? appUILocalization.text("(Delete)") : rule.to)"
+                            )
+                            Text(appUILocalization.text(Self.matchLabel(rule.match)) + (rule.scopeLanguage.map { " · \($0.uppercased())" } ?? ""))
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
@@ -82,10 +85,10 @@ struct WordCorrectionNoteEditorView: View {
             }
 
             if let message = model.lastMessage {
-                Section { Text(message).font(.footnote).foregroundStyle(.secondary) }
+                Section { Text(appUILocalization.text(message)).font(.footnote).foregroundStyle(.secondary) }
             }
         }
-        .navigationTitle("Word Correction Note")
+        .navigationTitle(appUILocalization.text("Word Correction Note"))
         .accessibilityIdentifier("screen.word_correction_note")
     }
 

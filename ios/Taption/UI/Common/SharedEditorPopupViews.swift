@@ -207,6 +207,7 @@ struct AV1TranscodingPromptPopupView: View {
     let onConfirm: () -> Void
     let onCancel: () -> Void
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.appUILocalization) private var appUILocalization
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -217,10 +218,10 @@ struct AV1TranscodingPromptPopupView: View {
                     .frame(width: 32, height: 32)
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("\(codecName) Video Detected")
+                    Text(appUILocalization.text("\(codecName) Video Detected"))
                         .font(.system(size: 18, weight: .bold))
                         .foregroundStyle(Color.white)
-                    Text("This video is encoded in \(codecName). To open it in Taption, it will be transcoded to H.265 (HEVC) while preserving its resolution, duration, and audio.")
+                    Text(appUILocalization.text("This video is encoded in \(codecName). To open it in Taption, it will be transcoded to H.265 (HEVC) while preserving its resolution, duration, and audio."))
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(Color.white.opacity(0.68))
                         .fixedSize(horizontal: false, vertical: true)
@@ -230,7 +231,7 @@ struct AV1TranscodingPromptPopupView: View {
             HStack(spacing: 10) {
                 Spacer(minLength: 0)
 
-                Button("Cancel", action: onCancel)
+                Button(appUILocalization.text("Cancel"), action: onCancel)
                     .buttonStyle(.plain)
                     .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(Color.white.opacity(0.88))
@@ -239,7 +240,7 @@ struct AV1TranscodingPromptPopupView: View {
                     .overlay(Rectangle().stroke(Color.white.opacity(0.22), lineWidth: 1))
                     .accessibilityIdentifier("button.av1_transcode.cancel")
 
-                Button("Transcode", action: onConfirm)
+                Button(appUILocalization.text("Transcode"), action: onConfirm)
                     .buttonStyle(.plain)
                     .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(editorInterfaceSettings.palette.accentOnPrimary)
@@ -255,7 +256,7 @@ struct AV1TranscodingPromptPopupView: View {
         .overlay(Rectangle().stroke(editorInterfaceSettings.palette.accentPrimaryBorder, lineWidth: 1))
         .shadow(color: Color.black.opacity(0.52), radius: 30, x: 0, y: 18)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("AV1 Video Transcode Prompt")
+        .accessibilityLabel(appUILocalization.text("AV1 Video Transcode Prompt"))
         .accessibilityIdentifier("popup.av1_transcode")
     }
 }

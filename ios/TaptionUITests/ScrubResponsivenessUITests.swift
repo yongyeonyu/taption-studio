@@ -63,7 +63,7 @@ final class ScrubResponsivenessUITests: XCTestCase {
         XCTAssertTrue(globalCanvas.waitForExistence(timeout: 10), "Missing panel.global_canvas scrub surface")
 
         let frameLabel = app.descendants(matching: .any)["label.video.frame"].firstMatch
-        _ = frameLabel.waitForExistence(timeout: 6)
+        let hasFrameLabel = frameLabel.waitForExistence(timeout: 6)
 
         attach(XCUIScreen.main.screenshot(), named: "scrub-before")
 
@@ -82,7 +82,11 @@ final class ScrubResponsivenessUITests: XCTestCase {
             RunLoop.current.run(until: Date().addingTimeInterval(0.15))
             let t = ProcessInfo.processInfo.systemUptime - startUptime
             if let frame = globalCanvasPlayheadFrame(app) {
-                samples.append((t: t, frame: frame, videoFrame: parseCurrentFrame(frameLabel.label)))
+                samples.append((
+                    t: t,
+                    frame: frame,
+                    videoFrame: hasFrameLabel ? parseCurrentFrame(frameLabel.label) : nil
+                ))
             }
         }
 
@@ -117,7 +121,10 @@ final class ScrubResponsivenessUITests: XCTestCase {
         // Lands near the drag target: dragging to ~92% of the timeline should put
         // the playhead in the far region. Read total from the video badge; the
         // check is loose to tolerate viewport zoom.
-        if let total = parseTotalFrames(frameLabel.label), total > 0 {
+        let totalFrames = hasFrameLabel
+            ? parseTotalFrames(frameLabel.label)
+            : globalCanvasTotalFrames(app)
+        if let total = totalFrames, total > 0 {
             XCTAssertGreaterThan(
                 lastFrame,
                 Int(Double(total) * 0.4),
@@ -126,6 +133,142 @@ final class ScrubResponsivenessUITests: XCTestCase {
         }
 
         try writeSeries(samples, startFrame: startFrame)
+    }
+
+    @MainActor
+    func testZoomedTimelineTouchKeepsVisiblePlayheadSynchronized() throws {
+        let app = launchFixture()
+        let globalCanvas = app.descendants(matching: .any)
+            .matching(identifier: "panel.global_canvas")
+            .firstMatch
+        let waveformSurface = app.descendants(matching: .any)
+            .matching(identifier: "timeline.surface.waveform_panel")
+            .firstMatch
+
+        XCTAssertTrue(globalCanvas.waitForExistence(timeout: 10), "Missing global-canvas frame seam")
+        XCTAssertTrue(waveformSurface.waitForExistence(timeout: 10), "Missing waveform direct-touch surface")
+
+        let trackpad = app.descendants(matching: .any)
+            .matching(
+                NSPredicate(
+                    format: "identifier == %@ OR label == %@",
+                    "trackpad.timeline",
+                    "Timeline Trackpad"
+                )
+            )
+            .firstMatch
+        XCTAssertTrue(trackpad.waitForExistence(timeout: 10), "Missing timeline trackpad for zoomed touch proof")
+        for _ in 0..<3 {
+            trackpad.pinch(withScale: 1.8, velocity: 1)
+            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+            if let range = globalCanvasViewportPercentRange(app),
+               range.upperBound - range.lowerBound < 100 {
+                break
+            }
+        }
+
+        guard let viewportRange = globalCanvasViewportPercentRange(app) else {
+            XCTFail("Missing zoomed viewport range in global-canvas accessibility value")
+            return
+        }
+        XCTAssertLessThan(
+            viewportRange.upperBound - viewportRange.lowerBound,
+            100,
+            "Real timeline pinch must leave fit-to-view before the direct-touch proof"
+        )
+        guard let timelineViewportWidth = timelineProjectionValue(
+            app,
+            identifier: "diagnostic.timeline_projection.waveform_panel",
+            key: "viewport"
+        ),
+        let projectionElement = timelineProjectionElement(
+            app,
+            identifier: "diagnostic.timeline_projection.waveform_panel"
+        ) else {
+            XCTFail("Missing zoomed waveform projection seam")
+            return
+        }
+        let timelineLeadingInset = max(
+            0,
+            Double(app.frame.width) - timelineViewportWidth
+        )
+        let waveformTopY = projectionElement.frame.minY
+        let waveformBottomY = globalCanvas.frame.minY
+        XCTAssertGreaterThan(
+            waveformBottomY,
+            waveformTopY,
+            "Global canvas must follow the waveform band for direct-touch targeting"
+        )
+        let scrubScreenY = waveformTopY + (waveformBottomY - waveformTopY) * 0.35
+        let scrubNormalizedY = scrubScreenY / max(1, app.frame.height)
+
+        attach(XCUIScreen.main.screenshot(), named: "zoomed-touch-before")
+
+        var samples: [(frame: Int, playheadX: Double, expectedX: Double)] = []
+        for step in 1...scrubSteps {
+            let fromFraction = fraction(forStep: step - 1)
+            let toFraction = fraction(forStep: step)
+            let from = app.coordinate(
+                withNormalizedOffset: CGVector(dx: fromFraction, dy: scrubNormalizedY)
+            )
+            let to = app.coordinate(
+                withNormalizedOffset: CGVector(dx: toFraction, dy: scrubNormalizedY)
+            )
+            from.press(forDuration: 0.05, thenDragTo: to)
+            RunLoop.current.run(until: Date().addingTimeInterval(0.15))
+
+            guard let frame = globalCanvasPlayheadFrame(app),
+                  let playheadX = timelineProjectionValue(
+                    app,
+                    identifier: "diagnostic.timeline_projection.waveform_panel",
+                    key: "playhead"
+                  ) else {
+                XCTFail("Missing zoomed direct-touch frame/playhead projection at step \(step)")
+                return
+            }
+            // The surface owns the whole editor width for global gesture
+            // arbitration, while its projected timeline starts after the
+            // leading inspector/trackpad column. Compare like coordinate
+            // systems: screen touch X -> lane-local X.
+            let expectedX = Double(app.frame.width * toFraction)
+                - timelineLeadingInset
+            samples.append((frame: frame, playheadX: playheadX, expectedX: expectedX))
+        }
+
+        attach(XCUIScreen.main.screenshot(), named: "zoomed-touch-after")
+        try writeZoomedTouchSeries(
+            samples,
+            viewportRange: viewportRange,
+            viewportWidth: timelineViewportWidth,
+            leadingInset: timelineLeadingInset,
+            scrubScreenY: Double(scrubScreenY)
+        )
+        XCTAssertEqual(samples.count, scrubSteps)
+        for index in 1..<samples.count {
+            XCTAssertGreaterThanOrEqual(
+                samples[index].frame,
+                samples[index - 1].frame,
+                "Zoomed direct touch moved the model frame backward"
+            )
+            XCTAssertGreaterThanOrEqual(
+                samples[index].playheadX + 1,
+                samples[index - 1].playheadX,
+                "Zoomed visible playhead did not follow the touch monotonically"
+            )
+        }
+        for sample in samples {
+            XCTAssertLessThanOrEqual(
+                abs(sample.playheadX - sample.expectedX),
+                24,
+                "Visible playhead X must track the lane-local direct touch X at non-zero zoom; sample=\(sample)"
+            )
+        }
+        let playheadDelta = (samples.last?.playheadX ?? 0) - (samples.first?.playheadX ?? 0)
+        XCTAssertGreaterThan(
+            playheadDelta,
+            Double(app.frame.width) * 0.4,
+            "Zoomed visible playhead did not travel with the real touch"
+        )
     }
 
     @MainActor
@@ -182,12 +325,7 @@ final class ScrubResponsivenessUITests: XCTestCase {
     /// Reads the global-canvas playhead frame from its a11y value
     /// ("frame <n> / <total> ..."), mirroring the existing scrub audits.
     private func globalCanvasPlayheadFrame(_ app: XCUIApplication) -> Int? {
-        let elements = app.descendants(matching: .any).matching(identifier: "panel.global_canvas")
-        guard let value = elements.allElementsBoundByIndex
-            .compactMap({ $0.value as? String })
-            .first(where: { $0.contains("frame ") }) else {
-            return nil
-        }
+        guard let value = globalCanvasFrameValue(app) else { return nil }
         let pattern = #"frame\s+(\d+)\s*/"#
         guard let regex = try? NSRegularExpression(pattern: pattern),
               let match = regex.firstMatch(in: value, range: NSRange(value.startIndex..., in: value)),
@@ -195,6 +333,79 @@ final class ScrubResponsivenessUITests: XCTestCase {
             return nil
         }
         return Int(value[range])
+    }
+
+    private func globalCanvasTotalFrames(_ app: XCUIApplication) -> Int? {
+        guard let value = globalCanvasFrameValue(app) else { return nil }
+        let pattern = #"/\s*(\d+)"#
+        guard let regex = try? NSRegularExpression(pattern: pattern),
+              let match = regex.firstMatch(in: value, range: NSRange(value.startIndex..., in: value)),
+              let range = Range(match.range(at: 1), in: value) else {
+            return nil
+        }
+        return Int(value[range])
+    }
+
+    private func globalCanvasFrameValue(_ app: XCUIApplication) -> String? {
+        app.descendants(matching: .any)
+            .matching(identifier: "panel.global_canvas")
+            .allElementsBoundByIndex
+            .compactMap { $0.value as? String }
+            .first { $0.contains("frame ") }
+    }
+
+    private func globalCanvasViewportPercentRange(_ app: XCUIApplication) -> Range<Int>? {
+        guard let value = globalCanvasFrameValue(app) else { return nil }
+        let pattern = #"viewport\s+(\d+)-(\d+)\s+percent"#
+        guard let regex = try? NSRegularExpression(pattern: pattern),
+              let match = regex.firstMatch(in: value, range: NSRange(value.startIndex..., in: value)),
+              let lowerRange = Range(match.range(at: 1), in: value),
+              let upperRange = Range(match.range(at: 2), in: value),
+              let lower = Int(value[lowerRange]),
+              let upper = Int(value[upperRange]) else {
+            return nil
+        }
+        return lower..<upper
+    }
+
+    private func timelineProjectionValue(
+        _ app: XCUIApplication,
+        identifier: String,
+        key: String
+    ) -> Double? {
+        guard let element = timelineProjectionElement(app, identifier: identifier) else {
+            return nil
+        }
+        let value = (element.value as? String) ?? ""
+        let raw: String
+        if value.contains("viewport=") {
+            raw = value
+        } else if let separator = element.label.range(of: " | ") {
+            raw = String(element.label[separator.upperBound...])
+        } else {
+            return nil
+        }
+        for component in raw.split(separator: ";") {
+            let pair = component.split(separator: "=", maxSplits: 1)
+            if pair.count == 2, pair[0] == Substring(key) {
+                return Double(pair[1])
+            }
+        }
+        return nil
+    }
+
+    private func timelineProjectionElement(
+        _ app: XCUIApplication,
+        identifier: String
+    ) -> XCUIElement? {
+        let elements = app.descendants(matching: .any).matching(identifier: identifier)
+        for element in elements.allElementsBoundByIndex {
+            let value = (element.value as? String) ?? ""
+            if value.contains("viewport=") || element.label.contains("viewport=") {
+                return element
+            }
+        }
+        return nil
     }
 
     private func parseCurrentFrame(_ label: String) -> Int? {
@@ -265,6 +476,34 @@ final class ScrubResponsivenessUITests: XCTestCase {
         ]
         try appendRow(motionRow, to: url)
         try appendRow(scrubRow, to: url)
+    }
+
+    private func writeZoomedTouchSeries(
+        _ samples: [(frame: Int, playheadX: Double, expectedX: Double)],
+        viewportRange: Range<Int>,
+        viewportWidth: Double,
+        leadingInset: Double,
+        scrubScreenY: Double
+    ) throws {
+        let row: [String: Any] = [
+            "event": "zoomed_direct_touch_playhead_series",
+            "timestamp": ISO8601DateFormatter().string(from: Date()),
+            "test": "testZoomedTimelineTouchKeepsVisiblePlayheadSynchronized",
+            "viewport_percent_start": viewportRange.lowerBound,
+            "viewport_percent_end": viewportRange.upperBound,
+            "viewport_width": (viewportWidth * 100).rounded() / 100,
+            "timeline_leading_inset": (leadingInset * 100).rounded() / 100,
+            "scrub_screen_y": (scrubScreenY * 100).rounded() / 100,
+            "sample_count": samples.count,
+            "samples": samples.map {
+                [
+                    "frame": $0.frame,
+                    "playhead_x": ($0.playheadX * 100).rounded() / 100,
+                    "expected_touch_x": ($0.expectedX * 100).rounded() / 100
+                ]
+            }
+        ]
+        try appendRow(row, to: URL(fileURLWithPath: seriesPath))
     }
 
     private func appendRow(_ row: [String: Any], to url: URL) throws {

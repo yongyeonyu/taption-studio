@@ -3,6 +3,7 @@ import SwiftUI
 struct EditorFrameHostView<Content: View>: View {
     let layout: EditorFrameLayout
     let content: (EditorFrameSlot) -> Content
+    @Environment(\.appUILocalization) private var appUILocalization
 
     init(
         layout: EditorFrameLayout,
@@ -35,7 +36,11 @@ struct EditorFrameHostView<Content: View>: View {
                 .fill(Color.white.opacity(0.001))
                 .contentShape(Rectangle())
                 .accessibilityElement()
-                .accessibilityLabel("\(slot.kind.rawValue) absolute frame")
+                .accessibilityLabel(
+                    appUILocalization.text(
+                        "\(slot.kind.rawValue) absolute frame"
+                    )
+                )
                 .accessibilityIdentifier(slot.kind.accessibilityIdentifier)
                 .allowsHitTesting(false)
             #endif

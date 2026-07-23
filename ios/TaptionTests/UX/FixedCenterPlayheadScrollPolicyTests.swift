@@ -79,11 +79,41 @@ struct FixedCenterPlayheadScrollPolicyTests {
         #expect(abs(time - 4) < 0.0001)
     }
 
-    @Test func fixedCenterIsProductDefault() {
-        // Owner-approved 2026-07-07: fixed-center playhead is the default;
-        // the env var remains only as a temporary kill-switch.
-        #expect(FixedCenterPlayheadScrollPolicy.defaultIsEnabled == true)
-        #expect(FixedCenterPlayheadScrollPolicy.isEnabled == true)
+    @Test func directTouchPlayheadIsProductDefault() {
+        // Owner-approved 2026-07-23: fixed-center remains an internal A/B
+        // override only; shipped direct touch moves the visible playhead.
+        #expect(FixedCenterPlayheadScrollPolicy.defaultIsEnabled == false)
+        #expect(FixedCenterPlayheadScrollPolicy.isEnabled == false)
+    }
+
+    @Test func shippedPolicyNeverFixesCenterAtAnyZoom() {
+        #expect(!FixedCenterPlayheadScrollPolicy.usesFixedCenter(
+            contentWidth: 1_000,
+            viewportWidth: 1_000
+        ))
+        #expect(!FixedCenterPlayheadScrollPolicy.usesFixedCenter(
+            contentWidth: 999.9,
+            viewportWidth: 1_000
+        ))
+        #expect(!FixedCenterPlayheadScrollPolicy.usesFixedCenter(
+            contentWidth: 1_500,
+            viewportWidth: 1_000
+        ))
+    }
+
+    @Test func fitToViewMovesPlayheadAcrossTimelineByDefault() {
+        let layout = TimelineViewportLayout.make(
+            viewportWidth: 1_000,
+            currentFrame: 250,
+            totalFrames: 1_000,
+            zoomState: TimelineZoomState(scale: TimelineZoomState.fitScale),
+            viewportState: TimelineViewportState(contentOffsetX: -500)
+        )
+
+        #expect(layout.contentWidth == 1_000)
+        #expect(layout.contentOffsetX == 0)
+        #expect(layout.playheadScreenX == 250)
+        #expect(layout.isPlayheadVisible)
     }
 
     @Test func viewportLayoutUsesCenteredPlayheadWhenExplicitlyEnabled() {
@@ -102,26 +132,23 @@ struct FixedCenterPlayheadScrollPolicyTests {
         #expect(layout.isPlayheadVisible)
     }
 
-    @Test func viewportLayoutPinsCenterByDefaultIgnoringManualViewportOffset() {
-        // Default-path contract: no explicit flag argument — the product
-        // default must pin the playhead to viewport center regardless of any
-        // legacy viewport offset state.
+    @Test func viewportLayoutMovesPlayheadAtZoomedScaleByDefault() {
+        // Default product path keeps an already-visible viewport transform and
+        // moves the playhead to its exact frame X.
         let layout = TimelineViewportLayout.make(
             viewportWidth: 1_000,
             currentFrame: 250,
             totalFrames: 1_000,
             zoomState: TimelineZoomState(scale: 4),
-            viewportState: TimelineViewportState(contentOffsetX: -3_000)
+            viewportState: TimelineViewportState(contentOffsetX: -500)
         )
 
         #expect(layout.playheadScreenX == 500)
-        #expect(layout.contentOffsetX == 500 - layout.playheadContentX)
+        #expect(layout.contentOffsetX == -500)
         #expect(layout.isPlayheadVisible)
     }
 
-    @Test func mediaStartShowsLeadingBlankPaddingWithPlayheadStillCentered() {
-        // Owner decision: at t=0 the playhead stays centered and the timeline
-        // shows half a viewport of blank leading padding (LumaFusion-style).
+    @Test func idleMediaStartKeepsPlayheadInsideLeadingInteractionInset() {
         let layout = TimelineViewportLayout.make(
             viewportWidth: 1_000,
             currentFrame: 0,
@@ -129,11 +156,11 @@ struct FixedCenterPlayheadScrollPolicyTests {
             zoomState: TimelineZoomState(scale: 4)
         )
 
-        #expect(layout.playheadScreenX == 500)
-        #expect(layout.contentOffsetX == 500)
+        #expect(layout.playheadScreenX == 36)
+        #expect(layout.contentOffsetX == 36)
     }
 
-    @Test func mediaEndShowsTrailingBlankPaddingWithPlayheadStillCentered() {
+    @Test func idleMediaEndKeepsPlayheadInsideTrailingInteractionInset() {
         let layout = TimelineViewportLayout.make(
             viewportWidth: 1_000,
             currentFrame: 1_000,
@@ -141,16 +168,37 @@ struct FixedCenterPlayheadScrollPolicyTests {
             zoomState: TimelineZoomState(scale: 4)
         )
 
-        #expect(layout.playheadScreenX == 500)
-        // Content end (4_000) sits at the centered playhead: offset places
-        // the last content point at screen center, leaving trailing blank.
-        #expect(abs(layout.contentOffsetX - (500 - layout.playheadContentX)) < 0.001)
-        #expect(abs(layout.contentOffsetX - (-3_500)) < 0.001)
+        #expect(layout.playheadScreenX == 964)
+        #expect(layout.contentOffsetX == -3_036)
     }
 
-    @Test func fitZoomAlsoPinsPlayheadToCenterByDefault() {
-        // Owner decision: fit-to-view no longer bypasses fixed-center — the
-        // minimum-zoom state scrolls content under the centered playhead too.
+    @Test func zoomedDirectTouchKeepsPlayheadAtExactTouchMappedX() {
+        let viewportState = TimelineViewportState(contentOffsetX: -500)
+        let first = TimelineViewportLayout.make(
+            viewportWidth: 1_000,
+            currentFrame: 250,
+            totalFrames: 1_000,
+            zoomState: TimelineZoomState(scale: 4),
+            viewportState: viewportState,
+            keepsPlayheadVisible: false
+        )
+        let second = TimelineViewportLayout.make(
+            viewportWidth: 1_000,
+            currentFrame: 375,
+            totalFrames: 1_000,
+            zoomState: TimelineZoomState(scale: 4),
+            viewportState: viewportState,
+            keepsPlayheadVisible: false
+        )
+
+        #expect(first.playheadScreenX == 500)
+        #expect(second.playheadScreenX == 1_000)
+        #expect(first.contentOffsetX == second.contentOffsetX)
+    }
+
+    @Test func fitZoomMovesPlayheadAcrossTimelineByDefault() {
+        // At displayed 0% the whole timeline is already visible, so dragging
+        // maps directly to the fitted timeline and moves the playhead itself.
         let layout = TimelineViewportLayout.make(
             viewportWidth: 1_000,
             currentFrame: 300,
@@ -158,8 +206,8 @@ struct FixedCenterPlayheadScrollPolicyTests {
             zoomState: TimelineZoomState(scale: 1)
         )
 
-        #expect(layout.playheadScreenX == 500)
-        #expect(layout.contentOffsetX == 500 - layout.playheadContentX)
+        #expect(layout.playheadScreenX == 250)
+        #expect(layout.contentOffsetX == 0)
     }
 
     @Test func viewportLayoutKeepsLegacyOffsetWhenFixedCenterDisabled() {

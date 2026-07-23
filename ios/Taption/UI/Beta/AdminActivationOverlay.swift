@@ -10,6 +10,7 @@ public struct AdminActivationGestureModifier: ViewModifier {
 
     @State private var inputSequence: [Int] = []
     @State private var isActivationAlertPresented = false
+    @Environment(\.appUILocalization) private var appUILocalization
 
     private var isAdminModeActive: Bool {
         AppEnvironment.adminModeOverride ?? false
@@ -61,13 +62,26 @@ public struct AdminActivationGestureModifier: ViewModifier {
                         handleQuadrantTap(quadrant, isInsideCard: isInsideCard)
                     }
             )
-            .alert(isAdminModeActive ? "Release Mode Activation" : "Admin Mode Activation", isPresented: $isActivationAlertPresented) {
-                Button("OK") {
+            .alert(
+                appUILocalization.text(
+                    isAdminModeActive
+                        ? "Release Mode Activation"
+                        : "Admin Mode Activation"
+                ),
+                isPresented: $isActivationAlertPresented
+            ) {
+                Button(appUILocalization.text("OK")) {
                     onToggleAdminMode()
                     onDismiss()
                 }
             } message: {
-                Text(isAdminModeActive ? "Release Mode has been activated." : "Admin Mode has been activated.")
+                Text(
+                    appUILocalization.text(
+                        isAdminModeActive
+                            ? "Release Mode has been activated."
+                            : "Admin Mode has been activated."
+                    )
+                )
             }
     }
 

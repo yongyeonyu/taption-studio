@@ -359,7 +359,12 @@ final class TimelineTrackHostUIView: UIView {
                 "snapshot_fps": .double(snapshot.fps),
                 "snapshot_segment_count": .int(snapshot.segments.count),
                 "snapshot_clip_count": .int(snapshot.clips.count),
-                "fixed_center_playhead_enabled": .bool(FixedCenterPlayheadScrollPolicy.isEnabled),
+                "fixed_center_playhead_enabled": .bool(
+                    FixedCenterPlayheadScrollPolicy.usesFixedCenter(
+                        contentWidth: frameInput.contentWidth,
+                        viewportWidth: frameInput.viewportWidth
+                    )
+                ),
                 "content_offset_x": .double(Double(frameInput.contentOffsetX)),
                 "playhead_screen_x": .double(Double(frameInput.playheadScreenX(snapshot: snapshot))),
                 "visible": .bool(visible),

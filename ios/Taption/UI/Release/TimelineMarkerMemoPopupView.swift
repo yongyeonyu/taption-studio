@@ -48,7 +48,11 @@ struct TimelineMarkerMemoPopupView: View {
                             Text(appUILocalization.text(AppUIStrings.markerMemoTitle))
                                 .font(.system(size: TaptionControlMetrics.popupTitleFontSize, weight: .bold))
                                 .foregroundStyle(Color.white)
-                            Text("Frame \(marker.frame)")
+                            Text(
+                                appUILocalization.text(
+                                    "Frame \(marker.frame)"
+                                )
+                            )
                                 .font(.system(size: 11, weight: .medium, design: .monospaced))
                                 .foregroundStyle(Color.white.opacity(0.62))
                         }

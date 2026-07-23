@@ -93,6 +93,14 @@ For trim, drag, pinch, keyboard, playback or performance work, retain a
 recording or current app log that shows the requested behavior. Synthetic XCUI
 and direct owner-finger proof are separate results.
 
+For timeline scrub performance, test every supported zoom-button step in both
+directions. Each scale must prove that direct touch changes the visible
+playhead X monotonically, commits the exact release frame and does not fall
+back to fixed-center content translation. On a 120 Hz device, input-to-visible
+playhead p95 must be at most `8.333 ms`; report display-interval drops
+separately instead of converting a p95 pass into a zero-drop claim. Run
+AVPlayer playback separately and prove that its playhead still advances.
+
 ## Current log diagnosis
 
 Prefer the newest iCloud Taption log:

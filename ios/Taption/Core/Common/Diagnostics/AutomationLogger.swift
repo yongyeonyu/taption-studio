@@ -67,6 +67,8 @@ nonisolated struct AutomationLogRecord: Encodable, Sendable {
 nonisolated final class AutomationLogger: @unchecked Sendable {
     static let shared = AutomationLogger(outputURL: AutomationLogger.defaultOutputURL())
     private static let sessionID = UUID().uuidString
+    private static let flushRecordThreshold = 16
+    private static let flushInterval: TimeInterval = 0.25
     private static let timestampFormatterLock = NSLock()
     private static let timestampFormatter: ISO8601DateFormatter = {
         let formatter = ISO8601DateFormatter()
@@ -86,11 +88,16 @@ nonisolated final class AutomationLogger: @unchecked Sendable {
 
     private let outputURL: URL
     private let clock: () -> Date
-    private let lock = NSLock()
+    private let writeQueue = DispatchQueue(
+        label: "com.taption.app.automation-log-writer",
+        qos: .utility
+    )
     private let encoder: JSONEncoder
     private var fileHandle: FileHandle?
     private var directoryPrepared = false
     private var bytesWrittenSinceRotationCheck = 0
+    private var pendingRecords: [AutomationLogRecord] = []
+    private var isFlushScheduled = false
 
     init(outputURL: URL, clock: @escaping () -> Date = Date.init) {
         self.outputURL = outputURL
@@ -104,6 +111,7 @@ nonisolated final class AutomationLogger: @unchecked Sendable {
     }
 
     deinit {
+        try? flushPendingRecords()
         try? fileHandle?.close()
     }
 
@@ -112,33 +120,67 @@ nonisolated final class AutomationLogger: @unchecked Sendable {
     }
 
     func log(_ event: String, fields: [String: AutomationLogValue] = [:]) {
-        var resolvedFields = fields
-        if resolvedFields["automation_session_id"] == nil {
-            resolvedFields["automation_session_id"] = .string(Self.automationSessionID)
+        // Timeline gestures may emit hundreds of diagnostics per second. Keep
+        // their exact ordering and timestamps, but move JSON encoding and file
+        // I/O off the main actor and batch adjacent records into one append.
+        // This makes diagnostics observational instead of part of the 120 Hz
+        // interaction budget.
+        let timestamp = clock()
+        writeQueue.async { [self] in
+            var resolvedFields = fields
+            if resolvedFields["automation_session_id"] == nil {
+                resolvedFields["automation_session_id"] = .string(Self.automationSessionID)
+            }
+            pendingRecords.append(
+                AutomationLogRecord(
+                    event: event,
+                    timestamp: Self.timestampString(from: timestamp),
+                    fields: resolvedFields
+                )
+            )
+            if pendingRecords.count >= Self.flushRecordThreshold {
+                do {
+                    try flushPendingRecords()
+                } catch {
+                    reportWriteFailure(error)
+                }
+            }
+            scheduleFlushIfNeeded()
         }
-        let record = AutomationLogRecord(
-            event: event,
-            timestamp: Self.timestampString(from: clock()),
-            fields: resolvedFields
-        )
-        append(record)
+    }
+
+    /// Drains all records queued before this call. Proof packaging and tests use
+    /// this boundary before reading the log; normal interaction never waits.
+    func flush() {
+        writeQueue.sync {
+            do {
+                try flushPendingRecords()
+                try fileHandle?.synchronize()
+            } catch {
+                reportWriteFailure(error)
+            }
+        }
     }
 
     func reset() throws {
-        lock.lock()
-        defer { lock.unlock() }
-        try closeFileHandleLocked()
-        directoryPrepared = false
-        try prepareDirectory()
-        try Data().write(to: outputURL, options: .atomic)
+        try writeQueue.sync {
+            pendingRecords.removeAll(keepingCapacity: true)
+            isFlushScheduled = false
+            try closeFileHandleLocked()
+            directoryPrepared = false
+            try prepareDirectory()
+            try Data().write(to: outputURL, options: .atomic)
+        }
     }
 
     func resetSilently() {
-        lock.lock()
-        defer { lock.unlock() }
-        try? closeFileHandleLocked()
-        directoryPrepared = false
-        try? FileManager.default.removeItem(at: outputURL)
+        writeQueue.sync {
+            pendingRecords.removeAll(keepingCapacity: true)
+            isFlushScheduled = false
+            try? closeFileHandleLocked()
+            directoryPrepared = false
+            try? FileManager.default.removeItem(at: outputURL)
+        }
     }
 
     static func defaultOutputURL() -> URL {
@@ -160,14 +202,31 @@ nonisolated final class AutomationLogger: @unchecked Sendable {
         sessionID
     }
 
-    private func append(_ record: AutomationLogRecord) {
-        lock.lock()
-        defer { lock.unlock() }
+    private func scheduleFlushIfNeeded() {
+        guard !pendingRecords.isEmpty, !isFlushScheduled else { return }
+        isFlushScheduled = true
+        writeQueue.asyncAfter(deadline: .now() + Self.flushInterval) { [self] in
+            isFlushScheduled = false
+            do {
+                try flushPendingRecords()
+            } catch {
+                reportWriteFailure(error)
+            }
+        }
+    }
 
+    private func flushPendingRecords() throws {
+        guard !pendingRecords.isEmpty else { return }
+        let records = pendingRecords
+        pendingRecords.removeAll(keepingCapacity: true)
         do {
             try prepareDirectory()
-            var data = try encoder.encode(record)
-            data.append(0x0A)
+            var data = Data()
+            for record in records {
+                var line = try encoder.encode(record)
+                line.append(0x0A)
+                data.append(line)
+            }
 
             let handle = try fileHandleForAppendingLocked()
             try handle.write(contentsOf: data)
@@ -178,14 +237,19 @@ nonisolated final class AutomationLogger: @unchecked Sendable {
                 try rotateIfOversizedLocked()
             }
         } catch {
-            #if DEBUG
-            automationLoggerDiagnostics.error("AutomationLogger failed: \(error.localizedDescription, privacy: .public)")
-            #endif
+            pendingRecords.insert(contentsOf: records, at: 0)
+            throw error
         }
     }
 
+    private func reportWriteFailure(_ error: Error) {
+        #if DEBUG
+        automationLoggerDiagnostics.error("AutomationLogger failed: \(error.localizedDescription, privacy: .public)")
+        #endif
+    }
+
     /// Rewrites the log to its most recent tail when it exceeds the size cap.
-    /// Must be called with `lock` held.
+    /// Runs only on `writeQueue`, serialized with appends and resets.
     private func rotateIfOversizedLocked() throws {
         let attributes = try? FileManager.default.attributesOfItem(atPath: outputURL.path)
         let size = (attributes?[.size] as? NSNumber)?.intValue ?? 0

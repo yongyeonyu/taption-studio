@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 2,
+  "screen": "home",
+  "entries": [
+    {
+      "variable": "editorHomeMenuTitle",
+      "source": "Home",
+      "eng": "Home",
+      "kor": "홈",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "openRecentProjectAccessibility",
+      "source": "Open recent project: {value1}",
+      "eng": "Open recent project: {value1}",
+      "kor": "N/A",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "template": true
+    },
+    {
+      "variable": "recentProjectTemporarySaveDetail",
+      "source": "{value1}: {value2}",
+      "eng": "{value1}: {value2}",
+      "kor": "N/A",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "template": true
+    },
+    {
+      "variable": "recentProjectTemporarySaveTitle",
+      "source": "Recent temporary save",
+      "eng": "Recent temporary save",
+      "kor": "최근 임시 저장",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "recentProjectUnavailableMessage",
+      "source": "Recent project unavailable. Use Open File.",
+      "eng": "Recent project unavailable. Use Open File.",
+      "kor": "최근 프로젝트를 사용할 수 없습니다. 파일 열기를 사용하세요.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "recentProjectsTitle",
+      "source": "Recent Projects",
+      "eng": "Recent Projects",
+      "kor": "최근 프로젝트",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    }
+  ]
+}

@@ -29,6 +29,7 @@ struct TimelineRulerView: View {
     var onCutBoundaryDelete: (_ frame: Int) -> Void = { _ in }
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.appUILocalization) private var appUILocalization
     @StateObject private var renderCache = TimelineRulerRenderDataCache()
     @State private var activeCutBoundaryDrag: TimelineRulerCutBoundaryDragState?
     @State private var activeMarkerGesture: TimelineRulerMarkerGestureState?
@@ -204,8 +205,14 @@ struct TimelineRulerView: View {
                     .contentShape(Rectangle())
                     .simultaneousGesture(markerInteractionGesture())
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("Timeline ruler markers")
-                    .accessibilityHint("Tap to add a marker. Tap a marker to edit its memo. Hold a marker to delete it.")
+                    .accessibilityLabel(
+                        appUILocalization.text("Timeline ruler markers")
+                    )
+                    .accessibilityHint(
+                        appUILocalization.text(
+                            "Tap to add a marker. Tap a marker to edit its memo. Hold a marker to delete it."
+                        )
+                    )
                     .accessibilityIdentifier("gesture.timeline_markers")
 
                 if cutBoundaryEditingEnabled {

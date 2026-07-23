@@ -23,6 +23,7 @@ struct SubtitleGlobalCanvasView: View, Equatable {
     let onScrubFrame: (Int, Bool) -> Void
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.appUILocalization) private var appUILocalization
     @State private var isScrubGestureActive = false
     @State private var livePlaybackFrame: Int?
     @State private var livePlaybackRefreshRevision = 0
@@ -106,18 +107,18 @@ struct SubtitleGlobalCanvasView: View, Equatable {
                 )
             )
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Global canvas")
+            .accessibilityLabel(appUILocalization.text("Global canvas"))
             .accessibilityValue(accessibilityValue(snapshot))
             .accessibilityIdentifier("panel.global_canvas")
             .overlay(alignment: .topLeading) {
-                Text("Global canvas")
+                Text(appUILocalization.text("Global canvas"))
                     .font(.system(size: 1, weight: .regular))
                     .foregroundStyle(Color.white.opacity(0.01))
                     .lineLimit(1)
                     .frame(width: 1, height: 1)
                     .clipped()
                     .accessibilityElement()
-                    .accessibilityLabel("Global canvas")
+                    .accessibilityLabel(appUILocalization.text("Global canvas"))
                     .accessibilityValue(accessibilityValue(snapshot))
                     .accessibilityIdentifier("panel.global_canvas")
             }

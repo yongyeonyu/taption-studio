@@ -17,11 +17,11 @@ extension SubtitleStylePopupView {
 
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Text("Style Presets")
+                    Text(uiText("Style Presets"))
                         .font(.system(size: 16, weight: .bold))
                         .foregroundStyle(Color.white)
                     Spacer()
-                    Button("Done") {
+                    Button(uiText("Done")) {
                         isPresetOverlayPresented = false
                     }
                     .buttonStyle(.plain)
@@ -36,13 +36,13 @@ extension SubtitleStylePopupView {
                 presetSaveRow
 
                 if let presetErrorMessage {
-                    Text(presetErrorMessage)
+                    Text(uiText(presetErrorMessage))
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(editorInterfaceSettings.palette.destructiveAccent)
                 }
 
                 if presets.isEmpty {
-                    Text("Save the current style as a preset to reuse it later. Tap a preset to apply it.")
+                    Text(uiText("Save the current style as a preset to reuse it later. Tap a preset to apply it."))
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(Color.white.opacity(0.6))
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -77,7 +77,7 @@ extension SubtitleStylePopupView {
     private var presetSaveRow: some View {
         let _ = logKeyboardLifecycleFunction()
         return HStack(spacing: 8) {
-            TextField("Preset name", text: $presetNameDraft)
+            TextField(uiText("Preset name"), text: $presetNameDraft)
                 .textFieldStyle(.plain)
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(Color.white)
@@ -89,7 +89,7 @@ extension SubtitleStylePopupView {
                 .onSubmit { saveCurrentStyleAsPreset() }
                 .accessibilityIdentifier("field.subtitle_style.presets.name")
 
-            Button("Save") {
+            Button(uiText("Save")) {
                 saveCurrentStyleAsPreset()
             }
             .buttonStyle(.plain)
@@ -113,7 +113,7 @@ extension SubtitleStylePopupView {
                         .foregroundStyle(Color.white)
                         .lineLimit(1)
                     Spacer(minLength: 0)
-                    Text("Apply")
+                    Text(uiText("Apply"))
                         .font(.system(size: 10, weight: .bold, design: .monospaced))
                         .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.9))
                 }
@@ -138,7 +138,7 @@ extension SubtitleStylePopupView {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Delete preset")
+            .accessibilityLabel(uiText("Delete preset"))
             .accessibilityIdentifier("button.subtitle_style.presets.delete")
         }
     }
@@ -180,7 +180,8 @@ extension SubtitleStylePopupView {
             presetLibrary = updated
             presetErrorMessage = nil
         } catch {
-            presetErrorMessage = "Couldn't save presets. Please try again."
+            presetErrorMessage =
+                AppUIStrings.subtitleStylePresetSaveFailedMessage
         }
     }
 }

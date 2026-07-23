@@ -26,6 +26,7 @@ enum SpecialButtonCatalogTransferError: Error {
 /// maps keyboard shortcuts (Q7) onto the same catalog. All placement mutations
 /// go through the pure `SpecialButtonPlacementEditor` and commit upward.
 struct SpecialButtonPaletteView: View {
+    @Environment(\.appUILocalization) private var appUILocalization
     let keyBindings: [SpecialButtonKeyBinding]
     let onCommitPlacements: ([SpecialButtonCatalog]) -> Void
     var onAssignKeyBinding: (SpecialButtonCatalog, SpecialButtonKeyChord?) -> Void = { _, _ in }
@@ -72,7 +73,7 @@ struct SpecialButtonPaletteView: View {
 
     private var placedSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Rail (drag to arrange)")
+            Text(appUILocalization.text("Rail (drag to arrange)"))
                 .font(.subheadline.weight(.semibold))
             LazyVGrid(columns: slotColumns, spacing: 10) {
                 ForEach(0..<SpecialButtonCatalog.placementSlotCount, id: \.self) { index in
@@ -123,11 +124,11 @@ struct SpecialButtonPaletteView: View {
 
     private var availableSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Buttons")
+            Text(appUILocalization.text("Buttons"))
                 .font(.subheadline.weight(.semibold))
             let available = SpecialButtonPlacementEditor.available(given: workingPlacements)
             if available.isEmpty {
-                Text("All buttons are on the rail.")
+                Text(appUILocalization.text("All buttons are on the rail."))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             } else {
@@ -156,12 +157,12 @@ struct SpecialButtonPaletteView: View {
 
     private var shortcutSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Keyboard Shortcuts")
+            Text(appUILocalization.text("Keyboard Shortcuts"))
                 .font(.subheadline.weight(.semibold))
             ForEach(SpecialButtonCatalog.catalogOrder) { button in
                 HStack {
                     catalogGlyph(for: button, size: 30)
-                    Text(button.fallbackLabel)
+                    Text(appUILocalization.text(button.fallbackLabel))
                         .font(.footnote)
                     Spacer()
                     Text(boundChord(for: button)?.displayString ?? "—")
@@ -169,11 +170,11 @@ struct SpecialButtonPaletteView: View {
                         .foregroundStyle(.secondary)
                     Menu {
                         if let suggested = button.suggestedKeyChord {
-                            Button("Use \(suggested.displayString)") {
+                            Button(appUILocalization.text("Use \(suggested.displayString)")) {
                                 onAssignKeyBinding(button, suggested)
                             }
                         }
-                        Button("Clear", role: .destructive) {
+                        Button(appUILocalization.text("Clear"), role: .destructive) {
                             onAssignKeyBinding(button, nil)
                         }
                     } label: {

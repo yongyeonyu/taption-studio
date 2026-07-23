@@ -1,7 +1,79 @@
+import Foundation
 import Testing
 @testable import Taption
 
 struct AppUIStringsTests {
+    @Test func editableLanguageCatalogCoversScreensAndReservedLanguages() {
+        #expect(AppLanguageCatalog.entryCount >= 800)
+        #expect(
+            AppLanguageCatalog.authoredText(
+                variable: "editorHomeMenuTitle",
+                language: .english
+            ) == "Home"
+        )
+        #expect(
+            AppLanguageCatalog.authoredText(
+                variable: "editorHomeMenuTitle",
+                language: .korean
+            ) == "홈"
+        )
+        #expect(
+            AppLanguageCatalog.authoredText(
+                variable: "editorHomeMenuTitle",
+                language: .japanese
+            ) == nil
+        )
+        #expect(
+            AppLanguageCatalog.automaticTranslationRequests(for: .japanese)
+                .contains { $0.variable == "editorHomeMenuTitle" }
+        )
+        #expect(AppLanguageCatalog.helpCatalogHasCompleteStructure())
+    }
+
+    @Test func automaticLanguageCacheIsBoundToCatalogAndLanguage() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        AppLanguageTranslationCache.store(
+            ["editorHomeMenuTitle": "Inicio"],
+            language: .spanish,
+            rootDirectory: root
+        )
+
+        #expect(
+            AppLanguageTranslationCache.load(
+                language: .spanish,
+                rootDirectory: root
+            )["editorHomeMenuTitle"] == "Inicio"
+        )
+        #expect(
+            AppLanguageTranslationCache.load(
+                language: .french,
+                rootDirectory: root
+            ).isEmpty
+        )
+    }
+
+    @Test func editableTemplatesLocalizeRuntimeValuesWithoutLosingDetails() {
+        let localization = AppUILocalization(
+            language: .korean,
+            automaticTranslations: [
+                "fileOpenFailed": "파일 가져오기 실패: {value1}",
+                "pairedFilesMessage": "{value1}개의 동일 이름 파일 쌍을 함께 열었습니다."
+            ]
+        )
+
+        #expect(
+            localization.text(AppUIStrings.fileOpenFailed("permission denied"))
+                == "파일 가져오기 실패: permission denied"
+        )
+        #expect(
+            localization.text(AppUIStrings.pairedFilesMessage(2))
+                == "2개의 동일 이름 파일 쌍을 함께 열었습니다."
+        )
+    }
+
     @Test func backgroundWidthModeLabelsSwapWithoutChangingStoredModes() {
         #expect(AppUIStrings.subtitleStyleBackgroundWidthModeManualTitle == "Fit")
         #expect(AppUIStrings.subtitleStyleBackgroundWidthModeFitTitle == "Manual")

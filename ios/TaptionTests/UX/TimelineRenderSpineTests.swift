@@ -79,6 +79,26 @@ final class TimelineRenderSpineTests: XCTestCase {
         XCTAssertEqual(input.playheadScreenX(snapshot: snapshot), 300)
     }
 
+    func testFrameInputFitWidthMovesPlayheadInsteadOfPinningCenter() {
+        let snapshot = TimelineSnapshot(
+            documentVersion: 1,
+            totalFrames: 100,
+            fps: 30,
+            segments: [],
+            clips: []
+        )
+        let input = TimelineFrameInput(
+            playheadTime: 1,
+            playheadFrame: 25,
+            contentOffsetX: 0,
+            contentWidth: 600,
+            viewportWidth: 600,
+            isPlaying: false
+        )
+
+        XCTAssertEqual(input.playheadScreenX(snapshot: snapshot), 150)
+    }
+
     // MARK: - TimelineRenderClock
 
     func testClockPausedTickUsesFallbackTimeAndEmitsOnce() {
@@ -100,11 +120,7 @@ final class TimelineRenderSpineTests: XCTestCase {
         XCTAssertEqual(received.count, 1, "paused update settles with exactly one tick")
         XCTAssertEqual(received[0].playheadTime, 2.0)
         XCTAssertEqual(received[0].playheadFrame, 60)
-        // Fixed-center product default: the sampled offset is derived from the
-        // fallback time, not passed through. duration = 300/30 = 10s,
-        // pointsPerSecond = 900/10 = 90, centeredPlayheadX = 400/2 = 200,
-        // offset = 200 - 2.0 * 90 = 20.
-        XCTAssertEqual(received[0].contentOffsetX, 20)
+        XCTAssertEqual(received[0].contentOffsetX, -10)
         XCTAssertFalse(received[0].isPlaying)
     }
 
@@ -136,6 +152,34 @@ final class TimelineRenderSpineTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(received.count, 1)
         XCTAssertEqual(received.last?.playheadTime, 4.5)
         XCTAssertEqual(received.last?.playheadFrame, 135)
+    }
+
+    func testClockFitWidthKeepsZeroOffsetForMovingPlayhead() {
+        let clock = TimelineRenderClock()
+        var received: [TimelineFrameInput] = []
+        clock.setConsumer { _, input in received.append(input) }
+        clock.updateSnapshot(
+            TimelineSnapshot(documentVersion: 1, totalFrames: 300, fps: 30, segments: [], clips: [])
+        )
+
+        clock.updateViewport(
+            contentOffsetX: 0,
+            contentWidth: 600,
+            viewportWidth: 600,
+            fallbackTime: 2,
+            isPlaying: false
+        )
+
+        XCTAssertEqual(received.count, 1)
+        XCTAssertEqual(received[0].contentOffsetX, 0)
+        XCTAssertEqual(received[0].playheadFrame, 60)
+        XCTAssertEqual(received[0].playheadScreenX(snapshot: TimelineSnapshot(
+            documentVersion: 1,
+            totalFrames: 300,
+            fps: 30,
+            segments: [],
+            clips: []
+        )), 120)
     }
 
     func testClockHealthCountersStartCleanAndPausedTickDoesNotCountLate() {
@@ -226,9 +270,8 @@ final class TimelineRenderSpineTests: XCTestCase {
         XCTAssertEqual(playhead?.position.x, 400)
         XCTAssertEqual(playhead?.position.y, 12)
 
-        // Fixed-center product default: the playhead is pinned to viewport
-        // center and never leaves the screen, so it stays visible at
-        // viewportWidth / 2 for any content offset.
+        // Direct-touch product default preserves the viewport transform. A
+        // frame outside the viewport hides the retained playhead safely.
         view.applyFrame(
             snapshot: snapshot,
             frameInput: TimelineFrameInput(
@@ -240,8 +283,9 @@ final class TimelineRenderSpineTests: XCTestCase {
                 isPlaying: true
             )
         )
-        XCTAssertEqual(playhead?.isHidden, false)
-        XCTAssertEqual(playhead?.position.x, 50)
+        XCTAssertEqual(playhead?.isHidden, true)
+        XCTAssertEqual(playhead?.position.x, 400)
+        XCTAssertTrue(playhead?.position.x.isFinite ?? false)
     }
 
     func testHostViewHidesPlayheadWhenSnapshotHasNoFrames() {
@@ -319,11 +363,10 @@ final class TimelineRenderSpineTests: XCTestCase {
             )
         )
         let playhead = view.layer.sublayers?.first
-        // Fixed-center product default: the screen x is viewport-center
-        // derived, so a non-finite content offset can never corrupt the
-        // playhead geometry — it stays visible at the finite center.
-        XCTAssertEqual(playhead?.isHidden, false, "center-pinned playhead stays visible; geometry never corrupts")
-        XCTAssertEqual(playhead?.position.x, 400)
+        // Fit-to-view uses the moving playhead. A corrupted non-finite offset
+        // must hide the layer and leave its retained position finite.
+        XCTAssertEqual(playhead?.isHidden, true, "non-finite fit geometry hides the retained playhead")
+        XCTAssertEqual(playhead?.position.x, 0)
         XCTAssertTrue(playhead?.position.x.isFinite ?? false, "layer position never becomes non-finite")
     }
 }

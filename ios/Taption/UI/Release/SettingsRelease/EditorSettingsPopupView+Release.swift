@@ -521,15 +521,15 @@ extension EditorSettingsPopupView {
 
     var subtitleLearningRow: some View {
         menuSettingRow(
-            title: "Subtitle Learning",
-            detail: "Train per-language caption policies, edit correction rules, and prepare bilingual exports."
+            title: uiText("Subtitle Learning"),
+            detail: uiText("Train per-language caption policies, edit correction rules, and prepare bilingual exports.")
         ) {
             Button(action: onOpenSubtitleLearning) {
                 HStack(spacing: 10) {
                     Image(systemName: "text.badge.checkmark")
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(editorInterfaceSettings.palette.accentPrimaryStroke)
-                    Text("Open")
+                    Text(uiText("Open"))
                         .font(.system(size: 14, weight: .bold))
                         .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                 }
@@ -595,13 +595,13 @@ extension EditorSettingsPopupView {
         ) {
             Menu {
                 ForEach(voiceInputLocaleOptions) { option in
-                    Button(option.label) {
+                    Button(uiText(option.label)) {
                         onChange(settings.updatingVoiceInputLocaleIdentifier(option.id.isEmpty ? nil : option.id))
                     }
                 }
             } label: {
                 HStack {
-                    Text(selectedVoiceInputLocaleOption.label)
+                    Text(uiText(selectedVoiceInputLocaleOption.label))
                         .font(.system(size: 13, weight: .bold))
                         .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                     Spacer()

@@ -7,11 +7,10 @@ import Foundation
 /// translates under that fixed playhead, so waveform, subtitle track, ruler,
 /// and retained render-spine consumers can share one center-derived offset.
 nonisolated enum FixedCenterPlayheadScrollPolicy {
-    /// Owner-approved 2026-07-07: fixed-center is the product default
-    /// (LumaFusion-style pan-as-scrub). `AISS_FIXED_CENTER_PLAYHEAD=0` stays
-    /// available as a temporary kill-switch until legacy follow paths are
-    /// removed.
-    nonisolated static let defaultIsEnabled = true
+    /// Owner-approved 2026-07-23: direct touch must move the visible playhead
+    /// at every zoom level. Fixed-center pan-as-scrub remains only as an
+    /// internal launch-time A/B override; it is no longer shipped behavior.
+    nonisolated static let defaultIsEnabled = false
 
     nonisolated static let isEnabled: Bool = {
         guard let rawValue = getenv("AISS_FIXED_CENTER_PLAYHEAD") else {
@@ -26,6 +25,21 @@ nonisolated enum FixedCenterPlayheadScrollPolicy {
             return defaultIsEnabled
         }
     }()
+
+    /// The shipped path returns false at every zoom. The geometry check remains
+    /// for the explicit A/B override so legacy fixed-center behavior can never
+    /// accidentally activate merely because the timeline is wider.
+    static func usesFixedCenter(
+        contentWidth: CGFloat,
+        viewportWidth: CGFloat
+    ) -> Bool {
+        guard isEnabled,
+              contentWidth.isFinite,
+              viewportWidth.isFinite else {
+            return false
+        }
+        return max(1, contentWidth) > max(1, viewportWidth) + 0.5
+    }
 
     static func playheadX(viewportWidth: CGFloat) -> CGFloat {
         max(1, viewportWidth) / 2

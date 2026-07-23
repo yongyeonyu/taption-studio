@@ -30,7 +30,7 @@ struct PlayheadKnobActionPopupView: View {
                         Text(appUILocalization.text(AppUIStrings.playheadKnobActionTitle))
                             .font(.system(size: TaptionControlMetrics.popupTitleFontSize, weight: .bold))
                             .foregroundStyle(Color.white)
-                        Text("Frame \(frame)")
+                        Text(appUILocalization.text("Frame \(frame)"))
                             .font(.system(size: 11, weight: .medium, design: .monospaced))
                             .foregroundStyle(Color.white.opacity(0.62))
                     }

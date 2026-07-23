@@ -7,6 +7,18 @@
 - `ios/Taption/ContentView.swift`
 - `ios/Taption/UI/Release/ContentViewModel.swift`
 
+## User-Visible Language Owner
+- `Language/screens/*.json`
+  - screen-grouped editable English/Korean copy and reserved 3-letter languages
+- `ios/Scripts/seed_language_catalog.py`
+  - discovers newly added AppUIStrings, SwiftUI literals and Help entries
+- `ios/Scripts/build_localization.py`
+  - validates the catalog and generates bundled `.strings`/runtime JSON
+- `ios/Taption/Core/Common/Utilities/AppLanguageCatalog.swift`
+  - runtime lookup, `N/A` English fallback, automatic translation cache
+- `ios/Taption/Core/Common/Utilities/AppUILocalization.swift`
+  - view-facing static and automatic translation resolution
+
 ## NLE Owner Map
 
 ### MediaSessionOwner

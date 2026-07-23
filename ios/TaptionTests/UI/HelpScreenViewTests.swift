@@ -19,14 +19,14 @@ struct HelpScreenViewTests {
         )
     ]
 
-    @Test func koreanHelpUsesSourceTopicsWithoutTranslationTask() {
+    @Test func koreanHelpUsesAuthoredCatalogWithoutTranslationTask() {
         let plan = HelpScreenView.translationDisplayPlan(
             for: .korean,
             topics: sampleTopics,
             translatedTopicCache: [:]
         )
 
-        #expect(plan.proofState == .sourceTopics)
+        #expect(plan.proofState == .immediateLocalizedPreview)
         #expect(plan.displayedTopics == sampleTopics)
         #expect(plan.pendingTranslationLanguage == nil)
         #expect(plan.needsTranslationTask == false)
@@ -49,9 +49,9 @@ struct HelpScreenViewTests {
         ]
 
         let plan = HelpScreenView.translationDisplayPlan(
-            for: .english,
+            for: .japanese,
             topics: sampleTopics,
-            translatedTopicCache: [.english: cachedTopics]
+            translatedTopicCache: [.japanese: cachedTopics]
         )
 
         #expect(plan.proofState == .inMemoryCache)
@@ -111,12 +111,12 @@ struct HelpScreenViewTests {
         #expect(plan.pendingTranslationLanguage == .japanese)
         #expect(plan.needsTranslationTask)
         #expect(plan.displayedTopics.map(\.id) == sampleTopics.map(\.id))
-        #expect(plan.displayedTopics != sampleTopics)
+        #expect(plan.displayedTopics == sampleTopics)
     }
 
     @Test func translationTaskSuccessPromotesDisplayedTopicsToTranslatedResult() {
         let plan = HelpScreenView.translationTaskCompletionPlan(
-            for: .korean,
+            for: .japanese,
             topics: sampleTopics,
             translatedValues: [
                 "topic.quick-start.title": "빠른 시작",
@@ -135,7 +135,7 @@ struct HelpScreenViewTests {
 
     @Test func translationFailureFallsBackToImmediatePreviewShell() {
         let plan = HelpScreenView.translationFailurePlan(
-            for: .english,
+            for: .japanese,
             topics: sampleTopics
         )
 
@@ -143,7 +143,7 @@ struct HelpScreenViewTests {
         #expect(plan.pendingTranslationLanguage == nil)
         #expect(plan.needsTranslationTask == false)
         #expect(plan.displayedTopics.map(\.id) == sampleTopics.map(\.id))
-        #expect(plan.displayedTopics != sampleTopics)
+        #expect(plan.displayedTopics == sampleTopics)
     }
 
     // MARK: - Slide image render decision (missing-asset-safe fallback)

@@ -88,6 +88,7 @@ struct SegmentTimelineBlockView: View, Equatable {
     @State var lastLongPressUpdateDirection: SubtitleSegmentSelectionActionState.Direction?
     @State var didPrimeTouchSelection = false
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.appUILocalization) private var appUILocalization
     private let textCommitDebounceNanoseconds: UInt64 = 180_000_000
 
     init(
@@ -279,7 +280,9 @@ struct SegmentTimelineBlockView: View, Equatable {
                 .overlay(segmentChromeOverlay)
                 .contentShape(Rectangle())
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Silence segment")
+                .accessibilityLabel(
+                    appUILocalization.text("Silence segment")
+                )
                 .accessibilityValue(segmentAccessibilityValue)
                 .accessibilityIdentifier(silenceAccessibilityIdentifier)
                 .highPriorityGesture(gapSingleTapGesture, including: isTextEditing ? .none : .all)
@@ -304,7 +307,9 @@ struct SegmentTimelineBlockView: View, Equatable {
                 .overlay(segmentChromeOverlay)
                 .contentShape(Rectangle())
                 .accessibilityElement(children: .contain)
-                .accessibilityLabel("Subtitle segment")
+                .accessibilityLabel(
+                    appUILocalization.text("Subtitle segment")
+                )
                 .accessibilityValue(segmentAccessibilityValue)
                 .accessibilityIdentifier("tile.subtitle_segment.\(segment.index)")
                 .accessibilityAction {
@@ -592,7 +597,9 @@ struct SegmentTimelineBlockView: View, Equatable {
                             maxHeight: EditorTextScaleMetrics.timelineTextInputMaxHeight(for: editorInterfaceSettings)
                         )
                         .padding(.horizontal, edgeInset)
-                        .accessibilityLabel("Subtitle segment text")
+                        .accessibilityLabel(
+                            appUILocalization.text("Subtitle segment text")
+                        )
                         .accessibilityIdentifier("field.subtitle_timeline_text.\(segment.index)")
                 } else if usesRetainedStaticTextLayer {
                     Color.clear
