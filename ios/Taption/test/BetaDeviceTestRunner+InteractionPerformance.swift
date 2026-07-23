@@ -328,18 +328,21 @@ extension ContentViewModel {
         func measure(
             caseID: String,
             name: String,
-            operation: () -> (resultCount: Int, correctnessPassed: Bool)
+            operation: () -> (
+                resultCount: Int,
+                correctnessPassed: Bool,
+                measuredElapsedMS: Double
+            )
         ) -> Bool {
             var samples: [Double] = []
             samples.reserveCapacity(sampleCount)
             var resultCount = 0
             var correctnessPassed = true
             for _ in 0..<sampleCount {
-                let started = ProcessInfo.processInfo.systemUptime
                 let result = operation()
                 resultCount = result.resultCount
                 correctnessPassed = correctnessPassed && result.correctnessPassed
-                samples.append(Self.interactionPerformanceElapsedMS(since: started))
+                samples.append(result.measuredElapsedMS)
             }
             logInteractionPerformanceSamples(
                 event: "interaction_performance_clip_edit_commit",
@@ -356,6 +359,9 @@ extension ContentViewModel {
                     "frame_budget_ms": .double(frameBudgetMS),
                     "coverage_mode": .string(
                         "planner_plus_source_anchored_subtitle_remap_300_clips_1000_subtitles"
+                    ),
+                    "timing_scope": .string(
+                        "planner_and_subtitle_remap_excludes_correctness_validation"
                     )
                 ],
                 proofLogger: proofLogger
@@ -384,6 +390,7 @@ extension ContentViewModel {
         }
 
         if !measure(caseID: "I1", name: "Trim a clip and ripple subtitles", operation: {
+            let started = ProcessInfo.processInfo.systemUptime
             guard let result = NLEMulticlipTimelinePlanner.adjustingClip(
                 clipID: middleClip.id,
                 edge: .trailing,
@@ -392,38 +399,46 @@ extension ContentViewModel {
                 in: clipFixture,
                 timelineFPS: fps,
                 minimumFrameCount: 1
-            ) else { return (0, false) }
+            ) else {
+                return (0, false, Self.interactionPerformanceElapsedMS(since: started))
+            }
             let recomputed = NLESubtitleTrimSync.recomputedSubtitles(
                 previousClips: clipFixture,
                 updatedClips: result.clips,
                 subtitles: sourceRows,
                 fps: fps
             )
+            let measuredElapsedMS = Self.interactionPerformanceElapsedMS(since: started)
             let adjusted = result.clips.first { $0.id == middleClip.id }
             return (
                 recomputed.count,
                 result.clips.count == clipFixture.count
                     && adjusted?.timelineEndFrame == middleClip.timelineEndFrame - 1
                     && clipsAreGaplessAndValid(result.clips)
-                    && subtitlesAreFrameValid(recomputed, totalFrames: totalFrames - 1)
+                    && subtitlesAreFrameValid(recomputed, totalFrames: totalFrames - 1),
+                measuredElapsedMS
             )
         }) {
             assertionFailureCount += 1
         }
         if !measure(caseID: "I2", name: "Cut a clip and split crossing subtitles", operation: {
+            let started = ProcessInfo.processInfo.systemUptime
             guard let result = NLEMulticlipTimelinePlanner.splittingClip(
                 targetClipID: middleClip.id,
                 at: cutFrame,
                 in: clipFixture,
                 timelineFPS: fps,
                 minimumSideFrames: 1
-            ) else { return (0, false) }
+            ) else {
+                return (0, false, Self.interactionPerformanceElapsedMS(since: started))
+            }
             let recomputed = NLESubtitleTrimSync.recomputedSubtitles(
                 previousClips: clipFixture,
                 updatedClips: result.clips,
                 subtitles: sourceRows,
                 fps: fps
             )
+            let measuredElapsedMS = Self.interactionPerformanceElapsedMS(since: started)
             let left = result.clips.first { $0.id == middleClip.id }
             let right = result.clips.first { $0.id == result.rightClipID }
             return (
@@ -432,12 +447,14 @@ extension ContentViewModel {
                     && left?.timelineEndFrame == cutFrame
                     && right?.timelineStartFrame == cutFrame
                     && clipsAreGaplessAndValid(result.clips)
-                    && subtitlesAreFrameValid(recomputed, totalFrames: totalFrames)
+                    && subtitlesAreFrameValid(recomputed, totalFrames: totalFrames),
+                measuredElapsedMS
             )
         }) {
             assertionFailureCount += 1
         }
         if !measure(caseID: "I3", name: "Join adjacent split clips", operation: {
+            let started = ProcessInfo.processInfo.systemUptime
             guard let split = NLEMulticlipTimelinePlanner.splittingClip(
                 targetClipID: middleClip.id,
                 at: cutFrame,
@@ -449,13 +466,16 @@ extension ContentViewModel {
                 direction: .previous,
                 in: split.clips,
                 timelineFPS: fps
-            ) else { return (0, false) }
+            ) else {
+                return (0, false, Self.interactionPerformanceElapsedMS(since: started))
+            }
             let recomputed = NLESubtitleTrimSync.recomputedSubtitles(
                 previousClips: split.clips,
                 updatedClips: joined.clips,
                 subtitles: sourceRows,
                 fps: fps
             )
+            let measuredElapsedMS = Self.interactionPerformanceElapsedMS(since: started)
             let restored = joined.clips.first { $0.id == middleClip.id }
             return (
                 recomputed.count,
@@ -465,24 +485,29 @@ extension ContentViewModel {
                     && restored?.sourceStartFrame == middleClip.sourceStartFrame
                     && restored?.sourceEndFrame == middleClip.sourceEndFrame
                     && clipsAreGaplessAndValid(joined.clips)
-                    && subtitlesAreFrameValid(recomputed, totalFrames: totalFrames)
+                    && subtitlesAreFrameValid(recomputed, totalFrames: totalFrames),
+                measuredElapsedMS
             )
         }) {
             assertionFailureCount += 1
         }
         if !measure(caseID: "I4", name: "Move a clip and carry subtitles", operation: {
+            let started = ProcessInfo.processInfo.systemUptime
             guard let result = NLEMulticlipTimelinePlanner.movingClip(
                 clipID: middleClip.id,
                 toSameTrackIndex: 0,
                 in: clipFixture,
                 timelineFPS: fps
-            ) else { return (0, false) }
+            ) else {
+                return (0, false, Self.interactionPerformanceElapsedMS(since: started))
+            }
             let recomputed = NLESubtitleTrimSync.recomputedSubtitles(
                 previousClips: clipFixture,
                 updatedClips: result.clips,
                 subtitles: sourceRows,
                 fps: fps
             )
+            let measuredElapsedMS = Self.interactionPerformanceElapsedMS(since: started)
             let moved = result.clips.min { $0.order < $1.order }
             return (
                 recomputed.count,
@@ -492,7 +517,8 @@ extension ContentViewModel {
                     && moved?.sourceStartFrame == middleClip.sourceStartFrame
                     && moved?.sourceEndFrame == middleClip.sourceEndFrame
                     && clipsAreGaplessAndValid(result.clips)
-                    && subtitlesAreFrameValid(recomputed, totalFrames: totalFrames)
+                    && subtitlesAreFrameValid(recomputed, totalFrames: totalFrames),
+                measuredElapsedMS
             )
         }) {
             assertionFailureCount += 1
