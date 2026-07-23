@@ -424,6 +424,51 @@ struct NLEMulticlipTimelinePlannerTests {
         #expect(movedNext.clips.map(\.timelineEndFrame) == [90, 160, 240, 40])
     }
 
+    @Test func movingClipToExactIndexReordersAcrossMultipleNeighboursAtomically() throws {
+        let clips = [
+            mappedClip(id: "clip_a", order: 0, startFrame: 0, endFrame: 30),
+            mappedClip(id: "clip_b", order: 1, startFrame: 35, endFrame: 95),
+            mappedClip(id: "clip_c", order: 2, startFrame: 105, endFrame: 150),
+            mappedClip(id: "clip_d", order: 3, startFrame: 150, endFrame: 180)
+        ]
+        let sourceRanges = Dictionary(
+            uniqueKeysWithValues: clips.map { ($0.id, $0.sourceStartFrame..<$0.sourceEndFrame) }
+        )
+
+        let movedToEnd = try #require(
+            NLEMulticlipTimelinePlanner.movingClip(
+                clipID: "clip_a",
+                toSameTrackIndex: 3,
+                in: clips,
+                timelineFPS: 30
+            )
+        )
+
+        #expect(movedToEnd.fromIndex == 0)
+        #expect(movedToEnd.toIndex == 3)
+        #expect(movedToEnd.direction == .next)
+        #expect(movedToEnd.clips.map(\.id) == ["clip_b", "clip_c", "clip_d", "clip_a"])
+        #expect(movedToEnd.clips.map(\.timelineStartFrame) == [0, 65, 120, 150])
+        #expect(movedToEnd.clips.map(\.timelineEndFrame) == [60, 110, 150, 180])
+        #expect(movedToEnd.timelineTotalFrames == 180)
+        for clip in movedToEnd.clips {
+            #expect(sourceRanges[clip.id] == clip.sourceStartFrame..<clip.sourceEndFrame)
+        }
+
+        let movedBackToFront = try #require(
+            NLEMulticlipTimelinePlanner.movingClip(
+                clipID: "clip_a",
+                toSameTrackIndex: 0,
+                in: movedToEnd.clips,
+                timelineFPS: 30
+            )
+        )
+        #expect(movedBackToFront.direction == .previous)
+        #expect(movedBackToFront.clips.map(\.id) == ["clip_a", "clip_b", "clip_c", "clip_d"])
+        #expect(movedBackToFront.clips.map(\.timelineStartFrame) == [0, 35, 105, 150])
+        #expect(movedBackToFront.clips.map(\.timelineEndFrame) == [30, 95, 150, 180])
+    }
+
     @Test func splittingClipCutsSelectedClipAndKeepsTimelineDuration() throws {
         let clips = [
             mappedClip(id: "clip_a", order: 0, startFrame: 0, endFrame: 90),

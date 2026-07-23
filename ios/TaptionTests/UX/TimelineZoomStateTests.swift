@@ -413,14 +413,14 @@ struct TimelineZoomStateTests {
             isScrubbing: true,
             retainedPlayheadPresentationProven: true
         ) == false)
-        // Actual playback (any mode): the interpolating clock must always run so
-        // the playhead advances — independent of centered-follow.
+        // Proven retained playback uses its own display-link clock and does not
+        // republish legacy interpolated time through SwiftUI.
         #expect(TimelineScrubPlayheadRoutePolicy.shouldSyncLegacyPlaybackRenderClock(
             renderSpineEnabled: true,
             isActuallyPlaying: true,
             isScrubbing: false,
             retainedPlayheadPresentationProven: true
-        ) == true)
+        ) == false)
     }
 
     @Test func overscanWindowPrecomputesThreeViewportsAroundVisible() {

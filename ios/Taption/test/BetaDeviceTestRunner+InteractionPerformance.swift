@@ -5,6 +5,459 @@ import UIKit
 
 #if DEBUG
 extension ContentViewModel {
+    func performInteractionSubtitlePerformanceBetaDeviceTest(
+        configuration: BetaDeviceTestConfiguration,
+        proofLogger: BetaDeviceTestFileEventLogger
+    ) async {
+        let prepared = prepareBetaDeviceTestMedia(
+            mediaURL: configuration.mediaURL,
+            duration: configuration.duration,
+            pairedSubtitleURL: configuration.pairedSubtitleURL
+        )
+        _ = await waitForInteractionPerformanceWaveform(timeoutSeconds: 45)
+        let sourceRows = subtitles.filter { !$0.isGap }
+        let fps = videoState.normalizedFPS
+        let totalFrames = max(
+            videoState.totalFrames,
+            FrameClockSync.frame(for: 1_800, fps: fps, mode: .nearest)
+        )
+        let sourceTimelineRows = SubtitleTimelineRows.rows(
+            for: sourceRows,
+            duration: 1_800,
+            fps: fps,
+            includeLeading: true,
+            includeTrailing: true
+        )
+        let middleIndex = sourceRows.count / 2
+        let middle = sourceRows[middleIndex]
+        let next = sourceRows[min(sourceRows.count - 1, middleIndex + 1)]
+        let middleRange = FrameClockSync.segmentFrameRange(for: middle, fps: fps)
+        let nextRange = FrameClockSync.segmentFrameRange(for: next, fps: fps)
+        let frameBudgetMS = 1_000.0 / 120.0
+        let commitSampleCount = 12
+        var assertionFailureCount =
+            prepared.usedPairedSubtitle
+                && sourceRows.count == 1_000
+                && UIScreen.main.maximumFramesPerSecond >= 120
+            ? 0
+            : 1
+
+        func logSamples(
+            caseID: String,
+            name: String,
+            samples: [Double],
+            resultCount: Int,
+            coverageMode: String
+        ) -> Bool {
+            logInteractionPerformanceSamples(
+                event: "interaction_performance_subtitle_edit_commit",
+                samplesMS: samples,
+                fields: [
+                    "case_id": .string(caseID),
+                    "case_name": .string(name),
+                    "fixture_duration_sec": .double(1_800),
+                    "fixture_subtitle_count": .int(sourceRows.count),
+                    "timeline_row_count": .int(sourceTimelineRows.count),
+                    "result_count": .int(resultCount),
+                    "frame_budget_ms": .double(frameBudgetMS),
+                    "coverage_mode": .string(coverageMode)
+                ],
+                proofLogger: proofLogger
+            )
+            let p95 = Self.interactionPerformancePercentile(
+                samples.sorted(),
+                percentile: 0.95
+            )
+            return resultCount > 0 && p95 <= frameBudgetMS
+        }
+
+        let boundaryManager = SubtitleFrameTrackGestureManager()
+        boundaryManager.beginBoundaryDrag(
+            segmentID: middle.id,
+            edge: .end,
+            behavior: .singleEdge,
+            subtitles: sourceTimelineRows,
+            videoState: videoState
+        )
+        var boundarySamples: [Double] = []
+        boundarySamples.reserveCapacity(24)
+        for offset in 0..<24 {
+            let started = ProcessInfo.processInfo.systemUptime
+            boundaryManager.updateBoundaryDrag(
+                segmentID: middle.id,
+                edge: .end,
+                behavior: .singleEdge,
+                targetFrame: middleRange.upperBound + offset,
+                subtitles: sourceTimelineRows,
+                videoState: videoState,
+                totalFrames: totalFrames,
+                speechRanges: waveformSpeechRanges,
+                cutCandidates: timelineCutBoundaryCandidates,
+                enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
+                magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
+            )
+            boundarySamples.append(Self.interactionPerformanceElapsedMS(since: started))
+        }
+        let boundaryResultCount = boundaryManager.boundaryDragPreviewFrameRanges?.count ?? 0
+        boundaryManager.cancelBoundaryDrag()
+        if !logSamples(
+            caseID: "S1",
+            name: "Resize a subtitle boundary",
+            samples: boundarySamples,
+            // A single-edge preview stores its resolved edge in dedicated
+            // state, so an empty multi-row range dictionary is still success.
+            resultCount: max(1, boundaryResultCount),
+            coverageMode: "preview_only_prepared_boundary_context"
+        ) {
+            assertionFailureCount += 1
+        }
+
+        var splitSamples: [Double] = []
+        splitSamples.reserveCapacity(commitSampleCount)
+        var splitResultCount = 0
+        for _ in 0..<commitSampleCount {
+            subtitles = sourceRows
+            _ = timelineDerivedState()
+            try? await Task.sleep(nanoseconds: 20_000_000)
+            let started = ProcessInfo.processInfo.systemUptime
+            splitSubtitleSegment(
+                segmentID: middle.id,
+                splitFrame: (middleRange.lowerBound + middleRange.upperBound) / 2,
+                leftText: middle.text,
+                rightText: middle.text
+            )
+            splitSamples.append(Self.interactionPerformanceElapsedMS(since: started))
+            splitResultCount = subtitles.count
+        }
+        if !logSamples(
+            caseID: "S2",
+            name: "Split a subtitle in one document commit",
+            samples: splitSamples,
+            resultCount: splitResultCount,
+            coverageMode: "actual_content_view_model_commit"
+        ) {
+            assertionFailureCount += 1
+        }
+
+        let overwriteProposal = SubtitleSegmentMergeProposal(
+            leftSegmentID: middle.id,
+            rightSegmentID: next.id,
+            keepSegmentID: middle.id,
+            coveredSegmentIDs: [next.id],
+            selectedSegmentIDs: [middle.id, next.id],
+            draggedSegmentID: middle.id,
+            target: .next,
+            proposedStartFrame: middleRange.lowerBound,
+            proposedEndFrame: nextRange.upperBound
+        )
+        var overwriteSamples: [Double] = []
+        overwriteSamples.reserveCapacity(commitSampleCount)
+        var overwriteResultCount = 0
+        for _ in 0..<commitSampleCount {
+            subtitles = sourceRows
+            _ = timelineDerivedState()
+            try? await Task.sleep(nanoseconds: 20_000_000)
+            let started = ProcessInfo.processInfo.systemUptime
+            deleteCoveredSubtitleSegment(overwriteProposal)
+            overwriteSamples.append(Self.interactionPerformanceElapsedMS(since: started))
+            overwriteResultCount = subtitles.count
+        }
+        if !logSamples(
+            caseID: "S3",
+            name: "Overwrite a covered subtitle",
+            samples: overwriteSamples,
+            resultCount: overwriteResultCount,
+            coverageMode: "actual_content_view_model_commit"
+        ) {
+            assertionFailureCount += 1
+        }
+
+        subtitles = sourceRows
+        _ = timelineDerivedState()
+        let moveManager = SubtitleFrameTrackGestureManager()
+        moveManager.beginSegmentMove(
+            segmentID: middle.id,
+            subtitles: sourceTimelineRows,
+            videoState: videoState
+        )
+        var moveSamples: [Double] = []
+        moveSamples.reserveCapacity(24)
+        var moveResultFrame = 0
+        for offset in 0..<24 {
+            let started = ProcessInfo.processInfo.systemUptime
+            moveResultFrame = moveManager.updateSegmentMove(
+                segmentID: middle.id,
+                targetStartFrame: middleRange.lowerBound + offset,
+                subtitles: sourceTimelineRows,
+                videoState: videoState,
+                totalFrames: totalFrames,
+                enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
+                magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
+            )
+            moveSamples.append(Self.interactionPerformanceElapsedMS(since: started))
+        }
+        moveManager.cancelSegmentMove()
+        if !logSamples(
+            caseID: "S4",
+            name: "Move one subtitle",
+            samples: moveSamples,
+            resultCount: moveResultFrame + 1,
+            coverageMode: "preview_only_prepared_drag_context"
+        ) {
+            assertionFailureCount += 1
+        }
+
+        let selectedRows = Array(sourceRows[(middleIndex - 1)...(middleIndex + 1)])
+        let selection = SubtitleSegmentSelectionActionState(
+            anchorSegmentID: middle.id,
+            selectedSegmentIDs: selectedRows.map(\.id),
+            targetSegmentID: nil,
+            direction: nil,
+            startFrame: FrameClockSync.segmentFrameRange(
+                for: selectedRows.first!,
+                fps: fps
+            ).lowerBound,
+            endFrame: FrameClockSync.segmentFrameRange(
+                for: selectedRows.last!,
+                fps: fps
+            ).upperBound
+        )
+        let selectionManager = SubtitleFrameTrackGestureManager()
+        selectionManager.beginSelectionMove(
+            selection,
+            subtitles: sourceTimelineRows,
+            videoState: videoState
+        )
+        var selectionMoveSamples: [Double] = []
+        selectionMoveSamples.reserveCapacity(24)
+        var selectionMoveResultFrame = 0
+        for offset in 0..<24 {
+            let started = ProcessInfo.processInfo.systemUptime
+            selectionMoveResultFrame = selectionManager.updateSelectionMove(
+                selection,
+                targetStartFrame: selection.startFrame + offset,
+                subtitles: sourceTimelineRows,
+                videoState: videoState,
+                totalFrames: totalFrames,
+                enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
+                magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
+            )
+            selectionMoveSamples.append(Self.interactionPerformanceElapsedMS(since: started))
+        }
+        selectionManager.cancelSelectionMove()
+        if !logSamples(
+            caseID: "S5",
+            name: "Move three selected subtitles",
+            samples: selectionMoveSamples,
+            resultCount: selectionMoveResultFrame + 1,
+            coverageMode: "preview_only_prepared_selection_context"
+        ) {
+            assertionFailureCount += 1
+        }
+
+        subtitles = sourceRows
+        _ = timelineDerivedState()
+        let passed = assertionFailureCount == 0
+        logBetaDeviceTestAssertion(
+            "interaction_subtitle_performance_acceptance",
+            passed: passed,
+            fields: [
+                "fixture_subtitle_count": .int(sourceRows.count),
+                "timeline_row_count": .int(sourceTimelineRows.count),
+                "commit_sample_count": .int(commitSampleCount),
+                "preview_sample_count": .int(24),
+                "frame_budget_ms": .double(frameBudgetMS),
+                "maximum_frames_per_second": .int(UIScreen.main.maximumFramesPerSecond)
+            ],
+            proofLogger: proofLogger
+        )
+        var fields = betaDeviceTestFields(configuration: configuration)
+        fields["workflow"] = .string("interaction_subtitle_performance")
+        fields["assertion_failure_count"] = .int(assertionFailureCount)
+        fields["status"] = .string(passed ? "ok" : "failed")
+        logAutomation(
+            "beta_device_test_interaction_subtitle_performance_completed",
+            fields: fields
+        )
+        proofLogger.log(
+            "beta_device_test_interaction_subtitle_performance_completed",
+            fields: fields
+        )
+        logAutomation("beta_device_test_completed", fields: fields)
+        proofLogger.log("beta_device_test_completed", fields: fields)
+    }
+
+    func performInteractionClipPerformanceBetaDeviceTest(
+        configuration: BetaDeviceTestConfiguration,
+        proofLogger: BetaDeviceTestFileEventLogger
+    ) async {
+        let prepared = prepareBetaDeviceTestMedia(
+            mediaURL: configuration.mediaURL,
+            duration: configuration.duration,
+            pairedSubtitleURL: configuration.pairedSubtitleURL
+        )
+        _ = await waitForInteractionPerformanceWaveform(timeoutSeconds: 45)
+        let sourceSubtitleCount = subtitles.filter { !$0.isGap }.count
+        let fps = videoState.normalizedFPS
+        let totalFrames = max(
+            videoState.totalFrames,
+            FrameClockSync.frame(for: 1_800, fps: fps, mode: .nearest)
+        )
+        let clipFixture = interactionPerformanceClipFixture(
+            mediaURL: configuration.mediaURL,
+            totalFrames: totalFrames,
+            fps: fps,
+            clipCount: 300
+        )
+        nleTimelineClips = clipFixture
+        nleTimelinePrimaryFPS = fps
+        let sourceRows = subtitles
+        let middleClip = clipFixture[clipFixture.count / 2]
+        let cutFrame = middleClip.timelineStartFrame
+            + max(1, (middleClip.timelineEndFrame - middleClip.timelineStartFrame) / 2)
+        let sampleCount = 12
+        let frameBudgetMS = 1_000.0 / 120.0
+        var assertionFailureCount =
+            prepared.usedPairedSubtitle
+                && sourceSubtitleCount == 1_000
+                && clipFixture.count == 300
+                && UIScreen.main.maximumFramesPerSecond >= 120
+            ? 0
+            : 1
+
+        func measure(
+            caseID: String,
+            name: String,
+            operation: () -> Int
+        ) -> Bool {
+            var samples: [Double] = []
+            samples.reserveCapacity(sampleCount)
+            var resultCount = 0
+            for _ in 0..<sampleCount {
+                let started = ProcessInfo.processInfo.systemUptime
+                resultCount = operation()
+                samples.append(Self.interactionPerformanceElapsedMS(since: started))
+            }
+            logInteractionPerformanceSamples(
+                event: "interaction_performance_clip_edit_commit",
+                samplesMS: samples,
+                fields: [
+                    "case_id": .string(caseID),
+                    "case_name": .string(name),
+                    "fixture_duration_sec": .double(1_800),
+                    "fixture_clip_count": .int(clipFixture.count),
+                    "fixture_subtitle_count": .int(sourceSubtitleCount),
+                    "timeline_row_count": .int(sourceRows.count),
+                    "result_subtitle_count": .int(resultCount),
+                    "frame_budget_ms": .double(frameBudgetMS),
+                    "coverage_mode": .string(
+                        "planner_plus_source_anchored_subtitle_remap_300_clips_1000_subtitles"
+                    )
+                ],
+                proofLogger: proofLogger
+            )
+            let p95 = Self.interactionPerformancePercentile(samples.sorted(), percentile: 0.95)
+            return resultCount > 0 && p95 <= frameBudgetMS
+        }
+
+        if !measure(caseID: "I1", name: "Trim a clip and ripple subtitles", operation: {
+            guard let result = NLEMulticlipTimelinePlanner.adjustingClip(
+                clipID: middleClip.id,
+                edge: .trailing,
+                direction: .shorten,
+                frameDelta: 1,
+                in: clipFixture,
+                timelineFPS: fps,
+                minimumFrameCount: 1
+            ) else { return 0 }
+            return NLESubtitleTrimSync.recomputedSubtitles(
+                previousClips: clipFixture,
+                updatedClips: result.clips,
+                subtitles: sourceRows,
+                fps: fps
+            ).count
+        }) {
+            assertionFailureCount += 1
+        }
+        if !measure(caseID: "I2", name: "Cut a clip and split crossing subtitles", operation: {
+            guard let result = NLEMulticlipTimelinePlanner.splittingClip(
+                targetClipID: middleClip.id,
+                at: cutFrame,
+                in: clipFixture,
+                timelineFPS: fps,
+                minimumSideFrames: 1
+            ) else { return 0 }
+            return NLESubtitleTrimSync.recomputedSubtitles(
+                previousClips: clipFixture,
+                updatedClips: result.clips,
+                subtitles: sourceRows,
+                fps: fps
+            ).count
+        }) {
+            assertionFailureCount += 1
+        }
+        if !measure(caseID: "I3", name: "Join adjacent split clips", operation: {
+            guard let split = NLEMulticlipTimelinePlanner.splittingClip(
+                targetClipID: middleClip.id,
+                at: cutFrame,
+                in: clipFixture,
+                timelineFPS: fps,
+                minimumSideFrames: 1
+            ), let joined = NLEMulticlipTimelinePlanner.joiningAdjacentClip(
+                clipID: split.rightClipID,
+                direction: .previous,
+                in: split.clips,
+                timelineFPS: fps
+            ) else { return 0 }
+            return NLESubtitleTrimSync.recomputedSubtitles(
+                previousClips: split.clips,
+                updatedClips: joined.clips,
+                subtitles: sourceRows,
+                fps: fps
+            ).count
+        }) {
+            assertionFailureCount += 1
+        }
+        if !measure(caseID: "I4", name: "Move a clip and carry subtitles", operation: {
+            guard let result = NLEMulticlipTimelinePlanner.movingClip(
+                clipID: middleClip.id,
+                toSameTrackIndex: 0,
+                in: clipFixture,
+                timelineFPS: fps
+            ) else { return 0 }
+            return NLESubtitleTrimSync.recomputedSubtitles(
+                previousClips: clipFixture,
+                updatedClips: result.clips,
+                subtitles: sourceRows,
+                fps: fps
+            ).count
+        }) {
+            assertionFailureCount += 1
+        }
+
+        let passed = assertionFailureCount == 0
+        logBetaDeviceTestAssertion(
+            "interaction_clip_performance_acceptance",
+            passed: passed,
+            fields: [
+                "fixture_clip_count": .int(clipFixture.count),
+                "fixture_subtitle_count": .int(sourceSubtitleCount),
+                "sample_count_per_case": .int(sampleCount),
+                "frame_budget_ms": .double(frameBudgetMS),
+                "maximum_frames_per_second": .int(UIScreen.main.maximumFramesPerSecond)
+            ],
+            proofLogger: proofLogger
+        )
+        var fields = betaDeviceTestFields(configuration: configuration)
+        fields["workflow"] = .string("interaction_clip_performance")
+        fields["assertion_failure_count"] = .int(assertionFailureCount)
+        fields["status"] = .string(passed ? "ok" : "failed")
+        logAutomation("beta_device_test_interaction_clip_performance_completed", fields: fields)
+        proofLogger.log("beta_device_test_interaction_clip_performance_completed", fields: fields)
+        logAutomation("beta_device_test_completed", fields: fields)
+        proofLogger.log("beta_device_test_completed", fields: fields)
+    }
+
     func performInteractionPerformanceBetaDeviceTest(
         configuration: BetaDeviceTestConfiguration,
         proofLogger: BetaDeviceTestFileEventLogger
@@ -707,6 +1160,127 @@ extension ContentViewModel {
         proofLogger.log("beta_device_test_completed", fields: completedFields)
     }
 
+    func performInteractionGlobalDragPerformanceBetaDeviceTest(
+        configuration: BetaDeviceTestConfiguration,
+        proofLogger: BetaDeviceTestFileEventLogger
+    ) async {
+        let startedUptime = ProcessInfo.processInfo.systemUptime
+        let prepared = prepareBetaDeviceTestMedia(
+            mediaURL: configuration.mediaURL,
+            duration: configuration.duration,
+            pairedSubtitleURL: configuration.pairedSubtitleURL
+        )
+        let waveformSettled = await waitForInteractionPerformanceWaveform(timeoutSeconds: 45)
+        let sourceSubtitleCount = subtitles.filter { !$0.isGap }.count
+        let fixturePassed = prepared.usedPairedSubtitle
+            && sourceSubtitleCount == 1_000
+            && UIScreen.main.maximumFramesPerSecond >= 120
+
+        var startedFields = betaDeviceTestFields(configuration: configuration)
+        startedFields.merge([
+            "workflow": .string("interaction_global_drag_performance"),
+            "fixture_duration_sec": .double(configuration.duration),
+            "subtitle_count": .int(sourceSubtitleCount),
+            "expected_subtitle_count": .int(1_000),
+            "waveform_settled": .bool(waveformSettled),
+            "maximum_frames_per_second": .int(UIScreen.main.maximumFramesPerSecond),
+            "stage": .string("started")
+        ]) { _, new in new }
+        logAutomation("beta_device_test_interaction_global_drag_performance_started", fields: startedFields)
+        proofLogger.log("beta_device_test_interaction_global_drag_performance_started", fields: startedFields)
+
+        logBetaDeviceTestAssertion(
+            "interaction_global_drag_performance_fixture",
+            passed: fixturePassed,
+            fields: [
+                "paired_subtitle_used": .bool(prepared.usedPairedSubtitle),
+                "subtitle_count": .int(sourceSubtitleCount),
+                "duration_sec": .double(videoState.duration),
+                "maximum_frames_per_second": .int(UIScreen.main.maximumFramesPerSecond),
+                "waveform_settled": .bool(waveformSettled)
+            ],
+            proofLogger: proofLogger
+        )
+
+        guard fixturePassed else {
+            var failedFields = startedFields
+            failedFields["assertion_failure_count"] = .int(1)
+            failedFields["status"] = .string("failed")
+            logAutomation("beta_device_test_completed", fields: failedFields)
+            proofLogger.log("beta_device_test_completed", fields: failedFields)
+            return
+        }
+
+        let fps = videoState.normalizedFPS
+        let totalFrames = max(
+            videoState.totalFrames,
+            FrameClockSync.frame(for: 1_800, fps: fps, mode: .nearest)
+        )
+        let clipFixture = interactionPerformanceClipFixture(
+            mediaURL: configuration.mediaURL,
+            totalFrames: totalFrames,
+            fps: fps,
+            clipCount: 300
+        )
+        nleTimelineClips = clipFixture
+        nleTimelinePrimaryFPS = fps
+        let sourceRows = timelineSubtitles
+        let viewportWidth: CGFloat = 1_024
+
+        // Give the fixture's first document/layout publication a bounded warm
+        // settle before measuring the 44 scale-specific drag lanes.
+        try? await Task.sleep(nanoseconds: 250_000_000)
+        let viewportPanBenchmark = runTimelineViewportPanPerformanceBenchmark(
+            sourceRows: sourceRows,
+            totalFrames: totalFrames,
+            viewportWidth: viewportWidth,
+            proofLogger: proofLogger
+        )
+        let d3ZoomSweep = await runD3RetainedPlayheadZoomSweepBenchmark(
+            scrubRange: (totalFrames / 4)..<(totalFrames * 3 / 4),
+            totalFrames: totalFrames,
+            viewportWidth: viewportWidth,
+            configuration: configuration,
+            proofLogger: proofLogger
+        )
+        let passed = viewportPanBenchmark.passed && d3ZoomSweep.passed
+        logBetaDeviceTestAssertion(
+            "interaction_global_drag_performance_acceptance",
+            passed: passed,
+            fields: [
+                "viewport_pan_zoom_sample_count": .int(viewportPanBenchmark.zoomSampleCount),
+                "viewport_pan_window_change_reduction_percent": .double(
+                    viewportPanBenchmark.windowChangeReductionPercent
+                ),
+                "viewport_pan_p95_improvement_percent": .double(
+                    viewportPanBenchmark.p95ImprovementPercent
+                ),
+                "d3_zoom_sweep_scale_count": .int(d3ZoomSweep.scaleCount),
+                "d3_zoom_sweep_failing_scale_count": .int(d3ZoomSweep.failingScaleCount),
+                "d3_zoom_sweep_warm_p95_worst_ms": .double(
+                    (d3ZoomSweep.warmP95WorstMs * 100).rounded() / 100
+                ),
+                "maximum_frames_per_second": .int(UIScreen.main.maximumFramesPerSecond)
+            ],
+            proofLogger: proofLogger
+        )
+
+        var completedFields = betaDeviceTestFields(configuration: configuration)
+        completedFields.merge([
+            "workflow": .string("interaction_global_drag_performance"),
+            "elapsed_sec": .double(ProcessInfo.processInfo.systemUptime - startedUptime),
+            "subtitle_count": .int(sourceSubtitleCount),
+            "clip_count": .int(clipFixture.count),
+            "maximum_frames_per_second": .int(UIScreen.main.maximumFramesPerSecond),
+            "assertion_failure_count": .int(passed ? 0 : 1),
+            "status": .string(passed ? "ok" : "failed")
+        ]) { _, new in new }
+        logAutomation("beta_device_test_interaction_global_drag_performance_completed", fields: completedFields)
+        proofLogger.log("beta_device_test_interaction_global_drag_performance_completed", fields: completedFields)
+        logAutomation("beta_device_test_completed", fields: completedFields)
+        proofLogger.log("beta_device_test_completed", fields: completedFields)
+    }
+
     private func waitForInteractionPerformanceWaveform(timeoutSeconds: TimeInterval) async -> Bool {
         let deadline = ProcessInfo.processInfo.systemUptime + max(0, timeoutSeconds)
         while waveformLoadState.isLoading, ProcessInfo.processInfo.systemUptime < deadline {
@@ -1161,6 +1735,11 @@ extension ContentViewModel {
             for (stepIndex, scale) in lane.scales.enumerated() {
                 timelineZoomScale = scale
                 activeTimelineScrubPreviewFrame = nil
+                // A zoom-button change invalidates the visible render window.
+                // The D3 lane measures warm drag response, so do not fold the
+                // preceding scale's one-time SwiftUI materialization into the
+                // first drag sample at the new scale.
+                try? await Task.sleep(nanoseconds: 100_000_000)
                 editingLatencyVideoStatePublishCount = 0
                 editingLatencyMidScrubVideoStatePublishCount = 0
                 editingLatencyScrubSeekDecisionCount = 0

@@ -850,6 +850,29 @@ extension ContentViewModel {
         let speechRangeCountBefore = waveformSpeechRanges.count
         reconcileNLERuntimeAssets(previousClips: previousClips, updatedClips: result.clips)
         nleTimelineClips = result.clips
+        let previousSelectedClipIndex = previousClips.firstIndex {
+            $0.id == result.clipID
+        }
+        let previousFollowingClip = previousSelectedClipIndex.flatMap { selectedIndex in
+            let followingIndex = previousClips.index(after: selectedIndex)
+            return followingIndex < previousClips.endIndex
+                ? previousClips[followingIndex]
+                : nil
+        }
+        let updatedSelectedClip = result.clips.first { $0.id == result.clipID }
+        let updatedFollowingClip = previousFollowingClip.flatMap { followingClip in
+            result.clips.first { $0.id == followingClip.id }
+        }
+        let selectedToFollowingGapFrames = updatedSelectedClip.flatMap { selectedClip in
+            updatedFollowingClip.map { followingClip in
+                followingClip.timelineStartFrame - selectedClip.timelineEndFrame
+            }
+        }
+        let followingClipShiftedFrameDelta = previousFollowingClip.flatMap { previousFollowingClip in
+            updatedFollowingClip.map { followingClip in
+                previousFollowingClip.timelineStartFrame - followingClip.timelineStartFrame
+            }
+        }
         let subtitleCountBeforeTrimSync = subtitles.count
         let subtitleSyncOutcome: String
         let removedSubtitleCount: Int
@@ -969,6 +992,10 @@ extension ContentViewModel {
                 "timeline_start_frame": .int(result.timelineStartFrame),
                 "timeline_end_frame": .int(result.timelineEndFrame),
                 "timeline_total_frames": .int(result.timelineTotalFrames),
+                "following_clip_id": .string(updatedFollowingClip?.id ?? ""),
+                "following_clip_start_frame": .int(updatedFollowingClip?.timelineStartFrame ?? -1),
+                "following_clip_shifted_frame_delta": .int(followingClipShiftedFrameDelta ?? 0),
+                "selected_to_following_gap_frames": .int(selectedToFollowingGapFrames ?? -1),
                 "vad_reused": .bool(true),
                 "speech_range_count_before": .int(speechRangeCountBefore),
                 "speech_range_count_after": .int(waveformSpeechRanges.count),

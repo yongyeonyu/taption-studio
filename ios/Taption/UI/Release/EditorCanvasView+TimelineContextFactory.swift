@@ -189,7 +189,7 @@ extension EditorCanvasView {
             onTrackpadTwoFingerSliceVisualOffsetChanged: updateTrackpadSliceVisualOffset,
             onTrackpadPlayheadScrubToFrame: scrubTrackpadPlayheadTimelineNavigation,
             onSelectNLEClip: onSelectNLEClip,
-            onMoveSelectedNLEClip: onMoveSelectedNLEClip,
+            onMoveNLEClip: onMoveNLEClip,
             onAdjustSelectedNLEClip: requestSelectedNLEClipAdjustment,
             onCloseSelectedNLEClipPreviousGap: onCloseSelectedNLEClipPreviousGap,
             onRequestNLEClipMergeProposal: requestSelectedNLEClipMergeProposal,

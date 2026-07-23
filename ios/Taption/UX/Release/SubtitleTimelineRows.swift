@@ -144,6 +144,13 @@ enum SubtitleTimelineRows {
             }
     }
 
+    /// Preserves the input array when it is already in timeline order. Release
+    /// edits can then restore persistent cue indices without first rewriting
+    /// every row to a temporary contiguous index.
+    nonisolated static func ordered(_ segments: [SubtitleSegment]) -> [SubtitleSegment] {
+        areSortedByStartTime(segments) ? segments : sortedSubtitleSegments(segments)
+    }
+
     /// Returns the stable insertion point for one row in an already ordered
     /// subtitle document without sorting and remapping the full collection.
     nonisolated static func insertionIndex(
@@ -401,7 +408,7 @@ enum SubtitleTimelineRows {
     /// Internal so cold-rebuild callers (`timelineDerivedState`) can verify
     /// start-time order once and thread the result through every stage via
     /// `assumeSortedByStartTime` instead of re-checking per stage.
-    static func areSortedByStartTime(_ segments: [SubtitleSegment]) -> Bool {
+    nonisolated static func areSortedByStartTime(_ segments: [SubtitleSegment]) -> Bool {
         guard segments.count > 1 else { return true }
         for index in 1..<segments.count {
             let previous = segments[index - 1]

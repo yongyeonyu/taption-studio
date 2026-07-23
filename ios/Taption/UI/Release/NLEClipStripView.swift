@@ -11,6 +11,25 @@ private final class NLEClipTrimEdgeAutoScrollSession {
     var currentFrame = 0
 }
 
+nonisolated enum NLEClipReorderDropPolicy {
+    static func targetIndex(
+        sourceIndex: Int,
+        draggedCenterX: CGFloat,
+        translationX: CGFloat,
+        candidateCenterXs: [CGFloat]
+    ) -> Int? {
+        guard candidateCenterXs.indices.contains(sourceIndex),
+              candidateCenterXs.count > 1 else {
+            return nil
+        }
+        let dropCenterX = draggedCenterX + translationX
+        return candidateCenterXs.indices.min { lhs, rhs in
+            abs(candidateCenterXs[lhs] - dropCenterX)
+                < abs(candidateCenterXs[rhs] - dropCenterX)
+        }
+    }
+}
+
 enum NLEClipStripRenderWindow {
     static func indexRange(
         blocks: [NLEMulticlipTimelinePlanner.ClipStripBlock],
@@ -62,9 +81,7 @@ struct NLEClipStripView: View {
     var trimHandleSurfaceHeight: CGFloat = Self.height
     let onEdgeAutoScrollFrameNudge: (Int, Bool) -> Void
     let onSelectClip: (String) -> Void
-    let onMoveClip: (
-        NLEMulticlipTimelinePlanner.ClipMoveDirection
-    ) -> Bool
+    let onMoveClip: (String, Int) -> Bool
     let onAdjustClip: (
         NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
         NLEMulticlipTimelinePlanner.ClipAdjustmentDirection,
@@ -116,6 +133,9 @@ struct NLEClipStripView: View {
     @State private var activeTrimConsumedContentOffsetDelta: CGFloat = 0
     @State private var activeTrimDiagnosticGestureID: String?
     @State private var activeTrimDiagnosticPreviewLogged = false
+    @State private var activeMoveClipID: String?
+    @State private var activeMoveTranslationX: CGFloat = 0
+    @State private var activeMoveTargetIndex: Int?
 
     var body: some View {
         ZStack(alignment: .leading) {
@@ -237,9 +257,17 @@ struct NLEClipStripView: View {
                         onEdgeAutoScrollFrameNudge(targetFrame, true)
                     }
             )
-            .simultaneousGesture(clipMoveDragGesture(block: block, visualWidth: visualWidth))
+            // The surrounding timeline also owns a zero-distance scrub drag.
+            // Reordering must win when the touch starts on a clip body; trim
+            // handles remain separate, higher-z hit targets with their own
+            // high-priority drag.
+            .highPriorityGesture(clipMoveDragGesture(block: block, visualWidth: visualWidth))
             .accessibilityLabel(block.displayName)
-            .accessibilityValue(block.isSelected ? "Selected clip, drag left or right to move" : "Clip")
+            .accessibilityValue(
+                block.isSelected
+                    ? "Selected clip, drag left or right to reorder"
+                    : "Clip, drag left or right to reorder"
+            )
             .accessibilityIdentifier("button.nle_clip.\(block.id)")
             .zIndex(0)
 
@@ -269,6 +297,9 @@ struct NLEClipStripView: View {
         }
         .frame(width: hitWidth, height: trimHandleSurfaceHeight, alignment: .top)
         .position(x: geometry.centerX, y: trimHandleSurfaceHeight / 2)
+        .offset(x: activeMoveClipID == block.id ? activeMoveTranslationX : 0)
+        .opacity(activeMoveClipID == block.id ? 0.82 : 1)
+        .zIndex(activeMoveClipID == block.id ? 10 : 0)
     }
 
     nonisolated static func interactionWidth(
@@ -333,24 +364,84 @@ struct NLEClipStripView: View {
         block: NLEMulticlipTimelinePlanner.ClipStripBlock,
         visualWidth: CGFloat
     ) -> some Gesture {
-        DragGesture(minimumDistance: Self.moveDragMinimumDistance)
-            .onEnded { value in
-                guard block.isSelected,
-                      let moveAvailability,
-                      moveAvailability.clipID == block.id else {
-                    return
+        DragGesture(
+            minimumDistance: Self.moveDragMinimumDistance,
+            coordinateSpace: .named(dragCoordinateSpaceName)
+        )
+            .onChanged { value in
+                activeMoveClipID = block.id
+                activeMoveTranslationX = value.translation.width
+                let targetIndex = clipMoveTargetIndex(
+                    blockID: block.id,
+                    translationX: value.translation.width
+                )
+                if targetIndex != activeMoveTargetIndex {
+                    activeMoveTargetIndex = targetIndex
+                    AutomationLogger.shared.log(
+                        "nle_clip_reorder_drag_preview",
+                        fields: [
+                            "clip_id": .string(block.id),
+                            "from_index": .int(blockIndex(block.id) ?? -1),
+                            "to_index": .int(targetIndex ?? -1),
+                            "translation_x": .double(Double(value.translation.width)),
+                            "status": .string(targetIndex == nil ? "unavailable" : "ok")
+                        ]
+                    )
                 }
+            }
+            .onEnded { value in
+                defer { resetClipMoveDragPreview() }
                 let threshold = max(
                     Self.moveDragMinimumTranslation,
                     min(96, max(visualWidth, Self.selectedMinimumWidth) * 0.24)
                 )
                 guard abs(value.translation.width) >= threshold else { return }
-                if value.translation.width < 0, moveAvailability.canMovePrevious {
-                    _ = onMoveClip(.previous)
-                } else if value.translation.width > 0, moveAvailability.canMoveNext {
-                    _ = onMoveClip(.next)
+                guard let fromIndex = blockIndex(block.id),
+                      let targetIndex = clipMoveTargetIndex(
+                        blockID: block.id,
+                        translationX: value.translation.width
+                      ),
+                      targetIndex != fromIndex else {
+                    return
                 }
+                let modelApplied = onMoveClip(block.id, targetIndex)
+                AutomationLogger.shared.log(
+                    "nle_clip_reorder_drop_committed",
+                    fields: [
+                        "clip_id": .string(block.id),
+                        "from_index": .int(fromIndex),
+                        "to_index": .int(targetIndex),
+                        "translation_x": .double(Double(value.translation.width)),
+                        "model_applied": .bool(modelApplied),
+                        "status": .string(modelApplied ? "ok" : "ignored")
+                    ]
+                )
             }
+    }
+
+    private func blockIndex(_ blockID: String) -> Int? {
+        blocks.firstIndex(where: { $0.id == blockID })
+    }
+
+    private func clipMoveTargetIndex(blockID: String, translationX: CGFloat) -> Int? {
+        guard let sourceIndex = blockIndex(blockID) else { return nil }
+        let centerXs = blocks.map { block in
+            let centerFrame = block.timelineStartFrame
+                + max(1, block.timelineEndFrame - block.timelineStartFrame) / 2
+            return contentX(forFrame: centerFrame)
+        }
+        return NLEClipReorderDropPolicy.targetIndex(
+            sourceIndex: sourceIndex,
+            draggedCenterX: centerXs[sourceIndex],
+            translationX: translationX,
+            candidateCenterXs: centerXs
+        )
+    }
+
+    private func resetClipMoveDragPreview() {
+        activeMoveClipID = nil
+        activeMoveTranslationX = 0
+        activeMoveTargetIndex = nil
     }
 
     private func clipTrimDragGesture(

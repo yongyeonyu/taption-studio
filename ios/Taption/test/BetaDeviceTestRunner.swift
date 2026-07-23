@@ -420,6 +420,21 @@ extension ContentViewModel {
                 configuration: configuration,
                 proofLogger: proofLogger
             )
+        case .interactionGlobalDragPerformance:
+            await performInteractionGlobalDragPerformanceBetaDeviceTest(
+                configuration: configuration,
+                proofLogger: proofLogger
+            )
+        case .interactionSubtitlePerformance:
+            await performInteractionSubtitlePerformanceBetaDeviceTest(
+                configuration: configuration,
+                proofLogger: proofLogger
+            )
+        case .interactionClipPerformance:
+            await performInteractionClipPerformanceBetaDeviceTest(
+                configuration: configuration,
+                proofLogger: proofLogger
+            )
         case .shiftArrowTextSelection:
             await performShiftArrowTextSelectionBetaDeviceTest(
                 configuration: configuration,

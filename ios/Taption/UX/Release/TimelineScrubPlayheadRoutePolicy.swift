@@ -86,20 +86,17 @@ enum TimelineScrubPlayheadRoutePolicy {
     /// body — expensive, but it is the proven visual playhead invalidation and the
     /// clock anchor that playback interpolation resumes from.
     ///
-    /// Keep syncing during actual interpolating playback (the interpolating clock
-    /// must run to advance the playhead in every mode) and for any
-    /// non-interpolating scrub/paused publish UNLESS the retained CALayer is both
-    /// live and executable-proofed. Skipping the sync before that proof is exactly
-    /// what froze the drag/playhead on rev428.
+    /// Once the retained CALayer is live and executable-proofed it owns both
+    /// scrub and interpolating playback. Its display-link clock advances the
+    /// playhead without publishing `interpolatedTime` through SwiftUI.
     static func shouldSyncLegacyPlaybackRenderClock(
         renderSpineEnabled: Bool,
         isActuallyPlaying: Bool,
         isScrubbing: Bool,
         retainedPlayheadPresentationProven: Bool
     ) -> Bool {
-        if isInterpolatingPlayback(isActuallyPlaying: isActuallyPlaying, isScrubbing: isScrubbing) {
-            return true
-        }
+        _ = isActuallyPlaying
+        _ = isScrubbing
         return !(renderSpineEnabled && retainedPlayheadPresentationProven)
     }
 }

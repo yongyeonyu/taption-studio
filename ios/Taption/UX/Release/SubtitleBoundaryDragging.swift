@@ -346,6 +346,7 @@ enum SubtitleBoundaryAdjustment {
         fps: Double,
         totalFrames: Int,
         context: SubtitleBoundaryDragContext? = nil,
+        previewContext: SubtitleSelectionMovePreviewContext? = nil,
         enableMagnetSnapping: Bool = true,
         magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep
     ) -> [UUID: SubtitleBoundaryFrameRange] {
@@ -356,6 +357,7 @@ enum SubtitleBoundaryAdjustment {
             fps: fps,
             totalFrames: totalFrames,
             context: context,
+            previewContext: previewContext,
             enableMagnetSnapping: enableMagnetSnapping,
             magnetSnappingStrengthStep: magnetSnappingStrengthStep
         ).ranges

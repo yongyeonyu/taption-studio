@@ -547,8 +547,13 @@ extension ContentViewModel {
                 )
 
                 let before = subtitles
-                subtitles[index] = silence
-                subtitles.insert(right, at: index + 1)
+                var updated = before
+                updated[index] = silence
+                updated.insert(right, at: index + 1)
+                commitSubtitles(
+                    updated,
+                    replacingBeforeRange: index..<(index + 1)
+                )
                 selectedSubtitleID = right.id
                 registerSubtitleEdit(
                     before: before,
@@ -609,8 +614,13 @@ extension ContentViewModel {
                 )
 
                 let before = subtitles
-                subtitles[index] = left
-                subtitles.insert(contentsOf: [silence, right], at: index + 1)
+                var updated = before
+                updated[index] = left
+                updated.insert(contentsOf: [silence, right], at: index + 1)
+                commitSubtitles(
+                    updated,
+                    replacingBeforeRange: index..<(index + 1)
+                )
                 selectedSubtitleID = right.id
                 registerSubtitleEdit(
                     before: before,
@@ -667,8 +677,13 @@ extension ContentViewModel {
             source: current.source
         )
 
-        subtitles[index] = left
-        subtitles.insert(right, at: index + 1)
+        var updated = before
+        updated[index] = left
+        updated.insert(right, at: index + 1)
+        commitSubtitles(
+            updated,
+            replacingBeforeRange: index..<(index + 1)
+        )
         selectedSubtitleID = right.id
         registerSubtitleEdit(
             before: before,

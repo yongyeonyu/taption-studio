@@ -2,10 +2,10 @@ import Testing
 @testable import Taption
 
 struct EditorWidgetHostInteractionFencePolicyTests {
-    @Test func flagDefaultsToOffAndRejectsUnknownSpellings() {
-        #expect(EditorWidgetHostInteractionFencePolicy.defaultIsEnabled == false)
-        #expect(EditorWidgetHostInteractionFencePolicy.isEnabled(rawValue: "unexpected") == false)
-        #expect(EditorWidgetHostInteractionFencePolicy.isEnabled(rawValue: "") == false)
+    @Test func flagDefaultsToOnAndUnknownSpellingsUseTheDefault() {
+        #expect(EditorWidgetHostInteractionFencePolicy.defaultIsEnabled)
+        #expect(EditorWidgetHostInteractionFencePolicy.isEnabled(rawValue: "unexpected"))
+        #expect(EditorWidgetHostInteractionFencePolicy.isEnabled(rawValue: ""))
     }
 
     @Test func flagParsesEnableAndDisableSpellings() {

@@ -97,7 +97,10 @@ extension ContentViewModel {
         if voiceScriptState.isActive {
             voiceScriptState.selectedSegmentID = proposal.keepSegmentID
         }
-        registerSubtitleEdit(before: before)
+        registerSubtitleEdit(
+            before: before,
+            changedSegmentIDs: Set(proposal.coveredSegmentIDs + [proposal.keepSegmentID])
+        )
         statusMessage = AppUIStrings.subtitleSegmentsMergedMessage
         var fields: [String: AutomationLogValue] = [
             "left_segment_id": .string(proposal.mergeSegmentIDs.left.uuidString),
@@ -200,6 +203,7 @@ extension ContentViewModel {
         guard proposal.allowsOverwrite else { return }
         let before = subtitles
         let removedSegmentIDs: [UUID]
+        var boundedEditRanges: (before: Range<Int>, after: Range<Int>)?
         if !proposal.previewSubtitles.isEmpty,
            proposal.previewSubtitles.contains(where: { $0.id == proposal.keepSegmentID && !$0.isGap }) {
             subtitles = preservingSubtitlePersistentIndices(
@@ -208,16 +212,19 @@ extension ContentViewModel {
             )
             removedSegmentIDs = proposal.coveredSegmentIDs.filter { $0 != proposal.keepSegmentID }
         } else {
-            guard let keepIndex = subtitles.firstIndex(where: { $0.id == proposal.keepSegmentID && !$0.isGap }) else {
+            guard let keepIndex = before.firstIndex(where: { $0.id == proposal.keepSegmentID && !$0.isGap }) else {
                 return
             }
             let coveredIDs = Set(proposal.coveredSegmentIDs)
-            guard coveredIDs.contains(where: { id in subtitles.contains(where: { $0.id == id && !$0.isGap }) }) else {
+            guard coveredIDs.contains(where: { id in
+                id != proposal.keepSegmentID
+                    && before.contains(where: { $0.id == id && !$0.isGap })
+            }) else {
                 return
             }
 
             let fps = videoState.normalizedFPS
-            let keep = subtitles[keepIndex]
+            let keep = before[keepIndex]
             let retained = SubtitleSegment(
                 id: keep.id,
                 index: keep.index,
@@ -229,10 +236,39 @@ extension ContentViewModel {
                 isGap: false,
                 source: keep.source
             )
-            subtitles = preservingSubtitlePersistentIndices(
-                subtitles.filter { !coveredIDs.contains($0.id) && $0.id != keep.id } + [retained],
-                basedOn: before
-            )
+            let affectedIDs = coveredIDs.union([keep.id])
+            let affectedOffsets = before.indices.filter {
+                affectedIDs.contains(before[$0].id)
+            }
+            let lowerBound = affectedOffsets.min() ?? keepIndex
+            let upperBound = (affectedOffsets.max() ?? keepIndex) + 1
+            let affectedRange = lowerBound..<upperBound
+            if affectedOffsets.count == affectedRange.count {
+                var updated = before
+                updated.replaceSubrange(affectedRange, with: [retained])
+                if SubtitleTimelineRows.areSortedByStartTime(updated) {
+                    commitSubtitles(
+                        updated,
+                        replacingBeforeRange: affectedRange
+                    )
+                    boundedEditRanges = (
+                        before: affectedRange,
+                        after: lowerBound..<(lowerBound + 1)
+                    )
+                } else {
+                    subtitles = preservingSubtitlePersistentIndices(
+                        updated,
+                        basedOn: before
+                    )
+                }
+            } else {
+                subtitles = preservingSubtitlePersistentIndices(
+                    before.filter {
+                        !coveredIDs.contains($0.id) && $0.id != keep.id
+                    } + [retained],
+                    basedOn: before
+                )
+            }
             removedSegmentIDs = Array(coveredIDs)
         }
 
@@ -244,7 +280,18 @@ extension ContentViewModel {
         if voiceScriptState.isActive {
             voiceScriptState.selectedSegmentID = proposal.keepSegmentID
         }
-        registerSubtitleEdit(before: before)
+        if let boundedEditRanges {
+            registerSubtitleEdit(
+                before: before,
+                beforeRange: boundedEditRanges.before,
+                afterRange: boundedEditRanges.after
+            )
+        } else {
+            registerSubtitleEdit(
+                before: before,
+                changedSegmentIDs: Set(proposal.coveredSegmentIDs + [proposal.keepSegmentID])
+            )
+        }
         statusMessage = AppUIStrings.subtitleSegmentOverwriteAppliedMessage
         var fields = AutomationLogger.proposalFields(prefix: "proposal", proposal: proposal)
         fields["keep_segment_id"] = .string(proposal.keepSegmentID.uuidString)

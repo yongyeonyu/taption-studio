@@ -767,13 +767,7 @@ nonisolated enum NLEMulticlipTimelinePlanner {
         minimumFrameCount: Int = 1
     ) -> ClipAdjustmentResult? {
         guard requestedFrameDelta > 0,
-              let index = clips.firstIndex(where: { $0.id == clipID }),
-              let availability = adjustmentAvailability(
-                for: clipID,
-                in: clips,
-                timelineFPS: timelineFPS,
-                minimumFrameCount: minimumFrameCount
-              ) else {
+              let index = clips.firstIndex(where: { $0.id == clipID }) else {
             return nil
         }
         let clip = clips[index]
@@ -781,6 +775,18 @@ nonisolated enum NLEMulticlipTimelinePlanner {
         let currentStart = clip.timelineStartFrame
         let currentEnd = clip.timelineEndFrame
         let currentFrameCount = max(0, currentEnd - currentStart)
+        // Shorten only needs the selected clip's current duration. The full
+        // availability query also sorts the track and builds both neighboring
+        // merge proposals for lengthen UI, which is redundant on the commit
+        // hot path over a 300-clip timeline.
+        let availability = direction == .lengthen
+            ? adjustmentAvailability(
+                for: clipID,
+                in: clips,
+                timelineFPS: timelineFPS,
+                minimumFrameCount: minimumFrameCount
+            )
+            : nil
         var newStart = currentStart
         var newEnd = currentEnd
         let appliedDelta: Int
@@ -789,7 +795,7 @@ nonisolated enum NLEMulticlipTimelinePlanner {
 
         switch (edge, direction) {
         case (.leading, .shorten):
-            guard availability.canShortenLeading else { return nil }
+            guard currentFrameCount > minimumFrames else { return nil }
             let maximumDelta = max(0, currentFrameCount - minimumFrames)
             appliedDelta = min(requestedFrameDelta, maximumDelta)
             guard appliedDelta > 0 else { return nil }
@@ -798,12 +804,13 @@ nonisolated enum NLEMulticlipTimelinePlanner {
             // and source range shrink; following clips move left below.
             newEnd = currentEnd - appliedDelta
         case (.trailing, .shorten):
-            guard availability.canShortenTrailing else { return nil }
+            guard currentFrameCount > minimumFrames else { return nil }
             let maximumDelta = max(0, currentFrameCount - minimumFrames)
             appliedDelta = min(requestedFrameDelta, maximumDelta)
             guard appliedDelta > 0 else { return nil }
             newEnd = currentEnd - appliedDelta
         case (.leading, .lengthen):
+            guard let availability else { return nil }
             guard availability.canLengthenLeading else { return nil }
             let sourceAvailableFrames = timelineFrames(
                 forSourceFrameCount: clip.sourceStartFrame,
@@ -817,6 +824,7 @@ nonisolated enum NLEMulticlipTimelinePlanner {
             newStart = currentStart - gapDelta
             newEnd = currentEnd + insertedDelta
         case (.trailing, .lengthen):
+            guard let availability else { return nil }
             guard availability.canLengthenTrailing else { return nil }
             let sourceAvailableFrames = timelineFrames(
                 forSourceFrameCount: max(0, clip.sourceMediaFrameCount - clip.sourceEndFrame),
@@ -1213,70 +1221,87 @@ nonisolated enum NLEMulticlipTimelinePlanner {
         guard let sameTrackIndex = sameTrack.firstIndex(where: { $0.id == clipID }) else {
             return nil
         }
-        let neighbor: AISSProjectMappedClip
+        let targetIndex: Int
         switch direction {
         case .previous:
             guard sameTrackIndex > 0 else { return nil }
-            neighbor = sameTrack[sameTrackIndex - 1]
+            targetIndex = sameTrackIndex - 1
         case .next:
             guard sameTrackIndex + 1 < sameTrack.count else { return nil }
-            neighbor = sameTrack[sameTrackIndex + 1]
+            targetIndex = sameTrackIndex + 1
+        }
+        return movingClip(
+            clipID: clipID,
+            toSameTrackIndex: targetIndex,
+            in: clips,
+            timelineFPS: timelineFPS
+        )
+    }
+
+    /// Reorders one clip to an exact final index on its video track. Timeline
+    /// gaps stay attached to their boundary slots, while every clip keeps its
+    /// exact source range. This makes a multi-neighbour drag/drop one immutable
+    /// edit instead of a series of adjacent moves, undo registrations and player
+    /// rebuilds.
+    nonisolated static func movingClip(
+        clipID: String,
+        toSameTrackIndex targetIndex: Int,
+        in clips: [AISSProjectMappedClip],
+        timelineFPS: Double
+    ) -> ClipMoveResult? {
+        guard let current = clips.first(where: { $0.id == clipID }) else { return nil }
+        let sameTrack = orderedClips(onSameTrackAs: current, in: clips)
+        guard let sourceIndex = sameTrack.firstIndex(where: { $0.id == clipID }),
+              sameTrack.indices.contains(targetIndex),
+              sourceIndex != targetIndex else {
+            return nil
         }
 
-        let left = current.timelineStartFrame <= neighbor.timelineStartFrame ? current : neighbor
-        let right = left.id == current.id ? neighbor : current
-        let leftFrameCount = max(1, left.timelineEndFrame - left.timelineStartFrame)
-        let rightFrameCount = max(1, right.timelineEndFrame - right.timelineStartFrame)
-        let gapFrames = max(0, right.timelineStartFrame - left.timelineEndFrame)
-        let groupStartFrame = min(left.timelineStartFrame, right.timelineStartFrame)
+        var reordered = sameTrack
+        let moved = reordered.remove(at: sourceIndex)
+        reordered.insert(moved, at: targetIndex)
+
+        let boundaryGapFrames = sameTrack.indices.dropLast().map { index in
+            max(0, sameTrack[index + 1].timelineStartFrame - sameTrack[index].timelineEndFrame)
+        }
+        let slotOrders = sameTrack.map(\.order)
+        let trackStartFrame = sameTrack.first?.timelineStartFrame ?? 0
         let normalizedFPS = FrameClockSync.normalizeFPS(timelineFPS)
-
-        let movedFrameCount = current.id == left.id ? leftFrameCount : rightFrameCount
-        let displacedFrameCount = neighbor.id == left.id ? leftFrameCount : rightFrameCount
-        let displacedStartFrame: Int
-        let movedStartFrame: Int
-        switch direction {
-        case .previous:
-            movedStartFrame = groupStartFrame
-            displacedStartFrame = movedStartFrame + movedFrameCount + gapFrames
-        case .next:
-            displacedStartFrame = groupStartFrame
-            movedStartFrame = displacedStartFrame + displacedFrameCount + gapFrames
+        var nextStartFrame = trackStartFrame
+        var remappedByID: [String: AISSProjectMappedClip] = [:]
+        for index in reordered.indices {
+            let clip = reordered[index]
+            let frameCount = max(1, clip.timelineEndFrame - clip.timelineStartFrame)
+            let remapped = remappingClip(
+                clip,
+                order: slotOrders[index],
+                timelineStartFrame: nextStartFrame,
+                timelineEndFrame: nextStartFrame + frameCount,
+                timelineFPS: normalizedFPS
+            )
+            remappedByID[clip.id] = remapped
+            nextStartFrame = remapped.timelineEndFrame
+            if boundaryGapFrames.indices.contains(index) {
+                nextStartFrame += boundaryGapFrames[index]
+            }
         }
-        let movedEndFrame = movedStartFrame + movedFrameCount
-        let displacedEndFrame = displacedStartFrame + displacedFrameCount
-
-        let movedClip = remappingClip(
-            current,
-            order: neighbor.order,
-            timelineStartFrame: movedStartFrame,
-            timelineEndFrame: movedEndFrame,
-            timelineFPS: normalizedFPS
-        )
-        let displacedClip = remappingClip(
-            neighbor,
-            order: current.order,
-            timelineStartFrame: displacedStartFrame,
-            timelineEndFrame: displacedEndFrame,
-            timelineFPS: normalizedFPS
-        )
         let updated = clips
             .map { clip -> AISSProjectMappedClip in
-                if clip.id == current.id { return movedClip }
-                if clip.id == neighbor.id { return displacedClip }
-                return clip
+                remappedByID[clip.id] ?? clip
             }
             .sorted(by: timelineSort)
+        guard let movedClip = remappedByID[current.id] else { return nil }
+        let direction: ClipMoveDirection = targetIndex < sourceIndex ? .previous : .next
 
         return ClipMoveResult(
             movedClipID: current.id,
-            displacedClipID: neighbor.id,
+            displacedClipID: sameTrack[targetIndex].id,
             direction: direction,
-            fromIndex: sameTrackIndex,
-            toIndex: direction == .previous ? sameTrackIndex - 1 : sameTrackIndex + 1,
+            fromIndex: sourceIndex,
+            toIndex: targetIndex,
             clips: updated,
-            timelineStartFrame: movedStartFrame,
-            timelineEndFrame: movedEndFrame,
+            timelineStartFrame: movedClip.timelineStartFrame,
+            timelineEndFrame: movedClip.timelineEndFrame,
             timelineTotalFrames: updated.map(\.timelineEndFrame).max() ?? 0
         )
     }
@@ -1301,21 +1326,39 @@ nonisolated enum NLEMulticlipTimelinePlanner {
         onSameTrackAs current: AISSProjectMappedClip,
         in clips: [AISSProjectMappedClip]
     ) -> [AISSProjectMappedClip] {
-        clips
-            .filter {
+        let allOnTargetTrack = clips.allSatisfy {
+            $0.timelineTrackID == current.timelineTrackID &&
+                $0.timelineTrackType == current.timelineTrackType &&
+                $0.timelineTrackOrder == current.timelineTrackOrder
+        }
+        let matching = allOnTargetTrack
+            ? clips
+            : clips.filter {
                 $0.timelineTrackID == current.timelineTrackID &&
                     $0.timelineTrackType == current.timelineTrackType &&
                     $0.timelineTrackOrder == current.timelineTrackOrder
             }
-            .sorted { lhs, rhs in
-                if lhs.timelineStartFrame == rhs.timelineStartFrame {
-                    if lhs.timelineEndFrame == rhs.timelineEndFrame {
-                        return lhs.id < rhs.id
-                    }
-                    return lhs.timelineEndFrame < rhs.timelineEndFrame
+        let isAlreadyOrdered = matching.indices.dropFirst().allSatisfy { index in
+            let lhs = matching[index - 1]
+            let rhs = matching[index]
+            if lhs.timelineStartFrame == rhs.timelineStartFrame {
+                if lhs.timelineEndFrame == rhs.timelineEndFrame {
+                    return lhs.id <= rhs.id
                 }
-                return lhs.timelineStartFrame < rhs.timelineStartFrame
+                return lhs.timelineEndFrame <= rhs.timelineEndFrame
             }
+            return lhs.timelineStartFrame <= rhs.timelineStartFrame
+        }
+        guard !isAlreadyOrdered else { return matching }
+        return matching.sorted { lhs, rhs in
+            if lhs.timelineStartFrame == rhs.timelineStartFrame {
+                if lhs.timelineEndFrame == rhs.timelineEndFrame {
+                    return lhs.id < rhs.id
+                }
+                return lhs.timelineEndFrame < rhs.timelineEndFrame
+            }
+            return lhs.timelineStartFrame < rhs.timelineStartFrame
+        }
     }
 
     private nonisolated static func isBetterJoinBoundaryTarget(

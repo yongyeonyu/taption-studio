@@ -191,6 +191,10 @@ final class TimelineRenderSpineTests: XCTestCase {
         // `AISS_NLE_RENDER_SPINE=0` still forces the legacy path for A/B.
         XCTAssertTrue(TimelineRenderSpinePolicy.defaultIsEnabled)
         XCTAssertTrue(TimelineRenderSpinePolicy.isEnabled, "spine ships on by default")
+        XCTAssertTrue(
+            TimelineRenderSpinePolicy.defaultRetainedPlayheadPresentationProven,
+            "the device-proven retained playhead ships on by default"
+        )
     }
 
     // MARK: - TimelineTrackHostUIView

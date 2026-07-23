@@ -86,7 +86,10 @@ SKIP_MEDIA_COPY="${SKIP_MEDIA_COPY:-0}"
 SKIP_OUTPUT_COPY="${SKIP_OUTPUT_COPY:-0}"
 SKIP_BUILD="${SKIP_BUILD:-0}"
 DEBUG_AV_ONLY_CPU_PROBE="${TAPTION_DEBUG_C100_AV_ONLY_CPU_PROBE:-0}"
-NLE_RENDER_SPINE="${AISS_NLE_RENDER_SPINE:-0}"
+# The shipped app default is retained-spine ON. Device proof without an
+# explicit A/B override must exercise that public default; callers can still
+# force the legacy baseline with AISS_NLE_RENDER_SPINE=0.
+NLE_RENDER_SPINE="${AISS_NLE_RENDER_SPINE:-1}"
 # Reactive-body reeval bench (analyze_reactive_body_reeval_cost.py) needs the
 # instrumentation ENABLED and its flag_state label consistent with the code-path
 # flag. The app only emits nle_reactive_body_eval / nle_cache_build rows when
@@ -110,7 +113,7 @@ EDITOR_SUBTITLE_VIEWPORT_WINDOWING="${AISS_EDITOR_SUBTITLE_VIEWPORT_WINDOWING:-1
 # a set 0/1 is forwarded to force that state. Previously these defaulted to "0" and
 # were always forwarded, so an "unspecified" run silently forced every flag OFF and
 # could not validate a default-ON promotion. `<name>_PRESENT=1` marks a set var.
-for _nle_lod_flag in AISS_NLE_TEXT_FOCUS_LOD AISS_NLE_STATIC_SURFACE_TRANSFORM AISS_NLE_LOW_ZOOM_LOD AISS_NLE_LOW_ZOOM_STABLE_WINDOW AISS_NLE_SEGMENT_SURFACE_LAYER AISS_NLE_EMPTY_TEXT_PASS_FAST_PATH AISS_NLE_HIDE_LOW_ZOOM_BLOCKS; do
+for _nle_lod_flag in AISS_NLE_TEXT_FOCUS_LOD AISS_NLE_STATIC_SURFACE_TRANSFORM AISS_NLE_LOW_ZOOM_LOD AISS_NLE_LOW_ZOOM_STABLE_WINDOW AISS_NLE_SEGMENT_SURFACE_LAYER AISS_NLE_EMPTY_TEXT_PASS_FAST_PATH AISS_NLE_HIDE_LOW_ZOOM_BLOCKS AISS_NLE_RETAINED_PLAYHEAD_PROVEN AISS_NLE_WIDGET_HOST_FENCE; do
   _nle_lod_var="NLE_${_nle_lod_flag#AISS_NLE_}"
   if [[ -n "${!_nle_lod_flag+x}" ]]; then
     printf -v "$_nle_lod_var" '%s' "${!_nle_lod_flag}"
@@ -198,7 +201,7 @@ fi
 # falls back to the app's compiled default (DEX-105 tri-state contract).
 NLE_LOD_FLAGS_JSON=""
 NLE_LOD_FLAGS_RESOLVED=""
-for _nle_lod_flag in AISS_NLE_TEXT_FOCUS_LOD AISS_NLE_STATIC_SURFACE_TRANSFORM AISS_NLE_LOW_ZOOM_LOD AISS_NLE_LOW_ZOOM_STABLE_WINDOW AISS_NLE_SEGMENT_SURFACE_LAYER AISS_NLE_EMPTY_TEXT_PASS_FAST_PATH AISS_NLE_HIDE_LOW_ZOOM_BLOCKS; do
+for _nle_lod_flag in AISS_NLE_TEXT_FOCUS_LOD AISS_NLE_STATIC_SURFACE_TRANSFORM AISS_NLE_LOW_ZOOM_LOD AISS_NLE_LOW_ZOOM_STABLE_WINDOW AISS_NLE_SEGMENT_SURFACE_LAYER AISS_NLE_EMPTY_TEXT_PASS_FAST_PATH AISS_NLE_HIDE_LOW_ZOOM_BLOCKS AISS_NLE_RETAINED_PLAYHEAD_PROVEN AISS_NLE_WIDGET_HOST_FENCE; do
   _nle_lod_var="NLE_${_nle_lod_flag#AISS_NLE_}"
   _nle_lod_present_var="${_nle_lod_var}_PRESENT"
   if [[ "${!_nle_lod_present_var}" != "1" ]]; then

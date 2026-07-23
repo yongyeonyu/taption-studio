@@ -137,8 +137,7 @@ extension ContentViewModel {
 
     func displayedSubtitle(for segmentID: UUID) -> SubtitleSegment? {
         let cached = timelineDerivedState()
-        guard let index = cached.displayedSubtitleIndexByID[segmentID] else { return nil }
-        return cached.displayedSubtitles[index]
+        return cached.displayedSubtitleFrameIndex.segment(id: segmentID)
     }
 
     @discardableResult
@@ -281,7 +280,11 @@ extension ContentViewModel {
         beforeRange: Range<Int>,
         afterRange: Range<Int>
     ) {
-        syncWhisperProgressiveProtectedRanges(afterUserEditFrom: before)
+        syncWhisperProgressiveProtectedRanges(
+            afterUserEditFrom: before,
+            beforeRange: beforeRange,
+            afterRange: afterRange
+        )
         subtitleEditHistory.registerChange(
             before: before,
             after: subtitles,
@@ -291,7 +294,23 @@ extension ContentViewModel {
         canUndoSubtitleEdit = subtitleEditHistory.canUndo
         canRedoSubtitleEdit = subtitleEditHistory.canRedo
         subtitleEditHistoryFocusTarget = nil
-        refreshSubtitleUnsavedChanges()
+        var changedSegmentIDs = Set(before[beforeRange.clamped(to: before.indices)].map(\.id))
+        changedSegmentIDs.formUnion(
+            subtitles[afterRange.clamped(to: subtitles.indices)].map(\.id)
+        )
+        refreshSubtitleUnsavedChanges(changedSegmentIDs: changedSegmentIDs)
+    }
+
+    func registerSubtitleEdit(
+        before: [SubtitleSegment],
+        changedSegmentIDs: Set<UUID>
+    ) {
+        syncWhisperProgressiveProtectedRanges(afterUserEditFrom: before)
+        subtitleEditHistory.registerChange(before: before, after: subtitles)
+        canUndoSubtitleEdit = subtitleEditHistory.canUndo
+        canRedoSubtitleEdit = subtitleEditHistory.canRedo
+        subtitleEditHistoryFocusTarget = nil
+        refreshSubtitleUnsavedChanges(changedSegmentIDs: changedSegmentIDs)
     }
 
     func registerNLETimelineEdit(
@@ -346,6 +365,17 @@ extension ContentViewModel {
         refreshVideoCanvasDisplaySettingsUnsavedChanges(scheduleAutosave: false)
         refreshNLETimelineUnsavedChanges(scheduleAutosave: false)
         refreshProjectUserSettingsUnsavedChanges(scheduleAutosave: false)
+        scheduleAutosaveBackupIfNeeded()
+    }
+
+    private func refreshSubtitleUnsavedChanges(changedSegmentIDs: Set<UUID>) {
+        unsavedSubtitleChanges = savedSubtitleBaseline.changes(
+            in: subtitles,
+            updating: unsavedSubtitleChanges,
+            changedSegmentIDs: changedSegmentIDs
+        )
+        // A subtitle-only edit cannot change these independent dirty axes.
+        // Preserve their already-published values and only reschedule backup.
         scheduleAutosaveBackupIfNeeded()
     }
 
@@ -414,9 +444,7 @@ extension ContentViewModel {
         _ updated: [SubtitleSegment],
         basedOn before: [SubtitleSegment]
     ) -> [SubtitleSegment] {
-        // Sorting is a one-time release/command reconciliation. The temporary
-        // normalized indices are discarded before the document is published.
-        let ordered = SubtitleTimelineRows.renumber(updated)
+        let ordered = SubtitleTimelineRows.ordered(updated)
         var indexByID: [UUID: Int] = [:]
         indexByID.reserveCapacity(before.count)
         var nextIndex = 1
@@ -427,17 +455,25 @@ extension ContentViewModel {
 
         var assignedNewIndexByID: [UUID: Int] = [:]
         assignedNewIndexByID.reserveCapacity(max(0, ordered.count - before.count))
-        return ordered.map { segment in
+        var result = ordered
+        for offset in result.indices {
+            let segment = result[offset]
             if let existing = indexByID[segment.id] {
-                return segment.index == existing ? segment : segment.updatingIndex(existing)
+                if segment.index != existing {
+                    result[offset] = segment.updatingIndex(existing)
+                }
+                continue
             }
             let assigned = assignedNewIndexByID[segment.id] ?? {
                 defer { nextIndex += 1 }
                 assignedNewIndexByID[segment.id] = nextIndex
                 return nextIndex
             }()
-            return segment.index == assigned ? segment : segment.updatingIndex(assigned)
+            if segment.index != assigned {
+                result[offset] = segment.updatingIndex(assigned)
+            }
         }
+        return result
     }
 
     func clearSubtitleTransientState(for segmentID: UUID) {

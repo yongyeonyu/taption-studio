@@ -32,7 +32,7 @@ extension ContentViewModel {
         proofLogger: BetaDeviceTestFileEventLogger
     ) async -> EditingLatencyMatrixResult {
         var outcomes: [EditingLatencyExecutedCase] = []
-        outcomes.reserveCapacity(33)
+        outcomes.reserveCapacity(39)
         let fps = videoState.normalizedFPS
         let realRows = sourceRows.filter { !$0.isGap }
         let middleIndex = min(realRows.count - 1, realRows.count / 2)
@@ -478,6 +478,142 @@ extension ContentViewModel {
             )
         })
         selectionManager.cancelSelectionMove()
+
+        let clipRows = nleTimelineClips
+        let clipSubtitleRows = realRows
+        let clipMiddle = clipRows[clipRows.count / 2]
+        var clipEditResultCount = 0
+        let clipEditCoverage = "planner_plus_source_anchored_subtitle_remap_300_clips_1000_subtitles"
+        outcomes.append(await executeEditingLatencyCase(
+            caseID: "I1",
+            name: "Trim a clip and ripple subtitles",
+            startState: "middle_clip_selected",
+            inputCount: 1,
+            coverageMode: clipEditCoverage,
+            additionalFieldsProvider: {
+                ["result_subtitle_count": .int(clipEditResultCount)]
+            },
+            configuration: configuration,
+            proofLogger: proofLogger
+        ) { _ in
+            guard let result = NLEMulticlipTimelinePlanner.adjustingClip(
+                clipID: clipMiddle.id,
+                edge: .trailing,
+                direction: .shorten,
+                frameDelta: 1,
+                in: clipRows,
+                timelineFPS: fps,
+                minimumFrameCount: 1
+            ) else { return }
+            clipEditResultCount = NLESubtitleTrimSync.recomputedSubtitles(
+                previousClips: clipRows,
+                updatedClips: result.clips,
+                subtitles: clipSubtitleRows,
+                fps: fps
+            ).count
+        })
+
+        let clipCutFrame = clipMiddle.timelineStartFrame
+            + max(1, (clipMiddle.timelineEndFrame - clipMiddle.timelineStartFrame) / 2)
+        var cutResult: NLEMulticlipTimelinePlanner.ClipSplitResult?
+        outcomes.append(await executeEditingLatencyCase(
+            caseID: "I2",
+            name: "Cut a clip and split crossing subtitles",
+            startState: "playhead_inside_middle_clip",
+            inputCount: 1,
+            coverageMode: clipEditCoverage,
+            additionalFieldsProvider: {
+                [
+                    "result_clip_count": .int(cutResult?.clips.count ?? 0),
+                    "result_subtitle_count": .int(clipEditResultCount)
+                ]
+            },
+            configuration: configuration,
+            proofLogger: proofLogger
+        ) { _ in
+            cutResult = NLEMulticlipTimelinePlanner.splittingClip(
+                targetClipID: clipMiddle.id,
+                at: clipCutFrame,
+                in: clipRows,
+                timelineFPS: fps,
+                minimumSideFrames: 1
+            )
+            guard let cutResult else { return }
+            clipEditResultCount = NLESubtitleTrimSync.recomputedSubtitles(
+                previousClips: clipRows,
+                updatedClips: cutResult.clips,
+                subtitles: clipSubtitleRows,
+                fps: fps
+            ).count
+        })
+
+        var joinedClipCount = 0
+        outcomes.append(await executeEditingLatencyCase(
+            caseID: "I3",
+            name: "Join adjacent split clips",
+            startState: "adjacent_split_pieces",
+            inputCount: 1,
+            coverageMode: clipEditCoverage,
+            additionalFieldsProvider: {
+                [
+                    "result_clip_count": .int(joinedClipCount),
+                    "result_subtitle_count": .int(clipEditResultCount)
+                ]
+            },
+            configuration: configuration,
+            proofLogger: proofLogger
+        ) { _ in
+            guard let split = NLEMulticlipTimelinePlanner.splittingClip(
+                targetClipID: clipMiddle.id,
+                at: clipCutFrame,
+                in: clipRows,
+                timelineFPS: fps,
+                minimumSideFrames: 1
+            ), let joined = NLEMulticlipTimelinePlanner.joiningAdjacentClip(
+                clipID: split.rightClipID,
+                direction: .previous,
+                in: split.clips,
+                timelineFPS: fps
+            ) else { return }
+            joinedClipCount = joined.clips.count
+            clipEditResultCount = NLESubtitleTrimSync.recomputedSubtitles(
+                previousClips: split.clips,
+                updatedClips: joined.clips,
+                subtitles: clipSubtitleRows,
+                fps: fps
+            ).count
+        })
+
+        var movedClipCount = 0
+        outcomes.append(await executeEditingLatencyCase(
+            caseID: "I4",
+            name: "Move a clip and carry subtitles",
+            startState: "middle_clip_drag_release",
+            inputCount: 1,
+            coverageMode: clipEditCoverage,
+            additionalFieldsProvider: {
+                [
+                    "result_clip_count": .int(movedClipCount),
+                    "result_subtitle_count": .int(clipEditResultCount)
+                ]
+            },
+            configuration: configuration,
+            proofLogger: proofLogger
+        ) { _ in
+            guard let moved = NLEMulticlipTimelinePlanner.movingClip(
+                clipID: clipMiddle.id,
+                toSameTrackIndex: 0,
+                in: clipRows,
+                timelineFPS: fps
+            ) else { return }
+            movedClipCount = moved.clips.count
+            clipEditResultCount = NLESubtitleTrimSync.recomputedSubtitles(
+                previousClips: clipRows,
+                updatedClips: moved.clips,
+                subtitles: clipSubtitleRows,
+                fps: fps
+            ).count
+        })
 
         let textController = EditorTextInputNavigationController()
         outcomes.append(await executeEditingLatencyCase(

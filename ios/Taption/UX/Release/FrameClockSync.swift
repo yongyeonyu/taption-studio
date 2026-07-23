@@ -47,6 +47,22 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
     private let lastEntry: Entry?
     private let entriesByID: [UUID: Entry]
 
+    static func == (lhs: FrameClockSegmentIndex, rhs: FrameClockSegmentIndex) -> Bool {
+        guard lhs.entriesByLowerBound == rhs.entriesByLowerBound,
+              lhs.prefixMaxUpperBound == rhs.prefixMaxUpperBound,
+              lhs.firstEntry == rhs.firstEntry,
+              lhs.lastEntry == rhs.lastEntry,
+              lhs.entriesByID.count == rhs.entriesByID.count else {
+            return false
+        }
+        for (id, left) in lhs.entriesByID {
+            guard rhs.entriesByID[id] != nil, left.id == id else {
+                return false
+            }
+        }
+        return true
+    }
+
     init(subtitles: [SubtitleSegment], fps: Double) {
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
         self.init(
@@ -259,9 +275,6 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
         for position in replacingOffsets {
             idEntries.removeValue(forKey: entriesByLowerBound[position].id)
         }
-        for position in (replacingOffsets.upperBound)..<entriesByLowerBound.count {
-            idEntries.removeValue(forKey: entriesByLowerBound[position].id)
-        }
         for segment in newSegments {
             let range = FrameClockSync.segmentFrameRange(for: segment, fps: normalizedFPS)
             let entry = Entry(
@@ -275,24 +288,35 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
             entries.append(entry)
             idEntries[segment.id] = entry
         }
-        for segment in suffixSegments {
-            let range = FrameClockSync.segmentFrameRange(for: segment, fps: normalizedFPS)
+        let previousSuffix = entriesByLowerBound[replacingOffsets.upperBound...]
+        for (segment, previous) in zip(suffixSegments, previousSuffix) {
+            // The splice contract guarantees an unchanged canonical suffix.
+            // Its frame projection is therefore still exact; only positional
+            // source order (and synthesized gap display index) may shift.
+            guard segment.id == previous.id,
+                  segment.start == previous.segment.start,
+                  segment.end == previous.segment.end else {
+                return nil
+            }
             let entry = Entry(
                 id: segment.id,
                 sourceOrder: entries.count,
                 segmentIndex: segment.index,
-                lowerBound: range.lowerBound,
-                upperBound: range.upperBound,
+                lowerBound: previous.lowerBound,
+                upperBound: previous.upperBound,
                 segment: segment
             )
             entries.append(entry)
-            idEntries[segment.id] = entry
         }
-        // The rebuilt region must join the preserved prefix in order and be
-        // internally ordered, or the sorted-array invariant breaks.
+        // The preserved prefix and suffix are already ordered. Validate only
+        // the rebuilt middle plus its two joins.
         if entries.count > 1 {
             let checkStart = max(1, prefixCount)
-            for position in checkStart..<entries.count
+            let checkEnd = min(
+                entries.count,
+                prefixCount + newSegments.count + 1
+            )
+            for position in checkStart..<checkEnd
             where Self.entryOrder(entries[position], entries[position - 1]) {
                 return nil
             }
@@ -328,19 +352,19 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
     }
 
     func replacingText(segmentID: UUID, with text: String) -> FrameClockSegmentIndex? {
-        guard let previous = entriesByID[segmentID] else { return nil }
+        guard let sortedOffset = entriesByLowerBound.firstIndex(where: { $0.id == segmentID }) else {
+            return nil
+        }
+        let previous = entriesByLowerBound[sortedOffset]
         let replacementSegment = previous.segment.updatingText(text)
         let replacement = Entry(
             id: previous.id,
-            sourceOrder: previous.sourceOrder,
+            sourceOrder: sortedOffset,
             segmentIndex: previous.segmentIndex,
             lowerBound: previous.lowerBound,
             upperBound: previous.upperBound,
             segment: replacementSegment
         )
-        guard let sortedOffset = entriesByLowerBound.firstIndex(where: { $0.id == segmentID }) else {
-            return nil
-        }
         var sortedEntries = entriesByLowerBound
         sortedEntries[sortedOffset] = replacement
         var idEntries = entriesByID
@@ -371,11 +395,22 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
     }
 
     func segment(id: UUID) -> SubtitleSegment? {
-        entriesByID[id]?.segment
+        guard entriesByID[id] != nil,
+              let offset = sortedOffset(id: id) else {
+            return nil
+        }
+        return entriesByLowerBound[offset].segment
     }
 
     func contains(id: UUID) -> Bool {
         entriesByID[id] != nil
+    }
+
+    /// Positional lookup is intentionally derived from the ordered storage.
+    /// Count-changing splices keep unchanged suffix ID-map entries reusable,
+    /// so their cached `sourceOrder` is not an offset contract.
+    func sortedOffset(id: UUID) -> Int? {
+        entriesByLowerBound.firstIndex { $0.id == id }
     }
 
     private func activeEntry(currentFrame: Int) -> Entry? {

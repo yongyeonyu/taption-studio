@@ -145,7 +145,7 @@ struct NLEClipStripTimelineLayoutTests {
         let waveformSource = try sourceText("Taption/UI/Release/WaveformPanelView.swift")
         let exclusionSource = try sourceSlice(
             in: waveformSource,
-            from: "private func nleClipTrimHandleScrubExclusionRects(",
+            from: "private func nleClipInteractionScrubExclusionRects(",
             to: "private func nleClipSegmentBoxes("
         )
 
@@ -156,7 +156,8 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(stripSource.contains("activeTrimContext = resolveClipTrimContext(blockID, edge)"))
         #expect(stripSource.contains(".allowsHitTesting(block.isSelected)"))
         #expect(stripSource.contains(".zIndex(block.isSelected ? 3 : 2)"))
-        #expect(exclusionSource.contains("guard NLEClipTrimHandlesVisualPolicy.isEnabled,"))
+        #expect(exclusionSource.contains("height: min(NLEClipStripView.height, availableHeight)"))
+        #expect(exclusionSource.contains("guard NLEClipTrimHandlesVisualPolicy.isEnabled else"))
     }
 
     @Test func everyClipKeepsInactiveTrimArrowsWhileOnlySelectionIsInteractive() {
@@ -205,6 +206,35 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(!clipLabelSource.contains(".opacity(1)"))
     }
 
+    @Test func clipReorderDropPolicyResolvesFrontMiddleAndBackPositions() {
+        let centers: [CGFloat] = [40, 130, 250, 390]
+
+        #expect(
+            NLEClipReorderDropPolicy.targetIndex(
+                sourceIndex: 0,
+                draggedCenterX: centers[0],
+                translationX: 330,
+                candidateCenterXs: centers
+            ) == 3
+        )
+        #expect(
+            NLEClipReorderDropPolicy.targetIndex(
+                sourceIndex: 3,
+                draggedCenterX: centers[3],
+                translationX: -245,
+                candidateCenterXs: centers
+            ) == 1
+        )
+        #expect(
+            NLEClipReorderDropPolicy.targetIndex(
+                sourceIndex: 2,
+                draggedCenterX: centers[2],
+                translationX: -210,
+                candidateCenterXs: centers
+            ) == 0
+        )
+    }
+
     @Test func clipStripSourceKeepsTrimHandlesOnlyAndLongPressProposalPath() throws {
         let source = try sourceText("Taption/UI/Release/NLEClipStripView.swift")
 
@@ -215,7 +245,10 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(source.contains("armClipTrimHandle(edge: edge)"))
         #expect(source.contains(".simultaneousGesture(clipTrimMergeProposalGesture(edge: edge, totalFrames: totalFrames))"))
         #expect(source.contains(".simultaneousGesture(clipPreviousGapDoubleTapGesture(edge: edge))"))
-        #expect(source.contains(".simultaneousGesture(clipMoveDragGesture(block: block, visualWidth: visualWidth))"))
+        #expect(source.contains(".highPriorityGesture(clipMoveDragGesture(block: block, visualWidth: visualWidth))"))
+        #expect(source.contains("activeMoveTranslationX = value.translation.width"))
+        #expect(source.contains("let modelApplied = onMoveClip(block.id, targetIndex)"))
+        #expect(source.contains("defer { resetClipMoveDragPreview() }"))
         #expect(source.contains("NLEClipTrimArrowHandleView("))
         #expect(source.contains(".position(x: 0, y: trimHandleSurfaceHeight / 2)"))
         #expect(source.contains(".position(x: visualWidth, y: trimHandleSurfaceHeight / 2)"))
@@ -263,7 +296,7 @@ struct NLEClipStripTimelineLayoutTests {
         // dragged clip is not already the selected one.
         #expect(commitSource.contains("selectedAvailability?.clipID != clipID"))
         #expect(commitSource.contains("onSelectClip(clipID)"))
-        #expect(commitSource.contains("_ = onAdjustClip(commit.edge, commit.direction, commit.frameDelta)"))
+        #expect(commitSource.contains("let modelApplied = onAdjustClip(commit.edge, commit.direction, commit.frameDelta)"))
         // The frozen context is dropped once the drag ends / cancels.
         #expect(source.contains("activeTrimContext = nil"))
         // The ghost resolution prefers the frozen context over selectedAvailability.
@@ -371,7 +404,8 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(!changedSource.contains("onAdjustClip("))
         #expect(source.contains("NLEClipTrimStagedInteractionPolicy.preview("))
         #expect(dragGestureSource.contains("commitClipTrimDrag("))
-        #expect(commitSource.contains("guard let commit = resolveClipTrimGhost("))
+        #expect(commitSource.contains("guard let ghost = resolveClipTrimGhost("))
+        #expect(commitSource.contains("let commit = ghost.commit else"))
         #expect(commitSource.contains("onAdjustClip(commit.edge, commit.direction, commit.frameDelta)"))
         #expect(changedSource.contains("updateClipTrimEdgeAutoScrollSession(dragScreenX: value.location.x)"))
         #expect(sourceOrder(
@@ -416,20 +450,21 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(!waveformSource.contains("selectedClipWaveformRange()"))
         #expect(waveformSource.contains("scrubGesturePriority: .highPriority"))
         #expect(waveformSource.contains("scrubTouchExclusionRects: { layout, size in"))
-        #expect(waveformSource.contains("nleClipTrimHandleScrubExclusionRects("))
+        #expect(waveformSource.contains("nleClipInteractionScrubExclusionRects("))
         #expect(waveformSource.contains("BoundaryHandleInteractionTuning.touchTargetSize"))
         #expect(waveformSource.contains("geometry.startX + layout.contentOffsetX"))
         #expect(waveformSource.contains("geometry.endX + layout.contentOffsetX"))
-        #expect(waveformSource.contains("onMoveClip: { direction in"))
-        #expect(waveformSource.contains("return onMoveSelectedNLEClip(direction)"))
+        #expect(waveformSource.contains("onMoveClip: { clipID, targetIndex in"))
+        #expect(waveformSource.contains("return onMoveNLEClip(clipID, targetIndex)"))
         #expect(!timelineSource.contains("private func nleClipStrip(viewportWidth: CGFloat)"))
         #expect(!timelineSource.contains("nleClipStrip(viewportWidth: timelineContentWidth)"))
         #expect(waveformSource.contains("onCloseSelectedNLEClipPreviousGap"))
         #expect(timelineSource.contains("let onClosePreviousGap: (String) -> Bool"))
         #expect(timelineSource.contains("onClosePreviousGap(\"nle_clip_leading_double_tap\")"))
         #expect(!timelineSource.contains("nle_clip_leading_drag_snap"))
-        #expect(timelineSource.contains("guard let commit = resolveClipTrimGhost("))
-        #expect(timelineSource.contains("_ = onAdjustClip(commit.edge, commit.direction, commit.frameDelta)"))
+        #expect(timelineSource.contains("guard let ghost = resolveClipTrimGhost("))
+        #expect(timelineSource.contains("let commit = ghost.commit else"))
+        #expect(timelineSource.contains("let modelApplied = onAdjustClip(commit.edge, commit.direction, commit.frameDelta)"))
     }
 
     @Test func uiBatch3OwnerChromeMetricsStayPinned() throws {
@@ -775,9 +810,11 @@ struct NLEClipStripTimelineLayoutTests {
 
         #expect(source.contains("scrubTouchExclusionRects: @escaping (TimelineViewportLayout, CGSize) -> [CGRect]"))
         #expect(source.contains("touchExclusionRects: scrubTouchExclusionRects(layout, laneSize)"))
-        #expect(source.contains("uiView.touchExclusionRects = touchExclusionRects"))
+        #expect(source.contains("uiView.configureTrimDiagnostics("))
+        #expect(source.contains("touchExclusionRects: touchExclusionRects"))
         #expect(source.contains("override func point(inside point: CGPoint, with event: UIEvent?) -> Bool"))
-        #expect(source.contains("return !touchExclusionRects.contains { $0.contains(point) }"))
+        #expect(source.contains("touchExclusionRects.first(where: { $0.contains(point) })"))
+        #expect(source.contains("return false"))
         #expect(source.contains("contentInvalidationID: AnyHashable? = nil"))
         #expect(source.contains("TimelineViewportContentInvalidationKey"))
         #expect(source.contains("contentWidthPixels"))

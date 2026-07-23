@@ -1543,12 +1543,10 @@ struct TimelineViewportCanvas<Content: View>: View {
                     )
                 }
                 configurePlaybackRenderClock(viewportWidth: layout.viewportWidth)
-                // PR20 rev429: the legacy interpolating render clock stays the
-                // proven visual playhead invalidation. Keep syncing during actual
-                // playback (it advances the playhead in every mode) and for any
-                // scrub/paused publish UNLESS the retained CALayer leaf is both
-                // live and executable-proofed. Skipping this sync before that proof
-                // is exactly what froze the drag/playhead on rev428.
+                // The retained spine owns scrub and playback once device-proofed.
+                // The legacy clock remains available behind the launch flag for
+                // regression A/B, but no longer republishes a SwiftUI time value
+                // on every playback display tick in the default path.
                 if TimelineScrubPlayheadRoutePolicy.shouldSyncLegacyPlaybackRenderClock(
                     renderSpineEnabled: TimelineRenderSpinePolicy.isEnabled,
                     isActuallyPlaying: isActuallyPlaying,

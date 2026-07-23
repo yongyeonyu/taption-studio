@@ -4,6 +4,90 @@ import Testing
 
 @MainActor
 struct SubtitleFrameTrackGestureManagerTests {
+    @Test func preparedMultiSelectionPreviewMatchesBaselineAcrossDenseThirtyMinuteTimeline() {
+        let fps = 30.0
+        let totalFrames = 54_000
+        let realRows = (0..<1_000).map { offset in
+            let start = Double(offset) * 1.8
+            return SubtitleSegment(
+                index: offset + 1,
+                start: start,
+                end: start + 1.2,
+                text: "Cue \(offset + 1)"
+            )
+        }
+        let timelineRows = SubtitleTimelineRows.rows(
+            for: realRows,
+            duration: 1_800,
+            fps: fps,
+            includeLeading: true,
+            includeTrailing: true
+        )
+        let selectedRows = Array(realRows[499...501])
+        let selectedRanges = selectedRows.map {
+            FrameClockSync.segmentFrameRange(for: $0, fps: fps)
+        }
+        let selection = SubtitleSegmentSelectionActionState(
+            anchorSegmentID: selectedRows[1].id,
+            selectedSegmentIDs: selectedRows.map(\.id),
+            targetSegmentID: nil,
+            direction: nil,
+            startFrame: selectedRanges.map(\.lowerBound).min()!,
+            endFrame: selectedRanges.map(\.upperBound).max()!
+        )
+        let context = SubtitleBoundaryAdjustment.dragContext(
+            from: timelineRows,
+            fps: fps,
+            totalFrames: totalFrames
+        )
+        let prepared = SubtitleBoundaryAdjustment.selectionMovePreviewContext(
+            from: context,
+            selection: selection,
+            totalFrames: totalFrames
+        )
+        #expect(prepared != nil)
+
+        for targetStartFrame in [
+            0,
+            selection.startFrame - 120,
+            selection.startFrame + 30,
+            selection.endFrame + 300,
+            totalFrames - (selection.endFrame - selection.startFrame)
+        ] {
+            let baseline = SubtitleBoundaryAdjustment.movedSelectionFrameRanges(
+                from: timelineRows,
+                selection: selection,
+                targetStartFrame: targetStartFrame,
+                fps: fps,
+                totalFrames: totalFrames,
+                context: context,
+                enableMagnetSnapping: true
+            )
+            let candidate = SubtitleBoundaryAdjustment.movedSelectionFrameRanges(
+                from: timelineRows,
+                selection: selection,
+                targetStartFrame: targetStartFrame,
+                fps: fps,
+                totalFrames: totalFrames,
+                context: context,
+                previewContext: prepared,
+                enableMagnetSnapping: true
+            )
+            let mismatchedIDs = Set(candidate.keys).union(baseline.keys).filter {
+                candidate[$0] != baseline[$0]
+            }
+            let firstMismatch = mismatchedIDs.first.map {
+                "\($0.uuidString): candidate=\(String(describing: candidate[$0])) baseline=\(String(describing: baseline[$0]))"
+            } ?? "none"
+            #expect(
+                mismatchedIDs.isEmpty,
+                Comment(
+                    rawValue: "target=\(targetStartFrame) mismatch_count=\(mismatchedIDs.count) first=\(firstMismatch)"
+                )
+            )
+        }
+    }
+
     @Test func finishBoundaryDragPrefersRawSingleGapCloseOverSmoothedOverwriteProposal() {
         let current = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Current")
         let next = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Next")

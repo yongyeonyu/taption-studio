@@ -109,6 +109,63 @@ struct SubtitleSavedChangeBaseline: Equatable, Sendable {
             metadataChangedIDs: metadataChangedIDs
         )
     }
+
+    /// Updates only the rows touched by a bounded interactive edit.
+    ///
+    /// Split/merge/delete/overwrite commits already identify their changed
+    /// span for undo and timeline-cache splicing. Re-scanning every subtitle
+    /// plus unrelated cut/marker/NLE dirty axes on the release frame made a
+    /// 1,000-cue commit miss the 120 Hz budget. Keep every untouched highlight
+    /// from the previous snapshot and reevaluate only the affected UUIDs.
+    func changes(
+        in subtitles: [SubtitleSegment],
+        updating previous: SubtitleUnsavedChangeSet,
+        changedSegmentIDs: Set<UUID>,
+        timingTolerance: TimeInterval = 0.0005
+    ) -> SubtitleUnsavedChangeSet {
+        guard !changedSegmentIDs.isEmpty else { return previous }
+        var timingChangedIDs = previous.timingChangedIDs
+        var timingHighlightedIDs = previous.timingHighlightedIDs
+        var textChangedIDs = previous.textChangedIDs
+        var metadataChangedIDs = previous.metadataChangedIDs
+        timingChangedIDs.subtract(changedSegmentIDs)
+        timingHighlightedIDs.subtract(changedSegmentIDs)
+        textChangedIDs.subtract(changedSegmentIDs)
+        metadataChangedIDs.subtract(changedSegmentIDs)
+
+        let tolerance = max(0, timingTolerance)
+        for segment in subtitles where changedSegmentIDs.contains(segment.id) && !segment.isGap {
+            guard let baseline = snapshotsByID[segment.id] else {
+                timingChangedIDs.insert(segment.id)
+                timingHighlightedIDs.insert(segment.id)
+                textChangedIDs.insert(segment.id)
+                continue
+            }
+            if abs(segment.start - baseline.start) > tolerance
+                || abs(segment.end - baseline.end) > tolerance {
+                timingChangedIDs.insert(segment.id)
+            }
+            let baselineDuration = baseline.end - baseline.start
+            let currentDuration = segment.end - segment.start
+            if abs(currentDuration - baselineDuration) > tolerance {
+                timingHighlightedIDs.insert(segment.id)
+            }
+            if segment.text != baseline.text {
+                textChangedIDs.insert(segment.id)
+            }
+            if segment.speaker != baseline.speaker
+                || segment.speakerLineAssignments != baseline.speakerLineAssignments {
+                metadataChangedIDs.insert(segment.id)
+            }
+        }
+
+        return SubtitleUnsavedChangeSet(
+            timingChangedIDs: timingChangedIDs,
+            timingHighlightedIDs: timingHighlightedIDs,
+            textChangedIDs: textChangedIDs,
+            metadataChangedIDs: metadataChangedIDs
+        )
+    }
 }
 
 private struct SubtitleSavedChangeSnapshot: Equatable, Sendable {

@@ -25,7 +25,7 @@ extension ContentViewModel.TimelineCache {
         rawCanvasTotalFrames: Int,
         sourceFingerprint: Int
     ) -> ContentViewModel.TimelineCache? {
-        guard let displayedIndex = displayedSubtitleIndexByID[segmentID],
+        guard let displayedIndex = displayedSubtitleFrameIndex.sortedOffset(id: segmentID),
               rawSubtitles.indices.contains(displayedIndex),
               rawSubtitles[displayedIndex].id == segmentID else {
             return nil
@@ -51,7 +51,6 @@ extension ContentViewModel.TimelineCache {
                 totalFrames: signature.totalFrames
             ),
             displayedSubtitles: displayedSubtitles,
-            displayedSubtitleIndexByID: displayedSubtitleIndexByID,
             timelineTotalFrames: timelineTotalFrames,
             timelineDurationFrameTime: timelineDurationFrameTime,
             editorSubtitles: editorSubtitles,
@@ -59,7 +58,6 @@ extension ContentViewModel.TimelineCache {
             displayedSubtitleFrameIndex: displayedSubtitleFrameIndex,
             timelineSubtitleFrameIndex: timelineSubtitleFrameIndex,
             playbackBoundarySnapshot: playbackBoundarySnapshot,
-            subtitleIndexSnapshot: subtitleIndexSnapshot,
             overlappingSubtitleIDs: overlappingSubtitleIDs
         )
     }
@@ -147,18 +145,18 @@ extension ContentViewModel.TimelineCache {
         guard !timelineSubtitles.isEmpty else { return nil }
         let anchorRowOffset: Int
         if previousIndex >= 0 {
-            guard let previousRowOffset = subtitleIndexSnapshot.displayOffsetByID[
-                displayed[previousIndex].id
-            ] else {
+            guard let previousRowOffset = timelineSubtitleFrameIndex.sortedOffset(
+                id: displayed[previousIndex].id
+            ) else {
                 return nil
             }
             anchorRowOffset = previousRowOffset
         } else {
             // First real segment: a leading gap row (if any) sits directly above
             // and moves with the retimed start, so it belongs to the neighborhood.
-            guard let firstRowOffset = subtitleIndexSnapshot.displayOffsetByID[
-                displayed[spanLower].id
-            ] else {
+            guard let firstRowOffset = timelineSubtitleFrameIndex.sortedOffset(
+                id: displayed[spanLower].id
+            ) else {
                 return nil
             }
             anchorRowOffset = firstRowOffset > 0
@@ -168,7 +166,9 @@ extension ContentViewModel.TimelineCache {
         }
         let neighborhoodEndExclusive: Int
         if nextIndex < displayed.count {
-            guard let nextRowOffset = subtitleIndexSnapshot.displayOffsetByID[displayed[nextIndex].id],
+            guard let nextRowOffset = timelineSubtitleFrameIndex.sortedOffset(
+                id: displayed[nextIndex].id
+            ),
                   nextRowOffset > anchorRowOffset else {
                 return nil
             }
@@ -282,17 +282,6 @@ extension ContentViewModel.TimelineCache {
             return nil
         }
 
-        // Snapshot: offsets are unchanged; only frame-derived silence IDs move.
-        var identityReplacements: [(oldID: UUID, newID: UUID)] = []
-        for (offset, newRow) in newNeighborhood.enumerated()
-        where newRow.id != oldNeighborhood[offset].id {
-            guard newRow.isGap else { return nil }
-            identityReplacements.append((oldID: oldNeighborhood[offset].id, newID: newRow.id))
-        }
-        guard let snapshot = subtitleIndexSnapshot.replacingDisplayRowIDs(identityReplacements) else {
-            return nil
-        }
-
         // Overlap membership can change globally relative to the edited span,
         // so recompute it — an O(n) sweep without the expensive index builds.
         let overlappingIDs = SubtitleTimelineRows.overlappingSegmentIDs(
@@ -309,7 +298,6 @@ extension ContentViewModel.TimelineCache {
                 totalFrames: signature.totalFrames
             ),
             displayedSubtitles: displayed,
-            displayedSubtitleIndexByID: displayedSubtitleIndexByID,
             timelineTotalFrames: timelineTotalFrames,
             timelineDurationFrameTime: timelineDurationFrameTime,
             editorSubtitles: rows,
@@ -319,7 +307,6 @@ extension ContentViewModel.TimelineCache {
             playbackBoundarySnapshot: PlaybackSubtitleSync.PlaybackBoundarySnapshot(
                 frameIndex: timelineFrameIndex
             ),
-            subtitleIndexSnapshot: snapshot,
             overlappingSubtitleIDs: overlappingIDs
         )
     }
@@ -443,9 +430,9 @@ extension ContentViewModel.TimelineCache {
         guard !timelineSubtitles.isEmpty else { return nil }
         let anchorRowOffset: Int
         if let leftRealIndex {
-            guard let offset = subtitleIndexSnapshot.displayOffsetByID[
-                displayedSubtitles[leftRealIndex].id
-            ] else {
+            guard let offset = timelineSubtitleFrameIndex.sortedOffset(
+                id: displayedSubtitles[leftRealIndex].id
+            ) else {
                 return nil
             }
             anchorRowOffset = offset
@@ -455,7 +442,7 @@ extension ContentViewModel.TimelineCache {
         let endRowExclusive: Int
         if let rightRealAfterIndex {
             let rightID = rawSubtitles[rightRealAfterIndex].id
-            guard let offset = subtitleIndexSnapshot.displayOffsetByID[rightID],
+            guard let offset = timelineSubtitleFrameIndex.sortedOffset(id: rightID),
                   offset >= anchorRowOffset else {
                 return nil
             }
@@ -538,15 +525,21 @@ extension ContentViewModel.TimelineCache {
         // Positional index fixup for SYNTHESIZED suffix gap rows (fresh builds
         // assign them displayRows.count + 1). Canonical silence segments keep
         // their persistent index — membership in the canonical set decides.
+        let hasCanonicalSilence = displayedAfter.contains(where: \.isGap)
         var canonicalIDs = Set<UUID>()
-        canonicalIDs.reserveCapacity(afterCount)
-        for segment in displayedAfter {
-            canonicalIDs.insert(segment.id)
+        if hasCanonicalSilence {
+            canonicalIDs.reserveCapacity(afterCount)
+            for segment in displayedAfter {
+                canonicalIDs.insert(segment.id)
+            }
         }
         if suffixRowStart < rows.count {
             for position in suffixRowStart..<rows.count {
                 let row = rows[position]
-                guard row.isGap, !canonicalIDs.contains(row.id) else { continue }
+                guard row.isGap,
+                      !hasCanonicalSilence || !canonicalIDs.contains(row.id) else {
+                    continue
+                }
                 if row.index != position + 1 {
                     rows[position] = row.updatingIndex(position + 1)
                 }
@@ -571,18 +564,38 @@ extension ContentViewModel.TimelineCache {
             return nil
         }
 
-        var displayedIndexByID: [UUID: Int] = [:]
-        displayedIndexByID.reserveCapacity(afterCount)
-        for (position, segment) in displayedAfter.enumerated() {
-            displayedIndexByID[segment.id] = position
+        let overlappingIDs: Set<UUID>
+        if overlappingSubtitleIDs.isEmpty {
+            // With a previously clean ordered document, only the replacement
+            // and the overlap chain touching its immediate neighbors can create
+            // a new conflict. Keep the common split/merge case bounded.
+            let overlapLower = max(0, windowLower - 1)
+            var overlapUpper = min(
+                afterCount,
+                max(afterEnd, overlapLower + 1) + 1
+            )
+            var activeEnd = displayedAfter[overlapLower..<overlapUpper]
+                .map(\.end)
+                .max() ?? 0
+            while overlapUpper < afterCount,
+                  displayedAfter[overlapUpper].start < activeEnd {
+                activeEnd = max(activeEnd, displayedAfter[overlapUpper].end)
+                overlapUpper += 1
+            }
+            overlappingIDs = SubtitleTimelineRows.overlappingSegmentIDs(
+                for: Array(displayedAfter[overlapLower..<overlapUpper]),
+                fps: normalizedFPS,
+                alreadyCorrectedForQuantization: true,
+                assumeSortedByStartTime: true
+            )
+        } else {
+            overlappingIDs = SubtitleTimelineRows.overlappingSegmentIDs(
+                for: displayedAfter,
+                fps: normalizedFPS,
+                alreadyCorrectedForQuantization: true,
+                assumeSortedByStartTime: true
+            )
         }
-
-        let overlappingIDs = SubtitleTimelineRows.overlappingSegmentIDs(
-            for: displayedAfter,
-            fps: normalizedFPS,
-            alreadyCorrectedForQuantization: true,
-            assumeSortedByStartTime: true
-        )
 
         return ContentViewModel.TimelineCache(
             signature: ContentViewModel.TimelineCacheSignature(
@@ -591,7 +604,6 @@ extension ContentViewModel.TimelineCache {
                 totalFrames: signature.totalFrames
             ),
             displayedSubtitles: displayedAfter,
-            displayedSubtitleIndexByID: displayedIndexByID,
             timelineTotalFrames: timelineTotalFrames,
             timelineDurationFrameTime: timelineDurationFrameTime,
             editorSubtitles: rows,
@@ -601,7 +613,6 @@ extension ContentViewModel.TimelineCache {
             playbackBoundarySnapshot: PlaybackSubtitleSync.PlaybackBoundarySnapshot(
                 frameIndex: timelineFrameIndex
             ),
-            subtitleIndexSnapshot: SubtitleSegmentIndexSnapshot(displayRows: rows),
             overlappingSubtitleIDs: overlappingIDs
         )
     }
@@ -644,6 +655,18 @@ extension ContentViewModel {
     /// sweeps rewrite most of the document — splicing them would just be a
     /// worse rebuild).
     nonisolated static let timelineSpliceMaximumReplacementWidth = 64
+
+    /// Commits a structural edit whose exact bounded replacement is already
+    /// known by the owner. The Published property still performs every cache,
+    /// learning and presentation side effect.
+    func commitSubtitles(
+        _ updated: [SubtitleSegment],
+        replacingBeforeRange beforeRange: Range<Int>
+    ) {
+        pendingSubtitleTimelineEditScript = .replacement(beforeRange: beforeRange)
+        subtitles = updated
+        pendingSubtitleTimelineEditScript = nil
+    }
 
     /// Strips the common prefix/suffix and classifies the remaining middle.
     nonisolated static func timelineSpliceEditScript(
@@ -700,14 +723,15 @@ extension ContentViewModel {
     /// simply leave the cache invalidated for the legacy full rebuild.
     func installTimelineTimingSpliceAfterCommit(
         before: [SubtitleSegment],
-        previousTimelineCache: TimelineCache?
+        previousTimelineCache: TimelineCache?,
+        editScript: TimelineSpliceEditScript
     ) {
         guard let previousTimelineCache else { return }
         guard !playbackHasDeferredTimelineCacheInvalidation else { return }
         let after = subtitles
         guard !after.isEmpty else { return }
 
-        switch Self.timelineSpliceEditScript(before: before, after: after) {
+        switch editScript {
         case .unchanged:
             // Identical content — only the source revision advanced (e.g. a
             // drag released without change). Reinstall under the new revision.

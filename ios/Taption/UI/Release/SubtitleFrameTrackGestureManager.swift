@@ -207,6 +207,7 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
     @Published var selectionMoveOriginalSubtitles: [SubtitleSegment]?
     var lastSelectionMoveDiagnosticSignature: String?
     var selectionMoveContext: SubtitleBoundaryDragContext?
+    var selectionMovePreviewContext: SubtitleSelectionMovePreviewContext?
 
     // Long Press & Drag Selection
     @Published var activeSegmentLongPressSelectionAction: SubtitleSegmentSelectionActionState?

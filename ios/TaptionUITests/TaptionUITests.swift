@@ -2518,6 +2518,75 @@ final class TaptionUITests: XCTestCase {
     }
 
     @MainActor
+    func testNLEClipDragDropMovesFirstClipAfterFollowingForcedFixture() throws {
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: [
+                "AISS_FORCE_NLE_MULTICLIP_FIXTURE": "1",
+                "AISS_PROOF_SESSION_LOG_RESET": "1"
+            ]
+        )
+
+        let clipStrip = app.descendants(matching: .any)["strip.nle_clips"].firstMatch
+        XCTAssertTrue(clipStrip.waitForExistence(timeout: 12), "Missing NLE clip strip")
+        let forcedFixture = waitForDiagnosticsEntry(
+            fileName: "latest.jsonl",
+            event: "nle_multiclip_forced_fixture",
+            timeout: 12
+        ) {
+            ($0["status"] as? String) == "ok"
+                && ($0["clip_count"] as? Int) == 2
+        }
+        guard let leftClipID = forcedFixture["left_clip_id"] as? String,
+              let rightClipID = forcedFixture["right_clip_id"] as? String else {
+            XCTFail("Missing forced fixture clip ids")
+            return
+        }
+
+        let leftClipButton = app.descendants(matching: .any)["button.nle_clip.\(leftClipID)"].firstMatch
+        XCTAssertTrue(leftClipButton.waitForExistence(timeout: 8), "Missing selected first clip")
+        XCTAssertEqual(leftClipButton.value as? String, "Selected clip, drag left or right to reorder")
+        // SwiftUI reports the positioned clip and strip accessibility frames
+        // in their unrotated content coordinates on iPad landscape, so an
+        // element-relative XCUI drag lands outside the visible clip rail.
+        // Root-app normalized coordinates remain screen-correct for this
+        // landscape proof fixture. The two-clip timeline is wider than its
+        // viewport at the fixture's default zoom, so drag the visible first
+        // clip far enough toward the offscreen following slot.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.54))
+            .press(
+                forDuration: 0.05,
+                thenDragTo: app.coordinate(
+                    withNormalizedOffset: CGVector(dx: 0.98, dy: 0.54)
+                )
+            )
+
+        _ = waitForDiagnosticsEntry(
+            fileName: "latest.jsonl",
+            event: "nle_clip_moved",
+            timeout: 8
+        ) {
+            ($0["status"] as? String) == "ok"
+                && ($0["moved_clip_id"] as? String) == leftClipID
+                && ($0["displaced_clip_id"] as? String) == rightClipID
+                && ($0["direction"] as? String) == "next"
+                && ($0["from_index"] as? Int) == 0
+                && ($0["to_index"] as? Int) == 1
+                && ($0["clip_count_after"] as? Int) == 2
+        }
+        _ = waitForDiagnosticsEntry(
+            fileName: "latest.jsonl",
+            event: "nle_clip_reorder_drop_committed",
+            timeout: 4
+        ) {
+            ($0["status"] as? String) == "ok"
+                && ($0["clip_id"] as? String) == leftClipID
+                && ($0["from_index"] as? Int) == 0
+                && ($0["to_index"] as? Int) == 1
+                && ($0["model_applied"] as? Bool) == true
+        }
+    }
+
+    @MainActor
     func testNLEClipTrimAdjustLogsLatencyForcedFixture() throws {
         let app = launchAppWithLocalFixture(
             extraEnvironment: [
@@ -2576,6 +2645,145 @@ final class TaptionUITests: XCTestCase {
                 && ($0["timeline_total_frames"] as? Int) == timelineTotalFrames
                 && (($0["clip_trim_adjust_elapsed_ms"] as? Int) ?? -1) >= 0
         }
+    }
+
+    @MainActor
+    func testNLEClipTrimForcedRippleKeepsFollowingClipTouchingOnPhysicalFixture() throws {
+        let app = launchAppWithStagedTouchKeyboardFixture(
+            extraEnvironment: [
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+                "AISS_FORCE_NLE_MULTICLIP_FIXTURE": "1",
+                "AISS_FORCE_NLE_MULTICLIP_SPLIT_AT_SUBTITLE_END": "1",
+                "AISS_NLE_CLIP_TRIM_HANDLES": "1",
+                "AISS_FORCE_NLE_CLIP_TRIM_ADJUST": "trailing:shorten:24",
+                "TAPTION_BETA_DEVICE_TEST_DURATION": "12",
+                "TAPTION_BETA_DEVICE_TEST_VISUAL_SNAPSHOTS": "0"
+            ]
+        )
+
+        XCTAssertTrue(
+            app.descendants(matching: .any)["strip.nle_clips"].waitForExistence(timeout: 20),
+            "Missing NLE clip strip"
+        )
+        let selectedClip = app.descendants(matching: .any).matching(
+            NSPredicate(
+                format: "identifier BEGINSWITH %@ AND value CONTAINS %@",
+                "button.nle_clip.",
+                "Selected clip"
+            )
+        ).firstMatch
+        XCTAssertTrue(selectedClip.waitForExistence(timeout: 8), "Missing selected NLE clip")
+
+        let clipButtons = app.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier BEGINSWITH %@", "button.nle_clip.")
+        )
+        XCTAssertEqual(clipButtons.count, 2, "Forced ripple fixture must contain exactly two clips")
+        let followingClip = clipButtons.allElementsBoundByIndex.first {
+            $0.identifier != selectedClip.identifier
+        }
+        guard let followingClip else {
+            XCTFail("Missing following NLE clip")
+            return
+        }
+        XCTAssertTrue(followingClip.waitForExistence(timeout: 8), "Missing following NLE clip")
+
+        let settleDeadline = Date().addingTimeInterval(3)
+        var gapPoints = followingClip.frame.minX - selectedClip.frame.maxX
+        while Date() < settleDeadline, abs(gapPoints) > 2 {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+            gapPoints = followingClip.frame.minX - selectedClip.frame.maxX
+        }
+        attachDeviceScreenshot(name: "nle-clip-ripple-trim-gapless")
+        let geometryAttachment = XCTAttachment(
+            string: "selected_clip_id=\(selectedClip.identifier)"
+                + "\nfollowing_clip_id=\(followingClip.identifier)"
+                + "\nselected_frame=\(selectedClip.frame)"
+                + "\nfollowing_frame=\(followingClip.frame)"
+                + "\nvisual_gap_points=\(gapPoints)"
+                + "\nRequired exported nle_clip_adjusted fields:"
+                + " selected_to_following_gap_frames=0,"
+                + " following_clip_shifted_frame_delta=24,"
+                + " subtitle_boundary_sync_outcome=ripple"
+        )
+        geometryAttachment.name = "nle-clip-ripple-trim-gapless-contract"
+        geometryAttachment.lifetime = .keepAlways
+        add(geometryAttachment)
+
+        XCTAssertLessThanOrEqual(
+            abs(gapPoints),
+            2,
+            "Ripple trim left a visible gap between the selected and following clips"
+        )
+    }
+
+    @MainActor
+    func testNLEClipTrimForcedRippleDeletesContainedSubtitleFromFivePerClipFixture() throws {
+        let subtitleFixtureFilename = "taption-ripple-trim-10-captions.srt"
+        let app = launchAppWithStagedTouchKeyboardFixture(
+            extraEnvironment: [
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+                "AISS_FORCE_NLE_MULTICLIP_FIXTURE": "1",
+                "AISS_NLE_CLIP_TRIM_HANDLES": "1",
+                "AISS_FORCE_NLE_CLIP_TRIM_ADJUST": "trailing:shorten:21",
+                "AISS_PROOF_SESSION_LOG_RESET": "1",
+                "TAPTION_XCUI_STAGED_SUBTITLE_FILENAME": subtitleFixtureFilename,
+                "TAPTION_BETA_DEVICE_TEST_SUBTITLE_FILENAME": subtitleFixtureFilename,
+                "TAPTION_BETA_DEVICE_TEST_LOG_FILENAME": "ripple-trim-10-captions-proof.jsonl",
+                "TAPTION_BETA_DEVICE_TEST_DURATION": "12",
+                "TAPTION_BETA_DEVICE_TEST_VISUAL_SNAPSHOTS": "0"
+            ]
+        )
+
+        XCTAssertTrue(
+            app.descendants(matching: .any)["strip.nle_clips"].waitForExistence(timeout: 20),
+            "Missing NLE clip strip"
+        )
+        let clipButtons = app.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier BEGINSWITH %@", "button.nle_clip.")
+        )
+        XCTAssertEqual(clipButtons.count, 2, "Forced deletion fixture must contain exactly two clips")
+
+        let subtitleList = app.descendants(matching: .any)["list.subtitle_segments"].firstMatch
+        XCTAssertTrue(subtitleList.waitForExistence(timeout: 8), "Missing subtitle editor list")
+        let retainedCaptions = [
+            "Clip 1 caption 1",
+            "Clip 1 caption 2",
+            "Clip 1 caption 3",
+            "Clip 1 caption 4",
+            "Clip 2 caption 1",
+            "Clip 2 caption 2",
+            "Clip 2 caption 3",
+            "Clip 2 caption 4",
+            "Clip 2 caption 5"
+        ]
+        for caption in retainedCaptions {
+            XCTAssertTrue(
+                app.staticTexts[caption].waitForExistence(timeout: 8),
+                "Ripple trim must retain expected subtitle: \(caption)"
+            )
+        }
+        XCTAssertFalse(
+            app.staticTexts["Clip 1 caption 5 deleted by trim"].exists,
+            "Ripple trim must delete the subtitle wholly contained in the removed range"
+        )
+
+        attachDeviceScreenshot(name: "nle-clip-ripple-trim-caption-deleted")
+        let proofAttachment = XCTAttachment(
+            string: "fixture=\(subtitleFixtureFilename)"
+                + "\nclip_1_subtitle_count_before=5"
+                + "\nclip_2_subtitle_count_before=5"
+                + "\ntimeline_subtitle_count_after=9"
+                + "\nRequired exported nle_subtitle_mutation fields:"
+                + " subtitle_count_before=10, subtitle_count_after=9"
+                + "\nRequired exported nle_clip_adjusted fields:"
+                + " deleted_subtitle_count=1, shifted_subtitle_count=5,"
+                + " selected_to_following_gap_frames=0,"
+                + " following_clip_shifted_frame_delta=21,"
+                + " subtitle_boundary_sync_outcome=ripple"
+        )
+        proofAttachment.name = "nle-clip-ripple-trim-caption-delete-contract"
+        proofAttachment.lifetime = .keepAlways
+        add(proofAttachment)
     }
 
     @MainActor

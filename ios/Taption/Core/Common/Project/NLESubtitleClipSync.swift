@@ -19,8 +19,9 @@ import Foundation
 ///   a straddling subtitle to the clip edge, and a fully-outside subtitle yields
 ///   no placement.
 ///
-/// v1 scope is ripple trim over cuts of a shared source, so source frames are
-/// comparable across clips. (Multi-source clip lineage is future work.)
+/// Callers compare source frames only within one validated source-instance
+/// lineage. A subtitle crossing different source files is sliced at the
+/// previous timeline boundary before each slice reaches this primitive.
 nonisolated enum NLESubtitleClipSync {
     /// A clip as a half-open source range `[sourceStartFrame, sourceEndFrameExclusive)`
     /// placed on the sequence at `timelineStartFrame` (FCPXML `offset`).

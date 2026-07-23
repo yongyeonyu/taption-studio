@@ -776,8 +776,8 @@ struct ContentView: View {
             onCloseSelectedNLEClipPreviousGap: { source in
                 model.closeSelectedNLEClipPreviousGap(source: source)
             },
-            onMoveSelectedNLEClip: { direction in
-                model.moveSelectedNLEClip(direction)
+            onMoveNLEClip: { clipID, targetIndex in
+                model.moveNLEClip(clipID, toSameTrackIndex: targetIndex)
             },
             onSelectedNLEClipMergeProposal: { edge, requestedFrameDelta in
                 model.selectedNLEClipMergeProposal(

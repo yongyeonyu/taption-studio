@@ -31,8 +31,11 @@ struct NLESingleVideoTrackEditorTests {
         }
 
         let updated = try #require(result.clips.first)
-        #expect(updated.timelineStartFrame == 15)
-        #expect(updated.timelineEndFrame == 120)
+        // Gapless ripple contract: shortening the leading edge removes 15
+        // frames of source content, then keeps the first timeline clip anchored
+        // at zero instead of leaving a leading hole.
+        #expect(updated.timelineStartFrame == 0)
+        #expect(updated.timelineEndFrame == 105)
         #expect(updated.sourceStartFrame == 45)
         #expect(updated.sourceEndFrame == 150)
     }
@@ -92,6 +95,30 @@ struct NLESingleVideoTrackEditorTests {
         for clip in ordered {
             #expect(sourceRanges[clip.id] == clip.sourceStartFrame..<clip.sourceEndFrame)
         }
+    }
+
+    @Test func moveToIndexReordersAcrossTheTrackInOneCommand() throws {
+        let clips = [
+            mappedClip(id: "clip_a", order: 0, startFrame: 0, endFrame: 30),
+            mappedClip(id: "clip_b", order: 1, startFrame: 30, endFrame: 90),
+            mappedClip(id: "clip_c", order: 2, startFrame: 90, endFrame: 120)
+        ]
+
+        let application = NLESingleVideoTrackEditor.apply(
+            .moveToIndex(clipID: "clip_a", sameTrackIndex: 2),
+            to: clips,
+            timelineFPS: 30
+        )
+        guard case let .success(.moved(result)) = application else {
+            Issue.record("Expected a successful exact-index move, got \(application)")
+            return
+        }
+
+        #expect(result.fromIndex == 0)
+        #expect(result.toIndex == 2)
+        #expect(result.clips.map(\.id) == ["clip_b", "clip_c", "clip_a"])
+        #expect(result.clips.map(\.timelineStartFrame) == [0, 60, 90])
+        #expect(result.clips.map(\.timelineEndFrame) == [60, 90, 120])
     }
 
     @Test func deleteClosesGapAndPreservesNonVideoItems() throws {

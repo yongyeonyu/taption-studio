@@ -13,6 +13,7 @@ nonisolated enum EditingLatencyMatrixCatalog {
         "E1", "E2", "E3", "E4", "E5", "E6", "E7", "E8", "E9",
         "F1", "F2", "F3", "F4", "F5",
         "G1", "G2",
+        "I1", "I2", "I3", "I4",
         "H1", "H2"
     ]
 }

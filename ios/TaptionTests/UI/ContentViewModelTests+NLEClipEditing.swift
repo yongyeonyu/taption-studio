@@ -843,6 +843,10 @@ extension ContentViewModelTests {
                 && fields["subtitle_boundary_sync_outcome"] == .string("ripple")
                 && fields["deleted_subtitle_count"] == .int(1)
                 && fields["shifted_subtitle_count"] == .int(3)
+                && fields["following_clip_id"] == .string("clip_1_second")
+                && fields["following_clip_start_frame"] == .int(60)
+                && fields["following_clip_shifted_frame_delta"] == .int(30)
+                && fields["selected_to_following_gap_frames"] == .int(0)
                 && fields["deleted_speech_range_count"] == .int(1)
                 && fields["shifted_speech_range_count"] == .int(3)
                 && fields["vad_reused"] == .bool(true)
@@ -2475,6 +2479,50 @@ extension ContentViewModelTests {
         #expect(model.nleTimelineClips.map(\.id) == ["clip_0_first", "clip_1_second", "clip_2_third"])
         #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 90, 150])
         #expect(model.subtitles == subtitlesBefore)
+    }
+
+    @Test func directClipDropSplitsCrossBoundarySubtitleAndUndoRestoresOneCaption() throws {
+        let model = ContentViewModel(previewMode: false)
+        model.editorInterfaceSettings.enableMagnetSnapping = false
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "First.mov",
+            duration: 3,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Second.mov",
+            duration: 2,
+            fps: 30,
+            resolution: CGSize(width: 1280, height: 720)
+        )
+        let firstClipID = try #require(
+            model.nleTimelineClips.first(where: { $0.displayName == "First.mov" })?.id
+        )
+        let subtitleBefore = SubtitleSegment(
+            index: 1,
+            start: FrameClockSync.time(for: 80, fps: 30),
+            end: FrameClockSync.time(for: 100, fps: 30),
+            text: "crosses clip boundary"
+        )
+        model.subtitles = [subtitleBefore]
+
+        #expect(model.moveNLEClip(firstClipID, toSameTrackIndex: 1))
+
+        #expect(model.nleTimelineClips.map(\.displayName) == ["Second.mov", "First.mov"])
+        #expect(model.selectedNLEClipID == firstClipID)
+        #expect(model.subtitles.count == 2)
+        #expect(model.subtitles.map(\.text) == ["crosses clip boundary", "crosses clip boundary"])
+        #expect(abs(model.subtitles[0].start - FrameClockSync.time(for: 0, fps: 30)) < 0.0001)
+        #expect(abs(model.subtitles[0].end - FrameClockSync.time(for: 10, fps: 30)) < 0.0001)
+        #expect(abs(model.subtitles[1].start - FrameClockSync.time(for: 140, fps: 30)) < 0.0001)
+        #expect(abs(model.subtitles[1].end - FrameClockSync.time(for: 150, fps: 30)) < 0.0001)
+
+        #expect(model.undoSubtitleEdit())
+        #expect(model.nleTimelineClips.map(\.displayName) == ["First.mov", "Second.mov"])
+        #expect(model.subtitles == [subtitleBefore])
     }
 
     // Unified subtitle sync (owner mandate ①): deleting the covered clip of a

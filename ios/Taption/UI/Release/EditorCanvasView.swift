@@ -199,9 +199,7 @@ struct EditorCanvasView: View {
         Int
     ) -> Bool
     let onCloseSelectedNLEClipPreviousGap: (String) -> Bool
-    let onMoveSelectedNLEClip: (
-        NLEMulticlipTimelinePlanner.ClipMoveDirection
-    ) -> Bool
+    let onMoveNLEClip: (String, Int) -> Bool
     let onSelectedNLEClipMergeProposal: (
         NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
         Int?

@@ -20,7 +20,8 @@ struct NLESubtitleTrimSyncTests {
         src: Int,
         frames: Int,
         displayName: String = "shared-source",
-        instance: String? = nil
+        instance: String? = nil,
+        sourceMediaFrameCount: Int = 200
     ) -> AISSProjectMappedClip {
         AISSProjectMappedClip(
             id: id, order: 0, kind: .video, sourceURL: nil, displayName: displayName,
@@ -29,7 +30,7 @@ struct NLESubtitleTrimSyncTests {
             sourceFrameCount: frames, sourceDuration: Double(frames) / fps,
             sourceStartFrame: src, sourceEndFrame: src + frames,
             sourceStart: Double(src) / fps, sourceEnd: Double(src + frames) / fps,
-            sourceMediaFrameCount: 200,
+            sourceMediaFrameCount: sourceMediaFrameCount,
             fps: fps, sourceSize: nil,
             sourceInstanceID: instance
         )
@@ -109,6 +110,40 @@ struct NLESubtitleTrimSyncTests {
         #expect(abs(result[1].end - t(80)) < 0.001)
         #expect(result[0].id == subtitles[1].id) // ids preserved across the move
         #expect(result[1].id == subtitles[0].id)
+    }
+
+    @Test func clipReorderSplitsSubtitleCrossingDifferentSourceBoundary() {
+        let previous = [
+            clip("A", tl: 0, src: 0, frames: 60, displayName: "fileA", instance: "a"),
+            clip("B", tl: 60, src: 0, frames: 60, displayName: "fileB", instance: "b")
+        ]
+        let updated = [
+            clip("B", tl: 0, src: 0, frames: 60, displayName: "fileB", instance: "b"),
+            clip("A", tl: 60, src: 0, frames: 60, displayName: "fileA", instance: "a")
+        ]
+        let subtitle = SubtitleSegment(
+            index: 1,
+            start: t(50),
+            end: t(70),
+            text: "crosses A and B"
+        )
+
+        let result = NLESubtitleTrimSync.recomputedSubtitles(
+            previousClips: previous,
+            updatedClips: updated,
+            subtitles: [subtitle],
+            fps: fps
+        )
+
+        #expect(result.count == 2)
+        #expect(result.map(\.text) == ["crosses A and B", "crosses A and B"])
+        #expect(abs(result[0].start - t(0)) < 0.001)
+        #expect(abs(result[0].end - t(10)) < 0.001)
+        #expect(abs(result[1].start - t(110)) < 0.001)
+        #expect(abs(result[1].end - t(120)) < 0.001)
+        #expect(result[0].id != subtitle.id)
+        #expect(result[1].id != subtitle.id)
+        #expect(result[0].id != result[1].id)
     }
 
     @Test func subtitleNotOwnedByAnyClipPassesThroughUnchanged() {
@@ -202,5 +237,77 @@ struct NLESubtitleTrimSyncTests {
         #expect(result.count == 1)
         #expect(result[0].text == "in X only")
         #expect(result.allSatisfy { $0.start < t(60) })
+    }
+
+    @Test func thirtyMinuteThousandSubtitleReorderKeepsEveryCueWithItsClip() {
+        let clipFrames = 180
+        let clipCount = 300
+        let mediaFrames = clipFrames * clipCount
+        let previous = (0..<clipCount).map { index in
+            clip(
+                "clip-\(index)",
+                tl: index * clipFrames,
+                src: index * clipFrames,
+                frames: clipFrames,
+                instance: "thirty-minute-source",
+                sourceMediaFrameCount: mediaFrames
+            )
+        }
+        let sourceOrder = Array(0..<clipCount).reversed()
+        let updated = sourceOrder.enumerated().map { timelineIndex, sourceIndex in
+            clip(
+                "clip-\(sourceIndex)",
+                tl: timelineIndex * clipFrames,
+                src: sourceIndex * clipFrames,
+                frames: clipFrames,
+                instance: "thirty-minute-source",
+                sourceMediaFrameCount: mediaFrames
+            )
+        }
+        let subtitles = (0..<1_000).map { cueIndex -> SubtitleSegment in
+            let sourceClipIndex = cueIndex % clipCount
+            let localSlot = cueIndex / clipCount
+            let startFrame = sourceClipIndex * clipFrames + 10 + localSlot * 35
+            return SubtitleSegment(
+                index: cueIndex + 1,
+                start: t(startFrame),
+                end: t(startFrame + 10),
+                text: "\(sourceClipIndex):\(localSlot)"
+            )
+        }
+        .sorted { $0.start < $1.start }
+
+        var result: [SubtitleSegment] = []
+        var samplesMS: [Double] = []
+        for _ in 0..<12 {
+            let started = ProcessInfo.processInfo.systemUptime
+            result = NLESubtitleTrimSync.recomputedSubtitles(
+                previousClips: previous,
+                updatedClips: updated,
+                subtitles: subtitles,
+                fps: fps
+            )
+            samplesMS.append(
+                (ProcessInfo.processInfo.systemUptime - started) * 1_000
+            )
+        }
+        let sortedSamples = samplesMS.sorted()
+        print(
+            "NLESubtitleTrimSyncTests.thirtyMinuteThousandSubtitleReorder"
+                + " p50_ms=\(sortedSamples[sortedSamples.count / 2])"
+                + " p95_ms=\(sortedSamples.last ?? 0)"
+        )
+
+        #expect(result.count == 1_000)
+        #expect(Set(result.map(\.id)) == Set(subtitles.map(\.id)))
+        for segment in result {
+            let parts = segment.text.split(separator: ":")
+            let sourceClipIndex = Int(parts[0])!
+            let localSlot = Int(parts[1])!
+            let newTimelineIndex = clipCount - 1 - sourceClipIndex
+            let expectedStartFrame = newTimelineIndex * clipFrames + 10 + localSlot * 35
+            #expect(abs(segment.start - t(expectedStartFrame)) < 0.001)
+            #expect(abs(segment.end - t(expectedStartFrame + 10)) < 0.001)
+        }
     }
 }

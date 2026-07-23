@@ -17,10 +17,9 @@ import Foundation
 /// - `.none` — widgets with no interaction-state input (video player, bottom
 ///   menu, keyboard edit bar) stop re-evaluating during timeline gestures.
 ///
-/// Launch-frozen, default OFF (`AISS_NLE_WIDGET_HOST_FENCE=1` to enable)
-/// until connected-device proof: flag-off/on A/B of low-zoom pan/pinch body
-/// evals and frame time, plus editing-gate flip correctness at the arrow
-/// threshold.
+/// The fence is default ON after connected-device A/B confirmed that gesture
+/// state stays local to the consuming timeline surfaces. Set
+/// `AISS_NLE_WIDGET_HOST_FENCE=0` only for the legacy host comparison lane.
 nonisolated enum EditorWidgetHostInteractionFencePolicy {
     nonisolated enum Fence: Equatable {
         case interactionReader
@@ -28,7 +27,7 @@ nonisolated enum EditorWidgetHostInteractionFencePolicy {
         case none
     }
 
-    nonisolated static let defaultIsEnabled = false
+    nonisolated static let defaultIsEnabled = true
 
     nonisolated static let isEnabled: Bool = {
         guard let rawValue = getenv("AISS_NLE_WIDGET_HOST_FENCE") else {

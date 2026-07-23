@@ -319,6 +319,9 @@ final class ContentViewModel: ObservableObject {
     @Published var subtitles: [SubtitleSegment] {
         didSet {
             advanceSubtitleSourceRevision()
+            let timelineEditScript = pendingSubtitleTimelineEditScript
+                ?? Self.timelineSpliceEditScript(before: oldValue, after: subtitles)
+            pendingSubtitleTimelineEditScript = nil
             // D1: hold the cache being invalidated so the commit-side splice
             // can keep it warm when the edit is local (timing span, bounded
             // replacement) or content-identical. Covers every mutation site —
@@ -328,10 +331,19 @@ final class ContentViewModel: ObservableObject {
             invalidateSubtitleCaches()
             installTimelineTimingSpliceAfterCommit(
                 before: oldValue,
-                previousTimelineCache: previousTimelineCache
+                previousTimelineCache: previousTimelineCache,
+                editScript: timelineEditScript
             )
-            recordCorrectionSuggestionsFromLocalEdit(before: oldValue, after: subtitles)
-            scheduleSubtitleLintRefresh(before: oldValue, after: subtitles)
+            recordCorrectionSuggestionsFromLocalEdit(
+                before: oldValue,
+                after: subtitles,
+                editScript: timelineEditScript
+            )
+            scheduleSubtitleLintRefresh(
+                before: oldValue,
+                after: subtitles,
+                editScript: timelineEditScript
+            )
             invalidatePreparedBilingualTrackIfNeeded()
             publishCommittedSubtitlePresentation(revision: subtitleSourceRevision)
         }
@@ -642,7 +654,6 @@ final class ContentViewModel: ObservableObject {
     struct TimelineCache: Equatable {
         let signature: TimelineCacheSignature
         let displayedSubtitles: [SubtitleSegment]
-        let displayedSubtitleIndexByID: [UUID: Int]
         let timelineTotalFrames: Int
         let timelineDurationFrameTime: TimeInterval
         let editorSubtitles: [SubtitleSegment]
@@ -650,7 +661,6 @@ final class ContentViewModel: ObservableObject {
         let displayedSubtitleFrameIndex: FrameClockSegmentIndex
         let timelineSubtitleFrameIndex: FrameClockSegmentIndex
         let playbackBoundarySnapshot: PlaybackSubtitleSync.PlaybackBoundarySnapshot
-        let subtitleIndexSnapshot: SubtitleSegmentIndexSnapshot
         let overlappingSubtitleIDs: Set<UUID>
 
         func replacingText(
@@ -658,9 +668,9 @@ final class ContentViewModel: ObservableObject {
             text: String,
             sourceFingerprint: Int
         ) -> TimelineCache? {
-            guard let displayedIndex = displayedSubtitleIndexByID[segmentID],
+            guard let displayedIndex = displayedSubtitleFrameIndex.sortedOffset(id: segmentID),
                   displayedSubtitles.indices.contains(displayedIndex),
-                  let displayOffset = subtitleIndexSnapshot.displayOffsetByID[segmentID],
+                  let displayOffset = timelineSubtitleFrameIndex.sortedOffset(id: segmentID),
                   editorSubtitles.indices.contains(displayOffset),
                   timelineSubtitles.indices.contains(displayOffset),
                   let displayedFrameIndex = displayedSubtitleFrameIndex.replacingText(
@@ -690,7 +700,6 @@ final class ContentViewModel: ObservableObject {
                     totalFrames: signature.totalFrames
                 ),
                 displayedSubtitles: displayed,
-                displayedSubtitleIndexByID: displayedSubtitleIndexByID,
                 timelineTotalFrames: timelineTotalFrames,
                 timelineDurationFrameTime: timelineDurationFrameTime,
                 editorSubtitles: editor,
@@ -698,7 +707,6 @@ final class ContentViewModel: ObservableObject {
                 displayedSubtitleFrameIndex: displayedFrameIndex,
                 timelineSubtitleFrameIndex: timelineFrameIndex,
                 playbackBoundarySnapshot: playbackSnapshot,
-                subtitleIndexSnapshot: subtitleIndexSnapshot,
                 overlappingSubtitleIDs: overlappingSubtitleIDs
             )
         }
@@ -922,6 +930,10 @@ final class ContentViewModel: ObservableObject {
     var selectedSubtitleLoopTimeRange: ClosedRange<TimeInterval>?
     var subtitleSourceRevision = 0
     var timelineCache: TimelineCache?
+    /// One-shot classification supplied by bounded structural edit owners.
+    /// `subtitles` remains the single side-effect seam; this hint only avoids
+    /// comparing all canonical rows to rediscover an already-known splice.
+    var pendingSubtitleTimelineEditScript: TimelineSpliceEditScript?
 #if DEBUG
     var betaDeviceTimelineFullRebuildCount = 0
     var betaDeviceTimelineBuildProfileRecorder: ((TimelineCacheBuildProfile) -> Void)?
@@ -1505,14 +1517,6 @@ final class ContentViewModel: ObservableObject {
                 )
             } ?? sourceSubtitles
         }
-        let displayedSubtitleIndexByID: [UUID: Int] = profiler.measure(\.displayedIndexMilliseconds) {
-            var indexByID: [UUID: Int] = [:]
-            indexByID.reserveCapacity(correctedSubtitles.count)
-            for (index, segment) in correctedSubtitles.enumerated() {
-                indexByID[segment.id] = index
-            }
-            return indexByID
-        }
         let (displayedFrameRanges, timelineTotalFrames, timelineDurationFrameTime) = profiler.measure(\.timelineExtentMilliseconds) {
             let frameRanges = correctedSubtitles.map {
                 FrameClockSync.segmentFrameRange(for: $0, fps: normalizedFPS)
@@ -1566,14 +1570,10 @@ final class ContentViewModel: ObservableObject {
                 frameRanges: timelineSubtitles.isEmpty ? [] : projectedRows.frameRanges
             )
         }
-        let subtitleIndexSnapshot = profiler.measure(\.subtitleIndexSnapshotMilliseconds) {
-            SubtitleSegmentIndexSnapshot(displayRows: timelineSubtitles)
-        }
         let cache = profiler.measure(\.cacheAssemblyMilliseconds) {
             TimelineCache(
                 signature: signature,
                 displayedSubtitles: correctedSubtitles,
-                displayedSubtitleIndexByID: displayedSubtitleIndexByID,
                 timelineTotalFrames: timelineTotalFrames,
                 timelineDurationFrameTime: timelineDurationFrameTime,
                 editorSubtitles: rows,
@@ -1583,7 +1583,6 @@ final class ContentViewModel: ObservableObject {
                 playbackBoundarySnapshot: PlaybackSubtitleSync.PlaybackBoundarySnapshot(
                     frameIndex: timelineSubtitleFrameIndex
                 ),
-                subtitleIndexSnapshot: subtitleIndexSnapshot,
                 overlappingSubtitleIDs: overlappingIDs
             )
         }
@@ -1644,10 +1643,6 @@ final class ContentViewModel: ObservableObject {
 
     var timelineSubtitleFrameIndex: FrameClockSegmentIndex {
         return timelineDerivedState().timelineSubtitleFrameIndex
-    }
-
-    var subtitleIndexSnapshot: SubtitleSegmentIndexSnapshot {
-        return timelineDerivedState().subtitleIndexSnapshot
     }
 
     var overlappingSubtitleIDs: Set<UUID> {

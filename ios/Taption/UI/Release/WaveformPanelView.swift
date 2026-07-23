@@ -55,7 +55,7 @@ struct WaveformPanelView: View {
     var onCutBoundaryDelete: (_ frame: Int) -> Void = { _ in }
     var selectedNLEClipID: String?
     var onSelectNLEClip: (String) -> Void = { _ in }
-    var onMoveSelectedNLEClip: (NLEMulticlipTimelinePlanner.ClipMoveDirection) -> Bool = { _ in false }
+    var onMoveNLEClip: (String, Int) -> Bool = { _, _ in false }
     var onAdjustSelectedNLEClip: (
         NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
         NLEMulticlipTimelinePlanner.ClipAdjustmentDirection,
@@ -154,7 +154,7 @@ struct WaveformPanelView: View {
                     scrubGesturePriority: .highPriority,
                     scrubTouchExclusionRects: { layout, size in
                         guard showsTimelineBlocks else { return [] }
-                        return nleClipTrimHandleScrubExclusionRects(
+                        return nleClipInteractionScrubExclusionRects(
                             layout: layout,
                             totalFrames: totalFrames,
                             canvasSize: size,
@@ -477,9 +477,9 @@ struct WaveformPanelView: View {
                         onClipSliceEditTargetActivated()
                         onSelectNLEClip(clipID)
                     },
-                    onMoveClip: { direction in
+                    onMoveClip: { clipID, targetIndex in
                         onClipSliceEditTargetActivated()
-                        return onMoveSelectedNLEClip(direction)
+                        return onMoveNLEClip(clipID, targetIndex)
                     },
                     onAdjustClip: { edge, direction, frameDelta in
                         onClipSliceEditTargetActivated()
@@ -569,23 +569,54 @@ struct WaveformPanelView: View {
         )
     }
 
-    private func nleClipTrimHandleScrubExclusionRects(
+    private func nleClipInteractionScrubExclusionRects(
         layout: TimelineViewportLayout,
         totalFrames: Int,
         canvasSize: CGSize,
         widgetTopY: CGFloat
     ) -> [CGRect] {
-        guard NLEClipTrimHandlesVisualPolicy.isEnabled,
-              nleTimelineClips.count > 1 else {
+        guard nleTimelineClips.count > 1 else {
             return []
         }
         let resolvedTotalFrames = max(totalFrames, nleTimelineClips.map(\.timelineEndFrame).max() ?? 1)
         let hitSize = BoundaryHandleInteractionTuning.touchTargetSize
         // The scrub gesture is `.highPriority`, i.e. a blocking TouchView overlay
-        // over the whole lane; only touches inside these rects fall through to the
-        // clip trim DragGesture. Two things must match the ACTUAL handle geometry
-        // or the overlay swallows the drag and trim never fires (owner 2026-07-21:
-        // "클립 트림이 안 됨, 선택해도 안 됨 / 아무 반응 없음"):
+        // over the whole lane; only touches inside these rects fall through to
+        // clip gestures. The 34pt filename rail owns clip selection/reordering,
+        // while the waveform beneath it remains a scrub surface.
+        let hitY = max(0, widgetTopY)
+        let availableHeight = max(1, canvasSize.height - hitY)
+        var rects: [CGRect] = nleTimelineClips.compactMap { clip in
+            let geometry = NLEClipStripTimelineLayout.clipGeometry(
+                startFrame: clip.timelineStartFrame,
+                endFrame: clip.timelineEndFrame,
+                totalFrames: resolvedTotalFrames,
+                layout: layout
+            )
+            let hitWidth = NLEClipStripView.interactionWidth(
+                visualWidth: geometry.visualWidth,
+                isSelected: clip.id == selectedNLEClipID
+            )
+            let rect = CGRect(
+                x: geometry.centerX + layout.contentOffsetX - hitWidth / 2,
+                y: hitY,
+                width: hitWidth,
+                height: min(NLEClipStripView.height, availableHeight)
+            )
+            guard rect.maxX >= 0,
+                  rect.minX <= canvasSize.width,
+                  rect.maxY >= 0,
+                  rect.minY <= canvasSize.height else {
+                return nil
+            }
+            return rect
+        }
+
+        guard NLEClipTrimHandlesVisualPolicy.isEnabled else {
+            return rects
+        }
+        // Trim arrows need full-height pass-through columns. These must match
+        // the actual handle geometry or the overlay swallows the drag:
         //   1. The interactive arrows sit at the vertical CENTER of the full
         //      waveform-height strip (NLEClipStripView is mounted with
         //      trimHandleSurfaceHeight == waveformHeight), so the pass-through must
@@ -597,8 +628,6 @@ struct WaveformPanelView: View {
         //      viewport coordinates, so clip-edge content X must use the same
         //      additive offset. Subtracting it mirrors the pass-through column
         //      away from the visible arrow and lets the overlay eat the drag.
-        let hitY = max(0, widgetTopY)
-        let hitHeight = max(1, canvasSize.height - hitY)
         var edgeCenterXs: [CGFloat] = []
         edgeCenterXs.reserveCapacity(nleTimelineClips.count * 2)
         for clip in nleTimelineClips {
@@ -611,12 +640,12 @@ struct WaveformPanelView: View {
             edgeCenterXs.append(geometry.startX + layout.contentOffsetX)
             edgeCenterXs.append(geometry.endX + layout.contentOffsetX)
         }
-        let rects: [CGRect] = edgeCenterXs.compactMap { centerX in
+        rects.append(contentsOf: edgeCenterXs.compactMap { centerX in
             let rect = CGRect(
                 x: centerX - hitSize / 2,
                 y: hitY,
                 width: hitSize,
-                height: hitHeight
+                height: availableHeight
             )
             guard rect.maxX >= 0,
                   rect.minX <= canvasSize.width,
@@ -625,7 +654,7 @@ struct WaveformPanelView: View {
                 return nil
             }
             return rect
-        }
+        })
         return rects
     }
 

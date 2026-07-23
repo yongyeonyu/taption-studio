@@ -155,13 +155,15 @@ extension ContentViewModel {
     /// accidental training data.
     func recordCorrectionSuggestionsFromLocalEdit(
         before: [SubtitleSegment],
-        after: [SubtitleSegment]
+        after: [SubtitleSegment],
+        editScript: TimelineSpliceEditScript? = nil
     ) {
         guard !suppressCorrectionSuggestionRecording else { return }
-        guard case let .replacement(beforeRange) = Self.timelineSpliceEditScript(
+        let resolvedEditScript = editScript ?? Self.timelineSpliceEditScript(
             before: before,
             after: after
-        ) else {
+        )
+        guard case let .replacement(beforeRange) = resolvedEditScript else {
             return
         }
         let commonSuffixCount = before.count - beforeRange.upperBound
@@ -195,10 +197,37 @@ extension ContentViewModel {
     func scheduleSubtitleLintRefresh(
         before: [SubtitleSegment],
         after: [SubtitleSegment],
-        includeSemanticReview: Bool = false
+        includeSemanticReview: Bool = false,
+        editScript: TimelineSpliceEditScript? = nil
     ) {
         subtitleLintRefreshTask?.cancel()
         let revision = subtitleSourceRevision
+        subtitleLintRefreshTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 150_000_000)
+            guard !Task.isCancelled, let self,
+                  self.subtitleSourceRevision == revision else {
+                return
+            }
+            self.performSubtitleLintRefresh(
+                before: before,
+                after: after,
+                includeSemanticReview: includeSemanticReview,
+                editScript: editScript,
+                revision: revision
+            )
+        }
+    }
+
+    /// Runs after the debounce window so policy-file resolution, local input
+    /// projection and canvas layout preparation never occupy the edit-release
+    /// frame. The expensive lint scan itself remains on the utility executor.
+    private func performSubtitleLintRefresh(
+        before: [SubtitleSegment],
+        after: [SubtitleSegment],
+        includeSemanticReview: Bool,
+        editScript: TimelineSpliceEditScript?,
+        revision: Int
+    ) {
         let language = SubtitleLearningRuntime.languageKey(
             for: whisperRecognitionResolvedLocaleIdentifier()
         )
@@ -213,7 +242,7 @@ extension ContentViewModel {
         let lintSegments: [SubtitleSegment]
         let affectedIDs: Set<UUID>
         let replacesWholeSnapshot: Bool
-        switch Self.timelineSpliceEditScript(before: before, after: after) {
+        switch editScript ?? Self.timelineSpliceEditScript(before: before, after: after) {
         case .unchanged:
             return
         case .timingOnly(let span):
@@ -256,7 +285,6 @@ extension ContentViewModel {
         )
 
         subtitleLintRefreshTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: 150_000_000)
             guard !Task.isCancelled else { return }
             var findings = await Task.detached(priority: .utility) {
                 var result = SubtitleLintEngine.lintDocument(inputs, policy: policy)

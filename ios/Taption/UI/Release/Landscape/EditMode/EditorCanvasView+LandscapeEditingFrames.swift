@@ -254,7 +254,7 @@ extension EditorCanvasView {
                     nleTimelineClips: context.nleTimelineClips,
                     selectedNLEClipID: context.selectedNLEClipID,
                     onSelectNLEClip: callbacks.onSelectNLEClip,
-                    onMoveSelectedNLEClip: callbacks.onMoveSelectedNLEClip,
+                    onMoveNLEClip: callbacks.onMoveNLEClip,
                     onAdjustSelectedNLEClip: callbacks.onAdjustSelectedNLEClip,
                     onRequestNLEClipMergeProposal: callbacks.onRequestNLEClipMergeProposal,
                     onDeleteNLEClipCutBoundary: callbacks.onDeleteNLEClipCutBoundary

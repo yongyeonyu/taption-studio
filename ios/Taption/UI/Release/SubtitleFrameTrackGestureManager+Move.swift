@@ -484,6 +484,13 @@ extension SubtitleFrameTrackGestureManager {
             fps: videoState.normalizedFPS,
             totalFrames: videoState.totalFrames
         )
+        selectionMovePreviewContext = selectionMoveContext.flatMap {
+            SubtitleBoundaryAdjustment.selectionMovePreviewContext(
+                from: $0,
+                selection: selection,
+                totalFrames: videoState.totalFrames
+            )
+        }
         lastSelectionMoveDiagnosticSignature = nil
         segmentMovePauseLock.reset()
         dragPreviewClock.beginInteraction()
@@ -529,6 +536,7 @@ extension SubtitleFrameTrackGestureManager {
             fps: videoState.normalizedFPS,
             totalFrames: totalFrames,
             context: selectionMoveContext,
+            previewContext: selectionMovePreviewContext,
             enableMagnetSnapping: enableMagnetSnapping,
             magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
@@ -560,17 +568,21 @@ extension SubtitleFrameTrackGestureManager {
                 fps: videoState.normalizedFPS,
                 totalFrames: totalFrames,
                 context: selectionMoveContext,
+                previewContext: selectionMovePreviewContext,
                 enableMagnetSnapping: enableMagnetSnapping,
                 magnetSnappingStrengthStep: magnetSnappingStrengthStep
             )
         }
-        applyBoundarySnapFeedback(
-            SubtitleBoundarySnapFeedback.resolveSelectionMove(
+        let activeSnapFeedback = effectiveTargetStartFrame == smoothedTargetStartFrame
+            ? requestedSnapFeedback
+            : SubtitleBoundarySnapFeedback.resolveSelectionMove(
                 from: source,
                 selection: selection,
                 previewFrameRanges: movedFrameRanges,
                 enableMagnetSnapping: enableMagnetSnapping
             )
+        applyBoundarySnapFeedback(
+            activeSnapFeedback
         )
         let insertionCursorFrame = selectionMoveCursorFrame(
             selection,
@@ -586,23 +598,25 @@ extension SubtitleFrameTrackGestureManager {
         applyBoundaryPreviewFrameRanges(previewOverlay)
         dragPreviewClock.scheduleBoundaryFrameRanges(previewOverlay)
         applySegmentMoveInsertionCursorFrame(insertionCursorFrame)
-        let selectionMinStart = movedFrameRanges.values.map(\.startFrame).min() ?? effectiveTargetStartFrame
+        var selectionMinStart = Int.max
+        var selectionMaxEnd = Int.min
+        for range in movedFrameRanges.values {
+            selectionMinStart = min(selectionMinStart, range.startFrame)
+            selectionMaxEnd = max(selectionMaxEnd, range.endFrame)
+        }
+        if selectionMinStart == Int.max {
+            selectionMinStart = effectiveTargetStartFrame
+        }
         let fallbackSelectionDurationFrames = max(1, selection.endFrame - selection.startFrame)
-        let selectionMaxEnd = movedFrameRanges.values.map(\.endFrame).max()
-            ?? (effectiveTargetStartFrame + fallbackSelectionDurationFrames)
-        applySegmentMoveInsertionCursorRange(SubtitleBoundaryFrameRange(startFrame: selectionMinStart, endFrame: selectionMaxEnd))
-        var fields = AutomationLogger.selectionFields(prefix: "selection", selection: selection)
-        fields["raw_target_start_frame"] = .int(targetStartFrame)
-        fields["smoothed_target_start_frame"] = .int(smoothedTargetStartFrame)
-        fields["effective_target_start_frame"] = .int(effectiveTargetStartFrame)
-        fields["insertion_cursor_frame"] = .int(insertionCursorFrame)
-        fields["moved_range_count"] = .int(movedFrameRanges.count)
-        fields["preview_overlay_range_count"] = .int(previewOverlay.count)
-        fields["enable_magnet_snapping"] = .bool(enableMagnetSnapping)
-        fields["magnet_snapping_strength_step"] = .int(magnetSnappingStrengthStep)
-        fields.merge(AutomationLogger.snapFields(prefix: "requested_snap", feedback: requestedSnapFeedback), uniquingKeysWith: { _, new in new })
-        fields.merge(AutomationLogger.snapFields(prefix: "active_snap", feedback: activeBoundarySnapFeedback), uniquingKeysWith: { _, new in new })
-        fields.merge(AutomationLogger.rangeFields(prefix: "cursor_range", range: segmentMoveInsertionCursorRange), uniquingKeysWith: { _, new in new })
+        if selectionMaxEnd == Int.min {
+            selectionMaxEnd = effectiveTargetStartFrame + fallbackSelectionDurationFrames
+        }
+        applySegmentMoveInsertionCursorRange(
+            SubtitleBoundaryFrameRange(
+                startFrame: selectionMinStart,
+                endFrame: selectionMaxEnd
+            )
+        )
         let signature = [
             String(Self.diagnosticFrameBucket(smoothedTargetStartFrame)),
             String(Self.diagnosticFrameBucket(effectiveTargetStartFrame)),
@@ -613,9 +627,21 @@ extension SubtitleFrameTrackGestureManager {
         ].joined(separator: "|")
         if signature != lastSelectionMoveDiagnosticSignature {
             lastSelectionMoveDiagnosticSignature = signature
+            var fields = AutomationLogger.selectionFields(prefix: "selection", selection: selection)
+            fields["raw_target_start_frame"] = .int(targetStartFrame)
+            fields["smoothed_target_start_frame"] = .int(smoothedTargetStartFrame)
+            fields["effective_target_start_frame"] = .int(effectiveTargetStartFrame)
+            fields["insertion_cursor_frame"] = .int(insertionCursorFrame)
+            fields["moved_range_count"] = .int(movedFrameRanges.count)
+            fields["preview_overlay_range_count"] = .int(previewOverlay.count)
+            fields["enable_magnet_snapping"] = .bool(enableMagnetSnapping)
+            fields["magnet_snapping_strength_step"] = .int(magnetSnappingStrengthStep)
+            fields.merge(AutomationLogger.snapFields(prefix: "requested_snap", feedback: requestedSnapFeedback), uniquingKeysWith: { _, new in new })
+            fields.merge(AutomationLogger.snapFields(prefix: "active_snap", feedback: activeBoundarySnapFeedback), uniquingKeysWith: { _, new in new })
+            fields.merge(AutomationLogger.rangeFields(prefix: "cursor_range", range: segmentMoveInsertionCursorRange), uniquingKeysWith: { _, new in new })
             AutomationLogger.shared.log("subtitle_selection_move_preview_updated", fields: fields)
         }
-        return minimumStartFrame(in: movedFrameRanges) ?? effectiveTargetStartFrame
+        return selectionMinStart
     }
 
     func finishSelectionMove(
@@ -635,6 +661,8 @@ extension SubtitleFrameTrackGestureManager {
             targetStartFrame: smoothedTargetStartFrame,
             fps: videoState.normalizedFPS,
             totalFrames: totalFrames,
+            context: selectionMoveContext,
+            previewContext: selectionMovePreviewContext,
             enableMagnetSnapping: enableMagnetSnapping,
             magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
@@ -672,6 +700,7 @@ extension SubtitleFrameTrackGestureManager {
             activeBoundarySnapFeedback = nil
             selectionMoveOriginalSubtitles = nil
             selectionMoveContext = nil
+            selectionMovePreviewContext = nil
             segmentMoveInsertionCursorFrame = nil
             segmentMoveInsertionCursorRange = nil
             lastSelectionMoveDiagnosticSignature = nil
@@ -699,6 +728,7 @@ extension SubtitleFrameTrackGestureManager {
             activeBoundarySnapFeedback = nil
             selectionMoveOriginalSubtitles = nil
             selectionMoveContext = nil
+            selectionMovePreviewContext = nil
             segmentMoveInsertionCursorFrame = nil
             segmentMoveInsertionCursorRange = nil
             lastSelectionMoveDiagnosticSignature = nil
@@ -859,6 +889,41 @@ extension SubtitleFrameTrackGestureManager {
 
         guard enableMagnetSnapping else {
             return FrameClockSync.clampedFrame(insertionCursorFrame, totalFrames: totalFrames)
+        }
+
+        if let selectionMovePreviewContext,
+           selectionMovePreviewContext.matches(
+               selection: selection,
+               totalFrames: totalFrames
+           ) {
+            let boundaries = selectionMovePreviewContext.cursorBoundaryFrames
+            guard !boundaries.isEmpty else {
+                return FrameClockSync.clampedFrame(
+                    insertionCursorFrame,
+                    totalFrames: totalFrames
+                )
+            }
+            let clampedCursor = FrameClockSync.clampedFrame(
+                insertionCursorFrame,
+                totalFrames: totalFrames
+            )
+            var lower = 0
+            var upper = boundaries.count
+            while lower < upper {
+                let middle = (lower + upper) / 2
+                if boundaries[middle] < clampedCursor {
+                    lower = middle + 1
+                } else {
+                    upper = middle
+                }
+            }
+            let rightIndex = min(lower, boundaries.count - 1)
+            let leftIndex = max(0, rightIndex - 1)
+            let leftFrame = boundaries[leftIndex]
+            let rightFrame = boundaries[rightIndex]
+            return abs(clampedCursor - leftFrame) <= abs(rightFrame - clampedCursor)
+                ? leftFrame
+                : rightFrame
         }
 
         return SubtitleSegmentDragPreviewPolicy.constrainedMoveCursorFrame(

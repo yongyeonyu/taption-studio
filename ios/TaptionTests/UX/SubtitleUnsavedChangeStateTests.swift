@@ -2,6 +2,40 @@ import Testing
 @testable import Taption
 
 struct SubtitleUnsavedChangeStateTests {
+    @Test func boundedIncrementalRefreshMatchesFullRefreshAndPreservesUntouchedMarkers() {
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        let second = SubtitleSegment(index: 2, start: 2, end: 3, text: "Second")
+        let third = SubtitleSegment(index: 3, start: 4, end: 5, text: "Third")
+        let added = SubtitleSegment(index: 4, start: 5.5, end: 6.5, text: "Added")
+        let baseline = SubtitleSavedChangeBaseline([first, second, third])
+        let firstPassRows = [
+            first.updatingText("First edited"),
+            second,
+            third
+        ]
+        let firstPass = baseline.changes(
+            in: firstPassRows,
+            updating: .empty,
+            changedSegmentIDs: [first.id]
+        )
+        let secondPassRows = [
+            firstPassRows[0],
+            second.updatingTiming(start: 2, end: 3.5),
+            third,
+            added
+        ]
+        let incremental = baseline.changes(
+            in: secondPassRows,
+            updating: firstPass,
+            changedSegmentIDs: [second.id, added.id]
+        )
+
+        #expect(incremental == baseline.changes(in: secondPassRows))
+        #expect(incremental.hasTextChange(for: first.id))
+        #expect(incremental.hasTimingHighlight(for: second.id))
+        #expect(incremental.hasTextChange(for: added.id))
+    }
+
     @Test func textAndTimingChangesAreTrackedSeparatelyFromSavedBaseline() {
         let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
         let second = SubtitleSegment(index: 2, start: 2, end: 3, text: "Second")

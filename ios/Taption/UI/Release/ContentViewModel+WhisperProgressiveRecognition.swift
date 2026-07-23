@@ -1176,6 +1176,18 @@ extension ContentViewModel {
             whisperProgressiveRecognizingSegmentIDs.removeAll()
             return
         }
+        let hasProgressiveRows = before.contains {
+            $0.source == Self.whisperProgressiveRecognitionSourceLabel
+        } || subtitles.contains {
+            $0.source == Self.whisperProgressiveRecognitionSourceLabel
+        }
+        guard hasProgressiveRows
+                || latestWhisperProgressiveSnapshot != nil
+                || !whisperProgressiveProtectedRanges.isEmpty
+                || !whisperProgressiveRecognizingSegmentIDs.isEmpty
+        else {
+            return
+        }
 
         var beforeByID: [UUID: SubtitleSegment] = [:]
         beforeByID.reserveCapacity(before.count)
@@ -1229,6 +1241,31 @@ extension ContentViewModel {
                 )
             }
         }
+    }
+
+    /// Bounded edit fast path. When no recognition draft/protection state is
+    /// active, only the replaced rows can introduce or mutate a progressive
+    /// caption, so ordinary local edits avoid two full-document scans.
+    func syncWhisperProgressiveProtectedRanges(
+        afterUserEditFrom before: [SubtitleSegment],
+        beforeRange: Range<Int>,
+        afterRange: Range<Int>
+    ) {
+        if latestWhisperProgressiveSnapshot == nil,
+           whisperProgressiveProtectedRanges.isEmpty,
+           whisperProgressiveRecognizingSegmentIDs.isEmpty {
+            let boundedBefore = beforeRange.clamped(to: before.indices)
+            let boundedAfter = afterRange.clamped(to: subtitles.indices)
+            let touchesProgressiveRow =
+                before[boundedBefore].contains {
+                    $0.source == Self.whisperProgressiveRecognitionSourceLabel
+                }
+                || subtitles[boundedAfter].contains {
+                    $0.source == Self.whisperProgressiveRecognitionSourceLabel
+                }
+            guard touchesProgressiveRow else { return }
+        }
+        syncWhisperProgressiveProtectedRanges(afterUserEditFrom: before)
     }
 
     nonisolated private static func makeWhisperProgressiveSnapshotApplyPlan(

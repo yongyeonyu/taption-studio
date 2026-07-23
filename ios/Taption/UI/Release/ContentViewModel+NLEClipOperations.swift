@@ -184,22 +184,53 @@ extension ContentViewModel {
 
     @discardableResult
     func moveSelectedNLEClip(_ direction: NLEMulticlipTimelinePlanner.ClipMoveDirection) -> Bool {
+        guard let selectedNLEClipID else {
+            logNLEClipMoveIgnored(
+                clipID: "",
+                direction: "\(direction)",
+                targetIndex: nil,
+                startedAt: ProcessInfo.processInfo.systemUptime
+            )
+            return false
+        }
+        return applyNLEClipMove(
+            clipID: selectedNLEClipID,
+            command: .move(clipID: selectedNLEClipID, direction: direction),
+            requestedDirection: "\(direction)",
+            requestedTargetIndex: nil
+        )
+    }
+
+    /// Direct drag/drop entry point. The dragged clip need not already be
+    /// selected; selection, subtitle/speech remap, undo registration and the
+    /// player rebuild all land in this single release commit.
+    @discardableResult
+    func moveNLEClip(_ clipID: String, toSameTrackIndex targetIndex: Int) -> Bool {
+        applyNLEClipMove(
+            clipID: clipID,
+            command: .moveToIndex(clipID: clipID, sameTrackIndex: targetIndex),
+            requestedDirection: "drop",
+            requestedTargetIndex: targetIndex
+        )
+    }
+
+    private func applyNLEClipMove(
+        clipID: String,
+        command: NLESingleVideoTrackEditor.Command,
+        requestedDirection: String,
+        requestedTargetIndex: Int?
+    ) -> Bool {
         let operationStartedAt = ProcessInfo.processInfo.systemUptime
-        guard let selectedNLEClipID,
-              case let .success(.moved(result)) = NLESingleVideoTrackEditor.apply(
-                .move(clipID: selectedNLEClipID, direction: direction),
+        guard case let .success(.moved(result)) = NLESingleVideoTrackEditor.apply(
+                command,
                 to: nleTimelineClips,
                 timelineFPS: nleTimelinePrimaryFPS
               ) else {
-            logAutomation(
-                "nle_clip_move_ignored",
-                fields: [
-                    "clip_id": .string(selectedNLEClipID ?? ""),
-                    "direction": .string("\(direction)"),
-                    "operation_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
-                    "clip_move_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
-                    "status": .string("unavailable")
-                ]
+            logNLEClipMoveIgnored(
+                clipID: clipID,
+                direction: requestedDirection,
+                targetIndex: requestedTargetIndex,
+                startedAt: operationStartedAt
             )
             return false
         }
@@ -250,7 +281,7 @@ extension ContentViewModel {
                 "clip_id": .string(result.movedClipID),
                 "moved_clip_id": .string(result.movedClipID),
                 "displaced_clip_id": .string(result.displacedClipID),
-                "direction": .string("\(direction)"),
+                "direction": .string("\(result.direction)"),
                 "from_index": .int(result.fromIndex),
                 "to_index": .int(result.toIndex),
                 "timeline_start_frame": .int(result.timelineStartFrame),
@@ -268,6 +299,25 @@ extension ContentViewModel {
             ]
         )
         return true
+    }
+
+    private func logNLEClipMoveIgnored(
+        clipID: String,
+        direction: String,
+        targetIndex: Int?,
+        startedAt: TimeInterval
+    ) {
+        var fields: [String: AutomationLogValue] = [
+            "clip_id": .string(clipID),
+            "direction": .string(direction),
+            "operation_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: startedAt)),
+            "clip_move_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: startedAt)),
+            "status": .string("unavailable")
+        ]
+        if let targetIndex {
+            fields["to_index"] = .int(targetIndex)
+        }
+        logAutomation("nle_clip_move_ignored", fields: fields)
     }
 
     func nleClipMergeProposalFields(

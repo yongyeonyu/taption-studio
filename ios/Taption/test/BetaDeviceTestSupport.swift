@@ -29,6 +29,9 @@ nonisolated enum BetaDeviceTestPlan: String {
     case av1Route = "av1_route"
     case av1CancelCleanup = "av1_cancel_cleanup"
     case interactionPerformance = "interaction_performance"
+    case interactionGlobalDragPerformance = "interaction_global_drag_performance"
+    case interactionSubtitlePerformance = "interaction_subtitle_performance"
+    case interactionClipPerformance = "interaction_clip_performance"
     case shiftArrowTextSelection = "shift_arrow_text_selection"
 }
 

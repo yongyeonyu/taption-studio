@@ -25,6 +25,7 @@ nonisolated enum NLESingleVideoTrackEditor {
         )
         case addCut(clipID: String, timelineFrame: Int, minimumSideFrames: Int)
         case move(clipID: String, direction: NLEMulticlipTimelinePlanner.ClipMoveDirection)
+        case moveToIndex(clipID: String, sameTrackIndex: Int)
         case delete(clipID: String)
 
         var targetClipID: String {
@@ -32,6 +33,7 @@ nonisolated enum NLESingleVideoTrackEditor {
             case .trim(let clipID, _, _, _, _),
                  .addCut(let clipID, _, _),
                  .move(let clipID, _),
+                 .moveToIndex(let clipID, _),
                  .delete(let clipID):
                 return clipID
             }
@@ -101,6 +103,13 @@ nonisolated enum NLESingleVideoTrackEditor {
             outcome = NLEMulticlipTimelinePlanner.movingClip(
                 clipID: clipID,
                 direction: direction,
+                in: clips,
+                timelineFPS: timelineFPS
+            ).map(Outcome.moved)
+        case .moveToIndex(let clipID, let sameTrackIndex):
+            outcome = NLEMulticlipTimelinePlanner.movingClip(
+                clipID: clipID,
+                toSameTrackIndex: sameTrackIndex,
                 in: clips,
                 timelineFPS: timelineFPS
             ).map(Outcome.moved)
