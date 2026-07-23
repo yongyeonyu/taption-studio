@@ -306,11 +306,21 @@ real_touch_lane() {
   else
     log "real-touch: fixture preflight OK ($BENCH_FIXTURE); running full LANE A manifest via xcodebuild test"
   fi
-  python3 "$ROOT_DIR/Scripts/run_connected_ipad_taption_ui_tests.py" \
-    --lane real-touch \
-    "${selected_filter_args[@]}" \
-    --device-id "$DEVICE_ID" \
-    --report-dir "$dir" >"$dir/run.log" 2>&1
+  if (( ${#selected_filter_args[@]} )); then
+    python3 "$ROOT_DIR/Scripts/run_connected_ipad_taption_ui_tests.py" \
+      --lane real-touch \
+      "${selected_filter_args[@]}" \
+      --device-id "$DEVICE_ID" \
+      --report-dir "$dir" >"$dir/run.log" 2>&1
+  else
+    # macOS still ships Bash 3, where expanding an empty array under `set -u`
+    # raises "unbound variable". Omit the optional filters entirely for the
+    # full manifest so the real-touch lane actually reaches xcodebuild.
+    python3 "$ROOT_DIR/Scripts/run_connected_ipad_taption_ui_tests.py" \
+      --lane real-touch \
+      --device-id "$DEVICE_ID" \
+      --report-dir "$dir" >"$dir/run.log" 2>&1
+  fi
   local status=$?
   if [[ -f "$dir/real-touch-lane-summary.json" ]]; then
     cp "$dir/real-touch-lane-summary.json" "$REPORT_ROOT/real-touch-lane-summary.json"

@@ -19,6 +19,8 @@ class RunAllTaptionTestsContractTests(unittest.TestCase):
         self.assertIn("target_count=$((baseline_count + expected_runs))", source)
         self.assertIn("(( count >= target_count )) && break", source)
         self.assertIn("--terminate-existing", source)
+        self.assertIn("if (( ${#selected_filter_args[@]} )); then", source)
+        self.assertIn("--lane real-touch \\\n      --device-id", source)
         self.assertNotIn("stable >= CONSOLE_QUIESCE", source)
 
     def test_dry_run_selected_tests_keep_real_touch_lane(self) -> None:
