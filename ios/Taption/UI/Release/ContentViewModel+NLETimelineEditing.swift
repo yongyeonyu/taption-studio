@@ -670,14 +670,16 @@ extension ContentViewModel {
         }
 
         guard let selectedNLEClipID,
-              let result = NLEMulticlipTimelinePlanner.adjustingClip(
-                clipID: selectedNLEClipID,
-                edge: edge,
-                direction: direction,
-                frameDelta: snapResolution.frameDelta,
-                in: nleTimelineClips,
-                timelineFPS: nleTimelinePrimaryFPS,
-                minimumFrameCount: minimumFrameCount
+              case let .success(.trimmed(result)) = NLESingleVideoTrackEditor.apply(
+                .trim(
+                    clipID: selectedNLEClipID,
+                    edge: edge,
+                    direction: direction,
+                    frameDelta: snapResolution.frameDelta,
+                    minimumFrameCount: minimumFrameCount
+                ),
+                to: nleTimelineClips,
+                timelineFPS: nleTimelinePrimaryFPS
               ) else {
             logAutomation(
                 "nle_clip_adjustment_ignored",

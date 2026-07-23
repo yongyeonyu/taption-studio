@@ -143,11 +143,6 @@ struct NLEClipStripTimelineLayoutTests {
         let timelineSource = try sourceText("Taption/UI/Release/VideoTimelinePanels.swift")
         let stripSource = try sourceText("Taption/UI/Release/NLEClipStripView.swift")
         let waveformSource = try sourceText("Taption/UI/Release/WaveformPanelView.swift")
-        let arrowAttachSource = try sourceSlice(
-            in: stripSource,
-            from: "if NLEClipTrimArrowPlaybackVisibilityPolicy.shows(",
-            to: ".zIndex(2)"
-        )
         let exclusionSource = try sourceSlice(
             in: waveformSource,
             from: "private func nleClipTrimHandleScrubExclusionRects(",
@@ -155,12 +150,12 @@ struct NLEClipStripTimelineLayoutTests {
         )
 
         #expect(timelineSource.contains("AISS_NLE_CLIP_TRIM_HANDLES"))
-        #expect(arrowAttachSource.contains("clipTrimDragHandles("))
-        // rev430 atomic F: every clip's arrows are the same directly-draggable
-        // handles (owner #18, no "tap clip first"), and the drag arms from an
-        // availability captured synchronously at touch-down — not from a
-        // selected-state re-render — so an unselected clip trims on tick 1.
+        #expect(stripSource.contains("clipTrimDragHandles("))
+        // Selected-clip trim owns the shared seam hit target. Inactive arrows
+        // remain visible, but the adjacent unselected clip cannot steal input.
         #expect(stripSource.contains("activeTrimContext = resolveClipTrimContext(blockID, edge)"))
+        #expect(stripSource.contains(".allowsHitTesting(block.isSelected)"))
+        #expect(stripSource.contains(".zIndex(block.isSelected ? 3 : 2)"))
         #expect(exclusionSource.contains("guard NLEClipTrimHandlesVisualPolicy.isEnabled,"))
     }
 
@@ -216,10 +211,14 @@ struct NLEClipStripTimelineLayoutTests {
         // rev430 atomic F: the one-finger handle drag carries the dragged
         // block's id so it can freeze that clip's trim context at touch-down.
         #expect(source.contains(".highPriorityGesture(clipTrimDragGesture(blockID: blockID, edge: edge, totalFrames: totalFrames))"))
+        #expect(source.contains("DragGesture(minimumDistance: 0"))
+        #expect(source.contains("armClipTrimHandle(edge: edge)"))
         #expect(source.contains(".simultaneousGesture(clipTrimMergeProposalGesture(edge: edge, totalFrames: totalFrames))"))
         #expect(source.contains(".simultaneousGesture(clipPreviousGapDoubleTapGesture(edge: edge))"))
         #expect(source.contains(".simultaneousGesture(clipMoveDragGesture(block: block, visualWidth: visualWidth))"))
         #expect(source.contains("NLEClipTrimArrowHandleView("))
+        #expect(source.contains(".position(x: 0, y: trimHandleSurfaceHeight / 2)"))
+        #expect(source.contains(".position(x: visualWidth, y: trimHandleSurfaceHeight / 2)"))
         #expect(source.contains("SubtitleBoundaryArrowShape(edge: subtitleEdge)"))
         #expect(source.contains(".accessibilityValue(trimPhase.accessibilityValue)"))
         #expect(source.contains("LongPressGesture("))
@@ -243,7 +242,7 @@ struct NLEClipStripTimelineLayoutTests {
         let dragGestureSource = try sourceSlice(
             in: source,
             from: "private func clipTrimDragGesture(",
-            to: "private func clipTrimArmTapGesture("
+            to: "private func armClipTrimHandle("
         )
         let changedSource = try sourceSlice(
             in: String(dragGestureSource),
@@ -307,6 +306,27 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(scrubCaptures(trailingEdgeX + handleSize))
     }
 
+    @Test func selectedShortClipTrimTargetsUseTheSharedMinimumInteractionWidth() {
+        let width = NLEClipStripView.interactionWidth(
+            visualWidth: 64,
+            isSelected: true
+        )
+        #expect(width == NLEClipStripView.selectedMinimumWidth)
+        #expect(width == 148)
+        #expect(
+            NLEClipStripView.interactionWidth(
+                visualWidth: 240,
+                isSelected: true
+            ) == 240
+        )
+        #expect(
+            NLEClipStripView.interactionWidth(
+                visualWidth: 12,
+                isSelected: false
+            ) == 22
+        )
+    }
+
     @Test func videoTransportLongPressRunsAlongsideButtonAndSuppressesReleaseTap() throws {
         let source = try sourceText("Taption/UI/Common/SharedEditorBottomMenuViews.swift")
         let body = try sourceSlice(
@@ -333,7 +353,7 @@ struct NLEClipStripTimelineLayoutTests {
         let dragGestureSource = try sourceSlice(
             in: source,
             from: "private func clipTrimDragGesture(",
-            to: "private func clipTrimArmTapGesture("
+            to: "private func armClipTrimHandle("
         )
         let changedSource = try sourceSlice(
             in: String(dragGestureSource),
@@ -398,6 +418,8 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(waveformSource.contains("scrubTouchExclusionRects: { layout, size in"))
         #expect(waveformSource.contains("nleClipTrimHandleScrubExclusionRects("))
         #expect(waveformSource.contains("BoundaryHandleInteractionTuning.touchTargetSize"))
+        #expect(waveformSource.contains("geometry.startX + layout.contentOffsetX"))
+        #expect(waveformSource.contains("geometry.endX + layout.contentOffsetX"))
         #expect(waveformSource.contains("onMoveClip: { direction in"))
         #expect(waveformSource.contains("return onMoveSelectedNLEClip(direction)"))
         #expect(!timelineSource.contains("private func nleClipStrip(viewportWidth: CGFloat)"))
@@ -498,11 +520,18 @@ struct NLEClipStripTimelineLayoutTests {
 
     @Test func waveformLoadingStateUsesFallbackTimelineImmediately() throws {
         let waveformSource = try sourceText("Taption/UI/Release/WaveformPanelView.swift")
+        let fallbackSource = try sourceSlice(
+            in: waveformSource,
+            from: "WaveformFallbackTimelineView(",
+            to: ".accessibilityValue(loadState.accessibilityValue)"
+        )
 
         #expect(waveformSource.contains("loadState.isLoading || loadState.usesFallbackTimeline"))
         #expect(waveformSource.contains("WaveformFallbackTimelineView("))
         #expect(waveformSource.contains("AppUIStrings.loadingWaveformMessage"))
         #expect(waveformSource.contains("AppUIStrings.waveformFallbackMessage"))
+        #expect(fallbackSource.contains("fallbackViewportPinnedOffsetX("))
+        #expect(fallbackSource.contains("contentOffsetX: layout.contentOffsetX"))
         #expect(waveformSource.contains("WaveformPanelRenderIdentity"))
         #expect(waveformSource.contains("WaveformPanelViewportRenderIdentity"))
         #expect(waveformSource.contains(".id(waveformRenderIdentity)"))
@@ -518,6 +547,18 @@ struct NLEClipStripTimelineLayoutTests {
         // The placeholder call moved into the NLE runtime-media split.
         let runtimeMediaSource = try sourceText("Taption/UI/Release/ContentViewModel+NLERuntimeMedia.swift")
         #expect(runtimeMediaSource.contains("beginNLEMultisourceWaveformPlaceholder(reason: reason, clipCount: clips.count)"))
+    }
+
+    @Test func waveformFallbackViewportCompensationCancelsParentContentOffset() {
+        for contentOffsetX: CGFloat in [-320, 0, 215.5] {
+            let fallbackOffsetX = WaveformPanelView.fallbackViewportPinnedOffsetX(
+                contentOffsetX: contentOffsetX
+            )
+            #expect(abs(contentOffsetX + fallbackOffsetX) < 0.000_001)
+        }
+        #expect(
+            WaveformPanelView.fallbackViewportPinnedOffsetX(contentOffsetX: .infinity) == 0
+        )
     }
 
     @Test func mediaOpenCutBoundaryPrescanMergesWithoutReplacingExactCandidates() throws {

@@ -17,6 +17,7 @@ struct PadBottomMenuBarView: View {
     let onOpenFiles: () -> Void
     let onOpenVideo: () -> Void
     let onOpenProjectFile: () -> Void
+    var onImportProjectFile: () -> Void = {}
     var onPresentProjectExport: () -> Void = {}
     let whisperRecognitionMenuState: WhisperRecognitionMenuState
     let showsSTT2CandidateControls: Bool
@@ -200,8 +201,9 @@ struct PadBottomMenuBarView: View {
 
     private var projectMenu: some View {
         Menu {
-            Button(uiText(AppUIStrings.projectMenuImport)) { onOpenProjectFile() }
             Button(uiText(AppUIStrings.projectMenuExport)) { onPresentProjectExport() }
+            Button(uiText(AppUIStrings.projectMenuImport)) { onImportProjectFile() }
+            Button(uiText(AppUIStrings.projectMenuOpen)) { onOpenProjectFile() }
             Divider()
             Button(uiText(AppUIStrings.projectMenuCancel), role: .cancel) {}
         } label: {

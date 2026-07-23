@@ -555,6 +555,9 @@ final class ContentViewModel: ObservableObject {
     /// 0…1 progress of an in-flight clip analysis, or nil when idle (drives the
     /// analysis progress bar, mirroring auto-subtitle recognition).
     @Published var clipAnalysisProgress: Double?
+    /// 0…1 progress of the fully on-device speaker-recognition pass. `nil`
+    /// means idle; the Video Analysis popup can be reopened to inspect progress.
+    @Published var speakerDiarizationProgress: Double?
     /// Whether subtitle edges near a new cut boundary auto-align onto it
     /// (owner: 컷분석 "자막 자동 스냅"). Gates the generous split-time alignment.
     @Published var subtitleAutoSnapToCutEnabled: Bool = ClipAnalysisSettingsStore.loadSubtitleAutoSnapEnabled()
@@ -866,6 +869,8 @@ final class ContentViewModel: ObservableObject {
     var voiceScriptRecordingExportTask: Task<Void, Never>?
     var metadataLoadTask: Task<Void, Never>?
     var cutBoundaryDetectionTask: Task<Void, Never>?
+    var speakerDiarizationTask: Task<Void, Never>?
+    var speakerDiarizationRequestID: UUID?
     var cutBoundaryWaveformReadinessWaiter: (
         id: UUID,
         continuation: CheckedContinuation<Void, Never>
@@ -1223,6 +1228,7 @@ final class ContentViewModel: ObservableObject {
         deferredWaveformStartTask?.cancel()
         metadataLoadTask?.cancel()
         cutBoundaryDetectionTask?.cancel()
+        speakerDiarizationTask?.cancel()
         subtitleAutosaveTask?.cancel()
         editorSessionExitSaveTask?.cancel()
         subtitleVideoExportTask?.cancel()
@@ -1773,14 +1779,11 @@ final class ContentViewModel: ObservableObject {
     }
 
     var projectFileTypes: [UTType] {
-        // fcpxml-only-project-import: the app's project format is FCPXML now (owner
-        // decision, no `.aissproj` back-compat), but the Import Project picker still
-        // allowed only `.aissproj`, so FCPXML files were greyed out / unselectable.
-        // Allow FCPXML so native projects can be opened from Import Project.
-        guard let fcpxmlType = UTType(filenameExtension: "fcpxml") else {
-            return [.item]
-        }
-        return [fcpxmlType]
+        // Taption's native project and Final Cut Pro both use FCPXML. LumaFusion
+        // shares either a plain project archive or a media-bearing package.
+        let extensions = ["fcpxml", "lfarchive", "lfpackage"]
+        let types = extensions.compactMap { UTType(filenameExtension: $0) }
+        return types.isEmpty ? [.item] : types.sorted { $0.identifier < $1.identifier }
     }
 
     var companionAccessFileTypes: [UTType] {

@@ -251,8 +251,10 @@ extension ContentViewModelTests {
         #expect(model.isProjectBrowserPresented == false)
         #expect(model.importPickerAllowsMultipleSelection == false)
         #expect(model.importPickerAllowedContentTypes == model.projectFileTypes)
-        if let fcpxmlProjectType = UTType(filenameExtension: "fcpxml") {
-            #expect(model.projectFileTypes == [fcpxmlProjectType])
+        for fileExtension in ["fcpxml", "lfarchive", "lfpackage"] {
+            if let projectType = UTType(filenameExtension: fileExtension) {
+                #expect(model.projectFileTypes.contains(projectType))
+            }
         }
     }
 

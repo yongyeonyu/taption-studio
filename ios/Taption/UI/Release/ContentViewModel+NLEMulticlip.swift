@@ -251,7 +251,17 @@ extension ContentViewModel {
         let durationFrames = clip.timelineEndFrame - clip.timelineStartFrame
         guard durationFrames >= 4 else { return }
         didForceNLEMulticlipFixture = true
-        let splitFrame = clip.timelineStartFrame + max(2, durationFrames / 2)
+        let subtitleAlignedSplitFrame = environment["AISS_FORCE_NLE_MULTICLIP_SPLIT_AT_SUBTITLE_END"] == "1"
+            ? subtitles.lazy
+                .filter { !$0.isGap }
+                .map { FrameClockSync.segmentFrameRange(for: $0, fps: self.nleTimelinePrimaryFPS).upperBound }
+                .first {
+                    $0 >= clip.timelineStartFrame + 2
+                        && $0 <= clip.timelineEndFrame - 2
+                }
+            : nil
+        let splitFrame = subtitleAlignedSplitFrame
+            ?? (clip.timelineStartFrame + max(2, durationFrames / 2))
         guard let result = NLEMulticlipTimelinePlanner.splittingClip(
             targetClipID: clip.id,
             at: splitFrame,
@@ -303,6 +313,7 @@ extension ContentViewModel {
                 "left_clip_id": .string(result.originalClipID),
                 "right_clip_id": .string(result.rightClipID),
                 "split_frame": .int(result.splitFrame),
+                "split_source": .string(subtitleAlignedSplitFrame == nil ? "midpoint" : "subtitle_end"),
                 "focus_frame": .int(forcedFocusFrame),
                 "timeline_total_frames": .int(result.timelineTotalFrames)
             ]
@@ -607,9 +618,9 @@ extension ContentViewModel {
         }
         let target = focusedNLEClipDeletionTargetResolution()
         guard let targetClipID = target.clip?.id,
-              let result = NLEMulticlipTimelinePlanner.deletingClip(
-                targetClipID: targetClipID,
-                from: nleTimelineClips,
+              case let .success(.deleted(result)) = NLESingleVideoTrackEditor.apply(
+                .delete(clipID: targetClipID),
+                to: nleTimelineClips,
                 timelineFPS: nleTimelinePrimaryFPS
               ) else {
             logAutomation(
@@ -704,10 +715,9 @@ extension ContentViewModel {
         defersExpensiveMediaRefresh: Bool = false
     ) -> Bool {
         let operationStartedAt = ProcessInfo.processInfo.systemUptime
-        guard let result = NLEMulticlipTimelinePlanner.splittingClip(
-            targetClipID: clipID,
-            at: splitFrame,
-            in: nleTimelineClips,
+        guard case let .success(.cutAdded(result)) = NLESingleVideoTrackEditor.apply(
+            .addCut(clipID: clipID, timelineFrame: splitFrame, minimumSideFrames: 1),
+            to: nleTimelineClips,
             timelineFPS: nleTimelinePrimaryFPS
         ) else {
             logAutomation(

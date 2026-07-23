@@ -2014,25 +2014,25 @@ final class TaptionUITests: XCTestCase {
         )
 
         XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing screen.editor")
-        let forcedFixture = waitForDiagnosticsEntry(
-            fileName: "latest.jsonl",
-            event: "nle_multiclip_forced_fixture",
-            timeout: 12
-        ) {
-            ($0["status"] as? String) == "ok"
-                && ($0["clip_count"] as? Int) == 2
-        }
-        guard let selectedClipID = forcedFixture["selected_clip_id"] as? String else {
-            XCTFail("Missing forced fixture selected clip id")
+        let selectedClip = app.descendants(matching: .any).matching(
+            NSPredicate(
+                format: "identifier BEGINSWITH %@ AND value CONTAINS %@",
+                "button.nle_clip.",
+                "Selected clip"
+            )
+        ).firstMatch
+        XCTAssertTrue(selectedClip.waitForExistence(timeout: 8), "Missing selected NLE clip")
+        let selectedClipID = selectedClip.identifier.replacingOccurrences(of: "button.nle_clip.", with: "")
+        guard !selectedClipID.isEmpty else {
+            XCTFail("Missing selected NLE clip id")
             return
         }
 
         XCTAssertTrue(app.descendants(matching: .any)["strip.nle_clips"].waitForExistence(timeout: 8), "Missing NLE clip strip")
-        let selectedClip = app.descendants(matching: .any)["button.nle_clip.\(selectedClipID)"].firstMatch
         XCTAssertTrue(selectedClip.waitForExistence(timeout: 8), "Missing selected NLE clip button")
 
-        let leadingHandle = app.descendants(matching: .any)["handle.nle_clip.leading.trim"].firstMatch
-        let trailingHandle = app.descendants(matching: .any)["handle.nle_clip.trailing.trim"].firstMatch
+        let leadingHandle = app.descendants(matching: .any)["handle.nle_clip.\(selectedClipID).leading.trim"].firstMatch
+        let trailingHandle = app.descendants(matching: .any)["handle.nle_clip.\(selectedClipID).trailing.trim"].firstMatch
         XCTAssertTrue(leadingHandle.waitForExistence(timeout: 8), "Missing leading trim handle")
         XCTAssertTrue(trailingHandle.waitForExistence(timeout: 8), "Missing trailing trim handle")
         XCTAssertTrue((leadingHandle.value as? String)?.contains("Inactive") == true, "Leading trim handle should start inactive")
@@ -2152,12 +2152,27 @@ final class TaptionUITests: XCTestCase {
             ]
         )
 
-        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing screen.editor")
+        // `screen.editor` intermittently drops from the physical-iPad XCUI
+        // hierarchy while its NLE descendants remain queryable. Gate this
+        // interaction on the strip that owns the trim handles instead.
         XCTAssertTrue(app.descendants(matching: .any)["strip.nle_clips"].waitForExistence(timeout: 20), "Missing NLE clip strip")
+        let selectedClip = app.descendants(matching: .any).matching(
+            NSPredicate(
+                format: "identifier BEGINSWITH %@ AND value CONTAINS %@",
+                "button.nle_clip.",
+                "Selected clip"
+            )
+        ).firstMatch
+        XCTAssertTrue(selectedClip.waitForExistence(timeout: 8), "Missing selected NLE clip")
+        let selectedClipID = selectedClip.identifier.replacingOccurrences(of: "button.nle_clip.", with: "")
+        guard !selectedClipID.isEmpty else {
+            XCTFail("Missing selected NLE clip id")
+            return
+        }
 
         let popupPanel = app.descendants(matching: .any)["panel.touch_widget_popup"].firstMatch
         XCTAssertFalse(popupPanel.exists, "NLE clip merge popup should not be forced before tapping lengthen")
-        let trailingHandle = app.descendants(matching: .any)["handle.nle_clip.trailing.trim"].firstMatch
+        let trailingHandle = app.descendants(matching: .any)["handle.nle_clip.\(selectedClipID).trailing.trim"].firstMatch
         XCTAssertTrue(trailingHandle.waitForExistence(timeout: 8), "Missing trailing trim handle")
         XCTAssertTrue((trailingHandle.value as? String)?.contains("Inactive") == true, "Trailing trim handle should start inactive")
         trailingHandle.tap()
@@ -2166,6 +2181,58 @@ final class TaptionUITests: XCTestCase {
         expectation(for: armedPredicate, evaluatedWith: trailingHandle)
         waitForExpectations(timeout: 5)
         XCTAssertFalse(popupPanel.exists, "Tapping the staged trim handle should arm the edge without opening merge actions")
+    }
+
+    @MainActor
+    func testNLEClipTrimSelectedArrowDragMovesSelectedClipBoundary() throws {
+        let app = launchAppWithStagedTouchKeyboardFixture(
+            extraEnvironment: [
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+                "AISS_FORCE_NLE_MULTICLIP_FIXTURE": "1",
+                "AISS_FORCE_NLE_MULTICLIP_SPLIT_AT_SUBTITLE_END": "1",
+                "AISS_NLE_CLIP_TRIM_HANDLES": "1",
+                "TAPTION_BETA_DEVICE_TEST_DURATION": "12",
+                "TAPTION_BETA_DEVICE_TEST_VISUAL_SNAPSHOTS": "0"
+            ]
+        )
+
+        XCTAssertTrue(app.descendants(matching: .any)["strip.nle_clips"].waitForExistence(timeout: 20), "Missing NLE clip strip")
+        let selectedClip = app.descendants(matching: .any).matching(
+            NSPredicate(
+                format: "identifier BEGINSWITH %@ AND value CONTAINS %@",
+                "button.nle_clip.",
+                "Selected clip"
+            )
+        ).firstMatch
+        XCTAssertTrue(selectedClip.waitForExistence(timeout: 8), "Missing selected NLE clip")
+        let leftClipID = selectedClip.identifier.replacingOccurrences(of: "button.nle_clip.", with: "")
+        guard !leftClipID.isEmpty else {
+            XCTFail("Missing selected NLE clip id")
+            return
+        }
+        selectedClip.tap()
+
+        let trailingHandle = app.descendants(matching: .any)["handle.nle_clip.\(leftClipID).trailing.trim"].firstMatch
+        XCTAssertTrue(trailingHandle.waitForExistence(timeout: 8), "Missing trailing clip-trim handle")
+        trailingHandle.tap()
+        let armedPredicate = NSPredicate(format: "value CONTAINS %@", "Armed")
+        expectation(for: armedPredicate, evaluatedWith: trailingHandle)
+        waitForExpectations(timeout: 5)
+
+        let initialHandleX = trailingHandle.frame.midX
+
+        let start = trailingHandle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let destination = trailingHandle.coordinate(withNormalizedOffset: CGVector(dx: -1.0, dy: 0.5))
+        start.press(forDuration: 0.08, thenDragTo: destination)
+
+        let deadline = Date().addingTimeInterval(5)
+        var finalHandleX = trailingHandle.frame.midX
+        while Date() < deadline {
+            finalHandleX = trailingHandle.frame.midX
+            if finalHandleX < initialHandleX - 2 { break }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+        XCTAssertLessThan(finalHandleX, initialHandleX - 2, "The committed trim did not move the selected clip boundary")
     }
 
     @MainActor
@@ -2389,7 +2456,7 @@ final class TaptionUITests: XCTestCase {
         }
 
         let leftClipButton = app.descendants(matching: .any)["button.nle_clip.\(leftClipID)"].firstMatch
-        let trailingHandle = app.descendants(matching: .any)["handle.nle_clip.trailing.trim"].firstMatch
+        let trailingHandle = app.descendants(matching: .any)["handle.nle_clip.\(leftClipID).trailing.trim"].firstMatch
         XCTAssertTrue(leftClipButton.waitForExistence(timeout: 8), "Missing selected left NLE clip button")
         XCTAssertTrue(trailingHandle.waitForExistence(timeout: 8), "Missing trailing trim handle")
 

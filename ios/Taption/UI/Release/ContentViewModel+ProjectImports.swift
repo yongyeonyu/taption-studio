@@ -450,6 +450,9 @@ extension ContentViewModel {
         let assetState: TaptionFCPXMLProjectAssetState?
         let projectUserSettings: TaptionProjectUserSettingsAsset?
         let projectAssetStateWasReset: Bool
+        /// False for third-party imports that must become an unsaved Taption
+        /// session rather than treating the selected source file as writable.
+        let persistsSourceProject: Bool
         /// True only for the pre-parse sidecar fast path: skips import
         /// normalization + overlap repair (the sidecar is already the final truth).
         let isFastPath: Bool
@@ -598,9 +601,68 @@ extension ContentViewModel {
                 assetState: assetState,
                 projectUserSettings: projectUserSettings,
                 projectAssetStateWasReset: projectAssetStateWasReset,
+                persistsSourceProject: true,
                 isFastPath: false
             )
         )
+    }
+
+    /// Opens a LumaFusion project through the same frame-based installation
+    /// tail as native/FCPXML projects. A package can restore its bundled video;
+    /// a plain archive without an accessible media path still restores clips and
+    /// subtitles and reports the missing-media state instead of inventing data.
+    func loadLumaFusionProject(from url: URL) {
+        flushAutosaveBackupIfNeeded(reason: SubtitleAutosaveTrigger.importReplace.rawValue)
+        let didAccess = url.startAccessingSecurityScopedResource()
+        defer {
+            if didAccess { url.stopAccessingSecurityScopedResource() }
+        }
+        do {
+            let project = try LumaFusionProjectImport.load(from: url)
+            applyOpenedFCPXMLProject(
+                FCPXMLProjectOpenPlan(
+                    url: url,
+                    fps: project.fps,
+                    clips: project.clips,
+                    importedSubtitles: project.subtitles,
+                    subtitleSource: "lumafusion_runtime_titles",
+                    assetState: nil,
+                    projectUserSettings: nil,
+                    projectAssetStateWasReset: false,
+                    persistsSourceProject: false,
+                    isFastPath: false
+                )
+            )
+            let mediaAttached = project.clips.contains { clip in
+                guard let sourceURL = clip.sourceURL else { return false }
+                return FileManager.default.fileExists(atPath: sourceURL.path)
+            }
+            if !mediaAttached {
+                statusMessage = AppUIStrings.projectImportedWithoutMediaMessage(
+                    url.deletingPathExtension().lastPathComponent
+                )
+            }
+            logAutomation(
+                "lumafusion_project_opened",
+                fields: [
+                    "filename": .string(AutomationLogger.pathTail(url)),
+                    "clip_count": .int(project.clips.count),
+                    "subtitle_count": .int(project.subtitles.count),
+                    "media_attached": .bool(mediaAttached),
+                    "status": .string("ok")
+                ]
+            )
+        } catch {
+            statusMessage = AppUIStrings.projectLoadFailed(url.lastPathComponent)
+            logAutomation(
+                "lumafusion_project_load_failed",
+                fields: [
+                    "filename": .string(AutomationLogger.pathTail(url)),
+                    "reason": .string(error.localizedDescription),
+                    "status": .string("error")
+                ]
+            )
+        }
     }
 
     /// Installs the fully resolved FCPXML project state — the tail shared by the
@@ -778,11 +840,16 @@ extension ContentViewModel {
             seek(toFrame: playheadFrame, exact: true, clearsSelection: false)
         }
 
-        loadedAISSProjectURL = url
-        AISSProjectVADAssetStore.restoreAsset(projectURL: url)
-        if FileManager.default.fileExists(atPath: canonicalSRTURL.path) {
-            replaceSelectedSrtURL(with: canonicalSRTURL)
-            projectEditableFinalTrackURL = canonicalSRTURL
+        loadedAISSProjectURL = plan.persistsSourceProject ? url : nil
+        if plan.persistsSourceProject {
+            AISSProjectVADAssetStore.restoreAsset(projectURL: url)
+            if FileManager.default.fileExists(atPath: canonicalSRTURL.path) {
+                replaceSelectedSrtURL(with: canonicalSRTURL)
+                projectEditableFinalTrackURL = canonicalSRTURL
+            }
+        } else {
+            selectedSrtURL = nil
+            projectEditableFinalTrackURL = nil
         }
         // fcpxml-recent-routing: record the opened FCPXML in Recent tagged as an
         // FCPXML project (so a later Recent tap routes to loadFCPXMLProject, not the
@@ -792,21 +859,23 @@ extension ContentViewModel {
             if !primary.isEmpty { return primary }
             return clips.first?.displayName ?? videoState.sourceName
         }()
-        recentProjects = recentProjectStore.recordProject(
-            url: url,
-            autosaveContext: SubtitleAutosaveBackupStore.projectContext(for: url),
-            sourceKind: .fcpxmlProject,
-            displayName: recentDisplayName
-        )
-        logAutomation(
-            "recent_project_recorded_on_open",
-            fields: [
-                "source": .string("fcpxml_load"),
-                "display_name": .string(recentDisplayName),
-                "recent_count": .int(recentProjects.count),
-                "status": .string("ok")
-            ]
-        )
+        if plan.persistsSourceProject {
+            recentProjects = recentProjectStore.recordProject(
+                url: url,
+                autosaveContext: SubtitleAutosaveBackupStore.projectContext(for: url),
+                sourceKind: .fcpxmlProject,
+                displayName: recentDisplayName
+            )
+            logAutomation(
+                "recent_project_recorded_on_open",
+                fields: [
+                    "source": .string("fcpxml_load"),
+                    "display_name": .string(recentDisplayName),
+                    "recent_count": .int(recentProjects.count),
+                    "status": .string("ok")
+                ]
+            )
+        }
 
         let displayTitle = url.deletingPathExtension().lastPathComponent
         // rev430 atomic E/E2: on a valid reopen, hydrate the frame arrays and
@@ -823,13 +892,15 @@ extension ContentViewModel {
                 nleSyncedClipIndex = NLEMulticlipTimelinePlanner.SyncedClipIndex(clips: nleTimelineClips)
             }
             frameSidecarHydrated = true
-        } else {
+        } else if plan.persistsSourceProject {
             frameSidecarHydrated = hydrateProjectTimelineFrameSidecarsIfPossible(
                 url: url,
                 canonicalSubtitles: subtitles,
                 canonicalClips: nleTimelineClips,
                 fps: fps
             )
+        } else {
+            frameSidecarHydrated = false
         }
         // The degraded-open notice must survive to the end of the load —
         // stamping it at validation time got overwritten by this loaded

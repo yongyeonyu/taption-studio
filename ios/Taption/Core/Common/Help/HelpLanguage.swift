@@ -408,7 +408,7 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable {
         case "help-speech-analysis-slide-3":
             return "In Settings › System, Recognition Model Storage shows how much space downloaded models use and lets you delete unused models to free space."
         case "help-speech-analysis-slide-4":
-            return "Video Analysis has two tabs, VAD and Cut Analysis. Start VAD to mark speech regions as red bands on the waveform; start Cut Analysis to find scene-change cut boundaries."
+            return "Video Analysis has VAD, Cut Analysis, and Speaker Recognition tabs. VAD marks speech regions on the waveform, Cut Analysis finds scene-change boundaries, and Speaker Recognition groups subtitle voices into up to three speakers on device and formats short speaker changes as two-line dialogue."
         case "help-speech-analysis-slide-5":
             return "Cut-analysis precision (−10 to +10) is faster with only strong cuts at low values and finds more cuts at high values. Cut Analysis and Auto Caption use background-compatible processing that does not require GPU permission; force-quitting stops them."
         case "help-speech-analysis-slide-6":

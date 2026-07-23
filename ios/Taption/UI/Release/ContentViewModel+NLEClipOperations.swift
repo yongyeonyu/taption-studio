@@ -186,10 +186,9 @@ extension ContentViewModel {
     func moveSelectedNLEClip(_ direction: NLEMulticlipTimelinePlanner.ClipMoveDirection) -> Bool {
         let operationStartedAt = ProcessInfo.processInfo.systemUptime
         guard let selectedNLEClipID,
-              let result = NLEMulticlipTimelinePlanner.movingClip(
-                clipID: selectedNLEClipID,
-                direction: direction,
-                in: nleTimelineClips,
+              case let .success(.moved(result)) = NLESingleVideoTrackEditor.apply(
+                .move(clipID: selectedNLEClipID, direction: direction),
+                to: nleTimelineClips,
                 timelineFPS: nleTimelinePrimaryFPS
               ) else {
             logAutomation(

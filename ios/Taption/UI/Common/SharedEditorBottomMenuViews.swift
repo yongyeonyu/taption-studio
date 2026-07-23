@@ -72,6 +72,7 @@ struct BottomMenuBarView: View {
     let onOpenFiles: () -> Void
     let onOpenVideo: () -> Void
     let onOpenProjectFile: () -> Void
+    var onImportProjectFile: () -> Void = {}
     var onPresentProjectExport: () -> Void = {}
     let whisperRecognitionMenuState: WhisperRecognitionMenuState
     let showsSTT2CandidateControls: Bool
@@ -134,6 +135,7 @@ struct BottomMenuBarView: View {
                     onOpenFiles: onOpenFiles,
                     onOpenVideo: onOpenVideo,
                     onOpenProjectFile: onOpenProjectFile,
+                    onImportProjectFile: onImportProjectFile,
                     onPresentProjectExport: onPresentProjectExport,
                     whisperRecognitionMenuState: whisperRecognitionMenuState,
                     showsSTT2CandidateControls: showsSTT2CandidateControls,
@@ -183,6 +185,7 @@ struct BottomMenuBarView: View {
                     onOpenFiles: onOpenFiles,
                     onOpenVideo: onOpenVideo,
                     onOpenProjectFile: onOpenProjectFile,
+                    onImportProjectFile: onImportProjectFile,
                     onPresentProjectExport: onPresentProjectExport,
                     whisperRecognitionMenuState: whisperRecognitionMenuState,
                     showsSTT2CandidateControls: showsSTT2CandidateControls,

@@ -4,6 +4,16 @@ import os
 
 struct WaveformPanelView: View {
     private static let timelineViewportCoordinateSpaceName = "waveform.timeline.viewport"
+
+    /// `TimelineViewportCanvas` moves its content closure by `contentOffsetX`.
+    /// The fallback grid already draws ticks in viewport coordinates, so its
+    /// viewport-sized surface must cancel that parent movement exactly once.
+    /// Loaded waveform and ruler viewport surfaces use the same compensation.
+    nonisolated static func fallbackViewportPinnedOffsetX(contentOffsetX: CGFloat) -> CGFloat {
+        guard contentOffsetX.isFinite else { return 0 }
+        return -contentOffsetX
+    }
+
     @Environment(\.appUILocalization) private var appUILocalization
     @ObservedObject var presentationStore: WaveformPresentationStore
     let speechRegionLoadState: WaveformSpeechRegionLoadState
@@ -356,6 +366,11 @@ struct WaveformPanelView: View {
                             : AppUIStrings.waveformFallbackMessage
                     )
                     .frame(width: layout.viewportWidth, height: waveformHeight)
+                    .offset(
+                        x: Self.fallbackViewportPinnedOffsetX(
+                            contentOffsetX: layout.contentOffsetX
+                        )
+                    )
                     .accessibilityValue(loadState.accessibilityValue)
                 } else {
                     Text(appUILocalization.text(AppUIStrings.emptyWaveformMessage))
@@ -575,36 +590,28 @@ struct WaveformPanelView: View {
         //      waveform-height strip (NLEClipStripView is mounted with
         //      trimHandleSurfaceHeight == waveformHeight), so the pass-through must
         //      span the FULL band, not a touchTargetSize-tall strip pinned to top.
-        //   2. Every clip's arrows are directly draggable (#18, no "tap to select
-        //      first"), so emit a column for EVERY clip edge, not just the selected.
-        //   3. Content→viewport is `contentX - contentOffsetX` here: the waveform
-        //      and every other content layer in this view scroll with
-        //      `.offset(x: -contentOffsetX)`, and the clip strip aligns to them.
-        //      The old `+ contentOffsetX` was a sign error that only matched at
-        //      zero scroll, so a zoomed/scrolled timeline (contentOffsetX != 0)
-        //      put the exclusion column on the wrong side of the arrow and the
-        //      scrub overlay ate the drag.
+        //   2. Inactive arrows remain visible on every clip, so emit a column for
+        //      every edge even though only the selected clip accepts trim input.
+        //   3. TimelineViewportCanvas mounts this whole content closure with
+        //      `.offset(x: layout.contentOffsetX)`. The scrub overlay lives in
+        //      viewport coordinates, so clip-edge content X must use the same
+        //      additive offset. Subtracting it mirrors the pass-through column
+        //      away from the visible arrow and lets the overlay eat the drag.
         let hitY = max(0, widgetTopY)
         let hitHeight = max(1, canvasSize.height - hitY)
         var edgeCenterXs: [CGFloat] = []
         edgeCenterXs.reserveCapacity(nleTimelineClips.count * 2)
         for clip in nleTimelineClips {
-            let startX = NLEClipStripTimelineLayout.contentX(
-                forFrame: clip.timelineStartFrame,
+            let geometry = NLEClipStripTimelineLayout.clipGeometry(
+                startFrame: clip.timelineStartFrame,
+                endFrame: clip.timelineEndFrame,
                 totalFrames: resolvedTotalFrames,
-                contentWidth: layout.contentWidth,
-                viewportWidth: layout.viewportWidth
-            ) - layout.contentOffsetX
-            let endX = NLEClipStripTimelineLayout.contentX(
-                forFrame: clip.timelineEndFrame,
-                totalFrames: resolvedTotalFrames,
-                contentWidth: layout.contentWidth,
-                viewportWidth: layout.viewportWidth
-            ) - layout.contentOffsetX
-            edgeCenterXs.append(startX)
-            edgeCenterXs.append(endX)
+                layout: layout
+            )
+            edgeCenterXs.append(geometry.startX + layout.contentOffsetX)
+            edgeCenterXs.append(geometry.endX + layout.contentOffsetX)
         }
-        return edgeCenterXs.compactMap { centerX in
+        let rects: [CGRect] = edgeCenterXs.compactMap { centerX in
             let rect = CGRect(
                 x: centerX - hitSize / 2,
                 y: hitY,
@@ -619,6 +626,7 @@ struct WaveformPanelView: View {
             }
             return rect
         }
+        return rects
     }
 
     // MARK: - Clip-boundary trim ghost (owner 2026-07-11)

@@ -7,6 +7,7 @@ struct PhoneVideoOverlayMainMenuButton: View {
     let onOpenFiles: () -> Void
     let onOpenVideo: () -> Void
     let onOpenProjectFile: () -> Void
+    var onImportProjectFile: () -> Void = {}
     var onPresentProjectExport: () -> Void = {}
     let onSave: () -> Void
     let showsFCPXMLMenu: Bool
@@ -32,7 +33,7 @@ struct PhoneVideoOverlayMainMenuButton: View {
         Menu {
             Button(text(AppUIStrings.openFilesMenuTitle, key: "menu.file"), action: onOpenFiles)
             Button(text(AppUIStrings.openVideoMenuTitle, key: "menu.video"), action: onOpenVideo)
-            Button(text(AppUIStrings.openProjectMenuTitle, key: "menu.project"), action: onOpenProjectFile)
+            projectMenu
             Button(text(AppUIStrings.saveMenuTitle, key: "menu.save"), action: onSave)
             if showsFCPXMLMenu {
                 Menu(text(AppUIStrings.fcpxmlExportMenuTitle)) {
@@ -83,6 +84,14 @@ struct PhoneVideoOverlayMainMenuButton: View {
         guard let key else { return appUILocalization.text(source) }
         return appUILocalization.text(key: key, source: source)
     }
+
+    private var projectMenu: some View {
+        Menu(text(AppUIStrings.projectMenuTitle, key: "menu.project")) {
+            Button(text(AppUIStrings.projectMenuExport), action: onPresentProjectExport)
+            Button(text(AppUIStrings.projectMenuImport), action: onImportProjectFile)
+            Button(text(AppUIStrings.projectMenuOpen), action: onOpenProjectFile)
+        }
+    }
 }
 
 struct PhoneBottomMenuBarView: View {
@@ -102,6 +111,7 @@ struct PhoneBottomMenuBarView: View {
     let onOpenFiles: () -> Void
     let onOpenVideo: () -> Void
     let onOpenProjectFile: () -> Void
+    var onImportProjectFile: () -> Void = {}
     var onPresentProjectExport: () -> Void = {}
     let whisperRecognitionMenuState: WhisperRecognitionMenuState
     let showsSTT2CandidateControls: Bool
@@ -323,7 +333,11 @@ struct PhoneBottomMenuBarView: View {
         Menu {
             Button(uiText(AppUIStrings.openFilesMenuTitle, key: MainMenuTranslationKey.file), action: onOpenFiles)
             Button(uiText(AppUIStrings.openVideoMenuTitle, key: MainMenuTranslationKey.video), action: onOpenVideo)
-            Button(uiText(AppUIStrings.openProjectMenuTitle, key: MainMenuTranslationKey.project), action: onOpenProjectFile)
+            Menu(uiText(AppUIStrings.projectMenuTitle, key: MainMenuTranslationKey.project)) {
+                Button(uiText(AppUIStrings.projectMenuExport), action: onPresentProjectExport)
+                Button(uiText(AppUIStrings.projectMenuImport), action: onImportProjectFile)
+                Button(uiText(AppUIStrings.projectMenuOpen), action: onOpenProjectFile)
+            }
             Button(uiText(AppUIStrings.saveMenuTitle, key: MainMenuTranslationKey.save), action: onSaveSRT)
             if showsFCPXMLMenu {
                 Menu(uiText(AppUIStrings.fcpxmlExportMenuTitle)) {

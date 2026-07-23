@@ -1026,6 +1026,13 @@ extension EditorCanvasView {
                     activeSubtitleSelectionMove = nil
                     onOpenProjectFile()
                 },
+                onImportProjectFile: {
+                    cancelVoiceInputPanels()
+                    onStopVoiceScriptAuthoring()
+                    pendingSubtitleSelectionAction = nil
+                    activeSubtitleSelectionMove = nil
+                    onImportProjectFile()
+                },
                 onPresentProjectExport: {
                     cancelVoiceInputPanels()
                     onStopVoiceScriptAuthoring()
@@ -1265,6 +1272,10 @@ extension EditorCanvasView {
             onOpenProjectFile: {
                 preparePhoneMainMenuAction()
                 onOpenProjectFile()
+            },
+            onImportProjectFile: {
+                preparePhoneMainMenuAction()
+                onImportProjectFile()
             },
             onPresentProjectExport: {
                 preparePhoneMainMenuAction()

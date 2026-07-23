@@ -196,7 +196,7 @@ enum HelpContent {
                 ),
                 (
                     imageName: "help_speech_video_analysis_tabs",
-                    description: "영상 분석에는 VAD와 컷분석 두 탭이 있습니다. VAD 시작은 말이 있는 구간을 찾아 파형 위에 붉은 띠로 표시하고, 컷분석 시작은 장면이 바뀌는 컷 경계를 찾습니다."
+                    description: "영상 분석에는 VAD, 컷분석, 화자 인식 세 탭이 있습니다. VAD는 말이 있는 구간을 파형 위에 표시하고, 컷분석은 장면 전환 경계를 찾습니다. 화자 인식은 기기 안에서 자막 구간의 목소리를 최대 3명으로 구분하고 화자가 바뀌는 짧은 대화를 2줄 자막으로 정리합니다."
                 ),
                 (
                     imageName: "help_speech_cut_precision",

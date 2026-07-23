@@ -100,10 +100,12 @@ struct EditorCanvasView: View {
     let autoCutBoundaryDuringVADEnabled: Bool
     let subtitleAutoSnapToCutEnabled: Bool
     let clipAnalysisProgress: Double?
+    let speakerDiarizationProgress: Double?
     let onChangeClipAnalysisPrecision: (Int) -> Void
     let onChangeAutoCutBoundaryDuringVAD: (Bool) -> Void
     let onChangeSubtitleAutoSnapToCut: (Bool) -> Void
     let onResetNLETimelineForFreshVAD: () -> Void
+    let onStartSpeakerDiarization: () -> Void
     let onSelectSubtitle: (UUID) -> Void
     let onSelectSubtitleWithPlayhead: (UUID, Int?) -> Void
     let onAssignNextSpeaker: (UUID, Int?, Int?) -> Void
@@ -168,6 +170,7 @@ struct EditorCanvasView: View {
     let onOpenFiles: () -> Void
     let onOpenVideo: () -> Void
     let onOpenProjectFile: () -> Void
+    var onImportProjectFile: () -> Void = {}
     var onPresentProjectExport: () -> Void = {}
     let onOpenRecentProject: (RecentProjectEntry) -> Void
     let onJumpBackward: () -> Void

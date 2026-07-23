@@ -10,6 +10,7 @@ struct WaveformVADRunPopupView: View {
     enum Tab: String, CaseIterable {
         case vad
         case cut
+        case speaker
     }
 
     let settings: EditorInterfaceSettings
@@ -19,6 +20,8 @@ struct WaveformVADRunPopupView: View {
     let autoCutEnabled: Bool
     let subtitleAutoSnapEnabled: Bool
     let clipAnalysisProgress: Double?
+    let canStartSpeakerRecognition: Bool
+    let speakerDiarizationProgress: Double?
     /// Apply settings without starting (owner: Apply / Start 분리).
     let onApply: (EditorInterfaceSettings, Bool) -> Void
     /// Apply settings and start the VAD run.
@@ -27,6 +30,7 @@ struct WaveformVADRunPopupView: View {
     let onChangeAutoCut: (Bool) -> Void
     let onChangeSubtitleAutoSnap: (Bool) -> Void
     let onStartClipAnalysis: () -> Void
+    let onStartSpeakerRecognition: () -> Void
     let onDismiss: () -> Void
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -44,12 +48,15 @@ struct WaveformVADRunPopupView: View {
         autoCutEnabled: Bool = false,
         subtitleAutoSnapEnabled: Bool = true,
         clipAnalysisProgress: Double? = nil,
+        canStartSpeakerRecognition: Bool = false,
+        speakerDiarizationProgress: Double? = nil,
         onApply: @escaping (EditorInterfaceSettings, Bool) -> Void = { _, _ in },
         onStart: @escaping (EditorInterfaceSettings, Bool) -> Void,
         onChangePrecision: @escaping (Int) -> Void = { _ in },
         onChangeAutoCut: @escaping (Bool) -> Void = { _ in },
         onChangeSubtitleAutoSnap: @escaping (Bool) -> Void = { _ in },
         onStartClipAnalysis: @escaping () -> Void = {},
+        onStartSpeakerRecognition: @escaping () -> Void = {},
         onDismiss: @escaping () -> Void
     ) {
         let normalized = settings.normalized
@@ -60,12 +67,15 @@ struct WaveformVADRunPopupView: View {
         self.autoCutEnabled = autoCutEnabled
         self.subtitleAutoSnapEnabled = subtitleAutoSnapEnabled
         self.clipAnalysisProgress = clipAnalysisProgress
+        self.canStartSpeakerRecognition = canStartSpeakerRecognition
+        self.speakerDiarizationProgress = speakerDiarizationProgress
         self.onApply = onApply
         self.onStart = onStart
         self.onChangePrecision = onChangePrecision
         self.onChangeAutoCut = onChangeAutoCut
         self.onChangeSubtitleAutoSnap = onChangeSubtitleAutoSnap
         self.onStartClipAnalysis = onStartClipAnalysis
+        self.onStartSpeakerRecognition = onStartSpeakerRecognition
         self.onDismiss = onDismiss
         _draftPresetLevel = State(initialValue: normalized.waveformVADPresetLevel)
         _draftNoiseSuppressionEnabled = State(initialValue: normalized.waveformVADNoiseSuppressionEnabled)
@@ -105,6 +115,8 @@ struct WaveformVADRunPopupView: View {
                     vadTab
                 case .cut:
                     cutTab
+                case .speaker:
+                    speakerTab
                 }
                 Spacer(minLength: 0)
             }
@@ -146,6 +158,7 @@ struct WaveformVADRunPopupView: View {
         HStack(spacing: 8) {
             tabButton(title: "VAD", tab: .vad, accessibilityID: "button.video_analysis.tab.vad")
             tabButton(title: uiText(AppUIStrings.videoAnalysisCutTabTitle), tab: .cut, accessibilityID: "button.video_analysis.tab.cut")
+            tabButton(title: uiText(AppUIStrings.videoAnalysisSpeakerTabTitle), tab: .speaker, accessibilityID: "button.video_analysis.tab.speaker")
         }
     }
 
@@ -396,6 +409,87 @@ struct WaveformVADRunPopupView: View {
                 onStartClipAnalysis()
             }
         }
+    }
+
+    // MARK: - Speaker recognition tab
+
+    private var speakerTab: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(uiText(AppUIStrings.speakerRecognitionSectionTitle))
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                Text(uiText(AppUIStrings.speakerRecognitionSectionDetail))
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(10)
+            .background(editorInterfaceSettings.palette.panelBackgroundAlt)
+            .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(uiText(AppUIStrings.speakerRecognitionPrivacyDetail))
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !canStartSpeakerRecognition {
+                    Text(uiText(AppUIStrings.speakerRecognitionNeedsSubtitlesDetail))
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(editorInterfaceSettings.palette.accentWarning)
+                }
+            }
+            .padding(10)
+            .background(editorInterfaceSettings.palette.panelBackgroundAlt)
+            .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+
+            if let progress = speakerDiarizationProgress {
+                speakerProgressRow(progress: progress)
+            }
+            HStack(spacing: 8) {
+                Spacer(minLength: 0)
+                footerButton(
+                    title: speakerDiarizationProgress == nil
+                        ? uiText(AppUIStrings.speakerRecognitionStartButtonTitle)
+                        : uiText(AppUIStrings.speakerRecognitionAnalyzingTitle),
+                    accessibilityID: "button.video_analysis.speaker_recognition",
+                    isProminent: true,
+                    isEnabled: canStartSpeakerRecognition && speakerDiarizationProgress == nil
+                ) {
+                    guard canStartSpeakerRecognition,
+                          speakerDiarizationProgress == nil else { return }
+                    onStartSpeakerRecognition()
+                }
+            }
+        }
+    }
+
+    private func speakerProgressRow(progress: Double) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(uiText(AppUIStrings.speakerRecognitionAnalyzingTitle))
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                Spacer()
+                Text("\(Int((progress * 100).rounded()))%")
+                    .font(.system(size: 12, weight: .bold, design: .monospaced))
+                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+            }
+            GeometryReader { geometry in
+                ZStack(alignment: .leading) {
+                    Rectangle().fill(editorInterfaceSettings.palette.subtleControlFill)
+                    Rectangle()
+                        .fill(editorInterfaceSettings.palette.accentPrimaryStrongFill)
+                        .frame(width: max(0, min(1, progress)) * geometry.size.width)
+                }
+            }
+            .frame(height: 8)
+            .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+        }
+        .padding(10)
+        .background(editorInterfaceSettings.palette.panelBackgroundAlt)
+        .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+        .accessibilityIdentifier("progress.speaker_recognition")
     }
 
     // MARK: - Shared controls

@@ -131,8 +131,15 @@
 
 /* Video analysis popup (KPD-091 localization sweep) */
 "Video Analysis" = "영상 분석";
-"Run speech (VAD) and video cut analysis in one place." = "음성(VAD)과 영상 컷 분석을 한곳에서 실행합니다.";
+"Run speech, cut, and speaker analysis in one place." = "음성, 컷, 화자 분석을 한곳에서 실행합니다.";
 "Cut Analysis" = "컷 분석";
+"Speaker Recognition" = "화자 인식";
+"On-Device Speaker Recognition" = "기기 내 화자 인식";
+"Groups voices as Speaker 1, Speaker 2, and Speaker 3. Adjacent speaker turns become two-line dialogue captions." = "목소리를 화자 1, 화자 2, 화자 3으로 구분합니다. 서로 다른 화자의 연속 대사는 두 줄 대화 자막으로 만듭니다.";
+"Runs locally without a downloaded speaker model or cloud upload. It separates voices but does not identify real people." = "화자 모델 다운로드나 클라우드 업로드 없이 기기에서 실행됩니다. 목소리를 구분하지만 실제 인물을 식별하지는 않습니다.";
+"Create or load subtitles first." = "먼저 자막을 만들거나 불러오세요.";
+"Start Speaker Recognition" = "화자 인식 시작";
+"Recognizing Speakers…" = "화자 인식 중…";
 "Start Fresh (Full Reset)" = "새로 시작 (전체 초기화)";
 "Clears existing cut splits and re-detects from scratch." = "기존 컷 분할을 초기화하고 처음부터 다시 검출합니다.";
 "Keeps existing cut splits and only adds new boundaries." = "기존 컷 분할을 유지하고 새 경계만 추가합니다.";

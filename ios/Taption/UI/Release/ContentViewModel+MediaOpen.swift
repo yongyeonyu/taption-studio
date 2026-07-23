@@ -731,6 +731,7 @@ extension ContentViewModel {
         func startMetadataLoad(from asset: AVAsset, requestID: UUID, sourceName: String) {
             metadataLoadTask?.cancel()
             cancelBackgroundCutBoundaryDetection(reason: "metadata_load_started")
+            cancelSpeakerDiarization(reason: "metadata_load_started")
             metadataLoadTask = Task { [weak self] in
                 try? await Task.sleep(nanoseconds: VideoPreviewPerformancePolicy.deferredMetadataLoadDelayNanoseconds)
                 guard !Task.isCancelled else { return }

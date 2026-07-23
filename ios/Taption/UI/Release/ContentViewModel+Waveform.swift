@@ -50,6 +50,7 @@ extension ContentViewModel {
                 stopWhisperRecognition()
             }
             cancelBackgroundCutBoundaryDetection(reason: "continued_processing_expired")
+            cancelSpeakerDiarization(reason: "continued_processing_expired")
             cancelWaveformLoad(resetState: false)
             logAutomation(
                 "continued_analysis_runtime_cancelled_after_expiration",

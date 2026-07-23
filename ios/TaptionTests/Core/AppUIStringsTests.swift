@@ -335,6 +335,14 @@ struct AppUIStringsTests {
         #expect(AppUIStrings.fcpxmlExportPhotosUnsupportedMessage.contains("Files video"))
     }
 
+    @Test func projectMenuKeepsOwnerRequestedOrder() {
+        #expect(AppUIStrings.projectMenuItems == [
+            "Export Project",
+            "Import Project",
+            "Open Project"
+        ])
+    }
+
     @Test func voiceBoundaryStringsStayEnglishAndActionable() {
         #expect(AppUIStrings.voiceMenuTitle == "Voice")
         #expect(AppUIStrings.voiceSegmentPanelTitle == "Voice")

@@ -591,6 +591,7 @@ struct ContentView: View {
             autoCutBoundaryDuringVADEnabled: model.autoCutBoundaryDuringVADEnabled,
             subtitleAutoSnapToCutEnabled: model.subtitleAutoSnapToCutEnabled,
             clipAnalysisProgress: model.clipAnalysisProgress,
+            speakerDiarizationProgress: model.speakerDiarizationProgress,
             onChangeClipAnalysisPrecision: { step in
                 model.updateClipAnalysisPrecisionStep(step)
             },
@@ -602,6 +603,9 @@ struct ContentView: View {
             },
             onResetNLETimelineForFreshVAD: {
                 _ = model.resetNLETimelineToSingleClipForFreshVAD()
+            },
+            onStartSpeakerDiarization: {
+                model.startSpeakerDiarization()
             },
             onSelectSubtitle: { segmentID in
                 model.selectSubtitle(segmentID)
@@ -723,6 +727,7 @@ struct ContentView: View {
                 }
             },
             onOpenProjectFile: { model.presentProjectBrowser() },
+            onImportProjectFile: { model.presentProjectFilePicker() },
             onPresentProjectExport: { model.presentProjectExportPopup() },
             onOpenRecentProject: { entry in
                 model.openRecentProject(entry)

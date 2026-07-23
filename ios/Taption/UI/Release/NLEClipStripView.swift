@@ -44,7 +44,7 @@ enum NLEClipStripRenderWindow {
 
 struct NLEClipStripView: View {
     static let height: CGFloat = 34
-    private static let selectedMinimumWidth: CGFloat = 148
+    nonisolated static let selectedMinimumWidth: CGFloat = 148
     private static let moveDragMinimumDistance: CGFloat = 22
     private static let moveDragMinimumTranslation: CGFloat = 32
 
@@ -202,7 +202,10 @@ struct NLEClipStripView: View {
             layout: layout
         )
         let visualWidth = geometry.visualWidth
-        let hitWidth = max(block.isSelected ? Self.selectedMinimumWidth : 22, visualWidth)
+        let hitWidth = Self.interactionWidth(
+            visualWidth: visualWidth,
+            isSelected: block.isSelected
+        )
         return ZStack(alignment: .top) {
             Button {
                 onSelectClip(block.id)
@@ -243,10 +246,11 @@ struct NLEClipStripView: View {
                 isSelected: block.isSelected,
                 isPlaying: isPlaying
             ) {
-                // Owner 2026-07-21: trim like a subtitle segment — every clip's
-                // arrows are directly draggable (no "tap clip to select first").
-                // The drag freezes the clip's trim context at touch-down and
-                // selects it on release (see clipTrimDragGesture).
+                // Owner 2026-07-23: selection owns trim input. Adjacent clips
+                // share the same seam coordinate, so letting both arrow targets
+                // receive touches makes the later sibling steal the selected
+                // clip's handle. Keep inactive arrows visible for context, but
+                // route tap/drag only to the selected clip.
                 clipTrimDragHandles(
                     blockID: block.id,
                     totalFrames: max(totalFrames, block.timelineEndFrame),
@@ -257,31 +261,39 @@ struct NLEClipStripView: View {
                     height: trimHandleSurfaceHeight,
                     alignment: .center
                 )
-                .zIndex(2)
+                .allowsHitTesting(block.isSelected)
+                .zIndex(block.isSelected ? 3 : 2)
             }
         }
         .frame(width: hitWidth, height: trimHandleSurfaceHeight, alignment: .top)
         .position(x: geometry.centerX, y: trimHandleSurfaceHeight / 2)
     }
 
+    nonisolated static func interactionWidth(
+        visualWidth: CGFloat,
+        isSelected: Bool
+    ) -> CGFloat {
+        max(isSelected ? selectedMinimumWidth : 22, visualWidth)
+    }
+
     private func clipTrimDragHandles(blockID: String, totalFrames: Int, visualWidth: CGFloat) -> some View {
-        HStack(spacing: 0) {
+        ZStack(alignment: .topLeading) {
             clipTrimDragHandle(blockID: blockID, edge: .leading, totalFrames: totalFrames)
-            Spacer(minLength: 0)
+                .position(x: 0, y: trimHandleSurfaceHeight / 2)
             clipTrimDragHandle(blockID: blockID, edge: .trailing, totalFrames: totalFrames)
+                .position(x: visualWidth, y: trimHandleSurfaceHeight / 2)
         }
         .frame(width: visualWidth, height: trimHandleSurfaceHeight, alignment: .center)
-        .padding(.horizontal, 1)
     }
 
     private func clipTrimInactiveHandles(visualWidth: CGFloat) -> some View {
-        HStack(spacing: 0) {
+        ZStack(alignment: .topLeading) {
             NLEClipTrimArrowHandleView(edge: .leading, phase: .inactive)
-            Spacer(minLength: 0)
+                .position(x: 0, y: trimHandleSurfaceHeight / 2)
             NLEClipTrimArrowHandleView(edge: .trailing, phase: .inactive)
+                .position(x: visualWidth, y: trimHandleSurfaceHeight / 2)
         }
         .frame(width: visualWidth, height: trimHandleSurfaceHeight, alignment: .center)
-        .padding(.horizontal, 1)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
@@ -298,11 +310,21 @@ struct NLEClipStripView: View {
         )
             .contentShape(Rectangle())
             .highPriorityGesture(clipTrimDragGesture(blockID: blockID, edge: edge, totalFrames: totalFrames))
+            // The clip body and the global timeline both own tap/scrub
+            // recognizers. A simultaneous handle tap can therefore lose to
+            // those ancestors even though XCUI hit-tests this exact arrow.
+            // Keep both trim interactions above the surrounding timeline:
+            // a stationary touch arms, while movement lets the drag recognizer
+            // take over and commit the trim.
             .simultaneousGesture(clipTrimMergeProposalGesture(edge: edge, totalFrames: totalFrames))
             .simultaneousGesture(clipPreviousGapDoubleTapGesture(edge: edge))
             .accessibilityLabel(edge == .leading ? "Trim clip leading edge" : "Trim clip trailing edge")
             .accessibilityValue(trimPhase.accessibilityValue)
-            .accessibilityIdentifier(edge == .leading ? "handle.nle_clip.leading.trim" : "handle.nle_clip.trailing.trim")
+            .accessibilityIdentifier(
+                edge == .leading
+                    ? "handle.nle_clip.\(blockID).leading.trim"
+                    : "handle.nle_clip.\(blockID).trailing.trim"
+            )
     }
 
     private func clipMoveDragGesture(
@@ -334,9 +356,10 @@ struct NLEClipStripView: View {
         edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
         totalFrames: Int
     ) -> some Gesture {
-        DragGesture(minimumDistance: 2, coordinateSpace: .named(dragCoordinateSpaceName))
+        DragGesture(minimumDistance: 0, coordinateSpace: .named(dragCoordinateSpaceName))
             .onChanged { value in
                 guard activeTrimLongPressEdge != edge else { return }
+                guard abs(value.translation.width) >= 2 else { return }
                 if activeTrimRawTranslationX == nil {
                     activeTrimConsumedContentOffsetDelta = 0
                     // rev430 atomic F: freeze the dragged clip's availability +
@@ -349,6 +372,15 @@ struct NLEClipStripView: View {
                     // focus/seek, so it is deferred to the single release commit;
                     // mid-drag mutates only the local ghost preview.
                     activeTrimContext = resolveClipTrimContext(blockID, edge)
+                    AutomationLogger.shared.log(
+                        "nle_clip_trim_gesture_started",
+                        fields: [
+                            "clip_id": .string(blockID),
+                            "edge": .string("\(edge)"),
+                            "context_available": .bool(activeTrimContext != nil),
+                            "status": .string(activeTrimContext == nil ? "unavailable" : "ok")
+                        ]
+                    )
                 }
                 activeTrimRawTranslationX = value.translation.width
                 activeTrimDragViewportX = value.location.x
@@ -360,6 +392,10 @@ struct NLEClipStripView: View {
                 updateClipTrimEdgeAutoScrollSession(dragScreenX: value.location.x)
             }
             .onEnded { value in
+                if abs(value.translation.width) < 2 {
+                    armClipTrimHandle(edge: edge)
+                    return
+                }
                 let effectiveTranslationX = effectiveClipTrimTranslation(value.translation.width)
                 if activeTrimLongPressEdge != edge {
                     logClipTrimGhostCommit(
@@ -379,17 +415,23 @@ struct NLEClipStripView: View {
             }
     }
 
-    private func clipTrimArmTapGesture(
+    private func armClipTrimHandle(
         edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge
-    ) -> some Gesture {
-        TapGesture()
-            .onEnded {
-                let output = NLEClipTrimStagedInteractionPolicy.arm(
-                    edge: edge,
-                    isAvailable: clipTrimEdgeIsAvailable(edge)
-                )
-                activeTrimInteractionState = output.state
-            }
+    ) {
+        let isAvailable = clipTrimEdgeIsAvailable(edge)
+        let output = NLEClipTrimStagedInteractionPolicy.arm(
+            edge: edge,
+            isAvailable: isAvailable
+        )
+        activeTrimInteractionState = output.state
+        AutomationLogger.shared.log(
+            "nle_clip_trim_handle_armed",
+            fields: [
+                "edge": .string("\(edge)"),
+                "is_available": .bool(isAvailable),
+                "status": .string(output.state == .inactive ? "unavailable" : "ok")
+            ]
+        )
     }
 
     private func clipPreviousGapDoubleTapGesture(

@@ -429,6 +429,7 @@ extension ContentViewModel {
             assetState: assetState,
             projectUserSettings: projectUserSettings,
             projectAssetStateWasReset: false,
+            persistsSourceProject: true,
             isFastPath: true
         )
     }

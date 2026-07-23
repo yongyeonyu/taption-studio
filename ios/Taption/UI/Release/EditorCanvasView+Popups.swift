@@ -1165,6 +1165,11 @@ extension EditorCanvasView {
                     autoCutEnabled: autoCutBoundaryDuringVADEnabled,
                     subtitleAutoSnapEnabled: subtitleAutoSnapToCutEnabled,
                     clipAnalysisProgress: clipAnalysisProgress,
+                    canStartSpeakerRecognition: isVideoLoaded && timelineSubtitles.contains {
+                        !$0.isGap
+                            && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    },
+                    speakerDiarizationProgress: speakerDiarizationProgress,
                     onApply: { settings, startFresh in
                         onApplyEditorInterfaceSettings(settings)
                         if startFresh {
@@ -1189,6 +1194,10 @@ extension EditorCanvasView {
                         // subtitle editing continues; the bottom-menu button turns
                         // blue while running and reopening shows live progress.
                         onStartVideoClipAnalysis()
+                        isWaveformVADPopupPresented = false
+                    },
+                    onStartSpeakerRecognition: {
+                        onStartSpeakerDiarization()
                         isWaveformVADPopupPresented = false
                     },
                     onDismiss: {

@@ -27,6 +27,8 @@ enum AppUIStrings {
     static let projectMenuCancel = "Cancel"
     static let projectMenuImport = "Import Project"
     static let projectMenuExport = "Export Project"
+    static let projectMenuOpen = "Open Project"
+    static let projectMenuItems = [projectMenuExport, projectMenuImport, projectMenuOpen]
     static let projectExportPopupTitle = "Export Project"
     static let projectExportLumaTitle = "Export to LumaFusion Project"
     static let projectExportFinalCutTitle = "Export to Final Cut Project"
@@ -105,11 +107,31 @@ enum AppUIStrings {
     static let settingsWaveformHeightTitle = "Waveform Height"
     static let settingsWaveformHeightDetail = "Adjust vertical waveform amplitude without reloading the current media."
     static let settingsWaveformVADTitle = "VAD"
-    /// Bottom-menu label for the combined video-analysis menu (VAD + cut analysis).
+    /// Bottom-menu label for the combined video-analysis menu.
     /// English source; Korean lives in ko.lproj (owner: 영어/한국어 분리 유지).
     static let videoAnalysisMenuTitle = "Video Analysis"
-    static let videoAnalysisPopupSubtitle = "Run speech (VAD) and video cut analysis in one place."
+    static let videoAnalysisPopupSubtitle = "Run speech, cut, and speaker analysis in one place."
     static let videoAnalysisCutTabTitle = "Cut Analysis"
+    static let videoAnalysisSpeakerTabTitle = "Speaker Recognition"
+    static let speakerRecognitionSectionTitle = "On-Device Speaker Recognition"
+    static let speakerRecognitionSectionDetail = "Groups voices as Speaker 1, Speaker 2, and Speaker 3. Adjacent speaker turns become two-line dialogue captions."
+    static let speakerRecognitionPrivacyDetail = "Runs locally without a downloaded speaker model or cloud upload. It separates voices but does not identify real people."
+    static let speakerRecognitionNeedsSubtitlesDetail = "Create or load subtitles first."
+    static let speakerRecognitionStartButtonTitle = "Start Speaker Recognition"
+    static let speakerRecognitionAnalyzingTitle = "Recognizing Speakers…"
+    static let speakerRecognitionStartedMessage = "Speaker recognition started."
+    static let speakerRecognitionCancelledMessage = "Speaker recognition cancelled."
+    static let speakerRecognitionNeedsSubtitlesMessage = "Create or load subtitles before starting speaker recognition."
+    static let speakerRecognitionNeedsAudioMessage = "Load a video with audio before starting speaker recognition."
+    static func speakerRecognitionCompletedMessage(speakerCount: Int, twoLineCount: Int) -> String {
+        "Speaker recognition completed: \(speakerCount) speakers, \(twoLineCount) two-line dialogue captions."
+    }
+    static func speakerRecognitionFailedMessage(_ reason: String) -> String {
+        let trimmed = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty
+            ? "Speaker recognition failed."
+            : "Speaker recognition failed: \(trimmed)"
+    }
     static let vadStartFreshTitle = "Start Fresh (Full Reset)"
     static let vadStartFreshResetDetail = "Clears existing cut splits and re-detects from scratch."
     static let vadStartFreshKeepDetail = "Keeps existing cut splits and only adds new boundaries."
@@ -791,6 +813,10 @@ enum AppUIStrings {
 
     static func projectLoadedMessage(_ name: String, subtitleCount: Int) -> String {
         "Project loaded: \(name) (\(subtitleCount) subtitles)"
+    }
+
+    static func projectImportedWithoutMediaMessage(_ name: String) -> String {
+        "Project imported without media: \(name). Import a LumaFusion package to restore video."
     }
 
     static func projectLoadFailed(_ reason: String) -> String {

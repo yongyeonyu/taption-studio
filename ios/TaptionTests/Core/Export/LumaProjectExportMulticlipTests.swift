@@ -118,6 +118,57 @@ struct LumaProjectExportMulticlipTests {
         #expect(clipID(videoClips[0])?.hasSuffix("/SpryClip/p1") == true)
     }
 
+    @Test func generatedPackageReopensWithMediaClipsAndRuntimeTitleSubtitles() throws {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory
+            .appendingPathComponent("LumaImportRoundTrip-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: dir) }
+
+        let videoURL = dir.appendingPathComponent("roundtrip.mov")
+        try Data((0..<4096).map { UInt8($0 % 251) }).write(to: videoURL)
+        let clips = [
+            FinalCutProjectExportClip(
+                fileURL: videoURL,
+                displayName: "First",
+                timelineStart: 0,
+                sourceStart: 1,
+                duration: 2
+            ),
+            FinalCutProjectExportClip(
+                fileURL: videoURL,
+                displayName: "Second",
+                timelineStart: 2,
+                sourceStart: 6,
+                duration: 3
+            )
+        ]
+        let subtitles = [
+            SubtitleSegment(index: 1, start: 0.5, end: 1.5, text: "Hello Luma"),
+            SubtitleSegment(index: 2, start: 3, end: 4.5, text: "Second title")
+        ]
+        let packageURL = try #require(
+            LumaProjectExport.createNewProjectPackage(
+                video: video(fileURL: videoURL),
+                subtitles: subtitles,
+                styleSettings: SubtitleStyleSettings(),
+                outputDirectoryURL: dir,
+                clips: clips
+            ).first
+        )
+
+        let reopened = try LumaFusionProjectImport.load(from: packageURL)
+
+        #expect(reopened.clips.count == 2)
+        #expect(reopened.clips.map(\.timelineStartFrame) == [0, 60])
+        #expect(reopened.clips.map(\.sourceStartFrame) == [30, 180])
+        #expect(reopened.clips.allSatisfy { clip in
+            guard let sourceURL = clip.sourceURL else { return false }
+            return fm.fileExists(atPath: sourceURL.path)
+        })
+        #expect(reopened.subtitles.map(\.text) == ["Hello Luma", "Second title"])
+    }
+
     // MARK: - JSON navigation helpers
 
     private func track(in archive: [String: Any], trackIDSuffix: String) -> [String: Any]? {

@@ -8,6 +8,7 @@ nonisolated enum ContinuedAnalysisComponent: String, CaseIterable, Hashable, Sen
     case autoCaption = "auto_caption"
     case vad = "vad"
     case videoCutAnalysis = "video_cut_analysis"
+    case speakerDiarization = "speaker_diarization"
 
     var displayTitle: String {
         switch self {
@@ -17,6 +18,8 @@ nonisolated enum ContinuedAnalysisComponent: String, CaseIterable, Hashable, Sen
             return "Clip Analysis"
         case .autoCaption:
             return "Auto Caption"
+        case .speakerDiarization:
+            return "Speaker Recognition"
         }
     }
 
@@ -28,6 +31,8 @@ nonisolated enum ContinuedAnalysisComponent: String, CaseIterable, Hashable, Sen
             return 1
         case .autoCaption:
             return 2
+        case .speakerDiarization:
+            return 3
         }
     }
 
