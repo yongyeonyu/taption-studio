@@ -310,4 +310,79 @@ struct NLESubtitleTrimSyncTests {
             #expect(abs(segment.end - t(expectedStartFrame + 10)) < 0.001)
         }
     }
+
+    @Test func thirtyMinuteThousandSubtitleTrimUsesStableClipIdentity() {
+        let clipFrames = 180
+        let clipCount = 300
+        let trimmedClipIndex = clipCount / 2
+        let mediaFrames = clipFrames * clipCount
+        let previous = (0..<clipCount).map { index in
+            clip(
+                "clip-\(index)",
+                tl: index * clipFrames,
+                src: index * clipFrames,
+                frames: clipFrames,
+                instance: "thirty-minute-source",
+                sourceMediaFrameCount: mediaFrames
+            )
+        }
+        let updated = (0..<clipCount).map { index in
+            let timelineStart = index * clipFrames + (index > trimmedClipIndex ? -1 : 0)
+            let frameCount = index == trimmedClipIndex ? clipFrames - 1 : clipFrames
+            return clip(
+                "clip-\(index)",
+                tl: timelineStart,
+                src: index * clipFrames,
+                frames: frameCount,
+                instance: "thirty-minute-source",
+                sourceMediaFrameCount: mediaFrames
+            )
+        }
+        let subtitles = (0..<1_000).map { cueIndex -> SubtitleSegment in
+            let sourceClipIndex = cueIndex % clipCount
+            let localSlot = cueIndex / clipCount
+            let startFrame = sourceClipIndex * clipFrames + 10 + localSlot * 35
+            return SubtitleSegment(
+                index: cueIndex + 1,
+                start: t(startFrame),
+                end: t(startFrame + 10),
+                text: "\(sourceClipIndex):\(localSlot)"
+            )
+        }
+        .sorted { $0.start < $1.start }
+
+        var result: [SubtitleSegment] = []
+        var samplesMS: [Double] = []
+        for _ in 0..<12 {
+            let started = ProcessInfo.processInfo.systemUptime
+            result = NLESubtitleTrimSync.recomputedSubtitles(
+                previousClips: previous,
+                updatedClips: updated,
+                subtitles: subtitles,
+                fps: fps
+            )
+            samplesMS.append(
+                (ProcessInfo.processInfo.systemUptime - started) * 1_000
+            )
+        }
+        let sortedSamples = samplesMS.sorted()
+        print(
+            "NLESubtitleTrimSyncTests.thirtyMinuteThousandSubtitleTrim"
+                + " p50_ms=\(sortedSamples[sortedSamples.count / 2])"
+                + " p95_ms=\(sortedSamples.last ?? 0)"
+        )
+
+        #expect(result.count == subtitles.count)
+        #expect(Set(result.map(\.id)) == Set(subtitles.map(\.id)))
+        for segment in result {
+            let parts = segment.text.split(separator: ":")
+            let sourceClipIndex = Int(parts[0])!
+            let localSlot = Int(parts[1])!
+            let rippleOffset = sourceClipIndex > trimmedClipIndex ? -1 : 0
+            let expectedStartFrame =
+                sourceClipIndex * clipFrames + 10 + localSlot * 35 + rippleOffset
+            #expect(abs(segment.start - t(expectedStartFrame)) < 0.001)
+            #expect(abs(segment.end - t(expectedStartFrame + 10)) < 0.001)
+        }
+    }
 }

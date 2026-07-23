@@ -69,6 +69,9 @@
 - Detects pure same-track clip reorder and maps each owned subtitle slice
   directly from the old clip ID to its new timeline start, bypassing the
   general source-lineage interval index while preserving split semantics.
+- Uses the same direct clip-ID placement for stable-order trim/ripple commits,
+  so a one-frame trim no longer rebuilds the 300-clip source-space index before
+  remapping the 1,000-subtitle fixture.
 - Indexes clip timeline/source intervals once per edit, caches source FPS
   normalization and reuses one exact rational frame rate for all 1,000 captions.
   Trim, cut, join and move remapping avoids 300-by-1,000 filtering, per-caption
@@ -108,6 +111,10 @@
   failures or skips, covering diagnostics durability, scrub telemetry,
   selection deferral, viewport mapping, zoom policy and retained playback
   rendering.
+- The focused source-anchored clip/subtitle synchronization suite passes
+  `11/11` tests with no failures or skips. Its 30-minute, 300-clip,
+  1,000-subtitle stable-ID trim case completes 12 exact remaps in `0.025 s`
+  total on the iPad Pro 11-inch (M5) simulator test process.
 - The full connected-iPad zoom-button sweep passes `44/44` scales. Worst warm
   input-to-leaf p95 is `4.66 ms` against the `8.333 ms` one-frame budget and
   worst max is `8.18 ms`. Every row disables fixed-center fallback, moves the

@@ -39,11 +39,13 @@ nonisolated enum NLESubtitleTrimSync {
             return Double(frame) * frameRateDenominator / frameRateNumerator
         }
         let previousTimelineIndex = TimelineClipIntervalIndex(clips: previousClips)
-        let hasClipOrderChange =
-            previousClips.count == updatedClips.count
-            && zip(previousClips, updatedClips).contains {
-                $0.0.id != $0.1.id
+        let hasMatchingClipCount = previousClips.count == updatedClips.count
+        let hasStableClipOrder =
+            hasMatchingClipCount
+            && zip(previousClips, updatedClips).allSatisfy {
+                $0.0.id == $0.1.id
             }
+        let hasClipOrderChange = hasMatchingClipCount && !hasStableClipOrder
         var isPureClipReorder = false
         if hasClipOrderChange {
             let previousByID = Dictionary(
@@ -60,17 +62,22 @@ nonisolated enum NLESubtitleTrimSync {
                 isPureClipReorder = true
             }
         }
-        let pureReorderUpdatedClipByID: [String: AISSProjectMappedClip]? =
-            isPureClipReorder
+        // A trim keeps the clip IDs in the same order and only changes source /
+        // timeline bounds. A pure reorder keeps each clip's source bounds. Both
+        // cases can place subtitle slices directly by ID, avoiding construction
+        // of the richer source-space interval index for all 300 clips on every
+        // edit commit.
+        let directUpdatedClipByID: [String: AISSProjectMappedClip]? =
+            hasStableClipOrder || isPureClipReorder
                 ? Dictionary(uniqueKeysWithValues: updatedClips.map { ($0.id, $0) })
                 : nil
-        let updatedSourceIndex: SourceClipIntervalIndex? =
-            isPureClipReorder
-                ? nil
-                : SourceClipIntervalIndex(
+        let fallbackSourceIndex: SourceClipIntervalIndex? =
+            directUpdatedClipByID == nil
+                ? SourceClipIntervalIndex(
                     previousClips: previousClips,
                     updatedClips: updatedClips
                 )
+                : nil
 
         var recomputed: [SubtitleSegment] = []
         recomputed.reserveCapacity(subtitles.count)
@@ -112,7 +119,7 @@ nonisolated enum NLESubtitleTrimSync {
                 // allocating an anchor, filtered clip array and placement array
                 // for each of 1,000 rows. The math is identical to
                 // `NLESubtitleClipSync.placements`.
-                if let updated = pureReorderUpdatedClipByID?[previous.id] {
+                if let updated = directUpdatedClipByID?[previous.id] {
                     let visibleStart = max(sourceStart, updated.sourceStartFrame)
                     let visibleEnd = min(sourceEnd, updated.sourceEndFrame)
                     if visibleStart < visibleEnd {
@@ -133,7 +140,7 @@ nonisolated enum NLESubtitleTrimSync {
                         )
                     }
                 } else {
-                    updatedSourceIndex?.forEachOverlapping(
+                    fallbackSourceIndex?.forEachOverlapping(
                         sourceStartFrame: sourceStart,
                         sourceEndFrame: sourceEnd,
                         owner: previous
