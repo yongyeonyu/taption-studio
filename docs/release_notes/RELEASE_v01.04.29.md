@@ -1,8 +1,8 @@
-# Taption 01.04.28 (460)
+# Taption 01.04.29 (461)
 
-- Release app version: `01.04.28`
-- Document version: `01.04.28-ios`
-- App build number: `460`
+- Release app version: `01.04.29`
+- Document version: `01.04.29-ios`
+- App build number: `461`
 
 ## Main-thread-free diagnostics during 120 Hz editing
 
@@ -102,51 +102,21 @@
 
 ## Validation
 
-- Version validation and the generic iOS build pass for `01.04.28 (460)`.
-  Connected-iPad install, launch and installed-version readback confirm the
-  same version and build.
+- Version validation and the generic iOS build pass for `01.04.29 (461)`.
 - The local performance fixture check passes with a 30-minute video and exactly
   1,000 parsed SRT cues.
-- The focused simulator regression bundle passes `200/200` tests with no
-  failures or skips, covering diagnostics durability, scrub telemetry,
-  selection deferral, viewport mapping, zoom policy and retained playback
-  rendering.
-- The focused source-anchored clip/subtitle synchronization suite passes
-  `11/11` tests with no failures or skips. Its 30-minute, 300-clip,
-  1,000-subtitle stable-ID trim case completes 12 exact remaps in `0.025 s`
-  total on the iPad Pro 11-inch (M5) simulator test process.
-- The full connected-iPad zoom-button sweep passes `44/44` scales. Worst warm
-  input-to-leaf p95 is `4.66 ms` against the `8.333 ms` one-frame budget and
-  worst max is `8.18 ms`. Every row disables fixed-center fallback, moves the
-  retained playhead at least `512 px`, preserves monotonic motion with zero
-  blank ticks, matches the exact release frame and publishes no selected
-  subtitle, selected clip or root scrub state during the drag.
-- Across all 44 stages, synchronous request-wall p95 improves from a
-  `0.79 ms` median and `0.99 ms` worst value to `0.51/0.65 ms`. The worst
-  one-off request falls from `16.33` to `2.33 ms`. At the former highest-cost
-  `14%` stage, zoom-in p95/max changes from `0.88/16.33` to `0.56/0.57 ms`;
-  zoom-out changes from `0.78/0.99` to `0.54/0.55 ms`.
-- The connected-iPad `0%` zoom-in and zoom-out rows report input-to-leaf p95
-  `4.61/4.66 ms`; their request-wall p95 values are `0.65/0.56 ms`.
-- The display reports a `120` maximum FPS and nominal thermal state. Across the
-  44 rows there are `44` inferred over-budget intervals, one per stage; worst
-  display-interval p95/max are `8.37/16.53 ms`. Peak process CPU is `112.1%`
-  and peak resident memory is `284.69 MiB`. CPU was intentionally not capped,
-  thermal state remained nominal, and this evidence is not a continuous
-  zero-drop 120 Hz claim.
-- Connected-iPad AVPlayer playback over the same fixture advances from frame
-  `0` to `474` during the requested 16 seconds with 1,000 parsed subtitles,
-  zero reported anomalies and status `ok`.
-- The physical-iPad zoomed waveform XCUITest passes `1/1`. An injected
-  two-finger pinch leaves fit-to-view at viewport `0–54%`; six stepped drags
-  advance monotonically through frames `31, 48, 64, 81, 97, 114`. Visible playhead X
-  values `367.5, 549.5, 720.5, 902.5, 1074, 1255.5` track the corresponding
-  touch X values `368.82, 546.4, 723.98, 901.56, 1079.14, 1256.72` within
-  `5.14 px`. This physical-device automation uses the bundled playable fixture
-  and is separate from both owner-finger proof and the 30-minute,
-  1,000-subtitle performance proof above.
-- The language catalog contains `1,175` editable entries; all have an English
-  base, `758` have authored Korean, and every reserved language remains `N/A`
-  for on-device automatic translation. Generator tests pass `10/10`, catalog
-  drift/source-coverage checks pass, and focused localization/Help tests pass
-  `61/61` with no failures or skips.
+- On the connected iPad Pro 12.9-inch (6th generation), iPadOS `26.5.2`, the
+  focused source-anchored clip/subtitle synchronization suite passes `11/11`
+  tests with no failures or skips. Its 30-minute, 300-clip, 1,000-subtitle
+  stable-ID trim case completes 12 exact remaps in `0.043 s` total.
+- The same physical iPad and candidate run the 30-minute interaction matrix.
+  The clip calculation / next-display input values are: trim `5.36/7.19 ms`,
+  cut `7.16/7.97 ms`, join `8.19/6.50 ms`, and move `6.59/8.24 ms`.
+- The 44-stage zoom sweep preserves direct-touch playhead synchronization,
+  monotonic movement, exact release frames and zero intermediate root-model
+  publications at every scale. Worst warm p95 is `8.24 ms`, including `6.59 ms`
+  at 0% zoom, against the `8.333 ms` one-frame budget.
+- That interaction run is not an overall PASS: it reaches the 300-second host
+  proof timeout before the workflow completion event. The sweep also records a
+  `129.01 ms` worst one-off presentation delay and 22 max-budget failures.
+  These remain active optimization evidence, not a continuous 120 Hz claim.
