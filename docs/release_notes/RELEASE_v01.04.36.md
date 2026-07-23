@@ -180,6 +180,26 @@
 
 ## Validation
 
+- The final selected physical-iPad regression passes `262/262` tests covering
+  clip/subtitle trim and remap, staged clip interaction policy, playback and
+  subtitle synchronization, playhead refresh, timeline gestures, keyboard
+  routing, speaker diarization and the connected-device test console. The
+  result bundle is
+  `ios/Reports/FinalOptimizationRegression-iPad-010436.xcresult`.
+- The final `01.04.36 (468)` physical `interaction_global_drag_performance`
+  plan passes all assertions over the 30-minute / 1,000-subtitle / 300-clip
+  fixture on the 120 Hz iPad. All `44/44` zoom-direction scales pass with no
+  monotonic, blank-frame or release-frame failures; worst warm p95 is
+  `5.17 ms`, worst maximum is `8.25 ms`, and both centered and non-centered
+  real AVPlayer playback advance. The artifact is
+  `ios/Reports/BetaDeviceTest/20260724T-final-global-drag-30m1000-010436/`.
+- A separate final XCUI interaction rerun did not execute product test bodies:
+  Xcode timed out while enabling iPad automation mode in three attempts,
+  including after terminating a stale test process and narrowing to one
+  selector. These bundles report zero passed tests and an infrastructure-level
+  runner-initialization failure, so they are not counted as product failures
+  or passes. The latest bundle is
+  `ios/Reports/FinalOptimizationInteraction-Reorder-XCUI-iPad-010436-r3.xcresult`.
 - Version, editable-language catalog and generic iOS build validation pass for
   `01.04.36 (468)`.
 - Connected-iPad focused speaker and test-console suites pass `40/40` after
