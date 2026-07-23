@@ -774,7 +774,7 @@ extension ContentViewModelTests {
         })
     }
 
-    @Test func selectedNLEClipGapSnapRipplesSubtitlesSpeechRangesAndUndoSnapshot() throws {
+    @Test func selectedNLEClipShortenRipplesClipsSubtitlesSpeechRangesAndUndoSnapshot() throws {
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
             recorder.append(event, fields: fields)
@@ -797,13 +797,15 @@ extension ContentViewModelTests {
         let removedSubtitleID = UUID()
         model.subtitles = [
             SubtitleSegment(index: 1, start: 0.4, end: 0.9, text: "first"),
-            SubtitleSegment(id: removedSubtitleID, index: 2, start: 2.2, end: 2.8, text: "gap"),
-            SubtitleSegment(index: 3, start: 3.2, end: 3.8, text: "selected"),
-            SubtitleSegment(index: 4, start: 5.1, end: 5.5, text: "after selected")
+            SubtitleSegment(index: 2, start: 1.8, end: 2.2, text: "left remainder"),
+            SubtitleSegment(id: removedSubtitleID, index: 3, start: 2.2, end: 2.8, text: "removed"),
+            SubtitleSegment(index: 4, start: 2.8, end: 3.2, text: "right remainder"),
+            SubtitleSegment(index: 5, start: 3.2, end: 3.8, text: "after")
         ]
         model.selectedSubtitleID = removedSubtitleID
         model.waveformSpeechRanges = [
             WaveformSpeechRange(start: 0.5, end: 1.0),
+            WaveformSpeechRange(start: 1.8, end: 2.2),
             WaveformSpeechRange(start: 2.2, end: 2.6),
             WaveformSpeechRange(start: 3.1, end: 3.6),
             WaveformSpeechRange(start: 5.2, end: 5.5)
@@ -811,71 +813,120 @@ extension ContentViewModelTests {
 
         #expect(model.focusNLEClip("clip_0_first"))
         #expect(model.adjustSelectedNLEClip(edge: .trailing, direction: .shorten, frameDelta: 30))
-        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 90])
-        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [60, 150])
-        // A clip-edge trim changes only a real subtitle touching that edge.
-        // The later gap close owns deletion inside the removed timeline gap.
-        #expect(model.subtitles.map(\.text) == ["first", "gap", "selected", "after selected"])
-        #expect(model.focusNLEClip("clip_1_second"))
-
-        #expect(model.closeSelectedNLEClipPreviousGap(source: "test_gap_snap"))
-
         #expect(model.nleTimelineClips.map(\.id) == ["clip_0_first", "clip_1_second"])
         #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 60])
         #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [60, 120])
         #expect(model.nleTimelineClips[1].sourceStartFrame == 0)
         #expect(model.nleTimelineClips[1].sourceEndFrame == 60)
-        #expect(model.selectedNLEClipID == "clip_1_second")
+        #expect(model.selectedNLEClipID == "clip_0_first")
         #expect(model.selectedSubtitleID == nil)
-        #expect(model.subtitles.map(\.text) == ["first", "selected", "after selected"])
-        #expect(model.subtitles.map(\.index) == [1, 2, 3])
-        #expect(abs(model.subtitles[1].start - 2.2) < 0.0001)
-        #expect(abs(model.subtitles[1].end - 2.8) < 0.0001)
-        #expect(abs(model.subtitles[2].start - 5.1) < 0.0001)
+        #expect(model.subtitles.map(\.text) == ["first", "left remainder", "right remainder", "after"])
+        #expect(model.subtitles.map(\.index) == [1, 2, 3, 4])
+        #expect(abs(model.subtitles[1].start - 1.8) < 0.0001)
+        #expect(abs(model.subtitles[1].end - 2.0) < 0.0001)
+        #expect(abs(model.subtitles[2].start - 2.0) < 0.0001)
+        #expect(abs(model.subtitles[2].end - 2.2) < 0.0001)
+        #expect(abs(model.subtitles[3].start - 2.2) < 0.0001)
+        #expect(abs(model.subtitles[3].end - 2.8) < 0.0001)
         #expect(model.waveformSpeechRanges == [
             WaveformSpeechRange(start: 0.5, end: 1.0),
+            WaveformSpeechRange(start: 1.8, end: 2.0),
             WaveformSpeechRange(start: 2.1, end: 2.6),
-            WaveformSpeechRange(start: 5.2, end: 5.5)
+            WaveformSpeechRange(start: 4.2, end: 4.5)
         ])
         #expect(recorder.events.contains { event, fields in
-            event == "nle_clip_gap_snapped"
-                && fields["source"] == .string("test_gap_snap")
-                && fields["clip_id"] == .string("clip_1_second")
-                && fields["previous_clip_id"] == .string("clip_0_first")
-                && fields["removed_gap_start_frame"] == .int(60)
-                && fields["removed_gap_end_frame"] == .int(90)
-                && fields["removed_gap_frame_count"] == .int(30)
+            event == "nle_clip_adjusted"
+                && fields["clip_id"] == .string("clip_0_first")
+                && fields["edge"] == .string("trailing")
+                && fields["direction"] == .string("shorten")
+                && fields["applied_frame_delta"] == .int(30)
+                && fields["subtitle_boundary_sync_outcome"] == .string("ripple")
                 && fields["deleted_subtitle_count"] == .int(1)
-                && fields["shifted_subtitle_count"] == .int(1)
-                && fields["deleted_speech_range_count"] == .int(0)
-                && fields["shifted_speech_range_count"] == .int(1)
+                && fields["shifted_subtitle_count"] == .int(3)
+                && fields["deleted_speech_range_count"] == .int(1)
+                && fields["shifted_speech_range_count"] == .int(3)
                 && fields["vad_reused"] == .bool(true)
                 && hasNonnegativeOperationElapsed(fields)
-                && hasNonnegativeIntegerField("clip_gap_snap_elapsed_ms", in: fields)
+                && hasNonnegativeIntegerField("clip_trim_adjust_elapsed_ms", in: fields)
         })
 
-        // Undo #1 restores the removed timeline gap and its subtitle. The trim
-        // still owns the speech-range removal.
-        #expect(model.undoSubtitleEdit())
-        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 90])
-        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [60, 150])
-        #expect(model.subtitles.map(\.text) == ["first", "gap", "selected", "after selected"])
-        #expect(model.waveformSpeechRanges == [
-            WaveformSpeechRange(start: 0.5, end: 1.0),
-            WaveformSpeechRange(start: 3.1, end: 3.6),
-            WaveformSpeechRange(start: 5.2, end: 5.5)
-        ])
-
-        // Undo #2 → back to the original timeline (trim undone).
+        // The clip, subtitle and VAD ripple is one undoable edit.
         #expect(model.undoSubtitleEdit())
         #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 90])
         #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [90, 150])
-        #expect(model.subtitles.map(\.text) == ["first", "gap", "selected", "after selected"])
+        #expect(model.subtitles.map(\.text) == ["first", "left remainder", "removed", "right remainder", "after"])
         #expect(model.waveformSpeechRanges == [
             WaveformSpeechRange(start: 0.5, end: 1.0),
+            WaveformSpeechRange(start: 1.8, end: 2.2),
             WaveformSpeechRange(start: 2.2, end: 2.6),
             WaveformSpeechRange(start: 3.1, end: 3.6),
             WaveformSpeechRange(start: 5.2, end: 5.5)
+        ])
+    }
+
+    @Test func selectedNLEClipLeadingShortenKeepsClipSnappedAndRipplesSubtitles() throws {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        model.editorInterfaceSettings.enableMagnetSnapping = false
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "First.mov",
+            duration: 3,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Second.mov",
+            duration: 2,
+            fps: 30,
+            resolution: CGSize(width: 1280, height: 720)
+        )
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 0.5, end: 1.0, text: "first"),
+            SubtitleSegment(index: 2, start: 2.8, end: 3.2, text: "left remainder"),
+            SubtitleSegment(index: 3, start: 3.2, end: 3.8, text: "removed"),
+            SubtitleSegment(index: 4, start: 3.8, end: 4.2, text: "right remainder"),
+            SubtitleSegment(index: 5, start: 4.2, end: 4.8, text: "after")
+        ]
+
+        #expect(model.focusNLEClip("clip_1_second"))
+        #expect(model.adjustSelectedNLEClip(edge: .leading, direction: .shorten, frameDelta: 30))
+
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 90])
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [90, 120])
+        #expect(model.nleTimelineClips[1].sourceStartFrame == 30)
+        #expect(model.nleTimelineClips[1].sourceEndFrame == 60)
+        #expect(model.subtitles.map(\.text) == ["first", "left remainder", "right remainder", "after"])
+        #expect(model.subtitles.map(\.index) == [1, 2, 3, 4])
+        #expect(abs(model.subtitles[1].start - 2.8) < 0.0001)
+        #expect(abs(model.subtitles[1].end - 3.0) < 0.0001)
+        #expect(abs(model.subtitles[2].start - 3.0) < 0.0001)
+        #expect(abs(model.subtitles[2].end - 3.2) < 0.0001)
+        #expect(abs(model.subtitles[3].start - 3.2) < 0.0001)
+        #expect(abs(model.subtitles[3].end - 3.8) < 0.0001)
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_clip_adjusted"
+                && fields["clip_id"] == .string("clip_1_second")
+                && fields["edge"] == .string("leading")
+                && fields["direction"] == .string("shorten")
+                && fields["applied_frame_delta"] == .int(30)
+                && fields["subtitle_boundary_sync_outcome"] == .string("ripple")
+                && fields["deleted_subtitle_count"] == .int(1)
+                && fields["shifted_subtitle_count"] == .int(3)
+        })
+
+        #expect(model.undoSubtitleEdit())
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 90])
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [90, 150])
+        #expect(model.subtitles.map(\.text) == [
+            "first",
+            "left remainder",
+            "removed",
+            "right remainder",
+            "after"
         ])
     }
 
@@ -901,8 +952,25 @@ extension ContentViewModelTests {
         )
         #expect(model.focusNLEClip("clip_0_first"))
         #expect(model.adjustSelectedNLEClip(edge: .trailing, direction: .shorten, frameDelta: 30))
-        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 60])
-        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [30, 120])
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 30])
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [30, 90])
+
+        // Simulate an imported timeline that already contains a 30-frame gap.
+        // Shortening no longer creates this state, but explicit gap cleanup must
+        // remain available for persisted/external projects.
+        let secondClip = model.nleTimelineClips[1]
+        model.nleTimelineClips[1] = makeNLESaveClip(
+            id: secondClip.id,
+            order: secondClip.order,
+            sourcePath: "/tmp/Second.mov",
+            startFrame: 60,
+            endFrame: 120,
+            sourceStartFrame: secondClip.sourceStartFrame,
+            sourceEndFrame: secondClip.sourceEndFrame,
+            sourceMediaFrameCount: secondClip.sourceMediaFrameCount,
+            fps: secondClip.fps,
+            sourceInstanceID: secondClip.sourceInstanceID
+        )
 
         // Rows/ranges are added AFTER the trim, so the one in the timeline gap
         // [1.0, 2.0) is owned by no clip: only the gap snap can delete it.
@@ -945,7 +1013,7 @@ extension ContentViewModelTests {
         })
     }
 
-    @Test func selectedNLEClipGapSnapSaveReopenAndBurnedExportMatchClosedTimeline() async throws {
+    @Test func selectedNLEClipRippleTrimSaveReopenAndBurnedExportMatchClosedTimeline() async throws {
         let localProject = makeLocalProjectStore()
         defer { try? FileManager.default.removeItem(at: localProject.directory.deletingLastPathComponent()) }
         let recorder = AutomationEventRecorder()
@@ -1000,13 +1068,11 @@ extension ContentViewModelTests {
 
         #expect(model.focusNLEClip("clip_0_first"))
         #expect(model.adjustSelectedNLEClip(edge: .trailing, direction: .shorten, frameDelta: 10))
-        #expect(model.focusNLEClip("clip_1_second"))
-        #expect(model.closeSelectedNLEClipPreviousGap(source: "test_gap_snap_export"))
         #expect(await waitForAutomationEvent(
             recorder,
             matching: { event, fields in
                 event == "nle_multisource_composition_rebuild_completed" &&
-                    fields["reason"] == .string("clip_gap_snap")
+                    fields["reason"] == .string("clip_adjust")
             }
         ))
 
@@ -1022,7 +1088,7 @@ extension ContentViewModelTests {
         #expect(abs(model.waveformSpeechRanges[1].end - (32.0 / 30.0)) < 0.001)
 
         guard case .runtimeAsset(let runtimeAsset)? = model.burnedSubtitleVideoExportSource else {
-            Issue.record("Expected gap-snapped runtime composition as export source.")
+            Issue.record("Expected ripple-trimmed runtime composition as export source.")
             return
         }
         let exportDuration = try await runtimeAsset.asset.load(.duration).seconds
@@ -1067,7 +1133,7 @@ extension ContentViewModelTests {
         #expect(loaded.mappedFields.clips.map(\.timelineEndFrame) == [20, 50])
         #expect(loaded.mappedFields.clips.map(\.sourceStartFrame) == [0, 0])
         #expect(loaded.mappedFields.clips.map(\.sourceEndFrame) == [20, 30])
-        #expect(loaded.mappedFields.selectedNLEClipID == "clip_1_second")
+        #expect(loaded.mappedFields.selectedNLEClipID == "clip_0_first")
 
         let reopenedRecorder = AutomationEventRecorder()
         let reopened = ContentViewModel(
@@ -1081,7 +1147,7 @@ extension ContentViewModelTests {
         #expect(reopened.nleTimelineClips.map(\.timelineStartFrame) == [0, 20])
         #expect(reopened.nleTimelineClips.map(\.timelineEndFrame) == [20, 50])
         #expect(reopened.nleTimelineClips.map(\.sourceEndFrame) == [20, 30])
-        #expect(reopened.selectedNLEClipID == "clip_1_second")
+        #expect(reopened.selectedNLEClipID == "clip_0_first")
         #expect(reopened.subtitles.map(\.text) == ["first", "selected"])
         #expect(await waitForAutomationEvent(
             reopenedRecorder,
@@ -1197,9 +1263,9 @@ extension ContentViewModelTests {
                 minimumFrameCount: 2
             )
         )
-        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 90, 130])
-        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [90, 120, 140])
-        #expect(model.videoState.currentFrame == 130)
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 90, 120])
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [90, 120, 130])
+        #expect(model.videoState.currentFrame == 120)
         #expect(model.selectedNLEClipAdjustmentAvailability(minimumFrameCount: 2)?.canLengthenLeading == true)
 
         #expect(
@@ -1214,7 +1280,7 @@ extension ContentViewModelTests {
         #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [90, 120, 170])
         #expect(model.nleTimelineClips[2].sourceStartFrame == 0)
         #expect(model.nleTimelineClips[2].sourceEndFrame == 40)
-        #expect(model.videoState.currentFrame == 130)
+        #expect(model.videoState.currentFrame == 120)
         #expect(
             model.adjustSelectedNLEClip(
                 edge: .trailing,
@@ -1432,7 +1498,7 @@ extension ContentViewModelTests {
         #expect(model.videoState.currentFrame == 45)
     }
 
-    @Test func selectedNLEClipTrailingLengthenSnapsClipBoundaryToNextClipBoundary() throws {
+    @Test func selectedNLEClipTrailingLengthenRipplesNextClipWithoutGap() throws {
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
             recorder.append(event, fields: fields)
@@ -1455,7 +1521,8 @@ extension ContentViewModelTests {
             )
         )
 
-        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [60, 120])
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 60])
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [60, 90])
         #expect(
             model.adjustSelectedNLEClip(
                 edge: .trailing,
@@ -1465,17 +1532,18 @@ extension ContentViewModelTests {
             )
         )
 
-        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [90, 120])
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 85])
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [85, 115])
         #expect(recorder.events.contains { event, fields in
             event == "nle_clip_adjusted"
                 && fields["clip_id"] == .string("clip_0_single")
                 && fields["edge"] == .string("trailing")
                 && fields["direction"] == .string("lengthen")
                 && fields["requested_frame_delta"] == .int(25)
-                && fields["applied_frame_delta"] == .int(30)
-                && fields["clip_boundary_snapped"] == .bool(true)
-                && fields["clip_boundary_snap_frame"] == .int(90)
-                && fields["clip_boundary_snap_kind"] == .string("cut_exact")
+                && fields["applied_frame_delta"] == .int(25)
+                && fields["clip_boundary_snapped"] == .bool(false)
+                && fields["clip_boundary_snap_frame"] == .int(-1)
+                && fields["clip_boundary_snap_kind"] == .string("")
         })
     }
 
@@ -1973,11 +2041,11 @@ extension ContentViewModelTests {
             )
         )
 
-        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 90])
-        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [60, 150])
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 60])
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [60, 120])
         #expect(model.waveformSpeechRanges == [
             WaveformSpeechRange(start: 0.5, end: 1.0),
-            WaveformSpeechRange(start: 3.2, end: 3.8)
+            WaveformSpeechRange(start: 2.2, end: 2.8)
         ])
         #expect(model.waveformSpeechRegionLoadState.accessibilityValue == "loaded 2 ranges Reused VAD")
         #expect(recorder.events.contains { event, fields in
@@ -1989,7 +2057,7 @@ extension ContentViewModelTests {
                 && fields["speech_range_count_before"] == .int(3)
                 && fields["speech_range_count_after"] == .int(2)
                 && fields["deleted_speech_range_count"] == .int(1)
-                && fields["shifted_speech_range_count"] == .int(0)
+                && fields["shifted_speech_range_count"] == .int(1)
         })
 
         #expect(model.undoSubtitleEdit())

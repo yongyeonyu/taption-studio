@@ -793,7 +793,10 @@ nonisolated enum NLEMulticlipTimelinePlanner {
             let maximumDelta = max(0, currentFrameCount - minimumFrames)
             appliedDelta = min(requestedFrameDelta, maximumDelta)
             guard appliedDelta > 0 else { return nil }
-            newStart = currentStart + appliedDelta
+            // Ripple-trim the removed head out of the sequence. The selected
+            // clip stays snapped to its previous boundary while its duration
+            // and source range shrink; following clips move left below.
+            newEnd = currentEnd - appliedDelta
         case (.trailing, .shorten):
             guard availability.canShortenTrailing else { return nil }
             let maximumDelta = max(0, currentFrameCount - minimumFrames)
@@ -849,6 +852,14 @@ nonisolated enum NLEMulticlipTimelinePlanner {
             sourceEndFrame: newSourceEndFrame,
             timelineFPS: normalizedFPS
         )
+        if direction == .shorten {
+            updated = rippleShiftingFollowingClips(
+                after: clip,
+                in: updated,
+                by: -appliedDelta,
+                timelineFPS: normalizedFPS
+            )
+        }
         if edge == .leading, direction == .lengthen {
             let insertedFrames = max(0, newEnd - currentEnd)
             if insertedFrames > 0 {
@@ -1429,7 +1440,7 @@ nonisolated enum NLEMulticlipTimelinePlanner {
         by frameDelta: Int,
         timelineFPS: Double
     ) -> [AISSProjectMappedClip] {
-        guard frameDelta > 0 else { return clips }
+        guard frameDelta != 0 else { return clips }
         return clips.map { clip in
             let isSameTimelineTrack =
                 clip.timelineTrackID == sourceClip.timelineTrackID &&

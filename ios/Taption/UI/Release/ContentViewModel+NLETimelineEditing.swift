@@ -183,6 +183,85 @@ extension ContentViewModel {
         )
     }
 
+    func recalculatedSubtitlesAfterRippleTrimmingTimelineRange(
+        deletingStartFrame: Int,
+        deletingEndFrame: Int,
+        from currentSubtitles: [SubtitleSegment],
+        minimumFrameCount: Int = 1
+    ) -> (segments: [SubtitleSegment], removedRealSubtitleCount: Int, shiftedSubtitleCount: Int) {
+        let removedFrames = max(0, deletingEndFrame - deletingStartFrame)
+        guard removedFrames > 0 else {
+            return (currentSubtitles, 0, 0)
+        }
+
+        let fps = FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS)
+        let minimumFrames = max(1, minimumFrameCount)
+        var updated: [SubtitleSegment] = []
+        updated.reserveCapacity(currentSubtitles.count)
+        var removedRealSubtitleCount = 0
+        var shiftedSubtitleCount = 0
+
+        for segment in currentSubtitles {
+            let startFrame = max(
+                0,
+                FrameClockSync.frame(for: segment.start, fps: fps, mode: .nearest)
+            )
+            let endFrame = max(
+                startFrame + 1,
+                FrameClockSync.frame(for: segment.end, fps: fps, mode: .nearest)
+            )
+
+            if endFrame <= deletingStartFrame {
+                updated.append(segment)
+                continue
+            }
+
+            if startFrame >= deletingEndFrame {
+                updated.append(
+                    segment.updatingTiming(
+                        startFrame: max(0, startFrame - removedFrames),
+                        endFrame: max(1, endFrame - removedFrames),
+                        fps: fps
+                    )
+                )
+                shiftedSubtitleCount += 1
+                continue
+            }
+
+            // Collapse the removed timeline interval. A subtitle wholly inside
+            // it disappears; a subtitle crossing either edge keeps only the
+            // surviving duration, and a subtitle spanning both edges shortens
+            // by exactly the removed frame count.
+            let retainedStartFrame = startFrame < deletingStartFrame
+                ? startFrame
+                : deletingStartFrame
+            let retainedEndFrame = endFrame > deletingEndFrame
+                ? endFrame - removedFrames
+                : deletingStartFrame
+            guard retainedEndFrame - retainedStartFrame >= minimumFrames else {
+                if !segment.isGap {
+                    removedRealSubtitleCount += 1
+                }
+                continue
+            }
+
+            updated.append(
+                segment.updatingTiming(
+                    startFrame: retainedStartFrame,
+                    endFrame: retainedEndFrame,
+                    fps: fps
+                )
+            )
+            shiftedSubtitleCount += 1
+        }
+
+        return (
+            SubtitleTimelineRows.renumber(updated),
+            removedRealSubtitleCount,
+            shiftedSubtitleCount
+        )
+    }
+
     func recalculatedSpeechRangesAfterDeletingTimelineRange(
         deletingStartTime: TimeInterval,
         deletingEndTime: TimeInterval,
@@ -212,6 +291,75 @@ extension ContentViewModel {
             }
         }
         return (updated, removedSpeechRangeCount, shiftedSpeechRangeCount)
+    }
+
+    func recalculatedSpeechRangesAfterRippleTrimmingTimelineRange(
+        deletingStartFrame: Int,
+        deletingEndFrame: Int,
+        from currentRanges: [WaveformSpeechRange]
+    ) -> (ranges: [WaveformSpeechRange], removedSpeechRangeCount: Int, shiftedSpeechRangeCount: Int) {
+        let removedFrames = max(0, deletingEndFrame - deletingStartFrame)
+        guard removedFrames > 0 else {
+            return (currentRanges, 0, 0)
+        }
+
+        let fps = FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS)
+        var updated: [WaveformSpeechRange] = []
+        updated.reserveCapacity(currentRanges.count)
+        var removedSpeechRangeCount = 0
+        var shiftedSpeechRangeCount = 0
+
+        for range in currentRanges {
+            let startFrame = max(
+                0,
+                FrameClockSync.frame(for: range.start, fps: fps, mode: .nearest)
+            )
+            let endFrame = max(
+                startFrame + 1,
+                FrameClockSync.frame(for: range.end, fps: fps, mode: .nearest)
+            )
+
+            if endFrame <= deletingStartFrame {
+                updated.append(range)
+                continue
+            }
+
+            if startFrame >= deletingEndFrame {
+                updated.append(
+                    WaveformSpeechRange(
+                        start: FrameClockSync.time(for: startFrame - removedFrames, fps: fps),
+                        end: FrameClockSync.time(for: endFrame - removedFrames, fps: fps)
+                    )
+                )
+                shiftedSpeechRangeCount += 1
+                continue
+            }
+
+            let retainedStartFrame = startFrame < deletingStartFrame
+                ? startFrame
+                : deletingStartFrame
+            let retainedEndFrame = endFrame > deletingEndFrame
+                ? endFrame - removedFrames
+                : deletingStartFrame
+            guard retainedEndFrame > retainedStartFrame else {
+                removedSpeechRangeCount += 1
+                continue
+            }
+
+            updated.append(
+                WaveformSpeechRange(
+                    start: FrameClockSync.time(for: retainedStartFrame, fps: fps),
+                    end: FrameClockSync.time(for: retainedEndFrame, fps: fps)
+                )
+            )
+            shiftedSpeechRangeCount += 1
+        }
+
+        return (
+            snapAndMergeSpeechRanges(from: updated, fps: fps),
+            removedSpeechRangeCount,
+            shiftedSpeechRangeCount
+        )
     }
 
     @discardableResult
@@ -702,34 +850,86 @@ extension ContentViewModel {
         let speechRangeCountBefore = waveformSpeechRanges.count
         reconcileNLERuntimeAssets(previousClips: previousClips, updatedClips: result.clips)
         nleTimelineClips = result.clips
-        let speechRangeRemap = applyNLETimelineSpeechRangeRemap(
-            previousClips: previousClips,
-            updatedClips: result.clips
-        )
-        // Owner 2026-07-15: a selected clip-edge trim changes only the real
-        // subtitle touching that same edge. Other subtitle rows stay fixed,
-        // keeping this commit narrow enough for the D1 timeline-cache splice.
         let subtitleCountBeforeTrimSync = subtitles.count
-        let updatedSelectedClip = result.clips.first(where: { $0.id == result.clipID })
-        let subtitleSync: NLEClipBoundarySubtitleSync.Result
-        if let selectedClip, let updatedSelectedClip {
-            subtitleSync =
-            NLEClipBoundarySubtitleSync.applying(
-                previousClip: selectedClip,
-                updatedClip: updatedSelectedClip,
-                edge: edge,
-                subtitles: previousSubtitles,
-                fps: nleTimelinePrimaryFPS,
+        let subtitleSyncOutcome: String
+        let removedSubtitleCount: Int
+        let shiftedSubtitleCount: Int
+        let speechRangeRemap: (
+            ranges: [WaveformSpeechRange],
+            removedSpeechRangeCount: Int,
+            shiftedSpeechRangeCount: Int
+        )
+        if direction == .shorten, let selectedClip {
+            let deletingStartFrame: Int
+            let deletingEndFrame: Int
+            switch edge {
+            case .leading:
+                deletingStartFrame = selectedClip.timelineStartFrame
+                deletingEndFrame = selectedClip.timelineStartFrame + result.appliedFrameDelta
+            case .trailing:
+                deletingStartFrame = selectedClip.timelineEndFrame - result.appliedFrameDelta
+                deletingEndFrame = selectedClip.timelineEndFrame
+            }
+            let rippleResult = recalculatedSubtitlesAfterRippleTrimmingTimelineRange(
+                deletingStartFrame: deletingStartFrame,
+                deletingEndFrame: deletingEndFrame,
+                from: previousSubtitles,
                 minimumFrameCount: minimumFrameCount
             )
+            subtitles = rippleResult.segments
+            removedSubtitleCount = rippleResult.removedRealSubtitleCount
+            shiftedSubtitleCount = rippleResult.shiftedSubtitleCount
+            subtitleSyncOutcome = "ripple"
+            speechRangeRemap = recalculatedSpeechRangesAfterRippleTrimmingTimelineRange(
+                deletingStartFrame: deletingStartFrame,
+                deletingEndFrame: deletingEndFrame,
+                from: waveformSpeechRanges
+            )
+            waveformSpeechRanges = speechRangeRemap.ranges
+            waveformSpeechRegionLoadState = waveformSpeechRanges.isEmpty
+                ? .idle
+                : .loaded(
+                    requestID: UUID(),
+                    rangeCount: waveformSpeechRanges.count,
+                    detectorLabel: "Reused VAD"
+                )
+            if let selectedSubtitleID,
+               !subtitles.contains(where: { $0.id == selectedSubtitleID }) {
+                self.selectedSubtitleID = nil
+            }
         } else {
-            subtitleSync = NLEClipBoundarySubtitleSync.Result(
-                subtitles: previousSubtitles,
-                outcome: .unchanged
+            let updatedSelectedClip = result.clips.first(where: { $0.id == result.clipID })
+            let subtitleSync: NLEClipBoundarySubtitleSync.Result
+            if let selectedClip, let updatedSelectedClip {
+                subtitleSync = NLEClipBoundarySubtitleSync.applying(
+                    previousClip: selectedClip,
+                    updatedClip: updatedSelectedClip,
+                    edge: edge,
+                    subtitles: previousSubtitles,
+                    fps: nleTimelinePrimaryFPS,
+                    minimumFrameCount: minimumFrameCount
+                )
+            } else {
+                subtitleSync = NLEClipBoundarySubtitleSync.Result(
+                    subtitles: previousSubtitles,
+                    outcome: .unchanged
+                )
+            }
+            subtitles = subtitleSync.subtitles
+            removedSubtitleCount = subtitleSync.subtitles.count < previousSubtitles.count
+                ? previousSubtitles.count - subtitleSync.subtitles.count
+                : 0
+            shiftedSubtitleCount = subtitleSync.outcome == .unchanged ? 0 : 1
+            subtitleSyncOutcome = "\(subtitleSync.outcome)"
+            speechRangeRemap = applyNLETimelineSpeechRangeRemap(
+                previousClips: previousClips,
+                updatedClips: result.clips
             )
         }
-        subtitles = subtitleSync.subtitles
-        logNLESubtitleMutation(reason: "clip_trim_sync", before: subtitleCountBeforeTrimSync)
+        logNLESubtitleMutation(
+            reason: direction == .shorten ? "clip_trim_ripple" : "clip_trim_sync",
+            before: subtitleCountBeforeTrimSync
+        )
         self.selectedNLEClipID = result.clipID
         // Pass the pre-trim subtitles so undo restores them (the default would
         // capture the already-recomputed value, losing the subtitle change).
@@ -763,7 +963,9 @@ extension ContentViewModel {
                 "clip_boundary_snapped": .bool(snapResolution.didSnap),
                 "clip_boundary_snap_frame": .int(snapResolution.snapFrame ?? -1),
                 "clip_boundary_snap_kind": .string(snapResolution.snapKind ?? ""),
-                "subtitle_boundary_sync_outcome": .string("\(subtitleSync.outcome)"),
+                "subtitle_boundary_sync_outcome": .string(subtitleSyncOutcome),
+                "deleted_subtitle_count": .int(removedSubtitleCount),
+                "shifted_subtitle_count": .int(shiftedSubtitleCount),
                 "timeline_start_frame": .int(result.timelineStartFrame),
                 "timeline_end_frame": .int(result.timelineEndFrame),
                 "timeline_total_frames": .int(result.timelineTotalFrames),

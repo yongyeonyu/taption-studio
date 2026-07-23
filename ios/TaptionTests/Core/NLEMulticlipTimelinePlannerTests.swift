@@ -847,6 +847,8 @@ struct NLEMulticlipTimelinePlannerTests {
         #expect(shortenedTrailing.clips[1].sourceFrameCount == 10)
         #expect(shortenedTrailing.clips[1].sourceStartFrame == 0)
         #expect(shortenedTrailing.clips[1].sourceEndFrame == 10)
+        #expect(shortenedTrailing.clips.map(\.timelineStartFrame) == [0, 90, 130])
+        #expect(shortenedTrailing.clips.map(\.timelineEndFrame) == [90, 100, 190])
 
         let lengthenedTrailing = try #require(
             NLEMulticlipTimelinePlanner.adjustingClip(
@@ -875,6 +877,46 @@ struct NLEMulticlipTimelinePlannerTests {
                 minimumFrameCount: 10
             ) == nil
         )
+    }
+
+    @Test func shorteningClipRipplesFollowingClipsLeftWithoutCreatingGap() throws {
+        let clips = [
+            mappedClip(id: "clip_a", order: 0, startFrame: 0, endFrame: 90),
+            mappedClip(id: "clip_b", order: 1, startFrame: 90, endFrame: 150),
+            mappedClip(id: "clip_c", order: 2, startFrame: 150, endFrame: 210)
+        ]
+
+        let trailing = try #require(
+            NLEMulticlipTimelinePlanner.adjustingClip(
+                clipID: "clip_a",
+                edge: .trailing,
+                direction: .shorten,
+                frameDelta: 30,
+                in: clips,
+                timelineFPS: 30,
+                minimumFrameCount: 1
+            )
+        )
+        #expect(trailing.clips.map(\.timelineStartFrame) == [0, 60, 120])
+        #expect(trailing.clips.map(\.timelineEndFrame) == [60, 120, 180])
+        #expect(trailing.timelineTotalFrames == 180)
+
+        let leading = try #require(
+            NLEMulticlipTimelinePlanner.adjustingClip(
+                clipID: "clip_b",
+                edge: .leading,
+                direction: .shorten,
+                frameDelta: 30,
+                in: clips,
+                timelineFPS: 30,
+                minimumFrameCount: 1
+            )
+        )
+        #expect(leading.clips.map(\.timelineStartFrame) == [0, 90, 120])
+        #expect(leading.clips.map(\.timelineEndFrame) == [90, 120, 180])
+        #expect(leading.clips[1].sourceStartFrame == 30)
+        #expect(leading.clips[1].sourceEndFrame == 60)
+        #expect(leading.timelineTotalFrames == 180)
     }
 
     @Test func snappingSelectedClipToPreviousGapMovesOnlySelectedClipAndPreservesSourceRange() throws {
