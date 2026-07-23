@@ -212,6 +212,42 @@
 
 ## Validation
 
+- Tested code commit: `7e30a8e71eac2af514847147e82e0c55597b8961`.
+- Version, editable-language catalog, local 30-minute / 1,000-cue fixture and
+  generic iOS build checks pass. The connected iPad reads back
+  `01.04.38 (470)`.
+- The review-fix focused simulator suite passes `5/5`, including
+  deletion-boundary subtitle preservation, clip-overwrite remap/undo and the
+  shared retained-playhead owner contract.
+- The complete physical-iPad `TaptionTests` run is not fully green:
+  `3,562 PASS / 108 FAIL / 1 SKIP` out of 3,671. Many source-inspection tests
+  cannot open Mac absolute paths from the iPad sandbox; separate failures
+  include cold-cache p95 `8.480 ms`, snapshot permissions, AVFoundation
+  `-17913`, keyboard responder behavior and stale shortcut expectations.
+- The app-internal full console manifest records `12 PASS / 12 FAIL`.
+  `nle_clip_editing_assertions`, `nle_playback`, `editor_workflow` and
+  `real_device_full_validation` pass; fixture-dependent codec/basic paths,
+  playback start/stop, speaker, STT lifecycle and video-analysis paths remain
+  failed.
+- The 64-selector XCUI real-touch manifest executes zero product test bodies.
+  The iPad test runner fails to initialize with
+  `Timed out while enabling automation mode`, so all 64 selectors remain
+  `UNKNOWN`, not product passes or failures.
+- The final 30-minute / 1,000-subtitle physical performance plans all pass
+  their correctness assertions. Global-drag 44-scale worst scheduler p95 is
+  `8.260 ms`; subtitle resize/split/overwrite/single-move/three-move p95 values
+  are `4.423 / 6.496 / 5.695 / 4.772 / 4.677 ms`; 300-clip
+  trim/cut/join/move p95 values are
+  `5.363 / 5.798 / 6.933 / 7.029 ms`.
+- Current artifacts are
+  `ios/Reports/ReviewFixes-Focused-Sim-010438-r2.xcresult`,
+  `ios/Reports/ReviewFixes-Full-TaptionTests-iPad-010438.xcresult`,
+  `ios/Reports/AllTaptionTests/20260724T0434Z-010438-full/`,
+  `ios/Reports/AllTaptionTests/20260724T0441Z-010438-real-touch/` and the three
+  `ios/Reports/BetaDeviceTest/20260724T-final-*-010438/` directories.
+
+## Earlier validation history
+
 - The final selected physical-iPad regression passes `262/262` tests covering
   clip/subtitle trim and remap, staged clip interaction policy, playback and
   subtitle synchronization, playhead refresh, timeline gestures, keyboard

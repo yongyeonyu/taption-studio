@@ -6,8 +6,8 @@
 
 ## 측정 계약
 
-- 기준 소스: `2d7fedef52ee1416410cebe2b6dddc584c934a90`
-- 설치 앱: `01.04.37 (469)`
+- 기준 소스: `7e30a8e71eac2af514847147e82e0c55597b8961`
+- 설치 앱: `01.04.38 (470)`
 - 기기: iPad Pro 12.9-inch 6세대 (`iPad14,6`), iPadOS `26.5.2`
 - 화면: 최대 `120 Hz`, 가로 `1366 × 1024`
 - fixture: `taption-perf-30m.mp4`, 30분, 자막 1,000개
@@ -35,10 +35,10 @@
 | 자막 분할 | `splitSubtitleSegment` + `TimelineCache.replacingSegments`의 국소 구조 splice | **5.447 ms** | `01.04.15` |
 | 자막 덮치기 | `deleteCoveredSubtitleSegment`의 연속 범위 치환 + 국소 cache splice | **5.631 ms** | `01.04.37` |
 | 자막 1개 이동 | `SubtitleFrameTrackGestureManager.updateSegmentMove`의 preview-only 문맥 | **4.656 ms** | `01.04.37` |
-| 자막 3개 이동 | `SubtitleFrameTrackGestureManager.updateSelectionMove`의 준비된 선택 문맥 | **4.706 ms** | `01.04.37` |
-| 클립 트림 + 자막 ripple | `NLEMulticlipTimelinePlanner.adjustingClip`의 shorten hot path + `NLESubtitleTrimSync.DirectPlacementIndex` | **6.696 ms** | `01.04.37` |
-| 클립 컷 + 걸친 자막 분할 | `splittingClip` + `DirectPlacementIndex.singleTopologyChange` | **5.988 ms** | `01.04.37` |
-| 인접 클립 합치기 | `joiningAdjacentClip` + 단일 topology 변화 direct placement | **7.480 ms** | `01.04.37` |
+| 자막 3개 이동 | `SubtitleFrameTrackGestureManager.updateSelectionMove`의 준비된 선택 문맥 | **4.677 ms** | `01.04.38` |
+| 클립 트림 + 자막 ripple | `NLEMulticlipTimelinePlanner.adjustingClip`의 shorten hot path + `NLESubtitleTrimSync.DirectPlacementIndex` | **5.363 ms** | `01.04.38`; 결과 정확성 검사는 측정 직후 별도 게이트 |
+| 클립 컷 + 걸친 자막 분할 | `splittingClip` + `DirectPlacementIndex.singleTopologyChange` | **5.798 ms** | `01.04.38`; 결과 정확성 검사는 측정 직후 별도 게이트 |
+| 인접 클립 합치기 | `joiningAdjacentClip` + 단일 topology 변화 direct placement | **6.933 ms** | `01.04.38`; 결과 정확성 검사는 측정 직후 별도 게이트 |
 | 클립 이동 + 자막 동반 이동 | `movingClip(toSameTrackIndex:)`의 1회 immutable reorder + pure-reorder ID direct placement | **6.604 ms** | `01.04.21` direct-reorder 반복 실행 |
 
 공통으로 `NLESubtitleTrimSync.recomputedSubtitles`는
@@ -51,20 +51,20 @@ fallback을 사용한다.
 
 ### 플레이해드·화면 드래그
 
-직전 결과는 같은 fixture의 `01.04.36` 최종 실행이다.
+직전 결과는 같은 fixture의 `01.04.37` 최종 실행이다.
 
-| 지표 | 직전 `01.04.36` | 이번 `01.04.37` | 판정 |
+| 지표 | 직전 `01.04.37` | 이번 `01.04.38` | 판정 |
 | --- | ---: | ---: | --- |
-| 전체 44단계 worst p95 | 5.170 ms | 7.890 ms | 52.6% 느림, 기존 최고 유지 |
-| 전체 44단계 worst max | 8.250 ms | 14.230 ms | 기존 기록 유지 |
-| 0% 줌 worst p95 | 5.170 ms | 5.550 ms | 7.4% 느림 |
-| 0% 줌 worst max | 6.160 ms | 8.110 ms | 기존 기록 유지 |
-| 뷰포트 candidate p95 | 0.000958 ms | **0.000833 ms** | 13.0% 빠름, 신기록 |
+| 전체 44단계 worst p95 | 7.890 ms | 8.260 ms | 4.7% 느림, 기존 최고 유지 |
+| 전체 44단계 worst max | 14.230 ms | 8.460 ms | 40.5% 감소, p95 최고는 교체하지 않음 |
+| 0% 줌 worst p95 | 5.550 ms | 5.480 ms | 1.3% 향상, 역대 4.610 ms 유지 |
+| 0% 줌 worst max | 8.110 ms | 8.250 ms | 1.7% 느림 |
+| 뷰포트 candidate p95 | 0.000833 ms | 0.001625 ms | 95.1% 느림, 기존 최고 유지 |
 | 모델 scrub 경로 줌 단계 | 44/44 PASS | 44/44 PASS | 실제 touch injection 증거 아님 |
 | 이동/릴리스 프레임 | PASS | PASS | 빈 프레임·단조 위반·릴리스 불일치 0 |
 | 재생 좌표 투영 | centered/non-centered PASS | centered/non-centered PASS | AVPlayer timebase 실행 증거 아님 |
 
-이번 전체 줌 scheduler p95 `7.890 ms`는 120Hz 예산 안이지만, 역대 최고
+이번 전체 줌 scheduler p95 `8.260 ms`는 120Hz 예산 안이지만, 역대 최고
 `4.660 ms`를 이기지 못했으므로 최고 기록을 교체하지 않는다.
 
 위 D3 지연은 `EditingLatencyTierBProbe`가 입력 뒤 다음
@@ -74,50 +74,61 @@ fallback을 사용한다.
 
 ### 자막 편집
 
-직전 결과는 `01.04.24` 자막 성능 최종 실행이다.
+직전 결과는 `01.04.37` 자막 성능 최종 실행이다.
 
 | 기능 | 직전 p95 | 이번 p95 | 결과 |
 | --- | ---: | ---: | --- |
-| 길이 조정 | 4.921 ms | **4.242 ms** | 13.8% 향상, 신기록 |
-| 분할 | 7.302 ms | 7.179 ms | 1.7% 향상, 역대 5.447 ms 유지 |
-| 덮치기 | 6.035 ms | **5.631 ms** | 6.7% 향상, 신기록 |
-| 1개 이동 | 5.058 ms | **4.656 ms** | 7.9% 향상, 신기록 |
-| 3개 이동 | 4.883 ms | **4.706 ms** | 3.6% 향상, 신기록 |
+| 길이 조정 | 4.242 ms | 4.423 ms | 4.3% 느림, 기존 최고 유지 |
+| 분할 | 7.179 ms | 6.496 ms | 9.5% 향상, 역대 5.447 ms 유지 |
+| 덮치기 | 5.631 ms | 5.695 ms | 1.1% 느림, 기존 최고 유지 |
+| 1개 이동 | 4.656 ms | 4.772 ms | 2.5% 느림, 기존 최고 유지 |
+| 3개 이동 | 4.706 ms | **4.677 ms** | 0.6% 향상, 신기록 |
 
 모든 항목이 `8.333 ms` 예산을 통과했다.
 
 ### 클립 편집
 
-직전 결과는 `01.04.24` planner-hotpath 실행이다.
+직전 결과는 `01.04.37` planner-hotpath 실행이다.
 
 | 기능 | 직전 p95 | 이번 p95 | 결과 |
 | --- | ---: | ---: | --- |
-| 트림 + 자막 ripple | 7.443 ms | **6.696 ms** | 10.0% 향상, 신기록 |
-| 컷 + 걸친 자막 분할 | 7.044 ms | **5.988 ms** | 15.0% 향상, 신기록 |
-| 합치기 | 8.309 ms | **7.480 ms** | 10.0% 향상, 신기록 |
-| 이동 + 자막 동반 이동 | 6.939 ms | 7.884 ms | 13.6% 느림, 역대 6.604 ms 유지 |
+| 트림 + 자막 ripple | 6.696 ms | **5.363 ms** | 19.9% 향상, 신기록 |
+| 컷 + 걸친 자막 분할 | 5.988 ms | **5.798 ms** | 3.2% 향상, 신기록 |
+| 합치기 | 7.480 ms | **6.933 ms** | 7.3% 향상, 신기록 |
+| 이동 + 자막 동반 이동 | 7.884 ms | 7.029 ms | 10.8% 향상, 역대 6.604 ms 유지 |
 
-모든 항목이 클립 300개·자막 1,000개에서 `8.333 ms` 예산을 통과했다.
+모든 항목이 클립 300개·자막 1,000개에서 topology·자막 프레임 정확성
+검사와 `8.333 ms` 예산을 통과했다. p95는 planner와 자막 remap만
+포함하고, 정확성 순회는 그 직후 별도 게이트로 실행한다.
 
 ## 편집 기능 실기기 검증
 
-- 물리 iPad 집중 XCTest: **11/11 PASS**
-  - 단일 클립 trim surface
-  - clip shorten/lengthen 및 뒤 클립 gapless ripple
-  - trim 경계에 닿은 자막만 동기화
-  - clip 이동 border/shadow/빨간 점선 방향 guide 정책
-  - clip lane부터 subtitle lane까지 하나인 playhead bridge
-  - global canvas 이동 중 subtitle editor focus 실시간 동기화
-- XCUI 실터치 5개 묶음: **테스트 본문 미실행**
-  - clip trim 실제 drag
-  - clip drag/drop reorder
-  - 재생 및 trackpad playhead 이동
-  - gapless ripple
-  - 클립당 자막 5개 중 trim 포함 자막 삭제
-  - 원인: `Timed out while enabling automation mode`
+- 리뷰 수정 집중 시뮬레이터 XCTest: **5/5 PASS**
+  - 삭제 경계를 가로지르는 자막의 생존 구간 보존
+  - clip overwrite 자막 remap 및 단일 undo
+  - 공유 retained playhead owner 구조
+- 물리 iPad 전체 `TaptionTests`: **3,562 PASS / 108 FAIL / 1 SKIP**
+  - 현재 clip 삭제·overwrite·버전 회귀 테스트는 PASS
+  - 다수 source-inspection 테스트가 iPad sandbox에서 Mac 절대경로를
+    열 수 없어 실패
+  - 별도 실제 실패에는 cold 1,000자막 cache p95 `8.480 ms`,
+    snapshot 쓰기 권한, AVFoundation `-17913`, 키보드 responder 및
+    오래된 shortcut 기대값이 포함됨
+- 앱 내부 전체 기능 console 24개 plan: **12 PASS / 12 FAIL**
+  - PASS에는 `nle_clip_editing_assertions`, `nle_playback`,
+    `editor_workflow`, `real_device_full_validation` 포함
+  - FAIL에는 fixture가 필요한 codec/basic 경로, playback start/stop,
+    speaker·STT lifecycle·video analysis 경로 포함
+- XCUI 실제 터치 manifest 64개: **0 PASS / 0 FAIL / 64 UNKNOWN**
+  - 테스트 러너가 `Timed out while enabling automation mode`로 초기화되지
+    않아 제품 테스트 본문은 0개 실행됨
+- 앱 내부 성능 plan:
+  - 전체 줌 드래그 assertion **3/3 PASS**
+  - 자막 편집 assertion **1/1 PASS**
+  - 클립 편집 assertion **1/1 PASS**
 
-따라서 물리 iPad 로직·앱 내부 직접 이동 성능은 통과했지만, 이번 세션의
-합성 XCUI 실터치 동작을 PASS로 주장하지 않는다.
+따라서 현 리뷰 수정의 집중 회귀와 30분 성능 게이트는 통과했지만,
+전체 앱 기능과 실제 터치 자동화를 전부 PASS로 주장하지 않는다.
 
 ## 패배한 방법 — 다시 시도하지 말 것
 
@@ -150,6 +161,7 @@ fallback을 사용한다.
 | flat reorder만 적용 | 8.144 | 6.917 | 8.224 | 9.195 | 이동 자막 remap 병목을 해결하지 못함 |
 | run merge 방식 | 8.109 | 7.320 | 8.787 | 9.586 | join/move 모두 열세 |
 | planner shorten hot path만 적용 | 7.443 | 7.044 | 8.309 | 6.939 | shortcut은 유지하되 direct placement와 함께 사용해야 함 |
+| 결과 정확성 전체 순회를 성능 측정 구간 안에 포함 | 7.992 | 8.444 | 9.488 | 9.755 | 편집 비용과 검증 비용을 섞어 I2~I4가 예산을 넘음. planner+remap 직후 시간을 확정하고 정확성은 별도 fail-closed 게이트로 유지 |
 
 단위는 모두 p95 `ms`다. pure reorder의 ID direct placement는 I4 최고
 `6.604 ms`를 만들었으므로 유지한다. clip bucket, flat reorder, run merge를
@@ -158,11 +170,11 @@ fallback을 사용한다.
 ## 증거 파일
 
 - 이번 전체 줌:
-  `ios/Reports/BetaDeviceTest/20260724T-benchmarking-global-drag-010437/beta-device-test.jsonl`
+  `ios/Reports/BetaDeviceTest/20260724T-final-global-drag-010438/beta-device-test.jsonl`
 - 이번 자막 편집:
-  `ios/Reports/BetaDeviceTest/20260724T-benchmarking-subtitle-010437/beta-device-test.jsonl`
+  `ios/Reports/BetaDeviceTest/20260724T-final-subtitle-010438/beta-device-test.jsonl`
 - 이번 클립 편집:
-  `ios/Reports/BetaDeviceTest/20260724T-benchmarking-clip-010437/beta-device-test.jsonl`
+  `ios/Reports/BetaDeviceTest/20260724T-final-clip-010438/beta-device-test.jsonl`
 - 직전 전체 줌:
   `ios/Reports/BetaDeviceTest/20260724T-final-global-drag-30m1000-010436/final-global-drag-30m1000-010436.jsonl`
 - 전체 줌 최고 기록:
@@ -173,10 +185,14 @@ fallback을 사용한다.
   `ios/Reports/BetaDeviceTest/20260723T-subtitle-performance-local-overlap-010415/beta-device-test.jsonl`
 - 클립 이동 최고 기록:
   `ios/Reports/BetaDeviceTest/20260723T-clip-performance-direct-reorder-repeat-010421/beta-device-test.jsonl`
-- 물리 iPad 집중 테스트:
-  `ios/Reports/Benchmarking-PhysicalEditing-010437.xcresult`
+- 리뷰 수정 집중 시뮬레이터 테스트:
+  `ios/Reports/ReviewFixes-Focused-Sim-010438-r2.xcresult`
+- 물리 iPad 전체 `TaptionTests`:
+  `ios/Reports/ReviewFixes-Full-TaptionTests-iPad-010438.xcresult`
+- 앱 내부 전체 기능 console:
+  `ios/Reports/AllTaptionTests/20260724T0434Z-010438-full/console-current-lane-summary.json`
 - XCUI 자동화 모드 실패:
-  `ios/Reports/Benchmarking-PhysicalEditing-UI-010437.xcresult`
+  `ios/Reports/AllTaptionTests/20260724T0441Z-010438-real-touch/real-touch/taption-ui-tests.xcresult`
 
 새 후보는 동일 fixture·동일 기기에서 정확성 계약을 먼저 통과하고, 이 문서의
 해당 p95 최고 기록을 실제로 낮춘 경우에만 상단 기록을 교체한다.
