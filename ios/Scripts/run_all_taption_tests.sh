@@ -40,7 +40,8 @@
 #   CONSOLE_AUTORUN     autorun selector               (default all)
 #   CONSOLE_TIMEOUT     max seconds to wait for autorun (default 1800)
 #   CONSOLE_POLL_SECS   poll interval                  (default 20)
-#   CONSOLE_QUIESCE     stable polls to call it done   (default 3)
+#   CONSOLE_EXPECTED_RUNS override expected completed run rows (default:
+#                       catalog count for "all", otherwise 1)
 #   KEEP_RUNNER         1 = do not uninstall xctrunner (default 0)
 #   REPORT_ROOT         output dir (default Reports/AllTaptionTests/<run_id>)
 #
@@ -58,7 +59,7 @@ RUNNER_BUNDLE_ID="${RUNNER_BUNDLE_ID:-com.taption.appUITests}"
 CONSOLE_AUTORUN="${CONSOLE_AUTORUN:-all}"
 CONSOLE_TIMEOUT="${CONSOLE_TIMEOUT:-1800}"
 CONSOLE_POLL_SECS="${CONSOLE_POLL_SECS:-20}"
-CONSOLE_QUIESCE="${CONSOLE_QUIESCE:-3}"
+CONSOLE_EXPECTED_RUNS="${CONSOLE_EXPECTED_RUNS:-}"
 KEEP_RUNNER="${KEEP_RUNNER:-0}"
 DRY_RUN="${DRY_RUN:-0}"
 
@@ -155,7 +156,37 @@ console_lane() {
   local dir="$REPORT_ROOT/console"
   mkdir -p "$dir"
   local env_json
+  local expected_runs baseline_count target_count count waited
   env_json=$(printf '{"TAPTION_TEST_CONSOLE_AUTORUN":"%s","AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT":"1","AISS_DEBUG_PREMIUM_OVERRIDE":"premium","AISS_FORCE_LAUNCH_AD_MODE":"0"}' "$CONSOLE_AUTORUN")
+
+  if [[ -n "$CONSOLE_EXPECTED_RUNS" ]]; then
+    expected_runs="$CONSOLE_EXPECTED_RUNS"
+  elif [[ "$CONSOLE_AUTORUN" == "all" ]]; then
+    expected_runs=$(python3 - "$ROOT_DIR/Taption/test/TestConsoleCatalog.swift" <<'PY'
+import re
+import sys
+from pathlib import Path
+
+source = Path(sys.argv[1]).read_text(encoding="utf-8")
+declaration = source.split("static let allPlans:", 1)[1]
+block = declaration.split("= [", 1)[1].split("\n    ]", 1)[0]
+print(len(re.findall(r"(?m)^\s*\.[A-Za-z][A-Za-z0-9_]*,?\s*$", block)))
+PY
+)
+  else
+    expected_runs=1
+  fi
+  if [[ ! "$expected_runs" =~ ^[1-9][0-9]*$ ]]; then
+    log "console: invalid expected run count ($expected_runs)"
+    return 1
+  fi
+
+  BUNDLE_ID="$APP_BUNDLE_ID" "$ROOT_DIR/Scripts/pull_taption_tests_runs.sh" --list \
+    >"$dir/index-baseline.log" 2>&1 || true
+  baseline_count=$(grep -c '"run_id"' "$ROOT_DIR/Reports/TaptionTests/index.jsonl" 2>/dev/null || true)
+  baseline_count="${baseline_count:-0}"
+  target_count=$((baseline_count + expected_runs))
+  log "console: baseline_runs=$baseline_count expected_new_runs=$expected_runs target_runs=$target_count"
 
   log "console: terminating any running $APP_BUNDLE_ID"
   xcrun devicectl device process terminate --device "$DEVICE_ID" \
@@ -168,25 +199,25 @@ console_lane() {
     return 1
   fi
 
-  # Wait for the autorun to quiesce: poll the run-store index and stop once the
-  # run count stops growing for CONSOLE_QUIESCE consecutive polls. Honest by
-  # construction — a run store that never grows yields an empty lane summary,
-  # never a false pass.
-  local waited=0 last=-1 stable=0 count
+  # Wait for every catalog plan to finalize one run-store row. A stable-count
+  # heuristic is unsafe because legitimate STT/device plans can take longer
+  # than several poll intervals; it previously mistook an in-flight long plan
+  # for suite completion.
+  waited=0
+  count="$baseline_count"
   while (( waited < CONSOLE_TIMEOUT )); do
     sleep "$CONSOLE_POLL_SECS"
     waited=$((waited + CONSOLE_POLL_SECS))
-    count=$(BUNDLE_ID="$APP_BUNDLE_ID" "$ROOT_DIR/Scripts/pull_taption_tests_runs.sh" --list \
-              >"$dir/index-poll.log" 2>&1; grep -c '"run_id"' "$ROOT_DIR/Reports/TaptionTests/index.jsonl" 2>/dev/null || echo 0)
-    log "console: waited=${waited}s runs=${count}"
-    if [[ "$count" == "$last" && "$count" -gt 0 ]]; then
-      stable=$((stable + 1))
-      (( stable >= CONSOLE_QUIESCE )) && break
-    else
-      stable=0
-    fi
-    last="$count"
+    BUNDLE_ID="$APP_BUNDLE_ID" "$ROOT_DIR/Scripts/pull_taption_tests_runs.sh" --list \
+      >"$dir/index-poll.log" 2>&1 || true
+    count=$(grep -c '"run_id"' "$ROOT_DIR/Reports/TaptionTests/index.jsonl" 2>/dev/null || true)
+    count="${count:-0}"
+    log "console: waited=${waited}s runs=${count}/${target_count}"
+    (( count >= target_count )) && break
   done
+  if (( count < target_count )); then
+    log "console: TIMEOUT — completed_new_runs=$((count - baseline_count)) expected_new_runs=$expected_runs"
+  fi
 
   log "console: pulling run store"
   BUNDLE_ID="$APP_BUNDLE_ID" "$ROOT_DIR/Scripts/pull_taption_tests_runs.sh" --all \

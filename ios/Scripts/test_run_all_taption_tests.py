@@ -12,6 +12,14 @@ SCRIPT = Path(__file__).with_name("run_all_taption_tests.sh")
 
 
 class RunAllTaptionTestsContractTests(unittest.TestCase):
+    def test_console_lane_waits_for_catalog_delta_not_stable_poll_count(self) -> None:
+        source = SCRIPT.read_text(encoding="utf-8")
+
+        self.assertIn("expected_new_runs=$expected_runs", source)
+        self.assertIn("target_count=$((baseline_count + expected_runs))", source)
+        self.assertIn("(( count >= target_count )) && break", source)
+        self.assertNotIn("stable >= CONSOLE_QUIESCE", source)
+
     def test_dry_run_selected_tests_keep_real_touch_lane(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             env = {
