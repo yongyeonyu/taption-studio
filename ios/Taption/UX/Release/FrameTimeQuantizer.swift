@@ -175,7 +175,19 @@ nonisolated enum FrameTimeQuantizer {
     }
 
     static func time(for frame: Int, fps: Double) -> TimeInterval {
-        time(forFrameCount: Double(max(0, frame)), fps: fps)
+        time(for: frame, rate: rate(for: fps))
+    }
+
+    /// Reuses a caller-resolved exact rational rate for dense frame-to-time
+    /// projection. Timeline row construction can create one synthetic silence
+    /// row between every pair of captions, so resolving the same FPS twice per
+    /// row is avoidable cold-cache work.
+    static func time(for frame: Int, rate: FrameTimeRate) -> TimeInterval {
+        let resolvedFrame = max(0, frame)
+        guard resolvedFrame > 0 else { return 0 }
+        return Double(resolvedFrame)
+            * Double(rate.denominator)
+            / Double(rate.numerator)
     }
 
     /// Supports subframe durations used only for tolerances. Canonical timeline

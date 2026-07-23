@@ -1,9 +1,26 @@
+import Combine
 import SwiftUI
 import XCTest
 @testable import Taption
 
 @MainActor
 final class TimelineInteractionStateStoreTests: XCTestCase {
+    func testPersistedWorkspaceCopiesSynchronizeWithoutPublishingModelRoot() {
+        let model = ContentViewModel()
+        var rootPublishCount = 0
+        let cancellation = model.objectWillChange.sink {
+            rootPublishCount += 1
+        }
+
+        model.timelineZoomScale = 18
+        model.timelineViewportContentOffsetX = -420
+
+        XCTAssertEqual(model.timelineInteraction.zoomState.scale, 18)
+        XCTAssertEqual(model.timelineInteraction.viewportState.contentOffsetX, -420)
+        XCTAssertEqual(rootPublishCount, 0)
+        withExtendedLifetime(cancellation) {}
+    }
+
     func testBindingsRoundTripThroughStore() {
         let store = TimelineInteractionStateStore()
 

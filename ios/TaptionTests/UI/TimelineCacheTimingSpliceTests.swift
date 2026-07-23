@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import UIKit
 @testable import Taption
 
 /// D1 equivalence harness: a timing splice must be indistinguishable from a
@@ -85,6 +86,48 @@ struct TimelineCacheTimingSpliceTests {
         #expect(samples?.count == 11)
         #expect(samples?.allSatisfy { $0.isFinite && $0 >= 0 } == true)
         #expect((recordedProfile?.totalMilliseconds ?? 0) > 0)
+    }
+
+    @Test func coldThousandCaptionBuildFitsOneFrameOnProMotionDevice() {
+        let subtitles = (0..<1_000).map { offset in
+            let start = Double(offset) * 1.8
+            return SubtitleSegment(
+                index: offset + 1,
+                start: start,
+                end: start + 1.2,
+                text: "Caption \(offset + 1)"
+            )
+        }
+        var samplesMS: [Double] = []
+        samplesMS.reserveCapacity(24)
+        var retainedCount = 0
+        for iteration in 0..<24 {
+            let started = ProcessInfo.processInfo.systemUptime
+            let cache = ContentViewModel.buildTimelineCache(
+                sourceSubtitles: subtitles,
+                signature: signature(fingerprint: 200 + iteration),
+                normalizedFPS: fps,
+                rawCanvasTotalFrames: 54_000,
+                quantizationCorrectionFPS: fps
+            )
+            samplesMS.append(
+                max(0, ProcessInfo.processInfo.systemUptime - started) * 1_000
+            )
+            retainedCount += cache.editorSubtitles.count
+        }
+
+        let sorted = samplesMS.sorted()
+        let p95Index = max(0, Int(ceil(Double(sorted.count) * 0.95)) - 1)
+        let p95 = sorted[p95Index]
+        #expect(retainedCount == 48_000)
+        if UIScreen.main.maximumFramesPerSecond >= 120 {
+            #expect(
+                p95 <= (1_000.0 / 120.0),
+                "Cold timeline p95 \(p95) ms exceeds one 120 Hz frame"
+            )
+        } else {
+            #expect(p95.isFinite && p95 >= 0)
+        }
     }
 
     private func spliceEqualsFreshRebuild(

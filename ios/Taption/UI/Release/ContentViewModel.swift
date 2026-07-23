@@ -585,8 +585,28 @@ final class ContentViewModel: ObservableObject {
     /// zoom/pan ticks out of the editor root while device diagnostics exercise
     /// the exact same state path as product gestures.
     let timelineInteraction = TimelineInteractionStateStore()
-    @Published var timelineZoomScale: Double = 1.0
-    @Published var timelineViewportContentOffsetX: Double = 0
+    /// Persistence copies are intentionally not `@Published`: their live values
+    /// already originate in `timelineInteraction`. Publishing them 200 ms after
+    /// a gesture settled invalidated ContentView + EditorCanvasView and caused
+    /// the next touch to absorb a 57-114 ms root rebuild. Programmatic workspace
+    /// restores still synchronize into the interaction owner through didSet.
+    var timelineZoomScale: Double = 1.0 {
+        didSet {
+            guard timelineZoomScale != oldValue else { return }
+            timelineInteraction.synchronizePublishedZoomScale(
+                timelineZoomScale,
+                probeSource: "model_sync.persisted_zoom_scale"
+            )
+        }
+    }
+    var timelineViewportContentOffsetX: Double = 0 {
+        didSet {
+            guard timelineViewportContentOffsetX != oldValue else { return }
+            timelineInteraction.restoreViewportContentOffsetX(
+                timelineViewportContentOffsetX
+            )
+        }
+    }
     @Published var persistedTimelineSliceEditTarget: TimelineSliceEditTarget = .subtitle
     @Published var subtitleImportRepairPrompt: SubtitleImportRepairPromptState?
     @Published var subtitleSpeakerSavePrompt: SubtitleSpeakerSavePromptState?

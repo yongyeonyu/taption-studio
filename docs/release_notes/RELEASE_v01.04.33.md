@@ -1,8 +1,20 @@
-# Taption 01.04.32 (464)
+# Taption 01.04.33 (465)
 
-- Release app version: `01.04.32`
-- Document version: `01.04.32-ios`
-- App build number: `464`
+- Release app version: `01.04.33`
+- Document version: `01.04.33-ios`
+- App build number: `465`
+
+## Settled workspace persistence without root rebuilds
+
+- Keeps the live zoom and viewport in the dedicated timeline interaction owner
+  and stores their debounced persistence copies without publishing the
+  ContentViewModel root.
+- Programmatic project-workspace restores still synchronize into the same
+  interaction owner, while a settled gesture no longer re-evaluates
+  ContentView and EditorCanvasView 200 milliseconds later.
+- Reuses one exact rational frame rate while generating all synthetic silence
+  rows in a cold timeline cache instead of resolving the same FPS twice per
+  gap.
 
 ## Main-thread-free diagnostics during 120 Hz editing
 
@@ -111,12 +123,33 @@
 
 ## Validation
 
-- Version validation, the generic iOS build and the local fixture check pass.
-  The fixture contains a 30-minute video and exactly 1,000 parsed SRT cues.
-- Connected-iPad focused tests pass `34/34` on iPad Pro 12.9-inch
+- Version validation, the generic iOS build and the 30-minute / 1,000-cue
+  local fixture check pass for `01.04.33 (465)`.
+- Connected-iPad focused suites pass `26/26` for frame-time, timeline-row and
+  interaction-owner behavior, and `21/21` for timeline-cache splice and cold
+  construction behavior. The strict
+  `coldThousandCaptionBuildFitsOneFrameOnProMotionDevice()` case passes its
+  8.333-millisecond p95 limit on the 120 Hz iPad.
+- The separated global-drag physical plan passes in 72.45 seconds with
+  `44/44` zoom-button scales passing. Input-to-visible-playhead worst p95 is
+  7.23 milliseconds and worst maximum is 8.26 milliseconds. Both 0% passes
+  remain within one frame (p95 1.61/4.68 milliseconds), and the measured
+  ContentView, EditorCanvasView and TimelineViewportCanvas body-evaluation
+  count during all 44 drags is zero.
+- Every scale keeps monotonic retained-playhead movement, exact release-frame
+  commit and fixed-center fallback disabled. Centered and non-centered AVPlayer
+  playback both advance. The installed app readback is `01.04.33 (465)`.
+- Current-session artifacts are
+  `ios/Reports/OptimizationStage3b-Focused-iPad-010433.xcresult`,
+  `ios/Reports/OptimizationStage3b-ColdCache-iPad-010433.xcresult` and
+  `ios/Reports/BetaDeviceTest/20260724T-global-drag-ipad-010433/`.
+- For the preceding `01.04.32` baseline, version validation, the generic iOS
+  build and the local fixture check passed. The fixture contains a 30-minute
+  video and exactly 1,000 parsed SRT cues.
+- The preceding `01.04.32` connected-iPad focused tests pass `34/34` on iPad Pro 12.9-inch
   (6th generation), iPadOS 26.5.2. The result bundle is
   `ios/Reports/OptimizationStage3-Focused-iPad-010432.xcresult`.
-- The complete 30-minute / 1,000-subtitle / 300-clip physical plan completed in
+- The preceding `01.04.32` complete 30-minute / 1,000-subtitle / 300-clip physical plan completed in
   766.21 seconds but correctly reports `FAILED`; its current-session evidence
   is under
   `ios/Reports/BetaDeviceTest/20260724T-optimization-ipad-010432/`.

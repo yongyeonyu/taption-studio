@@ -54,6 +54,7 @@ enum SubtitleTimelineRows {
         assumeSortedByStartTime: Bool = false
     ) -> ProjectedRows {
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        let frameRate = FrameTimeQuantizer.rate(for: normalizedFPS)
         // Cold-rebuild reduction: callers that already proved start-time order
         // (one shared check per rebuild) pass the hint so each stage skips its
         // own O(n) re-verification. `false` preserves the legacy behavior.
@@ -91,7 +92,7 @@ enum SubtitleTimelineRows {
                     silenceSegment(
                         startFrame: cursorFrame,
                         endFrame: startFrame,
-                        fps: normalizedFPS,
+                        rate: frameRate,
                         index: displayRows.count + 1
                     )
                 )
@@ -108,7 +109,7 @@ enum SubtitleTimelineRows {
                 silenceSegment(
                     startFrame: cursorFrame,
                     endFrame: totalFrames,
-                    fps: normalizedFPS,
+                    rate: frameRate,
                     index: displayRows.count + 1
                 )
             )
@@ -122,13 +123,27 @@ enum SubtitleTimelineRows {
     }
 
     static func silenceSegment(startFrame: Int, endFrame: Int, fps: Double, index: Int) -> SubtitleSegment {
+        silenceSegment(
+            startFrame: startFrame,
+            endFrame: endFrame,
+            rate: FrameTimeQuantizer.rate(for: fps),
+            index: index
+        )
+    }
+
+    private static func silenceSegment(
+        startFrame: Int,
+        endFrame: Int,
+        rate: FrameTimeRate,
+        index: Int
+    ) -> SubtitleSegment {
         let normalizedStartFrame = max(0, startFrame)
         let normalizedEndFrame = max(normalizedStartFrame + 1, endFrame)
         return SubtitleSegment(
             id: stableSilenceID(startFrame: normalizedStartFrame, endFrame: normalizedEndFrame),
             index: index,
-            start: FrameClockSync.time(for: normalizedStartFrame, fps: fps),
-            end: FrameClockSync.time(for: normalizedEndFrame, fps: fps),
+            start: FrameTimeQuantizer.time(for: normalizedStartFrame, rate: rate),
+            end: FrameTimeQuantizer.time(for: normalizedEndFrame, rate: rate),
             text: "",
             speaker: nil,
             isGap: true,
