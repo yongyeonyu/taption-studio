@@ -1286,7 +1286,7 @@ struct TimelineViewportCanvas<Content: View>: View {
                     // forces `totalFrames` to `max(1, …)` (see makeSpineSnapshot),
                     // so the host's own `snapshot.totalFrames > 0` guard cannot
                     // hide it when no media is loaded — only this mount gate can.
-                    if videoState.totalFrames > 0 {
+                    if videoState.totalFrames > 0, showsPlayheadLine {
                         spinePlayheadHost(
                             layout: layout,
                             size: laneSize,

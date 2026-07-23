@@ -46,7 +46,9 @@ extension ContentViewModel {
             return false
         }
 
+        let editSnapshotBefore = currentNLETimelineEditSnapshot()
         let previousClips = nleTimelineClips
+        let subtitlesBefore = subtitles
         let speechRangeCountBefore = waveformSpeechRanges.count
         reconcileNLERuntimeAssets(previousClips: previousClips, updatedClips: result.clips)
         nleTimelineClips = result.clips
@@ -54,7 +56,19 @@ extension ContentViewModel {
             previousClips: previousClips,
             updatedClips: result.clips
         )
+        let subtitleCountBeforeOverwriteSync = subtitles.count
+        subtitles = NLESubtitleTrimSync.recomputedSubtitles(
+            previousClips: previousClips,
+            updatedClips: result.clips,
+            subtitles: subtitlesBefore,
+            fps: nleTimelinePrimaryFPS
+        )
+        logNLESubtitleMutation(
+            reason: "clip_overwrite_sync",
+            before: subtitleCountBeforeOverwriteSync
+        )
         selectedNLEClipID = result.keptClipID
+        registerNLETimelineEdit(before: editSnapshotBefore, beforeSubtitles: subtitlesBefore)
         refreshNLETimelineUnsavedChanges()
         let focusedFrame = min(
             max(videoState.currentFrame, result.proposedStartFrame),

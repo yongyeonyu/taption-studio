@@ -4,17 +4,18 @@ import Foundation
 import QuartzCore
 import UIKit
 
-/// Slice-1 spine: the SINGLE render clock for all engine-backed timeline
-/// surfaces. One CADisplayLink samples the player's item timebase READ-ONLY
+/// Display-linked render clock for an engine-backed timeline surface. The
+/// shared overlay owns the sole playhead clock; optional retained segment
+/// surfaces may use their own clocks without mounting playhead consumers.
+/// One CADisplayLink samples the player's item timebase READ-ONLY
 /// (`CMTimebaseGetTime`; the source-FPS AVPlayer periodic observer stays the
 /// model-bookkeeping owner per NLE_GOAL_PROTOCOL) plus the latest viewport
 /// transform, and hands consumers a POD `TimelineFrameInput` — no Combine
 /// publish, no SwiftUI invalidation, no per-tick heap allocation on the hot
 /// path.
 ///
-/// Slice-1 scope: drives only the engine playhead layer behind the
-/// `AISS_NLE_RENDER_SPINE` flag; the legacy per-canvas clocks stay untouched
-/// until their surfaces migrate.
+/// The playhead host uses this only behind `AISS_NLE_RENDER_SPINE`; the explicit
+/// regression fallback retains the SwiftUI presentation path.
 @MainActor
 final class TimelineRenderClock {
     /// Consumer callback; must be allocation-free and cheap (layer transform
@@ -34,8 +35,8 @@ final class TimelineRenderClock {
     private var segmentSurfaceConsumer: FrameConsumer?
     private(set) var tickCount: UInt64 = 0
 
-    // Dark-path-only clock health telemetry. This clock only runs behind
-    // AISS_NLE_RENDER_SPINE (default off). Keep per-tick work to scalar math;
+    // Retained-path clock health telemetry. This clock only runs behind
+    // AISS_NLE_RENDER_SPINE (default on). Keep per-tick work to scalar math;
     // dictionary allocation happens only in the cadence-gated log flush.
     private let displayFPS = PlaybackRefreshClock.supportedDisplayFPS()
     private var lastTickUptime: TimeInterval = 0

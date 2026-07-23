@@ -10,7 +10,9 @@ import Foundation
 /// live position through the same publisher. The legacy path writes that frame
 /// into `TimelineViewportCanvas.localPlayheadFrame` (`@State`) / advances the
 /// legacy render clock, which re-evaluates the Canvas `body` — that body
-/// invalidation is the ONLY visual playhead motion proven to render on device.
+/// invalidation was the original fallback. The current default route feeds the
+/// retained overlay host; UI automation/pixel proof remains a separate gate
+/// from the model-route geometry benchmark.
 ///
 /// rev429 root-cause fix: the truth that gates all of this is the ACTUAL player
 /// `isPlaying` and the ACTUAL `isScrubbing` (scrub-preview) state — never the
@@ -21,12 +23,11 @@ import Foundation
 ///
 /// rev429 also gates the retained-leaf-only optimization behind
 /// `retainedPlayheadPresentationProven`
-/// (`TimelineRenderSpinePolicy.retainedPlayheadPresentationProven`, default OFF):
+/// (`TimelineRenderSpinePolicy.retainedPlayheadPresentationProven`, default ON):
 /// the retained CALayer may become the *sole* visible driver only once its
 /// presentation position is executable-proofed moving on device. Until then the
-/// proven SwiftUI `@State` invalidation and the legacy interpolating clock stay
-/// live in every mode — "do not remove the only proven visual invalidation until
-/// a retained CALayer is attached and its presentation position is proofed."
+/// SwiftUI `@State` invalidation and the legacy interpolating clock stay live in
+/// the explicit regression fallback mode.
 enum TimelineScrubPlayheadRoutePolicy {
     enum Route: Equatable {
         /// Move the retained CALayer playhead leaf only. Do NOT mutate

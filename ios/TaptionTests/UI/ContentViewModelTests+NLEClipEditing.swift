@@ -250,7 +250,7 @@ extension ContentViewModelTests {
         let confirmation = try #require(model.currentNLEClipDeletionConfirmation())
         #expect(confirmation.clipName == "First.mov")
         #expect(confirmation.subtitleCleanupCount == 2)
-        #expect(confirmation.speechRangeCleanupCount == 2)
+        #expect(confirmation.speechRangeCleanupCount == 1)
 
         #expect(model.deleteFocusedNLEClipFromVideoPlayer())
 
@@ -266,19 +266,21 @@ extension ContentViewModelTests {
         #expect(abs(model.subtitles[0].end - 0.8) < 0.0001)
         #expect(abs(model.subtitles[1].start - 1.1) < 0.0001)
         #expect(abs(model.subtitles[1].end - 1.8) < 0.0001)
-        #expect(model.waveformSpeechRanges.count == 2)
-        #expect(abs(model.waveformSpeechRanges[0].start - 0.3) < 0.0001)
-        #expect(abs(model.waveformSpeechRanges[0].end - 0.7) < 0.0001)
-        #expect(abs(model.waveformSpeechRanges[1].start - 1.0) < 0.0001)
-        #expect(abs(model.waveformSpeechRanges[1].end - 1.4) < 0.0001)
+        #expect(model.waveformSpeechRanges.count == 3)
+        #expect(abs(model.waveformSpeechRanges[0].start - 0.0) < 0.0001)
+        #expect(abs(model.waveformSpeechRanges[0].end - 0.1) < 0.0001)
+        #expect(abs(model.waveformSpeechRanges[1].start - 0.3) < 0.0001)
+        #expect(abs(model.waveformSpeechRanges[1].end - 0.7) < 0.0001)
+        #expect(abs(model.waveformSpeechRanges[2].start - 1.0) < 0.0001)
+        #expect(abs(model.waveformSpeechRanges[2].end - 1.4) < 0.0001)
         #expect(recorder.events.contains { event, fields in
             event == "nle_clip_deleted"
                 && fields["source"] == .string("video_player_clip_delete_button")
                 && fields["deleted_clip_id"] == .string("clip_0_first")
                 && fields["deleted_subtitle_count"] == .int(2)
                 && fields["shifted_subtitle_count"] == .int(2)
-                && fields["deleted_speech_range_count"] == .int(2)
-                && fields["shifted_speech_range_count"] == .int(2)
+                && fields["deleted_speech_range_count"] == .int(1)
+                && fields["shifted_speech_range_count"] == .int(3)
                 && fields["removed_duration_ms"] == .int(3000)
                 && hasNonnegativeOperationElapsed(fields)
         })
@@ -292,6 +294,55 @@ extension ContentViewModelTests {
             WaveformSpeechRange(start: 4.0, end: 4.4)
         ])
         #expect(model.subtitles.map(\.text) == ["first one", "first two", "second one", "second two"])
+    }
+
+    @Test func videoPlayerClipDeletePreservesSubtitleAndSpeechCrossingDeletedBoundary() throws {
+        let model = ContentViewModel(previewMode: false)
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "First.mov",
+            duration: 3,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Second.mov",
+            duration: 2,
+            fps: 30,
+            resolution: CGSize(width: 1280, height: 720)
+        )
+        let crossingSubtitleID = UUID()
+        model.subtitles = [
+            SubtitleSegment(
+                id: crossingSubtitleID,
+                index: 1,
+                start: 2.8,
+                end: 3.2,
+                text: "crossing boundary"
+            )
+        ]
+        model.waveformSpeechRanges = [
+            WaveformSpeechRange(start: 2.9, end: 3.3)
+        ]
+
+        model.selectedNLEClipID = "clip_0_first"
+        #expect(model.deleteFocusedNLEClipFromVideoPlayer())
+
+        let survivingSubtitle = try #require(model.subtitles.first)
+        #expect(survivingSubtitle.id == crossingSubtitleID)
+        #expect(FrameClockSync.segmentFrameRange(for: survivingSubtitle, fps: 30) == 0...6)
+        #expect(model.waveformSpeechRanges == [
+            WaveformSpeechRange(start: 0, end: 0.3)
+        ])
+
+        #expect(model.undoSubtitleEdit())
+        #expect(model.subtitles.first?.id == crossingSubtitleID)
+        #expect(abs((model.subtitles.first?.start ?? 0) - 2.8) < 0.0001)
+        #expect(abs((model.subtitles.first?.end ?? 0) - 3.2) < 0.0001)
+        #expect(model.waveformSpeechRanges == [
+            WaveformSpeechRange(start: 2.9, end: 3.3)
+        ])
     }
 
     @Test func repeatedTimelineRangeDeleteAndUndoKeepsShiftedSubtitlesOnFrameGridWithoutDrift() throws {
@@ -2174,6 +2225,24 @@ extension ContentViewModelTests {
             WaveformSpeechRange(start: 0.5, end: 1.0),
             WaveformSpeechRange(start: 3.5, end: 4.0)
         ]
+        let keptSubtitleID = UUID()
+        let coveredSubtitleID = UUID()
+        model.subtitles = [
+            SubtitleSegment(
+                id: keptSubtitleID,
+                index: 1,
+                start: 0.5,
+                end: 1.0,
+                text: "kept source"
+            ),
+            SubtitleSegment(
+                id: coveredSubtitleID,
+                index: 2,
+                start: 3.5,
+                end: 4.0,
+                text: "covered source"
+            )
+        ]
 
         #expect(model.overwriteNLEClipProposal(proposal))
 
@@ -2183,6 +2252,7 @@ extension ContentViewModelTests {
         #expect(model.nleTimelineClips[0].sourceEndFrame == 150)
         #expect(model.selectedNLEClipID == "clip_a")
         #expect(model.waveformSpeechRanges == [WaveformSpeechRange(start: 0.5, end: 1.0)])
+        #expect(model.subtitles.map(\.id) == [keptSubtitleID])
         #expect(recorder.events.contains { event, fields in
             event == "nle_clip_overwrite_applied"
                 && fields["clip_id"] == .string("clip_a")
@@ -2201,6 +2271,14 @@ extension ContentViewModelTests {
                 && hasNonnegativeOperationElapsed(fields)
                 && hasNonnegativeIntegerField("clip_merge_proposal_elapsed_ms", in: fields)
         })
+
+        #expect(model.undoSubtitleEdit())
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_a", "clip_b"])
+        #expect(model.subtitles.map(\.id) == [keptSubtitleID, coveredSubtitleID])
+        #expect(model.waveformSpeechRanges == [
+            WaveformSpeechRange(start: 0.5, end: 1.0),
+            WaveformSpeechRange(start: 3.5, end: 4.0)
+        ])
     }
 
     @Test func selectedNLEClipMergeProposalDeleteRemovesCoveredClipAndLogsLatency() throws {

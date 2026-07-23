@@ -153,33 +153,24 @@ extension ContentViewModel {
         removedDuration: TimeInterval,
         from currentSubtitles: [SubtitleSegment]
     ) -> (segments: [SubtitleSegment], removedRealSubtitleCount: Int, shiftedSubtitleCount: Int) {
-        guard deletingEndTime > deletingStartTime else {
+        guard deletingEndTime > deletingStartTime, removedDuration > 0 else {
             return (currentSubtitles, 0, 0)
         }
-        var updated: [SubtitleSegment] = []
-        updated.reserveCapacity(currentSubtitles.count)
-        var removedRealSubtitleCount = 0
-        var shiftedSubtitleCount = 0
-        // Ripple surviving subtitles in the frame domain so the shift lands on
-        // the clip frame grid instead of preserving sub-frame seconds offsets.
-        let fps = canvasVideoState.normalizedFPS
-        let removedFrames = FrameClockSync.frame(for: removedDuration, fps: fps, mode: .nearest)
-        for segment in currentSubtitles {
-            if segment.end <= deletingStartTime {
-                updated.append(segment)
-            } else if segment.start >= deletingEndTime {
-                let shiftedStartFrame = max(0, FrameClockSync.frame(for: segment.start, fps: fps, mode: .nearest) - removedFrames)
-                let shiftedEndFrame = max(shiftedStartFrame + 1, FrameClockSync.frame(for: segment.end, fps: fps, mode: .nearest) - removedFrames)
-                updated.append(segment.updatingTiming(startFrame: shiftedStartFrame, endFrame: shiftedEndFrame, fps: fps))
-                shiftedSubtitleCount += 1
-            } else if !segment.isGap {
-                removedRealSubtitleCount += 1
-            }
-        }
-        return (
-            SubtitleTimelineRows.renumber(updated),
-            removedRealSubtitleCount,
-            shiftedSubtitleCount
+        let fps = FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS)
+        let deletingStartFrame = max(
+            0,
+            FrameClockSync.frame(for: deletingStartTime, fps: fps, mode: .nearest)
+        )
+        let removedFrames = max(
+            1,
+            FrameClockSync.frame(for: removedDuration, fps: fps, mode: .nearest)
+        )
+        // Use the duration-derived end so seconds rounding cannot make subtitle
+        // cleanup disagree with the exact clip interval that is collapsed.
+        return recalculatedSubtitlesAfterRippleTrimmingTimelineRange(
+            deletingStartFrame: deletingStartFrame,
+            deletingEndFrame: deletingStartFrame + removedFrames,
+            from: currentSubtitles
         )
     }
 
@@ -268,29 +259,23 @@ extension ContentViewModel {
         removedDuration: TimeInterval,
         from currentRanges: [WaveformSpeechRange]
     ) -> (ranges: [WaveformSpeechRange], removedSpeechRangeCount: Int, shiftedSpeechRangeCount: Int) {
-        guard deletingEndTime > deletingStartTime else {
+        guard deletingEndTime > deletingStartTime, removedDuration > 0 else {
             return (currentRanges, 0, 0)
         }
-        var updated: [WaveformSpeechRange] = []
-        updated.reserveCapacity(currentRanges.count)
-        var removedSpeechRangeCount = 0
-        var shiftedSpeechRangeCount = 0
-        for range in currentRanges {
-            if range.end <= deletingStartTime {
-                updated.append(range)
-            } else if range.start >= deletingEndTime {
-                updated.append(
-                    WaveformSpeechRange(
-                        start: range.start - removedDuration,
-                        end: range.end - removedDuration
-                    )
-                )
-                shiftedSpeechRangeCount += 1
-            } else {
-                removedSpeechRangeCount += 1
-            }
-        }
-        return (updated, removedSpeechRangeCount, shiftedSpeechRangeCount)
+        let fps = FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS)
+        let deletingStartFrame = max(
+            0,
+            FrameClockSync.frame(for: deletingStartTime, fps: fps, mode: .nearest)
+        )
+        let removedFrames = max(
+            1,
+            FrameClockSync.frame(for: removedDuration, fps: fps, mode: .nearest)
+        )
+        return recalculatedSpeechRangesAfterRippleTrimmingTimelineRange(
+            deletingStartFrame: deletingStartFrame,
+            deletingEndFrame: deletingStartFrame + removedFrames,
+            from: currentRanges
+        )
     }
 
     func recalculatedSpeechRangesAfterRippleTrimmingTimelineRange(

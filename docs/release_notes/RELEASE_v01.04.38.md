@@ -1,8 +1,25 @@
-# Taption 01.04.37 (469)
+# Taption 01.04.38 (470)
 
-- Release app version: `01.04.37`
-- Document version: `01.04.37-ios`
-- App build number: `469`
+- Release app version: `01.04.38`
+- Document version: `01.04.38-ios`
+- App build number: `470`
+
+## Three-angle review repair
+
+- Preserves the surviving frame-domain portion of subtitles and waveform speech
+  ranges that cross a deleted clip boundary instead of dropping the entire
+  segment.
+- Makes clip overwrite recompute source-owned subtitles and register clips,
+  subtitles and speech ranges as one undoable edit.
+- Moves the retained playhead line to the shared clip-to-subtitle overlay and
+  prevents child waveform/subtitle canvases from mounting duplicate hidden
+  playhead layers.
+- Requires clip performance candidates to pass topology and frame-valid subtitle
+  correctness checks, and makes the viewport A/B exercise the product low-zoom
+  render-window branch under the 120 Hz p95 budget.
+- Labels model-route/display-link and geometry-only benchmark evidence honestly;
+  physical touch, CALayer presentation and AVPlayer playback remain separate
+  proof surfaces.
 
 ## Physical-iPad clip and playhead interaction repair
 
@@ -112,12 +129,11 @@
   translation cannot visually substitute for the requested playhead movement.
 - Preserves two-finger pan/zoom, exact release-frame commit and the retained
   display-linked AVPlayer playback path.
-- Measures input-to-present latency from the current display presentation
-  timestamp instead of the next refresh deadline, while retaining the next
-  deadline for display-interval diagnostics.
-- Extends the connected-iPad gate to every zoom scale in both directions:
-  input-to-visible-playhead p95 must stay within `8.333 ms`, movement must be
-  monotonic and fixed-center fallback must remain disabled.
+- Measures model input to the next display-link callback and labels that
+  scheduler metric separately from actual CALayer presentation.
+- Extends the connected-iPad model-route gate to every zoom scale in both
+  directions: scheduler p95 must stay within `8.333 ms`, projected movement
+  must be monotonic and fixed-center fallback must remain disabled.
 - Makes the physical D3 runner mirror the shipped touch-down/release scrub
   lifecycle so background analysis yields during measurement exactly as it
   does for a user's timeline drag.
@@ -207,7 +223,8 @@
   fixture on the 120 Hz iPad. All `44/44` zoom-direction scales pass with no
   monotonic, blank-frame or release-frame failures; worst warm p95 is
   `5.17 ms`, worst maximum is `8.25 ms`, and both centered and non-centered
-  real AVPlayer playback advance. The artifact is
+  playback geometry projections advance. This does not prove AVPlayer timebase
+  or visible layer presentation. The artifact is
   `ios/Reports/BetaDeviceTest/20260724T-final-global-drag-30m1000-010436/`.
 - A separate final XCUI interaction rerun did not execute product test bodies:
   Xcode timed out while enabling iPad automation mode in three attempts,
@@ -269,14 +286,15 @@
   `coldThousandCaptionBuildFitsOneFrameOnProMotionDevice()` case passes its
   8.333-millisecond p95 limit on the 120 Hz iPad.
 - The separated global-drag physical plan passes in 72.45 seconds with
-  `44/44` zoom-button scales passing. Input-to-visible-playhead worst p95 is
+  `44/44` zoom-button scales passing. Input-to-next-display-link worst p95 is
   7.23 milliseconds and worst maximum is 8.26 milliseconds. Both 0% passes
   remain within one frame (p95 1.61/4.68 milliseconds), and the measured
   ContentView, EditorCanvasView and TimelineViewportCanvas body-evaluation
   count during all 44 drags is zero.
-- Every scale keeps monotonic retained-playhead movement, exact release-frame
-  commit and fixed-center fallback disabled. Centered and non-centered AVPlayer
-  playback both advance. The installed app readback is `01.04.33 (465)`.
+- Every scale keeps monotonic projected playhead movement, exact release-frame
+  commit and fixed-center fallback disabled. Centered and non-centered playback
+  geometry both advance; AVPlayer timebase is a separate proof surface. The
+  installed app readback is `01.04.33 (465)`.
 - Current-session artifacts are
   `ios/Reports/OptimizationStage3b-Focused-iPad-010433.xcresult`,
   `ios/Reports/OptimizationStage3b-ColdCache-iPad-010433.xcresult` and
@@ -291,17 +309,18 @@
   766.21 seconds but correctly reports `FAILED`; its current-session evidence
   is under
   `ios/Reports/BetaDeviceTest/20260724T-optimization-ipad-010432/`.
-- All 44 direct-touch zoom steps move the retained playhead monotonically,
+- All 44 model-route zoom steps project the retained playhead monotonically,
   commit the exact release frame, avoid fixed-center fallback and keep
-  input-to-visible p95 at or below 8.27 milliseconds. Centered and non-centered
-  AVPlayer playback both advance. The strict all-scale gate remains open
+  input-to-next-display-link p95 at or below 8.27 milliseconds. Centered and
+  non-centered playback geometry both advance; actual touch, layer presentation
+  and AVPlayer timebase remain separate gates. The strict all-scale gate remains open
   because 22 scales contain one maximum-latency spike above 33.33 milliseconds
   (worst 113.68 milliseconds).
 - The cold 1,000-subtitle timeline-cache p95 falls from the preceding
   15.21-millisecond device run to 9.89 milliseconds. Normal no-overlap
   detection falls from 4.38 to 0.15 milliseconds, but the complete cold cache
   remains above the 8.333-millisecond frame budget.
-- Clip trim, cut, join and move input-to-visible p95 are respectively 7.75,
+- Clip trim, cut, join and move planner-plus-subtitle-remap commit p95 are respectively 7.75,
   8.28, 7.21 and 6.99 milliseconds. The five-minute mixed macro and accelerated
   stream remain open because their display-link p95 values are 221.12 and
   250.81 milliseconds even though their internal edit p95 values are 5.61 and

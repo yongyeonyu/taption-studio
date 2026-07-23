@@ -1,12 +1,9 @@
 import SwiftUI
 import UIKit
 
-/// Slice-1 spine: UIKit-hosted retained-layer surface for engine-backed
-/// timeline rendering. In this proving slice it owns exactly ONE node — the
-/// playhead line as a CALayer moved by transform from the single
-/// `TimelineRenderClock` — behind `AISS_NLE_RENDER_SPINE` (default off).
-/// Later slices add waveform/ruler/segment layer trees to the same host;
-/// the legacy SwiftUI playhead keeps rendering unless the flag is on.
+/// UIKit-hosted retained-layer surface for engine-backed timeline rendering.
+/// It owns exactly one playhead-line node, moved from one render clock without
+/// invalidating the SwiftUI overlay tree on every display refresh.
 ///
 /// The per-vsync path is `CATransaction`-wrapped position mutation only:
 /// no SwiftUI invalidation, no body re-evaluation, no heap allocation.
@@ -231,6 +228,7 @@ struct TimelineTrackHostView: UIViewRepresentable {
     let playheadTopY: CGFloat
     let playheadHeight: CGFloat
     let playheadOpacity: CGFloat
+    var playheadXOffset: CGFloat = 0
 
     func makeUIView(context: Context) -> TimelineTrackHostUIView {
         let view = TimelineTrackHostUIView()
@@ -239,11 +237,13 @@ struct TimelineTrackHostView: UIViewRepresentable {
             color: playheadColor,
             topY: playheadTopY,
             height: playheadHeight,
-            opacity: playheadOpacity
+            opacity: playheadOpacity,
+            xOffset: playheadXOffset
         )
         renderClock.setConsumer { [weak view] snapshot, frameInput in
             view?.applyFrame(snapshot: snapshot, frameInput: frameInput)
         }
+        renderClock.requestSettlingTick()
         view.onDismantle = { [renderClock] in
             renderClock.setConsumer(nil)
         }
@@ -255,7 +255,8 @@ struct TimelineTrackHostView: UIViewRepresentable {
             color: playheadColor,
             topY: playheadTopY,
             height: playheadHeight,
-            opacity: playheadOpacity
+            opacity: playheadOpacity,
+            xOffset: playheadXOffset
         )
     }
 
@@ -270,6 +271,7 @@ final class TimelineTrackHostUIView: UIView {
     private let playheadLayer = CALayer()
     private var configuredTopY: CGFloat = 0
     private var configuredHeight: CGFloat = 0
+    private var configuredXOffset: CGFloat = 0
     private var frameInputSampleCount: UInt64 = 0
     var onDismantle: (() -> Void)?
 
@@ -295,12 +297,14 @@ final class TimelineTrackHostUIView: UIView {
         color: UIColor,
         topY: CGFloat,
         height: CGFloat,
-        opacity: CGFloat = CGFloat(PlayheadVisualState.playheadLineOpacity)
+        opacity: CGFloat = CGFloat(PlayheadVisualState.playheadLineOpacity),
+        xOffset: CGFloat = 0
     ) {
         playheadLayer.backgroundColor = color.cgColor
         playheadLayer.opacity = Float(max(0, min(1, opacity)))
         configuredTopY = topY
         configuredHeight = max(1, height)
+        configuredXOffset = xOffset
         playheadLayer.bounds = CGRect(
             x: 0,
             y: 0,
@@ -312,10 +316,10 @@ final class TimelineTrackHostUIView: UIView {
     /// Per-vsync consumer: pure layer mutation inside an uncommitted-action
     /// transaction. Must stay allocation-free.
     func applyFrame(snapshot: TimelineSnapshot, frameInput: TimelineFrameInput) {
-        let x = frameInput.playheadScreenX(snapshot: snapshot)
+        let x = configuredXOffset + frameInput.playheadScreenX(snapshot: snapshot)
         let visible = x.isFinite
-            && x >= 0
-            && x <= frameInput.viewportWidth
+            && x >= configuredXOffset
+            && x <= configuredXOffset + frameInput.viewportWidth
             && snapshot.totalFrames > 0
         frameInputSampleCount &+= 1
         CATransaction.begin()

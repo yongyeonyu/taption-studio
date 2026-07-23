@@ -328,14 +328,17 @@ extension ContentViewModel {
         func measure(
             caseID: String,
             name: String,
-            operation: () -> Int
+            operation: () -> (resultCount: Int, correctnessPassed: Bool)
         ) -> Bool {
             var samples: [Double] = []
             samples.reserveCapacity(sampleCount)
             var resultCount = 0
+            var correctnessPassed = true
             for _ in 0..<sampleCount {
                 let started = ProcessInfo.processInfo.systemUptime
-                resultCount = operation()
+                let result = operation()
+                resultCount = result.resultCount
+                correctnessPassed = correctnessPassed && result.correctnessPassed
                 samples.append(Self.interactionPerformanceElapsedMS(since: started))
             }
             logInteractionPerformanceSamples(
@@ -349,6 +352,7 @@ extension ContentViewModel {
                     "fixture_subtitle_count": .int(sourceSubtitleCount),
                     "timeline_row_count": .int(sourceRows.count),
                     "result_subtitle_count": .int(resultCount),
+                    "correctness_passed": .bool(correctnessPassed),
                     "frame_budget_ms": .double(frameBudgetMS),
                     "coverage_mode": .string(
                         "planner_plus_source_anchored_subtitle_remap_300_clips_1000_subtitles"
@@ -357,7 +361,26 @@ extension ContentViewModel {
                 proofLogger: proofLogger
             )
             let p95 = Self.interactionPerformancePercentile(samples.sorted(), percentile: 0.95)
-            return resultCount > 0 && p95 <= frameBudgetMS
+            return resultCount > 0 && correctnessPassed && p95 <= frameBudgetMS
+        }
+
+        func clipsAreGaplessAndValid(_ clips: [AISSProjectMappedClip]) -> Bool {
+            let ordered = clips.sorted { $0.order < $1.order }
+            guard ordered.allSatisfy({ $0.timelineEndFrame > $0.timelineStartFrame }) else {
+                return false
+            }
+            return zip(ordered, ordered.dropFirst()).allSatisfy {
+                $0.timelineEndFrame == $1.timelineStartFrame
+            }
+        }
+
+        func subtitlesAreFrameValid(_ rows: [SubtitleSegment], totalFrames: Int) -> Bool {
+            rows.allSatisfy {
+                let range = FrameClockSync.segmentFrameRange(for: $0, fps: fps)
+                return range.lowerBound >= 0
+                    && range.upperBound >= range.lowerBound
+                    && range.upperBound <= max(1, totalFrames)
+            }
         }
 
         if !measure(caseID: "I1", name: "Trim a clip and ripple subtitles", operation: {
@@ -369,13 +392,21 @@ extension ContentViewModel {
                 in: clipFixture,
                 timelineFPS: fps,
                 minimumFrameCount: 1
-            ) else { return 0 }
-            return NLESubtitleTrimSync.recomputedSubtitles(
+            ) else { return (0, false) }
+            let recomputed = NLESubtitleTrimSync.recomputedSubtitles(
                 previousClips: clipFixture,
                 updatedClips: result.clips,
                 subtitles: sourceRows,
                 fps: fps
-            ).count
+            )
+            let adjusted = result.clips.first { $0.id == middleClip.id }
+            return (
+                recomputed.count,
+                result.clips.count == clipFixture.count
+                    && adjusted?.timelineEndFrame == middleClip.timelineEndFrame - 1
+                    && clipsAreGaplessAndValid(result.clips)
+                    && subtitlesAreFrameValid(recomputed, totalFrames: totalFrames - 1)
+            )
         }) {
             assertionFailureCount += 1
         }
@@ -386,13 +417,23 @@ extension ContentViewModel {
                 in: clipFixture,
                 timelineFPS: fps,
                 minimumSideFrames: 1
-            ) else { return 0 }
-            return NLESubtitleTrimSync.recomputedSubtitles(
+            ) else { return (0, false) }
+            let recomputed = NLESubtitleTrimSync.recomputedSubtitles(
                 previousClips: clipFixture,
                 updatedClips: result.clips,
                 subtitles: sourceRows,
                 fps: fps
-            ).count
+            )
+            let left = result.clips.first { $0.id == middleClip.id }
+            let right = result.clips.first { $0.id == result.rightClipID }
+            return (
+                recomputed.count,
+                result.clips.count == clipFixture.count + 1
+                    && left?.timelineEndFrame == cutFrame
+                    && right?.timelineStartFrame == cutFrame
+                    && clipsAreGaplessAndValid(result.clips)
+                    && subtitlesAreFrameValid(recomputed, totalFrames: totalFrames)
+            )
         }) {
             assertionFailureCount += 1
         }
@@ -408,13 +449,24 @@ extension ContentViewModel {
                 direction: .previous,
                 in: split.clips,
                 timelineFPS: fps
-            ) else { return 0 }
-            return NLESubtitleTrimSync.recomputedSubtitles(
+            ) else { return (0, false) }
+            let recomputed = NLESubtitleTrimSync.recomputedSubtitles(
                 previousClips: split.clips,
                 updatedClips: joined.clips,
                 subtitles: sourceRows,
                 fps: fps
-            ).count
+            )
+            let restored = joined.clips.first { $0.id == middleClip.id }
+            return (
+                recomputed.count,
+                joined.clips.count == clipFixture.count
+                    && restored?.timelineStartFrame == middleClip.timelineStartFrame
+                    && restored?.timelineEndFrame == middleClip.timelineEndFrame
+                    && restored?.sourceStartFrame == middleClip.sourceStartFrame
+                    && restored?.sourceEndFrame == middleClip.sourceEndFrame
+                    && clipsAreGaplessAndValid(joined.clips)
+                    && subtitlesAreFrameValid(recomputed, totalFrames: totalFrames)
+            )
         }) {
             assertionFailureCount += 1
         }
@@ -424,13 +476,24 @@ extension ContentViewModel {
                 toSameTrackIndex: 0,
                 in: clipFixture,
                 timelineFPS: fps
-            ) else { return 0 }
-            return NLESubtitleTrimSync.recomputedSubtitles(
+            ) else { return (0, false) }
+            let recomputed = NLESubtitleTrimSync.recomputedSubtitles(
                 previousClips: clipFixture,
                 updatedClips: result.clips,
                 subtitles: sourceRows,
                 fps: fps
-            ).count
+            )
+            let moved = result.clips.min { $0.order < $1.order }
+            return (
+                recomputed.count,
+                result.clips.count == clipFixture.count
+                    && moved?.id == middleClip.id
+                    && moved?.timelineStartFrame == 0
+                    && moved?.sourceStartFrame == middleClip.sourceStartFrame
+                    && moved?.sourceEndFrame == middleClip.sourceEndFrame
+                    && clipsAreGaplessAndValid(result.clips)
+                    && subtitlesAreFrameValid(recomputed, totalFrames: totalFrames)
+            )
         }) {
             assertionFailureCount += 1
         }
@@ -443,6 +506,7 @@ extension ContentViewModel {
                 "fixture_clip_count": .int(clipFixture.count),
                 "fixture_subtitle_count": .int(sourceSubtitleCount),
                 "sample_count_per_case": .int(sampleCount),
+                "requires_exact_result_correctness": .bool(true),
                 "frame_budget_ms": .double(frameBudgetMS),
                 "maximum_frames_per_second": .int(UIScreen.main.maximumFramesPerSecond)
             ],
@@ -1137,8 +1201,8 @@ extension ContentViewModel {
                 "d3_zero_zoom_one_frame_budget_passed": .bool(
                     d3ZoomSweep.zeroZoomOneFrameBudgetPassed
                 ),
-                "d3_direct_touch_scale_count": .int(d3ZoomSweep.directTouchScaleCount),
-                "d3_direct_touch_all_scales_passed": .bool(
+                "d3_model_route_scale_count": .int(d3ZoomSweep.directTouchScaleCount),
+                "d3_model_route_all_scales_passed": .bool(
                     d3ZoomSweep.directTouchAllScalesPassed
                 ),
                 "d3_zoom_sweep_mid_scrub_root_publish_total": .int(d3ZoomSweep.midScrubRootPublishTotal),
@@ -1298,8 +1362,8 @@ extension ContentViewModel {
                 "d3_zero_zoom_one_frame_budget_passed": .bool(
                     d3ZoomSweep.zeroZoomOneFrameBudgetPassed
                 ),
-                "d3_direct_touch_scale_count": .int(d3ZoomSweep.directTouchScaleCount),
-                "d3_direct_touch_all_scales_passed": .bool(
+                "d3_model_route_scale_count": .int(d3ZoomSweep.directTouchScaleCount),
+                "d3_model_route_all_scales_passed": .bool(
                     d3ZoomSweep.directTouchAllScalesPassed
                 ),
                 "maximum_frames_per_second": .int(UIScreen.main.maximumFramesPerSecond)
@@ -1824,8 +1888,9 @@ extension ContentViewModel {
                 PerformanceInteractionIntervalRecorder.shared.begin(.scrub)
                 await probe.start()
 
-                // Direct-touch leaf-movement capture: use the shipped product
-                // policy so a fixed-center fallback cannot pass this proof.
+                // Product-route geometry capture. This invokes the shipped
+                // view-model route on a physical device, but it does not inject
+                // UIKit touch events or acknowledge the CALayer presentation.
                 let proofZoomState = TimelineZoomState(scale: scale)
                 let proofContentWidth = proofZoomState.contentWidth(fitting: viewportWidth)
                 var proofViewportState = TimelineViewportState()
@@ -1973,6 +2038,8 @@ extension ContentViewModel {
                 let scalePassed = inputLatency.p95Milliseconds <= warmP95BudgetMS
                     && inputLatency.maximumMilliseconds <= warmMaxBudgetMS
                     && zeroZoomBudgetPassed
+                    && TimelineRenderSpinePolicy.isEnabled
+                    && TimelineRenderSpinePolicy.retainedPlayheadPresentationProven
                     && !productFixedCenterPlayheadEnabled
                     && midScrubPublishCount == 0
                     && stepPercentExact
@@ -1985,7 +2052,10 @@ extension ContentViewModel {
                 let tierCSummary = tierC.summary
                 var fields: [String: AutomationLogValue] = [
                     "measurement_lane": .string("d3_retained_playhead_zoom_button_sweep"),
-                    "proof_scope": .string("physical_device_global_canvas_intermediate_scrub_retained_leaf"),
+                    "proof_scope": .string("physical_device_model_route_plus_geometry_projection"),
+                    "product_touch_injection_exercised": .bool(false),
+                    "calayer_presentation_acknowledged": .bool(false),
+                    "input_latency_measurement": .string("input_to_next_display_link_callback"),
                     "sweep_direction": .string(lane.direction.rawValue),
                     "sweep_direction_sequence_exact": .bool(sequenceExact),
                     "zoom_step_index": .int(stepIndex),
@@ -1998,10 +2068,10 @@ extension ContentViewModel {
                     "request_wall_p50_ms": .double(requestSummary.p50Milliseconds),
                     "request_wall_p95_ms": .double(requestSummary.p95Milliseconds),
                     "request_wall_max_ms": .double(requestSummary.maximumMilliseconds),
-                    "input_to_leaf_p50_ms": .double(inputLatency.p50Milliseconds),
-                    "input_to_leaf_p95_ms": .double(inputLatency.p95Milliseconds),
-                    "input_to_leaf_max_ms": .double(inputLatency.maximumMilliseconds),
-                    "input_to_leaf_sample_count": .int(inputLatency.sampleCount),
+                    "input_to_next_display_link_p50_ms": .double(inputLatency.p50Milliseconds),
+                    "input_to_next_display_link_p95_ms": .double(inputLatency.p95Milliseconds),
+                    "input_to_next_display_link_max_ms": .double(inputLatency.maximumMilliseconds),
+                    "input_to_next_display_link_sample_count": .int(inputLatency.sampleCount),
                     "input_commit_timeout_count": .int(tierB.inputTimeoutCount),
                     "dropped_interval_count": .int(tierB.frameTiming.overBudgetCount),
                     "body_eval_count": .int(tierB.counters.bodyEvalCount),
@@ -2048,7 +2118,7 @@ extension ContentViewModel {
                     "zero_zoom_one_frame_budget_ms": .double(oneFrameBudgetMS),
                     "zero_zoom_one_frame_budget_passed": .bool(zeroZoomBudgetPassed),
                     "product_fixed_center_playhead_enabled": .bool(productFixedCenterPlayheadEnabled),
-                    "direct_touch_playhead_sync_passed": .bool(
+                    "model_route_geometry_sync_passed": .bool(
                         !productFixedCenterPlayheadEnabled && movementProofPassed
                     ),
                     "scale_passed": .bool(scalePassed)
@@ -2078,10 +2148,9 @@ extension ContentViewModel {
         selectedSubtitleID = originalSelectedID
         activeTimelineScrubPreviewFrame = nil
 
-        // rev429 playback-advance proof: the playhead must visibly advance during
-        // playback in BOTH centered (content scrolls under a fixed centered
-        // playhead → content offset moves) and non-centered (playhead X moves
-        // across fixed content) modes. Geometry level; on-device pixel proof OPEN.
+        // Playback geometry projection check for centered and non-centered
+        // modes. This does not start AVPlayer or inspect a layer presentation;
+        // actual playback remains a separate physical/UI proof surface.
         let advanceScales = interactionPerformanceZoomInButtonScales()
         let advanceZoom = TimelineZoomState(scale: advanceScales[advanceScales.count / 2])
         let advanceContentWidth = advanceZoom.contentWidth(fitting: viewportWidth)
@@ -2168,9 +2237,9 @@ extension ContentViewModel {
                 "zero_zoom_max_worst_ms": .double((zeroZoomMaxWorstMs * 100).rounded() / 100),
                 "zero_zoom_one_frame_budget_ms": .double(oneFrameBudgetMS),
                 "zero_zoom_one_frame_budget_passed": .bool(zeroZoomOneFrameBudgetPassed),
-                "direct_touch_scale_count": .int(directTouchScaleCount),
-                "direct_touch_expected_scale_count": .int(44),
-                "direct_touch_all_scales_passed": .bool(directTouchScaleCount == 44),
+                "model_route_scale_count": .int(directTouchScaleCount),
+                "model_route_expected_scale_count": .int(44),
+                "model_route_all_scales_passed": .bool(directTouchScaleCount == 44),
                 "mid_scrub_root_publish_total": .int(midScrubRootPublishTotal),
                 "mid_drag_selected_subtitle_publish_total": .int(midDragSelectedSubtitlePublishTotal),
                 "mid_drag_selected_nle_clip_publish_total": .int(midDragSelectedNLEClipPublishTotal),
@@ -2186,18 +2255,19 @@ extension ContentViewModel {
                 "retained_playhead_presentation_proven": .bool(
                     TimelineRenderSpinePolicy.retainedPlayheadPresentationProven
                 ),
-                // rev429 visible-movement proof summary. Movement is proven at the
-                // geometry level (projected retained leaf X / centered content
-                // offset); the on-device pixel proof stays an OPEN physical gate.
-                "movement_proof_sweep_passed": .bool(movementProofSweepPassed),
+                "movement_geometry_projection_sweep_passed": .bool(movementProofSweepPassed),
+                "product_touch_injection_exercised": .bool(false),
+                "calayer_presentation_acknowledged": .bool(false),
+                "avplayer_timebase_exercised": .bool(false),
+                "input_latency_measurement": .string("input_to_next_display_link_callback"),
                 "movement_worst_leaf_screen_x_delta_px": .double((movementWorstLeafDeltaResolved * 100).rounded() / 100),
                 "movement_monotonic_violation_total": .int(movementMonotonicViolationTotal),
                 "movement_blank_frame_tick_total": .int(movementBlankFrameTickTotal),
                 "movement_release_frame_mismatch_total": .int(movementReleaseFrameMismatchTotal),
-                "playback_non_centered_advance_passed": .bool(nonCenteredAdvancePassed),
-                "playback_non_centered_advance_delta_px": .double((nonCenteredAdvanceDeltaPx * 100).rounded() / 100),
-                "playback_centered_advance_passed": .bool(centeredAdvancePassed),
-                "playback_centered_advance_offset_delta_px": .double((centeredAdvanceDeltaPx * 100).rounded() / 100)
+                "playback_non_centered_geometry_passed": .bool(nonCenteredAdvancePassed),
+                "playback_non_centered_geometry_delta_px": .double((nonCenteredAdvanceDeltaPx * 100).rounded() / 100),
+                "playback_centered_geometry_passed": .bool(centeredAdvancePassed),
+                "playback_centered_geometry_offset_delta_px": .double((centeredAdvanceDeltaPx * 100).rounded() / 100)
             ],
             proofLogger: proofLogger
         )

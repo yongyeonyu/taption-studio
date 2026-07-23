@@ -353,6 +353,10 @@ struct TimelinePlayheadOverlayView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @State private var livePlaybackPosition: (currentTime: TimeInterval, currentFrame: Int)?
     @State private var lastDetachmentDiagnosticSignature: String?
+    /// The shared overlay owns the sole retained playhead line. Child timeline
+    /// canvases keep independent clocks only for their optional segment
+    /// surfaces and never mount a second hidden playhead layer.
+    @State private var bridgeRenderClock = TimelineRenderClock()
     @StateObject private var subtitleIndexOwner = TimelinePlayheadSubtitleIndexOwner()
 
     var body: some View {
@@ -387,8 +391,27 @@ struct TimelinePlayheadOverlayView: View {
                 isPlaying: isPlaying
             )
             let isPositionVisible = positionBridge.xPosition >= 0 && positionBridge.xPosition <= proxy.size.width
+            let usesRetainedBridge = TimelineRenderSpinePolicy.isEnabled
+                && TimelineRenderSpinePolicy.retainedPlayheadPresentationProven
             ZStack(alignment: .topLeading) {
-                if showsBridgeLine && isPositionVisible {
+                if showsBridgeLine, timelineTotalFrames > 0, usesRetainedBridge {
+                    TimelineTrackHostView(
+                        renderClock: bridgeRenderClock,
+                        playheadColor: UIColor(
+                            Color.playheadAccent(
+                                for: currentPlayheadVisualState,
+                                whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
+                            )
+                        ),
+                        playheadTopY: playheadBridge.topY,
+                        playheadHeight: max(1, playheadBridge.bottomY - playheadBridge.topY),
+                        playheadOpacity: CGFloat(PlayheadVisualState.playheadLineOpacity),
+                        playheadXOffset: waveformWidgetFrame.minX
+                    )
+                    .frame(width: proxy.size.width, height: proxy.size.height)
+                    .allowsHitTesting(false)
+                    .zIndex(1)
+                } else if showsBridgeLine && isPositionVisible {
                     bridgeView(positionBridge)
                         .zIndex(1)
                 }
@@ -438,7 +461,23 @@ struct TimelinePlayheadOverlayView: View {
                 }
             }
             .onAppear {
+                syncRetainedBridgeClock()
                 logDetachmentDiagnosticIfNeeded(detachmentDiagnostic)
+            }
+            .onChange(of: playheadScrubLayout.contentOffsetX) { _, _ in
+                syncRetainedBridgeClock()
+            }
+            .onChange(of: playheadScrubLayout.contentWidth) { _, _ in
+                syncRetainedBridgeClock()
+            }
+            .onChange(of: waveformWidgetFrame.width) { _, _ in
+                syncRetainedBridgeClock()
+            }
+            .onChange(of: timelineSubtitlesRevision) { _, _ in
+                syncRetainedBridgeClock()
+            }
+            .onChange(of: isPlaying) { _, _ in
+                syncRetainedBridgeClock()
             }
             .onChange(of: detachmentDiagnostic.signature) { _, _ in
                 logDetachmentDiagnosticIfNeeded(detachmentDiagnostic)
@@ -446,6 +485,7 @@ struct TimelinePlayheadOverlayView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onReceive(playTimePublisher) { position in
+            syncRetainedBridgeClock(position: position)
             // Every rendered value here (bridge position, diagnostics,
             // slice-target scan, time/frame text) is frame-quantized, not
             // sub-frame interpolated, so ticks that land on the same frame
@@ -460,10 +500,44 @@ struct TimelinePlayheadOverlayView: View {
             if livePlaybackPosition?.currentFrame != newFrame {
                 livePlaybackPosition = nil
             }
+            syncRetainedBridgeClock()
         }
         .onChange(of: videoState.sourceName) { _, _ in
             livePlaybackPosition = nil
+            syncRetainedBridgeClock()
         }
+        .onDisappear {
+            bridgeRenderClock.setConsumer(nil)
+        }
+    }
+
+    private func syncRetainedBridgeClock(
+        position: (currentTime: TimeInterval, currentFrame: Int)? = nil
+    ) {
+        guard TimelineRenderSpinePolicy.isEnabled,
+              TimelineRenderSpinePolicy.retainedPlayheadPresentationProven,
+              timelineTotalFrames > 0 else {
+            return
+        }
+        let resolvedPosition = position
+            ?? livePlaybackPosition
+            ?? (currentTime: videoState.currentTime, currentFrame: videoState.currentFrame)
+        bridgeRenderClock.updateSnapshot(
+            TimelineSnapshot(
+                documentVersion: UInt64(max(0, timelineSubtitlesRevision)),
+                totalFrames: max(1, timelineTotalFrames),
+                fps: videoState.normalizedFPS,
+                segments: [],
+                clips: []
+            )
+        )
+        bridgeRenderClock.updateViewport(
+            contentOffsetX: playheadScrubLayout.contentOffsetX,
+            contentWidth: playheadScrubLayout.contentWidth,
+            viewportWidth: waveformWidgetFrame.width,
+            fallbackTime: resolvedPosition.currentTime,
+            isPlaying: isPlaying
+        )
     }
 
     private var playbackPositionState: VideoPresentationState {

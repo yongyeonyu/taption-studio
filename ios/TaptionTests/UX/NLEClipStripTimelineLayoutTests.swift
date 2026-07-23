@@ -224,6 +224,13 @@ struct NLEClipStripTimelineLayoutTests {
             "Taption/UI/Release/TimelinePlayheadOverlayComponents.swift"
         )
         #expect(playheadSource.contains("TimelinePlayheadBridgeView("))
+        #expect(playheadSource.contains("TimelineTrackHostView("))
+        #expect(playheadSource.contains("@State private var bridgeRenderClock = TimelineRenderClock()"))
+
+        let viewportSource = try sourceText(
+            "Taption/UI/Release/TimelineViewportCanvas.swift"
+        )
+        #expect(viewportSource.contains("if videoState.totalFrames > 0, showsPlayheadLine"))
     }
 
     @Test func clipTrimHandlesAreEnabledByDefaultWithDarkFlagOverride() throws {

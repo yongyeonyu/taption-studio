@@ -52,6 +52,7 @@ extension ContentViewModel {
         var candidateWindowChangeCount = 0
         var coverageFailureCount = 0
         var checksum = 0
+        let frameBudgetMS = 1_000.0 / 120.0
 
         func elapsedMS(since start: TimeInterval) -> Double {
             max(0, (ProcessInfo.processInfo.systemUptime - start) * 1_000)
@@ -133,11 +134,26 @@ extension ContentViewModel {
                 baselineSamples.append(elapsedMS(since: baselineStarted))
 
                 let candidateStarted = ProcessInfo.processInfo.systemUptime
-                let candidateRange = candidateCache.resolve(
-                    layout: layout,
-                    totalFrames: resolvedTotalFrames,
-                    isMovementInFlight: true
+                let showsBlocks = SegmentTimelineLowZoomBlockVisibilityPolicy.showsBlocks(
+                    zoomPercent: zoomState.displayPercent
                 )
+                let allowsTimelineEditing = showsBlocks && zoomState.allowsTimelineEditing(
+                    totalDuration: Double(resolvedTotalFrames) / max(fps, 0.001),
+                    detailWindowDuration: editorInterfaceSettings.zoomWindowDurationSeconds
+                )
+                let usesFullRange = SegmentTimelineLowZoomStableRenderWindowPolicy
+                    .usesFullRangeRenderWindow(
+                        showsBlocks: showsBlocks,
+                        allowsTimelineEditing: allowsTimelineEditing,
+                        isPinchInteractionActive: false
+                    )
+                let candidateRange = usesFullRange
+                    ? 0...resolvedTotalFrames
+                    : candidateCache.resolve(
+                        layout: layout,
+                        totalFrames: resolvedTotalFrames,
+                        isMovementInFlight: true
+                    )
                 if candidateRange != previousCandidateRange {
                     let materialized = materializeChecksum(for: candidateRange)
                     checksum &+= materialized.1
@@ -169,6 +185,7 @@ extension ContentViewModel {
                 "baseline_p95_ms": .double(percentile(baselineSamples, 0.95)),
                 "candidate_p50_ms": .double(percentile(candidateSamples, 0.50)),
                 "candidate_p95_ms": .double(percentile(candidateSamples, 0.95)),
+                "candidate_uses_product_low_zoom_branch": .bool(true),
                 "coverage_failure_count": .int(coverageFailureCount),
                 "checksum": .int(checksum)
             ]
@@ -188,6 +205,7 @@ extension ContentViewModel {
             && zoomPercents.count == 11
             && coverageFailureCount == 0
             && candidateWindowChangeCount < baselineWindowChangeCount
+            && candidateP95 <= frameBudgetMS
         let result = TimelineViewportPanBenchmarkResult(
             passed: passed,
             zoomSampleCount: zoomPercents.count,
@@ -206,6 +224,9 @@ extension ContentViewModel {
             "window_change_reduction_percent": .double(result.windowChangeReductionPercent),
             "baseline_p95_ms": .double(result.baselineP95MS),
             "candidate_p95_ms": .double(result.candidateP95MS),
+            "candidate_p95_budget_ms": .double(frameBudgetMS),
+            "candidate_p95_budget_passed": .bool(candidateP95 <= frameBudgetMS),
+            "candidate_uses_product_low_zoom_branch": .bool(true),
             "p95_improvement_percent": .double(result.p95ImprovementPercent),
             "coverage_failure_count": .int(coverageFailureCount),
             "maximum_frames_per_second": .int(UIScreen.main.maximumFramesPerSecond)
