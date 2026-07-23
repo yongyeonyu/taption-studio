@@ -392,5 +392,159 @@ extension ContentViewModel {
         }
         return false
     }
+
+    func performSpeakerDiarizationBetaDeviceTest(
+        configuration: BetaDeviceTestConfiguration,
+        proofLogger: BetaDeviceTestFileEventLogger
+    ) async {
+        let startedUptime = ProcessInfo.processInfo.systemUptime
+        var startedFields = betaDeviceTestFields(configuration: configuration)
+        startedFields["workflow"] = .string("speaker_diarization")
+        startedFields["engine"] = .string("on_device_acoustic_window_cluster_v2")
+        startedFields["analysis_window_sec"] = .double(
+            OnDeviceSpeakerDiarizer.analysisWindowSeconds
+        )
+        startedFields["analysis_hop_sec"] = .double(
+            OnDeviceSpeakerDiarizer.analysisWindowHopSeconds
+        )
+        startedFields["external_model"] = .bool(false)
+        startedFields["cloud_upload"] = .bool(false)
+        startedFields["status"] = .string("running")
+        logAutomation("beta_device_test_speaker_diarization_started", fields: startedFields)
+        proofLogger.log("beta_device_test_speaker_diarization_started", fields: startedFields)
+
+        clearBetaDeviceTestBlockingSurfaces(proofLogger: proofLogger)
+        let sourceAsset = Self.previewAsset(for: configuration.mediaURL)
+        var sourceDuration = configuration.duration
+        if let loadedDuration = try? await sourceAsset.load(.duration) {
+            let seconds = CMTimeGetSeconds(loadedDuration)
+            if seconds.isFinite && seconds > 0 {
+                sourceDuration = seconds
+            }
+        }
+        var sourceFPS = 30.0
+        if let sourceTracks = try? await sourceAsset.loadTracks(withMediaType: .video),
+           let sourceTrack = sourceTracks.first,
+           let loadedNominalFPS = try? await sourceTrack.load(.nominalFrameRate) {
+            let nominalFPS = Double(loadedNominalFPS)
+            if nominalFPS.isFinite && nominalFPS > 0 {
+                sourceFPS = nominalFPS
+            }
+        }
+        let preparedMedia = prepareBetaDeviceTestMedia(
+            mediaURL: configuration.mediaURL,
+            duration: sourceDuration,
+            pairedSubtitleURL: configuration.pairedSubtitleURL,
+            preparesNLETimeline: true,
+            sourceFPS: sourceFPS
+        )
+        try? await Task.sleep(nanoseconds: 1_200_000_000)
+
+        let sourceSubtitles = subtitles.filter {
+            !$0.isGap
+                && $0.end > $0.start
+                && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+        let sourceStart = sourceSubtitles.map(\.start).min() ?? 0
+        let sourceEnd = sourceSubtitles.map(\.end).max() ?? 0
+        let isRequiredLongFixture = sourceDuration >= 1_790
+            && sourceSubtitles.count == 1_000
+            && preparedMedia.usedPairedSubtitle
+        logBetaDeviceTestAssertion(
+            "speaker_diarization_30m_1000_fixture",
+            passed: isRequiredLongFixture,
+            fields: [
+                "media_filename": .string(configuration.mediaURL.lastPathComponent),
+                "duration_sec": .double(sourceDuration),
+                "subtitle_count": .int(sourceSubtitles.count),
+                "paired_subtitle_used": .bool(preparedMedia.usedPairedSubtitle)
+            ],
+            proofLogger: proofLogger
+        )
+
+        let didStart = startSpeakerDiarization()
+        var observedProgress = speakerDiarizationProgress != nil
+        let deadline = ProcessInfo.processInfo.systemUptime + 360
+        while speakerDiarizationTask != nil,
+              ProcessInfo.processInfo.systemUptime < deadline {
+            observedProgress = observedProgress || speakerDiarizationProgress != nil
+            try? await Task.sleep(nanoseconds: 250_000_000)
+        }
+
+        let completed = didStart
+            && speakerDiarizationTask == nil
+            && speakerDiarizationProgress == nil
+            && statusMessage.hasPrefix("Speaker recognition completed:")
+        let outputSubtitles = subtitles.filter {
+            !$0.isGap
+                && $0.end > $0.start
+                && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+        let outputStart = outputSubtitles.map(\.start).min() ?? 0
+        let outputEnd = outputSubtitles.map(\.end).max() ?? 0
+        let timingEnvelopePreserved = abs(outputStart - sourceStart) < 0.000_001
+            && abs(outputEnd - sourceEnd) < 0.000_001
+        let speakerIDs = Set(outputSubtitles.compactMap {
+            SpeakerPresentation.normalizedID($0.speaker)
+        })
+        let everyOutputAssigned = !outputSubtitles.isEmpty
+            && outputSubtitles.allSatisfy {
+                SpeakerPresentation.normalizedID($0.speaker) != nil
+            }
+        let speakerRangeValid = !speakerIDs.isEmpty
+            && speakerIDs.count <= OnDeviceSpeakerDiarizer.maximumSpeakerCount
+            && speakerIDs.allSatisfy { ["00", "01", "02"].contains($0) }
+        let passed = isRequiredLongFixture
+            && completed
+            && observedProgress
+            && timingEnvelopePreserved
+            && everyOutputAssigned
+            && speakerRangeValid
+
+        logBetaDeviceTestAssertion(
+            "speaker_diarization_completed_assignments",
+            passed: completed && observedProgress && everyOutputAssigned && speakerRangeValid,
+            fields: [
+                "did_start": .bool(didStart),
+                "observed_progress": .bool(observedProgress),
+                "completed": .bool(completed),
+                "speaker_ids": .string(speakerIDs.sorted().joined(separator: ",")),
+                "speaker_count": .int(speakerIDs.count),
+                "subtitle_count_before": .int(sourceSubtitles.count),
+                "subtitle_count_after": .int(outputSubtitles.count),
+                "status_message": .string(statusMessage)
+            ],
+            proofLogger: proofLogger
+        )
+        logBetaDeviceTestAssertion(
+            "speaker_diarization_timing_envelope_preserved",
+            passed: timingEnvelopePreserved,
+            fields: [
+                "source_start_sec": .double(sourceStart),
+                "source_end_sec": .double(sourceEnd),
+                "output_start_sec": .double(outputStart),
+                "output_end_sec": .double(outputEnd)
+            ],
+            proofLogger: proofLogger
+        )
+
+        var completedFields = betaDeviceTestFields(configuration: configuration)
+        completedFields["workflow"] = .string("speaker_diarization")
+        completedFields["elapsed_sec"] = .double(
+            ProcessInfo.processInfo.systemUptime - startedUptime
+        )
+        completedFields["duration_sec"] = .double(sourceDuration)
+        completedFields["subtitle_count_before"] = .int(sourceSubtitles.count)
+        completedFields["subtitle_count_after"] = .int(outputSubtitles.count)
+        completedFields["speaker_ids"] = .string(speakerIDs.sorted().joined(separator: ","))
+        completedFields["speaker_count"] = .int(speakerIDs.count)
+        completedFields["observed_progress"] = .bool(observedProgress)
+        completedFields["timing_envelope_preserved"] = .bool(timingEnvelopePreserved)
+        completedFields["status"] = .string(passed ? "ok" : "failed")
+        logAutomation("beta_device_test_speaker_diarization_completed", fields: completedFields)
+        proofLogger.log("beta_device_test_speaker_diarization_completed", fields: completedFields)
+        logAutomation("beta_device_test_completed", fields: completedFields)
+        proofLogger.log("beta_device_test_completed", fields: completedFields)
+    }
 }
 #endif

@@ -385,6 +385,11 @@ extension ContentViewModel {
                 configuration: configuration,
                 proofLogger: proofLogger
             )
+        case .speakerDiarization:
+            await performSpeakerDiarizationBetaDeviceTest(
+                configuration: configuration,
+                proofLogger: proofLogger
+            )
         case .codecInspection:
             await performCodecInspectionBetaDeviceTest(
                 configuration: configuration,

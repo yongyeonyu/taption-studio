@@ -39,7 +39,15 @@ extension ContentViewModel {
                 "source_name": .string(sourceName),
                 "subtitle_count": .int(sourceSubtitles.count),
                 "duration_sec": .double(duration),
-                "engine": .string("on_device_acoustic_cluster_v1"),
+                "engine": .string("on_device_acoustic_window_cluster_v2"),
+                "analysis_window_sec": .double(OnDeviceSpeakerDiarizer.analysisWindowSeconds),
+                "analysis_hop_sec": .double(OnDeviceSpeakerDiarizer.analysisWindowHopSeconds),
+                "assignment": .string("maximum_accumulated_overlap"),
+                "existing_speaker_anchor": .bool(
+                    sourceSubtitles.contains {
+                        SpeakerPresentation.normalizedID($0.speaker) != nil
+                    }
+                ),
                 "external_model": .bool(false),
                 "cloud_upload": .bool(false),
                 "maximum_speakers": .int(OnDeviceSpeakerDiarizer.maximumSpeakerCount),

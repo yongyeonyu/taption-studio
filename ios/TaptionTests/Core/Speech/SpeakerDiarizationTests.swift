@@ -45,6 +45,51 @@ struct SpeakerDiarizationTests {
         #expect(shapeDelta < 0.02)
     }
 
+    @Test func subtitleUsesSpeakerWithLargestAccumulatedWindowOverlap() {
+        let label = OnDeviceSpeakerDiarizer.speakerLabelForTesting(
+            start: 0.8,
+            end: 3.8,
+            windows: [
+                (start: 0.0, end: 1.0, label: 0),
+                (start: 0.8, end: 2.3, label: 1),
+                (start: 1.3, end: 2.8, label: 1),
+                (start: 2.8, end: 4.3, label: 0)
+            ]
+        )
+
+        #expect(label == 1)
+    }
+
+    @Test func existingSpeakerAssignmentsAnchorClusterNumbers() {
+        let speakerThree = SubtitleSegment(
+            index: 1,
+            start: 0,
+            end: 1.4,
+            text: "Known voice",
+            speaker: "02"
+        )
+        let speakerOne = SubtitleSegment(
+            index: 2,
+            start: 2,
+            end: 3.4,
+            text: "Another known voice",
+            speaker: "00"
+        )
+
+        let mapping = OnDeviceSpeakerDiarizer.anchoredSpeakerIDMappingForTesting(
+            windows: [
+                (start: 0, end: 1.5, label: 0),
+                (start: 2, end: 3.5, label: 1),
+                (start: 4, end: 5.5, label: 2)
+            ],
+            subtitles: [speakerThree, speakerOne]
+        )
+
+        #expect(mapping[0] == 2)
+        #expect(mapping[1] == 0)
+        #expect(mapping[2] == 1)
+    }
+
     @Test func adjacentDifferentSpeakersBecomeOneTwoLineDialogue() {
         let first = SubtitleSegment(
             index: 10,

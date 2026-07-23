@@ -83,6 +83,7 @@ nonisolated enum TestConsoleCatalog {
         .sttModelLifecycleRelaunch,
         .touchKeyboardFixture,
         .videoAnalysis,
+        .speakerDiarization,
         .codecInspection,
         .codecTranscode,
         .codecTranscodeCancel,
@@ -234,6 +235,14 @@ nonisolated enum TestConsoleCatalog {
             title: "Video analysis",
             summary: "Video-analysis menu progress and storage-audit readiness.",
             group: .media,
+            usesPhotos: false,
+            requiresStagedMedia: true
+        ),
+        PlanItem(
+            plan: .speakerDiarization,
+            title: "Speaker diarization",
+            summary: "Run on-device speaker analysis and verify timing, assignments, and completion.",
+            group: .stt,
             usesPhotos: false,
             requiresStagedMedia: true
         ),

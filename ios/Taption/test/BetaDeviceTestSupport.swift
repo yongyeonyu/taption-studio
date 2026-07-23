@@ -22,6 +22,7 @@ nonisolated enum BetaDeviceTestPlan: String {
     case sttModelLifecycleRelaunch = "stt_model_lifecycle_relaunch"
     case touchKeyboardFixture = "touch_keyboard_fixture"
     case videoAnalysis = "video_analysis"
+    case speakerDiarization = "speaker_diarization"
     case codecInspection = "codec_inspection"
     case codecTranscode = "codec_transcode"
     case codecTranscodeCancel = "codec_transcode_cancel"

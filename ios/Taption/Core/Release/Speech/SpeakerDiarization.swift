@@ -188,13 +188,22 @@ nonisolated enum SpeakerDiarizationAudioExtractor {
 ///
 /// The 100 ms frame signature combines energy-independent waveform shape,
 /// spectral-slope proxies and normalized autocorrelation at human pitch lags.
-/// Segment signatures reuse those frames, so a long video's PCM is scanned once.
+/// AISS-compatible 1.5 second windows reuse those frames at a 0.5 second hop,
+/// so a long video's PCM is scanned once. Subtitle assignment then uses the
+/// largest accumulated overlap instead of averaging a whole subtitle across a
+/// possible speaker change.
 nonisolated enum OnDeviceSpeakerDiarizer {
     static let maximumSpeakerCount = 3
     static let frameHopSeconds: TimeInterval = 0.1
-    static let minimumWindowSeconds: TimeInterval = 0.9
-    static let maximumWindowSeconds: TimeInterval = 3.0
-    static let minimumAcceptedClusterScore = 0.14
+    static let analysisWindowSeconds: TimeInterval = 1.5
+    static let analysisWindowHopSeconds: TimeInterval = 0.5
+    static let minimumAcceptedClusterScore = 0.18
+
+    private struct TimedFeatureVector {
+        let start: TimeInterval
+        let end: TimeInterval
+        let vector: [Double]
+    }
 
     static func analyze(
         audio: SpeakerDiarizationAudio,
@@ -230,55 +239,49 @@ nonisolated enum OnDeviceSpeakerDiarizer {
             return singleSpeakerResult(for: candidates)
         }
 
-        var segmentIDs: [UUID] = []
-        var vectors: [[Double]] = []
-        segmentIDs.reserveCapacity(candidates.count)
-        vectors.reserveCapacity(candidates.count)
-        for (offset, segment) in candidates.enumerated() {
-            if Task.isCancelled { throw SpeakerDiarizationError.cancelled }
-            guard let vector = segmentFeatureVector(
-                segment: segment,
-                frameFeatures: frameFeatures,
-                frameHopSeconds: frameHopSeconds
-            ) else {
-                continue
+        let windows = try await timedFeatureWindows(
+            frameFeatures: frameFeatures,
+            audioDuration: audio.duration,
+            onProgress: { fraction in
+                onProgress?(0.7 + (fraction * 0.15))
             }
-            segmentIDs.append(segment.id)
-            vectors.append(vector)
-            if offset.isMultiple(of: 32) {
-                onProgress?(0.7 + (Double(offset + 1) / Double(candidates.count) * 0.15))
-                await Task.yield()
-            }
-        }
-        guard !vectors.isEmpty else {
+        )
+        guard !windows.isEmpty else {
             return singleSpeakerResult(for: candidates)
         }
 
-        let normalized = standardizedUnitVectors(vectors)
+        let normalized = standardizedUnitVectors(windows.map(\.vector))
         let cluster = bestCluster(
             vectors: normalized,
             maximumSpeakers: min(maximumSpeakerCount, max(1, maximumSpeakers))
         )
         var labels = smooth(labels: cluster.labels)
         labels = stableFirstAppearanceLabels(labels)
-        let speakerCount = max(1, Set(labels).count)
-        var assignments = zip(segmentIDs, labels).map { segmentID, label in
-            SpeakerDiarizationAssignment(
-                segmentID: segmentID,
-                speakerID: String(format: "%02d", label)
+        let speakerIDByLabel = anchoredSpeakerIDMapping(
+            windows: windows,
+            labels: labels,
+            subtitles: candidates
+        )
+        let assignments = candidates.map { segment in
+            let label = speakerLabel(
+                start: segment.start,
+                end: segment.end,
+                windows: windows,
+                labels: labels
+            )
+            let speakerID = speakerIDByLabel[label] ?? label
+            return SpeakerDiarizationAssignment(
+                segmentID: segment.id,
+                speakerID: String(format: "%02d", speakerID)
             )
         }
-        let assignedIDs = Set(assignments.map(\.segmentID))
-        assignments.append(contentsOf: candidates.compactMap { segment in
-            guard !assignedIDs.contains(segment.id) else { return nil }
-            return SpeakerDiarizationAssignment(segmentID: segment.id, speakerID: "00")
-        })
+        let speakerCount = max(1, Set(assignments.map(\.speakerID)).count)
         onProgress?(1)
         return SpeakerDiarizationAnalysisResult(
             assignments: assignments,
             speakerCount: speakerCount,
             clusterScore: cluster.score,
-            analyzedSegmentCount: segmentIDs.count
+            analyzedSegmentCount: assignments.count
         )
     }
 
@@ -359,6 +362,36 @@ nonisolated enum OnDeviceSpeakerDiarizer {
         return (stableFirstAppearanceLabels(smooth(labels: cluster.labels)), cluster.score)
     }
 
+    static func speakerLabelForTesting(
+        start: TimeInterval,
+        end: TimeInterval,
+        windows: [(start: TimeInterval, end: TimeInterval, label: Int)]
+    ) -> Int {
+        let timed = windows.map {
+            TimedFeatureVector(start: $0.start, end: $0.end, vector: [Double($0.label)])
+        }
+        return speakerLabel(
+            start: start,
+            end: end,
+            windows: timed,
+            labels: windows.map(\.label)
+        )
+    }
+
+    static func anchoredSpeakerIDMappingForTesting(
+        windows: [(start: TimeInterval, end: TimeInterval, label: Int)],
+        subtitles: [SubtitleSegment]
+    ) -> [Int: Int] {
+        let timed = windows.map {
+            TimedFeatureVector(start: $0.start, end: $0.end, vector: [Double($0.label)])
+        }
+        return anchoredSpeakerIDMapping(
+            windows: timed,
+            labels: windows.map(\.label),
+            subtitles: subtitles
+        )
+    }
+
     private static func timelineFrameFeatures(
         samples: [Int16],
         sampleRate: Int,
@@ -383,18 +416,51 @@ nonisolated enum OnDeviceSpeakerDiarizer {
         return features
     }
 
-    private static func segmentFeatureVector(
-        segment: SubtitleSegment,
+    private static func timedFeatureWindows(
         frameFeatures: [[Double]?],
-        frameHopSeconds: TimeInterval
-    ) -> [Double]? {
-        let midpoint = (segment.start + segment.end) * 0.5
-        let requestedDuration = min(
-            maximumWindowSeconds,
-            max(minimumWindowSeconds, segment.end - segment.start)
+        audioDuration: TimeInterval,
+        onProgress: (@Sendable (Double) -> Void)?
+    ) async throws -> [TimedFeatureVector] {
+        let availableDuration = min(
+            max(0, audioDuration),
+            Double(frameFeatures.count) * frameHopSeconds
         )
-        let start = max(0, midpoint - requestedDuration * 0.5)
-        let end = midpoint + requestedDuration * 0.5
+        guard availableDuration > 0 else { return [] }
+        let windowCount = max(
+            1,
+            Int(ceil(max(0, availableDuration - analysisWindowSeconds)
+                / analysisWindowHopSeconds)) + 1
+        )
+        var windows: [TimedFeatureVector] = []
+        windows.reserveCapacity(windowCount)
+        for index in 0..<windowCount {
+            if Task.isCancelled { throw SpeakerDiarizationError.cancelled }
+            let start = Double(index) * analysisWindowHopSeconds
+            let end = min(availableDuration, start + analysisWindowSeconds)
+            if let vector = pooledFeatureVector(
+                start: start,
+                end: end,
+                frameFeatures: frameFeatures
+            ) {
+                windows.append(
+                    TimedFeatureVector(start: start, end: end, vector: vector)
+                )
+            }
+            if index.isMultiple(of: 64) {
+                onProgress?(Double(index + 1) / Double(windowCount))
+                await Task.yield()
+            }
+        }
+        onProgress?(1)
+        return windows
+    }
+
+    private static func pooledFeatureVector(
+        start: TimeInterval,
+        end: TimeInterval,
+        frameFeatures: [[Double]?]
+    ) -> [Double]? {
+        guard end > start, !frameFeatures.isEmpty else { return nil }
         let firstFrame = max(0, Int((start / frameHopSeconds).rounded(.down)))
         let lastFrame = min(
             frameFeatures.count - 1,
@@ -421,6 +487,92 @@ nonisolated enum OnDeviceSpeakerDiarizer {
             squares[index] = sqrt(max(0, (squares[index] / divisor) - means[index] * means[index]))
         }
         return means + squares
+    }
+
+    private static func speakerLabel(
+        start: TimeInterval,
+        end: TimeInterval,
+        windows: [TimedFeatureVector],
+        labels: [Int]
+    ) -> Int {
+        guard !windows.isEmpty, windows.count == labels.count else { return 0 }
+        let rangeEnd = max(start, end)
+        var overlapByLabel: [Int: TimeInterval] = [:]
+        for (index, window) in windows.enumerated() {
+            let overlap = min(rangeEnd, window.end) - max(start, window.start)
+            if overlap > 0 {
+                overlapByLabel[labels[index], default: 0] += overlap
+            }
+        }
+        if let best = overlapByLabel.max(by: { left, right in
+            if left.value != right.value { return left.value < right.value }
+            return left.key > right.key
+        }) {
+            return best.key
+        }
+
+        let midpoint = start + ((rangeEnd - start) * 0.5)
+        return windows.indices.min(by: { left, right in
+            let leftMidpoint = windows[left].start
+                + ((windows[left].end - windows[left].start) * 0.5)
+            let rightMidpoint = windows[right].start
+                + ((windows[right].end - windows[right].start) * 0.5)
+            return abs(midpoint - leftMidpoint) < abs(midpoint - rightMidpoint)
+        }).map { labels[$0] } ?? 0
+    }
+
+    private static func anchoredSpeakerIDMapping(
+        windows: [TimedFeatureVector],
+        labels: [Int],
+        subtitles: [SubtitleSegment]
+    ) -> [Int: Int] {
+        guard windows.count == labels.count else { return [:] }
+        var overlapByPair: [LabelSpeakerPair: TimeInterval] = [:]
+        for subtitle in subtitles {
+            guard let normalized = SpeakerPresentation.normalizedID(subtitle.speaker),
+                  let speakerID = Int(normalized),
+                  (0..<maximumSpeakerCount).contains(speakerID) else {
+                continue
+            }
+            for (index, window) in windows.enumerated() {
+                let overlap = min(subtitle.end, window.end)
+                    - max(subtitle.start, window.start)
+                if overlap > 0 {
+                    let pair = LabelSpeakerPair(label: labels[index], speakerID: speakerID)
+                    overlapByPair[pair, default: 0] += overlap
+                }
+            }
+        }
+
+        var mapping: [Int: Int] = [:]
+        var usedSpeakerIDs: Set<Int> = []
+        let rankedPairs = overlapByPair.sorted {
+            if $0.value != $1.value { return $0.value > $1.value }
+            if $0.key.label != $1.key.label { return $0.key.label < $1.key.label }
+            return $0.key.speakerID < $1.key.speakerID
+        }
+        for (pair, _) in rankedPairs
+        where mapping[pair.label] == nil && !usedSpeakerIDs.contains(pair.speakerID) {
+            mapping[pair.label] = pair.speakerID
+            usedSpeakerIDs.insert(pair.speakerID)
+        }
+
+        var remainingSpeakerIDs = (0..<maximumSpeakerCount).filter {
+            !usedSpeakerIDs.contains($0)
+        }
+        for label in labels where mapping[label] == nil {
+            let next = remainingSpeakerIDs.isEmpty
+                ? (usedSpeakerIDs.max() ?? -1) + 1
+                : remainingSpeakerIDs.removeFirst()
+            mapping[label] = next
+            usedSpeakerIDs.insert(next)
+        }
+        return mapping
+    }
+
+    private struct LabelSpeakerPair: Hashable {
+        let label: Int
+        let speakerID: Int
     }
 
     private static func standardizedUnitVectors(_ vectors: [[Double]]) -> [[Double]] {

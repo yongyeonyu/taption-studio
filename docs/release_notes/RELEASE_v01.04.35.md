@@ -1,8 +1,29 @@
-# Taption 01.04.34 (466)
+# Taption 01.04.35 (467)
 
-- Release app version: `01.04.34`
-- Document version: `01.04.34-ios`
-- App build number: `466`
+- Release app version: `01.04.35`
+- Document version: `01.04.35-ios`
+- App build number: `467`
+
+## On-device speaker-recognition quality
+
+- Replaces whole-subtitle acoustic averaging with license-clean, fully
+  on-device 1.5-second analysis windows at a 0.5-second hop.
+- Selects one to three voice clusters with a deterministic silhouette gate,
+  smooths isolated label flips and assigns each subtitle to the speaker with
+  the largest accumulated time overlap.
+- Anchors cluster numbers to existing editable speaker assignments when
+  present, preventing a reanalysis from arbitrarily swapping Speaker 1,
+  Speaker 2 and Speaker 3.
+- Reimplements the AISS behavior contract in Swift over AVFoundation PCM and
+  Taption-owned acoustic features. Taption does not copy or bundle SpeechBrain,
+  PyTorch, scikit-learn, VoxCeleb data or downloaded speaker-model weights.
+- Keeps analysis local, yields to foreground editing, preserves canonical
+  subtitle timing and applies the completed result as one undoable document
+  change.
+- Adds a dedicated physical-device plan that fails closed unless the staged
+  media is about 30 minutes, the paired subtitle file contains exactly 1,000
+  cues, progress is observed, every output is assigned to one of at most three
+  speakers and the full subtitle timing envelope is preserved.
 
 ## Clip editing chrome and keyboard parity
 
@@ -140,6 +161,19 @@
 
 ## Validation
 
+- Version, editable-language catalog, 30-minute / 1,000-cue local fixture and
+  generic iOS build validation pass for `01.04.35 (467)`.
+- Connected-iPad focused speaker and test-console suites pass `40/40` on iPad
+  Pro 12.9-inch (6th generation), iPadOS 26.5.2.
+- The dedicated physical `speaker_diarization` plan passes all `3/3`
+  assertions over the staged 1.74 GB 30-minute video and exactly 1,000 paired
+  subtitles. Analysis completes in 100.17 seconds with observed progress,
+  assigns every output to speakers `00` or `01`, creates 212 two-line dialogue
+  captions and preserves the full `0.0...1799.7` subtitle timing envelope.
+- Current-session artifacts are
+  `ios/Reports/OptimizationStage5-SpeakerRecognition-Focused-iPad-010435-r2.xcresult`
+  and
+  `ios/Reports/BetaDeviceTest/20260724T-stage5-speaker-30m1000-010435/`.
 - Version validation, the generic iOS build, localization-catalog validation
   and the 30-minute / 1,000-cue local fixture check pass for
   `01.04.34 (466)`.

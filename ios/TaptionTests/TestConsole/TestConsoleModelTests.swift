@@ -31,6 +31,7 @@ struct TestConsoleModelTests {
         "stt_model_lifecycle_relaunch",
         "touch_keyboard_fixture",
         "video_analysis",
+        "speaker_diarization",
         "codec_inspection",
         "codec_transcode",
         "codec_transcode_cancel",
@@ -42,7 +43,7 @@ struct TestConsoleModelTests {
     // MARK: - Catalog completeness
 
     @Test func catalogListsAllPlans() {
-        #expect(TestConsoleCatalog.allPlans.count == 23)
+        #expect(TestConsoleCatalog.allPlans.count == 24)
         #expect(Set(TestConsoleCatalog.allPlans.map(\.rawValue)) == Self.canonicalPlanRawValues)
         // Every canonical raw value round-trips to a real plan case.
         for raw in Self.canonicalPlanRawValues {
@@ -51,7 +52,7 @@ struct TestConsoleModelTests {
     }
 
     @Test func planItemsCoverEveryPlanExactlyOnce() {
-        #expect(TestConsoleCatalog.planItems.count == 23)
+        #expect(TestConsoleCatalog.planItems.count == 24)
         let itemPlans = TestConsoleCatalog.planItems.map(\.plan.rawValue)
         #expect(Set(itemPlans) == Self.canonicalPlanRawValues)
         #expect(itemPlans.count == Set(itemPlans).count) // no duplicates
