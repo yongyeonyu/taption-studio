@@ -87,8 +87,10 @@ enum NLEClipStripVisualStyle {
     }
 
     static let selectedClipBoxStrokeLineWidth: CGFloat = 1.5
+    static let movingClipBoxStrokeLineWidth: CGFloat = 2
     static let clipLabelCornerRadius: CGFloat = 4
     static let reorderInsertionGuideWidth: CGFloat = 3
+    static let reorderInsertionGuideDash: [CGFloat] = [5, 4]
 }
 
 /// Clip length-adjust arrows on the selected NLE clip. Re-enabled by default
@@ -583,7 +585,13 @@ struct SubtitleSegmentsPanelView: View {
                 onTouchShouldDismissEditing: callbacks.onTrackpadTouchShouldDismissEditing,
                 onTrackpadFocusFrameChanged: { frame, finished in
                     dismissPortraitEditingForTouchpadInput()
-                    callbacks.onFocusViewportCenterFrame(frame, finished)
+                    // The touch widget already centers its viewport locally.
+                    // Route its playhead frame through the detailed trackpad
+                    // navigation path so subtitle selection crosses boundaries
+                    // while the finger is still down. The global-canvas
+                    // overview path intentionally defers selection at fit zoom
+                    // and therefore must not own this surface.
+                    callbacks.onTrackpadPlayheadScrubToFrame(frame, finished)
                 },
                 onTrackpadDoubleTap: { frame in
                     dismissPortraitEditingForTouchpadInput()

@@ -148,7 +148,7 @@ struct WaveformPanelView: View {
                     allowsPan: false,
                     allowsPinch: false,
                     showsPlayheadMarker: false,
-                    playheadLineOpacity: PlayheadVisualState.subtitleTrackSegmentTailOpacity,
+                    showsPlayheadLine: false,
                     playheadVisualState: playheadVisualState,
                     isPlayheadSnapped: isPlayheadSnapped,
                     scrubGesturePriority: .highPriority,
@@ -449,7 +449,7 @@ struct WaveformPanelView: View {
         totalFrames: Int,
         waveformHeight: CGFloat
     ) -> some View {
-        if blocks.count > 1 {
+        if NLEClipStripPresentationPolicy.showsClipEditing(clipCount: blocks.count) {
             let resolvedTotalFrames = max(totalFrames, blocks.map(\.timelineEndFrame).max() ?? 1)
             let availability = nleClipAvailabilityCache.availability(
                 for: nleTimelineClips,
@@ -526,7 +526,7 @@ struct WaveformPanelView: View {
         totalFrames: Int,
         widgetHeight: CGFloat
     ) -> some View {
-        if blocks.count > 1 {
+        if NLEClipStripPresentationPolicy.showsClipEditing(clipCount: blocks.count) {
             let resolvedTotalFrames = max(totalFrames, blocks.map(\.timelineEndFrame).max() ?? 1)
             nleClipSegmentBoxes(
                 blocks: blocks,
@@ -575,7 +575,9 @@ struct WaveformPanelView: View {
         canvasSize: CGSize,
         widgetTopY: CGFloat
     ) -> [CGRect] {
-        guard nleTimelineClips.count > 1 else {
+        guard NLEClipStripPresentationPolicy.showsClipEditing(
+            clipCount: nleTimelineClips.count
+        ) else {
             return []
         }
         let resolvedTotalFrames = max(totalFrames, nleTimelineClips.map(\.timelineEndFrame).max() ?? 1)

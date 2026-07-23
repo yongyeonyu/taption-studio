@@ -393,18 +393,8 @@ struct PlayheadVisualStateTests {
         )
     }
 
-    @Test func subtitleTrackSegmentTailUsesHalfStrengthInsideSubtitleBody() {
+    @Test func continuousTimelinePlayheadKeepsOneOpacityAcrossClipAndSubtitleTracks() {
         #expect(PlayheadVisualState.playheadLineOpacity == 0.72)
-        #expect(PlayheadVisualState.subtitleTrackSegmentTailDimOpacityScale == 0.5)
-        #expect(PlayheadVisualState.subtitleTrackSegmentTailOpacity == 0.36)
-    }
-
-    @Test func waveformTailUsesTheSameDimmedOpacityWhileTheGapKnobStaysIndependent() {
-        #expect(PlayheadVisualState.subtitleTrackSegmentTailOpacity == 0.36)
-        #expect(
-            PlayheadVisualState.subtitleTrackSegmentTailOpacity
-                < CGFloat(PlayheadVisualState.playheadLineOpacity)
-        )
     }
 
     @Test func subtitleTrackSegmentTailLocalXOnlyExistsWhenPlayheadOverlapsSegment() {
@@ -446,59 +436,6 @@ struct PlayheadVisualStateTests {
                 segmentWidth: 80
             ) == nil
         )
-    }
-
-    @Test func subtitleTrackTailOverlayPrimitiveOnlyExistsInsideSegment() throws {
-        let segmentID = UUID()
-        let primitive = try #require(
-            SubtitleTrackPlayheadTailOverlayPolicy.primitive(
-                id: segmentID,
-                playheadContentX: 180,
-                segmentStartX: 140,
-                segmentWidth: 80,
-                segmentTopY: 24,
-                segmentHeight: 42
-            )
-        )
-
-        #expect(primitive.id == segmentID)
-        #expect(primitive.x == 180)
-        #expect(primitive.topY == 24)
-        #expect(primitive.height == 42)
-        #expect(primitive.lineWidth == 1)
-        #expect(
-            SubtitleTrackPlayheadTailOverlayPolicy.primitive(
-                id: segmentID,
-                playheadContentX: 100,
-                segmentStartX: 140,
-                segmentWidth: 80,
-                segmentTopY: 24,
-                segmentHeight: 42
-            ) == nil
-        )
-    }
-
-    @Test func subtitleTrackTailOverlayRectAlignsToPixelGrid() throws {
-        let primitive = try #require(
-            SubtitleTrackPlayheadTailOverlayPolicy.primitive(
-                id: UUID(),
-                playheadContentX: 180.37,
-                segmentStartX: 140,
-                segmentWidth: 80,
-                segmentTopY: 24.22,
-                segmentHeight: 41.64
-            )
-        )
-
-        let rect = SubtitleTrackPlayheadTailOverlayPolicy.pixelAlignedRect(
-            for: primitive,
-            displayScale: 2
-        )
-
-        #expect((rect.minX * 2).rounded() == rect.minX * 2)
-        #expect((rect.minY * 2).rounded() == rect.minY * 2)
-        #expect((rect.maxY * 2).rounded() == rect.maxY * 2)
-        #expect(rect.width == 1)
     }
 
     @Test func playheadSnappedDiamondUsesTipTouchInsteadOfCenterline() {
@@ -581,7 +518,7 @@ struct PlayheadVisualStateTests {
         )
     }
 
-    @Test func playheadBridgeStopsInsideSubtitleTrackBeforeGlobalCanvasAndTrackpad() throws {
+    @Test func playheadBridgeIsOneLineFromClipLaneThroughSubtitleBody() throws {
         var settings = EditorInterfaceSettings()
         settings.playbackWidgetPosition = .bottomOfTouchpad
         let trackGeometry = TimelineSubtitleTrackGeometry.resolve(
@@ -596,9 +533,15 @@ struct PlayheadVisualStateTests {
             )
         )
 
-        #expect(layout.topY == 209)
-        #expect(layout.bottomY == 233)
-        #expect(layout.bottomY < 303)
+        #expect(
+            layout.topY
+                == 100 + TimelineWaveformPlayheadMetrics.waveformAreaTopY()
+        )
+        #expect(
+            layout.bottomY
+                == trackGeometry.segmentTopY + trackGeometry.segmentBlockHeight
+        )
+        #expect(layout.bottomY > layout.topY)
     }
 
     @Test func subtitleTrackGeometrySharesSegmentPlacementInputsAcrossPlayheadOwners() {

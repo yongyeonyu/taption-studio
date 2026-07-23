@@ -24,7 +24,7 @@ struct TimelineLandscapeEditingTouchpadFrameView: View {
                     preservesKeyboardOnTouch: context.isTimelineTextEditingOrPreservingKeyboard,
                     touchPointEdgeInset: TimelineTrackpadDotPattern.edgeInset,
                     onTouchShouldDismissEditing: callbacks.onTrackpadTouchShouldDismissEditing,
-                    onTrackpadFocusFrameChanged: callbacks.onFocusViewportCenterFrame,
+                    onTrackpadFocusFrameChanged: callbacks.onTrackpadPlayheadScrubToFrame,
                     onTrackpadDoubleTap: callbacks.onTrackpadDoubleTap,
                     onTwoFingerSliceTriggered: {
                         guard TimelineTrackpadGesturePolicy.shouldRouteTwoFingerSliceCallbacks(

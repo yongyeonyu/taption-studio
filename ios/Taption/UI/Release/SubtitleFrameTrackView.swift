@@ -593,13 +593,10 @@ private struct SubtitleFrameTrackDynamicFillOverlayPrimitive: Identifiable, Equa
 
 private struct SubtitleFrameTrackDynamicOverlayLayer: View {
     let dynamicFillPrimitives: [SubtitleFrameTrackDynamicFillOverlayPrimitive]
-    let playheadTailPrimitives: [SubtitleTrackPlayheadTailPrimitive]
     let activeSubtitleID: UUID?
     let selectedSubtitleID: UUID?
     let editingSubtitleID: UUID?
     let mergePreviewCandidateSegmentIDs: Set<UUID>
-    let playheadVisualState: PlayheadVisualState
-    let whiteModeEnabled: Bool
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -614,12 +611,6 @@ private struct SubtitleFrameTrackDynamicOverlayLayer: View {
                 .frame(width: primitive.rect.width, height: primitive.rect.height)
                 .position(x: primitive.rect.midX, y: primitive.rect.midY)
             }
-
-            SubtitleTrackPlayheadTailOverlay(
-                primitives: playheadTailPrimitives,
-                visualState: playheadVisualState,
-                whiteModeEnabled: whiteModeEnabled
-            )
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
@@ -1020,8 +1011,10 @@ struct SubtitleFrameTrackView: View, Equatable {
             allowsPan: false,
             allowsPinch: false,
             showsPlayheadMarker: focusesSubtitleSliceTarget,
-            showsPlayheadLine: context.showsPlayheadLine,
-            playheadLineEndY: segmentTopY,
+            // TimelinePlayheadBridgeView is the sole line owner from the clip
+            // lane through the subtitle body. This canvas keeps only the
+            // interactive marker so it cannot leave a second lagging tail.
+            showsPlayheadLine: false,
             playheadVisualState: context.playheadVisualState,
             isPlayheadSnapped: context.isPlayheadSnapped,
             selectionFocusFrame: context.isPlaying ? nil : focusedCenterFrame,
@@ -1617,24 +1610,6 @@ struct SubtitleFrameTrackView: View, Equatable {
                     rect: rect
                 )
             }
-            let playheadTailPrimitives: [SubtitleTrackPlayheadTailPrimitive] = context.showsPlayheadLine
-                ? visibleBlockLayouts.compactMap { blockLayout in
-                    let segmentStartX = blockLayout.block.segment.isGap
-                        ? blockLayout.startX
-                        : blockLayout.visualX
-                    let segmentWidth = blockLayout.block.segment.isGap
-                        ? blockLayout.width
-                        : blockLayout.visualWidth
-                    return SubtitleTrackPlayheadTailOverlayPolicy.primitive(
-                        id: blockLayout.id,
-                        playheadContentX: layout.playheadContentX,
-                        segmentStartX: segmentStartX,
-                        segmentWidth: segmentWidth,
-                        segmentTopY: segmentCenterY - segmentBlockHeight / 2,
-                        segmentHeight: segmentBlockHeight
-                    )
-                }
-                : []
             let dynamicFillOverlayPrimitives: [SubtitleFrameTrackDynamicFillOverlayPrimitive] = visibleBlockLayouts.compactMap { blockLayout in
                 guard SegmentTimelineDynamicFillOverlayPolicy.shouldDrawDynamicFill(
                     segment: blockLayout.block.segment,
@@ -1660,8 +1635,8 @@ struct SubtitleFrameTrackView: View, Equatable {
             }
             let dynamicOverlayDiagnostics = SegmentTimelineDynamicOverlayDiagnostics(
                 dynamicFillOverlayCount: dynamicFillOverlayPrimitives.count,
-                subtitleTailOverlayCount: playheadTailPrimitives.count,
-                playheadOverlayCount: context.showsPlayheadLine ? 1 : 0,
+                subtitleTailOverlayCount: 0,
+                playheadOverlayCount: 0,
                 frameTimeWidgetOverlayCount: context.showsPlayheadLine
                     && editorInterfaceSettings.showsTimeFrameWidget
                     && editorInterfaceSettings.timeFrameWidgetLocation == .playhead ? 1 : 0,
@@ -1903,9 +1878,9 @@ struct SubtitleFrameTrackView: View, Equatable {
                 localizedPlaybackPrimitiveCount: localizedPlaybackPrimitiveCount,
                 dynamicOverlayPrimitiveCount: max(
                     0,
-                    dynamicOverlayDiagnostics.totalDynamicOverlayCount - playheadTailPrimitives.count
+                    dynamicOverlayDiagnostics.totalDynamicOverlayCount
                 ),
-                playheadTailPrimitiveCount: playheadTailPrimitives.count,
+                playheadTailPrimitiveCount: 0,
                 retainedStaticGeometryPrimitiveCount: retainedRenderWindow.isRetained ? visibleRenderBlocks.count : 0,
                 retainedStaticGeometryFrameSpan: max(0, retainedRenderWindow.frameRange.upperBound - retainedRenderWindow.frameRange.lowerBound),
                 staticGeometryRetainedDuringPlayback: context.isPlaying && retainedRenderWindow.isRetained,
@@ -1931,15 +1906,6 @@ struct SubtitleFrameTrackView: View, Equatable {
                     id: primitive.id,
                     segment: primitive.segment,
                     rect: primitive.rect.offsetBy(dx: -viewportLayerOriginX, dy: 0)
-                )
-            }
-            let viewportPlayheadTailPrimitives = playheadTailPrimitives.map { primitive in
-                SubtitleTrackPlayheadTailPrimitive(
-                    id: primitive.id,
-                    x: primitive.x - viewportLayerOriginX,
-                    topY: primitive.topY,
-                    height: primitive.height,
-                    lineWidth: primitive.lineWidth
                 )
             }
             let usesStaticTextCompositedSurfaces = !c119StaticTextSurfaceResolution.surfaces.isEmpty &&
@@ -2077,13 +2043,10 @@ struct SubtitleFrameTrackView: View, Equatable {
                 .offset(x: viewportLayerOriginX)
                 SubtitleFrameTrackDynamicOverlayLayer(
                     dynamicFillPrimitives: viewportDynamicFillOverlayPrimitives,
-                    playheadTailPrimitives: viewportPlayheadTailPrimitives,
                     activeSubtitleID: renderedActiveSubtitleID,
                     selectedSubtitleID: renderedSelectedSubtitleID,
                     editingSubtitleID: renderedEditingHighlightSubtitleID,
-                    mergePreviewCandidateSegmentIDs: renderedMergePreviewCandidateSegmentIDs,
-                    playheadVisualState: context.playheadVisualState,
-                    whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
+                    mergePreviewCandidateSegmentIDs: renderedMergePreviewCandidateSegmentIDs
                 )
                 .frame(width: viewportLayerWidth, height: size.height)
                 .clipped()

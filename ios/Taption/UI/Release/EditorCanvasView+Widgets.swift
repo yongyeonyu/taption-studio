@@ -178,13 +178,20 @@ extension EditorCanvasView {
 
     func timelinePlayheadBridge(
         waveformFrame: CGRect?,
-        subtitleSegmentsFrame: CGRect?
+        subtitleSegmentsFrame: CGRect?,
+        bottomMenuFrame: CGRect?,
+        containerHeight: CGFloat
     ) -> TimelinePlayheadBridge? {
         guard let waveformFrame,
               let subtitleSegmentsFrame,
               videoState.totalFrames > 0 else {
             return nil
         }
+        let verticalScale = waveformVerticalScale(
+            waveformFrame: waveformFrame,
+            bottomMenuFrame: bottomMenuFrame,
+            containerHeight: containerHeight
+        )
         let trackGeometry = TimelineSubtitleTrackGeometry.resolve(
             subtitleSegmentsFrame: subtitleSegmentsFrame,
             editorInterfaceSettings: editorInterfaceSettings
@@ -192,7 +199,8 @@ extension EditorCanvasView {
         guard let bridgeLayout = TimelinePlayheadBridgeLayout.resolve(
             waveformFrame: waveformFrame,
             subtitleSegmentsFrame: subtitleSegmentsFrame,
-            trackGeometry: trackGeometry
+            trackGeometry: trackGeometry,
+            waveformVerticalScale: verticalScale
         ) else { return nil }
 
         let viewportLayout = TimelineViewportLayout.make(
@@ -231,7 +239,9 @@ extension EditorCanvasView {
                let subtitleSegmentsWidgetFrame,
                let playheadBridge = timelinePlayheadBridge(
                 waveformFrame: waveformWidgetFrame,
-                subtitleSegmentsFrame: subtitleSegmentsWidgetFrame
+                subtitleSegmentsFrame: subtitleSegmentsWidgetFrame,
+                bottomMenuFrame: bottomMenuWidgetFrame,
+                containerHeight: containerHeight
             ) {
                 // Use the shared waveformVerticalScale helper so the overlay scale
                 // and the WaveformPanelView scale always share the same condition

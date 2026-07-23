@@ -117,11 +117,19 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(NLEClipStripVisualStyle.playheadFillHex == "#FFD84A")
     }
 
+    @Test func clipMoveVisualPolicyUsesEmphasizedBorderAndDashedDirectionGuide() {
+        #expect(NLEClipStripVisualStyle.movingClipBoxStrokeLineWidth == 2)
+        #expect(NLEClipStripVisualStyle.reorderInsertionGuideWidth == 3)
+        #expect(NLEClipStripVisualStyle.reorderInsertionGuideDash == [5, 4])
+    }
+
     @Test @MainActor func clipLabelRailUsesCommercialNLESelectionAndReorderChrome() throws {
         #expect(NLEClipStripVisualStyle.selectedClipBoxStroke == Color.yellow)
         #expect(NLEClipStripVisualStyle.clipBoxStroke == Color.blue)
         #expect(NLEClipStripVisualStyle.selectedClipBoxStrokeLineWidth == 1.5)
+        #expect(NLEClipStripVisualStyle.movingClipBoxStrokeLineWidth == 2)
         #expect(NLEClipStripVisualStyle.reorderInsertionGuideWidth == 3)
+        #expect(NLEClipStripVisualStyle.reorderInsertionGuideDash == [5, 4])
 
         let waveformSource = try sourceText("Taption/UI/Release/WaveformPanelView.swift")
         let stripSource = try sourceText("Taption/UI/Release/NLEClipStripView.swift")
@@ -137,7 +145,85 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(stripSource.contains("NLEClipStripVisualStyle.selectedClipLabelSurface"))
         #expect(stripSource.contains("NLEClipStripVisualStyle.selectedClipBoxStroke"))
         #expect(stripSource.contains("clipMoveInsertionGuideX"))
-        #expect(stripSource.contains(".scaleEffect(activeMoveClipID == block.id ? 1.025 : 1)"))
+        #expect(stripSource.contains(".scaleEffect(activeMoveClipID == block.id ? 1.04 : 1)"))
+        #expect(stripSource.contains("editorInterfaceSettings.palette.destructiveAccent.opacity(0.96)"))
+        #expect(stripSource.contains("dash: NLEClipStripVisualStyle.reorderInsertionGuideDash"))
+        #expect(stripSource.contains(".interactiveSpring(response: 0.20, dampingFraction: 0.76)"))
+    }
+
+    @Test func singleClipKeepsTrimAndSelectionSurfaceReachable() {
+        #expect(NLEClipStripPresentationPolicy.showsClipEditing(clipCount: 1))
+        #expect(NLEClipStripPresentationPolicy.showsClipEditing(clipCount: 300))
+        #expect(!NLEClipStripPresentationPolicy.showsClipEditing(clipCount: 0))
+    }
+
+    @Test func waveformRoutesSingleClipToTrimAndSelectionSurface() throws {
+        let waveformSource = try sourceText("Taption/UI/Release/WaveformPanelView.swift")
+        let overlaySource = try sourceSlice(
+            in: waveformSource,
+            from: "private func nleClipOverlay(",
+            to: "private func nleClipInteractionScrubExclusionRects("
+        )
+        let exclusionSource = try sourceSlice(
+            in: waveformSource,
+            from: "private func nleClipInteractionScrubExclusionRects(",
+            to: "private func nleClipSegmentBoxes("
+        )
+
+        #expect(overlaySource.contains("NLEClipStripPresentationPolicy.showsClipEditing"))
+        #expect(!overlaySource.contains("blocks.count > 1"))
+        #expect(exclusionSource.contains("NLEClipStripPresentationPolicy.showsClipEditing"))
+        #expect(!exclusionSource.contains("nleTimelineClips.count > 1"))
+    }
+
+    @Test func touchWidgetPanUsesLiveTrackpadSubtitleSyncPath() throws {
+        let panelSource = try sourceText("Taption/UI/Release/VideoTimelinePanels.swift")
+        let landscapeSource = try sourceText(
+            "Taption/UI/Release/TimelineLandscapeEditingFrameControls.swift"
+        )
+        let panelCallback = try sourceSlice(
+            in: panelSource,
+            from: "onTrackpadFocusFrameChanged: { frame, finished in",
+            to: "onTrackpadDoubleTap:"
+        )
+
+        #expect(panelCallback.contains("callbacks.onTrackpadPlayheadScrubToFrame(frame, finished)"))
+        #expect(!panelCallback.contains("callbacks.onFocusViewportCenterFrame(frame, finished)"))
+        #expect(
+            landscapeSource.contains(
+                "onTrackpadFocusFrameChanged: callbacks.onTrackpadPlayheadScrubToFrame"
+            )
+        )
+    }
+
+    @Test func playheadUsesOneSharedLineFromClipThroughSubtitleSegments() throws {
+        let trackSource = try sourceText("Taption/UI/Release/SubtitleFrameTrackView.swift")
+        let compositedSource = try sourceText(
+            "Taption/UI/Release/SubtitleTimelineCompositedLayers.swift"
+        )
+
+        #expect(
+            trackSource.contains(
+                "showsPlayheadLine: false"
+            )
+        )
+        #expect(
+            trackSource.contains(
+                "TimelinePlayheadBridgeView is the sole line owner"
+            )
+        )
+        #expect(!trackSource.contains("let playheadTailPrimitives:"))
+        #expect(!trackSource.contains("SubtitleTrackPlayheadTailOverlay("))
+        #expect(!compositedSource.contains("SubtitleTrackPlayheadTailPrimitive"))
+        #expect(!compositedSource.contains("SubtitleTrackPlayheadTailOverlayPolicy"))
+
+        let waveformSource = try sourceText("Taption/UI/Release/WaveformPanelView.swift")
+        #expect(waveformSource.contains("showsPlayheadLine: false"))
+
+        let playheadSource = try sourceText(
+            "Taption/UI/Release/TimelinePlayheadOverlayComponents.swift"
+        )
+        #expect(playheadSource.contains("TimelinePlayheadBridgeView("))
     }
 
     @Test func clipTrimHandlesAreEnabledByDefaultWithDarkFlagOverride() throws {

@@ -61,6 +61,12 @@ enum NLEClipStripRenderWindow {
     }
 }
 
+nonisolated enum NLEClipStripPresentationPolicy {
+    static func showsClipEditing(clipCount: Int) -> Bool {
+        clipCount > 0
+    }
+}
+
 struct NLEClipStripView: View {
     static let height: CGFloat = 34
     nonisolated static let selectedMinimumWidth: CGFloat = 148
@@ -154,13 +160,31 @@ struct NLEClipStripView: View {
             }
 
             if let insertionGuideX = clipMoveInsertionGuideX {
-                RoundedRectangle(cornerRadius: 1.5)
-                    .fill(NLEClipStripVisualStyle.selectedClipBoxStroke)
+                Path { path in
+                    path.move(to: CGPoint(x: 1.1, y: 0))
+                    path.addLine(to: CGPoint(x: 1.1, y: Self.height - 4))
+                }
+                    .stroke(
+                        editorInterfaceSettings.palette.destructiveAccent.opacity(0.96),
+                        style: StrokeStyle(
+                            lineWidth: 2.2,
+                            lineCap: .round,
+                            dash: NLEClipStripVisualStyle.reorderInsertionGuideDash
+                        )
+                    )
                     .frame(
                         width: NLEClipStripVisualStyle.reorderInsertionGuideWidth,
                         height: Self.height - 4
                     )
                     .position(x: insertionGuideX, y: Self.height / 2)
+                    .shadow(
+                        color: editorInterfaceSettings.palette.destructiveAccent.opacity(0.42),
+                        radius: 1.5
+                    )
+                    .animation(
+                        .interactiveSpring(response: 0.18, dampingFraction: 0.82),
+                        value: insertionGuideX
+                    )
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
                     .zIndex(12)
@@ -275,12 +299,16 @@ struct NLEClipStripView: View {
                             style: .continuous
                         )
                         .stroke(
-                            block.isSelected
+                            block.isSelected || activeMoveClipID == block.id
                                 ? NLEClipStripVisualStyle.selectedClipBoxStroke
                                 : NLEClipStripVisualStyle.clipBoxStroke.opacity(0.72),
-                            lineWidth: block.isSelected
-                                ? NLEClipStripVisualStyle.selectedClipBoxStrokeLineWidth
-                                : 1
+                            lineWidth: activeMoveClipID == block.id
+                                ? NLEClipStripVisualStyle.movingClipBoxStrokeLineWidth
+                                : (
+                                    block.isSelected
+                                        ? NLEClipStripVisualStyle.selectedClipBoxStrokeLineWidth
+                                        : 1
+                                )
                         )
                     }
                     .contentShape(Rectangle())
@@ -340,12 +368,16 @@ struct NLEClipStripView: View {
         .frame(width: hitWidth, height: trimHandleSurfaceHeight, alignment: .top)
         .position(x: geometry.centerX, y: trimHandleSurfaceHeight / 2)
         .offset(x: activeMoveClipID == block.id ? activeMoveTranslationX : 0)
-        .opacity(activeMoveClipID == block.id ? 0.82 : 1)
-        .scaleEffect(activeMoveClipID == block.id ? 1.025 : 1)
+        .opacity(activeMoveClipID == block.id ? 0.94 : 1)
+        .scaleEffect(activeMoveClipID == block.id ? 1.04 : 1)
         .shadow(
-            color: Color.black.opacity(activeMoveClipID == block.id ? 0.30 : 0),
-            radius: activeMoveClipID == block.id ? 5 : 0,
-            y: activeMoveClipID == block.id ? 2 : 0
+            color: Color.black.opacity(activeMoveClipID == block.id ? 0.44 : 0),
+            radius: activeMoveClipID == block.id ? 9 : 0,
+            y: activeMoveClipID == block.id ? 4 : 0
+        )
+        .animation(
+            .interactiveSpring(response: 0.20, dampingFraction: 0.76),
+            value: activeMoveClipID == block.id
         )
         .zIndex(activeMoveClipID == block.id ? 10 : 0)
     }

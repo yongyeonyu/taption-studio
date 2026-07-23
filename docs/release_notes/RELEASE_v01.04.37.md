@@ -1,8 +1,24 @@
-# Taption 01.04.36 (468)
+# Taption 01.04.37 (469)
 
-- Release app version: `01.04.36`
-- Document version: `01.04.36-ios`
-- App build number: `468`
+- Release app version: `01.04.37`
+- Document version: `01.04.37-ios`
+- App build number: `469`
+
+## Physical-iPad clip and playhead interaction repair
+
+- Keeps clip trim, selection and scrub-exclusion surfaces available for a
+  single clip, so a newly opened one-clip project can adjust its leading and
+  trailing length without requiring a cut first.
+- Gives a dragged clip a spring-lifted emphasized border and stronger shadow,
+  and renders the destination boundary as the same red dashed guide language
+  used by subtitle timing movement.
+- Replaces the static per-subtitle and lane-local playhead tails with the sole
+  shared bridge line from the clip lane through the subtitle body, preserving
+  one X projection during touch movement and playback.
+- Routes ordinary touch-widget movement through detailed trackpad navigation
+  instead of the fit-to-view global-canvas deferral. Subtitle selection now
+  changes immediately when the finger crosses a subtitle boundary while
+  duplicate frames inside the same subtitle remain publication-free.
 
 ## Speaker-recognition ownership cleanup
 

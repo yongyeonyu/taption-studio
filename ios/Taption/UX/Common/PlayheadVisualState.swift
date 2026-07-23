@@ -13,7 +13,6 @@ nonisolated enum PlayheadVisualState: Sendable {
     static let waveformHandleVisibleHeightScale = 0.81
     static let waveformSliceGripCenterYOffset = 0.0
     static let playheadLineOpacity = 0.72
-    static let subtitleTrackSegmentTailDimOpacityScale = 0.5
     static let subtitleTrackHandleVisibleHeight = subtitleTrackRestingY + subtitleTrackMarkerDiameter / 2
     static let subtitleTrackHandleTouchTargetSize = 44.0
     static let subtitleTrackSliceKnobRevealThreshold = 6.0
@@ -67,10 +66,6 @@ nonisolated enum PlayheadVisualState: Sendable {
             translationY: dragOffsetY,
             maxOffsetY: maxOffsetY
         )
-    }
-
-    static var subtitleTrackSegmentTailOpacity: CGFloat {
-        CGFloat(playheadLineOpacity) * CGFloat(subtitleTrackSegmentTailDimOpacityScale)
     }
 
     static func subtitleTrackSegmentTailLocalX(
@@ -513,11 +508,21 @@ struct TimelinePlayheadBridgeLayout: Equatable, Sendable {
     static func resolve(
         waveformFrame: CGRect,
         subtitleSegmentsFrame: CGRect,
-        trackGeometry: TimelineSubtitleTrackGeometry
+        trackGeometry: TimelineSubtitleTrackGeometry,
+        waveformVerticalScale: CGFloat = 1
     ) -> TimelinePlayheadBridgeLayout? {
-        let topY = waveformFrame.maxY - 1
-        // Stop before the subtitle body so the global playhead has no visible tail.
-        let bottomY = max(subtitleSegmentsFrame.minY, trackGeometry.segmentTopY)
+        // One shared overlay owns the full visible playhead tail, starting at
+        // the clip/waveform lane and continuing through the subtitle body.
+        // Lane-local playhead lines stay disabled so no independently updated
+        // SwiftUI tail can lag this retained overlay during live touch input.
+        let topY = waveformFrame.minY
+            + TimelineWaveformPlayheadMetrics.waveformAreaTopY(
+                verticalScale: waveformVerticalScale
+            )
+        let bottomY = max(
+            subtitleSegmentsFrame.minY,
+            trackGeometry.segmentTopY + trackGeometry.segmentBlockHeight
+        )
         guard bottomY > topY else { return nil }
         return TimelinePlayheadBridgeLayout(topY: topY, bottomY: bottomY)
     }
