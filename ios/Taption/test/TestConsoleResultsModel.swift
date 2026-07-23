@@ -27,10 +27,10 @@ nonisolated enum TestConsoleResultsModel {
 
     // MARK: - Real-touch (XCUITest) latest results
 
-    /// KPD-225: the real-touch lane runs on Dex's Mac (Apple constraint: an app
+    /// The real-touch lane runs on the host Mac (Apple constraint: an app
     /// cannot launch XCUITest by tapping its own icon). To keep RESULTS visible
-    /// THROUGH the Taption Tests app — so KPD/Dex read outcomes in-app, not only
-    /// in a Mac terminal — Dex's run pushes the lane summary to
+    /// THROUGH the Taption Tests app — so outcomes remain available in-app,
+    /// not only in a Mac terminal — the host run pushes the lane summary to
     /// `Documents/TaptionTests/real-touch-latest.json`. This parses that
     /// `{per_test:[{name|method|filter, outcome}]}` payload into a lowercased
     /// name → outcome map. Absent/invalid file → empty (tiles show no verdict).
@@ -65,16 +65,16 @@ nonisolated enum TestConsoleResultsModel {
         return nil
     }
 
-    /// KPD-226: encode an in-app real-touch RUN REQUEST. KPD/Dex select tiles in
+    /// Encode an in-app real-touch RUN REQUEST. The operator selects tiles in
     /// the Taption Tests app; this writes the chosen keys to
-    /// `Documents/TaptionTests/real-touch-requested.json`, which Dex's Mac
+    /// `Documents/TaptionTests/real-touch-requested.json`, which the host-side
     /// orchestrator pulls and runs EXACTLY (execution stays Mac-driven per
     /// Apple, but the selection is made THROUGH the app). Keys are the tile
     /// `resultKey`s (XCUITest class names).
     static func encodeRealTouchRequest(selectedKeys: [String], nonce: String? = nil) -> Data {
         var payload: [String: Any] = ["requested": selectedKeys.sorted()]
-        // A per-save nonce makes each request distinct so a Mac watcher
-        // (watch_real_touch_requests.sh) re-runs even the SAME selection.
+        // A per-save nonce makes each request distinct so the host-side runner
+        // can re-run even the same selection.
         if let nonce, !nonce.isEmpty {
             payload["nonce"] = nonce
         }

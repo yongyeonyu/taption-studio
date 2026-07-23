@@ -38,17 +38,9 @@ REQUIRED_SUBSTRINGS = {
 }
 
 DOC_REQUIRED_SUBSTRINGS = {
-    "action_items_current_path": (
-        "docs/planning_queue/ACTION_ITEMS.md",
-        "Pin `dav1d 1.5.2` as a standalone BSD-2-Clause",
-    ),
-    "nle_protocol_direct_path_warning": (
-        "docs/nle_engine/NLE_EXECUTION_PROTOCOL.md",
-        "Do not describe that path as direct original-AV1",
-    ),
-    "lesson_current_path": (
-        "docs/planning_queue/lesson_n_learned.md",
-        "현재 release path는 AV1 detection -> HEVC compatibility transcode -> native AVPlayer editing이다",
+    "compatible_devices_current_path": (
+        "docs/project_reference/COMPATIBLE_DEVICES.md",
+        "AV1 uses native Apple decode when available; otherwise dav1d decode -> HEVC",
     ),
 }
 
@@ -88,11 +80,7 @@ def audit(repo_root: Path) -> dict[str, Any]:
 
     active_doc_paths = [
         "docs/planning_queue/ACTION_ITEMS.md",
-        "docs/nle_engine/NLE_EXECUTION_PROTOCOL.md",
-        "docs/nle_engine/NLE_GOAL_PROTOCOL.md",
         "docs/project_reference/COMPATIBLE_DEVICES.md",
-        "docs/planning_queue/lesson_n_learned.md",
-        "docs/nle_engine/optimize.md",
     ]
     banned_hits: list[dict[str, str]] = []
     for relative_path in active_doc_paths:

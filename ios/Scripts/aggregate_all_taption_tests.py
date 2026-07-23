@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Aggregate every Taption test lane into ONE unified report.
 
-Owner ask (KPD-219): "모든 테스트를 진행 할 수 있게" — a single run that exercises
-BOTH test lanes and collects all logs into one place so KPD/Dex (not the owner)
-can run exactly what they want and read one verdict:
+One explicit run exercises both test lanes and collects all logs into one
+place so the operator can choose the scope and read one verdict:
 
   * LANE A — real-touch XCUITest (finger/drag), driven by
     run_connected_ipad_taption_ui_tests.py, which writes `real-touch-lane-summary.json`.

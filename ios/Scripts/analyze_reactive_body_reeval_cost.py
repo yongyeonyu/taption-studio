@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 """Reactive-body re-eval CPU benchmark gate (LumaFusion perf overhaul).
 
-Operationalizes docs/nle_engine/NLE_REACTIVE_BODY_REEVAL_COST_AUDIT_20260707.md
-into a runnable, fail-closed acceptance contract. The audit's confirmed learning:
-the timeline CPU bottleneck is NOT final rasterization but the per-tick / per-scroll
-reactive SwiftUI body re-evaluation — specifically (A) heavy cache key/signature
-structs built on EVERY body eval regardless of cache hit, and (B) a per-tick
+This runnable, fail-closed contract measures the confirmed timeline CPU
+bottleneck: per-tick / per-scroll reactive SwiftUI body re-evaluation rather
+than final rasterization. It covers (A) heavy cache key/signature structs built
+on every body eval regardless of cache hit, and (B) a per-tick
 ``Task { @MainActor }`` heap allocation on the playback time-observer path.
 
 This gate compares a flag-off (legacy baseline) device run against a flag-on

@@ -19,17 +19,13 @@ final class TaptionUITests: XCTestCase {
         if let override = ProcessInfo.processInfo.environment["TAPTION_UI_TEST_BENCH_VIDEO"] {
             return override
         }
-        let legacy = "/Users/u_mo_c/Downloads/ai_subtitle_studio/.codex_work/bench/subtitle_bench_60s_1080p.mp4"
-        if FileManager.default.fileExists(atPath: legacy) { return legacy }
-        return repositoryFixturePath("no_audio_fallback_8s.mp4")
+        return repositoryFixturePath("Performance/taption-perf-30m.mp4")
     }
     private var localSrtPath: String {
         if let override = ProcessInfo.processInfo.environment["TAPTION_UI_TEST_BENCH_SRT"] {
             return override
         }
-        let legacy = "/Users/u_mo_c/Downloads/ai_subtitle_studio/.codex_work/bench/subtitle_bench_60s_1080p.srt"
-        if FileManager.default.fileExists(atPath: legacy) { return legacy }
-        return repositoryFixturePath("no_audio_fallback_8s.srt")
+        return repositoryFixturePath("Performance/taption-perf-30m.srt")
     }
 
     private func repositoryFixturePath(_ name: String) -> String {
@@ -96,10 +92,18 @@ final class TaptionUITests: XCTestCase {
         return outputURL.path
     }
     private let longScrollbarSrtPath = "/Users/u_mo_c/Documents/taption/ios/Reports/Fixtures/subtitle_editor_scrollbar_long.srt"
-    private let ipadBurstReproBenchVideoPath = "/Users/u_mo_c/Downloads/ai_subtitle_studio/.codex_work/bench/subtitle_bench_60s_1080p.mp4"
-    private let ipadBurstReproSrtPath = "/Users/u_mo_c/Documents/taption/ios/Reports/Fixtures/ipad_keyboard_burst_repro.srt"
-    private let longReproVideoPath = "/Users/u_mo_c/Library/Application Support/AI Subtitle Studio/dataset/video_preview_cache/X5_시승기_후반_b412cadc4a33d21adff5_preview_720p_hevc.mp4"
-    private let longReproSrtPath = "/Users/u_mo_c/Library/Application Support/AI Subtitle Studio/projects/X5_시승기_후반.assets/subtitles/final.srt"
+    private var ipadBurstReproBenchVideoPath: String {
+        repositoryFixturePath("Performance/taption-perf-30m.mp4")
+    }
+    private var ipadBurstReproSrtPath: String {
+        repositoryFixturePath("Performance/taption-perf-30m.srt")
+    }
+    private var longReproVideoPath: String {
+        repositoryFixturePath("Performance/taption-perf-30m.mp4")
+    }
+    private var longReproSrtPath: String {
+        repositoryFixturePath("Performance/taption-perf-30m.srt")
+    }
     private let firstSubtitleText = "감사합니다"
     private let openFileTitle = "File"
     private let videoTitle = "Video"
@@ -2191,6 +2195,7 @@ final class TaptionUITests: XCTestCase {
                 "AISS_FORCE_NLE_MULTICLIP_FIXTURE": "1",
                 "AISS_FORCE_NLE_MULTICLIP_SPLIT_AT_SUBTITLE_END": "1",
                 "AISS_NLE_CLIP_TRIM_HANDLES": "1",
+                "TAPTION_NLE_CLIP_TRIM_DIAGNOSTICS": "1",
                 "TAPTION_BETA_DEVICE_TEST_DURATION": "12",
                 "TAPTION_BETA_DEVICE_TEST_VISUAL_SNAPSHOTS": "0"
             ]
@@ -2210,7 +2215,8 @@ final class TaptionUITests: XCTestCase {
             XCTFail("Missing selected NLE clip id")
             return
         }
-        selectedClip.tap()
+        attachDeviceScreenshot(name: "nle-clip-trim-selected-before-arm")
+        RunLoop.current.run(until: Date().addingTimeInterval(0.75))
 
         let trailingHandle = app.descendants(matching: .any)["handle.nle_clip.\(leftClipID).trailing.trim"].firstMatch
         XCTAssertTrue(trailingHandle.waitForExistence(timeout: 8), "Missing trailing clip-trim handle")
@@ -2218,21 +2224,116 @@ final class TaptionUITests: XCTestCase {
         let armedPredicate = NSPredicate(format: "value CONTAINS %@", "Armed")
         expectation(for: armedPredicate, evaluatedWith: trailingHandle)
         waitForExpectations(timeout: 5)
+        attachDeviceScreenshot(name: "nle-clip-trim-handle-armed")
+        RunLoop.current.run(until: Date().addingTimeInterval(0.75))
 
-        let initialHandleX = trailingHandle.frame.midX
+        // Arming changes the SwiftUI handle phase and may replace the backing
+        // accessibility node. Re-query the armed handle before synthesizing the
+        // real drag so XCTest does not send coordinates through a stale element.
+        let armedTrailingHandle = app.descendants(matching: .any)[
+            "handle.nle_clip.\(leftClipID).trailing.trim"
+        ].firstMatch
+        XCTAssertTrue(armedTrailingHandle.waitForExistence(timeout: 5), "Missing re-rendered armed trim handle")
+        XCTAssertTrue(
+            (armedTrailingHandle.value as? String)?.contains("Armed") == true,
+            "Re-rendered trailing trim handle should remain armed"
+        )
+        let initialHandleX = armedTrailingHandle.frame.midX
 
-        let start = trailingHandle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        let destination = trailingHandle.coordinate(withNormalizedOffset: CGVector(dx: -1.0, dy: 0.5))
-        start.press(forDuration: 0.08, thenDragTo: destination)
+        let start = armedTrailingHandle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let destination = start.withOffset(CGVector(dx: -140, dy: 0))
+        let geometryAttachment = XCTAttachment(
+            string: "clip_id=\(leftClipID) handle_frame=\(armedTrailingHandle.frame) "
+                + "initial_handle_x=\(initialHandleX) drag_delta_x=-140"
+        )
+        geometryAttachment.name = "nle-clip-trim-drag-geometry"
+        geometryAttachment.lifetime = .keepAlways
+        add(geometryAttachment)
+        start.press(
+            forDuration: 0.35,
+            thenDragTo: destination,
+            withVelocity: .slow,
+            thenHoldForDuration: 0.8
+        )
+        attachDeviceScreenshot(name: "nle-clip-trim-after-drag-release")
 
         let deadline = Date().addingTimeInterval(5)
-        var finalHandleX = trailingHandle.frame.midX
+        var finalHandleX = armedTrailingHandle.frame.midX
         while Date() < deadline {
-            finalHandleX = trailingHandle.frame.midX
+            let committedHandle = app.descendants(matching: .any)[
+                "handle.nle_clip.\(leftClipID).trailing.trim"
+            ].firstMatch
+            if committedHandle.exists {
+                finalHandleX = committedHandle.frame.midX
+            }
             if finalHandleX < initialHandleX - 2 { break }
             RunLoop.current.run(until: Date().addingTimeInterval(0.05))
         }
         XCTAssertLessThan(finalHandleX, initialHandleX - 2, "The committed trim did not move the selected clip boundary")
+
+        if currentDiagnosticsRootURL != nil {
+            let touchReceived = waitForDiagnosticsEntry(
+                fileName: "latest.jsonl",
+                event: "nle_clip_trim_touch_received",
+                timeout: 5
+            ) {
+                ($0["clip_id"] as? String) == leftClipID
+                    && ($0["edge"] as? String) == "trailing"
+            }
+            let releaseReceived = waitForDiagnosticsEntry(
+                fileName: "latest.jsonl",
+                event: "nle_clip_trim_release_received",
+                timeout: 5
+            ) {
+                ($0["clip_id"] as? String) == leftClipID
+                    && ($0["edge"] as? String) == "trailing"
+            }
+            let commitResult = waitForDiagnosticsEntry(
+                fileName: "latest.jsonl",
+                event: "nle_clip_trim_commit_result",
+                timeout: 5
+            ) {
+                ($0["clip_id"] as? String) == leftClipID
+                    && ($0["edge"] as? String) == "trailing"
+            }
+            let gestureEnded = waitForDiagnosticsEntry(
+                fileName: "latest.jsonl",
+                event: "nle_clip_trim_gesture_ended",
+                timeout: 5
+            ) {
+                ($0["clip_id"] as? String) == leftClipID
+                    && ($0["edge"] as? String) == "trailing"
+            }
+            let diagnosticAttachment = XCTAttachment(
+                string: "touch=\(touchReceived)\nrelease=\(releaseReceived)"
+                    + "\ncommit=\(commitResult)\nended=\(gestureEnded)"
+                    + "\ninitial_handle_x=\(initialHandleX) final_handle_x=\(finalHandleX)"
+            )
+            diagnosticAttachment.name = "nle-clip-trim-diagnostic-chain"
+            diagnosticAttachment.lifetime = .keepAlways
+            add(diagnosticAttachment)
+
+            XCTAssertEqual(commitResult["model_applied"] as? Bool, true, "Trim release should apply the model mutation")
+            XCTAssertEqual(commitResult["status"] as? String, "ok", "Trim commit diagnostics should finish ok")
+            XCTAssertLessThan(
+                (commitResult["to_frame"] as? Int) ?? .max,
+                (commitResult["from_frame"] as? Int) ?? .min,
+                "Trailing trim commit should move the boundary left"
+            )
+            XCTAssertEqual(gestureEnded["outcome"] as? String, "committed", "Trim gesture should end as committed")
+        } else {
+            let diagnosticAttachment = XCTAttachment(
+                string: "Physical-device app-container diagnostics must be exported after the run."
+                    + "\nExpected chain: nle_clip_trim_scrub_passthrough"
+                    + " -> nle_clip_trim_touch_received -> nle_clip_trim_release_received"
+                    + " -> nle_clip_trim_commit_result -> nle_clip_trim_gesture_ended"
+                    + "\nclip_id=\(leftClipID)"
+                    + "\ninitial_handle_x=\(initialHandleX) final_handle_x=\(finalHandleX)"
+            )
+            diagnosticAttachment.name = "nle-clip-trim-device-log-export-contract"
+            diagnosticAttachment.lifetime = .keepAlways
+            add(diagnosticAttachment)
+        }
     }
 
     @MainActor
@@ -3038,7 +3139,7 @@ final class TaptionUITests: XCTestCase {
 
         let filename = app.descendants(matching: .any)["label.video.filename"]
         XCTAssertTrue(filename.waitForExistence(timeout: 12), "Missing video filename label in narrow player layout")
-        XCTAssertEqual(filename.label, "subtitle_bench_60s_1080p.mp4", "Narrow player should keep the full filename visible")
+        XCTAssertEqual(filename.label, "taption-perf-30m.mp4", "Narrow player should keep the full filename visible")
 
         XCTAssertFalse(app.descendants(matching: .any)["label.video.info"].exists, "Narrow player should drop the metadata line before hiding the filename")
     }
@@ -6153,7 +6254,7 @@ final class TaptionUITests: XCTestCase {
                     extraEnvironment: variant.environment
                 )
                 XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing screen.editor for \(variant.name)")
-                XCTAssertTrue(app.staticTexts["subtitle_bench_60s_1080p.mp4"].waitForExistence(timeout: 8), "Missing fixture filename for \(variant.name)")
+                XCTAssertTrue(app.staticTexts["taption-perf-30m.mp4"].waitForExistence(timeout: 8), "Missing fixture filename for \(variant.name)")
                 let subtitleTextPredicate = NSPredicate(
                     format: "label CONTAINS %@ OR value CONTAINS %@",
                     firstSubtitleText,

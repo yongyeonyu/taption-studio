@@ -104,15 +104,10 @@ HW 연결 시 소프트KB 금지는 **자막 편집 입력(에디터 행·타임
   `trackpad_double_tap_text_entry`(미방출 확인), `playback_active_subtitle_synced`(센터링 게이트),
   `playback_text_focus`(`playback_editing_suspension_id`, suspend/restore).
 
-## 6. 과거 키보드 이력 (통합 — 원본은 해당 위치 보존)
+## 6. 과거 키보드 이력
 
-| 시기 | 내용 | 원본 |
-|---|---|---|
-| 2026-06-21~24 | 세그먼트 드래그 중 키보드 루프·경계 스터터 1차 조사 | `docs/archive_legacy/handoff_packets_20260628/20260621-174500-…keyboard-loop.md`, `review_boundary_stutter_keyboard_hide_plan_20260624.md` |
-| 2026-07-06 | 외부 키보드 first-responder 인시던트·복구 계획·HW 편집모드 WI(미구현 확인) | `docs/archive_legacy/handoff_packets_20260708/20260706T*` 4건 |
-| 2026-07-16 | v306 키보드 깜빡임/hide-always-dismiss 수정 + `KeyboardUserInitiatedHidePolicyTests` 6/6, 실기기 게이트 OPEN으로 종료 | `docs/validation_evidence/phase2_keyboard_fix_20260716.md` |
-| v329 (01.02.97) | "정착된 hide 프레스는 첫 프레스에 dismiss" 계약(shield 0.4s) — 새 스펙에서도 숨기기=종료라 계약 유지 | `EditorTextInputNavigationController.swift:1148-1162` |
-| 2026-07-17 | 실기기 로그로 포커스 churn·Enter 비대칭 확정(§5) | `TaptionLogs-20260717-234311.txt.gz` |
+과거 조사 문서와 로그는 Git 이력에서만 조회한다. 현재 동작 계약과
+실행 가능한 테스트가 이 문서보다 우선한다.
 
 ## 7. 남은 결정 / 주의
 

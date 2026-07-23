@@ -1,8 +1,8 @@
 import XCTest
 
 final class PlayheadSnapInteractionUITests: XCTestCase {
-    private let localVideoPath = "/Users/u_mo_c/Downloads/ai_subtitle_studio/.codex_work/bench/subtitle_bench_60s_1080p.mp4"
-    private let localSrtPath = "/Users/u_mo_c/Downloads/ai_subtitle_studio/.codex_work/bench/subtitle_bench_60s_1080p.srt"
+    private let localVideoPath = "/Users/u_mo_c/Documents/taption/ios/Reports/Fixtures/Performance/taption-perf-30m.mp4"
+    private let localSrtPath = "/Users/u_mo_c/Documents/taption/ios/Reports/Fixtures/Performance/taption-perf-30m.srt"
     private let attachedBoundarySrtPath = "/Users/u_mo_c/Documents/taption/ios/Reports/Fixtures/playhead_snap_attached_boundaries.srt"
     private let arrowScreenshotPath = "/Users/u_mo_c/Documents/taption/ios/Reports/Snapshots/playhead_tail_interaction_verify_latest.png"
     private let diamondScreenshotPath = "/Users/u_mo_c/Documents/taption/ios/Reports/Snapshots/playhead_tail_diamond_interaction_verify_latest.png"

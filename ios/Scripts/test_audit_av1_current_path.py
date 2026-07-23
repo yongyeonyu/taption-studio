@@ -38,9 +38,9 @@ class AV1CurrentPathAuditTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             temp_root = Path(temp)
             self._write_minimal_required_files(temp_root)
-            lesson = temp_root / "docs/planning_queue/lesson_n_learned.md"
-            lesson.write_text(
-                lesson.read_text(encoding="utf-8")
+            compatible_devices = temp_root / "docs/project_reference/COMPATIBLE_DEVICES.md"
+            compatible_devices.write_text(
+                compatible_devices.read_text(encoding="utf-8")
                 + "\n- AV1 영상 표시만 SwiftVLC/libVLC `VideoView`로 우회한다.\n",
                 encoding="utf-8",
             )
@@ -58,12 +58,8 @@ class AV1CurrentPathAuditTests(unittest.TestCase):
             "ios/Taption/UI/Release/ContentViewModel+AV1Transcoding.swift": "from: playbackURL\nskipAV1Prompt: true\n",
             "ios/Taption/Core/Release/Media/AV1ReaderWriterHEVCTranscoder.swift": "AVVideoCodecType.hevc\n",
             "ios/Taption/Core/Release/Media/VideoPlaybackCodecRegistration.swift": "AV1 no longer enters a direct playback path\n",
-            "docs/planning_queue/ACTION_ITEMS.md": "Pin `dav1d 1.5.2` as a standalone BSD-2-Clause\n",
-            "docs/nle_engine/NLE_EXECUTION_PROTOCOL.md": "Do not describe that path as direct original-AV1\n",
-            "docs/nle_engine/NLE_GOAL_PROTOCOL.md": "\n",
-            "docs/project_reference/COMPATIBLE_DEVICES.md": "\n",
-            "docs/planning_queue/lesson_n_learned.md": "현재 release path는 AV1 detection -> HEVC compatibility transcode -> native AVPlayer editing이다\n",
-            "docs/nle_engine/optimize.md": "\n",
+            "docs/planning_queue/ACTION_ITEMS.md": "\n",
+            "docs/project_reference/COMPATIBLE_DEVICES.md": "AV1 uses native Apple decode when available; otherwise dav1d decode -> HEVC\n",
         }
         for relative_path, text in required_files.items():
             path = root / relative_path

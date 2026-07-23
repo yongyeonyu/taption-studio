@@ -470,7 +470,7 @@ def build_report(repo_root: Path, work_dir: Path) -> dict[str, Any]:
         "schema": "taption.nle_project_compatibility_report.v1",
         "status": "local_reports_passed_device_touch_pending" if local_reports_passed else "failed",
         "repo_root": str(repo_root),
-        "design_source": "docs/nle_engine/NLE_PROJECT_COMPATIBILITY_GATE_DESIGN_20260704.md",
+        "design_source": "docs/planning_queue/ACTION_ITEMS.md",
         "taption_native_package": package_report,
         "fcpxml": fcpxml_report,
         "production_fcpxml_exporter_contract": production_fcpxml_contract,

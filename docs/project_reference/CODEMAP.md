@@ -56,8 +56,12 @@
 - `ios/Taption/UI/Release/SubtitleFrameTrackGestureManager+Merge.swift`
 - `ios/Taption/UX/Release/SubtitleBoundaryDragging.swift`
   - preview ranges vs semantic row mutation contracts
+- `ios/Taption/UX/Release/NLEClipTrimStagedInteractionPolicy.swift`
+  - clip-edge selection, staged trim direction and commit policy
 
 ### TimelineDocumentOwner / EditorCommandOwner
+- `ios/Taption/UI/Release/ContentViewModel+NLEMulticlip.swift`
+  - cut/trim document mutation, subtitle alignment and durable clip state
 - `ios/Taption/UI/Release/ContentViewModel+SubtitleEdit.swift`
 - `ios/Taption/UI/Release/ContentViewModel+SubtitleDrag.swift`
 - `ios/Taption/UI/Release/ContentViewModel+SubtitleMerge.swift`
@@ -120,6 +124,7 @@
 
 ### C5 Interaction
 - `ios/TaptionTests/UI/SubtitleFrameTrackGestureManagerTests.swift`
+- `ios/TaptionTests/UX/NLEClipTrimStagedInteractionPolicyTests.swift`
 - `ios/TaptionTests/UX/TimelineTrackpadGesturePolicyTests.swift`
 - `ios/TaptionTests/UX/TimelineTrackpadCompletionPolicyTests.swift`
 - `ios/TaptionTests/UX/SubtitleTimelineRowsTests.swift`

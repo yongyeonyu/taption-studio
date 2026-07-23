@@ -1,3 +1,0 @@
-08:07:43  Acquired tunnel connection to device.
-08:07:43  Enabling developer disk image services.
-08:07:43  Acquired usage assertion.

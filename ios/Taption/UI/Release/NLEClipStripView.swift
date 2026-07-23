@@ -114,6 +114,8 @@ struct NLEClipStripView: View {
     @State private var activeTrimDragViewportX: CGFloat?
     @State private var activeTrimAutoScrollTargetFrame: Int?
     @State private var activeTrimConsumedContentOffsetDelta: CGFloat = 0
+    @State private var activeTrimDiagnosticGestureID: String?
+    @State private var activeTrimDiagnosticPreviewLogged = false
 
     var body: some View {
         ZStack(alignment: .leading) {
@@ -358,6 +360,12 @@ struct NLEClipStripView: View {
     ) -> some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .named(dragCoordinateSpaceName))
             .onChanged { value in
+                beginClipTrimDiagnosticGestureIfNeeded(
+                    blockID: blockID,
+                    edge: edge,
+                    value: value,
+                    totalFrames: totalFrames
+                )
                 guard activeTrimLongPressEdge != edge else { return }
                 guard abs(value.translation.width) >= 2 else { return }
                 if activeTrimRawTranslationX == nil {
@@ -378,6 +386,11 @@ struct NLEClipStripView: View {
                             "clip_id": .string(blockID),
                             "edge": .string("\(edge)"),
                             "context_available": .bool(activeTrimContext != nil),
+                            "diagnostic_gesture_id": .string(activeTrimDiagnosticGestureID ?? ""),
+                            "selected_clip_id": .string(selectedAvailability?.clipID ?? ""),
+                            "translation_x": .double(Double(value.translation.width)),
+                            "touch_x": .double(Double(value.location.x)),
+                            "touch_y": .double(Double(value.location.y)),
                             "status": .string(activeTrimContext == nil ? "unavailable" : "ok")
                         ]
                     )
@@ -394,24 +407,71 @@ struct NLEClipStripView: View {
             .onEnded { value in
                 if abs(value.translation.width) < 2 {
                     armClipTrimHandle(edge: edge)
+                    logClipTrimDiagnostic(
+                        "nle_clip_trim_gesture_ended",
+                        fields: [
+                            "clip_id": .string(blockID),
+                            "edge": .string("\(edge)"),
+                            "raw_translation_x": .double(Double(value.translation.width)),
+                            "touch_x": .double(Double(value.location.x)),
+                            "touch_y": .double(Double(value.location.y)),
+                            "outcome": .string("armed"),
+                            "status": .string("ok")
+                        ]
+                    )
+                    resetClipTrimDiagnosticGestureState()
                     return
                 }
+                logClipTrimDiagnostic(
+                    "nle_clip_trim_release_received",
+                    fields: [
+                        "clip_id": .string(blockID),
+                        "edge": .string("\(edge)"),
+                        "raw_translation_x": .double(Double(value.translation.width)),
+                        "touch_x": .double(Double(value.location.x)),
+                        "touch_y": .double(Double(value.location.y)),
+                        "status": .string("ok")
+                    ]
+                )
                 let effectiveTranslationX = effectiveClipTrimTranslation(value.translation.width)
+                let modelApplied: Bool
                 if activeTrimLongPressEdge != edge {
                     logClipTrimGhostCommit(
                         edge: edge,
                         translationX: effectiveTranslationX,
                         totalFrames: totalFrames
                     )
-                    commitClipTrimDrag(
+                    modelApplied = commitClipTrimDrag(
                         edge: edge,
                         translationX: effectiveTranslationX,
                         totalFrames: totalFrames
                     )
+                } else {
+                    modelApplied = false
                 }
+                logClipTrimDiagnostic(
+                    "nle_clip_trim_gesture_ended",
+                    fields: [
+                        "clip_id": .string(blockID),
+                        "edge": .string("\(edge)"),
+                        "raw_translation_x": .double(Double(value.translation.width)),
+                        "effective_translation_x": .double(Double(effectiveTranslationX)),
+                        "touch_x": .double(Double(value.location.x)),
+                        "touch_y": .double(Double(value.location.y)),
+                        "context_available": .bool(activeTrimContext != nil),
+                        "model_applied": .bool(modelApplied),
+                        "outcome": .string(
+                            activeTrimLongPressEdge == edge
+                                ? "merge_gesture_owned"
+                                : (modelApplied ? "committed" : "not_committed")
+                        ),
+                        "status": .string(modelApplied ? "ok" : "ignored")
+                    ]
+                )
                 activeTrimInteractionState = .inactive
                 onClipTrimGhostPreview(nil, nil)
                 resetClipTrimAutoScrollState()
+                resetClipTrimDiagnosticGestureState()
             }
     }
 
@@ -471,17 +531,25 @@ struct NLEClipStripView: View {
             }
         }
         .onEnded { value in
+            let didOwnMergeGesture: Bool
+            if case .second(true, let dragValue?) = value {
+                didOwnMergeGesture = true
+                requestClipMergeProposal(
+                    edge: edge,
+                    translationX: dragValue.translation.width,
+                    totalFrames: totalFrames
+                )
+            } else {
+                didOwnMergeGesture = false
+            }
             defer {
                 activeTrimLongPressEdge = nil
                 activeTrimInteractionState = .inactive
                 onClipTrimGhostPreview(nil, nil)
+                if didOwnMergeGesture {
+                    resetClipTrimDiagnosticGestureState()
+                }
             }
-            guard case .second(true, let dragValue?) = value else { return }
-            requestClipMergeProposal(
-                edge: edge,
-                translationX: dragValue.translation.width,
-                totalFrames: totalFrames
-            )
         }
     }
 
@@ -528,8 +596,38 @@ struct NLEClipStripView: View {
         ) {
             activeTrimAutoScrollTargetFrame = ghost.ghostBoundaryFrame
             onClipTrimGhostPreview(edge, ghost.ghostBoundaryFrame)
+            if NLEClipTrimDiagnosticsPolicy.isEnabled(),
+               !activeTrimDiagnosticPreviewLogged {
+                activeTrimDiagnosticPreviewLogged = true
+                logClipTrimDiagnostic(
+                    "nle_clip_trim_preview_updated",
+                    fields: [
+                        "edge": .string("\(edge)"),
+                        "translation_x": .double(Double(translationX)),
+                        "signed_frame_delta": .int(output.previewSignedFrames ?? 0),
+                        "origin_frame": .int(currentTrimEdgeFrame(edge: edge) ?? -1),
+                        "ghost_boundary_frame": .int(ghost.ghostBoundaryFrame),
+                        "phase": .string(output.state.phase.rawValue),
+                        "status": .string("ok")
+                    ]
+                )
+            }
         } else {
             activeTrimAutoScrollTargetFrame = nil
+            if NLEClipTrimDiagnosticsPolicy.isEnabled(),
+               !activeTrimDiagnosticPreviewLogged {
+                activeTrimDiagnosticPreviewLogged = true
+                logClipTrimDiagnostic(
+                    "nle_clip_trim_preview_updated",
+                    fields: [
+                        "edge": .string("\(edge)"),
+                        "translation_x": .double(Double(translationX)),
+                        "signed_frame_delta": .int(output.previewSignedFrames ?? 0),
+                        "phase": .string(output.state.phase.rawValue),
+                        "status": .string("unavailable")
+                    ]
+                )
+            }
         }
     }
 
@@ -580,7 +678,7 @@ struct NLEClipStripView: View {
                 translationX: effectiveTranslationX,
                 totalFrames: totalFrames
             )
-            commitClipTrimDrag(
+            _ = commitClipTrimDrag(
                 edge: edge,
                 translationX: effectiveTranslationX,
                 totalFrames: totalFrames
@@ -824,13 +922,25 @@ struct NLEClipStripView: View {
         edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
         translationX: CGFloat,
         totalFrames: Int
-    ) {
+    ) -> Bool {
         activeTrimInteractionState = .inactive
-        guard let commit = resolveClipTrimGhost(
+        guard let ghost = resolveClipTrimGhost(
             edge: edge,
             translationX: translationX,
             totalFrames: totalFrames
-        )?.commit else { return }
+        ),
+              let commit = ghost.commit else {
+            logClipTrimDiagnostic(
+                "nle_clip_trim_commit_result",
+                fields: [
+                    "edge": .string("\(edge)"),
+                    "translation_x": .double(Double(translationX)),
+                    "model_applied": .bool(false),
+                    "status": .string("no_effect")
+                ]
+            )
+            return false
+        }
         // rev430 atomic F: selection was deferred from touch-down to here so the
         // drag mutated nothing mid-flight. Select the dragged clip now (only when
         // it isn't already selected) so the single `adjustSelectedNLEClip` commit
@@ -839,7 +949,70 @@ struct NLEClipStripView: View {
         if let clipID = activeTrimContext?.clipID, selectedAvailability?.clipID != clipID {
             onSelectClip(clipID)
         }
-        _ = onAdjustClip(commit.edge, commit.direction, commit.frameDelta)
+        let clipID = activeTrimContext?.clipID ?? selectedTrimBlock?.id ?? ""
+        let fromFrame = currentTrimEdgeFrame(edge: edge) ?? -1
+        let modelApplied = onAdjustClip(commit.edge, commit.direction, commit.frameDelta)
+        logClipTrimDiagnostic(
+            "nle_clip_trim_commit_result",
+            fields: [
+                "clip_id": .string(clipID),
+                "edge": .string("\(edge)"),
+                "direction": .string(commit.direction == .lengthen ? "lengthen" : "shorten"),
+                "from_frame": .int(fromFrame),
+                "to_frame": .int(ghost.ghostBoundaryFrame),
+                "frame_delta": .int(commit.frameDelta),
+                "translation_x": .double(Double(translationX)),
+                "model_applied": .bool(modelApplied),
+                "status": .string(modelApplied ? "ok" : "ignored")
+            ]
+        )
+        return modelApplied
+    }
+
+    private func beginClipTrimDiagnosticGestureIfNeeded(
+        blockID: String,
+        edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
+        value: DragGesture.Value,
+        totalFrames: Int
+    ) {
+        guard NLEClipTrimDiagnosticsPolicy.isEnabled(),
+              activeTrimDiagnosticGestureID == nil else {
+            return
+        }
+        activeTrimDiagnosticGestureID = UUID().uuidString
+        activeTrimDiagnosticPreviewLogged = false
+        logClipTrimDiagnostic(
+            "nle_clip_trim_touch_received",
+            fields: [
+                "clip_id": .string(blockID),
+                "edge": .string("\(edge)"),
+                "selected_clip_id": .string(selectedAvailability?.clipID ?? ""),
+                "handle_phase": .string(trimArrowHandlePhase(edge: edge).accessibilityValue),
+                "touch_x": .double(Double(value.location.x)),
+                "touch_y": .double(Double(value.location.y)),
+                "translation_x": .double(Double(value.translation.width)),
+                "total_frames": .int(totalFrames),
+                "content_width": .double(Double(trimTimelineWidth)),
+                "viewport_width": .double(Double(layout.viewportWidth)),
+                "content_offset_x": .double(Double(layout.contentOffsetX)),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    private func logClipTrimDiagnostic(
+        _ event: String,
+        fields: [String: AutomationLogValue]
+    ) {
+        guard NLEClipTrimDiagnosticsPolicy.isEnabled() else { return }
+        var diagnosticFields = fields
+        diagnosticFields["diagnostic_gesture_id"] = .string(activeTrimDiagnosticGestureID ?? "")
+        AutomationLogger.shared.log(event, fields: diagnosticFields)
+    }
+
+    private func resetClipTrimDiagnosticGestureState() {
+        activeTrimDiagnosticGestureID = nil
+        activeTrimDiagnosticPreviewLogged = false
     }
 
     private func resolvedClipTrimInteractionState(

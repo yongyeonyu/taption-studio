@@ -4,12 +4,12 @@ build/
 Reports/
 **/Reports/
 .codex_work/
-.agents/*/
 ios/.env
 ios/Scripts/__pycache__/
 **/__pycache__/
 *.py[cod]
 ios/*.log
+ios/build-device/
 ios/test_output*.txt
 test_run_audit.log
 docs/evidence/software_codec_release_approval_packet.json

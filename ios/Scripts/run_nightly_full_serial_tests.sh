@@ -7,8 +7,8 @@ set -euo pipefail
 # result reproduces the KPD-094 closure baseline (serial, single worker),
 # writes a dedicated timestamped xcresult bundle, and keeps stdout bounded
 # (full xcodebuild output goes to the log file; only the tail is echoed).
-# Standalone by design: NOT wired into the 5-minute handoff heartbeat —
-# a separate nightly scheduler invokes it after schedule approval.
+# Standalone by design: not wired into any recurring agent runner. Invoke it
+# explicitly or from an independently approved nightly scheduler.
 #
 # Env overrides:
 #   SCHEME            (default Taption)

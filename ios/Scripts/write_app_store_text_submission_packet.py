@@ -16,7 +16,7 @@ from typing import Any
 COPY_SOURCE = Path("ios/Taption/Core/Common/AppStore/AppStoreProductPageCopy.swift")
 DEFAULT_ACCOUNT_PROBE = Path("docs/validation_evidence/app_store_connect_account_probe_20260703.json")
 DEFAULT_OUTPUT = Path("docs/validation_evidence/app_store_text_submission_packet_20260712.json")
-DEFAULT_SCREENSHOT_ROOT = Path("docs/handoff/screenshots")
+DEFAULT_SCREENSHOT_ROOT = Path("ios/Reports/AppStoreScreenshots")
 PROJECT_FILE = Path("ios/taption.xcodeproj/project.pbxproj")
 
 STRING_FIELDS = [

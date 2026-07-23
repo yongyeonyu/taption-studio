@@ -1,8 +1,7 @@
 # Whisper STT Reference
 
-This compact reference keeps only current Recognition/STT truth. The full
-historical Whisper plan was archived to
-`docs/archive_legacy/live_doc_full_snapshots_20260628/Whisper_STT_full.md`.
+This compact reference keeps only current Recognition/STT truth. Historical
+plans are available through Git history when explicitly needed.
 
 ## Live Queue
 
@@ -19,14 +18,10 @@ historical Whisper plan was archived to
 - VAD should appear on/active for automatic Recognition; runtime fields must say
   `not_run` until a real secondary runtime executes.
 
-## Current Proof Pointers
+## Current Proof Pointer
 
-- Medium force-delete and immediate progress:
-  `ios/Reports/BetaDeviceTest/20260628T1142Z-stt-medium-force-delete-progress-scriptfix/`
-- Warm Korean progressive proof:
-  `ios/Reports/WhisperProgressiveProof/stt-first-visible-warm-ko-20260628T064313Z/`
-- Current implementation checkpoint archive:
-  `docs/archive_legacy/whisper_checkpoints_20260628/`
+Use the current source revision and the matching run under `ios/Reports/`.
+Historical named runs are available through Git history only.
 
 ## Required Tokens For Existing Audits
 

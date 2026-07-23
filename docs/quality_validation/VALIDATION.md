@@ -1,250 +1,116 @@
 # Validation
 
-This repo is a SwiftUI/Xcode iOS app wrapped inside the `ios/` workspace. The
-safe validation path is therefore Xcode build/test/snapshot work, not Python or
-PyQt validation.
+Choose the smallest proof that can validate the changed owner. Expand only when
+the failure or risk requires it.
 
-All commands below are written from the repo root.
+## Proof surfaces
 
-## Syntax and compile validation
+Report these separately:
 
-Use these when Swift or Objective-C source changed:
+- source or document inspection
+- focused unit test
+- generic build
+- simulator behavior
+- physical-device install/readback
+- physical-device runtime or touch behavior
+- archive/export/upload/App Store state
 
-```bash
-cd ios && Scripts/build_simulator.sh
-```
+A PASS on one surface does not imply another.
 
-Before a release-facing commit or after any version bump, verify that Xcode,
-`AppVersion.swift`, `AGENTS.md`, the live queue, the latest test snapshot and
-release note agree. The audit keeps source/TestFlight, physical install,
-device-validated behavior and the retained completed baseline as separate proof
-surfaces:
-
-```bash
-python3 ios/Scripts/audit_active_release_snapshot.py --repo-root . --require-pass
-```
-
-When the simulator run itself is the thing you need to prove, or when duplicate
-same-named devices / stale `xcodebuild` sessions have been causing noisy
-failures, use the explicit-UDID runner:
-
-```bash
-cd ios && Scripts/run_simulator_app.sh
-```
-
-Safe direct alternative:
-
-```bash
-cd ios && xcodebuild build -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -quiet
-```
-
-`Scripts/build_simulator.sh`, `Scripts/run_simulator_app.sh`, `Scripts/run_ui_tests.sh`, `Scripts/install_connected_device.sh`, and snapshot/archive helpers now funnel `xcodebuild` through the shared quiet logger. Success paths stay short in the terminal; full raw logs still land under `Reports/Logs/`, and failures tail only the last error-relevant lines.
-
-## Import validation
-
-There is no separate Python import-validation step in this repo. Missing Swift
-imports or target wiring problems are normally caught by the simulator build or
-test commands above.
-
-If the change touched only docs, this step can be skipped.
-
-## Tests
-
-> [!IMPORTANT]
-> - **Simulation Testing Scope**: Perform full functional simulation tests only when explicitly requested by the user.
-> - **Incremental Verification**: For ongoing changes, limit verification to unit tests and simulator run tests that specifically cover the modified code or parts directly impacted by it.
-> - **Impact Radius Rule**: Treat the default validation radius as `modified owner + directly affected seams` only. Do not expand to broad simulator regression unless the user asks for it.
-> - **Dex Task Notification**: Whenever a task is delegated or received from Dex (Codex) via the message packets, immediately record and log the task details in this active conversation to keep the user informed.
-
-
-Primary safe test paths:
-
-```bash
-cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests -quiet
-```
-
-UI smoke path:
-
-```bash
-cd ios && Scripts/run_ui_tests.sh
-```
-
-The broad simulator UI runner is opt-in:
-
-```bash
-cd ios && Scripts/run_all_simulator_xcui_tests.sh
-```
-
-It resolves the requested simulator by exact ID or name/OS, builds once with
-`build-for-testing`, installs the built app, grants only the named `photos` and
-`microphone` services, then uses `test-without-building`. Set
-`PREGRANT_SIMULATOR_PRIVACY=0` only when the permission dialogs themselves are
-the behavior under test. This runner remains broad coverage and is not the
-default proof for a narrow change.
-
-Checkpoint path that chains fixtures, version check, unit tests, build, UI
-tests, snapshot, and morning report:
-
-```bash
-cd ios && Scripts/run_progress_checkpoint.sh
-```
-
-Use the smallest proving test when working on a narrow slice. Use the checkpoint
-runner before a broad handoff or release-facing closeout.
-
-For the current `Taption` iOS repo, this means the default order is:
-
-1. `git diff --check`
-2. the smallest focused unit/build proof for the changed owner
-3. only the adjacent impact path that is likely to regress because of that change
-4. full simulator functional coverage only when the user explicitly requests it
-
-## Real-device validation
-
-Use this only when a connected iPad/iPhone proof is explicitly in scope. The
-real-device validation runner is Debug/Beta-only and rejects `CONFIGURATION=Release`.
-
-Basic device validation:
-
-```bash
-cd ios && DEVICE_ID=<device-id> Scripts/run_real_device_validation.sh basic
-```
-
-Full device validation, including subtitle segment edit operations:
-
-```bash
-cd ios && DEVICE_ID=<device-id> Scripts/run_real_device_validation.sh full
-```
-
-The runner stages a video plus same-basename SRT, launches with
-`TAPTION_BETA_DEVICE_TEST=1`, records `real_device_validation_step` and
-`beta_device_test_assertion` JSONL events, captures snapshots when enabled,
-copies `Documents/test` back to `Reports/BetaDeviceTest/<run-id>/`, then
-terminates the app automatically. The source checklist lives in
-[`docs/real_device_testing/README.md`](../real_device_testing/README.md).
-
-## PyQt or offscreen UI validation
-
-Not applicable in the current repo.
-
-No PyQt app entrypoints, Qt build files, or offscreen Qt validation scripts were
-found. If a prompt assumes a Python/PyQt desktop app, re-check the repo before
-running unrelated validation commands.
-
-## Fixture validation
-
-Before file-open, player, pairing, or snapshot work:
-
-```bash
-cd ios && Scripts/check_local_fixtures.sh
-```
-
-Fixture source files are configured through `ios/Config/` and reported in
-`Reports/LocalFixtures/latest.md`.
-
-## Snapshot validation
-
-When UI changed or when a visual proof is required:
-
-```bash
-cd ios && Scripts/capture_simulator_snapshot.sh
-```
-
-Snapshots land under `Reports/Snapshots/`. If a session
-creates one, it should be shown inline in the final report, not only linked.
-
-## Version validation
-
-When release/version files or app metadata changed:
-
-```bash
-cd ios && Scripts/validate_version.sh
-```
-
-This checks `Core/Common/AppVersion.swift` against Xcode `MARKETING_VERSION`.
-
-## Docs validation
-
-For docs-only or mixed code/docs tasks, verify the required router docs exist
-and that the app workspace still points to them:
-
-```bash
-find docs -maxdepth 2 -type f | sort
-rg -n "../docs/|repo root .*docs/|docs/" AGENTS.md docs/planning_queue/ACTION_ITEMS.md
-cd ios && Scripts/check_agent_harness.sh
-```
-
-Also inspect the docs directly:
-
-```bash
-sed -n '1,220p' docs/README.md
-sed -n '1,220p' docs/workflow_operations/HANDOFF.md
-```
-
-## Git diff review
-
-Always review changes before claiming completion:
-
-```bash
-git status --short
-git diff --stat
-git diff
-```
-
-When the worktree is already dirty, separate your changes mentally and in the
-final report instead of assuming everything in `git status` belongs to the
-current task.
-
-## Whitespace check
-
-Use Git's whitespace check:
+## Docs-only changes
 
 ```bash
 git diff --check
+test ! -e docs/agent_communication
+test ! -e docs/handoff
+test ! -e docs/workflow_operations/AGENT_HARNESS.md
+test ! -e ios/Scripts/cpd_delegate.sh
+test ! -e ios/Scripts/jammini_delegate.sh
 ```
 
-## Forbidden root-file scan
+Check every changed Markdown link and ensure `ACTION_ITEMS.md` contains only
+unfinished work. No Xcode build is required for documentation-only changes.
 
-For docs/infrastructure work, make sure you did not leave stray files at the
-repo root:
+## Version
 
 ```bash
-find . -maxdepth 1 -type f | sort
-git ls-files --others --exclude-standard
+cd ios
+Scripts/validate_version.sh
 ```
 
-Expected root files are minimal. New durable docs should live under `docs/`,
-not as ad hoc root markdown files.
+The release note, `AppVersion.current`, `MARKETING_VERSION` and
+`CURRENT_PROJECT_VERSION` must agree.
 
-## Handoff check
+## Focused tests
 
-Before ending a meaningful session, verify:
-
-- `docs/workflow_operations/HANDOFF.md` reflects the current handoff workflow and latest baseline
-- `Reports/Morning/latest.md` is updated when the work was
-  more than trivial
-- any behavior change also updated the product docs that own it
-
-Useful inspection commands:
+Use an exact test target or selector. Preserve selector parentheses in reports.
 
 ```bash
-sed -n '1,260p' docs/workflow_operations/HANDOFF.md
-sed -n '1,220p' Reports/Morning/latest.md
+cd ios
+xcodebuild test \
+  -project taption.xcodeproj \
+  -scheme Taption \
+  -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' \
+  -only-testing:'TaptionTests/OwnerTests/testCase()' \
+  -resultBundlePath Reports/Focused.xcresult \
+  -quiet
 ```
 
-## Minimum validation before claiming completion
+Use `xcresulttool` or the repository result summarizer to prove total, passed,
+failed and skipped counts. Console text alone is not an executed-count proof.
 
-For a documentation-only task, the minimum bar is:
+## Generic build
 
-- inspect `git status --short`
-- inspect `git diff --stat`
-- inspect `git diff`
-- run `git diff --check`
-- confirm the new docs are present under `docs/`
-- confirm `docs/README.md` links the read order
-- confirm `docs/workflow_operations/HANDOFF.md` is updated
-- run `cd ios && Scripts/check_agent_harness.sh` when agent workflow docs changed
-- confirm any existing workflow docs you touched still reference the new router correctly
+```bash
+cd ios
+xcodebuild -project taption.xcodeproj -scheme Taption \
+  -destination 'generic/platform=iOS' build -quiet
+```
 
-If source code or scripts changed in addition to docs, add the smallest relevant
-build/test command from the sections above.
+Build success proves compilation/signing only.
+
+## Connected iPad
+
+Run physical-device work only when requested or when device behavior is part of
+the acceptance criteria.
+
+```bash
+cd ios
+Scripts/list_test_devices.sh
+Scripts/install_connected_device.sh
+```
+
+Record:
+
+- exact Git SHA and dirty state
+- device ID/model/OS
+- installed bundle version/build readback
+- exact test selector and xcresult counts
+- current-session log, screenshot or recording path
+- visible behavior result
+
+For trim, drag, pinch, keyboard, playback or performance work, retain a
+recording or current app log that shows the requested behavior. Synthetic XCUI
+and direct owner-finger proof are separate results.
+
+## Current log diagnosis
+
+Prefer the newest iCloud Taption log:
+
+```bash
+find "$HOME/Library/Mobile Documents" -path '*TaptionLogs/TaptionLogs-*.txt' \
+  -type f -print0 2>/dev/null | xargs -0 ls -t | head -1
+```
+
+If unavailable, copy the current app-container log. Correlate user action,
+monotonic start/end events, duration and invocation count before changing code.
+
+## Closeout
+
+Before reporting completion:
+
+1. Recheck `git status --short --branch`.
+2. Run `git diff --check`.
+3. Name the exact tests/build/device actions that ran.
+4. State all unrun proof surfaces.
+5. Confirm unrelated dirty files were preserved.

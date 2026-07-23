@@ -338,7 +338,7 @@ struct TestConsoleView: View {
     @StateObject private var controller = TestConsoleController()
     /// Dismisses the presented console sheet (used to auto-close after autorun).
     @Environment(\.dismiss) private var dismiss
-    /// DEX-175: raw autorun flag value threaded from the launch seam (nil for
+    /// Raw autorun flag value threaded from the launch seam (nil for
     /// normal owner-tap use, which leaves every autorun path inert).
     var autorunFlagValue: String? = nil
     @State private var didStartAutorun = false
@@ -346,11 +346,11 @@ struct TestConsoleView: View {
     /// marker while the autorun is active, then switches to the per-plan
     /// completion marker once the autorun plan finishes.
     @State private var autorunMarkerID = TestConsoleAutorunSeam.readyMarkerID
-    /// KPD-225: latest real-touch (XCUITest) outcomes pushed into the app
-    /// container by Dex's run, so the tiles show pass/fail READ IN-APP.
+    /// Latest real-touch (XCUITest) outcomes pushed into the app container by
+    /// the host run, so the tiles show pass/fail read in-app.
     @State private var realTouchResults: [String: String] = [:]
-    /// KPD-226: real-touch tiles KPD/Dex selected in-app; saved as a run request
-    /// Dex's Mac orchestrator services (execution stays Mac-driven per Apple).
+    /// Real-touch tiles selected in-app and saved as a run request for the
+    /// host-side runner (execution stays Mac-driven per Apple).
     @State private var selectedRealTouch: Set<String> = []
     @State private var realTouchRequestMessage: String?
 
@@ -674,8 +674,8 @@ struct TestConsoleView: View {
         } header: {
             Text("Real-touch (XCUITest) lane")
         } footer: {
-            Text("Select tiles here to REQUEST a real-touch run, then Dex's Mac "
-                + "orchestrator (`REQUEST_FROM_APP=1 run_all_taption_tests.sh`) runs "
+            Text("Select tiles here to REQUEST a real-touch run, then the connected "
+                + "Mac runner (`REQUEST_FROM_APP=1 run_all_taption_tests.sh`) runs "
                 + "exactly those and pushes results back — each tile then shows its "
                 + "latest outcome. Apple does not let an app tap its own icon to "
                 + "launch XCUITest, so execution stays Mac-driven; selection and "
@@ -707,8 +707,8 @@ struct TestConsoleView: View {
         realTouchRequestMessage = nil
     }
 
-    /// KPD-226: write the selected real-touch tiles as a run request into the app
-    /// container. Dex's Mac orchestrator pulls
+    /// Write the selected real-touch tiles as a run request into the app
+    /// container. The host-side runner pulls
     /// `Documents/TaptionTests/real-touch-requested.json` and runs EXACTLY these
     /// (`REQUEST_FROM_APP=1 run_all_taption_tests.sh`) — the selection is made
     /// THROUGH the app; only the Apple-mandated execution stays Mac-driven.

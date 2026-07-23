@@ -30,13 +30,10 @@ VISUAL_PROOF_RELEVANT_PREFIXES = (
     "ios/TaptionUITests/",
     "ios/taption.xcodeproj/",
     "ios/Scripts/analyze_device_timeline_log.py",
-    "ios/Scripts/audit_nle_goal_completion.py",
     "ios/Scripts/audit_nle_real_device_visual_proof.py",
     "ios/Scripts/build_nle_real_device_visual_evidence.py",
     "ios/Scripts/run_nle_real_device_proof_gate.py",
     "ios/Scripts/test_audit_nle_real_device_visual_proof.py",
-    "docs/nle_engine/NLE_GOAL_PROTOCOL.md",
-    "docs/nle_engine/NLE_EXECUTION_PROTOCOL.md",
 )
 SIMULATOR_REF_MARKERS = ("simulator", "iphonesimulator")
 

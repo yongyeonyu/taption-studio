@@ -41,7 +41,7 @@
 - Help 첫 화면에는 현재 가능한 기능과 제한사항을 짧게 보여준다.
 - Help에는 첫 공개 릴리즈가 paid upfront/no-ad 앱이며 자동자막 / Auto Caption을 포함한다는 점을 설명한다.
 - Export Help는 SRT save, future video/subtitle-video export, cancel/retry 상태, 실패/취소 파일 미노출 조건을 설명한다.
-- App Store 공개 설명 초안은 archived `docs/archive_legacy/APP_STORE_COPY_DRAFT.md`에 보관한다. 실제 현재 shipping copy 판단은 active release note와 현재 기능 상태를 우선한다.
+- App Store 공개 설명은 현재 소스 copy와 현재 릴리즈 노트를 기준으로 한다.
 - Help 기본 콘텐츠는 데스크탑 Help처럼 주제별 요약, 사용 방법, 예시, 참고사항으로 나누어 관리한다.
 - Notion DB 기반 live Help 반영은 각 페이지의 `public_url`이 실제로 생성된 경우에만 동작한다. DB 업데이트 후 앱 반영이 필요하면 페이지를 웹에 게시한 뒤 `python3 Scripts/sync_notion_help.py --import`로 공개 URL을 다시 흡수한다.
 - 기능 추가/삭제/유료 정책 변경 시 Help 업데이트가 없으면 해당 작업은 미완료로 본다.
@@ -55,7 +55,7 @@
 
 ## STT / full-test trigger checklist
 - paid-first/no-ads code audit만으로 STT 또는 full regression을 자동 실행하지 않는다.
-- STT-focused test는 `ios/Taption/Core/Common/Speech`, Whisper/Recognition ViewModel, Voice Input, STT progress/proof parser 등 speech owner 파일이 바뀐 경우에 실행한다.
+- STT-focused test는 `ios/Taption/Core/Release/Speech`, Whisper/Recognition ViewModel, Voice Input, STT progress/proof parser 등 speech owner 파일이 바뀐 경우에 실행한다.
 - full simulator/device regression은 release-closeout proof gate가 명시적으로 요구하거나, speech/NLE/playback 변경이 public release behavior proof 범위를 넓힌 경우에만 실행한다.
 - 이 배치처럼 monetization/help/copy/test surface만 바뀐 경우에는 focused monetization/help policy test를 우선하고, STT/full은 추천하지 않는다.
 

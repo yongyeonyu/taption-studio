@@ -161,10 +161,9 @@ REAL_TOUCH_XCUI_TESTS: list[str] = [
 ]
 
 
-# The owner's four active pain points that the real-touch lane must PRIORITIZE.
-# Each maps to existing coverage above and/or a recommended NEW real-touch test
-# (see docs/testing/TWO_LANE_TEST_ARCHITECTURE.md "Recommended NEW real-touch
-# tests"). Data only — kept here so tooling/docs share one source.
+# The owner's four active pain points that the real-touch lane must prioritize.
+# Each maps to existing coverage above and/or a recommended real-touch test.
+# Data only — kept here so the device-validation tooling shares one source.
 OWNER_PAIN_REAL_TOUCH_PRIORITIES: list[dict[str, str]] = [
     {
         "id": "playback_playhead_follow",

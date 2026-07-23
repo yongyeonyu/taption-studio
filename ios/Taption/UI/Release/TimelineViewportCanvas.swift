@@ -1370,6 +1370,7 @@ struct TimelineViewportCanvas<Content: View>: View {
                     onPlayheadLongPress: onPlayheadLongPress,
                     scrubSurface: scrubSurface,
                     playheadScreenX: layout.playheadScreenX,
+                    diagnosticSurfaceRole: diagnosticSurfaceRole,
                     touchExclusionRects: scrubTouchExclusionRects(layout, laneSize)
                 )
             )
@@ -1738,6 +1739,7 @@ private struct TimelineViewportScrubModifier: ViewModifier {
     let onPlayheadLongPress: (() -> Void)?
     let scrubSurface: NLEDragSkimmingSurface
     let playheadScreenX: CGFloat
+    let diagnosticSurfaceRole: String
     let touchExclusionRects: [CGRect]
 
     func body(content: Content) -> some View {
@@ -1762,6 +1764,7 @@ private struct TimelineViewportScrubModifier: ViewModifier {
                         onScrubSelectionChanged: onScrubSelectionChanged,
                         onPlayheadLongPress: onPlayheadLongPress,
                         scrubSurface: scrubSurface,
+                        diagnosticSurfaceRole: diagnosticSurfaceRole,
                         touchExclusionRects: touchExclusionRects
                     )
                 }
@@ -1814,6 +1817,7 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
     let onScrubSelectionChanged: (Bool) -> Void
     let onPlayheadLongPress: (() -> Void)?
     let scrubSurface: NLEDragSkimmingSurface
+    let diagnosticSurfaceRole: String
     let touchExclusionRects: [CGRect]
 
     func makeCoordinator() -> Coordinator {
@@ -1841,7 +1845,11 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
         context.coordinator.onScrubSelectionChanged = onScrubSelectionChanged
         context.coordinator.onPlayheadLongPress = onPlayheadLongPress
         context.coordinator.scrubSurface = scrubSurface
-        uiView.touchExclusionRects = touchExclusionRects
+        uiView.configureTrimDiagnostics(
+            surfaceRole: diagnosticSurfaceRole,
+            isEnabled: NLEClipTrimDiagnosticsPolicy.isEnabled(),
+            touchExclusionRects: touchExclusionRects
+        )
         let isEnabled = onScrubFrame != nil || onScrubFrameWithLayout != nil
         uiView.isUserInteractionEnabled = isEnabled
         uiView.backgroundColor = .clear
@@ -2106,6 +2114,11 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
 
         var onTouchPhaseChanged: ((TouchPhase, CGPoint) -> Void)?
         var touchExclusionRects: [CGRect] = []
+        private var diagnosticSurfaceRole = ""
+        private var trimDiagnosticsEnabled = false
+        private var lastExclusionLayoutSignature = ""
+        private var lastExcludedPoint = CGPoint(x: -.greatestFiniteMagnitude, y: -.greatestFiniteMagnitude)
+        private var lastExcludedPointLogUptime: TimeInterval = 0
 
         // The record of what `.began` forwarded, and the only thing the terminal
         // phases may consult. Admissibility is decided once, at `.began`: the
@@ -2125,9 +2138,76 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
             fatalError("init(coder:) has not been implemented")
         }
 
+        func configureTrimDiagnostics(
+            surfaceRole: String,
+            isEnabled: Bool,
+            touchExclusionRects: [CGRect]
+        ) {
+            diagnosticSurfaceRole = surfaceRole
+            trimDiagnosticsEnabled = isEnabled
+            self.touchExclusionRects = touchExclusionRects
+
+            guard isEnabled else {
+                lastExclusionLayoutSignature = ""
+                return
+            }
+            let rectSignature = touchExclusionRects
+                .map { "\(Int($0.minX)),\(Int($0.minY)),\(Int($0.width)),\(Int($0.height))" }
+                .joined(separator: ";")
+            let layoutSignature = [
+                surfaceRole,
+                "\(Int(bounds.width))x\(Int(bounds.height))",
+                rectSignature
+            ].joined(separator: "|")
+            guard layoutSignature != lastExclusionLayoutSignature else { return }
+            lastExclusionLayoutSignature = layoutSignature
+            AutomationLogger.shared.log(
+                "nle_clip_trim_exclusion_layout",
+                fields: [
+                    "surface_role": .string(surfaceRole),
+                    "bounds_w": .double(Double(bounds.width)),
+                    "bounds_h": .double(Double(bounds.height)),
+                    "exclusion_rect_count": .int(touchExclusionRects.count),
+                    "exclusion_rects": .string(rectSignature),
+                    "status": .string(touchExclusionRects.isEmpty ? "empty" : "ok")
+                ]
+            )
+        }
+
         override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
             guard super.point(inside: point, with: event) else { return false }
-            return !touchExclusionRects.contains { $0.contains(point) }
+            guard let matchingRect = touchExclusionRects.first(where: { $0.contains(point) }) else {
+                return true
+            }
+            if trimDiagnosticsEnabled,
+               event != nil,
+               shouldLogExcludedPoint(point) {
+                AutomationLogger.shared.log(
+                    "nle_clip_trim_scrub_passthrough",
+                    fields: [
+                        "surface_role": .string(diagnosticSurfaceRole),
+                        "touch_x": .double(Double(point.x)),
+                        "touch_y": .double(Double(point.y)),
+                        "matching_rect_x": .double(Double(matchingRect.minX)),
+                        "matching_rect_y": .double(Double(matchingRect.minY)),
+                        "matching_rect_w": .double(Double(matchingRect.width)),
+                        "matching_rect_h": .double(Double(matchingRect.height)),
+                        "exclusion_rect_count": .int(touchExclusionRects.count),
+                        "status": .string("passed_through")
+                    ]
+                )
+            }
+            return false
+        }
+
+        private func shouldLogExcludedPoint(_ point: CGPoint) -> Bool {
+            let now = ProcessInfo.processInfo.systemUptime
+            let moved = hypot(point.x - lastExcludedPoint.x, point.y - lastExcludedPoint.y) >= 2
+            let elapsed = now - lastExcludedPointLogUptime
+            guard moved || elapsed >= 0.25 else { return false }
+            lastExcludedPoint = point
+            lastExcludedPointLogUptime = now
+            return true
         }
 
         // Scrubbing is an editing surface, so a resting palm must never reach the
@@ -2152,6 +2232,8 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
                     "touch_y": .double(Double(point.y)),
                     "bounds_w": .double(Double(bounds.width)),
                     "bounds_h": .double(Double(bounds.height)),
+                    "surface_role": .string(diagnosticSurfaceRole),
+                    "trim_diagnostics_enabled": .bool(trimDiagnosticsEnabled),
                     "exclusion_rect_count": .int(touchExclusionRects.count),
                     "exclusion_rects": .string(
                         touchExclusionRects

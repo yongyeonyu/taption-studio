@@ -23,11 +23,18 @@ import XCTest
 final class ScrubResponsivenessUITests: XCTestCase {
     private var localVideoPath: String {
         ProcessInfo.processInfo.environment["TAPTION_UI_TEST_BENCH_VIDEO"]
-            ?? "/Users/u_mo_c/Downloads/ai_subtitle_studio/.codex_work/bench/subtitle_bench_60s_1080p.mp4"
+            ?? repositoryPerformanceFixturePath("taption-perf-30m.mp4")
     }
     private var localSrtPath: String {
         ProcessInfo.processInfo.environment["TAPTION_UI_TEST_BENCH_SRT"]
-            ?? "/Users/u_mo_c/Downloads/ai_subtitle_studio/.codex_work/bench/subtitle_bench_60s_1080p.srt"
+            ?? repositoryPerformanceFixturePath("taption-perf-30m.srt")
+    }
+    private func repositoryPerformanceFixturePath(_ name: String) -> String {
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Reports/Fixtures/Performance/\(name)")
+            .path
     }
     private var seriesPath: String {
         ProcessInfo.processInfo.environment["AISS_SCRUB_RESPONSIVENESS_SERIES_PATH"]

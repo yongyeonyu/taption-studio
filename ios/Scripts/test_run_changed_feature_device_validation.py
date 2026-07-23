@@ -901,7 +901,7 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
                 "--changed-file",
                 "docs/product_behavior/MONETIZATION_AND_HELP_POLICY.md",
                 "--changed-file",
-                "docs/quality_validation/test_result.md",
+                "docs/quality_validation/VALIDATION.md",
                 "--changed-file",
                 "ios/Taption/Core/Common/Utilities/AppUIStrings.swift",
                 "--changed-file",
@@ -912,7 +912,7 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
         self.assertEqual(payload["unmapped_files"], [])
         self.assertEqual(payload["selected_plans"], ["device_regression"])
 
-    def test_quality_test_case_doc_maps_as_planning_only(self) -> None:
+    def test_validation_doc_maps_as_planning_only(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             manifest = Path(temp) / "manifest.json"
             result = self.run_script(
@@ -920,7 +920,7 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
                 "--manifest-path",
                 str(manifest),
                 "--changed-file",
-                "docs/quality_validation/test_case.md",
+                "docs/quality_validation/VALIDATION.md",
             )
             self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
             payload = json.loads(manifest.read_text(encoding="utf-8"))

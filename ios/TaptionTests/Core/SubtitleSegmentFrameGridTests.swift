@@ -1,10 +1,8 @@
 import Testing
 @testable import Taption
 
-/// Acceptance tests for the frame-native retiming seam introduced for the
-/// frame-grid write-back-leak fix
-/// (docs/planning_queue/write_back_framegrid_patch_draft.md). These cover the
-/// pure model overload `SubtitleSegment.updatingTiming(startFrame:endFrame:fps:)`
+/// Acceptance tests for the frame-native retiming seam. These cover the pure
+/// model overload `SubtitleSegment.updatingTiming(startFrame:endFrame:fps:)`
 /// that `addSubtitleRow`, the manual timing editor and the NLEMulticlip ripple
 /// paths now commit through. ContentViewModel-level flow assertions live with
 /// the editor/NLE UI test suites.

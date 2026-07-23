@@ -1,8 +1,8 @@
 import XCTest
 
-/// KPD-219 — shared system-dialog / permission handling for the real-touch lane
-/// so an unattended run (KPD/Dex driving, owner not present) never stalls on an
-/// iOS permission or system alert.
+/// Shared system-dialog / permission handling for the real-touch lane so an
+/// unattended host-driven run never stalls on an iOS permission or system
+/// alert.
 ///
 /// Coverage is honest and layered:
 ///   * The app's own first-launch "Allow Folder Access" prompt is suppressed by

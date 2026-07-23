@@ -5,10 +5,10 @@ import SwiftUI
 ///
 /// The editor root used to own `TimelineZoomState`/`TimelineViewportState`
 /// as value-type `@State`, so every pan/pinch gesture tick invalidated the
-/// entire editor body. Following the NLE owner-separation direction in
-/// `docs/nle_engine/optimize.md` (media session / playback clock / render
-/// surface / touch preview / document commit / text focus / diagnostics as
-/// separate owners), this reference-type store owns the timeline
+/// entire editor body. Following the NLE owner-separation direction (media
+/// session / playback clock / render surface / touch preview / document
+/// commit / text focus / diagnostics as separate owners), this reference-type
+/// store owns the timeline
 /// interaction-preview state: gesture ticks publish through the store and
 /// re-evaluate only the timeline surfaces that observe it (via
 /// `TimelineInteractionReader`), while the editor root reads fresh values

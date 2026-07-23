@@ -16,7 +16,7 @@ if [[ -z "$DEFAULT_EXPECTED_APP_VERSION" || -z "$DEFAULT_EXPECTED_APP_BUILD" ]];
 fi
 
 DEVICE_ID="${DEVICE_ID:-}"
-MEDIA_PATH="${MEDIA_PATH:-/Users/u_mo_c/Downloads/ai_subtitle_studio/.codex_work/bench/subtitle_bench_60s_1080p.mp4}"
+MEDIA_PATH="${MEDIA_PATH:-$ROOT_DIR/Reports/Fixtures/Performance/taption-perf-30m.mp4}"
 RUN_ID="${RUN_ID:-nle-retained-engine-playhead-$(date -u +%Y%m%dT%H%M%SZ)}"
 REPORT_DIR="${REPORT_DIR:-$ROOT_DIR/Reports/BetaDeviceTest/$RUN_ID}"
 RUN_FLAG_OFF_BASELINE="${RUN_FLAG_OFF_BASELINE:-1}"

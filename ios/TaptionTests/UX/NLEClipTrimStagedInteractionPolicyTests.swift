@@ -3,6 +3,20 @@ import Testing
 @testable import Taption
 
 struct NLEClipTrimStagedInteractionPolicyTests {
+    @Test func diagnosticsRequireExplicitEnvironmentFlag() {
+        #expect(!NLEClipTrimDiagnosticsPolicy.isEnabled(environment: [:]))
+        #expect(
+            NLEClipTrimDiagnosticsPolicy.isEnabled(
+                environment: [NLEClipTrimDiagnosticsPolicy.environmentKey: "1"]
+            )
+        )
+        #expect(
+            !NLEClipTrimDiagnosticsPolicy.isEnabled(
+                environment: [NLEClipTrimDiagnosticsPolicy.environmentKey: "0"]
+            )
+        )
+    }
+
     @Test func armKeepsClipModelMutationAbsent() {
         let output = NLEClipTrimStagedInteractionPolicy.arm(edge: .leading)
 

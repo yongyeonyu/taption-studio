@@ -23,8 +23,8 @@ Reachability classes (mirrors `HelpScreenshotReachability.automationStatus`):
 
 `--all-immediate` captures ONLY "launch_reproducible" scenarios. Both follow-up
 classes are SKIPPED (logged as "follow-up seam pending"), never placeholdered.
-When KPD lands the missing seams the same host captures them with no new
-orchestration — flip the reachability here (and in the registry) to
+When the missing seams are implemented, the same host captures them with no
+new orchestration — flip the reachability here (and in the registry) to
 "launch_reproducible".
 """
 from __future__ import annotations

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # run_all_taption_tests.sh — ONE command that runs every Taption test lane and
-# collects all logs into a single unified report (KPD-219).
+# collects all logs into a single unified report.
 #
-# Owner ask: consolidate testing so KPD/Dex — not the owner — run exactly the
-# tests they want and pull one log bundle, with no permission stalls and only
-# the "Taption Tests" surface left on the iPad afterward.
+# Consolidates testing so the operator can run exactly the requested tests and
+# pull one log bundle, with no permission stalls and only the "Taption Tests"
+# surface left on the iPad afterward.
 #
 # It drives BOTH lanes and unifies them:
 #   LANE B (console)    launch the app with TAPTION_TEST_CONSOLE_AUTORUN=all so
@@ -243,8 +243,8 @@ real_touch_lane() {
   # (e.g. TaptionUITests/PlaybackMotionUITests). When set, run EXACTLY those;
   # otherwise run the full LANE A manifest.
   local -a selected_filter_args=()
-  # KPD-226: honor an in-app selection. When REQUEST_FROM_APP=1, pull the request
-  # KPD/Dex saved by tapping tiles in the Taption Tests app and run EXACTLY those.
+  # Honor an in-app selection. When REQUEST_FROM_APP=1, pull the request saved
+  # by tapping tiles in the Taption Tests app and run exactly those.
   if [[ "${REQUEST_FROM_APP:-0}" == "1" && -z "${TESTS:-}" ]]; then
     local console_bundle="${TAPTION_TESTS_BUNDLE_ID:-com.taption.tests}"
     local req="$dir/real-touch-requested.json"

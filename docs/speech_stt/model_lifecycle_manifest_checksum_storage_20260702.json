@@ -53,7 +53,6 @@
   },
   "evidence": {
     "action_items": "docs/planning_queue/ACTION_ITEMS.md",
-    "complete_ledger": "docs/planning_queue/complete_action_item.md",
     "owner_files": [
       "ios/Taption/Core/Release/Speech/Whisper/WhisperRecognitionModelCatalogStore.swift",
       "ios/Taption/Core/Release/Speech/Whisper/WhisperRecognitionSkeleton.swift",

@@ -1,6 +1,16 @@
 import CoreGraphics
 import Foundation
 
+nonisolated enum NLEClipTrimDiagnosticsPolicy {
+    static let environmentKey = "TAPTION_NLE_CLIP_TRIM_DIAGNOSTICS"
+
+    static func isEnabled(
+        environment: [String: String] = ProcessInfo.processInfo.environment
+    ) -> Bool {
+        environment[environmentKey] == "1"
+    }
+}
+
 nonisolated struct NLEClipTrimStagedInteractionState: Equatable, Sendable {
     enum Phase: String, Sendable {
         case inactive
