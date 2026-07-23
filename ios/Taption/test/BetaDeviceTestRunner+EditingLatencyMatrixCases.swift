@@ -116,7 +116,9 @@ extension ContentViewModel {
             configuration: configuration,
             proofLogger: proofLogger
         ) { index in
-            self.timelineViewportContentOffsetX = Double(index) * 320
+            self.timelineInteraction.viewportState = TimelineViewportState(
+                contentOffsetX: CGFloat(index) * 320
+            )
         })
 
         let editorIndex = SubtitleEditorViewportIndex(subtitles: sourceRows)
@@ -175,7 +177,10 @@ extension ContentViewModel {
             proofLogger: proofLogger
         ) { index in
             let phase = Double(index % 12) / 11
-            self.timelineZoomScale = triangleZoomScale * (0.85 + phase * 0.30)
+            self.timelineInteraction.zoomToScale(
+                triangleZoomScale * (0.85 + phase * 0.30),
+                probeSource: "beta_device_test.b4"
+            )
         })
 
         outcomes.append(await executeEditingLatencyCase(
@@ -281,6 +286,10 @@ extension ContentViewModel {
 
         editingLatencyVideoStatePublishCount = 0
         editingLatencyMidScrubVideoStatePublishCount = 0
+        // This runner drives the view model directly. Mirror the shipped
+        // timeline gesture's touch-down/release lifecycle so non-real-time
+        // analysis yields during the measured D3 scrub.
+        PerformanceInteractionIntervalRecorder.shared.begin(.scrub)
         outcomes.append(await executeEditingLatencyCase(
             caseID: "D3",
             name: "Global canvas scrub",
@@ -303,6 +312,7 @@ extension ContentViewModel {
                 usesGlobalCanvasOverviewSeekThrottle: true
             )
         })
+        PerformanceInteractionIntervalRecorder.shared.end(.scrub)
 
         scrubTimelineNavigation(
             toFrame: middleRange.lowerBound,
@@ -790,8 +800,8 @@ extension ContentViewModel {
         let originalVideoState = videoState
         let originalSilentVideoState = silentVideoState
         let originalSelectedSubtitleID = selectedSubtitleID
-        let originalZoomScale = timelineZoomScale
-        let originalViewportOffset = timelineViewportContentOffsetX
+        let originalZoomScale = timelineInteraction.zoomState.scale
+        let originalViewportState = timelineInteraction.viewportState
         let originallyPlaying = isPlaying
         var tierCAccumulator = EditingLatencyTierCAccumulator()
         if tierCRequested { recordEditingLatencyTierC(&tierCAccumulator) }
@@ -827,8 +837,11 @@ extension ContentViewModel {
             _ = timelineDerivedState()
         }
         selectedSubtitleID = originalSelectedSubtitleID
-        timelineZoomScale = originalZoomScale
-        timelineViewportContentOffsetX = originalViewportOffset
+        timelineInteraction.zoomToScale(
+            originalZoomScale,
+            probeSource: "beta_device_test.case_restore"
+        )
+        timelineInteraction.viewportState = originalViewportState
         videoState = originalVideoState
         silentVideoState = originalSilentVideoState
         activeTimelineScrubPreviewFrame = nil
@@ -926,8 +939,8 @@ extension ContentViewModel {
         let originalSubtitles = subtitles
         let originalState = videoState
         let originalSelectedID = selectedSubtitleID
-        let originalZoom = timelineZoomScale
-        let originalOffset = timelineViewportContentOffsetX
+        let originalZoom = timelineInteraction.zoomState.scale
+        let originalViewportState = timelineInteraction.viewportState
         let controller = EditorTextInputNavigationController()
         var tierCAccumulator = EditingLatencyTierCAccumulator()
         recordEditingLatencyTierC(&tierCAccumulator)
@@ -948,7 +961,9 @@ extension ContentViewModel {
             let started = ProcessInfo.processInfo.systemUptime
             switch iteration % 5 {
             case 0:
-                timelineViewportContentOffsetX = Double((iteration * 97) % 40_000)
+                timelineInteraction.viewportState = TimelineViewportState(
+                    contentOffsetX: CGFloat((iteration * 97) % 40_000)
+                )
             case 1:
                 scrubTimelineNavigation(
                     toFrame: (iteration * 31) % max(1, totalFrames),
@@ -966,7 +981,10 @@ extension ContentViewModel {
                     selectedRange: NSRange(location: (text as NSString).length, length: 0)
                 )
             default:
-                timelineZoomScale = triangleZoomScale * (0.95 + Double(iteration % 10) * 0.01)
+                timelineInteraction.zoomToScale(
+                    triangleZoomScale * (0.95 + Double(iteration % 10) * 0.01),
+                    probeSource: "beta_device_test.sustained_macro"
+                )
             }
             tierASamples.append(max(0, ProcessInfo.processInfo.systemUptime - started) * 1_000)
             _ = await probe.waitForInputCommit(expectedSampleCount: expected)
@@ -988,8 +1006,11 @@ extension ContentViewModel {
         videoState = originalState
         silentVideoState = originalState
         selectedSubtitleID = originalSelectedID
-        timelineZoomScale = originalZoom
-        timelineViewportContentOffsetX = originalOffset
+        timelineInteraction.zoomToScale(
+            originalZoom,
+            probeSource: "beta_device_test.sustained_macro_restore"
+        )
+        timelineInteraction.viewportState = originalViewportState
         activeTimelineScrubPreviewFrame = nil
         let summary = tierCAccumulator.summary
         let thermalPassed = summary.thermalWorst != "serious" && summary.thermalWorst != "critical"

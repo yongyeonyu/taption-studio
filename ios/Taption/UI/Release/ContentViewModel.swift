@@ -580,6 +580,11 @@ final class ContentViewModel: ObservableObject {
     @Published var voiceInputSpeechSessionState: VoiceSegmentSpeechInputSessionState?
     @Published var voiceInputLiveVADSessionState: VoiceInputLiveVADSessionState?
     @Published var voiceScriptState: VoiceScriptAuthoringState
+    /// Interaction-preview state is intentionally not `@Published` through
+    /// ContentViewModel. Timeline readers observe this owner directly, keeping
+    /// zoom/pan ticks out of the editor root while device diagnostics exercise
+    /// the exact same state path as product gestures.
+    let timelineInteraction = TimelineInteractionStateStore()
     @Published var timelineZoomScale: Double = 1.0
     @Published var timelineViewportContentOffsetX: Double = 0
     @Published var persistedTimelineSliceEditTarget: TimelineSliceEditTarget = .subtitle

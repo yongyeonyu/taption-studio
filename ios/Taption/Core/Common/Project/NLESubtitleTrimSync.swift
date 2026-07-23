@@ -33,11 +33,6 @@ nonisolated enum NLESubtitleTrimSync {
                     .rounded(.toNearestOrAwayFromZero)
             )
         }
-        @inline(__always)
-        func time(for frame: Int) -> TimeInterval {
-            guard frame > 0 else { return 0 }
-            return Double(frame) * frameRateDenominator / frameRateNumerator
-        }
         let previousTimelineIndex = TimelineClipIntervalIndex(clips: previousClips)
         let hasMatchingClipCount = previousClips.count == updatedClips.count
         let hasStableClipOrder =
@@ -67,12 +62,21 @@ nonisolated enum NLESubtitleTrimSync {
         // cases can place subtitle slices directly by ID, avoiding construction
         // of the richer source-space interval index for all 300 clips on every
         // edit commit.
-        let directUpdatedClipByID: [String: AISSProjectMappedClip]? =
-            hasStableClipOrder || isPureClipReorder
-                ? Dictionary(uniqueKeysWithValues: updatedClips.map { ($0.id, $0) })
-                : nil
+        let directPlacementIndex: DirectPlacementIndex? = {
+            let updatedByID = Dictionary(
+                uniqueKeysWithValues: updatedClips.map { ($0.id, $0) }
+            )
+            if hasStableClipOrder || isPureClipReorder {
+                return DirectPlacementIndex(updatedByID: updatedByID)
+            }
+            return DirectPlacementIndex.singleTopologyChange(
+                previousClips: previousClips,
+                updatedClips: updatedClips,
+                updatedByID: updatedByID
+            )
+        }()
         let fallbackSourceIndex: SourceClipIntervalIndex? =
-            directUpdatedClipByID == nil
+            directPlacementIndex == nil
                 ? SourceClipIntervalIndex(
                     previousClips: previousClips,
                     updatedClips: updatedClips
@@ -119,25 +123,30 @@ nonisolated enum NLESubtitleTrimSync {
                 // allocating an anchor, filtered clip array and placement array
                 // for each of 1,000 rows. The math is identical to
                 // `NLESubtitleClipSync.placements`.
-                if let updated = directUpdatedClipByID?[previous.id] {
-                    let visibleStart = max(sourceStart, updated.sourceStartFrame)
-                    let visibleEnd = min(sourceEnd, updated.sourceEndFrame)
-                    if visibleStart < visibleEnd {
-                        let timelineStart = updated.timelineStartFrame
-                            + (visibleStart - updated.sourceStartFrame)
-                        recomputed.append(
-                            SubtitleSegment(
-                                id: subtitle.id,
-                                index: subtitle.index,
-                                start: time(for: timelineStart),
-                                end: time(for: timelineStart + (visibleEnd - visibleStart)),
-                                text: subtitle.text,
-                                speaker: subtitle.speaker,
-                                speakerLineAssignments: subtitle.speakerLineAssignments,
-                                isGap: subtitle.isGap,
-                                source: subtitle.source
-                            )
+                if let candidates = directPlacementIndex?.candidates(for: previous) {
+                    switch candidates {
+                    case .one(let updated):
+                        appendVisiblePlacement(
+                            subtitle: subtitle,
+                            sourceStartFrame: sourceStart,
+                            sourceEndFrame: sourceEnd,
+                            updatedClip: updated,
+                            frameRateNumerator: frameRateNumerator,
+                            frameRateDenominator: frameRateDenominator,
+                            to: &recomputed
                         )
+                    case .many(let updatedClips):
+                        for updated in updatedClips {
+                            appendVisiblePlacement(
+                                subtitle: subtitle,
+                                sourceStartFrame: sourceStart,
+                                sourceEndFrame: sourceEnd,
+                                updatedClip: updated,
+                                frameRateNumerator: frameRateNumerator,
+                                frameRateDenominator: frameRateDenominator,
+                                to: &recomputed
+                            )
+                        }
                     }
                 } else {
                     fallbackSourceIndex?.forEachOverlapping(
@@ -145,23 +154,14 @@ nonisolated enum NLESubtitleTrimSync {
                         sourceEndFrame: sourceEnd,
                         owner: previous
                     ) { updated in
-                        let visibleStart = max(sourceStart, updated.sourceStartFrame)
-                        let visibleEnd = min(sourceEnd, updated.sourceEndFrame)
-                        guard visibleStart < visibleEnd else { return }
-                        let timelineStart = updated.timelineStartFrame
-                            + (visibleStart - updated.sourceStartFrame)
-                        recomputed.append(
-                            SubtitleSegment(
-                                id: subtitle.id,
-                                index: subtitle.index,
-                                start: time(for: timelineStart),
-                                end: time(for: timelineStart + (visibleEnd - visibleStart)),
-                                text: subtitle.text,
-                                speaker: subtitle.speaker,
-                                speakerLineAssignments: subtitle.speakerLineAssignments,
-                                isGap: subtitle.isGap,
-                                source: subtitle.source
-                            )
+                        appendVisiblePlacement(
+                            subtitle: subtitle,
+                            sourceStartFrame: sourceStart,
+                            sourceEndFrame: sourceEnd,
+                            updatedClip: updated,
+                            frameRateNumerator: frameRateNumerator,
+                            frameRateDenominator: frameRateDenominator,
+                            to: &recomputed
                         )
                     }
                 }
@@ -201,6 +201,164 @@ nonisolated enum NLESubtitleTrimSync {
             recomputed[index] = recomputed[index].updatingIndex(index + 1)
         }
         return recomputed
+    }
+
+    private enum DirectPlacementCandidates {
+        case one(AISSProjectMappedClip)
+        case many([AISSProjectMappedClip])
+    }
+
+    /// Fast paths for the three common single-track topology edits:
+    /// - stable IDs (trim/ripple);
+    /// - the same IDs in a new order (move);
+    /// - exactly one clip split or one adjacent split healed (cut/join).
+    ///
+    /// Any ambiguous topology returns `nil` and uses the general source-space
+    /// interval index below.
+    private struct DirectPlacementIndex {
+        let updatedByID: [String: AISSProjectMappedClip]
+        let specialOwnerID: String?
+        let specialCandidates: [AISSProjectMappedClip]
+
+        init(updatedByID: [String: AISSProjectMappedClip]) {
+            self.updatedByID = updatedByID
+            specialOwnerID = nil
+            specialCandidates = []
+        }
+
+        private init(
+            updatedByID: [String: AISSProjectMappedClip],
+            specialOwnerID: String,
+            specialCandidates: [AISSProjectMappedClip]
+        ) {
+            self.updatedByID = updatedByID
+            self.specialOwnerID = specialOwnerID
+            self.specialCandidates = specialCandidates
+        }
+
+        func candidates(for owner: AISSProjectMappedClip) -> DirectPlacementCandidates? {
+            if owner.id == specialOwnerID {
+                return .many(specialCandidates)
+            }
+            guard let updated = updatedByID[owner.id] else { return nil }
+            return .one(updated)
+        }
+
+        static func singleTopologyChange(
+            previousClips: [AISSProjectMappedClip],
+            updatedClips: [AISSProjectMappedClip],
+            updatedByID: [String: AISSProjectMappedClip]
+        ) -> DirectPlacementIndex? {
+            let previousByID = Dictionary(
+                uniqueKeysWithValues: previousClips.map { ($0.id, $0) }
+            )
+
+            if updatedClips.count == previousClips.count + 1 {
+                guard previousClips.allSatisfy({ updatedByID[$0.id] != nil }) else {
+                    return nil
+                }
+                let added = updatedClips.filter { previousByID[$0.id] == nil }
+                guard added.count == 1, let addedClip = added.first else { return nil }
+                let owners = previousClips.filter { owner in
+                    NLESubtitleTrimSync.sharesSourceSpace(owner, addedClip)
+                        && owner.sourceStartFrame <= addedClip.sourceStartFrame
+                        && owner.sourceEndFrame >= addedClip.sourceEndFrame
+                }
+                guard owners.count == 1,
+                      let owner = owners.first,
+                      let retained = updatedByID[owner.id] else {
+                    return nil
+                }
+                let candidates: [AISSProjectMappedClip]
+                if retained.sourceStartFrame < addedClip.sourceStartFrame
+                    || (
+                        retained.sourceStartFrame == addedClip.sourceStartFrame
+                            && retained.sourceEndFrame <= addedClip.sourceEndFrame
+                    ) {
+                    candidates = [retained, addedClip]
+                } else {
+                    candidates = [addedClip, retained]
+                }
+                guard candidates[0].sourceStartFrame == owner.sourceStartFrame,
+                      candidates[0].sourceEndFrame == candidates[1].sourceStartFrame,
+                      candidates[1].sourceEndFrame == owner.sourceEndFrame,
+                      candidates[0].timelineStartFrame == owner.timelineStartFrame,
+                      candidates[0].timelineEndFrame == candidates[1].timelineStartFrame,
+                      candidates[1].timelineEndFrame == owner.timelineEndFrame else {
+                    return nil
+                }
+                return DirectPlacementIndex(
+                    updatedByID: updatedByID,
+                    specialOwnerID: owner.id,
+                    specialCandidates: candidates
+                )
+            }
+
+            if previousClips.count == updatedClips.count + 1 {
+                guard updatedClips.allSatisfy({ previousByID[$0.id] != nil }) else {
+                    return nil
+                }
+                let removed = previousClips.filter { updatedByID[$0.id] == nil }
+                guard removed.count == 1, let removedClip = removed.first else { return nil }
+                let healed = updatedClips.filter { updated in
+                    guard let previous = previousByID[updated.id],
+                          NLESubtitleTrimSync.sharesSourceSpace(previous, removedClip) else {
+                        return false
+                    }
+                    return updated.sourceStartFrame
+                            == min(previous.sourceStartFrame, removedClip.sourceStartFrame)
+                        && updated.sourceEndFrame
+                            == max(previous.sourceEndFrame, removedClip.sourceEndFrame)
+                        && updated.timelineStartFrame
+                            == min(previous.timelineStartFrame, removedClip.timelineStartFrame)
+                        && updated.timelineEndFrame
+                            == max(previous.timelineEndFrame, removedClip.timelineEndFrame)
+                }
+                guard healed.count == 1, let healedClip = healed.first else { return nil }
+                return DirectPlacementIndex(
+                    updatedByID: updatedByID,
+                    specialOwnerID: removedClip.id,
+                    specialCandidates: [healedClip]
+                )
+            }
+
+            return nil
+        }
+    }
+
+    @inline(__always)
+    private static func appendVisiblePlacement(
+        subtitle: SubtitleSegment,
+        sourceStartFrame: Int,
+        sourceEndFrame: Int,
+        updatedClip: AISSProjectMappedClip,
+        frameRateNumerator: Double,
+        frameRateDenominator: Double,
+        to result: inout [SubtitleSegment]
+    ) {
+        let visibleStart = max(sourceStartFrame, updatedClip.sourceStartFrame)
+        let visibleEnd = min(sourceEndFrame, updatedClip.sourceEndFrame)
+        guard visibleStart < visibleEnd else { return }
+        let timelineStart = updatedClip.timelineStartFrame
+            + (visibleStart - updatedClip.sourceStartFrame)
+        @inline(__always)
+        func time(for frame: Int) -> TimeInterval {
+            guard frame > 0 else { return 0 }
+            return Double(frame) * frameRateDenominator / frameRateNumerator
+        }
+        result.append(
+            SubtitleSegment(
+                id: subtitle.id,
+                index: subtitle.index,
+                start: time(for: timelineStart),
+                end: time(for: timelineStart + (visibleEnd - visibleStart)),
+                text: subtitle.text,
+                speaker: subtitle.speaker,
+                speakerLineAssignments: subtitle.speakerLineAssignments,
+                isGap: subtitle.isGap,
+                source: subtitle.source
+            )
+        )
     }
 
     /// The clip lane is ordered once per commit instead of filtering and

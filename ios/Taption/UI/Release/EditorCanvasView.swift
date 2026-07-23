@@ -304,8 +304,9 @@ struct EditorCanvasView: View {
     @State var subtitleEditorScrollFollowSource: SubtitleEditorScrollFollowSource = .none
     // NLE interaction-state owner: gesture ticks publish through this
     // reference store and re-evaluate only the TimelineInteractionReader
-    // fences, not the whole editor root body.
-    @State var timelineInteraction = TimelineInteractionStateStore()
+    // fences, not the whole editor root body. ContentViewModel owns the
+    // reference so physical diagnostics can drive the product path directly.
+    let timelineInteraction: TimelineInteractionStateStore
 
     /// Non-reactive convenience accessors: value sites keep their existing
     /// spelling, reads are always fresh through the reference store, and the

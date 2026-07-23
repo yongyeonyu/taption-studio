@@ -97,6 +97,61 @@ struct SubtitleTimelineRowsSortedHintTests {
         #expect(!hinted.contains(overlapping[2].id))
     }
 
+    @Test func hintedThousandCaptionFastPathMatchesExactOverlapResult() {
+        let segments = (0..<1_000).map { offset in
+            let start = Double(offset) * 1.8
+            return SubtitleSegment(
+                index: offset + 1,
+                start: start,
+                end: start + 1.2,
+                text: "Caption \(offset + 1)"
+            )
+        }
+        #expect(SubtitleTimelineRows.areSortedByStartTime(segments))
+
+        let exact = SubtitleTimelineRows.overlappingSegmentIDs(
+            for: segments,
+            fps: fps,
+            alreadyCorrectedForQuantization: true
+        )
+        let hinted = SubtitleTimelineRows.overlappingSegmentIDs(
+            for: segments,
+            fps: fps,
+            alreadyCorrectedForQuantization: true,
+            assumeSortedByStartTime: true
+        )
+
+        #expect(hinted == exact)
+        #expect(hinted.isEmpty)
+    }
+
+    @Test func hintedFastPathFallsBackForSilenceAndInvalidRows() {
+        let caption = SubtitleSegment(index: 1, start: 0.0, end: 2.0, text: "A")
+        let silence = SubtitleSegment(
+            index: 2,
+            start: 1.0,
+            end: 3.0,
+            text: "",
+            isGap: true
+        )
+        let invalid = SubtitleSegment(
+            index: 3,
+            start: 4.0,
+            end: 4.0,
+            text: "Invalid"
+        )
+
+        let hinted = SubtitleTimelineRows.overlappingSegmentIDs(
+            for: [caption, silence, invalid],
+            fps: fps,
+            alreadyCorrectedForQuantization: true,
+            assumeSortedByStartTime: true
+        )
+
+        #expect(hinted == Set([caption.id, silence.id]))
+        #expect(!hinted.contains(invalid.id))
+    }
+
     @Test func unsortedInputStillSortsWhenHintIsFalse() {
         let segments = unsortedSegments
         #expect(!SubtitleTimelineRows.areSortedByStartTime(segments))

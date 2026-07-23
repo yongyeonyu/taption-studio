@@ -252,6 +252,17 @@ enum SubtitleTimelineRows {
                     assumeSortedByStartTime: assumeSortedByStartTime
                 )
             } ?? segments)
+        // The normal imported-SRT shape is a valid, start-ordered list of
+        // non-overlapping real captions. The cold timeline-cache builder has
+        // already proved that ordering and corrected sub-frame boundaries, so
+        // one allocation-free sweep can prove the empty result without
+        // constructing filtered arrays, same-start dictionaries, active
+        // buffers, or a Set. Any exceptional row falls through to the exact
+        // legacy conflict algorithm below.
+        if assumeSortedByStartTime,
+           hasOnlyValidNonOverlappingRealSegments(sourceSegments) {
+            return []
+        }
         let validSegments = sourceSegments.filter {
             $0.start.isFinite && $0.end.isFinite && $0.end > $0.start
         }
@@ -345,6 +356,31 @@ enum SubtitleTimelineRows {
         }
 
         return overlappingIDs
+    }
+
+    private static func hasOnlyValidNonOverlappingRealSegments(
+        _ segments: [SubtitleSegment]
+    ) -> Bool {
+        guard let first = segments.first,
+              !first.isGap,
+              first.start.isFinite,
+              first.end.isFinite,
+              first.end > first.start else {
+            return false
+        }
+
+        var previousEnd = first.end
+        for segment in segments.dropFirst() {
+            guard !segment.isGap,
+                  segment.start.isFinite,
+                  segment.end.isFinite,
+                  segment.end > segment.start,
+                  previousEnd <= segment.start else {
+                return false
+            }
+            previousEnd = segment.end
+        }
+        return true
     }
 
     private nonisolated static func sortedSubtitleSegments(_ segments: [SubtitleSegment]) -> [SubtitleSegment] {

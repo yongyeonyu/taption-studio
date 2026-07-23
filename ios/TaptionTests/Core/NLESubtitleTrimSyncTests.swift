@@ -385,4 +385,106 @@ struct NLESubtitleTrimSyncTests {
             #expect(abs(segment.end - t(expectedStartFrame + 10)) < 0.001)
         }
     }
+
+    @Test func thirtyMinuteThousandSubtitleCutAndJoinUseSingleTopologyDelta() {
+        let clipFrames = 180
+        let clipCount = 300
+        let editedClipIndex = clipCount / 2
+        let mediaFrames = clipFrames * clipCount
+        let clips = (0..<clipCount).map { index in
+            clip(
+                "clip-\(index)",
+                tl: index * clipFrames,
+                src: index * clipFrames,
+                frames: clipFrames,
+                instance: "thirty-minute-source",
+                sourceMediaFrameCount: mediaFrames
+            )
+        }
+        let subtitles = (0..<1_000).map { cueIndex -> SubtitleSegment in
+            let sourceClipIndex = cueIndex % clipCount
+            let localSlot = cueIndex / clipCount
+            let startFrame = sourceClipIndex * clipFrames + 10 + localSlot * 35
+            return SubtitleSegment(
+                index: cueIndex + 1,
+                start: t(startFrame),
+                end: t(startFrame + 10),
+                text: "\(sourceClipIndex):\(localSlot)"
+            )
+        }
+        .sorted { $0.start < $1.start }
+        let editedClip = clips[editedClipIndex]
+        let cutFrame = editedClip.timelineStartFrame + 50
+
+        var cutSubtitles: [SubtitleSegment] = []
+        var splitClips: [AISSProjectMappedClip] = []
+        var cutSamplesMS: [Double] = []
+        for _ in 0..<12 {
+            let started = ProcessInfo.processInfo.systemUptime
+            guard let split = NLEMulticlipTimelinePlanner.splittingClip(
+                targetClipID: editedClip.id,
+                at: cutFrame,
+                in: clips,
+                timelineFPS: fps
+            ) else {
+                Issue.record("30-minute fixture split failed")
+                return
+            }
+            splitClips = split.clips
+            cutSubtitles = NLESubtitleTrimSync.recomputedSubtitles(
+                previousClips: clips,
+                updatedClips: split.clips,
+                subtitles: subtitles,
+                fps: fps
+            )
+            cutSamplesMS.append(
+                (ProcessInfo.processInfo.systemUptime - started) * 1_000
+            )
+        }
+
+        var joinedSubtitles: [SubtitleSegment] = []
+        var joinSamplesMS: [Double] = []
+        for _ in 0..<12 {
+            let started = ProcessInfo.processInfo.systemUptime
+            guard let rightClipID = splitClips.first(where: {
+                $0.timelineStartFrame == cutFrame
+                    && $0.sourceInstanceID == editedClip.sourceInstanceID
+            })?.id,
+                  let joined = NLEMulticlipTimelinePlanner.joiningAdjacentClip(
+                    clipID: rightClipID,
+                    direction: .previous,
+                    in: splitClips,
+                    timelineFPS: fps
+                  ) else {
+                Issue.record("30-minute fixture join failed")
+                return
+            }
+            joinedSubtitles = NLESubtitleTrimSync.recomputedSubtitles(
+                previousClips: splitClips,
+                updatedClips: joined.clips,
+                subtitles: subtitles,
+                fps: fps
+            )
+            joinSamplesMS.append(
+                (ProcessInfo.processInfo.systemUptime - started) * 1_000
+            )
+        }
+
+        let sortedCutSamples = cutSamplesMS.sorted()
+        let sortedJoinSamples = joinSamplesMS.sorted()
+        print(
+            "NLESubtitleTrimSyncTests.thirtyMinuteThousandSubtitleCutAndJoin"
+                + " cut_p50_ms=\(sortedCutSamples[sortedCutSamples.count / 2])"
+                + " cut_p95_ms=\(sortedCutSamples.last ?? 0)"
+                + " join_p50_ms=\(sortedJoinSamples[sortedJoinSamples.count / 2])"
+                + " join_p95_ms=\(sortedJoinSamples.last ?? 0)"
+        )
+
+        #expect(splitClips.count == clips.count + 1)
+        #expect(cutSubtitles.count == subtitles.count + 1)
+        #expect(joinedSubtitles.count == subtitles.count + 1)
+        let crossingText = "\(editedClipIndex):1"
+        #expect(cutSubtitles.filter { $0.text == crossingText }.count == 2)
+        #expect(joinedSubtitles.filter { $0.text == crossingText }.count == 2)
+    }
 }

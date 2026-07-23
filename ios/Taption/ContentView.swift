@@ -1043,7 +1043,8 @@ struct ContentView: View {
                     success: success,
                     surface: surface
                 )
-            }
+            },
+            timelineInteraction: model.timelineInteraction
         )
     }
 }

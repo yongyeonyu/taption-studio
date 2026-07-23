@@ -680,15 +680,18 @@ extension ContentViewModel {
             proofLogger: proofLogger
         )
 
-        // Owner-requested 0...50% overview proof. This drives the published
-        // viewport offset so the real SwiftUI timeline receives each input;
+        // Owner-requested 0...50% overview proof. This drives the product
+        // interaction store so the real SwiftUI timeline receives each input;
         // Tier B measures event-to-next-display-link while the launch-frozen
         // A/B flag can restore the old per-block rendering in the same binary.
-        let originalLowZoomProbeScale = timelineZoomScale
-        let originalLowZoomProbeOffset = timelineViewportContentOffsetX
+        let originalLowZoomProbeScale = timelineInteraction.zoomState.scale
+        let originalLowZoomProbeViewport = timelineInteraction.viewportState
         let lowZoomProbeScale = pow(TimelineZoomState.maximumScale, 0.50)
-        timelineZoomScale = lowZoomProbeScale
-        timelineViewportContentOffsetX = 0
+        timelineInteraction.zoomToScale(
+            lowZoomProbeScale,
+            probeSource: "beta_device_test.low_zoom"
+        )
+        timelineInteraction.viewportState = TimelineViewportState(contentOffsetX: 0)
         try? await Task.sleep(nanoseconds: 250_000_000)
         let lowZoomProbe = EditingLatencyTierBProbe(
             caseID: "LZ1",
@@ -700,13 +703,18 @@ extension ContentViewModel {
         for index in 0..<48 {
             let expected = lowZoomProbe.recordInputEvent()
             let sampleStarted = ProcessInfo.processInfo.systemUptime
-            timelineViewportContentOffsetX = -Double(index + 1) * 640
+            timelineInteraction.viewportState = TimelineViewportState(
+                contentOffsetX: -CGFloat(index + 1) * 640
+            )
             lowZoomTierASamplesMS.append(Self.interactionPerformanceElapsedMS(since: sampleStarted))
             _ = await lowZoomProbe.waitForInputCommit(expectedSampleCount: expected)
         }
         let lowZoomTierB = lowZoomProbe.stop()
-        timelineZoomScale = originalLowZoomProbeScale
-        timelineViewportContentOffsetX = originalLowZoomProbeOffset
+        timelineInteraction.zoomToScale(
+            originalLowZoomProbeScale,
+            probeSource: "beta_device_test.low_zoom_restore"
+        )
+        timelineInteraction.viewportState = originalLowZoomProbeViewport
         let lowZoomProbePassed = logEditingLatencyCase(
             caseID: "LZ1",
             name: "Low zoom overview timeline drag",
@@ -753,7 +761,10 @@ extension ContentViewModel {
         var triangleMoveTierASamplesMS: [Double] = []
 
         for scale in zoomScales {
-            timelineZoomScale = scale
+            timelineInteraction.zoomToScale(
+                scale,
+                probeSource: "beta_device_test.performance_scale"
+            )
             var viewportState = TimelineViewportState()
             let contentWidth = TimelineZoomState(scale: scale).contentWidth(fitting: viewportWidth)
             viewportState.centerOnFrame(
@@ -1086,7 +1097,10 @@ extension ContentViewModel {
             proofLogger: proofLogger
         )
 
-        timelineZoomScale = zoomScales.first ?? timelineZoomScale
+        timelineInteraction.zoomToScale(
+            zoomScales.first ?? timelineInteraction.zoomState.scale,
+            probeSource: "beta_device_test.performance_settle"
+        )
         let assertionFailureCount = (subtitleCountPassed ? 0 : 1)
             + (refreshRatePassed ? 0 : 1)
             + zoomFailureCount
@@ -1719,8 +1733,8 @@ extension ContentViewModel {
         let warmP95BudgetMS = oneFrameBudgetMS // 8.333 at every zoom
         let warmMaxBudgetMS = 1_000.0 / 30.0    // 33.33
 
-        let originalZoom = timelineZoomScale
-        let originalOffset = timelineViewportContentOffsetX
+        let originalZoom = timelineInteraction.zoomState.scale
+        let originalViewportState = timelineInteraction.viewportState
         let originalVideoState = videoState
         let originalSilentVideoState = silentVideoState
         let originalSelectedID = selectedSubtitleID
@@ -1773,13 +1787,16 @@ extension ContentViewModel {
             }
 
             for (stepIndex, scale) in lane.scales.enumerated() {
-                timelineZoomScale = scale
+                timelineInteraction.zoomToScale(
+                    scale,
+                    probeSource: "beta_device_test.d3_\(lane.direction.rawValue)"
+                )
                 activeTimelineScrubPreviewFrame = nil
-                // A zoom-button change invalidates the visible render window.
-                // The D3 lane measures warm drag response, so do not fold the
-                // preceding scale's one-time SwiftUI materialization into the
-                // first drag sample at the new scale.
-                try? await Task.sleep(nanoseconds: 100_000_000)
+                // Measure a warm drag after the same local-store scale change
+                // used by product zoom buttons. The settle boundary excludes
+                // one-time render-window materialization from the drag budget;
+                // zoom transition cost remains a separate lane.
+                try? await Task.sleep(nanoseconds: 250_000_000)
                 editingLatencyVideoStatePublishCount = 0
                 editingLatencyMidScrubVideoStatePublishCount = 0
                 editingLatencyScrubSeekDecisionCount = 0
@@ -1798,6 +1815,13 @@ extension ContentViewModel {
                     caseID: "D3\(lane.direction == .zoomIn ? "IN" : "OUT")\(stepIndex)",
                     maximumFramesPerSecond: maxFPS
                 )
+                // The shipped timeline gesture begins the scrub interaction
+                // interval at touch-down and ends it on release. D3 calls the
+                // view-model entry point directly, so mirror that lifecycle
+                // here; otherwise waveform/cut workers keep competing with the
+                // render clock and the device lane measures an impossible
+                // internal-call state rather than the product interaction.
+                PerformanceInteractionIntervalRecorder.shared.begin(.scrub)
                 await probe.start()
 
                 // Direct-touch leaf-movement capture: use the shipped product
@@ -1892,6 +1916,7 @@ extension ContentViewModel {
                     && seekCompletionCount > 0
 
                 let tierB = probe.stop()
+                PerformanceInteractionIntervalRecorder.shared.end(.scrub)
                 tierC.record(
                     sample: PlaybackResourceSampler.sample(),
                     thermalState: Self.editingLatencyThermalStateLabel(ProcessInfo.processInfo.thermalState)
@@ -2016,6 +2041,8 @@ extension ContentViewModel {
                     "maximum_frames_per_second": .int(tierB.maximumFramesPerSecond),
                     "refresh_held": .bool(tierB.refreshHeld),
                     "render_spine_enabled": .bool(TimelineRenderSpinePolicy.isEnabled),
+                    "product_scrub_interaction_lifecycle_mirrored": .bool(true),
+                    "product_zoom_store_settle_ms": .int(250),
                     "warm_p95_budget_ms": .double(warmP95BudgetMS),
                     "warm_max_budget_ms": .double(warmMaxBudgetMS),
                     "zero_zoom_one_frame_budget_ms": .double(oneFrameBudgetMS),
@@ -2041,8 +2068,11 @@ extension ContentViewModel {
         if isPlaying != originallyPlaying {
             togglePlayback(preservingSelectionForEditing: true)
         }
-        timelineZoomScale = originalZoom
-        timelineViewportContentOffsetX = originalOffset
+        timelineInteraction.zoomToScale(
+            originalZoom,
+            probeSource: "beta_device_test.d3_restore"
+        )
+        timelineInteraction.viewportState = originalViewportState
         videoState = originalVideoState
         silentVideoState = originalSilentVideoState
         selectedSubtitleID = originalSelectedID

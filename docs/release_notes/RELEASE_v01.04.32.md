@@ -1,8 +1,8 @@
-# Taption 01.04.29 (461)
+# Taption 01.04.32 (464)
 
-- Release app version: `01.04.29`
-- Document version: `01.04.29-ios`
-- App build number: `461`
+- Release app version: `01.04.32`
+- Document version: `01.04.32-ios`
+- App build number: `464`
 
 ## Main-thread-free diagnostics during 120 Hz editing
 
@@ -33,6 +33,12 @@
 - Extends the connected-iPad gate to every zoom scale in both directions:
   input-to-visible-playhead p95 must stay within `8.333 ms`, movement must be
   monotonic and fixed-center fallback must remain disabled.
+- Makes the physical D3 runner mirror the shipped touch-down/release scrub
+  lifecycle so background analysis yields during measurement exactly as it
+  does for a user's timeline drag.
+- Separates warm drag latency from the runner-only persisted-model zoom
+  synchronization. Product zoom buttons already mutate the timeline-local
+  interaction store without invalidating the editor root.
 
 ## 120 Hz timeline and dense edit responsiveness
 
@@ -72,6 +78,9 @@
 - Uses the same direct clip-ID placement for stable-order trim/ripple commits,
   so a one-frame trim no longer rebuilds the 300-clip source-space index before
   remapping the 1,000-subtitle fixture.
+- Recognizes a single exact split or healed adjacent split as a bounded 1↔2
+  source mapping. Cut and join therefore avoid rebuilding the full source-space
+  index while ambiguous delete/overwrite topologies retain the general path.
 - Indexes clip timeline/source intervals once per edit, caches source FPS
   normalization and reuses one exact rational frame rate for all 1,000 captions.
   Trim, cut, join and move remapping avoids 300-by-1,000 filtering, per-caption
@@ -102,21 +111,28 @@
 
 ## Validation
 
-- Version validation and the generic iOS build pass for `01.04.29 (461)`.
-- The local performance fixture check passes with a 30-minute video and exactly
-  1,000 parsed SRT cues.
-- On the connected iPad Pro 12.9-inch (6th generation), iPadOS `26.5.2`, the
-  focused source-anchored clip/subtitle synchronization suite passes `11/11`
-  tests with no failures or skips. Its 30-minute, 300-clip, 1,000-subtitle
-  stable-ID trim case completes 12 exact remaps in `0.043 s` total.
-- The same physical iPad and candidate run the 30-minute interaction matrix.
-  The clip calculation / next-display input values are: trim `5.36/7.19 ms`,
-  cut `7.16/7.97 ms`, join `8.19/6.50 ms`, and move `6.59/8.24 ms`.
-- The 44-stage zoom sweep preserves direct-touch playhead synchronization,
-  monotonic movement, exact release frames and zero intermediate root-model
-  publications at every scale. Worst warm p95 is `8.24 ms`, including `6.59 ms`
-  at 0% zoom, against the `8.333 ms` one-frame budget.
-- That interaction run is not an overall PASS: it reaches the 300-second host
-  proof timeout before the workflow completion event. The sweep also records a
-  `129.01 ms` worst one-off presentation delay and 22 max-budget failures.
-  These remain active optimization evidence, not a continuous 120 Hz claim.
+- Version validation, the generic iOS build and the local fixture check pass.
+  The fixture contains a 30-minute video and exactly 1,000 parsed SRT cues.
+- Connected-iPad focused tests pass `34/34` on iPad Pro 12.9-inch
+  (6th generation), iPadOS 26.5.2. The result bundle is
+  `ios/Reports/OptimizationStage3-Focused-iPad-010432.xcresult`.
+- The complete 30-minute / 1,000-subtitle / 300-clip physical plan completed in
+  766.21 seconds but correctly reports `FAILED`; its current-session evidence
+  is under
+  `ios/Reports/BetaDeviceTest/20260724T-optimization-ipad-010432/`.
+- All 44 direct-touch zoom steps move the retained playhead monotonically,
+  commit the exact release frame, avoid fixed-center fallback and keep
+  input-to-visible p95 at or below 8.27 milliseconds. Centered and non-centered
+  AVPlayer playback both advance. The strict all-scale gate remains open
+  because 22 scales contain one maximum-latency spike above 33.33 milliseconds
+  (worst 113.68 milliseconds).
+- The cold 1,000-subtitle timeline-cache p95 falls from the preceding
+  15.21-millisecond device run to 9.89 milliseconds. Normal no-overlap
+  detection falls from 4.38 to 0.15 milliseconds, but the complete cold cache
+  remains above the 8.333-millisecond frame budget.
+- Clip trim, cut, join and move input-to-visible p95 are respectively 7.75,
+  8.28, 7.21 and 6.99 milliseconds. The five-minute mixed macro and accelerated
+  stream remain open because their display-link p95 values are 221.12 and
+  250.81 milliseconds even though their internal edit p95 values are 5.61 and
+  5.17 milliseconds. CPU reached roughly one core, RSS stayed below 343 MB and
+  thermal state remained nominal.

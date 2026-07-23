@@ -40,7 +40,10 @@ extension ContentViewModel {
             usesFixedCenterPlayhead: false
         )
         let originalSubtitles = subtitles
-        timelineZoomScale = triangleZoomScale
+        timelineInteraction.zoomToScale(
+            triangleZoomScale,
+            probeSource: "beta_device_test.seed"
+        )
 
         let boundaryResult = await measureEditingLatencyTierBBoundarySeed(
             segment: segment,
