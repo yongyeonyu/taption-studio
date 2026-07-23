@@ -194,6 +194,7 @@ PY
 
   log "console: launching $APP_BUNDLE_ID with TAPTION_TEST_CONSOLE_AUTORUN=$CONSOLE_AUTORUN"
   if ! xcrun devicectl device process launch --device "$DEVICE_ID" \
+      --terminate-existing \
       --environment-variables "$env_json" "$APP_BUNDLE_ID" >"$dir/launch.log" 2>&1; then
     log "console: launch FAILED (see $dir/launch.log)"
     return 1
