@@ -211,6 +211,45 @@ struct SubtitleMultilineTextInputViewTests {
         }
     }
 
+    @MainActor
+    @Test func modifiedClipCommandsRemainAvailableWhileSubtitleTextOwnsFocus() {
+        let textView = SubtitleMultilineUITextView(
+            frame: CGRect(x: 0, y: 0, width: 320, height: 80)
+        )
+        let expectedCommands: [(String, UIKeyModifierFlags)] = [
+            ("b", [.command]),
+            ("[", [.alternate]),
+            ("]", [.alternate]),
+            (UIKeyCommand.inputLeftArrow, [.command, .alternate]),
+            (UIKeyCommand.inputRightArrow, [.command, .alternate])
+        ]
+        for (input, modifiers) in expectedCommands {
+            let command = textView.keyCommands?.first {
+                $0.input == input && $0.modifierFlags == modifiers
+            }
+            #expect(command != nil)
+            #expect(command?.wantsPriorityOverSystemBehavior == true)
+        }
+
+        var requestedCommands: [String] = []
+        let observer = NotificationCenter.default.addObserver(
+            forName: .taptionNLEClipKeyboardCommandRequested,
+            object: nil,
+            queue: nil
+        ) { notification in
+            requestedCommands.append(notification.userInfo?["command"] as? String ?? "")
+        }
+        defer { NotificationCenter.default.removeObserver(observer) }
+
+        textView.triggerNLEClipKeyboardCommandForTesting(.splitAtPlayhead)
+        textView.triggerNLEClipKeyboardCommandForTesting(.trimLeadingToPlayhead)
+        textView.triggerNLEClipKeyboardCommandForTesting(.trimTrailingToPlayhead)
+        textView.triggerNLEClipKeyboardCommandForTesting(.movePrevious)
+        textView.triggerNLEClipKeyboardCommandForTesting(.moveNext)
+
+        #expect(requestedCommands == NLEClipKeyboardCommand.allTestRawValues)
+    }
+
     @Test func shiftEnterInsertsLineBreakWhileEnterCommitsAndExits() {
         #expect(
             SubtitleHardwareTextCommandPolicy.command(

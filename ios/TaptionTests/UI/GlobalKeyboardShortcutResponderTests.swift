@@ -193,6 +193,37 @@ struct GlobalKeyboardShortcutResponderTests {
         #expect(playPauseCount == 1)
     }
 
+    @Test func modifiedClipCommandsRouteFromGlobalKeyboardResponder() {
+        let responder = GlobalKeyboardShortcutResponder()
+        var commands: [NLEClipKeyboardCommand] = []
+        responder.onNLEClipCommand = { commands.append($0) }
+
+        let expectedCommands: [(String, UIKeyModifierFlags)] = [
+            ("b", [.command]),
+            ("[", [.alternate]),
+            ("]", [.alternate]),
+            (UIKeyCommand.inputLeftArrow, [.command, .alternate]),
+            (UIKeyCommand.inputRightArrow, [.command, .alternate])
+        ]
+        for (input, modifiers) in expectedCommands {
+            #expect(
+                responder.keyCommands?.contains {
+                    $0.input == input
+                        && $0.modifierFlags == modifiers
+                        && $0.wantsPriorityOverSystemBehavior
+                } == true
+            )
+        }
+
+        responder.triggerNLEClipCommandForTesting(.splitAtPlayhead)
+        responder.triggerNLEClipCommandForTesting(.trimLeadingToPlayhead)
+        responder.triggerNLEClipCommandForTesting(.trimTrailingToPlayhead)
+        responder.triggerNLEClipCommandForTesting(.movePrevious)
+        responder.triggerNLEClipCommandForTesting(.moveNext)
+
+        #expect(commands.map(\.rawValue) == NLEClipKeyboardCommand.allTestRawValues)
+    }
+
     @Test func subtitleSplitPopupClaimsPriorityArrowAndEnterRoutes() {
         let responder = GlobalKeyboardShortcutResponder()
         var playheadAdjustments: [Int] = []

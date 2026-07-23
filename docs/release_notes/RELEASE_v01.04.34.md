@@ -1,8 +1,25 @@
-# Taption 01.04.33 (465)
+# Taption 01.04.34 (466)
 
-- Release app version: `01.04.33`
-- Document version: `01.04.33-ios`
-- App build number: `465`
+- Release app version: `01.04.34`
+- Document version: `01.04.34-ios`
+- App build number: `466`
+
+## Clip editing chrome and keyboard parity
+
+- Gives the selected clip a compact emphasized label rail and shows a precise
+  insertion guide while drag-reordering, with one lifted preview and one model
+  commit on release.
+- Adds commercial-NLE-style external-keyboard commands: Command-B splits at
+  the playhead, Option-[ and Option-] trim the selected edge to the playhead,
+  and Command-Option-left/right moves the selected clip by one position.
+- Routes the modified clip commands through both the global responder and the
+  active subtitle text view, so clip editing remains available during external
+  keyboard text entry without hijacking normal typing or Delete.
+- Keeps the clip strip touch surface active while the software keyboard is
+  present and preserves the existing trim, split, move, undo, autosave and
+  subtitle-remap engines.
+- Updates the editable screen language catalog and shortcut Help entries for
+  the new visible and accessibility copy.
 
 ## Settled workspace persistence without root rebuilds
 
@@ -123,8 +140,28 @@
 
 ## Validation
 
+- Version validation, the generic iOS build, localization-catalog validation
+  and the 30-minute / 1,000-cue local fixture check pass for
+  `01.04.34 (466)`.
+- Connected-iPad focused tests pass `3/3` for global and active-text-view clip
+  shortcuts plus exact keyboard trim/move policy. Separate physical UI tests
+  pass `1/1` for drag/drop clip reorder, `1/1` for clip-trim touch while the
+  software keyboard owns text focus, and `1/1` for playback advancing the
+  visible playhead followed by a durable trackpad drag.
+- The `01.04.34 (466)` connected-iPad 30-minute / 1,000-subtitle playback plan
+  completes with `status=ok`: the player is ready, playback starts active,
+  the frame advances from `0` to `354`, and active-subtitle synchronization
+  continues across playback boundaries. The installed app readback is
+  `01.04.34 (466)`.
+- Current-session artifacts are
+  `ios/Reports/OptimizationStage4-ClipUXKeyboard-Focused-iPad-010434.xcresult`,
+  `ios/Reports/OptimizationStage4-ClipReorder-XCUI-iPad-010434.xcresult`,
+  `ios/Reports/OptimizationStage4-ClipSoftKeyboard-XCUI-iPad-010434-r7.xcresult`,
+  `ios/Reports/OptimizationStage4-PlaybackPlayhead-30m1000-XCUI-iPad-010434-r2.xcresult`
+  and
+  `ios/Reports/BetaDeviceTest/20260724T-stage4-playback-30m1000-010434/`.
 - Version validation, the generic iOS build and the 30-minute / 1,000-cue
-  local fixture check pass for `01.04.33 (465)`.
+  local fixture check passed for the preceding `01.04.33 (465)`.
 - Connected-iPad focused suites pass `26/26` for frame-time, timeline-row and
   interaction-owner behavior, and `21/21` for timeline-cache splice and cold
   construction behavior. The strict

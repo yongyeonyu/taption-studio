@@ -17,6 +17,25 @@ extension Notification.Name {
     static let taptionSubtitleRedoRequested = Notification.Name(
         "com.taption.app.subtitle-redo-requested"
     )
+    static let taptionNLEClipKeyboardCommandRequested = Notification.Name(
+        "com.taption.app.nle-clip-keyboard-command-requested"
+    )
+}
+
+nonisolated enum NLEClipKeyboardCommand: String, Equatable, Sendable {
+    case splitAtPlayhead
+    case trimLeadingToPlayhead
+    case trimTrailingToPlayhead
+    case movePrevious
+    case moveNext
+
+    static let allTestRawValues = [
+        splitAtPlayhead.rawValue,
+        trimLeadingToPlayhead.rawValue,
+        trimTrailingToPlayhead.rawValue,
+        movePrevious.rawValue,
+        moveNext.rawValue
+    ]
 }
 
 struct GlobalKeyboardShortcutView: UIViewRepresentable {
@@ -51,6 +70,7 @@ struct GlobalKeyboardShortcutView: UIViewRepresentable {
     // Owner-approved commercial-NLE UX candidate: user timeline markers.
     var onToggleMarker: () -> Void = {}
     var onJumpToAdjacentMarker: (_ forward: Bool) -> Void = { _ in }
+    var onNLEClipCommand: (_ command: NLEClipKeyboardCommand) -> Void = { _ in }
     // Phase 3 (Q7): user-assigned external-keyboard shortcuts firing special-button
     // actions. Empty by default, so the built-in shortcuts above are unchanged.
     var specialButtonKeyBindings: [SpecialButtonKeyBinding] = []
@@ -96,6 +116,7 @@ struct GlobalKeyboardShortcutView: UIViewRepresentable {
         uiView.onConfirmSubtitleMergePopup = onConfirmSubtitleMergePopup
         uiView.onToggleMarker = onToggleMarker
         uiView.onJumpToAdjacentMarker = onJumpToAdjacentMarker
+        uiView.onNLEClipCommand = onNLEClipCommand
         uiView.specialButtonKeyBindings = specialButtonKeyBindings
         uiView.onSpecialButtonShortcut = onSpecialButtonShortcut
 
@@ -333,6 +354,7 @@ final class GlobalKeyboardShortcutResponder: UIView {
     // Owner-approved commercial-NLE UX candidate: user timeline markers.
     var onToggleMarker: (() -> Void)?
     var onJumpToAdjacentMarker: ((_ forward: Bool) -> Void)?
+    var onNLEClipCommand: ((_ command: NLEClipKeyboardCommand) -> Void)?
     // Phase 3 (Q7): configurable special-button keyboard shortcuts.
     var specialButtonKeyBindings: [SpecialButtonKeyBinding] = []
     var onSpecialButtonShortcut: ((_ button: SpecialButtonCatalog) -> Void)?
@@ -375,8 +397,24 @@ final class GlobalKeyboardShortcutResponder: UIView {
             UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(escapePressed)),
             UIKeyCommand(input: "z", modifierFlags: [.command], action: #selector(undoSubtitleEditPressed)),
             UIKeyCommand(input: "z", modifierFlags: [.command, .shift], action: #selector(redoSubtitleEditPressed)),
-            UIKeyCommand(input: "y", modifierFlags: [.command], action: #selector(redoSubtitleEditPressed))
+            UIKeyCommand(input: "y", modifierFlags: [.command], action: #selector(redoSubtitleEditPressed)),
+            UIKeyCommand(input: "b", modifierFlags: [.command], action: #selector(splitNLEClipPressed)),
+            UIKeyCommand(input: "[", modifierFlags: [.alternate], action: #selector(trimNLEClipLeadingPressed)),
+            UIKeyCommand(input: "]", modifierFlags: [.alternate], action: #selector(trimNLEClipTrailingPressed)),
+            UIKeyCommand(
+                input: UIKeyCommand.inputLeftArrow,
+                modifierFlags: [.command, .alternate],
+                action: #selector(moveNLEClipPreviousPressed)
+            ),
+            UIKeyCommand(
+                input: UIKeyCommand.inputRightArrow,
+                modifierFlags: [.command, .alternate],
+                action: #selector(moveNLEClipNextPressed)
+            )
         ]
+        for command in commands {
+            command.wantsPriorityOverSystemBehavior = true
+        }
         guard !isEditingText || isSubtitleSplitPopupPresented || isSubtitleMergePopupPresented else {
             return commands
         }
@@ -454,6 +492,35 @@ final class GlobalKeyboardShortcutResponder: UIView {
         stopRepeat()
         publishHardwareKeyboardActivity(source: "subtitle_redo_key_command")
         postSubtitleEditHistoryRequest(.taptionSubtitleRedoRequested)
+    }
+
+    @objc private func splitNLEClipPressed() {
+        performNLEClipKeyboardCommand(.splitAtPlayhead, source: "command_b")
+    }
+
+    @objc private func trimNLEClipLeadingPressed() {
+        performNLEClipKeyboardCommand(.trimLeadingToPlayhead, source: "option_open_bracket")
+    }
+
+    @objc private func trimNLEClipTrailingPressed() {
+        performNLEClipKeyboardCommand(.trimTrailingToPlayhead, source: "option_close_bracket")
+    }
+
+    @objc private func moveNLEClipPreviousPressed() {
+        performNLEClipKeyboardCommand(.movePrevious, source: "command_option_left")
+    }
+
+    @objc private func moveNLEClipNextPressed() {
+        performNLEClipKeyboardCommand(.moveNext, source: "command_option_right")
+    }
+
+    private func performNLEClipKeyboardCommand(
+        _ command: NLEClipKeyboardCommand,
+        source: String
+    ) {
+        stopRepeat()
+        publishHardwareKeyboardActivity(source: "nle_clip_\(source)")
+        onNLEClipCommand?(command)
     }
 
     @objc private func splitPlayheadLeftPressed() {
@@ -947,6 +1014,10 @@ final class GlobalKeyboardShortcutResponder: UIView {
         splitConfirmPressed()
     }
 
+    func triggerNLEClipCommandForTesting(_ command: NLEClipKeyboardCommand) {
+        performNLEClipKeyboardCommand(command, source: "test")
+    }
+
     private func clearCallbacks() {
         onPlayPause = nil
         onDeleteSelected = nil
@@ -958,6 +1029,7 @@ final class GlobalKeyboardShortcutResponder: UIView {
         onJumpForward = nil
         onMoveUp = nil
         onMoveDown = nil
+        onNLEClipCommand = nil
         onTabPressed = nil
         onEscapePressed = nil
         onAdjustSubtitleSplitPlayhead = nil

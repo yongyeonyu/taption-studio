@@ -188,6 +188,36 @@
       "sourceLine": 169
     },
     {
+      "variable": "literal_nleclipstripview_310_d464c523",
+      "source": "Selected clip, drag left or right to reorder",
+      "eng": "Selected clip, drag left or right to reorder",
+      "kor": "N/A",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "sourceFile": "ios/Taption/UI/Release/NLEClipStripView.swift",
+      "sourceLine": 310
+    },
+    {
+      "variable": "literal_nleclipstripview_311_b9a4a76e",
+      "source": "Clip, drag left or right to reorder",
+      "eng": "Clip, drag left or right to reorder",
+      "kor": "N/A",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "sourceFile": "ios/Taption/UI/Release/NLEClipStripView.swift",
+      "sourceLine": 311
+    },
+    {
       "variable": "literal_playheadknobactionpopupview_33_d36b20e4",
       "source": "Frame {value1}",
       "eng": "Frame {value1}",

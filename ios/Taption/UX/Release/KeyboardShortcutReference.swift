@@ -144,6 +144,31 @@ nonisolated struct KeyboardShortcutReference: Equatable, Sendable {
             ]
         ),
         Section(
+            id: "clip_editing",
+            localizationKey: "shortcuts.section.clip_editing",
+            fallbackTitle: "Clip editing",
+            entries: [
+                Entry(
+                    id: "split_clip",
+                    keys: ["⌘B"],
+                    localizationKey: "shortcuts.split_clip",
+                    fallbackLabel: "Split the clip at the playhead"
+                ),
+                Entry(
+                    id: "trim_clip_to_playhead",
+                    keys: ["⌥[", "⌥]"],
+                    localizationKey: "shortcuts.trim_clip_to_playhead",
+                    fallbackLabel: "Trim the selected clip start / end to the playhead"
+                ),
+                Entry(
+                    id: "move_clip",
+                    keys: ["⌘⌥←", "⌘⌥→"],
+                    localizationKey: "shortcuts.move_clip",
+                    fallbackLabel: "Move the selected clip one position backward / forward"
+                )
+            ]
+        ),
+        Section(
             id: "boundary_adjust",
             localizationKey: "shortcuts.section.boundary_adjust",
             fallbackTitle: "Adjust boundaries",

@@ -117,12 +117,14 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(NLEClipStripVisualStyle.playheadFillHex == "#FFD84A")
     }
 
-    @Test @MainActor func clipBoxesUseOnlyRegularBlueStrokeAfterSelectionBorderRemoval() throws {
+    @Test @MainActor func clipLabelRailUsesCommercialNLESelectionAndReorderChrome() throws {
         #expect(NLEClipStripVisualStyle.selectedClipBoxStroke == Color.yellow)
         #expect(NLEClipStripVisualStyle.clipBoxStroke == Color.blue)
         #expect(NLEClipStripVisualStyle.selectedClipBoxStrokeLineWidth == 1.5)
+        #expect(NLEClipStripVisualStyle.reorderInsertionGuideWidth == 3)
 
         let waveformSource = try sourceText("Taption/UI/Release/WaveformPanelView.swift")
+        let stripSource = try sourceText("Taption/UI/Release/NLEClipStripView.swift")
         let segmentBoxSource = try sourceSlice(
             in: waveformSource,
             from: "private func nleClipSegmentBoxes(",
@@ -132,6 +134,10 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(!segmentBoxSource.contains("selectedClipBoxStroke.opacity"))
         #expect(segmentBoxSource.contains("lineWidth: clipSegmentBorderLineWidth"))
         #expect(!segmentBoxSource.contains("NLEClipStripVisualStyle.selectedClipBoxStroke"))
+        #expect(stripSource.contains("NLEClipStripVisualStyle.selectedClipLabelSurface"))
+        #expect(stripSource.contains("NLEClipStripVisualStyle.selectedClipBoxStroke"))
+        #expect(stripSource.contains("clipMoveInsertionGuideX"))
+        #expect(stripSource.contains(".scaleEffect(activeMoveClipID == block.id ? 1.025 : 1)"))
     }
 
     @Test func clipTrimHandlesAreEnabledByDefaultWithDarkFlagOverride() throws {
@@ -197,7 +203,7 @@ struct NLEClipStripTimelineLayoutTests {
         let clipLabelSource = try sourceSlice(
             in: source,
             from: "Text(block.displayName)",
-            to: ".background(Color.clear)"
+            to: ".contentShape(Rectangle())"
         )
 
         #expect(styleSource.contains("static var filenameForeground: Color"))
@@ -233,6 +239,53 @@ struct NLEClipStripTimelineLayoutTests {
                 candidateCenterXs: centers
             ) == 0
         )
+    }
+
+    @Test func clipKeyboardPolicyTrimsExactlyToPlayheadAndBoundsMoveTargets() {
+        #expect(
+            NLEClipKeyboardEditPolicy.trimResolution(
+                edge: .leading,
+                playheadFrame: 130,
+                clipStartFrame: 100,
+                clipEndFrame: 200
+            ) == .init(edge: .leading, direction: .shorten, frameDelta: 30)
+        )
+        #expect(
+            NLEClipKeyboardEditPolicy.trimResolution(
+                edge: .leading,
+                playheadFrame: 80,
+                clipStartFrame: 100,
+                clipEndFrame: 200
+            ) == .init(edge: .leading, direction: .lengthen, frameDelta: 20)
+        )
+        #expect(
+            NLEClipKeyboardEditPolicy.trimResolution(
+                edge: .trailing,
+                playheadFrame: 175,
+                clipStartFrame: 100,
+                clipEndFrame: 200
+            ) == .init(edge: .trailing, direction: .shorten, frameDelta: 25)
+        )
+        #expect(
+            NLEClipKeyboardEditPolicy.trimResolution(
+                edge: .trailing,
+                playheadFrame: 230,
+                clipStartFrame: 100,
+                clipEndFrame: 200
+            ) == .init(edge: .trailing, direction: .lengthen, frameDelta: 30)
+        )
+        #expect(
+            NLEClipKeyboardEditPolicy.trimResolution(
+                edge: .leading,
+                playheadFrame: 200,
+                clipStartFrame: 100,
+                clipEndFrame: 200
+            ) == nil
+        )
+        #expect(NLEClipKeyboardEditPolicy.moveTargetIndex(sourceIndex: 1, clipCount: 3, offset: -1) == 0)
+        #expect(NLEClipKeyboardEditPolicy.moveTargetIndex(sourceIndex: 1, clipCount: 3, offset: 1) == 2)
+        #expect(NLEClipKeyboardEditPolicy.moveTargetIndex(sourceIndex: 0, clipCount: 3, offset: -1) == nil)
+        #expect(NLEClipKeyboardEditPolicy.moveTargetIndex(sourceIndex: 2, clipCount: 3, offset: 1) == nil)
     }
 
     @Test func clipStripSourceKeepsTrimHandlesOnlyAndLongPressProposalPath() throws {

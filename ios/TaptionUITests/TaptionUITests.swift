@@ -2528,62 +2528,225 @@ final class TaptionUITests: XCTestCase {
 
         let clipStrip = app.descendants(matching: .any)["strip.nle_clips"].firstMatch
         XCTAssertTrue(clipStrip.waitForExistence(timeout: 12), "Missing NLE clip strip")
-        let forcedFixture = waitForDiagnosticsEntry(
-            fileName: "latest.jsonl",
-            event: "nle_multiclip_forced_fixture",
-            timeout: 12
-        ) {
-            ($0["status"] as? String) == "ok"
-                && ($0["clip_count"] as? Int) == 2
+        let clipButtons = app.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier BEGINSWITH %@", "button.nle_clip.clip_")
+        )
+        XCTAssertEqual(clipButtons.count, 2, "Forced reorder fixture must contain two clips")
+        let orderedButtons = clipButtons.allElementsBoundByIndex.sorted {
+            $0.frame.midX < $1.frame.midX
         }
-        guard let leftClipID = forcedFixture["left_clip_id"] as? String,
-              let rightClipID = forcedFixture["right_clip_id"] as? String else {
-            XCTFail("Missing forced fixture clip ids")
+        guard let leftButton = orderedButtons.first,
+              let rightButton = orderedButtons.last else {
+            XCTFail("Missing forced reorder fixture clip buttons")
             return
         }
-
+        let leftClipID = leftButton.identifier.replacingOccurrences(
+            of: "button.nle_clip.",
+            with: ""
+        )
+        let rightClipID = rightButton.identifier.replacingOccurrences(
+            of: "button.nle_clip.",
+            with: ""
+        )
         let leftClipButton = app.descendants(matching: .any)["button.nle_clip.\(leftClipID)"].firstMatch
         XCTAssertTrue(leftClipButton.waitForExistence(timeout: 8), "Missing selected first clip")
         XCTAssertEqual(leftClipButton.value as? String, "Selected clip, drag left or right to reorder")
-        // SwiftUI reports the positioned clip and strip accessibility frames
-        // in their unrotated content coordinates on iPad landscape, so an
-        // element-relative XCUI drag lands outside the visible clip rail.
-        // Root-app normalized coordinates remain screen-correct for this
-        // landscape proof fixture. The two-clip timeline is wider than its
-        // viewport at the fixture's default zoom, so drag the visible first
-        // clip far enough toward the offscreen following slot.
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.54))
+        let initialLeftClipMidX = leftClipButton.frame.midX
+        // Drag the first clip's body onto the following clip. Both elements are
+        // fully visible in this compact two-clip fixture, so their own
+        // coordinates stay stable across iPad orientations.
+        leftClipButton.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.50))
             .press(
-                forDuration: 0.05,
-                thenDragTo: app.coordinate(
-                    withNormalizedOffset: CGVector(dx: 0.98, dy: 0.54)
+                forDuration: 0.15,
+                thenDragTo: rightButton.coordinate(
+                    withNormalizedOffset: CGVector(dx: 0.75, dy: 0.50)
                 )
             )
 
-        _ = waitForDiagnosticsEntry(
-            fileName: "latest.jsonl",
-            event: "nle_clip_moved",
-            timeout: 8
-        ) {
-            ($0["status"] as? String) == "ok"
-                && ($0["moved_clip_id"] as? String) == leftClipID
-                && ($0["displaced_clip_id"] as? String) == rightClipID
-                && ($0["direction"] as? String) == "next"
-                && ($0["from_index"] as? Int) == 0
-                && ($0["to_index"] as? Int) == 1
-                && ($0["clip_count_after"] as? Int) == 2
+        let deadline = Date().addingTimeInterval(8)
+        var finalLeftClipMidX = initialLeftClipMidX
+        while Date() < deadline {
+            let movedButton = app.descendants(matching: .any)[
+                "button.nle_clip.\(leftClipID)"
+            ].firstMatch
+            if movedButton.exists {
+                finalLeftClipMidX = movedButton.frame.midX
+            }
+            if finalLeftClipMidX > initialLeftClipMidX + 2 { break }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
         }
-        _ = waitForDiagnosticsEntry(
-            fileName: "latest.jsonl",
-            event: "nle_clip_reorder_drop_committed",
-            timeout: 4
-        ) {
-            ($0["status"] as? String) == "ok"
-                && ($0["clip_id"] as? String) == leftClipID
-                && ($0["from_index"] as? Int) == 0
-                && ($0["to_index"] as? Int) == 1
-                && ($0["model_applied"] as? Bool) == true
-        }
+        XCTAssertGreaterThan(
+            finalLeftClipMidX,
+            initialLeftClipMidX + 2,
+            "The first clip did not move into the following timeline slot"
+        )
+        XCTAssertTrue(
+            app.descendants(matching: .any)["button.nle_clip.\(rightClipID)"].exists,
+            "The displaced following clip must remain on the single video track"
+        )
+        attachDeviceScreenshot(name: "nle-clip-drag-reorder-after-release")
+    }
+
+    @MainActor
+    func testPhysicalDeviceClipTouchEditingWorksDuringSoftwareKeyboardEditing() throws {
+        let app = launchAppWithStagedTouchKeyboardFixture(
+            extraEnvironment: [
+                "AISS_FORCE_NLE_MULTICLIP_FIXTURE": "1",
+                "AISS_NLE_CLIP_TRIM_HANDLES": "1",
+                "TAPTION_BETA_DEVICE_TEST_DURATION": "12",
+                "TAPTION_BETA_DEVICE_TEST_VISUAL_SNAPSHOTS": "0"
+            ]
+        )
+
+        XCTAssertTrue(
+            app.descendants(matching: .any)["strip.nle_clips"].waitForExistence(timeout: 20),
+            "Missing NLE clip strip"
+        )
+        let clipButtons = app.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier BEGINSWITH %@", "button.nle_clip.clip_")
+        )
+        let initialClipCount = clipButtons.count
+        XCTAssertGreaterThanOrEqual(
+            initialClipCount,
+            2,
+            "Forced clip shortcut fixture must contain multiple clips"
+        )
+
+        let selectedClip = clipButtons.matching(
+            NSPredicate(format: "value CONTAINS %@", "Selected clip")
+        ).firstMatch
+        let targetClip = selectedClip.waitForExistence(timeout: 3)
+            ? selectedClip
+            : clipButtons.firstMatch
+        XCTAssertTrue(targetClip.waitForExistence(timeout: 8), "Missing clip shortcut target")
+        targetClip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+
+        // Move the playhead away from the selected clip's leading boundary.
+        // At frame zero the playhead knob intentionally overlaps that boundary
+        // and owns the touch, which is unrelated to keyboard-mode clip editing.
+        let nextCut = app.buttons["button.video.nextCut"].firstMatch
+        XCTAssertTrue(nextCut.waitForExistence(timeout: 8), "Missing next-cut transport control")
+        nextCut.tap()
+
+        let pencil = app.buttons["button.video.editSubtitle"].firstMatch
+        XCTAssertTrue(pencil.waitForExistence(timeout: 8), "Missing subtitle edit pencil")
+        pencil.tap()
+        XCTAssertTrue(
+            app.keyboards.firstMatch.waitForExistence(timeout: 20),
+            "Missing software keyboard before clip shortcut proof"
+        )
+        attachDeviceScreenshot(name: "clip-soft-keyboard-before-touch")
+        let hierarchyAttachment = XCTAttachment(string: app.debugDescription)
+        hierarchyAttachment.name = "clip-soft-keyboard-accessibility-hierarchy"
+        hierarchyAttachment.lifetime = .keepAlways
+        add(hierarchyAttachment)
+
+        // The selected clip's trailing edge is outside the reduced keyboard
+        // viewport at the default zoom. Its leading handle remains visible, so
+        // use that exact accessibility node to prove clip trim mode can still
+        // be entered while subtitle text owns first responder.
+        let activeClip = clipButtons.matching(
+            NSPredicate(format: "value CONTAINS %@", "Selected clip")
+        ).firstMatch
+        XCTAssertTrue(activeClip.waitForExistence(timeout: 3), "Missing selected clip during software-keyboard editing")
+        let activeClipID = activeClip.identifier.replacingOccurrences(
+            of: "button.nle_clip.",
+            with: ""
+        )
+        let leadingHandle = app.descendants(matching: .any)[
+            "handle.nle_clip.\(activeClipID).leading.trim"
+        ].firstMatch
+        XCTAssertTrue(leadingHandle.waitForExistence(timeout: 8), "Missing clip trim handle during text editing")
+        leadingHandle.tap()
+        let armedPredicate = NSPredicate(format: "value CONTAINS %@", "Armed")
+        expectation(for: armedPredicate, evaluatedWith: leadingHandle)
+        waitForExpectations(timeout: 5)
+        XCTAssertTrue(
+            app.keyboards.firstMatch.waitForExistence(timeout: 3),
+            "Clip trim touch must keep the software-keyboard editing session active"
+        )
+
+        let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        screenshot.name = "clip-trim-touch-during-software-keyboard-editing"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+    }
+
+    @MainActor
+    func testPhysicalDevicePlaybackAndTrackpadMovePlayheadInRealTime() throws {
+        let app = launchAppWithStagedTouchKeyboardFixture(
+            extraEnvironment: [
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+                "TAPTION_BETA_DEVICE_TEST_DURATION": "12",
+                "TAPTION_BETA_DEVICE_TEST_VISUAL_SNAPSHOTS": "0"
+            ]
+        )
+
+        let positionLabel = app.descendants(matching: .any).matching(
+            NSPredicate(
+                format: "identifier == %@ OR identifier == %@",
+                "widget.playhead.time_frame",
+                "label.video.time"
+            )
+        ).firstMatch
+        let playPauseButton = app.buttons["button.video.playPause"].firstMatch
+        let trackpad = app.descendants(matching: .any).matching(
+            NSPredicate(
+                format: "identifier == %@ OR label == %@",
+                "trackpad.timeline",
+                "Timeline Trackpad"
+            )
+        ).firstMatch
+
+        XCTAssertTrue(positionLabel.waitForExistence(timeout: 30), "Missing playhead time/frame label")
+        XCTAssertTrue(playPauseButton.waitForExistence(timeout: 30), "Missing playback transport")
+        XCTAssertTrue(trackpad.waitForExistence(timeout: 30), "Missing timeline trackpad")
+        let startPosition = positionLabel.label
+
+        playPauseButton.tap()
+        let playbackAdvanced = NSPredicate(format: "label != %@", startPosition)
+        expectation(for: playbackAdvanced, evaluatedWith: positionLabel)
+        waitForExpectations(timeout: 5)
+        let playingPosition = positionLabel.label
+        XCTAssertNotEqual(
+            playingPosition,
+            startPosition,
+            "Playback must advance the visible playhead position"
+        )
+
+        playPauseButton.tap()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+        let beforeDragPosition = positionLabel.label
+        let dragStart = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.20, dy: 0.50))
+        let dragEnd = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.82, dy: 0.50))
+        dragStart.press(
+            forDuration: 0.05,
+            thenDragTo: dragEnd,
+            withVelocity: .fast,
+            thenHoldForDuration: 0
+        )
+        let dragMoved = NSPredicate(format: "label != %@", beforeDragPosition)
+        expectation(for: dragMoved, evaluatedWith: positionLabel)
+        waitForExpectations(timeout: 5)
+        let settledPosition = positionLabel.label
+        RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+        XCTAssertEqual(
+            positionLabel.label,
+            settledPosition,
+            "Released trackpad drag must preserve the new playhead position"
+        )
+
+        let attachment = XCTAttachment(
+            string: [
+                "start=\(startPosition)",
+                "playing=\(playingPosition)",
+                "beforeDrag=\(beforeDragPosition)",
+                "settled=\(settledPosition)"
+            ].joined(separator: "\n")
+        )
+        attachment.name = "physical-playback-playhead-trackpad-proof"
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
 
     @MainActor

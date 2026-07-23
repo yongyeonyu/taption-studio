@@ -153,6 +153,19 @@ struct NLEClipStripView: View {
                 clipButton(block)
             }
 
+            if let insertionGuideX = clipMoveInsertionGuideX {
+                RoundedRectangle(cornerRadius: 1.5)
+                    .fill(NLEClipStripVisualStyle.selectedClipBoxStroke)
+                    .frame(
+                        width: NLEClipStripVisualStyle.reorderInsertionGuideWidth,
+                        height: Self.height - 4
+                    )
+                    .position(x: insertionGuideX, y: Self.height / 2)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                    .zIndex(12)
+            }
+
             ForEach(visibleBlocks.filter(\.deletableTrailingBoundary)) { block in
                 cutBoundaryDeleteControl(block)
             }
@@ -245,7 +258,31 @@ struct NLEClipStripView: View {
                     .padding(.horizontal, 5)
                     .padding(.top, 3)
                     .frame(width: visualWidth, height: Self.height, alignment: .topLeading)
-                    .background(Color.clear)
+                    .background {
+                        RoundedRectangle(
+                            cornerRadius: NLEClipStripVisualStyle.clipLabelCornerRadius,
+                            style: .continuous
+                        )
+                        .fill(
+                            block.isSelected
+                                ? NLEClipStripVisualStyle.selectedClipLabelSurface
+                                : NLEClipStripVisualStyle.clipLabelSurface
+                        )
+                    }
+                    .overlay {
+                        RoundedRectangle(
+                            cornerRadius: NLEClipStripVisualStyle.clipLabelCornerRadius,
+                            style: .continuous
+                        )
+                        .stroke(
+                            block.isSelected
+                                ? NLEClipStripVisualStyle.selectedClipBoxStroke
+                                : NLEClipStripVisualStyle.clipBoxStroke.opacity(0.72),
+                            lineWidth: block.isSelected
+                                ? NLEClipStripVisualStyle.selectedClipBoxStrokeLineWidth
+                                : 1
+                        )
+                    }
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -270,8 +307,8 @@ struct NLEClipStripView: View {
             .accessibilityLabel(block.displayName)
             .accessibilityValue(
                 block.isSelected
-                    ? "Selected clip, drag left or right to reorder"
-                    : "Clip, drag left or right to reorder"
+                    ? appUILocalization.text("Selected clip, drag left or right to reorder")
+                    : appUILocalization.text("Clip, drag left or right to reorder")
             )
             .accessibilityIdentifier("button.nle_clip.\(block.id)")
             .zIndex(0)
@@ -304,6 +341,12 @@ struct NLEClipStripView: View {
         .position(x: geometry.centerX, y: trimHandleSurfaceHeight / 2)
         .offset(x: activeMoveClipID == block.id ? activeMoveTranslationX : 0)
         .opacity(activeMoveClipID == block.id ? 0.82 : 1)
+        .scaleEffect(activeMoveClipID == block.id ? 1.025 : 1)
+        .shadow(
+            color: Color.black.opacity(activeMoveClipID == block.id ? 0.30 : 0),
+            radius: activeMoveClipID == block.id ? 5 : 0,
+            y: activeMoveClipID == block.id ? 2 : 0
+        )
         .zIndex(activeMoveClipID == block.id ? 10 : 0)
     }
 
@@ -322,18 +365,6 @@ struct NLEClipStripView: View {
                 .position(x: visualWidth, y: trimHandleSurfaceHeight / 2)
         }
         .frame(width: visualWidth, height: trimHandleSurfaceHeight, alignment: .center)
-    }
-
-    private func clipTrimInactiveHandles(visualWidth: CGFloat) -> some View {
-        ZStack(alignment: .topLeading) {
-            NLEClipTrimArrowHandleView(edge: .leading, phase: .inactive)
-                .position(x: 0, y: trimHandleSurfaceHeight / 2)
-            NLEClipTrimArrowHandleView(edge: .trailing, phase: .inactive)
-                .position(x: visualWidth, y: trimHandleSurfaceHeight / 2)
-        }
-        .frame(width: visualWidth, height: trimHandleSurfaceHeight, alignment: .center)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 
     private func clipTrimDragHandle(
@@ -356,7 +387,11 @@ struct NLEClipStripView: View {
             // take over and commit the trim.
             .simultaneousGesture(clipTrimMergeProposalGesture(edge: edge, totalFrames: totalFrames))
             .simultaneousGesture(clipPreviousGapDoubleTapGesture(edge: edge))
-            .accessibilityLabel(edge == .leading ? "Trim clip leading edge" : "Trim clip trailing edge")
+            .accessibilityLabel(
+                appUILocalization.text(
+                    edge == .leading ? "Trim clip leading edge" : "Trim clip trailing edge"
+                )
+            )
             .accessibilityValue(trimPhase.accessibilityValue)
             .accessibilityIdentifier(
                 edge == .leading
@@ -441,6 +476,21 @@ struct NLEClipStripView: View {
             translationX: translationX,
             candidateCenterXs: centerXs
         )
+    }
+
+    private var clipMoveInsertionGuideX: CGFloat? {
+        guard let activeMoveClipID,
+              let sourceIndex = blockIndex(activeMoveClipID),
+              let targetIndex = activeMoveTargetIndex,
+              blocks.indices.contains(targetIndex),
+              targetIndex != sourceIndex else {
+            return nil
+        }
+        let target = blocks[targetIndex]
+        let insertionFrame = targetIndex < sourceIndex
+            ? target.timelineStartFrame
+            : target.timelineEndFrame
+        return contentX(forFrame: insertionFrame)
     }
 
     private func resetClipMoveDragPreview() {

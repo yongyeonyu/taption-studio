@@ -180,6 +180,31 @@ final class SubtitleMultilineUITextView: UITextView {
             modifierFlags: [.command],
             action: #selector(handleRedoSubtitleKeyCommand)
         )
+        let splitNLEClipCommand = UIKeyCommand(
+            input: "b",
+            modifierFlags: [.command],
+            action: #selector(handleSplitNLEClipKeyCommand)
+        )
+        let trimNLEClipLeadingCommand = UIKeyCommand(
+            input: "[",
+            modifierFlags: [.alternate],
+            action: #selector(handleTrimNLEClipLeadingKeyCommand)
+        )
+        let trimNLEClipTrailingCommand = UIKeyCommand(
+            input: "]",
+            modifierFlags: [.alternate],
+            action: #selector(handleTrimNLEClipTrailingKeyCommand)
+        )
+        let moveNLEClipPreviousCommand = UIKeyCommand(
+            input: UIKeyCommand.inputLeftArrow,
+            modifierFlags: [.command, .alternate],
+            action: #selector(handleMoveNLEClipPreviousKeyCommand)
+        )
+        let moveNLEClipNextCommand = UIKeyCommand(
+            input: UIKeyCommand.inputRightArrow,
+            modifierFlags: [.command, .alternate],
+            action: #selector(handleMoveNLEClipNextKeyCommand)
+        )
         let shiftLeftSelectionCommand = UIKeyCommand(
             input: UIKeyCommand.inputLeftArrow,
             modifierFlags: [.shift],
@@ -209,6 +234,11 @@ final class SubtitleMultilineUITextView: UITextView {
         undoCommand.wantsPriorityOverSystemBehavior = true
         standardRedoCommand.wantsPriorityOverSystemBehavior = true
         redoAliasCommand.wantsPriorityOverSystemBehavior = true
+        splitNLEClipCommand.wantsPriorityOverSystemBehavior = true
+        trimNLEClipLeadingCommand.wantsPriorityOverSystemBehavior = true
+        trimNLEClipTrailingCommand.wantsPriorityOverSystemBehavior = true
+        moveNLEClipPreviousCommand.wantsPriorityOverSystemBehavior = true
+        moveNLEClipNextCommand.wantsPriorityOverSystemBehavior = true
         shiftLeftSelectionCommand.wantsPriorityOverSystemBehavior = true
         shiftRightSelectionCommand.wantsPriorityOverSystemBehavior = true
         shiftUpSelectionCommand.wantsPriorityOverSystemBehavior = true
@@ -230,11 +260,49 @@ final class SubtitleMultilineUITextView: UITextView {
             undoCommand,
             standardRedoCommand,
             redoAliasCommand,
+            splitNLEClipCommand,
+            trimNLEClipLeadingCommand,
+            trimNLEClipTrailingCommand,
+            moveNLEClipPreviousCommand,
+            moveNLEClipNextCommand,
             shiftLeftSelectionCommand,
             shiftRightSelectionCommand,
             shiftUpSelectionCommand,
             shiftDownSelectionCommand
         ]
+    }
+
+    @objc private func handleSplitNLEClipKeyCommand() {
+        publishNLEClipKeyboardCommand(.splitAtPlayhead)
+    }
+
+    @objc private func handleTrimNLEClipLeadingKeyCommand() {
+        publishNLEClipKeyboardCommand(.trimLeadingToPlayhead)
+    }
+
+    @objc private func handleTrimNLEClipTrailingKeyCommand() {
+        publishNLEClipKeyboardCommand(.trimTrailingToPlayhead)
+    }
+
+    @objc private func handleMoveNLEClipPreviousKeyCommand() {
+        publishNLEClipKeyboardCommand(.movePrevious)
+    }
+
+    @objc private func handleMoveNLEClipNextKeyCommand() {
+        publishNLEClipKeyboardCommand(.moveNext)
+    }
+
+    private func publishNLEClipKeyboardCommand(_ command: NLEClipKeyboardCommand) {
+        publishHardwareKeyboardActivity(source: "subtitle_text_nle_clip_\(command.rawValue)")
+        NotificationCenter.default.post(
+            name: .taptionNLEClipKeyboardCommandRequested,
+            object: nil,
+            userInfo: ["command": command.rawValue]
+        )
+    }
+
+    func triggerNLEClipKeyboardCommandForTesting(_ command: NLEClipKeyboardCommand) {
+        publishNLEClipKeyboardCommand(command)
     }
 
     private func setupDefaultAttributes() {

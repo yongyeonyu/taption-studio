@@ -1273,6 +1273,7 @@ struct EditorCanvasView: View {
                 }
             },
             onJumpToAdjacentMarker: onJumpToAdjacentTimelineMarker,
+            onNLEClipCommand: handleNLEClipKeyboardCommand,
             specialButtonKeyBindings: editorInterfaceSettings.specialButtonKeyBindings,
             onSpecialButtonShortcut: { button in
                 SpecialButtonActionDispatcher.dispatch(button, using: specialButtonActionHandlers)
@@ -1306,6 +1307,14 @@ struct EditorCanvasView: View {
                 object: nil
             )
             onRedoSubtitleEdit()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .taptionNLEClipKeyboardCommandRequested)) {
+            notification in
+            guard let rawValue = notification.userInfo?["command"] as? String,
+                  let command = NLEClipKeyboardCommand(rawValue: rawValue) else {
+                return
+            }
+            handleNLEClipKeyboardCommand(command)
         }
     }
 

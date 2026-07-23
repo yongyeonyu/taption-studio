@@ -72,11 +72,23 @@ enum NLEClipStripVisualStyle {
         return theme.subtitleCutTint.opacity(theme.prefersLightAppearance ? 0.10 : 0.055)
     }
 
+    static var clipLabelSurface: Color {
+        let theme = EditorAccentThemeRuntime.currentTheme
+        return theme.subtitleCutTint.opacity(theme.prefersLightAppearance ? 0.16 : 0.13)
+    }
+
+    static var selectedClipLabelSurface: Color {
+        let theme = EditorAccentThemeRuntime.currentTheme
+        return theme.clipEmphasis.opacity(theme.prefersLightAppearance ? 0.24 : 0.20)
+    }
+
     static var selectedClipBoxStroke: Color {
         EditorAccentThemeRuntime.currentTheme.clipEmphasis
     }
 
     static let selectedClipBoxStrokeLineWidth: CGFloat = 1.5
+    static let clipLabelCornerRadius: CGFloat = 4
+    static let reorderInsertionGuideWidth: CGFloat = 3
 }
 
 /// Clip length-adjust arrows on the selected NLE clip. Re-enabled by default
