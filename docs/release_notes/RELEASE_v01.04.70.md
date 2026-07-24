@@ -1,8 +1,18 @@
-# Taption 01.04.69 (501)
+# Taption 01.04.70 (502)
 
-- Release app version: `01.04.69`
-- Document version: `01.04.69-ios`
-- App build number: `501`
+- Release app version: `01.04.70`
+- Document version: `01.04.70-ios`
+- App build number: `502`
+
+## Media metadata ownership
+
+- Moves plain-video and saved-project timeline metadata application into
+  `ContentViewModel+MediaMetadata.swift`.
+- Leaves `ContentViewModel+MediaOpen.swift` responsible for media selection,
+  batch loading and loaded-media session orchestration.
+- Preserves source FPS/frame normalization, imported-subtitle correction,
+  waveform descriptors, persisted cut candidates and markers, pending NLE
+  media application and editing-runtime prewarming.
 
 ## Media compatibility-open ownership
 
@@ -467,10 +477,20 @@
 
 ## Validation
 
-- The current `01.04.69 (501)` candidate is installed and launched on the
+- The current `01.04.70 (502)` candidate is installed and launched on the
   connected iPad Pro 12.9-inch (6th generation), iPadOS 26.5.2. Installed-app
-  readback confirms version `01.04.69` and build `501`; its uncommitted source
-  parent is main commit `add637217ffa056d7af9494836dc947127af6ada`.
+  readback confirms version `01.04.70` and build `502`; its uncommitted source
+  parent is main commit `bd7d9adecc9711c01b0c50c2421373f0937da6cb`.
+- The physical-iPad media metadata ownership suite passes `6/6` with no
+  failures or skips. It covers plain-video NLE append and FPS application,
+  Photos source-identity preservation, direct Photos loading and file/Photos
+  waveform-only attach behavior; the result is
+  `ios/Reports/TestResults/media-metadata-owner-ipad-010470.xcresult`.
+- Version validation and the generic iOS build pass for `01.04.70 (502)`.
+- The preceding `01.04.69 (501)` candidate was installed and launched on the
+  connected iPad Pro 12.9-inch (6th generation), iPadOS 26.5.2. Installed-app
+  readback confirmed version `01.04.69` and build `501`; its uncommitted source
+  parent was main commit `add637217ffa056d7af9494836dc947127af6ada`.
 - The physical-iPad media compatibility-open ownership suite passes `6/6`
   with no failures or skips. It covers direct Photos source identity,
   file/Photos waveform-only attach policy, AV1 prompt bypass, preview-proxy

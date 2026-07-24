@@ -227,7 +227,7 @@ struct MediaAttachAutoAnalysisTests {
     }
 
     @Test func projectTimelineMetadataRestoresPersistedCutsWithoutRecompute() throws {
-        let source = try Self.sourceText("Taption/UI/Release/ContentViewModel+MediaOpen.swift")
+        let source = try Self.sourceText("Taption/UI/Release/ContentViewModel+MediaMetadata.swift")
         let body = try Self.sourceSlice(
             in: source,
             from: "func applyProjectTimelineMetadata(",
