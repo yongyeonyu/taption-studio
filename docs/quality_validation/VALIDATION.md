@@ -104,10 +104,13 @@ diagnostic archive separately only when its additional evidence is required.
 This contract applies without exception in normal mode and in edit mode with
 either the software keyboard or an external keyboard:
 
-- During playback, the complete center playhead—handle and full-height
-  clip-to-subtitle tail—remains fixed. Ruler, waveform, clip segments and
-  subtitle segments move together underneath as one timeline from the same
-  AVPlayer timebase and exact frame-to-X transform.
+- The complete center playhead—handle and full-height clip-to-subtitle
+  tail—remains permanently fixed to one shared horizontal center X during
+  playback and every timeline navigation, seek, scrub and drag interaction.
+  Moving any part of it away from center is a failure.
+- Playback and timeline navigation move the ruler, waveform, clip segments and
+  subtitle segments together underneath the fixed playhead as one timeline
+  from the same AVPlayer timebase and exact frame-to-X transform.
 - Every touch-navigation-widget drag input updates the video preview, waveform,
   clip segments, subtitle segments and active subtitle editor to the same exact
   frame in the same interaction update. The subtitle and clip containing that
@@ -120,14 +123,15 @@ either the software keyboard or an external keyboard:
   a failure.
 
 For timeline scrub performance, test every supported zoom-button step in both
-directions. At every scale, AVPlayer playback must keep the green playhead
-handle and its full-height tail on one fixed center X while the ruler, waveform,
-clip and subtitle content move monotonically underneath via one frame-to-X
-transform. Separately, direct timeline touch must change the visible playhead
-and all synchronized surfaces in the same interaction update and commit the
-exact release frame. On a 120 Hz device, input-to-visible movement p95 must be
-at most `8.333 ms`; report display-interval drops separately instead of
-converting a p95 pass into a zero-drop claim.
+directions. At every scale and in every interaction state, the green playhead
+handle and its full-height tail must stay on one fixed center X while the ruler,
+waveform, clip and subtitle content move monotonically underneath via one
+frame-to-X transform. Direct timeline touch must change the exact current frame
+and all synchronized surfaces in the same interaction update without changing
+the playhead X, then commit the exact release frame. On a 120 Hz device,
+input-to-visible movement p95 must be at most `8.333 ms`; report
+display-interval drops separately instead of converting a p95 pass into a
+zero-drop claim.
 
 Long-form playback must also cross more than two initial viewport widths. Use
 the physical `How-to-Filter-Your-Ideal-Type-A-Married-Person-s-Guide` project

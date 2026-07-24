@@ -264,15 +264,8 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
         XCTAssertTrue(browser.waitForExistence(timeout: 20), "Managed project browser did not present")
         let projectName = ProcessInfo.processInfo.environment["TAPTION_UI_TEST_PROJECT_NAME"]
             ?? "How-to-Filter-Your-Ideal-Type-A-Married-Person-s-Guide-mp4"
-        let row = app.descendants(matching: .any).matching(
-            NSPredicate(
-                format: "identifier BEGINSWITH %@ AND label CONTAINS[c] %@",
-                "button.project_browser.",
-                projectName
-            )
-        ).firstMatch
-        XCTAssertTrue(
-            row.waitForExistence(timeout: 15),
+        let row = try XCTUnwrap(
+            findManagedProjectRow(named: projectName, in: app, browser: browser),
             "Named physical project is missing from the managed browser: \(projectName)"
         )
 
@@ -294,6 +287,12 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
                 )
             )
         let immediateDragFinished = ProcessInfo.processInfo.systemUptime
+        let immediateDragActionSeconds = immediateDragFinished - immediateDragStarted
+        XCTAssertLessThan(
+            immediateDragActionSeconds,
+            4,
+            "Project-open first drag was blocked for \(Int(immediateDragActionSeconds * 1_000))ms"
+        )
 
         let editorReady = app.descendants(matching: .any)["panel.global_canvas"].firstMatch
         XCTAssertTrue(
@@ -303,6 +302,15 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
         let beforeFrame = try XCTUnwrap(
             waitForPositiveTimelineFrameState(editorReady, timeout: 12)?.current,
             "Global-canvas frame state did not publish after project open: value=\(String(describing: editorReady.value))"
+        )
+        let expectedInitialFrame = Int(
+            ProcessInfo.processInfo.environment["TAPTION_UI_TEST_PROJECT_INITIAL_FRAME"]
+                ?? "48083"
+        ) ?? 48_083
+        XCTAssertNotEqual(
+            beforeFrame,
+            expectedInitialFrame,
+            "The immediate first drag was ignored: frame stayed at the saved project frame \(expectedInitialFrame)"
         )
 
         let timeline = app.descendants(matching: .any)["timeline.surface.waveform_panel"].firstMatch
@@ -336,6 +344,8 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
                 "project_tap_action_ms=\(Int((projectTapReturned - tapStarted) * 1_000))",
                 "tap_return_to_immediate_drag_ms=\(Int((immediateDragStarted - projectTapReturned) * 1_000))",
                 "immediate_drag_action_ms=\(Int((immediateDragFinished - immediateDragStarted) * 1_000))",
+                "expected_initial_frame=\(expectedInitialFrame)",
+                "frame_after_immediate_drag=\(beforeFrame)",
                 "drag_elapsed_ms=\(Int((ProcessInfo.processInfo.systemUptime - dragStarted) * 1_000))",
                 "before_frame=\(beforeFrame)",
                 "after_frame=\(afterFrame)",
@@ -345,6 +355,74 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
         observation.name = "how-to-project-open-responsiveness"
         observation.lifetime = .keepAlways
         add(observation)
+    }
+
+    /// One-time physical-device setup for the warm-cache benchmark. The app is
+    /// deliberately kept alive without accessibility polling while the
+    /// background waveform extractor finishes and stores the exact NLE
+    /// composition peaks in the project's asset directory.
+    @MainActor
+    func testPhysicalHowToFilterProjectWaveformCacheSeed() throws {
+        let app = XCUIApplication()
+        app.launchEnvironment["AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT"] = "1"
+        app.launchEnvironment["AISS_APP_CHANNEL"] = "internal"
+        app.launchEnvironment["AISS_FORCE_LAUNCH_AD_MODE"] = "0"
+        app.launchEnvironment["AISS_FORCE_PROJECT_BROWSER_PRESENT_ONLY"] = "1"
+        app.launchEnvironment["AISS_PROOF_SESSION_LOG_RESET"] = "1"
+        app.launchArguments.append(contentsOf: ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"])
+        installSystemDialogAllowMonitor()
+        app.launch()
+
+        let browser = app.descendants(matching: .any)["sheet.project_browser"].firstMatch
+        XCTAssertTrue(browser.waitForExistence(timeout: 20), "Managed project browser did not present")
+        let projectName = ProcessInfo.processInfo.environment["TAPTION_UI_TEST_PROJECT_NAME"]
+            ?? "How-to-Filter-Your-Ideal-Type-A-Married-Person-s-Guide-mp4"
+        let row = try XCTUnwrap(
+            findManagedProjectRow(named: projectName, in: app, browser: browser),
+            "Exact named physical project is missing from the managed browser: \(projectName)"
+        )
+        row.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+
+        let editorReady = app.descendants(matching: .any)["panel.global_canvas"].firstMatch
+        XCTAssertTrue(
+            editorReady.waitForExistence(timeout: 25),
+            "Editor did not become queryable while seeding waveform cache"
+        )
+        let openState = try XCTUnwrap(
+            waitForPositiveTimelineFrameState(editorReady, timeout: 12),
+            "Project frame state did not publish while seeding waveform cache"
+        )
+
+        let seedStarted = ProcessInfo.processInfo.systemUptime
+        RunLoop.current.run(until: Date().addingTimeInterval(55))
+        XCTAssertEqual(app.state, .runningForeground, "App exited while seeding waveform cache")
+        attach(XCUIScreen.main.screenshot(), named: "how-to-waveform-cache-seed")
+        let observation = XCTAttachment(
+            string: [
+                "project=\(projectName)",
+                "waited_ms=\(Int((ProcessInfo.processInfo.systemUptime - seedStarted) * 1_000))",
+                "total_frames=\(openState.total)"
+            ].joined(separator: "\n")
+        )
+        observation.name = "how-to-waveform-cache-seed"
+        observation.lifetime = .keepAlways
+        add(observation)
+    }
+
+    /// Benchmarks the owner's preserved project while the subtitle editor owns
+    /// a real software keyboard. The project is opened read-only; the gesture
+    /// changes only the playhead and therefore does not create an autosave.
+    @MainActor
+    func testPhysicalHowToFilterSoftwareKeyboardEditDragBenchmark() throws {
+        try runPhysicalHowToFilterEditDragBenchmark(mode: .softwareKeyboard)
+    }
+
+    /// Same benchmark with an actually connected external keyboard. This test
+    /// fails closed when the iPad does not report the hardware-keyboard layout;
+    /// a forced layout or missing software keyboard is not accepted as proof.
+    @MainActor
+    func testPhysicalHowToFilterExternalKeyboardEditDragBenchmark() throws {
+        try runPhysicalHowToFilterEditDragBenchmark(mode: .externalKeyboard)
     }
 
     @MainActor
@@ -544,6 +622,199 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
     }
 
     // MARK: - Helpers
+
+    private enum PhysicalEditDragBenchmarkMode: String {
+        case softwareKeyboard = "software_keyboard"
+        case externalKeyboard = "external_keyboard"
+    }
+
+    @MainActor
+    private func runPhysicalHowToFilterEditDragBenchmark(
+        mode: PhysicalEditDragBenchmarkMode
+    ) throws {
+        let app = XCUIApplication()
+        app.launchEnvironment["AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT"] = "1"
+        app.launchEnvironment["AISS_APP_CHANNEL"] = "internal"
+        app.launchEnvironment["AISS_FORCE_LAUNCH_AD_MODE"] = "0"
+        app.launchEnvironment["AISS_FORCE_PROJECT_BROWSER_PRESENT_ONLY"] = "1"
+        app.launchEnvironment["AISS_PROOF_SESSION_LOG_RESET"] = "1"
+        app.launchEnvironment["AISS_ENABLE_KEYBOARD_HIDE_DEBUG"] = "1"
+        app.launchEnvironment["TAPTION_TIMELINE_DRAG_TRACE"] = "1"
+        app.launchArguments.append(contentsOf: ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"])
+        installSystemDialogAllowMonitor()
+        app.launch()
+
+        let browser = app.descendants(matching: .any)["sheet.project_browser"].firstMatch
+        XCTAssertTrue(browser.waitForExistence(timeout: 20), "Managed project browser did not present")
+        let projectName = ProcessInfo.processInfo.environment["TAPTION_UI_TEST_PROJECT_NAME"]
+            ?? "How-to-Filter-Your-Ideal-Type-A-Married-Person-s-Guide-mp4"
+        let row = try XCTUnwrap(
+            findManagedProjectRow(named: projectName, in: app, browser: browser),
+            "Exact named physical project is missing from the managed browser: \(projectName)"
+        )
+
+        let projectTapStarted = ProcessInfo.processInfo.systemUptime
+        row.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let editorReady = app.descendants(matching: .any)["panel.global_canvas"].firstMatch
+        XCTAssertTrue(
+            editorReady.waitForExistence(timeout: 25),
+            "Editor did not become queryable after opening exact project \(projectName)"
+        )
+        let openState = try XCTUnwrap(
+            waitForPositiveTimelineFrameState(editorReady, timeout: 12),
+            "Exact project frame state did not publish: value=\(String(describing: editorReady.value))"
+        )
+        let editorReadyUptime = ProcessInfo.processInfo.systemUptime
+
+        let pencil = app.buttons["button.video.editSubtitle"].firstMatch
+        XCTAssertTrue(pencil.waitForExistence(timeout: 8), "Missing subtitle edit pencil")
+        pencil.tap()
+
+        let keyboard = app.keyboards.firstMatch
+        let externalContract = app.descendants(matching: .any)[
+            "debug.external_keyboard_layout_contract"
+        ].firstMatch
+        switch mode {
+        case .softwareKeyboard:
+            XCTAssertTrue(
+                keyboard.waitForExistence(timeout: 20),
+                "Software-keyboard benchmark requires the real system keyboard"
+            )
+        case .externalKeyboard:
+            XCTAssertFalse(
+                keyboard.waitForExistence(timeout: 2),
+                "External-keyboard benchmark must not reserve the software keyboard"
+            )
+            XCTAssertTrue(
+                externalContract.waitForExistence(timeout: 8),
+                "Missing external-keyboard layout contract"
+            )
+            let contractValue = String(describing: externalContract.value ?? "")
+            XCTAssertTrue(
+                contractValue.contains("hardwareKeyboard 1")
+                    && contractValue.contains("layoutKeyboardHeight 0")
+                    && contractValue.contains("textEntryMode hardware_keyboard_editing")
+                    && contractValue.contains("editing 1"),
+                "A real external keyboard is required: \(contractValue)"
+            )
+        }
+        let modeReadyUptime = ProcessInfo.processInfo.systemUptime
+
+        let timelineTextInput = app.textViews.matching(
+            NSPredicate(
+                format: "identifier BEGINSWITH %@ OR identifier BEGINSWITH %@ OR identifier BEGINSWITH %@",
+                "field.subtitle_timeline_text.",
+                "field.subtitle_segment_text.",
+                "row.subtitle_segment."
+            )
+        ).firstMatch
+        XCTAssertTrue(
+            timelineTextInput.waitForExistence(timeout: 12),
+            "Subtitle editor input did not remain materialized in \(mode.rawValue)"
+        )
+        let trackpad = app.descendants(matching: .any).matching(
+            NSPredicate(
+                format: "identifier == %@ OR label == %@",
+                "trackpad.timeline",
+                "Timeline Trackpad"
+            )
+        ).firstMatch
+        XCTAssertTrue(trackpad.waitForExistence(timeout: 12), "Missing timeline trackpad")
+
+        let beforeState = try XCTUnwrap(
+            parseTimelineFrameState(String(describing: editorReady.value)),
+            "Frame state disappeared before \(mode.rawValue) drag"
+        )
+        let dragStarted = ProcessInfo.processInfo.systemUptime
+        let left = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.20, dy: 0.5))
+        let right = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.80, dy: 0.5))
+        let centerLeft = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.5))
+        left.press(
+            forDuration: 0.05,
+            thenDragTo: right,
+            withVelocity: .fast,
+            thenHoldForDuration: 0
+        )
+        right.press(
+            forDuration: 0.05,
+            thenDragTo: centerLeft,
+            withVelocity: .fast,
+            thenHoldForDuration: 0
+        )
+        RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+        let afterState = try XCTUnwrap(
+            parseTimelineFrameState(String(describing: editorReady.value)),
+            "Frame state disappeared after \(mode.rawValue) drag"
+        )
+        XCTAssertNotEqual(
+            afterState.current,
+            beforeState.current,
+            "\(mode.rawValue) drag did not update the playhead"
+        )
+        if mode == .softwareKeyboard {
+            XCTAssertTrue(
+                keyboard.exists,
+                "Timeline drag must keep the software keyboard visible"
+            )
+        } else {
+            let contractValue = String(describing: externalContract.value ?? "")
+            XCTAssertTrue(
+                contractValue.contains("hardwareKeyboard 1")
+                    && contractValue.contains("editing 1"),
+                "Timeline drag lost external-keyboard editing state: \(contractValue)"
+            )
+        }
+
+        attach(XCUIScreen.main.screenshot(), named: "how-to-\(mode.rawValue)-drag")
+        let observation = XCTAttachment(
+            string: [
+                "project=\(projectName)",
+                "mode=\(mode.rawValue)",
+                "tap_to_editor_queryable_ms=\(Int((editorReadyUptime - projectTapStarted) * 1_000))",
+                "editor_to_mode_ready_ms=\(Int((modeReadyUptime - editorReadyUptime) * 1_000))",
+                "drag_action_ms=\(Int((ProcessInfo.processInfo.systemUptime - dragStarted) * 1_000))",
+                "before_frame=\(beforeState.current)",
+                "after_frame=\(afterState.current)",
+                "total_frames=\(openState.total)"
+            ].joined(separator: "\n")
+        )
+        observation.name = "how-to-\(mode.rawValue)-responsiveness"
+        observation.lifetime = .keepAlways
+        add(observation)
+    }
+
+    @MainActor
+    private func findManagedProjectRow(
+        named projectName: String,
+        in app: XCUIApplication,
+        browser: XCUIElement
+    ) -> XCUIElement? {
+        let expectedLabel = "Open project: \(projectName)"
+        for scrollAttempt in 0...12 {
+            let row = app.descendants(matching: .any).matching(
+                NSPredicate(
+                    format: "identifier BEGINSWITH %@ AND label ==[c] %@",
+                    "button.project_browser.",
+                    expectedLabel
+                )
+            ).firstMatch
+            if row.exists {
+                return row
+            }
+            guard scrollAttempt < 12 else { break }
+            browser.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.82))
+                .press(
+                    forDuration: 0.05,
+                    thenDragTo: browser.coordinate(
+                        withNormalizedOffset: CGVector(dx: 0.5, dy: 0.28)
+                    ),
+                    withVelocity: .fast,
+                    thenHoldForDuration: 0
+                )
+            RunLoop.current.run(until: Date().addingTimeInterval(0.15))
+        }
+        return nil
+    }
 
     private func launchProjectFixture() -> XCUIApplication {
         let app = XCUIApplication()

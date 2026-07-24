@@ -1,8 +1,33 @@
-# Taption 01.04.99 (531)
+# Taption 01.05.01 (533)
 
-- Release app version: `01.04.99`
-- Document version: `01.04.99-ios`
-- App build number: `531`
+- Release app version: `01.05.01`
+- Document version: `01.05.01-ios`
+- App build number: `533`
+
+## Non-blocking first drag after long-project open
+
+- Moves exact project waveform file reads, SHA-256 verification, binary decode
+  and multi-resolution render-cache preparation off MainActor.
+- Waits until the player is ready and timeline interaction has remained idle
+  before preparing and publishing the cached waveform.
+- Rejects stale asynchronous results by project URL, composition fingerprint,
+  player item, generation and waveform request ID.
+- Adds a 162,488-peak regression test matching the retained `How-to-Filter...`
+  project and makes the physical test fail when its immediate first drag leaves
+  the playhead at the saved frame.
+
+## Exact NLE waveform restore and edit-mode benchmark
+
+- Persists a completed project waveform immediately after extraction without
+  waiting for a subtitle or clip edit to trigger autosave.
+- Keys multi-clip waveform assets by the existing exact clip/source/timeline
+  composition signature, so changed cuts, trims, order, source ranges or FPS
+  fail closed to a fresh extraction.
+- Restores matching project peaks on a detached utility executor after the
+  player-ready and interaction-idle gates, then publishes the prepared cache in
+  one bounded MainActor apply.
+- Adds physical-iPad benchmarks for the exact retained long project in normal,
+  software-keyboard edit and real external-keyboard edit modes.
 
 ## Selected-clip trim input and gapless preview
 

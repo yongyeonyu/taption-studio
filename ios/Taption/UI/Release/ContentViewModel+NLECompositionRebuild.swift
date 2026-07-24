@@ -42,6 +42,12 @@ extension ContentViewModel {
             clips: clips,
             timelineFPS: timelineFPS
         )
+        // Never read, hash or decode the project waveform bundle on MainActor.
+        // A 30-minute asset also builds a multi-level render cache, which made
+        // the editor miss its very first drag after a saved project opened.
+        // The player-ready waveform gate restores this exact bundle later on a
+        // detached utility task and applies it only after interaction is idle.
+        let shouldPreserveExistingWaveform = preservesExistingWaveform
         if isNLEMultisourceCompositionReady(cacheKey: compositionCacheKey) {
             let targetFrame = focusFrame ?? videoState.currentFrame
             let clampedFrame = FrameClockSync.clampedFrame(
@@ -68,6 +74,7 @@ extension ContentViewModel {
                     "target_frame": .int(clampedFrame),
                     "starts_playback_when_ready": .bool(startsPlaybackWhenReady),
                     "preserves_existing_speech_ranges": .bool(preservesExistingSpeechRanges),
+                    "preserves_existing_waveform": .bool(shouldPreserveExistingWaveform),
                     "status": .string("current_signature_ready")
                 ], context: projectOpenTraceContext)
             )
@@ -124,7 +131,7 @@ extension ContentViewModel {
             // (a split). If any coalesced sibling changes audio topology, force the
             // full reload so peaks stay correct.
             inFlight.preservesExistingWaveform =
-                inFlight.preservesExistingWaveform && preservesExistingWaveform
+                inFlight.preservesExistingWaveform && shouldPreserveExistingWaveform
             inFlight.defersWaveformUntilPlayerReady =
                 inFlight.defersWaveformUntilPlayerReady
                 || resolvedDefersWaveformUntilPlayerReady
@@ -195,13 +202,17 @@ extension ContentViewModel {
             reason: reason,
             targetFrame: targetFrame,
             preservesExistingSpeechRanges: preservesExistingSpeechRanges,
-            preservesExistingWaveform: preservesExistingWaveform,
+            preservesExistingWaveform: shouldPreserveExistingWaveform,
             defersWaveformUntilPlayerReady: resolvedDefersWaveformUntilPlayerReady,
             startsPlaybackWhenReady: startsPlaybackWhenReady,
             preservingSelectionForEditingOnPlaybackStart: preservingSelectionForEditingOnPlaybackStart,
             projectOpenTraceContext: projectOpenTraceContext
         )
-        beginNLEMultisourceWaveformPlaceholder(reason: reason, clipCount: clips.count)
+        beginNLEMultisourceWaveformPlaceholder(
+            reason: reason,
+            clipCount: clips.count,
+            preservesExistingWaveform: shouldPreserveExistingWaveform
+        )
         logAutomation(
             "nle_multisource_composition_rebuild_started",
             fields: fieldsWithProjectOpenTrace([

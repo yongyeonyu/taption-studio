@@ -457,6 +457,158 @@ extension ContentViewModelTests {
         }
     }
 
+    @Test func projectBundledNLEWaveformUsesExactCompositionFingerprint() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("wf-nle-open-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let projectURL = dir.appendingPathComponent("ExactNLE.fcpxml")
+        let compositionKey = "nle|v2|timeline_fps=60000|exact-owner-project-signature"
+        let peaks: [Float] = [0.1, 0.6, 0.9, 0.25]
+
+        let model = ContentViewModel(previewMode: false, automationLogger: { _, _ in })
+        model.loadedAISSProjectURL = projectURL
+        model.loadedMediaRuntimeOverrides = ContentViewModel.LoadedMediaRuntimeOverrides(
+            exportSource: nil,
+            waveformSourceID: "nle_multisource_composition",
+            waveformCacheKey: compositionKey
+        )
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 240,
+            fps: 60,
+            resolution: CGSize(width: 1920, height: 1080),
+            sourceName: "nle_multisource_composition"
+        )
+        model.waveformPeaks = peaks
+        model.waveformCache = WaveformLowResolutionCache.build(
+            peaks: peaks,
+            duration: 4,
+            fps: 60,
+            sourceID: "nle_multisource_composition"
+        )
+
+        #expect(model.currentProjectWaveformFingerprint() == compositionKey)
+        model.saveProjectBundledWaveformPeaksIfPossible(projectURL: projectURL)
+        #expect(
+            AISSProjectWaveformPeakAssetStore.restore(
+                projectURL: projectURL,
+                expectedFingerprint: compositionKey
+            ) == .restored(WaveformPeakResult(waveform: peaks, duration: 4))
+        )
+
+        model.waveformPeaks = []
+        let requestID = UUID()
+        model.waveformRequestID = requestID
+        #expect(model.restoreProjectBundledWaveformPeaksIfPossible(
+            fingerprint: compositionKey,
+            sourceID: "nle_multisource_composition",
+            requestID: requestID
+        ))
+        #expect(model.waveformPeaks == peaks)
+        #expect(!model.restoreProjectBundledWaveformPeaksIfPossible(
+            fingerprint: "\(compositionKey)-changed",
+            sourceID: "nle_multisource_composition",
+            requestID: UUID()
+        ))
+    }
+
+    /// Regression for the physical 28-minute `How-to-Filter...` project: its
+    /// 162,488-peak bundle must be read, hashed, decoded and converted into the
+    /// render cache without occupying MainActor before the first timeline drag.
+    @Test func largeProjectWaveformRestorePreparationDoesNotBlockFirstInput() async throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("wf-first-input-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let projectURL = dir.appendingPathComponent("How-to-Filter.fcpxml")
+        let fingerprint = "nle|v2|how-to-filter-first-input-regression"
+        let peakCount = 162_488
+        let peaks = (0..<peakCount).map { index in
+            Float(index % 257) / 256
+        }
+        #expect(AISSProjectWaveformPeakAssetStore.save(
+            peaks: peaks,
+            duration: 1_692,
+            canonicalMediaFingerprint: fingerprint,
+            projectURL: projectURL
+        ))
+
+        let probe = ProjectWaveformMainActorProbe()
+        let requestID = UUID()
+        let preparationTask = Task { @MainActor in
+            probe.enteredUptime = ProcessInfo.processInfo.systemUptime
+            return await ContentViewModel.prepareProjectBundledWaveformRestore(
+                projectURL: projectURL,
+                fingerprint: fingerprint,
+                sourceID: "nle_multisource_composition",
+                requestID: requestID,
+                durationHint: 1_692,
+                fps: 60
+            )
+        }
+
+        while probe.enteredUptime == nil {
+            await Task.yield()
+        }
+        let mainActorResumeMilliseconds = Int(
+            (ProcessInfo.processInfo.systemUptime - (probe.enteredUptime ?? 0)) * 1_000
+        )
+        #expect(
+            mainActorResumeMilliseconds < 50,
+            "large project restore occupied MainActor for \(mainActorResumeMilliseconds)ms"
+        )
+
+        switch await preparationTask.value {
+        case .restored(let result, let restoredPeakCount, _):
+            #expect(result.requestID == requestID)
+            #expect(result.cacheHit)
+            #expect(result.cacheSource == "project_bundle")
+            #expect(restoredPeakCount == peakCount)
+            #expect(result.waveform.waveform.count == peakCount)
+            #expect(!result.cache.levels.isEmpty)
+        case .miss(let reason, _):
+            Issue.record("expected exact large bundle restore, got miss: \(reason)")
+        }
+    }
+
+    @Test func nleProjectRestoreKeepsResidentWaveformThroughCompositionBuild() {
+        let model = ContentViewModel(previewMode: false, automationLogger: { _, _ in })
+        let requestID = UUID()
+        let peaks: [Float] = [0.2, 0.8, 0.4]
+        let cache = WaveformLowResolutionCache.build(
+            peaks: peaks,
+            duration: 3,
+            fps: 30,
+            sourceID: "nle_multisource_composition"
+        )
+        model.waveformRequestID = requestID
+        model.waveformPeaks = peaks
+        model.waveformCache = cache
+        model.waveformLoadState = .loaded(
+            requestID: requestID,
+            peakCount: peaks.count,
+            cacheLevelCount: cache.levels.count
+        )
+
+        model.beginNLEMultisourceWaveformPlaceholder(
+            reason: "project_restore_test",
+            clipCount: 3,
+            preservesExistingWaveform: true
+        )
+
+        #expect(model.waveformPeaks == peaks)
+        #expect(model.waveformCache == cache)
+        if case .loaded = model.waveformLoadState {
+            // Expected: the exact project waveform remains visible while the
+            // player composition is prepared.
+        } else {
+            Issue.record("expected loaded waveform to survive the project-open composition build")
+        }
+    }
+
     /// A corrupt bundle fails closed: the normal extraction path runs (the
     /// injected loader IS invoked once).
     @Test func projectOpenWithCorruptBundleFallsBackToExtraction() throws {
@@ -936,4 +1088,9 @@ private final class WaveformLoaderInvocationBox: @unchecked Sendable {
         defer { lock.unlock() }
         return value
     }
+}
+
+@MainActor
+private final class ProjectWaveformMainActorProbe {
+    var enteredUptime: TimeInterval?
 }

@@ -78,10 +78,13 @@ technical inputs, not default reading. Old history is available through Git.
 
 - The following timeline synchronization contract is absolute in normal mode
   and in edit mode with either the software or external keyboard.
-- During playback, the complete center playhead (handle and full-height tail)
-  remains fixed while ruler, waveform, clip segments and subtitle segments move
-  together as one timeline from the same player timebase and frame-to-X
-  transform.
+- The complete center playhead (handle and full-height tail) is permanently
+  fixed to one shared horizontal center X during playback and every timeline
+  navigation, seek, scrub and drag interaction. It must never move away from
+  center.
+- Playback and timeline navigation move the ruler, waveform, clip segments and
+  subtitle segments together underneath the fixed playhead as one timeline
+  from the same player timebase and frame-to-X transform.
 - During a touch-navigation-widget drag, every input frame updates the subtitle
   segments, active subtitle editor, video preview, waveform and clip segments
   to the same exact project frame. The subtitle and clip containing that frame
@@ -97,14 +100,14 @@ technical inputs, not default reading. Old history is available through Git.
 - Ruler, waveform, clip and subtitle lanes share one frame-to-X transform,
   including before waveform peaks finish loading.
 - At every zoom level, a direct timeline touch or one-finger scrub maps the
-  touch X to the exact current frame and moves the visible playhead to that X
-  in the same interaction update. Moving content beneath an immobile
-  fixed-center indicator is not a substitute for playhead motion.
+  gesture to the exact current project frame and translates the synchronized
+  timeline beneath the fixed-center playhead in the same interaction update.
+  Moving the playhead away from center is a functional failure.
 - Ruler, clip, subtitle and empty global-canvas regions support pan and
   two-finger zoom without losing selection, trim or edit semantics.
-- Playback continuously advances the retained playhead from the AVPlayer
-  timebase; drag and playback playhead motion must remain functional before
-  any performance result can pass.
+- Playback continuously advances the retained project frame from the AVPlayer
+  timebase while the playhead X stays fixed; drag and playback timeline motion
+  must remain functional before any performance result can pass.
 - Video-only Save creates one empty subtitle spanning the media duration.
 
 ## Validation

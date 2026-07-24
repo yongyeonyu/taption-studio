@@ -4,6 +4,15 @@ import AVFoundation
 import Photos
 import os
 
+nonisolated enum ProjectBundledWaveformRestorePreparation: Sendable {
+    case restored(
+        result: WaveformAsyncLoadResult,
+        peakCount: Int,
+        elapsedMilliseconds: Int
+    )
+    case miss(reason: String, elapsedMilliseconds: Int)
+}
+
 struct WaveformProgressApplicationState: Equatable {
     // Relaxed with WaveformProgressPublishPolicy: partial waveforms apply
     // early and often so the track fills in visibly instead of appearing
@@ -772,6 +781,14 @@ extension ContentViewModel {
                     "status": .string(result.waveform.waveform.isEmpty ? "empty" : "ok")
                 ]
             )
+            if !resolvedWaveformPeaks.isEmpty,
+               result.cacheSource != "project_bundle" {
+                scheduleProjectBundledWaveformPeakSaveAfterLoad(
+                    peaks: resolvedWaveformPeaks,
+                    duration: resolvedWaveformCache.descriptor.duration,
+                    filename: filename
+                )
+            }
             if waveformLoadState.usesFallbackTimeline {
                 logAutomation(
                     "waveform_fallback_enabled",
@@ -1109,8 +1126,26 @@ extension ContentViewModel {
             }
         }
 
-        func beginNLEMultisourceWaveformPlaceholder(reason: String, clipCount: Int) {
+        func beginNLEMultisourceWaveformPlaceholder(
+            reason: String,
+            clipCount: Int,
+            preservesExistingWaveform: Bool = false
+        ) {
             cancelWaveformLoad(resetState: false)
+            if preservesExistingWaveform,
+               !waveformPresentationStore.state.peaks.isEmpty,
+               case .loaded = waveformPresentationStore.state.loadState {
+                logAutomation(
+                    "nle_multisource_waveform_placeholder_skipped",
+                    fields: [
+                        "reason": .string(reason),
+                        "clip_count": .int(clipCount),
+                        "peak_count": .int(waveformPresentationStore.state.peaks.count),
+                        "status": .string("reused_existing_peaks")
+                    ]
+                )
+                return
+            }
             let requestID = UUID()
             waveformRequestID = requestID
             waveformProgressApplicationState.reset(for: requestID)
@@ -1377,7 +1412,6 @@ extension ContentViewModel {
                 let elapsedMS = Int(
                     (DispatchTime.now().uptimeNanoseconds - gateStartedAt) / 1_000_000
                 )
-                self.deferredWaveformStartTask = nil
                 self.logAutomation(
                     "nle_multisource_waveform_background_gate_released",
                     fields: self.fieldsWithProjectOpenTrace([
@@ -1388,9 +1422,122 @@ extension ContentViewModel {
                         "interaction_active": .bool(
                             BackgroundAnalysisInteractionGate.shared.isInteractionActive
                         ),
-                        "status": .string("background_start")
+                        "status": .string("project_cache_restore_or_extraction_start")
                     ], context: projectOpenTraceContext)
                 )
+
+                // The exact project cache can contain more than 160k peaks.
+                // Reading, hashing, decoding and building its multi-resolution
+                // render cache used to happen synchronously during project open,
+                // blocking UIKit before the owner's first drag. Do every costly
+                // step on a detached utility executor, then re-check interaction
+                // idleness and request identity before the sub-millisecond apply.
+                if let projectURL = self.loadedAISSProjectURL,
+                   let cacheKey,
+                   !cacheKey.isEmpty {
+                    let sourceID = self.loadedMediaRuntimeOverrides?.waveformSourceID
+                        ?? "nle_multisource_composition"
+                    let durationHint = self.videoState.duration > 0
+                        ? self.videoState.duration
+                        : nil
+                    let fps = self.videoState.fps
+                    self.logAutomation(
+                        "project_waveform_peak_asset_restore_started",
+                        fields: self.fieldsWithProjectOpenTrace([
+                            "project": .string(projectURL.lastPathComponent),
+                            "filename": .string(sourceID),
+                            "fingerprint_digest": .string(
+                                AISSProjectWaveformPeakAssetStore.fingerprintDigest(cacheKey)
+                            ),
+                            "fingerprint_length": .int(cacheKey.count),
+                            "task_priority": .string("utility"),
+                            "status": .string("background_prepare")
+                        ], context: projectOpenTraceContext)
+                    )
+                    let preparation = await Self.prepareProjectBundledWaveformRestore(
+                        projectURL: projectURL,
+                        fingerprint: cacheKey,
+                        sourceID: sourceID,
+                        requestID: placeholderRequestID,
+                        durationHint: durationHint,
+                        fps: fps
+                    )
+                    await BackgroundAnalysisInteractionGate.shared
+                        .waitUntilInteractionHasBeenIdle(
+                            forNanoseconds:
+                                ProjectOpenWaveformGatePolicy.interactionIdleSettleNanoseconds
+                        )
+                    guard !Task.isCancelled,
+                          self.waveformRequestID == placeholderRequestID,
+                          self.nleMultisourceCompositionGeneration == generation,
+                          self.player?.currentItem === playerItem,
+                          self.loadedAISSProjectURL?.standardizedFileURL
+                            == projectURL.standardizedFileURL,
+                          self.loadedMediaRuntimeOverrides?.waveformCacheKey == cacheKey else {
+                        return
+                    }
+
+                    let commonFields: [String: AutomationLogValue] = [
+                        "project": .string(projectURL.lastPathComponent),
+                        "filename": .string(sourceID),
+                        "fingerprint_digest": .string(
+                            AISSProjectWaveformPeakAssetStore.fingerprintDigest(cacheKey)
+                        ),
+                        "fingerprint_length": .int(cacheKey.count)
+                    ]
+                    switch preparation {
+                    case .restored(
+                        let result,
+                        let peakCount,
+                        let restoreElapsedMilliseconds
+                    ):
+                        let applyStartedAt = ProcessInfo.processInfo.systemUptime
+                        self.applyWaveformLoadResult(result, filename: sourceID)
+                        let applyElapsedMilliseconds = Int(
+                            max(
+                                0,
+                                ProcessInfo.processInfo.systemUptime - applyStartedAt
+                            ) * 1_000
+                        )
+                        self.deferredWaveformStartTask = nil
+                        self.logAutomation(
+                            "project_waveform_peak_asset_restored",
+                            fields: self.fieldsWithProjectOpenTrace(
+                                commonFields.merging([
+                                    "peak_count": .int(peakCount),
+                                    "restore_background_elapsed_ms":
+                                        .int(restoreElapsedMilliseconds),
+                                    "main_actor_apply_elapsed_ms":
+                                        .int(applyElapsedMilliseconds),
+                                    "extraction_scheduled": .bool(false),
+                                    "status": .string("ok")
+                                ]) { _, new in new },
+                                context: projectOpenTraceContext
+                            )
+                        )
+                        return
+                    case .miss(let reason, let restoreElapsedMilliseconds):
+                        if reason == "cancelled" {
+                            return
+                        }
+                        if reason != "manifest_missing" {
+                            self.logAutomation(
+                                "project_waveform_peak_asset_fallback",
+                                fields: self.fieldsWithProjectOpenTrace(
+                                    commonFields.merging([
+                                        "reason": .string(reason),
+                                        "restore_background_elapsed_ms":
+                                            .int(restoreElapsedMilliseconds),
+                                        "status": .string("extraction_fallback")
+                                    ]) { _, new in new },
+                                    context: projectOpenTraceContext
+                                )
+                            )
+                        }
+                    }
+                }
+
+                self.deferredWaveformStartTask = nil
                 self.reloadWaveformAndSpeechRegionsForNLEMultisourceComposition(
                     reason: reason,
                     cacheKey: cacheKey,
@@ -1741,6 +1888,18 @@ extension ContentViewModel {
         return WaveformAsyncLoader.canonicalMediaCacheKey(for: url)
     }
 
+    /// The fingerprint must describe the peaks currently presented. A restored
+    /// NLE composition uses the exact clip/source/timeline cache key, while a
+    /// direct single-source project keeps the canonical file identity.
+    func currentProjectWaveformFingerprint() -> String? {
+        if loadedMediaRuntimeOverrides?.waveformSourceID == "nle_multisource_composition",
+           let cacheKey = loadedMediaRuntimeOverrides?.waveformCacheKey,
+           !cacheKey.isEmpty {
+            return cacheKey
+        }
+        return canonicalMediaWaveformFingerprint()
+    }
+
     /// Exports the resident canonical source waveform peaks into the project
     /// assets (rev430 atomic D) so a reopen restores the waveform without
     /// re-decoding. No-op when there are no resident peaks or no canonical single
@@ -1751,7 +1910,7 @@ extension ContentViewModel {
         let duration = waveformCache.descriptor.duration > 0
             ? waveformCache.descriptor.duration
             : videoState.durationFrameTime
-        let fingerprint = canonicalMediaWaveformFingerprint()
+        let fingerprint = currentProjectWaveformFingerprint()
         guard !peaks.isEmpty, duration > 0, let fingerprint, !fingerprint.isEmpty else {
             logAutomation(
                 "project_waveform_peak_asset_save_skipped",
@@ -1787,6 +1946,51 @@ extension ContentViewModel {
         )
     }
 
+    /// Persists a completed cold decode without waiting for a later edit-driven
+    /// autosave. The immutable peak snapshot and exact presentation fingerprint
+    /// are captured on MainActor; encoding, hashing and atomic writes stay off
+    /// the interaction path.
+    func scheduleProjectBundledWaveformPeakSaveAfterLoad(
+        peaks: [Float],
+        duration: TimeInterval,
+        filename: String
+    ) {
+        guard !peaks.isEmpty,
+              duration > 0,
+              let projectURL = loadedAISSProjectURL,
+              let fingerprint = currentProjectWaveformFingerprint(),
+              !fingerprint.isEmpty else {
+            return
+        }
+        let projectName = projectURL.lastPathComponent
+        Task.detached(priority: .utility) {
+            let started = ProcessInfo.processInfo.systemUptime
+            let saved = AISSProjectWaveformPeakAssetStore.save(
+                peaks: peaks,
+                duration: duration,
+                canonicalMediaFingerprint: fingerprint,
+                projectURL: projectURL
+            )
+            AutomationLogger.shared.log(
+                "project_waveform_peak_asset_background_saved",
+                fields: [
+                    "saved": .bool(saved),
+                    "project": .string(projectName),
+                    "filename": .string(filename),
+                    "peak_count": .int(peaks.count),
+                    "fingerprint_digest": .string(
+                        AISSProjectWaveformPeakAssetStore.fingerprintDigest(fingerprint)
+                    ),
+                    "fingerprint_length": .int(fingerprint.count),
+                    "elapsed_ms": .double(
+                        max(0, ProcessInfo.processInfo.systemUptime - started) * 1_000
+                    ),
+                    "status": .string(saved ? "ok" : "encode_or_write_failed")
+                ]
+            )
+        }
+    }
+
     /// Restores the project-bundled canonical waveform (if valid) directly into
     /// the presentation, proving a zero-extraction fast path on reopen. Returns
     /// `false` — leaving the normal extraction path to run — when no project is
@@ -1794,8 +1998,27 @@ extension ContentViewModel {
     /// stale / corrupt (fail-closed).
     @discardableResult
     func restoreProjectBundledWaveformPeaksIfPossible(url: URL, requestID: UUID) -> Bool {
+        guard let fingerprint = WaveformAsyncLoader.canonicalMediaCacheKey(for: url),
+              !fingerprint.isEmpty else {
+            return false
+        }
+        return restoreProjectBundledWaveformPeaksIfPossible(
+            fingerprint: fingerprint,
+            sourceID: AutomationLogger.pathTail(url),
+            requestID: requestID
+        )
+    }
+
+    /// Restores an exact project waveform for either a canonical file or an NLE
+    /// composition signature. A clip/source/timeline mismatch fails closed and
+    /// leaves the caller on the existing extraction path.
+    @discardableResult
+    func restoreProjectBundledWaveformPeaksIfPossible(
+        fingerprint: String,
+        sourceID: String,
+        requestID: UUID
+    ) -> Bool {
         guard let projectURL = loadedAISSProjectURL,
-              let fingerprint = WaveformAsyncLoader.canonicalMediaCacheKey(for: url),
               !fingerprint.isEmpty else {
             return false
         }
@@ -1805,7 +2028,7 @@ extension ContentViewModel {
         )
         let digestFields: [String: AutomationLogValue] = [
             "project": .string(projectURL.lastPathComponent),
-            "filename": .string(AutomationLogger.pathTail(url)),
+            "filename": .string(sourceID),
             "fingerprint_digest": .string(
                 AISSProjectWaveformPeakAssetStore.fingerprintDigest(fingerprint)
             ),
@@ -1815,7 +2038,7 @@ extension ContentViewModel {
         case .restored(let waveform):
             let result = WaveformAsyncLoader.makeResult(
                 requestID: requestID,
-                sourceID: url.lastPathComponent,
+                sourceID: sourceID,
                 durationHint: videoState.duration > 0 ? videoState.duration : nil,
                 fps: videoState.fps,
                 waveform: waveform,
@@ -1823,7 +2046,7 @@ extension ContentViewModel {
                 cacheHit: true,
                 cacheSource: "project_bundle"
             )
-            applyWaveformLoadResult(result, filename: AutomationLogger.pathTail(url))
+            applyWaveformLoadResult(result, filename: sourceID)
             logAutomation(
                 "project_waveform_peak_asset_restored",
                 fields: digestFields.merging([
@@ -1846,6 +2069,78 @@ extension ContentViewModel {
                 )
             }
             return false
+        }
+    }
+
+    /// Performs every expensive project-bundle restore step away from
+    /// MainActor. The caller owns interaction gating and exact request/project
+    /// validation before publishing the prepared result.
+    nonisolated static func prepareProjectBundledWaveformRestore(
+        projectURL: URL,
+        fingerprint: String,
+        sourceID: String,
+        requestID: UUID,
+        durationHint: TimeInterval?,
+        fps: Double
+    ) async -> ProjectBundledWaveformRestorePreparation {
+        let task = Task.detached(priority: .utility) {
+            () -> ProjectBundledWaveformRestorePreparation in
+            let startedAt = ProcessInfo.processInfo.systemUptime
+            guard !Task.isCancelled else {
+                return .miss(reason: "cancelled", elapsedMilliseconds: 0)
+            }
+            let outcome = AISSProjectWaveformPeakAssetStore.restore(
+                projectURL: projectURL,
+                expectedFingerprint: fingerprint
+            )
+            let elapsedMilliseconds: () -> Int = {
+                Int(
+                    max(
+                        0,
+                        ProcessInfo.processInfo.systemUptime - startedAt
+                    ) * 1_000
+                )
+            }
+            guard !Task.isCancelled else {
+                return .miss(
+                    reason: "cancelled",
+                    elapsedMilliseconds: elapsedMilliseconds()
+                )
+            }
+            switch outcome {
+            case .restored(let waveform):
+                let result = WaveformAsyncLoader.makeResult(
+                    requestID: requestID,
+                    sourceID: sourceID,
+                    durationHint: durationHint,
+                    fps: fps,
+                    waveform: waveform,
+                    elapsedMilliseconds: elapsedMilliseconds(),
+                    cacheHit: true,
+                    cacheSource: "project_bundle"
+                )
+                guard !Task.isCancelled else {
+                    return .miss(
+                        reason: "cancelled",
+                        elapsedMilliseconds: elapsedMilliseconds()
+                    )
+                }
+                return .restored(
+                    result: result,
+                    peakCount: waveform.waveform.count,
+                    elapsedMilliseconds: elapsedMilliseconds()
+                )
+            case .miss(let reason):
+                return .miss(
+                    reason: reason,
+                    elapsedMilliseconds: elapsedMilliseconds()
+                )
+            }
+        }
+        return await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
         }
     }
 }

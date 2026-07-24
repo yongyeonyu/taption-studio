@@ -6,15 +6,17 @@
 
 ## 측정 계약
 
-- 기준 소스: `7e30a8e71eac2af514847147e82e0c55597b8961`
-- 설치 앱: `01.04.38 (470)`
+- 기존 전체 성능 기준 소스: `7e30a8e71eac2af514847147e82e0c55597b8961`
+- 기존 전체 성능 설치 앱: `01.04.38 (470)`
+- 최신 프로젝트 열기 후보: `1ef7180e8bcef9f5b6bcd203d519b0693ee089a0`
+  기반 작업 트리, `01.05.01 (533)`
 - 기기: iPad Pro 12.9-inch 6세대 (`iPad14,6`), iPadOS `26.5.2`
 - 화면: 최대 `120 Hz`, 가로 `1366 × 1024`
 - fixture: `taption-perf-30m.mp4`, 30분, 자막 1,000개
 - 클립 편집 fixture: 단일 비디오 트랙, 클립 300개, 자막 1,000개
 - 프로젝트 열기 fixture:
   `How-to-Filter-Your-Ideal-Type-A-Married-Person-s-Guide`, Photos 영상
-  28분 12초, 101,555프레임, 자막 1,000개
+  28분 12초, 프로젝트 모델 101,555프레임, 현재 원본 자막 643개
 - 프로젝트 열기 비교: `01.04.42 (474)` 기준선 대
   `01.04.43 (475)` 후보. 후보는 `22062d8c5423a74673e372dbf6e2141bd345b66b`
   기반 작업 트리에서 측정했다.
@@ -34,6 +36,9 @@
 | 기능 | 현재 채택 알고리즘·함수 | 최고 지연·p95 | 최고 기록 |
 | --- | --- | ---: | --- |
 | Photos 기반 대형 프로젝트 열기 | `scheduleProjectOpenWaveformLoadAfterPlayerReady` + `ProjectOpenWaveformGatePolicy`로 AVPlayer 준비를 먼저 끝내고, 파형 추출은 bounded gate 뒤 `.utility` 작업으로 실행 | **플레이어 준비 983 ms** | `01.04.43`; 직전 13,247 ms 대비 92.6% 단축. 프로젝트 셸 94 ms, 자막 retained surface 267 ms, media attach 735 ms |
+| 동일 NLE 프로젝트 재열기 파형 | 정확한 `nleMultisourceWaveformCacheKey` + player-ready/interaction-idle gate + `prepareProjectBundledWaveformRestore` detached utility 준비 + bounded MainActor apply | **164 ms background / 2 ms apply** | `01.05.01`; 162,488 peaks, 재추출 0회. 파형보다 첫 입력을 우선하며 첫 drag p95 4.814 ms |
+| 일반 모드 실제 timeline drag | retained `CALayer` + 공유 frame/display 경로 + 파형 복원의 first-input exclusion | **4.814 ms p95** | `01.05.01`; 원본 프로젝트 첫 drag 프레임 48,083→48,195, 반복 5.057 ms, 모두 120Hz 예산 통과 |
+| 소프트 키보드 자막 편집 중 실제 timeline drag | 키보드 first responder를 유지한 `editor_text_editing` 공유 drag 경로 | **5.840 ms p95** | `01.05.00`; 두 번 측정 5.867/5.840 ms, 모두 120Hz 예산 통과 |
 | 0~100% 줌 scrub 스케줄링 | 공유 overlay의 retained `CALayer` + `TimelineRenderClock` + `TimelineScrubSeekCoalescer` + 배치 `AutomationLogger` | **4.660 ms** | `01.04.28`, 모델 경로 44/44 단계 PASS. 수치는 input→다음 display-link callback이며 화면 표시 완료 지연이 아님 |
 | 0% 줌 scrub 스케줄링 | 위 공유 retained 플레이헤드 경로 | **4.610 ms** | `01.04.27`; 표시 완료가 아닌 scheduler 기록 |
 | 0~100% 뷰포트 pan 계산 | `SubtitleSegmentMaterializationWindowCache.resolve`의 방향 편향 retained window + `TimelineViewportLayout` | **0.000833 ms** | `01.04.37`; 기존 계산 0.107750 ms 대비 99.227% 단축, window 변경 275→61 |
@@ -53,6 +58,75 @@
 `DirectPlacementIndex`로 배치한다. 결과가 이미 시간순이면 전체 정렬을
 생략한다. 모호한 topology만 정확성 보존용 `SourceClipIntervalIndex`
 fallback을 사용한다.
+
+## 01.05.01 `How-to-Filter` 첫 드래그 실기기 실행
+
+물리 iPad Pro 12.9-inch 6세대, iPadOS `26.5.2`, 앱 `01.05.01 (533)`에서
+관리 프로젝트 브라우저의 원본 프로젝트를 두 번 열었다. XCUI는 프로젝트
+행 tap 반환 직후 추가 접근성 조회 없이 첫 drag를 요청했고, 새 회귀
+assertion은 그 첫 gesture 자체가 저장 프레임을 바꾸지 않으면 실패한다.
+
+| 지표 | 실행 1 | 실행 2 | 판정 |
+| --- | ---: | ---: | --- |
+| 첫 drag 전 저장 프레임 | 48,083 | 48,083 | 동일 원본 기준 |
+| 첫 drag 후 프레임 | **48,195** | **48,195** | 첫 gesture 소비 PASS |
+| touch move→visual p95 | **4.814 ms** | **5.057 ms** | 둘 다 8.333 ms 이내 |
+| touch move→visual max | 5.347 ms | 5.552 ms | 둘 다 8.333 ms 이내 |
+| touch sample rate | 114.281 Hz | 117.651 Hz | 합성 XCUI 표본; display target은 120 Hz |
+| project-open main-actor sample p95 | **288.754 ms** | 290.029 ms | 직전 344.620 ms 대비 최고 표본 16.2% 단축 |
+| 프로젝트 파형 background 준비 | 164 ms | 168 ms | drag 종료 뒤 연속 idle 확인 후 시작 |
+| 프로젝트 파형 MainActor apply | 2 ms | **1 ms** | bounded publish |
+| 프로젝트 파형 재추출 | 0회 | 0회 | exact 162,488 peaks 재사용 |
+
+파형 bundle의 파일 읽기, SHA-256, binary decode와 8단계 render cache 생성은
+모두 detached `.utility` executor에서 수행한다. 결과는 player item,
+project URL, composition fingerprint, generation, waveform request ID를
+다시 확인한 뒤 MainActor에서 적용한다. 실행 2에서 첫 drag 종료 시각은
+`19:47:35.613Z`, 파형 준비 시작은 `19:47:36.484Z`로, 750 ms 연속 idle
+gate를 지나기 전에는 cache 작업이 첫 입력과 겹치지 않았다.
+
+## 01.05.00 `How-to-Filter` 프로젝트 실기기 실행
+
+물리 iPad Pro 12.9-inch 6세대, iPadOS `26.5.2`, 앱 `01.05.00 (532)`에서
+관리 프로젝트 브라우저의 원본 이름을 정확히 일치시켜 실행했다. 복사본은
+측정 대상에서 제외했다.
+
+### 프로젝트 열기·파형
+
+| 지표 | 최초 실행 | 재실행 | 결과 |
+| --- | ---: | ---: | --- |
+| 프로젝트 행 touch→셸·자막 첫 표시 | 74 ms | 64 ms | 즉시 편집 shell 유지 |
+| touch→Photos 영상 attach | 649 ms | 520 ms | 19.9% 단축 |
+| touch→NLE player ready | 918 ms | 1,470 ms | 재실행 표본은 552 ms 느림; 파형 승자 판정과 분리 |
+| touch→파형 전체 ready | 34,376 ms | **664 ms** | **98.1% 단축, 후보 채택** |
+| 파형 load 자체 | 31,094 ms, 추출 | **0 ms, 프로젝트 asset 복원** | 162,488 peaks |
+| 프로젝트 asset 백그라운드 저장 | 245 ms | 불필요 | 편집·재생 경로와 분리된 `.utility` 작업 |
+| main actor 첫 resume delay | 506.855 ms | **30.271 ms** | 94.0% 단축 |
+
+최초 실행은 영상·자막·드래그를 먼저 활성화하고 파형을 background에서
+추출한다. 추출 완료 후 exact NLE composition fingerprint와 peaks를
+프로젝트 자산에 저장한다. 재실행은 이 자산을 즉시 복원하며 composition
+rebuild가 시작되어도 기존 peaks를 지우지 않는다. 클립 trim·cut·이동처럼
+composition signature가 달라지면 fingerprint가 달라져 오래된 peaks를
+재사용하지 않는다.
+
+### 편집 모드 실제 드래그
+
+앱의 `input_touch_trackpad_drag_summary`에서 touch move→다음 retained
+visual update를 측정했다. XCTest 전체 action 시간은 XCUI 이벤트 합성과
+접근성 snapshot 비용을 포함하므로 120Hz 판정값으로 사용하지 않는다.
+
+| 모드 | 실행 결과 | p50 | p95 | max | 120Hz 판정 |
+| --- | --- | ---: | ---: | ---: | --- |
+| 일반 | 1/1 PASS | 3.150 ms | **5.813 ms** | 6.375 ms | PASS |
+| 자막 편집 + 소프트 키보드, drag 1 | 1/1 PASS의 첫 gesture | 4.609 ms | **5.867 ms** | 6.280 ms | PASS |
+| 자막 편집 + 소프트 키보드, drag 2 | 1/1 PASS의 둘째 gesture | 4.973 ms | **5.840 ms** | 5.991 ms | PASS |
+| 자막 편집 + 외부 키보드 | 테스트 본문 실행 후 전제 FAIL | — | — | — | 실기기에 외부 키보드가 없어 측정 불가 |
+
+외부 키보드 실행에서는 자막 편집과 text first responder까지 정상
+진입했지만 실제 소프트 키보드 높이 `498 pt`가 표시됐다. 강제 레이아웃이나
+가짜 hardware flag를 사용하지 않는 fail-closed 계약에 따라 성능값을
+생성하지 않았다.
 
 ## 이번 실행과 직전 결과 비교
 
@@ -175,6 +249,8 @@ XCUI 탐지 지연은 제품 로그의 94~983 ms 준비 시간보다 훨씬 크�
 
 | 패배한 방법 | 관측 결과 | 결론 |
 | --- | --- | --- |
+| 동일 NLE composition을 프로젝트 재열기마다 다시 추출 | 28분 원본에서 162,488 peaks 생성 31,094 ms, touch→파형 ready 34,376 ms | exact composition fingerprint의 project-bundled peaks를 최초 완료 시 background 저장하고 재열기에서 복원한다. |
+| `scheduleNLEMultisourcePlayerRebuild` 진입 시 project bundle을 MainActor에서 동기 읽기·해시·decode·render-cache 생성 | 파형은 touch 후 664 ms에 표시됐지만 project-open main-actor p95 344.620 ms, 첫 drag p95 5.813 ms. `waveform_loaded elapsed_ms=0`은 준비 비용을 측정하지 않은 잘못된 계측 경계였다. | 파형의 조기 표시보다 첫 입력을 우선한다. player-ready/interaction-idle 뒤 detached 준비하고 MainActor에는 검증된 결과만 한 번 적용한다. |
 | Photos 기반 28분 영상을 AVPlayer에 연결하는 즉시 같은 asset의 전체 파형 추출을 `.userInitiated`로 시작 | `How-to-Filter`에서 탭→player ready 13,247 ms. 파형은 탭 후 685 ms에 시작해 player 준비와 약 12.6초 동안 경쟁 | player ready를 먼저 통과시키고 파형은 bounded gate 뒤 `.utility`로 실행한다. |
 | 프로젝트 열기 성능을 XCUI 접근성 element 탐지 시간만으로 판정 | 앱 trace는 셸 94 ms·player ready 983 ms였지만 XCUI element 탐지는 13~20초 | 앱 내부 render/media 이벤트와 XCUI snapshot 비용을 분리한다. |
 
@@ -216,6 +292,22 @@ XCUI 탐지 지연은 제품 로그의 94~983 ms 준비 시간보다 훨씬 크�
 
 ## 증거 파일
 
+- `01.05.01` 162,488-peak MainActor 비차단 집중 XCTest 1/1:
+  `ios/Reports/BetaDeviceTest/20260725-howto-first-drag-010501-unit/result.xcresult`
+- `01.05.01` 원본 프로젝트 첫 drag 실행 1:
+  `ios/Reports/BetaDeviceTest/20260725-howto-first-drag-010501-ui/`
+- `01.05.01` 원본 프로젝트 첫 drag 실행 2:
+  `ios/Reports/BetaDeviceTest/20260725-howto-first-drag-010501-ui-repeat/`
+- `01.05.00` 최초 추출·프로젝트 asset 저장:
+  `ios/Reports/BetaDeviceTest/20260725-howto-waveform-cache-seed-010500/`
+- `01.05.00` 일반 모드 warm-cache drag:
+  `ios/Reports/BetaDeviceTest/20260725-howto-normal-warm-010500/`
+- `01.05.00` 소프트 키보드 편집 모드 drag:
+  `ios/Reports/BetaDeviceTest/20260725-howto-software-keyboard-warm-v2-010500/`
+- `01.05.00` 외부 키보드 전제 실패:
+  `ios/Reports/BetaDeviceTest/20260725-howto-external-keyboard-warm-010500/`
+- `01.05.00` exact fingerprint 집중 XCTest 2/2:
+  `ios/Reports/TestResults/20260725-waveform-project-cache-focused-010500/results.xcresult`
 - `How-to-Filter` 기준선 XCUI:
   `ios/Reports/TestResults/how-to-filter-project-open-baseline-010442.xcresult`
 - `How-to-Filter` 채택 후보 XCUI:
