@@ -1,8 +1,16 @@
-# Taption 01.04.52 (484)
+# Taption 01.04.53 (485)
 
-- Release app version: `01.04.52`
-- Document version: `01.04.52-ios`
-- App build number: `484`
+- Release app version: `01.04.53`
+- Document version: `01.04.53-ios`
+- App build number: `485`
+
+## NLE clip-split media ownership
+
+- Moves the pure-split identity classifier, zero-rebuild media finalization and
+  compact waveform cache diagnostics into
+  `ContentViewModel+NLEClipSplitMedia.swift`.
+- Preserves direct player/waveform reuse for proven pure splits and fail-closed
+  composition routing for trim, reorder, gap, overlap and multi-source edits.
 
 ## NLE composition rebuild ownership
 
@@ -317,9 +325,14 @@
 
 ## Validation
 
-- The current `01.04.52 (484)` candidate is installed on the connected iPad Pro
+- The current `01.04.53 (485)` candidate is installed on the connected iPad Pro
   12.9-inch (6th generation), iPadOS 26.5.2. Its uncommitted source parent is
-  main commit `2cdf55e63b661d874439eeb9a02d060e7a4b8628`.
+  main commit `ea7a21b6d3975cdd2b35a52666936fb6843a1778`.
+- The physical-iPad clip-split media ownership suite passes `16/16` with no
+  failures or skips. It covers classifier true/false cases, zero-rebuild
+  player/waveform reuse, direct-source project reopen and fail-closed
+  composition fallback; the result is
+  `ios/Reports/TestResults/nle-clip-split-media-owner-ipad-010453-r2.xcresult`.
 - The physical-iPad composition rebuild ownership suite passes `18/18`
   with no failures or skips. It covers missing-player recovery, in-flight
   request coalescing, ready-composition reuse and all multisource composition

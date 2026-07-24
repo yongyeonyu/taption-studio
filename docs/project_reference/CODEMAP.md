@@ -32,8 +32,10 @@
   - composition playback recovery, readiness probes and request cleanup
 - `ios/Taption/UI/Release/ContentViewModel+NLECompositionRebuild.swift`
   - request coalescing, detached composition build and MainActor player apply
+- `ios/Taption/UI/Release/ContentViewModel+NLEClipSplitMedia.swift`
+  - pure-split identity, zero-rebuild media finalization and fail-closed routing
 - `ios/Taption/UI/Release/ContentViewModel+NLERuntimeMedia.swift`
-  - Photos reattachment, clip-split media finalization and direct-source recovery
+  - Photos reattachment and direct-source project-open recovery
 - `ios/Taption/Core/Release/Media/WaveformAsyncLoader.swift`
 - `ios/Taption/Core/Release/Media/WaveformSpeechRegionAsyncLoader.swift`
   - source-space waveform/VAD extraction, memory/disk cache, and cache-source
