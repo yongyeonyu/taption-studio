@@ -1,8 +1,15 @@
-# Taption 01.04.60 (492)
+# Taption 01.04.61 (493)
 
-- Release app version: `01.04.60`
-- Document version: `01.04.60-ios`
-- App build number: `492`
+- Release app version: `01.04.61`
+- Document version: `01.04.61-ios`
+- App build number: `493`
+
+## NLE clip-movement ownership
+
+- Moves selected adjacent movement and direct drag/drop reordering into
+  `ContentViewModel+NLEClipMovement.swift`.
+- Preserves source-aware subtitle/VAD remapping, selection, one undo/save
+  commit, exact seek and multisource player rebuild behavior.
 
 ## NLE clip-trimming ownership
 
@@ -381,9 +388,14 @@
 
 ## Validation
 
-- The current `01.04.60 (492)` candidate is installed on the connected iPad Pro
+- The current `01.04.61 (493)` candidate is installed on the connected iPad Pro
   12.9-inch (6th generation), iPadOS 26.5.2. Its uncommitted source parent is
-  main commit `f5cf930190bc6e80cbd44851a6bb8f943ddcf9a4`.
+  main commit `4cceb9d405d3850c60e1ff57cc6b1365ac55b1f9`.
+- The physical-iPad clip-movement ownership suite passes `9/9` with no failures
+  or skips. It covers adjacent and multi-index movement, direct drag/drop,
+  subtitle/VAD remapping, cross-boundary subtitle splitting, undo restoration
+  and movement visual/drop policies; the result is
+  `ios/Reports/TestResults/nle-clip-movement-owner-ipad-010461.xcresult`.
 - The physical-iPad clip-trimming ownership suite passes `8/8` with no failures
   or skips. It covers leading/trailing shorten and lengthen, subtitle/playhead
   magnetic snap, VAD ripple and undo/redo playhead preservation; the result is
