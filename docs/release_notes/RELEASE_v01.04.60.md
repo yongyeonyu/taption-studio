@@ -1,8 +1,16 @@
-# Taption 01.04.59 (491)
+# Taption 01.04.60 (492)
 
-- Release app version: `01.04.59`
-- Document version: `01.04.59-ios`
-- App build number: `491`
+- Release app version: `01.04.60`
+- Document version: `01.04.60-ios`
+- App build number: `492`
+
+## NLE clip-trimming ownership
+
+- Moves selected-clip leading/trailing shorten and lengthen commits, magnetic
+  boundary resolution and source-to-timeline frame conversion into
+  `ContentViewModel+NLEClipTrimming.swift`.
+- Preserves subtitle/VAD ripple, undo registration, exact seek, player rebuild
+  and subtitle/cut/playhead/speech-edge snapping.
 
 ## NLE timeline range-cleanup ownership
 
@@ -373,9 +381,13 @@
 
 ## Validation
 
-- The current `01.04.59 (491)` candidate is installed on the connected iPad Pro
+- The current `01.04.60 (492)` candidate is installed on the connected iPad Pro
   12.9-inch (6th generation), iPadOS 26.5.2. Its uncommitted source parent is
-  main commit `f6756a69f8122f7d3a1fb7d25fdfee3ee03a86dd`.
+  main commit `f5cf930190bc6e80cbd44851a6bb8f943ddcf9a4`.
+- The physical-iPad clip-trimming ownership suite passes `8/8` with no failures
+  or skips. It covers leading/trailing shorten and lengthen, subtitle/playhead
+  magnetic snap, VAD ripple and undo/redo playhead preservation; the result is
+  `ios/Reports/TestResults/nle-clip-trimming-owner-ipad-010460.xcresult`.
 - The physical-iPad timeline range-cleanup ownership suite passes `6/6` with
   no failures or skips. It covers clip deletion, crossing subtitle/VAD ranges,
   repeated delete/undo frame stability, leading/trailing ripple trim and VAD

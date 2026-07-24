@@ -102,8 +102,10 @@
   - source-aware VAD remapping across clip topology changes and cut splitting
 - `ios/Taption/UI/Release/ContentViewModel+NLETimelineRangeCleanup.swift`
   - frame-exact subtitle and VAD cleanup for range deletion and ripple trim
+- `ios/Taption/UI/Release/ContentViewModel+NLEClipTrimming.swift`
+  - leading/trailing clip trim commits, boundary snapping and frame conversion
 - `ios/Taption/UI/Release/ContentViewModel+NLETimelineEditing.swift`
-  - trim/gap-snap commits, selected-gap cleanup and edit snapshots
+  - gap-snap commits, selected-gap cleanup and edit snapshots
 - `ios/Taption/UI/Release/ContentViewModel+SubtitleEdit.swift`
 - `ios/Taption/UI/Release/ContentViewModel+SubtitleDrag.swift`
 - `ios/Taption/UI/Release/ContentViewModel+SubtitleMerge.swift`
