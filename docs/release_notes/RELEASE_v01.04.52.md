@@ -1,8 +1,16 @@
-# Taption 01.04.51 (483)
+# Taption 01.04.52 (484)
 
-- Release app version: `01.04.51`
-- Document version: `01.04.51-ios`
-- App build number: `483`
+- Release app version: `01.04.52`
+- Document version: `01.04.52-ios`
+- App build number: `484`
+
+## NLE composition rebuild ownership
+
+- Moves request coalescing, detached AVComposition construction and MainActor
+  player/waveform application into
+  `ContentViewModel+NLECompositionRebuild.swift`.
+- Preserves cache readiness checks, generation cancellation, playback request
+  continuation, exact seeking and automation diagnostics.
 
 ## NLE composition playback ownership
 
@@ -309,14 +317,14 @@
 
 ## Validation
 
-- The current `01.04.51 (483)` candidate is installed on the connected iPad Pro
+- The current `01.04.52 (484)` candidate is installed on the connected iPad Pro
   12.9-inch (6th generation), iPadOS 26.5.2. Its uncommitted source parent is
-  main commit `2acdb118c0a465714cc307f6f59d01c8c2c5bf16`.
-- The physical-iPad composition playback ownership suite passes `18/18`
+  main commit `2cdf55e63b661d874439eeb9a02d060e7a4b8628`.
+- The physical-iPad composition rebuild ownership suite passes `18/18`
   with no failures or skips. It covers missing-player recovery, in-flight
   request coalescing, ready-composition reuse and all multisource composition
   builder cases; the result is
-  `ios/Reports/TestResults/nle-composition-playback-owner-ipad-010451.xcresult`.
+  `ios/Reports/TestResults/nle-composition-rebuild-owner-ipad-010452-r2.xcresult`.
 - Version validation and the generic iOS build pass. The deleted local
   30-minute / 1,000-cue fixture is not present, so its fixture check was not
   rerun. The final playback-only fixed-center, direct-touch,
