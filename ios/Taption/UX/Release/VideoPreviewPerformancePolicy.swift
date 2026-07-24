@@ -101,6 +101,10 @@ nonisolated enum ProjectOpenWaveformGatePolicy {
     // of a cold full-media audio decode. The extraction remains bounded by the
     // fail-open timeout and starts automatically after this short launch grace.
     static let postPlayerReadySettleNanoseconds: UInt64 = 1_500_000_000
+    // Require a continuous quiet window after that grace. One point-in-time
+    // idle check races the first UIKit touch and can launch the decode after a
+    // drag has already begun.
+    static let interactionIdleSettleNanoseconds: UInt64 = 750_000_000
 
     static func releaseReason(
         status: ProjectOpenWaveformGateStatus,

@@ -36,6 +36,14 @@ extension ContentViewModel {
     /// the video (no crash). Reconnecting moved media (prompt for the original)
     /// is a follow-up gated on the owner's policy decision.
     func loadFCPXMLProject(from url: URL) {
+        let openStartedUptime = ProcessInfo.processInfo.systemUptime
+        let projectOpenTraceContext = currentProjectOpenTraceContext()
+        scheduleProjectOpenMainActorResponsivenessProbe(
+            source: "fcpxml_project_open",
+            scheduledUptime: openStartedUptime,
+            context: projectOpenTraceContext
+        )
+        var phaseStartedUptime = openStartedUptime
         flushAutosaveBackupIfNeeded(reason: SubtitleAutosaveTrigger.importReplace.rawValue)
         let didAccess = url.startAccessingSecurityScopedResource()
         defer {
@@ -43,6 +51,13 @@ extension ContentViewModel {
                 url.stopAccessingSecurityScopedResource()
             }
         }
+        phaseStartedUptime = logProjectOpenMainActorPhase(
+            "autosave_flush_and_security_scope",
+            source: "fcpxml_project_open",
+            phaseStartedUptime: phaseStartedUptime,
+            openStartedUptime: openStartedUptime,
+            context: projectOpenTraceContext
+        )
 #if DEBUG
         fcpxmlOpenParseInvocations = 0
         fcpxmlOpenReconstructInvocations = 0
@@ -57,9 +72,37 @@ extension ContentViewModel {
         // corrupt / cross-generation / foreign / hash-mismatched bundle returns nil
         // and falls through to the canonical parse slow path below (fail-closed).
         if let fastPlan = makeValidatedFrameSidecarOpenPlan(url: url) {
+            phaseStartedUptime = logProjectOpenMainActorPhase(
+                "validated_frame_sidecar_plan",
+                source: "fcpxml_project_open",
+                phaseStartedUptime: phaseStartedUptime,
+                openStartedUptime: openStartedUptime,
+                context: projectOpenTraceContext,
+                fields: [
+                    "fast_path": .bool(true),
+                    "clip_count": .int(fastPlan.clips.count),
+                    "segment_count": .int(fastPlan.importedSubtitles.count)
+                ]
+            )
             applyOpenedFCPXMLProject(fastPlan)
+            _ = logProjectOpenMainActorPhase(
+                "project_apply_returned",
+                source: "fcpxml_project_open",
+                phaseStartedUptime: phaseStartedUptime,
+                openStartedUptime: openStartedUptime,
+                context: projectOpenTraceContext,
+                fields: ["fast_path": .bool(true)]
+            )
             return
         }
+        phaseStartedUptime = logProjectOpenMainActorPhase(
+            "validated_frame_sidecar_plan",
+            source: "fcpxml_project_open",
+            phaseStartedUptime: phaseStartedUptime,
+            openStartedUptime: openStartedUptime,
+            context: projectOpenTraceContext,
+            fields: ["fast_path": .bool(false)]
+        )
 
         guard let xml = try? String(contentsOf: url, encoding: .utf8) else {
             statusMessage = AppUIStrings.projectLoadFailed(url.lastPathComponent)
@@ -73,11 +116,26 @@ extension ContentViewModel {
             )
             return
         }
+        phaseStartedUptime = logProjectOpenMainActorPhase(
+            "canonical_fcpxml_read",
+            source: "fcpxml_project_open",
+            phaseStartedUptime: phaseStartedUptime,
+            openStartedUptime: openStartedUptime,
+            context: projectOpenTraceContext,
+            fields: ["byte_count": .int(xml.utf8.count)]
+        )
 
         let parsed = FinalCutProjectImport.parse(xml)
 #if DEBUG
         fcpxmlOpenParseInvocations += 1
 #endif
+        phaseStartedUptime = logProjectOpenMainActorPhase(
+            "canonical_fcpxml_parse",
+            source: "fcpxml_project_open",
+            phaseStartedUptime: phaseStartedUptime,
+            openStartedUptime: openStartedUptime,
+            context: projectOpenTraceContext
+        )
 
         // Taption-authored projects validate every `<name>.assets` hash before
         // using app-only state. A third-party standalone FCPXML has no manifest
@@ -110,6 +168,17 @@ extension ContentViewModel {
                 ]
             )
         }
+        phaseStartedUptime = logProjectOpenMainActorPhase(
+            "project_asset_validation",
+            source: "fcpxml_project_open",
+            phaseStartedUptime: phaseStartedUptime,
+            openStartedUptime: openStartedUptime,
+            context: projectOpenTraceContext,
+            fields: [
+                "asset_manifest_validated": .bool(assetState != nil),
+                "asset_state_reset": .bool(projectAssetStateWasReset)
+            ]
+        )
         // Prefer the Taption sidecar's authoritative per-clip lineage (the exact
         // source-instance token and real media length) so a saved pure split
         // restores its shared lineage and full-length identity precisely — the
@@ -138,6 +207,17 @@ extension ContentViewModel {
 #if DEBUG
         fcpxmlOpenReconstructInvocations += 1
 #endif
+        phaseStartedUptime = logProjectOpenMainActorPhase(
+            "canonical_timeline_reconstruct",
+            source: "fcpxml_project_open",
+            phaseStartedUptime: phaseStartedUptime,
+            openStartedUptime: openStartedUptime,
+            context: projectOpenTraceContext,
+            fields: [
+                "clip_count": .int(reconstructed.clips.count),
+                "segment_count": .int(reconstructed.subtitles.count)
+            ]
+        )
         let fps = FrameClockSync.normalizeFPS(parsed.fps)
         let canonicalSRTURL = TaptionFCPXMLProjectWriter.srtSidecarURL(for: url)
         let canonicalSubtitles: [SubtitleSegment]?
@@ -157,6 +237,17 @@ extension ContentViewModel {
             canonicalSubtitles = nil
             subtitleSource = "fcpxml_titles"
         }
+        phaseStartedUptime = logProjectOpenMainActorPhase(
+            "canonical_subtitle_resolution",
+            source: "fcpxml_project_open",
+            phaseStartedUptime: phaseStartedUptime,
+            openStartedUptime: openStartedUptime,
+            context: projectOpenTraceContext,
+            fields: [
+                "subtitle_source": .string(subtitleSource),
+                "segment_count": .int((canonicalSubtitles ?? reconstructed.subtitles).count)
+            ]
+        )
         applyOpenedFCPXMLProject(
             FCPXMLProjectOpenPlan(
                 url: url,
@@ -170,6 +261,14 @@ extension ContentViewModel {
                 persistsSourceProject: true,
                 isFastPath: false
             )
+        )
+        _ = logProjectOpenMainActorPhase(
+            "project_apply_returned",
+            source: "fcpxml_project_open",
+            phaseStartedUptime: phaseStartedUptime,
+            openStartedUptime: openStartedUptime,
+            context: projectOpenTraceContext,
+            fields: ["fast_path": .bool(false)]
         )
     }
 }

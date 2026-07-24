@@ -118,6 +118,32 @@ nonisolated final class BackgroundAnalysisInteractionGate: @unchecked Sendable {
         }
     }
 
+    /// Waits for a continuous idle window, not merely one idle observation.
+    /// Project-open work can otherwise pass `waitUntilInteractionEnds()` just
+    /// before UIKit delivers the owner's first touch and start a cold decode in
+    /// the middle of that same gesture.
+    func waitUntilInteractionHasBeenIdle(forNanoseconds requiredIdleNanoseconds: UInt64) async {
+        let requiredIdleNanoseconds = max(1, requiredIdleNanoseconds)
+        var idleStartedAt: UInt64?
+        while !Task.isCancelled {
+            if isInteractionActive {
+                idleStartedAt = nil
+            } else {
+                let now = DispatchTime.now().uptimeNanoseconds
+                if let idleStartedAt {
+                    if now >= idleStartedAt,
+                       now - idleStartedAt >= requiredIdleNanoseconds {
+                        return
+                    }
+                } else {
+                    idleStartedAt = now
+                }
+            }
+            await Task.yield()
+            try? await Task.sleep(nanoseconds: 4_000_000)
+        }
+    }
+
     /// Legacy AVAssetReader loops are synchronous background workers. Sleeping
     /// here relinquishes their CPU slice until the gesture ends instead of
     /// spinning or competing with the 120 Hz render path.

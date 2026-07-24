@@ -660,8 +660,10 @@ extension ContentViewModelTests {
         )
 
         var loadedEvents: [[String: AutomationLogValue]] = []
+        var phaseEvents: [[String: AutomationLogValue]] = []
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
             if event == "fcpxml_project_loaded" { loadedEvents.append(fields) }
+            if event == "project_open_main_actor_phase" { phaseEvents.append(fields) }
         })
         model.loadFCPXMLProject(from: url)
 
@@ -671,6 +673,31 @@ extension ContentViewModelTests {
         #expect(model.fcpxmlOpenSRTParseInvocations == 0)
         #expect(loadedEvents.last?["fast_path"] == .bool(true))
         #expect(loadedEvents.last?["subtitle_source"] == .string("canonical_frame_sidecar"))
+        #expect(
+            phaseEvents.contains {
+                $0["phase"] == .string("validated_frame_sidecar_plan")
+                    && $0["fast_path"] == .bool(true)
+            }
+        )
+        #expect(
+            phaseEvents.contains {
+                $0["phase"] == .string("apply_timeline_and_settings")
+                    && $0["thread"] == .string("main")
+            }
+        )
+        #expect(
+            phaseEvents.contains {
+                $0["phase"] == .string("apply_frame_indexes_and_editing_prewarm")
+                    && $0["frame_sidecar_hydrated"] == .bool(true)
+                    && $0["timeline_cache_ready"] == .bool(true)
+            }
+        )
+        #expect(
+            phaseEvents.contains {
+                $0["phase"] == .string("project_apply_returned")
+                    && $0["fast_path"] == .bool(true)
+            }
+        )
 
         // User-visible arrays identical to the canonical slow path.
         #expect(model.subtitles == expected.subtitles)

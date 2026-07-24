@@ -22,6 +22,9 @@ extension ContentViewModel {
 
     func preloadLocalFixturesIfNeeded() {
         let env = ProcessInfo.processInfo.environment
+        #if DEBUG
+        requestForcedProjectBrowserPresentationIfNeeded(environment: env)
+        #endif
         guard env["AISS_PRELOAD_LOCAL_FIXTURE"] == "1" else { return }
 
         var preloadURLs: [URL] = []
@@ -95,6 +98,30 @@ extension ContentViewModel {
     }
 
     #if DEBUG
+    /// Presents the real managed-project browser without creating or modifying
+    /// any project fixture. This lets physical XCUI select an existing owner
+    /// project directly, avoiding the transient SwiftUI Menu popover while the
+    /// iPad is still completing its launch rotation.
+    private func requestForcedProjectBrowserPresentationIfNeeded(
+        environment: [String: String]
+    ) {
+        guard environment["AISS_FORCE_PROJECT_BROWSER_PRESENT_ONLY"] == "1",
+              environment["AISS_APP_CHANNEL"] == "internal",
+              !didRequestForcedProjectBrowserFixture else {
+            return
+        }
+        didRequestForcedProjectBrowserFixture = true
+        presentProjectBrowser()
+        logAutomation(
+            "project_browser_presented_for_existing_project_test",
+            fields: [
+                "managed_project_count": .int(projectBrowserEntries.count),
+                "fixture_created": .bool(false),
+                "status": .string("presented")
+            ]
+        )
+    }
+
     /// Seeds a genuine managed `.aissproj`, then presents the production
     /// project browser so XCUITest can press its real row. This closes the gap
     /// between launch fixtures and `projectBrowserSheet`: save, listing,

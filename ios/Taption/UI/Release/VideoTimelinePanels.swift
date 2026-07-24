@@ -65,12 +65,10 @@ enum NLEClipStripVisualStyle {
         return theme.subtitleCutTint.opacity(theme.prefersLightAppearance ? 0.10 : 0.055)
     }
 
-    static var clipLabelSurface: Color {
-        let theme = EditorAccentThemeRuntime.currentTheme
-        return theme.subtitleCutTint.opacity(theme.prefersLightAppearance ? 0.16 : 0.13)
-    }
-
-    static var selectedClipLabelSurface: Color {
+    /// One full-height surface owns the selected clip highlight. The filename
+    /// rail stays transparent so it cannot split the waveform into separately
+    /// tinted upper/lower bands.
+    static var selectedClipWaveformSurface: Color {
         let theme = EditorAccentThemeRuntime.currentTheme
         return theme.clipEmphasis.opacity(theme.prefersLightAppearance ? 0.24 : 0.20)
     }

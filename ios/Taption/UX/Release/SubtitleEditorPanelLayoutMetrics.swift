@@ -384,6 +384,11 @@ struct SubtitleEditorViewportIndex {
         rowIndexByID = indices
     }
 
+    init(rowOffsets: [CGFloat], rowIndexByID: [UUID: Int]) {
+        self.rowOffsets = rowOffsets
+        self.rowIndexByID = rowIndexByID
+    }
+
     func verticalRange(for id: UUID) -> (minY: CGFloat, maxY: CGFloat)? {
         guard let index = rowIndexByID[id], index >= 0, index < rowCount else {
             return nil
@@ -479,6 +484,86 @@ struct SubtitleEditorViewportIndex {
             }
         }
         return min(max(0, low), rowCount)
+    }
+}
+
+/// Sendable inputs for the exact subtitle-editor vertical index. The initial
+/// project-open render uses the cheap line-count index above, while this builder
+/// performs width-aware CoreText wrapping away from the main actor. Only compact
+/// row offsets and UUID indexes return to SwiftUI.
+nonisolated struct SubtitleEditorViewportIndexBuildItem: Sendable {
+    let id: UUID
+    let text: String
+    let isGap: Bool
+}
+
+nonisolated struct SubtitleEditorViewportIndexBuildMetrics: Sendable {
+    let wrappingWidth: CGFloat
+    let fontSize: CGFloat
+    let maxLineCount: Int
+    let singleLineRowHeight: CGFloat
+    let multiLineRowHeight: CGFloat
+    let subtitleLineSpacing: CGFloat
+}
+
+nonisolated struct SubtitleEditorViewportIndexBuildResult: Sendable {
+    let rowOffsets: [CGFloat]
+    let rowIndexByID: [UUID: Int]
+}
+
+nonisolated enum SubtitleEditorViewportIndexBuilder {
+    static func build(
+        items: [SubtitleEditorViewportIndexBuildItem],
+        metrics: SubtitleEditorViewportIndexBuildMetrics
+    ) -> SubtitleEditorViewportIndexBuildResult {
+        var offsets: [CGFloat] = []
+        offsets.reserveCapacity(items.count + 1)
+        offsets.append(0)
+
+        var indices: [UUID: Int] = [:]
+        indices.reserveCapacity(items.count)
+        var runningHeight: CGFloat = 0
+        let maxLineCount = max(1, metrics.maxLineCount)
+        for (index, item) in items.enumerated() {
+            if Task.isCancelled {
+                return SubtitleEditorViewportIndexBuildResult(
+                    rowOffsets: [],
+                    rowIndexByID: [:]
+                )
+            }
+            indices[item.id] = index
+            if item.isGap {
+                runningHeight += metrics.singleLineRowHeight
+            } else {
+                let lineCount = SubtitleEditorLineWrappingPolicy.displayLines(
+                    for: item.text,
+                    width: metrics.wrappingWidth,
+                    fontSize: metrics.fontSize,
+                    maxLines: maxLineCount
+                ).count
+                let resolvedLineCount = max(1, min(lineCount, maxLineCount))
+                if resolvedLineCount == 1 {
+                    runningHeight += metrics.singleLineRowHeight
+                } else {
+                    let stackedLineHeight =
+                        SubtitleEditorSpeakerLaneLayout.subtitleLineHeight(
+                            fontSize: metrics.fontSize
+                        )
+                        * CGFloat(resolvedLineCount)
+                        + metrics.subtitleLineSpacing * CGFloat(resolvedLineCount - 1)
+                        + 10
+                    runningHeight += max(
+                        metrics.multiLineRowHeight,
+                        ceil(stackedLineHeight)
+                    )
+                }
+            }
+            offsets.append(runningHeight)
+        }
+        return SubtitleEditorViewportIndexBuildResult(
+            rowOffsets: offsets,
+            rowIndexByID: indices
+        )
     }
 }
 

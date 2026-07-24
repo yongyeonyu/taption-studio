@@ -1,8 +1,61 @@
-# Taption 01.04.87 (519)
+# Taption 01.04.92 (524)
 
-- Release app version: `01.04.87`
-- Document version: `01.04.87-ios`
-- App build number: `519`
+- Release app version: `01.04.92`
+- Document version: `01.04.92-ios`
+- App build number: `524`
+
+## First-drag waveform exclusion
+
+- Marks physical trackpad contact as an active foreground interaction from
+  UIKit touch-down through release or cancellation.
+- Requires a continuous 750 ms interaction-idle window before starting a cold
+  project waveform decode, closing the touch-down/start race.
+- Keeps waveform workers paused behind subsequent trackpad gestures so a
+  background decode cannot interrupt real-time frame scrubbing.
+
+## Immediate subtitle-editor indexing
+
+- Publishes a lightweight subtitle-editor viewport index during the first
+  project-open render so the main actor can accept timeline drag input.
+- Moves width-aware CoreText wrapping for the complete subtitle list to a
+  user-initiated background core, then atomically installs the exact row index.
+- Keeps all subtitle text, row order, selection and exact frame timing intact.
+
+## Immediate interaction after project open
+
+- Removes the managed-project browser overlay without an exit animation before
+  publishing a large project's editor graph.
+- Starts project application on the next 120 Hz display interval so the
+  full-screen browser hit surface cannot consume the first timeline drag.
+- Preserves exact project, subtitle, clip, playhead, media and export state.
+
+## Existing-project physical test entry
+
+- Adds a DEBUG/internal-only launch gate that presents the real managed-project
+  browser without creating, importing or modifying a test fixture.
+- Lets physical XCUI select the preserved owner project directly while avoiding
+  the transient SwiftUI menu popover during launch rotation.
+- Leaves production release behavior and managed project data unchanged.
+
+## Unified waveform clip highlight
+
+- Makes the full waveform-height clip surface the sole owner of selected and
+  unselected clip fills and borders.
+- Keeps the filename rail transparent so it no longer divides the waveform
+  highlight into separately tinted upper and lower bands.
+- Preserves clip labels, selection, trim input, reorder animation and exact
+  frame-to-X clip boundaries.
+
+## Project-open responsiveness diagnostics
+
+- Records bounded phase durations for the FCPXML validated-sidecar and canonical
+  parsing paths, timeline/settings application, subtitle publication, media
+  restoration, persistence and editing-index prewarming.
+- Records the first main-actor resume delay plus twelve 16 ms follow-up samples
+  to distinguish synchronous project application from immediate rendering or
+  player follow-up stalls.
+- Keeps diagnostics off the per-frame path and preserves project, subtitle,
+  clip, playback and export truth.
 
 ## Adaptive cold waveform execution
 

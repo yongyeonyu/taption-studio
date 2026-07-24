@@ -108,6 +108,10 @@ struct DeviceResourceManagerTests {
             ProjectOpenWaveformGatePolicy.postPlayerReadySettleNanoseconds
                 >= 1_500_000_000
         )
+        #expect(
+            ProjectOpenWaveformGatePolicy.interactionIdleSettleNanoseconds
+                >= 750_000_000
+        )
         #expect(ProjectOpenWaveformGatePolicy.releaseReason(
             status: .waitingForPlayer,
             elapsedNanoseconds: ProjectOpenWaveformGatePolicy.maximumWaitNanoseconds - 1

@@ -780,6 +780,8 @@ private struct NLEClipSegmentBoxesLayer: View, Equatable {
             let clipSegmentBorderLineWidth = 1 / max(displayScale, 1)
             var regularFillPath = Path()
             var regularStrokePath = Path()
+            var selectedFillPath = Path()
+            var selectedStrokePath = Path()
 
             for block in blocks {
                 let startX = NLEClipStripTimelineLayout.contentX(
@@ -813,24 +815,41 @@ private struct NLEClipSegmentBoxesLayer: View, Equatable {
                     continue
                 }
 
-                regularFillPath.addRect(fillRect)
+                if NLEClipSegmentBoxesLayout.surfaceRole(isSelected: block.isSelected) == .selected {
+                    selectedFillPath.addRect(fillRect)
+                } else {
+                    regularFillPath.addRect(fillRect)
+                }
 
                 guard strokeRect.width > 0,
                       strokeRect.height > 0 else {
                     continue
                 }
 
-                regularStrokePath.addRect(strokeRect)
+                if NLEClipSegmentBoxesLayout.surfaceRole(isSelected: block.isSelected) == .selected {
+                    selectedStrokePath.addRect(strokeRect)
+                } else {
+                    regularStrokePath.addRect(strokeRect)
+                }
             }
 
             context.fill(
                 regularFillPath,
                 with: .color(NLEClipStripVisualStyle.inactiveClipWaveformSurface)
             )
+            context.fill(
+                selectedFillPath,
+                with: .color(NLEClipStripVisualStyle.selectedClipWaveformSurface)
+            )
             context.stroke(
                 regularStrokePath,
                 with: .color(NLEClipStripVisualStyle.clipBoxStroke),
                 lineWidth: clipSegmentBorderLineWidth
+            )
+            context.stroke(
+                selectedStrokePath,
+                with: .color(NLEClipStripVisualStyle.selectedClipBoxStroke),
+                lineWidth: NLEClipStripVisualStyle.selectedClipBoxStrokeLineWidth
             )
         }
         .frame(width: contentWidth, height: widgetHeight, alignment: .topLeading)
@@ -838,6 +857,15 @@ private struct NLEClipSegmentBoxesLayer: View, Equatable {
 }
 
 nonisolated enum NLEClipSegmentBoxesLayout {
+    enum SurfaceRole: Equatable {
+        case regular
+        case selected
+    }
+
+    static func surfaceRole(isSelected: Bool) -> SurfaceRole {
+        isSelected ? .selected : .regular
+    }
+
     static func fullHeightRect(
         startX: CGFloat,
         width: CGFloat,

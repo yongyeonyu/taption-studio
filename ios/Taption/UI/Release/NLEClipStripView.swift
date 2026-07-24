@@ -282,34 +282,21 @@ struct NLEClipStripView: View {
                     .padding(.horizontal, 5)
                     .padding(.top, 3)
                     .frame(width: visualWidth, height: Self.height, alignment: .topLeading)
-                    .background {
-                        RoundedRectangle(
-                            cornerRadius: NLEClipStripVisualStyle.clipLabelCornerRadius,
-                            style: .continuous
-                        )
-                        .fill(
-                            block.isSelected
-                                ? NLEClipStripVisualStyle.selectedClipLabelSurface
-                                : NLEClipStripVisualStyle.clipLabelSurface
-                        )
-                    }
+                    // The full-height clip Canvas below owns every clip fill.
+                    // A second filename-rail fill made the waveform read as two
+                    // independently highlighted upper/lower bands.
+                    .background(Color.clear)
                     .overlay {
-                        RoundedRectangle(
-                            cornerRadius: NLEClipStripVisualStyle.clipLabelCornerRadius,
-                            style: .continuous
-                        )
-                        .stroke(
-                            block.isSelected || activeMoveClipID == block.id
-                                ? NLEClipStripVisualStyle.selectedClipBoxStroke
-                                : NLEClipStripVisualStyle.clipBoxStroke.opacity(0.72),
-                            lineWidth: activeMoveClipID == block.id
-                                ? NLEClipStripVisualStyle.movingClipBoxStrokeLineWidth
-                                : (
-                                    block.isSelected
-                                        ? NLEClipStripVisualStyle.selectedClipBoxStrokeLineWidth
-                                        : 1
-                                )
-                        )
+                        if activeMoveClipID == block.id {
+                            RoundedRectangle(
+                                cornerRadius: NLEClipStripVisualStyle.clipLabelCornerRadius,
+                                style: .continuous
+                            )
+                            .stroke(
+                                NLEClipStripVisualStyle.selectedClipBoxStroke,
+                                lineWidth: NLEClipStripVisualStyle.movingClipBoxStrokeLineWidth
+                            )
+                        }
                     }
                     .contentShape(Rectangle())
             }

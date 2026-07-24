@@ -3,6 +3,8 @@ import Foundation
 
 extension ContentViewModel {
     private static let projectOpenTimingPendingTraceTTL: TimeInterval = 3
+    private static let projectOpenResponsivenessSampleCount = 12
+    private static let projectOpenResponsivenessIntervalNanoseconds: UInt64 = 16_000_000
 
     func recordProjectRowTouchDown(_ entry: RecentProjectEntry, surface: String) {
         guard shouldInstrumentProjectOpenTiming(for: entry) else { return }
@@ -292,6 +294,95 @@ extension ContentViewModel {
         var resolvedFields = fields
         resolvedFields.merge(projectOpenTraceFields(context)) { _, new in new }
         return resolvedFields
+    }
+
+    @discardableResult
+    func logProjectOpenMainActorPhase(
+        _ phase: String,
+        source: String,
+        phaseStartedUptime: TimeInterval,
+        openStartedUptime: TimeInterval,
+        context: ProjectOpenTraceContext?,
+        fields: [String: AutomationLogValue] = [:]
+    ) -> TimeInterval {
+        let finishedUptime = ProcessInfo.processInfo.systemUptime
+        var resolvedFields = fieldsWithProjectOpenTrace([
+            "phase": .string(phase),
+            "source": .string(source),
+            "phase_elapsed_ms": .double(
+                max(0, finishedUptime - phaseStartedUptime) * 1_000
+            ),
+            "open_elapsed_ms": .double(
+                max(0, finishedUptime - openStartedUptime) * 1_000
+            ),
+            "thread": .string(Thread.isMainThread ? "main" : "background"),
+            "status": .string("finished")
+        ], context: context)
+        for (key, value) in fields {
+            resolvedFields[key] = value
+        }
+        logAutomation("project_open_main_actor_phase", fields: resolvedFields)
+        return ProcessInfo.processInfo.systemUptime
+    }
+
+    /// Starts before synchronous project application. The first-resume delay
+    /// measures how long the main actor could not service queued work; the
+    /// following 16 ms samples catch immediate SwiftUI/player follow-up stalls.
+    /// This is one bounded probe per project open and never runs per frame.
+    func scheduleProjectOpenMainActorResponsivenessProbe(
+        source: String,
+        scheduledUptime: TimeInterval,
+        context: ProjectOpenTraceContext?
+    ) {
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let firstResumeDelayMS = max(
+                0,
+                ProcessInfo.processInfo.systemUptime - scheduledUptime
+            ) * 1_000
+            let intervalNanoseconds = Self.projectOpenResponsivenessIntervalNanoseconds
+            let intervalMS = Double(intervalNanoseconds) / 1_000_000
+            var samplesMS: [Double] = []
+            samplesMS.reserveCapacity(Self.projectOpenResponsivenessSampleCount)
+            for _ in 0..<Self.projectOpenResponsivenessSampleCount {
+                let started = ProcessInfo.processInfo.systemUptime
+                try? await Task.sleep(nanoseconds: intervalNanoseconds)
+                samplesMS.append(
+                    max(0, ProcessInfo.processInfo.systemUptime - started) * 1_000
+                )
+            }
+            let sortedSamples = samplesMS.sorted()
+            let p50 = Self.projectOpenTimingPercentile(sortedSamples, percentile: 0.50)
+            let p95 = Self.projectOpenTimingPercentile(sortedSamples, percentile: 0.95)
+            self.logAutomation(
+                "project_open_main_actor_responsiveness",
+                fields: self.fieldsWithProjectOpenTrace([
+                    "source": .string(source),
+                    "first_resume_delay_ms": .double(firstResumeDelayMS),
+                    "sample_count": .int(samplesMS.count),
+                    "target_interval_ms": .double(intervalMS),
+                    "sample_p50_ms": .double(p50),
+                    "sample_p95_ms": .double(p95),
+                    "sample_max_ms": .double(samplesMS.max() ?? 0),
+                    "samples_ms": .string(
+                        samplesMS.map { String(format: "%.2f", $0) }.joined(separator: ",")
+                    ),
+                    "status": .string("finished")
+                ], context: context)
+            )
+        }
+    }
+
+    private nonisolated static func projectOpenTimingPercentile(
+        _ sortedValues: [Double],
+        percentile: Double
+    ) -> Double {
+        guard !sortedValues.isEmpty else { return 0 }
+        let clamped = min(max(percentile, 0), 1)
+        let index = Int(
+            (Double(sortedValues.count - 1) * clamped).rounded(.toNearestOrAwayFromZero)
+        )
+        return sortedValues[min(max(index, 0), sortedValues.count - 1)]
     }
 
     private func logProjectOpenTimingEvent(

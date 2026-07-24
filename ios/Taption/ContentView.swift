@@ -145,8 +145,19 @@ struct ContentView: View {
             entries: model.projectBrowserEntries,
             onOpenProject: { entry in
                 model.recordProjectBrowserDismissStarted(for: entry, surface: "project_browser")
-                model.dismissProjectBrowser()
-                model.openRecentProject(entry)
+                var dismissTransaction = Transaction()
+                dismissTransaction.disablesAnimations = true
+                withTransaction(dismissTransaction) {
+                    model.dismissProjectBrowser()
+                }
+                // Let SwiftUI commit the overlay removal before publishing a
+                // large project's editor graph. Doing both in the row-button
+                // transaction left the full-screen browser hit surface alive
+                // through the expensive first editor render, so an immediate
+                // drag was ignored even though frame sidecars were ready.
+                DispatchQueue.main.asyncAfter(deadline: .now() + (1.0 / 120.0)) {
+                    model.openRecentProject(entry)
+                }
             },
             onDeleteProject: { entry in
                 model.deleteProjectBrowserEntry(entry)

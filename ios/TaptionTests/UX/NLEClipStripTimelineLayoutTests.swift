@@ -123,7 +123,19 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(NLEClipStripVisualStyle.reorderInsertionGuideDash == [5, 4])
     }
 
-    @Test @MainActor func clipLabelRailUsesCommercialNLESelectionAndReorderChrome() throws {
+    @Test func selectedClipUsesOneFullHeightWaveformSurface() {
+        #expect(NLEClipSegmentBoxesLayout.surfaceRole(isSelected: false) == .regular)
+        #expect(NLEClipSegmentBoxesLayout.surfaceRole(isSelected: true) == .selected)
+        #expect(
+            NLEClipSegmentBoxesLayout.fullHeightRect(
+                startX: 12,
+                width: 80,
+                widgetHeight: 96
+            ) == CGRect(x: 12, y: 0, width: 80, height: 96)
+        )
+    }
+
+    @Test @MainActor func fullHeightClipSurfaceOwnsSelectionAndRailOnlyOwnsReorderChrome() throws {
         #expect(NLEClipStripVisualStyle.selectedClipBoxStroke == Color.yellow)
         #expect(NLEClipStripVisualStyle.clipBoxStroke == Color.blue)
         #expect(NLEClipStripVisualStyle.selectedClipBoxStrokeLineWidth == 1.5)
@@ -141,8 +153,13 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(!segmentBoxSource.contains("clipBoxStroke.opacity"))
         #expect(!segmentBoxSource.contains("selectedClipBoxStroke.opacity"))
         #expect(segmentBoxSource.contains("lineWidth: clipSegmentBorderLineWidth"))
-        #expect(!segmentBoxSource.contains("NLEClipStripVisualStyle.selectedClipBoxStroke"))
-        #expect(stripSource.contains("NLEClipStripVisualStyle.selectedClipLabelSurface"))
+        #expect(segmentBoxSource.contains("NLEClipStripVisualStyle.selectedClipWaveformSurface"))
+        #expect(segmentBoxSource.contains("NLEClipStripVisualStyle.selectedClipBoxStroke"))
+        #expect(segmentBoxSource.contains("selectedFillPath.addRect(fillRect)"))
+        #expect(segmentBoxSource.contains("selectedStrokePath.addRect(strokeRect)"))
+        #expect(stripSource.contains(".background(Color.clear)"))
+        #expect(!stripSource.contains("selectedClipLabelSurface"))
+        #expect(!stripSource.contains("clipLabelSurface"))
         #expect(stripSource.contains("NLEClipStripVisualStyle.selectedClipBoxStroke"))
         #expect(stripSource.contains("clipMoveInsertionGuideX"))
         #expect(stripSource.contains(".scaleEffect(activeMoveClipID == block.id ? 1.04 : 1)"))
@@ -1288,10 +1305,12 @@ struct NLEClipStripTimelineLayoutTests {
         )
 
         #expect(waveformSource.contains("with: .color(NLEClipStripVisualStyle.inactiveClipWaveformSurface)"))
+        #expect(waveformSource.contains("with: .color(NLEClipStripVisualStyle.selectedClipWaveformSurface)"))
         #expect(waveformSource.contains(".offset(y: rulerHeight + rulerDividerHeight)"))
         #expect(waveformSource.contains("NLEClipSegmentBoxesLayout.fullHeightRect("))
         #expect(!waveformSource.contains("clipSegmentHeight = max(1, widgetHeight - 2)"))
         #expect(waveformSource.contains("regularFillPath.addRect(fillRect)"))
+        #expect(waveformSource.contains("selectedFillPath.addRect(fillRect)"))
         #expect(waveformSource.contains("@StateObject private var nleClipStripBlockCache = NLEClipStripBlockCacheOwner()"))
         #expect(waveformSource.contains("let nleClipBlocks = nleClipStripBlockCache.blocks("))
         #expect(waveformSource.contains("showsBlocks: showsTimelineBlocks"))

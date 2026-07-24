@@ -9,6 +9,9 @@ extension ContentViewModel {
     /// that the fast path skips import normalization + overlap repair because the
     /// sidecar already stores the final, clean, stable-id arrays.
     func applyOpenedFCPXMLProject(_ plan: FCPXMLProjectOpenPlan) {
+        let applyStartedUptime = ProcessInfo.processInfo.systemUptime
+        let projectOpenTraceContext = currentProjectOpenTraceContext()
+        var phaseStartedUptime = applyStartedUptime
         let url = plan.url
         let fps = plan.fps
         // rev431 atomic G: before deriving the primary media / building the player,
@@ -34,6 +37,19 @@ extension ContentViewModel {
         let mediaExists = primaryURL.map {
             $0.isFileURL && FileManager.default.fileExists(atPath: $0.path)
         } ?? false
+        phaseStartedUptime = logProjectOpenMainActorPhase(
+            "apply_plan_and_source_healing",
+            source: "fcpxml_project_apply",
+            phaseStartedUptime: phaseStartedUptime,
+            openStartedUptime: applyStartedUptime,
+            context: projectOpenTraceContext,
+            fields: [
+                "fast_path": .bool(plan.isFastPath),
+                "clip_count": .int(clips.count),
+                "segment_count": .int(plan.importedSubtitles.count),
+                "media_exists": .bool(mediaExists)
+            ]
+        )
 
         // `replaceNLETimeline` reconciles per-clip runtime assets and rebuilds
         // the multisource player, but does not set `videoState` — set it first
@@ -95,6 +111,17 @@ extension ContentViewModel {
                 editorInterfaceSettings = restoredSettings.normalized
             }
         }
+        phaseStartedUptime = logProjectOpenMainActorPhase(
+            "apply_timeline_and_settings",
+            source: "fcpxml_project_apply",
+            phaseStartedUptime: phaseStartedUptime,
+            openStartedUptime: applyStartedUptime,
+            context: projectOpenTraceContext,
+            fields: [
+                "timeline_clip_count": .int(nleTimelineClips.count),
+                "total_frames": .int(totalFrames)
+            ]
+        )
 
         // Fast path: the sidecar already stores the final, overlap-repaired,
         // renumbered subtitles with their stable UUIDs — install them verbatim.
@@ -138,6 +165,17 @@ extension ContentViewModel {
         lastPlaybackActiveSubtitleID = nil
         resetSubtitleEditHistory()
         resetSubtitleSaveBaseline()
+        phaseStartedUptime = logProjectOpenMainActorPhase(
+            "apply_subtitles_workspace_and_history",
+            source: "fcpxml_project_apply",
+            phaseStartedUptime: phaseStartedUptime,
+            openStartedUptime: applyStartedUptime,
+            context: projectOpenTraceContext,
+            fields: [
+                "segment_count": .int(subtitles.count),
+                "selected_subtitle_present": .bool(selectedSubtitleID != nil)
+            ]
+        )
 
         // fcpxml-reopen-video-reconnect: `asset src` only carries a best-effort
         // file URL, so a saved project whose real source is a Photos-library video
@@ -177,6 +215,20 @@ extension ContentViewModel {
         if let playheadFrame = restoredPlayheadFrame, playheadFrame > 0 {
             seek(toFrame: playheadFrame, exact: true, clearsSelection: false)
         }
+        phaseStartedUptime = logProjectOpenMainActorPhase(
+            "apply_runtime_media_and_playhead",
+            source: "fcpxml_project_apply",
+            phaseStartedUptime: phaseStartedUptime,
+            openStartedUptime: applyStartedUptime,
+            context: projectOpenTraceContext,
+            fields: [
+                "media_exists": .bool(mediaExists),
+                "photos_restore_requested": .bool(
+                    !mediaExists && projectPhotoLibraryIdentifier != nil
+                ),
+                "restored_playhead_frame": .int(restoredPlayheadFrame ?? 0)
+            ]
+        )
 
         loadedAISSProjectURL = plan.persistsSourceProject ? url : nil
         if plan.persistsSourceProject {
@@ -214,6 +266,17 @@ extension ContentViewModel {
                 ]
             )
         }
+        phaseStartedUptime = logProjectOpenMainActorPhase(
+            "apply_persistence_and_recent_project",
+            source: "fcpxml_project_apply",
+            phaseStartedUptime: phaseStartedUptime,
+            openStartedUptime: applyStartedUptime,
+            context: projectOpenTraceContext,
+            fields: [
+                "persists_source_project": .bool(plan.persistsSourceProject),
+                "recent_count": .int(recentProjects.count)
+            ]
+        )
 
         let displayTitle = url.deletingPathExtension().lastPathComponent
         // rev430 atomic E/E2: on a valid reopen, hydrate the frame arrays and
@@ -248,6 +311,20 @@ extension ContentViewModel {
                 ? "fcpxml_project_load_frame_sidecar"
                 : "fcpxml_project_load"
         )
+        phaseStartedUptime = logProjectOpenMainActorPhase(
+            "apply_frame_indexes_and_editing_prewarm",
+            source: "fcpxml_project_apply",
+            phaseStartedUptime: phaseStartedUptime,
+            openStartedUptime: applyStartedUptime,
+            context: projectOpenTraceContext,
+            fields: [
+                "frame_sidecar_hydrated": .bool(frameSidecarHydrated),
+                "timeline_cache_ready": .bool(timelineCache != nil),
+                "clip_index_ready": .bool(
+                    nleTimelineClips.count <= 1 || nleSyncedClipIndex != nil
+                )
+            ]
+        )
         statusMessage = assetState == nil && plan.projectAssetStateWasReset
             ? AppUIStrings.projectAssetStateResetMessage
             : AppUIStrings.projectLoadedMessage(displayTitle, subtitleCount: subtitles.count)
@@ -280,6 +357,18 @@ extension ContentViewModel {
                 "workspace_viewport_offset_x": .double(timelineViewportContentOffsetX),
                 "workspace_edit_target": .string(persistedTimelineSliceEditTarget.rawValue),
                 "status": .string("ok")
+            ]
+        )
+        _ = logProjectOpenMainActorPhase(
+            "apply_visible_shell_published",
+            source: "fcpxml_project_apply",
+            phaseStartedUptime: phaseStartedUptime,
+            openStartedUptime: applyStartedUptime,
+            context: projectOpenTraceContext,
+            fields: [
+                "fast_path": .bool(plan.isFastPath),
+                "segment_count": .int(subtitles.count),
+                "total_frames": .int(totalFrames)
             ]
         )
     }

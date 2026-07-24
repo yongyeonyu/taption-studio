@@ -409,6 +409,57 @@ struct SubtitleEditorPanelLayoutMetricsTests {
         )
     }
 
+    @Test func backgroundViewportIndexMatchesExactWidthAwareRowHeights() {
+        let settings = EditorInterfaceSettings()
+        let subtitles = [
+            SubtitleSegment(
+                index: 1,
+                start: 0,
+                end: 1,
+                text: "여러 개의 검색 결과가 있습니다 하나를 선택하십시오"
+            ),
+            SubtitleSegment(index: 2, start: 1, end: 2, text: "Short"),
+            SubtitleSegment(index: 3, start: 2, end: 3, text: "", isGap: true)
+        ]
+        let panelWidth: CGFloat = 360
+        let maxLines = 20
+        let cache = SubtitleEditorRowTextLayoutCache(capacity: 8)
+        let exact = SubtitleEditorViewportIndex(
+            subtitles: subtitles,
+            settings: settings,
+            maxLineCount: maxLines,
+            textLayoutCache: cache,
+            layoutWidth: panelWidth,
+            displayScale: 2
+        )
+        let result = SubtitleEditorViewportIndexBuilder.build(
+            items: subtitles.map {
+                SubtitleEditorViewportIndexBuildItem(
+                    id: $0.id,
+                    text: $0.text,
+                    isGap: $0.isGap
+                )
+            },
+            metrics: SubtitleEditorViewportIndexBuildMetrics(
+                wrappingWidth: SubtitleEditorPanelLayoutMetrics.subtitleTextWrappingWidth(
+                    forPanelWidth: panelWidth
+                ),
+                fontSize: EditorTextScaleMetrics.editorFontSize(for: settings),
+                maxLineCount: maxLines,
+                singleLineRowHeight: EditorTextScaleMetrics.editorSingleLineRowHeight(
+                    for: settings
+                ),
+                multiLineRowHeight: EditorTextScaleMetrics.editorMultiLineRowHeight(
+                    for: settings
+                ),
+                subtitleLineSpacing: SubtitleEditorPanelLayoutMetrics.subtitleLineSpacing
+            )
+        )
+
+        #expect(result.rowOffsets == exact.rowOffsets)
+        #expect(result.rowIndexByID == exact.rowIndexByID)
+    }
+
     @Test func scrollbarThumbTracksClampedScrollOffset() {
         let metrics = SubtitleEditorScrollbarMetrics.resolve(
             contentHeight: 1_000,

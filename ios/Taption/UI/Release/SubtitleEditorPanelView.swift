@@ -888,6 +888,8 @@ private final class SubtitleEditorViewportWindowCache: ObservableObject {
     private var retainedRange: Range<Int>?
     private var lastContentOffsetY: CGFloat?
     private var lastMovementDirection = SubtitleEditorViewportWindowPolicy.MovementDirection.stationary
+    private var exactIndexBuildTask: Task<SubtitleEditorViewportIndexBuildResult, Never>?
+    private var exactIndexBuildGeneration = 0
 
     var contentHeight: CGFloat {
         index.contentHeight
@@ -912,13 +914,15 @@ private final class SubtitleEditorViewportWindowCache: ObservableObject {
             lastLayoutWidth != layoutWidth ||
             lastDisplayScale != displayScale ||
             lastSubtitleCount != subtitles.count {
+            let approximateBuildStarted = ProcessInfo.processInfo.systemUptime
+            // Keep the first editor render inside the interaction budget. Exact
+            // width-aware wrapping for every subtitle is independent of project
+            // truth and can be prepared on another core; the lightweight index
+            // provides immediate rows, scrolling and hit testing in the meantime.
             index = SubtitleEditorViewportIndex(
                 subtitles: subtitles,
                 settings: settings,
-                maxLineCount: maxLineCount,
-                textLayoutCache: textLayoutCache,
-                layoutWidth: layoutWidth,
-                displayScale: displayScale
+                maxLineCount: maxLineCount
             )
             lastRevision = subtitlesRevision
             lastSettings = settings
@@ -927,6 +931,17 @@ private final class SubtitleEditorViewportWindowCache: ObservableObject {
             lastDisplayScale = displayScale
             lastSubtitleCount = subtitles.count
             retainedRange = nil
+            scheduleExactIndexBuild(
+                subtitlesRevision: subtitlesRevision,
+                subtitles: subtitles,
+                settings: settings,
+                maxLineCount: maxLineCount,
+                layoutWidth: layoutWidth,
+                approximateBuildElapsedMS: max(
+                    0,
+                    ProcessInfo.processInfo.systemUptime - approximateBuildStarted
+                ) * 1_000
+            )
         }
 
         if let lastContentOffsetY {
@@ -957,12 +972,108 @@ private final class SubtitleEditorViewportWindowCache: ObservableObject {
         )
     }
 
+    private func scheduleExactIndexBuild(
+        subtitlesRevision: Int,
+        subtitles: [SubtitleSegment],
+        settings: EditorInterfaceSettings,
+        maxLineCount: Int,
+        layoutWidth: CGFloat,
+        approximateBuildElapsedMS: Double
+    ) {
+        exactIndexBuildTask?.cancel()
+        exactIndexBuildGeneration = exactIndexBuildGeneration == Int.max
+            ? 1
+            : exactIndexBuildGeneration + 1
+        let generation = exactIndexBuildGeneration
+        let items = subtitles.map {
+            SubtitleEditorViewportIndexBuildItem(
+                id: $0.id,
+                text: $0.text,
+                isGap: $0.isGap
+            )
+        }
+        let metrics = SubtitleEditorViewportIndexBuildMetrics(
+            wrappingWidth: SubtitleEditorPanelLayoutMetrics.subtitleTextWrappingWidth(
+                forPanelWidth: layoutWidth
+            ),
+            fontSize: EditorTextScaleMetrics.editorFontSize(for: settings),
+            maxLineCount: maxLineCount,
+            singleLineRowHeight: EditorTextScaleMetrics.editorSingleLineRowHeight(
+                for: settings
+            ),
+            multiLineRowHeight: EditorTextScaleMetrics.editorMultiLineRowHeight(
+                for: settings
+            ),
+            subtitleLineSpacing: SubtitleEditorPanelLayoutMetrics.subtitleLineSpacing
+        )
+        AutomationLogger.shared.log(
+            "subtitle_editor_viewport_index_background_started",
+            fields: [
+                "subtitle_count": .int(items.count),
+                "subtitles_revision": .int(subtitlesRevision),
+                "approximate_build_elapsed_ms": .double(approximateBuildElapsedMS),
+                "status": .string("started")
+            ]
+        )
+        let started = ProcessInfo.processInfo.systemUptime
+        let task = Task.detached(priority: .userInitiated) {
+            // Geometry commonly settles twice while the project shell replaces
+            // the browser. Debounce the exact all-row pass so the obsolete
+            // width is cancelled before it consumes a core.
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            guard !Task.isCancelled else {
+                return SubtitleEditorViewportIndexBuildResult(
+                    rowOffsets: [],
+                    rowIndexByID: [:]
+                )
+            }
+            return SubtitleEditorViewportIndexBuilder.build(
+                items: items,
+                metrics: metrics
+            )
+        }
+        exactIndexBuildTask = task
+        Task { @MainActor [weak self] in
+            let result = await task.value
+            guard let self,
+                  !task.isCancelled,
+                  self.exactIndexBuildGeneration == generation,
+                  self.lastRevision == subtitlesRevision,
+                  result.rowOffsets.count == subtitles.count + 1,
+                  result.rowIndexByID.count == subtitles.count else {
+                return
+            }
+            self.index = SubtitleEditorViewportIndex(
+                rowOffsets: result.rowOffsets,
+                rowIndexByID: result.rowIndexByID
+            )
+            self.retainedRange = nil
+            self.exactIndexBuildTask = nil
+            AutomationLogger.shared.log(
+                "subtitle_editor_viewport_index_background_completed",
+                fields: [
+                    "subtitle_count": .int(subtitles.count),
+                    "subtitles_revision": .int(subtitlesRevision),
+                    "background_build_elapsed_ms": .double(
+                        max(0, ProcessInfo.processInfo.systemUptime - started) * 1_000
+                    ),
+                    "status": .string("installed")
+                ]
+            )
+            self.objectWillChange.send()
+        }
+    }
+
     func verticalRange(for id: UUID) -> (minY: CGFloat, maxY: CGFloat)? {
         index.verticalRange(for: id)
     }
 
     func displayIndex(for id: UUID) -> Int {
         (index.rowIndexByID[id] ?? 0) + 1
+    }
+
+    deinit {
+        exactIndexBuildTask?.cancel()
     }
 }
 

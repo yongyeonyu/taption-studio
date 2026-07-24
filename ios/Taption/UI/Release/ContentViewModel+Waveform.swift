@@ -1260,6 +1260,11 @@ extension ContentViewModel {
                         nanoseconds: ProjectOpenWaveformGatePolicy.postPlayerReadySettleNanoseconds
                     )
                 }
+                await BackgroundAnalysisInteractionGate.shared
+                    .waitUntilInteractionHasBeenIdle(
+                        forNanoseconds:
+                            ProjectOpenWaveformGatePolicy.interactionIdleSettleNanoseconds
+                    )
                 guard !Task.isCancelled, self.waveformRequestID == requestID else { return }
                 let elapsedMS = Int(
                     (DispatchTime.now().uptimeNanoseconds - gateStartedAt) / 1_000_000
@@ -1357,7 +1362,11 @@ extension ContentViewModel {
                         nanoseconds: ProjectOpenWaveformGatePolicy.postPlayerReadySettleNanoseconds
                     )
                 }
-                await BackgroundAnalysisInteractionGate.shared.waitUntilInteractionEnds()
+                await BackgroundAnalysisInteractionGate.shared
+                    .waitUntilInteractionHasBeenIdle(
+                        forNanoseconds:
+                            ProjectOpenWaveformGatePolicy.interactionIdleSettleNanoseconds
+                    )
                 guard !Task.isCancelled,
                       self.waveformRequestID == placeholderRequestID,
                       self.nleMultisourceCompositionGeneration == generation,

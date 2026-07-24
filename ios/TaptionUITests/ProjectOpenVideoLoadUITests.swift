@@ -245,6 +245,108 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
         add(attachment)
     }
 
+    /// Physical-device owner fixture: opens the preserved 28-minute project
+    /// from the real managed-project browser, then proves the first timeline
+    /// drag is accepted. No synthetic project is staged or substituted.
+    @MainActor
+    func testPhysicalHowToFilterProjectOpenAndImmediateTimelineDrag() throws {
+        let app = XCUIApplication()
+        app.launchEnvironment["AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT"] = "1"
+        app.launchEnvironment["AISS_APP_CHANNEL"] = "internal"
+        app.launchEnvironment["AISS_FORCE_LAUNCH_AD_MODE"] = "0"
+        app.launchEnvironment["AISS_FORCE_PROJECT_BROWSER_PRESENT_ONLY"] = "1"
+        app.launchEnvironment["AISS_PROOF_SESSION_LOG_RESET"] = "1"
+        app.launchArguments.append(contentsOf: ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"])
+        installSystemDialogAllowMonitor()
+        app.launch()
+
+        let browser = app.descendants(matching: .any)["sheet.project_browser"].firstMatch
+        XCTAssertTrue(browser.waitForExistence(timeout: 20), "Managed project browser did not present")
+        let projectName = ProcessInfo.processInfo.environment["TAPTION_UI_TEST_PROJECT_NAME"]
+            ?? "How-to-Filter-Your-Ideal-Type-A-Married-Person-s-Guide-mp4"
+        let row = app.descendants(matching: .any).matching(
+            NSPredicate(
+                format: "identifier BEGINSWITH %@ AND label CONTAINS[c] %@",
+                "button.project_browser.",
+                projectName
+            )
+        ).firstMatch
+        XCTAssertTrue(
+            row.waitForExistence(timeout: 15),
+            "Named physical project is missing from the managed browser: \(projectName)"
+        )
+
+        let tapStarted = ProcessInfo.processInfo.systemUptime
+        row.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let projectTapReturned = ProcessInfo.processInfo.systemUptime
+
+        // Do not query the post-open accessibility hierarchy before this
+        // gesture. A large project's hierarchy snapshot can itself take
+        // seconds and previously made a late drag look like an immediate one.
+        // This coordinate is inside the main timeline trackpad at every
+        // supported landscape iPad layout.
+        let immediateDragStarted = ProcessInfo.processInfo.systemUptime
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 0.82))
+            .press(
+                forDuration: 0.05,
+                thenDragTo: app.coordinate(
+                    withNormalizedOffset: CGVector(dx: 0.40, dy: 0.82)
+                )
+            )
+        let immediateDragFinished = ProcessInfo.processInfo.systemUptime
+
+        let editorReady = app.descendants(matching: .any)["panel.global_canvas"].firstMatch
+        XCTAssertTrue(
+            editorReady.waitForExistence(timeout: 20),
+            "Editor did not become responsive after opening \(projectName)"
+        )
+        let beforeFrame = try XCTUnwrap(
+            waitForPositiveTimelineFrameState(editorReady, timeout: 12)?.current,
+            "Global-canvas frame state did not publish after project open: value=\(String(describing: editorReady.value))"
+        )
+
+        let timeline = app.descendants(matching: .any)["timeline.surface.waveform_panel"].firstMatch
+        XCTAssertTrue(timeline.waitForExistence(timeout: 8), "Timeline is missing after project open")
+        let dragStarted = ProcessInfo.processInfo.systemUptime
+        // Use the ruler band. The lower half belongs to clip reorder/trim and
+        // intentionally must not scrub the playhead.
+        timeline.coordinate(withNormalizedOffset: CGVector(dx: 0.68, dy: 0.18))
+            .press(
+                forDuration: 0.05,
+                thenDragTo: timeline.coordinate(
+                    withNormalizedOffset: CGVector(dx: 0.34, dy: 0.18)
+                )
+            )
+        RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+        let afterFrame = try XCTUnwrap(
+            parseTimelineFrameState(String(describing: editorReady.value))?.current,
+            "Global-canvas frame state disappeared after drag: value=\(String(describing: editorReady.value))"
+        )
+        XCTAssertNotEqual(
+            afterFrame,
+            beforeFrame,
+            "First timeline drag did not update the playhead: before=\(beforeFrame), after=\(afterFrame)"
+        )
+
+        attach(XCUIScreen.main.screenshot(), named: "how-to-project-open-and-drag")
+        let observation = XCTAttachment(
+            string: [
+                "project=\(projectName)",
+                "tap_to_editor_ms=\(Int((ProcessInfo.processInfo.systemUptime - tapStarted) * 1_000))",
+                "project_tap_action_ms=\(Int((projectTapReturned - tapStarted) * 1_000))",
+                "tap_return_to_immediate_drag_ms=\(Int((immediateDragStarted - projectTapReturned) * 1_000))",
+                "immediate_drag_action_ms=\(Int((immediateDragFinished - immediateDragStarted) * 1_000))",
+                "drag_elapsed_ms=\(Int((ProcessInfo.processInfo.systemUptime - dragStarted) * 1_000))",
+                "before_frame=\(beforeFrame)",
+                "after_frame=\(afterFrame)",
+                "global_canvas_value=\(String(describing: editorReady.value))"
+            ].joined(separator: "\n")
+        )
+        observation.name = "how-to-project-open-responsiveness"
+        observation.lifetime = .keepAlways
+        add(observation)
+    }
+
     @MainActor
     func testProjectBrowserRowTapOpensSavedPhotosProject() throws {
         attachLifecycle(stage: "photos_browser_before_app_launch")
@@ -499,6 +601,46 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
             RunLoop.current.run(until: Date().addingTimeInterval(0.1))
         }
         return (label.exists ? parseTotalFrames(label.label) : nil).flatMap { $0 > 0 ? $0 : nil }
+    }
+
+    private func waitForPositiveTimelineFrameState(
+        _ element: XCUIElement,
+        timeout: TimeInterval
+    ) -> (current: Int, total: Int)? {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if element.exists,
+               let state = parseTimelineFrameState(String(describing: element.value)),
+               state.total > 1 {
+                return state
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+        guard element.exists,
+              let state = parseTimelineFrameState(String(describing: element.value)),
+              state.total > 1 else {
+            return nil
+        }
+        return state
+    }
+
+    /// "frame 48160 / 101555 | ..." -> (48160, 101555).
+    private func parseTimelineFrameState(_ value: String) -> (current: Int, total: Int)? {
+        guard let frameRange = value.range(of: "frame ", options: [.caseInsensitive]),
+              let slashIndex = value[frameRange.upperBound...].firstIndex(of: "/") else {
+            return nil
+        }
+        let currentDigits = value[frameRange.upperBound..<slashIndex]
+            .drop { !$0.isNumber }
+            .prefix { $0.isNumber }
+        let totalDigits = value[value.index(after: slashIndex)...]
+            .drop { !$0.isNumber }
+            .prefix { $0.isNumber }
+        guard let current = Int(currentDigits),
+              let total = Int(totalDigits) else {
+            return nil
+        }
+        return (current, total)
     }
 
     /// "F <current> / <total>" -> current.

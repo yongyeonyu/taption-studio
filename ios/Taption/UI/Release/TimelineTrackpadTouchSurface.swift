@@ -188,6 +188,9 @@ final class TimelineTrackpadUIView: UIView {
     private var hasPendingTouchPointPublish = false
     private var touchLatencySequenceID = 0
     private let diagnosticSurfaceLifecycleID = UUID()
+    private var backgroundAnalysisInteractionGateSource: String {
+        "timeline_trackpad.\(diagnosticSurfaceLifecycleID.uuidString)"
+    }
     private var touchSequencePreservesKeyboardAtBegan: Bool?
     private var touchSequenceBeganUptime: CFTimeInterval?
     private var didLogFirstModeLockLatency = false
@@ -213,6 +216,11 @@ final class TimelineTrackpadUIView: UIView {
     deinit {
         singleFingerPlayheadHoldWorkItem?.cancel()
         twoFingerSliceTemporalPromotionWorkItem?.cancel()
+        BackgroundAnalysisInteractionGate.shared.setActive(
+            false,
+            for: .scrub,
+            source: backgroundAnalysisInteractionGateSource
+        )
     }
 
     private func configureView() {
@@ -414,10 +422,18 @@ final class TimelineTrackpadUIView: UIView {
         if suppressedTouchSequence == .palm {
             suppressedTouchSequence = .none
         }
+        let beginsNewTouchSequence = activeTouches.isEmpty
         for touch in editingTouches {
             let point = touch.location(in: self)
             activeTouches[touch] = point
             startTouchPoints[touch] = point
+        }
+        if beginsNewTouchSequence, !activeTouches.isEmpty {
+            BackgroundAnalysisInteractionGate.shared.setActive(
+                true,
+                for: .scrub,
+                source: backgroundAnalysisInteractionGateSource
+            )
         }
         if activeTouches.count == editingTouches.count {
             beginTouchLatencySequence()
@@ -769,6 +785,11 @@ final class TimelineTrackpadUIView: UIView {
         refreshTouchPoints(immediate: true)
         logTouchInput(phase: phase, touches: editingTouches, event: event, flush: activeTouches.isEmpty)
         if activeTouches.isEmpty {
+            BackgroundAnalysisInteractionGate.shared.setActive(
+                false,
+                for: .scrub,
+                source: backgroundAnalysisInteractionGateSource
+            )
             endKeyboardPreservingTouchIfNeeded()
             mode = .none
             lastPanTranslationX = 0
@@ -825,6 +846,11 @@ final class TimelineTrackpadUIView: UIView {
         }
         refreshTouchPoints(immediate: true)
         if activeTouches.isEmpty {
+            BackgroundAnalysisInteractionGate.shared.setActive(
+                false,
+                for: .scrub,
+                source: backgroundAnalysisInteractionGateSource
+            )
             endKeyboardPreservingTouchIfNeeded()
         }
         cancelSingleFingerPlayheadHoldLock()
@@ -867,6 +893,11 @@ final class TimelineTrackpadUIView: UIView {
         lastSingleTapTimestamp = 0
         lastSingleTapLocation = .zero
         setPlayheadMovementModeActive(false)
+        BackgroundAnalysisInteractionGate.shared.setActive(
+            false,
+            for: .scrub,
+            source: backgroundAnalysisInteractionGateSource
+        )
         onDoubleTap(location)
         return true
     }
