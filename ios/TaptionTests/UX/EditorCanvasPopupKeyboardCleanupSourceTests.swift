@@ -685,6 +685,38 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         #expect(hostSource.contains("let waveformOverlayVerticalScale = waveformVerticalScale("))
     }
 
+    @Test func keyboardShortcutCompositionHasDedicatedOwner() throws {
+        let canvasSource = try sourceFile("Taption/UI/Release/EditorCanvasView.swift")
+        let shortcutSource = try sourceFile(
+            "Taption/UI/Release/EditorCanvasView+KeyboardShortcuts.swift"
+        )
+
+        for declaration in [
+            "func updateTextInputNavigationClosures()",
+            "var globalKeyboardShortcutOverlay: some View",
+            "func deleteSelectedSubtitleForKeyboardShortcut()",
+            "func editSelectedSubtitleForKeyboardShortcut()",
+            "func adjustSegmentStart(",
+            "func adjustSegmentEnd(",
+            "func moveUpForKeyboardShortcut()",
+            "func moveDownForKeyboardShortcut()",
+            "var specialButtonActionHandlers: SpecialButtonActionHandlers"
+        ] {
+            #expect(shortcutSource.contains(declaration), "Missing shortcut owner declaration: \(declaration)")
+            #expect(!canvasSource.contains(declaration), "Editor canvas still owns shortcut declaration: \(declaration)")
+        }
+
+        #expect(canvasSource.contains("let _ = updateTextInputNavigationClosures()"))
+        #expect(canvasSource.contains("globalKeyboardShortcutOverlay"))
+        #expect(shortcutSource.contains("GlobalKeyboardShortcutView("))
+        #expect(shortcutSource.contains("onNLEClipCommand: handleNLEClipKeyboardCommand"))
+        #expect(shortcutSource.contains("SpecialButtonActionDispatcher.dispatch("))
+        #expect(shortcutSource.contains(".taptionSubtitleSliceShortcutRequested"))
+        #expect(shortcutSource.contains(".taptionSubtitleUndoRequested"))
+        #expect(shortcutSource.contains(".taptionSubtitleRedoRequested"))
+        #expect(shortcutSource.contains(".taptionNLEClipKeyboardCommandRequested"))
+    }
+
     @Test func temporaryWorkspaceUsageScanIsDeferredUntilSettingsPresentation() throws {
         let viewModelSource = try sourceFile("Taption/UI/Release/ContentViewModel.swift")
         let popupsSource = try sourceFile("Taption/UI/Release/EditorCanvasView+Popups.swift")

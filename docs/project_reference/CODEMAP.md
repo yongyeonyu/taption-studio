@@ -152,6 +152,8 @@
 ### TextFocusOwner
 - `ios/Taption/UI/Release/EditorCanvasView.swift`
 - `ios/Taption/UI/Release/EditorCanvasView+Keyboard.swift`
+- `ios/Taption/UI/Release/EditorCanvasView+KeyboardShortcuts.swift`
+  - hardware shortcut composition, subtitle/clip command routing and special-button dispatch
 - `ios/Taption/UI/Release/EditMode/EditorCanvasView+SubtitleEditorEditMode.swift`
 - `ios/Taption/UI/Release/EditMode/EditorCanvasView+SubtitleSegmentEditMode.swift`
 - `ios/Taption/UX/Release/SubtitleEditHistoryFocusResolver.swift`
