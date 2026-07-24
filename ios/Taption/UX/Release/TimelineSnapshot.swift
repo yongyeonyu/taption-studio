@@ -11,8 +11,8 @@ import Foundation
 /// observable document model.
 ///
 /// Memory contract: O(segments + clips). Never O(frames) — no per-frame
-/// coordinate tables (see the `TimelineFrameXCoordinateCache` anti-pattern
-/// this replaces in later slices).
+/// coordinate tables. Every lane delegates geometry to
+/// `TimelineFrameXTransform`.
 nonisolated struct TimelineSnapshot: Equatable, Sendable {
     nonisolated struct Segment: Equatable, Sendable {
         let id: UUID
@@ -47,8 +47,10 @@ nonisolated struct TimelineSnapshot: Equatable, Sendable {
     /// coordinate mapping every surface shares (no cached tables).
     func contentX(forFrame frame: Int, contentWidth: CGFloat) -> CGFloat {
         guard totalFrames > 0, contentWidth > 0 else { return 0 }
-        let clamped = min(max(0, frame), totalFrames)
-        return contentWidth * CGFloat(clamped) / CGFloat(totalFrames)
+        return TimelineFrameXTransform(
+            contentWidth: contentWidth,
+            totalFrames: totalFrames
+        ).contentX(forFrame: frame)
     }
 
     nonisolated static func build(

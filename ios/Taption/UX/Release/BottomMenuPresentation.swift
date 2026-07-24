@@ -112,6 +112,7 @@ nonisolated enum BottomMenuStatusPresentation {
     static let maximumVisibleEntryCount = 3
     static let visibleDuration: TimeInterval = 3
     static let rapidDuplicateInterval: TimeInterval = 0.75
+    static let padVerticalOffset: CGFloat = 8
     private static let suppressedIdleMessages = [
         "Sample iPad UI inside the red frame.",
         "iPad preview sample."

@@ -384,10 +384,14 @@ struct NLEClipStripTimelineLayoutTests {
     @Test func clipStripSourceKeepsTrimHandlesOnlyAndLongPressProposalPath() throws {
         let source = try sourceText("Taption/UI/Release/NLEClipStripView.swift")
 
-        // rev430 atomic F: the one-finger handle drag carries the dragged
-        // block's id so it can freeze that clip's trim context at touch-down.
-        #expect(source.contains(".highPriorityGesture(clipTrimDragGesture(blockID: blockID, edge: edge, totalFrames: totalFrames))"))
-        #expect(source.contains("DragGesture(minimumDistance: 0"))
+        // The one-finger handle uses one UIKit delivery surface, matching the
+        // UIKit scrub overlay that yields the handle column.
+        #expect(source.contains("NLEClipTrimDirectTouchSurface { phase in"))
+        #expect(source.contains("handleClipTrimDirectTouch("))
+        #expect(source.contains("override func touchesBegan("))
+        #expect(source.contains("override func touchesMoved("))
+        #expect(source.contains("override func touchesEnded("))
+        #expect(!source.contains("private func clipTrimDragGesture("))
         #expect(source.contains("armClipTrimHandle(edge: edge)"))
         #expect(source.contains(".simultaneousGesture(clipTrimMergeProposalGesture(edge: edge, totalFrames: totalFrames))"))
         #expect(source.contains(".simultaneousGesture(clipPreviousGapDoubleTapGesture(edge: edge))"))
@@ -418,15 +422,15 @@ struct NLEClipStripTimelineLayoutTests {
     @Test func clipTrimDragFreezesContextAtTouchDownAndDefersSelectionToRelease() throws {
         let source = try sourceText("Taption/UI/Release/NLEClipStripView.swift")
         let waveformSource = try sourceText("Taption/UI/Release/WaveformPanelView.swift")
-        let dragGestureSource = try sourceSlice(
+        let beganSource = try sourceSlice(
             in: source,
-            from: "private func clipTrimDragGesture(",
-            to: "private func armClipTrimHandle("
+            from: "private func handleClipTrimDirectTouch(",
+            to: "private func updateClipTrimDirectTouch("
         )
         let changedSource = try sourceSlice(
-            in: String(dragGestureSource),
-            from: ".onChanged { value in",
-            to: ".onEnded { value in"
+            in: source,
+            from: "private func updateClipTrimDirectTouch(",
+            to: "private func finishClipTrimDirectTouch("
         )
         let commitSource = try sourceSlice(
             in: source,
@@ -436,7 +440,8 @@ struct NLEClipStripTimelineLayoutTests {
 
         // Touch-down freezes availability synchronously by blockID; the drag
         // never re-selects mid-flight.
-        #expect(changedSource.contains("activeTrimContext = resolveClipTrimContext(blockID, edge)"))
+        #expect(beganSource.contains("activeTrimContext = resolveClipTrimContext(blockID, edge)"))
+        #expect(!changedSource.contains("resolveClipTrimContext("))
         #expect(!changedSource.contains("onSelectClip("))
         // Selection is deferred to the single release commit, and only when the
         // dragged clip is not already the selected one.
@@ -453,14 +458,13 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(waveformSource.contains("NLEMulticlipTimelinePlanner.adjustmentAvailability("))
     }
 
-    /// Owner 2026-07-22 (rev430 atomic F): the waveform lane's `.highPriority`
-    /// scrub overlay yields one-finger touches on a trim-handle column to the
-    /// clip-trim drag gesture, while touches off every handle keep scrubbing.
+    /// The waveform lane's `.highPriority` scrub overlay yields one-finger
+    /// touches on a trim-handle column to the direct UIKit trim surface, while
+    /// touches off every handle keep scrubbing.
     /// This mirrors `TouchView.point(inside:)`'s exclusion route
     /// (`!touchExclusionRects.contains { $0.contains(point) }`) so the handle rect
     /// owns the drag. Two-finger global pan/pinch runs on a separate recognizer
-    /// and is a physical-iPad gate for Dex — an XCUI synthetic drag is not a real
-    /// hit-test and cannot close it.
+    /// and remains a physical-iPad gate.
     @Test func scrubOverlayRoutesHandleColumnTouchesToTrimOwner() {
         let handleSize = BoundaryHandleInteractionTuning.touchTargetSize
         let leadingEdgeX: CGFloat = 200
@@ -529,15 +533,15 @@ struct NLEClipStripTimelineLayoutTests {
 
     @Test func clipTrimDragChangedUsesStagedPreviewAndBoundedCommitOnlyOnEnd() throws {
         let source = try sourceText("Taption/UI/Release/NLEClipStripView.swift")
-        let dragGestureSource = try sourceSlice(
-            in: source,
-            from: "private func clipTrimDragGesture(",
-            to: "private func armClipTrimHandle("
-        )
         let changedSource = try sourceSlice(
-            in: String(dragGestureSource),
-            from: ".onChanged { value in",
-            to: ".onEnded { value in"
+            in: source,
+            from: "private func updateClipTrimDirectTouch(",
+            to: "private func finishClipTrimDirectTouch("
+        )
+        let endedSource = try sourceSlice(
+            in: source,
+            from: "private func finishClipTrimDirectTouch(",
+            to: "private func armClipTrimHandle("
         )
         let commitSource = try sourceSlice(
             in: source,
@@ -549,15 +553,15 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(!changedSource.contains("commitClipTrimDrag("))
         #expect(!changedSource.contains("onAdjustClip("))
         #expect(source.contains("NLEClipTrimStagedInteractionPolicy.preview("))
-        #expect(dragGestureSource.contains("commitClipTrimDrag("))
+        #expect(endedSource.contains("commitClipTrimDrag("))
         #expect(commitSource.contains("guard let ghost = resolveClipTrimGhost("))
         #expect(commitSource.contains("let commit = ghost.commit else"))
         #expect(commitSource.contains("onAdjustClip(commit.edge, commit.direction, commit.frameDelta)"))
-        #expect(changedSource.contains("updateClipTrimEdgeAutoScrollSession(dragScreenX: value.location.x)"))
+        #expect(changedSource.contains("updateClipTrimEdgeAutoScrollSession(dragScreenX: dragViewportX)"))
         #expect(sourceOrder(
             in: String(changedSource),
             first: "updateClipTrimDragPreview(",
-            second: "updateClipTrimEdgeAutoScrollSession(dragScreenX: value.location.x)"
+            second: "updateClipTrimEdgeAutoScrollSession(dragScreenX: dragViewportX)"
         ))
         #expect(source.contains("trimEdgeAutoScrollClock.start(immediateTickInterval: 1.0 / 60.0)"))
         #expect(source.contains("trimEdgeAutoScrollClock.stop()"))

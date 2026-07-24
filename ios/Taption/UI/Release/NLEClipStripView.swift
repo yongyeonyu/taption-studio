@@ -410,13 +410,24 @@ struct NLEClipStripView: View {
             phase: trimPhase
         )
             .contentShape(Rectangle())
-            .highPriorityGesture(clipTrimDragGesture(blockID: blockID, edge: edge, totalFrames: totalFrames))
-            // The clip body and the global timeline both own tap/scrub
-            // recognizers. A simultaneous handle tap can therefore lose to
-            // those ancestors even though XCUI hit-tests this exact arrow.
-            // Keep both trim interactions above the surrounding timeline:
-            // a stationary touch arms, while movement lets the drag recognizer
-            // take over and commit the trim.
+            // The timeline scrubber is a UIKit overlay while clip trim used to
+            // be a SwiftUI high-priority DragGesture underneath it. Physical and
+            // XCUI delivery could therefore diverge even when hit-testing found
+            // this exact handle. Give trim one UIKit touch owner; the scrub
+            // overlay's exclusion column passes the touch directly to it.
+            .overlay {
+                NLEClipTrimDirectTouchSurface { phase in
+                    handleClipTrimDirectTouch(
+                        phase,
+                        blockID: blockID,
+                        edge: edge,
+                        totalFrames: totalFrames
+                    )
+                }
+            }
+            // Merge/double-tap remain semantic gestures on the handle. The
+            // direct touch surface does not install recognizers or cancel
+            // ancestor delivery, so these continue to arbitrate alongside it.
             .simultaneousGesture(clipTrimMergeProposalGesture(edge: edge, totalFrames: totalFrames))
             .simultaneousGesture(clipPreviousGapDoubleTapGesture(edge: edge))
             .accessibilityLabel(
@@ -531,126 +542,181 @@ struct NLEClipStripView: View {
         activeMoveTargetIndex = nil
     }
 
-    private func clipTrimDragGesture(
+    private func handleClipTrimDirectTouch(
+        _ phase: NLEClipTrimDirectTouchPhase,
         blockID: String,
         edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
         totalFrames: Int
-    ) -> some Gesture {
-        DragGesture(minimumDistance: 0, coordinateSpace: .named(dragCoordinateSpaceName))
-            .onChanged { value in
-                beginClipTrimDiagnosticGestureIfNeeded(
-                    blockID: blockID,
-                    edge: edge,
-                    value: value,
-                    totalFrames: totalFrames
-                )
-                guard activeTrimLongPressEdge != edge else { return }
-                guard abs(value.translation.width) >= 2 else { return }
-                if activeTrimRawTranslationX == nil {
-                    activeTrimConsumedContentOffsetDelta = 0
-                    // rev430 atomic F: freeze the dragged clip's availability +
-                    // source-media bounds SYNCHRONOUSLY at touch-down, keyed by
-                    // blockID — not from `selectedAvailability`, which still shows
-                    // the previously selected clip until `onSelectClip`'s re-render
-                    // lands a tick later. The whole drag arms/ghosts/commits from
-                    // this frozen context, so grabbing an unselected clip's arrow
-                    // trims on the very first tick. Selection is a document-visible
-                    // focus/seek, so it is deferred to the single release commit;
-                    // mid-drag mutates only the local ghost preview.
-                    activeTrimContext = resolveClipTrimContext(blockID, edge)
-                    AutomationLogger.shared.log(
-                        "nle_clip_trim_gesture_started",
-                        fields: [
-                            "clip_id": .string(blockID),
-                            "edge": .string("\(edge)"),
-                            "context_available": .bool(activeTrimContext != nil),
-                            "diagnostic_gesture_id": .string(activeTrimDiagnosticGestureID ?? ""),
-                            "selected_clip_id": .string(selectedAvailability?.clipID ?? ""),
-                            "translation_x": .double(Double(value.translation.width)),
-                            "touch_x": .double(Double(value.location.x)),
-                            "touch_y": .double(Double(value.location.y)),
-                            "status": .string(activeTrimContext == nil ? "unavailable" : "ok")
-                        ]
-                    )
-                }
-                activeTrimRawTranslationX = value.translation.width
-                activeTrimDragViewportX = value.location.x
-                updateClipTrimDragPreview(
-                    edge: edge,
-                    translationX: effectiveClipTrimTranslation(value.translation.width),
-                    totalFrames: totalFrames
-                )
-                updateClipTrimEdgeAutoScrollSession(dragScreenX: value.location.x)
-            }
-            .onEnded { value in
-                if abs(value.translation.width) < 2 {
-                    armClipTrimHandle(edge: edge)
-                    logClipTrimDiagnostic(
-                        "nle_clip_trim_gesture_ended",
-                        fields: [
-                            "clip_id": .string(blockID),
-                            "edge": .string("\(edge)"),
-                            "raw_translation_x": .double(Double(value.translation.width)),
-                            "touch_x": .double(Double(value.location.x)),
-                            "touch_y": .double(Double(value.location.y)),
-                            "outcome": .string("armed"),
-                            "status": .string("ok")
-                        ]
-                    )
-                    resetClipTrimDiagnosticGestureState()
-                    return
-                }
-                logClipTrimDiagnostic(
-                    "nle_clip_trim_release_received",
-                    fields: [
-                        "clip_id": .string(blockID),
-                        "edge": .string("\(edge)"),
-                        "raw_translation_x": .double(Double(value.translation.width)),
-                        "touch_x": .double(Double(value.location.x)),
-                        "touch_y": .double(Double(value.location.y)),
-                        "status": .string("ok")
-                    ]
-                )
-                let effectiveTranslationX = effectiveClipTrimTranslation(value.translation.width)
-                let modelApplied: Bool
-                if activeTrimLongPressEdge != edge {
-                    logClipTrimGhostCommit(
-                        edge: edge,
-                        translationX: effectiveTranslationX,
-                        totalFrames: totalFrames
-                    )
-                    modelApplied = commitClipTrimDrag(
-                        edge: edge,
-                        translationX: effectiveTranslationX,
-                        totalFrames: totalFrames
-                    )
-                } else {
-                    modelApplied = false
-                }
-                logClipTrimDiagnostic(
-                    "nle_clip_trim_gesture_ended",
-                    fields: [
-                        "clip_id": .string(blockID),
-                        "edge": .string("\(edge)"),
-                        "raw_translation_x": .double(Double(value.translation.width)),
-                        "effective_translation_x": .double(Double(effectiveTranslationX)),
-                        "touch_x": .double(Double(value.location.x)),
-                        "touch_y": .double(Double(value.location.y)),
-                        "context_available": .bool(activeTrimContext != nil),
-                        "model_applied": .bool(modelApplied),
-                        "outcome": .string(
-                            activeTrimLongPressEdge == edge
-                                ? "merge_gesture_owned"
-                                : (modelApplied ? "committed" : "not_committed")
-                        ),
-                        "status": .string(modelApplied ? "ok" : "ignored")
-                    ]
-                )
-                activeTrimInteractionState = .inactive
-                onClipTrimGhostPreview(nil, nil)
-                resetClipTrimAutoScrollState()
-                resetClipTrimDiagnosticGestureState()
-            }
+    ) {
+        switch phase {
+        case .began(let location):
+            beginClipTrimDiagnosticGestureIfNeeded(
+                blockID: blockID,
+                edge: edge,
+                location: location,
+                translationX: 0,
+                totalFrames: totalFrames
+            )
+            activeTrimConsumedContentOffsetDelta = 0
+            // Freeze the touched clip's source bounds and adjustment
+            // availability at touch-down. High-rate move callbacks then read
+            // only this immutable interaction context.
+            activeTrimContext = resolveClipTrimContext(blockID, edge)
+        case .moved(let location, let translationX):
+            updateClipTrimDirectTouch(
+                blockID: blockID,
+                edge: edge,
+                location: location,
+                translationX: translationX,
+                totalFrames: totalFrames
+            )
+        case .ended(let location, let translationX):
+            finishClipTrimDirectTouch(
+                blockID: blockID,
+                edge: edge,
+                location: location,
+                translationX: translationX,
+                totalFrames: totalFrames
+            )
+        case .cancelled:
+            activeTrimInteractionState = .inactive
+            onClipTrimGhostPreview(nil, nil)
+            resetClipTrimAutoScrollState()
+            resetClipTrimDiagnosticGestureState()
+        }
+    }
+
+    private func updateClipTrimDirectTouch(
+        blockID: String,
+        edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
+        location: CGPoint,
+        translationX: CGFloat,
+        totalFrames: Int
+    ) {
+        beginClipTrimDiagnosticGestureIfNeeded(
+            blockID: blockID,
+            edge: edge,
+            location: location,
+            translationX: translationX,
+            totalFrames: totalFrames
+        )
+        guard activeTrimLongPressEdge != edge else { return }
+        guard NLEClipTrimTouchRoutingPolicy.intent(translationX: translationX) == .drag else {
+            return
+        }
+        if activeTrimRawTranslationX == nil {
+            AutomationLogger.shared.log(
+                "nle_clip_trim_gesture_started",
+                fields: [
+                    "clip_id": .string(blockID),
+                    "edge": .string("\(edge)"),
+                    "context_available": .bool(activeTrimContext != nil),
+                    "diagnostic_gesture_id": .string(activeTrimDiagnosticGestureID ?? ""),
+                    "selected_clip_id": .string(selectedAvailability?.clipID ?? ""),
+                    "translation_x": .double(Double(translationX)),
+                    "touch_x": .double(Double(clipTrimViewportX(edge: edge, translationX: translationX))),
+                    "touch_y": .double(Double(location.y)),
+                    "status": .string(activeTrimContext == nil ? "unavailable" : "ok")
+                ]
+            )
+        }
+        let dragViewportX = clipTrimViewportX(edge: edge, translationX: translationX)
+        activeTrimRawTranslationX = translationX
+        activeTrimDragViewportX = dragViewportX
+        updateClipTrimDragPreview(
+            edge: edge,
+            translationX: effectiveClipTrimTranslation(translationX),
+            totalFrames: totalFrames
+        )
+        updateClipTrimEdgeAutoScrollSession(dragScreenX: dragViewportX)
+    }
+
+    private func finishClipTrimDirectTouch(
+        blockID: String,
+        edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
+        location: CGPoint,
+        translationX: CGFloat,
+        totalFrames: Int
+    ) {
+        let touchX = clipTrimViewportX(edge: edge, translationX: translationX)
+        if NLEClipTrimTouchRoutingPolicy.intent(translationX: translationX) == .arm {
+            armClipTrimHandle(edge: edge)
+            logClipTrimDiagnostic(
+                "nle_clip_trim_gesture_ended",
+                fields: [
+                    "clip_id": .string(blockID),
+                    "edge": .string("\(edge)"),
+                    "raw_translation_x": .double(Double(translationX)),
+                    "touch_x": .double(Double(touchX)),
+                    "touch_y": .double(Double(location.y)),
+                    "outcome": .string("armed"),
+                    "status": .string("ok")
+                ]
+            )
+            resetClipTrimAutoScrollState()
+            resetClipTrimDiagnosticGestureState()
+            return
+        }
+
+        // A very fast release is allowed to arrive without an intermediate
+        // moved callback. Prime the same preview/context path before committing.
+        updateClipTrimDirectTouch(
+            blockID: blockID,
+            edge: edge,
+            location: location,
+            translationX: translationX,
+            totalFrames: totalFrames
+        )
+        logClipTrimDiagnostic(
+            "nle_clip_trim_release_received",
+            fields: [
+                "clip_id": .string(blockID),
+                "edge": .string("\(edge)"),
+                "raw_translation_x": .double(Double(translationX)),
+                "touch_x": .double(Double(touchX)),
+                "touch_y": .double(Double(location.y)),
+                "status": .string("ok")
+            ]
+        )
+        let effectiveTranslationX = effectiveClipTrimTranslation(translationX)
+        let modelApplied: Bool
+        if activeTrimLongPressEdge != edge {
+            logClipTrimGhostCommit(
+                edge: edge,
+                translationX: effectiveTranslationX,
+                totalFrames: totalFrames
+            )
+            modelApplied = commitClipTrimDrag(
+                edge: edge,
+                translationX: effectiveTranslationX,
+                totalFrames: totalFrames
+            )
+        } else {
+            modelApplied = false
+        }
+        logClipTrimDiagnostic(
+            "nle_clip_trim_gesture_ended",
+            fields: [
+                "clip_id": .string(blockID),
+                "edge": .string("\(edge)"),
+                "raw_translation_x": .double(Double(translationX)),
+                "effective_translation_x": .double(Double(effectiveTranslationX)),
+                "touch_x": .double(Double(touchX)),
+                "touch_y": .double(Double(location.y)),
+                "context_available": .bool(activeTrimContext != nil),
+                "model_applied": .bool(modelApplied),
+                "outcome": .string(
+                    activeTrimLongPressEdge == edge
+                        ? "merge_gesture_owned"
+                        : (modelApplied ? "committed" : "not_committed")
+                ),
+                "status": .string(modelApplied ? "ok" : "ignored")
+            ]
+        )
+        activeTrimInteractionState = .inactive
+        onClipTrimGhostPreview(nil, nil)
+        resetClipTrimAutoScrollState()
+        resetClipTrimDiagnosticGestureState()
     }
 
     private func armClipTrimHandle(
@@ -720,13 +786,11 @@ struct NLEClipStripView: View {
             } else {
                 didOwnMergeGesture = false
             }
-            defer {
-                activeTrimLongPressEdge = nil
-                activeTrimInteractionState = .inactive
-                onClipTrimGhostPreview(nil, nil)
-                if didOwnMergeGesture {
-                    resetClipTrimDiagnosticGestureState()
-                }
+            activeTrimLongPressEdge = nil
+            activeTrimInteractionState = .inactive
+            onClipTrimGhostPreview(nil, nil)
+            if didOwnMergeGesture {
+                resetClipTrimDiagnosticGestureState()
             }
         }
     }
@@ -1154,7 +1218,8 @@ struct NLEClipStripView: View {
     private func beginClipTrimDiagnosticGestureIfNeeded(
         blockID: String,
         edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
-        value: DragGesture.Value,
+        location: CGPoint,
+        translationX: CGFloat,
         totalFrames: Int
     ) {
         guard NLEClipTrimDiagnosticsPolicy.isEnabled(),
@@ -1170,9 +1235,9 @@ struct NLEClipStripView: View {
                 "edge": .string("\(edge)"),
                 "selected_clip_id": .string(selectedAvailability?.clipID ?? ""),
                 "handle_phase": .string(trimArrowHandlePhase(edge: edge).accessibilityValue),
-                "touch_x": .double(Double(value.location.x)),
-                "touch_y": .double(Double(value.location.y)),
-                "translation_x": .double(Double(value.translation.width)),
+                "touch_x": .double(Double(clipTrimViewportX(edge: edge, translationX: translationX))),
+                "touch_y": .double(Double(location.y)),
+                "translation_x": .double(Double(translationX)),
                 "total_frames": .int(totalFrames),
                 "content_width": .double(Double(trimTimelineWidth)),
                 "viewport_width": .double(Double(layout.viewportWidth)),
@@ -1180,6 +1245,21 @@ struct NLEClipStripView: View {
                 "status": .string("ok")
             ]
         )
+    }
+
+    private func clipTrimViewportX(
+        edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
+        translationX: CGFloat
+    ) -> CGFloat {
+        let edgeFrame: Int
+        if let context = activeTrimContext, context.edge == edge {
+            edgeFrame = context.edgeFrame
+        } else if let block = selectedTrimBlock {
+            edgeFrame = clipTrimEdgeFrame(edge: edge, block: block)
+        } else {
+            edgeFrame = 0
+        }
+        return contentX(forFrame: edgeFrame) + layout.contentOffsetX + translationX
     }
 
     private func logClipTrimDiagnostic(
@@ -1274,6 +1354,141 @@ struct NLEClipStripView: View {
             contentWidth: layout.contentWidth,
             viewportWidth: layout.viewportWidth
         )
+    }
+}
+
+private enum NLEClipTrimDirectTouchPhase {
+    case began(location: CGPoint)
+    case moved(location: CGPoint, translationX: CGFloat)
+    case ended(location: CGPoint, translationX: CGFloat)
+    case cancelled
+}
+
+/// A UIKit delivery surface for the selected clip edge.
+///
+/// The surrounding timeline's high-priority scrub surface is also UIKit. Once
+/// that surface yields its edge column, keeping trim in UIKit makes physical
+/// finger input and XCUI coordinate input follow the same delivery path instead
+/// of depending on a nested SwiftUI DragGesture winning ancestor arbitration.
+private struct NLEClipTrimDirectTouchSurface: UIViewRepresentable {
+    let onPhase: (NLEClipTrimDirectTouchPhase) -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onPhase: onPhase)
+    }
+
+    func makeUIView(context: Context) -> TouchView {
+        let view = TouchView(frame: .zero)
+        view.backgroundColor = .clear
+        view.isAccessibilityElement = false
+        view.onPhase = { phase in
+            context.coordinator.onPhase(phase)
+        }
+        return view
+    }
+
+    func updateUIView(_ uiView: TouchView, context: Context) {
+        context.coordinator.onPhase = onPhase
+        uiView.onPhase = { phase in
+            context.coordinator.onPhase(phase)
+        }
+    }
+
+    static func dismantleUIView(_ uiView: TouchView, coordinator: Coordinator) {
+        uiView.cancelTrackedTouch()
+        uiView.onPhase = nil
+    }
+
+    final class Coordinator {
+        var onPhase: (NLEClipTrimDirectTouchPhase) -> Void
+
+        init(onPhase: @escaping (NLEClipTrimDirectTouchPhase) -> Void) {
+            self.onPhase = onPhase
+        }
+    }
+
+    final class TouchView: UIView {
+        var onPhase: ((NLEClipTrimDirectTouchPhase) -> Void)?
+        // Retain the active touch until UIKit delivers its terminal callback.
+        // This keeps cancellation/removal deterministic if the surrounding
+        // SwiftUI hierarchy refreshes during a preview update.
+        private var trackedTouch: UITouch?
+        private var origin: CGPoint?
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            isMultipleTouchEnabled = false
+            isExclusiveTouch = false
+        }
+
+        required init?(coder: NSCoder) {
+            fatalError("init(coder:) has not been implemented")
+        }
+
+        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+            PencilInputPolicy.noteTouches(touches)
+            guard trackedTouch == nil,
+                  let touch = PencilInputPolicy.admissible(touches).first else {
+                return
+            }
+            trackedTouch = touch
+            let location = touch.location(in: self)
+            origin = location
+            onPhase?(.began(location: location))
+        }
+
+        override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+            guard let touch = trackedTouch,
+                  touches.contains(where: { $0 === touch }),
+                  let origin else {
+                return
+            }
+            let location = touch.location(in: self)
+            onPhase?(
+                .moved(
+                    location: location,
+                    translationX: location.x - origin.x
+                )
+            )
+        }
+
+        override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+            finishTrackedTouch(in: touches, cancelled: false)
+        }
+
+        override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+            finishTrackedTouch(in: touches, cancelled: true)
+        }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            if window == nil {
+                cancelTrackedTouch()
+            }
+        }
+
+        func cancelTrackedTouch() {
+            guard trackedTouch != nil else { return }
+            trackedTouch = nil
+            origin = nil
+            onPhase?(.cancelled)
+        }
+
+        private func finishTrackedTouch(in touches: Set<UITouch>, cancelled: Bool) {
+            guard let touch = trackedTouch,
+                  touches.contains(where: { $0 === touch }) else {
+                return
+            }
+            let location = touch.location(in: self)
+            let translationX = location.x - (origin?.x ?? location.x)
+            trackedTouch = nil
+            origin = nil
+            if cancelled {
+                onPhase?(.cancelled)
+            } else {
+                onPhase?(.ended(location: location, translationX: translationX))
+            }
+        }
     }
 }
 

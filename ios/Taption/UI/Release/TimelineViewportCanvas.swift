@@ -3,6 +3,91 @@ import SwiftUI
 import UIKit
 import QuartzCore
 
+/// The one scalar frame ↔ content-space mapping shared by every timeline lane.
+///
+/// The mapping is linear and therefore needs only two scales. It never
+/// materializes a per-frame coordinate table, and scroll offset remains a
+/// separate viewport concern so panning cannot invalidate it.
+nonisolated struct TimelineFrameXTransform: Equatable, Sendable {
+    let contentWidth: CGFloat
+    let totalFrames: Int
+    private let frameToContentScale: CGFloat
+    private let contentToFrameScale: CGFloat
+
+    init(contentWidth: CGFloat, totalFrames: Int) {
+        let safeContentWidth = contentWidth.isFinite ? max(0, contentWidth) : 0
+        let safeTotalFrames = max(1, totalFrames)
+        self.contentWidth = safeContentWidth
+        self.totalFrames = safeTotalFrames
+        frameToContentScale = safeContentWidth / CGFloat(safeTotalFrames)
+        contentToFrameScale = safeContentWidth > 0
+            ? CGFloat(safeTotalFrames) / safeContentWidth
+            : 0
+    }
+
+    var pointsPerFrame: CGFloat {
+        frameToContentScale
+    }
+
+    func contentX(forFrame frame: Int) -> CGFloat {
+        frameToContentScale
+            * CGFloat(FrameClockSync.clampedFrame(frame, totalFrames: totalFrames))
+    }
+
+    func contentX(forFrame frame: Double) -> CGFloat {
+        guard frame.isFinite else { return 0 }
+        let clampedFrame = min(max(0, frame), Double(totalFrames))
+        return frameToContentScale * CGFloat(clampedFrame)
+    }
+
+    /// Unit-width position used by overview lanes that persist frame fractions.
+    ///
+    /// Divide in `Double` rather than multiplying by a precomputed `CGFloat`
+    /// scale so existing serialized/snapshot fraction precision stays exact.
+    func normalizedPosition(forFrame frame: Int) -> Double {
+        let clampedFrame = FrameClockSync.clampedFrame(
+            frame,
+            totalFrames: totalFrames
+        )
+        return Double(clampedFrame) / Double(totalFrames)
+    }
+
+    func unclampedContentX(forFrame frame: Int) -> CGFloat {
+        frameToContentScale * CGFloat(frame)
+    }
+
+    func contentFrame(
+        atContentX contentX: CGFloat,
+        rounding rule: FloatingPointRoundingRule = .toNearestOrAwayFromZero
+    ) -> Int {
+        guard contentX.isFinite, self.contentWidth > 0 else { return 0 }
+        let clampedX = min(max(0, contentX), self.contentWidth)
+        let frame = Int((clampedX * contentToFrameScale).rounded(rule))
+        return FrameClockSync.clampedFrame(frame, totalFrames: totalFrames)
+    }
+
+    func viewportFrame(
+        atViewportX viewportX: CGFloat,
+        contentOffsetX: CGFloat,
+        rounding rule: FloatingPointRoundingRule = .toNearestOrAwayFromZero
+    ) -> Int {
+        guard viewportX.isFinite, contentOffsetX.isFinite else { return 0 }
+        return contentFrame(
+            atContentX: viewportX - contentOffsetX,
+            rounding: rule
+        )
+    }
+
+    func contentDelta(forFrameDelta frameDelta: Int) -> CGFloat {
+        frameToContentScale * CGFloat(frameDelta)
+    }
+
+    func frameDelta(forContentDelta contentDelta: CGFloat) -> CGFloat {
+        guard contentDelta.isFinite else { return 0 }
+        return contentDelta * contentToFrameScale
+    }
+}
+
 struct TimelineFrameXCoordinateCache: Sendable {
     struct Signature: Equatable, Sendable {
         let contentWidthMillis: Int64
@@ -19,8 +104,7 @@ struct TimelineFrameXCoordinateCache: Sendable {
     }
 
     let signature: Signature
-    private let resolvedContentWidth: CGFloat
-    private let resolvedTotalFrames: Int
+    private let transform: TimelineFrameXTransform
 
     init(contentWidth: CGFloat, totalFrames: Int, displayScale: CGFloat = 0) {
         let resolvedTotalFrames = max(1, totalFrames)
@@ -37,12 +121,14 @@ struct TimelineFrameXCoordinateCache: Sendable {
         // O(totalFrames) coordinate table. This keeps every cache rebuild cheap
         // even when a zoom/pan changes `contentWidth` on a full-timeline (0%
         // zoom) viewport, where the old table was rebuilt in full per change.
-        self.resolvedContentWidth = safeContentWidth
-        self.resolvedTotalFrames = resolvedTotalFrames
+        transform = TimelineFrameXTransform(
+            contentWidth: safeContentWidth,
+            totalFrames: resolvedTotalFrames
+        )
     }
 
     var coordinateCount: Int {
-        resolvedTotalFrames + 1
+        transform.totalFrames + 1
     }
 
     func matches(contentWidth: CGFloat, totalFrames: Int, displayScale: CGFloat = 0) -> Bool {
@@ -54,42 +140,18 @@ struct TimelineFrameXCoordinateCache: Sendable {
     }
 
     func contentX(forFrame frame: Int) -> CGFloat {
-        let clampedFrame = FrameClockSync.clampedFrame(frame, totalFrames: resolvedTotalFrames)
-        return resolvedContentWidth * CGFloat(clampedFrame) / CGFloat(resolvedTotalFrames)
+        transform.contentX(forFrame: frame)
     }
 
     func contentFrame(atContentX contentX: CGFloat) -> Int {
-        guard contentX.isFinite else { return 0 }
-        let clampedX = min(max(0, contentX), resolvedContentWidth)
-        guard resolvedTotalFrames >= 1 else { return 0 }
-
-        // Uniform linear grid: binary search over the analytic coordinate keeps
-        // the exact same bracket + nearest-with-upper-tie result the materialized
-        // table produced, without allocating it.
-        var lowerBound = 0
-        var upperBound = resolvedTotalFrames
-        while lowerBound < upperBound {
-            let midpoint = (lowerBound + upperBound) / 2
-            if self.contentX(forFrame: midpoint) < clampedX {
-                lowerBound = midpoint + 1
-            } else {
-                upperBound = midpoint
-            }
-        }
-
-        let upperFrame = lowerBound
-        let lowerFrame = max(0, upperFrame - 1)
-        let lowerDistance = abs(clampedX - self.contentX(forFrame: lowerFrame))
-        let upperDistance = abs(self.contentX(forFrame: upperFrame) - clampedX)
-        return FrameClockSync.clampedFrame(
-            upperDistance <= lowerDistance ? upperFrame : lowerFrame,
-            totalFrames: resolvedTotalFrames
-        )
+        transform.contentFrame(atContentX: contentX)
     }
 
     func viewportFrame(atViewportX viewportX: CGFloat, contentOffsetX: CGFloat) -> Int {
-        guard viewportX.isFinite, contentOffsetX.isFinite else { return 0 }
-        return contentFrame(atContentX: viewportX - contentOffsetX)
+        transform.viewportFrame(
+            atViewportX: viewportX,
+            contentOffsetX: contentOffsetX
+        )
     }
 
     func matchesTimeline(contentWidth: CGFloat, totalFrames: Int) -> Bool {
@@ -103,17 +165,7 @@ struct TimelineFrameXCoordinateCache: Sendable {
     }
 
     func contentX(forFrame frame: Double) -> CGFloat {
-        guard frame.isFinite else { return contentX(forFrame: 0) }
-        let clampedFrame = min(max(0, frame), Double(signature.totalFrames))
-        let lowerFrame = Int(clampedFrame.rounded(.down))
-        let upperFrame = Int(clampedFrame.rounded(.up))
-        guard lowerFrame != upperFrame else {
-            return contentX(forFrame: lowerFrame)
-        }
-        let fraction = CGFloat(clampedFrame - Double(lowerFrame))
-        let lowerX = contentX(forFrame: lowerFrame)
-        let upperX = contentX(forFrame: upperFrame)
-        return lowerX + ((upperX - lowerX) * fraction)
+        transform.contentX(forFrame: frame)
     }
 
     func screenX(forFrame frame: Int, contentOffsetX: CGFloat, displayScale: CGFloat = 0) -> CGFloat {
@@ -265,20 +317,20 @@ struct TimelineViewportFrameGeometry: Equatable, Sendable {
     let contentWidth: CGFloat
     let contentOffsetX: CGFloat
     let totalFrames: Int
-    private let frameToContentScale: CGFloat
-    private let contentToFrameScale: CGFloat
+    private let transform: TimelineFrameXTransform
 
     init(contentWidth: CGFloat, contentOffsetX: CGFloat, totalFrames: Int) {
         self.contentWidth = contentWidth
         self.contentOffsetX = contentOffsetX
         self.totalFrames = max(1, totalFrames)
-        let safeContentWidth = max(contentWidth, 1)
-        frameToContentScale = contentWidth / CGFloat(self.totalFrames)
-        contentToFrameScale = CGFloat(self.totalFrames) / safeContentWidth
+        transform = TimelineFrameXTransform(
+            contentWidth: contentWidth,
+            totalFrames: self.totalFrames
+        )
     }
 
     func xPosition(frame: Int) -> CGFloat {
-        frameToContentScale * CGFloat(FrameClockSync.clampedFrame(frame, totalFrames: totalFrames))
+        transform.contentX(forFrame: frame)
     }
 
     func viewportX(frame: Int) -> CGFloat {
@@ -286,9 +338,10 @@ struct TimelineViewportFrameGeometry: Equatable, Sendable {
     }
 
     func frame(atViewportX viewportX: CGFloat) -> Int {
-        let contentX = max(0, min(contentWidth, viewportX - contentOffsetX))
-        let frame = Int((contentX * contentToFrameScale).rounded())
-        return FrameClockSync.clampedFrame(frame, totalFrames: totalFrames)
+        transform.viewportFrame(
+            atViewportX: viewportX,
+            contentOffsetX: contentOffsetX
+        )
     }
 }
 
@@ -387,8 +440,12 @@ struct TimelineViewportLayout: Equatable, Sendable {
             totalFrames: resolvedTotalFrames,
             displayScale: displayScale
         ) == true ? frameXCache : nil
+        let frameXTransform = TimelineFrameXTransform(
+            contentWidth: contentWidth,
+            totalFrames: resolvedTotalFrames
+        )
         let playheadContentX = matchingFrameXCache?.contentX(forFrame: clampedFrame)
-            ?? contentWidth * CGFloat(clampedFrame) / CGFloat(resolvedTotalFrames)
+            ?? frameXTransform.contentX(forFrame: clampedFrame)
 
         let resolvedUsesFixedCenterPlayhead = usesFixedCenterPlayhead
             ?? FixedCenterPlayheadScrollPolicy.usesFixedCenter(
@@ -533,12 +590,20 @@ struct TimelineViewportLayout: Equatable, Sendable {
         guard contentWidth > 0 else {
             return 0...resolvedTotalFrames
         }
+        let transform = TimelineFrameXTransform(
+            contentWidth: contentWidth,
+            totalFrames: resolvedTotalFrames
+        )
         let visibleLeft = -contentOffsetX
         let visibleRight = visibleLeft + viewportWidth
-        let lowerFrame = Int(floor(CGFloat(resolvedTotalFrames) * visibleLeft / contentWidth))
-        let upperFrame = Int(ceil(CGFloat(resolvedTotalFrames) * visibleRight / contentWidth))
-        let lower = FrameClockSync.clampedFrame(lowerFrame, totalFrames: resolvedTotalFrames)
-        let upper = FrameClockSync.clampedFrame(upperFrame, totalFrames: resolvedTotalFrames)
+        let lower = transform.contentFrame(
+            atContentX: visibleLeft,
+            rounding: .down
+        )
+        let upper = transform.contentFrame(
+            atContentX: visibleRight,
+            rounding: .up
+        )
         return lower...upper
     }
 }

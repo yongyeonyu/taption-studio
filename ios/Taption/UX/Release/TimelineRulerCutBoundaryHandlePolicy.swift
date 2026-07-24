@@ -49,9 +49,10 @@ nonisolated enum TimelineRulerCutBoundaryHandlePolicy {
     /// Points of content width per frame for the ruler's frame → x contract.
     /// Equivalent scale to ``SubtitleSegmentDragPreviewPolicy/contentX(frame:totalFrames:contentWidth:)``.
     static func pointsPerFrame(contentWidth: CGFloat, totalFrames: Int) -> CGFloat {
-        let frames = CGFloat(max(1, totalFrames))
-        guard contentWidth.isFinite, contentWidth > 0 else { return 0 }
-        return contentWidth / frames
+        TimelineFrameXTransform(
+            contentWidth: contentWidth,
+            totalFrames: totalFrames
+        ).pointsPerFrame
     }
 
     /// The viewport x-positions of every cut-boundary handle in `store`, each

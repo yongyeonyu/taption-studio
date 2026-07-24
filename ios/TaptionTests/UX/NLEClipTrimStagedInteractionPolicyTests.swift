@@ -34,6 +34,14 @@ struct NLEClipTrimStagedInteractionPolicyTests {
         #expect(output.commit == nil)
     }
 
+    @Test func touchRoutingUsesOneSharedTwoPointDragThreshold() {
+        #expect(NLEClipTrimTouchRoutingPolicy.intent(translationX: 0) == .arm)
+        #expect(NLEClipTrimTouchRoutingPolicy.intent(translationX: 1.99) == .arm)
+        #expect(NLEClipTrimTouchRoutingPolicy.intent(translationX: -1.99) == .arm)
+        #expect(NLEClipTrimTouchRoutingPolicy.intent(translationX: 2) == .drag)
+        #expect(NLEClipTrimTouchRoutingPolicy.intent(translationX: -2) == .drag)
+    }
+
     @Test func previewDragProducesPaintOnlyDeltaWithoutCommit() {
         let armed = NLEClipTrimStagedInteractionPolicy.arm(edge: .trailing).state
         let output = NLEClipTrimStagedInteractionPolicy.preview(

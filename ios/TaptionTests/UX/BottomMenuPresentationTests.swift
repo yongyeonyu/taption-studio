@@ -50,6 +50,10 @@ struct BottomMenuPresentationTests {
         #expect(!BottomMenuStatusPresentation.shouldEnqueue("  \n"))
     }
 
+    @Test func padStatusLogClearsTheTopBoundary() {
+        #expect(BottomMenuStatusPresentation.padVerticalOffset == 8)
+    }
+
     @Test func statusLogKeepsNewestFirstCapsAtThreeAndSuppressesRapidDuplicates() {
         var state = BottomMenuStatusLogState()
         #expect(state.enqueue("One", now: 1) != nil)

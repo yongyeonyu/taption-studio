@@ -100,6 +100,7 @@ struct PadBottomMenuBarView: View {
 
             ZStack {
                 BottomMenuStatusLogView(statusMessage: statusMessage)
+                    .offset(y: BottomMenuStatusPresentation.padVerticalOffset)
 
                 if !locksPlaybackTransportToKeyboardEdge {
                     HStack(alignment: .center, spacing: 18) {

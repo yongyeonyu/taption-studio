@@ -45,6 +45,22 @@ nonisolated struct NLEClipTrimStagedInteractionOutput: Equatable, Sendable {
     }
 }
 
+nonisolated enum NLEClipTrimTouchIntent: Equatable, Sendable {
+    case arm
+    case drag
+}
+
+/// Owns the threshold that changes a clip-edge touch from a stationary arm into
+/// a trim drag. Both UIKit delivery and the staged preview/commit path consult
+/// this policy so input routing cannot silently drift between gesture systems.
+nonisolated enum NLEClipTrimTouchRoutingPolicy {
+    static let dragActivationDistance: CGFloat = 2
+
+    static func intent(translationX: CGFloat) -> NLEClipTrimTouchIntent {
+        abs(translationX) < dragActivationDistance ? .arm : .drag
+    }
+}
+
 nonisolated enum NLEClipTrimStagedInteractionPolicy {
     static func arm(
         edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,

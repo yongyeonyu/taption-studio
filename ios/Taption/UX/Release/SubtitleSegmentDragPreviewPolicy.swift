@@ -139,8 +139,13 @@ enum SubtitleSegmentDragPreviewPolicy {
         totalFrames: Int,
         contentWidth: CGFloat
     ) -> Int {
-        let frames = max(totalFrames, 1)
-        let originalStartFrame = Int((originalContentStartX / max(contentWidth, 1) * CGFloat(frames)).rounded())
+        let transform = TimelineFrameXTransform(
+            contentWidth: max(contentWidth, 1),
+            totalFrames: totalFrames
+        )
+        let originalStartFrame = transform.contentFrame(
+            atContentX: originalContentStartX
+        )
         let translationX = (contentLocationX - touchOffsetX) - originalContentStartX
         return wholeSegmentMoveTargetStartFrame(
             originalStartFrame: originalStartFrame,
@@ -155,8 +160,10 @@ enum SubtitleSegmentDragPreviewPolicy {
         totalFrames: Int,
         contentWidth: CGFloat
     ) -> CGFloat {
-        let frames = max(totalFrames, 1)
-        return max(0, min(contentWidth, CGFloat(FrameClockSync.clampedFrame(frame, totalFrames: frames)) / CGFloat(frames) * contentWidth))
+        TimelineFrameXTransform(
+            contentWidth: contentWidth,
+            totalFrames: totalFrames
+        ).contentX(forFrame: frame)
     }
 
     nonisolated static func unclampedContentX(
@@ -164,8 +171,10 @@ enum SubtitleSegmentDragPreviewPolicy {
         totalFrames: Int,
         contentWidth: CGFloat
     ) -> CGFloat {
-        let frames = max(totalFrames, 1)
-        return CGFloat(frame) / CGFloat(frames) * contentWidth
+        TimelineFrameXTransform(
+            contentWidth: contentWidth,
+            totalFrames: totalFrames
+        ).unclampedContentX(forFrame: frame)
     }
 
     static func parentFrameRangesForBodyMovePreview(
@@ -192,8 +201,10 @@ enum SubtitleSegmentDragPreviewPolicy {
         totalFrames: Int,
         contentWidth: CGFloat
     ) -> CGFloat {
-        let frames = max(totalFrames, 1)
         let deltaFrames = targetStartFrame - originalStartFrame
-        return CGFloat(deltaFrames) / CGFloat(frames) * contentWidth
+        return TimelineFrameXTransform(
+            contentWidth: contentWidth,
+            totalFrames: totalFrames
+        ).contentDelta(forFrameDelta: deltaFrames)
     }
 }

@@ -44,7 +44,10 @@ nonisolated enum SubtitleDensityStripPolicy {
         pixelSpan: CGFloat
     ) -> Int {
         guard contentWidth > 0, totalFrames > 0 else { return 0 }
-        let pixelsPerFrame = contentWidth / CGFloat(totalFrames)
+        let pixelsPerFrame = TimelineFrameXTransform(
+            contentWidth: contentWidth,
+            totalFrames: totalFrames
+        ).pointsPerFrame
         guard pixelsPerFrame > 0 else { return 0 }
         return Int((pixelSpan / pixelsPerFrame).rounded(.up))
     }

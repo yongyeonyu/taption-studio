@@ -321,12 +321,11 @@ extension ContentViewModel {
         applyForcedNLEClipTrimAdjustIfNeeded(environment: environment)
     }
 
-    /// Deterministic staged-trim replay for XCUI (DEX-122): synthesized
-    /// coordinate drags never reach the SwiftUI trim drag gesture, so
+    /// Deterministic staged-trim model replay for latency measurement.
     /// `AISS_FORCE_NLE_CLIP_TRIM_ADJUST="trailing:shorten:24"` drives the
-    /// exact model adjust the staged-trim commit calls, right after the
-    /// forced fixture engages. The arm/preview UI path stays covered by the
-    /// staged-arm XCUITest and the staged-interaction policy unit tests.
+    /// exact model adjust the direct-touch staged commit calls after the
+    /// forced fixture engages. Physical input delivery remains covered by
+    /// the dedicated trim interaction test.
     func applyForcedNLEClipTrimAdjustIfNeeded(
         environment: [String: String] = ProcessInfo.processInfo.environment
     ) {

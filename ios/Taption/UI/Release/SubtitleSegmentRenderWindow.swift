@@ -69,14 +69,18 @@ enum SubtitleSegmentRenderWindow {
             return 0...resolvedTotalFrames
         }
         let renderBounds = bounds(for: layout, margin: margin)
-        let lower = Int(
-            floor(CGFloat(resolvedTotalFrames) * renderBounds.lowerContentX / layout.contentWidth)
+        let transform = TimelineFrameXTransform(
+            contentWidth: layout.contentWidth,
+            totalFrames: resolvedTotalFrames
         )
-        let upper = Int(
-            ceil(CGFloat(resolvedTotalFrames) * renderBounds.upperContentX / layout.contentWidth)
+        let clampedLower = transform.contentFrame(
+            atContentX: renderBounds.lowerContentX,
+            rounding: .down
         )
-        let clampedLower = FrameClockSync.clampedFrame(lower, totalFrames: resolvedTotalFrames)
-        let clampedUpper = FrameClockSync.clampedFrame(upper, totalFrames: resolvedTotalFrames)
+        let clampedUpper = transform.contentFrame(
+            atContentX: renderBounds.upperContentX,
+            rounding: .up
+        )
         return clampedLower...clampedUpper
     }
 
@@ -176,9 +180,16 @@ enum SubtitleSegmentRenderWindow {
             return 0...resolvedTotalFrames
         }
 
+        let transform = TimelineFrameXTransform(
+            contentWidth: layout.contentWidth,
+            totalFrames: resolvedTotalFrames
+        )
         let viewportFrameSpan = max(
             1,
-            Int(ceil(CGFloat(resolvedTotalFrames) * layout.viewportWidth / layout.contentWidth))
+            transform.contentFrame(
+                atContentX: layout.viewportWidth,
+                rounding: .up
+            )
         )
         let retainedSpan = max(
             viewportFrameSpan,

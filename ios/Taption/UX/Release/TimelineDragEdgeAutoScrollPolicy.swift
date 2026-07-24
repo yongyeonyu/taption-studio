@@ -71,7 +71,13 @@ enum TimelineDragEdgeAutoScrollPolicy {
               totalFrames > 0 else {
             return nil
         }
-        let rawFrameDelta = -requestedContentOffsetDelta / contentWidth * CGFloat(totalFrames)
+        let transform = TimelineFrameXTransform(
+            contentWidth: contentWidth,
+            totalFrames: totalFrames
+        )
+        let rawFrameDelta = transform.frameDelta(
+            forContentDelta: -requestedContentOffsetDelta
+        )
         let signedFrameDelta = rawFrameDelta >= 0
             ? max(1, Int(rawFrameDelta.rounded()))
             : min(-1, Int(rawFrameDelta.rounded()))
@@ -83,7 +89,9 @@ enum TimelineDragEdgeAutoScrollPolicy {
         guard consumedFrames != 0 else { return nil }
         return FixedCenterNudge(
             targetFrame: targetFrame,
-            consumedContentOffsetDelta: -CGFloat(consumedFrames) * contentWidth / CGFloat(totalFrames)
+            consumedContentOffsetDelta: -transform.contentDelta(
+                forFrameDelta: consumedFrames
+            )
         )
     }
 }

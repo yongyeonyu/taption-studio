@@ -67,13 +67,17 @@ nonisolated enum TimelineSegmentSurfaceRasterPlan {
         height: CGFloat
     ) -> [FillRect] {
         guard totalFrames > 0, contentWidth > 0, height > 0 else { return [] }
+        let transform = TimelineFrameXTransform(
+            contentWidth: contentWidth,
+            totalFrames: totalFrames
+        )
         var rects: [FillRect] = []
         rects.reserveCapacity(segments.count)
         for segment in segments {
             let lower = min(max(0, segment.startFrame), totalFrames)
             let upper = min(max(lower, segment.endFrame), totalFrames)
-            let minX = contentWidth * CGFloat(lower) / CGFloat(totalFrames)
-            let maxX = contentWidth * CGFloat(upper) / CGFloat(totalFrames)
+            let minX = transform.contentX(forFrame: lower)
+            let maxX = transform.contentX(forFrame: upper)
             rects.append(
                 FillRect(
                     id: segment.id,

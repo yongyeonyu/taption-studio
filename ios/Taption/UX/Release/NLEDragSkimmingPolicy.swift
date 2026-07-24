@@ -42,13 +42,10 @@ enum NLEDragSkimmingPolicy {
         canvasWidth: CGFloat,
         totalFrames: Int
     ) -> Int {
-        let resolvedTotalFrames = max(totalFrames, 1)
-        let safeWidth = max(1, canvasWidth)
-        let fraction = max(0, min(1, Double(canvasX / safeWidth)))
-        return FrameClockSync.clampedFrame(
-            Int((Double(resolvedTotalFrames) * fraction).rounded()),
-            totalFrames: resolvedTotalFrames
-        )
+        TimelineFrameXTransform(
+            contentWidth: max(1, canvasWidth),
+            totalFrames: totalFrames
+        ).contentFrame(atContentX: canvasX)
     }
 
     static func widgetPlayheadFrame(

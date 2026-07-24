@@ -350,10 +350,13 @@ struct SubtitleGlobalCanvasView: View, Equatable {
         let flagHeight = max(5, bandRect.height * 0.42)
         let redAccent = editorInterfaceSettings.palette.destructiveAccent
         let chapterAccent = editorInterfaceSettings.palette.accentPrimary
+        let transform = TimelineFrameXTransform(
+            contentWidth: bandRect.width,
+            totalFrames: totalFrames
+        )
         for marker in timelineMarkers {
-            let fraction = CGFloat(marker.frame) / CGFloat(totalFrames)
-            guard fraction >= 0, fraction <= 1 else { continue }
-            let rawX = bandRect.minX + bandRect.width * fraction
+            guard marker.frame >= 0, marker.frame <= totalFrames else { continue }
+            let rawX = bandRect.minX + transform.contentX(forFrame: marker.frame)
             let x = min(max(bandRect.minX + poleWidth / 2, rawX), bandRect.maxX - poleWidth / 2 - flagWidth)
             let color = marker.hasChapterTitle ? chapterAccent : redAccent
             // Pole: full band height.

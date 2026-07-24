@@ -402,6 +402,88 @@ final class PlaybackMotionUITests: XCTestCase {
         )
     }
 
+    /// Direct physical-touch regression for the owner's saved long-form
+    /// project. It shortens the selected full-length clip, then lengthens the
+    /// same edge back to its original boundary so the user's project is left
+    /// unchanged when both directions pass.
+    @MainActor
+    func testHowToFilterSelectedClipTrailingTrimMovesAndRestoresBoundary() throws {
+        let app = launchDeviceProject()
+        try openHowToFilterProject(in: app)
+
+        let filename = app.descendants(matching: .any)["label.video.filename"].firstMatch
+        XCTAssertTrue(filename.waitForExistence(timeout: 30), "How-to-Filter video filename did not load")
+        XCTAssertTrue(
+            normalized(filename.label).contains("how to filter"),
+            "Wrong physical trim candidate loaded: \(filename.label)"
+        )
+
+        let selectedClip = app.descendants(matching: .any).matching(
+            NSPredicate(
+                format: "identifier BEGINSWITH %@ AND value CONTAINS %@",
+                "button.nle_clip.",
+                "Selected clip"
+            )
+        ).firstMatch
+        XCTAssertTrue(selectedClip.waitForExistence(timeout: 12), "Missing selected clip in How-to-Filter")
+        let clipID = selectedClip.identifier.replacingOccurrences(of: "button.nle_clip.", with: "")
+        XCTAssertFalse(clipID.isEmpty, "Selected How-to-Filter clip id is empty")
+
+        var trailingHandle = app.descendants(matching: .any)[
+            "handle.nle_clip.\(clipID).trailing.trim"
+        ].firstMatch
+        XCTAssertTrue(trailingHandle.waitForExistence(timeout: 8), "Missing trailing clip trim handle")
+        let originalX = trailingHandle.frame.midX
+        attach(XCUIScreen.main.screenshot(), named: "how-to-filter-trim-before")
+
+        // The source clip already spans the complete media. Start from the
+        // visible inner quarter of the screen-edge target and shorten left.
+        let shortenStart = trailingHandle.coordinate(
+            withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5)
+        )
+        shortenStart.press(
+            forDuration: 0.08,
+            thenDragTo: shortenStart.withOffset(CGVector(dx: -80, dy: 0)),
+            withVelocity: .slow,
+            thenHoldForDuration: 0
+        )
+
+        let shortenedX = waitForTrimHandleX(
+            in: app,
+            identifier: "handle.nle_clip.\(clipID).trailing.trim",
+            differingFrom: originalX,
+            minimumDelta: 20,
+            timeout: 8
+        )
+        attach(XCUIScreen.main.screenshot(), named: "how-to-filter-trim-shortened")
+
+        // Restore before asserting so a later assertion failure cannot leave
+        // the saved project deliberately shortened.
+        trailingHandle = app.descendants(matching: .any)[
+            "handle.nle_clip.\(clipID).trailing.trim"
+        ].firstMatch
+        let restoreStart = trailingHandle.coordinate(
+            withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)
+        )
+        restoreStart.press(
+            forDuration: 0.08,
+            thenDragTo: restoreStart.withOffset(CGVector(dx: 80, dy: 0)),
+            withVelocity: .slow,
+            thenHoldForDuration: 0
+        )
+        let restoredX = waitForTrimHandleX(
+            in: app,
+            identifier: "handle.nle_clip.\(clipID).trailing.trim",
+            approaching: originalX,
+            tolerance: 4,
+            timeout: 8
+        )
+        attach(XCUIScreen.main.screenshot(), named: "how-to-filter-trim-restored")
+
+        XCTAssertNotNil(shortenedX, "Direct trailing-edge drag did not shorten the How-to-Filter clip")
+        XCTAssertNotNil(restoredX, "Reverse trailing-edge drag did not restore the How-to-Filter clip")
+    }
+
     // MARK: - Helpers
 
     private func launchFixture() -> XCUIApplication {
@@ -494,6 +576,42 @@ final class PlaybackMotionUITests: XCTestCase {
             return nil
         }
         return Int(text[range].filter(\.isNumber))
+    }
+
+    private func waitForTrimHandleX(
+        in app: XCUIApplication,
+        identifier: String,
+        differingFrom baseline: CGFloat,
+        minimumDelta: CGFloat,
+        timeout: TimeInterval
+    ) -> CGFloat? {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            let handle = app.descendants(matching: .any)[identifier].firstMatch
+            if handle.exists, abs(handle.frame.midX - baseline) >= minimumDelta {
+                return handle.frame.midX
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+        return nil
+    }
+
+    private func waitForTrimHandleX(
+        in app: XCUIApplication,
+        identifier: String,
+        approaching target: CGFloat,
+        tolerance: CGFloat,
+        timeout: TimeInterval
+    ) -> CGFloat? {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            let handle = app.descendants(matching: .any)[identifier].firstMatch
+            if handle.exists, abs(handle.frame.midX - target) <= tolerance {
+                return handle.frame.midX
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+        return nil
     }
 
     private func normalized(_ value: String) -> String {

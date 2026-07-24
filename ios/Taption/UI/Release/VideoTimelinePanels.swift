@@ -18,11 +18,10 @@ nonisolated enum NLEClipStripTimelineLayout {
         contentWidth: CGFloat,
         viewportWidth: CGFloat
     ) -> CGFloat {
-        let resolvedTotalFrames = max(totalFrames, 1)
-        let clampedFrame = FrameClockSync.clampedFrame(frame, totalFrames: resolvedTotalFrames)
-        return max(contentWidth, viewportWidth)
-            * CGFloat(clampedFrame)
-            / CGFloat(resolvedTotalFrames)
+        TimelineFrameXTransform(
+            contentWidth: max(contentWidth, viewportWidth),
+            totalFrames: totalFrames
+        ).contentX(forFrame: frame)
     }
 
     static func clipGeometry(
@@ -31,18 +30,12 @@ nonisolated enum NLEClipStripTimelineLayout {
         totalFrames: Int,
         layout: TimelineViewportLayout
     ) -> ClipGeometry {
-        let startX = contentX(
-            forFrame: startFrame,
-            totalFrames: totalFrames,
-            contentWidth: layout.contentWidth,
-            viewportWidth: layout.viewportWidth
+        let transform = TimelineFrameXTransform(
+            contentWidth: max(layout.contentWidth, layout.viewportWidth),
+            totalFrames: totalFrames
         )
-        let endX = contentX(
-            forFrame: endFrame,
-            totalFrames: totalFrames,
-            contentWidth: layout.contentWidth,
-            viewportWidth: layout.viewportWidth
-        )
+        let startX = transform.contentX(forFrame: startFrame)
+        let endX = transform.contentX(forFrame: endFrame)
         let visualWidth = max(1, endX - startX)
         return ClipGeometry(
             startX: startX,

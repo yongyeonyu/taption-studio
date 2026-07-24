@@ -1,8 +1,33 @@
-# Taption 01.04.43 (475)
+# Taption 01.04.47 (479)
 
-- Release app version: `01.04.43`
-- Document version: `01.04.43-ios`
-- App build number: `475`
+- Release app version: `01.04.47`
+- Document version: `01.04.47-ios`
+- App build number: `479`
+
+## Shared frame-to-X transform
+
+- Routes playhead, clip, subtitle, mini-map, retained-surface and
+  materialization-window geometry through one allocation-free
+  `TimelineFrameXTransform`.
+- Replaces the reverse frame lookup's analytic binary search with one O(1)
+  scalar conversion while preserving nearest-frame upper ties and explicit
+  floor/ceil render boundaries.
+- Keeps content offset outside the transform so pan does not invalidate the
+  frame map, and preserves exact frame-domain project and export data.
+
+## Direct clip-trim input ownership
+
+- Replaces the selected clip edge's nested SwiftUI drag recognizer with one
+  UIKit touch surface, matching the UIKit timeline scrub overlay that yields
+  the trim-handle column.
+- Uses one shared two-point routing threshold for stationary arm and drag
+  preview, preserving frame-quantized preview and one model/undo/save commit
+  on release.
+- Preserves clip selection, long-press merge, double-tap gap close, edge
+  auto-scroll and exact source/project/export frame truth.
+- Adds focused policy and source-contract coverage for the direct touch path;
+  the physical `How-to-Filter-Your-Ideal-Type-A-Married-Person-s-Guide`
+  project remains the final touch-validation candidate.
 
 ## Immediate project-open interaction
 
@@ -253,7 +278,7 @@
 
 ## Validation
 
-- The current `01.04.43 (475)` candidate is installed on the connected iPad Pro
+- The current `01.04.47 (479)` candidate is installed on the connected iPad Pro
   12.9-inch (6th generation), iPadOS 26.5.2. Its uncommitted source parent is
   main commit `22062d8c5423a74673e372dbf6e2141bd345b66b`.
 - Version validation, the local 30-minute / 1,000-cue fixture check and the
@@ -300,7 +325,7 @@
   The iPad test runner fails to initialize with
   `Timed out while enabling automation mode`, so all 64 selectors remain
   `UNKNOWN`, not product passes or failures.
-- The final `01.04.43` 30-minute / 1,000-subtitle physical performance plans
+- The final `01.04.47` 30-minute / 1,000-subtitle physical performance plans
   all pass
   their correctness assertions. Global-drag 44-scale worst scheduler p95 is
   `7.630 ms`; subtitle resize/split/overwrite/single-move/three-move p95 values

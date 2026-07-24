@@ -83,6 +83,102 @@ struct TimelineViewportLayoutTests {
         #expect(cache.contentX(forFrame: 1_200) == 1_200)
     }
 
+    @Test func frameXTransformKeepsTimelineLanesOnOneMapping() {
+        let contentWidth: CGFloat = 4_000
+        let totalFrames = 1_200
+        let frame = 333
+        let transform = TimelineFrameXTransform(
+            contentWidth: contentWidth,
+            totalFrames: totalFrames
+        )
+        let cache = TimelineFrameXCoordinateCache(
+            contentWidth: contentWidth,
+            totalFrames: totalFrames
+        )
+        let geometry = TimelineViewportFrameGeometry(
+            contentWidth: contentWidth,
+            contentOffsetX: -900,
+            totalFrames: totalFrames
+        )
+        let layout = TimelineViewportLayout(
+            viewportWidth: 1_000,
+            contentWidth: contentWidth,
+            contentOffsetX: -900,
+            playheadContentX: transform.contentX(forFrame: frame),
+            playheadScreenX: transform.contentX(forFrame: frame) - 900,
+            isPlayheadVisible: true
+        )
+        let snapshot = TimelineSnapshot(
+            documentVersion: 1,
+            totalFrames: totalFrames,
+            fps: 60,
+            segments: [],
+            clips: []
+        )
+        let expectedX = transform.contentX(forFrame: frame)
+
+        #expect(transform.normalizedPosition(forFrame: frame) == Double(frame) / Double(totalFrames))
+        #expect(cache.contentX(forFrame: frame) == expectedX)
+        #expect(geometry.xPosition(frame: frame) == expectedX)
+        #expect(layout.contentX(frame: frame, totalFrames: totalFrames) == expectedX)
+        #expect(
+            NLEClipStripTimelineLayout.contentX(
+                forFrame: frame,
+                totalFrames: totalFrames,
+                contentWidth: contentWidth,
+                viewportWidth: 1_000
+            ) == expectedX
+        )
+        #expect(snapshot.contentX(forFrame: frame, contentWidth: contentWidth) == expectedX)
+        #expect(
+            SubtitleSegmentDragPreviewPolicy.contentX(
+                frame: frame,
+                totalFrames: totalFrames,
+                contentWidth: contentWidth
+            ) == expectedX
+        )
+    }
+
+    @Test func frameXTransformPreservesNearestFloorAndCeilBoundaries() {
+        let transform = TimelineFrameXTransform(
+            contentWidth: 4_000,
+            totalFrames: 1_000
+        )
+        let midpointX = (
+            transform.contentX(forFrame: 250)
+                + transform.contentX(forFrame: 251)
+        ) / 2
+
+        #expect(transform.contentFrame(atContentX: midpointX) == 251)
+        #expect(transform.contentFrame(atContentX: midpointX, rounding: .down) == 250)
+        #expect(transform.contentFrame(atContentX: midpointX, rounding: .up) == 251)
+        #expect(transform.contentFrame(atContentX: -CGFloat.infinity) == 0)
+        #expect(transform.contentFrame(atContentX: CGFloat.infinity) == 0)
+        #expect(transform.contentFrame(atContentX: -100) == 0)
+        #expect(transform.contentFrame(atContentX: 5_000) == 1_000)
+    }
+
+    @Test func frameXTransformRoundTripsLongProjectAtFractionalContentWidth() {
+        let totalFrames = 101_555
+        let transform = TimelineFrameXTransform(
+            contentWidth: 295_832.48,
+            totalFrames: totalFrames
+        )
+
+        for frame in stride(from: 0, through: totalFrames, by: 137) {
+            #expect(
+                transform.contentFrame(
+                    atContentX: transform.contentX(forFrame: frame)
+                ) == frame
+            )
+        }
+        #expect(
+            transform.contentFrame(
+                atContentX: transform.contentX(forFrame: totalFrames)
+            ) == totalFrames
+        )
+    }
+
     @Test func frameXCoordinateCacheClampsFrameLookup() {
         let cache = TimelineFrameXCoordinateCache(
             contentWidth: 2_400,

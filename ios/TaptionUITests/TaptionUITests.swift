@@ -2755,10 +2755,9 @@ final class TaptionUITests: XCTestCase {
             extraEnvironment: [
                 "AISS_FORCE_NLE_MULTICLIP_FIXTURE": "1",
                 "AISS_NLE_CLIP_TRIM_HANDLES": "1",
-                // Deterministic model replay: XCUI synthesized coordinate
-                // drags never reach the SwiftUI trim drag gesture even after
-                // a successful arm (DEX-117/122), so the app drives the same
-                // model adjust the staged commit calls once the fixture lands.
+                // Deterministic model replay for latency measurement. Direct
+                // touch delivery has its own interaction test; this case keeps
+                // measuring the same staged model commit once the fixture lands.
                 "AISS_FORCE_NLE_CLIP_TRIM_ADJUST": "trailing:shorten:24"
             ]
         )

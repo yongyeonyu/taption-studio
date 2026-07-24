@@ -495,7 +495,13 @@ struct SegmentTimelineBlockView: View, Equatable {
     }
 
     var blockDisplayWidth: CGFloat {
-        max(1, CGFloat(blockDurationFrames) / CGFloat(max(totalFrames, 1)) * contentWidth)
+        max(
+            1,
+            TimelineFrameXTransform(
+                contentWidth: contentWidth,
+                totalFrames: totalFrames
+            ).contentDelta(forFrameDelta: blockDurationFrames)
+        )
     }
 
     var blockDurationFrames: Int {

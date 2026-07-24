@@ -193,7 +193,10 @@ struct SubtitleGlobalCanvasSnapshot: Equatable, Sendable {
             return (0, 1)
         }
 
-        let playheadContentX = contentWidth * CGFloat(currentFrame) / CGFloat(max(1, totalFrames))
+        let playheadContentX = TimelineFrameXTransform(
+            contentWidth: contentWidth,
+            totalFrames: totalFrames
+        ).contentX(forFrame: currentFrame)
         let offset: CGFloat
         if followsPlaybackCentered {
             offset = TimelineViewportState.centeredPlaybackContentOffset(
@@ -352,8 +355,10 @@ struct SubtitleGlobalCanvasSnapshot: Equatable, Sendable {
     }
 
     private static func fraction(for frame: Int, totalFrames: Int) -> Double {
-        guard totalFrames > 0 else { return 0 }
-        return max(0, min(1, Double(frame) / Double(totalFrames)))
+        TimelineFrameXTransform(
+            contentWidth: 1,
+            totalFrames: totalFrames
+        ).normalizedPosition(forFrame: frame)
     }
 }
 
