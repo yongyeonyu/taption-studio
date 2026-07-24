@@ -659,6 +659,32 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         #expect(!source.contains("Button(\"Cancel\""))
     }
 
+    @Test func widgetLayoutHelpersHaveDedicatedOwner() throws {
+        let hostSource = try sourceFile("Taption/UI/Release/EditorCanvasView+Widgets.swift")
+        let layoutSource = try sourceFile("Taption/UI/Release/EditorCanvasView+WidgetLayout.swift")
+
+        for declaration in [
+            "func widgetFrame(",
+            "func keyboardLiftedWidgetSpecs(",
+            "func keyboardEditingWidgetFrames(",
+            "func usesLandscapeKeyboardEditingDensity(",
+            "func waveformVerticalScale(",
+            "func waveformWidgetFrame(",
+            "func bottomMenuWidgetFrame(",
+            "func transportLiftAdjustment(",
+            "func timelinePlayheadBridge("
+        ] {
+            #expect(layoutSource.contains(declaration), "Missing layout owner declaration: \(declaration)")
+            #expect(!hostSource.contains(declaration), "Widget host still owns layout declaration: \(declaration)")
+        }
+
+        #expect(layoutSource.contains("EditorWidgetLayoutBuilder.keyboardEditingFrames("))
+        #expect(layoutSource.contains("TimelinePlayheadBridgeLayout.resolve("))
+        #expect(layoutSource.contains("followsPlaybackCentered: playbackClockIsPlaying"))
+        #expect(hostSource.contains("let playheadBridge = timelinePlayheadBridge("))
+        #expect(hostSource.contains("let waveformOverlayVerticalScale = waveformVerticalScale("))
+    }
+
     @Test func temporaryWorkspaceUsageScanIsDeferredUntilSettingsPresentation() throws {
         let viewModelSource = try sourceFile("Taption/UI/Release/ContentViewModel.swift")
         let popupsSource = try sourceFile("Taption/UI/Release/EditorCanvasView+Popups.swift")
