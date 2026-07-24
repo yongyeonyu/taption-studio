@@ -40,6 +40,8 @@
   - pending single-media append and batch-media timeline replacement
 - `ios/Taption/UI/Release/ContentViewModel+Import.swift`
 - `ios/Taption/UI/Release/ContentViewModel+ProjectImports.swift`
+- `ios/Taption/UI/Release/ContentViewModel+LocalProjectSave.swift`
+  - DEBUG local snapshot persistence, save-action cleanup and project naming
 - `ios/Taption/UI/Release/ContentViewModel+NLERuntimeMediaRegistry.swift`
   - clip runtime-asset mapping, file-source recovery and security-scoped leases
 - `ios/Taption/UI/Release/ContentViewModel+NLECompositionPlayback.swift`

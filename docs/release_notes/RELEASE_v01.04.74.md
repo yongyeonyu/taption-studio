@@ -1,8 +1,17 @@
-# Taption 01.04.73 (505)
+# Taption 01.04.74 (506)
 
-- Release app version: `01.04.73`
-- Document version: `01.04.73-ios`
-- App build number: `505`
+- Release app version: `01.04.74`
+- Document version: `01.04.74-ios`
+- App build number: `506`
+
+## Local project-save ownership
+
+- Moves DEBUG local-project snapshot persistence, save-action cleanup and
+  project-name selection into `ContentViewModel+LocalProjectSave.swift`.
+- Leaves `ContentViewModel+ProjectImports.swift` responsible for AISS, FCPXML
+  and LumaFusion project loading.
+- Preserves the DEBUG-only `.aissproj` boundary, subtitle and NLE timeline
+  persistence, recent-project recording and post-save cleanup order.
 
 ## Photos media-import ownership
 
@@ -506,12 +515,21 @@
 
 ## Validation
 
-- The current `01.04.73 (505)` candidate is installed and launched on the
+- The current `01.04.74 (506)` candidate is installed and launched on the
   connected iPad Pro 12.9-inch (6th generation), iPadOS 26.5.2. Installed-app
-  readback confirms version `01.04.73` and build `505`; its uncommitted source
-  parent is main commit `f580061421cc8eaa901012279f57894012d751ab`.
+  readback confirms version `01.04.74` and build `506`; its uncommitted source
+  parent is main commit `828c8225a7abfdf2926a5d3f8f7fc0b14635d6ba`.
 - Version validation, the generic iOS build and the generic iOS
-  `build-for-testing` pass for `01.04.73 (505)`.
+  `build-for-testing` pass for `01.04.74 (506)`.
+- The physical-iPad local project-save ownership suite passes `3/3` with no
+  failures or skips. It covers Photos project naming, current NLE timeline
+  snapshot persistence and edited NLE timeline save/reopen with composition
+  rebuild; the result is
+  `ios/Reports/TestResults/local-project-save-owner-ipad-010474.xcresult`.
+- The preceding `01.04.73 (505)` candidate was installed and launched on the
+  connected iPad Pro 12.9-inch (6th generation), iPadOS 26.5.2. Installed-app
+  readback confirmed version `01.04.73` and build `505`; its uncommitted source
+  parent was main commit `f580061421cc8eaa901012279f57894012d751ab`.
 - The seven physical-iPad Photos media-import selectors were requested once,
   but executed zero test bodies because the locked iPad disabled Development
   Services. They remain unverified, not product passes or failures.
