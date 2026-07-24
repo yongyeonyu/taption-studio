@@ -1,8 +1,18 @@
-# Taption 01.04.72 (504)
+# Taption 01.04.73 (505)
 
-- Release app version: `01.04.72`
-- Document version: `01.04.72-ios`
-- App build number: `504`
+- Release app version: `01.04.73`
+- Document version: `01.04.73-ios`
+- App build number: `505`
+
+## Photos media-import ownership
+
+- Moves Photos permission preparation, single/batch asset loading, stale-request
+  rejection and failure reporting into
+  `ContentViewModel+PhotoLibraryMediaImport.swift`.
+- Leaves `ContentViewModel+ProjectImports.swift` responsible for local project
+  save plus AISS, FCPXML and LumaFusion project loading.
+- Preserves identifier ordering, single-selection fallback, partial batch
+  diagnostics and the existing user-visible error path.
 
 ## Media batch-open ownership
 
@@ -496,12 +506,19 @@
 
 ## Validation
 
-- The current `01.04.72 (504)` candidate is installed and launched on the
+- The current `01.04.73 (505)` candidate is installed and launched on the
   connected iPad Pro 12.9-inch (6th generation), iPadOS 26.5.2. Installed-app
-  readback confirms version `01.04.72` and build `504`; its uncommitted source
-  parent is main commit `de28376f9d86233a1f375bac4498982b847af29b`.
+  readback confirms version `01.04.73` and build `505`; its uncommitted source
+  parent is main commit `f580061421cc8eaa901012279f57894012d751ab`.
 - Version validation, the generic iOS build and the generic iOS
-  `build-for-testing` pass for `01.04.72 (504)`.
+  `build-for-testing` pass for `01.04.73 (505)`.
+- The seven physical-iPad Photos media-import selectors were requested once,
+  but executed zero test bodies because the locked iPad disabled Development
+  Services. They remain unverified, not product passes or failures.
+- The preceding `01.04.72 (504)` candidate was installed and launched on the
+  connected iPad Pro 12.9-inch (6th generation), iPadOS 26.5.2. Installed-app
+  readback confirmed version `01.04.72` and build `504`; its uncommitted source
+  parent was main commit `de28376f9d86233a1f375bac4498982b847af29b`.
 - The seven physical-iPad batch-open selectors were requested in three runs,
   but all runs executed zero test bodies because the locked iPad disabled
   Development Services. They remain unverified, not product passes or failures.

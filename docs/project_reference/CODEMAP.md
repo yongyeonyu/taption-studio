@@ -26,6 +26,8 @@
   - single-media entry points, selection leases and preview-asset factory
 - `ios/Taption/UI/Release/ContentViewModel+MediaBatchOpen.swift`
   - file/Photos batch draft loading, cancellation and timeline replacement
+- `ios/Taption/UI/Release/ContentViewModel+PhotoLibraryMediaImport.swift`
+  - Photos permission, single/batch loading, stale rejection and failures
 - `ios/Taption/UI/Release/ContentViewModel+LoadedMediaSession.swift`
   - loaded-media context, player setup, metadata/waveform start and diagnostics
 - `ios/Taption/UI/Release/ContentViewModel+MediaCompatibilityOpen.swift`
