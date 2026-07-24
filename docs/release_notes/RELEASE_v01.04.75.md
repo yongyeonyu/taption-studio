@@ -1,8 +1,18 @@
-# Taption 01.04.74 (506)
+# Taption 01.04.75 (507)
 
-- Release app version: `01.04.74`
-- Document version: `01.04.74-ios`
-- App build number: `506`
+- Release app version: `01.04.75`
+- Document version: `01.04.75-ios`
+- App build number: `507`
+
+## AISS project-open ownership
+
+- Moves AISS project state application, file/Photos runtime-media restoration,
+  recent-project recording and failure reporting into
+  `ContentViewModel+AISSProjectOpen.swift`.
+- Leaves `ContentViewModel+ProjectImports.swift` responsible for FCPXML and
+  LumaFusion project loading.
+- Preserves security-scope lifetime, subtitle-first presentation, metadata and
+  timeline application order, editing-runtime prewarming and diagnostics.
 
 ## Local project-save ownership
 
@@ -515,12 +525,19 @@
 
 ## Validation
 
-- The current `01.04.74 (506)` candidate is installed and launched on the
+- The current `01.04.75 (507)` candidate is installed and launched on the
   connected iPad Pro 12.9-inch (6th generation), iPadOS 26.5.2. Installed-app
-  readback confirms version `01.04.74` and build `506`; its uncommitted source
-  parent is main commit `828c8225a7abfdf2926a5d3f8f7fc0b14635d6ba`.
+  readback confirms version `01.04.75` and build `507`; its uncommitted source
+  parent is main commit `4b6b6c225c158f3933d761e526ac16f127063a33`.
 - Version validation, the generic iOS build and the generic iOS
-  `build-for-testing` pass for `01.04.74 (506)`.
+  `build-for-testing` pass for `01.04.75 (507)`.
+- The three physical-iPad AISS project-open selectors were requested once, but
+  executed zero test bodies because the locked iPad disabled Development
+  Services. They remain unverified, not product passes or failures.
+- The preceding `01.04.74 (506)` candidate was installed and launched on the
+  connected iPad Pro 12.9-inch (6th generation), iPadOS 26.5.2. Installed-app
+  readback confirmed version `01.04.74` and build `506`; its uncommitted source
+  parent was main commit `828c8225a7abfdf2926a5d3f8f7fc0b14635d6ba`.
 - The physical-iPad local project-save ownership suite passes `3/3` with no
   failures or skips. It covers Photos project naming, current NLE timeline
   snapshot persistence and edited NLE timeline save/reopen with composition

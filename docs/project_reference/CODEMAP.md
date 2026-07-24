@@ -40,6 +40,9 @@
   - pending single-media append and batch-media timeline replacement
 - `ios/Taption/UI/Release/ContentViewModel+Import.swift`
 - `ios/Taption/UI/Release/ContentViewModel+ProjectImports.swift`
+  - FCPXML project plan/load/apply and LumaFusion project import
+- `ios/Taption/UI/Release/ContentViewModel+AISSProjectOpen.swift`
+  - AISS project state application, runtime-media restoration and failures
 - `ios/Taption/UI/Release/ContentViewModel+LocalProjectSave.swift`
   - DEBUG local snapshot persistence, save-action cleanup and project naming
 - `ios/Taption/UI/Release/ContentViewModel+NLERuntimeMediaRegistry.swift`
