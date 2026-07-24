@@ -1,8 +1,18 @@
-# Taption 01.04.64 (496)
+# Taption 01.04.65 (497)
 
-- Release app version: `01.04.64`
-- Document version: `01.04.64-ios`
-- App build number: `496`
+- Release app version: `01.04.65`
+- Document version: `01.04.65-ios`
+- App build number: `497`
+
+## NLE progressive clip-analysis ownership
+
+- Moves VAD boundary auto-splitting, progressive subtitle-alignment
+  publication, edit-batch lifecycle and fresh-VAD reset into
+  `ContentViewModel+NLEProgressiveClipAnalysis.swift`.
+- Leaves `ContentViewModel+NLEClipSplitting.swift` responsible only for one
+  frame-exact split commit and ignored-split diagnostics.
+- Preserves one batch undo/save, pure-split zero-rebuild, existing-boundary
+  reconciliation, VAD candidate reset and exact focus-frame behavior.
 
 ## NLE cut-boundary subtitle-alignment ownership
 
@@ -416,9 +426,14 @@
 
 ## Validation
 
-- The current `01.04.64 (496)` candidate is installed on the connected iPad Pro
+- The current `01.04.65 (497)` candidate is installed on the connected iPad Pro
   12.9-inch (6th generation), iPadOS 26.5.2. Its uncommitted source parent is
-  main commit `2f4a5645abbf5be03e741d81fb1bc050d2f30d73`.
+  main commit `55feb47fb7206229c79af9b18d346c0a1d1c7e39`.
+- The physical-iPad progressive clip-analysis suite passes `6/6` with no
+  failures or skips. It covers VAD auto-split, immediate boundary publication,
+  existing-boundary realignment, one batch undo, pure-split zero-rebuild and
+  single-split VAD preservation; the result is
+  `ios/Reports/TestResults/nle-progressive-clip-analysis-ipad-010465.xcresult`.
 - The physical-iPad cut-boundary subtitle-alignment suite passes `6/6` with no
   failures or skips. It covers cut snapping, progressive realignment,
   short-gap closure, short-caption merging, long-caption conflict recovery

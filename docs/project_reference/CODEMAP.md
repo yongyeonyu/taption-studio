@@ -93,7 +93,9 @@
 - `ios/Taption/UI/Release/ContentViewModel+NLEMulticlip.swift`
   - multiclip media append/replace, presentation and selection
 - `ios/Taption/UI/Release/ContentViewModel+NLEClipSplitting.swift`
-  - clip split, VAD auto-split and progressive analysis batch commits
+  - single clip-split commits and ignored-split diagnostics
+- `ios/Taption/UI/Release/ContentViewModel+NLEProgressiveClipAnalysis.swift`
+  - VAD auto-split, progressive boundary publication and batch lifecycle
 - `ios/Taption/UI/Release/ContentViewModel+NLECutBoundarySubtitleAlignment.swift`
   - cut-edge subtitle snapping, overlap reconciliation and short-caption merge
 - `ios/Taption/UI/Release/ContentViewModel+NLEClipDeletion.swift`
