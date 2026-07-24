@@ -161,6 +161,20 @@ private final class EditorCanvasActionRouterProbe: EditorCanvasActionRouting {
 
 @MainActor
 struct EditorCanvasActionsTests {
+    @Test func timelineSurfaceRoutesPreserveLayoutSpecificEditingContracts() {
+        let embedded = EditorTimelineSurfaceRoute.embeddedWidget
+        #expect(embedded.showsEmbeddedTouchControls)
+        #expect(!embedded.includesRetainedSoftwareKeyboardContext)
+        #expect(embedded.commitsActiveEditingSessionOnDismiss)
+        #expect(embedded.returnCommitSource == "return_key_embedded_timeline")
+
+        let landscape = EditorTimelineSurfaceRoute.landscapeEditing
+        #expect(!landscape.showsEmbeddedTouchControls)
+        #expect(landscape.includesRetainedSoftwareKeyboardContext)
+        #expect(!landscape.commitsActiveEditingSessionOnDismiss)
+        #expect(landscape.returnCommitSource == "return_key_timeline")
+    }
+
     @Test func forwardsVoiceInputActionsToRouter() {
         let router = EditorCanvasActionRouterProbe()
         let actions = EditorCanvasActions.make(router: router)

@@ -1,6 +1,32 @@
 import CoreGraphics
 import SwiftUI
 
+nonisolated enum EditorTimelineSurfaceRoute: Equatable, Sendable {
+    case embeddedWidget
+    case landscapeEditing
+
+    var showsEmbeddedTouchControls: Bool {
+        self == .embeddedWidget
+    }
+
+    var includesRetainedSoftwareKeyboardContext: Bool {
+        self == .landscapeEditing
+    }
+
+    var commitsActiveEditingSessionOnDismiss: Bool {
+        self == .embeddedWidget
+    }
+
+    var returnCommitSource: String {
+        switch self {
+        case .embeddedWidget:
+            return "return_key_embedded_timeline"
+        case .landscapeEditing:
+            return "return_key_timeline"
+        }
+    }
+}
+
 extension EditorCanvasView {
     func timelinePresentationContext(
         editorUIMode: EditorUIMode?,
@@ -8,11 +34,13 @@ extension EditorCanvasView {
         renderedSpecs: [EditorWidgetSpec],
         topReservedHeight: CGFloat,
         containerHeight: CGFloat,
-        showsEmbeddedTouchControls: Bool
+        route: EditorTimelineSurfaceRoute
     ) -> TimelinePresentationContext {
         let preservesTimelineTextEditing = editingTimelineSubtitleID != nil
         let preservesSoftwareKeyboardForEditing =
-            layoutKeyboardHeight > 80 && isEditingOrRetainingKeyboard(editorUIMode: editorUIMode)
+            route.includesRetainedSoftwareKeyboardContext
+            && layoutKeyboardHeight > 80
+            && isEditingOrRetainingKeyboard(editorUIMode: editorUIMode)
         let resolvedKeyboardNavigationMode = activeKeyboardNavigationMode
             ?? textInputNavigationController.activeMode
             ?? (editingTimelineSubtitleID != nil ? .timeline : nil)
@@ -89,7 +117,7 @@ extension EditorCanvasView {
             isSoftwareKeyboardVisibleDuringEditing: layoutKeyboardHeight > 80 && hasKeyboardNavigationContext,
             keyboardNavigationMode: hasKeyboardNavigationContext ? resolvedKeyboardNavigationMode : nil,
             portraitSpecialControlColumnBottomExtension: portraitSpecialControlColumnBottomExtension,
-            showsEmbeddedTouchControls: showsEmbeddedTouchControls,
+            showsEmbeddedTouchControls: route.showsEmbeddedTouchControls,
             splitPreview: pendingSubtitleSplitDraft?.preview,
             subtitleSplitDraft: pendingSubtitleSplitDraft,
             silencePlayheadAddDraft: pendingSilencePlayheadAddDraft,
@@ -122,11 +150,20 @@ extension EditorCanvasView {
         )
     }
 
-    func timelineInteractionCallbacks() -> TimelineInteractionCallbacks {
+    func timelineInteractionCallbacks(
+        route: EditorTimelineSurfaceRoute
+    ) -> TimelineInteractionCallbacks {
         TimelineInteractionCallbacks(
             onTouchSelectSubtitleSegment: touchSelectTimelineSubtitleSegment,
             onSelectSubtitleSegment: selectTimelineSubtitleSegment,
-            onDismissEditingTouch: dismissActiveSubtitleEditor,
+            onDismissEditingTouch: {
+                guard route.commitsActiveEditingSessionOnDismiss,
+                      editorMode.activeEditingSession != nil else {
+                    dismissActiveSubtitleEditor()
+                    return
+                }
+                commitAndExitSubtitleEditing(source: "editing_dismiss_touch")
+            },
             onAddSubtitleFromSilenceSegment: onAddSubtitleFromSilenceSegment,
             onRequestSilencePlayheadAdd: requestSilencePlayheadAdd,
             onBeginSubtitleTextEditing: beginTimelineSubtitleTextEditing,
@@ -181,9 +218,9 @@ extension EditorCanvasView {
             },
             onFocusViewportCenterFrame: scrubGlobalCanvasTimelineNavigation,
             onTrackpadTouchShouldDismissEditing: endInlineTextEditingForTouchWidgetTouch,
-                    // Owner (07-18, KEYBOARD_INPUT_SCENES.md): double-tap
-                    // editing entry retired — pencil button / F2 only.
-                    onTrackpadDoubleTap: { _ in },
+            // Owner (07-18, KEYBOARD_INPUT_SCENES.md): double-tap
+            // editing entry retired — pencil button / F2 only.
+            onTrackpadDoubleTap: { _ in },
             onTrackpadTwoFingerSliceTriggered: requestTrackpadTwoFingerSlice,
             onTrackpadTwoFingerTapTriggered: requestTrackpadTabTiming,
             onTrackpadTwoFingerSliceVisualOffsetChanged: updateTrackpadSliceVisualOffset,
@@ -206,7 +243,7 @@ extension EditorCanvasView {
             onKeyboardNavigationMoveRight: moveKeyboardNavigationRight,
             onKeyboardEscapePressed: handleKeyboardEscapePressed,
             onKeyboardReturnCommit: {
-                commitAndExitSubtitleEditing(source: "return_key_timeline")
+                commitAndExitSubtitleEditing(source: route.returnCommitSource)
             },
             onTogglePortraitKeyboardPosition: {
                 onApplyEditorInterfaceSettings(editorInterfaceSettings.toggledPortraitKeyboardPosition())

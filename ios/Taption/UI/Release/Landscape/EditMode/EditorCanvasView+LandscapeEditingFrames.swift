@@ -66,9 +66,9 @@ extension EditorCanvasView {
             renderedSpecs: renderedSpecs,
             topReservedHeight: 0,
             containerHeight: containerHeight,
-            showsEmbeddedTouchControls: false
+            route: .landscapeEditing
         )
-        let callbacks = timelineInteractionCallbacks()
+        let callbacks = timelineInteractionCallbacks(route: .landscapeEditing)
 
         ZStack(alignment: .topLeading) {
             EditorFrameHostView(layout: layout) { slot in
