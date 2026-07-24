@@ -747,6 +747,39 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         #expect(actionSource.contains("logEditorInteractionTrace("))
     }
 
+    @Test func playheadEditCommandsHaveDedicatedOwner() throws {
+        let actionSource = try sourceFile("Taption/UI/Release/EditorCanvasView+Actions.swift")
+        let commandSource = try sourceFile(
+            "Taption/UI/Release/EditorCanvasView+PlayheadEditCommands.swift"
+        )
+
+        for declaration in [
+            "nonisolated enum NLEClipKeyboardEditPolicy",
+            "var playheadSliceEnabled: Bool",
+            "func performPlayheadSlice()",
+            "func handleNLEClipKeyboardCommand(",
+            "func trimSelectedNLEClipEdgeToPlayhead(",
+            "func moveSelectedNLEClipByKeyboard(",
+            "func nleClipID(spanningPlayhead",
+            "func subtitleID(spanningPlayhead"
+        ] {
+            #expect(commandSource.contains(declaration), "Missing playhead command declaration: \(declaration)")
+            #expect(!actionSource.contains(declaration), "General action owner still declares: \(declaration)")
+        }
+
+        for contract in [
+            "EditorPlayheadSliceActionPolicy.resolve(",
+            #"source: "transport_scissors""#,
+            #"source: "hardware_keyboard_command_b""#,
+            "NLEClipKeyboardEditPolicy.trimResolution(",
+            "requestSelectedNLEClipAdjustment(",
+            "NLEClipKeyboardEditPolicy.moveTargetIndex(",
+            "onMoveNLEClip(selectedNLEClipID, targetIndex)"
+        ] {
+            #expect(commandSource.contains(contract), "Missing playhead command contract: \(contract)")
+        }
+    }
+
     @Test func temporaryWorkspaceUsageScanIsDeferredUntilSettingsPresentation() throws {
         let viewModelSource = try sourceFile("Taption/UI/Release/ContentViewModel.swift")
         let popupsSource = try sourceFile("Taption/UI/Release/EditorCanvasView+Popups.swift")

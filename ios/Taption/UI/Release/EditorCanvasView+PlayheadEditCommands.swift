@@ -1,0 +1,173 @@
+import Foundation
+
+nonisolated enum NLEClipKeyboardEditPolicy {
+    nonisolated struct TrimResolution: Equatable, Sendable {
+        let edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge
+        let direction: NLEMulticlipTimelinePlanner.ClipAdjustmentDirection
+        let frameDelta: Int
+    }
+
+    static func trimResolution(
+        edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
+        playheadFrame: Int,
+        clipStartFrame: Int,
+        clipEndFrame: Int
+    ) -> TrimResolution? {
+        let boundaryFrame: Int
+        let direction: NLEMulticlipTimelinePlanner.ClipAdjustmentDirection
+        switch edge {
+        case .leading:
+            guard playheadFrame < clipEndFrame else { return nil }
+            boundaryFrame = clipStartFrame
+            direction = playheadFrame > boundaryFrame ? .shorten : .lengthen
+        case .trailing:
+            guard playheadFrame > clipStartFrame else { return nil }
+            boundaryFrame = clipEndFrame
+            direction = playheadFrame < boundaryFrame ? .shorten : .lengthen
+        }
+        let frameDelta = abs(playheadFrame - boundaryFrame)
+        guard frameDelta > 0 else { return nil }
+        return TrimResolution(
+            edge: edge,
+            direction: direction,
+            frameDelta: frameDelta
+        )
+    }
+
+    static func moveTargetIndex(
+        sourceIndex: Int,
+        clipCount: Int,
+        offset: Int
+    ) -> Int? {
+        let targetIndex = sourceIndex + offset
+        return (0..<clipCount).contains(targetIndex) ? targetIndex : nil
+    }
+}
+
+extension EditorCanvasView {
+    // Owner feature: transport "scissors" button. Cuts at the playhead — an NLE
+    // clip (default) or a subtitle segment — per editorInterfaceSettings.
+    var playheadSliceEnabled: Bool {
+        EditorPlayheadSliceActionPolicy.resolve(
+            configuredTarget: editorInterfaceSettings.playheadSliceAction,
+            isVideoLoaded: isVideoLoaded,
+            hasClipAtPlayhead: nleClipID(spanningPlayhead: videoState.currentFrame) != nil,
+            hasSubtitleAtPlayhead: subtitleID(spanningPlayhead: videoState.currentFrame) != nil
+        ).isEnabled
+    }
+
+    func performPlayheadSlice() {
+        // Review A2: the split scrim leaves the transport hittable — a
+        // scissors press must not replace the open draft or cut under the
+        // modal (the keyboard shortcut already guards exactly this).
+        guard pendingSubtitleSplitDraft == nil else { return }
+        let frame = videoState.currentFrame
+        switch editorInterfaceSettings.playheadSliceAction {
+        case .clip:
+            guard let clipID = nleClipID(spanningPlayhead: frame) else { return }
+            _ = requestNLEClipSplitFromPlayhead(
+                clipID: clipID,
+                playheadFrame: frame,
+                source: "transport_scissors"
+            )
+        case .subtitle:
+            guard let segmentID = subtitleID(spanningPlayhead: frame) else { return }
+            requestSubtitleSplit(segmentID: segmentID, splitFrame: frame)
+        }
+    }
+
+    func handleNLEClipKeyboardCommand(_ command: NLEClipKeyboardCommand) {
+        guard pendingSubtitleSplitDraft == nil,
+              pendingSubtitleMergeProposal == nil,
+              pendingNLEClipMergeProposal == nil,
+              isVideoLoaded,
+              timelineTotalFrames > 0 else {
+            return
+        }
+
+        let playheadFrame = FrameClockSync.clampedFrame(
+            videoState.currentFrame,
+            totalFrames: timelineTotalFrames
+        )
+        switch command {
+        case .splitAtPlayhead:
+            _ = performPlayheadSliceGestureAction(
+                .clipSplit,
+                playheadFrame: playheadFrame,
+                source: "hardware_keyboard_command_b"
+            )
+        case .trimLeadingToPlayhead:
+            trimSelectedNLEClipEdgeToPlayhead(
+                .leading,
+                playheadFrame: playheadFrame
+            )
+        case .trimTrailingToPlayhead:
+            trimSelectedNLEClipEdgeToPlayhead(
+                .trailing,
+                playheadFrame: playheadFrame
+            )
+        case .movePrevious:
+            moveSelectedNLEClipByKeyboard(offset: -1)
+        case .moveNext:
+            moveSelectedNLEClipByKeyboard(offset: 1)
+        }
+    }
+
+    private func trimSelectedNLEClipEdgeToPlayhead(
+        _ edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
+        playheadFrame: Int
+    ) {
+        guard let selectedNLEClipID,
+              let clip = nleTimelineClips.first(where: { $0.id == selectedNLEClipID }) else {
+            return
+        }
+        guard let resolution = NLEClipKeyboardEditPolicy.trimResolution(
+            edge: edge,
+            playheadFrame: playheadFrame,
+            clipStartFrame: clip.timelineStartFrame,
+            clipEndFrame: clip.timelineEndFrame
+        ) else { return }
+        _ = requestSelectedNLEClipAdjustment(
+            edge: resolution.edge,
+            direction: resolution.direction,
+            frameDelta: resolution.frameDelta
+        )
+    }
+
+    private func moveSelectedNLEClipByKeyboard(offset: Int) {
+        guard let selectedNLEClipID else { return }
+        let sameTrack = nleTimelineClips
+            .filter { $0.kind == .video || $0.timelineTrackType == "video" }
+            .sorted {
+                if $0.timelineStartFrame == $1.timelineStartFrame {
+                    return $0.order < $1.order
+                }
+                return $0.timelineStartFrame < $1.timelineStartFrame
+            }
+        guard let sourceIndex = sameTrack.firstIndex(where: { $0.id == selectedNLEClipID }) else {
+            return
+        }
+        guard let targetIndex = NLEClipKeyboardEditPolicy.moveTargetIndex(
+            sourceIndex: sourceIndex,
+            clipCount: sameTrack.count,
+            offset: offset
+        ) else { return }
+        _ = onMoveNLEClip(selectedNLEClipID, targetIndex)
+    }
+
+    private func nleClipID(spanningPlayhead frame: Int) -> String? {
+        nleTimelineClips.first {
+            $0.timelineStartFrame <= frame && frame < $0.timelineEndFrame
+        }?.id
+    }
+
+    private func subtitleID(spanningPlayhead frame: Int) -> UUID? {
+        let fps = videoState.normalizedFPS
+        return timelineSubtitles.first { segment in
+            guard !segment.isGap else { return false }
+            let start = FrameClockSync.frame(for: segment.start, fps: fps, mode: .nearest)
+            let end = max(start + 1, FrameClockSync.frame(for: segment.end, fps: fps, mode: .nearest))
+            return start <= frame && frame < end
+        }?.id
+    }
+}

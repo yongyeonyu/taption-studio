@@ -113,6 +113,8 @@
   - clip-edge selection, staged trim direction and commit policy
 
 ### TimelineDocumentOwner / EditorCommandOwner
+- `ios/Taption/UI/Release/EditorCanvasView+PlayheadEditCommands.swift`
+  - transport scissors and hardware-keyboard clip edit routing
 - `ios/Taption/UI/Release/ContentViewModel+NLEMulticlip.swift`
   - project-timeline replacement, presentation and selection
 - `ios/Taption/UI/Release/ContentViewModel+NLEForcedEditingFixture.swift`
