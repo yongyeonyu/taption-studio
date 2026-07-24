@@ -835,7 +835,9 @@ struct NLEClipStripTimelineLayoutTests {
         let panelSource = try sourceText("Taption/UI/Release/VideoPlayerPanelView.swift")
         let overlaySource = try sourceText("Taption/UI/Release/VideoPlayerPanelOverlays.swift")
         let waveformSource = try sourceText("Taption/UI/Release/ContentViewModel+Waveform.swift")
-        let widgetsSource = try sourceText("Taption/UI/Release/EditorCanvasView+Widgets.swift")
+        let primaryPanelSource = try sourceText(
+            "Taption/UI/Release/EditorCanvasView+PrimaryPanelWidgets.swift"
+        )
         let playbackOverlayRange = try #require(panelSource.range(of: "VideoWidgetKeyboardPreservingTouchOverlay("))
         let globalKeyboardGestureRange = try #require(
             panelSource.range(
@@ -924,7 +926,7 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(String(canvasGuideSource).contains(".frame(width: committedCanvasGuideRect.width, height: committedCanvasGuideRect.height)"))
         #expect(String(canvasGuideSource).contains(".position(x: committedCanvasGuideRect.midX, y: committedCanvasGuideRect.midY)"))
         #expect(!String(canvasGuideSource).contains("adjustedVideoContentRect"))
-        #expect(widgetsSource.contains("onApplyVideoCanvasDisplaySettingsToAllClips: onApplyVideoCanvasDisplaySettingsToAllClips"))
+        #expect(primaryPanelSource.contains("onApplyVideoCanvasDisplaySettingsToAllClips: onApplyVideoCanvasDisplaySettingsToAllClips"))
         #expect(panelSource.contains("isCanvasControlsPresented = false"))
         #expect(panelSource.contains("isCanvasAdjustModeActive = false"))
         #expect(panelSource.contains(".zIndex(isPhone ? 20_000 : (isCanvasControlsPresented ? 10_000 : 140))"))
@@ -1148,13 +1150,20 @@ struct NLEClipStripTimelineLayoutTests {
     }
 
     @Test func subtitleEditorFollowsActiveSubtitleDuringPlaybackWithoutPublishingSelection() throws {
-        let source = try sourceText("Taption/UI/Release/EditorCanvasView+Widgets.swift")
+        let source = try sourceText(
+            "Taption/UI/Release/EditorCanvasView+PrimaryPanelWidgets.swift"
+        )
+        let dispatcherSource = try sourceText("Taption/UI/Release/EditorCanvasView+Widgets.swift")
         let subtitleEditorSource = try sourceSlice(
             in: source,
-            from: "case .subtitleEditor:",
-            to: "case .videoPlayer:"
+            from: "func subtitleEditorWidgetView(",
+            to: "func videoPlayerWidgetView("
         )
 
+        #expect(dispatcherSource.contains("subtitleEditorWidgetView("))
+        #expect(dispatcherSource.contains("videoPlayerWidgetView("))
+        #expect(!dispatcherSource.contains("SubtitleEditorPanelView("))
+        #expect(!dispatcherSource.contains("VideoPlayerPanelView("))
         #expect(subtitleEditorSource.contains("let subtitleEditorPlaybackTargetID ="))
         #expect(subtitleEditorSource.contains(
             "isPlaying && (editorInputScene.allowsActiveSubtitleCentering || layoutKeyboardHeight <= 80)"
@@ -1183,7 +1192,9 @@ struct NLEClipStripTimelineLayoutTests {
 
     @Test func markerFlagTapOutranksRowSelectionAndRemountsEachMarkerPopup() throws {
         let rowSource = try sourceText("Taption/UI/Release/SubtitleEditorRowComponents.swift")
-        let widgetSource = try sourceText("Taption/UI/Release/EditorCanvasView+Widgets.swift")
+        let widgetSource = try sourceText(
+            "Taption/UI/Release/EditorCanvasView+PrimaryPanelWidgets.swift"
+        )
         let popupSource = try sourceText("Taption/UI/Release/EditorCanvasView+Popups.swift")
         let markerPopupSource = try sourceText("Taption/UI/Release/TimelineMarkerMemoPopupView.swift")
 
@@ -1198,7 +1209,9 @@ struct NLEClipStripTimelineLayoutTests {
     }
 
     @Test func softwareKeyboardEditingHidesSearchCloseAndTimeTagsButKeepsDelete() throws {
-        let widgetSource = try sourceText("Taption/UI/Release/EditorCanvasView+Widgets.swift")
+        let widgetSource = try sourceText(
+            "Taption/UI/Release/EditorCanvasView+PrimaryPanelWidgets.swift"
+        )
         let panelSource = try sourceText("Taption/UI/Release/SubtitleEditorPanelView.swift")
         let rowSource = try sourceText("Taption/UI/Release/SubtitleEditorRowComponents.swift")
 
@@ -1218,7 +1231,9 @@ struct NLEClipStripTimelineLayoutTests {
         let contentSource = try sourceText("Taption/ContentView.swift")
         let viewModelSource = try sourceText("Taption/UI/Release/ContentViewModel.swift")
         let canvasSource = try sourceText("Taption/UI/Release/EditorCanvasView.swift")
-        let widgetSource = try sourceText("Taption/UI/Release/EditorCanvasView+Widgets.swift")
+        let widgetSource = try sourceText(
+            "Taption/UI/Release/EditorCanvasView+PrimaryPanelWidgets.swift"
+        )
         let editorCanvasSource = try sourceSlice(
             in: contentSource,
             from: "private var editorCanvasView: some View",

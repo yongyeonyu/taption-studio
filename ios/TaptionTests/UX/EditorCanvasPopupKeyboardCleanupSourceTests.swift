@@ -18,12 +18,14 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
 
     @Test func nonTextPopupEntrypointsReleaseTransientKeyboardStateBeforePresentation() throws {
         let popupsSource = try sourceFile("Taption/UI/Release/EditorCanvasView+Popups.swift")
-        let widgetsSource = try sourceFile("Taption/UI/Release/EditorCanvasView+Widgets.swift")
+        let primaryPanelSource = try sourceFile(
+            "Taption/UI/Release/EditorCanvasView+PrimaryPanelWidgets.swift"
+        )
         let mainMenuSource = try sourceFile(
             "Taption/UI/Release/EditorCanvasView+MainMenuWidgets.swift"
         )
 
-        #expect(widgetsSource.contains("onPrepareNonTextPopupPresentation: prepareNonTextPopupPresentation"))
+        #expect(primaryPanelSource.contains("onPrepareNonTextPopupPresentation: prepareNonTextPopupPresentation"))
 
         for token in [
             #"prepareNonTextPopupPresentation("video_frame_jump")"#,
