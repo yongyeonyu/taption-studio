@@ -1,6 +1,27 @@
 import AVFoundation
 import Foundation
 
+/// AVFoundation's mutable composition classes are not `Sendable`, but this
+/// payload has a strict ownership handoff: the detached builder finishes all
+/// mutation before the result is consumed on MainActor, and the composition is
+/// never mutated again after that handoff.
+nonisolated struct NLEMultisourceDetachedBuildProduct: @unchecked Sendable {
+    let composition: AVMutableComposition
+    let duration: CMTime
+    let videoTrackCount: Int
+    let videoSegmentCount: Int
+    let elapsedMilliseconds: Int
+}
+
+/// Immutable snapshot captured before leaving MainActor. AVAsset references
+/// are read-only inputs during this build and remain retained by the model.
+nonisolated struct NLEMultisourceDetachedBuildInput: @unchecked Sendable {
+    let clips: [AISSProjectMappedClip]
+    let runtimeAssets: [String: AVAsset]
+    let runtimeSourceURLs: [String: URL]
+    let timelineFPS: Double
+}
+
 extension ContentViewModel {
     func scheduleNLEMultisourcePlayerRebuild(
         reason: String,

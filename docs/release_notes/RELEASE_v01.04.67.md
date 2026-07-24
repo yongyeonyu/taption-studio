@@ -1,8 +1,19 @@
-# Taption 01.04.66 (498)
+# Taption 01.04.67 (499)
 
-- Release app version: `01.04.66`
-- Document version: `01.04.66-ios`
-- App build number: `498`
+- Release app version: `01.04.67`
+- Document version: `01.04.67-ios`
+- App build number: `499`
+
+## NLE timeline media-open ownership
+
+- Moves pending single-media append and batch-media replacement into
+  `ContentViewModel+NLETimelineMediaOpen.swift`.
+- Moves detached AVComposition input and output payloads beside their consumer
+  in `ContentViewModel+NLECompositionRebuild.swift`.
+- Leaves `ContentViewModel+NLEMulticlip.swift` responsible only for
+  project-timeline replacement, presentation and clip selection.
+- Preserves primary-file naming, runtime-asset registration, exact focus,
+  rebuild scheduling and automation diagnostics.
 
 ## NLE forced editing-fixture ownership
 
@@ -435,10 +446,20 @@
 
 ## Validation
 
-- The current `01.04.66 (498)` candidate is installed and launched on the
+- The current `01.04.67 (499)` candidate is installed and launched on the
   connected iPad Pro 12.9-inch (6th generation), iPadOS 26.5.2. Installed-app
-  readback confirms version `01.04.66` and build `498`; its uncommitted source
-  parent is main commit `1b5499f37fd998b6ff93516924ce30e3d5e29b13`.
+  readback confirms version `01.04.67` and build `499`; its uncommitted source
+  parent is main commit `5c978b6bbec19e7babda4d36f29099a9ae5d4519`.
+- The physical-iPad timeline media-open ownership suite passes `6/6` with no
+  failures or skips. It covers single and batch media open, primary-file
+  naming, Photos source identity, project-timeline presentation, planner
+  append and multisource composition rebuild; the result is
+  `ios/Reports/TestResults/nle-timeline-media-open-owner-ipad-010467.xcresult`.
+- Version validation and the generic iOS build pass for `01.04.67 (499)`.
+- The preceding `01.04.66 (498)` candidate was installed and launched on the
+  connected iPad Pro 12.9-inch (6th generation), iPadOS 26.5.2. Installed-app
+  readback confirmed version `01.04.66` and build `498`; its uncommitted source
+  parent was main commit `1b5499f37fd998b6ff93516924ce30e3d5e29b13`.
 - The physical-iPad forced editing-fixture ownership suite passes `6/6` with
   no failures or skips. It covers multiclip split, trim availability and
   adjustment, edge-touching subtitle synchronization, staged drag preview and

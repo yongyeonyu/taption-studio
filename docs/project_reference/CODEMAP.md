@@ -24,6 +24,8 @@
 ### MediaSessionOwner
 - `ios/Taption/UI/Release/ContentViewModel+MediaOpen.swift`
   - media identity, loaded asset metadata, source FPS update path
+- `ios/Taption/UI/Release/ContentViewModel+NLETimelineMediaOpen.swift`
+  - pending single-media append and batch-media timeline replacement
 - `ios/Taption/UI/Release/ContentViewModel+Import.swift`
 - `ios/Taption/UI/Release/ContentViewModel+ProjectImports.swift`
 - `ios/Taption/UI/Release/ContentViewModel+NLERuntimeMediaRegistry.swift`
@@ -31,7 +33,7 @@
 - `ios/Taption/UI/Release/ContentViewModel+NLECompositionPlayback.swift`
   - composition playback recovery, readiness probes and request cleanup
 - `ios/Taption/UI/Release/ContentViewModel+NLECompositionRebuild.swift`
-  - request coalescing, detached composition build and MainActor player apply
+  - detached build payloads, request coalescing and MainActor player apply
 - `ios/Taption/UI/Release/ContentViewModel+NLEClipSplitMedia.swift`
   - pure-split identity, zero-rebuild media finalization and fail-closed routing
 - `ios/Taption/UI/Release/ContentViewModel+NLEDirectSourcePlayback.swift`
@@ -91,7 +93,7 @@
 
 ### TimelineDocumentOwner / EditorCommandOwner
 - `ios/Taption/UI/Release/ContentViewModel+NLEMulticlip.swift`
-  - multiclip media append/replace, presentation and selection
+  - project-timeline replacement, presentation and selection
 - `ios/Taption/UI/Release/ContentViewModel+NLEForcedEditingFixture.swift`
   - deterministic multiclip and clip-trim automation fixture replay
 - `ios/Taption/UI/Release/ContentViewModel+NLEClipSplitting.swift`
