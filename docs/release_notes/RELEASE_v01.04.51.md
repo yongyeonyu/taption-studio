@@ -1,8 +1,24 @@
-# Taption 01.04.49 (481)
+# Taption 01.04.51 (483)
 
-- Release app version: `01.04.49`
-- Document version: `01.04.49-ios`
-- App build number: `481`
+- Release app version: `01.04.51`
+- Document version: `01.04.51-ios`
+- App build number: `483`
+
+## NLE composition playback ownership
+
+- Moves missing-player playback recovery, AVPlayer readiness probes and
+  composition request cleanup into
+  `ContentViewModel+NLECompositionPlayback.swift`.
+- Preserves request coalescing, stale-generation rejection, selection
+  retention and playback startup behavior.
+
+## NLE runtime media registry ownership
+
+- Moves clip runtime-asset mapping, source identity, file URL recovery and
+  security-scoped lease lifecycle into
+  `ContentViewModel+NLERuntimeMediaRegistry.swift`.
+- Preserves Photos reattachment, composition rebuild, clip asset inheritance
+  and direct-source playback behavior.
 
 ## NLE clip splitting ownership
 
@@ -293,11 +309,17 @@
 
 ## Validation
 
-- The current `01.04.49 (481)` candidate is installed on the connected iPad Pro
+- The current `01.04.51 (483)` candidate is installed on the connected iPad Pro
   12.9-inch (6th generation), iPadOS 26.5.2. Its uncommitted source parent is
-  main commit `22062d8c5423a74673e372dbf6e2141bd345b66b`.
-- Version validation, the local 30-minute / 1,000-cue fixture check and the
-  generic iOS build pass. The final playback-only fixed-center, direct-touch,
+  main commit `2acdb118c0a465714cc307f6f59d01c8c2c5bf16`.
+- The physical-iPad composition playback ownership suite passes `18/18`
+  with no failures or skips. It covers missing-player recovery, in-flight
+  request coalescing, ready-composition reuse and all multisource composition
+  builder cases; the result is
+  `ios/Reports/TestResults/nle-composition-playback-owner-ipad-010451.xcresult`.
+- Version validation and the generic iOS build pass. The deleted local
+  30-minute / 1,000-cue fixture is not present, so its fixture check was not
+  rerun. The final playback-only fixed-center, direct-touch,
   render-spine, zoom and project-open policy suite passes `69/69`; its result is
   `ios/Reports/TestResults/playback-only-fixed-center-focused-010443-r3.xcresult`.
 - On the exact physical `How-to-Filter` project, the adopted candidate XCUI run
@@ -340,7 +362,7 @@
   The iPad test runner fails to initialize with
   `Timed out while enabling automation mode`, so all 64 selectors remain
   `UNKNOWN`, not product passes or failures.
-- The final `01.04.49` 30-minute / 1,000-subtitle physical performance plans
+- The final `01.04.51` 30-minute / 1,000-subtitle physical performance plans
   all pass
   their correctness assertions. Global-drag 44-scale worst scheduler p95 is
   `7.630 ms`; subtitle resize/split/overwrite/single-move/three-move p95 values

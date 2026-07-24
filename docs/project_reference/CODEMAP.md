@@ -26,6 +26,12 @@
   - media identity, loaded asset metadata, source FPS update path
 - `ios/Taption/UI/Release/ContentViewModel+Import.swift`
 - `ios/Taption/UI/Release/ContentViewModel+ProjectImports.swift`
+- `ios/Taption/UI/Release/ContentViewModel+NLERuntimeMediaRegistry.swift`
+  - clip runtime-asset mapping, file-source recovery and security-scoped leases
+- `ios/Taption/UI/Release/ContentViewModel+NLECompositionPlayback.swift`
+  - composition playback recovery, readiness probes and request cleanup
+- `ios/Taption/UI/Release/ContentViewModel+NLERuntimeMedia.swift`
+  - Photos reattachment, composition rebuild and direct-source playback recovery
 - `ios/Taption/Core/Release/Media/WaveformAsyncLoader.swift`
 - `ios/Taption/Core/Release/Media/WaveformSpeechRegionAsyncLoader.swift`
   - source-space waveform/VAD extraction, memory/disk cache, and cache-source
