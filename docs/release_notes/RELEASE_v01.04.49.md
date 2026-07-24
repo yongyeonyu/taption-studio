@@ -1,8 +1,16 @@
-# Taption 01.04.48 (480)
+# Taption 01.04.49 (481)
 
-- Release app version: `01.04.48`
-- Document version: `01.04.48-ios`
-- App build number: `480`
+- Release app version: `01.04.49`
+- Document version: `01.04.49-ios`
+- App build number: `481`
+
+## NLE clip splitting ownership
+
+- Moves clip split, VAD auto-split, progressive analysis batching and
+  cut-boundary subtitle alignment into
+  `ContentViewModel+NLEClipSplitting.swift`.
+- Preserves the existing single-track edit command, speech-range split,
+  subtitle snap/merge, undo/save and zero-rebuild media-finalization paths.
 
 ## NLE clip deletion ownership
 
@@ -285,7 +293,7 @@
 
 ## Validation
 
-- The current `01.04.48 (480)` candidate is installed on the connected iPad Pro
+- The current `01.04.49 (481)` candidate is installed on the connected iPad Pro
   12.9-inch (6th generation), iPadOS 26.5.2. Its uncommitted source parent is
   main commit `22062d8c5423a74673e372dbf6e2141bd345b66b`.
 - Version validation, the local 30-minute / 1,000-cue fixture check and the
@@ -332,7 +340,7 @@
   The iPad test runner fails to initialize with
   `Timed out while enabling automation mode`, so all 64 selectors remain
   `UNKNOWN`, not product passes or failures.
-- The final `01.04.48` 30-minute / 1,000-subtitle physical performance plans
+- The final `01.04.49` 30-minute / 1,000-subtitle physical performance plans
   all pass
   their correctness assertions. Global-drag 44-scale worst scheduler p95 is
   `7.630 ms`; subtitle resize/split/overwrite/single-move/three-move p95 values
