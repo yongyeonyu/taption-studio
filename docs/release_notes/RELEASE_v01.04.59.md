@@ -1,8 +1,16 @@
-# Taption 01.04.58 (490)
+# Taption 01.04.59 (491)
 
-- Release app version: `01.04.58`
-- Document version: `01.04.58-ios`
-- App build number: `490`
+- Release app version: `01.04.59`
+- Document version: `01.04.59-ios`
+- App build number: `491`
+
+## NLE timeline range-cleanup ownership
+
+- Moves range-deletion and ripple-trim subtitle/VAD preview, application and
+  frame-domain recalculation into
+  `ContentViewModel+NLETimelineRangeCleanup.swift`.
+- Preserves crossing-range retention, minimum subtitle duration, exact frame
+  shifts, VAD snap/merge and selection cleanup.
 
 ## NLE clip speech-range mapping ownership
 
@@ -365,9 +373,14 @@
 
 ## Validation
 
-- The current `01.04.58 (490)` candidate is installed on the connected iPad Pro
+- The current `01.04.59 (491)` candidate is installed on the connected iPad Pro
   12.9-inch (6th generation), iPadOS 26.5.2. Its uncommitted source parent is
-  main commit `010f86ed31c5b8ec6cef482228b4c9acda32ceea`.
+  main commit `f6756a69f8122f7d3a1fb7d25fdfee3ee03a86dd`.
+- The physical-iPad timeline range-cleanup ownership suite passes `6/6` with
+  no failures or skips. It covers clip deletion, crossing subtitle/VAD ranges,
+  repeated delete/undo frame stability, leading/trailing ripple trim and VAD
+  cleanup; the result is
+  `ios/Reports/TestResults/nle-timeline-range-cleanup-owner-ipad-010459.xcresult`.
 - The physical-iPad clip speech-range mapping ownership suite passes `7/7`
   with no failures or skips. It covers clip movement, split, leading
   lengthening, overwrite, deletion, merge and undo while preserving VAD
