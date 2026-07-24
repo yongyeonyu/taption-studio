@@ -1,8 +1,18 @@
-# Taption 01.04.62 (494)
+# Taption 01.04.63 (495)
 
-- Release app version: `01.04.62`
-- Document version: `01.04.62-ios`
-- App build number: `494`
+- Release app version: `01.04.63`
+- Document version: `01.04.63-ios`
+- App build number: `495`
+
+## NLE clip-joining and mutation-diagnostics ownership
+
+- Moves selected-clip joins and playhead-adjacent boundary joins into
+  `ContentViewModel+NLEClipJoining.swift`.
+- Moves the shared subtitle mutation-loss diagnostic into
+  `ContentViewModel+NLESubtitleMutationDiagnostics.swift`, eliminating the
+  mixed `ContentViewModel+NLEClipOperations.swift` owner.
+- Preserves boundary eligibility, selection, subtitle/VAD state, undo/save,
+  exact seek, player rebuild and ignored-boundary diagnostics.
 
 ## NLE clip merge-proposal ownership
 
@@ -396,9 +406,14 @@
 
 ## Validation
 
-- The current `01.04.62 (494)` candidate is installed on the connected iPad Pro
+- The current `01.04.63 (495)` candidate is installed on the connected iPad Pro
   12.9-inch (6th generation), iPadOS 26.5.2. Its uncommitted source parent is
-  main commit `4f9dbaec1f9b4e840b13523f5361f75028d2c394`.
+  main commit `51e1b9376ac4bc26a404f4f5a9fd5fcc9f079530`.
+- The physical-iPad clip-joining ownership suite passes `6/6` with no failures
+  or skips. It covers selected and playhead-adjacent joins, rejection,
+  source-instance lineage, undo/redo and the shared subtitle-mutation
+  diagnostic reference; the result is
+  `ios/Reports/TestResults/nle-clip-joining-owner-ipad-010463.xcresult`.
 - The physical-iPad clip merge-proposal ownership suite passes `6/6` with no
   failures or skips. It covers overwrite, covered-clip deletion, subtitle/VAD
   remapping, undo restoration and merge-proposal eligibility; the result is

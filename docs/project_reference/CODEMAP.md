@@ -100,8 +100,10 @@
   - adjacent and drag/drop clip movement commits with subtitle/VAD remapping
 - `ios/Taption/UI/Release/ContentViewModel+NLEClipMergeProposals.swift`
   - merge, overwrite and covered-clip deletion proposal commits
-- `ios/Taption/UI/Release/ContentViewModel+NLEClipOperations.swift`
-  - clip boundary-join commits and shared subtitle-mutation diagnostics
+- `ios/Taption/UI/Release/ContentViewModel+NLEClipJoining.swift`
+  - selected-clip and playhead-adjacent boundary-join commits
+- `ios/Taption/UI/Release/ContentViewModel+NLESubtitleMutationDiagnostics.swift`
+  - shared subtitle-mutation loss diagnostics for NLE edit commits
 - `ios/Taption/UI/Release/ContentViewModel+NLEClipSpeechRangeMapping.swift`
   - source-aware VAD remapping across clip topology changes and cut splitting
 - `ios/Taption/UI/Release/ContentViewModel+NLETimelineRangeCleanup.swift`
