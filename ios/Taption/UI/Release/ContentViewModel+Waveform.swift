@@ -627,6 +627,7 @@ extension ContentViewModel {
             requestID: UUID
         ) {
             deferredWaveformStartTask?.cancel()
+            let resourceBudget = AdaptiveResourceGovernor.shared.currentBudget
             let request = WaveformAsyncAssetLoadRequest(
                 requestID: requestID,
                 asset: asset,
@@ -650,6 +651,12 @@ extension ContentViewModel {
                     "priority_end_frame": .int(-1),
                     "timeline_total_frames": .int(
                         max(videoState.totalFrames, nleTimelineTotalFrames)
+                    ),
+                    "analysis_worker_limit": .int(resourceBudget.analysisWorkerCount),
+                    "decode_qos": .string(
+                        WaveformParallelDecodeResponsivenessPolicy.queueQoSLabel(
+                            for: resourceBudget.analysisTaskPriority
+                        )
                     ),
                     "status": .string("loading"),
                     "async": .bool(true)

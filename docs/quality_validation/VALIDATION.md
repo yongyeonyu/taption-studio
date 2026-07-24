@@ -93,6 +93,12 @@ For trim, drag, pinch, keyboard, playback or performance work, retain a
 recording or current app log that shows the requested behavior. Synthetic XCUI
 and direct owner-finger proof are separate results.
 
+Run headless physical XCUITest through
+`Scripts/run_connected_ipad_taption_ui_tests.py`. The runner uses
+`-collect-test-diagnostics never` so a completed run cannot block on
+`devicectl diagnose` requesting a host `sudo` password. Collect a device
+diagnostic archive separately only when its additional evidence is required.
+
 ### Absolute timeline synchronization contract
 
 This contract applies without exception in normal mode and in edit mode with

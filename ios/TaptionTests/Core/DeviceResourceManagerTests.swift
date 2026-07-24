@@ -104,6 +104,10 @@ struct DeviceResourceManagerTests {
     }
 
     @Test func projectOpenWaveformWaitsForPlayerButFailsOpenAfterBoundedTimeout() {
+        #expect(
+            ProjectOpenWaveformGatePolicy.postPlayerReadySettleNanoseconds
+                >= 1_500_000_000
+        )
         #expect(ProjectOpenWaveformGatePolicy.releaseReason(
             status: .waitingForPlayer,
             elapsedNanoseconds: ProjectOpenWaveformGatePolicy.maximumWaitNanoseconds - 1

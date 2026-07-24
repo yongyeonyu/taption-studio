@@ -150,6 +150,9 @@ class ConnectedIPadTaptionUITestRunnerTests(unittest.TestCase):
         self.assertIn("Taption", command)
         self.assertIn("-destination", command)
         self.assertIn("platform=iOS,id=HARDWARE-IPAD-UDID", command)
+        self.assertIn("-collect-test-diagnostics", command)
+        diagnostics_flag_index = command.index("-collect-test-diagnostics")
+        self.assertEqual(command[diagnostics_flag_index + 1], "never")
         self.assertIn(
             "-only-testing:TaptionUITests/TaptionUITests/testEditorAutomationIdentifiersExist",
             command,

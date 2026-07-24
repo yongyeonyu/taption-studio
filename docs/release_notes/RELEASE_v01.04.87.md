@@ -1,8 +1,38 @@
-# Taption 01.04.85 (517)
+# Taption 01.04.87 (519)
 
-- Release app version: `01.04.85`
-- Document version: `01.04.85-ios`
-- App build number: `517`
+- Release app version: `01.04.87`
+- Document version: `01.04.87-ios`
+- App build number: `519`
+
+## Adaptive cold waveform execution
+
+- Runs cold full-media waveform decode at the adaptive resource governor's
+  utility/background priority instead of promoting it to user-initiated work.
+- Caps AVAssetReader concurrency to the governor's live worker budget, including
+  memory-pressure, thermal, app-activity and interaction reductions.
+- Adds cooperative CPU yielding and interaction-gate checks to both parallel
+  and serial audio decode loops.
+- Preserves exact PTS-anchored waveform peaks, cache identity, frame coverage
+  and project/export timing.
+
+## Responsive cold waveform extraction
+
+- Leaves two processor cores available for the editor while a long project's
+  cold waveform is decoded in parallel.
+- Makes every parallel audio-reader worker pause promptly during timeline
+  drag and scrub interaction.
+- Extends the player-ready launch grace to protect the first visible frame and
+  first timeline gesture before background waveform work starts.
+- Preserves exact source-frame coverage, waveform cache output, subtitle and
+  clip timing, playback behavior and project/export truth.
+
+## Non-interactive physical XCUITest
+
+- Prevents the canonical connected-iPad runner from invoking host sysdiagnose
+  collection and blocking on a terminal `sudo` password after a test run.
+- Keeps xcresult, app logs and device logs as the default automated evidence;
+  explicit device diagnostics remain available as a separate investigation
+  step.
 
 ## Immediate project-open interaction
 

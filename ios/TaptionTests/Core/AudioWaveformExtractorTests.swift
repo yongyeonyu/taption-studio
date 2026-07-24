@@ -376,6 +376,53 @@ final class AudioWaveformExtractorTests: XCTestCase {
         XCTAssertEqual(policy.frameStride, 4)
     }
 
+    func testParallelWaveformDecodeLeavesInteractiveCoresAvailable() {
+        XCTAssertEqual(
+            WaveformParallelDecodeResponsivenessPolicy.workerCount(
+                duration: 1_692,
+                activeProcessorCount: 8,
+                adaptiveWorkerCount: 3
+            ),
+            3
+        )
+        XCTAssertEqual(
+            WaveformParallelDecodeResponsivenessPolicy.workerCount(
+                duration: 1_692,
+                activeProcessorCount: 4,
+                adaptiveWorkerCount: 3
+            ),
+            2
+        )
+        XCTAssertEqual(
+            WaveformParallelDecodeResponsivenessPolicy.workerCount(
+                duration: 1_692,
+                activeProcessorCount: 8,
+                adaptiveWorkerCount: 1
+            ),
+            1
+        )
+        XCTAssertEqual(
+            WaveformParallelDecodeResponsivenessPolicy.workerCount(
+                duration: 10,
+                activeProcessorCount: 8,
+                adaptiveWorkerCount: 8
+            ),
+            1
+        )
+        XCTAssertGreaterThan(
+            WaveformParallelDecodeResponsivenessPolicy.interactionProbeBufferStride,
+            0
+        )
+        XCTAssertEqual(
+            WaveformParallelDecodeResponsivenessPolicy.queueQoSLabel(for: .utility),
+            "utility"
+        )
+        XCTAssertEqual(
+            WaveformParallelDecodeResponsivenessPolicy.queueQoSLabel(for: .background),
+            "background"
+        )
+    }
+
     func testWaveformProgressPublishPolicyCapsDenseLongRunningSnapshots() {
         var state = WaveformProgressPublishState(startUptime: 100)
         var publishedFractions: [Double] = []

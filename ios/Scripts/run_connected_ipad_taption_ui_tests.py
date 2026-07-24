@@ -427,6 +427,12 @@ def build_xcodebuild_command(
         str(derived_data_path),
         "-parallel-testing-enabled",
         "NO",
+        # Headless physical runs must never enter devicectl's host-sysdiagnose
+        # sudo prompt. The xcresult and app/device logs remain the canonical
+        # failure evidence; collect an explicit diagnose archive separately
+        # when an investigation actually requires one.
+        "-collect-test-diagnostics",
+        "never",
         "-resultBundlePath",
         str(result_bundle),
     ]

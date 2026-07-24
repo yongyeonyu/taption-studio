@@ -97,7 +97,10 @@ nonisolated enum ProjectOpenWaveformGateStatus: Equatable, Sendable {
 nonisolated enum ProjectOpenWaveformGatePolicy {
     static let pollIntervalNanoseconds: UInt64 = 50_000_000
     static let maximumWaitNanoseconds: UInt64 = 5_000_000_000
-    static let postPlayerReadySettleNanoseconds: UInt64 = 250_000_000
+    // Keep the first visible frame and the owner's first timeline gesture clear
+    // of a cold full-media audio decode. The extraction remains bounded by the
+    // fail-open timeout and starts automatically after this short launch grace.
+    static let postPlayerReadySettleNanoseconds: UInt64 = 1_500_000_000
 
     static func releaseReason(
         status: ProjectOpenWaveformGateStatus,

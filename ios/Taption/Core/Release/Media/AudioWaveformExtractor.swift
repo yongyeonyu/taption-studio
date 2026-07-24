@@ -2,6 +2,44 @@
 import Accelerate
 import Foundation
 
+nonisolated enum WaveformParallelDecodeResponsivenessPolicy {
+    static let reservedInteractiveCoreCount = 2
+    static let maximumWorkerCount = 8
+    static let minimumParallelDuration: TimeInterval = 20
+    static let minimumChunkDuration: TimeInterval = 10
+    static let interactionProbeBufferStride = 4
+    static let cooperativeYieldBufferStride = 8
+    static let cooperativeYieldSeconds: TimeInterval = 0.001
+
+    static func workerCount(
+        duration: TimeInterval,
+        activeProcessorCount: Int,
+        adaptiveWorkerCount: Int
+    ) -> Int {
+        guard duration >= minimumParallelDuration else { return 1 }
+        let availableWorkers = max(
+            1,
+            activeProcessorCount - reservedInteractiveCoreCount
+        )
+        let durationBound = max(1, Int(duration / minimumChunkDuration))
+        return max(
+            1,
+            min(
+                max(1, adaptiveWorkerCount),
+                min(availableWorkers, min(durationBound, maximumWorkerCount))
+            )
+        )
+    }
+
+    static func queueQoS(for taskPriority: TaskPriority) -> DispatchQoS.QoSClass {
+        taskPriority == .background ? .background : .utility
+    }
+
+    static func queueQoSLabel(for taskPriority: TaskPriority) -> String {
+        taskPriority == .background ? "background" : "utility"
+    }
+}
+
 enum AudioWaveformExtractor {
     struct ExtractionPolicy: Equatable, Sendable {
         let pointsPerSecond: Int
@@ -117,8 +155,17 @@ enum AudioWaveformExtractor {
                         )
                     }
                 }
+            let resourceBudget = AdaptiveResourceGovernor.shared.currentBudget
+            let backgroundDecodeWorkerLimit = max(
+                1,
+                resourceBudget.analysisWorkerCount
+            )
+            let backgroundDecodeQoS =
+                WaveformParallelDecodeResponsivenessPolicy.queueQoS(
+                    for: resourceBudget.analysisTaskPriority
+                )
             let result = try await withCheckedThrowingContinuation { continuation in
-                DispatchQueue.global(qos: .userInitiated).async {
+                DispatchQueue.global(qos: backgroundDecodeQoS).async {
                     do {
                         let result = try readPeaks(
                             from: asset,
@@ -126,7 +173,8 @@ enum AudioWaveformExtractor {
                             duration: duration,
                             extractionPolicy: extractionPolicy,
                             priorityFrameWindow: priorityFrameWindow,
-                            progressHandler: normalizedProgressHandler
+                            progressHandler: normalizedProgressHandler,
+                            maximumParallelWorkerCount: backgroundDecodeWorkerLimit
                         )
                         continuation.resume(returning: result)
                     } catch {
@@ -149,7 +197,8 @@ enum AudioWaveformExtractor {
         duration: TimeInterval,
         extractionPolicy: ExtractionPolicy,
         priorityFrameWindow: PriorityFrameWindow?,
-        progressHandler: (@Sendable (WaveformPeakResult) -> Void)?
+        progressHandler: (@Sendable (WaveformPeakResult) -> Void)?,
+        maximumParallelWorkerCount: Int
     ) throws -> WaveformPeakResult {
         // Read native PCM timestamps. AVAssetReader sample-rate conversion
         // introduces filter latency that can move a short waveform event by
@@ -186,7 +235,10 @@ enum AudioWaveformExtractor {
         // max(), which is order-independent, so chunk boundaries and overlaps are
         // harmless.
         if progressHandler == nil {
-            let chunkCount = parallelDecodeChunkCount(duration: duration)
+            let chunkCount = parallelDecodeChunkCount(
+                duration: duration,
+                maximumWorkerCount: maximumParallelWorkerCount
+            )
             if chunkCount > 1,
                let parallel = readPeaksParallel(
                    from: asset,
@@ -227,11 +279,16 @@ enum AudioWaveformExtractor {
     /// ~10s of audio (reader setup + merge overhead is not worth splitting finer),
     /// capped by the core count and a small ceiling so we never spin up an
     /// unbounded number of concurrent AVAssetReaders.
-    private static func parallelDecodeChunkCount(duration: TimeInterval) -> Int {
+    private static func parallelDecodeChunkCount(
+        duration: TimeInterval,
+        maximumWorkerCount: Int
+    ) -> Int {
         guard isParallelDecodeEnabled, duration >= 20 else { return 1 }
-        let cores = max(1, ProcessInfo.processInfo.activeProcessorCount)
-        let byDuration = max(1, Int(duration / 10))
-        return max(1, min(cores, min(byDuration, 8)))
+        return WaveformParallelDecodeResponsivenessPolicy.workerCount(
+            duration: duration,
+            activeProcessorCount: ProcessInfo.processInfo.activeProcessorCount,
+            adaptiveWorkerCount: maximumWorkerCount
+        )
     }
 
     /// A/B kill switch for the parallel cold decode (`AISS_WAVEFORM_PARALLEL_DECODE=0`
@@ -346,9 +403,14 @@ enum AudioWaveformExtractor {
         guard reader.startReading() else { return nil }
         var peaks = Array(repeating: Float(0), count: points)
         var sampleIndex = 0
+        var processedBufferCount = 0
         while reader.status == .reading,
               !Task.isCancelled,
               let sampleBuffer = output.copyNextSampleBuffer() {
+            processedBufferCount += 1
+            yieldBackgroundWaveformDecodeIfNeeded(
+                processedBufferCount: processedBufferCount
+            )
             _ = autoreleasepool {
                 appendPeaks(
                     from: sampleBuffer,
@@ -417,8 +479,13 @@ enum AudioWaveformExtractor {
         var progressPublishState = WaveformProgressPublishState(
             startUptime: ProcessInfo.processInfo.systemUptime
         )
+        var processedBufferCount = 0
 
         while reader.status == .reading, !Task.isCancelled, let sampleBuffer = output.copyNextSampleBuffer() {
+            processedBufferCount += 1
+            yieldBackgroundWaveformDecodeIfNeeded(
+                processedBufferCount: processedBufferCount
+            )
             let samplesPerPoint = autoreleasepool {
                 appendPeaks(
                     from: sampleBuffer,
@@ -448,6 +515,25 @@ enum AudioWaveformExtractor {
             )
         }
         return .completed(WaveformPeakResult(waveform: WaveformPeaks.normalize(peaks), duration: duration))
+    }
+
+    private static func yieldBackgroundWaveformDecodeIfNeeded(
+        processedBufferCount: Int
+    ) {
+        if processedBufferCount.isMultiple(
+            of: WaveformParallelDecodeResponsivenessPolicy.interactionProbeBufferStride
+        ) {
+            BackgroundAnalysisInteractionGate.shared
+                .pauseBackgroundThreadUntilInteractionEnds()
+        }
+        if processedBufferCount.isMultiple(
+            of: WaveformParallelDecodeResponsivenessPolicy.cooperativeYieldBufferStride
+        ) {
+            Thread.sleep(
+                forTimeInterval:
+                    WaveformParallelDecodeResponsivenessPolicy.cooperativeYieldSeconds
+            )
+        }
     }
 
     private static func publishProgressIfNeeded(
