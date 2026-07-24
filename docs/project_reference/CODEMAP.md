@@ -24,6 +24,8 @@
 ### MediaSessionOwner
 - `ios/Taption/UI/Release/ContentViewModel+MediaOpen.swift`
   - media identity, loaded asset metadata, source FPS update path
+- `ios/Taption/UI/Release/ContentViewModel+MediaCutBoundaryPrescan.swift`
+  - waveform-readiness gating, low-resolution cut detection and cancellation
 - `ios/Taption/UI/Release/ContentViewModel+NLETimelineMediaOpen.swift`
   - pending single-media append and batch-media timeline replacement
 - `ios/Taption/UI/Release/ContentViewModel+Import.swift`

@@ -174,6 +174,35 @@ struct MediaAttachAutoAnalysisTests {
         model.cancelWaveformLoad(resetState: true)
     }
 
+    @Test func backgroundCutPrescanMissingAssetFailsClosedAndLogsSkip() {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(
+            previewMode: false,
+            automationLogger: { event, fields in recorder.append(event, fields: fields) }
+        )
+
+        model.startBackgroundCutBoundaryDetectionIfPossible(
+            asset: nil,
+            requestID: UUID(),
+            sourceName: "missing-prescan-source.mp4",
+            fps: 30,
+            totalFrames: 300,
+            duration: 10
+        )
+
+        #expect(model.cutBoundaryDetectionTask == nil)
+        #expect(model.cutBoundaryDetectionLastStatus == "skipped")
+        #expect(model.cutBoundaryDetectionLastSampleCount == 0)
+        #expect(recorder.events.contains { event, fields in
+            event == "cut_boundary_background_scan_skipped"
+                && fields["source"] == .string("low_resolution_prescan")
+                && fields["status"] == .string("missing_asset_or_empty_timeline")
+                && fields["source_name"] == .string("missing-prescan-source.mp4")
+                && fields["total_frames"] == .int(300)
+                && fields["drag_time_analysis_count"] == .int(0)
+        })
+    }
+
     // MARK: - Source-structure contracts (async / UI-only paths)
 
     @Test func metadataLoadNoLongerStartsCutBoundaryPrescanOnAttach() throws {
@@ -181,7 +210,7 @@ struct MediaAttachAutoAnalysisTests {
         let body = try Self.sourceSlice(
             in: source,
             from: "func startMetadataLoad(",
-            to: "func startBackgroundCutBoundaryDetectionIfPossible("
+            to: "static func previewAsset("
         )
         // Metadata still applies, but the automatic prescan invocation is gone.
         #expect(body.contains("self.applyVideoMetadata(metadata, sourceName: sourceName)"))

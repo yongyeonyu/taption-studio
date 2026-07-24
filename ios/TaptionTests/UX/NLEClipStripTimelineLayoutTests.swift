@@ -747,7 +747,7 @@ struct NLEClipStripTimelineLayoutTests {
     }
 
     @Test func mediaOpenCutBoundaryPrescanMergesWithoutReplacingExactCandidates() throws {
-        let source = try sourceText("Taption/UI/Release/ContentViewModel+MediaOpen.swift")
+        let source = try sourceText("Taption/UI/Release/ContentViewModel+MediaCutBoundaryPrescan.swift")
         let body = try sourceSlice(
             in: source,
             from: "let result = await VideoCutBoundaryBackgroundDetector.detect(",
@@ -811,7 +811,7 @@ struct NLEClipStripTimelineLayoutTests {
     }
 
     @Test func lowResolutionCutScanStartsFromPartialWaveformReadiness() throws {
-        let source = try sourceText("Taption/UI/Release/ContentViewModel+MediaOpen.swift")
+        let source = try sourceText("Taption/UI/Release/ContentViewModel+MediaCutBoundaryPrescan.swift")
         let waitPath = try sourceSlice(
             in: source,
             from: "func waitForWaveformReadinessForCutScan(",

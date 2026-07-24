@@ -1,8 +1,18 @@
-# Taption 01.04.67 (499)
+# Taption 01.04.68 (500)
 
-- Release app version: `01.04.67`
-- Document version: `01.04.67-ios`
-- App build number: `499`
+- Release app version: `01.04.68`
+- Document version: `01.04.68-ios`
+- App build number: `500`
+
+## Media cut-boundary prescan ownership
+
+- Moves partial-waveform readiness waiting, low-resolution background cut
+  detection, exact-candidate-preserving merge and cancellation into
+  `ContentViewModel+MediaCutBoundaryPrescan.swift`.
+- Leaves `ContentViewModel+MediaOpen.swift` responsible for media selection,
+  metadata application, loaded-media setup and player preparation.
+- Preserves resource-governor priority, stale-result rejection, readiness
+  latency diagnostics and continued-analysis cancellation semantics.
 
 ## NLE timeline media-open ownership
 
@@ -446,10 +456,24 @@
 
 ## Validation
 
-- The current `01.04.67 (499)` candidate is installed and launched on the
+- The current `01.04.68 (500)` candidate is installed and launched on the
   connected iPad Pro 12.9-inch (6th generation), iPadOS 26.5.2. Installed-app
-  readback confirms version `01.04.67` and build `499`; its uncommitted source
-  parent is main commit `5c978b6bbec19e7babda4d36f29099a9ae5d4519`.
+  readback confirms version `01.04.68` and build `500`; its uncommitted source
+  parent is main commit `cb5f7cecd4d44cbc19a1f31376284dfad56a58ab`.
+- The final physical-iPad media cut-boundary prescan ownership suite passes
+  `6/6` with no failures or skips. It covers fail-closed missing media,
+  partial-waveform waiter release, explicit clip analysis, exact-boundary
+  preservation and file/Photos attach analysis policy; the result is
+  `ios/Reports/TestResults/media-cut-boundary-prescan-owner-ipad-010468-r2.xcresult`.
+- An earlier selector mix passed its three executable behavior tests but could
+  not run three source-inspection tests because an iPad cannot read absolute
+  Mac workspace paths. Those are infrastructure/source-access failures, not
+  product behavior failures.
+- Version validation and the generic iOS build pass for `01.04.68 (500)`.
+- The preceding `01.04.67 (499)` candidate was installed and launched on the
+  connected iPad Pro 12.9-inch (6th generation), iPadOS 26.5.2. Installed-app
+  readback confirmed version `01.04.67` and build `499`; its uncommitted source
+  parent was main commit `5c978b6bbec19e7babda4d36f29099a9ae5d4519`.
 - The physical-iPad timeline media-open ownership suite passes `6/6` with no
   failures or skips. It covers single and batch media open, primary-file
   naming, Photos source identity, project-timeline presentation, planner
