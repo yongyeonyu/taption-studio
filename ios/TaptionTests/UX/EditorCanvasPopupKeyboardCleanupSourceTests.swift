@@ -19,6 +19,9 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
     @Test func nonTextPopupEntrypointsReleaseTransientKeyboardStateBeforePresentation() throws {
         let popupsSource = try sourceFile("Taption/UI/Release/EditorCanvasView+Popups.swift")
         let widgetsSource = try sourceFile("Taption/UI/Release/EditorCanvasView+Widgets.swift")
+        let mainMenuSource = try sourceFile(
+            "Taption/UI/Release/EditorCanvasView+MainMenuWidgets.swift"
+        )
 
         #expect(widgetsSource.contains("onPrepareNonTextPopupPresentation: prepareNonTextPopupPresentation"))
 
@@ -37,7 +40,7 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
             #"prepareNonTextPopupPresentation("editor_settings")"#,
             #"prepareNonTextPopupPresentation("subtitle_style")"#
         ] {
-            #expect(widgetsSource.contains(token), "Missing bottom menu cleanup route: \(token)")
+            #expect(mainMenuSource.contains(token), "Missing main menu cleanup route: \(token)")
         }
     }
 
@@ -417,7 +420,8 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
     }
 
     @Test func mainMenuActionsShareCleanupWhilePreservingRouteSpecificState() throws {
-        let source = try sourceFile("Taption/UI/Release/EditorCanvasView+Widgets.swift")
+        let widgetsSource = try sourceFile("Taption/UI/Release/EditorCanvasView+Widgets.swift")
+        let source = try sourceFile("Taption/UI/Release/EditorCanvasView+MainMenuWidgets.swift")
         let navigationPreparation = try sourceSlice(
             source,
             from: "private func prepareBottomMenuNavigationAction()",
@@ -455,6 +459,13 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         #expect(sharedPreparation.contains("onStopVoiceScriptAuthoring()"))
         #expect(sharedPreparation.contains("pendingSubtitleSelectionAction = nil"))
         #expect(sharedPreparation.contains("if clearsActiveSubtitleSelectionMove"))
+        #expect(widgetsSource.contains("bottomMenuWidgetView("))
+        #expect(!widgetsSource.contains("BottomMenuBarView("))
+        #expect(
+            source.components(
+                separatedBy: "VoiceInputMenuContextResolver.primaryToolbarButtonAction("
+            ).count - 1 == 1
+        )
 
         for popup in ["settings", "subtitleStyle", "whisperRecognition", "waveformVAD"] {
             #expect(source.contains("preserving: .\(popup)"))
@@ -644,7 +655,9 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
     @Test func temporaryWorkspaceUsageScanIsDeferredUntilSettingsPresentation() throws {
         let viewModelSource = try sourceFile("Taption/UI/Release/ContentViewModel.swift")
         let popupsSource = try sourceFile("Taption/UI/Release/EditorCanvasView+Popups.swift")
-        let widgetsSource = try sourceFile("Taption/UI/Release/EditorCanvasView+Widgets.swift")
+        let mainMenuSource = try sourceFile(
+            "Taption/UI/Release/EditorCanvasView+MainMenuWidgets.swift"
+        )
         let initSource = try sourceSlice(
             viewModelSource,
             from: "init(\n        previewMode: Bool = false",
@@ -656,7 +669,7 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
             to: "func requestForcedSubtitleStylePopupIfNeeded"
         )
         let settingsButtonSource = try sourceSlice(
-            widgetsSource,
+            mainMenuSource,
             from: "onSettings: {",
             to: "isVoiceEnabled:"
         )
