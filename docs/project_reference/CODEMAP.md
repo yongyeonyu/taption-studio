@@ -73,7 +73,13 @@
 
 ### TimelineDocumentOwner / EditorCommandOwner
 - `ios/Taption/UI/Release/ContentViewModel+NLEMulticlip.swift`
-  - cut/trim document mutation, subtitle alignment and durable clip state
+  - multiclip media append/replace, presentation, selection and cut orchestration
+- `ios/Taption/UI/Release/ContentViewModel+NLEClipDeletion.swift`
+  - video-player clip deletion confirmation/commit and timeline-gap cleanup routing
+- `ios/Taption/UI/Release/ContentViewModel+NLEClipOperations.swift`
+  - clip movement, merge and overwrite commits
+- `ios/Taption/UI/Release/ContentViewModel+NLETimelineEditing.swift`
+  - trim/gap-snap commits, subtitle/speech-range remap and edit snapshots
 - `ios/Taption/UI/Release/ContentViewModel+SubtitleEdit.swift`
 - `ios/Taption/UI/Release/ContentViewModel+SubtitleDrag.swift`
 - `ios/Taption/UI/Release/ContentViewModel+SubtitleMerge.swift`
