@@ -1,8 +1,18 @@
-# Taption 01.04.70 (502)
+# Taption 01.04.71 (503)
 
-- Release app version: `01.04.70`
-- Document version: `01.04.70-ios`
-- App build number: `502`
+- Release app version: `01.04.71`
+- Document version: `01.04.71-ios`
+- App build number: `503`
+
+## Loaded-media session ownership
+
+- Moves loaded-media context construction, player preparation, metadata and
+  waveform kickoff, attach diagnostics and recent-session recording into
+  `ContentViewModel+LoadedMediaSession.swift`.
+- Leaves `ContentViewModel+MediaOpen.swift` responsible for file/Photos
+  selection, batch loading and the shared preview-asset factory.
+- Preserves playback time synchronization and end handling, request-ID stale
+  result rejection, waveform-only attach behavior and load finalization order.
 
 ## Media metadata ownership
 
@@ -477,10 +487,23 @@
 
 ## Validation
 
-- The current `01.04.70 (502)` candidate is installed and launched on the
+- The current `01.04.71 (503)` candidate is installed and launched on the
   connected iPad Pro 12.9-inch (6th generation), iPadOS 26.5.2. Installed-app
-  readback confirms version `01.04.70` and build `502`; its uncommitted source
-  parent is main commit `bd7d9adecc9711c01b0c50c2421373f0937da6cb`.
+  readback confirms version `01.04.71` and build `503`; its uncommitted source
+  parent is main commit `63163baf167561fa82fcecb7e4dded98c31ef026`.
+- The physical-iPad loaded-media session ownership suite passes `8/8` with no
+  failures or skips. It covers direct Photos loading, file/Photos waveform-only
+  attach, recent mixed-media session recording and disabled/file/Photos player
+  preparation; the result is
+  `ios/Reports/TestResults/loaded-media-session-owner-ipad-010471-r4.xcresult`.
+- Three preceding attempts executed zero test bodies because Xcode reported
+  the destination as busy while reconnecting. The final result above is the
+  product-test evidence.
+- Version validation and the generic iOS build pass for `01.04.71 (503)`.
+- The preceding `01.04.70 (502)` candidate was installed and launched on the
+  connected iPad Pro 12.9-inch (6th generation), iPadOS 26.5.2. Installed-app
+  readback confirmed version `01.04.70` and build `502`; its uncommitted source
+  parent was main commit `bd7d9adecc9711c01b0c50c2421373f0937da6cb`.
 - The physical-iPad media metadata ownership suite passes `6/6` with no
   failures or skips. It covers plain-video NLE append and FPS application,
   Photos source-identity preservation, direct Photos loading and file/Photos

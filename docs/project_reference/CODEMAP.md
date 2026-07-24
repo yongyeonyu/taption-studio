@@ -23,7 +23,9 @@
 
 ### MediaSessionOwner
 - `ios/Taption/UI/Release/ContentViewModel+MediaOpen.swift`
-  - media selection, batch loading and loaded-media session orchestration
+  - media selection, batch loading and the shared preview-asset factory
+- `ios/Taption/UI/Release/ContentViewModel+LoadedMediaSession.swift`
+  - loaded-media context, player setup, metadata/waveform start and diagnostics
 - `ios/Taption/UI/Release/ContentViewModel+MediaCompatibilityOpen.swift`
   - AV1/WebM compatibility routing and preview-proxy selection
 - `ios/Taption/UI/Release/ContentViewModel+MediaMetadata.swift`

@@ -1090,7 +1090,7 @@ struct NLEClipStripTimelineLayoutTests {
     }
 
     @Test func postSTTPlaybackKeepsClockTicksFlowingToLightweightTimelineSurfaces() throws {
-        let mediaOpenSource = try sourceText("Taption/UI/Release/ContentViewModel+MediaOpen.swift")
+        let mediaOpenSource = try sourceText("Taption/UI/Release/ContentViewModel+LoadedMediaSession.swift")
         let recognitionSource = try sourceText("Taption/UI/Release/ContentViewModel+WhisperProgressiveRecognition.swift")
         let timeObserverSource = try sourceSlice(
             in: mediaOpenSource,

@@ -206,7 +206,7 @@ struct MediaAttachAutoAnalysisTests {
     // MARK: - Source-structure contracts (async / UI-only paths)
 
     @Test func metadataLoadNoLongerStartsCutBoundaryPrescanOnAttach() throws {
-        let source = try Self.sourceText("Taption/UI/Release/ContentViewModel+MediaOpen.swift")
+        let source = try Self.sourceText("Taption/UI/Release/ContentViewModel+LoadedMediaSession.swift")
         let body = try Self.sourceSlice(
             in: source,
             from: "func startMetadataLoad(",
@@ -218,12 +218,13 @@ struct MediaAttachAutoAnalysisTests {
     }
 
     @Test func batchMediaAttachLogsAutoAnalysisSkipForEachEntryPoint() throws {
-        let source = try Self.sourceText("Taption/UI/Release/ContentViewModel+MediaOpen.swift")
-        #expect(source.contains("logMediaAttachAutoAnalysisSkipped("))
-        #expect(source.contains(#"entryPoint: "file_picker_batch""#))
-        #expect(source.contains(#"entryPoint: "photo_library_batch""#))
+        let batchSource = try Self.sourceText("Taption/UI/Release/ContentViewModel+MediaOpen.swift")
+        let sessionSource = try Self.sourceText("Taption/UI/Release/ContentViewModel+LoadedMediaSession.swift")
+        #expect(batchSource.contains("logMediaAttachAutoAnalysisSkipped("))
+        #expect(batchSource.contains(#"entryPoint: "file_picker_batch""#))
+        #expect(batchSource.contains(#"entryPoint: "photo_library_batch""#))
         // The skip helper reports both analyses as skipped.
-        #expect(source.contains(#""skipped": .string("vad,cut_boundary")"#))
+        #expect(sessionSource.contains(#""skipped": .string("vad,cut_boundary")"#))
     }
 
     @Test func projectTimelineMetadataRestoresPersistedCutsWithoutRecompute() throws {
