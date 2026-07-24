@@ -39,8 +39,10 @@
 - `ios/Taption/UI/Release/ContentViewModel+NLETimelineMediaOpen.swift`
   - pending single-media append and batch-media timeline replacement
 - `ios/Taption/UI/Release/ContentViewModel+Import.swift`
-- `ios/Taption/UI/Release/ContentViewModel+ProjectImports.swift`
-  - FCPXML project plan, load and state application
+- `ios/Taption/UI/Release/ContentViewModel+FCPXMLProjectOpen.swift`
+  - validated-sidecar fast path, canonical parse fallback and open planning
+- `ios/Taption/UI/Release/ContentViewModel+FCPXMLProjectApply.swift`
+  - clip, subtitle, marker, settings, workspace and player state application
 - `ios/Taption/UI/Release/ContentViewModel+LumaFusionProjectOpen.swift`
   - LumaFusion archive loading, shared project-state apply and diagnostics
 - `ios/Taption/UI/Release/ContentViewModel+AISSProjectOpen.swift`

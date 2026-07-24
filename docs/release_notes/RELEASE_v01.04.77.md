@@ -1,8 +1,18 @@
-# Taption 01.04.76 (508)
+# Taption 01.04.77 (509)
 
-- Release app version: `01.04.76`
-- Document version: `01.04.76-ios`
-- App build number: `508`
+- Release app version: `01.04.77`
+- Document version: `01.04.77-ios`
+- App build number: `509`
+
+## FCPXML open/apply ownership
+
+- Replaces the generic `ContentViewModel+ProjectImports.swift` owner with
+  `ContentViewModel+FCPXMLProjectOpen.swift` for fast/slow open planning and
+  `ContentViewModel+FCPXMLProjectApply.swift` for model/player state application.
+- Separates parsing and asset validation from clip, subtitle, marker, settings,
+  workspace and playback restoration.
+- Preserves byte-for-byte function bodies, fast-path fallback behavior,
+  application order, missing-media handling and diagnostics.
 
 ## LumaFusion project-open ownership
 
@@ -535,12 +545,19 @@
 
 ## Validation
 
-- The current `01.04.76 (508)` candidate is installed and launched on the
+- The current `01.04.77 (509)` candidate is installed and launched on the
   connected iPad Pro 12.9-inch (6th generation), iPadOS 26.5.2. Installed-app
-  readback confirms version `01.04.76` and build `508`; its uncommitted source
-  parent is main commit `ae2d9d5d77cc65d7a82a7a68e63e0565ec701178`.
+  readback confirms version `01.04.77` and build `509`; its uncommitted source
+  parent is main commit `53533b96b61b5b3723106df22f4ff0698e08d3be`.
 - Version validation, the generic iOS build and the generic iOS
-  `build-for-testing` pass for `01.04.76 (508)`.
+  `build-for-testing` pass for `01.04.77 (509)`.
+- The three physical-iPad FCPXML open/apply selectors were requested once, but
+  executed zero test bodies because the locked iPad disabled Development
+  Services. They remain unverified, not product passes or failures.
+- The preceding `01.04.76 (508)` candidate was installed and launched on the
+  connected iPad Pro 12.9-inch (6th generation), iPadOS 26.5.2. Installed-app
+  readback confirmed version `01.04.76` and build `508`; its uncommitted source
+  parent was main commit `ae2d9d5d77cc65d7a82a7a68e63e0565ec701178`.
 - The physical-iPad LumaFusion package-reopen selector was requested once, but
   executed zero test bodies because the locked iPad disabled Development
   Services. It remains unverified, not a product pass or failure.

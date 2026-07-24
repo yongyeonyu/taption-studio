@@ -1,0 +1,175 @@
+import Foundation
+
+extension ContentViewModel {
+    /// The fully resolved inputs for opening a Taption-authored FCPXML project,
+    /// produced by EITHER the rev430 atomic E2 validated-frame-sidecar fast path
+    /// (zero FCPXML/SRT parsing) or the canonical parse/reconstruct slow path.
+    /// `applyOpenedFCPXMLProject` installs identical user-visible state from either.
+    struct FCPXMLProjectOpenPlan {
+        let url: URL
+        let fps: Double
+        let clips: [AISSProjectMappedClip]
+        /// Slow path: freshly parsed subtitles to normalize. Fast path: the final,
+        /// overlap-repaired, stable-id subtitles hydrated straight from the sidecar.
+        let importedSubtitles: [SubtitleSegment]
+        let subtitleSource: String
+        let assetState: TaptionFCPXMLProjectAssetState?
+        let projectUserSettings: TaptionProjectUserSettingsAsset?
+        let projectAssetStateWasReset: Bool
+        /// False for third-party imports that must become an unsaved Taption
+        /// session rather than treating the selected source file as writable.
+        let persistsSourceProject: Bool
+        /// True only for the pre-parse sidecar fast path: skips import
+        /// normalization + overlap repair (the sidecar is already the final truth).
+        let isFastPath: Bool
+    }
+
+    /// Opens a Taption-authored FCPXML as a project — the native FCPXML open
+    /// path (ACTION_ITEMS item#2). Parses the spine + titles back into the
+    /// in-app clip/subtitle model (`FinalCutProjectImport.parse`/`reconstruct`,
+    /// device-free verified) and installs it through the same multiclip timeline
+    /// path `.aissproj` uses, so clips, per-clip trims, cut boundaries, and
+    /// subtitles reconstruct in-app.
+    ///
+    /// Same-device same-path media loads for playback via the NLE composition;
+    /// a missing/moved source degrades to a timeline + subtitles view without
+    /// the video (no crash). Reconnecting moved media (prompt for the original)
+    /// is a follow-up gated on the owner's policy decision.
+    func loadFCPXMLProject(from url: URL) {
+        flushAutosaveBackupIfNeeded(reason: SubtitleAutosaveTrigger.importReplace.rawValue)
+        let didAccess = url.startAccessingSecurityScopedResource()
+        defer {
+            if didAccess {
+                url.stopAccessingSecurityScopedResource()
+            }
+        }
+#if DEBUG
+        fcpxmlOpenParseInvocations = 0
+        fcpxmlOpenReconstructInvocations = 0
+        fcpxmlOpenSRTParseInvocations = 0
+#endif
+
+        // rev430 atomic E2: pre-parse validated-frame-sidecar fast path. Reads only
+        // the raw FCPXML/SRT bytes (size + SHA-256) to authenticate the bundle, then
+        // hydrates the subtitle/clip arrays, stable UUIDs and per-clip lineage
+        // directly from the frame sidecars — ZERO `FinalCutProjectImport`
+        // parse/reconstruct and ZERO `SRTParser` parsing. Any missing / stale /
+        // corrupt / cross-generation / foreign / hash-mismatched bundle returns nil
+        // and falls through to the canonical parse slow path below (fail-closed).
+        if let fastPlan = makeValidatedFrameSidecarOpenPlan(url: url) {
+            applyOpenedFCPXMLProject(fastPlan)
+            return
+        }
+
+        guard let xml = try? String(contentsOf: url, encoding: .utf8) else {
+            statusMessage = AppUIStrings.projectLoadFailed(url.lastPathComponent)
+            logAutomation(
+                "fcpxml_project_load_failed",
+                fields: [
+                    "filename": .string(AutomationLogger.pathTail(url)),
+                    "status": .string("error"),
+                    "reason": .string("unreadable")
+                ]
+            )
+            return
+        }
+
+        let parsed = FinalCutProjectImport.parse(xml)
+#if DEBUG
+        fcpxmlOpenParseInvocations += 1
+#endif
+
+        // Taption-authored projects validate every `<name>.assets` hash before
+        // using app-only state. A third-party standalone FCPXML has no manifest
+        // and opens with reset app state. A present-but-stale asset tree used
+        // to fail CLOSED here — one out-of-date hash bricked the project
+        // forever (owner: "내 프로젝트 3" never opened again,
+        // asset_validation_failed on v332/v333). Degrade instead: open from
+        // the canonical FCPXML spine with reset app-only state, exactly like
+        // a manifest-less import, and say so. The next full save rewrites the
+        // manifest, so the project heals itself.
+        var assetState: TaptionFCPXMLProjectAssetState?
+        let projectUserSettings: TaptionProjectUserSettingsAsset?
+        var projectAssetStateWasReset = false
+        do {
+            assetState = try TaptionFCPXMLProjectAssetsReader.validatedState(for: url)
+            projectUserSettings = assetState == nil
+                ? nil
+                : try TaptionFCPXMLProjectAssetsReader.validatedProjectUserSettings(for: url)
+        } catch {
+            assetState = nil
+            projectUserSettings = nil
+            projectAssetStateWasReset = true
+            logAutomation(
+                "fcpxml_project_asset_state_reset",
+                fields: [
+                    "filename": .string(AutomationLogger.pathTail(url)),
+                    "status": .string("degraded"),
+                    "reason": .string("asset_validation_failed"),
+                    "error": .string(error.localizedDescription)
+                ]
+            )
+        }
+        // Prefer the Taption sidecar's authoritative per-clip lineage (the exact
+        // source-instance token and real media length) so a saved pure split
+        // restores its shared lineage and full-length identity precisely — the
+        // interoperable FCPXML spine carries neither. The per-clip source/timeline
+        // geometry rides along so `reconstruct` can verify each entry actually maps
+        // to the spine clip at its index (clip-for-clip, all-or-nothing) before
+        // trusting it. Without a validated sidecar, or on any misalignment,
+        // `reconstruct` derives a deterministic shared token from the resolved
+        // source + asset resource ref instead (rev430 atomic C).
+        let authoritativeClipLineage = assetState.map { state in
+            state.clips.map {
+                FinalCutProjectImport.ClipSourceLineage(
+                    sourceInstanceID: $0.sourceInstanceID,
+                    sourceMediaFrameCount: $0.sourceMediaFrameCount,
+                    sourceURL: $0.sourceURL,
+                    timelineStart: $0.timelineStart,
+                    sourceStart: $0.sourceStart,
+                    duration: $0.duration
+                )
+            }
+        }
+        let reconstructed = FinalCutProjectImport.reconstruct(
+            parsed,
+            authoritativeLineage: authoritativeClipLineage
+        )
+#if DEBUG
+        fcpxmlOpenReconstructInvocations += 1
+#endif
+        let fps = FrameClockSync.normalizeFPS(parsed.fps)
+        let canonicalSRTURL = TaptionFCPXMLProjectWriter.srtSidecarURL(for: url)
+        let canonicalSubtitles: [SubtitleSegment]?
+        let subtitleSource: String
+        if assetState != nil,
+           let canonicalSRT = try? String(contentsOf: canonicalSRTURL, encoding: .utf8) {
+            // Taption keeps one canonical subtitle document in the validated
+            // assets SRT. FCPXML titles are an interoperability projection and
+            // may be split at clip boundaries, so rebuilding the document from
+            // those titles can grow or shift subtitles on every save/reopen.
+            canonicalSubtitles = SRTParser.parse(canonicalSRT)
+#if DEBUG
+            fcpxmlOpenSRTParseInvocations += 1
+#endif
+            subtitleSource = "canonical_assets_srt"
+        } else {
+            canonicalSubtitles = nil
+            subtitleSource = "fcpxml_titles"
+        }
+        applyOpenedFCPXMLProject(
+            FCPXMLProjectOpenPlan(
+                url: url,
+                fps: fps,
+                clips: reconstructed.clips,
+                importedSubtitles: canonicalSubtitles ?? reconstructed.subtitles,
+                subtitleSource: subtitleSource,
+                assetState: assetState,
+                projectUserSettings: projectUserSettings,
+                projectAssetStateWasReset: projectAssetStateWasReset,
+                persistsSourceProject: true,
+                isFastPath: false
+            )
+        )
+    }
+}
