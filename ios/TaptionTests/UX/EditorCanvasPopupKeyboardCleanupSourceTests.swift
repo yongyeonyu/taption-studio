@@ -410,9 +410,14 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
     @Test func timelineContextKeepsSubtitleEditorFocusOutOfTimelineSurface() throws {
         let factorySource = try sourceFile("Taption/UI/Release/EditorCanvasView+TimelineContextFactory.swift")
         let widgetsSource = try sourceFile("Taption/UI/Release/EditorCanvasView+Widgets.swift")
+        let timelinePanelSource = try sourceFile(
+            "Taption/UI/Release/EditorCanvasView+TimelinePanelWidgets.swift"
+        )
 
-        #expect(widgetsSource.contains("timelinePresentationContext("))
+        #expect(widgetsSource.contains("subtitleSegmentsWidgetView("))
+        #expect(timelinePanelSource.contains("timelinePresentationContext("))
         #expect(!widgetsSource.contains("KeyboardNavigationOverlayPolicy.focusedTimelineSubtitleID("))
+        #expect(!timelinePanelSource.contains("KeyboardNavigationOverlayPolicy.focusedTimelineSubtitleID("))
         #expect(factorySource.contains("KeyboardNavigationOverlayPolicy.focusedTimelineSubtitleID("))
         #expect(factorySource.contains("explicitFocusTargetID: editingTimelineSubtitleID == nil"))
         #expect(factorySource.contains("editingSubtitleID: editingTimelineSubtitleID"))

@@ -1068,7 +1068,9 @@ struct NLEClipStripTimelineLayoutTests {
         let contentSource = try sourceText("Taption/ContentView.swift")
         let canvasSource = try sourceText("Taption/UI/Release/SubtitleGlobalCanvasView.swift")
         let panelSource = try sourceText("Taption/UI/Release/VideoTimelinePanels.swift")
-        let widgetSource = try sourceText("Taption/UI/Release/EditorCanvasView+Widgets.swift")
+        let widgetSource = try sourceText(
+            "Taption/UI/Release/EditorCanvasView+TimelinePanelWidgets.swift"
+        )
 
         #expect(contentSource.contains("playbackClockIsPlaying: model.isPlaying"))
         #expect(contentSource.contains("isPlaying: model.playbackVisualIsPlaying"))
