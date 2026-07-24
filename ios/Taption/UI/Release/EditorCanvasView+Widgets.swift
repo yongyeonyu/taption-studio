@@ -2,6 +2,13 @@ import SwiftUI
 import AVKit
 import Combine
 
+private enum EditorMainMenuPopup: Equatable {
+    case settings
+    case subtitleStyle
+    case whisperRecognition
+    case waveformVAD
+}
+
 extension EditorCanvasView {
     func widgetFrame(
         for kind: EditorWidgetKind,
@@ -811,63 +818,42 @@ extension EditorCanvasView {
             BottomMenuBarView(
                 statusMessage: statusMessage,
                 onOpenFiles: {
-                    cancelVoiceInputPanels()
-                    onStopVoiceScriptAuthoring()
-                    pendingSubtitleSelectionAction = nil
-                    activeSubtitleSelectionMove = nil
+                    prepareBottomMenuNavigationAction()
                     onOpenFiles()
                 },
                 onOpenVideo: {
-                    cancelVoiceInputPanels()
-                    onStopVoiceScriptAuthoring()
-                    pendingSubtitleSelectionAction = nil
-                    activeSubtitleSelectionMove = nil
+                    prepareBottomMenuNavigationAction()
                     onOpenVideo()
                 },
                 onOpenProjectFile: {
-                    cancelVoiceInputPanels()
-                    onStopVoiceScriptAuthoring()
-                    pendingSubtitleSelectionAction = nil
-                    activeSubtitleSelectionMove = nil
+                    prepareBottomMenuNavigationAction()
                     onOpenProjectFile()
                 },
                 onImportProjectFile: {
-                    cancelVoiceInputPanels()
-                    onStopVoiceScriptAuthoring()
-                    pendingSubtitleSelectionAction = nil
-                    activeSubtitleSelectionMove = nil
+                    prepareBottomMenuNavigationAction()
                     onImportProjectFile()
                 },
                 onPresentProjectExport: {
-                    cancelVoiceInputPanels()
-                    onStopVoiceScriptAuthoring()
-                    pendingSubtitleSelectionAction = nil
-                    activeSubtitleSelectionMove = nil
+                    prepareBottomMenuNavigationAction()
                     onPresentProjectExport()
                 },
                 whisperRecognitionMenuState: whisperRecognitionMenuState,
                 showsSTT2CandidateControls: showsSTT2CandidateControls,
                 onSTTRecognitionMenu: {
                     prepareNonTextPopupPresentation("stt_recognition")
-                    cancelVoiceInputPanels()
-                    onStopVoiceScriptAuthoring()
-                    pendingSubtitleSelectionAction = nil
-                    activeSubtitleSelectionMove = nil
-                    isEditorSettingsPopupPresented = false
-                    isSubtitleStylePopupPresented = false
-                    isWaveformVADPopupPresented = false
+                    prepareBottomMenuPopupAction(
+                        preserving: .whisperRecognition,
+                        clearsActiveSubtitleSelectionMove: true
+                    )
                     onPrewarmWhisperRecognitionModel()
                     isWhisperRecognitionPopupPresented = true
                 },
                 onVADMenu: {
                     prepareNonTextPopupPresentation("waveform_vad")
-                    cancelVoiceInputPanels()
-                    onStopVoiceScriptAuthoring()
-                    pendingSubtitleSelectionAction = nil
-                    activeSubtitleSelectionMove = nil
-                    isEditorSettingsPopupPresented = false
-                    isSubtitleStylePopupPresented = false
-                    isWhisperRecognitionPopupPresented = false
+                    prepareBottomMenuPopupAction(
+                        preserving: .waveformVAD,
+                        clearsActiveSubtitleSelectionMove: true
+                    )
                     isWaveformVADPopupPresented = true
                 },
                 // VAD analysis is a separate mode from video / cut analysis, so a
@@ -904,13 +890,10 @@ extension EditorCanvasView {
                 },
                 onSettings: {
                     prepareNonTextPopupPresentation("editor_settings")
-                    cancelVoiceInputPanels()
-                    onStopVoiceScriptAuthoring()
-                    pendingSubtitleSelectionAction = nil
-                    activeSubtitleSelectionMove = nil
-                    isSubtitleStylePopupPresented = false
-                    isWhisperRecognitionPopupPresented = false
-                    isWaveformVADPopupPresented = false
+                    prepareBottomMenuPopupAction(
+                        preserving: .settings,
+                        clearsActiveSubtitleSelectionMove: true
+                    )
                     editorSettingsInitialCategory = .control
                     onRefreshTemporaryWorkspaceUsage()
                     isEditorSettingsPopupPresented = true
@@ -984,18 +967,12 @@ extension EditorCanvasView {
                         name: .taptionCommitPendingSubtitleTextEdits,
                         object: nil
                     )
-                    cancelVoiceInputPanels()
-                    onStopVoiceScriptAuthoring()
-                    pendingSubtitleSelectionAction = nil
-                    activeSubtitleSelectionMove = nil
+                    prepareBottomMenuNavigationAction()
                     persistCurrentTimelineWorkspace()
                     onSaveSRT()
                 },
                 onExportFCPXML: { mode in
-                    cancelVoiceInputPanels()
-                    onStopVoiceScriptAuthoring()
-                    pendingSubtitleSelectionAction = nil
-                    activeSubtitleSelectionMove = nil
+                    prepareBottomMenuNavigationAction()
                     guard isPremiumActive else {
                         presentPremiumFeaturePrompt(.finalCutProjectExport)
                         return
@@ -1004,10 +981,7 @@ extension EditorCanvasView {
                     onExportFCPXML(mode)
                 },
                 onExportLuma: {
-                    cancelVoiceInputPanels()
-                    onStopVoiceScriptAuthoring()
-                    pendingSubtitleSelectionAction = nil
-                    activeSubtitleSelectionMove = nil
+                    prepareBottomMenuNavigationAction()
                     guard isPremiumActive else {
                         presentPremiumFeaturePrompt(.lumaTools)
                         return
@@ -1015,20 +989,15 @@ extension EditorCanvasView {
                     onExportLuma()
                 },
                 onExportYouTubeChapters: {
-                    cancelVoiceInputPanels()
-                    onStopVoiceScriptAuthoring()
-                    pendingSubtitleSelectionAction = nil
-                    activeSubtitleSelectionMove = nil
+                    prepareBottomMenuNavigationAction()
                     onExportYouTubeChapters()
                 },
                 onStyle: {
                     prepareNonTextPopupPresentation("subtitle_style")
-                    cancelVoiceInputPanels()
-                    onStopVoiceScriptAuthoring()
-                    pendingSubtitleSelectionAction = nil
-                    isEditorSettingsPopupPresented = false
-                    isWhisperRecognitionPopupPresented = false
-                    isWaveformVADPopupPresented = false
+                    prepareBottomMenuPopupAction(
+                        preserving: .subtitleStyle,
+                        clearsActiveSubtitleSelectionMove: false
+                    )
                     isSubtitleStylePopupPresented = true
                 },
                 isPremiumActive: isPremiumActive,
@@ -1036,23 +1005,11 @@ extension EditorCanvasView {
                 locksPlaybackTransportToKeyboardEdge: locksPlaybackTransportToKeyboardEdge,
                 selectedMenuID: bottomMenuSelectionID,
                 onHelp: {
-                    cancelVoiceInputPanels()
-                    onStopVoiceScriptAuthoring()
-                    pendingSubtitleSelectionAction = nil
-                    isEditorSettingsPopupPresented = false
-                    isSubtitleStylePopupPresented = false
-                    isWhisperRecognitionPopupPresented = false
-                    isWaveformVADPopupPresented = false
+                    prepareBottomMenuAuxiliaryAction()
                     onHelp()
                 },
                 onExit: {
-                    cancelVoiceInputPanels()
-                    onStopVoiceScriptAuthoring()
-                    pendingSubtitleSelectionAction = nil
-                    isEditorSettingsPopupPresented = false
-                    isSubtitleStylePopupPresented = false
-                    isWhisperRecognitionPopupPresented = false
-                    isWaveformVADPopupPresented = false
+                    prepareBottomMenuAuxiliaryAction()
                     persistCurrentTimelineWorkspace()
                     onExit()
                 }
@@ -1183,14 +1140,55 @@ extension EditorCanvasView {
         onTimelineSliceEditTargetChanged(timelineSliceEditTarget)
     }
 
+    private func prepareBottomMenuNavigationAction() {
+        prepareMainMenuAction(clearsActiveSubtitleSelectionMove: true)
+    }
+
+    private func prepareBottomMenuPopupAction(
+        preserving popup: EditorMainMenuPopup,
+        clearsActiveSubtitleSelectionMove: Bool
+    ) {
+        prepareMainMenuAction(
+            clearsActiveSubtitleSelectionMove: clearsActiveSubtitleSelectionMove
+        )
+        dismissTransientMainMenuPopups(except: popup)
+    }
+
+    private func prepareBottomMenuAuxiliaryAction() {
+        prepareMainMenuAction(clearsActiveSubtitleSelectionMove: false)
+        dismissTransientMainMenuPopups()
+    }
+
     private func preparePhoneMainMenuAction() {
+        prepareMainMenuAction(clearsActiveSubtitleSelectionMove: true)
+        dismissTransientMainMenuPopups()
+    }
+
+    private func prepareMainMenuAction(
+        clearsActiveSubtitleSelectionMove: Bool
+    ) {
         cancelVoiceInputPanels()
         onStopVoiceScriptAuthoring()
         pendingSubtitleSelectionAction = nil
-        activeSubtitleSelectionMove = nil
-        isEditorSettingsPopupPresented = false
-        isSubtitleStylePopupPresented = false
-        isWhisperRecognitionPopupPresented = false
-        isWaveformVADPopupPresented = false
+        if clearsActiveSubtitleSelectionMove {
+            activeSubtitleSelectionMove = nil
+        }
+    }
+
+    private func dismissTransientMainMenuPopups(
+        except popup: EditorMainMenuPopup? = nil
+    ) {
+        if popup != .settings {
+            isEditorSettingsPopupPresented = false
+        }
+        if popup != .subtitleStyle {
+            isSubtitleStylePopupPresented = false
+        }
+        if popup != .whisperRecognition {
+            isWhisperRecognitionPopupPresented = false
+        }
+        if popup != .waveformVAD {
+            isWaveformVADPopupPresented = false
+        }
     }
 }

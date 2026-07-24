@@ -406,13 +406,59 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         let factorySource = try sourceFile("Taption/UI/Release/EditorCanvasView+TimelineContextFactory.swift")
         let widgetsSource = try sourceFile("Taption/UI/Release/EditorCanvasView+Widgets.swift")
 
-        for source in [factorySource, widgetsSource] {
-            #expect(source.contains("KeyboardNavigationOverlayPolicy.focusedTimelineSubtitleID("))
-            #expect(source.contains("explicitFocusTargetID: editingTimelineSubtitleID == nil"))
-            #expect(source.contains("editingSubtitleID: editingTimelineSubtitleID"))
-            #expect(source.contains("focusedEditingSubtitleID: focusedTimelineSubtitleID"))
-            #expect(source.contains("hasPendingExplicitKeyboardHide: textInputNavigationController.hasPendingExplicitKeyboardHide"))
-            #expect(source.contains("hasFocusedTextInputRegistration: textInputNavigationController.hasFocusedTextInputRegistration"))
+        #expect(widgetsSource.contains("timelinePresentationContext("))
+        #expect(!widgetsSource.contains("KeyboardNavigationOverlayPolicy.focusedTimelineSubtitleID("))
+        #expect(factorySource.contains("KeyboardNavigationOverlayPolicy.focusedTimelineSubtitleID("))
+        #expect(factorySource.contains("explicitFocusTargetID: editingTimelineSubtitleID == nil"))
+        #expect(factorySource.contains("editingSubtitleID: editingTimelineSubtitleID"))
+        #expect(factorySource.contains("focusedEditingSubtitleID: focusedTimelineSubtitleID"))
+        #expect(factorySource.contains("hasPendingExplicitKeyboardHide: textInputNavigationController.hasPendingExplicitKeyboardHide"))
+        #expect(factorySource.contains("hasFocusedTextInputRegistration: textInputNavigationController.hasFocusedTextInputRegistration"))
+    }
+
+    @Test func mainMenuActionsShareCleanupWhilePreservingRouteSpecificState() throws {
+        let source = try sourceFile("Taption/UI/Release/EditorCanvasView+Widgets.swift")
+        let navigationPreparation = try sourceSlice(
+            source,
+            from: "private func prepareBottomMenuNavigationAction()",
+            to: "private func prepareBottomMenuPopupAction("
+        )
+        let popupPreparation = try sourceSlice(
+            source,
+            from: "private func prepareBottomMenuPopupAction(",
+            to: "private func prepareBottomMenuAuxiliaryAction()"
+        )
+        let auxiliaryPreparation = try sourceSlice(
+            source,
+            from: "private func prepareBottomMenuAuxiliaryAction()",
+            to: "private func preparePhoneMainMenuAction()"
+        )
+        let phonePreparation = try sourceSlice(
+            source,
+            from: "private func preparePhoneMainMenuAction()",
+            to: "private func prepareMainMenuAction("
+        )
+        let sharedPreparation = try sourceSlice(
+            source,
+            from: "private func prepareMainMenuAction(",
+            to: "private func dismissTransientMainMenuPopups("
+        )
+
+        #expect(navigationPreparation.contains("clearsActiveSubtitleSelectionMove: true"))
+        #expect(!navigationPreparation.contains("dismissTransientMainMenuPopups"))
+        #expect(popupPreparation.contains("dismissTransientMainMenuPopups(except: popup)"))
+        #expect(auxiliaryPreparation.contains("clearsActiveSubtitleSelectionMove: false"))
+        #expect(auxiliaryPreparation.contains("dismissTransientMainMenuPopups()"))
+        #expect(phonePreparation.contains("clearsActiveSubtitleSelectionMove: true"))
+        #expect(phonePreparation.contains("dismissTransientMainMenuPopups()"))
+        #expect(sharedPreparation.contains("cancelVoiceInputPanels()"))
+        #expect(sharedPreparation.contains("onStopVoiceScriptAuthoring()"))
+        #expect(sharedPreparation.contains("pendingSubtitleSelectionAction = nil"))
+        #expect(sharedPreparation.contains("if clearsActiveSubtitleSelectionMove"))
+
+        for popup in ["settings", "subtitleStyle", "whisperRecognition", "waveformVAD"] {
+            #expect(source.contains("preserving: .\(popup)"))
+            #expect(source.contains("if popup != .\(popup)"))
         }
     }
 
