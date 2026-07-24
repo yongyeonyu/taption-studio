@@ -1,8 +1,16 @@
-# Taption 01.04.55 (487)
+# Taption 01.04.56 (488)
 
-- Release app version: `01.04.55`
-- Document version: `01.04.55-ios`
-- App build number: `487`
+- Release app version: `01.04.56`
+- Document version: `01.04.56-ios`
+- App build number: `488`
+
+## NLE local-source recovery ownership
+
+- Moves stale app-container `Documents` source relocation and coherent
+  same-source clip healing into
+  `ContentViewModel+NLELocalSourceRecovery.swift`.
+- Preserves fail-closed path validation, one resolution per unique source and
+  exact source-instance lineage across all healed split clips.
 
 ## NLE media identity ownership
 
@@ -341,9 +349,14 @@
 
 ## Validation
 
-- The current `01.04.55 (487)` candidate is installed on the connected iPad Pro
+- The current `01.04.56 (488)` candidate is installed on the connected iPad Pro
   12.9-inch (6th generation), iPadOS 26.5.2. Its uncommitted source parent is
-  main commit `fe3918f811da9b3c4845a4046c56b8b5f49a2dae`.
+  main commit `7593baf3f0b369584db47532d5f1b594a388d007`.
+- The physical-iPad local-source recovery ownership suite passes `10/10` with
+  no failures or skips. It covers stale Documents relocation, fail-closed path
+  classes, project descriptor recovery and one-resolution healing across 314
+  same-source clips; the result is
+  `ios/Reports/TestResults/nle-local-source-recovery-owner-ipad-010456.xcresult`.
 - The physical-iPad media identity ownership suite passes `17/17` with no
   failures or skips. It covers pure-split output signatures, fail-closed edit
   changes and waveform cache source/timeline fingerprints; the result is

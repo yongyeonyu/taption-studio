@@ -38,8 +38,10 @@
   - direct-source project-open player preparation and waveform reload
 - `ios/Taption/UI/Release/ContentViewModel+NLEMediaIdentity.swift`
   - waveform cache fingerprints, media-output signatures and export identity
+- `ios/Taption/UI/Release/ContentViewModel+NLELocalSourceRecovery.swift`
+  - stale app-container Documents source relocation and coherent clip healing
 - `ios/Taption/UI/Release/ContentViewModel+NLERuntimeMedia.swift`
-  - Photos reattachment and loaded-source URL recovery
+  - Photos reattachment and loaded-source URL materialization
 - `ios/Taption/Core/Release/Media/WaveformAsyncLoader.swift`
 - `ios/Taption/Core/Release/Media/WaveformSpeechRegionAsyncLoader.swift`
   - source-space waveform/VAD extraction, memory/disk cache, and cache-source
