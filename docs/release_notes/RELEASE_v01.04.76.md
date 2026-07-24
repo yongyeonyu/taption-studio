@@ -1,8 +1,18 @@
-# Taption 01.04.75 (507)
+# Taption 01.04.76 (508)
 
-- Release app version: `01.04.75`
-- Document version: `01.04.75-ios`
-- App build number: `507`
+- Release app version: `01.04.76`
+- Document version: `01.04.76-ios`
+- App build number: `508`
+
+## LumaFusion project-open ownership
+
+- Moves LumaFusion archive loading, shared frame-based project application,
+  missing-media presentation and diagnostics into
+  `ContentViewModel+LumaFusionProjectOpen.swift`.
+- Leaves `ContentViewModel+ProjectImports.swift` responsible only for FCPXML
+  project planning, loading and state application.
+- Preserves security-scope lifetime, clip/subtitle restoration, bundled-media
+  detection and success/failure logging.
 
 ## AISS project-open ownership
 
@@ -525,12 +535,19 @@
 
 ## Validation
 
-- The current `01.04.75 (507)` candidate is installed and launched on the
+- The current `01.04.76 (508)` candidate is installed and launched on the
   connected iPad Pro 12.9-inch (6th generation), iPadOS 26.5.2. Installed-app
-  readback confirms version `01.04.75` and build `507`; its uncommitted source
-  parent is main commit `4b6b6c225c158f3933d761e526ac16f127063a33`.
+  readback confirms version `01.04.76` and build `508`; its uncommitted source
+  parent is main commit `ae2d9d5d77cc65d7a82a7a68e63e0565ec701178`.
 - Version validation, the generic iOS build and the generic iOS
-  `build-for-testing` pass for `01.04.75 (507)`.
+  `build-for-testing` pass for `01.04.76 (508)`.
+- The physical-iPad LumaFusion package-reopen selector was requested once, but
+  executed zero test bodies because the locked iPad disabled Development
+  Services. It remains unverified, not a product pass or failure.
+- The preceding `01.04.75 (507)` candidate was installed and launched on the
+  connected iPad Pro 12.9-inch (6th generation), iPadOS 26.5.2. Installed-app
+  readback confirmed version `01.04.75` and build `507`; its uncommitted source
+  parent was main commit `4b6b6c225c158f3933d761e526ac16f127063a33`.
 - The three physical-iPad AISS project-open selectors were requested once, but
   executed zero test bodies because the locked iPad disabled Development
   Services. They remain unverified, not product passes or failures.
