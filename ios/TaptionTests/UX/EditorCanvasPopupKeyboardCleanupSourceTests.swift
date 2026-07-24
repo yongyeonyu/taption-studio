@@ -291,7 +291,9 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
     }
 
     @Test func keyboardAndTrackpadDiagnosticsCarryStableLifecycleCorrelation() throws {
-        let actionsSource = try sourceFile("Taption/UI/Release/EditorCanvasView+Actions.swift")
+        let diagnosticsSource = try sourceFile(
+            "Taption/UI/Release/EditorCanvasView+InteractionDiagnostics.swift"
+        )
         let textInputSource = try sourceFile(
             "Taption/UI/Release/SubtitleMultilineTextInputView.swift"
         )
@@ -305,8 +307,8 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
             "Taption/UI/Release/TimelineTrackpadTouchSurface.swift"
         )
 
-        #expect(actionsSource.contains(#""keyboard_lifecycle_id""#))
-        #expect(actionsSource.contains(#""playback_editing_suspension_id""#))
+        #expect(diagnosticsSource.contains(#""keyboard_lifecycle_id""#))
+        #expect(diagnosticsSource.contains(#""playback_editing_suspension_id""#))
         #expect(textInputSource.contains(#""text_input_lifecycle_id""#))
         #expect(textInputSource.contains(#"phase: "text_view_created""#))
         #expect(textInputSource.contains(#"phase: "should_begin_editing""#))
@@ -715,6 +717,34 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         #expect(shortcutSource.contains(".taptionSubtitleUndoRequested"))
         #expect(shortcutSource.contains(".taptionSubtitleRedoRequested"))
         #expect(shortcutSource.contains(".taptionNLEClipKeyboardCommandRequested"))
+    }
+
+    @Test func editorInteractionTraceSchemaHasDedicatedDiagnosticsOwner() throws {
+        let actionSource = try sourceFile("Taption/UI/Release/EditorCanvasView+Actions.swift")
+        let diagnosticsSource = try sourceFile(
+            "Taption/UI/Release/EditorCanvasView+InteractionDiagnostics.swift"
+        )
+
+        for declaration in [
+            "func logEditorInteractionTrace(",
+            "func editorInteractionTraceFields("
+        ] {
+            #expect(diagnosticsSource.contains(declaration), "Missing diagnostics declaration: \(declaration)")
+            #expect(!actionSource.contains(declaration), "Action owner still declares diagnostics: \(declaration)")
+        }
+
+        for contract in [
+            #""trace_schema_version": .int(1)"#,
+            #""input_editor_trace""#,
+            #""keyboard_lifecycle_id""#,
+            #""playback_editing_suspension_id""#,
+            #""timeline_viewport_playback_center_locked""#,
+            #""playhead_visual_state""#,
+            #""selected_segment_present""#
+        ] {
+            #expect(diagnosticsSource.contains(contract), "Missing diagnostics contract: \(contract)")
+        }
+        #expect(actionSource.contains("logEditorInteractionTrace("))
     }
 
     @Test func temporaryWorkspaceUsageScanIsDeferredUntilSettingsPresentation() throws {

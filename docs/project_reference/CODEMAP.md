@@ -167,6 +167,8 @@
 ### DiagnosticsOwner
 - `ios/Taption/UX/Release/PlaybackPerformanceMonitor.swift`
 - `ios/Taption/UI/Release/ContentViewModel+Playback.swift`
+- `ios/Taption/UI/Release/EditorCanvasView+InteractionDiagnostics.swift`
+  - editor input trace schema and correlated keyboard/playback/timeline state
 - `ios/Reports/`
 
 ### MediaCodecRouteOwner
