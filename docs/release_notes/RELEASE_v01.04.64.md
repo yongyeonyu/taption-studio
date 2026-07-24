@@ -1,8 +1,18 @@
-# Taption 01.04.63 (495)
+# Taption 01.04.64 (496)
 
-- Release app version: `01.04.63`
-- Document version: `01.04.63-ios`
-- App build number: `495`
+- Release app version: `01.04.64`
+- Document version: `01.04.64-ios`
+- App build number: `496`
+
+## NLE cut-boundary subtitle-alignment ownership
+
+- Moves cut-edge subtitle snapping, short-caption merging, long-caption
+  conflict recovery and cut-gap closure into
+  `ContentViewModel+NLECutBoundarySubtitleAlignment.swift`.
+- Keeps the alignment result and entry point module-internal so clip split and
+  progressive analysis can share one frame-exact implementation.
+- Preserves minimum subtitle duration, speaker separation, selection cleanup
+  and subtitle mutation/alignment diagnostics.
 
 ## NLE clip-joining and mutation-diagnostics ownership
 
@@ -406,9 +416,14 @@
 
 ## Validation
 
-- The current `01.04.63 (495)` candidate is installed on the connected iPad Pro
+- The current `01.04.64 (496)` candidate is installed on the connected iPad Pro
   12.9-inch (6th generation), iPadOS 26.5.2. Its uncommitted source parent is
-  main commit `51e1b9376ac4bc26a404f4f5a9fd5fcc9f079530`.
+  main commit `2f4a5645abbf5be03e741d81fb1bc050d2f30d73`.
+- The physical-iPad cut-boundary subtitle-alignment suite passes `6/6` with no
+  failures or skips. It covers cut snapping, progressive realignment,
+  short-gap closure, short-caption merging, long-caption conflict recovery
+  and undo; the result is
+  `ios/Reports/TestResults/nle-cut-boundary-subtitle-alignment-ipad-010464.xcresult`.
 - The physical-iPad clip-joining ownership suite passes `6/6` with no failures
   or skips. It covers selected and playhead-adjacent joins, rejection,
   source-instance lineage, undo/redo and the shared subtitle-mutation
