@@ -1,8 +1,16 @@
-# Taption 01.04.56 (488)
+# Taption 01.04.57 (489)
 
-- Release app version: `01.04.56`
-- Document version: `01.04.56-ios`
-- App build number: `488`
+- Release app version: `01.04.57`
+- Document version: `01.04.57-ios`
+- App build number: `489`
+
+## NLE Photos runtime recovery ownership
+
+- Moves Photos runtime reattachment, project-level stale-identifier fallback,
+  recovery routing and source-identity healing into
+  `ContentViewModel+NLEPhotoLibraryRuntimeRecovery.swift`.
+- Keeps shared player-status, timeline-presentation, source-copy and bounded
+  diagnostics support in `ContentViewModel+NLERuntimeMedia.swift`.
 
 ## NLE local-source recovery ownership
 
@@ -349,9 +357,14 @@
 
 ## Validation
 
-- The current `01.04.56 (488)` candidate is installed on the connected iPad Pro
+- The current `01.04.57 (489)` candidate is installed on the connected iPad Pro
   12.9-inch (6th generation), iPadOS 26.5.2. Its uncommitted source parent is
-  main commit `7593baf3f0b369584db47532d5f1b594a388d007`.
+  main commit `e028f559fcbf01f365ffd463dae58d6a6b9ea81c`.
+- The physical-iPad Photos runtime recovery ownership suite passes `8/8` with
+  no failures or skips. It covers runtime fan-out, case-sensitive identifiers,
+  missing-asset recovery, project-level stale-identifier fallback and pending
+  playback continuation; the result is
+  `ios/Reports/TestResults/nle-photo-runtime-recovery-owner-ipad-010457.xcresult`.
 - The physical-iPad local-source recovery ownership suite passes `10/10` with
   no failures or skips. It covers stale Documents relocation, fail-closed path
   classes, project descriptor recovery and one-resolution healing across 314

@@ -40,8 +40,10 @@
   - waveform cache fingerprints, media-output signatures and export identity
 - `ios/Taption/UI/Release/ContentViewModel+NLELocalSourceRecovery.swift`
   - stale app-container Documents source relocation and coherent clip healing
+- `ios/Taption/UI/Release/ContentViewModel+NLEPhotoLibraryRuntimeRecovery.swift`
+  - Photos runtime reattachment, fallback routing and source-identity healing
 - `ios/Taption/UI/Release/ContentViewModel+NLERuntimeMedia.swift`
-  - Photos reattachment and loaded-source URL materialization
+  - timeline presentation and shared runtime-media support
 - `ios/Taption/Core/Release/Media/WaveformAsyncLoader.swift`
 - `ios/Taption/Core/Release/Media/WaveformSpeechRegionAsyncLoader.swift`
   - source-space waveform/VAD extraction, memory/disk cache, and cache-source
