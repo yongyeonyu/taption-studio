@@ -24,6 +24,8 @@
 ### MediaSessionOwner
 - `ios/Taption/UI/Release/ContentViewModel+MediaOpen.swift`
   - media identity, loaded asset metadata, source FPS update path
+- `ios/Taption/UI/Release/ContentViewModel+MediaCompatibilityOpen.swift`
+  - AV1/WebM compatibility routing and preview-proxy selection
 - `ios/Taption/UI/Release/ContentViewModel+MediaCutBoundaryPrescan.swift`
   - waveform-readiness gating, low-resolution cut detection and cancellation
 - `ios/Taption/UI/Release/ContentViewModel+NLETimelineMediaOpen.swift`

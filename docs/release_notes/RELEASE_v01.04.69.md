@@ -1,8 +1,19 @@
-# Taption 01.04.68 (500)
+# Taption 01.04.69 (501)
 
-- Release app version: `01.04.68`
-- Document version: `01.04.68-ios`
-- App build number: `500`
+- Release app version: `01.04.69`
+- Document version: `01.04.69-ios`
+- App build number: `501`
+
+## Media compatibility-open ownership
+
+- Moves direct file and Photos media compatibility detection, AV1/WebM
+  transcode prompting and preview-proxy cache routing into
+  `ContentViewModel+MediaCompatibilityOpen.swift`.
+- Leaves `ContentViewModel+MediaOpen.swift` responsible for media selection,
+  batch loading, metadata application and loaded-media player setup.
+- Preserves security-scoped access, concurrent metadata and codec inspection,
+  cache hit/miss diagnostics, direct fallback and recursive cached-transcode
+  reopen behavior.
 
 ## Media cut-boundary prescan ownership
 
@@ -456,10 +467,20 @@
 
 ## Validation
 
-- The current `01.04.68 (500)` candidate is installed and launched on the
+- The current `01.04.69 (501)` candidate is installed and launched on the
   connected iPad Pro 12.9-inch (6th generation), iPadOS 26.5.2. Installed-app
-  readback confirms version `01.04.68` and build `500`; its uncommitted source
-  parent is main commit `cb5f7cecd4d44cbc19a1f31376284dfad56a58ab`.
+  readback confirms version `01.04.69` and build `501`; its uncommitted source
+  parent is main commit `add637217ffa056d7af9494836dc947127af6ada`.
+- The physical-iPad media compatibility-open ownership suite passes `6/6`
+  with no failures or skips. It covers direct Photos source identity,
+  file/Photos waveform-only attach policy, AV1 prompt bypass, preview-proxy
+  tier policy and AV1 codec detection; the result is
+  `ios/Reports/TestResults/media-compatibility-open-owner-ipad-010469.xcresult`.
+- Version validation and the generic iOS build pass for `01.04.69 (501)`.
+- The preceding `01.04.68 (500)` candidate was installed and launched on the
+  connected iPad Pro 12.9-inch (6th generation), iPadOS 26.5.2. Installed-app
+  readback confirmed version `01.04.68` and build `500`; its uncommitted source
+  parent was main commit `cb5f7cecd4d44cbc19a1f31376284dfad56a58ab`.
 - The final physical-iPad media cut-boundary prescan ownership suite passes
   `6/6` with no failures or skips. It covers fail-closed missing media,
   partial-waveform waiter release, explicit clip analysis, exact-boundary
