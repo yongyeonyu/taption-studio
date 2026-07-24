@@ -98,8 +98,10 @@
   - video-player clip deletion confirmation/commit and timeline-gap cleanup routing
 - `ios/Taption/UI/Release/ContentViewModel+NLEClipOperations.swift`
   - clip movement, merge and overwrite commits
+- `ios/Taption/UI/Release/ContentViewModel+NLEClipSpeechRangeMapping.swift`
+  - source-aware VAD remapping across clip topology changes and cut splitting
 - `ios/Taption/UI/Release/ContentViewModel+NLETimelineEditing.swift`
-  - trim/gap-snap commits, subtitle/speech-range remap and edit snapshots
+  - trim/gap-snap commits, range cleanup and edit snapshots
 - `ios/Taption/UI/Release/ContentViewModel+SubtitleEdit.swift`
 - `ios/Taption/UI/Release/ContentViewModel+SubtitleDrag.swift`
 - `ios/Taption/UI/Release/ContentViewModel+SubtitleMerge.swift`

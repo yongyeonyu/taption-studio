@@ -1,8 +1,16 @@
-# Taption 01.04.57 (489)
+# Taption 01.04.58 (490)
 
-- Release app version: `01.04.57`
-- Document version: `01.04.57-ios`
-- App build number: `489`
+- Release app version: `01.04.58`
+- Document version: `01.04.58-ios`
+- App build number: `490`
+
+## NLE clip speech-range mapping ownership
+
+- Moves source-aware VAD remapping across clip reorder, overwrite, merge,
+  deletion and length changes into
+  `ContentViewModel+NLEClipSpeechRangeMapping.swift`.
+- Preserves exact frame-to-time conversion, source identity matching,
+  subsegment subtraction and cut-boundary speech-range splitting.
 
 ## NLE Photos runtime recovery ownership
 
@@ -357,9 +365,14 @@
 
 ## Validation
 
-- The current `01.04.57 (489)` candidate is installed on the connected iPad Pro
+- The current `01.04.58 (490)` candidate is installed on the connected iPad Pro
   12.9-inch (6th generation), iPadOS 26.5.2. Its uncommitted source parent is
-  main commit `e028f559fcbf01f365ffd463dae58d6a6b9ea81c`.
+  main commit `010f86ed31c5b8ec6cef482228b4c9acda32ceea`.
+- The physical-iPad clip speech-range mapping ownership suite passes `7/7`
+  with no failures or skips. It covers clip movement, split, leading
+  lengthening, overwrite, deletion, merge and undo while preserving VAD
+  mapping; the result is
+  `ios/Reports/TestResults/nle-clip-speech-range-mapping-owner-ipad-010458.xcresult`.
 - The physical-iPad Photos runtime recovery ownership suite passes `8/8` with
   no failures or skips. It covers runtime fan-out, case-sensitive identifiers,
   missing-asset recovery, project-level stale-identifier fallback and pending
