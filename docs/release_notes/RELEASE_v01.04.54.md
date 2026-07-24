@@ -1,8 +1,16 @@
-# Taption 01.04.53 (485)
+# Taption 01.04.54 (486)
 
-- Release app version: `01.04.53`
-- Document version: `01.04.53-ios`
-- App build number: `485`
+- Release app version: `01.04.54`
+- Document version: `01.04.54-ios`
+- App build number: `486`
+
+## NLE direct-source playback ownership
+
+- Moves pure-split project-open player preparation, stale composition
+  invalidation and direct-source waveform reload into
+  `ContentViewModel+NLEDirectSourcePlayback.swift`.
+- Preserves asynchronous source preloading, exact seek, restored VAD ranges,
+  original-source export and fail-closed source identity checks.
 
 ## NLE clip-split media ownership
 
@@ -325,9 +333,14 @@
 
 ## Validation
 
-- The current `01.04.53 (485)` candidate is installed on the connected iPad Pro
+- The current `01.04.54 (486)` candidate is installed on the connected iPad Pro
   12.9-inch (6th generation), iPadOS 26.5.2. Its uncommitted source parent is
-  main commit `ea7a21b6d3975cdd2b35a52666936fb6843a1778`.
+  main commit `a6c80e82c64c8923f8e72be1334d2eb8c817a7f0`.
+- The physical-iPad direct-source playback ownership suite passes `16/16`
+  with no failures or skips. It covers direct player/waveform reuse,
+  source-mismatch fallback and saved-project/FCPXML reopen routes; the result
+  is
+  `ios/Reports/TestResults/nle-direct-source-playback-owner-ipad-010454.xcresult`.
 - The physical-iPad clip-split media ownership suite passes `16/16` with no
   failures or skips. It covers classifier true/false cases, zero-rebuild
   player/waveform reuse, direct-source project reopen and fail-closed

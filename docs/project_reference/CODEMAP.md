@@ -34,8 +34,10 @@
   - request coalescing, detached composition build and MainActor player apply
 - `ios/Taption/UI/Release/ContentViewModel+NLEClipSplitMedia.swift`
   - pure-split identity, zero-rebuild media finalization and fail-closed routing
+- `ios/Taption/UI/Release/ContentViewModel+NLEDirectSourcePlayback.swift`
+  - direct-source project-open player preparation and waveform reload
 - `ios/Taption/UI/Release/ContentViewModel+NLERuntimeMedia.swift`
-  - Photos reattachment and direct-source project-open recovery
+  - Photos reattachment and multisource export/cache identity helpers
 - `ios/Taption/Core/Release/Media/WaveformAsyncLoader.swift`
 - `ios/Taption/Core/Release/Media/WaveformSpeechRegionAsyncLoader.swift`
   - source-space waveform/VAD extraction, memory/disk cache, and cache-source
