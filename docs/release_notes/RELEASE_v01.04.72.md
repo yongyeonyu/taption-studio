@@ -1,8 +1,17 @@
-# Taption 01.04.71 (503)
+# Taption 01.04.72 (504)
 
-- Release app version: `01.04.71`
-- Document version: `01.04.71-ios`
-- App build number: `503`
+- Release app version: `01.04.72`
+- Document version: `01.04.72-ios`
+- App build number: `504`
+
+## Media batch-open ownership
+
+- Moves file and Photos batch draft collection, cancellation and main-actor
+  timeline replacement into `ContentViewModel+MediaBatchOpen.swift`.
+- Leaves `ContentViewModel+MediaOpen.swift` responsible for single-media entry
+  points, selection leases and the shared preview-asset factory.
+- Preserves single-item fallback, input ordering, first-clip selection,
+  waveform-only attach policy and file/Photos batch diagnostics.
 
 ## Loaded-media session ownership
 
@@ -487,10 +496,19 @@
 
 ## Validation
 
-- The current `01.04.71 (503)` candidate is installed and launched on the
+- The current `01.04.72 (504)` candidate is installed and launched on the
   connected iPad Pro 12.9-inch (6th generation), iPadOS 26.5.2. Installed-app
-  readback confirms version `01.04.71` and build `503`; its uncommitted source
-  parent is main commit `63163baf167561fa82fcecb7e4dded98c31ef026`.
+  readback confirms version `01.04.72` and build `504`; its uncommitted source
+  parent is main commit `de28376f9d86233a1f375bac4498982b847af29b`.
+- Version validation, the generic iOS build and the generic iOS
+  `build-for-testing` pass for `01.04.72 (504)`.
+- The seven physical-iPad batch-open selectors were requested in three runs,
+  but all runs executed zero test bodies because the locked iPad disabled
+  Development Services. They remain unverified, not product passes or failures.
+- The preceding `01.04.71 (503)` candidate was installed and launched on the
+  connected iPad Pro 12.9-inch (6th generation), iPadOS 26.5.2. Installed-app
+  readback confirmed version `01.04.71` and build `503`; its uncommitted source
+  parent was main commit `63163baf167561fa82fcecb7e4dded98c31ef026`.
 - The physical-iPad loaded-media session ownership suite passes `8/8` with no
   failures or skips. It covers direct Photos loading, file/Photos waveform-only
   attach, recent mixed-media session recording and disabled/file/Photos player

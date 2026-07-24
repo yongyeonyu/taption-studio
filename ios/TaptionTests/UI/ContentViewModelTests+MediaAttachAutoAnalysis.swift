@@ -218,7 +218,7 @@ struct MediaAttachAutoAnalysisTests {
     }
 
     @Test func batchMediaAttachLogsAutoAnalysisSkipForEachEntryPoint() throws {
-        let batchSource = try Self.sourceText("Taption/UI/Release/ContentViewModel+MediaOpen.swift")
+        let batchSource = try Self.sourceText("Taption/UI/Release/ContentViewModel+MediaBatchOpen.swift")
         let sessionSource = try Self.sourceText("Taption/UI/Release/ContentViewModel+LoadedMediaSession.swift")
         #expect(batchSource.contains("logMediaAttachAutoAnalysisSkipped("))
         #expect(batchSource.contains(#"entryPoint: "file_picker_batch""#))
