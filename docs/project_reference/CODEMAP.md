@@ -36,8 +36,10 @@
   - pure-split identity, zero-rebuild media finalization and fail-closed routing
 - `ios/Taption/UI/Release/ContentViewModel+NLEDirectSourcePlayback.swift`
   - direct-source project-open player preparation and waveform reload
+- `ios/Taption/UI/Release/ContentViewModel+NLEMediaIdentity.swift`
+  - waveform cache fingerprints, media-output signatures and export identity
 - `ios/Taption/UI/Release/ContentViewModel+NLERuntimeMedia.swift`
-  - Photos reattachment and multisource export/cache identity helpers
+  - Photos reattachment and loaded-source URL recovery
 - `ios/Taption/Core/Release/Media/WaveformAsyncLoader.swift`
 - `ios/Taption/Core/Release/Media/WaveformSpeechRegionAsyncLoader.swift`
   - source-space waveform/VAD extraction, memory/disk cache, and cache-source

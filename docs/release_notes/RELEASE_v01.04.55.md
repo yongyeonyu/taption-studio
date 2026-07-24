@@ -1,8 +1,16 @@
-# Taption 01.04.54 (486)
+# Taption 01.04.55 (487)
 
-- Release app version: `01.04.54`
-- Document version: `01.04.54-ios`
-- App build number: `486`
+- Release app version: `01.04.55`
+- Document version: `01.04.55-ios`
+- App build number: `487`
+
+## NLE media identity ownership
+
+- Moves waveform cache fingerprints, split-invariant media-output signatures
+  and multisource export identity into
+  `ContentViewModel+NLEMediaIdentity.swift`.
+- Preserves source/frame/track/file fingerprint sensitivity while keeping a
+  proven cut-only split invariant for the zero-rebuild route.
 
 ## NLE direct-source playback ownership
 
@@ -333,9 +341,13 @@
 
 ## Validation
 
-- The current `01.04.54 (486)` candidate is installed on the connected iPad Pro
+- The current `01.04.55 (487)` candidate is installed on the connected iPad Pro
   12.9-inch (6th generation), iPadOS 26.5.2. Its uncommitted source parent is
-  main commit `a6c80e82c64c8923f8e72be1334d2eb8c817a7f0`.
+  main commit `fe3918f811da9b3c4845a4046c56b8b5f49a2dae`.
+- The physical-iPad media identity ownership suite passes `17/17` with no
+  failures or skips. It covers pure-split output signatures, fail-closed edit
+  changes and waveform cache source/timeline fingerprints; the result is
+  `ios/Reports/TestResults/nle-media-identity-owner-ipad-010455.xcresult`.
 - The physical-iPad direct-source playback ownership suite passes `16/16`
   with no failures or skips. It covers direct player/waveform reuse,
   source-mismatch fallback and saved-project/FCPXML reopen routes; the result
