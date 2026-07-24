@@ -14,12 +14,25 @@ nonisolated enum DetailedWaveformLayout {
         )
     }
 
-    static func visibleColumnHalfHeight(
+    static func symmetricColumnRect(
+        x: CGFloat,
+        width: CGFloat,
         amplitude: CGFloat,
+        in bounds: CGRect,
         displayScale: CGFloat
-    ) -> CGFloat {
+    ) -> CGRect {
         let resolvedAmplitude = amplitude.isFinite ? max(0, amplitude) : 0
-        return max(resolvedAmplitude, 0.5 / max(displayScale, 1))
+        let physicalPixel = 1 / max(displayScale, 1)
+        let halfHeight = min(
+            max(0, bounds.height) / 2,
+            max(resolvedAmplitude, physicalPixel / 2)
+        )
+        return CGRect(
+            x: x,
+            y: bounds.midY - halfHeight,
+            width: max(physicalPixel, width),
+            height: halfHeight * 2
+        )
     }
 }
 
@@ -103,7 +116,8 @@ struct DetailedWaveformView: View {
                 }
                 // A zero-amplitude sample still owns real video frames. Draw
                 // the canonical frame-domain baseline through the exact media
-                // endpoint, then layer speech bands and non-zero peaks over it.
+                // endpoint, then layer speech bands and one center-symmetric
+                // waveform envelope over it.
                 drawBaseline(in: waveformRect, context: context)
                 drawSpeechOverlayBands(
                     mergedSpeechRanges,
@@ -130,9 +144,10 @@ struct DetailedWaveformView: View {
     }
 
     private func drawBaseline(in rect: CGRect, context: GraphicsContext) {
+        let lineWidth: CGFloat = 1
         let centerY = TimelineCanvasPixelAlignmentPolicy.pixelAlignedStrokeCenter(
             rect.midY,
-            lineWidth: 1,
+            lineWidth: lineWidth,
             displayScale: displayScale
         )
         var path = Path()
@@ -145,7 +160,7 @@ struct DetailedWaveformView: View {
                     editorInterfaceSettings.whiteModeEnabled ? 0.66 : 0.72
                 )
             ),
-            lineWidth: 1
+            lineWidth: lineWidth
         )
     }
 
@@ -204,28 +219,26 @@ struct DetailedWaveformView: View {
             return
         }
 
-        let midY = rect.midY
         let columnWidth = max(1, rect.width / CGFloat(max(1, columns.count)))
         let visibleDuration = max(0.001, visibleEnd - visibleStart)
 
         for (index, column) in columns.enumerated() {
             let peak = CGFloat(editorInterfaceSettings.adjustedWaveformPeak(Double(column.peak)))
             let amplitude = editorInterfaceSettings.waveformAmplitude(forPeak: Double(column.peak), availableHeight: rect.height)
-            // Silent samples still cover canonical video frames. Give every
-            // zero-amplitude column one physical pixel so the waveform remains
-            // visibly continuous through trailing silence to the final frame.
-            let visibleAmplitude = DetailedWaveformLayout.visibleColumnHalfHeight(
+            // The stored peak is one magnitude, not independent upper/lower
+            // channels. Render one continuous column mirrored around the
+            // center baseline so both halves always have identical amplitude.
+            // Silent columns remain one physical pixel high through the final
+            // frame.
+            let symmetricColumnRect = DetailedWaveformLayout.symmetricColumnRect(
+                x: rect.minX + CGFloat(index) * columnWidth,
+                width: columnWidth,
                 amplitude: amplitude,
+                in: rect,
                 displayScale: displayScale
             )
-            let x = rect.minX + CGFloat(index) * columnWidth
             let columnRect = TimelineCanvasPixelAlignmentPolicy.pixelAlignedRect(
-                CGRect(
-                    x: x,
-                    y: midY - visibleAmplitude,
-                    width: max(1, columnWidth),
-                    height: visibleAmplitude * 2
-                ),
+                symmetricColumnRect,
                 displayScale: displayScale
             )
             let columnTime = visibleStart

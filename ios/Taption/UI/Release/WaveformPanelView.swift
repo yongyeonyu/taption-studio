@@ -617,12 +617,13 @@ struct WaveformPanelView: View {
         guard NLEClipTrimHandlesVisualPolicy.isEnabled else {
             return rects
         }
-        // Trim arrows need full-height pass-through columns. These must match
+        // Trim arrows need full-panel pass-through columns. These must match
         // the actual handle geometry or the overlay swallows the drag:
-        //   1. The interactive arrows sit at the vertical CENTER of the full
-        //      waveform-height strip (NLEClipStripView is mounted with
-        //      trimHandleSurfaceHeight == waveformHeight), so the pass-through must
-        //      span the FULL band, not a touchTargetSize-tall strip pinned to top.
+        //   1. The UIKit scrub overlay covers ruler + waveform. A finger can land
+        //      slightly above the waveform seam while still targeting the visible
+        //      clip boundary, so the pass-through must span the FULL panel. Device
+        //      traces caught exact edge-X touches at y=46/36.5 while the old column
+        //      started at y=47; both were incorrectly captured as scrubs.
         //   2. Inactive arrows remain visible on every clip, so emit a column for
         //      every edge even though only the selected clip accepts trim input.
         //   3. TimelineViewportCanvas mounts this whole content closure with
@@ -643,11 +644,10 @@ struct WaveformPanelView: View {
             edgeCenterXs.append(geometry.endX + layout.contentOffsetX)
         }
         rects.append(contentsOf: edgeCenterXs.compactMap { centerX in
-            let rect = CGRect(
-                x: centerX - hitSize / 2,
-                y: hitY,
-                width: hitSize,
-                height: availableHeight
+            let rect = NLEClipTrimScrubExclusionPolicy.edgeColumn(
+                centerX: centerX,
+                touchTargetWidth: hitSize,
+                canvasSize: canvasSize
             )
             guard rect.maxX >= 0,
                   rect.minX <= canvasSize.width,
@@ -777,10 +777,7 @@ private struct NLEClipSegmentBoxesLayer: View, Equatable {
 
     var body: some View {
         Canvas(rendersAsynchronously: TimelineRenderPerformanceTuning.usesAsyncWaveformCanvas) { context, _ in
-            let clipSegmentHeight = max(1, widgetHeight - 2)
             let clipSegmentBorderLineWidth = 1 / max(displayScale, 1)
-            let segmentY = max(0, (widgetHeight - clipSegmentHeight) / 2)
-            let cornerSize = CGSize(width: 2, height: 2)
             var regularFillPath = Path()
             var regularStrokePath = Path()
 
@@ -800,7 +797,11 @@ private struct NLEClipSegmentBoxesLayer: View, Equatable {
                 let visualWidth = max(1, endX - startX)
                 let strokeLineWidth = clipSegmentBorderLineWidth
                 let fillRect = TimelineCanvasPixelAlignmentPolicy.pixelAlignedRect(
-                    CGRect(x: startX, y: segmentY, width: visualWidth, height: clipSegmentHeight),
+                    NLEClipSegmentBoxesLayout.fullHeightRect(
+                        startX: startX,
+                        width: visualWidth,
+                        widgetHeight: widgetHeight
+                    ),
                     displayScale: displayScale
                 )
                 let strokeRect = fillRect.insetBy(
@@ -812,14 +813,14 @@ private struct NLEClipSegmentBoxesLayer: View, Equatable {
                     continue
                 }
 
-                regularFillPath.addRoundedRect(in: fillRect, cornerSize: cornerSize, style: .continuous)
+                regularFillPath.addRect(fillRect)
 
                 guard strokeRect.width > 0,
                       strokeRect.height > 0 else {
                     continue
                 }
 
-                regularStrokePath.addRoundedRect(in: strokeRect, cornerSize: cornerSize, style: .continuous)
+                regularStrokePath.addRect(strokeRect)
             }
 
             context.fill(
@@ -833,6 +834,21 @@ private struct NLEClipSegmentBoxesLayer: View, Equatable {
             )
         }
         .frame(width: contentWidth, height: widgetHeight, alignment: .topLeading)
+    }
+}
+
+nonisolated enum NLEClipSegmentBoxesLayout {
+    static func fullHeightRect(
+        startX: CGFloat,
+        width: CGFloat,
+        widgetHeight: CGFloat
+    ) -> CGRect {
+        CGRect(
+            x: startX,
+            y: 0,
+            width: max(1, width),
+            height: max(1, widgetHeight)
+        )
     }
 }
 

@@ -1,8 +1,66 @@
-# Taption 01.04.77 (509)
+# Taption 01.04.85 (517)
 
-- Release app version: `01.04.77`
-- Document version: `01.04.77-ios`
-- App build number: `509`
+- Release app version: `01.04.85`
+- Document version: `01.04.85-ios`
+- App build number: `517`
+
+## Immediate project-open interaction
+
+- Keeps subtitle, playhead-snap, playback and clip-frame indexes resident in
+  memory before the project shell becomes interactive.
+- Defers restored multi-clip waveform decoding until the exact playback
+  composition is ready and the current drag or scrub interaction is idle.
+- Prevents the 30-minute full-media waveform extraction from competing with
+  the first player frame and immediate timeline drag.
+- Preserves the utility-priority waveform fallback, exact frame coverage,
+  source/project/export timing and memory-pressure safety.
+
+## Symmetric waveform and full-height clip fill
+
+- Renders each waveform magnitude as one continuous column mirrored equally
+  above and below the center baseline.
+- Extends every clip-segment fill across the complete waveform-lane height,
+  removing the former top/bottom inset and rounded fill gaps.
+- Preserves exact frame coverage, clip boundaries, timeline interaction and
+  cached Canvas rendering.
+
+## Clip trim touch routing
+
+- Extends each clip-edge scrub pass-through column across the complete ruler
+  and waveform panel instead of starting below the ruler.
+- Fixes current iPad traces where touches landed on the exact clip boundary at
+  `y=46` and `y=36.5` but the old exclusion column began at `y=47`, causing the
+  timeline scrub overlay to capture both attempts.
+- Preserves off-boundary scrubbing, two-finger pan/zoom, preview-only drag state
+  and the single model/undo/save commit on release.
+
+## Waveform display
+
+- Uses one cached magnitude per waveform column without changing source peak
+  data.
+- Preserves the existing visual amplitude, exact frame coverage, VAD overlays,
+  clip highlighting and retained playback rendering.
+- Keeps silent media coverage visible as a one-physical-pixel baseline through
+  the exact final video frame.
+
+## Low-zoom subtitle visibility
+
+- Keeps a cached one-physical-pixel boundary around subtitle segments below the
+  interactive editing zoom instead of dropping all per-segment chrome.
+- Replaces the separate time-based text overview cutoff with AISS-style
+  on-screen-width eligibility: a segment label appears from `44pt`, while
+  narrower segments retain their fill and boundary.
+- Keeps the existing dense-focus LOD, static raster/surface caches, exact
+  frame-to-X mapping and interactive editing threshold.
+
+## Immediate timeline drag after project open
+
+- Keeps direct scrubbing on the local timeline presentation route so a newly
+  opened project responds visually from the first drag frame.
+- Keeps retained-layer presentation for interpolated playback, preserving the
+  fixed-center playhead and high-refresh playback path.
+- Preserves the existing one-time model, undo and save commit on gesture
+  release.
 
 ## FCPXML open/apply ownership
 

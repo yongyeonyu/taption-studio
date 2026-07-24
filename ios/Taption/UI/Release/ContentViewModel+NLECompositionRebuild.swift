@@ -28,12 +28,15 @@ extension ContentViewModel {
         focusFrame: Int? = nil,
         preservesExistingSpeechRanges: Bool = false,
         preservesExistingWaveform: Bool = false,
+        defersWaveformUntilPlayerReady: Bool = false,
         startsPlaybackWhenReady: Bool = false,
         preservingSelectionForEditingOnPlaybackStart: Bool = false,
         projectOpenTraceContext: ProjectOpenTraceContext? = nil
     ) {
         let clips = nleTimelineClips
         guard !clips.isEmpty, clips.count > 1 || nleMultisourceCompositionGeneration > 0 else { return }
+        let resolvedDefersWaveformUntilPlayerReady =
+            defersWaveformUntilPlayerReady || projectOpenTraceContext != nil
         let timelineFPS = nleTimelinePrimaryFPS
         let compositionCacheKey = Self.nleMultisourceWaveformCacheKey(
             clips: clips,
@@ -122,6 +125,9 @@ extension ContentViewModel {
             // full reload so peaks stay correct.
             inFlight.preservesExistingWaveform =
                 inFlight.preservesExistingWaveform && preservesExistingWaveform
+            inFlight.defersWaveformUntilPlayerReady =
+                inFlight.defersWaveformUntilPlayerReady
+                || resolvedDefersWaveformUntilPlayerReady
             inFlight.startsPlaybackWhenReady =
                 inFlight.startsPlaybackWhenReady || startsPlaybackWhenReady
             inFlight.preservingSelectionForEditingOnPlaybackStart =
@@ -150,6 +156,9 @@ extension ContentViewModel {
                     "starts_playback_when_ready": .bool(inFlight.startsPlaybackWhenReady),
                     "preserves_selection": .bool(inFlight.preservingSelectionForEditingOnPlaybackStart),
                     "preserves_existing_speech_ranges": .bool(inFlight.preservesExistingSpeechRanges),
+                    "defers_waveform_until_player_ready": .bool(
+                        inFlight.defersWaveformUntilPlayerReady
+                    ),
                     "status": .string("pending")
                 ], context: inFlight.projectOpenTraceContext)
             )
@@ -187,6 +196,7 @@ extension ContentViewModel {
             targetFrame: targetFrame,
             preservesExistingSpeechRanges: preservesExistingSpeechRanges,
             preservesExistingWaveform: preservesExistingWaveform,
+            defersWaveformUntilPlayerReady: resolvedDefersWaveformUntilPlayerReady,
             startsPlaybackWhenReady: startsPlaybackWhenReady,
             preservingSelectionForEditingOnPlaybackStart: preservingSelectionForEditingOnPlaybackStart,
             projectOpenTraceContext: projectOpenTraceContext
@@ -282,6 +292,9 @@ extension ContentViewModel {
                         request?.preservesExistingSpeechRanges ?? preservesExistingSpeechRanges
                     let completionPreservesExistingWaveform =
                         request?.preservesExistingWaveform ?? preservesExistingWaveform
+                    let completionDefersWaveformUntilPlayerReady =
+                        request?.defersWaveformUntilPlayerReady
+                        ?? resolvedDefersWaveformUntilPlayerReady
                     let completionProjectOpenTraceContext =
                         request?.projectOpenTraceContext ?? projectOpenTraceContext
                     let mainActorApplyStartedAt = ProcessInfo.processInfo.systemUptime
@@ -328,13 +341,25 @@ extension ContentViewModel {
                     self.seek(toFrame: clampedFrame, exact: true, clearsSelection: false)
                     let seekElapsedMS = nleMulticlipOperationElapsedMilliseconds(since: seekStartedAt)
                     let waveformReloadStartedAt = ProcessInfo.processInfo.systemUptime
-                    self.reloadWaveformAndSpeechRegionsForNLEMultisourceComposition(
-                        reason: completionReason,
-                        cacheKey: waveformCacheKey,
-                        assetOverride: composition,
-                        preservesExistingSpeechRanges: completionPreservesExistingSpeechRanges,
-                        preservesExistingWaveform: completionPreservesExistingWaveform
-                    )
+                    if completionDefersWaveformUntilPlayerReady {
+                        self.scheduleNLEMultisourceWaveformReloadAfterPlayerReady(
+                            reason: completionReason,
+                            cacheKey: waveformCacheKey,
+                            asset: composition,
+                            preservesExistingSpeechRanges: completionPreservesExistingSpeechRanges,
+                            preservesExistingWaveform: completionPreservesExistingWaveform,
+                            generation: generation,
+                            projectOpenTraceContext: completionProjectOpenTraceContext
+                        )
+                    } else {
+                        self.reloadWaveformAndSpeechRegionsForNLEMultisourceComposition(
+                            reason: completionReason,
+                            cacheKey: waveformCacheKey,
+                            assetOverride: composition,
+                            preservesExistingSpeechRanges: completionPreservesExistingSpeechRanges,
+                            preservesExistingWaveform: completionPreservesExistingWaveform
+                        )
+                    }
                     let waveformReloadScheduleElapsedMS = nleMulticlipOperationElapsedMilliseconds(
                         since: waveformReloadStartedAt
                     )
@@ -372,6 +397,9 @@ extension ContentViewModel {
                             "is_player_ready": .bool(self.player != nil),
                             "item_status": .string(Self.nlePlayerItemStatus(self.player?.currentItem?.status)),
                             "starts_playback_when_ready": .bool(completionStartsPlaybackWhenReady),
+                            "waveform_reload_deferred": .bool(
+                                completionDefersWaveformUntilPlayerReady
+                            ),
                             "status": .string("ok")
                         ], context: completionProjectOpenTraceContext)
                     )

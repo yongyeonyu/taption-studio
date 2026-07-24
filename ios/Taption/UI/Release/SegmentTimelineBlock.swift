@@ -65,6 +65,30 @@ struct SegmentTimelineStaticFillPrimitive: Identifiable, Equatable {
     let rect: CGRect
     let fillColor: UIColor
     let fillColorSignature: String
+    let strokeColor: UIColor?
+    let strokeColorSignature: String?
+    let strokeWidth: CGFloat
+    let strokeRect: CGRect?
+
+    init(
+        id: UUID,
+        rect: CGRect,
+        fillColor: UIColor,
+        fillColorSignature: String,
+        strokeColor: UIColor? = nil,
+        strokeColorSignature: String? = nil,
+        strokeWidth: CGFloat = 0,
+        strokeRect: CGRect? = nil
+    ) {
+        self.id = id
+        self.rect = rect
+        self.fillColor = fillColor
+        self.fillColorSignature = fillColorSignature
+        self.strokeColor = strokeColor
+        self.strokeColorSignature = strokeColorSignature
+        self.strokeWidth = strokeWidth
+        self.strokeRect = strokeRect
+    }
 
     static func == (
         lhs: SegmentTimelineStaticFillPrimitive,
@@ -72,7 +96,10 @@ struct SegmentTimelineStaticFillPrimitive: Identifiable, Equatable {
     ) -> Bool {
         lhs.id == rhs.id &&
             lhs.rect == rhs.rect &&
-            lhs.fillColorSignature == rhs.fillColorSignature
+            lhs.fillColorSignature == rhs.fillColorSignature &&
+            lhs.strokeColorSignature == rhs.strokeColorSignature &&
+            lhs.strokeWidth == rhs.strokeWidth &&
+            lhs.strokeRect == rhs.strokeRect
     }
 }
 

@@ -53,7 +53,10 @@ extension ContentViewModel {
                     "status": .string("composition_route")
                 ], context: currentProjectOpenTraceContext())
             )
-            scheduleNLEMultisourcePlayerRebuild(reason: "project_metadata")
+            scheduleNLEMultisourcePlayerRebuild(
+                reason: "project_metadata",
+                projectOpenTraceContext: currentProjectOpenTraceContext()
+            )
         }
         scheduleNLEPhotoLibraryRuntimeReattachmentIfNeeded(reason: "project_metadata")
         logAutomation(

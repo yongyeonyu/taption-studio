@@ -240,6 +240,7 @@ extension ContentViewModel {
         // pending-playback flags; a second same-signature schedule here would
         // preempt it and drop the photo_library_runtime_reattached rebuild.
         schedulesPlayerRebuild: Bool = true,
+        defersWaveformUntilPlayerReady: Bool = false,
         projectOpenTraceContext: ProjectOpenTraceContext? = nil
     ) -> Int {
         let candidateIdentifiers = Self.normalizedPhotoLibraryIdentifierCandidates(from: requestedIdentifier)
@@ -295,6 +296,7 @@ extension ContentViewModel {
             scheduleNLEMultisourcePlayerRebuild(
                 reason: reason,
                 focusFrame: videoState.currentFrame,
+                defersWaveformUntilPlayerReady: defersWaveformUntilPlayerReady,
                 projectOpenTraceContext: projectOpenTraceContext
             )
         }

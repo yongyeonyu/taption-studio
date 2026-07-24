@@ -214,6 +214,10 @@ struct SegmentTimelineChromeStyleResolverTests {
             mergePreviewCandidateSegmentIDs: [mergePreview.id],
             palette: palette
         ))
+        #expect(primitiveByID[subtitle.id]?.strokeColorSignature == nil)
+        #expect(primitiveByID[subtitle.id]?.strokeWidth == 0)
+        #expect(primitiveByID[gap.id]?.strokeColorSignature == nil)
+        #expect(primitiveByID[gap.id]?.strokeWidth == 0)
     }
 
     @Test func staticFillBakesAggregatedSubtitleFillBelowTheArrowGate() {
@@ -272,6 +276,10 @@ struct SegmentTimelineChromeStyleResolverTests {
             lowZoomByID[gap.id]?.fillColorSignature
                 == normalByID[gap.id]?.fillColorSignature
         )
+        #expect(lowZoomByID[subtitle.id]?.strokeColorSignature != nil)
+        #expect(lowZoomByID[subtitle.id]?.strokeWidth == 1)
+        #expect(normalByID[subtitle.id]?.strokeColorSignature == nil)
+        #expect(normalByID[subtitle.id]?.strokeWidth == 0)
     }
 
     @Test func staticFillRectPolicyPixelAlignsFractionalEdges() {

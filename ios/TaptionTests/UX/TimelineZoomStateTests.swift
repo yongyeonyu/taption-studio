@@ -351,12 +351,11 @@ struct TimelineZoomStateTests {
         ))
     }
 
-    @Test func unprovenRetainedLeafKeepsProvenStateCommitForScrub() {
-        // rev429 fix: until the retained CALayer presentation is
-        // executable-proofed on device, a scrub-preview / paused publish commits
-        // to localPlayheadFrame (the proven SwiftUI body invalidation) so the
-        // playhead moves visibly — even with the spine enabled. This is the
-        // rev428 drag/playhead freeze fix.
+    @Test func scrubAlwaysKeepsLocalStateCommitForImmediateVisualResponse() {
+        // A direct scrub must invalidate the local timeline layout even after
+        // the retained playback leaf is proven. The retained content transform
+        // only advances during playback; using it for a paused/project-open
+        // scrub accepts input but leaves the visible timeline frozen.
         #expect(TimelineScrubPlayheadRoutePolicy.route(
             renderSpineEnabled: true,
             isActuallyPlaying: false,
@@ -370,14 +369,21 @@ struct TimelineZoomStateTests {
             isScrubbing: true,
             retainedPlayheadPresentationProven: false
         ) == .localStateCommit)
-        // Once the retained leaf is executable-proofed, the spine-on scrub route
-        // skips the @State write (the intended perf optimization).
+        // Proof of the playback leaf must not change direct-scrub ownership.
         #expect(TimelineScrubPlayheadRoutePolicy.route(
             renderSpineEnabled: true,
             isActuallyPlaying: false,
             isScrubbing: true,
             retainedPlayheadPresentationProven: true
-        ) == .retainedSpineLeaf)
+        ) == .localStateCommit)
+        // The same rule applies when a playing player is temporarily owned by
+        // the user's scrub gesture.
+        #expect(TimelineScrubPlayheadRoutePolicy.route(
+            renderSpineEnabled: true,
+            isActuallyPlaying: true,
+            isScrubbing: true,
+            retainedPlayheadPresentationProven: true
+        ) == .localStateCommit)
         // Interpolating playback: the interpolating clock owns the frame, so no
         // per-publish @State commit regardless of spine/proof flags.
         #expect(TimelineScrubPlayheadRoutePolicy.route(

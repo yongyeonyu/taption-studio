@@ -22,7 +22,7 @@ struct WaveformVisibleRegionLayoutTests {
         )
     }
 
-    @Test func detailedWaveformUsesSymmetricPercentageInsetsAroundClipCenter() {
+    @Test func detailedWaveformKeepsPercentageInsetsInsideItsLane() {
         let bounds = CGRect(x: 0, y: 0, width: 320, height: 100)
         let drawingRect = DetailedWaveformLayout.drawingRect(in: bounds)
 
@@ -30,6 +30,31 @@ struct WaveformVisibleRegionLayoutTests {
         #expect(drawingRect.minY == 5)
         #expect(drawingRect.maxY == 95)
         #expect(drawingRect.midY == bounds.midY)
+    }
+
+    @Test func detailedWaveformMirrorsOneEnvelopeAroundTheCenterBaseline() {
+        let bounds = CGRect(x: 0, y: 5, width: 320, height: 90)
+        let column = DetailedWaveformLayout.symmetricColumnRect(
+            x: 12,
+            width: 3,
+            amplitude: 20,
+            in: bounds,
+            displayScale: 2
+        )
+
+        #expect(column == CGRect(x: 12, y: 30, width: 3, height: 40))
+        #expect(column.midY == bounds.midY)
+        #expect(bounds.midY - column.minY == column.maxY - bounds.midY)
+    }
+
+    @Test func clipSegmentFillUsesTheCompleteWaveformLaneHeight() {
+        let rect = NLEClipSegmentBoxesLayout.fullHeightRect(
+            startX: 12,
+            width: 80,
+            widgetHeight: 96
+        )
+
+        #expect(rect == CGRect(x: 12, y: 0, width: 80, height: 96))
     }
 
     @Test func resolvesFullWidthWhenVisibleRangeStaysInsideVideoDuration() {

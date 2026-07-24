@@ -61,6 +61,26 @@ nonisolated enum NLEClipTrimTouchRoutingPolicy {
     }
 }
 
+/// The UIKit scrub overlay sits above the complete ruler + waveform panel.
+/// Clip-edge input therefore needs a matching full-panel pass-through column:
+/// limiting the column to the waveform band lets a near-boundary finger land
+/// one point above the band and silently become a timeline scrub.
+nonisolated enum NLEClipTrimScrubExclusionPolicy {
+    static func edgeColumn(
+        centerX: CGFloat,
+        touchTargetWidth: CGFloat,
+        canvasSize: CGSize
+    ) -> CGRect {
+        let width = max(0, touchTargetWidth)
+        return CGRect(
+            x: centerX - width / 2,
+            y: 0,
+            width: width,
+            height: max(0, canvasSize.height)
+        )
+    }
+}
+
 nonisolated enum NLEClipTrimStagedInteractionPolicy {
     static func arm(
         edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,

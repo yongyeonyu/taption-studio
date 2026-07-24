@@ -313,13 +313,13 @@ enum SubtitleTimelineSegmentMaterializationPolicy {
         allowsTimelineEditing
     }
 
-    /// Owner 349: keep subtitle-segment TEXT visible at somewhat lower zoom than
-    /// interactive editing. The static (cached, non-interactive) text raster is
-    /// materialized across a wider zoom "overview" window than the edit bodies —
-    /// so text shows when zoomed out further WITHOUT re-enabling the low-zoom
-    /// interaction jank (edit bodies stay gated on `allowsTimelineEditing`).
-    /// Tunable — verify legibility/cost on device.
-    static let textOverviewWindowMultiplier: Double = 2.0
+    /// AISS parity: text eligibility is owned by each block's on-screen pixel
+    /// width, not by a second time/zoom threshold. Keep the cached text overview
+    /// available whenever subtitle blocks are visible; the width/focus LOD still
+    /// avoids unreadable or dense per-block text work.
+    static func allowsTextOverview(showsTimelineSegmentBlocks: Bool) -> Bool {
+        showsTimelineSegmentBlocks
+    }
 
     static func materializesText(allowsTextOverview: Bool) -> Bool {
         allowsTextOverview

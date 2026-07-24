@@ -868,12 +868,12 @@ struct SubtitleFrameTrackView: View, Equatable {
                 totalDuration: timelineDuration,
                 detailWindowDuration: editorInterfaceSettings.zoomWindowDurationSeconds
             )
-        // Owner 349: text stays visible at a wider (lower-zoom) window than editing.
-        let allowsTimelineTextOverview = showsTimelineSegmentBlocks &&
-            context.zoomState.wrappedValue.allowsTimelineEditing(
-                totalDuration: timelineDuration,
-                detailWindowDuration: editorInterfaceSettings.zoomWindowDurationSeconds
-                    * SubtitleTimelineSegmentMaterializationPolicy.textOverviewWindowMultiplier
+        // AISS parity: keep the cached overview available at every block-visible
+        // zoom. Per-block pixel width and dense-focus LOD decide whether text is
+        // actually legible/rendered; editing remains on its stricter threshold.
+        let allowsTimelineTextOverview =
+            SubtitleTimelineSegmentMaterializationPolicy.allowsTextOverview(
+                showsTimelineSegmentBlocks: showsTimelineSegmentBlocks
             )
         let enforceTimelineEditingAvailability: (Bool) -> Void = { isEditingAllowed in
             guard !isEditingAllowed else { return }

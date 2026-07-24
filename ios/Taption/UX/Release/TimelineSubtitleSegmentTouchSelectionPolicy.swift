@@ -297,9 +297,10 @@ nonisolated enum TimelineSubtitleSegmentTouchSelectionPolicy {
 }
 
 enum TimelineSubtitleSegmentContentVisibilityPolicy {
-    /// Text visibility follows the clip-filename contract: zoom duration is
-    /// irrelevant, and the visible segment width owns clipping/ellipsis.
-    static let minimumTextDisplayWidth: Double = 1
+    /// Match AISS's legibility contract: zoom duration/percentage does not hide
+    /// text, but a segment needs enough on-screen width to render a meaningful
+    /// clipped label. Narrower segments keep their block and boundary visible.
+    static let minimumTextDisplayWidth: Double = 44
 
     static func shouldRenderText(
         blockDisplayWidth: Double,

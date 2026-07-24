@@ -100,6 +100,98 @@ extension ContentViewModelTests {
         }
     }
 
+    @Test func projectOpenNLEWaveformWaitsForPlayerReadyBeforeBackgroundDecode() async throws {
+        let recorder = AutomationEventRecorder()
+        let firstURL = temporaryNLEVideoURL(filename: "project-open-first.mov")
+        let secondURL = temporaryNLEVideoURL(filename: "project-open-second.mov")
+        defer {
+            try? FileManager.default.removeItem(at: firstURL.deletingLastPathComponent())
+            try? FileManager.default.removeItem(at: secondURL.deletingLastPathComponent())
+        }
+        try await makeTinyNLEVideo(at: firstURL, frameCount: 30)
+        try await makeTinyNLEVideo(at: secondURL, frameCount: 30)
+
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 2,
+            currentFrame: 0,
+            totalFrames: 60,
+            fps: 30,
+            resolution: CGSize(width: 160, height: 90),
+            sourceName: "Project open"
+        )
+        model.nleTimelinePrimaryFPS = 30
+        model.nleTimelineClips = [
+            makeNLESaveClip(
+                id: "clip_0_project_open_first",
+                order: 0,
+                sourcePath: firstURL.path,
+                startFrame: 0,
+                endFrame: 30,
+                sourceStartFrame: 0,
+                sourceEndFrame: 30,
+                sourceMediaFrameCount: 30
+            ),
+            makeNLESaveClip(
+                id: "clip_1_project_open_second",
+                order: 1,
+                sourcePath: secondURL.path,
+                startFrame: 30,
+                endFrame: 60,
+                sourceStartFrame: 0,
+                sourceEndFrame: 30,
+                sourceMediaFrameCount: 30
+            )
+        ]
+        model.nleRuntimeAssetByClipID = [
+            "clip_0_project_open_first": AVURLAsset(url: firstURL),
+            "clip_1_project_open_second": AVURLAsset(url: secondURL)
+        ]
+
+        model.scheduleNLEMultisourcePlayerRebuild(
+            reason: "unit_project_open_player_first",
+            defersWaveformUntilPlayerReady: true
+        )
+
+        #expect(await waitForAutomationEvent(
+            recorder,
+            matching: { event, fields in
+                event == "nle_multisource_composition_rebuild_completed"
+                    && fields["reason"] == .string("unit_project_open_player_first")
+            }
+        ))
+        let rebuildEvent = recorder.events.last { event, fields in
+            event == "nle_multisource_composition_rebuild_completed"
+                && fields["reason"] == .string("unit_project_open_player_first")
+        }
+        #expect(rebuildEvent?.1["waveform_reload_deferred"] == .bool(true))
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_multisource_waveform_reload_deferred"
+                && fields["reason"] == .string("unit_project_open_player_first")
+                && fields["status"] == .string("waiting_for_player_ready_and_interaction_idle")
+        })
+        #expect(!recorder.events.contains { event, fields in
+            event == "nle_multisource_waveform_reload_requested"
+                && fields["reason"] == .string("unit_project_open_player_first")
+        })
+
+        #expect(await waitForAutomationEvent(
+            recorder,
+            matching: { event, fields in
+                event == "nle_multisource_waveform_reload_requested"
+                    && fields["reason"] == .string("unit_project_open_player_first")
+            }
+        ))
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_multisource_waveform_background_gate_released"
+                && fields["reason"] == .string("unit_project_open_player_first")
+                && fields["interaction_active"] == .bool(false)
+        })
+    }
+
     @Test func nleMultisourceCompositionSkipsRebuildWhenCurrentSignatureIsReady() async throws {
         let recorder = AutomationEventRecorder()
         let firstURL = temporaryNLEVideoURL(filename: "ready-signature-first.mov")

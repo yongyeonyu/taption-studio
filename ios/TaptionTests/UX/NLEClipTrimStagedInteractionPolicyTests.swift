@@ -42,6 +42,26 @@ struct NLEClipTrimStagedInteractionPolicyTests {
         #expect(NLEClipTrimTouchRoutingPolicy.intent(translationX: -2) == .drag)
     }
 
+    @Test func scrubExclusionCoversDeviceObservedClipBoundaryTouchesAboveWaveformBand() {
+        let canvasSize = CGSize(width: 1_366, height: 119)
+        let firstEdge = NLEClipTrimScrubExclusionPolicy.edgeColumn(
+            centerX: 528,
+            touchTargetWidth: 52,
+            canvasSize: canvasSize
+        )
+        let secondEdge = NLEClipTrimScrubExclusionPolicy.edgeColumn(
+            centerX: 735,
+            touchTargetWidth: 52,
+            canvasSize: canvasSize
+        )
+
+        #expect(firstEdge == CGRect(x: 502, y: 0, width: 52, height: 119))
+        #expect(firstEdge.contains(CGPoint(x: 529.5, y: 46)))
+        #expect(secondEdge.contains(CGPoint(x: 741, y: 36.5)))
+        #expect(!firstEdge.contains(CGPoint(x: 600, y: 46)))
+        #expect(!secondEdge.contains(CGPoint(x: 680, y: 36.5)))
+    }
+
     @Test func previewDragProducesPaintOnlyDeltaWithoutCommit() {
         let armed = NLEClipTrimStagedInteractionPolicy.arm(edge: .trailing).state
         let output = NLEClipTrimStagedInteractionPolicy.preview(

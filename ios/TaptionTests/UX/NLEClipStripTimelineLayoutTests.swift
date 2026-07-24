@@ -459,8 +459,8 @@ struct NLEClipStripTimelineLayoutTests {
     }
 
     /// The waveform lane's `.highPriority` scrub overlay yields one-finger
-    /// touches on a trim-handle column to the direct UIKit trim surface, while
-    /// touches off every handle keep scrubbing.
+    /// touches on a full-panel trim-handle column to the direct UIKit trim
+    /// surface, while touches off every handle keep scrubbing.
     /// This mirrors `TouchView.point(inside:)`'s exclusion route
     /// (`!touchExclusionRects.contains { $0.contains(point) }`) so the handle rect
     /// owns the drag. Two-finger global pan/pinch runs on a separate recognizer
@@ -469,9 +469,13 @@ struct NLEClipStripTimelineLayoutTests {
         let handleSize = BoundaryHandleInteractionTuning.touchTargetSize
         let leadingEdgeX: CGFloat = 200
         let trailingEdgeX: CGFloat = 640
-        // A full-band exclusion column per clip edge, as the panel emits them.
+        // A full-panel exclusion column per clip edge, as the panel emits them.
         let exclusionRects = [leadingEdgeX, trailingEdgeX].map { centerX in
-            CGRect(x: centerX - handleSize / 2, y: 0, width: handleSize, height: 120)
+            NLEClipTrimScrubExclusionPolicy.edgeColumn(
+                centerX: centerX,
+                touchTargetWidth: handleSize,
+                canvasSize: CGSize(width: 1_366, height: 120)
+            )
         }
         // Mirrors TouchView.point(inside:): scrub captures a touch only when it is
         // outside every handle column; otherwise it falls through to the trim drag.
@@ -602,6 +606,7 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(waveformSource.contains("scrubTouchExclusionRects: { layout, size in"))
         #expect(waveformSource.contains("nleClipInteractionScrubExclusionRects("))
         #expect(waveformSource.contains("BoundaryHandleInteractionTuning.touchTargetSize"))
+        #expect(waveformSource.contains("NLEClipTrimScrubExclusionPolicy.edgeColumn("))
         #expect(waveformSource.contains("geometry.startX + layout.contentOffsetX"))
         #expect(waveformSource.contains("geometry.endX + layout.contentOffsetX"))
         #expect(waveformSource.contains("onMoveClip: { clipID, targetIndex in"))
@@ -1267,7 +1272,9 @@ struct NLEClipStripTimelineLayoutTests {
 
         #expect(waveformSource.contains("with: .color(NLEClipStripVisualStyle.inactiveClipWaveformSurface)"))
         #expect(waveformSource.contains(".offset(y: rulerHeight + rulerDividerHeight)"))
-        #expect(waveformSource.contains("clipSegmentHeight = max(1, widgetHeight - 2)"))
+        #expect(waveformSource.contains("NLEClipSegmentBoxesLayout.fullHeightRect("))
+        #expect(!waveformSource.contains("clipSegmentHeight = max(1, widgetHeight - 2)"))
+        #expect(waveformSource.contains("regularFillPath.addRect(fillRect)"))
         #expect(waveformSource.contains("@StateObject private var nleClipStripBlockCache = NLEClipStripBlockCacheOwner()"))
         #expect(waveformSource.contains("let nleClipBlocks = nleClipStripBlockCache.blocks("))
         #expect(waveformSource.contains("showsBlocks: showsTimelineBlocks"))

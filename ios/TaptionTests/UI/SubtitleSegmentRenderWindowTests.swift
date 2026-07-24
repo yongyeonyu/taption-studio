@@ -271,6 +271,19 @@ struct SubtitleSegmentRenderWindowTests {
         )
     }
 
+    @Test func blockVisibleOverviewKeepsWidthEligibleTextAvailableBelowEditZoom() {
+        #expect(
+            SubtitleTimelineSegmentMaterializationPolicy.allowsTextOverview(
+                showsTimelineSegmentBlocks: true
+            )
+        )
+        #expect(
+            !SubtitleTimelineSegmentMaterializationPolicy.allowsTextOverview(
+                showsTimelineSegmentBlocks: false
+            )
+        )
+    }
+
     @Test func settledMaterializationBiasesWarmMarginTowardLastMovementDirection() {
         let layout = TimelineViewportLayout(
             viewportWidth: 1_000,

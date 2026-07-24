@@ -253,6 +253,20 @@ struct SubtitleSegmentTrackCanvasLayer: View {
             fill = style.fill
         }
         context.fill(path, with: .color(fill))
+        if !allowsTimelineEditing, !block.segment.isGap {
+            let boundaryWidth = 1 / max(1, displayScale)
+            let boundaryRect = fillRect.insetBy(
+                dx: boundaryWidth / 2,
+                dy: boundaryWidth / 2
+            )
+            if boundaryRect.width > 0, boundaryRect.height > 0 {
+                context.stroke(
+                    Path(boundaryRect),
+                    with: .color(editorInterfaceSettings.palette.inactiveSegmentStroke),
+                    lineWidth: boundaryWidth
+                )
+            }
+        }
         // ui11 parity (review A7): the rasterized path bakes grouped-run
         // separators; the per-block fallback must draw them too or grouped
         // bands flash separator-less until the surface lands.

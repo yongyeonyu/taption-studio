@@ -104,17 +104,27 @@ struct WaveformAbsoluteFrameCoverageTests {
 
     @Test func silentColumnsRemainVisibleThroughTheFinalFrame() {
         let scale: CGFloat = 2
-        let halfHeight = DetailedWaveformLayout.visibleColumnHalfHeight(
+        let bounds = CGRect(x: 0, y: 0, width: 100, height: 40)
+        let silentColumn = DetailedWaveformLayout.symmetricColumnRect(
+            x: 99,
+            width: 1,
             amplitude: 0,
+            in: bounds,
             displayScale: scale
         )
 
-        #expect(abs((halfHeight * 2) - (1 / scale)) < 0.000_001)
-        #expect(
-            DetailedWaveformLayout.visibleColumnHalfHeight(
-                amplitude: 4,
-                displayScale: scale
-            ) == 4
+        #expect(abs(silentColumn.height - (1 / scale)) < 0.000_001)
+        #expect(silentColumn.midY == bounds.midY)
+
+        let audibleColumn = DetailedWaveformLayout.symmetricColumnRect(
+            x: 0,
+            width: 1,
+            amplitude: 4,
+            in: bounds,
+            displayScale: scale
         )
+        #expect(audibleColumn.height == 8)
+        #expect(audibleColumn.midY == bounds.midY)
+        #expect(bounds.midY - audibleColumn.minY == audibleColumn.maxY - bounds.midY)
     }
 }

@@ -548,6 +548,12 @@ enum SubtitleSegmentTrackStaticFillPrimitiveFactory {
         let separatorFillSignature = separatorColor.rgbaDiagnosticsSignature
             + signatureModeSuffix
             + ":group-separator"
+        let subtitleBoundaryColor = UIColor(palette.inactiveSegmentStroke)
+            .resolvedColor(with: traitCollection)
+        let subtitleBoundarySignature = subtitleBoundaryColor.rgbaDiagnosticsSignature
+            + signatureModeSuffix
+            + ":subtitle-boundary"
+        let subtitleBoundaryWidth = 1 / max(1, displayScale)
 
         var primitives: [SegmentTimelineStaticFillPrimitive] = []
         primitives.reserveCapacity(
@@ -585,7 +591,19 @@ enum SubtitleSegmentTrackStaticFillPrimitiveFactory {
                 id: block.id,
                 rect: block.rect,
                 fillColor: fillColor,
-                fillColorSignature: fillColorSignature
+                fillColorSignature: fillColorSignature,
+                strokeColor: block.segment.isGap || allowsTimelineEditing
+                    ? nil
+                    : subtitleBoundaryColor,
+                strokeColorSignature: block.segment.isGap || allowsTimelineEditing
+                    ? nil
+                    : subtitleBoundarySignature,
+                strokeWidth: block.segment.isGap || allowsTimelineEditing
+                    ? 0
+                    : subtitleBoundaryWidth,
+                strokeRect: block.segment.isGap || allowsTimelineEditing
+                    ? nil
+                    : block.rect
             ))
             for separatorX in block.internalSeparatorXs where separatorX.isFinite {
                 primitives.append(
@@ -930,7 +948,11 @@ final class SubtitleTimelineStaticFillSurfaceCache: ObservableObject {
                         id: primitive.id,
                         rect: clippedRect,
                         fillColor: primitive.fillColor,
-                        fillColorSignature: primitive.fillColorSignature
+                        fillColorSignature: primitive.fillColorSignature,
+                        strokeColor: primitive.strokeColor,
+                        strokeColorSignature: primitive.strokeColorSignature,
+                        strokeWidth: primitive.strokeWidth,
+                        strokeRect: primitive.strokeRect
                     )
                 )
             }
@@ -968,7 +990,10 @@ final class SubtitleTimelineStaticFillSurfaceCache: ObservableObject {
                 [
                     primitive.id.uuidString,
                     Self.roundedRectKey(primitive.rect),
-                    primitive.fillColorSignature
+                    primitive.fillColorSignature,
+                    primitive.strokeColorSignature ?? "no-stroke",
+                    String(Int((primitive.strokeWidth * displayScale * 1_000).rounded())),
+                    primitive.strokeRect.map(Self.roundedRectKey) ?? "no-stroke-rect"
                 ].joined(separator: ":")
             }
         )
@@ -1002,6 +1027,17 @@ final class SubtitleTimelineStaticFillSurfaceCache: ObservableObject {
                 .offsetBy(dx: -bounds.minX, dy: -bounds.minY)
                 primitive.fillColor.setFill()
                 context.cgContext.fill(drawRect)
+                if let strokeColor = primitive.strokeColor,
+                   primitive.strokeWidth > 0 {
+                    let halfWidth = primitive.strokeWidth / 2
+                    let strokeRect = (primitive.strokeRect ?? primitive.rect)
+                        .offsetBy(dx: -bounds.minX, dy: -bounds.minY)
+                        .insetBy(dx: halfWidth, dy: halfWidth)
+                    guard strokeRect.width > 0, strokeRect.height > 0 else { continue }
+                    strokeColor.setStroke()
+                    context.cgContext.setLineWidth(primitive.strokeWidth)
+                    context.cgContext.stroke(strokeRect)
+                }
             }
         }
         guard let cgImage = image.cgImage else { return nil }
@@ -1040,6 +1076,9 @@ final class SubtitleTimelineStaticFillSurfaceCache: ObservableObject {
         append(primitives.count, to: &hash)
         for primitive in primitives {
             append(primitive.fillColorSignature, to: &hash)
+            append(primitive.strokeColorSignature ?? "no-stroke", to: &hash)
+            append(Int((primitive.strokeWidth * 1_000).rounded()), to: &hash)
+            append(primitive.strokeRect.map(Self.roundedRectKey) ?? "no-stroke-rect", to: &hash)
         }
         return hash
     }
@@ -1054,6 +1093,12 @@ final class SubtitleTimelineStaticFillSurfaceCache: ObservableObject {
             Self.append(primitive.id, to: &hash)
             Self.appendRoundedRect(primitive.rect, to: &hash)
             Self.append(primitive.fillColorSignature, to: &hash)
+            Self.append(primitive.strokeColorSignature ?? "no-stroke", to: &hash)
+            Self.append(Int((primitive.strokeWidth * 1_000).rounded()), to: &hash)
+            Self.append(
+                primitive.strokeRect.map(Self.roundedRectKey) ?? "no-stroke-rect",
+                to: &hash
+            )
         }
         return ResolutionSignature(
             displayScaleMillis: max(1, Int((displayScale * 1_000).rounded())),

@@ -277,6 +277,7 @@ final class ContentViewModel: ObservableObject {
         var targetFrame: Int
         var preservesExistingSpeechRanges: Bool
         var preservesExistingWaveform: Bool
+        var defersWaveformUntilPlayerReady: Bool
         var startsPlaybackWhenReady: Bool
         var preservingSelectionForEditingOnPlaybackStart: Bool
         var projectOpenTraceContext: ProjectOpenTraceContext?

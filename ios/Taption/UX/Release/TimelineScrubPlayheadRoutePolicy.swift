@@ -62,6 +62,14 @@ enum TimelineScrubPlayheadRoutePolicy {
         isScrubbing: Bool,
         retainedPlayheadPresentationProven: Bool
     ) -> Route {
+        // A direct scrub owns the visible frame while the finger is down. The
+        // retained spine's content translation is playback-driven, so routing a
+        // paused/project-open scrub to that leaf records the input without
+        // invalidating the SwiftUI timeline layout. Keep scrub presentation on
+        // the local state path; release still commits through the model once.
+        if isScrubbing {
+            return .localStateCommit
+        }
         // While interpolating playback the retained render clock owns the
         // per-vsync presentation. The SwiftUI content tree receives only its
         // bounded materialization anchor, so no per-publish @State commit is
@@ -69,11 +77,8 @@ enum TimelineScrubPlayheadRoutePolicy {
         if isInterpolatingPlayback(isActuallyPlaying: isActuallyPlaying, isScrubbing: isScrubbing) {
             return .retainedSpineLeaf
         }
-        // Intermediate scrub-preview / paused publish. The retained CALayer leaf
-        // may own the playhead — skipping the proven @State body invalidation —
-        // ONLY when the spine is live AND its presentation position is
-        // executable-proofed on device. Until then commit to @State so the proven
-        // SwiftUI playhead keeps moving.
+        // A non-scrub paused publish may use the retained leaf once its
+        // presentation path is executable-proofed.
         if renderSpineEnabled && retainedPlayheadPresentationProven {
             return .retainedSpineLeaf
         }

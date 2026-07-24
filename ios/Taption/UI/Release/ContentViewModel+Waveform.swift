@@ -1277,6 +1277,114 @@ extension ContentViewModel {
             }
         }
 
+        /// A restored multi-clip project first prepares the exact composition
+        /// used for playback. Keep its full-media waveform decode behind the
+        /// player-ready and interaction gates so the compact subtitle/clip
+        /// indexes already resident in memory own the first drag.
+        func scheduleNLEMultisourceWaveformReloadAfterPlayerReady(
+            reason: String,
+            cacheKey: String?,
+            asset: AVAsset,
+            preservesExistingSpeechRanges: Bool,
+            preservesExistingWaveform: Bool,
+            generation: Int,
+            projectOpenTraceContext: ProjectOpenTraceContext?
+        ) {
+            deferredWaveformStartTask?.cancel()
+            let placeholderRequestID = waveformRequestID
+            let playerItem = player?.currentItem
+            let gateStartedAt = DispatchTime.now().uptimeNanoseconds
+            logAutomation(
+                "nle_multisource_waveform_reload_deferred",
+                fields: fieldsWithProjectOpenTrace([
+                    "reason": .string(reason),
+                    "generation": .int(generation),
+                    "waveform_request_id": .string(placeholderRequestID.uuidString),
+                    "cache_key": .string(cacheKey ?? ""),
+                    "task_priority": .string("utility"),
+                    "status": .string("waiting_for_player_ready_and_interaction_idle")
+                ], context: projectOpenTraceContext)
+            )
+
+            deferredWaveformStartTask = Task { @MainActor [weak self, weak playerItem] in
+                guard let self else { return }
+                var releaseReason: String?
+                while !Task.isCancelled,
+                      self.waveformRequestID == placeholderRequestID,
+                      self.nleMultisourceCompositionGeneration == generation {
+                    let status: ProjectOpenWaveformGateStatus
+                    if let playerItem {
+                        switch playerItem.status {
+                        case .readyToPlay:
+                            status = .playerReady
+                        case .failed:
+                            status = .playerFailed
+                        case .unknown:
+                            status = .waitingForPlayer
+                        @unknown default:
+                            status = .waitingForPlayer
+                        }
+                    } else {
+                        status = .playerUnavailable
+                    }
+                    let elapsed = DispatchTime.now().uptimeNanoseconds - gateStartedAt
+                    if let reason = ProjectOpenWaveformGatePolicy.releaseReason(
+                        status: status,
+                        elapsedNanoseconds: elapsed
+                    ) {
+                        releaseReason = reason
+                        break
+                    }
+                    try? await Task.sleep(
+                        nanoseconds: ProjectOpenWaveformGatePolicy.pollIntervalNanoseconds
+                    )
+                }
+                guard !Task.isCancelled,
+                      self.waveformRequestID == placeholderRequestID,
+                      self.nleMultisourceCompositionGeneration == generation,
+                      let releaseReason else {
+                    return
+                }
+                if releaseReason == "player_ready" {
+                    try? await Task.sleep(
+                        nanoseconds: ProjectOpenWaveformGatePolicy.postPlayerReadySettleNanoseconds
+                    )
+                }
+                await BackgroundAnalysisInteractionGate.shared.waitUntilInteractionEnds()
+                guard !Task.isCancelled,
+                      self.waveformRequestID == placeholderRequestID,
+                      self.nleMultisourceCompositionGeneration == generation,
+                      self.player?.currentItem === playerItem else {
+                    return
+                }
+
+                let elapsedMS = Int(
+                    (DispatchTime.now().uptimeNanoseconds - gateStartedAt) / 1_000_000
+                )
+                self.deferredWaveformStartTask = nil
+                self.logAutomation(
+                    "nle_multisource_waveform_background_gate_released",
+                    fields: self.fieldsWithProjectOpenTrace([
+                        "reason": .string(reason),
+                        "generation": .int(generation),
+                        "release_reason": .string(releaseReason),
+                        "wait_elapsed_ms": .int(elapsedMS),
+                        "interaction_active": .bool(
+                            BackgroundAnalysisInteractionGate.shared.isInteractionActive
+                        ),
+                        "status": .string("background_start")
+                    ], context: projectOpenTraceContext)
+                )
+                self.reloadWaveformAndSpeechRegionsForNLEMultisourceComposition(
+                    reason: reason,
+                    cacheKey: cacheKey,
+                    assetOverride: asset,
+                    preservesExistingSpeechRanges: preservesExistingSpeechRanges,
+                    preservesExistingWaveform: preservesExistingWaveform
+                )
+            }
+        }
+
         func scheduleWaveformSpeechRegionLoad(
             from asset: AVAsset,
             sourceID: String,

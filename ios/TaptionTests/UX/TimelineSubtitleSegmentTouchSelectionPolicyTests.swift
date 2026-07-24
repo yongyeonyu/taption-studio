@@ -126,10 +126,17 @@ struct TimelineSubtitleSegmentTouchSelectionPolicyTests {
         )
     }
 
-    @Test func segmentTextVisibilityDoesNotDisappearForPhoneOrWideZoom() {
+    @Test func segmentTextVisibilityUsesAISSWidthFloorOnPhoneOrWideZoom() {
+        #expect(
+            !TimelineSubtitleSegmentContentVisibilityPolicy.shouldRenderText(
+                blockDisplayWidth: 2,
+                isTextEditing: false,
+                usesAggressivePhoneSegmentSimplification: true
+            )
+        )
         #expect(
             TimelineSubtitleSegmentContentVisibilityPolicy.shouldRenderText(
-                blockDisplayWidth: 2,
+                blockDisplayWidth: 44,
                 isTextEditing: false,
                 usesAggressivePhoneSegmentSimplification: true
             )

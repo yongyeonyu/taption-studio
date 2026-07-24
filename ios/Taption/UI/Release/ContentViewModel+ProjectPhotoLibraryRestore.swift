@@ -147,6 +147,7 @@ extension ContentViewModel {
             unidentifiedPhotoClipIDRoots: projectLevelPhotoRuntimeClipIDRootsForDirectRestore(
                 expectedIdentifier: requestedIdentifier
             ),
+            defersWaveformUntilPlayerReady: true,
             projectOpenTraceContext: projectOpenTraceContext
         )
         let projectVideoClipCount = nleTimelineClips.filter { clip in
