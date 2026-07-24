@@ -1,8 +1,16 @@
-# Taption 01.04.61 (493)
+# Taption 01.04.62 (494)
 
-- Release app version: `01.04.61`
-- Document version: `01.04.61-ios`
-- App build number: `493`
+- Release app version: `01.04.62`
+- Document version: `01.04.62-ios`
+- App build number: `494`
+
+## NLE clip merge-proposal ownership
+
+- Moves merge, overwrite and covered-clip deletion proposal commits plus their
+  diagnostic field construction into
+  `ContentViewModel+NLEClipMergeProposals.swift`.
+- Preserves source-aware subtitle/VAD remapping, selection, undo/save, exact
+  seek and multisource player rebuild behavior.
 
 ## NLE clip-movement ownership
 
@@ -388,9 +396,13 @@
 
 ## Validation
 
-- The current `01.04.61 (493)` candidate is installed on the connected iPad Pro
+- The current `01.04.62 (494)` candidate is installed on the connected iPad Pro
   12.9-inch (6th generation), iPadOS 26.5.2. Its uncommitted source parent is
-  main commit `4cceb9d405d3850c60e1ff57cc6b1365ac55b1f9`.
+  main commit `4f9dbaec1f9b4e840b13523f5361f75028d2c394`.
+- The physical-iPad clip merge-proposal ownership suite passes `6/6` with no
+  failures or skips. It covers overwrite, covered-clip deletion, subtitle/VAD
+  remapping, undo restoration and merge-proposal eligibility; the result is
+  `ios/Reports/TestResults/nle-clip-merge-proposals-owner-ipad-010462.xcresult`.
 - The physical-iPad clip-movement ownership suite passes `9/9` with no failures
   or skips. It covers adjacent and multi-index movement, direct drag/drop,
   subtitle/VAD remapping, cross-boundary subtitle splitting, undo restoration
