@@ -12,6 +12,12 @@
 - 화면: 최대 `120 Hz`, 가로 `1366 × 1024`
 - fixture: `taption-perf-30m.mp4`, 30분, 자막 1,000개
 - 클립 편집 fixture: 단일 비디오 트랙, 클립 300개, 자막 1,000개
+- 프로젝트 열기 fixture:
+  `How-to-Filter-Your-Ideal-Type-A-Married-Person-s-Guide`, Photos 영상
+  28분 12초, 101,555프레임, 자막 1,000개
+- 프로젝트 열기 비교: `01.04.42 (474)` 기준선 대
+  `01.04.43 (475)` 후보. 후보는 `22062d8c5423a74673e372dbf6e2141bd345b66b`
+  기반 작업 트리에서 측정했다.
 - 주 지표: p95 지연시간. 낮을수록 좋다.
 - 기록 인정 조건:
   - 제품의 scrub 모델 경로와 투영 좌표가 모든 줌 단계에서 단조롭게 이동한다.
@@ -25,8 +31,9 @@
 
 ## 최고 기록과 현재 채택 구현
 
-| 기능 | 현재 채택 알고리즘·함수 | 최고 p95 | 최고 기록 |
+| 기능 | 현재 채택 알고리즘·함수 | 최고 지연·p95 | 최고 기록 |
 | --- | --- | ---: | --- |
+| Photos 기반 대형 프로젝트 열기 | `scheduleProjectOpenWaveformLoadAfterPlayerReady` + `ProjectOpenWaveformGatePolicy`로 AVPlayer 준비를 먼저 끝내고, 파형 추출은 bounded gate 뒤 `.utility` 작업으로 실행 | **플레이어 준비 983 ms** | `01.04.43`; 직전 13,247 ms 대비 92.6% 단축. 프로젝트 셸 94 ms, 자막 retained surface 267 ms, media attach 735 ms |
 | 0~100% 줌 scrub 스케줄링 | 공유 overlay의 retained `CALayer` + `TimelineRenderClock` + `TimelineScrubSeekCoalescer` + 배치 `AutomationLogger` | **4.660 ms** | `01.04.28`, 모델 경로 44/44 단계 PASS. 수치는 input→다음 display-link callback이며 화면 표시 완료 지연이 아님 |
 | 0% 줌 scrub 스케줄링 | 위 공유 retained 플레이헤드 경로 | **4.610 ms** | `01.04.27`; 표시 완료가 아닌 scheduler 기록 |
 | 0~100% 뷰포트 pan 계산 | `SubtitleSegmentMaterializationWindowCache.resolve`의 방향 편향 retained window + `TimelineViewportLayout` | **0.000833 ms** | `01.04.37`; 기존 계산 0.107750 ms 대비 99.227% 단축, window 변경 275→61 |
@@ -49,22 +56,54 @@ fallback을 사용한다.
 
 ## 이번 실행과 직전 결과 비교
 
+### `How-to-Filter` 프로젝트 열기
+
+앱 내부 이벤트는 프로젝트 행 touch-down을 0 ms로 삼는다. XCUI 수치는
+접근성 트리 snapshot 비용까지 포함하므로 앱 이벤트와 같은 지표로 섞지
+않는다.
+
+| 앱 내부 지표 | 직전 `01.04.42` | 이번 `01.04.43` | 판정 |
+| --- | ---: | ---: | --- |
+| 프로젝트 셸/자막 모델 준비 | 별도 FCPXML trace 없음 | 94 ms | FCPXML도 표준 project-open trace에 포함 |
+| 실제 자막 retained surface 첫 rebuild | 205 ms | 267 ms | 62 ms 느림, 여전히 media attach 전에 표시 |
+| Photos media attach 완료 | 685 ms | 735 ms | 50 ms 느림 |
+| AVPlayer ready | 13,247 ms | **983 ms** | **92.6% 단축, 후보 채택** |
+| 파형 추출 시작 | 685 ms, player와 동시 `.userInitiated` | 1,139 ms, player ready 뒤 `.utility` | 첫 프레임 우선; UI를 막지 않는 background lane |
+
+후보 trace는 셸 94 ms → media attach 735 ms → player ready 983 ms →
+파형 시작 1,139 ms 순서를 보였다. 파형 gate는 player failure/unavailable
+또는 5초 timeout에도 fail-open해 파형 자체가 영구 대기하지 않는다.
+
+| XCUI 관측 지표 | 직전 `01.04.42` | 후보 `01.04.43` | 판정 |
+| --- | ---: | ---: | --- |
+| 접근성에서 global canvas 탐지 | 13,472 ms | 13,277 ms | 1.4% 단축 |
+| 접근성에서 subtitle surface 탐지 | 14,495 ms | 14,303 ms | 1.3% 단축 |
+| 첫 드래그 프레임 변경 | 1,662 ms | 1,519 ms | 8.6% 단축 |
+| 탭→재생 프레임 전진 | 20,850 ms | 20,353 ms | 2.4% 단축 |
+| play 요청→프레임 전진 | 1,089 ms | 909 ms | 16.5% 단축 |
+
+XCUI 탐지 지연은 제품 로그의 94~983 ms 준비 시간보다 훨씬 크므로
+“화면이 13초 동안 비어 있었다”는 증거가 아니다. 후보 실행은 물리 iPad
+1/1 PASS였고 캡처에서 영상·자막 블록·내부 텍스트·클립 레인을 확인했다.
+최종 코드 재시도 2회는 iPad Automation Mode 초기화 timeout으로 제품
+본문이 0개 실행되어 별도 인프라 실패로 남긴다.
+
 ### 플레이해드·화면 드래그
 
-직전 결과는 같은 fixture의 `01.04.37` 최종 실행이다.
+직전 결과는 같은 fixture의 `01.04.38` 최종 실행이다.
 
-| 지표 | 직전 `01.04.37` | 이번 `01.04.38` | 판정 |
+| 지표 | 직전 `01.04.38` | 이번 `01.04.43` | 판정 |
 | --- | ---: | ---: | --- |
-| 전체 44단계 worst p95 | 7.890 ms | 8.260 ms | 4.7% 느림, 기존 최고 유지 |
-| 전체 44단계 worst max | 14.230 ms | 8.460 ms | 40.5% 감소, p95 최고는 교체하지 않음 |
-| 0% 줌 worst p95 | 5.550 ms | 5.480 ms | 1.3% 향상, 역대 4.610 ms 유지 |
-| 0% 줌 worst max | 8.110 ms | 8.250 ms | 1.7% 느림 |
-| 뷰포트 candidate p95 | 0.000833 ms | 0.001625 ms | 95.1% 느림, 기존 최고 유지 |
+| 전체 44단계 worst p95 | 8.260 ms | 7.630 ms | 7.6% 향상, 역대 4.660 ms 유지 |
+| 전체 44단계 worst max | 8.460 ms | 8.670 ms | 2.5% 느림 |
+| 0% 줌 worst p95 | 5.480 ms | 7.630 ms | 39.2% 느림, 역대 4.610 ms 유지 |
+| 0% 줌 worst max | 8.250 ms | 8.670 ms | 5.1% 느림 |
+| 뷰포트 candidate p95 | 0.001625 ms | 0.001708 ms | 5.1% 느림, 역대 0.000833 ms 유지 |
 | 모델 scrub 경로 줌 단계 | 44/44 PASS | 44/44 PASS | 실제 touch injection 증거 아님 |
 | 이동/릴리스 프레임 | PASS | PASS | 빈 프레임·단조 위반·릴리스 불일치 0 |
 | 재생 좌표 투영 | centered/non-centered PASS | centered/non-centered PASS | AVPlayer timebase 실행 증거 아님 |
 
-이번 전체 줌 scheduler p95 `8.260 ms`는 120Hz 예산 안이지만, 역대 최고
+이번 전체 줌 scheduler p95 `7.630 ms`는 120Hz 예산 안이지만, 역대 최고
 `4.660 ms`를 이기지 못했으므로 최고 기록을 교체하지 않는다.
 
 위 D3 지연은 `EditingLatencyTierBProbe`가 입력 뒤 다음
@@ -74,28 +113,28 @@ fallback을 사용한다.
 
 ### 자막 편집
 
-직전 결과는 `01.04.37` 자막 성능 최종 실행이다.
+직전 결과는 `01.04.38` 자막 성능 최종 실행이다.
 
-| 기능 | 직전 p95 | 이번 p95 | 결과 |
+| 기능 | 직전 `01.04.38` p95 | 이번 `01.04.43` p95 | 결과 |
 | --- | ---: | ---: | --- |
-| 길이 조정 | 4.242 ms | 4.423 ms | 4.3% 느림, 기존 최고 유지 |
-| 분할 | 7.179 ms | 6.496 ms | 9.5% 향상, 역대 5.447 ms 유지 |
-| 덮치기 | 5.631 ms | 5.695 ms | 1.1% 느림, 기존 최고 유지 |
-| 1개 이동 | 4.656 ms | 4.772 ms | 2.5% 느림, 기존 최고 유지 |
-| 3개 이동 | 4.706 ms | **4.677 ms** | 0.6% 향상, 신기록 |
+| 길이 조정 | 4.423 ms | 4.581 ms | 3.6% 느림, 역대 4.242 ms 유지 |
+| 분할 | 6.496 ms | 7.134 ms | 9.8% 느림, 역대 5.447 ms 유지 |
+| 덮치기 | 5.695 ms | 5.703 ms | 0.1% 느림, 역대 5.631 ms 유지 |
+| 1개 이동 | 4.772 ms | 4.815 ms | 0.9% 느림, 역대 4.656 ms 유지 |
+| 3개 이동 | 4.677 ms | 4.705 ms | 0.6% 느림, 기존 최고 유지 |
 
 모든 항목이 `8.333 ms` 예산을 통과했다.
 
 ### 클립 편집
 
-직전 결과는 `01.04.37` planner-hotpath 실행이다.
+직전 결과는 `01.04.38` planner-hotpath 실행이다.
 
-| 기능 | 직전 p95 | 이번 p95 | 결과 |
+| 기능 | 직전 `01.04.38` p95 | 이번 `01.04.43` p95 | 결과 |
 | --- | ---: | ---: | --- |
-| 트림 + 자막 ripple | 6.696 ms | **5.363 ms** | 19.9% 향상, 신기록 |
-| 컷 + 걸친 자막 분할 | 5.988 ms | **5.798 ms** | 3.2% 향상, 신기록 |
-| 합치기 | 7.480 ms | **6.933 ms** | 7.3% 향상, 신기록 |
-| 이동 + 자막 동반 이동 | 7.884 ms | 7.029 ms | 10.8% 향상, 역대 6.604 ms 유지 |
+| 트림 + 자막 ripple | 5.363 ms | 5.582 ms | 4.1% 느림, 기존 최고 유지 |
+| 컷 + 걸친 자막 분할 | 5.798 ms | 5.850 ms | 0.9% 느림, 기존 최고 유지 |
+| 합치기 | 6.933 ms | 7.197 ms | 3.8% 느림, 기존 최고 유지 |
+| 이동 + 자막 동반 이동 | 7.029 ms | 7.157 ms | 1.8% 느림, 역대 6.604 ms 유지 |
 
 모든 항목이 클립 300개·자막 1,000개에서 topology·자막 프레임 정확성
 검사와 `8.333 ms` 예산을 통과했다. p95는 planner와 자막 remap만
@@ -132,10 +171,18 @@ fallback을 사용한다.
 
 ## 패배한 방법 — 다시 시도하지 말 것
 
+### 프로젝트 열기
+
+| 패배한 방법 | 관측 결과 | 결론 |
+| --- | --- | --- |
+| Photos 기반 28분 영상을 AVPlayer에 연결하는 즉시 같은 asset의 전체 파형 추출을 `.userInitiated`로 시작 | `How-to-Filter`에서 탭→player ready 13,247 ms. 파형은 탭 후 685 ms에 시작해 player 준비와 약 12.6초 동안 경쟁 | player ready를 먼저 통과시키고 파형은 bounded gate 뒤 `.utility`로 실행한다. |
+| 프로젝트 열기 성능을 XCUI 접근성 element 탐지 시간만으로 판정 | 앱 trace는 셸 94 ms·player ready 983 ms였지만 XCUI element 탐지는 13~20초 | 앱 내부 render/media 이벤트와 XCUI snapshot 비용을 분리한다. |
+
 ### 플레이해드·드래그
 
 | 패배한 방법 | 관측 결과 | 결론 |
 | --- | --- | --- |
+| 재생 중앙 고정 정책을 직접 드래그·트림·이동에도 전역 적용 | 첫 full 줌 시도에서 모델 프레임은 바뀌었지만 visible playhead X delta가 0으로 44단계 이동 계약을 위반 | 중앙 고정은 `isPlaybackActive`일 때만 사용한다. 직접 조작은 touch-mapped playhead를 유지한다. |
 | `@Published` 재생 시계가 매 tick 전체 SwiftUI timeline body를 갱신 | p95 642.800 ms, max 767.490 ms, 44/44 단계 실패 | retained `CALayer` spine을 유지한다. |
 | retained spine 없이 SwiftUI 플레이해드만 이동 | body 재평가와 전체 segment tree 재구축이 프레임 예산을 초과 | fallback 비교 외에는 활성화하지 않는다. |
 | preview seek마다 JSON 2개를 encode/append | 비동기화만 했을 때 전체 줌 p95 6.290 ms | hot loop에서는 `TimelineScrubTelemetryAccumulator`에만 누적하고 release 때 1회 요약한다. |
@@ -169,13 +216,29 @@ fallback을 사용한다.
 
 ## 증거 파일
 
+- `How-to-Filter` 기준선 XCUI:
+  `ios/Reports/TestResults/how-to-filter-project-open-baseline-010442.xcresult`
+- `How-to-Filter` 채택 후보 XCUI:
+  `ios/Reports/TestResults/how-to-filter-project-open-candidate-010443.xcresult`
+- `How-to-Filter` 채택 후보 앱 trace:
+  `ios/Reports/Automation/20260724-090311-how-to-filter-open-candidate-010443-latest.jsonl`
+- `How-to-Filter` project-open 분석:
+  `ios/Reports/Automation/20260724-090311-how-to-filter-open-candidate-010443-project-open-summary.json`
 - 이번 전체 줌:
-  `ios/Reports/BetaDeviceTest/20260724T-final-global-drag-010438/beta-device-test.jsonl`
+  `ios/Reports/BetaDeviceTest/20260724T-full-global-drag-010443-r3/beta-device-test.jsonl`
 - 이번 자막 편집:
-  `ios/Reports/BetaDeviceTest/20260724T-final-subtitle-010438/beta-device-test.jsonl`
+  `ios/Reports/BetaDeviceTest/20260724T-full-subtitle-010443/beta-device-test.jsonl`
 - 이번 클립 편집:
-  `ios/Reports/BetaDeviceTest/20260724T-final-clip-010438/beta-device-test.jsonl`
+  `ios/Reports/BetaDeviceTest/20260724T-full-clip-010443/beta-device-test.jsonl`
+- 최종 XCUI Automation Mode 초기화 실패:
+  `ios/Reports/BetaDeviceTest/20260724T-how-to-filter-project-open-final-010443-r2/connected-ipad-taption-ui-tests.json`
 - 직전 전체 줌:
+  `ios/Reports/BetaDeviceTest/20260724T-final-global-drag-010438/beta-device-test.jsonl`
+- 직전 자막 편집:
+  `ios/Reports/BetaDeviceTest/20260724T-final-subtitle-010438/beta-device-test.jsonl`
+- 직전 클립 편집:
+  `ios/Reports/BetaDeviceTest/20260724T-final-clip-010438/beta-device-test.jsonl`
+- 그 이전 전체 줌:
   `ios/Reports/BetaDeviceTest/20260724T-final-global-drag-30m1000-010436/final-global-drag-30m1000-010436.jsonl`
 - 전체 줌 최고 기록:
   `ios/Reports/BetaDeviceTest/20260723T-all-zoom-telemetry-batch-010428/beta-device-test.jsonl`

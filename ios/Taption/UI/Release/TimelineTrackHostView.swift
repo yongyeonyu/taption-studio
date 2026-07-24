@@ -1,5 +1,85 @@
+import Combine
 import SwiftUI
 import UIKit
+
+/// Narrow observable scalar for the retained viewport translation path.
+///
+/// This object is owned and observed only by `TimelineContentTranslationView`;
+/// a render-clock tick therefore updates one transform modifier instead of
+/// invalidating `TimelineViewportCanvas` and rebuilding all segment views.
+@MainActor
+final class TimelineContentTranslationDriver: ObservableObject {
+    @Published private(set) var contentOffsetX: CGFloat
+
+    init(contentOffsetX: CGFloat) {
+        self.contentOffsetX = contentOffsetX.isFinite ? contentOffsetX : 0
+    }
+
+    func apply(_ frameInput: TimelineFrameInput) {
+        setContentOffsetX(frameInput.contentOffsetX)
+    }
+
+    func settle(at contentOffsetX: CGFloat) {
+        setContentOffsetX(contentOffsetX)
+    }
+
+    private func setContentOffsetX(_ contentOffsetX: CGFloat) {
+        guard contentOffsetX.isFinite,
+              abs(contentOffsetX - self.contentOffsetX) > 0.000_1 else {
+            return
+        }
+        self.contentOffsetX = contentOffsetX
+    }
+}
+
+/// Keeps the interactive SwiftUI timeline content intact while isolating the
+/// per-vsync work to one horizontal transform. This is the content counterpart
+/// of the retained playhead layer: the playhead stays centered and the ruler,
+/// waveform, clip and subtitle content all consume the same sampled offset.
+struct TimelineContentTranslationView<Content: View>: View {
+    let renderClock: TimelineRenderClock
+    let restingContentOffsetX: CGFloat
+    let isLiveTranslationActive: Bool
+    let content: Content
+
+    @StateObject private var driver: TimelineContentTranslationDriver
+
+    init(
+        renderClock: TimelineRenderClock,
+        restingContentOffsetX: CGFloat,
+        isLiveTranslationActive: Bool,
+        @ViewBuilder content: () -> Content
+    ) {
+        self.renderClock = renderClock
+        self.restingContentOffsetX = restingContentOffsetX
+        self.isLiveTranslationActive = isLiveTranslationActive
+        self.content = content()
+        _driver = StateObject(
+            wrappedValue: TimelineContentTranslationDriver(
+                contentOffsetX: restingContentOffsetX
+            )
+        )
+    }
+
+    var body: some View {
+        content
+            .offset(x: driver.contentOffsetX)
+            .onAppear {
+                driver.settle(at: restingContentOffsetX)
+                renderClock.setContentTranslationConsumer { [weak driver] _, frameInput in
+                    driver?.apply(frameInput)
+                }
+                renderClock.requestSettlingTick()
+            }
+            .onChange(of: restingContentOffsetX) { _, newOffsetX in
+                guard !isLiveTranslationActive else { return }
+                driver.settle(at: newOffsetX)
+            }
+            .onDisappear {
+                renderClock.setContentTranslationConsumer(nil)
+            }
+    }
+}
 
 /// UIKit-hosted retained-layer surface for engine-backed timeline rendering.
 /// It owns exactly one playhead-line node, moved from one render clock without
@@ -366,7 +446,8 @@ final class TimelineTrackHostUIView: UIView {
                 "fixed_center_playhead_enabled": .bool(
                     FixedCenterPlayheadScrollPolicy.usesFixedCenter(
                         contentWidth: frameInput.contentWidth,
-                        viewportWidth: frameInput.viewportWidth
+                        viewportWidth: frameInput.viewportWidth,
+                        isPlaybackActive: frameInput.isPlaying
                     )
                 ),
                 "content_offset_x": .double(Double(frameInput.contentOffsetX)),

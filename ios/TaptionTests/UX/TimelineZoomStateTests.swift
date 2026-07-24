@@ -423,6 +423,76 @@ struct TimelineZoomStateTests {
         ) == false)
     }
 
+    @Test func fixedCenterPlaybackRefreshesMaterializedContentEveryHalfViewport() {
+        let totalFrames = 101_555
+        let viewportWidth: CGFloat = 1_824
+        let contentWidth: CGFloat = viewportWidth * 240
+        let interval = TimelinePlaybackContentWindowRefreshPolicy.frameInterval(
+            totalFrames: totalFrames,
+            contentWidth: contentWidth,
+            viewportWidth: viewportWidth
+        )
+
+        #expect(interval == 212)
+        #expect(!TimelinePlaybackContentWindowRefreshPolicy.shouldRefresh(
+            currentFrame: 6_876,
+            anchorFrame: 6_665,
+            totalFrames: totalFrames,
+            contentWidth: contentWidth,
+            viewportWidth: viewportWidth,
+            usesFixedCenterPlayhead: true
+        ))
+        #expect(TimelinePlaybackContentWindowRefreshPolicy.shouldRefresh(
+            currentFrame: 6_877,
+            anchorFrame: 6_665,
+            totalFrames: totalFrames,
+            contentWidth: contentWidth,
+            viewportWidth: viewportWidth,
+            usesFixedCenterPlayhead: true
+        ))
+        #expect(TimelinePlaybackContentWindowRefreshPolicy.shouldRefresh(
+            currentFrame: 6_453,
+            anchorFrame: 6_665,
+            totalFrames: totalFrames,
+            contentWidth: contentWidth,
+            viewportWidth: viewportWidth,
+            usesFixedCenterPlayhead: true
+        ))
+    }
+
+    @Test func movingPlayheadRegressionPathDoesNotRequestContentWindowRefresh() {
+        #expect(!TimelinePlaybackContentWindowRefreshPolicy.shouldRefresh(
+            currentFrame: 900,
+            anchorFrame: 0,
+            totalFrames: 10_000,
+            contentWidth: 10_000,
+            viewportWidth: 1_000,
+            usesFixedCenterPlayhead: false
+        ))
+    }
+
+    @Test func retainedPlaybackContentLayoutUsesBoundedMaterializationAnchor() {
+        #expect(TimelinePlaybackContentLayoutFramePolicy.resolve(
+            localMaterializationFrame: 6_700,
+            legacyInterpolatedFrame: 5_591,
+            isActuallyPlaying: true,
+            isScrubbing: false,
+            renderSpineEnabled: true,
+            retainedPlayheadPresentationProven: true
+        ) == 6_700)
+    }
+
+    @Test func fallbackPlaybackContentLayoutKeepsLegacyInterpolatedFrame() {
+        #expect(TimelinePlaybackContentLayoutFramePolicy.resolve(
+            localMaterializationFrame: 6_700,
+            legacyInterpolatedFrame: 6_712.5,
+            isActuallyPlaying: true,
+            isScrubbing: false,
+            renderSpineEnabled: false,
+            retainedPlayheadPresentationProven: true
+        ) == 6_712.5)
+    }
+
     @Test func overscanWindowPrecomputesThreeViewportsAroundVisible() {
         // 100..<200 visible on a 1000-frame timeline: one viewport of overscan on
         // each side (span 100) → retained 0? no, 100-100=0..300.

@@ -93,13 +93,40 @@ For trim, drag, pinch, keyboard, playback or performance work, retain a
 recording or current app log that shows the requested behavior. Synthetic XCUI
 and direct owner-finger proof are separate results.
 
+### Absolute timeline synchronization contract
+
+This contract applies without exception in normal mode and in edit mode with
+either the software keyboard or an external keyboard:
+
+- During playback, the complete center playhead—handle and full-height
+  clip-to-subtitle tail—remains fixed. Ruler, waveform, clip segments and
+  subtitle segments move together underneath as one timeline from the same
+  AVPlayer timebase and exact frame-to-X transform.
+- Every touch-navigation-widget drag input updates the video preview, waveform,
+  clip segments, subtitle segments and active subtitle editor to the same exact
+  frame in the same interaction update. The subtitle and clip containing that
+  frame are highlighted immediately. Waiting for touch release to synchronize
+  any surface is a failure.
+- At every playback time, every subtitle entering the visible main timeline
+  keeps both its segment block and its internal text. A populated subtitle
+  list, video burn-in/preview or global overview does not substitute for this
+  proof. Any blank or textless main-track interval while a timed cue exists is
+  a failure.
+
 For timeline scrub performance, test every supported zoom-button step in both
-directions. Each scale must prove that direct touch changes the visible
-playhead X monotonically, commits the exact release frame and does not fall
-back to fixed-center content translation. On a 120 Hz device, input-to-visible
-playhead p95 must be at most `8.333 ms`; report display-interval drops
-separately instead of converting a p95 pass into a zero-drop claim. Run
-AVPlayer playback separately and prove that its playhead still advances.
+directions. At every scale, AVPlayer playback must keep the green playhead
+handle and its full-height tail on one fixed center X while the ruler, waveform,
+clip and subtitle content move monotonically underneath via one frame-to-X
+transform. Separately, direct timeline touch must change the visible playhead
+and all synchronized surfaces in the same interaction update and commit the
+exact release frame. On a 120 Hz device, input-to-visible movement p95 must be
+at most `8.333 ms`; report display-interval drops separately instead of
+converting a p95 pass into a zero-drop claim.
+
+Long-form playback must also cross more than two initial viewport widths. Use
+the physical `How-to-Filter-Your-Ideal-Type-A-Married-Person-s-Guide` project
+as the current candidate and prove the absolute subtitle block/text contract
+continues after repeated materialization-window refreshes.
 
 ## Current log diagnosis
 

@@ -79,40 +79,49 @@ struct FixedCenterPlayheadScrollPolicyTests {
         #expect(abs(time - 4) < 0.0001)
     }
 
-    @Test func directTouchPlayheadIsProductDefault() {
-        // Owner-approved 2026-07-23: fixed-center remains an internal A/B
-        // override only; shipped direct touch moves the visible playhead.
-        #expect(FixedCenterPlayheadScrollPolicy.defaultIsEnabled == false)
-        #expect(FixedCenterPlayheadScrollPolicy.isEnabled == false)
+    @Test func fixedCenterPlaybackIsProductDefault() {
+        // Owner-approved 2026-07-24: playback keeps one centered playhead while
+        // direct manipulation remains touch-mapped.
+        #expect(FixedCenterPlayheadScrollPolicy.defaultIsEnabled)
+        #expect(FixedCenterPlayheadScrollPolicy.isEnabled)
     }
 
-    @Test func shippedPolicyNeverFixesCenterAtAnyZoom() {
-        #expect(!FixedCenterPlayheadScrollPolicy.usesFixedCenter(
+    @Test func shippedPolicyFixesCenterOnlyDuringPlaybackAtEveryZoom() {
+        #expect(FixedCenterPlayheadScrollPolicy.usesFixedCenter(
             contentWidth: 1_000,
-            viewportWidth: 1_000
+            viewportWidth: 1_000,
+            isPlaybackActive: true
         ))
-        #expect(!FixedCenterPlayheadScrollPolicy.usesFixedCenter(
+        #expect(FixedCenterPlayheadScrollPolicy.usesFixedCenter(
             contentWidth: 999.9,
-            viewportWidth: 1_000
+            viewportWidth: 1_000,
+            isPlaybackActive: true
+        ))
+        #expect(FixedCenterPlayheadScrollPolicy.usesFixedCenter(
+            contentWidth: 1_500,
+            viewportWidth: 1_000,
+            isPlaybackActive: true
         ))
         #expect(!FixedCenterPlayheadScrollPolicy.usesFixedCenter(
             contentWidth: 1_500,
-            viewportWidth: 1_000
+            viewportWidth: 1_000,
+            isPlaybackActive: false
         ))
     }
 
-    @Test func fitToViewMovesPlayheadAcrossTimelineByDefault() {
+    @Test func fitToViewKeepsPlayheadCenteredAndMovesContent() {
         let layout = TimelineViewportLayout.make(
             viewportWidth: 1_000,
             currentFrame: 250,
             totalFrames: 1_000,
             zoomState: TimelineZoomState(scale: TimelineZoomState.fitScale),
-            viewportState: TimelineViewportState(contentOffsetX: -500)
+            viewportState: TimelineViewportState(contentOffsetX: -500),
+            usesFixedCenterPlayhead: true
         )
 
         #expect(layout.contentWidth == 1_000)
-        #expect(layout.contentOffsetX == 0)
-        #expect(layout.playheadScreenX == 250)
+        #expect(layout.contentOffsetX == 250)
+        #expect(layout.playheadScreenX == 500)
         #expect(layout.isPlayheadVisible)
     }
 
@@ -133,8 +142,6 @@ struct FixedCenterPlayheadScrollPolicyTests {
     }
 
     @Test func viewportLayoutMovesPlayheadAtZoomedScaleByDefault() {
-        // Default product path keeps an already-visible viewport transform and
-        // moves the playhead to its exact frame X.
         let layout = TimelineViewportLayout.make(
             viewportWidth: 1_000,
             currentFrame: 250,
@@ -172,7 +179,7 @@ struct FixedCenterPlayheadScrollPolicyTests {
         #expect(layout.contentOffsetX == -3_036)
     }
 
-    @Test func zoomedDirectTouchKeepsPlayheadAtExactTouchMappedX() {
+    @Test func zoomedDirectTouchMovesPlayheadAtExactTouchMappedX() {
         let viewportState = TimelineViewportState(contentOffsetX: -500)
         let first = TimelineViewportLayout.make(
             viewportWidth: 1_000,
@@ -193,12 +200,11 @@ struct FixedCenterPlayheadScrollPolicyTests {
 
         #expect(first.playheadScreenX == 500)
         #expect(second.playheadScreenX == 1_000)
-        #expect(first.contentOffsetX == second.contentOffsetX)
+        #expect(first.contentOffsetX == -500)
+        #expect(second.contentOffsetX == -500)
     }
 
     @Test func fitZoomMovesPlayheadAcrossTimelineByDefault() {
-        // At displayed 0% the whole timeline is already visible, so dragging
-        // maps directly to the fitted timeline and moves the playhead itself.
         let layout = TimelineViewportLayout.make(
             viewportWidth: 1_000,
             currentFrame: 300,

@@ -2054,7 +2054,8 @@ extension ContentViewModel {
                 let productFixedCenterPlayheadEnabled =
                     FixedCenterPlayheadScrollPolicy.usesFixedCenter(
                         contentWidth: proofContentWidth,
-                        viewportWidth: viewportWidth
+                        viewportWidth: viewportWidth,
+                        isPlaybackActive: false
                     )
                 if !productFixedCenterPlayheadEnabled {
                     directTouchScaleCount += 1

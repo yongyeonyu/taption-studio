@@ -7,10 +7,11 @@ import Foundation
 /// translates under that fixed playhead, so waveform, subtitle track, ruler,
 /// and retained render-spine consumers can share one center-derived offset.
 nonisolated enum FixedCenterPlayheadScrollPolicy {
-    /// Owner-approved 2026-07-23: direct touch must move the visible playhead
-    /// at every zoom level. Fixed-center pan-as-scrub remains only as an
-    /// internal launch-time A/B override; it is no longer shipped behavior.
-    nonisolated static let defaultIsEnabled = false
+    /// Owner-approved 2026-07-24: the playhead is one fixed-center object during
+    /// playback at every zoom level. Direct manipulation remains touch-mapped:
+    /// the visible playhead moves with the requested frame while every timeline
+    /// lane stays frame-synchronized.
+    nonisolated static let defaultIsEnabled = true
 
     nonisolated static let isEnabled: Bool = {
         guard let rawValue = getenv("AISS_FIXED_CENTER_PLAYHEAD") else {
@@ -26,19 +27,21 @@ nonisolated enum FixedCenterPlayheadScrollPolicy {
         }
     }()
 
-    /// The shipped path returns false at every zoom. The geometry check remains
-    /// for the explicit A/B override so legacy fixed-center behavior can never
-    /// accidentally activate merely because the timeline is wider.
+    /// Fixed-center is valid at every zoom, including fit-to-view. At the media
+    /// head and tail the required leading/trailing blank canvas is intentional:
+    /// it keeps the playhead centered while timeline content flows underneath.
     static func usesFixedCenter(
         contentWidth: CGFloat,
-        viewportWidth: CGFloat
+        viewportWidth: CGFloat,
+        isPlaybackActive: Bool
     ) -> Bool {
         guard isEnabled,
+              isPlaybackActive,
               contentWidth.isFinite,
               viewportWidth.isFinite else {
             return false
         }
-        return max(1, contentWidth) > max(1, viewportWidth) + 0.5
+        return contentWidth > 0 && viewportWidth > 0
     }
 
     static func playheadX(viewportWidth: CGFloat) -> CGFloat {

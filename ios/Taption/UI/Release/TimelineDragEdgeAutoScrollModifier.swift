@@ -82,7 +82,8 @@ struct TimelineDragEdgeAutoScrollModifier: ViewModifier {
             let navigationMode: String
             if FixedCenterPlayheadScrollPolicy.usesFixedCenter(
                 contentWidth: layout.contentWidth,
-                viewportWidth: layout.viewportWidth
+                viewportWidth: layout.viewportWidth,
+                isPlaybackActive: false
             ),
                let onFixedCenterFrameNudge {
                 let currentFrame = layout.frame(

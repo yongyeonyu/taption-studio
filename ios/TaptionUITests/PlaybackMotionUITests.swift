@@ -58,9 +58,28 @@ final class PlaybackMotionUITests: XCTestCase {
         let editorReady = app.descendants(matching: .any)["panel.global_canvas"].firstMatch
         XCTAssertTrue(editorReady.waitForExistence(timeout: 15), "Editor not ready: panel.global_canvas missing")
 
-        // Live playhead-frame seam: renders "F <currentFrame> / <totalFrames>".
-        let frameLabel = app.descendants(matching: .any)["label.video.frame"].firstMatch
-        XCTAssertTrue(frameLabel.waitForExistence(timeout: 8), "Missing label.video.frame playhead seam")
+        // Live playhead-frame seam: current compact layouts expose the
+        // "F <currentFrame> / <totalFrames>" child inside the identified
+        // time/frame widget, while older layouts expose label.video.frame.
+        let identifiedFrameLabel = app.descendants(matching: .any)["label.video.frame"].firstMatch
+        let compactFrameLabel = app.staticTexts.matching(
+            NSPredicate(format: "label MATCHES %@", "F [0-9]+ / [0-9]+")
+        ).firstMatch
+        let frameLabel: XCUIElement
+        if identifiedFrameLabel.waitForExistence(timeout: 2) {
+            frameLabel = identifiedFrameLabel
+        } else {
+            frameLabel = compactFrameLabel
+        }
+        XCTAssertTrue(frameLabel.waitForExistence(timeout: 8), "Missing current frame playhead seam")
+
+        let timelineProjection = app.descendants(matching: .any)[
+            "diagnostic.timeline_projection.waveform_panel"
+        ].firstMatch
+        XCTAssertTrue(
+            timelineProjection.waitForExistence(timeout: 8),
+            "Missing waveform timeline projection seam"
+        )
 
         let playButton = app.descendants(matching: .any)["button.video.playPause"].firstMatch
         XCTAssertTrue(playButton.waitForExistence(timeout: 5), "Missing play button")
@@ -73,12 +92,20 @@ final class PlaybackMotionUITests: XCTestCase {
 
         // Sample the live playhead frame over time to build the motion series.
         var samples: [(t: TimeInterval, frame: Int)] = []
+        var projectionSamples: [(offsetX: Double, playheadX: Double, frameCurrentX: Double)] = []
         let startUptime = ProcessInfo.processInfo.systemUptime
         for _ in 0..<sampleCount {
             RunLoop.current.run(until: Date().addingTimeInterval(sampleIntervalSeconds))
             let t = ProcessInfo.processInfo.systemUptime - startUptime
             if let frame = parseFrame(frameLabel.label) {
                 samples.append((t: t, frame: frame))
+            }
+            if let offsetX = projectionValue("offset", in: timelineProjection.label),
+               let playheadX = projectionValue("playhead", in: timelineProjection.label),
+               let frameCurrentX = projectionValue("frameCurrent", in: timelineProjection.label) {
+                projectionSamples.append(
+                    (offsetX: offsetX, playheadX: playheadX, frameCurrentX: frameCurrentX)
+                )
             }
         }
 
@@ -108,6 +135,36 @@ final class PlaybackMotionUITests: XCTestCase {
             XCTFail("No playhead frame samples captured")
         }
 
+        XCTAssertGreaterThanOrEqual(
+            projectionSamples.count,
+            sampleCount - 2,
+            "Too few timeline projection samples captured"
+        )
+        if let firstProjection = projectionSamples.first,
+           let lastProjection = projectionSamples.last {
+            XCTAssertLessThan(
+                lastProjection.offsetX,
+                firstProjection.offsetX - 1,
+                "Timeline content did not flow left during forward playback: \(projectionSamples)"
+            )
+            for projection in projectionSamples {
+                XCTAssertEqual(
+                    projection.playheadX,
+                    firstProjection.playheadX,
+                    accuracy: 0.5,
+                    "Green playhead X moved instead of remaining fixed: \(projectionSamples)"
+                )
+                XCTAssertEqual(
+                    projection.frameCurrentX,
+                    projection.playheadX,
+                    accuracy: 0.5,
+                    "Current clip/subtitle projection detached from the fixed playhead: \(projectionSamples)"
+                )
+            }
+        } else {
+            XCTFail("No timeline projection samples captured")
+        }
+
         // Responsiveness proof: while playing the transport control reads the
         // pause glyph "||" (or "Pause"). Tapping it must flip to the play glyph
         // "▶" (or "Play") — proving the UI is live, not frozen. If the app were
@@ -128,6 +185,223 @@ final class PlaybackMotionUITests: XCTestCase {
         try writeMotionSeries(samples)
     }
 
+    /// Physical-device latency contract for the owner's exact long-form
+    /// project. Always leaves the current editor, reopens How-to-Filter from
+    /// Recent, drags as soon as the shell exists, then requests playback. The
+    /// observation attachment gives the same tap-origin metrics to baseline and
+    /// candidate runs; screenshots keep video/subtitle visibility as a separate
+    /// visual gate.
+    @MainActor
+    func testHowToFilterProjectOpenIsImmediatelyInteractive() throws {
+        let app = launchDeviceProject()
+        let filename = app.descendants(matching: .any)["label.video.filename"].firstMatch
+        if filename.waitForExistence(timeout: 8) {
+            let exit = app.descendants(matching: .any)["button.exit"].firstMatch
+            XCTAssertTrue(exit.waitForExistence(timeout: 5), "Could not leave the current editor")
+            exit.tap()
+        }
+
+        let recentCandidate = matchingHowToFilterButton(
+            in: app,
+            identifierPrefix: "button.recent_project."
+        )
+        XCTAssertTrue(
+            recentCandidate.waitForExistence(timeout: 10),
+            "Physical How-to-Filter project is absent from Recent"
+        )
+        let tapStarted = ProcessInfo.processInfo.systemUptime
+        recentCandidate.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+
+        let globalCanvas = app.descendants(matching: .any)["panel.global_canvas"].firstMatch
+        XCTAssertTrue(globalCanvas.waitForExistence(timeout: 8), "Project shell did not become interactive")
+        let shellMS = elapsedMilliseconds(since: tapStarted)
+
+        let subtitleSurface = app.descendants(matching: .any)[
+            "timeline.surface.subtitle_frame_track"
+        ].firstMatch
+        XCTAssertTrue(
+            subtitleSurface.waitForExistence(timeout: 5),
+            "Main subtitle timeline did not paint after project open"
+        )
+        let subtitleMS = elapsedMilliseconds(since: tapStarted)
+
+        XCTAssertTrue(filename.waitForExistence(timeout: 5), "Video filename did not appear")
+        XCTAssertTrue(
+            normalized(filename.label).contains("how to filter"),
+            "Wrong physical project opened: \(filename.label)"
+        )
+        let frameLabel = app.staticTexts.matching(
+            NSPredicate(format: "label MATCHES %@", "F [0-9]+ / [0-9]+")
+        ).firstMatch
+        XCTAssertTrue(frameLabel.waitForExistence(timeout: 5), "Video frame label did not appear")
+        let initialFrame = parseFrame(frameLabel.label) ?? 0
+        attach(XCUIScreen.main.screenshot(), named: "how-to-filter-open-shell")
+
+        let dragStarted = ProcessInfo.processInfo.systemUptime
+        let dragStart = globalCanvas.coordinate(withNormalizedOffset: CGVector(dx: 0.48, dy: 0.5))
+        let dragEnd = globalCanvas.coordinate(withNormalizedOffset: CGVector(dx: 0.56, dy: 0.5))
+        dragStart.press(forDuration: 0.05, thenDragTo: dragEnd)
+        let dragDeadline = Date().addingTimeInterval(3)
+        var draggedFrame = parseFrame(frameLabel.label) ?? initialFrame
+        while Date() < dragDeadline, draggedFrame == initialFrame {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.02))
+            draggedFrame = parseFrame(frameLabel.label) ?? draggedFrame
+        }
+        let dragResponseMS = elapsedMilliseconds(since: dragStarted)
+        XCTAssertNotEqual(
+            draggedFrame,
+            initialFrame,
+            "Immediate post-open drag did not change the frame"
+        )
+
+        let playButton = app.descendants(matching: .any)["button.video.playPause"].firstMatch
+        XCTAssertTrue(playButton.waitForExistence(timeout: 3), "Play button did not appear")
+        let playbackRequestStarted = ProcessInfo.processInfo.systemUptime
+        playButton.tap()
+        let playableDeadline = Date().addingTimeInterval(25)
+        var playableFrame = parseFrame(frameLabel.label) ?? draggedFrame
+        while Date() < playableDeadline, playableFrame <= draggedFrame {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+            playableFrame = parseFrame(frameLabel.label) ?? playableFrame
+        }
+        let playbackResponseMS = elapsedMilliseconds(since: playbackRequestStarted)
+        let tapToPlayableMS = elapsedMilliseconds(since: tapStarted)
+        XCTAssertGreaterThan(
+            playableFrame,
+            draggedFrame,
+            "Video did not become playable after opening the physical project"
+        )
+        attach(XCUIScreen.main.screenshot(), named: "how-to-filter-open-playable")
+
+        let observation = XCTAttachment(
+            string: [
+                "project=How-to-Filter-Your-Ideal-Type-A-Married-Person-s-Guide",
+                "tap_to_shell_ms=\(shellMS)",
+                "tap_to_subtitle_surface_ms=\(subtitleMS)",
+                "drag_response_ms=\(dragResponseMS)",
+                "tap_to_video_playable_ms=\(tapToPlayableMS)",
+                "playback_request_to_advance_ms=\(playbackResponseMS)",
+                "initial_frame=\(initialFrame)",
+                "dragged_frame=\(draggedFrame)",
+                "playable_frame=\(playableFrame)"
+            ].joined(separator: "\n")
+        )
+        observation.name = "how-to-filter-project-open-latency"
+        observation.lifetime = .keepAlways
+        add(observation)
+
+        // Keep the real project open and playing long enough for the deferred
+        // utility waveform lane to finish. The latency values above are frozen
+        // before this wait, so background-completion proof cannot contaminate
+        // the project-open measurements.
+        RunLoop.current.run(until: Date().addingTimeInterval(10))
+        attach(XCUIScreen.main.screenshot(), named: "how-to-filter-open-background-settled")
+    }
+
+    /// Long-form physical-device regression for the project reported by the
+    /// owner. The former retained-spine route moved prepared subtitle content
+    /// until its initial window was exhausted, leaving the main subtitle lane
+    /// blank after roughly two viewports even though list/video/overview
+    /// subtitles still existed.
+    @MainActor
+    func testHowToFilterPlaybackKeepsSubtitleSegmentsAndTextVisible() throws {
+        let app = launchDeviceProject()
+        try openHowToFilterProject(in: app)
+
+        let filename = app.descendants(matching: .any)["label.video.filename"].firstMatch
+        XCTAssertTrue(filename.waitForExistence(timeout: 30), "How-to-Filter video filename did not load")
+        XCTAssertTrue(
+            normalized(filename.label).contains("how to filter"),
+            "Wrong physical test candidate loaded: \(filename.label)"
+        )
+
+        let globalCanvas = app.descendants(matching: .any)["panel.global_canvas"].firstMatch
+        let subtitleSurface = app.descendants(matching: .any)[
+            "timeline.surface.subtitle_frame_track"
+        ].firstMatch
+        XCTAssertTrue(globalCanvas.waitForExistence(timeout: 20), "Missing global canvas")
+        XCTAssertTrue(subtitleSurface.waitForExistence(timeout: 20), "Missing main subtitle timeline surface")
+        let frameLabel = app.staticTexts.matching(
+            NSPredicate(format: "label MATCHES %@", "F [0-9]+ / [0-9]+")
+        ).firstMatch
+        XCTAssertTrue(frameLabel.waitForExistence(timeout: 8), "Missing live playback frame label")
+
+        // Seek just before the owner's captured failure region (~01:34 of
+        // 28:12). Playback below then crosses more than two visible viewports.
+        let seekStart = globalCanvas.coordinate(withNormalizedOffset: CGVector(dx: 0.025, dy: 0.5))
+        let seekEnd = globalCanvas.coordinate(withNormalizedOffset: CGVector(dx: 0.055, dy: 0.5))
+        seekStart.press(forDuration: 0.05, thenDragTo: seekEnd)
+        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+
+        let soughtFrame = globalCanvasFrame(globalCanvas)
+        let soughtPlaybackFrame = parseFrame(frameLabel.label)
+        XCTAssertGreaterThan(
+            soughtFrame ?? 0,
+            4_500,
+            "Global-canvas seek did not reach the long-form regression region: \(globalCanvas.value ?? "")"
+        )
+        attach(XCUIScreen.main.screenshot(), named: "how-to-filter-after-seek")
+
+        let playButton = app.descendants(matching: .any)["button.video.playPause"].firstMatch
+        XCTAssertTrue(playButton.waitForExistence(timeout: 8), "Missing play button")
+        playButton.tap()
+        XCTAssertTrue(
+            waitForLabel(playButton, equalsAny: ["||", "Pause"], timeout: 3),
+            "How-to-Filter playback did not start"
+        )
+
+        // Do not enumerate the full accessibility tree while the player runs:
+        // a physical 1,000-cue project can spend several seconds snapshotting
+        // it, making separately read active/tile values represent different
+        // playback moments. Preserve real playing-state screenshots instead.
+        for checkpoint in [9, 18, 27] {
+            RunLoop.current.run(until: Date().addingTimeInterval(9))
+            XCTAssertTrue(
+                waitForLabel(playButton, equalsAny: ["||", "Pause"], timeout: 1),
+                "Playback stopped before the \(checkpoint)-second checkpoint"
+            )
+            attach(
+                XCUIScreen.main.screenshot(),
+                named: "how-to-filter-playback-\(checkpoint)s"
+            )
+        }
+
+        let finalFrame = parseFrame(frameLabel.label)
+        playButton.tap()
+        XCTAssertTrue(
+            waitForLabel(playButton, equalsAny: ["▶", "▶︎", "Play"], timeout: 3),
+            "Playback did not pause for a same-frame subtitle comparison"
+        )
+
+        let activeSubtitle = app.descendants(matching: .any)[
+            "video_player.active_subtitle"
+        ].firstMatch
+        XCTAssertTrue(activeSubtitle.waitForExistence(timeout: 5), "No active subtitle at the final checkpoint")
+        let activeText = activeSubtitle.label
+        XCTAssertFalse(normalized(activeText).isEmpty, "Final active subtitle text is empty")
+
+        let matchingTile = app.descendants(matching: .any).matching(
+            NSPredicate(
+                format: "identifier BEGINSWITH %@ AND value CONTAINS %@",
+                "tile.subtitle_segment.",
+                activeText
+            )
+        ).firstMatch
+        XCTAssertTrue(
+            matchingTile.waitForExistence(timeout: 8),
+            "Final active subtitle text is absent from the main subtitle lane: \(activeText)"
+        )
+        XCTAssertTrue(
+            matchingTile.frame.intersects(subtitleSurface.frame),
+            "Final active subtitle segment exists outside the visible main lane: \(matchingTile.frame)"
+        )
+        XCTAssertGreaterThan(
+            finalFrame ?? 0,
+            (soughtPlaybackFrame ?? 0) + 1_000,
+            "Playback did not cross the required long-form window: \(soughtPlaybackFrame ?? -1) -> \(finalFrame ?? -1)"
+        )
+    }
+
     // MARK: - Helpers
 
     private func launchFixture() -> XCUIApplication {
@@ -145,10 +419,105 @@ final class PlaybackMotionUITests: XCTestCase {
         return app
     }
 
+    private func launchDeviceProject() -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchEnvironment["AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT"] = "1"
+        app.launchEnvironment["AISS_APP_CHANNEL"] = "internal"
+        app.launchArguments.append(contentsOf: ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"])
+        installSystemDialogAllowMonitor()
+        app.launch()
+        return app
+    }
+
+    private func openHowToFilterProject(in app: XCUIApplication) throws {
+        let filename = app.descendants(matching: .any)["label.video.filename"].firstMatch
+        if filename.waitForExistence(timeout: 8),
+           normalized(filename.label).contains("how to filter") {
+            return
+        }
+
+        if filename.exists {
+            let exit = app.descendants(matching: .any)["button.exit"].firstMatch
+            XCTAssertTrue(exit.waitForExistence(timeout: 5), "Could not leave the currently loaded project")
+            exit.tap()
+        }
+
+        let recentCandidate = matchingHowToFilterButton(
+            in: app,
+            identifierPrefix: "button.recent_project."
+        )
+        if recentCandidate.waitForExistence(timeout: 8) {
+            recentCandidate.tap()
+        } else {
+            let projectMenu = app.descendants(matching: .any)["button.project_menu"].firstMatch
+            XCTAssertTrue(projectMenu.waitForExistence(timeout: 8), "Missing Project menu")
+            projectMenu.tap()
+            let browser = app.descendants(matching: .any)["sheet.project_browser"].firstMatch
+            XCTAssertTrue(browser.waitForExistence(timeout: 8), "Project browser did not open")
+            let managedCandidate = matchingHowToFilterButton(
+                in: app,
+                identifierPrefix: "button.project_browser."
+            )
+            XCTAssertTrue(
+                managedCandidate.waitForExistence(timeout: 8),
+                "Physical How-to-Filter project is absent from the project browser"
+            )
+            managedCandidate.tap()
+        }
+
+        XCTAssertTrue(
+            filename.waitForExistence(timeout: 30),
+            "Physical How-to-Filter project did not finish opening"
+        )
+    }
+
+    private func matchingHowToFilterButton(
+        in app: XCUIApplication,
+        identifierPrefix: String
+    ) -> XCUIElement {
+        app.buttons.matching(
+            NSPredicate(
+                format: "identifier BEGINSWITH %@ AND (label CONTAINS[c] %@ OR label CONTAINS[c] %@)",
+                identifierPrefix,
+                "How-to-Filter",
+                "How to Filter"
+            )
+        ).firstMatch
+    }
+
+    private func globalCanvasFrame(_ globalCanvas: XCUIElement) -> Int? {
+        let text = (globalCanvas.value as? String) ?? ""
+        guard let range = text.range(
+            of: #"frame\s+([0-9]+)"#,
+            options: .regularExpression
+        ) else {
+            return nil
+        }
+        return Int(text[range].filter(\.isNumber))
+    }
+
+    private func normalized(_ value: String) -> String {
+        value
+            .lowercased()
+            .split(whereSeparator: \.isWhitespace)
+            .joined(separator: " ")
+    }
+
     /// Extracts the leading integer from a "F <currentFrame> / <totalFrames>" label.
     private func parseFrame(_ label: String) -> Int? {
         let digits = label.drop { !$0.isNumber }.prefix { $0.isNumber }
         return Int(digits)
+    }
+
+    private func elapsedMilliseconds(since started: TimeInterval) -> Int {
+        max(0, Int(((ProcessInfo.processInfo.systemUptime - started) * 1_000).rounded()))
+    }
+
+    private func projectionValue(_ key: String, in label: String) -> Double? {
+        guard let keyRange = label.range(of: "\(key)=") else { return nil }
+        let suffix = label[keyRange.upperBound...]
+        let valueText = suffix.prefix { $0 != ";" && !$0.isWhitespace }
+        return Double(valueText)
     }
 
     private func waitForLabel(

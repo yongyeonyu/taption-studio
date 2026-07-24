@@ -62,9 +62,10 @@ enum TimelineScrubPlayheadRoutePolicy {
         isScrubbing: Bool,
         retainedPlayheadPresentationProven: Bool
     ) -> Route {
-        // While interpolating playback the interpolated render clock owns the
-        // frame (its @Published interpolatedTime drives renderFrame), so no
-        // per-publish @State commit is needed regardless of flag.
+        // While interpolating playback the retained render clock owns the
+        // per-vsync presentation. The SwiftUI content tree receives only its
+        // bounded materialization anchor, so no per-publish @State commit is
+        // needed here regardless of flag.
         if isInterpolatingPlayback(isActuallyPlaying: isActuallyPlaying, isScrubbing: isScrubbing) {
             return .retainedSpineLeaf
         }
@@ -99,5 +100,83 @@ enum TimelineScrubPlayheadRoutePolicy {
         _ = isActuallyPlaying
         _ = isScrubbing
         return !(renderSpineEnabled && retainedPlayheadPresentationProven)
+    }
+}
+
+/// Selects the frame used to build SwiftUI-owned clip/subtitle/text windows.
+///
+/// The retained spine owns the 120 Hz presentation transform. Its legacy
+/// interpolating clock is intentionally stopped, so using that clock's last
+/// value here freezes the materialization window and lets the live transform
+/// move every prepared segment offscreen. The bounded `localPlayheadFrame`
+/// anchor is the only valid layout-frame input on the retained playback path.
+enum TimelinePlaybackContentLayoutFramePolicy {
+    static func resolve(
+        localMaterializationFrame: Double,
+        legacyInterpolatedFrame: Double,
+        isActuallyPlaying: Bool,
+        isScrubbing: Bool,
+        renderSpineEnabled: Bool,
+        retainedPlayheadPresentationProven: Bool
+    ) -> Double {
+        let usesRetainedPlaybackPresentation =
+            TimelineScrubPlayheadRoutePolicy.isInterpolatingPlayback(
+                isActuallyPlaying: isActuallyPlaying,
+                isScrubbing: isScrubbing
+            ) &&
+            renderSpineEnabled &&
+            retainedPlayheadPresentationProven
+        return usesRetainedPlaybackPresentation
+            ? localMaterializationFrame
+            : legacyInterpolatedFrame
+    }
+}
+
+/// Bounded SwiftUI refresh cadence for fixed-center timeline content.
+///
+/// The retained render clock moves the visible content transform every display
+/// tick, but subtitle/clip materialization windows are SwiftUI-owned. Refresh
+/// those windows every half viewport so playback can never outrun the prepared
+/// segment boxes or text surfaces, while still avoiding a full tree rebuild on
+/// every 120 Hz tick.
+enum TimelinePlaybackContentWindowRefreshPolicy {
+    static let viewportFraction: Double = 0.5
+
+    static func frameInterval(
+        totalFrames: Int,
+        contentWidth: CGFloat,
+        viewportWidth: CGFloat
+    ) -> Int {
+        let resolvedTotalFrames = max(1, totalFrames)
+        guard contentWidth.isFinite,
+              viewportWidth.isFinite,
+              contentWidth > 0,
+              viewportWidth > 0 else {
+            return 1
+        }
+        let viewportFrameSpan = Double(resolvedTotalFrames) *
+            Double(viewportWidth / contentWidth)
+        guard viewportFrameSpan.isFinite, viewportFrameSpan > 0 else {
+            return 1
+        }
+        return max(1, Int(ceil(viewportFrameSpan * viewportFraction)))
+    }
+
+    static func shouldRefresh(
+        currentFrame: Int,
+        anchorFrame: Int?,
+        totalFrames: Int,
+        contentWidth: CGFloat,
+        viewportWidth: CGFloat,
+        usesFixedCenterPlayhead: Bool
+    ) -> Bool {
+        guard usesFixedCenterPlayhead else { return false }
+        guard let anchorFrame else { return true }
+        let interval = frameInterval(
+            totalFrames: totalFrames,
+            contentWidth: contentWidth,
+            viewportWidth: viewportWidth
+        )
+        return abs(currentFrame - anchorFrame) >= interval
     }
 }

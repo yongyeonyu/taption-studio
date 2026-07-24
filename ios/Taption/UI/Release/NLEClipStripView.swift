@@ -913,7 +913,8 @@ struct NLEClipStripView: View {
             let navigationMode: String
             if FixedCenterPlayheadScrollPolicy.usesFixedCenter(
                 contentWidth: layout.contentWidth,
-                viewportWidth: layout.viewportWidth
+                viewportWidth: layout.viewportWidth,
+                isPlaybackActive: false
             ) {
                 guard let nudge = TimelineDragEdgeAutoScrollPolicy.fixedCenterNudge(
                     requestedContentOffsetDelta: requestedDelta,

@@ -1,8 +1,48 @@
-# Taption 01.04.38 (470)
+# Taption 01.04.43 (475)
 
-- Release app version: `01.04.38`
-- Document version: `01.04.38-ios`
-- App build number: `470`
+- Release app version: `01.04.43`
+- Document version: `01.04.43-ios`
+- App build number: `475`
+
+## Immediate project-open interaction
+
+- Prioritizes the first usable Photos-backed video frame ahead of full-media
+  waveform extraction when reopening a saved project.
+- Keeps the validated clip/subtitle frame-sidecar fast path synchronous so the
+  editor shell and subtitle model become available before background media
+  analysis.
+- Releases waveform extraction after the project player is ready, with a
+  bounded fail-open timeout, then runs waveform decode at utility priority.
+- Extends project-open timing traces to native FCPXML projects so shell,
+  subtitle, media-attach and deferred-waveform stages are measured for the
+  physical `How-to-Filter-Your-Ideal-Type-A-Married-Person-s-Guide` project.
+
+## Fixed-center playback timeline repair
+
+- Keeps the green playhead handle and its full-height tail on one shared center
+  X during playback at every zoom level.
+- Moves ruler, waveform, clip and subtitle content underneath that fixed
+  playhead from the same display-linked frame-to-X transform.
+- Keeps direct timeline touch, clip trim and segment movement touch-mapped:
+  the visible playhead moves to every requested frame while all editor surfaces
+  remain synchronized. Playback-only centering never leaks into manipulation.
+- Adds a narrow retained content-translation driver so 120 Hz playback updates
+  one horizontal transform rather than rebuilding the full segment tree.
+- Preserves exact source FPS, release-frame commits, AVPlayer time ownership and
+  the internal launch override used only for regression comparison.
+- Advances subtitle-box and subtitle-text materialization every half viewport
+  during fixed-center playback, preventing the prepared initial window from
+  becoming blank after roughly two screens of a long project.
+- Defers that bounded materialization state commit until after the current
+  SwiftUI update transaction; synchronous publisher-side commits were rejected
+  at runtime and left the initial segment/text window frozen offscreen.
+- Uses the bounded materialization anchor—not the intentionally stopped legacy
+  interpolating clock—as the retained-spine SwiftUI layout frame, and keeps the
+  legacy display link stopped on that path.
+- Uses the physical
+  `How-to-Filter-Your-Ideal-Type-A-Married-Person-s-Guide` project as the
+  long-form playback candidate; every timed cue entering the viewport must keep
+  both its segment and internal text.
 
 ## Three-angle review repair
 
@@ -119,21 +159,22 @@
   allocation-free in-memory counter and one bounded release summary. Exact
   release diagnostics remain detailed, ordered and durable.
 
-## Direct-touch playhead at every zoom
+## Fixed-center playback and direct-touch playhead at every zoom
 
-- Maps a direct timeline touch to the exact visible frame and moves the
-  retained playhead to that touch X at every zoom-button scale.
-- Retires shipped fixed-center pan-as-scrub behavior. The legacy transform
-  remains internal A/B-only and cannot activate in the default product path.
-- Keeps the viewport transform stable during a one-finger scrub so content
-  translation cannot visually substitute for the requested playhead movement.
+- Keeps the green handle and full-height tail at the shared center X only while
+  AVPlayer playback is active, and moves timeline content underneath through
+  the shared frame-to-X transform.
+- Maps direct timeline drag to the exact touched frame and moves the visible
+  playhead at every zoom-button scale; release commits that exact frame.
+- Makes `isPlaybackActive` an explicit fixed-center policy input so scrub,
+  trim and segment movement cannot accidentally inherit playback geometry.
 - Preserves two-finger pan/zoom, exact release-frame commit and the retained
   display-linked AVPlayer playback path.
 - Measures model input to the next display-link callback and labels that
   scheduler metric separately from actual CALayer presentation.
 - Extends the connected-iPad model-route gate to every zoom scale in both
-  directions: scheduler p95 must stay within `8.333 ms`, projected movement
-  must be monotonic and fixed-center fallback must remain disabled.
+  directions: scheduler p95 must stay within `8.333 ms`, direct-touch playhead
+  movement must be monotonic and release frames must match exactly.
 - Makes the physical D3 runner mirror the shipped touch-down/release scrub
   lifecycle so background analysis yields during measurement exactly as it
   does for a user's timeline drag.
@@ -212,9 +253,35 @@
 
 ## Validation
 
-- Tested code commit: `7e30a8e71eac2af514847147e82e0c55597b8961`.
-- Version, editable-language catalog, local 30-minute / 1,000-cue fixture and
-  generic iOS build checks pass. The connected iPad reads back
+- The current `01.04.43 (475)` candidate is installed on the connected iPad Pro
+  12.9-inch (6th generation), iPadOS 26.5.2. Its uncommitted source parent is
+  main commit `22062d8c5423a74673e372dbf6e2141bd345b66b`.
+- Version validation, the local 30-minute / 1,000-cue fixture check and the
+  generic iOS build pass. The final playback-only fixed-center, direct-touch,
+  render-spine, zoom and project-open policy suite passes `69/69`; its result is
+  `ios/Reports/TestResults/playback-only-fixed-center-focused-010443-r3.xcresult`.
+- On the exact physical `How-to-Filter` project, the adopted candidate XCUI run
+  passes `1/1`. App trace measures project shell/subtitle model at `94 ms`,
+  retained subtitle surface at `267 ms`, Photos media attach at `735 ms`,
+  AVPlayer ready at `983 ms` and utility waveform start at `1,139 ms`.
+  The preceding `01.04.42` AVPlayer-ready time was `13,247 ms`.
+- The final-code XCUI reruns execute zero product test bodies because the iPad
+  runner times out while enabling Automation Mode. The canonical manifest
+  records the selector as `UNKNOWN`; this is separate from the earlier adopted
+  `1/1` product pass and from the final app-internal physical benchmarks.
+- The exact physical
+  `How-to-Filter-Your-Ideal-Type-A-Married-Person-s-Guide` playback selector
+  passes `1/1`. Direct inspection of its 9-, 18- and 27-second screenshots
+  confirms that the main timeline continues to display subtitle segment boxes
+  and their internal text at approximately `01:42`, `01:51` and `02:00`, after
+  crossing more than two initial viewport widths. Evidence is
+  `ios/Reports/TestResults/how-to-filter-long-playback-ipad-010442.xcresult`
+  and
+  `ios/Reports/TestResults/how-to-filter-long-playback-ipad-010442-attachments/`.
+- The preceding review baseline was tested at commit
+  `7e30a8e71eac2af514847147e82e0c55597b8961`. Its version, editable-language
+  catalog, local 30-minute / 1,000-cue fixture and generic iOS build checks
+  pass. The connected iPad read back
   `01.04.38 (470)`.
 - The review-fix focused simulator suite passes `5/5`, including
   deletion-boundary subtitle preservation, clip-overwrite remap/undo and the
@@ -233,18 +300,23 @@
   The iPad test runner fails to initialize with
   `Timed out while enabling automation mode`, so all 64 selectors remain
   `UNKNOWN`, not product passes or failures.
-- The final 30-minute / 1,000-subtitle physical performance plans all pass
+- The final `01.04.43` 30-minute / 1,000-subtitle physical performance plans
+  all pass
   their correctness assertions. Global-drag 44-scale worst scheduler p95 is
-  `8.260 ms`; subtitle resize/split/overwrite/single-move/three-move p95 values
-  are `4.423 / 6.496 / 5.695 / 4.772 / 4.677 ms`; 300-clip
+  `7.630 ms`; subtitle resize/split/overwrite/single-move/three-move p95 values
+  are `4.581 / 7.134 / 5.703 / 4.815 / 4.705 ms`; 300-clip
   trim/cut/join/move p95 values are
-  `5.363 / 5.798 / 6.933 / 7.029 ms`.
-- Current artifacts are
-  `ios/Reports/ReviewFixes-Focused-Sim-010438-r2.xcresult`,
-  `ios/Reports/ReviewFixes-Full-TaptionTests-iPad-010438.xcresult`,
-  `ios/Reports/AllTaptionTests/20260724T0434Z-010438-full/`,
-  `ios/Reports/AllTaptionTests/20260724T0441Z-010438-real-touch/` and the three
-  `ios/Reports/BetaDeviceTest/20260724T-final-*-010438/` directories.
+  `5.582 / 5.850 / 7.197 / 7.157 ms`. All stay within the `8.333 ms`
+  p95 budget; slower results do not replace the historical winners in
+  `benchmarking.md`.
+- Current artifacts are the
+  `ios/Reports/TestResults/how-to-filter-project-open-candidate-010443.xcresult`,
+  `ios/Reports/Automation/20260724-090311-how-to-filter-open-candidate-010443-*`,
+  `ios/Reports/BetaDeviceTest/20260724T-full-global-drag-010443-r3/`,
+  `ios/Reports/BetaDeviceTest/20260724T-full-subtitle-010443/`,
+  `ios/Reports/BetaDeviceTest/20260724T-full-clip-010443/` and
+  `ios/Reports/BetaDeviceTest/20260724T-how-to-filter-project-open-final-010443-r2/`
+  paths.
 
 ## Earlier validation history
 

@@ -5,8 +5,9 @@ import QuartzCore
 import UIKit
 
 /// Display-linked render clock for an engine-backed timeline surface. The
-/// shared overlay owns the sole playhead clock; optional retained segment
-/// surfaces may use their own clocks without mounting playhead consumers.
+/// shared overlay owns the sole playhead clock; retained segment and viewport
+/// translation surfaces consume that same sampled frame without mounting a
+/// second display link.
 /// One CADisplayLink samples the player's item timebase READ-ONLY
 /// (`CMTimebaseGetTime`; the source-FPS AVPlayer periodic observer stays the
 /// model-bookkeeping owner per NLE_GOAL_PROTOCOL) plus the latest viewport
@@ -33,6 +34,7 @@ final class TimelineRenderClock {
     private var anchorUptime: TimeInterval = 0
     private var consumer: FrameConsumer?
     private var segmentSurfaceConsumer: FrameConsumer?
+    private var contentTranslationConsumer: FrameConsumer?
     private(set) var tickCount: UInt64 = 0
 
     // Retained-path clock health telemetry. This clock only runs behind
@@ -81,13 +83,17 @@ final class TimelineRenderClock {
         self.segmentSurfaceConsumer = consumer
     }
 
-    /// One on-demand tick while the clock is idle (paused). Used when a
-    /// consumer attaches or reconfigures between model updates so retained
-    /// surfaces settle immediately instead of waiting for the next
-    /// model-driven `updateViewport` or playback tick. No-op mid-playback —
-    /// the display link already ticks every vsync.
+    /// Retained viewport-content transform. The consumer must only publish the
+    /// sampled scalar offset to the narrow SwiftUI translation wrapper; it must
+    /// never rebuild segment geometry or mutate the document per display tick.
+    func setContentTranslationConsumer(_ consumer: FrameConsumer?) {
+        contentTranslationConsumer = consumer
+    }
+
+    /// One on-demand tick when a consumer attaches or reconfigures so retained
+    /// surfaces settle immediately instead of waiting for the next display-link
+    /// or model-driven update.
     func requestSettlingTick() {
-        guard !isPlaying else { return }
         tickOnce()
     }
 
@@ -155,7 +161,11 @@ final class TimelineRenderClock {
     }
 
     private func tickOnce() {
-        guard consumer != nil || segmentSurfaceConsumer != nil else { return }
+        guard consumer != nil ||
+              segmentSurfaceConsumer != nil ||
+              contentTranslationConsumer != nil else {
+            return
+        }
         let time = currentSampledTime()
         let frame = FrameClockSync.clampedFrame(
             FrameClockSync.frame(for: time, fps: snapshot.fps, mode: .nearest),
@@ -176,13 +186,15 @@ final class TimelineRenderClock {
         )
         consumer?(snapshot, frameInput)
         segmentSurfaceConsumer?(snapshot, frameInput)
+        contentTranslationConsumer?(snapshot, frameInput)
         logClockHealthIfNeeded()
     }
 
     private func contentOffsetXForSampledTime(_ time: TimeInterval) -> CGFloat {
         guard FixedCenterPlayheadScrollPolicy.usesFixedCenter(
             contentWidth: contentWidth,
-            viewportWidth: viewportWidth
+            viewportWidth: viewportWidth,
+            isPlaybackActive: isPlaying
         ) else {
             return contentOffsetX
         }

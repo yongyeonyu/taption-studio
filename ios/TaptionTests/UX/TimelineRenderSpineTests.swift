@@ -79,7 +79,7 @@ final class TimelineRenderSpineTests: XCTestCase {
         XCTAssertEqual(input.playheadScreenX(snapshot: snapshot), 300)
     }
 
-    func testFrameInputFitWidthMovesPlayheadInsteadOfPinningCenter() {
+    func testFrameInputFitWidthMovesPlayheadWhenPaused() {
         let snapshot = TimelineSnapshot(
             documentVersion: 1,
             totalFrames: 100,
@@ -154,7 +154,7 @@ final class TimelineRenderSpineTests: XCTestCase {
         XCTAssertEqual(received.last?.playheadFrame, 135)
     }
 
-    func testClockFitWidthKeepsZeroOffsetForMovingPlayhead() {
+    func testClockFitWidthMovesContentUnderCenteredPlayhead() {
         let clock = TimelineRenderClock()
         var received: [TimelineFrameInput] = []
         clock.setConsumer { _, input in received.append(input) }
@@ -167,19 +167,86 @@ final class TimelineRenderSpineTests: XCTestCase {
             contentWidth: 600,
             viewportWidth: 600,
             fallbackTime: 2,
+            isPlaying: true
+        )
+        clock.requestSettlingTick()
+
+        let playingInput = received.last
+        clock.updateViewport(
+            contentOffsetX: 0,
+            contentWidth: 600,
+            viewportWidth: 600,
+            fallbackTime: 2,
             isPlaying: false
         )
-
-        XCTAssertEqual(received.count, 1)
-        XCTAssertEqual(received[0].contentOffsetX, 0)
-        XCTAssertEqual(received[0].playheadFrame, 60)
-        XCTAssertEqual(received[0].playheadScreenX(snapshot: TimelineSnapshot(
+        XCTAssertEqual(playingInput?.contentOffsetX ?? 0, 180, accuracy: 0.01)
+        XCTAssertEqual(playingInput?.playheadFrame, 60)
+        XCTAssertEqual(playingInput?.playheadScreenX(snapshot: TimelineSnapshot(
             documentVersion: 1,
             totalFrames: 300,
             fps: 30,
             segments: [],
             clips: []
-        )), 120)
+        )), 300)
+    }
+
+    func testClockPublishesSameContentTranslationUsedByCenteredPlayhead() {
+        let clock = TimelineRenderClock()
+        var received: [TimelineFrameInput] = []
+        clock.setContentTranslationConsumer { _, input in received.append(input) }
+        let snapshot = TimelineSnapshot(
+            documentVersion: 1,
+            totalFrames: 300,
+            fps: 30,
+            segments: [],
+            clips: []
+        )
+        clock.updateSnapshot(snapshot)
+
+        clock.updateViewport(
+            contentOffsetX: 0,
+            contentWidth: 600,
+            viewportWidth: 600,
+            fallbackTime: 2,
+            isPlaying: true
+        )
+        clock.requestSettlingTick()
+
+        let playingInput = received.last
+        clock.updateViewport(
+            contentOffsetX: 0,
+            contentWidth: 600,
+            viewportWidth: 600,
+            fallbackTime: 2,
+            isPlaying: false
+        )
+        XCTAssertEqual(playingInput?.contentOffsetX ?? 0, 180, accuracy: 0.01)
+        XCTAssertEqual(playingInput?.playheadScreenX(snapshot: snapshot), 300)
+    }
+
+    func testContentTranslationDriverAppliesOnlyFiniteChangedOffsets() {
+        let driver = TimelineContentTranslationDriver(contentOffsetX: 12)
+        let finiteInput = TimelineFrameInput(
+            playheadTime: 1,
+            playheadFrame: 30,
+            contentOffsetX: -45,
+            contentWidth: 600,
+            viewportWidth: 600,
+            isPlaying: true
+        )
+        driver.apply(finiteInput)
+        XCTAssertEqual(driver.contentOffsetX, -45)
+
+        let invalidInput = TimelineFrameInput(
+            playheadTime: 2,
+            playheadFrame: 60,
+            contentOffsetX: .infinity,
+            contentWidth: 600,
+            viewportWidth: 600,
+            isPlaying: true
+        )
+        driver.apply(invalidInput)
+        XCTAssertEqual(driver.contentOffsetX, -45)
     }
 
     func testClockHealthCountersStartCleanAndPausedTickDoesNotCountLate() {
@@ -270,8 +337,7 @@ final class TimelineRenderSpineTests: XCTestCase {
         XCTAssertEqual(playhead?.position.x, 400)
         XCTAssertEqual(playhead?.position.y, 12)
 
-        // Direct-touch product default preserves the viewport transform. A
-        // frame outside the viewport hides the retained playhead safely.
+        // The retained tail stays at the same center X at every media frame.
         view.applyFrame(
             snapshot: snapshot,
             frameInput: TimelineFrameInput(
@@ -283,8 +349,8 @@ final class TimelineRenderSpineTests: XCTestCase {
                 isPlaying: true
             )
         )
-        XCTAssertEqual(playhead?.isHidden, true)
-        XCTAssertEqual(playhead?.position.x, 400)
+        XCTAssertEqual(playhead?.isHidden, false)
+        XCTAssertEqual(playhead?.position.x, 50)
         XCTAssertTrue(playhead?.position.x.isFinite ?? false)
     }
 
@@ -363,10 +429,10 @@ final class TimelineRenderSpineTests: XCTestCase {
             )
         )
         let playhead = view.layer.sublayers?.first
-        // Fit-to-view uses the moving playhead. A corrupted non-finite offset
-        // must hide the layer and leave its retained position finite.
-        XCTAssertEqual(playhead?.isHidden, true, "non-finite fit geometry hides the retained playhead")
-        XCTAssertEqual(playhead?.position.x, 0)
+        // Fixed-center geometry does not consume the corrupted requested
+        // offset, so the retained playhead remains safely centered.
+        XCTAssertEqual(playhead?.isHidden, false)
+        XCTAssertEqual(playhead?.position.x, 400)
         XCTAssertTrue(playhead?.position.x.isFinite ?? false, "layer position never becomes non-finite")
     }
 }

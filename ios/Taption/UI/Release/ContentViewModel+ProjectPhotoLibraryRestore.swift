@@ -122,15 +122,21 @@ extension ContentViewModel {
             requestID: loadSession.metadataRequestID,
             status: Self.projectPhotoPlayerItemStatus(player?.currentItem?.status)
         )
-        scheduleWaveformLoad(
+        scheduleProjectOpenWaveformLoadAfterPlayerReady(
             from: video.asset,
             sourceID: video.displayName,
             cacheKey: "photo-library:\(requestedIdentifier)",
-            requestID: loadSession.waveformRequestID
-        )
-        markProjectOpenWaveformDeferredStartedIfNeeded(
             requestID: loadSession.waveformRequestID,
-            status: "scheduled"
+            playerItem: player?.currentItem
+        )
+        logAutomation(
+            "project_open_waveform_background_deferred",
+            fields: fieldsWithProjectOpenTrace([
+                "waveform_request_id": .string(loadSession.waveformRequestID.uuidString),
+                "reason": .string("prioritize_player_first_frame"),
+                "task_priority": .string("utility"),
+                "status": .string("waiting_for_player_ready")
+            ], context: projectOpenTraceContext)
         )
         let attachedClipCount = attachNLEPhotoLibraryRuntimeAsset(
             video.asset,

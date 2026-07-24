@@ -393,7 +393,8 @@ struct TimelineViewportLayout: Equatable, Sendable {
         let resolvedUsesFixedCenterPlayhead = usesFixedCenterPlayhead
             ?? FixedCenterPlayheadScrollPolicy.usesFixedCenter(
                 contentWidth: contentWidth,
-                viewportWidth: resolvedViewportWidth
+                viewportWidth: resolvedViewportWidth,
+                isPlaybackActive: false
             )
         if resolvedUsesFixedCenterPlayhead {
             let centeredPlayheadX = pixelAligned(
@@ -1030,6 +1031,7 @@ struct TimelineViewportCanvas<Content: View>: View {
 
     @State private var isPlayheadScrubbing = false
     @State private var localPlayheadFrame: Double = 0
+    @State private var contentWindowRefreshAnchorFrame: Int?
     @StateObject private var playbackRenderClock = TimelinePlaybackRenderClock()
     // Slice-1 spine (owner-approved facade integration): the single engine
     // render clock drives the retained playhead layer when
@@ -1216,10 +1218,18 @@ struct TimelineViewportCanvas<Content: View>: View {
                 playbackClockIsPlaying: isInterpolatingPlayback
             )
             #endif
-            let renderFrame = playbackRenderClock.renderFrame(
+            let legacyRenderFrame = playbackRenderClock.renderFrame(
                 fallbackFrame: Int(localPlayheadFrame),
                 totalFrames: totalFrames,
                 isPlaying: isInterpolatingPlayback
+            )
+            let renderFrame = TimelinePlaybackContentLayoutFramePolicy.resolve(
+                localMaterializationFrame: localPlayheadFrame,
+                legacyInterpolatedFrame: legacyRenderFrame,
+                isActuallyPlaying: isActuallyPlaying,
+                isScrubbing: isPlayheadScrubbing,
+                renderSpineEnabled: TimelineRenderSpinePolicy.isEnabled,
+                retainedPlayheadPresentationProven: TimelineRenderSpinePolicy.retainedPlayheadPresentationProven
             )
             let frameXCache: TimelineFrameXCoordinateCache? = TimelineFrameXCoordinateCachePolicy.shouldResolveCache(
                 viewportWidth: laneViewportWidth,
@@ -1248,6 +1258,11 @@ struct TimelineViewportCanvas<Content: View>: View {
                 followsPlaybackCentered: followsPlaybackCentered,
                 displayScale: displayScale,
                 frameXCache: frameXCache,
+                usesFixedCenterPlayhead: FixedCenterPlayheadScrollPolicy.usesFixedCenter(
+                    contentWidth: zoomState.contentWidth(fitting: laneViewportWidth),
+                    viewportWidth: laneViewportWidth,
+                    isPlaybackActive: isInterpolatingPlayback
+                ),
                 keepsPlayheadVisible: !isPlayheadScrubbing
             )
             ZStack(alignment: .topLeading) {
@@ -1263,9 +1278,20 @@ struct TimelineViewportCanvas<Content: View>: View {
                     .frame(width: laneViewportWidth, height: proxy.size.height)
                     .allowsHitTesting(false)
                 }
-                invalidatingContent(layout: layout, size: laneSize)
-                    .frame(width: layout.contentWidth, height: proxy.size.height)
-                    .offset(x: layout.contentOffsetX)
+                if TimelineRenderSpinePolicy.isEnabled {
+                    TimelineContentTranslationView(
+                        renderClock: spineRenderClock,
+                        restingContentOffsetX: layout.contentOffsetX,
+                        isLiveTranslationActive: isInterpolatingPlayback
+                    ) {
+                        invalidatingContent(layout: layout, size: laneSize)
+                            .frame(width: layout.contentWidth, height: proxy.size.height)
+                    }
+                } else {
+                    invalidatingContent(layout: layout, size: laneSize)
+                        .frame(width: layout.contentWidth, height: proxy.size.height)
+                        .offset(x: layout.contentOffsetX)
+                }
 
                 if TimelineRenderSpinePolicy.isEnabled,
                    TimelineRenderSpinePolicy.retainedPlayheadPresentationProven {
@@ -1385,14 +1411,14 @@ struct TimelineViewportCanvas<Content: View>: View {
             )
             .onChange(of: isPlayheadScrubbing) { _, isActive in
                 onPlayheadScrubActivityChanged?(isActive)
-                playbackRenderClock.sync(
+                syncLegacyPlaybackRenderClock(
                     videoState: videoState,
                     totalFrames: totalFrames,
                     isPlaying: isActuallyPlaying && !isActive
                 )
             }
             .onChange(of: videoState.currentTime) { _, _ in
-                playbackRenderClock.sync(
+                syncLegacyPlaybackRenderClock(
                     videoState: videoState,
                     totalFrames: totalFrames,
                     isPlaying: isActuallyPlaying && !isPlayheadScrubbing
@@ -1400,7 +1426,7 @@ struct TimelineViewportCanvas<Content: View>: View {
             }
             .onChange(of: videoState.currentFrame) { _, _ in
                 localPlayheadFrame = Double(videoState.currentFrame)
-                playbackRenderClock.sync(
+                syncLegacyPlaybackRenderClock(
                     videoState: videoState,
                     totalFrames: totalFrames,
                     isPlaying: isActuallyPlaying && !isPlayheadScrubbing
@@ -1412,7 +1438,7 @@ struct TimelineViewportCanvas<Content: View>: View {
             .onChange(of: followsPlaybackCentered) { _, followsPlayback in
                 // followsPlaybackCentered drives viewport centering only; the
                 // render clock's playing truth comes from isActuallyPlaying.
-                playbackRenderClock.sync(
+                syncLegacyPlaybackRenderClock(
                     videoState: videoState,
                     totalFrames: totalFrames,
                     isPlaying: isActuallyPlaying && !isPlayheadScrubbing
@@ -1427,7 +1453,7 @@ struct TimelineViewportCanvas<Content: View>: View {
                 // rev429: actual playback start/stop re-anchors the interpolating
                 // render clock so the playhead advances (or settles) immediately,
                 // independent of centered-follow mode.
-                playbackRenderClock.sync(
+                syncLegacyPlaybackRenderClock(
                     videoState: videoState,
                     totalFrames: totalFrames,
                     isPlaying: isActuallyPlaying && !isPlayheadScrubbing
@@ -1451,8 +1477,9 @@ struct TimelineViewportCanvas<Content: View>: View {
             }
             .onAppear {
                 localPlayheadFrame = Double(videoState.currentFrame)
+                contentWindowRefreshAnchorFrame = videoState.currentFrame
                 configurePlaybackRenderClock(viewportWidth: laneViewportWidth)
-                playbackRenderClock.sync(
+                syncLegacyPlaybackRenderClock(
                     videoState: videoState,
                     totalFrames: totalFrames,
                     isPlaying: isActuallyPlaying && !isPlayheadScrubbing
@@ -1480,11 +1507,12 @@ struct TimelineViewportCanvas<Content: View>: View {
                 configurePlaybackRenderClock(viewportWidth: laneViewportWidth)
             }
             .onChange(of: totalFrames) { _, _ in
+                contentWindowRefreshAnchorFrame = videoState.currentFrame
                 configurePlaybackRenderClock(viewportWidth: laneViewportWidth)
             }
             .onChange(of: videoState.sourceName) { _, newName in
                 guard !newName.isEmpty else { return }
-                playbackRenderClock.sync(
+                syncLegacyPlaybackRenderClock(
                     videoState: videoState,
                     totalFrames: totalFrames,
                     isPlaying: isActuallyPlaying && !isPlayheadScrubbing
@@ -1531,8 +1559,34 @@ struct TimelineViewportCanvas<Content: View>: View {
                 ) {
                 case .localStateCommit:
                     localPlayheadFrame = Double(timeInfo.currentFrame)
+                    contentWindowRefreshAnchorFrame = timeInfo.currentFrame
                 case .retainedSpineLeaf:
-                    break
+                    let usesFixedCenterPlayhead = FixedCenterPlayheadScrollPolicy.usesFixedCenter(
+                        contentWidth: layout.contentWidth,
+                        viewportWidth: layout.viewportWidth,
+                        isPlaybackActive: isActuallyPlaying && !isPlayheadScrubbing
+                    )
+                    if TimelinePlaybackContentWindowRefreshPolicy.shouldRefresh(
+                        currentFrame: timeInfo.currentFrame,
+                        anchorFrame: contentWindowRefreshAnchorFrame,
+                        totalFrames: totalFrames,
+                        contentWidth: layout.contentWidth,
+                        viewportWidth: layout.viewportWidth,
+                        usesFixedCenterPlayhead: usesFixedCenterPlayhead
+                    ) {
+                        // The render clock continues owning the 120 Hz transform.
+                        // Defer the bounded SwiftUI state write until after the
+                        // publisher's current view-update transaction. A direct
+                        // mutation here is rejected by SwiftUI as "Modifying
+                        // state during view update", which left the initial
+                        // subtitle/text window frozen while the retained
+                        // transform moved it completely offscreen.
+                        let refreshFrame = timeInfo.currentFrame
+                        DispatchQueue.main.async {
+                            localPlayheadFrame = Double(refreshFrame)
+                            contentWindowRefreshAnchorFrame = refreshFrame
+                        }
+                    }
                 }
                 var updatedState = videoState
                 updatedState.currentTime = timeInfo.currentTime
@@ -1613,6 +1667,27 @@ struct TimelineViewportCanvas<Content: View>: View {
         )
     }
 
+    private func syncLegacyPlaybackRenderClock(
+        videoState: VideoPresentationState,
+        totalFrames: Int,
+        isPlaying: Bool
+    ) {
+        guard TimelineScrubPlayheadRoutePolicy.shouldSyncLegacyPlaybackRenderClock(
+            renderSpineEnabled: TimelineRenderSpinePolicy.isEnabled,
+            isActuallyPlaying: isActuallyPlaying,
+            isScrubbing: isPlayheadScrubbing,
+            retainedPlayheadPresentationProven: TimelineRenderSpinePolicy.retainedPlayheadPresentationProven
+        ) else {
+            playbackRenderClock.stop()
+            return
+        }
+        playbackRenderClock.sync(
+            videoState: videoState,
+            totalFrames: totalFrames,
+            isPlaying: isPlaying
+        )
+    }
+
     @discardableResult
     private func syncSelectionFocusIfNeeded(_ layout: TimelineViewportLayout) -> Bool {
         guard let selectionFocusFrame,
@@ -1645,7 +1720,8 @@ struct TimelineViewportCanvas<Content: View>: View {
     private func syncPlaybackCenterIfNeeded(_ layout: TimelineViewportLayout) -> Bool {
         if FixedCenterPlayheadScrollPolicy.usesFixedCenter(
             contentWidth: layout.contentWidth,
-            viewportWidth: layout.viewportWidth
+            viewportWidth: layout.viewportWidth,
+            isPlaybackActive: isActuallyPlaying && !isPlayheadScrubbing
         ) {
             return true
         }
@@ -1678,7 +1754,8 @@ struct TimelineViewportCanvas<Content: View>: View {
     private func persistPlaybackCenterForCurrentFrame(_ layout: TimelineViewportLayout) {
         guard !FixedCenterPlayheadScrollPolicy.usesFixedCenter(
             contentWidth: layout.contentWidth,
-            viewportWidth: layout.viewportWidth
+            viewportWidth: layout.viewportWidth,
+            isPlaybackActive: isActuallyPlaying && !isPlayheadScrubbing
         ) else { return }
         guard !zoomState.isFitToView else { return }
         viewportState.followPlayheadCentered(
@@ -2084,7 +2161,8 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
         private func fixedCenterScrubAnchorIfNeeded(startLocation: CGPoint) -> (frame: Int, x: CGFloat)? {
             guard FixedCenterPlayheadScrollPolicy.usesFixedCenter(
                 contentWidth: layout.contentWidth,
-                viewportWidth: layout.viewportWidth
+                viewportWidth: layout.viewportWidth,
+                isPlaybackActive: false
             ) else {
                 return nil
             }

@@ -63,7 +63,7 @@ private actor WaveformAsyncPeakMemoizer {
             )
         }
         let extractionID = UUID()
-        let task = Task(priority: .userInitiated) {
+        let task = Task(priority: .utility) {
             await create()
         }
         inFlight[key] = InFlightExtraction(
@@ -486,7 +486,7 @@ enum WaveformAsyncLoader {
     }
 
     nonisolated static func load(request: WaveformAsyncAssetLoadRequest) -> Task<WaveformAsyncLoadResult, Never> {
-        Task(priority: .userInitiated) {
+        Task(priority: .utility) {
             let start = Date()
             if Task.isCancelled {
                 return cancelledResult(
@@ -595,7 +595,7 @@ enum WaveformAsyncLoader {
             @escaping @Sendable (WaveformPeakResult) -> Void
         ) async -> WaveformPeakResult
     ) -> Task<WaveformAsyncLoadResult, Never> {
-        Task(priority: .userInitiated) {
+        Task(priority: .utility) {
             let start = Date()
             if Task.isCancelled {
                 return cancelledResult(for: request, startedAt: start)

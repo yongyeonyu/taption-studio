@@ -82,3 +82,38 @@ enum VideoPreviewPerformancePolicy {
         }
     }
 }
+
+nonisolated enum ProjectOpenWaveformGateStatus: Equatable, Sendable {
+    case waitingForPlayer
+    case playerReady
+    case playerFailed
+    case playerUnavailable
+}
+
+/// Protects the first video frame and immediate editor interaction from a
+/// simultaneous full-media waveform decode. The waveform remains independent
+/// background work: release it after the player is ready, or after a bounded
+/// fail-open timeout so an unhealthy player never suppresses waveform forever.
+nonisolated enum ProjectOpenWaveformGatePolicy {
+    static let pollIntervalNanoseconds: UInt64 = 50_000_000
+    static let maximumWaitNanoseconds: UInt64 = 5_000_000_000
+    static let postPlayerReadySettleNanoseconds: UInt64 = 250_000_000
+
+    static func releaseReason(
+        status: ProjectOpenWaveformGateStatus,
+        elapsedNanoseconds: UInt64
+    ) -> String? {
+        switch status {
+        case .playerReady:
+            return "player_ready"
+        case .playerFailed:
+            return "player_failed"
+        case .playerUnavailable:
+            return "player_unavailable"
+        case .waitingForPlayer:
+            return elapsedNanoseconds >= maximumWaitNanoseconds
+                ? "player_ready_timeout"
+                : nil
+        }
+    }
+}

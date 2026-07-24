@@ -76,6 +76,19 @@ technical inputs, not default reading. Old history is available through Git.
 
 ## Product contracts
 
+- The following timeline synchronization contract is absolute in normal mode
+  and in edit mode with either the software or external keyboard.
+- During playback, the complete center playhead (handle and full-height tail)
+  remains fixed while ruler, waveform, clip segments and subtitle segments move
+  together as one timeline from the same player timebase and frame-to-X
+  transform.
+- During a touch-navigation-widget drag, every input frame updates the subtitle
+  segments, active subtitle editor, video preview, waveform and clip segments
+  to the same exact project frame. The subtitle and clip containing that frame
+  are highlighted immediately; release-only synchronization is a failure.
+- During playback at every project time, every visible subtitle segment keeps
+  both its block and its internal text. A blank or textless timed subtitle
+  segment is a functional failure.
 - Clip editing includes cut creation, movement, deletion and leading/trailing
   trim on one video track.
 - A selected clip's trim arrows adjust the clip edge and the subtitle touching

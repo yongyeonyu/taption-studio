@@ -103,6 +103,29 @@ struct DeviceResourceManagerTests {
         #expect(VideoPreviewPerformancePolicy.deferredWaveformSpeechRegionLoadDelayNanoseconds(for: highProfile) == 1_200_000_000)
     }
 
+    @Test func projectOpenWaveformWaitsForPlayerButFailsOpenAfterBoundedTimeout() {
+        #expect(ProjectOpenWaveformGatePolicy.releaseReason(
+            status: .waitingForPlayer,
+            elapsedNanoseconds: ProjectOpenWaveformGatePolicy.maximumWaitNanoseconds - 1
+        ) == nil)
+        #expect(ProjectOpenWaveformGatePolicy.releaseReason(
+            status: .playerReady,
+            elapsedNanoseconds: 0
+        ) == "player_ready")
+        #expect(ProjectOpenWaveformGatePolicy.releaseReason(
+            status: .playerFailed,
+            elapsedNanoseconds: 0
+        ) == "player_failed")
+        #expect(ProjectOpenWaveformGatePolicy.releaseReason(
+            status: .playerUnavailable,
+            elapsedNanoseconds: 0
+        ) == "player_unavailable")
+        #expect(ProjectOpenWaveformGatePolicy.releaseReason(
+            status: .waitingForPlayer,
+            elapsedNanoseconds: ProjectOpenWaveformGatePolicy.maximumWaitNanoseconds
+        ) == "player_ready_timeout")
+    }
+
     @Test func allCurrentFeatureFlagsStaySupportedOnCurrentDeploymentTarget() {
         let profile = DeviceResourceManager.currentProfile(
             processInfo: StubProcessInfo(

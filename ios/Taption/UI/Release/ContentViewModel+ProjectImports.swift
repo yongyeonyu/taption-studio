@@ -809,8 +809,10 @@ extension ContentViewModel {
         // fps/duration anchor). The sidecar records the true media identity — when
         // the raw file path did not resolve, restore the Photos-library source so
         // reopening reconnects the video exactly like the `.aissproj` path does.
+        let projectPhotoLibraryIdentifier =
+            editEnvironment?.media?.photoLibraryIdentifier?.nilIfEmpty
         if !mediaExists,
-           let photoIdentifier = editEnvironment?.media?.photoLibraryIdentifier?.nilIfEmpty {
+           let photoIdentifier = projectPhotoLibraryIdentifier {
             // Select the identifier first (as the `.aissproj` path does) so the
             // async restore's identity guard matches and the video actually attaches.
             replaceSelectedPhotoLibraryVideo(with: photoIdentifier)
@@ -913,6 +915,17 @@ extension ContentViewModel {
         statusMessage = assetState == nil && plan.projectAssetStateWasReset
             ? AppUIStrings.projectAssetStateResetMessage
             : AppUIStrings.projectLoadedMessage(displayTitle, subtitleCount: subtitles.count)
+        markProjectShellInteractiveIfNeeded(
+            projectURL: url,
+            subtitleCount: subtitles.count
+        )
+        markProjectSubtitlesFirstPaintedIfNeeded(
+            projectURL: url,
+            subtitleCount: subtitles.count
+        )
+        if !mediaExists, projectPhotoLibraryIdentifier == nil {
+            markProjectOpenNoRuntimeMediaIfNeeded(reason: "fcpxml_project_without_runtime_media")
+        }
         logAutomation(
             "fcpxml_project_loaded",
             fields: [

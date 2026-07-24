@@ -238,6 +238,10 @@ extension ContentViewModel {
     /// file lives in the app's managed project directory (not security-scoped),
     /// and `loadFCPXMLProject` reads + reconstructs it synchronously.
     private func openRecentFCPXMLProject(_ entry: RecentProjectEntry) {
+        let isProjectOpenTimingTraceActive = ensureProjectOpenTimingTrace(
+            for: entry,
+            surface: "recent_fcpxml_project_open"
+        )
         let access = recentProjectStore.resolvedAccess(for: entry)
         defer {
             access.stopAccessingIfNeeded()
@@ -257,14 +261,20 @@ extension ContentViewModel {
             )
             return
         }
+        if isProjectOpenTimingTraceActive {
+            markProjectBrowserDismissStartedIfNeeded(
+                surface: "recent_fcpxml_project_open",
+                browserPresented: false
+            )
+        }
 
         logAutomation(
             "recent_project_opened",
-            fields: [
+            fields: fieldsWithProjectOpenTrace([
                 "filename": .string(entry.displayName),
                 "source_kind": .string(entry.sourceKind.rawValue),
                 "status": .string("requested")
-            ]
+            ], context: currentProjectOpenTraceContext())
         )
         loadFCPXMLProject(from: access.url)
     }
