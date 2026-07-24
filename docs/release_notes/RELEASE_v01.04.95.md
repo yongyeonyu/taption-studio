@@ -1,8 +1,41 @@
-# Taption 01.04.92 (524)
+# Taption 01.04.95 (527)
 
-- Release app version: `01.04.92`
-- Document version: `01.04.92-ios`
-- App build number: `524`
+- Release app version: `01.04.95`
+- Document version: `01.04.95-ios`
+- App build number: `527`
+
+## Wrapped subtitle text and visible manual breaks
+
+- Wraps long subtitle text within each timeline segment using the segment's
+  current zoom width and available text-safe area.
+- Shows `⏎` only after an explicit subtitle line break in timeline segments,
+  subtitle-editor rows and the shared software/external-keyboard edit field.
+- Keeps the marker presentation-only so subtitle source text, caret positions,
+  frame timing, saved projects and exports remain exact.
+
+## Complete subtitle visibility across zoom levels
+
+- Keeps the retained subtitle render window as an expansion of the requested
+  frame range and never lets it shrink a full-timeline overview request.
+- Prevents neighboring subtitle boxes and internal text from disappearing
+  while only the separately pinned selected subtitle remains visible.
+- Keeps selected and active subtitle highlight borders visible in read-only
+  overview zooms where per-segment editing bodies are intentionally absent.
+- Preserves exact subtitle frames, text, selection, timeline gestures and
+  project/export data.
+
+## Edit-only autosave and timing diagnostics
+
+- Starts durable autosave only when subtitle content or timing, subtitle style,
+  clip topology, cut boundaries, markers, canvas settings or project settings
+  actually differ from the saved baseline.
+- Excludes clip selection, playhead movement, playback and timeline navigation
+  from autosave eligibility while retaining their existing workspace behavior.
+- Records paired `subtitle_autosave_started` and
+  `subtitle_autosave_completed` events with one save ID, monotonic start and
+  completion times, elapsed milliseconds, result and pending-rerun state.
+- Preserves autosave serialization, edit coalescing, exact frame timing and
+  durable FCPXML/SRT project output.
 
 ## First-drag waveform exclusion
 

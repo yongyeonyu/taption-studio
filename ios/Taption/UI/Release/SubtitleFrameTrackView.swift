@@ -105,6 +105,8 @@ private final class SubtitleTimelineStaticTextSourceWindowCache: ObservableObjec
 private struct SubtitleTimelineDisplayLineCacheKey: Hashable {
     let segmentID: UUID
     let text: String
+    let widthMilliPoints: Int
+    let fontSizeMilliPoints: Int
     let maxLines: Int
 }
 
@@ -118,11 +120,15 @@ private final class SubtitleTimelineDisplayLineCache: ObservableObject {
 
     func displayLines(
         for segment: SubtitleSegment,
+        width: CGFloat,
+        fontSize: CGFloat,
         maxLines: Int = SubtitleMultilineTextPolicy.maxExplicitLineCount
     ) -> SubtitleTimelineDisplayLineCacheResult {
         let key = SubtitleTimelineDisplayLineCacheKey(
             segmentID: segment.id,
             text: segment.text,
+            widthMilliPoints: Int((max(0, width) * 1_000).rounded()),
+            fontSizeMilliPoints: Int((max(0, fontSize) * 1_000).rounded()),
             maxLines: maxLines
         )
         if let displayLines = cache[key] {
@@ -131,8 +137,10 @@ private final class SubtitleTimelineDisplayLineCache: ObservableObject {
                 isHit: true
             )
         }
-        let displayLines = SubtitleLineDisplayPolicy.displayLines(
+        let displayLines = SubtitleEditorLineWrappingPolicy.displayLines(
             for: segment.text,
+            width: width,
+            fontSize: fontSize,
             maxLines: maxLines
         )
         cache[key] = displayLines
@@ -591,23 +599,47 @@ private struct SubtitleFrameTrackDynamicFillOverlayPrimitive: Identifiable, Equa
     let rect: CGRect
 }
 
+nonisolated enum SubtitleFrameTrackDynamicChromePolicy {
+    static func drawsChrome(allowsTimelineEditing: Bool) -> Bool {
+        !allowsTimelineEditing
+    }
+}
+
 private struct SubtitleFrameTrackDynamicOverlayLayer: View {
     let dynamicFillPrimitives: [SubtitleFrameTrackDynamicFillOverlayPrimitive]
     let activeSubtitleID: UUID?
     let selectedSubtitleID: UUID?
     let editingSubtitleID: UUID?
+    let overlappingSubtitleIDs: Set<UUID>
+    let boundaryDragAdjustedSegmentIDs: Set<UUID>
+    let longPressSelectedSegmentIDs: Set<UUID>
     let mergePreviewCandidateSegmentIDs: Set<UUID>
+    let drawsChrome: Bool
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             ForEach(dynamicFillPrimitives) { primitive in
-                SegmentTimelineDynamicFillOverlayView(
-                    segment: primitive.segment,
-                    activeSubtitleID: activeSubtitleID,
-                    selectedSubtitleID: selectedSubtitleID,
-                    editingSubtitleID: editingSubtitleID,
-                    mergePreviewCandidateSegmentIDs: mergePreviewCandidateSegmentIDs
-                )
+                ZStack {
+                    SegmentTimelineDynamicFillOverlayView(
+                        segment: primitive.segment,
+                        activeSubtitleID: activeSubtitleID,
+                        selectedSubtitleID: selectedSubtitleID,
+                        editingSubtitleID: editingSubtitleID,
+                        mergePreviewCandidateSegmentIDs: mergePreviewCandidateSegmentIDs
+                    )
+                    if drawsChrome {
+                        SegmentTimelineChromeOverlayView(
+                            segment: primitive.segment,
+                            activeSubtitleID: activeSubtitleID,
+                            selectedSubtitleID: selectedSubtitleID,
+                            editingSubtitleID: editingSubtitleID,
+                            overlappingSubtitleIDs: overlappingSubtitleIDs,
+                            boundaryDragAdjustedSegmentIDs: boundaryDragAdjustedSegmentIDs,
+                            longPressSelectedSegmentIDs: longPressSelectedSegmentIDs,
+                            mergePreviewCandidateSegmentIDs: mergePreviewCandidateSegmentIDs
+                        )
+                    }
+                }
                 .frame(width: primitive.rect.width, height: primitive.rect.height)
                 .position(x: primitive.rect.midX, y: primitive.rect.midY)
             }
@@ -2046,7 +2078,13 @@ struct SubtitleFrameTrackView: View, Equatable {
                     activeSubtitleID: renderedActiveSubtitleID,
                     selectedSubtitleID: renderedSelectedSubtitleID,
                     editingSubtitleID: renderedEditingHighlightSubtitleID,
-                    mergePreviewCandidateSegmentIDs: renderedMergePreviewCandidateSegmentIDs
+                    overlappingSubtitleIDs: renderedOverlapSegmentIDs,
+                    boundaryDragAdjustedSegmentIDs: renderedBoundaryDragAdjustedSegmentIDsForDisplay,
+                    longPressSelectedSegmentIDs: renderedLongPressSelectionIDs,
+                    mergePreviewCandidateSegmentIDs: renderedMergePreviewCandidateSegmentIDs,
+                    drawsChrome: SubtitleFrameTrackDynamicChromePolicy.drawsChrome(
+                        allowsTimelineEditing: allowsTimelineEditing
+                    )
                 )
                 .frame(width: viewportLayerWidth, height: size.height)
                 .clipped()
@@ -3011,6 +3049,7 @@ struct SubtitleFrameTrackView: View, Equatable {
             )
             let pass = textLayoutPass(
                 for: sourceResolution.blockLayouts,
+                timelineFontSize: timelineFontSize,
                 textFocusRenderingIDs: textFocusRenderingIDs
             )
             return SubtitleFrameTrackTextLayoutPassCachePayload(
@@ -3200,6 +3239,7 @@ struct SubtitleFrameTrackView: View, Equatable {
 
     private func textLayoutPass(
         for visibleBlockLayouts: [VisibleBlockLayout],
+        timelineFontSize: CGFloat,
         textFocusRenderingIDs: Set<UUID>? = nil
     ) -> SubtitleTimelineTextLayoutPass {
         var staticTextBlockCount = 0
@@ -3244,14 +3284,32 @@ struct SubtitleFrameTrackView: View, Equatable {
 
             staticTextBlockCount += 1
             displayLineCacheLookupCount += 1
-            visibleDisplayLineCacheKeys.insert(
-                SubtitleTimelineDisplayLineCacheKey(
-                    segmentID: segment.id,
-                    text: segment.text,
-                    maxLines: SubtitleMultilineTextPolicy.maxExplicitLineCount
-                )
+            let textEdgeInset = SubtitleSegmentTextSafeAreaPolicy.edgeInset(
+                segmentWidth: displayWidth,
+                arrowInset: blockLayout.arrowInset,
+                arrowWidth: BoundaryHandleInteractionTuning.arrowVisibleWidth
             )
-            let cached = displayLineCache.displayLines(for: segment)
+            let wrappingWidth = max(1, displayWidth - textEdgeInset * 2)
+            let blockHeight = max(58, ceil(timelineFontSize * 2 + 40))
+            let maxVisibleLineCount =
+                TimelineSubtitleSegmentTextPresentationPolicy.maximumVisibleLineCount(
+                    blockHeight: blockHeight,
+                    fontSize: timelineFontSize
+                )
+            let cacheKey = SubtitleTimelineDisplayLineCacheKey(
+                segmentID: segment.id,
+                text: segment.text,
+                widthMilliPoints: Int((wrappingWidth * 1_000).rounded()),
+                fontSizeMilliPoints: Int((max(0, timelineFontSize) * 1_000).rounded()),
+                maxLines: maxVisibleLineCount
+            )
+            visibleDisplayLineCacheKeys.insert(cacheKey)
+            let cached = displayLineCache.displayLines(
+                for: segment,
+                width: wrappingWidth,
+                fontSize: timelineFontSize,
+                maxLines: maxVisibleLineCount
+            )
             if cached.isHit {
                 displayLineCacheHitCount += 1
             } else {

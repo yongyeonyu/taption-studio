@@ -70,6 +70,34 @@ struct SubtitleMultilineTextInputViewTests {
     }
 
     @MainActor
+    @Test func editViewDrawsManualLineBreakMarkersWithoutMutatingText() {
+        let textView = SubtitleMultilineUITextView(
+            frame: CGRect(x: 0, y: 0, width: 320, height: 100)
+        )
+        textView.font = .systemFont(ofSize: 16, weight: .regular)
+        textView.text = "첫째 줄\n둘째 줄\n셋째 줄"
+        textView.layoutIfNeeded()
+
+        textView.suppressesSoftwareKeyboard = false
+        let softwareKeyboardMarkerRects = textView.explicitLineBreakMarkerRects()
+        textView.suppressesSoftwareKeyboard = true
+        let externalKeyboardMarkerRects = textView.explicitLineBreakMarkerRects()
+
+        #expect(softwareKeyboardMarkerRects.count == 2)
+        #expect(externalKeyboardMarkerRects == softwareKeyboardMarkerRects)
+        #expect(textView.text == "첫째 줄\n둘째 줄\n셋째 줄")
+        #expect(
+            softwareKeyboardMarkerRects.allSatisfy {
+                $0.origin.x.isFinite
+                    && $0.origin.y.isFinite
+                    && $0.size.width.isFinite
+                    && $0.size.height.isFinite
+                    && !$0.isEmpty
+            }
+        )
+    }
+
+    @MainActor
     @Test func cursorNavigationMovesAndCollapsesSelection() {
         let textView = SubtitleMultilineUITextView(frame: CGRect(x: 0, y: 0, width: 320, height: 40))
         textView.text = "Cursor"

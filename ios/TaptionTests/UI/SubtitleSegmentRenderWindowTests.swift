@@ -122,6 +122,31 @@ struct SubtitleSegmentRenderWindowTests {
         #expect(retainedSpan <= baseSpan * 2)
     }
 
+    @Test func retainedPlaybackWindowNeverShrinksFullTimelineOverviewRequest() {
+        let layout = TimelineViewportLayout(
+            viewportWidth: 1_366,
+            contentWidth: 199_238.78,
+            contentOffsetX: -79_173,
+            playheadContentX: 79_856,
+            playheadScreenX: 683,
+            isPlayheadVisible: true
+        )
+        let fullTimeline = 0...101_557
+
+        let retainedRange = SubtitleSegmentRenderWindow.retainedPlaybackFrameRange(
+            containing: fullTimeline,
+            layout: layout,
+            totalFrames: 101_557
+        )
+
+        #expect(retainedRange == fullTimeline)
+    }
+
+    @Test func overviewDynamicSelectionKeepsHighlightChrome() {
+        #expect(SubtitleFrameTrackDynamicChromePolicy.drawsChrome(allowsTimelineEditing: false))
+        #expect(!SubtitleFrameTrackDynamicChromePolicy.drawsChrome(allowsTimelineEditing: true))
+    }
+
     @Test func c115HighZoomPrewarmsRetainedPlaybackWindowBeforePlayback() {
         let normalLayout = TimelineViewportLayout(
             viewportWidth: 1_366,

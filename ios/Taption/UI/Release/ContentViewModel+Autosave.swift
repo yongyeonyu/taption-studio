@@ -3,13 +3,28 @@ import Combine
 
 // MARK: - Subtitle Autosave & Recovery Extension
 extension ContentViewModel {
+    /// Autosave is a document-durability action, not workspace persistence.
+    /// Selection, playhead and viewport changes may make the broader project
+    /// metadata dirty, but they are not edits and must never start a save.
+    var hasAutosaveEligibleEditChanges: Bool {
+        !unsavedSubtitleChanges.isEmpty
+            || hasUnsavedSubtitleStyleChanges
+            || nleTimelineClips != savedNLETimelineClips
+            || FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS)
+                != savedNLETimelinePrimaryFPS
+            || hasUnsavedCutBoundaryChanges
+            || hasUnsavedMarkerChanges
+            || hasUnsavedVideoCanvasDisplaySettingsChanges
+            || hasUnsavedProjectUserSettingsChanges
+    }
+
     func scheduleAutosaveBackupIfNeeded() {
         subtitleAutosaveTask?.cancel()
         subtitleAutosaveTask = nil
 
         guard !previewMode,
               !isSubtitleEditingSessionActive,
-              hasUnsavedPersistenceMetadataChanges else {
+              hasAutosaveEligibleEditChanges else {
             return
         }
 
@@ -40,11 +55,14 @@ extension ContentViewModel {
             fields: [
                 "editing_active": .bool(isActive),
                 "has_unsaved_changes": .bool(hasUnsavedPersistenceMetadataChanges),
+                "has_autosave_eligible_edit_changes": .bool(
+                    hasAutosaveEligibleEditChanges
+                ),
                 "status": .string(isActive ? "autosave_suspended" : "exit_save_requested")
             ]
         )
 
-        guard !isActive, hasUnsavedPersistenceMetadataChanges else { return }
+        guard !isActive, hasAutosaveEligibleEditChanges else { return }
         subtitleAutosaveTask = Task { [weak self] in
             guard let self else { return }
             await self.runInstantDurableAutosave(reason: SubtitleAutosaveTrigger.editModeExit.rawValue)
@@ -65,7 +83,7 @@ extension ContentViewModel {
     ) async {
         guard !previewMode,
               !isSubtitleEditingSessionActive,
-              hasUnsavedPersistenceMetadataChanges else {
+              hasAutosaveEligibleEditChanges else {
             return
         }
         guard instantAutosaveCoalescing.requestSave() == .run else {
@@ -73,12 +91,54 @@ extension ContentViewModel {
             // pending re-run.
             return
         }
-        _ = await saveProjectAsFCPXML(
+
+        let autosaveID = UUID().uuidString
+        let startedUptime = ProcessInfo.processInfo.systemUptime
+        logAutomation(
+            "subtitle_autosave_started",
+            fields: [
+                "autosave_id": .string(autosaveID),
+                "reason": .string(reason),
+                "started_uptime_ms": .double(startedUptime * 1_000),
+                "changed_segment_count": .int(
+                    unsavedSubtitleChanges.changedSegmentCount
+                ),
+                "subtitle_timing_or_text_changed": .bool(
+                    !unsavedSubtitleChanges.isEmpty
+                ),
+                "nle_timeline_changed": .bool(
+                    nleTimelineClips != savedNLETimelineClips
+                        || FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS)
+                            != savedNLETimelinePrimaryFPS
+                ),
+                "status": .string("started")
+            ]
+        )
+
+        let saved = await saveProjectAsFCPXML(
             to: fcpxmlProjectSaveURL(),
             reason: reason,
             silent: true
         )
-        if instantAutosaveCoalescing.finishSave() {
+        let shouldReschedule = instantAutosaveCoalescing.finishSave()
+        let completedUptime = ProcessInfo.processInfo.systemUptime
+        logAutomation(
+            "subtitle_autosave_completed",
+            fields: [
+                "autosave_id": .string(autosaveID),
+                "reason": .string(reason),
+                "started_uptime_ms": .double(startedUptime * 1_000),
+                "completed_uptime_ms": .double(completedUptime * 1_000),
+                "elapsed_ms": .double(
+                    max(0, completedUptime - startedUptime) * 1_000
+                ),
+                "saved": .bool(saved),
+                "pending_rerun": .bool(shouldReschedule),
+                "status": .string(saved ? "ok" : "failed")
+            ]
+        )
+
+        if shouldReschedule {
             // Edits arrived during the save — reschedule one more debounced save.
             scheduleAutosaveBackupIfNeeded()
         }
@@ -90,7 +150,7 @@ extension ContentViewModel {
 
     func performAutosaveBackup(reason: String) {
         guard !previewMode,
-              hasUnsavedPersistenceMetadataChanges else {
+              hasAutosaveEligibleEditChanges else {
             return
         }
 

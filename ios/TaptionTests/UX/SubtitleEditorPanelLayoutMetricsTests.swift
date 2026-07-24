@@ -355,7 +355,7 @@ struct SubtitleEditorPanelLayoutMetricsTests {
         )
 
         #expect(first == second)
-        #expect(first.displayLines == ["First", "Second"])
+        #expect(first.displayLines == ["First ⏎", "Second"])
         #expect(cache.entryCount == 1)
         #expect(cache.missCount == 1)
         #expect(cache.hitCount == 1)
@@ -407,6 +407,23 @@ struct SubtitleEditorPanelLayoutMetricsTests {
                 .replacingOccurrences(of: " ", with: "")
                 == "여러개의검색결과가있습니다하나를선택하십시오"
         )
+    }
+
+    @Test func explicitLineBreakMarkerAppearsOnlyAtManualBreak() {
+        let lines = SubtitleEditorLineWrappingPolicy.displayLines(
+            for: "자동으로 길게 감기는 첫 번째 문장\n직접 나눈 둘째 줄",
+            width: 120,
+            fontSize: 18,
+            maxLines: 20
+        )
+
+        #expect(lines.count > 2)
+        #expect(lines.filter { $0.contains("⏎") }.count == 1)
+        #expect(
+            lines.firstIndex(where: { $0.hasSuffix("⏎") })
+                .map { $0 < lines.count - 1 } == true
+        )
+        #expect(lines.last?.contains("⏎") == false)
     }
 
     @Test func backgroundViewportIndexMatchesExactWidthAwareRowHeights() {

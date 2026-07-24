@@ -454,10 +454,12 @@ final class SubtitleMultilineUITextView: UITextView {
     override func layoutSubviews() {
         super.layoutSubviews()
         recenterVisibleTextIfNeeded()
+        setNeedsDisplay()
     }
 
     override func draw(_ rect: CGRect) {
         super.draw(rect)
+        drawExplicitLineBreakMarkers()
         guard !isFirstResponder,
               let mirroredCaretRange,
               let position = position(
@@ -475,6 +477,71 @@ final class SubtitleMultilineUITextView: UITextView {
             .withAlphaComponent(0.95)
             .setFill()
         UIRectFill(caret)
+    }
+
+    func explicitLineBreakMarkerRects() -> [CGRect] {
+        guard let font,
+              !(text ?? "").isEmpty,
+              bounds.width > 0,
+              bounds.height > 0 else {
+            return []
+        }
+        layoutManager.ensureLayout(for: textContainer)
+        let source = (text ?? "") as NSString
+        let markerFont = UIFont.systemFont(
+            ofSize: max(10, font.pointSize * 0.76),
+            weight: .medium
+        )
+        let markerSize = (SubtitleEditorLineWrappingPolicy.explicitLineBreakMarker as NSString)
+            .size(withAttributes: [.font: markerFont])
+        let maximumMarkerX =
+            textContainerInset.left
+            + max(0, textContainer.size.width - markerSize.width)
+            - contentOffset.x
+        var rects: [CGRect] = []
+
+        for characterIndex in 0..<source.length
+        where source.character(at: characterIndex) == 10 {
+            let glyphIndex = layoutManager.glyphIndexForCharacter(at: characterIndex)
+            let usedRect = layoutManager.lineFragmentUsedRect(
+                forGlyphAt: glyphIndex,
+                effectiveRange: nil
+            )
+            let originX = min(
+                maximumMarkerX,
+                textContainerInset.left + usedRect.maxX + 2 - contentOffset.x
+            )
+            let originY =
+                textContainerInset.top
+                + usedRect.midY
+                - markerSize.height / 2
+                - contentOffset.y
+            let markerRect = CGRect(
+                origin: CGPoint(x: max(0, originX), y: originY),
+                size: markerSize
+            )
+            if markerRect.intersects(bounds) {
+                rects.append(markerRect)
+            }
+        }
+        return rects
+    }
+
+    private func drawExplicitLineBreakMarkers() {
+        guard let font else { return }
+        let marker = SubtitleEditorLineWrappingPolicy.explicitLineBreakMarker as NSString
+        let markerFont = UIFont.systemFont(
+            ofSize: max(10, font.pointSize * 0.76),
+            weight: .medium
+        )
+        let markerColor = (textColor ?? .label).withAlphaComponent(0.58)
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: markerFont,
+            .foregroundColor: markerColor
+        ]
+        for markerRect in explicitLineBreakMarkerRects() {
+            marker.draw(at: markerRect.origin, withAttributes: attributes)
+        }
     }
 
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
@@ -739,6 +806,7 @@ final class SubtitleMultilineUITextView: UITextView {
         }
         text = candidate
         selectedRange = NSRange(location: range.location + 1, length: 0)
+        setNeedsDisplay()
         delegate?.textViewDidChange?(self)
         delegate?.textViewDidChangeSelection?(self)
         return true

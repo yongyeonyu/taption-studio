@@ -215,6 +215,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         let clampedText = SubtitleMultilineTextPolicy.clampedToMaxLines(renderedText)
         if uiView.text != clampedText {
             uiView.text = clampedText
+            uiView.setNeedsDisplay()
         }
         if uiView.isFirstResponder,
            let keyboardNavigationSegmentID {
@@ -771,6 +772,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
             }
             parent.text = clamped
             parent.onTextChanged(clamped)
+            textView.setNeedsDisplay()
             if let segmentID = parent.keyboardNavigationSegmentID {
                 parent.keyboardNavigationController.synchronizeTextState(
                     segmentID: segmentID,

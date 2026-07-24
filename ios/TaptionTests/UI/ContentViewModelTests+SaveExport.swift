@@ -390,6 +390,91 @@ extension ContentViewModelTests {
         #expect(recorder.events.filter { $0.0 == "fcpxml_project_saved" }.count == 1)
     }
 
+    @Test func selectionOnlyWorkspaceChangeDoesNotStartAutosave() async {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(
+            previewMode: false,
+            subtitleAutosaveDebounceInterval: 0,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 0, end: 1.2, text: "Unedited subtitle")
+        ]
+        model.resetSubtitleSaveBaseline()
+
+        // Clip selection is restorable workspace state, but it is not a
+        // document edit and must not spend an autosave write.
+        model.selectedNLEClipID = "selection-only"
+        model.refreshNLETimelineUnsavedChanges()
+        await waitForViewModelTasks()
+
+        #expect(model.hasUnsavedPersistenceMetadataChanges)
+        #expect(!model.hasAutosaveEligibleEditChanges)
+        #expect(recorder.events.allSatisfy { $0.0 != "subtitle_autosave_started" })
+        #expect(recorder.events.allSatisfy { $0.0 != "subtitle_autosave_completed" })
+        #expect(recorder.events.allSatisfy { $0.0 != "fcpxml_project_saved" })
+    }
+
+    @Test func semanticSubtitleEditLogsAutosaveStartAndCompletionTimes() async throws {
+        let recorder = AutomationEventRecorder()
+        let localProject = makeLocalProjectStore()
+        defer {
+            try? FileManager.default.removeItem(
+                at: localProject.directory.deletingLastPathComponent()
+            )
+        }
+        let model = ContentViewModel(
+            previewMode: false,
+            localProjectStore: localProject.store,
+            subtitleAutosaveDebounceInterval: 0,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+        model.selectedPhotoLibraryVideoIdentifier = "photos-autosave-timing-fixture"
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 3,
+            currentFrame: 0,
+            totalFrames: 90,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080),
+            sourceName: "Autosave Timing.mov"
+        )
+        let subtitle = SubtitleSegment(
+            index: 1,
+            start: 0,
+            end: 1.2,
+            text: "Before edit"
+        )
+        model.subtitles = [subtitle]
+        model.resetSubtitleSaveBaseline()
+
+        model.updateSubtitleText(for: subtitle.id, to: "After edit")
+        await waitForViewModelTasks(until: {
+            recorder.events.contains { $0.0 == "subtitle_autosave_completed" }
+        })
+
+        let started = recorder.events.filter { $0.0 == "subtitle_autosave_started" }
+        let completed = recorder.events.filter { $0.0 == "subtitle_autosave_completed" }
+        #expect(started.count == 1)
+        #expect(completed.count == 1)
+
+        let startedFields = try #require(started.first?.1)
+        let completedFields = try #require(completed.first?.1)
+        let autosaveID = try #require(startedFields["autosave_id"])
+        #expect(completedFields["autosave_id"] == autosaveID)
+        #expect(startedFields["started_uptime_ms"] != nil)
+        #expect(completedFields["started_uptime_ms"] == startedFields["started_uptime_ms"])
+        #expect(completedFields["completed_uptime_ms"] != nil)
+        #expect(completedFields["elapsed_ms"] != nil)
+        #expect(completedFields["saved"] == .bool(true))
+        #expect(completedFields["status"] == .string("ok"))
+        #expect(!model.hasUnsavedPersistenceMetadataChanges)
+    }
+
     @Test func directSaveCanWriteSpeakerColorTaggedSRT() async throws {
         let model = ContentViewModel(
             previewMode: false,

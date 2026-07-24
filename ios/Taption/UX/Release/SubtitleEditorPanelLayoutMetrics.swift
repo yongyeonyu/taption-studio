@@ -114,12 +114,13 @@ final class SubtitleEditorRowTextLayoutCache: ObservableObject {
     }
 }
 
-/// Width-aware editor-only line wrapping. Timeline and export text remain
-/// untouched; this policy only materializes display rows for a narrow subtitle
-/// editor panel. CoreText works in UTF-16 offsets, so Korean and mixed-script
-/// text break at valid composed-character boundaries without a per-glyph SwiftUI
-/// measurement pass.
+/// Width-aware subtitle display wrapping shared by the timeline and subtitle
+/// editor. Source text and export remain untouched. CoreText works in UTF-16
+/// offsets, so Korean and mixed-script text break at valid composed-character
+/// boundaries without a per-glyph SwiftUI measurement pass.
 nonisolated enum SubtitleEditorLineWrappingPolicy {
+    static let explicitLineBreakMarker = "⏎"
+
     static func displayLines(
         for text: String,
         width: CGFloat,
@@ -144,10 +145,11 @@ nonisolated enum SubtitleEditorLineWrappingPolicy {
         )
         let fontKey = NSAttributedString.Key(kCTFontAttributeName as String)
 
-        for explicitLine in explicitLines {
+        for (explicitLineIndex, explicitLine) in explicitLines.enumerated() {
             guard result.count < limit else { break }
+            let hasExplicitLineBreak = explicitLineIndex < explicitLines.count - 1
             if explicitLine.isEmpty {
-                result.append("")
+                result.append(hasExplicitLineBreak ? explicitLineBreakMarker : "")
                 continue
             }
 
@@ -157,17 +159,39 @@ nonisolated enum SubtitleEditorLineWrappingPolicy {
             )
             let typesetter = CTTypesetterCreateWithAttributedString(attributed)
             let source = explicitLine as NSString
+            let markerWidth: Double = {
+                guard hasExplicitLineBreak else { return 0 }
+                let markerLine = CTLineCreateWithAttributedString(
+                    NSAttributedString(
+                        string: " \(explicitLineBreakMarker)",
+                        attributes: [fontKey: font]
+                    )
+                )
+                return CTLineGetTypographicBounds(markerLine, nil, nil, nil)
+            }()
             var offset = 0
 
             while offset < source.length, result.count < limit {
-                let suggested = CTTypesetterSuggestLineBreak(
+                var suggested = CTTypesetterSuggestLineBreak(
                     typesetter,
                     offset,
                     Double(width)
                 )
+                let reachesExplicitLineEnd = offset + suggested >= source.length
+                if reachesExplicitLineEnd, hasExplicitLineBreak, markerWidth < Double(width) {
+                    suggested = CTTypesetterSuggestLineBreak(
+                        typesetter,
+                        offset,
+                        max(1, Double(width) - markerWidth)
+                    )
+                }
                 let count = max(1, min(suggested, source.length - offset))
                 var line = source.substring(with: NSRange(location: offset, length: count))
                 line = line.trimmingCharacters(in: .whitespaces)
+                let reachesSourceEnd = offset + count >= source.length
+                if reachesSourceEnd, hasExplicitLineBreak {
+                    line += " \(explicitLineBreakMarker)"
+                }
                 result.append(line.isEmpty ? " " : line)
                 offset += count
                 while offset < source.length,
@@ -175,6 +199,12 @@ nonisolated enum SubtitleEditorLineWrappingPolicy {
                       CharacterSet.whitespaces.contains(scalar) {
                     offset += 1
                 }
+            }
+
+            if hasExplicitLineBreak,
+               result.count == limit,
+               result.last?.hasSuffix(explicitLineBreakMarker) != true {
+                result[result.count - 1] += " \(explicitLineBreakMarker)"
             }
         }
 

@@ -15,6 +15,15 @@ nonisolated enum TimelineSubtitleSegmentTextPresentationPolicy {
     static func retainedStaticDisplayLines(_ displayLines: [String]) -> [String] {
         displayLines
     }
+
+    static func maximumVisibleLineCount(
+        blockHeight: CGFloat,
+        fontSize: CGFloat
+    ) -> Int {
+        let usableHeight = max(1, blockHeight - 12)
+        let lineAdvance = max(1, fontSize + 3)
+        return max(1, Int(floor(usableHeight / lineAdvance)))
+    }
 }
 
 struct TimelineSubtitleSegmentTextContentView: View {

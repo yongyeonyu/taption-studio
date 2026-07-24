@@ -176,8 +176,17 @@ enum SubtitleSegmentRenderWindow {
         totalFrames: Int
     ) -> ClosedRange<Int> {
         let resolvedTotalFrames = max(1, totalFrames)
+        let requestedLower = FrameClockSync.clampedFrame(
+            min(frameRange.lowerBound, frameRange.upperBound),
+            totalFrames: resolvedTotalFrames
+        )
+        let requestedUpper = FrameClockSync.clampedFrame(
+            max(frameRange.lowerBound, frameRange.upperBound),
+            totalFrames: resolvedTotalFrames
+        )
+        let requestedRange = requestedLower...max(requestedLower, requestedUpper)
         guard layout.contentWidth > 0, layout.viewportWidth > 0 else {
-            return 0...resolvedTotalFrames
+            return requestedRange
         }
 
         let transform = TimelineFrameXTransform(
@@ -195,17 +204,22 @@ enum SubtitleSegmentRenderWindow {
             viewportFrameSpan,
             Int(ceil(CGFloat(viewportFrameSpan) * playbackRetainedWindowViewportFactor(for: layout)))
         )
-        let centerFrame = (frameRange.lowerBound + frameRange.upperBound) / 2
+        let centerFrame = (requestedRange.lowerBound + requestedRange.upperBound) / 2
         let tileIndex = max(0, centerFrame / retainedSpan)
         var lower = max(0, tileIndex * retainedSpan)
         var upper = min(resolvedTotalFrames, ((tileIndex + 1) * retainedSpan) - 1)
-        if frameRange.lowerBound < lower {
+        if requestedRange.lowerBound < lower {
             lower = max(0, lower - retainedSpan)
         }
-        if frameRange.upperBound > upper {
+        if requestedRange.upperBound > upper {
             upper = min(resolvedTotalFrames, upper + retainedSpan)
         }
-        return lower...max(lower, upper)
+        // `frameRange` can intentionally be the complete timeline at a
+        // block-visible overview zoom. A retained playback tile is only an
+        // expansion cache; it must never shrink that requested render truth.
+        // Shrinking it used to leave the middle tile plus the separately
+        // pinned selected subtitle, so every neighboring block/text vanished.
+        return min(lower, requestedRange.lowerBound)...max(upper, requestedRange.upperBound)
     }
 
     static func playbackRetainedWindowViewportFactor(

@@ -27,14 +27,17 @@ struct SubtitleLineDisplayPolicyTests {
     }
 
     @Test func timelineSegmentPresentationPreservesShiftEnterLineBreaks() {
-        let displayLines = SubtitleLineDisplayPolicy.displayLines(
-            for: "first line\nsecond line"
+        let displayLines = SubtitleEditorLineWrappingPolicy.displayLines(
+            for: "first line\nsecond line",
+            width: 320,
+            fontSize: 15,
+            maxLines: 3
         )
 
         #expect(
             TimelineSubtitleSegmentTextPresentationPolicy.renderedText(
                 from: displayLines
-            ) == "first line\nsecond line"
+            ) == "first line ⏎\nsecond line"
         )
         #expect(
             TimelineSubtitleSegmentTextPresentationPolicy.lineLimit(
@@ -45,6 +48,15 @@ struct SubtitleLineDisplayPolicyTests {
         #expect(
             TimelineSubtitleSegmentTextPresentationPolicy
                 .retainedStaticDisplayLines(displayLines) == displayLines
+        )
+    }
+
+    @Test func timelineVisibleLineCountUsesAvailableSegmentHeight() {
+        #expect(
+            TimelineSubtitleSegmentTextPresentationPolicy.maximumVisibleLineCount(
+                blockHeight: 70,
+                fontSize: 15
+            ) == 3
         )
     }
 }
