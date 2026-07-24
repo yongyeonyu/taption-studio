@@ -92,6 +92,8 @@
 ### TimelineDocumentOwner / EditorCommandOwner
 - `ios/Taption/UI/Release/ContentViewModel+NLEMulticlip.swift`
   - multiclip media append/replace, presentation and selection
+- `ios/Taption/UI/Release/ContentViewModel+NLEForcedEditingFixture.swift`
+  - deterministic multiclip and clip-trim automation fixture replay
 - `ios/Taption/UI/Release/ContentViewModel+NLEClipSplitting.swift`
   - single clip-split commits and ignored-split diagnostics
 - `ios/Taption/UI/Release/ContentViewModel+NLEProgressiveClipAnalysis.swift`

@@ -1,8 +1,17 @@
-# Taption 01.04.65 (497)
+# Taption 01.04.66 (498)
 
-- Release app version: `01.04.65`
-- Document version: `01.04.65-ios`
-- App build number: `497`
+- Release app version: `01.04.66`
+- Document version: `01.04.66-ios`
+- App build number: `498`
+
+## NLE forced editing-fixture ownership
+
+- Moves deterministic environment-driven multiclip splitting and staged
+  clip-trim replay into `ContentViewModel+NLEForcedEditingFixture.swift`.
+- Leaves `ContentViewModel+NLEMulticlip.swift` responsible for production
+  media append/replace, timeline presentation and clip selection.
+- Preserves split-frame selection, runtime-asset reconciliation, focus,
+  player rebuild, trim adjustment and automation diagnostics.
 
 ## NLE progressive clip-analysis ownership
 
@@ -426,9 +435,19 @@
 
 ## Validation
 
-- The current `01.04.65 (497)` candidate is installed on the connected iPad Pro
-  12.9-inch (6th generation), iPadOS 26.5.2. Its uncommitted source parent is
-  main commit `55feb47fb7206229c79af9b18d346c0a1d1c7e39`.
+- The current `01.04.66 (498)` candidate is installed and launched on the
+  connected iPad Pro 12.9-inch (6th generation), iPadOS 26.5.2. Installed-app
+  readback confirms version `01.04.66` and build `498`; its uncommitted source
+  parent is main commit `1b5499f37fd998b6ff93516924ce30e3d5e29b13`.
+- The physical-iPad forced editing-fixture ownership suite passes `6/6` with
+  no failures or skips. It covers multiclip split, trim availability and
+  adjustment, edge-touching subtitle synchronization, staged drag preview and
+  one release commit; the result is
+  `ios/Reports/TestResults/nle-forced-editing-fixture-owner-ipad-010466.xcresult`.
+- Version validation and the generic iOS build pass for `01.04.66 (498)`.
+- The preceding `01.04.65 (497)` candidate was installed on the connected
+  iPad Pro 12.9-inch (6th generation), iPadOS 26.5.2. Its uncommitted source
+  parent was main commit `55feb47fb7206229c79af9b18d346c0a1d1c7e39`.
 - The physical-iPad progressive clip-analysis suite passes `6/6` with no
   failures or skips. It covers VAD auto-split, immediate boundary publication,
   existing-boundary realignment, one batch undo, pure-split zero-rebuild and
