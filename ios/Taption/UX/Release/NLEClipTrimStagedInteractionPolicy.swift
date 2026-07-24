@@ -61,6 +61,26 @@ nonisolated enum NLEClipTrimTouchRoutingPolicy {
     }
 }
 
+/// A slow shortening drag can cross the long-press duration before XCUI or a
+/// real finger has travelled far enough to cancel the merge recognizer. A
+/// shortening direction can never request a clip merge, so trim owns that
+/// interaction even if the long press fired first.
+nonisolated enum NLEClipTrimLongPressArbitrationPolicy {
+    static func mergeYieldsToTrim(
+        edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
+        translationX: CGFloat,
+        totalFrames: Int,
+        contentWidth: CGFloat
+    ) -> Bool {
+        NLEClipTrimStagedInteractionPolicy.signedFrameDelta(
+            edge: edge,
+            translationX: translationX,
+            totalFrames: totalFrames,
+            contentWidth: contentWidth
+        ) < 0
+    }
+}
+
 /// The UIKit scrub overlay sits above the complete ruler + waveform panel.
 /// Clip-edge input therefore needs a matching full-panel pass-through column:
 /// limiting the column to the waveform band lets a near-boundary finger land

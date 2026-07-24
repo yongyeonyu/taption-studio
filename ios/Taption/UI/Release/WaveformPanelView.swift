@@ -617,23 +617,24 @@ struct WaveformPanelView: View {
         guard NLEClipTrimHandlesVisualPolicy.isEnabled else {
             return rects
         }
-        // Trim arrows need full-panel pass-through columns. These must match
-        // the actual handle geometry or the overlay swallows the drag:
+        // Selected-clip trim arrows need full-panel pass-through columns.
+        // These must match the actual handle geometry or the overlay swallows
+        // the drag:
         //   1. The UIKit scrub overlay covers ruler + waveform. A finger can land
         //      slightly above the waveform seam while still targeting the visible
         //      clip boundary, so the pass-through must span the FULL panel. Device
         //      traces caught exact edge-X touches at y=46/36.5 while the old column
         //      started at y=47; both were incorrectly captured as scrubs.
-        //   2. Inactive arrows remain visible on every clip, so emit a column for
-        //      every edge even though only the selected clip accepts trim input.
+        //   2. Only the highlighted clip exposes arrows, so only that clip's
+        //      edges may punch holes through the scrub surface.
         //   3. TimelineViewportCanvas mounts this whole content closure with
         //      `.offset(x: layout.contentOffsetX)`. The scrub overlay lives in
         //      viewport coordinates, so clip-edge content X must use the same
         //      additive offset. Subtracting it mirrors the pass-through column
         //      away from the visible arrow and lets the overlay eat the drag.
         var edgeCenterXs: [CGFloat] = []
-        edgeCenterXs.reserveCapacity(nleTimelineClips.count * 2)
-        for clip in nleTimelineClips {
+        edgeCenterXs.reserveCapacity(2)
+        for clip in nleTimelineClips where clip.id == selectedNLEClipID {
             let geometry = NLEClipStripTimelineLayout.clipGeometry(
                 startFrame: clip.timelineStartFrame,
                 endFrame: clip.timelineEndFrame,
@@ -662,12 +663,9 @@ struct WaveformPanelView: View {
 
     // MARK: - Clip-boundary trim ghost (owner 2026-07-11)
 
-    /// The selected-clip trim-drag shadow. Reuses the KPD-147 arrow-ghost
-    /// visuals verbatim (translucent selection-yellow line + ruler-pin echo +
-    /// faint white origin marker) so the two previews look identical. The
-    /// destination frame is resolved by `NLEClipBoundaryGhostPolicy` inside
-    /// `NLEClipStripView`; the real clip box never moves mid-drag and the trim
-    /// commits on release through the existing `adjustSelectedNLEClip` path.
+    /// The selected-clip trim preview keeps the real clip box fixed and marks
+    /// the frame-quantized destination with the same red dashed boundary used
+    /// by segment movement. The model commits only on release.
     @ViewBuilder
     private func nleClipTrimGhostOverlay(
         ghost: NLEClipTrimGhostPreview,
@@ -703,18 +701,19 @@ struct WaveformPanelView: View {
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }
-        // Ghost: semi-transparent selection-yellow line spanning the waveform
-        // band at the frame-quantized destination; release commits there.
-        Rectangle()
-            .fill(
-                NLEClipStripVisualStyle.selectedClipBoxStroke
-                    .opacity(PlayheadCutBoundaryArrowMetrics.ghostOpacity)
+        // Red dashed destination guide spanning the complete clip/waveform band.
+        Path { path in
+            path.move(to: CGPoint(x: ghostX, y: waveformTopY))
+            path.addLine(to: CGPoint(x: ghostX, y: waveformTopY + waveformHeight))
+        }
+            .stroke(
+                editorInterfaceSettings.palette.destructiveAccent.opacity(0.98),
+                style: StrokeStyle(
+                    lineWidth: 2.2,
+                    lineCap: .round,
+                    dash: [5, 4]
+                )
             )
-            .frame(
-                width: PlayheadCutBoundaryArrowMetrics.ghostLineWidth,
-                height: waveformHeight
-            )
-            .position(x: ghostX, y: centerY)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         // Ghost echo of the ruler triangle pin at the destination.

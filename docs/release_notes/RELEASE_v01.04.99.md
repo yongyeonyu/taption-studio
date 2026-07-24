@@ -1,8 +1,23 @@
-# Taption 01.04.95 (527)
+# Taption 01.04.99 (531)
 
-- Release app version: `01.04.95`
-- Document version: `01.04.95-ios`
-- App build number: `527`
+- Release app version: `01.04.99`
+- Document version: `01.04.99-ios`
+- App build number: `531`
+
+## Selected-clip trim input and gapless preview
+
+- Routes the highlighted clip's actual physical and XCUI touch through one
+  selected-edge drag owner after the UIKit scrub layer yields that edge column.
+- Keeps a slow shortening drag owned by trim even if it crosses the long-press
+  duration; merge ownership remains limited to the lengthening direction.
+- Shows leading/trailing trim arrows only on the highlighted clip and opens
+  only that clip's scrub pass-through columns in normal, software-keyboard and
+  external-keyboard editing layouts.
+- Shows the frame-quantized trim destination as a red dashed boundary while
+  retaining preview-only gesture state and one model/undo/save commit on
+  release.
+- Keeps shortening on the existing ripple path so touching subtitles trim,
+  following subtitles shift and the next clip remains attached without a gap.
 
 ## Wrapped subtitle text and visible manual breaks
 

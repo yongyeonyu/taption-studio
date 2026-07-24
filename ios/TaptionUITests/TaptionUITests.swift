@@ -2250,7 +2250,7 @@ final class TaptionUITests: XCTestCase {
         geometryAttachment.lifetime = .keepAlways
         add(geometryAttachment)
         start.press(
-            forDuration: 0.35,
+            forDuration: 0.08,
             thenDragTo: destination,
             withVelocity: .slow,
             thenHoldForDuration: 0.8
@@ -2657,6 +2657,14 @@ final class TaptionUITests: XCTestCase {
             "handle.nle_clip.\(activeClipID).leading.trim"
         ].firstMatch
         XCTAssertTrue(leadingHandle.waitForExistence(timeout: 8), "Missing clip trim handle during text editing")
+        let visibleTrimHandles = app.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier BEGINSWITH %@", "handle.nle_clip.")
+        )
+        XCTAssertEqual(
+            visibleTrimHandles.count,
+            2,
+            "Software-keyboard edit mode must show arrows only for the highlighted clip"
+        )
         leadingHandle.tap()
         let armedPredicate = NSPredicate(format: "value CONTAINS %@", "Armed")
         expectation(for: armedPredicate, evaluatedWith: leadingHandle)
@@ -3448,6 +3456,8 @@ final class TaptionUITests: XCTestCase {
         app.launchEnvironment["AISS_ENABLE_KEYBOARD_HIDE_DEBUG"] = "1"
         app.launchEnvironment["AISS_PRELOAD_VOICE_INPUT_PLACEHOLDER"] = "1"
         app.launchEnvironment["AISS_FORCE_TIMELINE_INLINE_EDIT"] = "1"
+        app.launchEnvironment["AISS_FORCE_NLE_MULTICLIP_FIXTURE"] = "1"
+        app.launchEnvironment["AISS_NLE_CLIP_TRIM_HANDLES"] = "1"
         app.launchArguments.append(contentsOf: ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"])
         app.launch()
 
@@ -3492,8 +3502,52 @@ final class TaptionUITests: XCTestCase {
             "External keyboard must not switch the normal editor into the software-keyboard landscape layout"
         )
 
+        let clipButtons = app.buttons.matching(
+            NSPredicate(format: "identifier BEGINSWITH %@", "button.nle_clip.clip_")
+        )
+        XCTAssertGreaterThanOrEqual(clipButtons.count, 2, "External-keyboard proof needs multiple clips")
+        let selectedClip = clipButtons.matching(
+            NSPredicate(format: "value CONTAINS %@", "Selected clip")
+        ).firstMatch
+        let targetClip = selectedClip.waitForExistence(timeout: 3)
+            ? selectedClip
+            : clipButtons.firstMatch
+        XCTAssertTrue(targetClip.waitForExistence(timeout: 8), "Missing external-keyboard clip target")
+        targetClip.tap()
+
+        let activeClip = clipButtons.matching(
+            NSPredicate(format: "value CONTAINS %@", "Selected clip")
+        ).firstMatch
+        XCTAssertTrue(activeClip.waitForExistence(timeout: 3), "Missing selected external-keyboard clip")
+        let activeClipID = activeClip.identifier.replacingOccurrences(
+            of: "button.nle_clip.",
+            with: ""
+        )
+        let visibleTrimHandles = app.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier BEGINSWITH %@", "handle.nle_clip.")
+        )
+        XCTAssertEqual(
+            visibleTrimHandles.count,
+            2,
+            "External-keyboard edit mode must show arrows only for the highlighted clip"
+        )
+        let leadingHandle = app.descendants(matching: .any)[
+            "handle.nle_clip.\(activeClipID).leading.trim"
+        ].firstMatch
+        XCTAssertTrue(leadingHandle.waitForExistence(timeout: 8), "Missing external-keyboard clip trim handle")
+        leadingHandle.tap()
+        expectation(
+            for: NSPredicate(format: "value CONTAINS %@", "Armed"),
+            evaluatedWith: leadingHandle
+        )
+        waitForExpectations(timeout: 5)
+        XCTAssertTrue(
+            timelineTextInput.exists,
+            "Clip trim touch must keep external-keyboard subtitle editing active"
+        )
+
         let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        screenshot.name = "hardware-keyboard-normal-layout-inline-edit"
+        screenshot.name = "hardware-keyboard-normal-layout-inline-edit-clip-trim"
         screenshot.lifetime = .keepAlways
         add(screenshot)
     }

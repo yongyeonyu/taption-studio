@@ -42,6 +42,41 @@ struct NLEClipTrimStagedInteractionPolicyTests {
         #expect(NLEClipTrimTouchRoutingPolicy.intent(translationX: -2) == .drag)
     }
 
+    @Test func slowShortenDragOutranksLongPressMerge() {
+        #expect(
+            NLEClipTrimLongPressArbitrationPolicy.mergeYieldsToTrim(
+                edge: .trailing,
+                translationX: -140,
+                totalFrames: 1_800,
+                contentWidth: 900
+            )
+        )
+        #expect(
+            NLEClipTrimLongPressArbitrationPolicy.mergeYieldsToTrim(
+                edge: .leading,
+                translationX: 140,
+                totalFrames: 1_800,
+                contentWidth: 900
+            )
+        )
+        #expect(
+            !NLEClipTrimLongPressArbitrationPolicy.mergeYieldsToTrim(
+                edge: .trailing,
+                translationX: 140,
+                totalFrames: 1_800,
+                contentWidth: 900
+            )
+        )
+        #expect(
+            !NLEClipTrimLongPressArbitrationPolicy.mergeYieldsToTrim(
+                edge: .leading,
+                translationX: -140,
+                totalFrames: 1_800,
+                contentWidth: 900
+            )
+        )
+    }
+
     @Test func scrubExclusionCoversDeviceObservedClipBoundaryTouchesAboveWaveformBand() {
         let canvasSize = CGSize(width: 1_366, height: 119)
         let firstEdge = NLEClipTrimScrubExclusionPolicy.edgeColumn(

@@ -140,6 +140,7 @@ struct NLEClipStripView: View {
     @State private var activeTrimConsumedContentOffsetDelta: CGFloat = 0
     @State private var activeTrimDiagnosticGestureID: String?
     @State private var activeTrimDiagnosticPreviewLogged = false
+    @State private var activeTrimDragKey: String?
     @State private var activeMoveClipID: String?
     @State private var activeMoveTranslationX: CGFloat = 0
     @State private var activeMoveTargetIndex: Int?
@@ -333,11 +334,10 @@ struct NLEClipStripView: View {
                 isSelected: block.isSelected,
                 isPlaying: isPlaying
             ) {
-                // Owner 2026-07-23: selection owns trim input. Adjacent clips
-                // share the same seam coordinate, so letting both arrow targets
-                // receive touches makes the later sibling steal the selected
-                // clip's handle. Keep inactive arrows visible for context, but
-                // route tap/drag only to the selected clip.
+                // Selection owns both the visual arrows and trim input.
+                // Adjacent clips share the same seam coordinate, so exposing an
+                // inactive sibling arrow creates an ambiguous target that can
+                // never legally trim that sibling.
                 clipTrimDragHandles(
                     blockID: block.id,
                     totalFrames: max(totalFrames, block.timelineEndFrame),
@@ -348,8 +348,7 @@ struct NLEClipStripView: View {
                     height: trimHandleSurfaceHeight,
                     alignment: .center
                 )
-                .allowsHitTesting(block.isSelected)
-                .zIndex(block.isSelected ? 3 : 2)
+                .zIndex(3)
             }
         }
         .frame(width: hitWidth, height: trimHandleSurfaceHeight, alignment: .top)
@@ -397,24 +396,17 @@ struct NLEClipStripView: View {
             phase: trimPhase
         )
             .contentShape(Rectangle())
-            // The timeline scrubber is a UIKit overlay while clip trim used to
-            // be a SwiftUI high-priority DragGesture underneath it. Physical and
-            // XCUI delivery could therefore diverge even when hit-testing found
-            // this exact handle. Give trim one UIKit touch owner; the scrub
-            // overlay's exclusion column passes the touch directly to it.
-            .overlay {
-                NLEClipTrimDirectTouchSurface { phase in
-                    handleClipTrimDirectTouch(
-                        phase,
-                        blockID: blockID,
-                        edge: edge,
-                        totalFrames: totalFrames
-                    )
-                }
-            }
-            // Merge/double-tap remain semantic gestures on the handle. The
-            // direct touch surface does not install recognizers or cancel
-            // ancestor delivery, so these continue to arbitrate alongside it.
+            // The UIKit scrub overlay yields this selected edge's complete
+            // pass-through column. Own the resulting SwiftUI touch with a
+            // high-priority zero-distance drag so physical input and XCUI
+            // coordinate input drive the same gesture callbacks.
+            .highPriorityGesture(
+                clipTrimDragGesture(
+                    blockID: blockID,
+                    edge: edge,
+                    totalFrames: totalFrames
+                )
+            )
             .simultaneousGesture(clipTrimMergeProposalGesture(edge: edge, totalFrames: totalFrames))
             .simultaneousGesture(clipPreviousGapDoubleTapGesture(edge: edge))
             .accessibilityLabel(
@@ -428,6 +420,56 @@ struct NLEClipStripView: View {
                     ? "handle.nle_clip.\(blockID).leading.trim"
                     : "handle.nle_clip.\(blockID).trailing.trim"
             )
+    }
+
+    private func clipTrimDragGesture(
+        blockID: String,
+        edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
+        totalFrames: Int
+    ) -> some Gesture {
+        let dragKey = "\(blockID)|\(edge)"
+        return DragGesture(minimumDistance: 0)
+            .onChanged { value in
+                if activeTrimDragKey != dragKey {
+                    activeTrimDragKey = dragKey
+                    handleClipTrimDirectTouch(
+                        .began(location: value.startLocation),
+                        blockID: blockID,
+                        edge: edge,
+                        totalFrames: totalFrames
+                    )
+                }
+                handleClipTrimDirectTouch(
+                    .moved(
+                        location: value.location,
+                        translationX: value.translation.width
+                    ),
+                    blockID: blockID,
+                    edge: edge,
+                    totalFrames: totalFrames
+                )
+            }
+            .onEnded { value in
+                if activeTrimDragKey != dragKey {
+                    activeTrimDragKey = dragKey
+                    handleClipTrimDirectTouch(
+                        .began(location: value.startLocation),
+                        blockID: blockID,
+                        edge: edge,
+                        totalFrames: totalFrames
+                    )
+                }
+                handleClipTrimDirectTouch(
+                    .ended(
+                        location: value.location,
+                        translationX: value.translation.width
+                    ),
+                    blockID: blockID,
+                    edge: edge,
+                    totalFrames: totalFrames
+                )
+                activeTrimDragKey = nil
+            }
     }
 
     private func clipMoveDragGesture(
@@ -587,10 +629,22 @@ struct NLEClipStripView: View {
             translationX: translationX,
             totalFrames: totalFrames
         )
-        guard activeTrimLongPressEdge != edge else { return }
         guard NLEClipTrimTouchRoutingPolicy.intent(translationX: translationX) == .drag else {
             return
         }
+        if activeTrimLongPressEdge == edge,
+           NLEClipTrimLongPressArbitrationPolicy.mergeYieldsToTrim(
+               edge: edge,
+               translationX: translationX,
+               totalFrames: totalFrames,
+               contentWidth: trimTimelineWidth
+           ) {
+            // Merge only applies to lengthening into a neighbour. A shortening
+            // drag must remain a trim even when a slow finger/XCUI gesture
+            // crossed the long-press timer before moving beyond its tolerance.
+            activeTrimLongPressEdge = nil
+        }
+        guard activeTrimLongPressEdge != edge else { return }
         if activeTrimRawTranslationX == nil {
             AutomationLogger.shared.log(
                 "nle_clip_trim_gesture_started",
@@ -1028,6 +1082,7 @@ struct NLEClipStripView: View {
         activeTrimDragViewportX = nil
         activeTrimAutoScrollTargetFrame = nil
         activeTrimConsumedContentOffsetDelta = 0
+        activeTrimDragKey = nil
         // Drop the frozen drag context so the next touch re-captures fresh
         // availability and an idle probe/fallback doesn't read a stale clip.
         activeTrimContext = nil
@@ -1351,144 +1406,15 @@ private enum NLEClipTrimDirectTouchPhase {
     case cancelled
 }
 
-/// A UIKit delivery surface for the selected clip edge.
-///
-/// The surrounding timeline's high-priority scrub surface is also UIKit. Once
-/// that surface yields its edge column, keeping trim in UIKit makes physical
-/// finger input and XCUI coordinate input follow the same delivery path instead
-/// of depending on a nested SwiftUI DragGesture winning ancestor arbitration.
-private struct NLEClipTrimDirectTouchSurface: UIViewRepresentable {
-    let onPhase: (NLEClipTrimDirectTouchPhase) -> Void
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator(onPhase: onPhase)
-    }
-
-    func makeUIView(context: Context) -> TouchView {
-        let view = TouchView(frame: .zero)
-        view.backgroundColor = .clear
-        view.isAccessibilityElement = false
-        view.onPhase = { phase in
-            context.coordinator.onPhase(phase)
-        }
-        return view
-    }
-
-    func updateUIView(_ uiView: TouchView, context: Context) {
-        context.coordinator.onPhase = onPhase
-        uiView.onPhase = { phase in
-            context.coordinator.onPhase(phase)
-        }
-    }
-
-    static func dismantleUIView(_ uiView: TouchView, coordinator: Coordinator) {
-        uiView.cancelTrackedTouch()
-        uiView.onPhase = nil
-    }
-
-    final class Coordinator {
-        var onPhase: (NLEClipTrimDirectTouchPhase) -> Void
-
-        init(onPhase: @escaping (NLEClipTrimDirectTouchPhase) -> Void) {
-            self.onPhase = onPhase
-        }
-    }
-
-    final class TouchView: UIView {
-        var onPhase: ((NLEClipTrimDirectTouchPhase) -> Void)?
-        // Retain the active touch until UIKit delivers its terminal callback.
-        // This keeps cancellation/removal deterministic if the surrounding
-        // SwiftUI hierarchy refreshes during a preview update.
-        private var trackedTouch: UITouch?
-        private var origin: CGPoint?
-
-        override init(frame: CGRect) {
-            super.init(frame: frame)
-            isMultipleTouchEnabled = false
-            isExclusiveTouch = false
-        }
-
-        required init?(coder: NSCoder) {
-            fatalError("init(coder:) has not been implemented")
-        }
-
-        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-            PencilInputPolicy.noteTouches(touches)
-            guard trackedTouch == nil,
-                  let touch = PencilInputPolicy.admissible(touches).first else {
-                return
-            }
-            trackedTouch = touch
-            let location = touch.location(in: self)
-            origin = location
-            onPhase?(.began(location: location))
-        }
-
-        override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
-            guard let touch = trackedTouch,
-                  touches.contains(where: { $0 === touch }),
-                  let origin else {
-                return
-            }
-            let location = touch.location(in: self)
-            onPhase?(
-                .moved(
-                    location: location,
-                    translationX: location.x - origin.x
-                )
-            )
-        }
-
-        override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
-            finishTrackedTouch(in: touches, cancelled: false)
-        }
-
-        override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
-            finishTrackedTouch(in: touches, cancelled: true)
-        }
-
-        override func didMoveToWindow() {
-            super.didMoveToWindow()
-            if window == nil {
-                cancelTrackedTouch()
-            }
-        }
-
-        func cancelTrackedTouch() {
-            guard trackedTouch != nil else { return }
-            trackedTouch = nil
-            origin = nil
-            onPhase?(.cancelled)
-        }
-
-        private func finishTrackedTouch(in touches: Set<UITouch>, cancelled: Bool) {
-            guard let touch = trackedTouch,
-                  touches.contains(where: { $0 === touch }) else {
-                return
-            }
-            let location = touch.location(in: self)
-            let translationX = location.x - (origin?.x ?? location.x)
-            trackedTouch = nil
-            origin = nil
-            if cancelled {
-                onPhase?(.cancelled)
-            } else {
-                onPhase?(.ended(location: location, translationX: translationX))
-            }
-        }
-    }
-}
-
-/// Every visible clip keeps inactive trim arrows. Only the selected clip owns
-/// the interactive gesture graph and can advance its arrows to armed/editing;
-/// release returns those handles to the shared inactive appearance.
+/// Only the highlighted clip exposes trim arrows. This keeps a shared seam from
+/// advertising two visually identical targets while only one owns the edit.
 nonisolated enum NLEClipTrimArrowPlaybackVisibilityPolicy {
     static func shows(
         isFeatureEnabled: Bool,
-        isSelected _: Bool,
+        isSelected: Bool,
         isPlaying _: Bool
     ) -> Bool {
-        isFeatureEnabled
+        isFeatureEnabled && isSelected
     }
 }
 

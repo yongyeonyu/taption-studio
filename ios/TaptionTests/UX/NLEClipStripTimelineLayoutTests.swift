@@ -267,16 +267,18 @@ struct NLEClipStripTimelineLayoutTests {
 
         #expect(timelineSource.contains("AISS_NLE_CLIP_TRIM_HANDLES"))
         #expect(stripSource.contains("clipTrimDragHandles("))
-        // Selected-clip trim owns the shared seam hit target. Inactive arrows
-        // remain visible, but the adjacent unselected clip cannot steal input.
+        // Selected-clip trim owns the shared seam hit target. An adjacent
+        // unselected clip has no arrow and cannot steal input.
         #expect(stripSource.contains("activeTrimContext = resolveClipTrimContext(blockID, edge)"))
-        #expect(stripSource.contains(".allowsHitTesting(block.isSelected)"))
-        #expect(stripSource.contains(".zIndex(block.isSelected ? 3 : 2)"))
+        #expect(stripSource.contains(".highPriorityGesture("))
+        #expect(stripSource.contains("clipTrimDragGesture("))
+        #expect(stripSource.contains(".zIndex(3)"))
         #expect(exclusionSource.contains("height: min(NLEClipStripView.height, availableHeight)"))
+        #expect(exclusionSource.contains("for clip in nleTimelineClips where clip.id == selectedNLEClipID"))
         #expect(exclusionSource.contains("guard NLEClipTrimHandlesVisualPolicy.isEnabled else"))
     }
 
-    @Test func everyClipKeepsInactiveTrimArrowsWhileOnlySelectionIsInteractive() {
+    @Test func onlyHighlightedClipShowsTrimArrows() {
         #expect(
             NLEClipTrimArrowPlaybackVisibilityPolicy.shows(
                 isFeatureEnabled: true,
@@ -292,7 +294,7 @@ struct NLEClipStripTimelineLayoutTests {
             )
         )
         #expect(
-            NLEClipTrimArrowPlaybackVisibilityPolicy.shows(
+            !NLEClipTrimArrowPlaybackVisibilityPolicy.shows(
                 isFeatureEnabled: true,
                 isSelected: false,
                 isPlaying: false
@@ -401,14 +403,13 @@ struct NLEClipStripTimelineLayoutTests {
     @Test func clipStripSourceKeepsTrimHandlesOnlyAndLongPressProposalPath() throws {
         let source = try sourceText("Taption/UI/Release/NLEClipStripView.swift")
 
-        // The one-finger handle uses one UIKit delivery surface, matching the
-        // UIKit scrub overlay that yields the handle column.
-        #expect(source.contains("NLEClipTrimDirectTouchSurface { phase in"))
+        // The UIKit scrub overlay yields the selected edge column. The handle
+        // then owns one high-priority SwiftUI drag and its accessibility node.
+        #expect(source.contains("private func clipTrimDragGesture("))
+        #expect(source.contains("DragGesture(minimumDistance: 0)"))
+        #expect(source.contains(".highPriorityGesture("))
         #expect(source.contains("handleClipTrimDirectTouch("))
-        #expect(source.contains("override func touchesBegan("))
-        #expect(source.contains("override func touchesMoved("))
-        #expect(source.contains("override func touchesEnded("))
-        #expect(!source.contains("private func clipTrimDragGesture("))
+        #expect(!source.contains("NLEClipTrimDirectTouchSurface"))
         #expect(source.contains("armClipTrimHandle(edge: edge)"))
         #expect(source.contains(".simultaneousGesture(clipTrimMergeProposalGesture(edge: edge, totalFrames: totalFrames))"))
         #expect(source.contains(".simultaneousGesture(clipPreviousGapDoubleTapGesture(edge: edge))"))
@@ -424,6 +425,16 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(source.contains("LongPressGesture("))
         #expect(source.contains("guard lengthenFrameDelta > 0 else { return }"))
         #expect(source.contains("_ = onRequestClipMergeProposal(edge, lengthenFrameDelta)"))
+        let trimUpdateSource = try sourceSlice(
+            in: source,
+            from: "private func updateClipTrimDirectTouch(",
+            to: "private func finishClipTrimDirectTouch("
+        )
+        #expect(sourceOrder(
+            in: String(trimUpdateSource),
+            first: "NLEClipTrimLongPressArbitrationPolicy.mergeYieldsToTrim(",
+            second: "guard activeTrimLongPressEdge != edge else { return }"
+        ))
         #expect(!source.contains("button.nle_clip.move.previous"))
         #expect(!source.contains("button.nle_clip.move.next"))
         #expect(!source.contains("button.nle_clip.leading.lengthen"))
@@ -626,6 +637,9 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(waveformSource.contains("NLEClipTrimScrubExclusionPolicy.edgeColumn("))
         #expect(waveformSource.contains("geometry.startX + layout.contentOffsetX"))
         #expect(waveformSource.contains("geometry.endX + layout.contentOffsetX"))
+        #expect(waveformSource.contains("for clip in nleTimelineClips where clip.id == selectedNLEClipID"))
+        #expect(waveformSource.contains("editorInterfaceSettings.palette.destructiveAccent.opacity(0.98)"))
+        #expect(waveformSource.contains("dash: [5, 4]"))
         #expect(waveformSource.contains("onMoveClip: { clipID, targetIndex in"))
         #expect(waveformSource.contains("return onMoveNLEClip(clipID, targetIndex)"))
         #expect(!timelineSource.contains("private func nleClipStrip(viewportWidth: CGFloat)"))

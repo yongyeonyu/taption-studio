@@ -408,7 +408,13 @@ final class PlaybackMotionUITests: XCTestCase {
     /// unchanged when both directions pass.
     @MainActor
     func testHowToFilterSelectedClipTrailingTrimMovesAndRestoresBoundary() throws {
-        let app = launchDeviceProject()
+        let app = launchDeviceProject(
+            extraEnvironment: [
+                "AISS_NLE_CLIP_TRIM_HANDLES": "1",
+                "TAPTION_NLE_CLIP_TRIM_DIAGNOSTICS": "1",
+                "AISS_FORCE_PROJECT_BROWSER_PRESENT_ONLY": "1"
+            ]
+        )
         try openHowToFilterProject(in: app)
 
         let filename = app.descendants(matching: .any)["label.video.filename"].firstMatch
@@ -484,6 +490,239 @@ final class PlaybackMotionUITests: XCTestCase {
         XCTAssertNotNil(restoredX, "Reverse trailing-edge drag did not restore the How-to-Filter clip")
     }
 
+    /// Destructive physical trim proof runs only on a duplicated owner project:
+    /// duplicate -> add a clip cut -> shorten the preceding clip's trailing
+    /// edge -> verify the following clip ripples onto the same boundary.
+    ///
+    /// Subtitle auto-trim is asserted from the exported `nle_clip_adjusted`
+    /// app-container row after the run, whose contract includes
+    /// `subtitle_boundary_sync_outcome=ripple`,
+    /// `shifted_subtitle_count>0`, and
+    /// `selected_to_following_gap_frames=0`.
+    @MainActor
+    func testHowToFilterCopyCutTrimRipplesSubtitlesAndKeepsTrackGapless() throws {
+        let app = launchDeviceProject(
+            extraEnvironment: [
+                "AISS_NLE_CLIP_TRIM_HANDLES": "1",
+                "TAPTION_NLE_CLIP_TRIM_DIAGNOSTICS": "1",
+                "AISS_FORCE_PROJECT_BROWSER_PRESENT_ONLY": "1"
+            ]
+        )
+        let duplicatedProjectLabel = try duplicateAndOpenHowToFilterProject(in: app)
+
+        let filename = app.descendants(matching: .any)["label.video.filename"].firstMatch
+        XCTAssertTrue(filename.waitForExistence(timeout: 30), "Duplicated How-to-Filter video did not load")
+        XCTAssertTrue(
+            normalized(filename.label).contains("how to filter"),
+            "Wrong duplicated trim candidate loaded: \(filename.label)"
+        )
+
+        let globalCanvas = app.descendants(matching: .any)["panel.global_canvas"].firstMatch
+        XCTAssertTrue(globalCanvas.waitForExistence(timeout: 20), "Missing global canvas in duplicated project")
+        let frameLabel = app.staticTexts.matching(
+            NSPredicate(format: "label MATCHES %@", "F [0-9]+ / [0-9]+")
+        ).firstMatch
+        XCTAssertTrue(frameLabel.waitForExistence(timeout: 8), "Missing frame label in duplicated project")
+
+        guard let restoredFrame = parseFrame(frameLabel.label) else {
+            XCTFail("Duplicated project frame label is malformed")
+            return
+        }
+
+        let clipQuery = app.buttons.matching(
+            NSPredicate(
+                format: "identifier BEGINSWITH %@ AND NOT identifier BEGINSWITH %@",
+                "button.nle_clip.",
+                "button.nle_clip.delete_cut_boundary."
+            )
+        )
+        let initialClipCount = clipQuery.count
+        XCTAssertGreaterThanOrEqual(initialClipCount, 1, "Duplicated project has no clip segment")
+
+        // Create a short, visible middle clip even when the duplicated source
+        // restores on an existing cut. This avoids using an accessibility
+        // frame clipped at the screen edge as the trim target.
+        let nextFrameButton = app.buttons["button.video.nextFrame"].firstMatch
+        XCTAssertTrue(nextFrameButton.waitForExistence(timeout: 8), "Missing next-frame transport")
+        XCTAssertTrue(nextFrameButton.isEnabled, "Next-frame transport is disabled")
+        for _ in 0..<55 {
+            nextFrameButton.tap()
+        }
+        XCTAssertTrue(
+            waitForFrameAdvance(frameLabel, from: restoredFrame, minimumDelta: 45, timeout: 3),
+            "Copied project did not frame-step before the first clip cut"
+        )
+
+        let sliceButton = app.buttons["button.video.slice"].firstMatch
+        XCTAssertTrue(sliceButton.waitForExistence(timeout: 8), "Missing scissors button")
+        XCTAssertTrue(sliceButton.isEnabled, "Scissors button is disabled at the copied-project playhead")
+        guard let firstCutFrame = parseFrame(frameLabel.label) else {
+            XCTFail("Missing first copied-project cut frame")
+            return
+        }
+        sliceButton.tap()
+        if !waitForElementCount(clipQuery, greaterThan: initialClipCount, timeout: 5) {
+            // Project settings can persist the subtitle target. Toggle the
+            // scissors target once on the disposable copy, then cut the clip.
+            sliceButton.press(forDuration: 0.8)
+            sliceButton.tap()
+        }
+        XCTAssertTrue(
+            waitForElementCount(clipQuery, greaterThan: initialClipCount, timeout: 8),
+            "Scissors did not add a clip cut in the duplicated How-to-Filter project"
+        )
+
+        let firstRightClipElement = app.buttons.matching(
+            NSPredicate(
+                format: "identifier BEGINSWITH %@ AND identifier CONTAINS %@",
+                "button.nle_clip.",
+                "_cut_\(firstCutFrame)"
+            )
+        ).firstMatch
+        XCTAssertTrue(
+            firstRightClipElement.waitForExistence(timeout: 8),
+            "First copied-project cut did not expose its right clip"
+        )
+        let firstRightClip = firstRightClipElement.identifier.replacingOccurrences(
+            of: "button.nle_clip.",
+            with: ""
+        )
+        XCTAssertFalse(firstRightClip.isEmpty, "First cut right clip has an empty id")
+
+        let afterFirstCutFrame = parseFrame(frameLabel.label) ?? firstCutFrame
+        for _ in 0..<55 {
+            nextFrameButton.tap()
+        }
+        XCTAssertTrue(
+            waitForFrameAdvance(frameLabel, from: afterFirstCutFrame, minimumDelta: 45, timeout: 3),
+            "Copied project did not frame-step before the second clip cut"
+        )
+
+        let clipCountAfterFirstCut = clipQuery.count
+        XCTAssertTrue(sliceButton.isEnabled, "Scissors button is disabled at the second copied-project cut")
+        guard let secondCutFrame = parseFrame(frameLabel.label) else {
+            XCTFail("Missing second copied-project cut frame")
+            return
+        }
+        sliceButton.tap()
+        XCTAssertTrue(
+            waitForElementCount(clipQuery, greaterThan: clipCountAfterFirstCut, timeout: 8),
+            "Scissors did not create the short middle clip used by the trim proof"
+        )
+
+        let splitRightClip = app.buttons.matching(
+            NSPredicate(
+                format: "identifier BEGINSWITH %@ AND identifier CONTAINS %@",
+                "button.nle_clip.",
+                "_cut_\(secondCutFrame)"
+            )
+        ).firstMatch
+        XCTAssertTrue(splitRightClip.waitForExistence(timeout: 8), "Second cut's right clip is missing")
+        let splitRightClipID = splitRightClip.identifier.replacingOccurrences(
+            of: "button.nle_clip.",
+            with: ""
+        )
+        let secondCutSuffix = "_cut_\(secondCutFrame)"
+        XCTAssertTrue(
+            splitRightClipID.hasSuffix(secondCutSuffix),
+            "Second cut right clip has an unexpected id: \(splitRightClipID)"
+        )
+        let middleClipID = String(splitRightClipID.dropLast(secondCutSuffix.count))
+        XCTAssertEqual(
+            middleClipID,
+            firstRightClip,
+            "The two cuts did not create one deterministic middle clip"
+        )
+        let middleClip = app.buttons["button.nle_clip.\(middleClipID)"].firstMatch
+        XCTAssertTrue(middleClip.waitForExistence(timeout: 8), "Short middle clip is missing")
+        middleClip.tap()
+
+        let selectedClip = app.buttons.matching(
+            NSPredicate(
+                format: "identifier BEGINSWITH %@ AND value CONTAINS %@",
+                "button.nle_clip.",
+                "Selected clip"
+            )
+        ).firstMatch
+        XCTAssertTrue(selectedClip.waitForExistence(timeout: 8), "Cut's preceding clip did not become highlighted")
+        let selectedClipID = selectedClip.identifier.replacingOccurrences(
+            of: "button.nle_clip.",
+            with: ""
+        )
+        XCTAssertFalse(selectedClipID.isEmpty, "Highlighted copied-project clip id is empty")
+
+        let allTrimHandles = app.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier BEGINSWITH %@", "handle.nle_clip.")
+        )
+        XCTAssertEqual(
+            allTrimHandles.count,
+            2,
+            "Only the highlighted clip may expose its leading and trailing trim arrows"
+        )
+        let trailingHandleIdentifier = "handle.nle_clip.\(selectedClipID).trailing.trim"
+        let trailingHandle = app.descendants(matching: .any)[trailingHandleIdentifier].firstMatch
+        XCTAssertTrue(trailingHandle.waitForExistence(timeout: 8), "Missing highlighted clip trailing arrow")
+        let initialBoundaryX = trailingHandle.frame.midX
+        attach(XCUIScreen.main.screenshot(), named: "how-to-filter-copy-cut-before-trim")
+
+        let trimStart = trailingHandle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        trimStart.press(
+            forDuration: 0.08,
+            thenDragTo: trimStart.withOffset(CGVector(dx: -100, dy: 0)),
+            withVelocity: .slow,
+            thenHoldForDuration: 0.8
+        )
+        let shortenedBoundaryX = waitForTrimHandleX(
+            in: app,
+            identifier: trailingHandleIdentifier,
+            differingFrom: initialBoundaryX,
+            minimumDelta: 20,
+            timeout: 8
+        )
+        XCTAssertNotNil(
+            shortenedBoundaryX,
+            "Highlighted copied-project clip did not shorten through its trailing arrow"
+        )
+
+        let committedSelectedClip = app.descendants(matching: .any)[
+            "button.nle_clip.\(selectedClipID)"
+        ].firstMatch
+        XCTAssertTrue(committedSelectedClip.waitForExistence(timeout: 5), "Trimmed selected clip disappeared")
+        let followingClip = app.buttons["button.nle_clip.\(splitRightClipID)"].firstMatch
+        XCTAssertTrue(followingClip.waitForExistence(timeout: 5), "Missing following clip after ripple trim")
+        let gapDeadline = Date().addingTimeInterval(5)
+        var visualGap = followingClip.frame.minX - committedSelectedClip.frame.maxX
+        while Date() < gapDeadline, abs(visualGap) > 2 {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+            visualGap = followingClip.frame.minX - committedSelectedClip.frame.maxX
+        }
+        attach(XCUIScreen.main.screenshot(), named: "how-to-filter-copy-cut-trim-gapless")
+        XCTAssertLessThanOrEqual(
+            abs(visualGap),
+            2,
+            "Ripple trim left a visible gap between copied-project clips: \(visualGap)pt"
+        )
+
+        let proof = XCTAttachment(
+            string: [
+                "duplicated_project=\(duplicatedProjectLabel)",
+                "clip_count_before_cut=\(initialClipCount)",
+                "clip_count_after_cut=\(clipQuery.count)",
+                "first_cut_frame=\(firstCutFrame)",
+                "second_cut_frame=\(secondCutFrame)",
+                "selected_clip_id=\(selectedClipID)",
+                "boundary_x_before=\(initialBoundaryX)",
+                "boundary_x_after=\(shortenedBoundaryX ?? -1)",
+                "following_clip_id=\(followingClip.identifier)",
+                "visual_gap_points=\(visualGap)",
+                "required_log=event:nle_clip_adjusted,status:ok,subtitle_boundary_sync_outcome:ripple,selected_to_following_gap_frames:0,shifted_subtitle_count>0"
+            ].joined(separator: "\n")
+        )
+        proof.name = "how-to-filter-copy-cut-trim-proof-contract"
+        proof.lifetime = .keepAlways
+        add(proof)
+    }
+
     // MARK: - Helpers
 
     private func launchFixture() -> XCUIApplication {
@@ -501,14 +740,87 @@ final class PlaybackMotionUITests: XCTestCase {
         return app
     }
 
-    private func launchDeviceProject() -> XCUIApplication {
+    private func launchDeviceProject(
+        extraEnvironment: [String: String] = [:]
+    ) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT"] = "1"
         app.launchEnvironment["AISS_APP_CHANNEL"] = "internal"
+        for (key, value) in extraEnvironment {
+            app.launchEnvironment[key] = value
+        }
         app.launchArguments.append(contentsOf: ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"])
         installSystemDialogAllowMonitor()
         app.launch()
         return app
+    }
+
+    private func duplicateAndOpenHowToFilterProject(
+        in app: XCUIApplication
+    ) throws -> String {
+        let filename = app.descendants(matching: .any)["label.video.filename"].firstMatch
+        if filename.exists {
+            let exit = app.descendants(matching: .any)["button.exit"].firstMatch
+            XCTAssertTrue(exit.waitForExistence(timeout: 5), "Could not leave the current editor before duplication")
+            exit.tap()
+        }
+
+        let browser = app.descendants(matching: .any)["sheet.project_browser"].firstMatch
+        if !browser.waitForExistence(timeout: 8) {
+            let projectMenu = app.descendants(matching: .any)["button.project_menu"].firstMatch
+            XCTAssertTrue(projectMenu.waitForExistence(timeout: 8), "Missing Project menu before duplication")
+            projectMenu.tap()
+        }
+        XCTAssertTrue(browser.waitForExistence(timeout: 8), "Project browser did not open for duplication")
+
+        let copyCards = app.buttons.matching(
+            NSPredicate(
+                format: "identifier BEGINSWITH %@ AND label CONTAINS[c] %@ AND label CONTAINS[c] %@",
+                "button.project_browser.",
+                "How",
+                "copy"
+            )
+        )
+        let copyLabelsBefore = Set(copyCards.allElementsBoundByIndex.map(\.label))
+        // The browser is lazy. After a previous proof created a copy, that
+        // newest How-to card may be visible while the original is outside the
+        // instantiated viewport. Either is a valid preserved source because
+        // this run duplicates it again before making edits.
+        let sourceProject = app.buttons.matching(
+            NSPredicate(
+                format: "identifier BEGINSWITH %@ AND (label CONTAINS[c] %@ OR label CONTAINS[c] %@)",
+                "button.project_browser.",
+                "How-to-Filter",
+                "How to Filter"
+            )
+        ).firstMatch
+        XCTAssertTrue(sourceProject.waitForExistence(timeout: 8), "Visible How-to-Filter source project is missing")
+        sourceProject.press(forDuration: 1.1)
+        let duplicate = app.descendants(matching: .any)["menu.project.duplicate"].firstMatch
+        XCTAssertTrue(duplicate.waitForExistence(timeout: 5), "Project Duplicate context action is missing")
+        duplicate.tap()
+
+        let duplicateDeadline = Date().addingTimeInterval(10)
+        var newCopy: XCUIElement?
+        while Date() < duplicateDeadline, newCopy == nil {
+            newCopy = copyCards.allElementsBoundByIndex.first {
+                !copyLabelsBefore.contains($0.label)
+            }
+            if newCopy == nil {
+                RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+            }
+        }
+        guard let newCopy else {
+            XCTFail("Duplicating How-to-Filter did not create a uniquely named copy")
+            return ""
+        }
+        let duplicateLabel = newCopy.label
+        newCopy.tap()
+        XCTAssertTrue(
+            filename.waitForExistence(timeout: 30),
+            "Duplicated How-to-Filter project did not finish opening"
+        )
+        return duplicateLabel
     }
 
     private func openHowToFilterProject(in app: XCUIApplication) throws {
@@ -594,6 +906,52 @@ final class PlaybackMotionUITests: XCTestCase {
             RunLoop.current.run(until: Date().addingTimeInterval(0.05))
         }
         return nil
+    }
+
+    private func waitForFrameChange(
+        _ label: XCUIElement,
+        from baseline: Int,
+        timeout: TimeInterval
+    ) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if let frame = parseFrame(label.label), frame != baseline {
+                return true
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+        return parseFrame(label.label) != baseline
+    }
+
+    private func waitForFrameAdvance(
+        _ label: XCUIElement,
+        from baseline: Int,
+        minimumDelta: Int,
+        timeout: TimeInterval
+    ) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if let frame = parseFrame(label.label), frame >= baseline + minimumDelta {
+                return true
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+        return (parseFrame(label.label) ?? baseline) >= baseline + minimumDelta
+    }
+
+    private func waitForElementCount(
+        _ query: XCUIElementQuery,
+        greaterThan baseline: Int,
+        timeout: TimeInterval
+    ) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if query.count > baseline {
+                return true
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+        return query.count > baseline
     }
 
     private func waitForTrimHandleX(
