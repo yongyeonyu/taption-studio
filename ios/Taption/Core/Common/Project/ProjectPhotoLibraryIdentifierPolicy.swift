@@ -3,7 +3,7 @@ import Foundation
 /// Pure normalization and identity rules shared by project import and runtime
 /// media restoration. Keeping these rules outside `ContentViewModel` prevents
 /// project parsing from depending on UI state.
-enum ProjectPhotoLibraryIdentifierPolicy {
+nonisolated enum ProjectPhotoLibraryIdentifierPolicy {
     static func normalizedIdentifier(_ identifier: String?) -> String? {
         guard let candidate = PhotoLibraryVideoPlaybackPipeline
             .candidateLocalIdentifiers(from: identifier)

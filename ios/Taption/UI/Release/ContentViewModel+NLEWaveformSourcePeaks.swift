@@ -121,6 +121,33 @@ extension ContentViewModel {
         )
     }
 
+    /// Enough context for one device log to identify any residual blocker
+    /// without another instrumented build.
+    private func nleWaveformSourcePromotionDiagnostics(
+        peaks: [Float],
+        duration: TimeInterval
+    ) -> [String: AutomationLogValue] {
+        let videoClips = nleTimelineClips.filter { $0.kind == .video }
+        let photoBackedClipCount = videoClips.filter {
+            $0.sourceURL?.scheme?.lowercased() == "ph"
+        }.count
+        return [
+            "peak_count": .int(peaks.count),
+            "duration": .double(duration),
+            "video_clip_count": .int(videoClips.count),
+            "photo_backed_clip_count": .int(photoBackedClipCount),
+            "identified_clip_count": .int(
+                nleWaveformSourceKeyByClipID(for: videoClips).count
+            ),
+            "resolved_points_per_second": .int(
+                NLEWaveformDerivedAssembly.resolvedPointsPerSecond(
+                    peakCount: peaks.count,
+                    duration: duration
+                ) ?? -1
+            )
+        ]
+    }
+
     private func promoteCompositionWaveformToSourceDomain(
         peaks: [Float],
         duration: TimeInterval,
@@ -167,7 +194,11 @@ extension ContentViewModel {
             logNLEWaveformSourcePromotionSkipped(
                 domain: "nle_composition",
                 filename: filename,
-                reason: reason
+                reason: reason,
+                diagnostics: nleWaveformSourcePromotionDiagnostics(
+                    peaks: peaks,
+                    duration: duration
+                )
             )
         }
     }
@@ -257,16 +288,17 @@ extension ContentViewModel {
     private func logNLEWaveformSourcePromotionSkipped(
         domain: String,
         filename: String,
-        reason: String
+        reason: String,
+        diagnostics: [String: AutomationLogValue] = [:]
     ) {
         logAutomation(
             "nle_waveform_source_peaks_promotion_skipped",
-            fields: [
+            fields: diagnostics.merging([
                 "domain": .string(domain),
                 "filename": .string(filename),
                 "reason": .string(reason),
                 "status": .string("extraction_domain_only")
-            ]
+            ]) { _, new in new }
         )
     }
 

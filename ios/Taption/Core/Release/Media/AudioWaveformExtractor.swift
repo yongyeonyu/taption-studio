@@ -853,7 +853,10 @@ enum AudioWaveformExtractor {
         return max(1, Int((resolvedSampleRate / Double(resolvedPointsPerSecond)).rounded()))
     }
 
-    static func waveformPointCount(
+    /// Pure grid sizing, `nonisolated` so the source-domain peak assembly
+    /// (`NLEWaveformDerivedAssembly`) can share the exact same formula off
+    /// MainActor instead of duplicating a load-bearing constant.
+    nonisolated static func waveformPointCount(
         duration: TimeInterval,
         pointsPerSecond: Int
     ) -> Int {

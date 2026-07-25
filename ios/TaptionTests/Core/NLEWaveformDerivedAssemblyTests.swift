@@ -59,6 +59,52 @@ struct NLEWaveformDerivedAssemblyTests {
         )
     }
 
+    /// A Photos-backed clip: no file URL anywhere, only a `ph://` identifier
+    /// URL, exactly as `NLELoadedMediaTimelineSource.photoLibrary` produces.
+    static func makePhotoClip(
+        identifier: String,
+        id: String = "photo_clip_0",
+        order: Int = 0,
+        timelineStartFrame: Int = 0,
+        timelineEndFrame: Int = 300,
+        sourceStartFrame: Int = 0,
+        sourceEndFrame: Int = 300,
+        sourceMediaFrameCount: Int = sourceMediaFrameCount,
+        fps: Double = 30,
+        usesPathForm: Bool = true
+    ) -> AISSProjectMappedClip {
+        let encoded = identifier
+            .addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? identifier
+        let sourceURL = URL(string: usesPathForm ? "ph:///\(encoded)" : "ph://\(encoded)")!
+        let timelineFPS = 30.0
+        let sourceFrameCount = max(1, sourceEndFrame - sourceStartFrame)
+        return AISSProjectMappedClip(
+            id: id,
+            timelineTrackID: "video_track_0",
+            timelineTrackType: "video",
+            timelineTrackOrder: 0,
+            order: order,
+            kind: .video,
+            sourceURL: sourceURL,
+            displayName: "\(identifier).mov",
+            timelineStartFrame: timelineStartFrame,
+            timelineEndFrame: timelineEndFrame,
+            timelineStart: FrameClockSync.time(for: timelineStartFrame, fps: timelineFPS),
+            timelineEnd: FrameClockSync.time(for: timelineEndFrame, fps: timelineFPS),
+            sourceFrameCount: sourceFrameCount,
+            sourceDuration: FrameClockSync.time(for: sourceFrameCount, fps: fps),
+            sourceStartFrame: sourceStartFrame,
+            sourceEndFrame: sourceEndFrame,
+            sourceMediaFrameCount: sourceMediaFrameCount,
+            sourceMediaDuration: FrameClockSync.time(
+                for: sourceMediaFrameCount,
+                fps: fps
+            ),
+            fps: fps,
+            sourceSize: CGSize(width: 1920, height: 1080)
+        )
+    }
+
     private static func assemble(
         clips: [AISSProjectMappedClip],
         domains: [String: NLEWaveformSourcePeakDomain],
@@ -597,6 +643,256 @@ struct NLEWaveformDerivedAssemblyTests {
         #expect(elapsedMilliseconds < 500)
     }
 
+    // MARK: - Photos-backed source identity
+
+    /// The 01.05.02/534 device fault: the owner's project is Photos-backed, its
+    /// clips carry `ph://` identifier URLs and have no file URL at all, so the
+    /// file-only identity left the producer store permanently empty
+    /// (`source_identity_missing` -> `no_source_peaks` -> 32.9 s re-decode).
+    @Test func photoLibraryClipProducesStableSourceIdentity() throws {
+        let clip = Self.makePhotoClip(identifier: "C44AF739-1111-2222-3333-444444444444/L0/001")
+        let identity = try #require(NLEWaveformSourceIdentity.photoLibrary(for: clip))
+
+        #expect(identity.hasPrefix("photos|"))
+        #expect(identity.contains("C44AF739-1111-2222-3333-444444444444/L0/001"))
+        // Same asset, same media: identical key across repeated resolution.
+        #expect(NLEWaveformSourceIdentity.photoLibrary(for: clip) == identity)
+    }
+
+    /// `ph://X`, `ph:///X` (the DEX-184 healed path form) and percent-encoded
+    /// spellings are the same asset and must not fragment the store.
+    @Test func photoLibraryIdentityIsStableAcrossURLSpellings() throws {
+        let raw = "C44AF739-1111-2222-3333-444444444444/L0/001"
+        let hostForm = try #require(
+            NLEWaveformSourceIdentity.photoLibrary(
+                for: Self.makePhotoClip(identifier: raw, usesPathForm: false)
+            )
+        )
+        let pathForm = try #require(
+            NLEWaveformSourceIdentity.photoLibrary(
+                for: Self.makePhotoClip(identifier: raw, usesPathForm: true)
+            )
+        )
+        #expect(hostForm == pathForm)
+    }
+
+    /// Correctness bar: a different asset, or the same identifier at a
+    /// different length, must never share peaks.
+    @Test func photoLibraryIdentitySeparatesDifferentAssetsAndMedia() throws {
+        let base = try #require(
+            NLEWaveformSourceIdentity.photoLibrary(for: Self.makePhotoClip(identifier: "ASSET-A"))
+        )
+        let otherAsset = try #require(
+            NLEWaveformSourceIdentity.photoLibrary(for: Self.makePhotoClip(identifier: "ASSET-B"))
+        )
+        // `AISSProjectMappedClip` clamps `sourceMediaFrameCount` up to
+        // `sourceEndFrame`, so a shorter media has to shorten both.
+        let otherFrameCount = try #require(
+            NLEWaveformSourceIdentity.photoLibrary(
+                for: Self.makePhotoClip(
+                    identifier: "ASSET-A",
+                    sourceEndFrame: 299,
+                    sourceMediaFrameCount: 299
+                )
+            )
+        )
+        let otherDuration = try #require(
+            NLEWaveformSourceIdentity.photoLibrary(
+                identifier: "ASSET-A",
+                sourceMediaFrameCount: Self.sourceMediaFrameCount,
+                sourceMediaDuration: Self.sourceDuration + 0.5,
+                fps: 30
+            )
+        )
+        let otherRate = try #require(
+            NLEWaveformSourceIdentity.photoLibrary(
+                identifier: "ASSET-A",
+                sourceMediaFrameCount: Self.sourceMediaFrameCount,
+                sourceMediaDuration: Self.sourceDuration,
+                fps: 24
+            )
+        )
+
+        #expect(Set([base, otherAsset, otherFrameCount, otherDuration, otherRate]).count == 5)
+    }
+
+    /// No identifier, no media triple, no identity — the store stays empty and
+    /// the caller re-extracts rather than guessing.
+    @Test func photoLibraryIdentityFailsClosedWithoutProvableMedia() {
+        #expect(
+            NLEWaveformSourceIdentity.photoLibrary(
+                for: Self.makeClip(
+                    id: "file_clip",
+                    order: 0,
+                    timelineStartFrame: 0,
+                    timelineEndFrame: 300,
+                    sourceStartFrame: 0,
+                    sourceEndFrame: 300
+                )
+            ) == nil
+        )
+        #expect(
+            NLEWaveformSourceIdentity.photoLibrary(
+                identifier: "  ",
+                sourceMediaFrameCount: 300,
+                sourceMediaDuration: 10,
+                fps: 30
+            ) == nil
+        )
+        #expect(
+            NLEWaveformSourceIdentity.photoLibrary(
+                identifier: "ASSET-A",
+                sourceMediaFrameCount: 0,
+                sourceMediaDuration: 10,
+                fps: 30
+            ) == nil
+        )
+        #expect(
+            NLEWaveformSourceIdentity.photoLibrary(
+                identifier: "ASSET-A",
+                sourceMediaFrameCount: 300,
+                sourceMediaDuration: 0,
+                fps: 30
+            ) == nil
+        )
+    }
+
+    /// The full Photos path in pure form: a completed composition waveform
+    /// decomposes onto the Photos source, and a later trim slices out of it.
+    @Test func photoLibraryBackedTimelineDecomposesAndReassembles() throws {
+        let peaks = Self.makeSourcePeaks()
+        let openedClips = [
+            Self.makePhotoClip(
+                identifier: "ASSET-A",
+                id: "clip_0",
+                timelineEndFrame: 300,
+                sourceEndFrame: 300
+            )
+        ]
+        let sourceKey = try #require(
+            NLEWaveformSourceIdentity.photoLibrary(for: openedClips[0])
+        )
+
+        let decomposed = NLEWaveformDerivedAssembly.decompose(
+            timelinePeaks: peaks,
+            timelineDuration: 10,
+            clips: openedClips,
+            timelineFPS: 30,
+            sourceKeyByClipID: [openedClips[0].id: sourceKey]
+        )
+        guard case .decomposed(let domains) = decomposed else {
+            Issue.record("expected decomposed outcome, got \(decomposed)")
+            return
+        }
+        #expect(domains[sourceKey]?.isFullyCovered == true)
+
+        let trimmedClips = [
+            Self.makePhotoClip(
+                identifier: "ASSET-A",
+                id: "clip_0",
+                timelineEndFrame: 210,
+                sourceEndFrame: 210
+            )
+        ]
+        let waveform = try Self.assembledWaveform(
+            NLEWaveformDerivedAssembly.assemble(
+                clips: trimmedClips,
+                timelineFPS: 30,
+                sourceKeyByClipID: [trimmedClips[0].id: sourceKey],
+                domains: domains
+            )
+        )
+        #expect(waveform.waveform == Array(peaks[0..<700]))
+    }
+
+    /// A second Photos asset must not be served the first asset's peaks.
+    @Test func photoLibraryAssemblyFailsClosedForADifferentAsset() throws {
+        let domain = try Self.makeSourceDomain()
+        let firstKey = try #require(
+            NLEWaveformSourceIdentity.photoLibrary(for: Self.makePhotoClip(identifier: "ASSET-A"))
+        )
+        let otherAssetClips = [
+            Self.makePhotoClip(identifier: "ASSET-B", id: "clip_0")
+        ]
+        let otherKey = try #require(
+            NLEWaveformSourceIdentity.photoLibrary(for: otherAssetClips[0])
+        )
+        #expect(firstKey != otherKey)
+
+        #expect(
+            Self.unavailableReason(
+                NLEWaveformDerivedAssembly.assemble(
+                    clips: otherAssetClips,
+                    timelineFPS: 30,
+                    sourceKeyByClipID: [otherAssetClips[0].id: otherKey],
+                    domains: [firstKey: domain]
+                )
+            ) == "source_peaks_missing"
+        )
+    }
+
+    // MARK: - Grid resolution robustness
+
+    /// The peak count comes from the decoded composition duration while the
+    /// presented duration is frame-exact; a frame or two of drift must not
+    /// abandon the producer store.
+    @Test func pointsPerSecondSurvivesCompositionVersusFrameTimeDrift() {
+        let duration: TimeInterval = 1_624.32
+        let peakCount = AudioWaveformExtractor.waveformPointCount(
+            duration: duration,
+            pointsPerSecond: 100
+        )
+        // Two frames of drift at 30 fps.
+        let driftedDuration = duration + (2.0 / 30.0)
+        #expect(
+            NLEWaveformDerivedAssembly.resolvedPointsPerSecond(
+                peakCount: peakCount,
+                duration: driftedDuration
+            ) == 100
+        )
+        // A genuinely inconsistent pair still fails closed.
+        #expect(
+            NLEWaveformDerivedAssembly.resolvedPointsPerSecond(
+                peakCount: peakCount,
+                duration: duration * 1.05
+            ) == nil
+        )
+    }
+
+    /// Retiming stays rejected even with the one-frame bookkeeping tolerance.
+    @Test func oneFrameToleranceStillRejectsRealRetime() throws {
+        let domain = try Self.makeSourceDomain()
+        // 300 source frames in 299 timeline frames: composition bookkeeping.
+        let bookkeepingClips = [
+            Self.makeClip(
+                id: "clip_0",
+                order: 0,
+                timelineStartFrame: 0,
+                timelineEndFrame: 299,
+                sourceStartFrame: 0,
+                sourceEndFrame: 300
+            )
+        ]
+        #expect(Self.unavailableReason(
+            Self.assemble(clips: bookkeepingClips, domains: [Self.sourceKey: domain])
+        ) == nil)
+
+        // 300 source frames in 200 timeline frames: a real 1.5x speed change.
+        let retimedClips = [
+            Self.makeClip(
+                id: "clip_0",
+                order: 0,
+                timelineStartFrame: 0,
+                timelineEndFrame: 200,
+                sourceStartFrame: 0,
+                sourceEndFrame: 300
+            )
+        ]
+        #expect(Self.unavailableReason(
+            Self.assemble(clips: retimedClips, domains: [Self.sourceKey: domain])
+        ) == "time_scaled_run")
+    }
+
     // MARK: - Model wiring
 
     /// End-to-end proof of the owner's reported fault: after a completed
@@ -746,6 +1042,95 @@ struct NLEWaveformDerivedAssemblyTests {
         })
     }
 
+    /// The owner's exact device sequence, end to end on the model: a
+    /// Photos-backed project restores its bundled waveform, that restore is
+    /// promoted into the producer store on the spot, and the next trim is
+    /// served by derived assembly with no extraction at all.
+    @MainActor @Test func photoLibraryProjectRestorePromotesAndServesTrimWithoutExtraction() throws {
+        let context = try ModelContext(usesPhotoLibrarySource: true)
+        defer { context.cleanUp() }
+        let model = context.model
+        let peaks = Self.makeSourcePeaks()
+
+        // Project open: bundle restore lands on the composition surface.
+        context.presentCompositionWaveform(
+            peaks: peaks,
+            duration: 10,
+            cacheSource: "project_bundle",
+            elapsedMilliseconds: 98
+        )
+
+        // 534 logged `source_identity_missing` right here and dropped the peaks.
+        #expect(!context.recorder2.contains { event, _ in
+            event == "nle_waveform_source_peaks_promotion_skipped"
+        })
+        let sourceKey = try #require(
+            NLEWaveformSourceIdentity.photoLibrary(for: context.openClips[0])
+        )
+        let promoted = try #require(model.nleWaveformSourcePeakStore.domain(for: sourceKey))
+        #expect(promoted.isFullyCovered)
+        #expect(context.recorder2.contains { event, fields in
+            event == "nle_waveform_source_peaks_promoted"
+                && fields["domain"] == .string("nle_composition")
+                && fields["fully_covered"] == .bool(true)
+        })
+
+        // Trim: source [0, 210) at timeline [0, 210).
+        let trimmedClips = [
+            Self.makePhotoClip(
+                identifier: context.photoLibraryIdentifier,
+                id: "clip_0",
+                timelineEndFrame: 210,
+                sourceEndFrame: 210
+            )
+        ]
+        model.nleTimelineClips = trimmedClips
+        model.videoState = context.videoState(totalFrames: 210, duration: 7)
+        let trimmedKey = ContentViewModel.nleMultisourceWaveformCacheKey(
+            clips: trimmedClips,
+            timelineFPS: 30
+        )
+        model.loadedMediaRuntimeOverrides = ContentViewModel.LoadedMediaRuntimeOverrides(
+            exportSource: nil,
+            waveformSourceID: "nle_multisource_composition",
+            waveformCacheKey: trimmedKey
+        )
+        context.recorder2.reset()
+
+        model.reloadWaveformAndSpeechRegionsForNLEMultisourceComposition(
+            reason: "clip_adjust",
+            cacheKey: trimmedKey
+        )
+
+        #expect(model.waveformPeaks == Array(peaks[0..<700]))
+        #expect(context.recorder2.contains { event, fields in
+            event == "nle_multisource_waveform_derived_assembly_applied"
+                && fields["reason"] == .string("clip_adjust")
+                && fields["peak_count"] == .int(700)
+        })
+        // 534 logged `waveform_loaded elapsed_ms: 32876 cache_hit: false` here.
+        #expect(context.recorder2.contains { event, fields in
+            guard event == "waveform_loaded",
+                  fields["cache_source"] == .string("derived_assembly"),
+                  fields["cache_hit"] == .bool(true),
+                  case .int(let elapsedMS)? = fields["elapsed_ms"] else {
+                return false
+            }
+            return elapsedMS < 1_000
+        })
+        // 534's failure signature must be gone.
+        #expect(!context.recorder2.contains { event, fields in
+            event == "nle_multisource_waveform_derived_assembly_skipped"
+                && fields["assembly_reason"] == .string("no_source_peaks")
+        })
+        #expect(!context.recorder2.contains { event, _ in
+            event == "nle_multisource_waveform_reload_requested"
+        })
+        #expect(!context.recorder2.contains { event, _ in
+            event == "waveform_load_started"
+        })
+    }
+
     // MARK: - Model test harness
 
     @MainActor
@@ -758,31 +1143,45 @@ struct NLEWaveformDerivedAssemblyTests {
         let openClips: [AISSProjectMappedClip]
         let openKey: String
 
-        init() throws {
+        let photoLibraryIdentifier = "C44AF739-1111-2222-3333-444444444444/L0/001"
+
+        init(usesPhotoLibrarySource: Bool = false) throws {
             root = FileManager.default.temporaryDirectory
                 .appendingPathComponent("NLEWaveformDerivedAssemblyModel", isDirectory: true)
                 .appendingPathComponent(UUID().uuidString, isDirectory: true)
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
             videoURL = root.appendingPathComponent("source.mov")
             try Data("derived-assembly-source".utf8).write(to: videoURL)
-            sourceKey = try #require(
-                WaveformAsyncLoader.canonicalMediaCacheKey(for: videoURL)
-            )
             let recorder = recorder2
             model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
                 recorder.append(event, fields: fields)
             })
-            openClips = [
-                NLEWaveformDerivedAssemblyTests.makeClip(
-                    id: "clip_0",
-                    order: 0,
-                    timelineStartFrame: 0,
-                    timelineEndFrame: 300,
-                    sourceStartFrame: 0,
-                    sourceEndFrame: 300,
-                    path: videoURL.path
+            if usesPhotoLibrarySource {
+                openClips = [
+                    NLEWaveformDerivedAssemblyTests.makePhotoClip(
+                        identifier: photoLibraryIdentifier,
+                        id: "clip_0"
+                    )
+                ]
+                sourceKey = try #require(
+                    NLEWaveformSourceIdentity.photoLibrary(for: openClips[0])
                 )
-            ]
+            } else {
+                openClips = [
+                    NLEWaveformDerivedAssemblyTests.makeClip(
+                        id: "clip_0",
+                        order: 0,
+                        timelineStartFrame: 0,
+                        timelineEndFrame: 300,
+                        sourceStartFrame: 0,
+                        sourceEndFrame: 300,
+                        path: videoURL.path
+                    )
+                ]
+                sourceKey = try #require(
+                    WaveformAsyncLoader.canonicalMediaCacheKey(for: videoURL)
+                )
+            }
             openKey = ContentViewModel.nleMultisourceWaveformCacheKey(
                 clips: openClips,
                 timelineFPS: 30
@@ -810,8 +1209,14 @@ struct NLEWaveformDerivedAssemblyTests {
             )
         }
 
-        /// Simulates the one cold decode that the project open already pays for.
-        func presentCompositionWaveform(peaks: [Float], duration: TimeInterval) {
+        /// Simulates the one waveform the project open already pays for —
+        /// either the cold decode or the bundled-asset restore.
+        func presentCompositionWaveform(
+            peaks: [Float],
+            duration: TimeInterval,
+            cacheSource: String = "extracted",
+            elapsedMilliseconds: Int = 33_097
+        ) {
             model.captureNLEWaveformSourcePromotionContext(
                 cacheKey: openKey,
                 clips: openClips,
@@ -824,7 +1229,9 @@ struct NLEWaveformDerivedAssemblyTests {
                     durationHint: duration,
                     fps: 30,
                     waveform: WaveformPeakResult(waveform: peaks, duration: duration),
-                    elapsedMilliseconds: 33_097
+                    elapsedMilliseconds: elapsedMilliseconds,
+                    cacheHit: cacheSource != "extracted",
+                    cacheSource: cacheSource
                 ),
                 filename: "nle_multisource_composition"
             )

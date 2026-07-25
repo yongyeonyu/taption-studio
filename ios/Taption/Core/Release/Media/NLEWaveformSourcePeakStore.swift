@@ -428,8 +428,22 @@ nonisolated enum NLEWaveformDerivedAssembly {
         return Int((seconds * Double(pointsPerSecond)).rounded())
     }
 
-    /// Exact inverse of the extractor's grid sizing, used so an assembled
-    /// waveform has the same peak count a real extraction would produce.
+    /// Recovers the extractor's integer grid rate from a peak array and the
+    /// duration it is presented at.
+    ///
+    /// `pointsPerSecond` is an integer by construction
+    /// (`AudioWaveformExtractor.ExtractionPolicy`), so this is a search over
+    /// integers, not a fit. The exact inverse is tried first. It can miss
+    /// legitimately: the peak count comes from the decoded *composition*
+    /// duration while the presented duration is the frame-exact timeline
+    /// duration, and the two can disagree by a frame or two.
+    ///
+    /// The fallback therefore accepts the nearest integer only when the
+    /// duration it implies (`peakCount / candidate`) agrees with the presented
+    /// duration to within 0.2%. Adjacent candidates imply durations ~1% apart,
+    /// so this stays unambiguous by a factor of five while absorbing the
+    /// composition-vs-frame-time drift. A genuinely inconsistent pair still
+    /// returns `nil` and keeps the extraction path.
     static func resolvedPointsPerSecond(
         peakCount: Int,
         duration: TimeInterval
@@ -446,7 +460,11 @@ nonisolated enum NLEWaveformDerivedAssembly {
                 return candidate
             }
         }
-        return nil
+        guard base >= 1 else { return nil }
+        let impliedDuration = Double(peakCount) / Double(base)
+        let tolerance = max(0.25, duration * 0.002)
+        guard abs(impliedDuration - duration) <= tolerance else { return nil }
+        return base
     }
 
     static func plan(
@@ -493,6 +511,16 @@ nonisolated enum NLEWaveformDerivedAssembly {
             pointsPerSecond: pointsPerSecond
         )
         let bucketSeconds = 1.0 / Double(pointsPerSecond)
+        // A run whose source and timeline spans differ is retimed, and the
+        // composition resamples its audio — slicing would paint the wrong
+        // waveform. Allow one timeline frame of bookkeeping difference (the
+        // composition's own scaleTimeRange rounding) and reject anything above
+        // it: even a 1.001x speed change on a long clip is seconds off, three
+        // orders of magnitude beyond this bound.
+        let retimeToleranceSeconds = max(
+            bucketSeconds / 2,
+            normalizedTimelineFPS > 0 ? 1.0 / normalizedTimelineFPS : bucketSeconds / 2
+        )
 
         var runs: [Run] = []
         var previousOutputEnd = 0
@@ -524,7 +552,7 @@ nonisolated enum NLEWaveformDerivedAssembly {
             guard sourceSpan > 0, timelineSpan > 0 else {
                 return .unavailable(reason: "empty_run")
             }
-            guard abs(sourceSpan - timelineSpan) <= (bucketSeconds / 2) else {
+            guard abs(sourceSpan - timelineSpan) <= retimeToleranceSeconds else {
                 return .unavailable(reason: "time_scaled_run")
             }
             let sourceMediaDuration = max(
@@ -686,7 +714,14 @@ nonisolated enum NLEWaveformDerivedAssembly {
             }
             return .unavailable(reason: "plan_failed")
         }
-        guard abs(plan.outputPeakCount - timelinePeaks.count) <= 2 else {
+        // Sanity check only: the strong proof that these peaks describe these
+        // clips is the caller's exact promotion-context match. The decoded
+        // composition duration and the frame-exact timeline duration routinely
+        // differ by a frame or two, so bound this at one second of peaks —
+        // still ~1600x tighter than a 27-minute timeline, and every per-run
+        // write below is independently clamped to the array.
+        let peakCountTolerance = max(2, plan.pointsPerSecond)
+        guard abs(plan.outputPeakCount - timelinePeaks.count) <= peakCountTolerance else {
             return .unavailable(reason: "timeline_peak_count_mismatch")
         }
         var buffers: [String: [Float]] = [:]
