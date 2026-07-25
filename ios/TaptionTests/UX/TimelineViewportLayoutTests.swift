@@ -597,14 +597,14 @@ struct TimelineViewportLayoutTests {
         #expect(layout.isPlayheadVisible)
     }
 
-    @Test func playbackFollowUsesCenterAfterNaturalStateLocks() {
+    @Test func playbackFollowUsesCenterAfterFollowStateLocks() {
         var viewportState = TimelineViewportState(contentOffsetX: -900)
-        viewportState.followPlayheadNaturally(
+        viewportState.followPlayheadCentered(
             viewportWidth: 1_000,
             contentWidth: 4_000,
             playheadContentX: 1_200
         )
-        viewportState.followPlayheadNaturally(
+        viewportState.followPlayheadCentered(
             viewportWidth: 1_000,
             contentWidth: 4_000,
             playheadContentX: 1_500

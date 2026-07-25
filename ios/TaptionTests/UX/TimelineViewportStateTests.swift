@@ -576,7 +576,7 @@ struct TimelineViewportStateTests {
 
     @Test func centeringSelectedContentReleasesPlaybackFollowState() {
         var state = TimelineViewportState(contentOffsetX: -900)
-        state.followPlayheadNaturally(
+        state.followPlayheadCentered(
             viewportWidth: 1_000,
             contentWidth: 4_000,
             playheadContentX: 1_600
@@ -589,7 +589,7 @@ struct TimelineViewportStateTests {
 
         #expect(state.contentOffsetX == -1_500)
 
-        state.followPlayheadNaturally(
+        state.followPlayheadCentered(
             viewportWidth: 1_000,
             contentWidth: 4_000,
             playheadContentX: 2_020
@@ -618,52 +618,8 @@ struct TimelineViewportStateTests {
         ))
     }
 
-    @Test func naturalPlaybackKeepsVisibleReleasedPlayheadFromJumpingToCenter() {
-        let offset = TimelineViewportState.naturalPlaybackContentOffset(
-            viewportWidth: 1_000,
-            contentWidth: 4_000,
-            currentContentOffsetX: -900,
-            playheadContentX: 1_600
-        )
 
-        #expect(offset == -1_100)
-    }
 
-    @Test func naturalPlaybackLocksToCenterAfterPlayheadCrossesCenter() {
-        var state = TimelineViewportState(contentOffsetX: -900)
-        state.followPlayheadNaturally(
-            viewportWidth: 1_000,
-            contentWidth: 4_000,
-            playheadContentX: 1_200
-        )
-        state.followPlayheadNaturally(
-            viewportWidth: 1_000,
-            contentWidth: 4_000,
-            playheadContentX: 1_500
-        )
-        state.followPlayheadNaturally(
-            viewportWidth: 1_000,
-            contentWidth: 4_000,
-            playheadContentX: 1_600
-        )
-
-        #expect(state.contentOffsetX == -1_100)
-        #expect(CGFloat(1_600) + state.contentOffsetX == 500)
-    }
-
-    @Test func naturalPlaybackRecentersImmediatelyWhenReleasedPlayheadStartsOffLeftEdge() {
-        let offset = TimelineViewportState.naturalPlaybackContentOffset(
-            viewportWidth: 1_000,
-            contentWidth: 4_000,
-            currentContentOffsetX: -1_500,
-            playheadContentX: 900,
-            previousPlayheadScreenX: 500,
-            isCenterLocked: false
-        )
-
-        #expect(offset == -400)
-        #expect(CGFloat(900) + offset == 500)
-    }
 
     @Test func followPlayheadCenteredAvoidsRedundantUpdatesWhenOffsetIsUnchanged() {
         var state = TimelineViewportState(contentOffsetX: -1500)

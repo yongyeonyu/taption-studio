@@ -11,7 +11,6 @@ nonisolated struct TimelineViewportState: Equatable, Sendable {
     var panStartContentOffsetX: CGFloat
     var isPlaybackCenterLocked: Bool
     private(set) var isPanInteractionActive: Bool
-    private var previousNaturalPlaybackScreenX: CGFloat?
     /// True while a project-restored offset is authoritative: the load-time
     /// automatic recenters (canvas appear, async media-metadata arrival) must
     /// yield to the saved offset instead of re-centering on the playhead.
@@ -26,7 +25,6 @@ nonisolated struct TimelineViewportState: Equatable, Sendable {
         self.panStartContentOffsetX = contentOffsetX
         self.isPlaybackCenterLocked = false
         self.isPanInteractionActive = false
-        self.previousNaturalPlaybackScreenX = nil
         self.holdsRestoredOffset = holdsRestoredOffset
     }
 
@@ -35,7 +33,6 @@ nonisolated struct TimelineViewportState: Equatable, Sendable {
             && panStartContentOffsetX == 0
             && !isPlaybackCenterLocked
             && !isPanInteractionActive
-            && previousNaturalPlaybackScreenX == nil
     }
 
     mutating func beginPan(resolvedContentOffsetX: CGFloat) {
@@ -170,7 +167,6 @@ nonisolated struct TimelineViewportState: Equatable, Sendable {
 
     mutating func releasePlaybackFollow() {
         isPlaybackCenterLocked = false
-        previousNaturalPlaybackScreenX = nil
     }
 
     mutating func followPlayheadCentered(
@@ -191,7 +187,6 @@ nonisolated struct TimelineViewportState: Equatable, Sendable {
         contentOffsetX = newOffset
         panStartContentOffsetX = contentOffsetX
         isPlaybackCenterLocked = true
-        previousNaturalPlaybackScreenX = playheadContentX + contentOffsetX
     }
 
     /// Page-jump playback follow (owner-approved commercial-NLE candidate):
@@ -215,14 +210,12 @@ nonisolated struct TimelineViewportState: Equatable, Sendable {
             // Still inside the safe band: keep the current offset but hold the
             // playback-follow lock so releasing playback persists this frame.
             isPlaybackCenterLocked = true
-            previousNaturalPlaybackScreenX = playheadContentX + contentOffsetX
             return false
         }
         let newOffset = Self.pixelAlignedContentOffset(jumpOffset, displayScale: displayScale)
         contentOffsetX = newOffset
         panStartContentOffsetX = newOffset
         isPlaybackCenterLocked = true
-        previousNaturalPlaybackScreenX = playheadContentX + newOffset
         return true
     }
 
@@ -355,58 +348,6 @@ nonisolated struct TimelineViewportState: Equatable, Sendable {
         panStartContentOffsetX = contentOffsetX
     }
 
-    mutating func followPlayheadNaturally(
-        viewportWidth: CGFloat,
-        contentWidth: CGFloat,
-        playheadContentX: CGFloat
-    ) {
-        let result = Self.naturalPlaybackFollowResult(
-            viewportWidth: viewportWidth,
-            contentWidth: contentWidth,
-            currentContentOffsetX: contentOffsetX,
-            playheadContentX: playheadContentX,
-            previousPlayheadScreenX: previousNaturalPlaybackScreenX,
-            isCenterLocked: isPlaybackCenterLocked
-        )
-        contentOffsetX = result.contentOffsetX
-        panStartContentOffsetX = result.contentOffsetX
-        isPlaybackCenterLocked = result.locksCenter
-        previousNaturalPlaybackScreenX = playheadContentX + result.contentOffsetX
-    }
-
-    func naturalPlaybackContentOffset(
-        viewportWidth: CGFloat,
-        contentWidth: CGFloat,
-        playheadContentX: CGFloat
-    ) -> CGFloat {
-        Self.naturalPlaybackContentOffset(
-            viewportWidth: viewportWidth,
-            contentWidth: contentWidth,
-            currentContentOffsetX: contentOffsetX,
-            playheadContentX: playheadContentX,
-            previousPlayheadScreenX: previousNaturalPlaybackScreenX,
-            isCenterLocked: isPlaybackCenterLocked
-        )
-    }
-
-    static func naturalPlaybackContentOffset(
-        viewportWidth: CGFloat,
-        contentWidth: CGFloat,
-        currentContentOffsetX: CGFloat,
-        playheadContentX: CGFloat,
-        previousPlayheadScreenX: CGFloat? = nil,
-        isCenterLocked: Bool = false
-    ) -> CGFloat {
-        naturalPlaybackFollowResult(
-            viewportWidth: viewportWidth,
-            contentWidth: contentWidth,
-            currentContentOffsetX: currentContentOffsetX,
-            playheadContentX: playheadContentX,
-            previousPlayheadScreenX: previousPlayheadScreenX,
-            isCenterLocked: isCenterLocked
-        ).contentOffsetX
-    }
-
     static func centeredPlaybackContentOffset(
         viewportWidth: CGFloat,
         contentWidth: CGFloat,
@@ -526,29 +467,6 @@ nonisolated struct TimelineViewportState: Equatable, Sendable {
         value.isFinite ? value : 0
     }
 
-    private static func naturalPlaybackFollowResult(
-        viewportWidth: CGFloat,
-        contentWidth: CGFloat,
-        currentContentOffsetX: CGFloat,
-        playheadContentX: CGFloat,
-        previousPlayheadScreenX: CGFloat?,
-        isCenterLocked: Bool
-    ) -> (contentOffsetX: CGFloat, locksCenter: Bool) {
-        let resolvedViewportWidth = max(1, viewportWidth)
-        let resolvedContentWidth = max(resolvedViewportWidth, contentWidth)
-        guard resolvedContentWidth > resolvedViewportWidth else {
-            return (0, false)
-        }
-
-        return (
-            centeredPlaybackContentOffset(
-                viewportWidth: resolvedViewportWidth,
-                contentWidth: resolvedContentWidth,
-                playheadContentX: playheadContentX
-            ),
-            true
-        )
-    }
 }
 
 /// Which far side of the retained overscan window must refill after the visible
