@@ -1334,7 +1334,21 @@ struct NLEClipStripTimelineLayoutTests {
 
         #expect(waveformSource.contains("with: .color(NLEClipStripVisualStyle.inactiveClipWaveformSurface)"))
         #expect(waveformSource.contains("with: .color(NLEClipStripVisualStyle.selectedClipWaveformSurface)"))
-        #expect(waveformSource.contains(".offset(y: rulerHeight + rulerDividerHeight)"))
+        // Owner 2026-07-25 ("클립 화살표가 하이라이트 보다 위에"): the highlight
+        // boxes canvas must sit inside the waveform layer BELOW the clip strip
+        // overlay, so selection never covers the trim arrows or the seam ✕.
+        #expect(waveformSource.contains(
+            """
+            nleClipWidgetSegmentBoxes(
+                blocks: nleClipBlocks,
+                layout: layout,
+                totalFrames: totalFrames,
+                widgetHeight: waveformHeight
+            )
+            .allowsHitTesting(false)
+            nleClipOverlay(
+"""
+        ))
         #expect(waveformSource.contains("NLEClipSegmentBoxesLayout.fullHeightRect("))
         #expect(!waveformSource.contains("clipSegmentHeight = max(1, widgetHeight - 2)"))
         #expect(waveformSource.contains("regularFillPath.addRect(fillRect)"))
@@ -1344,7 +1358,7 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(waveformSource.contains("showsBlocks: showsTimelineBlocks"))
         #expect(waveformSource.contains("guard showsTimelineBlocks else { return [] }"))
         #expect(waveformSource.contains("waveformHeight: waveformPanelHeight,\n                                nleClipBlocks: nleClipBlocks"))
-        #expect(waveformSource.contains("nleClipWidgetSegmentBoxes(\n                            blocks: nleClipBlocks"))
+        #expect(waveformSource.contains("nleClipWidgetSegmentBoxes(\n                blocks: nleClipBlocks"))
         #expect(waveformSource.contains("final class NLEClipStripBlockCacheOwner: ObservableObject"))
         #expect(waveformSource.components(separatedBy: "NLEMulticlipTimelinePlanner.clipStripBlocks(").count == 2)
         #expect(!segmentBoxSource.contains(".stroke(Color.gray.opacity"))

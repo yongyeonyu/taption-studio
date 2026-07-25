@@ -205,20 +205,6 @@ struct WaveformPanelView: View {
                         }
                         .zIndex(1)
 
-                        // Clip boxes render above the waveform stack (owner
-                        // 2026-07-10 "클립 박스 잘 안보이네"): fills stay
-                        // translucent, strokes are fully opaque, and the box
-                        // is offset below the ruler so borders never cross it.
-                        nleClipWidgetSegmentBoxes(
-                            blocks: nleClipBlocks,
-                            layout: layout,
-                            totalFrames: totalFrames,
-                            widgetHeight: waveformPanelHeight
-                        )
-                        .offset(y: rulerHeight + rulerDividerHeight)
-                        .allowsHitTesting(false)
-                        .zIndex(2)
-
                         // Owner 2026-07-11 ("클립 선택 후 클립 경계면 조정 진행
                         // 시 클립 경계면이 그림자 처럼 미리보기"): the selected
                         // clip's trim-drag shadow. Same KPD-147 ghost visuals
@@ -432,6 +418,18 @@ struct WaveformPanelView: View {
                     .offset(x: -layout.contentOffsetX)
                 }
             }
+            // Clip boxes render above the waveform drawing (owner 2026-07-10
+            // "클립 박스 잘 안보이네": translucent fills, opaque strokes) but
+            // below the clip strip (owner 2026-07-25 "클립 화살표가 하이라이트
+            // 보다 위에"): the selection highlight must never cover the trim
+            // arrows, the filename rail, or the seam ✕.
+            nleClipWidgetSegmentBoxes(
+                blocks: nleClipBlocks,
+                layout: layout,
+                totalFrames: totalFrames,
+                widgetHeight: waveformHeight
+            )
+            .allowsHitTesting(false)
             nleClipOverlay(
                 blocks: nleClipBlocks,
                 layout: layout,
