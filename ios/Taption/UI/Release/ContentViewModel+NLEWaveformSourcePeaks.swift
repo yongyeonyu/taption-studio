@@ -45,32 +45,44 @@ extension ContentViewModel {
         )
     }
 
-    /// Canonical media identity per clip — file identity only (standardized
-    /// path + byte size + mtime), never a cut list — resolved once per distinct
-    /// source so a 100-clip timeline still costs one stat per file.
+    /// Canonical media identity per clip — never a cut list — resolved once per
+    /// distinct source so a 100-clip timeline still costs one resolution per
+    /// source. A clip with no provable identity is simply absent from the
+    /// result, which fails the whole plan closed onto extraction.
     func nleWaveformSourceKeyByClipID(
         for clips: [AISSProjectMappedClip]
     ) -> [String: String] {
-        var keyByPath: [String: String] = [:]
+        var keyByMemoKey: [String: String] = [:]
         var result: [String: String] = [:]
         for clip in clips where clip.kind == .video {
-            guard let sourceURL = clip.sourceURL else { continue }
-            let path = sourceURL.standardizedFileURL.path
-            if let cached = keyByPath[path] {
+            let memoKey = NLEWaveformSourceIdentity.resolutionMemoKey(for: clip)
+            if let cached = keyByMemoKey[memoKey] {
                 result[clip.id] = cached
                 continue
             }
-            let resolvedURL = resolvedFileBackedRuntimeURL(for: clip)
-                ?? (sourceURL.isFileURL ? sourceURL : nil)
-            guard let resolvedURL,
-                  let key = WaveformAsyncLoader.canonicalMediaCacheKey(for: resolvedURL),
-                  !key.isEmpty else {
-                continue
-            }
-            keyByPath[path] = key
+            guard let key = nleWaveformSourceKey(for: clip) else { continue }
+            keyByMemoKey[memoKey] = key
             result[clip.id] = key
         }
         return result
+    }
+
+    /// Photos first (a `ph://` clip has no file URL and would otherwise have no
+    /// identity at all), then the file identity. Both are strict; neither falls
+    /// back to a display name.
+    func nleWaveformSourceKey(for clip: AISSProjectMappedClip) -> String? {
+        if let photoLibraryKey = NLEWaveformSourceIdentity.photoLibrary(for: clip) {
+            return photoLibraryKey
+        }
+        guard let sourceURL = clip.sourceURL else { return nil }
+        let resolvedURL = resolvedFileBackedRuntimeURL(for: clip)
+            ?? (sourceURL.isFileURL ? sourceURL : nil)
+        guard let resolvedURL,
+              let key = WaveformAsyncLoader.canonicalMediaCacheKey(for: resolvedURL),
+              !key.isEmpty else {
+            return nil
+        }
+        return key
     }
 
     /// Moves a completed timeline waveform back onto its sources.
@@ -165,11 +177,6 @@ extension ContentViewModel {
         duration: TimeInterval,
         filename: String
     ) {
-        guard let url = selectedVideoURL,
-              let sourceKey = WaveformAsyncLoader.canonicalMediaCacheKey(for: url),
-              !sourceKey.isEmpty else {
-            return
-        }
         // Only promote when the presented waveform provably spans the whole
         // media: no NLE timeline yet, or exactly one clip that starts at
         // timeline 0 and consumes the source end to end. A trimmed direct
@@ -178,14 +185,21 @@ extension ContentViewModel {
         let videoClips = nleTimelineClips.filter {
             $0.kind == .video && $0.timelineEndFrame > $0.timelineStartFrame
         }
+        // Identity comes from the clip when there is one, so a Photos-backed
+        // project (whose `selectedVideoURL` is a `ph://` identifier URL, not a
+        // file) resolves the same key the composition path will later ask for.
+        let sourceKey: String?
         let spansWholeSource: Bool
         if videoClips.isEmpty {
+            sourceKey = selectedVideoURL.flatMap(WaveformAsyncLoader.canonicalMediaCacheKey(for:))
             spansWholeSource = true
         } else if videoClips.count == 1, let clip = videoClips.first {
+            sourceKey = nleWaveformSourceKey(for: clip)
             spansWholeSource = clip.timelineStartFrame == 0
                 && clip.sourceStartFrame == 0
                 && clip.sourceEndFrame >= clip.sourceMediaFrameCount
         } else {
+            sourceKey = nil
             spansWholeSource = false
         }
         guard spansWholeSource else {
@@ -193,6 +207,14 @@ extension ContentViewModel {
                 domain: "direct_source",
                 filename: filename,
                 reason: "timeline_does_not_span_source"
+            )
+            return
+        }
+        guard let sourceKey, !sourceKey.isEmpty else {
+            logNLEWaveformSourcePromotionSkipped(
+                domain: "direct_source",
+                filename: filename,
+                reason: "source_identity_missing"
             )
             return
         }

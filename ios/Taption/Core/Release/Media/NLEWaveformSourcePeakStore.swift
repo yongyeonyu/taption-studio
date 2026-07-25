@@ -233,9 +233,88 @@ nonisolated struct NLEWaveformSourcePeakDomain: Equatable, Sendable {
     }
 }
 
+/// Canonical source identity for the peak store.
+///
+/// A file-backed source is identified by `WaveformAsyncLoader.canonicalMediaCacheKey`
+/// (standardized path + byte size + mtime). A Photos-backed source has no stable
+/// file URL at all — its clips carry a `ph://` identifier URL — so the file
+/// branch produced no identity and the whole producer store stayed empty on
+/// Photos projects (device log 01.05.02/534: `source_identity_missing`, then a
+/// 32.9 s re-extraction on every trim).
+///
+/// The Photos identity is deliberately at least as strict as the file one:
+/// - the PHAsset local identifier is globally unique per asset in the library,
+///   canonically normalized so `ph://X`, `ph:///X` and percent-encoded forms
+///   collapse to one value (and never to a *different* asset's value);
+/// - plus the media's own frame count, duration and rate, which play the role
+///   file size + mtime play for a file. An asset edited in place, replaced, or
+///   re-imported at a different length yields a different key and falls back to
+///   extraction rather than reusing peaks for content that no longer matches.
+///
+/// Anything without one of these two identities (no source URL, an unknown
+/// scheme, an empty identifier, a non-positive media duration) returns `nil`
+/// and keeps the extraction path — a weak identity would silently paint one
+/// source's waveform onto another.
+nonisolated enum NLEWaveformSourceIdentity {
+    static func photoLibrary(
+        identifier: String?,
+        sourceMediaFrameCount: Int,
+        sourceMediaDuration: TimeInterval,
+        fps: Double
+    ) -> String? {
+        guard let normalized = ProjectPhotoLibraryIdentifierPolicy
+            .normalizedIdentifier(identifier),
+            !normalized.isEmpty,
+            sourceMediaFrameCount > 0,
+            sourceMediaDuration.isFinite,
+            sourceMediaDuration > 0
+        else {
+            return nil
+        }
+        return [
+            "photos",
+            normalized,
+            "\(sourceMediaFrameCount)",
+            "\(Int((sourceMediaDuration * 1_000).rounded()))",
+            "\(Int((FrameClockSync.normalizeFPS(fps) * 1_000).rounded()))"
+        ].joined(separator: "|")
+    }
+
+    /// The Photos identity for `clip`, or `nil` when the clip is not a
+    /// Photos-backed source (the caller then tries the file identity).
+    static func photoLibrary(for clip: AISSProjectMappedClip) -> String? {
+        guard let sourceURL = clip.sourceURL,
+              sourceURL.scheme?.lowercased() == "ph",
+              let identifier = ProjectPhotoLibraryIdentifierPolicy.identifier(from: sourceURL)
+        else {
+            return nil
+        }
+        return photoLibrary(
+            identifier: identifier,
+            sourceMediaFrameCount: clip.sourceMediaFrameCount,
+            sourceMediaDuration: clip.sourceMediaDuration,
+            fps: clip.fps
+        )
+    }
+
+    /// Memo key used to collapse repeated identity resolution across the clips
+    /// of one source. It must carry the same media triple the identity does, so
+    /// two clips that disagree about the media never share a resolved key.
+    static func resolutionMemoKey(for clip: AISSProjectMappedClip) -> String {
+        let sourceReference = clip.sourceURL
+            .map(ProjectPhotoLibraryIdentifierPolicy.runtimeSourceIdentity(for:))
+            ?? "nil"
+        return [
+            sourceReference,
+            "\(clip.sourceMediaFrameCount)",
+            "\(Int((clip.sourceMediaDuration * 1_000).rounded()))",
+            "\(Int((FrameClockSync.normalizeFPS(clip.fps) * 1_000).rounded()))"
+        ].joined(separator: "|")
+    }
+}
+
 /// Bounded in-memory registry of source-domain peaks, keyed by the canonical
-/// media identity (`WaveformAsyncLoader.canonicalMediaCacheKey`) — never by a
-/// cut list. A 30-minute source is ~180k peaks (~720 KB), so a small LRU bound
+/// media identity (`NLEWaveformSourceIdentity`) — never by a cut list. A 30-minute source is ~180k peaks (~720 KB), so a small LRU bound
 /// keeps the worst case near 3 MB while covering every source a single project
 /// realistically references.
 @MainActor
