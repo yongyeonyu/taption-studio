@@ -9,7 +9,8 @@ proof and logs in Git or `ios/Reports/`.
 
 - Open the owner's retained long-video test project quickly and restore its
   source media without leaving a blank player.
-- Playback must render video and move the playhead continuously.
+- Playback must render video and advance the exact project frame continuously
+  while the complete playhead remains fixed at the horizontal center.
 - Persist waveform peaks inside the project and restore them without a full
   source rescan.
 - Persist subtitle-frame and clip-frame sidecars, load them into in-memory
@@ -32,13 +33,24 @@ proof and logs in Git or `ios/Reports/`.
 
 ### Timeline navigation and geometry
 
+- In normal mode and software/external-keyboard edit mode, keep the complete
+  playhead handle and tail permanently fixed to one horizontal center X during
+  playback, seek, scrub, pan and drag. No interaction may move it away from
+  center.
+- Direct touch and navigation-widget input must translate ruler, waveform,
+  clip and subtitle lanes together beneath the fixed playhead through one
+  retained frame-to-X transform at every zoom level.
 - Pan and two-finger zoom must work when a gesture begins on the ruler, clip
   lane, subtitle lane or empty global canvas.
-- Dragging must update visible timeline content in real time.
-- Playback must update player, subtitles and playhead in real time.
+- Every drag input frame must update the player, subtitle editor, subtitle and
+  clip highlights, waveform and visible timeline content to one exact frame
+  without waiting for release.
 - Before waveform loading completes, ruler ticks, empty waveform grid, clip
   blocks, subtitle blocks and playhead must already use the same frame-to-X
   transform.
+- Remove or replace legacy code, tests and benchmarks that require the visible
+  playhead X to follow the finger; those expectations are superseded by the
+  absolute fixed-center contract.
 - Optimize viewport work with retained in-memory subtitle/clip indexes and a
   current viewport plus one-screen look-ahead/look-behind window.
 
@@ -79,6 +91,10 @@ proof and logs in Git or `ios/Reports/`.
 - Verify clip shorten/extend, cut deletion after reopen, global-canvas
   pan/pinch, playback and subtitle synchronization with current-session
   connected-iPad evidence.
+- On the retained `How-to-Filter...` project, verify fixed-center playhead
+  geometry and synchronized content movement at every zoom step in normal,
+  software-keyboard and real external-keyboard edit modes. Repeat layout and
+  interaction correctness on iPhone; do not infer it from the shared build.
 - Verify software and hardware keyboard editing behavior on iPad and iPhone.
 - Verify long analysis through Home/lock and report OS expiration separately
   from app correctness.

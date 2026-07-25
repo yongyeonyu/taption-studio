@@ -21,6 +21,11 @@
   `01.04.43 (475)` 후보. 후보는 `22062d8c5423a74673e372dbf6e2141bd345b66b`
   기반 작업 트리에서 측정했다.
 - 주 지표: p95 지연시간. 낮을수록 좋다.
+- `f591d14f9` 이후 수락 계약은 재생·탐색·seek·scrub·drag 전부에서
+  플레이헤드 전체의 중앙 X를 고정하고, 눈금·파형·클립·자막을 하나의
+  타임라인으로 그 아래 이동시키는 것이다. visible playhead X 이동을
+  요구했던 과거 수치는 성능 참고값일 뿐 현재 최고 기록으로 인정하지
+  않는다.
 - 기록 인정 조건:
   - 제품의 scrub 모델 경로와 투영 좌표가 모든 줌 단계에서 단조롭게 이동한다.
   - 릴리스 프레임이 정확히 일치한다.
@@ -37,10 +42,6 @@
 | --- | --- | ---: | --- |
 | Photos 기반 대형 프로젝트 열기 | `scheduleProjectOpenWaveformLoadAfterPlayerReady` + `ProjectOpenWaveformGatePolicy`로 AVPlayer 준비를 먼저 끝내고, 파형 추출은 bounded gate 뒤 `.utility` 작업으로 실행 | **플레이어 준비 983 ms** | `01.04.43`; 직전 13,247 ms 대비 92.6% 단축. 프로젝트 셸 94 ms, 자막 retained surface 267 ms, media attach 735 ms |
 | 동일 NLE 프로젝트 재열기 파형 | 정확한 `nleMultisourceWaveformCacheKey` + player-ready/interaction-idle gate + `prepareProjectBundledWaveformRestore` detached utility 준비 + bounded MainActor apply | **164 ms background / 2 ms apply** | `01.05.01`; 162,488 peaks, 재추출 0회. 파형보다 첫 입력을 우선하며 첫 drag p95 4.814 ms |
-| 일반 모드 실제 timeline drag | retained `CALayer` + 공유 frame/display 경로 + 파형 복원의 first-input exclusion | **4.814 ms p95** | `01.05.01`; 원본 프로젝트 첫 drag 프레임 48,083→48,195, 반복 5.057 ms, 모두 120Hz 예산 통과 |
-| 소프트 키보드 자막 편집 중 실제 timeline drag | 키보드 first responder를 유지한 `editor_text_editing` 공유 drag 경로 | **5.840 ms p95** | `01.05.00`; 두 번 측정 5.867/5.840 ms, 모두 120Hz 예산 통과 |
-| 0~100% 줌 scrub 스케줄링 | 공유 overlay의 retained `CALayer` + `TimelineRenderClock` + `TimelineScrubSeekCoalescer` + 배치 `AutomationLogger` | **4.660 ms** | `01.04.28`, 모델 경로 44/44 단계 PASS. 수치는 input→다음 display-link callback이며 화면 표시 완료 지연이 아님 |
-| 0% 줌 scrub 스케줄링 | 위 공유 retained 플레이헤드 경로 | **4.610 ms** | `01.04.27`; 표시 완료가 아닌 scheduler 기록 |
 | 0~100% 뷰포트 pan 계산 | `SubtitleSegmentMaterializationWindowCache.resolve`의 방향 편향 retained window + `TimelineViewportLayout` | **0.000833 ms** | `01.04.37`; 기존 계산 0.107750 ms 대비 99.227% 단축, window 변경 275→61 |
 | 프레임→X / X→프레임 변환 | `TimelineFrameXCoordinateCache`의 스칼라 투영 | 뷰포트 기록에 포함 | frame→X는 O(1), X→frame은 정확한 경계 검색 O(log totalFrames) |
 | 자막 길이 조정 | `SubtitleFrameTrackGestureManager.updateBoundaryDrag`의 준비된 preview-only 문맥 | **4.242 ms** | `01.04.37` |
@@ -58,6 +59,20 @@
 `DirectPlacementIndex`로 배치한다. 결과가 이미 시간순이면 전체 정렬을
 생략한다. 모호한 topology만 정확성 보존용 `SourceClipIntervalIndex`
 fallback을 사용한다.
+
+## 절대 중앙 고정 계약 재측정 기준
+
+현재 계약을 모두 통과한 timeline drag/scrub 최고 기록은 아직 없다. 다음
+후보는 플레이헤드 handle/tail의 중앙 X 불변, 전체 타임라인의 동시 이동,
+정확한 프레임·선택·하이라이트, 실제 AVPlayer 재생을 먼저 증명해야 한다.
+그 뒤에만 아래 과거 scheduler 기준과 비교한다.
+
+| 과거 참고 경로 | 기존 p95 | 현재 용도 |
+| --- | ---: | --- |
+| 일반 모드 실제 첫 drag | 4.814 ms | 새 중앙 고정 구현의 성능 비교 기준 |
+| 소프트 키보드 편집 중 drag | 5.840 ms | 키보드 first responder 유지 비교 기준 |
+| 0~100% 줌 scheduler | 4.660 ms | 표시 완료가 아닌 callback 비용 하한 참고 |
+| 0% 줌 scheduler | 4.610 ms | 표시 완료가 아닌 callback 비용 하한 참고 |
 
 ## 01.05.01 `How-to-Filter` 첫 드래그 실기기 실행
 
@@ -175,7 +190,7 @@ XCUI 탐지 지연은 제품 로그의 94~983 ms 준비 시간보다 훨씬 크�
 | 뷰포트 candidate p95 | 0.001625 ms | 0.001708 ms | 5.1% 느림, 역대 0.000833 ms 유지 |
 | 모델 scrub 경로 줌 단계 | 44/44 PASS | 44/44 PASS | 실제 touch injection 증거 아님 |
 | 이동/릴리스 프레임 | PASS | PASS | 빈 프레임·단조 위반·릴리스 불일치 0 |
-| 재생 좌표 투영 | centered/non-centered PASS | centered/non-centered PASS | AVPlayer timebase 실행 증거 아님 |
+| 과거 재생 좌표 투영 | centered/non-centered PASS | centered/non-centered PASS | AVPlayer timebase 실행 증거도, 현재 절대 중앙 고정 계약의 수락 증거도 아님 |
 
 이번 전체 줌 scheduler p95 `7.630 ms`는 120Hz 예산 안이지만, 역대 최고
 `4.660 ms`를 이기지 못했으므로 최고 기록을 교체하지 않는다.
@@ -258,12 +273,12 @@ XCUI 탐지 지연은 제품 로그의 94~983 ms 준비 시간보다 훨씬 크�
 
 | 패배한 방법 | 관측 결과 | 결론 |
 | --- | --- | --- |
-| 재생 중앙 고정 정책을 직접 드래그·트림·이동에도 전역 적용 | 첫 full 줌 시도에서 모델 프레임은 바뀌었지만 visible playhead X delta가 0으로 44단계 이동 계약을 위반 | 중앙 고정은 `isPlaybackActive`일 때만 사용한다. 직접 조작은 touch-mapped playhead를 유지한다. |
+| 고정된 indicator만 남기고 전체 타임라인 동시 이동을 증명하지 않은 과거 중앙 고정 시도 | 모델 프레임은 바뀌었지만 눈금·파형·클립·자막의 동일-frame 이동과 선택·하이라이트를 증명하지 못했다. 당시 visible playhead X 이동을 요구한 판정 규칙은 현재 폐기됐다. | 플레이헤드는 모든 상태에서 중앙 고정한다. 한 retained frame-to-X transform으로 전체 타임라인을 이동시키고 실제 표시·AVPlayer·정확한 release frame을 함께 검증한다. |
 | `@Published` 재생 시계가 매 tick 전체 SwiftUI timeline body를 갱신 | p95 642.800 ms, max 767.490 ms, 44/44 단계 실패 | retained `CALayer` spine을 유지한다. |
 | retained spine 없이 SwiftUI 플레이해드만 이동 | body 재평가와 전체 segment tree 재구축이 프레임 예산을 초과 | fallback 비교 외에는 활성화하지 않는다. |
 | preview seek마다 JSON 2개를 encode/append | 비동기화만 했을 때 전체 줌 p95 6.290 ms | hot loop에서는 `TimelineScrubTelemetryAccumulator`에만 누적하고 release 때 1회 요약한다. |
 | 움직임 중 매 tick materialization 범위를 교체 | window 변경 275회, p95 0.107750 ms | 방향 편향 retained window를 사용해 61회로 제한한다. |
-| 0% 줌에서 고정 중앙 content translation으로만 보이게 함 | 빠르더라도 손가락 아래 플레이해드 이동 계약 위반 | 성능 후보에서 제외한다. |
+| 0% 줌에만 중앙 고정 content translation을 적용 | 다른 줌과 편집 모드에 같은 geometry 계약이 적용되지 않아 동작이 불연속이었다. | 0~100% 모든 줌과 일반·소프트/외부 키보드 편집 모드에 동일한 중앙 고정 transform을 적용한다. |
 | 프레임별 X 좌표 전체 배열 생성 | zoom/content width 변화마다 O(totalFrames) 재생성 | 두 스칼라 O(1) 해석 계산을 유지한다. |
 
 ### 자막 편집
