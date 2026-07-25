@@ -1,0 +1,346 @@
+import Foundation
+
+/// Producer-model waveform reuse.
+///
+/// The waveform cache used to be fingerprinted with the entire cut list
+/// (`nleMultisourceWaveformCacheKey` carries every clip's timeline and source
+/// range), so a single trim produced a new key, missed every cache and
+/// re-decoded the whole composition audio — measured at 32.9 s / 33.1 s /
+/// 35.7 s on a 27-minute source, three times in a row for three edits of the
+/// same media.
+///
+/// Open-source NLEs avoid this by separating the *producer* (a source, which
+/// owns its peaks for its whole duration) from the *playlist entry* (an in/out
+/// range of that producer). Trimming changes in/out only, so it can never
+/// invalidate the producer. These entry points implement that split:
+///
+/// - `promoteWaveformPeaksToSourceDomainIfPossible` moves a completed timeline
+///   waveform into source domain (`NLEWaveformSourcePeakStore`).
+/// - `applyDerivedNLEWaveformFromSourcePeaksIfPossible` re-slices the timeline
+///   waveform out of those source peaks, in pure array work, before any
+///   extraction is scheduled.
+///
+/// Both are proof-gated in the style of `nleMediaOutputUnchanged`: anything not
+/// provably derivable (missing source, uncovered range, retimed clip, multiple
+/// tracks, mixed peak grids) falls back to the existing full extraction and
+/// logs why.
+extension ContentViewModel {
+    static let nleMultisourceWaveformSourceID = "nle_multisource_composition"
+    static let nleDerivedWaveformCacheSource = "derived_assembly"
+
+    /// Records which clip list the waveform now being produced describes.
+    /// Called at composition-rebuild completion, where the clips and the cache
+    /// key are both in hand, so promotion never has to infer topology from
+    /// model state that may already have moved on.
+    func captureNLEWaveformSourcePromotionContext(
+        cacheKey: String,
+        clips: [AISSProjectMappedClip],
+        timelineFPS: Double
+    ) {
+        nleWaveformSourcePeakStore.promotionContext = NLEWaveformSourcePeakStore.PromotionContext(
+            cacheKey: cacheKey,
+            clips: clips,
+            timelineFPS: timelineFPS,
+            sourceKeyByClipID: nleWaveformSourceKeyByClipID(for: clips)
+        )
+    }
+
+    /// Canonical media identity per clip — file identity only (standardized
+    /// path + byte size + mtime), never a cut list — resolved once per distinct
+    /// source so a 100-clip timeline still costs one stat per file.
+    func nleWaveformSourceKeyByClipID(
+        for clips: [AISSProjectMappedClip]
+    ) -> [String: String] {
+        var keyByPath: [String: String] = [:]
+        var result: [String: String] = [:]
+        for clip in clips where clip.kind == .video {
+            guard let sourceURL = clip.sourceURL else { continue }
+            let path = sourceURL.standardizedFileURL.path
+            if let cached = keyByPath[path] {
+                result[clip.id] = cached
+                continue
+            }
+            let resolvedURL = resolvedFileBackedRuntimeURL(for: clip)
+                ?? (sourceURL.isFileURL ? sourceURL : nil)
+            guard let resolvedURL,
+                  let key = WaveformAsyncLoader.canonicalMediaCacheKey(for: resolvedURL),
+                  !key.isEmpty else {
+                continue
+            }
+            keyByPath[path] = key
+            result[clip.id] = key
+        }
+        return result
+    }
+
+    /// Moves a completed timeline waveform back onto its sources.
+    ///
+    /// Two provable domains only:
+    /// 1. An NLE composition whose promotion context matches the runtime
+    ///    override's cache key — the peaks are exactly that clip list's output.
+    /// 2. A direct single source whose timeline provably spans the whole media,
+    ///    so the peaks are the source's own peaks.
+    func promoteWaveformPeaksToSourceDomainIfPossible(
+        result: WaveformAsyncLoadResult,
+        filename: String
+    ) {
+        let peaks = result.waveform.waveform
+        guard !peaks.isEmpty,
+              result.cacheSource != Self.nleDerivedWaveformCacheSource else {
+            return
+        }
+        let duration = result.waveform.duration.isFinite && result.waveform.duration > 0
+            ? result.waveform.duration
+            : waveformCache.descriptor.duration
+        guard duration > 0 else { return }
+
+        if loadedMediaRuntimeOverrides?.waveformSourceID == Self.nleMultisourceWaveformSourceID {
+            promoteCompositionWaveformToSourceDomain(
+                peaks: peaks,
+                duration: duration,
+                filename: filename
+            )
+            return
+        }
+        promoteDirectSourceWaveformToSourceDomain(
+            peaks: peaks,
+            duration: duration,
+            filename: filename
+        )
+    }
+
+    private func promoteCompositionWaveformToSourceDomain(
+        peaks: [Float],
+        duration: TimeInterval,
+        filename: String
+    ) {
+        guard let cacheKey = loadedMediaRuntimeOverrides?.waveformCacheKey,
+              !cacheKey.isEmpty,
+              let context = nleWaveformSourcePeakStore.promotionContext,
+              context.cacheKey == cacheKey else {
+            logNLEWaveformSourcePromotionSkipped(
+                domain: "nle_composition",
+                filename: filename,
+                reason: "promotion_context_mismatch"
+            )
+            return
+        }
+        switch NLEWaveformDerivedAssembly.decompose(
+            timelinePeaks: peaks,
+            timelineDuration: duration,
+            clips: context.clips,
+            timelineFPS: context.timelineFPS,
+            sourceKeyByClipID: context.sourceKeyByClipID
+        ) {
+        case .decomposed(let domains):
+            for (key, domain) in domains {
+                let outcome = nleWaveformSourcePeakStore.promote(domain, for: key)
+                logAutomation(
+                    "nle_waveform_source_peaks_promoted",
+                    fields: [
+                        "domain": .string("nle_composition"),
+                        "filename": .string(filename),
+                        "source_digest": .string(
+                            AISSProjectWaveformPeakAssetStore.fingerprintDigest(key)
+                        ),
+                        "points_per_second": .int(domain.pointsPerSecond),
+                        "source_peak_count": .int(domain.peaks.count),
+                        "covered_peak_count": .int(domain.coveredPeakCount),
+                        "fully_covered": .bool(domain.isFullyCovered),
+                        "status": .string(outcome.label)
+                    ]
+                )
+            }
+        case .unavailable(let reason):
+            logNLEWaveformSourcePromotionSkipped(
+                domain: "nle_composition",
+                filename: filename,
+                reason: reason
+            )
+        }
+    }
+
+    private func promoteDirectSourceWaveformToSourceDomain(
+        peaks: [Float],
+        duration: TimeInterval,
+        filename: String
+    ) {
+        guard let url = selectedVideoURL,
+              let sourceKey = WaveformAsyncLoader.canonicalMediaCacheKey(for: url),
+              !sourceKey.isEmpty else {
+            return
+        }
+        // Only promote when the presented waveform provably spans the whole
+        // media: no NLE timeline yet, or exactly one clip that starts at
+        // timeline 0 and consumes the source end to end. A trimmed direct
+        // source would otherwise register a full-coverage domain whose peaks
+        // stop early.
+        let videoClips = nleTimelineClips.filter {
+            $0.kind == .video && $0.timelineEndFrame > $0.timelineStartFrame
+        }
+        let spansWholeSource: Bool
+        if videoClips.isEmpty {
+            spansWholeSource = true
+        } else if videoClips.count == 1, let clip = videoClips.first {
+            spansWholeSource = clip.timelineStartFrame == 0
+                && clip.sourceStartFrame == 0
+                && clip.sourceEndFrame >= clip.sourceMediaFrameCount
+        } else {
+            spansWholeSource = false
+        }
+        guard spansWholeSource else {
+            logNLEWaveformSourcePromotionSkipped(
+                domain: "direct_source",
+                filename: filename,
+                reason: "timeline_does_not_span_source"
+            )
+            return
+        }
+        guard let pointsPerSecond = NLEWaveformDerivedAssembly.resolvedPointsPerSecond(
+            peakCount: peaks.count,
+            duration: duration
+        ) else {
+            logNLEWaveformSourcePromotionSkipped(
+                domain: "direct_source",
+                filename: filename,
+                reason: "nonuniform_peak_grid"
+            )
+            return
+        }
+        guard let domain = NLEWaveformSourcePeakDomain(
+            pointsPerSecond: pointsPerSecond,
+            duration: duration,
+            peaks: peaks
+        ) else {
+            return
+        }
+        let outcome = nleWaveformSourcePeakStore.promote(domain, for: sourceKey)
+        logAutomation(
+            "nle_waveform_source_peaks_promoted",
+            fields: [
+                "domain": .string("direct_source"),
+                "filename": .string(filename),
+                "source_digest": .string(
+                    AISSProjectWaveformPeakAssetStore.fingerprintDigest(sourceKey)
+                ),
+                "points_per_second": .int(pointsPerSecond),
+                "source_peak_count": .int(domain.peaks.count),
+                "covered_peak_count": .int(domain.coveredPeakCount),
+                "fully_covered": .bool(domain.isFullyCovered),
+                "status": .string(outcome.label)
+            ]
+        )
+    }
+
+    private func logNLEWaveformSourcePromotionSkipped(
+        domain: String,
+        filename: String,
+        reason: String
+    ) {
+        logAutomation(
+            "nle_waveform_source_peaks_promotion_skipped",
+            fields: [
+                "domain": .string(domain),
+                "filename": .string(filename),
+                "reason": .string(reason),
+                "status": .string("extraction_domain_only")
+            ]
+        )
+    }
+
+    /// Re-slices the timeline waveform out of resident source peaks instead of
+    /// re-decoding the composition. Returns `false` — leaving the caller on the
+    /// existing extraction path — whenever the assembly cannot be proven.
+    @discardableResult
+    func applyDerivedNLEWaveformFromSourcePeaksIfPossible(
+        reason: String,
+        cacheKey: String?,
+        sourceID: String,
+        preservesExistingSpeechRanges: Bool
+    ) -> Bool {
+        let startedAt = ProcessInfo.processInfo.systemUptime
+        let clips = nleTimelineClips
+        let timelineFPS = nleTimelinePrimaryFPS
+        let outcome = NLEWaveformDerivedAssembly.assemble(
+            clips: clips,
+            timelineFPS: timelineFPS,
+            sourceKeyByClipID: nleWaveformSourceKeyByClipID(for: clips),
+            domains: nleWaveformSourcePeakStore.domains
+        )
+        guard case .assembled(let waveform, let sourceKeys, let runCount) = outcome else {
+            if case .unavailable(let unavailableReason) = outcome {
+                logAutomation(
+                    "nle_multisource_waveform_derived_assembly_skipped",
+                    fields: [
+                        "reason": .string(reason),
+                        "assembly_reason": .string(unavailableReason),
+                        "source_id": .string(sourceID),
+                        "clip_count": .int(clips.count),
+                        "resident_source_count": .int(
+                            nleWaveformSourcePeakStore.domains.count
+                        ),
+                        "status": .string("extraction_fallback")
+                    ]
+                )
+            }
+            return false
+        }
+
+        let preservedSpeechRanges = waveformSpeechRanges
+        cancelWaveformLoad(resetState: false)
+        let derivedRequestID = UUID()
+        waveformRequestID = derivedRequestID
+        waveformProgressApplicationState.reset(for: derivedRequestID)
+        waveformPartialReadyUptime = nil
+        if preservesExistingSpeechRanges {
+            waveformSpeechRanges = preservedSpeechRanges
+            waveformSpeechRegionLoadState = preservedSpeechRanges.isEmpty
+                ? .idle
+                : .loaded(
+                    requestID: UUID(),
+                    rangeCount: preservedSpeechRanges.count,
+                    detectorLabel: "Reused VAD"
+                )
+        } else {
+            waveformSpeechRanges = []
+            waveformSpeechRegionLoadState = .idle
+        }
+        resetWaveformSpeechRegionDisplayProgress()
+
+        let elapsedMilliseconds = Int(
+            (max(0, ProcessInfo.processInfo.systemUptime - startedAt) * 1_000).rounded()
+        )
+        let derivedResult = WaveformAsyncLoader.makeResult(
+            requestID: derivedRequestID,
+            sourceID: sourceID,
+            durationHint: videoState.duration > 0 ? videoState.duration : nil,
+            fps: videoState.fps,
+            waveform: waveform,
+            elapsedMilliseconds: elapsedMilliseconds,
+            cacheHit: true,
+            cacheSource: Self.nleDerivedWaveformCacheSource
+        )
+        applyWaveformLoadResult(derivedResult, filename: sourceID)
+        // Seed the shared peak caches under the composition key an extraction
+        // would have written, so an identical topology (undo/redo, warm reopen)
+        // hits the cache directly.
+        if let cacheKey, !cacheKey.isEmpty {
+            WaveformAsyncLoader.storeDerivedResult(waveform, for: cacheKey)
+        }
+        logAutomation(
+            "nle_multisource_waveform_derived_assembly_applied",
+            fields: [
+                "reason": .string(reason),
+                "source_id": .string(sourceID),
+                "clip_count": .int(clips.count),
+                "run_count": .int(runCount),
+                "source_count": .int(sourceKeys.count),
+                "peak_count": .int(waveform.waveform.count),
+                "duration": .double(waveform.duration),
+                "elapsed_ms": .int(elapsedMilliseconds),
+                "status": .string("assembled_without_decode")
+            ]
+        )
+        return true
+    }
+}

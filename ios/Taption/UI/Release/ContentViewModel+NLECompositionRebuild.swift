@@ -331,6 +331,14 @@ extension ContentViewModel {
                         waveformSourceID: "nle_multisource_composition",
                         waveformCacheKey: waveformCacheKey
                     )
+                    // Record exactly which clip list the waveform about to be
+                    // produced describes, so promoting it back into source
+                    // ("producer") domain never has to infer the topology.
+                    self.captureNLEWaveformSourcePromotionContext(
+                        cacheKey: waveformCacheKey,
+                        clips: clips,
+                        timelineFPS: timelineFPS
+                    )
                     if self.videoState.totalFrames <= 0, self.nleTimelineTotalFrames > 0 {
                         self.refreshNLETimelinePresentation(
                             focusFrame: completionTargetFrame,

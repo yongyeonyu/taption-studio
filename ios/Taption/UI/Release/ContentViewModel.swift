@@ -899,6 +899,10 @@ final class ContentViewModel: ObservableObject {
     /// to prove it starts from partial readiness rather than final extraction.
     var waveformPartialReadyUptime: TimeInterval?
     var waveformSpeechRegionSession = WaveformSpeechRegionLoadSession()
+    /// Source-domain ("producer") waveform peaks plus the context needed to map
+    /// a completed timeline waveform back onto them. Owning peaks per source —
+    /// not per cut list — is what lets a trim re-slice instead of re-decode.
+    let nleWaveformSourcePeakStore = NLEWaveformSourcePeakStore()
     var waveformSpeechRegionDisplayProgressTask: Task<Void, Never>?
     var voiceScriptRecordingExportTask: Task<Void, Never>?
     var metadataLoadTask: Task<Void, Never>?

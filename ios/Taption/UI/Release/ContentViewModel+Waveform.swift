@@ -781,6 +781,9 @@ extension ContentViewModel {
                     "status": .string(result.waveform.waveform.isEmpty ? "empty" : "ok")
                 ]
             )
+            // Promote the timeline waveform into source ("producer") domain so
+            // the next trim re-slices instead of re-decoding.
+            promoteWaveformPeaksToSourceDomainIfPossible(result: result, filename: filename)
             if !resolvedWaveformPeaks.isEmpty,
                result.cacheSource != "project_bundle" {
                 scheduleProjectBundledWaveformPeakSaveAfterLoad(
@@ -1687,6 +1690,19 @@ extension ContentViewModel {
                 return
             }
 
+            // Producer model: peaks belong to the source, the timeline only
+            // holds in/out. Before paying for another full composition decode,
+            // try to re-slice the resident source peaks. Pure array work — the
+            // trim that used to cost ~33 s becomes a few milliseconds.
+            if applyDerivedNLEWaveformFromSourcePeaksIfPossible(
+                reason: reason,
+                cacheKey: cacheKey,
+                sourceID: sourceID,
+                preservesExistingSpeechRanges: preservesExistingSpeechRanges
+            ) {
+                return
+            }
+
             let preservedSpeechRanges = waveformSpeechRanges
             cancelWaveformLoad(resetState: false)
             let waveformRequestID = UUID()
@@ -1906,11 +1922,31 @@ extension ContentViewModel {
     /// source (e.g. a genuine multi-source composition, which has no single
     /// original-media identity and keeps the extraction path).
     func saveProjectBundledWaveformPeaksIfPossible(projectURL: URL) {
-        let peaks = waveformPeaks
-        let duration = waveformCache.descriptor.duration > 0
+        var peaks = waveformPeaks
+        var duration = waveformCache.descriptor.duration > 0
             ? waveformCache.descriptor.duration
             : videoState.durationFrameTime
-        let fingerprint = currentProjectWaveformFingerprint()
+        var fingerprint = currentProjectWaveformFingerprint()
+        var peakSource = "presented"
+        var derivedReason = ""
+        // A save that lands while the waveform surface is momentarily empty —
+        // a rebuild placeholder, or an extraction still in flight — used to log
+        // `peak_count:0 / no_canonical_source_or_peaks` and write nothing, so
+        // the project kept a canonical asset fingerprinted to an older cut list
+        // and the next open re-decoded. Rebuild the exact peaks for the current
+        // timeline from resident source-domain peaks instead of skipping.
+        if peaks.isEmpty || duration <= 0 {
+            let recovery = recoveredProjectBundleWaveformForSaveWhenSurfaceEmpty()
+            switch recovery {
+            case .recovered(let waveform, let recoveredFingerprint, let source):
+                peaks = waveform.waveform
+                duration = waveform.duration
+                fingerprint = recoveredFingerprint
+                peakSource = source
+            case .unavailable(let reason):
+                derivedReason = reason
+            }
+        }
         guard !peaks.isEmpty, duration > 0, let fingerprint, !fingerprint.isEmpty else {
             logAutomation(
                 "project_waveform_peak_asset_save_skipped",
@@ -1919,6 +1955,7 @@ extension ContentViewModel {
                     "peak_count": .int(peaks.count),
                     "duration": .double(duration),
                     "has_canonical_source": .bool(fingerprint?.isEmpty == false),
+                    "recovery_reason": .string(derivedReason),
                     "status": .string("no_canonical_source_or_peaks")
                 ]
             )
@@ -1936,6 +1973,7 @@ extension ContentViewModel {
                 "saved": .bool(saved),
                 "project": .string(projectURL.lastPathComponent),
                 "peak_count": .int(peaks.count),
+                "peak_source": .string(peakSource),
                 // Digest + length instead of the raw (possibly huge) fingerprint.
                 "fingerprint_digest": .string(
                     AISSProjectWaveformPeakAssetStore.fingerprintDigest(fingerprint)
@@ -1943,6 +1981,57 @@ extension ContentViewModel {
                 "fingerprint_length": .int(fingerprint.count),
                 "status": .string(saved ? "ok" : "encode_or_write_failed")
             ]
+        )
+    }
+
+    enum ProjectBundleWaveformSaveRecovery {
+        case recovered(waveform: WaveformPeakResult, fingerprint: String, source: String)
+        case unavailable(reason: String)
+    }
+
+    /// Rebuilds the peaks a save needs when the presentation surface is empty.
+    /// Fingerprints the recovered waveform against the CURRENT clip list rather
+    /// than the possibly-stale runtime override, so the saved asset always
+    /// matches what a reopen will look up. Fails closed with a logged reason.
+    func recoveredProjectBundleWaveformForSaveWhenSurfaceEmpty()
+        -> ProjectBundleWaveformSaveRecovery {
+        if loadedMediaRuntimeOverrides?.waveformSourceID == "nle_multisource_composition" {
+            let clips = nleTimelineClips
+            let timelineFPS = nleTimelinePrimaryFPS
+            switch NLEWaveformDerivedAssembly.assemble(
+                clips: clips,
+                timelineFPS: timelineFPS,
+                sourceKeyByClipID: nleWaveformSourceKeyByClipID(for: clips),
+                domains: nleWaveformSourcePeakStore.domains
+            ) {
+            case .assembled(let waveform, _, _):
+                return .recovered(
+                    waveform: waveform,
+                    fingerprint: Self.nleMultisourceWaveformCacheKey(
+                        clips: clips,
+                        timelineFPS: timelineFPS
+                    ),
+                    source: "derived_assembly"
+                )
+            case .unavailable(let reason):
+                return .unavailable(reason: reason)
+            }
+        }
+        guard let fingerprint = canonicalMediaWaveformFingerprint(),
+              !fingerprint.isEmpty else {
+            return .unavailable(reason: "no_canonical_source")
+        }
+        guard let domain = nleWaveformSourcePeakStore.domain(for: fingerprint),
+              domain.isFullyCovered else {
+            return .unavailable(reason: "no_resident_source_peaks")
+        }
+        return .recovered(
+            waveform: WaveformPeakResult(
+                waveform: domain.peaks,
+                duration: domain.duration
+            ),
+            fingerprint: fingerprint,
+            source: "source_domain"
         )
     }
 
