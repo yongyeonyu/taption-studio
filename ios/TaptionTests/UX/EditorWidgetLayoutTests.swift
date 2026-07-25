@@ -657,24 +657,15 @@ struct EditorWidgetLayoutTests {
     }
 
     @Test func paidPublicLayoutDoesNotDoubleReserveTheSafeArea() {
-        #expect(
-            EditorTopBannerLayout.paidPublicReservedHeight(
-                safeAreaTop: 24,
-                legacyBannerVisible: true
-            ) == 0
-        )
-        #expect(
-            EditorTopBannerLayout.paidPublicReservedHeight(
-                safeAreaTop: 0,
-                legacyBannerVisible: true
-            ) == 0
-        )
-        #expect(
-            EditorTopBannerLayout.paidPublicReservedHeight(
-                safeAreaTop: -10,
-                legacyBannerVisible: true
-            ) == 0
-        )
+        for safeAreaTop in [CGFloat(24), 0, -10] {
+            #expect(
+                EditorTopBannerLayout.paidPublicReservedHeight(
+                    safeAreaTop: safeAreaTop,
+                    legacyBannerVisible: true,
+                    usesPhonePortraitTopCompaction: false
+                ) == 0
+            )
+        }
     }
 
     @Test func phonePortraitPaidPublicLayoutUsesTopCompaction() {
@@ -719,22 +710,8 @@ struct EditorWidgetLayoutTests {
         #expect(paidSubtitleFrame.minY == 0)
         #expect(paidVideoFrame.minY == paidSubtitleFrame.minY)
         #expect(paidVideoFrame.height == paidSubtitleFrame.height)
-
-        let freeSubtitleCanvasFrame = EditorWidgetLayoutFrameMapper.canvasFrame(
-            fromHostFrame: freeSubtitleFrame,
-            topReservedHeight: bannerHeight
-        )
-        let freeVideoCanvasFrame = EditorWidgetLayoutFrameMapper.canvasFrame(
-            fromHostFrame: freeVideoFrame,
-            topReservedHeight: bannerHeight
-        )
-
-        #expect(freeSubtitleCanvasFrame.minY == bannerHeight)
-        #expect(freeVideoCanvasFrame.minY == freeSubtitleCanvasFrame.minY)
-        #expect(freeSubtitleCanvasFrame.height == freeSubtitleFrame.height)
-        #expect(freeVideoCanvasFrame.height == freeVideoFrame.height)
-        #expect(freeSubtitleCanvasFrame.maxY <= size.height)
-        #expect(freeVideoCanvasFrame.maxY <= size.height)
+        #expect(freeSubtitleFrame.maxY <= size.height)
+        #expect(freeVideoFrame.maxY <= size.height)
         #expect(paidSubtitleFrame.maxY <= size.height)
         #expect(paidVideoFrame.maxY <= size.height)
     }

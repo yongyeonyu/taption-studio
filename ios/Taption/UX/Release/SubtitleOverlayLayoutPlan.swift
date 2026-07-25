@@ -15,10 +15,6 @@ struct SubtitleOverlayLayoutPlan: Equatable, Sendable {
         CGSize(width: renderWidth, height: renderHeight)
     }
 
-    nonisolated var referenceVideoSize: CGSize {
-        CGSize(width: renderWidth, height: referenceVideoHeight)
-    }
-
     nonisolated static func make(
         settings: SubtitleStyleSettings,
         renderWidth: Int,

@@ -266,7 +266,6 @@ enum SubtitleEditorPanelLayoutMetrics {
     /// physical leading edge of the subtitle editor.
     static let selectionChromeLeadingOverflow: CGFloat = rowContentLeadingPadding
     nonisolated static let singleLineRowHeight: CGFloat = 32
-    static let multilineRowHeight: CGFloat = 54
     static let subtitleLineSpacing: CGFloat = 2
 
     static func subtitleTextWrappingWidth(forPanelWidth panelWidth: CGFloat) -> CGFloat {

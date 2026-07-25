@@ -12,7 +12,6 @@ struct VideoSourceStatusDisplayPolicyTests {
 
         #expect(content.infoText == "3840x2160 | 59.94fps")
         #expect(content.sourceNameText == "subtitle_bench_60s_1080p.mp4")
-        #expect(content.usesTruncatedSourceName == false)
     }
 
     @Test func mediumWidthDropsInfoButKeepsFullFilename() {
@@ -24,7 +23,6 @@ struct VideoSourceStatusDisplayPolicyTests {
 
         #expect(content.infoText == nil)
         #expect(content.sourceNameText == "subtitle_bench_60s_1080p.mp4")
-        #expect(content.usesTruncatedSourceName == false)
     }
 
     @Test func narrowWidthKeepsFullFilename() {
@@ -36,7 +34,6 @@ struct VideoSourceStatusDisplayPolicyTests {
 
         #expect(content.infoText == nil)
         #expect(content.sourceNameText == "subtitle_bench_60s_1080p.mp4")
-        #expect(content.usesTruncatedSourceName == false)
     }
 
     @Test func emptyFilenameFallsBackToInfoText() {
@@ -48,7 +45,6 @@ struct VideoSourceStatusDisplayPolicyTests {
 
         #expect(content.infoText == nil)
         #expect(content.sourceNameText == "3840x2160 | 59.94fps")
-        #expect(content.usesTruncatedSourceName == false)
     }
 
     @Test func centerPlaybackHitAreaLeavesVideoInfoButtonTappable() {
@@ -95,14 +91,6 @@ struct VideoSourceStatusDisplayPolicyTests {
         #expect(VideoSourceStatusVisibilityPolicy.shouldRender(isPhone: true, isPhoneStatusVisible: true))
         #expect(!VideoSourceStatusVisibilityPolicy.shouldRender(isPhone: true, isPhoneStatusVisible: false))
         #expect(VideoSourceStatusVisibilityPolicy.shouldRender(isPhone: false, isPhoneStatusVisible: false))
-    }
-
-    @Test func videoSourceStatusChromeIsTextOnlyWithoutShadow() {
-        #expect(VideoSourceStatusChromePolicy.backgroundOpacity == 0)
-        #expect(VideoSourceStatusChromePolicy.borderOpacity == 0)
-        #expect(VideoSourceStatusChromePolicy.textShadowOpacity == 0)
-        #expect(VideoSourceStatusChromePolicy.textShadowRadius == 0)
-        #expect(VideoSourceStatusChromePolicy.textShadowY == 0)
     }
 
     @Test func closeIndicatorKeepsRedDimBehindOnlyTheXInsideExistingHitTarget() {

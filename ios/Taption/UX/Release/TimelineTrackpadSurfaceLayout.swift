@@ -16,7 +16,6 @@ nonisolated struct TimelineTrackpadSurfaceLayout: Equatable {
     static let specialAreaBottomInset: CGFloat = controlMargin
     static let specialAreaRowCount = 2
     static let compactSpecialAreaHeight: CGFloat = 112
-    static let playPauseIconSize: CGFloat = 16
     static let minimumMainTrackpadWidth: CGFloat = 72
     static let topPlaybackBorderBottomExtension: CGFloat = 10
     static let topPlaybackTransportLiftExtension: CGFloat = 10
@@ -111,30 +110,5 @@ nonisolated enum TimelineSpecialControlColumnExtensionPolicy {
             return 0
         }
         return max(0, bottomMenuFrame.maxY - subtitleSegmentsFrame.maxY)
-    }
-}
-
-nonisolated struct TrackpadZoomToolGlyphRGB: Equatable, Sendable {
-    let red: Double
-    let green: Double
-    let blue: Double
-}
-
-enum TrackpadZoomToolGlyphColorPolicy {
-    enum Tool: Equatable, Sendable {
-        case zoomIn
-        case zoomOut
-        case oneFrameScale
-        case fitTimeline
-    }
-
-    static let fluorescentRed = TrackpadZoomToolGlyphRGB(
-        red: 1.0,
-        green: 0.04,
-        blue: 0.18
-    )
-
-    static func glyphRGB(for tool: Tool) -> TrackpadZoomToolGlyphRGB? {
-        tool == .oneFrameScale ? fluorescentRed : nil
     }
 }

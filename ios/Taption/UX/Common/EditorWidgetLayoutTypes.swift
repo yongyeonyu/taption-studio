@@ -8,7 +8,6 @@ nonisolated enum EditorLayoutSplitHandleMetrics {
     /// stroke of the ㄴ handle. The handle touch target begins 26pt above the
     /// player bottom and its visible stroke begins 6pt inside that target.
     static let videoBadgeBottomInset: CGFloat = 20
-    static let horizontalHandleLength: CGFloat = 92 * 0.7
     /// Owner 2026-07-18 absolute center contract: the normal-mode "ㄴ" corner,
     /// subtitle split/scroll rail and fixed playhead tail all share the exact
     /// screen 50% X. `videoPlayerMinX` is one divider half-width to the right
@@ -48,12 +47,6 @@ nonisolated enum EditorBottomMenuLayoutMetrics {
     static let verticalLift: CGFloat = 0
     static let minimumPadHeight: CGFloat = 44
     static let minimumPhoneHeight: CGFloat = 42
-}
-
-nonisolated enum EditorWidgetLayoutFrameMapper {
-    static func canvasFrame(fromHostFrame frame: CGRect, topReservedHeight: CGFloat) -> CGRect {
-        frame.offsetBy(dx: 0, dy: max(0, topReservedHeight))
-    }
 }
 
 nonisolated enum EditorWidgetKind: String, CaseIterable, Identifiable {
@@ -364,16 +357,9 @@ nonisolated enum EditorTopBannerLayout {
         contentHeight(for: size) + verticalPadding * 2
     }
 
-    static func paidPublicReservedHeight(
-        safeAreaTop: CGFloat,
-        legacyBannerVisible: Bool
-    ) -> CGFloat {
-        // GeometryReader content already begins inside the safe area. Adding
-        // safeAreaTop here reserved it a second time and left a blank strip
-        // above the editor widgets.
-        0
-    }
-
+    /// GeometryReader content already begins inside the safe area. Adding
+    /// `safeAreaTop` here reserved it a second time and left a blank strip
+    /// above the editor widgets, so the paid (ad-free) editor reserves nothing.
     static func paidPublicReservedHeight(
         safeAreaTop: CGFloat,
         legacyBannerVisible: Bool,

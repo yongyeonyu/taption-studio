@@ -96,13 +96,6 @@ nonisolated enum PencilInputPolicy {
         return touches.filter { $0.type == .pencil }
     }
 
-    /// True when a touch set contains nothing an editing surface should begin
-    /// acting on. For `touchesBegan` only, for the same reason as `shouldIgnore`.
-    static func rejectsAll(_ touches: Set<UITouch>) -> Bool {
-        guard isActive else { return false }
-        return !touches.contains { $0.type == .pencil }
-    }
-
     /// Test seam. Arming decay is correct in production and ruinous in a test
     /// suite, where one test arming the policy would leak into the next.
     static func resetForTesting() {

@@ -133,20 +133,6 @@ extension SubtitleBoundaryAdjustment {
         return SubtitleBoundarySnapping.deduplicatedCandidates(candidates)
     }
 
-    static func minimumFrameCapacity(before index: Int, minimumFrames: Int) -> Int {
-        max(0, index) * max(1, minimumFrames)
-    }
-
-    static func maximumFrameWithTrailingCapacity(
-        after index: Int,
-        totalFrames: Int,
-        rowCount: Int,
-        minimumFrames: Int
-    ) -> Int {
-        let trailingCount = max(0, rowCount - index - 1)
-        return max(0, totalFrames - trailingCount * max(1, minimumFrames))
-    }
-
     static func moveMinimumFrameCapacity(
         rows: [SubtitleSegment],
         before index: Int,

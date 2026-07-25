@@ -103,16 +103,6 @@ struct TimelineTrackpadSurfaceLayoutTests {
         )
     }
 
-    @Test func onlyOneFrameScaleTriangleUsesFluorescentRedGlyph() {
-        #expect(
-            TrackpadZoomToolGlyphColorPolicy.glyphRGB(for: .oneFrameScale)
-                == TrackpadZoomToolGlyphColorPolicy.fluorescentRed
-        )
-        #expect(TrackpadZoomToolGlyphColorPolicy.glyphRGB(for: .zoomIn) == nil)
-        #expect(TrackpadZoomToolGlyphColorPolicy.glyphRGB(for: .zoomOut) == nil)
-        #expect(TrackpadZoomToolGlyphColorPolicy.glyphRGB(for: .fitTimeline) == nil)
-    }
-
     @Test func speechPanelWidthStaysBetweenSpecialAreaBaselineAndMainTrackpadCap() {
         #expect(
             TimelineTrackpadControlColumnPolicy.speechPanelWidth(

@@ -241,8 +241,6 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
         case down
         case left
         case right
-        case previousSegment
-        case nextSegment
     }
 
     nonisolated struct ControlPlacement: Equatable, Sendable {
@@ -462,15 +460,11 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
         let topY = arrowDiameter / 2
         let bottomY = overlaySize.height - arrowDiameter / 2
 
+        // Both overlay modes lay the four arrows out identically. The switch
+        // stays exhaustive so a future third mode must state its own placement
+        // instead of silently inheriting this ring.
         switch mode {
-        case .subtitleEditor:
-            return [
-                ControlPlacement(kind: .up, center: CGPoint(x: overlaySize.width / 2, y: topY)),
-                ControlPlacement(kind: .down, center: CGPoint(x: overlaySize.width / 2, y: bottomY)),
-                ControlPlacement(kind: .left, center: CGPoint(x: arrowDiameter / 2, y: horizontalY)),
-                ControlPlacement(kind: .right, center: CGPoint(x: overlaySize.width - arrowDiameter / 2, y: horizontalY))
-            ]
-        case .timeline:
+        case .subtitleEditor, .timeline:
             return [
                 ControlPlacement(kind: .up, center: CGPoint(x: overlaySize.width / 2, y: topY)),
                 ControlPlacement(kind: .down, center: CGPoint(x: overlaySize.width / 2, y: bottomY)),

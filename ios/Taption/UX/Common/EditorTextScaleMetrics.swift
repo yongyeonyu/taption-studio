@@ -1,4 +1,5 @@
-import SwiftUI
+import CoreGraphics
+import Foundation
 
 enum EditorTextScaleMetrics {
     static let editorBaseFontSize: CGFloat = 16

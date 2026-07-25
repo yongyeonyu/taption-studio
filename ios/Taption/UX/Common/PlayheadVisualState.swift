@@ -220,19 +220,6 @@ nonisolated enum TimelineWaveformPlayheadMetrics {
         )
     }
 
-    static func resolvedWaveformHandleHeight(
-        waveformWidgetHeight: CGFloat,
-        lineEndY: CGFloat? = nil,
-        verticalScale: CGFloat = 1
-    ) -> CGFloat {
-        let safeHeight = max(1, waveformWidgetHeight)
-        return waveformHandleHeight(
-            canvasHeight: safeHeight,
-            lineEndY: lineEndY,
-            verticalScale: verticalScale
-        )
-    }
-
     static func resolvedSliceGripCenterY(
         waveformWidgetHeight: CGFloat,
         lineEndY: CGFloat? = nil,

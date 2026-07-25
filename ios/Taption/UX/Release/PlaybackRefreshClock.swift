@@ -7,7 +7,6 @@ import UIKit
 
 enum PlaybackRefreshClock {
     static let fallbackDisplayFPS = 60
-    static let minimumObserverFPS = 1
     static let minimumDisplayFPS = 30
     static let preferredMinimumDisplayFPS = 80
     static let maximumDisplayFPS = 240

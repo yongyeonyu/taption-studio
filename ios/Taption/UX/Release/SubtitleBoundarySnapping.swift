@@ -158,19 +158,6 @@ nonisolated struct TimelineCutBoundaryCandidateStore: Equatable, Sendable {
         )
     }
 
-    static func exactStitchedClipBoundaries(
-        from clips: [AISSProjectMappedClip],
-        totalFrames: Int
-    ) -> TimelineCutBoundaryCandidateStore {
-        let resolvedTotalFrames = max(0, totalFrames)
-        let frames = clips.flatMap { clip in
-            [clip.timelineStartFrame, clip.timelineEndFrame]
-        }.filter { frame in
-            frame > 0 && frame < resolvedTotalFrames
-        }
-        return exact(frames: frames, totalFrames: resolvedTotalFrames)
-    }
-
     static func projectMetadata(
         clips: [AISSProjectMappedClip],
         cutBoundaries: [AISSProjectCutBoundary],

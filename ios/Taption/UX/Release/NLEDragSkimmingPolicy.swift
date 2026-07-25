@@ -9,13 +9,6 @@ enum NLEDragSkimmingSurface: Sendable {
 }
 
 enum NLEDragSkimmingPolicy {
-    static func usesImmediateFramePreview(for surface: NLEDragSkimmingSurface) -> Bool {
-        switch surface {
-        case .globalCanvasDrag, .widgetPlayheadDrag, .subtitleSegmentMove, .subtitleBoundaryResize:
-            return true
-        }
-    }
-
     static func allowsVADSnapping(for surface: NLEDragSkimmingSurface) -> Bool {
         switch surface {
         case .subtitleBoundaryResize:

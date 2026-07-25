@@ -65,15 +65,6 @@ struct VoiceInputBoundaryDraftState: Equatable, Sendable {
         )
     }
 
-    func clearingStart() -> VoiceInputBoundaryDraftState {
-        VoiceInputBoundaryDraftState(
-            currentFrame: currentFrame,
-            totalFrames: totalFrames,
-            fps: fps,
-            startFrame: nil
-        )
-    }
-
     static func positionText(frame: Int, totalFrames: Int, fps: Double) -> String {
         let position = TimelinePlayerSync.position(
             currentFrame: frame,

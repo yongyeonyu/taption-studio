@@ -59,16 +59,3 @@ struct SubtitleSplitDraftState: Identifiable, Equatable, Sendable {
         self
     }
 }
-
-nonisolated enum SubtitleSplitPlayheadDragPolicy {
-    static func clampedSplitFrame(
-        _ requestedFrame: Int,
-        segmentFrameRange: ClosedRange<Int>
-    ) -> Int {
-        // Review A5: a 1-frame segment (n...n) previously clamped to n+1 —
-        // OUTSIDE the segment. The split point can never leave the range.
-        let minimum = min(segmentFrameRange.lowerBound + 1, segmentFrameRange.upperBound)
-        let maximum = max(minimum, segmentFrameRange.upperBound - 1)
-        return min(max(requestedFrame, minimum), min(maximum, segmentFrameRange.upperBound))
-    }
-}

@@ -93,55 +93,6 @@ struct PlaybackPerformanceMonitorTests {
         #expect(resourceCallCount == 1)
     }
 
-    @Test func playbackTimelinePublishPolicySkipsPlaybackCurrentTimeOnlyTicks() {
-        let current = VideoPresentationState.preview
-        var next = current
-        next.currentTime += 0.004
-
-        #expect(
-            !PlaybackTimelineStatePublishPolicy.shouldPublish(
-                current: current,
-                next: next,
-                isPlaying: true,
-                activeSubtitleChanged: false
-            )
-        )
-
-        #expect(
-            PlaybackTimelineStatePublishPolicy.shouldPublish(
-                current: current,
-                next: next,
-                isPlaying: false,
-                activeSubtitleChanged: false
-            )
-        )
-    }
-
-    @Test func playbackTimelinePublishPolicyKeepsFrameAndSubtitleChangesVisible() {
-        let current = VideoPresentationState.preview
-        var next = current
-        next.currentFrame += 1
-        next.currentTime += 0.004
-
-        #expect(
-            PlaybackTimelineStatePublishPolicy.shouldPublish(
-                current: current,
-                next: next,
-                isPlaying: true,
-                activeSubtitleChanged: false
-            )
-        )
-
-        #expect(
-            PlaybackTimelineStatePublishPolicy.shouldPublish(
-                current: current,
-                next: current,
-                isPlaying: true,
-                activeSubtitleChanged: true
-            )
-        )
-    }
-
     @Test func playbackPerformanceEventFieldsUseAutomationLogKeys() {
         var monitor = PlaybackPerformanceMonitor(sampleInterval: 2.0)
         let context = PlaybackPerformanceContext(

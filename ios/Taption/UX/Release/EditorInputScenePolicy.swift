@@ -24,10 +24,6 @@ nonisolated enum EditorSoftwareKeyboardSessionMode: String, Equatable, Sendable 
     nonisolated var locksVisibilityUntilExplicitDismissal: Bool {
         self == .persistentEditing
     }
-
-    nonisolated var allowsAutomaticLayoutUpdates: Bool {
-        self != .persistentEditing
-    }
 }
 
 /// Owner (2026-07-18): the editor's keyboard behaviour is specified as exactly
@@ -70,13 +66,6 @@ nonisolated enum EditorInputScene: String, Equatable, Sendable {
     nonisolated var allowsSoftwareKeyboard: Bool {
         let _ = logKeyboardLifecycleFunction()
         return self == .internalEditing || self == .internalPlayback
-    }
-
-    nonisolated var softwareKeyboardSessionMode: EditorSoftwareKeyboardSessionMode {
-        EditorSoftwareKeyboardSessionMode.resolve(
-            hardwareKeyboardConnected: self == .externalPlayback || self == .externalEditing,
-            hasPersistentSubtitleEditingSession: isEditing
-        )
     }
 
     /// Space toggles playback only outside an editing session; inside one it

@@ -227,7 +227,6 @@ OWNER_RULES = [
             "ios/Taption/UI/Release/TimelineTrackpadView.swift",
             "ios/Taption/UI/Release/TimelineTrackpadTouchSurface.swift",
             "ios/Taption/UX/Release/TimelineTrackpadGesturePolicy.swift",
-            "ios/Taption/UX/Release/TimelineTrackpadCompletionPolicy.swift",
             "ios/Taption/UX/Release/TimelineViewportState.swift",
             "ios/Taption/UX/Release/NLEDragSkimmingPolicy.swift",
             "ios/Taption/UI/Release/SubtitleFrameTrackGestureManager.swift",

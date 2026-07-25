@@ -223,7 +223,6 @@
 - `ios/TaptionTests/UI/SubtitleFrameTrackGestureManagerTests.swift`
 - `ios/TaptionTests/UX/NLEClipTrimStagedInteractionPolicyTests.swift`
 - `ios/TaptionTests/UX/TimelineTrackpadGesturePolicyTests.swift`
-- `ios/TaptionTests/UX/TimelineTrackpadCompletionPolicyTests.swift`
 - `ios/TaptionTests/UX/SubtitleTimelineRowsTests.swift`
 - `ios/TaptionUITests/PlayheadSnapInteractionUITests.swift`
 
