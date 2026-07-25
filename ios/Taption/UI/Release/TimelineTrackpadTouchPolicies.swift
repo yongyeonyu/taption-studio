@@ -203,6 +203,52 @@ nonisolated enum TimelineTrackpadLatencyDiagnostic {
     }
 }
 
+/// Per-drag snap lookup counters for the clip-trim boundary magnet (owner
+/// 2026-07-25 "컷 길이 조정 자석 스냅"). The lookups run in
+/// `NLEClipStripView`'s SwiftUI trim gesture while the trackpad touch surface
+/// owns the `input_touch_trackpad_drag_summary` row, so this shared MainActor
+/// accumulator bridges the two: the trim drag records each ghost snap lookup
+/// here, and the surface folds the totals into the summary it already emits
+/// (whose `snap_lookup_count` was previously hardcoded to 0 with source
+/// `trackpad_touch_surface_no_snap_lookup`). Reset at both the surface's
+/// touch-sequence begin and the trim gesture's touch-down — whichever fires
+/// first — so a later scrub-only sequence can never report a stale trim drag.
+@MainActor
+final class NLEClipTrimSnapLookupDiagnostics {
+    static let shared = NLEClipTrimSnapLookupDiagnostics()
+
+    private(set) var lookupCount = 0
+    private(set) var snappedLookupCount = 0
+    private(set) var maxCandidateCount = 0
+    private(set) var totalMilliseconds: Double = 0
+
+    var roundedTotalMilliseconds: Double {
+        (totalMilliseconds * 100).rounded() / 100
+    }
+
+    var summarySource: String {
+        lookupCount > 0
+            ? "nle_clip_trim_boundary_snap_lookup"
+            : "trackpad_touch_surface_no_snap_lookup"
+    }
+
+    func beginDrag() {
+        lookupCount = 0
+        snappedLookupCount = 0
+        maxCandidateCount = 0
+        totalMilliseconds = 0
+    }
+
+    func recordLookup(milliseconds: Double, candidateCount: Int, didSnap: Bool) {
+        lookupCount += 1
+        if didSnap {
+            snappedLookupCount += 1
+        }
+        maxCandidateCount = max(maxCandidateCount, candidateCount)
+        totalMilliseconds += max(0, milliseconds)
+    }
+}
+
 nonisolated struct TimelineTrackpadDragSummaryDiagnostic: Equatable {
     let sequenceID: Int
     let beganUptime: CFTimeInterval
@@ -359,7 +405,11 @@ nonisolated struct TimelineTrackpadDragSummaryDiagnostic: Equatable {
         allowsTwoFingerSlice: Bool,
         preservesKeyboard: Bool,
         isPlaying: Bool = false,
-        touchWindowKind: String = "unknown"
+        touchWindowKind: String = "unknown",
+        snapLookupCount: Int = 0,
+        snapCandidateLookupCount: Int = 0,
+        snapCandidateLookupMilliseconds: Double = 0,
+        snapLookupSource: String = "trackpad_touch_surface_no_snap_lookup"
     ) -> [String: AutomationLogValue] {
         let duration = max(0, endedUptime - beganUptime)
         let rawMoveDuration = max(0, (lastMoveUptime ?? endedUptime) - (firstMoveUptime ?? beganUptime))
@@ -458,10 +508,10 @@ nonisolated struct TimelineTrackpadDragSummaryDiagnostic: Equatable {
             "visual_callback_count_per_drag": .int(visualCallbackCount),
             "model_commit_count_per_drag": .int(modelCommitCount),
             "model_commit_count_source": .string("trackpad_visual_callbacks"),
-            "snap_lookup_count": .int(0),
-            "snap_candidate_lookup_count": .int(0),
-            "snap_candidate_lookup_ms": .double(0),
-            "snap_lookup_count_source": .string("trackpad_touch_surface_no_snap_lookup"),
+            "snap_lookup_count": .int(snapLookupCount),
+            "snap_candidate_lookup_count": .int(snapCandidateLookupCount),
+            "snap_candidate_lookup_ms": .double(snapCandidateLookupMilliseconds),
+            "snap_lookup_count_source": .string(snapLookupSource),
             "render_packet_rebuild_count": .int(0),
             "render_packet_rebuild_count_source": .string("not_observed_by_touch_surface"),
             "swiftui_publish_count_per_drag": .int(swiftUIPublishCount),

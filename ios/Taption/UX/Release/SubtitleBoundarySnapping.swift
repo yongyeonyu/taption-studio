@@ -312,7 +312,8 @@ enum SubtitleBoundarySnapping {
         maximumFrame: Int,
         excludedOriginalFrames: Set<Int> = [],
         enableMagnetSnapping: Bool = true,
-        magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep
+        magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep,
+        thresholdFramesOverride: Int? = nil
     ) -> SubtitleBoundarySnapResult {
         let lower = min(minimumFrame, maximumFrame)
         let upper = max(minimumFrame, maximumFrame)
@@ -325,7 +326,11 @@ enum SubtitleBoundarySnapping {
             )
         }
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
-        let threshold = snapThresholdFrames(
+        // `thresholdFramesOverride` lets zoom-aware callers (clip-trim boundary
+        // drags) widen the radius past the fps-based default without forking the
+        // lookup; the VAD half-radius rule below stays relative to whichever
+        // threshold is in effect.
+        let threshold = thresholdFramesOverride ?? snapThresholdFrames(
             fps: normalizedFPS,
             magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )

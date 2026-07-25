@@ -1278,6 +1278,12 @@ final class TimelineTrackpadUIView: UIView {
             sequenceID: touchLatencySequenceID,
             beganUptime: beganUptime
         )
+        // Zero the clip-trim snap lookup counters for this sequence so a
+        // scrub-only drag never inherits a previous trim drag's totals. A trim
+        // gesture that owns part of this sequence re-zeros at its own
+        // touch-down and then records into the same accumulator, which the
+        // summary below reads back.
+        NLEClipTrimSnapLookupDiagnostics.shared.beginDrag()
         didLogFirstModeLockLatency = false
         didLogFirstPreviewLatency = false
         isContinuationOfLockedTouchSequence = false
@@ -1355,6 +1361,10 @@ final class TimelineTrackpadUIView: UIView {
             || summaryTouchWindowKind == "pinch"
             ? "multi_touch"
             : "touch"
+        // Clip-trim boundary snap lookups run in the SwiftUI trim gesture, not
+        // in this surface; the shared accumulator (zeroed when this sequence
+        // began) carries their per-drag totals into this summary row.
+        let snapLookups = NLEClipTrimSnapLookupDiagnostics.shared
         var fields = diagnostic.fields(
             endedUptime: CACurrentMediaTime(),
             phase: phase,
@@ -1366,7 +1376,11 @@ final class TimelineTrackpadUIView: UIView {
             allowsTwoFingerSlice: allowsTwoFingerSlice,
             preservesKeyboard: preservesKeyboardOnTouch,
             isPlaying: isPlaying,
-            touchWindowKind: summaryTouchWindowKind
+            touchWindowKind: summaryTouchWindowKind,
+            snapLookupCount: snapLookups.lookupCount,
+            snapCandidateLookupCount: snapLookups.maxCandidateCount,
+            snapCandidateLookupMilliseconds: snapLookups.roundedTotalMilliseconds,
+            snapLookupSource: snapLookups.summarySource
         )
         appendMainActorStallFields(to: &fields)
         markPhysicalUITouchSource(&fields)

@@ -11,6 +11,47 @@ private final class NLEClipTrimEdgeAutoScrollSession {
     var currentFrame = 0
 }
 
+/// Per-drag magnet target index for the clip-trim boundary snap (owner
+/// 2026-07-25 "컷 길이 조정 자석 스냅"). The static candidates (subtitle edges,
+/// cut/clip boundaries, VAD, timeline ends) are frozen at handle touch-down —
+/// the gesture is preview-only so they cannot move until release — and the
+/// LIVE playhead is merged in only when its frame actually changes
+/// (fixed-center edge auto-scroll), so the 240Hz move path never rebuilds the
+/// sorted index and each sample stays an O(log n) lookup.
+@MainActor
+private final class NLEClipTrimSnapCandidateSession {
+    private(set) var isActive = false
+    private var staticCandidates: [SubtitleBoundarySnapCandidate] = []
+    private var mergedPlayheadFrame: Int?
+    private var mergedCandidates: [SubtitleBoundarySnapCandidate] = []
+
+    func begin(staticCandidates: [SubtitleBoundarySnapCandidate]) {
+        self.staticCandidates = staticCandidates
+        mergedPlayheadFrame = nil
+        mergedCandidates = []
+        isActive = true
+    }
+
+    func end() {
+        isActive = false
+        staticCandidates = []
+        mergedPlayheadFrame = nil
+        mergedCandidates = []
+    }
+
+    func candidates(playheadFrame: Int) -> [SubtitleBoundarySnapCandidate] {
+        let resolvedPlayheadFrame = max(0, playheadFrame)
+        if mergedPlayheadFrame != resolvedPlayheadFrame {
+            mergedCandidates = NLEClipTrimBoundarySnapPolicy.mergedCandidates(
+                staticCandidates: staticCandidates,
+                playheadFrame: resolvedPlayheadFrame
+            )
+            mergedPlayheadFrame = resolvedPlayheadFrame
+        }
+        return mergedCandidates
+    }
+}
+
 nonisolated enum NLEClipReorderDropPolicy {
     static func targetIndex(
         sourceIndex: Int,
@@ -128,6 +169,7 @@ struct NLEClipStripView: View {
     @Environment(\.appUILocalization) private var appUILocalization
     @State private var trimEdgeAutoScrollClock = TimelineDragEdgeAutoScrollClock()
     @State private var trimEdgeAutoScrollSession = NLEClipTrimEdgeAutoScrollSession()
+    @State private var trimSnapCandidateSession = NLEClipTrimSnapCandidateSession()
     @State private var activeTrimInteractionState = NLEClipTrimStagedInteractionState.inactive
     /// The immutable trim context captured at the current drag's touch-down. It
     /// owns the availability/frames the whole gesture reads, so the drag never
@@ -595,6 +637,13 @@ struct NLEClipStripView: View {
             // availability at touch-down. High-rate move callbacks then read
             // only this immutable interaction context.
             activeTrimContext = resolveClipTrimContext(blockID, edge)
+            // Owner 2026-07-25 ("컷 길이 조정 자석 스냅"): freeze this drag's
+            // magnet target index alongside the trim context, and zero the
+            // per-drag snap lookup counters the drag summary reports.
+            trimSnapCandidateSession.begin(
+                staticCandidates: activeTrimContext?.snapCandidates ?? []
+            )
+            NLEClipTrimSnapLookupDiagnostics.shared.beginDrag()
         case .moved(let location, let translationX):
             updateClipTrimDirectTouch(
                 blockID: blockID,
@@ -644,6 +693,16 @@ struct NLEClipStripView: View {
                     (snapshot.worstUnattributedMilliseconds * 100).rounded() / 100
                 ),
                 "main_thread_busy_source": .string("main_run_loop_pass_observer"),
+                "snap_lookup_count": .int(NLEClipTrimSnapLookupDiagnostics.shared.lookupCount),
+                "snap_lookup_snapped_count": .int(
+                    NLEClipTrimSnapLookupDiagnostics.shared.snappedLookupCount
+                ),
+                "snap_candidate_lookup_count": .int(
+                    NLEClipTrimSnapLookupDiagnostics.shared.maxCandidateCount
+                ),
+                "snap_candidate_lookup_ms": .double(
+                    NLEClipTrimSnapLookupDiagnostics.shared.roundedTotalMilliseconds
+                ),
                 "status": .string("ok")
             ]
         )
@@ -949,6 +1008,8 @@ struct NLEClipStripView: View {
                         "signed_frame_delta": .int(output.previewSignedFrames ?? 0),
                         "origin_frame": .int(currentTrimEdgeFrame(edge: edge) ?? -1),
                         "ghost_boundary_frame": .int(ghost.ghostBoundaryFrame),
+                        "snapped": .bool(ghost.didSnap),
+                        "snap_kind": .string(ghost.snappedCandidateKind ?? ""),
                         "phase": .string(output.state.phase.rawValue),
                         "status": .string("ok")
                     ]
@@ -1003,6 +1064,10 @@ struct NLEClipStripView: View {
         if let block = selectedTrimBlock {
             activeTrimContext = resolveClipTrimContext(block.id, edge)
         }
+        trimSnapCandidateSession.begin(
+            staticCandidates: activeTrimContext?.snapCandidates ?? []
+        )
+        NLEClipTrimSnapLookupDiagnostics.shared.beginDrag()
         activeTrimRawTranslationX = rawTranslationX
         activeTrimDragViewportX = max(0, layout.viewportWidth - 4)
         updateClipTrimDragPreview(
@@ -1144,6 +1209,7 @@ struct NLEClipStripView: View {
         // Drop the frozen drag context so the next touch re-captures fresh
         // availability and an idle probe/fallback doesn't read a stale clip.
         activeTrimContext = nil
+        trimSnapCandidateSession.end()
         if didAutoScroll {
             onEdgeAutoScrollFrameNudge(finalAutoScrollFrame, true)
         }
@@ -1211,15 +1277,48 @@ struct NLEClipStripView: View {
             lowerBound = edgeFrame - shortenRoom
             upperBound = edgeFrame + max(0, availability.trailingLengthenRoomFrames)
         }
-        return NLEClipBoundaryGhostPolicy.resolve(
+        // Owner 2026-07-25 ("컷 길이 조정 자석 스냅"): magnetize the quantized
+        // boundary onto the playhead / subtitle-segment edges inside the same
+        // achievable range the clamp enforces. Candidates were frozen at
+        // touch-down; only the live playhead merges per change, so each sample
+        // is an O(log n) lookup inside the 240Hz budget.
+        let snapInput: NLEClipTrimBoundarySnapInput?
+        if editorInterfaceSettings.enableMagnetSnapping,
+           trimSnapCandidateSession.isActive,
+           let context = activeTrimContext, context.edge == edge {
+            snapInput = NLEClipTrimBoundarySnapInput(
+                candidates: trimSnapCandidateSession.candidates(playheadFrame: currentFrame),
+                fps: context.timelineFPS,
+                thresholdFrames: NLEClipTrimBoundarySnapPolicy.thresholdFrames(
+                    fps: context.timelineFPS,
+                    totalFrames: totalFrames,
+                    contentWidth: trimTimelineWidth,
+                    magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
+                ),
+                excludedOriginalFrames: [startFrame, endFrame]
+            )
+        } else {
+            snapInput = nil
+        }
+        let lookupStartedAt = snapInput == nil ? 0 : CACurrentMediaTime()
+        let output = NLEClipBoundaryGhostPolicy.resolve(
             edge: edge,
             edgeFrame: edgeFrame,
             translationX: translationX,
             totalFrames: totalFrames,
             contentWidth: trimTimelineWidth,
             lowerBoundFrame: lowerBound,
-            upperBoundFrame: upperBound
+            upperBoundFrame: upperBound,
+            snap: snapInput
         )
+        if let snapInput {
+            NLEClipTrimSnapLookupDiagnostics.shared.recordLookup(
+                milliseconds: max(0, (CACurrentMediaTime() - lookupStartedAt) * 1_000),
+                candidateCount: snapInput.candidates.count,
+                didSnap: output.didSnap
+            )
+        }
+        return output
     }
 
     /// One diagnostic row per ghost-drag commit at drag end (event
@@ -1249,7 +1348,10 @@ struct NLEClipStripView: View {
                 "direction": .string(commit.direction == .lengthen ? "lengthen" : "shorten"),
                 "from_frame": .int(fromFrame),
                 "to_frame": .int(ghost.ghostBoundaryFrame),
-                "frame_delta": .int(commit.frameDelta)
+                "frame_delta": .int(commit.frameDelta),
+                "snapped": .bool(ghost.didSnap),
+                "snap_frame": .int(ghost.didSnap ? ghost.ghostBoundaryFrame : -1),
+                "snap_kind": .string(ghost.snappedCandidateKind ?? "")
             ]
         )
     }
@@ -1325,6 +1427,11 @@ struct NLEClipStripView: View {
     ) -> Bool {
         MainActorStallProbe.shared.beginScope("clip_trim_commit")
         defer { MainActorStallProbe.shared.endScope("clip_trim_commit") }
+        // Strip-side commit breakdown (owner 2026-07-25, 538: commit 24.8–28.5
+        // ms as one scope): ghost resolve / select / model adjust are stamped
+        // separately so the release row splits the strip's share from the
+        // model's (`nle_clip_adjusted` carries the model-side phases).
+        let commitStartedAt = ProcessInfo.processInfo.systemUptime
         activeTrimInteractionState = .inactive
         guard let ghost = resolveClipTrimGhost(
             edge: edge,
@@ -1348,12 +1455,36 @@ struct NLEClipStripView: View {
         // it isn't already selected) so the single `adjustSelectedNLEClip` commit
         // re-times the clip the arrow belongs to. Both run synchronously in this
         // release handler, so the model sees one atomic select-then-commit.
+        let ghostResolvedAt = ProcessInfo.processInfo.systemUptime
         if let clipID = activeTrimContext?.clipID, selectedAvailability?.clipID != clipID {
             onSelectClip(clipID)
         }
+        let clipSelectedAt = ProcessInfo.processInfo.systemUptime
         let clipID = activeTrimContext?.clipID ?? selectedTrimBlock?.id ?? ""
         let fromFrame = currentTrimEdgeFrame(edge: edge) ?? -1
         let modelApplied = onAdjustClip(commit.edge, commit.direction, commit.frameDelta)
+        let modelAdjustedAt = ProcessInfo.processInfo.systemUptime
+        AutomationLogger.shared.log(
+            "nle_clip_trim_commit_breakdown",
+            fields: [
+                "clip_id": .string(clipID),
+                "edge": .string("\(edge)"),
+                "model_applied": .bool(modelApplied),
+                "ghost_resolve_elapsed_ms": .double(
+                    (max(0, ghostResolvedAt - commitStartedAt) * 100_000).rounded() / 100
+                ),
+                "select_elapsed_ms": .double(
+                    (max(0, clipSelectedAt - ghostResolvedAt) * 100_000).rounded() / 100
+                ),
+                "model_adjust_elapsed_ms": .double(
+                    (max(0, modelAdjustedAt - clipSelectedAt) * 100_000).rounded() / 100
+                ),
+                "commit_total_elapsed_ms": .double(
+                    (max(0, modelAdjustedAt - commitStartedAt) * 100_000).rounded() / 100
+                ),
+                "status": .string("ok")
+            ]
+        )
         logClipTrimDiagnostic(
             "nle_clip_trim_commit_result",
             fields: [

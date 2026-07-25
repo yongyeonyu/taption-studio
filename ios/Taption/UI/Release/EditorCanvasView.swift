@@ -201,6 +201,11 @@ struct EditorCanvasView: View {
         NLEMulticlipTimelinePlanner.ClipAdjustmentDirection,
         Int
     ) -> Bool
+    /// Owner 2026-07-25 ("컷 길이 조정 자석 스냅"): static snap targets for a
+    /// clip-trim boundary drag, resolved by the model ONCE at handle touch-down
+    /// so the drag magnetizes to the exact candidate set the release commit
+    /// (`adjustSelectedNLEClip`) re-snaps with.
+    var onResolveClipTrimSnapCandidates: () -> [SubtitleBoundarySnapCandidate] = { [] }
     let onCloseSelectedNLEClipPreviousGap: (String) -> Bool
     let onMoveNLEClip: (String, Int) -> Bool
     let onSelectedNLEClipMergeProposal: (

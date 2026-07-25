@@ -68,6 +68,12 @@ struct WaveformPanelView: View {
     ) -> Bool = { _, _ in false }
     /// Owner 349: delete a same-source cut boundary at the given seam frame.
     var onDeleteNLEClipCutBoundary: (Int) -> Void = { _ in }
+    /// Owner 2026-07-25 ("컷 길이 조정 자석 스냅"): static magnet targets for a
+    /// clip-trim boundary drag (subtitle edges, cut/clip boundaries, VAD, ends
+    /// — playhead merged live by the drag session). Called ONCE per drag at
+    /// handle touch-down while freezing the trim context; the panel itself has
+    /// no subtitle model, so the owner (`ContentViewModel`) supplies them.
+    var clipTrimSnapCandidateProvider: () -> [SubtitleBoundarySnapCandidate] = { [] }
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.displayScale) private var displayScale
     @StateObject private var nleClipStripBlockCache = NLEClipStripBlockCacheOwner()
@@ -76,6 +82,11 @@ struct WaveformPanelView: View {
     // frame-quantized ghost destination (edge + boundary frame), or nil while
     // idle. Rendered as a KPD-147-style shadow; the real clip box never moves.
     @State private var clipTrimGhostPreview: NLEClipTrimGhostPreview?
+    // Owner: the loading placeholder must show extraction progress
+    // ("Loading waveform… NN%"). Fed by the throttled fraction notifications
+    // the extractor posts (~1%/250ms); reset whenever the request changes.
+    @State private var loadingWaveformProgressPercent: Int?
+    @State private var loadingWaveformProgressRequestID: UUID?
 
     private var cache: WaveformLowResolutionCache {
         let sourceCache = presentationStore.state.cache
@@ -250,6 +261,59 @@ struct WaveformPanelView: View {
             // shadow anchored to the old boundary.
             clipTrimGhostPreview = nil
         }
+        .onReceive(loadingWaveformProgressFractionPublisher) { update in
+            applyLoadingWaveformProgress(update)
+        }
+    }
+
+    /// Throttled decode-progress fractions for the loading placeholder.
+    /// Fraction posts carry no peaks payload and arrive at most ~4/s, so the
+    /// bounded main-queue hops stay far below interaction budgets.
+    private var loadingWaveformProgressFractionPublisher: AnyPublisher<(UUID, Double), Never> {
+        NotificationCenter.default
+            .publisher(for: WaveformAsyncLoadProgressNotification.name)
+            .compactMap { notification -> (UUID, Double)? in
+                guard let userInfo = notification.userInfo,
+                      userInfo[WaveformAsyncLoadProgressNotification.kindKey] as? String
+                        == WaveformAsyncLoadProgressNotification.progressFractionKind,
+                      let requestID = userInfo[
+                        WaveformAsyncLoadProgressNotification.requestIDKey
+                      ] as? UUID,
+                      let fraction = userInfo[
+                        WaveformAsyncLoadProgressNotification.fractionKey
+                      ] as? Double else {
+                    return nil
+                }
+                return (requestID, fraction)
+            }
+            .receive(on: DispatchQueue.main)
+            .eraseToAnyPublisher()
+    }
+
+    private func applyLoadingWaveformProgress(_ update: (requestID: UUID, fraction: Double)) {
+        guard case .loading(let currentRequestID) = presentationStore.state.loadState,
+              currentRequestID == update.requestID else {
+            return
+        }
+        let percent = min(99, max(0, Int((update.fraction * 100).rounded(.down))))
+        if loadingWaveformProgressRequestID != update.requestID {
+            loadingWaveformProgressRequestID = update.requestID
+        }
+        if loadingWaveformProgressPercent != percent {
+            loadingWaveformProgressPercent = percent
+        }
+    }
+
+    private func loadingWaveformMessage(for loadState: WaveformLoadState) -> String {
+        guard case .loading(let requestID) = loadState,
+              requestID == loadingWaveformProgressRequestID,
+              let percent = loadingWaveformProgressPercent else {
+            return appUILocalization.text(AppUIStrings.loadingWaveformMessage)
+        }
+        return appUILocalization.text(
+            AppUIStrings.loadingWaveformProgressMessage,
+            replacements: ["{percent}": String(percent)]
+        )
     }
 
     @ViewBuilder
@@ -348,7 +412,7 @@ struct WaveformPanelView: View {
                         fps: videoState.fps,
                         layout: layout,
                         message: loadState.isLoading
-                            ? AppUIStrings.loadingWaveformMessage
+                            ? loadingWaveformMessage(for: loadState)
                             : AppUIStrings.waveformFallbackMessage
                     )
                     .frame(width: layout.viewportWidth, height: waveformHeight)
@@ -608,7 +672,9 @@ struct WaveformPanelView: View {
             sourceStartFrame: clip.sourceStartFrame,
             sourceEndFrame: clip.sourceEndFrame,
             sourceMediaFrameCount: clip.sourceMediaFrameCount,
-            availability: availability
+            availability: availability,
+            timelineFPS: videoState.normalizedFPS,
+            snapCandidates: clipTrimSnapCandidateProvider()
         )
     }
 

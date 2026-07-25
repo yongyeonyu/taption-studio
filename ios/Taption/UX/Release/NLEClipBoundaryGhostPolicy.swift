@@ -48,8 +48,13 @@ nonisolated enum NLEClipBoundaryGhostPolicy {
         /// trim "cancel" path so the `adjustSelectedNLEClip` unavailable
         /// refusal is never entered.
         let commit: Commit?
+        /// Kind of the magnet target `ghostBoundaryFrame` snapped onto
+        /// (`"playhead"`, `"subtitle"`, `"cut_exact"`, …), or `nil` when the
+        /// sample resolved without snapping.
+        var snappedCandidateKind: String? = nil
 
         var movesBoundary: Bool { commit != nil }
+        var didSnap: Bool { snappedCandidateKind != nil }
     }
 
     // MARK: - Translation → frames
@@ -109,6 +114,18 @@ nonisolated enum NLEClipBoundaryGhostPolicy {
     ///
     /// A zero net move (quantized delta of 0, or an edge pinned against a
     /// bound) yields `commit == nil` and `ghostBoundaryFrame == edgeFrame`.
+    ///
+    /// With a non-nil `snap` (owner 2026-07-25 "컷 길이 조정 자석 스냅"), the
+    /// quantized-and-clamped frame is additionally magnetized onto the nearest
+    /// snap target within ``NLEClipTrimBoundarySnapInput/thresholdFrames`` —
+    /// playhead, subtitle-segment edges, cut/clip boundaries — through the
+    /// same `SubtitleBoundarySnapping.snapResult` engine the release commit
+    /// uses (O(log n) over the sorted candidate index). The snap runs INSIDE
+    /// the achievable `[lowerBoundFrame, upperBoundFrame]` range: candidates
+    /// outside it are rejected and the snapped frame is clamped, so the magnet
+    /// can never produce a frame the trim's minimum-length/source-room clamps
+    /// forbid. Escaping the radius releases the magnet (pure radius
+    /// hysteresis, the app-wide convention).
     static func resolve(
         edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
         edgeFrame: Int,
@@ -116,9 +133,10 @@ nonisolated enum NLEClipBoundaryGhostPolicy {
         totalFrames: Int,
         contentWidth: CGFloat,
         lowerBoundFrame: Int,
-        upperBoundFrame: Int
+        upperBoundFrame: Int,
+        snap: NLEClipTrimBoundarySnapInput? = nil
     ) -> Output {
-        let ghostFrame = ghostBoundaryFrame(
+        var ghostFrame = ghostBoundaryFrame(
             edgeFrame: edgeFrame,
             translationX: translationX,
             totalFrames: totalFrames,
@@ -126,9 +144,30 @@ nonisolated enum NLEClipBoundaryGhostPolicy {
             lowerBoundFrame: lowerBoundFrame,
             upperBoundFrame: upperBoundFrame
         )
+        var snappedCandidateKind: String?
+        if let snap, snap.thresholdFrames > 0, !snap.candidates.isEmpty {
+            let snapResult = SubtitleBoundarySnapping.snapResult(
+                requestedFrame: ghostFrame,
+                candidates: snap.candidates,
+                fps: snap.fps,
+                minimumFrame: min(lowerBoundFrame, upperBoundFrame),
+                maximumFrame: max(lowerBoundFrame, upperBoundFrame),
+                excludedOriginalFrames: snap.excludedOriginalFrames,
+                enableMagnetSnapping: true,
+                thresholdFramesOverride: snap.thresholdFrames
+            )
+            if snapResult.didSnap {
+                ghostFrame = snapResult.snappedFrame
+                snappedCandidateKind = snapResult.candidate?.kind
+            }
+        }
         let netFrames = ghostFrame - edgeFrame
         guard netFrames != 0 else {
-            return Output(ghostBoundaryFrame: ghostFrame, commit: nil)
+            return Output(
+                ghostBoundaryFrame: ghostFrame,
+                commit: nil,
+                snappedCandidateKind: snappedCandidateKind
+            )
         }
         return Output(
             ghostBoundaryFrame: ghostFrame,
@@ -136,7 +175,8 @@ nonisolated enum NLEClipBoundaryGhostPolicy {
                 edge: edge,
                 direction: direction(edge: edge, netFrames: netFrames),
                 frameDelta: abs(netFrames)
-            )
+            ),
+            snappedCandidateKind: snappedCandidateKind
         )
     }
 
@@ -184,6 +224,15 @@ nonisolated struct NLEClipTrimInteractionContext: Equatable, Sendable {
     let sourceEndFrame: Int
     let sourceMediaFrameCount: Int
     let availability: NLEMulticlipTimelinePlanner.ClipAdjustmentAvailability
+    /// Timeline fps the availability/commit math ran with — also sizes the
+    /// magnet radius floor for the drag's boundary snapping.
+    var timelineFPS: Double = 30
+    /// Frozen magnet targets for this drag (owner 2026-07-25 "컷 길이 조정 자석
+    /// 스냅"): subtitle-segment edges, cut/clip boundaries, VAD edges and
+    /// timeline ends, built once at touch-down — the drag is preview-only so
+    /// none of these can move until release. The LIVE playhead is merged per
+    /// sample by ``NLEClipTrimBoundarySnapPolicy/mergedCandidates``.
+    var snapCandidates: [SubtitleBoundarySnapCandidate] = []
 
     /// The dragged edge's current timeline frame (leading = clip start,
     /// trailing = clip end) — the origin the ghost/commit measures from.

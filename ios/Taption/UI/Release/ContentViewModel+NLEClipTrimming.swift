@@ -19,6 +19,14 @@ extension ContentViewModel {
         minimumFrameCount: Int = 1
     ) -> Bool {
         let operationStartedAt = ProcessInfo.processInfo.systemUptime
+        // Commit-phase marks (owner 2026-07-25, 538 log: `clip_trim_commit`
+        // 24.8–28.5 ms as one opaque scope): each synchronous stage of the
+        // commit stamps its elapsed time into `nle_clip_adjusted`, so the next
+        // device log names the heavy stage instead of one lump sum. A commit
+        // runs once per gesture; the marks are a handful of uptime reads.
+        func phaseElapsedMS(since start: TimeInterval, until end: TimeInterval) -> Double {
+            (max(0, end - start) * 100_000).rounded() / 100
+        }
         let selectedClip = selectedNLEClipID.flatMap { selectedID in
             nleTimelineClips.first(where: { $0.id == selectedID })
         }
@@ -47,11 +55,12 @@ extension ContentViewModel {
                 snapKind: nil
             )
         }
+        let snapResolvedAt = ProcessInfo.processInfo.systemUptime
 
-        guard let selectedNLEClipID,
-              case let .success(.trimmed(result)) = NLESingleVideoTrackEditor.apply(
+        let modelApplyOutcome = selectedNLEClipID.map { selectedID in
+            NLESingleVideoTrackEditor.apply(
                 .trim(
-                    clipID: selectedNLEClipID,
+                    clipID: selectedID,
                     edge: edge,
                     direction: direction,
                     frameDelta: snapResolution.frameDelta,
@@ -59,7 +68,11 @@ extension ContentViewModel {
                 ),
                 to: nleTimelineClips,
                 timelineFPS: nleTimelinePrimaryFPS
-              ) else {
+            )
+        }
+        let modelAppliedAt = ProcessInfo.processInfo.systemUptime
+        guard selectedNLEClipID != nil,
+              case let .success(.trimmed(result)) = modelApplyOutcome else {
             logAutomation(
                 "nle_clip_adjustment_ignored",
                 fields: [
@@ -81,6 +94,7 @@ extension ContentViewModel {
         let speechRangeCountBefore = waveformSpeechRanges.count
         reconcileNLERuntimeAssets(previousClips: previousClips, updatedClips: result.clips)
         nleTimelineClips = result.clips
+        let runtimeReconciledAt = ProcessInfo.processInfo.systemUptime
         let previousSelectedClipIndex = previousClips.firstIndex {
             $0.id == result.clipID
         }
@@ -243,11 +257,15 @@ extension ContentViewModel {
             reason: direction == .shorten ? "clip_trim_ripple" : "clip_trim_sync",
             before: subtitleCountBeforeTrimSync
         )
+        let subtitleSyncedAt = ProcessInfo.processInfo.systemUptime
         self.selectedNLEClipID = result.clipID
         // Pass the pre-trim subtitles so undo restores them (the default would
         // capture the already-recomputed value, losing the subtitle change).
+        // This one call also re-projects source subtitles and refreshes every
+        // unsaved-changes axis (including the NLE axis) via
+        // `refreshSubtitleUnsavedChanges()`, so no separate refresh follows.
         registerNLETimelineEdit(before: editSnapshotBefore, beforeSubtitles: previousSubtitles)
-        refreshNLETimelineUnsavedChanges()
+        let undoRegisteredAt = ProcessInfo.processInfo.systemUptime
         let focusedFrame = min(
             max(videoState.currentFrame, result.timelineStartFrame),
             max(result.timelineStartFrame, result.timelineEndFrame - 1)
@@ -259,15 +277,42 @@ extension ContentViewModel {
             details: videoState.details,
             sourceTimecode: videoState.sourceTimecode
         )
+        let presentationRefreshedAt = ProcessInfo.processInfo.systemUptime
         seek(toFrame: focusedFrame, exact: true, clearsSelection: false)
+        let seekIssuedAt = ProcessInfo.processInfo.systemUptime
         scheduleNLEMultisourcePlayerRebuild(
             reason: "clip_adjust",
             focusFrame: focusedFrame,
             preservesExistingSpeechRanges: true
         )
+        let rebuildScheduledAt = ProcessInfo.processInfo.systemUptime
         logAutomation(
             "nle_clip_adjusted",
             fields: [
+                "commit_snap_resolve_elapsed_ms": .double(
+                    phaseElapsedMS(since: operationStartedAt, until: snapResolvedAt)
+                ),
+                "commit_model_apply_elapsed_ms": .double(
+                    phaseElapsedMS(since: snapResolvedAt, until: modelAppliedAt)
+                ),
+                "commit_runtime_reconcile_elapsed_ms": .double(
+                    phaseElapsedMS(since: modelAppliedAt, until: runtimeReconciledAt)
+                ),
+                "commit_subtitle_sync_elapsed_ms": .double(
+                    phaseElapsedMS(since: runtimeReconciledAt, until: subtitleSyncedAt)
+                ),
+                "commit_undo_reproject_elapsed_ms": .double(
+                    phaseElapsedMS(since: subtitleSyncedAt, until: undoRegisteredAt)
+                ),
+                "commit_presentation_refresh_elapsed_ms": .double(
+                    phaseElapsedMS(since: undoRegisteredAt, until: presentationRefreshedAt)
+                ),
+                "commit_seek_elapsed_ms": .double(
+                    phaseElapsedMS(since: presentationRefreshedAt, until: seekIssuedAt)
+                ),
+                "commit_player_rebuild_schedule_elapsed_ms": .double(
+                    phaseElapsedMS(since: seekIssuedAt, until: rebuildScheduledAt)
+                ),
                 "clip_id": .string(result.clipID),
                 "edge": .string("\(result.edge)"),
                 "direction": .string("\(result.direction)"),
@@ -448,6 +493,29 @@ extension ContentViewModel {
             frameDelta: snappedDelta,
             snapFrame: result.snappedFrame,
             snapKind: result.candidate?.kind
+        )
+    }
+
+    /// Static magnet targets for a LIVE clip-trim boundary drag (owner
+    /// 2026-07-25 "컷 길이 조정 자석 스냅"): the exact candidate classes the
+    /// release-side `resolvedNLEClipBoundarySnap` consults — subtitle/gap
+    /// edges, cut and clip boundaries, VAD speech edges, timeline ends —
+    /// WITHOUT the playhead, which the drag session merges live per sample so
+    /// fixed-center edge auto-scroll cannot leave a stale playhead target.
+    /// Built once per drag at handle touch-down, never per move sample.
+    func nleClipTrimSnapCandidates() -> [SubtitleBoundarySnapCandidate] {
+        let normalizedFPS = FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS)
+        let totalFrames = max(
+            videoState.totalFrames,
+            nleTimelineClips.map(\.timelineEndFrame).max() ?? 0
+        )
+        return SubtitleBoundarySnapping.clipTrimCandidates(
+            subtitles: subtitles,
+            fps: normalizedFPS,
+            totalFrames: totalFrames,
+            playheadFrame: nil,
+            speechRanges: waveformSpeechRanges,
+            cutCandidates: timelineCutBoundaryCandidates
         )
     }
 

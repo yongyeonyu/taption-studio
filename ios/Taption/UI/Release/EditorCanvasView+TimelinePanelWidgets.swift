@@ -93,7 +93,8 @@ extension EditorCanvasView {
             onAdjustSelectedNLEClip: requestSelectedNLEClipAdjustment,
             onCloseSelectedNLEClipPreviousGap: onCloseSelectedNLEClipPreviousGap,
             onRequestNLEClipMergeProposal: requestSelectedNLEClipMergeProposal,
-            onDeleteNLEClipCutBoundary: { deleteNLEClipCutBoundary(atSeamFrame: $0) }
+            onDeleteNLEClipCutBoundary: { deleteNLEClipCutBoundary(atSeamFrame: $0) },
+            clipTrimSnapCandidateProvider: onResolveClipTrimSnapCandidates
         )
         .overlay {
             if isPendingSliceDraftInteractionPresented {
