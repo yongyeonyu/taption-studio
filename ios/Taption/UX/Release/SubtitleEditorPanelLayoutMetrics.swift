@@ -526,13 +526,58 @@ nonisolated struct SubtitleEditorViewportIndexBuildItem: Sendable {
     let isGap: Bool
 }
 
-nonisolated struct SubtitleEditorViewportIndexBuildMetrics: Sendable {
+nonisolated struct SubtitleEditorViewportIndexBuildMetrics: Sendable, Equatable {
     let wrappingWidth: CGFloat
     let fontSize: CGFloat
     let maxLineCount: Int
     let singleLineRowHeight: CGFloat
     let multiLineRowHeight: CGFloat
     let subtitleLineSpacing: CGFloat
+}
+
+/// Decides when the subtitle editor's viewport index may be invalidated and
+/// HOW. Popup present/apply/cancel paths churn `EditorInterfaceSettings`
+/// identity freely (locale, trackpad, VAD, palette...) without moving a single
+/// row, so the index is keyed on the resolved height inputs — never on whole
+/// settings identity. When a rebuild is unavoidable while the row count is
+/// intact, the installed index keeps serving synchronously (zero blank
+/// frames) and the exact index re-installs from the background pass.
+nonisolated enum SubtitleEditorViewportIndexInvalidationPolicy {
+    nonisolated struct Signature: Equatable, Sendable {
+        let subtitlesRevision: Int
+        let subtitleCount: Int
+        let displayScale: CGFloat
+        let metrics: SubtitleEditorViewportIndexBuildMetrics
+    }
+
+    nonisolated enum Action: Equatable, Sendable {
+        /// No height-relevant input changed: the installed index and every
+        /// materialized row stay untouched. All popup cancel/apply paths that
+        /// only mutate non-layout settings land here.
+        case keepInstalledIndex
+        /// The installed index cannot describe the new rows (row count
+        /// differs, or nothing usable is installed): swap in the synchronous
+        /// approximate index, then install the exact one in background.
+        case rebuildFromApproximate
+        /// Height inputs or texts changed but the row count is intact: keep
+        /// serving the installed index synchronously — the visible rows must
+        /// never blank out — while the exact index rebuilds in background.
+        case preserveInstalledIndexAndRebuild
+    }
+
+    static func action(
+        previous: Signature?,
+        next: Signature,
+        installedRowCount: Int
+    ) -> Action {
+        guard previous != next else {
+            return .keepInstalledIndex
+        }
+        guard installedRowCount == next.subtitleCount, installedRowCount > 0 else {
+            return .rebuildFromApproximate
+        }
+        return .preserveInstalledIndexAndRebuild
+    }
 }
 
 nonisolated struct SubtitleEditorViewportIndexBuildResult: Sendable {

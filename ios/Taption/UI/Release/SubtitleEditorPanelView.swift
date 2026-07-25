@@ -878,12 +878,7 @@ private struct SubtitleEditorViewportWindowResolution {
 /// Keeps the O(n) prefix-offset/index build behind the document revision and
 /// serves O(log n) viewport windows on scroll/playback ticks.
 private final class SubtitleEditorViewportWindowCache: ObservableObject {
-    private var lastRevision: Int?
-    private var lastSettings: EditorInterfaceSettings?
-    private var lastMaxLineCount: Int?
-    private var lastLayoutWidth: CGFloat?
-    private var lastDisplayScale: CGFloat?
-    private var lastSubtitleCount = 0
+    private var lastSignature: SubtitleEditorViewportIndexInvalidationPolicy.Signature?
     private var index = SubtitleEditorViewportIndex(subtitles: [])
     private var retainedRange: Range<Int>?
     private var lastContentOffsetY: CGFloat?
@@ -908,35 +903,69 @@ private final class SubtitleEditorViewportWindowCache: ObservableObject {
         isMovementSettled: Bool,
         requiredRowID: UUID?
     ) -> SubtitleEditorViewportWindowResolution {
-        if lastRevision != subtitlesRevision ||
-            lastSettings != settings ||
-            lastMaxLineCount != maxLineCount ||
-            lastLayoutWidth != layoutWidth ||
-            lastDisplayScale != displayScale ||
-            lastSubtitleCount != subtitles.count {
+        // The invalidation key is the resolved set of height inputs — never
+        // whole `EditorInterfaceSettings` identity. Popup apply/cancel paths
+        // (settings revert on outside-tap, VAD apply, defaults load) mutate
+        // settings identity freely without moving a single row; keying on
+        // identity made every such dismissal discard the exact index for the
+        // approximate one, which snaps the scroll content height and blanked
+        // the visible rows until the next drag (owner 538 report).
+        let buildMetrics = SubtitleEditorViewportIndexBuildMetrics(
+            wrappingWidth: SubtitleEditorPanelLayoutMetrics.subtitleTextWrappingWidth(
+                forPanelWidth: layoutWidth
+            ),
+            fontSize: EditorTextScaleMetrics.editorFontSize(for: settings),
+            maxLineCount: maxLineCount,
+            singleLineRowHeight: EditorTextScaleMetrics.editorSingleLineRowHeight(
+                for: settings
+            ),
+            multiLineRowHeight: EditorTextScaleMetrics.editorMultiLineRowHeight(
+                for: settings
+            ),
+            subtitleLineSpacing: SubtitleEditorPanelLayoutMetrics.subtitleLineSpacing
+        )
+        let signature = SubtitleEditorViewportIndexInvalidationPolicy.Signature(
+            subtitlesRevision: subtitlesRevision,
+            subtitleCount: subtitles.count,
+            displayScale: displayScale,
+            metrics: buildMetrics
+        )
+        let action = SubtitleEditorViewportIndexInvalidationPolicy.action(
+            previous: lastSignature,
+            next: signature,
+            installedRowCount: index.rowCount
+        )
+        if action != .keepInstalledIndex {
             let approximateBuildStarted = ProcessInfo.processInfo.systemUptime
-            // Keep the first editor render inside the interaction budget. Exact
-            // width-aware wrapping for every subtitle is independent of project
-            // truth and can be prepared on another core; the lightweight index
-            // provides immediate rows, scrolling and hit testing in the meantime.
-            index = SubtitleEditorViewportIndex(
-                subtitles: subtitles,
-                settings: settings,
-                maxLineCount: maxLineCount
-            )
-            lastRevision = subtitlesRevision
-            lastSettings = settings
-            lastMaxLineCount = maxLineCount
-            lastLayoutWidth = layoutWidth
-            lastDisplayScale = displayScale
-            lastSubtitleCount = subtitles.count
-            retainedRange = nil
+            if action == .rebuildFromApproximate {
+                // Keep the first editor render inside the interaction budget.
+                // Exact width-aware wrapping for every subtitle is independent
+                // of project truth and can be prepared on another core; the
+                // lightweight index provides immediate rows, scrolling and hit
+                // testing in the meantime.
+                // Probe scope (measurement only): this O(n) rebuild runs inside
+                // a SwiftUI body evaluation, so when it fires during an armed
+                // gesture it must be named instead of folding into
+                // `unattributed`.
+                MainActorStallProbe.shared.beginScope("subtitle_editor_viewport_index_rebuild")
+                index = SubtitleEditorViewportIndex(
+                    subtitles: subtitles,
+                    settings: settings,
+                    maxLineCount: maxLineCount
+                )
+                MainActorStallProbe.shared.endScope("subtitle_editor_viewport_index_rebuild")
+                retainedRange = nil
+            }
+            // `.preserveInstalledIndexAndRebuild` intentionally leaves `index`
+            // and `retainedRange` untouched: the materialized rows keep their
+            // current offsets (zero blank frames) while the background pass
+            // rebuilds the exact index for the new inputs.
+            lastSignature = signature
             scheduleExactIndexBuild(
-                subtitlesRevision: subtitlesRevision,
+                signature: signature,
                 subtitles: subtitles,
-                settings: settings,
-                maxLineCount: maxLineCount,
-                layoutWidth: layoutWidth,
+                metrics: buildMetrics,
+                rebuildAction: action,
                 approximateBuildElapsedMS: max(
                     0,
                     ProcessInfo.processInfo.systemUptime - approximateBuildStarted
@@ -973,13 +1002,13 @@ private final class SubtitleEditorViewportWindowCache: ObservableObject {
     }
 
     private func scheduleExactIndexBuild(
-        subtitlesRevision: Int,
+        signature: SubtitleEditorViewportIndexInvalidationPolicy.Signature,
         subtitles: [SubtitleSegment],
-        settings: EditorInterfaceSettings,
-        maxLineCount: Int,
-        layoutWidth: CGFloat,
+        metrics: SubtitleEditorViewportIndexBuildMetrics,
+        rebuildAction: SubtitleEditorViewportIndexInvalidationPolicy.Action,
         approximateBuildElapsedMS: Double
     ) {
+        let subtitlesRevision = signature.subtitlesRevision
         exactIndexBuildTask?.cancel()
         exactIndexBuildGeneration = exactIndexBuildGeneration == Int.max
             ? 1
@@ -992,26 +1021,17 @@ private final class SubtitleEditorViewportWindowCache: ObservableObject {
                 isGap: $0.isGap
             )
         }
-        let metrics = SubtitleEditorViewportIndexBuildMetrics(
-            wrappingWidth: SubtitleEditorPanelLayoutMetrics.subtitleTextWrappingWidth(
-                forPanelWidth: layoutWidth
-            ),
-            fontSize: EditorTextScaleMetrics.editorFontSize(for: settings),
-            maxLineCount: maxLineCount,
-            singleLineRowHeight: EditorTextScaleMetrics.editorSingleLineRowHeight(
-                for: settings
-            ),
-            multiLineRowHeight: EditorTextScaleMetrics.editorMultiLineRowHeight(
-                for: settings
-            ),
-            subtitleLineSpacing: SubtitleEditorPanelLayoutMetrics.subtitleLineSpacing
-        )
         AutomationLogger.shared.log(
             "subtitle_editor_viewport_index_background_started",
             fields: [
                 "subtitle_count": .int(items.count),
                 "subtitles_revision": .int(subtitlesRevision),
                 "approximate_build_elapsed_ms": .double(approximateBuildElapsedMS),
+                "rebuild_action": .string(
+                    rebuildAction == .preserveInstalledIndexAndRebuild
+                        ? "preserve_installed_rows"
+                        : "approximate_swap"
+                ),
                 "status": .string("started")
             ]
         )
@@ -1038,11 +1058,16 @@ private final class SubtitleEditorViewportWindowCache: ObservableObject {
             guard let self,
                   !task.isCancelled,
                   self.exactIndexBuildGeneration == generation,
-                  self.lastRevision == subtitlesRevision,
+                  self.lastSignature?.subtitlesRevision == subtitlesRevision,
                   result.rowOffsets.count == subtitles.count + 1,
                   result.rowIndexByID.count == subtitles.count else {
                 return
             }
+            // Probe scope (measurement only): the install itself is O(1) swaps,
+            // but `objectWillChange` schedules a full editor re-render. Naming
+            // the block ties a mid-gesture install to this suspect in the
+            // stall row (130 installs were observed in one 538 session).
+            MainActorStallProbe.shared.beginScope("subtitle_editor_viewport_index_install")
             self.index = SubtitleEditorViewportIndex(
                 rowOffsets: result.rowOffsets,
                 rowIndexByID: result.rowIndexByID
@@ -1061,6 +1086,7 @@ private final class SubtitleEditorViewportWindowCache: ObservableObject {
                 ]
             )
             self.objectWillChange.send()
+            MainActorStallProbe.shared.endScope("subtitle_editor_viewport_index_install")
         }
     }
 
@@ -1314,6 +1340,28 @@ private final class SubtitleEditorScrollDriver {
     func attach(scrollView: UIScrollView) {
         guard self.scrollView !== scrollView else {
             notifyCurrentContentOffset()
+            return
+        }
+        // Sticky attachment: once the subtitle list's scroll view is bound,
+        // the driver must never migrate to a different live scroll view.
+        // Popup presentation (settings/STT/VAD/video-info all host their own
+        // ScrollViews) can transiently steer the resolver's tree walk onto a
+        // popup's scroll view; attaching it published that popup's offset 0,
+        // reset the materialized row window to the document top and blanked
+        // the visible rows until the next drag (owner 538 report). A new
+        // scroll view is accepted only after the bound one dies with the
+        // panel it belonged to.
+        if let currentScrollView = self.scrollView,
+           currentScrollView.window != nil,
+           currentScrollView.bounds.height >= 20 {
+            AutomationLogger.shared.log(
+                "subtitle_editor_scroll_driver_foreign_attach_rejected",
+                fields: [
+                    "current_offset_y": .double(Double(currentScrollView.contentOffset.y)),
+                    "foreign_offset_y": .double(Double(scrollView.contentOffset.y)),
+                    "status": .string("rejected")
+                ]
+            )
             return
         }
         contentOffsetObservation?.invalidate()
