@@ -2134,8 +2134,8 @@
 "Recognizing Speakers…" = "Recognizing Speakers…";
 "speakerRecognitionCancelledMessage" = "Speaker recognition cancelled.";
 "Speaker recognition cancelled." = "Speaker recognition cancelled.";
-"speakerRecognitionCompletedMessage" = "Speaker recognition completed: {value1} speakers, {value2} two-line dialogue captions.";
-"Speaker recognition completed: {value1} speakers, {value2} two-line dialogue captions." = "Speaker recognition completed: {value1} speakers, {value2} two-line dialogue captions.";
+"speakerRecognitionCompletedMessage" = "Speaker recognition completed: {value1} speakers. Subtitle timing is unchanged.";
+"Speaker recognition completed: {value1} speakers. Subtitle timing is unchanged." = "Speaker recognition completed: {value1} speakers. Subtitle timing is unchanged.";
 "speakerRecognitionDisabledDetail" = "Turn Speaker Recognition on in Settings to run it.";
 "Turn Speaker Recognition on in Settings to run it." = "Turn Speaker Recognition on in Settings to run it.";
 "speakerRecognitionDisabledMessage" = "Speaker recognition is turned off in Settings.";
@@ -2152,8 +2152,8 @@
 "Create or load subtitles before starting speaker recognition." = "Create or load subtitles before starting speaker recognition.";
 "speakerRecognitionPrivacyDetail" = "Runs locally without a downloaded speaker model or cloud upload. It separates voices but does not identify real people.";
 "Runs locally without a downloaded speaker model or cloud upload. It separates voices but does not identify real people." = "Runs locally without a downloaded speaker model or cloud upload. It separates voices but does not identify real people.";
-"speakerRecognitionSectionDetail" = "Groups voices as Speaker 1, Speaker 2, and Speaker 3. Adjacent speaker turns become two-line dialogue captions.";
-"Groups voices as Speaker 1, Speaker 2, and Speaker 3. Adjacent speaker turns become two-line dialogue captions." = "Groups voices as Speaker 1, Speaker 2, and Speaker 3. Adjacent speaker turns become two-line dialogue captions.";
+"speakerRecognitionSectionDetail" = "Groups voices as Speaker 1, Speaker 2, and Speaker 3. Subtitle timing, text and row count never change; only the speaker attribution is added.";
+"Groups voices as Speaker 1, Speaker 2, and Speaker 3. Subtitle timing, text and row count never change; only the speaker attribution is added." = "Groups voices as Speaker 1, Speaker 2, and Speaker 3. Subtitle timing, text and row count never change; only the speaker attribution is added.";
 "speakerRecognitionSectionTitle" = "On-Device Speaker Recognition";
 "On-Device Speaker Recognition" = "On-Device Speaker Recognition";
 "speakerRecognitionStartButtonTitle" = "Start Speaker Recognition";

@@ -42,8 +42,11 @@ nonisolated struct SpeakerDiarizationAnalysisResult: Equatable, Sendable {
 }
 
 nonisolated struct SpeakerDiarizationSubtitleAssemblyResult: Equatable, Sendable {
+    /// Same count, same order, same ids as the input — see
+    /// `SpeakerDiarizationSubtitleAssembler`. There is deliberately no
+    /// removed-to-kept map any more: nothing is removed, so the type itself makes
+    /// row merging impossible to reintroduce by accident.
     let subtitles: [SubtitleSegment]
-    let removedSegmentToKeptSegment: [UUID: UUID]
     let twoLineDialogueCount: Int
 }
 

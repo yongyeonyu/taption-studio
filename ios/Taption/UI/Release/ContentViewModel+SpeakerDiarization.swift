@@ -311,26 +311,15 @@ extension ContentViewModel {
             speakerDiarizationRequestID = nil
             speakerDiarizationProgress = nil
             statusMessage = AppUIStrings.speakerRecognitionCompletedMessage(
-                speakerCount: result.speakerCount,
-                twoLineCount: assembly.twoLineDialogueCount
+                speakerCount: result.speakerCount
             )
             ContinuedAnalysisTaskCoordinator.shared.finish(.speakerDiarization, success: true)
             return
         }
 
-        let removedByKept = Dictionary(grouping: assembly.removedSegmentToKeptSegment) {
-            $0.value
-        }
-        for (keptID, entries) in removedByKept {
-            syncVoiceScriptRecordingState(
-                replacing: keptID,
-                removing: entries.map { $0.key }
-            )
-        }
-        if let selectedSubtitleID,
-           let keptID = assembly.removedSegmentToKeptSegment[selectedSubtitleID] {
-            self.selectedSubtitleID = keptID
-        }
+        // Attribute-only assembly (owner decision): no row is removed or merged,
+        // so there is no voice-script re-parenting and no selection to remap —
+        // the selected subtitle still exists with the same id.
         subtitles = preservingSubtitlePersistentIndices(
             assembly.subtitles,
             basedOn: before
@@ -340,8 +329,7 @@ extension ContentViewModel {
         speakerDiarizationRequestID = nil
         speakerDiarizationProgress = nil
         statusMessage = AppUIStrings.speakerRecognitionCompletedMessage(
-            speakerCount: result.speakerCount,
-            twoLineCount: assembly.twoLineDialogueCount
+            speakerCount: result.speakerCount
         )
         logAutomation(
             "speaker_diarization_completed",

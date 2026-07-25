@@ -115,7 +115,7 @@ enum AppUIStrings {
     static let videoAnalysisCutTabTitle = "Cut Analysis"
     static let videoAnalysisSpeakerTabTitle = "Speaker Recognition"
     static let speakerRecognitionSectionTitle = "On-Device Speaker Recognition"
-    static let speakerRecognitionSectionDetail = "Groups voices as Speaker 1, Speaker 2, and Speaker 3. Adjacent speaker turns become two-line dialogue captions."
+    static let speakerRecognitionSectionDetail = "Groups voices as Speaker 1, Speaker 2, and Speaker 3. Subtitle timing, text and row count never change; only the speaker attribution is added."
     static let speakerRecognitionPrivacyDetail = "Runs locally without a downloaded speaker model or cloud upload. It separates voices but does not identify real people."
     static let speakerRecognitionNeedsSubtitlesDetail = "Create or load subtitles first."
     static let settingsSpeakerRecognitionTitle = "Speaker Recognition"
@@ -138,8 +138,8 @@ enum AppUIStrings {
     static let speakerRecognitionCancelledMessage = "Speaker recognition cancelled."
     static let speakerRecognitionNeedsSubtitlesMessage = "Create or load subtitles before starting speaker recognition."
     static let speakerRecognitionNeedsAudioMessage = "Load a video with audio before starting speaker recognition."
-    static func speakerRecognitionCompletedMessage(speakerCount: Int, twoLineCount: Int) -> String {
-        "Speaker recognition completed: \(speakerCount) speakers, \(twoLineCount) two-line dialogue captions."
+    static func speakerRecognitionCompletedMessage(speakerCount: Int) -> String {
+        "Speaker recognition completed: \(speakerCount) speakers. Subtitle timing is unchanged."
     }
     static func speakerRecognitionFailedMessage(_ reason: String) -> String {
         let trimmed = reason.trimmingCharacters(in: .whitespacesAndNewlines)

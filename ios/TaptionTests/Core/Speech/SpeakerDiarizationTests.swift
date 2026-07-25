@@ -90,7 +90,10 @@ struct SpeakerDiarizationTests {
         #expect(mapping[2] == 1)
     }
 
-    @Test func adjacentDifferentSpeakersBecomeOneTwoLineDialogue() {
+    /// Owner decision (2026-07-25): this pair used to become one merged two-line
+    /// caption, which stretched the kept row's end and deleted a row. The new
+    /// contract keeps both rows and both time ranges untouched.
+    @Test func adjacentDifferentSpeakersStayTwoRowsWithUntouchedTiming() {
         let first = SubtitleSegment(
             index: 10,
             start: 0,
@@ -112,15 +115,14 @@ struct SpeakerDiarizationTests {
             to: [first, second]
         )
 
-        #expect(result.subtitles.count == 1)
-        #expect(result.subtitles[0].id == first.id)
-        #expect(result.subtitles[0].index == first.index)
-        #expect(result.subtitles[0].start == 0)
-        #expect(result.subtitles[0].end == 1.3)
-        #expect(result.subtitles[0].text == "- Would you like it iced?\n- Yes, please.")
-        #expect(result.subtitles[0].speakerLineAssignments == ["00", "01"])
-        #expect(result.removedSegmentToKeptSegment[second.id] == first.id)
-        #expect(result.twoLineDialogueCount == 1)
+        #expect(result.subtitles.count == 2)
+        #expect(result.subtitles.map(\.id) == [first.id, second.id])
+        #expect(result.subtitles.map(\.index) == [10, 20])
+        #expect(result.subtitles.map(\.start) == [0, 1.0])
+        #expect(result.subtitles.map(\.end) == [0.9, 1.3])
+        #expect(result.subtitles.map(\.text) == ["Would you like it iced?", "Yes, please."])
+        #expect(result.subtitles.map(\.speaker) == ["00", "01"])
+        #expect(result.twoLineDialogueCount == 0)
     }
 
     @Test func sameSpeakerRowsKeepTheirTimingAndCount() {
@@ -138,10 +140,37 @@ struct SpeakerDiarizationTests {
         #expect(result.subtitles.count == 2)
         #expect(result.subtitles.map(\.text) == ["One", "Two"])
         #expect(result.subtitles.map(\.speaker) == ["00", "00"])
-        #expect(result.removedSegmentToKeptSegment.isEmpty)
+        #expect(result.subtitles.map(\.start) == [0, 1.0])
+        #expect(result.subtitles.map(\.end) == [0.9, 1.3])
     }
 
-    @Test func inlineTwoTurnCaptionGetsTwoLinesAndTwoSpeakerAssignments() {
+    /// A caption the author already wrote as two dialogue lines keeps its exact
+    /// text and gains only the per-line attribution.
+    @Test func alreadyTwoLineDialogueCaptionGainsLineAssignmentsWithoutTextEdit() {
+        let segment = SubtitleSegment(
+            index: 1,
+            start: 0,
+            end: 2,
+            text: "- First turn\n- Second turn"
+        )
+
+        let result = SpeakerDiarizationSubtitleAssembler.apply(
+            assignments: [
+                SpeakerDiarizationAssignment(segmentID: segment.id, speakerID: "00")
+            ],
+            to: [segment]
+        )
+
+        #expect(result.subtitles[0].text == "- First turn\n- Second turn")
+        #expect(result.subtitles[0].speakerLineAssignments == ["00", "01"])
+        #expect(result.subtitles[0].start == 0)
+        #expect(result.subtitles[0].end == 2)
+        #expect(result.twoLineDialogueCount == 1)
+    }
+
+    /// The single-line "- A - B" form is left exactly as written: splitting it
+    /// onto two lines would edit the owner's text.
+    @Test func singleLineInlineTurnCaptionKeepsItsTextUnsplit() {
         let segment = SubtitleSegment(
             index: 1,
             start: 0,
@@ -156,12 +185,13 @@ struct SpeakerDiarizationTests {
             to: [segment]
         )
 
-        #expect(result.subtitles[0].text == "- First turn\n- Second turn")
-        #expect(result.subtitles[0].speakerLineAssignments == ["00", "01"])
-        #expect(result.twoLineDialogueCount == 1)
+        #expect(result.subtitles.count == 1)
+        #expect(result.subtitles[0].text == "- First turn - Second turn")
+        #expect(result.subtitles[0].speaker == "00")
+        #expect(result.twoLineDialogueCount == 0)
     }
 
-    @Test func gapAndWideSpacingPreventDialogueMerge() {
+    @Test func gapRowsAreNeverAttributedOrReordered() {
         let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "One")
         let gap = SubtitleSegment(index: 2, start: 1, end: 3, text: "", isGap: true)
         let second = SubtitleSegment(index: 3, start: 3, end: 4, text: "Two")
@@ -175,7 +205,27 @@ struct SpeakerDiarizationTests {
         )
 
         #expect(result.subtitles.count == 3)
+        #expect(result.subtitles.map(\.id) == [first.id, gap.id, second.id])
+        #expect(result.subtitles[1] == gap)
         #expect(result.twoLineDialogueCount == 0)
+    }
+
+    /// Unsorted input must come back in the caller's own order: the assembler no
+    /// longer sorts, because sorting existed only to find merge neighbours.
+    @Test func inputOrderIsPreservedEvenWhenUnsorted() {
+        let later = SubtitleSegment(index: 2, start: 5, end: 6, text: "Later")
+        let earlier = SubtitleSegment(index: 1, start: 0, end: 1, text: "Earlier")
+
+        let result = SpeakerDiarizationSubtitleAssembler.apply(
+            assignments: [
+                SpeakerDiarizationAssignment(segmentID: later.id, speakerID: "01"),
+                SpeakerDiarizationAssignment(segmentID: earlier.id, speakerID: "00")
+            ],
+            to: [later, earlier]
+        )
+
+        #expect(result.subtitles.map(\.id) == [later.id, earlier.id])
+        #expect(result.subtitles.map(\.speaker) == ["01", "00"])
     }
 
     private func sineWave(

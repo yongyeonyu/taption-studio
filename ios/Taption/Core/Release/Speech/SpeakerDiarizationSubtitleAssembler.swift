@@ -1,97 +1,55 @@
 import Foundation
 
-/// Clean-room adaptation of AISS's subtitle-level behavior: longest-overlap
-/// assignments are already represented by each subtitle's acoustic window, and
-/// adjacent turns by different speakers become one two-line dialogue subtitle.
+/// Attaches diarization results to subtitles as **attributes only**.
+///
+/// Owner decision (2026-07-25): speaker recognition must not touch canonical
+/// subtitle timing. The earlier build merged an adjacent cross-speaker pair into
+/// one two-line caption, which stretched the kept row's end to the absorbed
+/// row's end and deleted a row — a direct conflict with the "preserve canonical
+/// subtitle timing and editable text" contract. That merge is gone.
+///
+/// The guarantee is now positional and total: output count, order, ids, indices,
+/// start, end, text, `isGap` and `source` are byte-identical to the input. Only
+/// `speaker` and `speakerLineAssignments` may change.
 nonisolated enum SpeakerDiarizationSubtitleAssembler {
-    static let defaultMergeGap: TimeInterval = 1.5
-
     static func apply(
         assignments: [SpeakerDiarizationAssignment],
-        to subtitles: [SubtitleSegment],
-        mergeGap: TimeInterval = defaultMergeGap
+        to subtitles: [SubtitleSegment]
     ) -> SpeakerDiarizationSubtitleAssemblyResult {
         let speakerByID = Dictionary(
             assignments.map { ($0.segmentID, normalizedSpeakerID($0.speakerID)) },
             uniquingKeysWith: { _, newer in newer }
         )
-        let ordered = subtitles.sorted {
-            if $0.start != $1.start { return $0.start < $1.start }
-            if $0.end != $1.end { return $0.end < $1.end }
-            return $0.index < $1.index
-        }
-        var prepared: [SubtitleSegment] = []
-        prepared.reserveCapacity(ordered.count)
-        for segment in ordered {
+        var twoLineDialogueCount = 0
+        // Deliberately `map` over the caller's own order: no sort, no merge, no
+        // insertion. Position i in equals position i out.
+        let output = subtitles.map { segment -> SubtitleSegment in
             guard !segment.isGap,
                   let speaker = speakerByID[segment.id] else {
-                prepared.append(segment)
-                continue
+                return segment
             }
-            let turns = inlineDialogueTurns(segment.text)
-            if turns.count == 2 {
-                let secondSpeaker = nextSpeaker(after: speaker)
-                prepared.append(
-                    SubtitleSegment(
-                        id: segment.id,
-                        index: segment.index,
-                        start: segment.start,
-                        end: segment.end,
-                        text: turns.map { "- \($0)" }.joined(separator: "\n"),
-                        speaker: speaker,
-                        speakerLineAssignments: [speaker, secondSpeaker],
-                        isGap: false,
-                        source: segment.source
-                    )
-                )
-            } else {
-                prepared.append(segment.updatingSpeaker(speaker))
+            guard isTwoTurnDialogueCaption(segment.text) else {
+                return segment.updatingSpeaker(speaker)
             }
-        }
-
-        var output: [SubtitleSegment] = []
-        output.reserveCapacity(prepared.count)
-        var removedToKept: [UUID: UUID] = [:]
-        var twoLineCount = 0
-        for segment in prepared {
-            guard !segment.isGap,
-                  let currentSpeaker = normalizedOptionalSpeakerID(segment.speaker),
-                  visibleDialogueLines(segment.text).count == 1,
-                  let previous = output.last,
-                  !previous.isGap,
-                  let previousSpeaker = normalizedOptionalSpeakerID(previous.speaker),
-                  previousSpeaker != currentSpeaker,
-                  visibleDialogueLines(previous.text).count == 1,
-                  segment.start >= previous.end,
-                  segment.start - previous.end < max(0, mergeGap) else {
-                output.append(segment)
-                if segment.speakerLineAssignments?.compactMap({ $0 }).count == 2 {
-                    twoLineCount += 1
-                }
-                continue
-            }
-
-            let previousText = visibleDialogueLines(previous.text)[0]
-            let currentText = visibleDialogueLines(segment.text)[0]
-            output[output.count - 1] = SubtitleSegment(
-                id: previous.id,
-                index: previous.index,
-                start: previous.start,
-                end: max(previous.end, segment.end),
-                text: "- \(previousText)\n- \(currentText)",
-                speaker: previousSpeaker,
-                speakerLineAssignments: [previousSpeaker, currentSpeaker],
-                isGap: false,
-                source: previous.source ?? segment.source
+            twoLineDialogueCount += 1
+            // A caption the author already wrote as two dialogue lines keeps its
+            // exact text; only the per-line attribution is added, so the two-line
+            // presentation is metadata rather than a rewrite.
+            return segment.updatingSpeakerLineAssignments(
+                [speaker, nextSpeaker(after: speaker)]
             )
-            removedToKept[segment.id] = previous.id
-            twoLineCount += 1
         }
         return SpeakerDiarizationSubtitleAssemblyResult(
             subtitles: output,
-            removedSegmentToKeptSegment: removedToKept,
-            twoLineDialogueCount: twoLineCount
+            twoLineDialogueCount: twoLineDialogueCount
         )
+    }
+
+    /// True when the caption is *already rendered* as two dash-prefixed dialogue
+    /// lines. The single-line "- A - B" form is intentionally excluded: turning it
+    /// into two lines would edit the owner's text.
+    static func isTwoTurnDialogueCaption(_ text: String) -> Bool {
+        visibleDialogueLines(text).count == 2 && inlineDialogueTurns(text).count == 2
     }
 
     static func inlineDialogueTurns(_ text: String) -> [String] {
@@ -120,10 +78,6 @@ nonisolated enum SpeakerDiarizationSubtitleAssembler {
 
     private static func normalizedSpeakerID(_ raw: String) -> String {
         SpeakerPresentation.normalizedID(raw) ?? "00"
-    }
-
-    private static func normalizedOptionalSpeakerID(_ raw: String?) -> String? {
-        SpeakerPresentation.normalizedID(raw)
     }
 
     private static func nextSpeaker(after speaker: String) -> String {

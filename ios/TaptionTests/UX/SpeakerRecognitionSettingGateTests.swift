@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Testing
 @testable import Taption
@@ -103,14 +104,16 @@ struct SpeakerRecognitionSettingGateTests {
 
     @Test func twoSpeakerAudioProducesSpeakerAttributesWithoutMovingTiming() async throws {
         let sampleRate = 16_000
-        // Rows sit inside their own 3 s speaker turn and are spaced 1.8 s apart,
-        // past the assembler's 1.5 s dialogue-merge window, so this exercises
-        // pure attribution: the only thing that may change is the speaker field.
+        // Each row sits inside its own 3 s speaker turn, and consecutive rows are
+        // only 0.6 s apart — well inside the window the retired merge used to fire
+        // in. Under the owner's timing-preserving contract these four cross-speaker
+        // rows must survive as four untouched rows, so this fixture doubles as the
+        // regression guard for the removed merge.
         let subtitles = [
-            SubtitleSegment(index: 1, start: 0.2, end: 1.4, text: "First voice"),
-            SubtitleSegment(index: 2, start: 3.2, end: 4.4, text: "Second voice"),
-            SubtitleSegment(index: 3, start: 6.2, end: 7.4, text: "First voice again"),
-            SubtitleSegment(index: 4, start: 9.2, end: 10.4, text: "Second voice again")
+            SubtitleSegment(index: 1, start: 0.2, end: 2.6, text: "First voice"),
+            SubtitleSegment(index: 2, start: 3.2, end: 5.6, text: "Second voice"),
+            SubtitleSegment(index: 3, start: 6.2, end: 8.6, text: "First voice again"),
+            SubtitleSegment(index: 4, start: 9.2, end: 11.6, text: "Second voice again")
         ]
         let audio = SpeakerDiarizationAudio(
             samples: Self.alternatingVoiceSamples(
@@ -142,23 +145,26 @@ struct SpeakerRecognitionSettingGateTests {
             assignments: result.assignments,
             to: subtitles
         )
+        // N in, N out, and one digest over every canonical field the owner said
+        // must not move. A single changed frame or character flips the hash.
         #expect(assembled.subtitles.count == subtitles.count)
-        #expect(assembled.removedSegmentToKeptSegment.isEmpty)
-        #expect(assembled.subtitles.allSatisfy { $0.speaker != nil })
-        #expect(assembled.subtitles.map(\.start) == subtitles.map(\.start))
-        #expect(assembled.subtitles.map(\.end) == subtitles.map(\.end))
-        #expect(assembled.subtitles.map(\.text) == subtitles.map(\.text))
+        #expect(Self.canonicalTimingDigest(assembled.subtitles)
+            == Self.canonicalTimingDigest(subtitles))
         #expect(assembled.subtitles.map(\.id) == subtitles.map(\.id))
+        #expect(assembled.subtitles.map(\.index) == subtitles.map(\.index))
+        // The only permitted difference: every row now carries a speaker.
+        #expect(subtitles.allSatisfy { $0.speaker == nil })
+        #expect(assembled.subtitles.allSatisfy { $0.speaker != nil })
+        #expect(assembled.subtitles.map { $0.updatingSpeaker(nil) }
+            == subtitles.map { $0.updatingSpeaker(nil) })
     }
 
-    /// Pins the exact boundary of the one documented exception. Outside the
-    /// dialogue-merge window attribution is timing-neutral; inside it the owner's
-    /// shipped two-line dialogue behaviour combines the pair, and even then the
-    /// kept row's start and the absorbed row's end are the originals — the
-    /// assembler never invents a boundary.
-    @Test func speakerAttributionRewritesTimingOnlyInsideTheDialogueMergeWindow() {
-        let mergeGap = SpeakerDiarizationSubtitleAssembler.defaultMergeGap
-        func assemble(gap: TimeInterval) -> SpeakerDiarizationSubtitleAssemblyResult {
+    /// Replaces the retired merge-window boundary test. The owner's contract has
+    /// no gap-dependent exception left, so the property under test is that the
+    /// digest is invariant at *every* spacing — including the spacings that used
+    /// to merge.
+    @Test func attributionIsTimingNeutralAtEveryGapIncludingFormerlyMergingOnes() {
+        for gap in [0.05, 0.5, 1.0, 1.45, 1.5, 1.55, 3.0] as [TimeInterval] {
             let first = SubtitleSegment(index: 1, start: 0, end: 1.25, text: "Editable one")
             let second = SubtitleSegment(
                 index: 2,
@@ -166,33 +172,36 @@ struct SpeakerRecognitionSettingGateTests {
                 end: 1.25 + gap + 1.5,
                 text: "Editable two"
             )
-            return SpeakerDiarizationSubtitleAssembler.apply(
+            let input = [first, second]
+
+            let result = SpeakerDiarizationSubtitleAssembler.apply(
                 assignments: [
                     SpeakerDiarizationAssignment(segmentID: first.id, speakerID: "00"),
                     SpeakerDiarizationAssignment(segmentID: second.id, speakerID: "01")
                 ],
-                to: [first, second]
+                to: input
             )
+
+            #expect(result.subtitles.count == 2)
+            #expect(Self.canonicalTimingDigest(result.subtitles)
+                == Self.canonicalTimingDigest(input))
+            #expect(result.subtitles.map(\.id) == input.map(\.id))
+            #expect(result.subtitles.map(\.speaker) == ["00", "01"])
+            #expect(result.twoLineDialogueCount == 0)
         }
-
-        let separated = assemble(gap: mergeGap + 0.05)
-        #expect(separated.subtitles.map(\.start) == [0, 1.25 + mergeGap + 0.05])
-        #expect(separated.subtitles.map(\.end) == [1.25, 1.25 + mergeGap + 0.05 + 1.5])
-        #expect(separated.subtitles.map(\.text) == ["Editable one", "Editable two"])
-        #expect(separated.subtitles.map(\.speaker) == ["00", "01"])
-        #expect(separated.removedSegmentToKeptSegment.isEmpty)
-        #expect(separated.twoLineDialogueCount == 0)
-
-        let merged = assemble(gap: mergeGap - 0.05)
-        #expect(merged.subtitles.count == 1)
-        #expect(merged.subtitles[0].start == 0)
-        #expect(merged.subtitles[0].end == 1.25 + mergeGap - 0.05 + 1.5)
-        #expect(merged.subtitles[0].text == "- Editable one\n- Editable two")
-        #expect(merged.subtitles[0].speakerLineAssignments == ["00", "01"])
-        #expect(merged.twoLineDialogueCount == 1)
     }
 
     // MARK: - Fixture
+
+    /// SHA-256 over the canonical fields speaker recognition must never move:
+    /// row count, order, start, end and text.
+    private static func canonicalTimingDigest(_ subtitles: [SubtitleSegment]) -> String {
+        let canonical = subtitles
+            .map { "\($0.start)|\($0.end)|\($0.text)" }
+            .joined(separator: "\u{1F}")
+        let digest = SHA256.hash(data: Data(canonical.utf8))
+        return digest.map { String(format: "%02x", $0) }.joined()
+    }
 
     /// Two synthetic voices with clearly different pitch, alternating in fixed
     /// turns. The diarizer's features are energy-independent pitch/shape
