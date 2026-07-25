@@ -13,6 +13,16 @@
 "deleteRowButtonTitle" = "삭제";
 "menu.delete_row" = "삭제";
 "Delete" = "삭제";
+"derived_bottommenupresentation_212_89a8a4d9" = "{value1} · 다운로드됨";
+"{value1} · downloaded" = "{value1} · 다운로드됨";
+"derived_bottommenupresentation_215_c4310ce1" = "{value1} · 다운로드 중";
+"{value1} · downloading" = "{value1} · 다운로드 중";
+"derived_bottommenupresentation_218_6c4c89b4" = "{value1} · 사용 불가";
+"{value1} · unavailable" = "{value1} · 사용 불가";
+"derived_bottommenupresentation_220_5150deea" = "{value1} · 다운로드 안 됨";
+"{value1} · not downloaded" = "{value1} · 다운로드 안 됨";
+"derived_bottommenupresentation_228_f87df22e" = "{value1} · 업데이트";
+"{value1} · update" = "{value1} · 업데이트";
 "editorExitedMessage" = "편집기를 닫았습니다.";
 "Editor closed." = "편집기를 닫았습니다.";
 "editorLayoutHorizontalResizeHandleHint" = "자막 편집기 스크롤바를 좌우로 끌어 자막 편집기와 영상 플레이어 크기를 조절합니다";
@@ -280,6 +290,8 @@
 "Marker Memo" = "마커 메모";
 "segmentContextMenuAddMarkerTitle" = "마커 추가";
 "Add marker" = "마커 추가";
+"segmentContextMenuDeleteMarkerTitle" = "마커 삭제";
+"Delete marker" = "마커 삭제";
 
 /* Screen: home */
 "editorHomeMenuTitle" = "홈";
@@ -1105,11 +1117,25 @@
 "frameJumpDeleteTitle" = "삭제";
 "frameJumpInputPlaceholder" = "프레임";
 "frameJumpOKTitle" = "확인";
+"frameJumpRangeTitle" = "프레임 범위: {value1}";
+"Frame range: {value1}" = "프레임 범위: {value1}";
 "frameJumpTitle" = "프레임 이동";
 "Go to Frame" = "프레임 이동";
+"literal_playheadknobactionpopupview_33_d36b20e4" = "프레임 {value1}";
+"Frame {value1}" = "프레임 {value1}";
+"literal_videotimelinepopupviews_195_4150a9ce" = "{value1} | F {value2} / {value3}";
+"{value1} | F {value2} / {value3}" = "{value1} | F {value2} / {value3}";
 "loadingWaveformMessage" = "파형 불러오는 중...";
 "Loading waveform..." = "파형 불러오는 중...";
+"playheadKnobActionTitle" = "플레이헤드 동작";
+"Playhead Actions" = "플레이헤드 동작";
 "playheadKnobMemoTitle" = "메모";
+"playheadKnobReRecognizeClipBoundariesTitle" = "여기부터 클립 경계 재인식";
+"Re-recognize clip boundaries from here" = "여기부터 클립 경계 재인식";
+"playheadKnobReRecognizeSubtitlesTitle" = "여기부터 자막 재인식";
+"Re-recognize subtitles from here" = "여기부터 자막 재인식";
+"playheadKnobReRecognizeUnavailableHint" = "곧 제공 예정";
+"Coming soon" = "곧 제공 예정";
 "playheadSliceActionDeleteSubtitleTitle" = "자막 삭제";
 "Subtitle Delete" = "자막 삭제";
 "playheadSliceActionSplitClipTitle" = "클립 분할";
@@ -1194,6 +1220,8 @@
 "Snap subtitle edge to playhead" = "자막 가장자리를 재생헤드에 맞춤";
 "timelineTrackpadTitle" = "타임라인 트랙패드";
 "Timeline Trackpad" = "타임라인 트랙패드";
+"videoFrameJumpedMessage" = "{value1} 프레임으로 이동했습니다.";
+"Moved to frame {value1}." = "{value1} 프레임으로 이동했습니다.";
 "videoInfoClipDurationTitle" = "클립 길이";
 "Clip Duration" = "클립 길이";
 "videoInfoTimelineRangeTitle" = "타임라인 범위";
@@ -1391,6 +1419,8 @@
 "Subtitles near a cut boundary align onto it automatically." = "컷 경계 근처의 자막이 자동으로 경계에 맞춰 정렬됩니다.";
 "cutAnalysisSubtitleAutoSnapTitle" = "자막 자동 스냅";
 "Subtitle Auto Snap" = "자막 자동 스냅";
+"playheadKnobReRecognizeVADTitle" = "여기부터 VAD 재인식";
+"Re-recognize VAD from here" = "여기부터 VAD 재인식";
 "speakerRecognitionAnalyzingTitle" = "화자 인식 중…";
 "Recognizing Speakers…" = "화자 인식 중…";
 "speakerRecognitionCompletedMessage" = "화자 인식 완료: 화자 {value1}명. 자막 타이밍은 그대로입니다.";

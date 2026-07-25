@@ -137,6 +137,16 @@ struct SubtitleStylePopupView: View {
             : StyleTab.allCases.filter { $0 != .speaker }
     }
 
+    /// Owner (07-25): the "Icon Alignment" row belongs to the speaker menu
+    /// only — it must not render while the text/effect/background/export tab
+    /// is selected. Pure decision logic so it is unit-testable.
+    static func showsIconAlignmentRow(
+        featureVisible: Bool,
+        selectedTab: StyleTab
+    ) -> Bool {
+        featureVisible && selectedTab == .speaker
+    }
+
     var body: some View {
         GeometryReader { proxy in
             let panelSize = PopupViewportPolicy.panelSize(
@@ -171,7 +181,10 @@ struct SubtitleStylePopupView: View {
                 preview
                     .frame(height: isViewportConstrained ? 52 : nil)
                     .clipped()
-                if showsIconAlignment {
+                if Self.showsIconAlignmentRow(
+                    featureVisible: showsIconAlignment,
+                    selectedTab: selectedTab
+                ) {
                     iconAlignmentMenu
                 }
                 tabContentContainer

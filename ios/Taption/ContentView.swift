@@ -535,21 +535,37 @@ struct ContentView: View {
                 guard pendingAppUITranslationLanguage == language else { return }
                 let endIndex = min(startIndex + batchSize, pending.count)
                 let batch = pending[startIndex..<endIndex]
+                // Placeholder guard: `{value1}`-style template tokens are masked
+                // with untranslatable sentinels before translation and restored
+                // afterwards, so the translator can never localize the token
+                // itself (the cached `{값1}` bug). A damaged restoration is
+                // skipped entirely — English fallback, nothing cached.
+                let sourceTextByVariable = Dictionary(
+                    batch.map { ($0.variable, $0.sourceText) },
+                    uniquingKeysWith: { first, _ in first }
+                )
                 let requests = batch.map {
                     TranslationSession.Request(
-                        sourceText: $0.sourceText,
+                        sourceText: AppLanguageTranslationPlaceholderGuard
+                            .maskedSourceText($0.sourceText),
                         clientIdentifier: $0.variable
                     )
                 }
                 let responses = try await session.translations(from: requests)
                 for response in responses {
                     guard let variable = response.clientIdentifier,
-                          !response.targetText.trimmingCharacters(
+                          let sourceText = sourceTextByVariable[variable],
+                          let restored = AppLanguageTranslationPlaceholderGuard
+                            .restoredTranslation(
+                                response.targetText,
+                                source: sourceText
+                            ),
+                          !restored.trimmingCharacters(
                             in: .whitespacesAndNewlines
                           ).isEmpty else {
                         continue
                     }
-                    values[variable] = response.targetText
+                    values[variable] = restored
                 }
                 startIndex = endIndex
             }

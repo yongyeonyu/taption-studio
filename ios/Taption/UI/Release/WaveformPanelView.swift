@@ -459,7 +459,7 @@ struct WaveformPanelView: View {
             )
             ZStack(alignment: .topLeading) {
                 NLEClipStripView(
-                    blocks: blocks,
+                    blocks: mergeDisplayGatedBlocks(blocks),
                     selectedAvailability: availability.selectedAvailability,
                     moveAvailability: availability.moveAvailability,
                     totalFrames: resolvedTotalFrames,
@@ -516,6 +516,32 @@ struct WaveformPanelView: View {
             }
             .frame(width: layout.contentWidth, height: waveformHeight, alignment: .topLeading)
             .zIndex(20)
+        }
+    }
+
+    /// Owner (07-25): the seam ✕ merge control may only show where the two
+    /// clips are an exact same-source continuation (pure un-cut, no retime).
+    /// UI-layer display gate over the planner's `deletableTrailingBoundary`
+    /// flag — pure clip-field predicate, commit path untouched.
+    private func mergeDisplayGatedBlocks(
+        _ blocks: [NLEMulticlipTimelinePlanner.ClipStripBlock]
+    ) -> [NLEMulticlipTimelinePlanner.ClipStripBlock] {
+        guard blocks.contains(where: \.deletableTrailingBoundary) else {
+            return blocks
+        }
+        let eligibleSeamFrames = Set(
+            NLEClipCutBoundaryMergeDisplayPolicy.mergeEligibleSeamFrames(
+                in: nleTimelineClips
+            )
+        )
+        return blocks.map { block in
+            guard block.deletableTrailingBoundary,
+                  !eligibleSeamFrames.contains(block.timelineEndFrame) else {
+                return block
+            }
+            var gated = block
+            gated.deletableTrailingBoundary = false
+            return gated
         }
     }
 

@@ -797,6 +797,12 @@ struct PlayheadInteractiveSliceOverlay: View {
     // popup. Kept separate from the slice drag (which needs movement), so the
     // two do not contend.
     var onKnobLongPress: () -> Void = {}
+    /// Owner (07-25): overlay-space rects carved OUT of the playhead handle's
+    /// touch shape so the clip strip's cut-boundary ✕ merge control stays
+    /// tappable when the playhead parks on the seam. Touches inside these
+    /// rects fall through to the widget layers below; every other point of
+    /// the handle keeps the scrub/slice gesture unchanged.
+    var touchExclusionRects: [CGRect] = []
 
     @State private var isDragging = false
     /// Review B9: arm capability is frozen when the slice drag begins so the
@@ -891,13 +897,20 @@ struct PlayheadInteractiveSliceOverlay: View {
                     .zIndex(1.8)
             }
 
+            let handleTouchWidth = CGFloat(PlayheadVisualState.subtitleTrackHandleTouchTargetSize)
             Rectangle()
                 .fill(Color.white.opacity(0.001))
                 .frame(
-                    width: CGFloat(PlayheadVisualState.subtitleTrackHandleTouchTargetSize),
+                    width: handleTouchWidth,
                     height: ovalHandleTouchHeight
                 )
-                .contentShape(Rectangle())
+                .contentShape(
+                    PlayheadHandleTouchShape(
+                        holes: localHandleTouchHoles(
+                            handleTouchWidth: handleTouchWidth
+                        )
+                    )
+                )
                 .position(x: xPosition, y: ovalHandleCenterY)
                 .allowsHitTesting(!isScrubbingActive)
                 .highPriorityGesture(playheadSliceGesture)
@@ -920,6 +933,18 @@ struct PlayheadInteractiveSliceOverlay: View {
         }
         .onChange(of: beanAnchor) { _, newAnchor in
             logSelectionBeanPositionResolvedIfNeeded(newAnchor)
+        }
+    }
+
+    /// Converts the overlay-space `touchExclusionRects` into the handle touch
+    /// rectangle's local coordinate space (its frame is centered on
+    /// `(xPosition, ovalHandleCenterY)`).
+    private func localHandleTouchHoles(handleTouchWidth: CGFloat) -> [CGRect] {
+        guard !touchExclusionRects.isEmpty else { return [] }
+        let originX = xPosition - handleTouchWidth / 2
+        let originY = ovalHandleCenterY - ovalHandleTouchHeight / 2
+        return touchExclusionRects.map { rect in
+            rect.offsetBy(dx: -originX, dy: -originY)
         }
     }
 
@@ -1378,5 +1403,24 @@ struct PlayheadInteractiveSliceOverlay: View {
         dragStartLocY = 0
         dragCurrentLocY = 0
         playheadDragStartLayout = nil
+    }
+}
+
+/// The playhead handle's touch shape with optional rectangular holes carved
+/// out (owner 07-25: the seam ✕ merge control must win over the playhead in
+/// its own tiny hit region). With no holes this is exactly the previous
+/// `Rectangle()` content shape.
+struct PlayheadHandleTouchShape: Shape {
+    let holes: [CGRect]
+
+    func path(in rect: CGRect) -> Path {
+        guard !holes.isEmpty else { return Path(rect) }
+        var carved = Path(rect).cgPath
+        for hole in holes {
+            let clipped = hole.intersection(rect)
+            guard !clipped.isNull, !clipped.isEmpty else { continue }
+            carved = carved.subtracting(Path(clipped).cgPath)
+        }
+        return Path(carved)
     }
 }

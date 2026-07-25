@@ -652,8 +652,47 @@ struct TimelinePlayheadOverlayView: View {
                 requestSilenceDelete(silenceTarget.silenceSegment)
             },
             onSliceDragOffsetChanged: onSliceDragOffsetChanged,
-            onKnobLongPress: onPlayheadKnobLongPress
+            onKnobLongPress: onPlayheadKnobLongPress,
+            touchExclusionRects: cutBoundaryDeleteTouchExclusionRects(
+                playheadX: positionBridge.xPosition,
+                layout: layout
+            )
         )
+    }
+
+    /// Owner (07-25, "경계 사이 X를 눌러 합치기가 ... 플레이헤드가 있으면 안
+    /// 눌린다"): rects (overlay space) around the clip strip's seam ✕ merge
+    /// controls that sit close enough to the playhead for the handle's touch
+    /// rectangle to cover them. They are carved out of the handle's content
+    /// shape so the tap falls through to the ✕ button; the scrub/slice
+    /// gesture everywhere else is untouched. Only merge-eligible seams
+    /// (exact same-source continuation) qualify — mirroring where the ✕
+    /// actually renders.
+    private func cutBoundaryDeleteTouchExclusionRects(
+        playheadX: CGFloat,
+        layout: PlayheadInteractiveSliceLayout
+    ) -> [CGRect] {
+        guard !nleTimelineClips.isEmpty else { return [] }
+        let handleHalfWidth = CGFloat(
+            PlayheadVisualState.subtitleTrackHandleTouchTargetSize
+        ) / 2
+        let reach = handleHalfWidth
+            + NLEClipCutBoundaryMergeDisplayPolicy.deleteControlHitSize
+        return NLEClipCutBoundaryMergeDisplayPolicy
+            .mergeEligibleSeamFrames(in: nleTimelineClips)
+            .compactMap { seamFrame in
+                let seamX = waveformWidgetFrame.minX
+                    + playheadScrubLayout.viewportX(
+                        frame: seamFrame,
+                        totalFrames: timelineTotalFrames
+                    )
+                guard abs(seamX - playheadX) <= reach else { return nil }
+                return NLEClipCutBoundaryMergeDisplayPolicy
+                    .deleteControlExclusionRect(
+                        seamCenterX: seamX,
+                        clipRailTopY: layout.clipTopY
+                    )
+            }
     }
 
     /// Anchor for the "초록콩" (green bean): the actionable target of the
