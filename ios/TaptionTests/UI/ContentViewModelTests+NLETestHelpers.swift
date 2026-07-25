@@ -130,6 +130,19 @@ func appendNLEMetadataClip(
     )
 }
 
+let automationEventPollIntervalNanoseconds: UInt64 = 25_000_000
+
+/// Converts a policy deadline into an attempt budget for `waitForAutomationEvent`.
+/// Waits that gate on a shipping policy must be sized from that policy's constants
+/// rather than a hand-copied number, so raising a grace period cannot silently
+/// leave the wait expiring before the behaviour it asserts can happen.
+func automationEventAttempts(coveringNanoseconds deadlineNanoseconds: UInt64) -> Int {
+    let polls = (deadlineNanoseconds + automationEventPollIntervalNanoseconds - 1)
+        / automationEventPollIntervalNanoseconds
+    // Half a second of slack for scheduling and logging past the deadline itself.
+    return Int(polls) + 20
+}
+
 func waitForAutomationEvent(
     _ recorder: AutomationEventRecorder,
     named eventName: String,
@@ -153,7 +166,7 @@ func waitForAutomationEvent(
         }) {
             return true
         }
-        try? await Task.sleep(nanoseconds: 25_000_000)
+        try? await Task.sleep(nanoseconds: automationEventPollIntervalNanoseconds)
     }
     return false
 }
