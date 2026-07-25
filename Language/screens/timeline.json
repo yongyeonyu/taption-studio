@@ -94,6 +94,32 @@
       "zho": "N/A"
     },
     {
+      "variable": "eraserDeleteClipSegmentTitle",
+      "source": "Delete Clip Segment",
+      "eng": "Delete Clip Segment",
+      "kor": "클립 세그먼트 삭제",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "eraserDeleteSubtitleSegmentTitle",
+      "source": "Delete Subtitle Segment",
+      "eng": "Delete Subtitle Segment",
+      "kor": "자막 세그먼트 삭제",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "frameJumpClearTitle",
       "source": "Clear",
       "eng": "Clear",
@@ -1231,6 +1257,19 @@
       "source": "Timeline Range",
       "eng": "Timeline Range",
       "kor": "타임라인 범위",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "videoTransportEraserMenuTitle",
+      "source": "Eraser",
+      "eng": "Eraser",
+      "kor": "지우개",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

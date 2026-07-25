@@ -162,6 +162,12 @@ extension EditorCanvasView {
             onToggleEditMode: {
                 handleEditModeTogglePressed(source: "transport_pencil")
             },
+            // Owner 2026-07-25: eraser menu right of the scissors — wires the
+            // existing playhead-target delete commands only.
+            isEraseClipActionEnabled: playheadEraseResolution.isClipDeleteEnabled,
+            isEraseSubtitleActionEnabled: playheadEraseResolution.isSubtitleDeleteEnabled,
+            onEraseClipSegment: performPlayheadEraseClip,
+            onEraseSubtitleSegment: performPlayheadEraseSubtitle,
             onSaveSRT: {
                 NotificationCenter.default.post(
                     name: .taptionCommitPendingSubtitleTextEdits,

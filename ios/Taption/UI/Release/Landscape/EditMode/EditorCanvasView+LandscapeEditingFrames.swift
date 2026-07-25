@@ -349,7 +349,7 @@ extension EditorCanvasView {
         GeometryReader { proxy in
             let transportButtonSize: CGFloat = 62 * 0.7
             let transportIconSize: CGFloat = 44 * 0.7
-            let transportReservedWidth: CGFloat = 574 * 0.7 // 8 buttons incl. pencil (review C1; was 502/7-btn)
+            let transportReservedWidth: CGFloat = 646 * 0.7 // 9 buttons incl. pencil + eraser (was 574/8-btn)
             let transportHorizontalSpacing: CGFloat = 6 * 0.7
 
             FooterVideoTransportControlsView(
@@ -407,7 +407,11 @@ extension EditorCanvasView {
                 isEditModeActive: editorMode.activeEditingSession != nil,
                 onToggleEditMode: {
                     handleEditModeTogglePressed(source: "landscape_transport_pencil")
-                }
+                },
+                isEraseClipActionEnabled: playheadEraseResolution.isClipDeleteEnabled,
+                isEraseSubtitleActionEnabled: playheadEraseResolution.isSubtitleDeleteEnabled,
+                onEraseClipSegment: performPlayheadEraseClip,
+                onEraseSubtitleSegment: performPlayheadEraseSubtitle
             )
             .frame(width: min(transportReservedWidth, max(1, proxy.size.width)), alignment: .center)
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .center)

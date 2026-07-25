@@ -49,6 +49,10 @@ struct PadBottomMenuBarView: View {
     var isEditActionEnabled: Bool = false
     var isEditModeActive: Bool = false
     var onToggleEditMode: (() -> Void)? = nil
+    var isEraseClipActionEnabled: Bool = false
+    var isEraseSubtitleActionEnabled: Bool = false
+    var onEraseClipSegment: (() -> Void)? = nil
+    var onEraseSubtitleSegment: (() -> Void)? = nil
     let onSaveSRT: () -> Void
     let onExportFCPXML: (FinalCutProjectExportVideoMode) -> Void
     let onExportLuma: () -> Void
@@ -69,7 +73,7 @@ struct PadBottomMenuBarView: View {
     private let transportButtonSize: CGFloat = 62 * 0.7
     private let transportIconSize: CGFloat = 44 * 0.7
     // Widened for the 7th transport button (scissors); was 430 (6 buttons).
-    private let transportReservedWidth: CGFloat = 574 * 0.7 // 8 buttons incl. pencil (review C1)
+    private let transportReservedWidth: CGFloat = 646 * 0.7 // 9 buttons incl. pencil + eraser (was 574/8-btn)
     private let transportVerticalLift: CGFloat = 12 * 0.7 + 12
     private let transportHorizontalSpacing: CGFloat = 6 * 0.7
     private let landscapeKeyboardEditingTransportScale: CGFloat = 0.9
@@ -137,7 +141,11 @@ struct PadBottomMenuBarView: View {
                     onToggleSliceTarget: onToggleSliceTarget,
                     isEditActionEnabled: isEditActionEnabled,
                     isEditModeActive: isEditModeActive,
-                    onToggleEditMode: onToggleEditMode
+                    onToggleEditMode: onToggleEditMode,
+                    isEraseClipActionEnabled: isEraseClipActionEnabled,
+                    isEraseSubtitleActionEnabled: isEraseSubtitleActionEnabled,
+                    onEraseClipSegment: onEraseClipSegment,
+                    onEraseSubtitleSegment: onEraseSubtitleSegment
                 )
                 .scaleEffect(transportScale)
                 .frame(width: transportReservedWidth * transportScale, alignment: .center)

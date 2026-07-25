@@ -76,6 +76,47 @@ extension EditorCanvasView {
         }
     }
 
+    // Owner 2026-07-25: transport "eraser" menu right of the scissors. Deletes
+    // the segment the playhead is on — an NLE clip segment or a subtitle
+    // segment — by wiring the existing delete commands only
+    // (ContentViewModel+NLEClipDeletion via onDeleteNLEClipFromVideoPlayer,
+    // and the existing subtitle row delete via requestSubtitleDelete).
+    var playheadEraseResolution: EditorPlayheadEraseActionPolicy.Resolution {
+        EditorPlayheadEraseActionPolicy.resolve(
+            isVideoLoaded: isVideoLoaded,
+            clipCount: nleTimelineClips.count,
+            hasClipAtPlayhead: nleClipID(spanningPlayhead: videoState.currentFrame) != nil,
+            hasSubtitleAtPlayhead: subtitleID(spanningPlayhead: videoState.currentFrame) != nil
+        )
+    }
+
+    func performPlayheadEraseClip() {
+        // Same modal guard as the scissors: the split scrim leaves the
+        // transport hittable, so an erase must not fire under the modal.
+        guard pendingSubtitleSplitDraft == nil else { return }
+        let frame = videoState.currentFrame
+        guard playheadEraseResolution.isClipDeleteEnabled,
+              nleClipID(spanningPlayhead: frame) != nil else { return }
+        // Focus + select the playhead-synced clip first so the reused focused
+        // deletion command (ContentViewModel+NLEClipDeletion) targets the clip
+        // the playhead is on, never a stale selection elsewhere.
+        focusClipSliceEditTarget(playheadFrame: frame, source: "transport_eraser_clip")
+        onDeleteNLEClipFromVideoPlayer()
+    }
+
+    func performPlayheadEraseSubtitle() {
+        guard pendingSubtitleSplitDraft == nil else { return }
+        let frame = videoState.currentFrame
+        guard let segmentID = subtitleID(spanningPlayhead: frame) else { return }
+        // Mirror the existing trackpad subtitle-delete flow exactly.
+        focusSubtitleSliceEditTarget(source: "transport_eraser_subtitle")
+        requestSubtitleDelete(
+            segmentID: segmentID,
+            source: "transport_eraser",
+            requiresSelection: false
+        )
+    }
+
     func handleNLEClipKeyboardCommand(_ command: NLEClipKeyboardCommand) {
         guard pendingSubtitleSplitDraft == nil,
               pendingSubtitleMergeProposal == nil,

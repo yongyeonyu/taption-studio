@@ -1112,6 +1112,10 @@
 "deleteNLEClipConfirmButtonTitle" = "클립 삭제";
 "emptyWaveformMessage" = "불러온 파형이 없습니다.";
 "No waveform loaded." = "불러온 파형이 없습니다.";
+"eraserDeleteClipSegmentTitle" = "클립 세그먼트 삭제";
+"Delete Clip Segment" = "클립 세그먼트 삭제";
+"eraserDeleteSubtitleSegmentTitle" = "자막 세그먼트 삭제";
+"Delete Subtitle Segment" = "자막 세그먼트 삭제";
 "frameJumpClearTitle" = "지우기";
 "Clear" = "지우기";
 "frameJumpDeleteTitle" = "삭제";
@@ -1226,6 +1230,8 @@
 "Clip Duration" = "클립 길이";
 "videoInfoTimelineRangeTitle" = "타임라인 범위";
 "Timeline Range" = "타임라인 범위";
+"videoTransportEraserMenuTitle" = "지우개";
+"Eraser" = "지우개";
 "waveformFallbackMessage" = "오디오 파형이 없습니다. 눈금자와 자막 세그먼트로 편집하세요.";
 "No audio waveform. Edit with ruler and subtitle segments." = "오디오 파형이 없습니다. 눈금자와 자막 세그먼트로 편집하세요.";
 

@@ -148,6 +148,10 @@ struct PhoneBottomMenuBarView: View {
     var isEditActionEnabled: Bool = false
     var isEditModeActive: Bool = false
     var onToggleEditMode: (() -> Void)? = nil
+    var isEraseClipActionEnabled: Bool = false
+    var isEraseSubtitleActionEnabled: Bool = false
+    var onEraseClipSegment: (() -> Void)? = nil
+    var onEraseSubtitleSegment: (() -> Void)? = nil
     let onSaveSRT: () -> Void
     let onExportFCPXML: (FinalCutProjectExportVideoMode) -> Void
     let onExportLuma: () -> Void
@@ -176,9 +180,9 @@ struct PhoneBottomMenuBarView: View {
     private let compactMenuBottomPadding: CGFloat = 4 + 12
     private let expandedMenuBottomPadding: CGFloat = 4 + 12
     // Widened per button: 406/430 (6) -> 474/502 (7, scissors) -> 542/574
-    // (8, pencil — review C1).
-    private let compactTransportReserveWidth: CGFloat = 542 * 0.7
-    private let expandedTransportReserveWidth: CGFloat = 574 * 0.7
+    // (8, pencil — review C1) -> 610/646 (9, eraser menu).
+    private let compactTransportReserveWidth: CGFloat = 610 * 0.7
+    private let expandedTransportReserveWidth: CGFloat = 646 * 0.7
     private let compactTransportVerticalLift: CGFloat = 8 * 0.7 + 12
     private let expandedTransportVerticalLift: CGFloat = 12 * 0.7 + 12
     private let compactTransportHorizontalSpacing: CGFloat = 5 * 0.7
@@ -234,7 +238,7 @@ struct PhoneBottomMenuBarView: View {
                         .padding(.horizontal, 12)
                         .padding(.top, 2)
                         .padding(.bottom, menuBottomPadding)
-                        // Eight compact transport buttons span beneath the side
+                        // Nine compact transport buttons span beneath the side
                         // controls on narrow phones. Keep File / Exit as the
                         // touch owner where those frames overlap.
                         .zIndex(1)
@@ -258,7 +262,11 @@ struct PhoneBottomMenuBarView: View {
                             onToggleSliceTarget: onToggleSliceTarget,
                             isEditActionEnabled: isEditActionEnabled,
                             isEditModeActive: isEditModeActive,
-                            onToggleEditMode: onToggleEditMode
+                            onToggleEditMode: onToggleEditMode,
+                            isEraseClipActionEnabled: isEraseClipActionEnabled,
+                            isEraseSubtitleActionEnabled: isEraseSubtitleActionEnabled,
+                            onEraseClipSegment: onEraseClipSegment,
+                            onEraseSubtitleSegment: onEraseSubtitleSegment
                         )
                         .frame(width: transportReservedWidth, alignment: .center)
                         .offset(y: -transportVerticalLift)
@@ -296,7 +304,11 @@ struct PhoneBottomMenuBarView: View {
                             onToggleSliceTarget: onToggleSliceTarget,
                             isEditActionEnabled: isEditActionEnabled,
                             isEditModeActive: isEditModeActive,
-                            onToggleEditMode: onToggleEditMode
+                            onToggleEditMode: onToggleEditMode,
+                            isEraseClipActionEnabled: isEraseClipActionEnabled,
+                            isEraseSubtitleActionEnabled: isEraseSubtitleActionEnabled,
+                            onEraseClipSegment: onEraseClipSegment,
+                            onEraseSubtitleSegment: onEraseSubtitleSegment
                         )
                         .frame(width: transportReservedWidth, alignment: .center)
                         .offset(y: -transportVerticalLift)

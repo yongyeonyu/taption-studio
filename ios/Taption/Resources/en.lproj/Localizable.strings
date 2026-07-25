@@ -1685,6 +1685,10 @@
 "deleteNLEClipConfirmButtonTitle" = "Delete Clip";
 "emptyWaveformMessage" = "No waveform loaded.";
 "No waveform loaded." = "No waveform loaded.";
+"eraserDeleteClipSegmentTitle" = "Delete Clip Segment";
+"Delete Clip Segment" = "Delete Clip Segment";
+"eraserDeleteSubtitleSegmentTitle" = "Delete Subtitle Segment";
+"Delete Subtitle Segment" = "Delete Subtitle Segment";
 "frameJumpClearTitle" = "Clear";
 "Clear" = "Clear";
 "frameJumpDeleteTitle" = "Delete";
@@ -1841,6 +1845,8 @@
 "Clip %d" = "Clip %d";
 "videoInfoTimelineRangeTitle" = "Timeline Range";
 "Timeline Range" = "Timeline Range";
+"videoTransportEraserMenuTitle" = "Eraser";
+"Eraser" = "Eraser";
 "waveformFallbackMessage" = "No audio waveform. Edit with ruler and subtitle segments.";
 "No audio waveform. Edit with ruler and subtitle segments." = "No audio waveform. Edit with ruler and subtitle segments.";
 

@@ -292,6 +292,9 @@ enum AppUIStrings {
     static let videoCanvasAppliedAllMessage = "Video canvas applied to all clips."
     static let subtitleScissorsSelectedMessage = "Subtitle scissors selected."
     static let clipScissorsSelectedMessage = "Clip scissors selected."
+    static let videoTransportEraserMenuTitle = "Eraser"
+    static let eraserDeleteClipSegmentTitle = "Delete Clip Segment"
+    static let eraserDeleteSubtitleSegmentTitle = "Delete Subtitle Segment"
     static func videoCanvasAutoResolutionMessage(_ width: Int, _ height: Int, _ fps: Int) -> String {
         "Canvas set to \(width)×\(height) · \(fps)fps (highest clip)."
     }

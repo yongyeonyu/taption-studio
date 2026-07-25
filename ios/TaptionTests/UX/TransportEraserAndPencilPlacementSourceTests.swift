@@ -1,0 +1,155 @@
+import Foundation
+import Testing
+
+/// Owner 2026-07-25 transport changes:
+/// 1. The pencil (edit-mode toggle) sits immediately RIGHT of the play button
+///    in the shared transport row — which serves both the normal-mode bottom
+///    bar and the landscape edit-mode playback frame.
+/// 2. An eraser menu sits immediately right of the scissors and only WIRES
+///    the existing delete commands (clip: ContentViewModel+NLEClipDeletion
+///    via onDeleteNLEClipFromVideoPlayer; subtitle: the existing row delete
+///    via requestSubtitleDelete).
+struct TransportEraserAndPencilPlacementSourceTests {
+    @Test func transportRowOrdersEraserAfterScissorsAndPencilAfterPlay() throws {
+        let source = try sourceFile("Taption/UI/Common/SharedEditorBottomMenuViews.swift")
+        let rowBody = try sourceSlice(
+            source,
+            from: "struct FooterVideoTransportControlsView",
+            to: "struct VideoTransportButton"
+        )
+
+        // << , < , scissors, eraser, play, pencil, tab-timing, > , >>
+        try expect("button.video.prevCut", before: "button.video.prevFrame", in: rowBody)
+        try expect("button.video.prevFrame", before: "button.video.slice", in: rowBody)
+        try expect("button.video.slice", before: "VideoTransportEraseMenuButton(", in: rowBody)
+        try expect("VideoTransportEraseMenuButton(", before: "button.video.playPause", in: rowBody)
+        try expect("button.video.playPause", before: "button.video.editSubtitle", in: rowBody)
+        try expect("button.video.editSubtitle", before: "button.video.tabTiming", in: rowBody)
+        try expect("button.video.tabTiming", before: "button.video.nextFrame", in: rowBody)
+        try expect("button.video.nextFrame", before: "button.video.nextCut", in: rowBody)
+    }
+
+    @Test func pencilKeepsSizeHitAreaAndEnableConditionAfterMove() throws {
+        let source = try sourceFile("Taption/UI/Common/SharedEditorBottomMenuViews.swift")
+        let rowBody = try sourceSlice(
+            source,
+            from: "struct FooterVideoTransportControlsView",
+            to: "struct VideoTransportButton"
+        )
+        let pencilBlock = try sourceSlice(
+            rowBody,
+            from: #"accessibilityID: "button.video.editSubtitle""#,
+            to: #"accessibilityID: "button.video.tabTiming""#
+        )
+        #expect(pencilBlock.contains("isEnabled: isEditActionEnabled"))
+        #expect(pencilBlock.contains("size: size ?? (compact ? 30 : 32)"))
+        #expect(pencilBlock.contains("iconScale: 0.66"))
+        #expect(pencilBlock.contains("showsAccent: isEditModeActive"))
+
+        // Both wiring sites keep the every-zoom enable condition and their
+        // distinct trace sources.
+        let mainMenuSource = try sourceFile("Taption/UI/Release/EditorCanvasView+MainMenuWidgets.swift")
+        #expect(mainMenuSource.contains("isEditActionEnabled: isVideoLoaded || !editorSubtitles.isEmpty"))
+        #expect(mainMenuSource.contains(#"handleEditModeTogglePressed(source: "transport_pencil")"#))
+
+        let landscapeSource = try sourceFile(
+            "Taption/UI/Release/Landscape/EditMode/EditorCanvasView+LandscapeEditingFrames.swift"
+        )
+        #expect(landscapeSource.contains("isEditActionEnabled: isVideoLoaded || !editorSubtitles.isEmpty"))
+        #expect(landscapeSource.contains(#"handleEditModeTogglePressed(source: "landscape_transport_pencil")"#))
+    }
+
+    @Test func eraserMenuOffersBothDeletesWithAccessibilityAndLocalizedTitles() throws {
+        let source = try sourceFile("Taption/UI/Common/SharedEditorBottomMenuViews.swift")
+        let menuBody = try sourceSlice(
+            source,
+            from: "struct VideoTransportEraseMenuButton",
+            to: "struct BottomMenuTextLabel"
+        )
+        #expect(menuBody.contains(#"accessibilityIdentifier("button.video.erase")"#))
+        #expect(menuBody.contains(#"accessibilityIdentifier("button.video.erase.clip")"#))
+        #expect(menuBody.contains(#"accessibilityIdentifier("button.video.erase.subtitle")"#))
+        #expect(menuBody.contains("AppUIStrings.videoTransportEraserMenuTitle"))
+        #expect(menuBody.contains("AppUIStrings.eraserDeleteClipSegmentTitle"))
+        #expect(menuBody.contains("AppUIStrings.eraserDeleteSubtitleSegmentTitle"))
+        #expect(menuBody.contains("Button(role: .destructive, action: onDeleteClipSegment)"))
+        #expect(menuBody.contains("Button(role: .destructive, action: onDeleteSubtitleSegment)"))
+        #expect(menuBody.contains(".disabled(!isClipDeleteEnabled)"))
+        #expect(menuBody.contains(".disabled(!isSubtitleDeleteEnabled)"))
+    }
+
+    @Test func eraserActionsOnlyWireExistingDeleteCommands() throws {
+        let source = try sourceFile("Taption/UI/Release/EditorCanvasView+PlayheadEditCommands.swift")
+
+        let clipBody = try sourceSlice(
+            source,
+            from: "func performPlayheadEraseClip()",
+            to: "func performPlayheadEraseSubtitle()"
+        )
+        #expect(clipBody.contains("guard pendingSubtitleSplitDraft == nil else { return }"))
+        // Select the playhead-synced clip first, then reuse the focused
+        // deletion command from ContentViewModel+NLEClipDeletion.
+        try expect(
+            #"focusClipSliceEditTarget(playheadFrame: frame, source: "transport_eraser_clip")"#,
+            before: "onDeleteNLEClipFromVideoPlayer()",
+            in: clipBody
+        )
+
+        let subtitleBody = try sourceSlice(
+            source,
+            from: "func performPlayheadEraseSubtitle()",
+            to: "func handleNLEClipKeyboardCommand"
+        )
+        #expect(subtitleBody.contains("guard pendingSubtitleSplitDraft == nil else { return }"))
+        #expect(subtitleBody.contains("subtitleID(spanningPlayhead: frame)"))
+        #expect(subtitleBody.contains("requestSubtitleDelete("))
+        #expect(subtitleBody.contains("requiresSelection: false"))
+    }
+
+    @Test func bothTransportSurfacesWireEraserResolutionAndActions() throws {
+        for path in [
+            "Taption/UI/Release/EditorCanvasView+MainMenuWidgets.swift",
+            "Taption/UI/Release/Landscape/EditMode/EditorCanvasView+LandscapeEditingFrames.swift"
+        ] {
+            let source = try sourceFile(path)
+            #expect(
+                source.contains("isEraseClipActionEnabled: playheadEraseResolution.isClipDeleteEnabled"),
+                "Missing eraser clip availability wiring in \(path)"
+            )
+            #expect(
+                source.contains("isEraseSubtitleActionEnabled: playheadEraseResolution.isSubtitleDeleteEnabled"),
+                "Missing eraser subtitle availability wiring in \(path)"
+            )
+            #expect(
+                source.contains("onEraseClipSegment: performPlayheadEraseClip"),
+                "Missing eraser clip action wiring in \(path)"
+            )
+            #expect(
+                source.contains("onEraseSubtitleSegment: performPlayheadEraseSubtitle"),
+                "Missing eraser subtitle action wiring in \(path)"
+            )
+        }
+    }
+
+    private func sourceFile(_ relativePath: String) throws -> String {
+        let testFileURL = URL(fileURLWithPath: #filePath)
+        let iosRoot = testFileURL
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let sourceURL = iosRoot.appendingPathComponent(relativePath)
+        return try String(contentsOf: sourceURL, encoding: .utf8)
+    }
+
+    private func sourceSlice(_ source: String, from startToken: String, to endToken: String) throws -> String {
+        let start = try #require(source.range(of: startToken)?.lowerBound)
+        let end = try #require(source[start...].range(of: endToken)?.lowerBound)
+        return String(source[start..<end])
+    }
+
+    private func expect(_ earlier: String, before later: String, in source: String) throws {
+        let earlierRange = try #require(source.range(of: earlier))
+        let laterRange = try #require(source.range(of: later))
+        #expect(earlierRange.lowerBound < laterRange.lowerBound)
+    }
+}

@@ -109,6 +109,10 @@ struct BottomMenuBarView: View {
     var isEditActionEnabled: Bool = false
     var isEditModeActive: Bool = false
     var onToggleEditMode: (() -> Void)? = nil
+    var isEraseClipActionEnabled: Bool = false
+    var isEraseSubtitleActionEnabled: Bool = false
+    var onEraseClipSegment: (() -> Void)? = nil
+    var onEraseSubtitleSegment: (() -> Void)? = nil
     let onSaveSRT: () -> Void
     let onExportFCPXML: (FinalCutProjectExportVideoMode) -> Void
     let onExportLuma: () -> Void
@@ -167,6 +171,10 @@ struct BottomMenuBarView: View {
                     isEditActionEnabled: isEditActionEnabled,
                     isEditModeActive: isEditModeActive,
                     onToggleEditMode: onToggleEditMode,
+                    isEraseClipActionEnabled: isEraseClipActionEnabled,
+                    isEraseSubtitleActionEnabled: isEraseSubtitleActionEnabled,
+                    onEraseClipSegment: onEraseClipSegment,
+                    onEraseSubtitleSegment: onEraseSubtitleSegment,
                     onSaveSRT: onSaveSRT,
                     onExportFCPXML: onExportFCPXML,
                     onExportLuma: onExportLuma,
@@ -217,6 +225,10 @@ struct BottomMenuBarView: View {
                     isEditActionEnabled: isEditActionEnabled,
                     isEditModeActive: isEditModeActive,
                     onToggleEditMode: onToggleEditMode,
+                    isEraseClipActionEnabled: isEraseClipActionEnabled,
+                    isEraseSubtitleActionEnabled: isEraseSubtitleActionEnabled,
+                    onEraseClipSegment: onEraseClipSegment,
+                    onEraseSubtitleSegment: onEraseSubtitleSegment,
                     onSaveSRT: onSaveSRT,
                     onExportFCPXML: onExportFCPXML,
                     onExportLuma: onExportLuma,
@@ -956,12 +968,20 @@ struct FooterVideoTransportControlsView: View {
     var onSlice: () -> Void = {}
     var isSliceEnabled: Bool = false
     var onToggleSliceTarget: (() -> Void)? = nil
-    /// Owner (07-18, KEYBOARD_INPUT_SCENES.md): the pencil button right of
-    /// the scissors is the ONLY editing entry (with hardware F2) — tap to
-    /// edit the playhead segment, tap again to commit and exit.
+    /// Owner (07-18, KEYBOARD_INPUT_SCENES.md): the pencil button is the ONLY
+    /// editing entry (with hardware F2) — tap to edit the playhead segment,
+    /// tap again to commit and exit. Owner 2026-07-25: the pencil sits
+    /// immediately right of the play button in every mode.
     var isEditActionEnabled: Bool = false
     var isEditModeActive: Bool = false
     var onToggleEditMode: (() -> Void)? = nil
+    /// Owner 2026-07-25: eraser menu right of the scissors — two destructive
+    /// actions that only wire the existing playhead-target delete commands
+    /// (clip segment / subtitle segment); no new deletion logic.
+    var isEraseClipActionEnabled: Bool = false
+    var isEraseSubtitleActionEnabled: Bool = false
+    var onEraseClipSegment: (() -> Void)? = nil
+    var onEraseSubtitleSegment: (() -> Void)? = nil
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
@@ -1010,18 +1030,15 @@ struct FooterVideoTransportControlsView: View {
                 longPressToggle: onToggleSliceTarget,
                 action: onSlice
             )
-            VideoTransportButton(
-                title: "✎",
-                symbolName: "pencil",
-                accessibilityID: "button.video.editSubtitle",
-                isEnabled: isEditActionEnabled,
-                accentColor: editorInterfaceSettings.palette.accentAlert,
-                showsAccent: isEditModeActive,
+            VideoTransportEraseMenuButton(
+                isClipDeleteEnabled: isEraseClipActionEnabled,
+                isSubtitleDeleteEnabled: isEraseSubtitleActionEnabled,
                 compact: compact,
                 size: size ?? (compact ? 30 : 32),
                 iconFontSize: iconFontSize,
-                iconScale: 0.66,
-                action: { onToggleEditMode?() }
+                iconScale: 0.64,
+                onDeleteClipSegment: { onEraseClipSegment?() },
+                onDeleteSubtitleSegment: { onEraseSubtitleSegment?() }
             )
             VideoTransportButton(
                 title: isPlaying ? "||" : "▶",
@@ -1037,6 +1054,19 @@ struct FooterVideoTransportControlsView: View {
                 iconFontSize: iconFontSize,
                 iconScale: 0.70,
                 action: onTogglePlayback
+            )
+            VideoTransportButton(
+                title: "✎",
+                symbolName: "pencil",
+                accessibilityID: "button.video.editSubtitle",
+                isEnabled: isEditActionEnabled,
+                accentColor: editorInterfaceSettings.palette.accentAlert,
+                showsAccent: isEditModeActive,
+                compact: compact,
+                size: size ?? (compact ? 30 : 32),
+                iconFontSize: iconFontSize,
+                iconScale: 0.66,
+                action: { onToggleEditMode?() }
             )
             VideoTransportButton(
                 title: "I",
@@ -1279,6 +1309,82 @@ struct VideoTransportButton: View {
                 return accentColor.opacity(0.45)
             }
         }
+        if editorInterfaceSettings.whiteModeEnabled {
+            return isEnabled
+                ? editorInterfaceSettings.palette.primaryText
+                : editorInterfaceSettings.palette.mutedText.opacity(0.55)
+        }
+        return isEnabled ? Color.white : Color.white.opacity(0.38)
+    }
+
+    private var strokeColor: Color {
+        if editorInterfaceSettings.whiteModeEnabled {
+            return editorInterfaceSettings.palette.border.opacity(isEnabled ? 0.82 : 0.48)
+        }
+        return Color.white.opacity(isEnabled ? 0.16 : 0.08)
+    }
+}
+
+/// Owner 2026-07-25: transport eraser menu, placed immediately right of the
+/// scissors. A tap opens a two-action menu — delete the clip segment or the
+/// subtitle segment at the playhead — following the bottom bar's existing
+/// `Menu` convention (project / FCPXML menus) rather than a hidden long-press
+/// mode toggle, because both actions are destructive one-shots. The actions
+/// only wire the existing delete commands; no new deletion logic lives here.
+struct VideoTransportEraseMenuButton: View {
+    let isClipDeleteEnabled: Bool
+    let isSubtitleDeleteEnabled: Bool
+    let compact: Bool
+    let size: CGFloat
+    let iconFontSize: CGFloat
+    var iconScale: CGFloat = 1
+    let onDeleteClipSegment: () -> Void
+    let onDeleteSubtitleSegment: () -> Void
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.appUILocalization) private var appUILocalization
+
+    private var isEnabled: Bool {
+        isClipDeleteEnabled || isSubtitleDeleteEnabled
+    }
+
+    var body: some View {
+        Menu {
+            Button(role: .destructive, action: onDeleteClipSegment) {
+                Label(
+                    appUILocalization.text(AppUIStrings.eraserDeleteClipSegmentTitle),
+                    systemImage: "film"
+                )
+            }
+            .disabled(!isClipDeleteEnabled)
+            .accessibilityIdentifier("button.video.erase.clip")
+
+            Button(role: .destructive, action: onDeleteSubtitleSegment) {
+                Label(
+                    appUILocalization.text(AppUIStrings.eraserDeleteSubtitleSegmentTitle),
+                    systemImage: "captions.bubble"
+                )
+            }
+            .disabled(!isSubtitleDeleteEnabled)
+            .accessibilityIdentifier("button.video.erase.subtitle")
+        } label: {
+            Image(systemName: "eraser")
+                .font(.system(size: iconFontSize * iconScale, weight: .semibold))
+                .foregroundStyle(iconColor)
+                .frame(width: size, height: size)
+                .contentShape(Rectangle())
+                .overlay(
+                    RoundedRectangle(cornerRadius: min(12, size * 0.28), style: .continuous)
+                        .stroke(strokeColor, lineWidth: 1)
+                )
+        }
+        .disabled(!isEnabled)
+        .accessibilityLabel(appUILocalization.text(AppUIStrings.videoTransportEraserMenuTitle))
+        .accessibilityIdentifier("button.video.erase")
+    }
+
+    // Mirror VideoTransportButton's non-accent enabled/disabled styling so the
+    // eraser reads as part of the same transport row.
+    private var iconColor: Color {
         if editorInterfaceSettings.whiteModeEnabled {
             return isEnabled
                 ? editorInterfaceSettings.palette.primaryText
