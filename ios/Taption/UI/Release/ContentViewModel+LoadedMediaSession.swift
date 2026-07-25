@@ -225,12 +225,37 @@ extension ContentViewModel {
             metadataLoadTask?.cancel()
             cancelBackgroundCutBoundaryDetection(reason: "metadata_load_started")
             cancelSpeakerDiarization(reason: "metadata_load_started")
-            metadataLoadTask = Task { [weak self] in
-                try? await Task.sleep(nanoseconds: VideoPreviewPerformancePolicy.deferredMetadataLoadDelayNanoseconds)
+            let deferredDelayNanoseconds = VideoPreviewPerformancePolicy.deferredMetadataLoadDelayNanoseconds
+            // Detached on purpose: with SWIFT_DEFAULT_ACTOR_ISOLATION=MainActor
+            // the previous inherited-context `Task` kept the whole serial
+            // metadata sweep — every sequential AVFoundation await plus the
+            // synchronous AVAssetReader timecode scan — resuming on the main
+            // actor, where a busy media open queues each resumption behind UI
+            // work (build-538 photos open: an 11.6 s log gap between
+            // `photo_video_loaded` and `cut_boundary_candidate_store_updated`).
+            // Two phases: the timeline-critical core (duration/fps/resolution —
+            // exact, from the same AVFoundation properties as before) applies
+            // as soon as it arrives; the display-only supplement (codec/audio/
+            // camera/timecode details) lands afterwards without blocking the
+            // timeline. Each phase logs `media_metadata_load_stage` rows so the
+            // next device log names the dominant stage.
+            metadataLoadTask = Task.detached(priority: .userInitiated) { [weak self] in
+                try? await Task.sleep(nanoseconds: deferredDelayNanoseconds)
                 guard !Task.isCancelled else { return }
-                let metadata = await VideoFileMetadata.load(from: asset)
-                await MainActor.run {
+                let coreStartedAt = ProcessInfo.processInfo.systemUptime
+                let core = await VideoFileMetadata.loadCore(from: asset)
+                let coreElapsedMilliseconds = Self.mediaMetadataElapsedMilliseconds(since: coreStartedAt)
+                guard !Task.isCancelled else { return }
+                let metadata = core.metadata
+                await MainActor.run { [weak self] in
                     guard let self, self.metadataRequestID == requestID else { return }
+                    self.logMediaMetadataLoadStages(
+                        core.timings,
+                        phase: "core",
+                        phaseElapsedMilliseconds: coreElapsedMilliseconds,
+                        deferredDelayMilliseconds: Int(deferredDelayNanoseconds / 1_000_000),
+                        sourceName: sourceName
+                    )
                     self.applyVideoMetadata(metadata, sourceName: sourceName)
                     // Owner directive (2026-07): do NOT auto-run cut-boundary
                     // ("클립 분석") detection on load. The low-resolution prescan is
@@ -238,6 +263,30 @@ extension ContentViewModel {
                     // attach loads the waveform and keeps any persisted cut markers.
                     // (The prescan helper is retained for the explicit/device-test
                     // callers; it is simply no longer invoked from the load path.)
+                }
+                guard !Task.isCancelled else { return }
+                let supplementStartedAt = ProcessInfo.processInfo.systemUptime
+                let supplement = await VideoFileMetadata.loadSupplement(
+                    from: asset,
+                    fps: metadata.fps,
+                    hasVideoTrack: core.hasVideoTrack
+                )
+                let supplementElapsedMilliseconds = Self.mediaMetadataElapsedMilliseconds(since: supplementStartedAt)
+                guard !Task.isCancelled else { return }
+                await MainActor.run { [weak self] in
+                    guard let self, self.metadataRequestID == requestID else { return }
+                    self.logMediaMetadataLoadStages(
+                        supplement.timings,
+                        phase: "supplement",
+                        phaseElapsedMilliseconds: supplementElapsedMilliseconds,
+                        deferredDelayMilliseconds: 0,
+                        sourceName: sourceName
+                    )
+                    self.applyVideoMetadataDetails(
+                        supplement.details,
+                        sourceTimecode: supplement.sourceTimecode,
+                        sourceName: sourceName
+                    )
                 }
             }
         }

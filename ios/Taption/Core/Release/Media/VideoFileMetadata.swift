@@ -136,7 +136,37 @@ nonisolated struct VideoSourceTimecode: Equatable, Sendable {
     }
 }
 
-struct VideoFileMetadata: Equatable {
+/// Per-stage wall-clock timing for one `VideoFileMetadata` staged load.
+/// Emitted through the `media_metadata_load_stage` automation event so a
+/// device log can name the exact AVFoundation call that dominates a slow
+/// media open (build-538 photos open: an 11.6 s uninstrumented gap).
+nonisolated struct VideoFileMetadataStageTiming: Equatable, Sendable {
+    let stage: String
+    let elapsedMilliseconds: Int
+}
+
+/// Stage-1 ("core") result: the only values the timeline grid needs.
+/// `metadata.details` is `.empty` and `sourceTimecode` is `nil` until the
+/// supplement load lands.
+nonisolated struct VideoFileCoreMetadataLoadResult {
+    let metadata: VideoFileMetadata
+    let hasVideoTrack: Bool
+    let timings: [VideoFileMetadataStageTiming]
+}
+
+/// Stage-2 ("supplement") result: display/log-only extended metadata.
+nonisolated struct VideoFileSupplementalMetadataLoadResult {
+    let details: VideoFileExtendedMetadata
+    let sourceTimecode: VideoSourceTimecode?
+    let timings: [VideoFileMetadataStageTiming]
+}
+
+// `nonisolated` on purpose (matches the sibling types above): the project
+// builds with SWIFT_DEFAULT_ACTOR_ISOLATION=MainActor, which used to pin this
+// whole serial metadata sweep — every AVFoundation await resumption plus the
+// synchronous AVAssetReader timecode scan below — onto the main actor. Media
+// opens run it from a detached task now; nothing here touches UI state.
+nonisolated struct VideoFileMetadata: Equatable {
     let duration: TimeInterval
     let fps: Double
     let resolution: CGSize
@@ -156,16 +186,98 @@ struct VideoFileMetadata: Equatable {
         return await load(from: asset)
     }
 
+    /// Combined load, now composed from the two staged loads. Output is
+    /// byte-identical to the historical monolithic implementation: the same
+    /// AVFoundation properties feed the same math in the same fallback order.
     static func load(from asset: AVAsset) async -> VideoFileMetadata {
-        let sourceURL = (asset as? AVURLAsset)?.url
-        let loaded = try? await asset.load(.duration, .commonMetadata, .availableMetadataFormats, .tracks)
+        let core = await loadCore(from: asset)
+        let supplement = await loadSupplement(
+            from: asset,
+            fps: core.metadata.fps,
+            hasVideoTrack: core.hasVideoTrack
+        )
+        return VideoFileMetadata(
+            duration: core.metadata.duration,
+            fps: core.metadata.fps,
+            resolution: core.metadata.resolution,
+            details: supplement.details,
+            sourceTimecode: supplement.sourceTimecode
+        )
+    }
+
+    /// Stage 1 — timeline-critical values only (duration, fps, resolution).
+    /// EXACT, never an estimate: duration and nominal frame rate come from the
+    /// same AVFoundation properties the combined `load` always used, so
+    /// frame-identity consumers (`FrameClockSync.frameCount`, NLE clip
+    /// `mediaFrameCount`, `NLEWaveformSourceIdentity`, subtitle/clip frame
+    /// sidecars) observe identical numbers — the split only moves the
+    /// display-oriented metadata off the timeline's critical path.
+    static func loadCore(from asset: AVAsset) async -> VideoFileCoreMetadataLoadResult {
+        var timings: [VideoFileMetadataStageTiming] = []
+        var stageStartedAt = ProcessInfo.processInfo.systemUptime
+        let loaded = try? await asset.load(.duration, .tracks)
+        appendStageTiming("core_asset_properties", since: &stageStartedAt, into: &timings)
         let durationValue = loaded?.0 ?? .zero
         let duration = max(FrameTimeQuantizer.seconds(from: durationValue), 0)
-        let commonMetadata = loaded?.1 ?? []
-        let availableMetadataFormats = loaded?.2 ?? []
+        let videoTracks = (loaded?.1 ?? []).filter { $0.mediaType == .video }
+
+        guard let track = videoTracks.first else {
+            return VideoFileCoreMetadataLoadResult(
+                metadata: VideoFileMetadata(
+                    duration: duration,
+                    fps: 30,
+                    resolution: .zero,
+                    details: .empty,
+                    sourceTimecode: nil
+                ),
+                hasVideoTrack: false,
+                timings: timings
+            )
+        }
+
+        let trackLoaded = try? await track.load(.naturalSize, .preferredTransform, .nominalFrameRate)
+        appendStageTiming("core_video_track_properties", since: &stageStartedAt, into: &timings)
+        let naturalSize = trackLoaded?.0 ?? .zero
+        let preferredTransform = trackLoaded?.1 ?? .identity
+        let nominalFrameRate = trackLoaded?.2 ?? 30
+        let fps = max(Double(nominalFrameRate), 1)
+        let transformedSize = naturalSize.applying(preferredTransform)
+        return VideoFileCoreMetadataLoadResult(
+            metadata: VideoFileMetadata(
+                duration: duration,
+                fps: fps,
+                resolution: CGSize(
+                    width: abs(transformedSize.width),
+                    height: abs(transformedSize.height)
+                ),
+                details: .empty,
+                sourceTimecode: nil
+            ),
+            hasVideoTrack: true,
+            timings: timings
+        )
+    }
+
+    /// Stage 2 — display/log-only extended metadata (container, codec, audio
+    /// summary, camera/location, recorded dates, source timecode). Runs the
+    /// exact code the combined `load` always ran, just off the timeline's
+    /// critical path. `fps`/`hasVideoTrack` come from the stage-1 result so
+    /// timecode parsing sees the same frame rate as before the split.
+    static func loadSupplement(
+        from asset: AVAsset,
+        fps: Double,
+        hasVideoTrack: Bool
+    ) async -> VideoFileSupplementalMetadataLoadResult {
+        var timings: [VideoFileMetadataStageTiming] = []
+        var stageStartedAt = ProcessInfo.processInfo.systemUptime
+        let sourceURL = (asset as? AVURLAsset)?.url
+        let loaded = try? await asset.load(.commonMetadata, .availableMetadataFormats, .tracks)
+        let commonMetadata = loaded?.0 ?? []
+        let availableMetadataFormats = loaded?.1 ?? []
         let formatMetadata = await metadataItems(for: availableMetadataFormats, in: asset)
         let assetMetadata = commonMetadata + formatMetadata
-        let assetTracks = loaded?.3 ?? []
+        appendStageTiming("supplement_metadata_items", since: &stageStartedAt, into: &timings)
+        let assetTracks = loaded?.2 ?? []
         let videoTracks = assetTracks.filter { $0.mediaType == .video }
         let audioTracks = assetTracks.filter { $0.mediaType == .audio }
         let details = await loadDetails(
@@ -174,25 +286,16 @@ struct VideoFileMetadata: Equatable {
             sourceURL: sourceURL,
             assetMetadata: assetMetadata
         )
+        appendStageTiming("supplement_details", since: &stageStartedAt, into: &timings)
 
-        guard let track = videoTracks.first else {
-            return VideoFileMetadata(
-                duration: duration,
-                fps: 30,
-                resolution: .zero,
+        guard hasVideoTrack else {
+            return VideoFileSupplementalMetadataLoadResult(
                 details: details,
-                sourceTimecode: nil
+                sourceTimecode: nil,
+                timings: timings
             )
         }
 
-        let trackLoaded = try? await track.load(.naturalSize, .preferredTransform, .nominalFrameRate)
-        let naturalSize = trackLoaded?.0 ?? .zero
-        let preferredTransform = trackLoaded?.1 ?? .identity
-        let nominalFrameRate = trackLoaded?.2 ?? 30
-        let fps = max(Double(nominalFrameRate), 1)
-        let transformedSize = naturalSize.applying(preferredTransform)
-        let width = abs(transformedSize.width)
-        let height = abs(transformedSize.height)
         let metadataSourceTimecode = await sourceTimecode(from: assetMetadata, fps: fps)
         let trackSourceTimecode: VideoSourceTimecode?
         if metadataSourceTimecode == nil {
@@ -204,14 +307,27 @@ struct VideoFileMetadata: Equatable {
         } else {
             trackSourceTimecode = nil
         }
-
-        return VideoFileMetadata(
-            duration: duration,
-            fps: fps,
-            resolution: CGSize(width: width, height: height),
+        appendStageTiming("supplement_source_timecode", since: &stageStartedAt, into: &timings)
+        return VideoFileSupplementalMetadataLoadResult(
             details: details,
-            sourceTimecode: metadataSourceTimecode ?? trackSourceTimecode
+            sourceTimecode: metadataSourceTimecode ?? trackSourceTimecode,
+            timings: timings
         )
+    }
+
+    private static func appendStageTiming(
+        _ stage: String,
+        since stageStartedAt: inout TimeInterval,
+        into timings: inout [VideoFileMetadataStageTiming]
+    ) {
+        let now = ProcessInfo.processInfo.systemUptime
+        timings.append(
+            VideoFileMetadataStageTiming(
+                stage: stage,
+                elapsedMilliseconds: max(0, Int(((now - stageStartedAt) * 1000).rounded()))
+            )
+        )
+        stageStartedAt = now
     }
 
     private static func loadDetails(
@@ -837,7 +953,10 @@ struct VideoFileMetadata: Equatable {
         return tokens
     }
 
-    private static let metadataDateFormatter: DateFormatter = {
+    // Read-only after creation; NSDateFormatter is documented thread-safe on
+    // iOS 7+ / macOS 10.9+, so cross-executor reads are fine now that the
+    // enclosing type is `nonisolated`.
+    nonisolated(unsafe) private static let metadataDateFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd HH:mm:ss Z"
@@ -845,7 +964,7 @@ struct VideoFileMetadata: Equatable {
     }()
 }
 
-private enum MetadataTagKind {
+private nonisolated enum MetadataTagKind {
     case creationDate
     case location
     case make
@@ -855,7 +974,7 @@ private enum MetadataTagKind {
     case timecode
 }
 
-private struct AudioTrackDetails {
+private nonisolated struct AudioTrackDetails {
     var summary: String
     var format: String?
     var sampleRate: Double?
@@ -880,7 +999,7 @@ private struct AudioTrackDetails {
     }
 }
 
-private struct FileTimestampDetails {
+private nonisolated struct FileTimestampDetails {
     var modified: String?
     var created: String?
     var imported: String?

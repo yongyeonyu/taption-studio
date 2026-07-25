@@ -76,6 +76,74 @@ extension ContentViewModel {
             prewarmLoadedProjectEditingRuntime(source: "media_metadata_apply")
         }
 
+        /// Phase-2 apply for the staged metadata load: patches the display-only
+        /// extended metadata (video-info popup fields, codec label, source
+        /// timecode) into the already-presented timeline state. Never touches
+        /// duration/fps/totalFrames — those applied exactly in phase 1, so
+        /// frame identity (NLE clip `mediaFrameCount`, waveform identity,
+        /// frame sidecars) is untouched by this late arrival.
+        func applyVideoMetadataDetails(
+            _ details: VideoFileExtendedMetadata,
+            sourceTimecode: VideoSourceTimecode?,
+            sourceName: String
+        ) {
+            var updatedState = videoState
+            updatedState.details = details
+            updatedState.sourceTimecode = sourceTimecode
+            videoState = updatedState
+            logAutomation(
+                "media_codec_route_diagnostic",
+                fields: Self.appendingCodecRouteAutomationFields(
+                    to: [
+                        "status": .string("ok"),
+                        "source": .string("video_metadata_details"),
+                        "source_codec": .string(details.codec ?? AppUIStrings.videoInfoUnknownValue),
+                        "source_name": .string(sourceName)
+                    ],
+                    sourceCodecLabel: details.codec
+                )
+            )
+        }
+
+        /// One `media_metadata_load_stage` row per staged-load stage plus a
+        /// `<phase>_total` summary row (total includes executor hops around the
+        /// load, so `total - sum(stages)` exposes scheduling latency).
+        func logMediaMetadataLoadStages(
+            _ timings: [VideoFileMetadataStageTiming],
+            phase: String,
+            phaseElapsedMilliseconds: Int,
+            deferredDelayMilliseconds: Int,
+            sourceName: String
+        ) {
+            for timing in timings {
+                logAutomation(
+                    "media_metadata_load_stage",
+                    fields: [
+                        "stage": .string(timing.stage),
+                        "phase": .string(phase),
+                        "elapsed_ms": .int(timing.elapsedMilliseconds),
+                        "source_name": .string(sourceName),
+                        "status": .string("ok")
+                    ]
+                )
+            }
+            logAutomation(
+                "media_metadata_load_stage",
+                fields: [
+                    "stage": .string("\(phase)_total"),
+                    "phase": .string(phase),
+                    "elapsed_ms": .int(phaseElapsedMilliseconds),
+                    "deferred_delay_ms": .int(deferredDelayMilliseconds),
+                    "source_name": .string(sourceName),
+                    "status": .string("ok")
+                ]
+            )
+        }
+
+        nonisolated static func mediaMetadataElapsedMilliseconds(since startedAt: TimeInterval) -> Int {
+            max(0, Int(((ProcessInfo.processInfo.systemUptime - startedAt) * 1000).rounded()))
+        }
+
         func applyProjectTimelineMetadata(_ mappedFields: AISSProjectMappedFields) {
             cancelBackgroundCutBoundaryDetection(reason: "project_timeline_metadata")
             let fps = FrameClockSync.normalizeFPS(mappedFields.primaryFPS)
