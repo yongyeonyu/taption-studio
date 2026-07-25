@@ -410,4 +410,42 @@ struct NLESourceSubtitleRecognitionSchedulerTests {
         #expect(resolved[0].entry.text == "수정본")
         #expect(resolved[0].provenance == .revised)
     }
+
+    @Test("An emptied overlay overwrites its persisted asset so cleared edits stay cleared")
+    func emptiedOverlayOverwritesPersistedAsset() async throws {
+        let projectURL = try Self.makeProjectURL()
+        let rawEntry = NLESourceSubtitleEntry(
+            startFrame: 30,
+            endFrame: 60,
+            text: "원본",
+            origin: .importedFile
+        )
+        let edited = NLESourceSubtitleOverlay().applyingEdit(rawEntry.updatingText("수정본"))
+        #expect(
+            AISSProjectSourceSubtitleAssetStore.save(
+                overlay: edited,
+                sourceKey: Self.sourceKey,
+                projectURL: projectURL
+            )
+        )
+        // The user reverts every edit: the EMPTY overlay must land on disk in
+        // place of the old asset (the save-path loop persists empty overlays
+        // whenever a previous asset exists).
+        #expect(
+            AISSProjectSourceSubtitleAssetStore.save(
+                overlay: .empty,
+                sourceKey: Self.sourceKey,
+                projectURL: projectURL
+            )
+        )
+        let outcome = AISSProjectSourceSubtitleAssetStore.restoreOverlay(
+            projectURL: projectURL,
+            sourceKey: Self.sourceKey
+        )
+        guard case .restored(let restored) = outcome else {
+            Issue.record("expected restored overlay, got \(outcome)")
+            return
+        }
+        #expect(restored.isEmpty)
+    }
 }

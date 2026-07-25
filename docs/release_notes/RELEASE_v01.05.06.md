@@ -1,8 +1,41 @@
-# Taption 01.05.05 (537)
+# Taption 01.05.06 (538)
 
-- Release app version: `01.05.05`
-- Document version: `01.05.05-ios`
-- App build number: `537`
+- Release app version: `01.05.06`
+- Document version: `01.05.06-ios`
+- App build number: `538`
+
+## Source-domain subtitles go live for new projects
+
+- Projects created from now on carry a structure marker; for them the
+  timeline subtitle lane is a pure projection of source-domain subtitles
+  through the clip list. Lengthening a clip brings back the text an earlier
+  cut removed, and an entry the user edited keeps the edit while untouched
+  spans show the source. Legacy projects are unchanged.
+- A subtitle file the user opened is the truth for the ranges it covers;
+  automatic recognition fills only what the file left uncovered, runs
+  visible ranges first, and continues through the remainder during idle time,
+  yielding to touch and pausing under thermal pressure, low power or
+  backgrounding. An interrupted pass resumes without re-transcribing a frame.
+- Domains and overlays persist in the project bundle with the same staged,
+  fail-closed asset contract the waveform uses, and hydrate in the background
+  at open.
+- Every subtitle edit converts to source-frame overlay revisions through one
+  seam — text, timing, split, merge, delete, add and speaker — and undo
+  restores the overlay tables before reprojecting, landing on identical
+  values.
+
+## The playhead grip rises on an exact boundary
+
+- With the playhead exactly on a clip boundary — where the boundary-jump
+  buttons place it — the red grip refused to rise: clip actions tested the
+  strict interior of a clip, so the exact boundary frame failed and the
+  delete-arm branch was unreachable. Availability now also accepts a joinable
+  boundary frame equal to the playhead frame, radius zero.
+- The merge-X hit carve-out was proven innocent by geometry: the carved
+  rectangle and the grip's touch rectangle sit 31 points apart on normal
+  layouts and only intersect on compact ones, where the carve is correct.
+- Touch routing now logs once per gesture with the availability flags, so a
+  silent failure can be classified from a device log.
 
 ## A 240Hz interaction budget
 
