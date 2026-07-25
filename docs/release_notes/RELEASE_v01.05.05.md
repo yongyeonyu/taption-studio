@@ -1,8 +1,55 @@
-# Taption 01.05.04 (536)
+# Taption 01.05.05 (537)
 
-- Release app version: `01.05.04`
-- Document version: `01.05.04-ios`
-- App build number: `536`
+- Release app version: `01.05.05`
+- Document version: `01.05.05-ios`
+- App build number: `537`
+
+## A 240Hz interaction budget
+
+- The drag frame budget is now `max(240Hz target, display rate)` rather than
+  the display rate alone. Deriving it from the panel would return 8.333ms on a
+  120Hz iPad and lose the tightening on the only hardware that matters, so the
+  explicit target sets the floor and a faster panel may only tighten it.
+- Logs carry the budget source and target, so a row proves its own derivation.
+  A separate display-frame figure remains for gates that mean the panel could
+  not present in time.
+
+## Drawing no longer pauses mid-gesture
+
+- Lifting one finger of a two-finger gesture reset the mode and re-ran initial
+  arbitration on a sequence already under way. That branch emits no visual
+  callback, so the timeline stopped drawing for up to 0.18s while the finger
+  kept moving — matching the 155ms gap measured on device.
+- Continuation now resolves at 1.5pt of real movement and the time-based
+  automatic playhead lock is gone, which also stops a resting finger from
+  grabbing the playhead as a pinch ends. Two-finger arbitration is unchanged.
+- Intent locking reads the furthest coalesced sample instead of only the last
+  actual touch, so the same physical gesture locks one delivery cycle earlier.
+- A main-actor stall probe, armed only during a gesture, attributes each
+  blocked run-loop pass to an instrumented scope or reports it unattributed
+  rather than blaming a neighbour.
+
+## The merge X stays on its own boundary
+
+- Editing one clip removed the X from unrelated boundaries. The display gate
+  identified a boundary by its timeline frame, which any earlier ripple moves,
+  and hid the control when the lists disagreed for a single render pass. It
+  now joins on clip identity and defers to the planner when it cannot decide.
+- The cut-lineage fallback compares lineage roots instead of raw name
+  prefixes, so cutting the same clip twice no longer makes a contiguous seam
+  ineligible.
+
+## Source-domain subtitles (foundation)
+
+- Subtitles gain the split the waveform already has: raw entries in source
+  frames with persistent identity, plus an overlay of user revisions. An
+  entry the user edited keeps the edit; an untouched span shows the source, so
+  lengthening a clip can bring back text an earlier cut removed.
+- The domain records which ranges have been recognized, so an absence inside a
+  covered range means silence while an absence outside it means not yet
+  transcribed.
+- This release adds the layer and its projection rules only; no user-visible
+  behaviour changes yet.
 
 ## Editing decodes the waveform at most once per source
 
