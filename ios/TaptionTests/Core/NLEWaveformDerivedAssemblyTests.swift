@@ -1131,6 +1131,268 @@ struct NLEWaveformDerivedAssemblyTests {
         })
     }
 
+    // MARK: - Full-source producer fill (owner-confirmed structure)
+
+    /// The 01.05.03/535 residual stall: a trailing extend reaches source media
+    /// outside promoted coverage (`source_peaks_missing`) and used to pay a
+    /// full composition re-decode. With the full-source peaks asset persisted
+    /// in the project bundle, the same extend restores the producer from disk
+    /// and assembles — zero decode.
+    @MainActor @Test func fullSourceBundleAssetServesOutOfCoverageExtendWithoutDecode() async throws {
+        let context = try ModelContext()
+        defer { context.cleanUp() }
+        let model = context.model
+        let fullPeaks = Self.makeSourcePeaks()
+
+        // Producer store only covers the previously trimmed range 0..<700.
+        let partial = try Self.makeSourceDomain(
+            peaks: fullPeaks.enumerated().map { $0.offset < 700 ? $0.element : 0 },
+            coveredRanges: [0..<700]
+        )
+        model.nleWaveformSourcePeakStore.promote(partial, for: context.sourceKey)
+
+        // The saved project bundle holds the FULL source peaks.
+        let projectURL = context.root.appendingPathComponent("FullSource.fcpxml")
+        let fullDomain = try Self.makeSourceDomain(peaks: fullPeaks)
+        #expect(
+            AISSProjectSourceWaveformPeakAssetStore.save(
+                domain: fullDomain,
+                sourceKey: context.sourceKey,
+                projectURL: projectURL
+            )
+        )
+        model.loadedAISSProjectURL = projectURL
+        context.recorder2.reset()
+
+        // Trailing extend to the whole source (openClips span all 300 frames):
+        // peaks 0..<1000 are requested, 700..<1000 are out of coverage.
+        model.reloadWaveformAndSpeechRegionsForNLEMultisourceComposition(
+            reason: "clip_adjust",
+            cacheKey: context.openKey
+        )
+
+        try await context.waitForEvent { event, _ in
+            event == "nle_waveform_full_source_recovery_completed"
+        }
+        #expect(model.waveformPeaks == fullPeaks)
+        #expect(context.recorder2.contains { event, fields in
+            event == "project_waveform_source_peak_asset_restored"
+                && fields["status"] == .string("ok")
+        })
+        #expect(context.recorder2.contains { event, fields in
+            event == "nle_multisource_waveform_derived_assembly_applied"
+                && fields["peak_count"] == .int(1_000)
+        })
+        // No decode of any kind was scheduled.
+        #expect(!context.recorder2.contains { event, _ in
+            event == "nle_waveform_full_source_extraction_started"
+        })
+        #expect(!context.recorder2.contains { event, _ in
+            event == "nle_multisource_waveform_reload_requested"
+        })
+        #expect(!context.recorder2.contains { event, _ in
+            event == "waveform_load_started"
+        })
+    }
+
+    /// No bundle asset yet: the fill decodes the WHOLE SOURCE exactly once,
+    /// promotes it fully covered, assembles the timeline from it, and persists
+    /// the bundle asset — making that decode the project's last.
+    @MainActor @Test func fullSourceExtractionFillsProducerOnceAndPersistsBundleAsset() async throws {
+        let fullPeaks = Self.makeSourcePeaks()
+        let stubbedLoader: @MainActor @Sendable (WaveformAsyncAssetLoadRequest)
+            -> Task<WaveformAsyncLoadResult, Never> = { request in
+            Task {
+                WaveformAsyncLoader.makeResult(
+                    requestID: request.requestID,
+                    sourceID: request.sourceID,
+                    durationHint: request.durationHint,
+                    fps: request.fps,
+                    waveform: WaveformPeakResult(waveform: fullPeaks, duration: 10),
+                    elapsedMilliseconds: 7
+                )
+            }
+        }
+        let context = try ModelContext(waveformAssetLoader: stubbedLoader)
+        defer { context.cleanUp() }
+        let model = context.model
+
+        let partial = try Self.makeSourceDomain(
+            peaks: fullPeaks.enumerated().map { $0.offset < 700 ? $0.element : 0 },
+            coveredRanges: [0..<700]
+        )
+        model.nleWaveformSourcePeakStore.promote(partial, for: context.sourceKey)
+        let projectURL = context.root.appendingPathComponent("FullSourceExtract.fcpxml")
+        model.loadedAISSProjectURL = projectURL
+        context.recorder2.reset()
+
+        model.reloadWaveformAndSpeechRegionsForNLEMultisourceComposition(
+            reason: "clip_adjust",
+            cacheKey: context.openKey
+        )
+
+        try await context.waitForEvent { event, _ in
+            event == "nle_waveform_full_source_recovery_completed"
+        }
+        #expect(model.waveformPeaks == fullPeaks)
+        #expect(context.recorder2.contains { event, _ in
+            event == "nle_waveform_full_source_extraction_started"
+        })
+        #expect(context.recorder2.contains { event, fields in
+            event == "nle_waveform_source_peaks_promoted"
+                && fields["domain"] == .string("full_source")
+                && fields["fully_covered"] == .bool(true)
+        })
+        // The producer now answers the whole source.
+        let resident = try #require(
+            model.nleWaveformSourcePeakStore.domain(for: context.sourceKey)
+        )
+        #expect(resident.isFullyCovered)
+
+        // The bundle asset lands asynchronously and restores fully covered.
+        try await context.waitForEvent { event, fields in
+            event == "project_waveform_source_peak_asset_saved"
+                && fields["saved"] == .bool(true)
+        }
+        let outcome = AISSProjectSourceWaveformPeakAssetStore.restore(
+            projectURL: projectURL,
+            sourceKey: context.sourceKey
+        )
+        guard case .restored(let restoredDomain) = outcome else {
+            Issue.record("expected restored bundle asset, got \(outcome)")
+            return
+        }
+        #expect(restoredDomain.isFullyCovered)
+        #expect(restoredDomain.peaks == fullPeaks)
+    }
+
+    /// An unpromotable fill (empty decode) must fall back to the classic
+    /// composition extraction — with recovery disabled so it cannot loop.
+    @MainActor @Test func fullSourceRecoveryFailureFallsBackToCompositionExtraction() async throws {
+        let stubbedLoader: @MainActor @Sendable (WaveformAsyncAssetLoadRequest)
+            -> Task<WaveformAsyncLoadResult, Never> = { request in
+            Task {
+                WaveformAsyncLoader.makeResult(
+                    requestID: request.requestID,
+                    sourceID: request.sourceID,
+                    durationHint: request.durationHint,
+                    fps: request.fps,
+                    waveform: WaveformPeakResult(waveform: [], duration: 0),
+                    elapsedMilliseconds: 1
+                )
+            }
+        }
+        let context = try ModelContext(waveformAssetLoader: stubbedLoader)
+        defer { context.cleanUp() }
+        let model = context.model
+        let fullPeaks = Self.makeSourcePeaks()
+
+        let partial = try Self.makeSourceDomain(
+            peaks: fullPeaks.enumerated().map { $0.offset < 700 ? $0.element : 0 },
+            coveredRanges: [0..<700]
+        )
+        model.nleWaveformSourcePeakStore.promote(partial, for: context.sourceKey)
+        context.recorder2.reset()
+
+        model.reloadWaveformAndSpeechRegionsForNLEMultisourceComposition(
+            reason: "clip_adjust",
+            cacheKey: context.openKey
+        )
+
+        try await context.waitForEvent { event, fields in
+            event == "nle_waveform_full_source_recovery_fallback"
+                && fields["status"] == .string("composition_extraction_fallback")
+        }
+        try await context.waitForEvent { event, _ in
+            event == "nle_multisource_waveform_reload_requested"
+        }
+    }
+
+    /// The last `source_identity_missing` emission point: with NO clips at all,
+    /// the direct promotion previously used the file identity only, so a
+    /// Photos (`ph://`) selected video produced no identity. It now resolves
+    /// the same Photos identity the composition path uses.
+    @MainActor @Test func directSourcePromotionResolvesPhotosIdentityWithoutClips() throws {
+        let context = try ModelContext()
+        defer { context.cleanUp() }
+        let model = context.model
+        let peaks = Self.makeSourcePeaks()
+        let encoded = context.photoLibraryIdentifier
+            .addingPercentEncoding(withAllowedCharacters: .alphanumerics)!
+
+        model.nleTimelineClips = []
+        model.selectedVideoURL = URL(string: "ph:///\(encoded)")!
+        model.loadedMediaRuntimeOverrides = nil
+        model.videoState = context.videoState(totalFrames: 300, duration: 10)
+        context.recorder2.reset()
+
+        model.applyWaveformLoadResult(
+            WaveformAsyncLoader.makeResult(
+                requestID: model.waveformRequestID,
+                sourceID: "photo.mov",
+                durationHint: 10,
+                fps: 30,
+                waveform: WaveformPeakResult(waveform: peaks, duration: 10),
+                elapsedMilliseconds: 100
+            ),
+            filename: "photo.mov"
+        )
+
+        let expectedKey = try #require(
+            NLEWaveformSourceIdentity.photoLibrary(
+                identifier: context.photoLibraryIdentifier,
+                sourceMediaFrameCount: 300,
+                sourceMediaDuration: 10,
+                fps: 30
+            )
+        )
+        let domain = try #require(
+            model.nleWaveformSourcePeakStore.domain(for: expectedKey)
+        )
+        #expect(domain.isFullyCovered)
+        #expect(context.recorder2.contains { event, fields in
+            event == "nle_waveform_source_peaks_promoted"
+                && fields["domain"] == .string("direct_source")
+                && fields["fully_covered"] == .bool(true)
+        })
+        #expect(!context.recorder2.contains { event, _ in
+            event == "nle_waveform_source_peaks_promotion_skipped"
+        })
+    }
+
+    /// Every direct-branch skip now carries the residual-blocker diagnostics.
+    @MainActor @Test func directSourcePromotionSkipCarriesDiagnostics() throws {
+        let context = try ModelContext()
+        defer { context.cleanUp() }
+        let model = context.model
+        let peaks = Self.makeSourcePeaks()
+
+        model.nleTimelineClips = []
+        model.selectedVideoURL = nil
+        model.loadedMediaRuntimeOverrides = nil
+        context.recorder2.reset()
+
+        model.applyWaveformLoadResult(
+            WaveformAsyncLoader.makeResult(
+                requestID: model.waveformRequestID,
+                sourceID: "unknown.mov",
+                durationHint: 10,
+                fps: 30,
+                waveform: WaveformPeakResult(waveform: peaks, duration: 10),
+                elapsedMilliseconds: 100
+            ),
+            filename: "unknown.mov"
+        )
+
+        #expect(context.recorder2.contains { event, fields in
+            event == "nle_waveform_source_peaks_promotion_skipped"
+                && fields["domain"] == .string("direct_source")
+                && fields["reason"] == .string("source_identity_missing")
+                && fields["photo_backed_clip_count"] != nil
+                && fields["resolved_points_per_second"] != nil
+        })
+    }
+
     // MARK: - Model test harness
 
     @MainActor
@@ -1145,7 +1407,13 @@ struct NLEWaveformDerivedAssemblyTests {
 
         let photoLibraryIdentifier = "C44AF739-1111-2222-3333-444444444444/L0/001"
 
-        init(usesPhotoLibrarySource: Bool = false) throws {
+        init(
+            usesPhotoLibrarySource: Bool = false,
+            waveformAssetLoader: (
+                @MainActor @Sendable (WaveformAsyncAssetLoadRequest)
+                    -> Task<WaveformAsyncLoadResult, Never>
+            )? = nil
+        ) throws {
             root = FileManager.default.temporaryDirectory
                 .appendingPathComponent("NLEWaveformDerivedAssemblyModel", isDirectory: true)
                 .appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -1153,9 +1421,13 @@ struct NLEWaveformDerivedAssemblyTests {
             videoURL = root.appendingPathComponent("source.mov")
             try Data("derived-assembly-source".utf8).write(to: videoURL)
             let recorder = recorder2
-            model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
-                recorder.append(event, fields: fields)
-            })
+            model = ContentViewModel(
+                previewMode: false,
+                waveformAssetLoader: waveformAssetLoader ?? WaveformAsyncLoader.load,
+                automationLogger: { event, fields in
+                    recorder.append(event, fields: fields)
+                }
+            )
             if usesPhotoLibrarySource {
                 openClips = [
                     NLEWaveformDerivedAssemblyTests.makePhotoClip(
@@ -1235,6 +1507,22 @@ struct NLEWaveformDerivedAssemblyTests {
                 ),
                 filename: "nle_multisource_composition"
             )
+        }
+
+        /// Polls the recorder until `predicate` matches or the timeout throws,
+        /// yielding MainActor so the model's async recovery tasks can progress.
+        func waitForEvent(
+            timeoutSeconds: TimeInterval = 10,
+            _ predicate: (String, [String: AutomationLogValue]) -> Bool
+        ) async throws {
+            let deadline = ProcessInfo.processInfo.systemUptime + timeoutSeconds
+            while !recorder2.contains(predicate) {
+                guard ProcessInfo.processInfo.systemUptime < deadline else {
+                    Issue.record("timed out waiting for expected automation event")
+                    throw AssemblyTestFailure.notAssembled
+                }
+                try await Task.sleep(nanoseconds: 20_000_000)
+            }
         }
 
         func cleanUp() {

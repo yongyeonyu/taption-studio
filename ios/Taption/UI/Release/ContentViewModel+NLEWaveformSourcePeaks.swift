@@ -85,6 +85,24 @@ extension ContentViewModel {
         return key
     }
 
+    /// Identity for the selected video when no NLE clips exist yet — the same
+    /// Photos-first, then file, rule as the clip identity, fed from the video
+    /// presentation state (which is the media truth the player is showing).
+    func nleWaveformSourceKeyForSelectedVideo() -> String? {
+        guard let sourceURL = selectedVideoURL else { return nil }
+        if sourceURL.scheme?.lowercased() == "ph" {
+            return NLEWaveformSourceIdentity.photoLibrary(
+                identifier: ProjectPhotoLibraryIdentifierPolicy.identifier(from: sourceURL),
+                sourceMediaFrameCount: videoState.totalFrames,
+                sourceMediaDuration: videoState.durationFrameTime > 0
+                    ? videoState.durationFrameTime
+                    : videoState.duration,
+                fps: videoState.fps
+            )
+        }
+        return WaveformAsyncLoader.canonicalMediaCacheKey(for: sourceURL)
+    }
+
     /// Moves a completed timeline waveform back onto its sources.
     ///
     /// Two provable domains only:
@@ -190,6 +208,10 @@ extension ContentViewModel {
                     ]
                 )
             }
+            // A pristine timeline (asset restore or first full decode of an
+            // untrimmed cut list) proves full source coverage right here —
+            // persist it so this project never decodes this source again.
+            scheduleNLEFullCoverageSourcePeakAssetPersistIfNeeded()
         case .unavailable(let reason):
             logNLEWaveformSourcePromotionSkipped(
                 domain: "nle_composition",
@@ -219,10 +241,14 @@ extension ContentViewModel {
         // Identity comes from the clip when there is one, so a Photos-backed
         // project (whose `selectedVideoURL` is a `ph://` identifier URL, not a
         // file) resolves the same key the composition path will later ask for.
+        // With no clips at all the same Photos-first rule applies to the
+        // selected video itself: the file branch alone produced no identity for
+        // a `ph://` URL, which was the last emission point still able to log
+        // `source_identity_missing` for a Photos source.
         let sourceKey: String?
         let spansWholeSource: Bool
         if videoClips.isEmpty {
-            sourceKey = selectedVideoURL.flatMap(WaveformAsyncLoader.canonicalMediaCacheKey(for:))
+            sourceKey = nleWaveformSourceKeyForSelectedVideo()
             spansWholeSource = true
         } else if videoClips.count == 1, let clip = videoClips.first {
             sourceKey = nleWaveformSourceKey(for: clip)
@@ -237,7 +263,11 @@ extension ContentViewModel {
             logNLEWaveformSourcePromotionSkipped(
                 domain: "direct_source",
                 filename: filename,
-                reason: "timeline_does_not_span_source"
+                reason: "timeline_does_not_span_source",
+                diagnostics: nleWaveformSourcePromotionDiagnostics(
+                    peaks: peaks,
+                    duration: duration
+                )
             )
             return
         }
@@ -245,7 +275,11 @@ extension ContentViewModel {
             logNLEWaveformSourcePromotionSkipped(
                 domain: "direct_source",
                 filename: filename,
-                reason: "source_identity_missing"
+                reason: "source_identity_missing",
+                diagnostics: nleWaveformSourcePromotionDiagnostics(
+                    peaks: peaks,
+                    duration: duration
+                )
             )
             return
         }
@@ -256,7 +290,11 @@ extension ContentViewModel {
             logNLEWaveformSourcePromotionSkipped(
                 domain: "direct_source",
                 filename: filename,
-                reason: "nonuniform_peak_grid"
+                reason: "nonuniform_peak_grid",
+                diagnostics: nleWaveformSourcePromotionDiagnostics(
+                    peaks: peaks,
+                    duration: duration
+                )
             )
             return
         }
@@ -268,6 +306,7 @@ extension ContentViewModel {
             return
         }
         let outcome = nleWaveformSourcePeakStore.promote(domain, for: sourceKey)
+        scheduleNLEFullCoverageSourcePeakAssetPersistIfNeeded()
         logAutomation(
             "nle_waveform_source_peaks_promoted",
             fields: [

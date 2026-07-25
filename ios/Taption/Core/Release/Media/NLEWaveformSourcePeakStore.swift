@@ -335,6 +335,25 @@ final class NLEWaveformSourcePeakStore {
     private(set) var domains: [String: NLEWaveformSourcePeakDomain] = [:]
     private var accessOrder: [String] = []
     var promotionContext: PromotionContext?
+    /// `projectPath|sourceKey` pairs whose full-coverage domain has already
+    /// been persisted to (or restored from) that project bundle, so repeated
+    /// promotions of the same coverage do not rewrite an identical asset.
+    /// Purely an I/O dedupe — correctness never depends on it (the bundle save
+    /// itself is idempotent), and the key includes the project so the same
+    /// source opened in another project still persists there.
+    private var persistedFullCoverageAssetPairs: Set<String> = []
+
+    func markFullCoverageAssetPersisted(projectPath: String, sourceKey: String) {
+        persistedFullCoverageAssetPairs.insert("\(projectPath)|\(sourceKey)")
+    }
+
+    func unmarkFullCoverageAssetPersisted(projectPath: String, sourceKey: String) {
+        persistedFullCoverageAssetPairs.remove("\(projectPath)|\(sourceKey)")
+    }
+
+    func isFullCoverageAssetPersisted(projectPath: String, sourceKey: String) -> Bool {
+        persistedFullCoverageAssetPairs.contains("\(projectPath)|\(sourceKey)")
+    }
 
     func domain(for key: String) -> NLEWaveformSourcePeakDomain? {
         guard let domain = domains[key] else { return nil }
@@ -370,6 +389,7 @@ final class NLEWaveformSourcePeakStore {
         domains.removeAll()
         accessOrder.removeAll()
         promotionContext = nil
+        persistedFullCoverageAssetPairs.removeAll()
     }
 
     private func touch(_ key: String) {

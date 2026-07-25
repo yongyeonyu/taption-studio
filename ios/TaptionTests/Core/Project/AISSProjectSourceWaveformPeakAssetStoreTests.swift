@@ -1,0 +1,229 @@
+import Foundation
+import Testing
+@testable import Taption
+
+/// Fail-closed contract of the FULL-SOURCE waveform peaks project asset: only
+/// fully covered producer domains are persisted, and any identity, hash,
+/// generation, or grid mismatch on restore leaves the caller on extraction.
+struct AISSProjectSourceWaveformPeakAssetStoreTests {
+    private static let sourceKey = "photos|TEST-ASSET/L0/001|300|10000|30000"
+    private static let otherSourceKey = "photos|OTHER-ASSET/L0/001|300|10000|30000"
+    private static let pointsPerSecond = 100
+
+    private func makeRoot() throws -> URL {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SourceWaveformPeakAssetStoreTests", isDirectory: true)
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        return root
+    }
+
+    private func makeDomain(
+        peakCount: Int = 1_000,
+        coveredRanges: [Range<Int>]? = nil
+    ) throws -> NLEWaveformSourcePeakDomain {
+        let peaks = (0..<peakCount).map { Float($0 % 100) / 99 }
+        return try #require(
+            NLEWaveformSourcePeakDomain(
+                pointsPerSecond: Self.pointsPerSecond,
+                duration: TimeInterval(peakCount) / TimeInterval(Self.pointsPerSecond),
+                peaks: peaks,
+                coveredRanges: coveredRanges ?? [0..<peakCount]
+            )
+        )
+    }
+
+    @Test func saveRoundTripRestoresFullyCoveredDomain() throws {
+        let root = try makeRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let projectURL = root.appendingPathComponent("Project.fcpxml")
+        let domain = try makeDomain()
+
+        #expect(
+            AISSProjectSourceWaveformPeakAssetStore.save(
+                domain: domain,
+                sourceKey: Self.sourceKey,
+                projectURL: projectURL
+            )
+        )
+        let outcome = AISSProjectSourceWaveformPeakAssetStore.restore(
+            projectURL: projectURL,
+            sourceKey: Self.sourceKey
+        )
+        guard case .restored(let restored) = outcome else {
+            Issue.record("expected restored, got \(outcome)")
+            return
+        }
+        #expect(restored == domain)
+        #expect(restored.isFullyCovered)
+    }
+
+    @Test func saveRejectsPartialCoverageDomain() throws {
+        let root = try makeRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let projectURL = root.appendingPathComponent("Project.fcpxml")
+        let partial = try makeDomain(coveredRanges: [0..<500])
+
+        #expect(
+            !AISSProjectSourceWaveformPeakAssetStore.save(
+                domain: partial,
+                sourceKey: Self.sourceKey,
+                projectURL: projectURL
+            )
+        )
+        #expect(
+            AISSProjectSourceWaveformPeakAssetStore.restore(
+                projectURL: projectURL,
+                sourceKey: Self.sourceKey
+            ) == .miss(reason: "manifest_missing")
+        )
+    }
+
+    @Test func restoreFailsClosedWhenAssetBelongsToAnotherSource() throws {
+        let root = try makeRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let projectURL = root.appendingPathComponent("Project.fcpxml")
+        let domain = try makeDomain()
+        #expect(
+            AISSProjectSourceWaveformPeakAssetStore.save(
+                domain: domain,
+                sourceKey: Self.sourceKey,
+                projectURL: projectURL
+            )
+        )
+
+        // A different source never even finds the asset (digest-named files).
+        #expect(
+            AISSProjectSourceWaveformPeakAssetStore.restore(
+                projectURL: projectURL,
+                sourceKey: Self.otherSourceKey
+            ) == .miss(reason: "manifest_missing")
+        )
+
+        // Even if another source's files are renamed into this identity's
+        // slots, the manifest fingerprint check fails closed.
+        let fileManager = FileManager.default
+        try fileManager.moveItem(
+            at: AISSProjectSourceWaveformPeakAssetStore.assetURL(
+                projectURL: projectURL,
+                sourceKey: Self.sourceKey
+            ),
+            to: AISSProjectSourceWaveformPeakAssetStore.assetURL(
+                projectURL: projectURL,
+                sourceKey: Self.otherSourceKey
+            )
+        )
+        try fileManager.moveItem(
+            at: AISSProjectSourceWaveformPeakAssetStore.manifestURL(
+                projectURL: projectURL,
+                sourceKey: Self.sourceKey
+            ),
+            to: AISSProjectSourceWaveformPeakAssetStore.manifestURL(
+                projectURL: projectURL,
+                sourceKey: Self.otherSourceKey
+            )
+        )
+        #expect(
+            AISSProjectSourceWaveformPeakAssetStore.restore(
+                projectURL: projectURL,
+                sourceKey: Self.otherSourceKey
+            ) == .miss(reason: "source_mismatch")
+        )
+    }
+
+    @Test func restoreFailsClosedOnTamperedPayload() throws {
+        let root = try makeRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let projectURL = root.appendingPathComponent("Project.fcpxml")
+        let domain = try makeDomain()
+        #expect(
+            AISSProjectSourceWaveformPeakAssetStore.save(
+                domain: domain,
+                sourceKey: Self.sourceKey,
+                projectURL: projectURL
+            )
+        )
+
+        let assetURL = AISSProjectSourceWaveformPeakAssetStore.assetURL(
+            projectURL: projectURL,
+            sourceKey: Self.sourceKey
+        )
+        var payload = try Data(contentsOf: assetURL)
+        payload[payload.count - 1] ^= 0xFF
+        try payload.write(to: assetURL)
+
+        #expect(
+            AISSProjectSourceWaveformPeakAssetStore.restore(
+                projectURL: projectURL,
+                sourceKey: Self.sourceKey
+            ) == .miss(reason: "hash_mismatch")
+        )
+    }
+
+    @Test func restoreFailsClosedOnGenerationMismatch() throws {
+        let root = try makeRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let projectURL = root.appendingPathComponent("Project.fcpxml")
+        let domain = try makeDomain()
+        #expect(
+            AISSProjectSourceWaveformPeakAssetStore.save(
+                domain: domain,
+                sourceKey: Self.sourceKey,
+                projectURL: projectURL
+            )
+        )
+
+        let manifestURL = AISSProjectSourceWaveformPeakAssetStore.manifestURL(
+            projectURL: projectURL,
+            sourceKey: Self.sourceKey
+        )
+        var manifest = try #require(
+            try? JSONSerialization.jsonObject(
+                with: Data(contentsOf: manifestURL)
+            ) as? [String: Any]
+        )
+        manifest["save_generation"] = AISSProjectSourceWaveformPeakAssetStore.saveGeneration + 1
+        try JSONSerialization.data(withJSONObject: manifest).write(to: manifestURL)
+
+        #expect(
+            AISSProjectSourceWaveformPeakAssetStore.restore(
+                projectURL: projectURL,
+                sourceKey: Self.sourceKey
+            ) == .miss(reason: "generation_mismatch")
+        )
+    }
+
+    @Test func restoreFailsClosedOnGridMismatch() throws {
+        let root = try makeRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let projectURL = root.appendingPathComponent("Project.fcpxml")
+        let domain = try makeDomain()
+        #expect(
+            AISSProjectSourceWaveformPeakAssetStore.save(
+                domain: domain,
+                sourceKey: Self.sourceKey,
+                projectURL: projectURL
+            )
+        )
+
+        let manifestURL = AISSProjectSourceWaveformPeakAssetStore.manifestURL(
+            projectURL: projectURL,
+            sourceKey: Self.sourceKey
+        )
+        var manifest = try #require(
+            try? JSONSerialization.jsonObject(
+                with: Data(contentsOf: manifestURL)
+            ) as? [String: Any]
+        )
+        // Declare a grid the payload cannot possibly describe.
+        manifest["points_per_second"] = Self.pointsPerSecond * 2
+        try JSONSerialization.data(withJSONObject: manifest).write(to: manifestURL)
+
+        #expect(
+            AISSProjectSourceWaveformPeakAssetStore.restore(
+                projectURL: projectURL,
+                sourceKey: Self.sourceKey
+            ) == .miss(reason: "grid_mismatch")
+        )
+    }
+}

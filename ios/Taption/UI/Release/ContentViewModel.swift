@@ -869,6 +869,7 @@ final class ContentViewModel: ObservableObject {
     var playbackEditingSessionSelectionFollowActive = false
     let playbackController = VideoPlaybackUXController()
     let waveformLoader: @MainActor @Sendable (WaveformAsyncLoadRequest) -> Task<WaveformAsyncLoadResult, Never>
+    let waveformAssetLoader: @MainActor @Sendable (WaveformAsyncAssetLoadRequest) -> Task<WaveformAsyncLoadResult, Never>
     let speechRegionLoader: @MainActor @Sendable (WaveformSpeechRegionLoadRequest) -> Task<WaveformSpeechRegionLoadResult, Never>
     let speechRegionAssetLoader: @MainActor @Sendable (WaveformSpeechRegionAssetLoadRequest) -> Task<WaveformSpeechRegionLoadResult, Never>
     let waveformSpeechRegionCombinedAssetLoader: @MainActor @Sendable (WaveformSpeechRegionCombinedAssetLoadRequest) -> Task<WaveformSpeechRegionCombinedLoadResult, Never>
@@ -1036,6 +1037,7 @@ final class ContentViewModel: ObservableObject {
         subtitleStyleSettings: SubtitleStyleSettings = .desktopDefault,
         editorInterfaceSettings: EditorInterfaceSettings? = nil,
         waveformLoader: @escaping @MainActor @Sendable (WaveformAsyncLoadRequest) -> Task<WaveformAsyncLoadResult, Never> = WaveformAsyncLoader.load,
+        waveformAssetLoader: @escaping @MainActor @Sendable (WaveformAsyncAssetLoadRequest) -> Task<WaveformAsyncLoadResult, Never> = WaveformAsyncLoader.load,
         speechRegionLoader: @escaping @MainActor @Sendable (WaveformSpeechRegionLoadRequest) -> Task<WaveformSpeechRegionLoadResult, Never> = WaveformSpeechRegionAsyncLoader.load,
         speechRegionAssetLoader: @escaping @MainActor @Sendable (WaveformSpeechRegionAssetLoadRequest) -> Task<WaveformSpeechRegionLoadResult, Never> = WaveformSpeechRegionAsyncLoader.load,
         waveformSpeechRegionCombinedAssetLoader: @escaping @MainActor @Sendable (WaveformSpeechRegionCombinedAssetLoadRequest) -> Task<WaveformSpeechRegionCombinedLoadResult, Never> = WaveformSpeechRegionCombinedAsyncLoader.load,
@@ -1186,6 +1188,7 @@ final class ContentViewModel: ObservableObject {
             ? resolvedRecentProjectStore.load()
             : forcedRecentProjects
         self.waveformLoader = waveformLoader
+        self.waveformAssetLoader = waveformAssetLoader
         self.speechRegionLoader = speechRegionLoader
         self.speechRegionAssetLoader = speechRegionAssetLoader
         self.waveformSpeechRegionCombinedAssetLoader = waveformSpeechRegionCombinedAssetLoader

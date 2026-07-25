@@ -671,7 +671,7 @@ extension ContentViewModel {
                     "async": .bool(true)
                 ]
             )
-            let task = WaveformAsyncLoader.load(request: request)
+            let task = waveformAssetLoader(request)
             waveformLoadTask = task
             Task { [weak self] in
                 let result = await task.value
@@ -1488,6 +1488,14 @@ extension ContentViewModel {
                         ),
                         "fingerprint_length": .int(cacheKey.count)
                     ]
+                    // Hydrate the producer store from the persisted full-source
+                    // assets regardless of the timeline-asset outcome, so the
+                    // session's FIRST edit already assembles in ~20 ms — even
+                    // when the edit reaches source media outside the timeline
+                    // asset's coverage.
+                    self.scheduleProjectBundledSourceWaveformPeakRestore(
+                        projectURL: projectURL
+                    )
                     switch preparation {
                     case .restored(
                         let result,
@@ -1648,7 +1656,8 @@ extension ContentViewModel {
             cacheKey: String?,
             assetOverride: AVAsset? = nil,
             preservesExistingSpeechRanges: Bool = false,
-            preservesExistingWaveform: Bool = false
+            preservesExistingWaveform: Bool = false,
+            allowsFullSourceRecovery: Bool = true
         ) {
             guard let runtimeOverrides = loadedMediaRuntimeOverrides,
                   runtimeOverrides.prefersPlayerAssetWaveformReload,
@@ -1700,6 +1709,21 @@ extension ContentViewModel {
                 sourceID: sourceID,
                 preservesExistingSpeechRanges: preservesExistingSpeechRanges
             ) {
+                return
+            }
+
+            // A coverage-shaped assembly failure (an extend into source media
+            // the producer store has never observed) is served by filling the
+            // producer — bundle restore or ONE whole-source decode — instead of
+            // re-decoding the composition on every such edit. Non-coverage
+            // failures return false here and keep the extraction below.
+            if allowsFullSourceRecovery,
+               attemptNLEFullSourceWaveformRecovery(
+                   reason: reason,
+                   cacheKey: cacheKey,
+                   sourceID: sourceID,
+                   preservesExistingSpeechRanges: preservesExistingSpeechRanges
+               ) {
                 return
             }
 
@@ -1922,6 +1946,11 @@ extension ContentViewModel {
     /// source (e.g. a genuine multi-source composition, which has no single
     /// original-media identity and keeps the extraction path).
     func saveProjectBundledWaveformPeaksIfPossible(projectURL: URL) {
+        // Source-domain siblings first: every fully covered producer the bundle
+        // does not hold yet is persisted alongside the timeline asset, so the
+        // saved project can serve out-of-coverage edits after reopen without
+        // ever decoding again.
+        scheduleNLEFullCoverageSourcePeakAssetPersistIfNeeded(projectURL: projectURL)
         var peaks = waveformPeaks
         var duration = waveformCache.descriptor.duration > 0
             ? waveformCache.descriptor.duration
