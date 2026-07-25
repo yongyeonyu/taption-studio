@@ -522,6 +522,9 @@ enum WaveformSpeechRegionCombinedAsyncLoader {
             sensitivitySettings: request.sensitivitySettings,
             noiseSuppressionEnabled: request.noiseSuppressionEnabled,
             waveformProgressHandler: waveformProgressPublisher(for: request, startedAt: startedAt),
+            waveformProgressFractionHandler: WaveformAsyncLoader.progressFractionPublisher(
+                requestID: request.waveformRequestID
+            ),
             speechProgressHandler: speechProgressPublisher(for: request)
         )
     }

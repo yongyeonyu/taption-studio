@@ -1,3 +1,4 @@
+import AVFoundation
 import XCTest
 @testable import Taption
 
@@ -395,6 +396,107 @@ final class WaveformAsyncLoaderTests: XCTestCase {
         try Data("original-media-bytes-plus-more".utf8).write(to: url)
         let afterMediaChange = try XCTUnwrap(WaveformAsyncLoader.canonicalMediaCacheKey(for: url))
         XCTAssertNotEqual(first, afterMediaChange)
+    }
+
+    func testAssetLoadPostsThrottledProgressFractionNotifications() async throws {
+        await WaveformAsyncLoader.resetWaveformPeakCachesForTesting()
+        let audioURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("waveform-fraction-\(UUID().uuidString)")
+            .appendingPathExtension("m4a")
+        defer { try? FileManager.default.removeItem(at: audioURL) }
+        try Self.makeToneAudio(at: audioURL, duration: 30)
+
+        let request = WaveformAsyncAssetLoadRequest(
+            requestID: UUID(),
+            asset: AVURLAsset(url: audioURL),
+            sourceID: "fraction.m4a",
+            cacheKey: "fraction-test-\(UUID().uuidString)",
+            durationHint: 30,
+            fps: 30,
+            publishesProgress: false
+        )
+        let recorder = FractionNotificationRecorder(requestID: request.requestID)
+        let observer = NotificationCenter.default.addObserver(
+            forName: WaveformAsyncLoadProgressNotification.name,
+            object: nil,
+            queue: nil
+        ) { notification in
+            recorder.record(notification)
+        }
+        defer { NotificationCenter.default.removeObserver(observer) }
+
+        let result = await WaveformAsyncLoader.load(request: request).value
+
+        XCTAssertFalse(result.isCancelled)
+        XCTAssertFalse(result.waveform.waveform.isEmpty)
+        let fractions = recorder.fractions
+        XCTAssertFalse(
+            fractions.isEmpty,
+            "an uncached extraction must post progress_fraction notifications even with publishesProgress == false"
+        )
+        XCTAssertTrue(fractions.allSatisfy { $0 > 0 && $0 < 1 })
+    }
+
+    private static func makeToneAudio(
+        at url: URL,
+        duration: TimeInterval,
+        sampleRate: Double = 44_100
+    ) throws {
+        let settings: [String: Any] = [
+            AVFormatIDKey: kAudioFormatMPEG4AAC,
+            AVSampleRateKey: sampleRate,
+            AVNumberOfChannelsKey: 1,
+            AVEncoderBitRateKey: 64_000
+        ]
+        let file = try AVAudioFile(forWriting: url, settings: settings)
+        let format = try XCTUnwrap(
+            AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 1)
+        )
+        let frameCount = AVAudioFrameCount(max(1, Int(duration * sampleRate)))
+        let buffer = try XCTUnwrap(
+            AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frameCount)
+        )
+        buffer.frameLength = frameCount
+        if let channel = buffer.floatChannelData?[0] {
+            for frame in 0..<Int(frameCount) {
+                channel[frame] = Float(
+                    sin(2 * Double.pi * 440 * Double(frame) / sampleRate) * 0.2
+                )
+            }
+        }
+        try file.write(from: buffer)
+    }
+}
+
+private final class FractionNotificationRecorder: @unchecked Sendable {
+    private let lock = NSLock()
+    private let requestID: UUID
+    private var storage: [Double] = []
+
+    init(requestID: UUID) {
+        self.requestID = requestID
+    }
+
+    func record(_ notification: Notification) {
+        guard let userInfo = notification.userInfo,
+              userInfo[WaveformAsyncLoadProgressNotification.kindKey] as? String
+                == WaveformAsyncLoadProgressNotification.progressFractionKind,
+              userInfo[WaveformAsyncLoadProgressNotification.requestIDKey] as? UUID == requestID,
+              let fraction = userInfo[
+                WaveformAsyncLoadProgressNotification.fractionKey
+              ] as? Double else {
+            return
+        }
+        lock.lock()
+        storage.append(fraction)
+        lock.unlock()
+    }
+
+    var fractions: [Double] {
+        lock.lock()
+        let value = storage
+        lock.unlock()
+        return value
     }
 }
 

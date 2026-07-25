@@ -330,6 +330,7 @@ enum AppUIStrings {
     static let subtitlesClosedMessage = "Subtitles closed."
     static let videoClosedMessage = "Video closed."
     static let loadingWaveformMessage = "Loading waveform..."
+    static let loadingWaveformProgressMessage = "Loading waveform... {percent}%"
     static let waveformFallbackMessage = "No audio waveform. Edit with ruler and subtitle segments."
     static let keyboardEditPlaceholder = "Describe the edit..."
     static let keyboardEditBarTitle = "Keyboard edit bar"

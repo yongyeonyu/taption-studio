@@ -405,15 +405,26 @@ nonisolated enum WaveformAsyncLoadProgressNotification {
     nonisolated static let elapsedMillisecondsKey = "elapsedMilliseconds"
     nonisolated static let kindKey = "kind"
     nonisolated static let cachedPreviewKind = "cached_preview"
+    /// Lightweight numeric progress: `requestIDKey` + `fractionKey` only, no
+    /// peaks payload. Posted straight from the decode thread (throttled at the
+    /// extractor to about 1%/250ms) so the loading placeholder can show
+    /// "Loading waveform… NN%". Posted for every extraction, including loads
+    /// with `publishesProgress == false` — that flag gates only the heavy
+    /// partial-peaks snapshots whose absence keeps the parallel cold decode
+    /// eligible.
+    nonisolated static let progressFractionKind = "progress_fraction"
+    nonisolated static let fractionKey = "fraction"
 }
 
 enum WaveformAsyncLoader {
     nonisolated static func load(request: WaveformAsyncLoadRequest) -> Task<WaveformAsyncLoadResult, Never> {
-        load(request: request, extractor: { url, progressHandler in
+        let fractionPublisher = progressFractionPublisher(requestID: request.requestID)
+        return load(request: request, extractor: { url, progressHandler in
             await AudioWaveformExtractor.load(
                 from: url,
                 framesPerSecondHint: request.fps,
-                progressHandler: request.publishesProgress ? progressHandler : nil
+                progressHandler: request.publishesProgress ? progressHandler : nil,
+                progressFractionHandler: fractionPublisher
             )
         })
     }
@@ -457,7 +468,10 @@ enum WaveformAsyncLoader {
                         durationHint: request.durationHint,
                         fps: request.fps,
                         startedAt: start
-                    ) : nil
+                    ) : nil,
+                    progressFractionHandler: progressFractionPublisher(
+                        requestID: request.requestID
+                    )
                 )
                 if Task.isCancelled {
                     return cancelledResult(
@@ -487,7 +501,10 @@ enum WaveformAsyncLoader {
                         durationHint: request.durationHint,
                         fps: request.fps,
                         startedAt: start
-                    ) : nil
+                    ) : nil,
+                    progressFractionHandler: progressFractionPublisher(
+                        requestID: request.requestID
+                    )
                 )
             }
             let waveform = await awaitSharedWaveform(sharedTask)
@@ -624,6 +641,31 @@ enum WaveformAsyncLoader {
                     ]
                 )
             }
+        }
+    }
+
+    /// Posts the lightweight "NN%" fraction directly from the decode thread.
+    /// No payload copy and no detached task: the extractor throttles calls to
+    /// about 1%/250ms, and main-queue observers hop via their observer queue.
+    /// Internal so the combined waveform+VAD loader posts the same
+    /// notification shape for its single-reader extraction.
+    nonisolated static func progressFractionPublisher(
+        requestID: UUID
+    ) -> @Sendable (Double) -> Void {
+        let startedAt = Date()
+        return { fraction in
+            NotificationCenter.default.post(
+                name: WaveformAsyncLoadProgressNotification.name,
+                object: nil,
+                userInfo: [
+                    WaveformAsyncLoadProgressNotification.requestIDKey: requestID,
+                    WaveformAsyncLoadProgressNotification.fractionKey: fraction,
+                    WaveformAsyncLoadProgressNotification.elapsedMillisecondsKey:
+                        elapsedMilliseconds(since: startedAt),
+                    WaveformAsyncLoadProgressNotification.kindKey:
+                        WaveformAsyncLoadProgressNotification.progressFractionKind
+                ]
+            )
         }
     }
 

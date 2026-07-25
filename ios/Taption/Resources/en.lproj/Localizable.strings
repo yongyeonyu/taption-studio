@@ -1744,6 +1744,8 @@
 "{value1} | F {value2} / {value3}" = "{value1} | F {value2} / {value3}";
 "loadingWaveformMessage" = "Loading waveform...";
 "Loading waveform..." = "Loading waveform...";
+"loadingWaveformProgressMessage" = "Loading waveform... {percent}%";
+"Loading waveform... {percent}%" = "Loading waveform... {percent}%";
 "playheadKnobActionTitle" = "Playhead Actions";
 "Playhead Actions" = "Playhead Actions";
 "playheadKnobMemoTitle" = "Memo";

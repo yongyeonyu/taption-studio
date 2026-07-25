@@ -31,12 +31,39 @@ nonisolated enum WaveformParallelDecodeResponsivenessPolicy {
         )
     }
 
-    static func queueQoS(for taskPriority: TaskPriority) -> DispatchQoS.QoSClass {
-        taskPriority == .background ? .background : .utility
+    /// Cold-decode QoS boost (`AISS_WAVEFORM_DECODE_QOS_BOOST=0` restores the
+    /// old `.utility` mapping). Default on. `.utility` threads are scheduled on
+    /// efficiency cores on Apple silicon, which made the one-time full-source
+    /// decode of a long clip crawl even while the editor was idle. The combined
+    /// waveform+VAD extractor already decodes at `.userInitiated`; this aligns
+    /// the plain waveform cold decode with it. Interaction protection is
+    /// unchanged: the governor's worker budget still reserves interactive
+    /// cores, and every decode loop still pauses through
+    /// `BackgroundAnalysisInteractionGate` while the user interacts.
+    static let isColdDecodeQoSBoostEnabled: Bool = {
+        guard let raw = getenv("AISS_WAVEFORM_DECODE_QOS_BOOST") else { return true }
+        switch String(cString: raw).lowercased() {
+        case "0", "false", "no", "off":
+            return false
+        default:
+            return true
+        }
+    }()
+
+    static func queueQoS(
+        for taskPriority: TaskPriority,
+        coldDecodeBoostEnabled: Bool = isColdDecodeQoSBoostEnabled
+    ) -> DispatchQoS.QoSClass {
+        if taskPriority == .background { return .background }
+        return coldDecodeBoostEnabled ? .userInitiated : .utility
     }
 
-    static func queueQoSLabel(for taskPriority: TaskPriority) -> String {
-        taskPriority == .background ? "background" : "utility"
+    static func queueQoSLabel(
+        for taskPriority: TaskPriority,
+        coldDecodeBoostEnabled: Bool = isColdDecodeQoSBoostEnabled
+    ) -> String {
+        if taskPriority == .background { return "background" }
+        return coldDecodeBoostEnabled ? "user_initiated" : "utility"
     }
 }
 
@@ -106,7 +133,8 @@ enum AudioWaveformExtractor {
         framesPerSecondHint: Double? = nil,
         extractionPolicyOverride: ExtractionPolicy? = nil,
         priorityFrameWindow: PriorityFrameWindow? = nil,
-        progressHandler: (@Sendable (WaveformPeakResult) -> Void)? = nil
+        progressHandler: (@Sendable (WaveformPeakResult) -> Void)? = nil,
+        progressFractionHandler: (@Sendable (Double) -> Void)? = nil
     ) async -> WaveformPeakResult {
         let asset = AVURLAsset(
             url: url,
@@ -117,7 +145,8 @@ enum AudioWaveformExtractor {
             framesPerSecondHint: framesPerSecondHint,
             extractionPolicyOverride: extractionPolicyOverride,
             priorityFrameWindow: priorityFrameWindow,
-            progressHandler: progressHandler
+            progressHandler: progressHandler,
+            progressFractionHandler: progressFractionHandler
         )
     }
 
@@ -126,7 +155,8 @@ enum AudioWaveformExtractor {
         framesPerSecondHint: Double? = nil,
         extractionPolicyOverride: ExtractionPolicy? = nil,
         priorityFrameWindow: PriorityFrameWindow? = nil,
-        progressHandler: (@Sendable (WaveformPeakResult) -> Void)? = nil
+        progressHandler: (@Sendable (WaveformPeakResult) -> Void)? = nil,
+        progressFractionHandler: (@Sendable (Double) -> Void)? = nil
     ) async -> WaveformPeakResult {
         do {
             let extractionPolicy = extractionPolicyOverride ?? currentExtractionPolicy()
@@ -174,6 +204,7 @@ enum AudioWaveformExtractor {
                             extractionPolicy: extractionPolicy,
                             priorityFrameWindow: priorityFrameWindow,
                             progressHandler: normalizedProgressHandler,
+                            progressFractionHandler: progressFractionHandler,
                             maximumParallelWorkerCount: backgroundDecodeWorkerLimit
                         )
                         continuation.resume(returning: result)
@@ -198,6 +229,7 @@ enum AudioWaveformExtractor {
         extractionPolicy: ExtractionPolicy,
         priorityFrameWindow: PriorityFrameWindow?,
         progressHandler: (@Sendable (WaveformPeakResult) -> Void)?,
+        progressFractionHandler: (@Sendable (Double) -> Void)?,
         maximumParallelWorkerCount: Int
     ) throws -> WaveformPeakResult {
         // Read native PCM timestamps. AVAssetReader sample-rate conversion
@@ -213,7 +245,8 @@ enum AudioWaveformExtractor {
                 extractionPolicy: extractionPolicy,
                 outputSettings: pcmOutputSettings(),
                 readerTimeRange: priorityFrameWindow.timeRange,
-                progressHandler: nil
+                progressHandler: nil,
+                progressFractionHandler: nil
             ) {
             case .completed(let priorityResult), .failed(let priorityResult):
                 guard !Task.isCancelled else {
@@ -245,7 +278,8 @@ enum AudioWaveformExtractor {
                    track: track,
                    duration: duration,
                    extractionPolicy: extractionPolicy,
-                   chunkCount: chunkCount
+                   chunkCount: chunkCount,
+                   progressFractionHandler: progressFractionHandler
                ) {
                 switch parallel {
                 case .completed(let result):
@@ -264,7 +298,8 @@ enum AudioWaveformExtractor {
             extractionPolicy: extractionPolicy,
             outputSettings: pcmOutputSettings(),
             readerTimeRange: nil,
-            progressHandler: progressHandler
+            progressHandler: progressHandler,
+            progressFractionHandler: progressFractionHandler
         ) {
         case .completed(let result):
             return result
@@ -283,13 +318,22 @@ enum AudioWaveformExtractor {
         duration: TimeInterval,
         maximumWorkerCount: Int
     ) -> Int {
-        guard isParallelDecodeEnabled, duration >= 20 else { return 1 }
+        guard duration >= 20 else { return 1 }
+        if let forced = parallelDecodeChunkCountOverrideForTesting {
+            return max(1, forced)
+        }
+        guard isParallelDecodeEnabled else { return 1 }
         return WaveformParallelDecodeResponsivenessPolicy.workerCount(
             duration: duration,
             activeProcessorCount: ProcessInfo.processInfo.activeProcessorCount,
             adaptiveWorkerCount: maximumWorkerCount
         )
     }
+
+    /// Test-only hook: forces the cold-decode chunk count so the serial pass
+    /// (1) and the parallel pass (>1) can be compared for identical output in
+    /// one process, independent of the environment kill switch and core count.
+    nonisolated(unsafe) static var parallelDecodeChunkCountOverrideForTesting: Int?
 
     /// A/B kill switch for the parallel cold decode (`AISS_WAVEFORM_PARALLEL_DECODE=0`
     /// forces the serial pass). Default on. Lets a device run compare the
@@ -314,7 +358,8 @@ enum AudioWaveformExtractor {
         track: AVAssetTrack,
         duration: TimeInterval,
         extractionPolicy: ExtractionPolicy,
-        chunkCount: Int
+        chunkCount: Int,
+        progressFractionHandler: (@Sendable (Double) -> Void)?
     ) -> PeakReadOutcome? {
         let points = waveformPointCount(
             duration: duration,
@@ -326,6 +371,12 @@ enum AudioWaveformExtractor {
         // boundary is fully covered by the earlier chunk; max() merge makes the
         // overlap free.
         let overlapSeconds = 0.05
+        let progressAggregator = progressFractionHandler.map {
+            WaveformParallelDecodeProgressAggregator(
+                totalDuration: duration,
+                handler: $0
+            )
+        }
         let lock = NSLock()
         var chunkPeaksList: [[Float]] = []
         var sawFailure = false
@@ -348,7 +399,8 @@ enum AudioWaveformExtractor {
                 track: track,
                 points: points,
                 extractionPolicy: extractionPolicy,
-                readerTimeRange: range
+                readerTimeRange: range,
+                progressAggregator: progressAggregator
             ) else {
                 lock.lock()
                 sawFailure = true
@@ -381,13 +433,18 @@ enum AudioWaveformExtractor {
         track: AVAssetTrack,
         points: Int,
         extractionPolicy: ExtractionPolicy,
-        readerTimeRange: CMTimeRange
+        readerTimeRange: CMTimeRange,
+        progressAggregator: WaveformParallelDecodeProgressAggregator? = nil
     ) -> [Float]? {
         guard let reader = try? AVAssetReader(asset: asset) else { return nil }
+        let chunkStartSeconds: Double
         if readerTimeRange.start.isValid,
            readerTimeRange.duration.isValid,
            FrameTimeQuantizer.seconds(from: readerTimeRange.duration) > 0 {
             reader.timeRange = readerTimeRange
+            chunkStartSeconds = max(0, FrameTimeQuantizer.seconds(from: readerTimeRange.start))
+        } else {
+            chunkStartSeconds = 0
         }
         var exceptionMessage: NSString?
         guard let output = AISSAssetReaderOutputFactory.trackOutput(
@@ -404,6 +461,7 @@ enum AudioWaveformExtractor {
         var peaks = Array(repeating: Float(0), count: points)
         var sampleIndex = 0
         var processedBufferCount = 0
+        var coveredChunkSeconds: Double = 0
         while reader.status == .reading,
               !Task.isCancelled,
               let sampleBuffer = output.copyNextSampleBuffer() {
@@ -418,6 +476,19 @@ enum AudioWaveformExtractor {
                     sampleIndex: &sampleIndex,
                     extractionPolicy: extractionPolicy
                 )
+            }
+            if let progressAggregator {
+                let nextCovered = max(
+                    coveredChunkSeconds,
+                    decodedTimelineEndSeconds(
+                        of: sampleBuffer,
+                        accumulatedFallback: chunkStartSeconds + coveredChunkSeconds
+                    ) - chunkStartSeconds
+                )
+                if nextCovered > coveredChunkSeconds {
+                    progressAggregator.addDecodedSeconds(nextCovered - coveredChunkSeconds)
+                    coveredChunkSeconds = nextCovered
+                }
             }
         }
         if Task.isCancelled {
@@ -443,7 +514,8 @@ enum AudioWaveformExtractor {
         extractionPolicy: ExtractionPolicy,
         outputSettings: [String: Any],
         readerTimeRange: CMTimeRange?,
-        progressHandler: (@Sendable (WaveformPeakResult) -> Void)?
+        progressHandler: (@Sendable (WaveformPeakResult) -> Void)?,
+        progressFractionHandler: (@Sendable (Double) -> Void)? = nil
     ) throws -> PeakReadOutcome {
         let reader = try AVAssetReader(asset: asset)
         if let readerTimeRange,
@@ -479,6 +551,8 @@ enum AudioWaveformExtractor {
         var progressPublishState = WaveformProgressPublishState(
             startUptime: ProcessInfo.processInfo.systemUptime
         )
+        var fractionPublishState = WaveformFractionPublishState()
+        var coveredSeconds: Double = 0
         var processedBufferCount = 0
 
         while reader.status == .reading, !Task.isCancelled, let sampleBuffer = output.copyNextSampleBuffer() {
@@ -503,6 +577,23 @@ enum AudioWaveformExtractor {
                 progressPublishState: &progressPublishState,
                 progressHandler: progressHandler
             )
+            if let progressFractionHandler {
+                coveredSeconds = decodedTimelineEndSeconds(
+                    of: sampleBuffer,
+                    accumulatedFallback: coveredSeconds
+                )
+                let fraction = WaveformFractionPublishPolicy.displayFraction(
+                    coveredSeconds: coveredSeconds,
+                    totalDuration: duration
+                )
+                if WaveformFractionPublishPolicy.shouldPublish(
+                    fraction: fraction,
+                    now: ProcessInfo.processInfo.systemUptime,
+                    state: &fractionPublishState
+                ) {
+                    progressFractionHandler(fraction)
+                }
+            }
         }
         if Task.isCancelled {
             reader.cancelReading()
@@ -802,15 +893,6 @@ enum AudioWaveformExtractor {
                 1,
                 vDSP_Length(sampleCount)
             )
-            var scale = Float(1) / Float(Int16.max)
-            vDSP_vsmul(
-                convertedBaseAddress,
-                1,
-                &scale,
-                convertedBaseAddress,
-                1,
-                vDSP_Length(sampleCount)
-            )
             vDSP_maxmgv(
                 convertedBaseAddress,
                 1,
@@ -818,6 +900,14 @@ enum AudioWaveformExtractor {
                 vDSP_Length(sampleCount)
             )
         }
+        // Scale once after the reduction instead of `vDSP_vsmul` over every
+        // sample. Bit-exact with the previous per-sample scaling: Int16→Float
+        // conversion and the magnitude max are exact, and IEEE multiplication
+        // by the same positive `scale` constant is monotone non-decreasing on
+        // the non-negative magnitudes, so max-then-scale equals scale-then-max.
+        // Removes one full O(n) pass over the decoded PCM.
+        let scale = Float(1) / Float(Int16.max)
+        peak *= scale
         return peak.isFinite ? peak : 0
     }
 
@@ -892,6 +982,29 @@ enum AudioWaveformExtractor {
             )
         }
         return max(0, Int(numerator / resolvedSampleRate))
+    }
+
+    /// Timeline position (seconds) covered once `sampleBuffer` is decoded.
+    /// Valid presentation timestamps track the absolute timeline position so
+    /// composition gaps advance the displayed progress instead of stalling it;
+    /// invalid timestamps fall back to accumulating buffer durations.
+    nonisolated static func decodedTimelineEndSeconds(
+        of sampleBuffer: CMSampleBuffer,
+        accumulatedFallback: Double
+    ) -> Double {
+        let bufferSeconds = max(
+            0,
+            FrameTimeQuantizer.seconds(from: CMSampleBufferGetDuration(sampleBuffer))
+        )
+        let presentationTime = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
+        guard presentationTime.isValid, presentationTime.isNumeric else {
+            return accumulatedFallback + bufferSeconds
+        }
+        let endSeconds = FrameTimeQuantizer.seconds(from: presentationTime) + bufferSeconds
+        guard endSeconds.isFinite else {
+            return accumulatedFallback + bufferSeconds
+        }
+        return max(accumulatedFallback, endSeconds)
     }
 
     /// Converts an audio buffer's presentation timestamp into the absolute PCM
@@ -1041,6 +1154,96 @@ enum WaveformProgressPublishPolicy {
     }
 }
 
+/// Throttle state for the lightweight numeric progress fraction that feeds the
+/// "Loading waveform… NN%" placeholder. Deliberately separate from
+/// `WaveformProgressPublishState`: fraction posts carry no peaks payload, so
+/// they can publish far more often (about 1%/250ms) without flooding the main
+/// actor, and they never count against the partial-waveform publish cap.
+nonisolated struct WaveformFractionPublishState: Equatable, Sendable {
+    var lastPublishUptime: TimeInterval?
+    var lastPublishedFraction: Double = 0
+}
+
+nonisolated enum WaveformFractionPublishPolicy {
+    nonisolated static let minimumInterval: TimeInterval = 0.25
+    nonisolated static let minimumFractionDelta: Double = 0.01
+    /// Display fractions stay below 1 — completion is announced by the loaded
+    /// result apply, never by the progress stream (the chunk tail overlap in
+    /// the parallel pass could otherwise report slightly past 100%).
+    nonisolated static let maximumDisplayFraction: Double = 0.999
+
+    nonisolated static func displayFraction(
+        coveredSeconds: Double,
+        totalDuration: TimeInterval
+    ) -> Double {
+        guard totalDuration > 0,
+              totalDuration.isFinite,
+              coveredSeconds.isFinite,
+              coveredSeconds > 0 else {
+            return 0
+        }
+        return min(maximumDisplayFraction, coveredSeconds / totalDuration)
+    }
+
+    nonisolated static func shouldPublish(
+        fraction: Double,
+        now: TimeInterval,
+        state: inout WaveformFractionPublishState
+    ) -> Bool {
+        let fraction = min(1, max(0, fraction))
+        guard fraction > 0 else { return false }
+        guard fraction - state.lastPublishedFraction >= minimumFractionDelta else {
+            return false
+        }
+        if let lastPublishUptime = state.lastPublishUptime,
+           now - lastPublishUptime < minimumInterval {
+            return false
+        }
+        state.lastPublishUptime = now
+        state.lastPublishedFraction = fraction
+        return true
+    }
+}
+
+/// Merges per-chunk decode progress from the parallel cold pass into one
+/// monotonic fraction stream. Chunks report covered timeline seconds as they
+/// decode; the aggregator sums them, applies the same throttle as the serial
+/// pass, and invokes the handler outside its lock.
+final class WaveformParallelDecodeProgressAggregator: @unchecked Sendable {
+    private let lock = NSLock()
+    private let totalDuration: TimeInterval
+    private let handler: @Sendable (Double) -> Void
+    private var decodedSeconds: Double = 0
+    private var publishState = WaveformFractionPublishState()
+
+    init(totalDuration: TimeInterval, handler: @escaping @Sendable (Double) -> Void) {
+        self.totalDuration = max(0, totalDuration)
+        self.handler = handler
+    }
+
+    func addDecodedSeconds(_ seconds: Double) {
+        guard seconds > 0, seconds.isFinite else { return }
+        var publishedFraction: Double?
+        lock.lock()
+        decodedSeconds += seconds
+        let fraction = WaveformFractionPublishPolicy.displayFraction(
+            coveredSeconds: decodedSeconds,
+            totalDuration: totalDuration
+        )
+        if WaveformFractionPublishPolicy.shouldPublish(
+            fraction: fraction,
+            now: ProcessInfo.processInfo.systemUptime,
+            state: &publishState
+        ) {
+            publishedFraction = fraction
+        }
+        lock.unlock()
+        if let publishedFraction {
+            handler(publishedFraction)
+        }
+    }
+}
+
 nonisolated struct AudioWaveformSpeechExtractionResult: Equatable, Sendable {
     let waveform: WaveformPeakResult
     let speech: AudioSpeechRegionExtractionResult
@@ -1055,6 +1258,7 @@ enum AudioWaveformSpeechExtractor {
         sensitivitySettings: WaveformVADSensitivitySettings = .default,
         noiseSuppressionEnabled: Bool = false,
         waveformProgressHandler: (@Sendable (WaveformPeakResult) -> Void)? = nil,
+        waveformProgressFractionHandler: (@Sendable (Double) -> Void)? = nil,
         speechProgressHandler: (@Sendable (Double) -> Void)? = nil
     ) async -> AudioWaveformSpeechExtractionResult {
         let fallback = AudioWaveformSpeechExtractionResult(
@@ -1113,6 +1317,7 @@ enum AudioWaveformSpeechExtractor {
                             sensitivitySettings: sensitivitySettings.normalized,
                             noiseSuppressionEnabled: noiseSuppressionEnabled,
                             waveformProgressHandler: normalizedWaveformProgressHandler,
+                            waveformProgressFractionHandler: waveformProgressFractionHandler,
                             speechProgressHandler: speechProgressHandler
                         )
                         continuation.resume(returning: result)
@@ -1138,6 +1343,7 @@ enum AudioWaveformSpeechExtractor {
         sensitivitySettings: WaveformVADSensitivitySettings,
         noiseSuppressionEnabled: Bool,
         waveformProgressHandler: (@Sendable (WaveformPeakResult) -> Void)?,
+        waveformProgressFractionHandler: (@Sendable (Double) -> Void)? = nil,
         speechProgressHandler: (@Sendable (Double) -> Void)?
     ) throws -> AudioWaveformSpeechExtractionResult {
         let reader = try AVAssetReader(asset: asset)
@@ -1174,6 +1380,9 @@ enum AudioWaveformSpeechExtractor {
         )
         var processedBufferCount = 0
 
+        var fractionPublishState = WaveformFractionPublishState()
+        var coveredSeconds: Double = 0
+
         while reader.status == .reading,
               !Task.isCancelled,
               let sampleBuffer = output.copyNextSampleBuffer() {
@@ -1195,6 +1404,23 @@ enum AudioWaveformSpeechExtractor {
                     waveformProgressHandler: waveformProgressHandler,
                     speechProgressHandler: speechProgressHandler
                 )
+            }
+            if let waveformProgressFractionHandler {
+                coveredSeconds = AudioWaveformExtractor.decodedTimelineEndSeconds(
+                    of: sampleBuffer,
+                    accumulatedFallback: coveredSeconds
+                )
+                let fraction = WaveformFractionPublishPolicy.displayFraction(
+                    coveredSeconds: coveredSeconds,
+                    totalDuration: duration
+                )
+                if WaveformFractionPublishPolicy.shouldPublish(
+                    fraction: fraction,
+                    now: ProcessInfo.processInfo.systemUptime,
+                    state: &fractionPublishState
+                ) {
+                    waveformProgressFractionHandler(fraction)
+                }
             }
         }
 

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "b7fae4f6dd14a12fb7cc249e",
+  "signature": "db1df704180734923dc439a5",
   "languageFields": [
     "eng",
     "kor",
@@ -13133,6 +13133,20 @@
       "source": "Loading waveform...",
       "eng": "Loading waveform...",
       "kor": "파형 불러오는 중...",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "screen": "timeline"
+    },
+    {
+      "variable": "loadingWaveformProgressMessage",
+      "source": "Loading waveform... {percent}%",
+      "eng": "Loading waveform... {percent}%",
+      "kor": "파형 불러오는 중... {percent}%",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

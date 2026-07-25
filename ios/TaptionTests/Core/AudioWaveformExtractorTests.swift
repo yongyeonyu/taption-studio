@@ -414,13 +414,182 @@ final class AudioWaveformExtractorTests: XCTestCase {
             0
         )
         XCTAssertEqual(
-            WaveformParallelDecodeResponsivenessPolicy.queueQoSLabel(for: .utility),
+            WaveformParallelDecodeResponsivenessPolicy.queueQoSLabel(
+                for: .utility,
+                coldDecodeBoostEnabled: false
+            ),
             "utility"
         )
         XCTAssertEqual(
-            WaveformParallelDecodeResponsivenessPolicy.queueQoSLabel(for: .background),
+            WaveformParallelDecodeResponsivenessPolicy.queueQoSLabel(
+                for: .background,
+                coldDecodeBoostEnabled: true
+            ),
             "background"
         )
+    }
+
+    func testColdDecodeQoSBoostPrefersUserInitiatedUnlessStressed() {
+        XCTAssertEqual(
+            WaveformParallelDecodeResponsivenessPolicy.queueQoS(
+                for: .utility,
+                coldDecodeBoostEnabled: true
+            ),
+            .userInitiated
+        )
+        XCTAssertEqual(
+            WaveformParallelDecodeResponsivenessPolicy.queueQoS(
+                for: .utility,
+                coldDecodeBoostEnabled: false
+            ),
+            .utility
+        )
+        // The governor's stressed budget (background priority) always wins over
+        // the boost: thermal/low-power/inactive decode stays on background QoS.
+        XCTAssertEqual(
+            WaveformParallelDecodeResponsivenessPolicy.queueQoS(
+                for: .background,
+                coldDecodeBoostEnabled: true
+            ),
+            .background
+        )
+        XCTAssertEqual(
+            WaveformParallelDecodeResponsivenessPolicy.queueQoSLabel(
+                for: .utility,
+                coldDecodeBoostEnabled: true
+            ),
+            "user_initiated"
+        )
+    }
+
+    func testWaveformFractionPublishPolicyThrottlesByDeltaAndInterval() {
+        var state = WaveformFractionPublishState()
+
+        XCTAssertFalse(
+            WaveformFractionPublishPolicy.shouldPublish(fraction: 0.005, now: 100, state: &state),
+            "below the 1% delta no fraction publishes"
+        )
+        XCTAssertTrue(
+            WaveformFractionPublishPolicy.shouldPublish(fraction: 0.02, now: 100, state: &state)
+        )
+        XCTAssertFalse(
+            WaveformFractionPublishPolicy.shouldPublish(fraction: 0.10, now: 100.1, state: &state),
+            "a publish within 250ms of the last one is throttled"
+        )
+        XCTAssertFalse(
+            WaveformFractionPublishPolicy.shouldPublish(fraction: 0.025, now: 100.4, state: &state),
+            "less than 1% above the last published fraction is throttled"
+        )
+        XCTAssertTrue(
+            WaveformFractionPublishPolicy.shouldPublish(fraction: 0.10, now: 100.3, state: &state)
+        )
+        XCTAssertEqual(state.lastPublishedFraction, 0.10, accuracy: 0.000_001)
+    }
+
+    func testWaveformFractionDisplayFractionStaysBelowOne() {
+        XCTAssertEqual(
+            WaveformFractionPublishPolicy.displayFraction(coveredSeconds: 30, totalDuration: 60),
+            0.5,
+            accuracy: 0.000_001
+        )
+        // The parallel chunk tail overlap can report slightly past the total.
+        XCTAssertEqual(
+            WaveformFractionPublishPolicy.displayFraction(coveredSeconds: 60.3, totalDuration: 60),
+            WaveformFractionPublishPolicy.maximumDisplayFraction,
+            accuracy: 0.000_001
+        )
+        XCTAssertEqual(
+            WaveformFractionPublishPolicy.displayFraction(coveredSeconds: 5, totalDuration: 0),
+            0
+        )
+    }
+
+    func testParallelColdDecodeMatchesSerialOutputAndPublishesFractions() async throws {
+        let audioURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("waveform-parallel-equality-\(UUID().uuidString)")
+            .appendingPathExtension("m4a")
+        defer { try? FileManager.default.removeItem(at: audioURL) }
+        try makeToneAudio(at: audioURL, duration: 60)
+
+        let fractions = FractionRecorder()
+        AudioWaveformExtractor.parallelDecodeChunkCountOverrideForTesting = 4
+        let parallelStart = Date()
+        let parallel = await AudioWaveformExtractor.load(
+            from: AVURLAsset(url: audioURL),
+            progressFractionHandler: { fractions.append($0) }
+        )
+        let parallelElapsed = Date().timeIntervalSince(parallelStart)
+
+        AudioWaveformExtractor.parallelDecodeChunkCountOverrideForTesting = 1
+        let serialStart = Date()
+        let serial = await AudioWaveformExtractor.load(from: AVURLAsset(url: audioURL))
+        let serialElapsed = Date().timeIntervalSince(serialStart)
+        AudioWaveformExtractor.parallelDecodeChunkCountOverrideForTesting = nil
+
+        XCTAssertFalse(parallel.waveform.isEmpty)
+        XCTAssertEqual(parallel.duration, serial.duration, accuracy: 0.001)
+        XCTAssertEqual(parallel.waveform.count, serial.waveform.count)
+        // Chunk 1 decodes from the stream start and is bit-identical to the
+        // serial pass. Chunks that seek mid-stream re-prime the AAC decoder's
+        // MDCT overlap chain, which leaves an LSB-level PCM difference near
+        // and after the seam (measured max 0.0018 of full scale on a 60s tone,
+        // ~2% of peaks affected — far below one display pixel). Positions are
+        // PTS-anchored, so the tolerance is amplitude-only; any index shift
+        // would blow through it immediately.
+        var identicalCount = 0
+        var maxDifference: Float = 0
+        for index in 0..<serial.waveform.count {
+            let difference = abs(serial.waveform[index] - parallel.waveform[index])
+            if difference == 0 { identicalCount += 1 }
+            maxDifference = max(maxDifference, difference)
+        }
+        XCTAssertLessThanOrEqual(
+            maxDifference,
+            0.004,
+            "parallel peaks must stay within the AAC mid-stream priming tolerance of the serial peaks"
+        )
+        XCTAssertGreaterThanOrEqual(
+            Double(identicalCount),
+            Double(serial.waveform.count) * 0.9,
+            "the overwhelming majority of peaks must be bit-identical; broad drift means a real regression"
+        )
+
+        let recordedFractions = fractions.snapshots
+        XCTAssertFalse(recordedFractions.isEmpty, "the cold decode must report numeric progress")
+        XCTAssertEqual(
+            recordedFractions,
+            recordedFractions.sorted(),
+            "aggregated chunk progress must be monotonic"
+        )
+        XCTAssertTrue(recordedFractions.allSatisfy { $0 > 0 && $0 < 1 })
+
+        // Simulator timing is logged for the report only; the device A/B runs
+        // through the AISS_WAVEFORM_PARALLEL_DECODE kill switch.
+        print(
+            String(
+                format: "waveform_parallel_equality elapsed serial=%.3fs parallel(4)=%.3fs",
+                serialElapsed,
+                parallelElapsed
+            )
+        )
+    }
+
+    private final class FractionRecorder: @unchecked Sendable {
+        private let lock = NSLock()
+        private var storage: [Double] = []
+
+        func append(_ fraction: Double) {
+            lock.lock()
+            storage.append(fraction)
+            lock.unlock()
+        }
+
+        var snapshots: [Double] {
+            lock.lock()
+            let value = storage
+            lock.unlock()
+            return value
+        }
     }
 
     func testWaveformProgressPublishPolicyCapsDenseLongRunningSnapshots() {

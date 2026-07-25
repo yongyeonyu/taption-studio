@@ -1131,6 +1131,8 @@
 "{value1} | F {value2} / {value3}" = "{value1} | F {value2} / {value3}";
 "loadingWaveformMessage" = "파형 불러오는 중...";
 "Loading waveform..." = "파형 불러오는 중...";
+"loadingWaveformProgressMessage" = "파형 불러오는 중... {percent}%";
+"Loading waveform... {percent}%" = "파형 불러오는 중... {percent}%";
 "playheadKnobActionTitle" = "플레이헤드 동작";
 "Playhead Actions" = "플레이헤드 동작";
 "playheadKnobMemoTitle" = "메모";
