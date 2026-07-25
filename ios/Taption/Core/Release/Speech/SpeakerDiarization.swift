@@ -23,6 +23,15 @@ nonisolated struct SpeakerDiarizationAnalysisResult: Equatable, Sendable {
     /// How many speakers this run recovered from remembered profiles rather than
     /// from in-video subtitle anchors or first-appearance order.
     let reidentifiedSpeakerCount: Int
+    /// Silhouette per attempted cluster count (2…max), so a gate rejection in
+    /// the field shows *how close* each k came instead of only the winner.
+    let clusterScoreByCount: [Int: Double]
+    /// Every scanned analysis window across the timeline.
+    let analyzedWindowCount: Int
+    /// The subtitle-overlapping subset that actually voted in clustering. Zero
+    /// means the speech filter found nothing and the run fell back to all
+    /// windows — a diagnosable condition, not a silent one.
+    let speechWindowCount: Int
 
     init(
         assignments: [SpeakerDiarizationAssignment],
@@ -30,7 +39,10 @@ nonisolated struct SpeakerDiarizationAnalysisResult: Equatable, Sendable {
         clusterScore: Double,
         analyzedSegmentCount: Int,
         learnedObservations: [String: SpeakerVoiceObservation] = [:],
-        reidentifiedSpeakerCount: Int = 0
+        reidentifiedSpeakerCount: Int = 0,
+        clusterScoreByCount: [Int: Double] = [:],
+        analyzedWindowCount: Int = 0,
+        speechWindowCount: Int = 0
     ) {
         self.assignments = assignments
         self.speakerCount = speakerCount
@@ -38,6 +50,9 @@ nonisolated struct SpeakerDiarizationAnalysisResult: Equatable, Sendable {
         self.analyzedSegmentCount = analyzedSegmentCount
         self.learnedObservations = learnedObservations
         self.reidentifiedSpeakerCount = reidentifiedSpeakerCount
+        self.clusterScoreByCount = clusterScoreByCount
+        self.analyzedWindowCount = analyzedWindowCount
+        self.speechWindowCount = speechWindowCount
     }
 }
 
@@ -104,9 +119,12 @@ nonisolated enum SpeakerDiarizationError: LocalizedError, Equatable, Sendable {
 /// The 100 ms frame signature combines energy-independent waveform shape,
 /// spectral-slope proxies and normalized autocorrelation at human pitch lags.
 /// AISS-compatible 1.5 second windows reuse those frames at a 0.5 second hop,
-/// so a long video's PCM is scanned once. Subtitle assignment then uses the
-/// largest accumulated overlap instead of averaging a whole subtitle across a
-/// possible speaker change.
+/// so a long video's PCM is scanned once. Clustering votes only windows that
+/// overlap a candidate subtitle: windows of pure background music, ambience or
+/// interludes cannot pull the k-means split toward music-vs-speech or dilute
+/// the silhouette gate (the 2026-07-25 all-S1 field failure). Subtitle
+/// assignment then uses the largest accumulated overlap instead of averaging a
+/// whole subtitle across a possible speaker change.
 nonisolated enum OnDeviceSpeakerDiarizer {
     static let maximumSpeakerCount = 3
     static let frameHopSeconds: TimeInterval = 0.1
@@ -114,9 +132,13 @@ nonisolated enum OnDeviceSpeakerDiarizer {
     static let analysisWindowHopSeconds: TimeInterval = 0.5
     static let minimumAcceptedClusterScore = 0.18
     /// Cosine floor for accepting a remembered voice as this cluster's speaker.
-    /// Standardization centres each run on its own mean, so a correct match sits
-    /// near +1 and a wrong one near -1; this sits in the gap.
-    static let minimumReidentificationSimilarity = 0.55
+    /// Standardization centres each run on its own mean. Measured on the
+    /// two-voice reversed-order fixture with speech-window clustering: the
+    /// correct pairing lands near +0.5, the wrong pairing near -0.5, and an
+    /// unrelated voice near 0 — this floor sits between "unrelated" and
+    /// "match". (Whole-timeline clustering used to spread the same gap to
+    /// roughly ±0.7, which is why the old floor was 0.55.)
+    static let minimumReidentificationSimilarity = 0.35
 
     private struct TimedFeatureVector {
         let start: TimeInterval
@@ -170,7 +192,16 @@ nonisolated enum OnDeviceSpeakerDiarizer {
             return singleSpeakerResult(for: candidates)
         }
 
-        let rawVectors = windows.map(\.vector)
+        // Root-cause fix for the 2026-07-25 field collapse (session 91076A14,
+        // cluster_score 0.11255 → 1 speaker): windows that overlap no subtitle
+        // — background music beds, ambience, interludes — used to vote in
+        // clustering, so k-means chased music-vs-speech splits and diluted the
+        // silhouette under the acceptance gate. Only speech windows (the ones
+        // that can ever reach a subtitle) may vote now; the whole-timeline scan
+        // is unchanged, so progress and cost stay the same.
+        let speechWindows = windowsOverlappingSpeech(windows, candidates: candidates)
+        let analysisWindows = speechWindows.isEmpty ? windows : speechWindows
+        let rawVectors = analysisWindows.map(\.vector)
         let statistics = standardizationStatistics(rawVectors)
         let normalized = standardizedUnitVectors(rawVectors)
         let cluster = bestCluster(
@@ -179,7 +210,7 @@ nonisolated enum OnDeviceSpeakerDiarizer {
         )
         var labels = smooth(labels: cluster.labels)
         labels = stableFirstAppearanceLabels(labels)
-        let clusterCentroids = rawCentroidsByLabel(windows: windows, labels: labels)
+        let clusterCentroids = rawCentroidsByLabel(windows: analysisWindows, labels: labels)
         // Remembered voices only fill labels the in-video subtitle anchors did not
         // claim: an assignment the owner already made outranks anything learned.
         let learnedIDByLabel = reidentifiedSpeakerIDByLabel(
@@ -188,7 +219,7 @@ nonisolated enum OnDeviceSpeakerDiarizer {
             profiles: learnedProfiles
         )
         let speakerIDByLabel = anchoredSpeakerIDMapping(
-            windows: windows,
+            windows: analysisWindows,
             labels: labels,
             subtitles: candidates,
             learnedSpeakerIDByLabel: learnedIDByLabel
@@ -197,7 +228,7 @@ nonisolated enum OnDeviceSpeakerDiarizer {
             let label = speakerLabel(
                 start: segment.start,
                 end: segment.end,
-                windows: windows,
+                windows: analysisWindows,
                 labels: labels
             )
             let speakerID = speakerIDByLabel[label] ?? label
@@ -223,7 +254,10 @@ nonisolated enum OnDeviceSpeakerDiarizer {
             clusterScore: cluster.score,
             analyzedSegmentCount: assignments.count,
             learnedObservations: observations,
-            reidentifiedSpeakerCount: reidentifiedCount
+            reidentifiedSpeakerCount: reidentifiedCount,
+            clusterScoreByCount: cluster.scoreByCount,
+            analyzedWindowCount: windows.count,
+            speechWindowCount: speechWindows.count
         )
     }
 
@@ -429,6 +463,34 @@ nonisolated enum OnDeviceSpeakerDiarizer {
             squares[index] = sqrt(max(0, (squares[index] / divisor) - means[index] * means[index]))
         }
         return means + squares
+    }
+
+    /// The subtitle-overlapping subset of the timeline windows, via one merged
+    /// interval sweep over the (already start-sorted) candidates. Windows and
+    /// intervals are both time-ordered, so this is a single two-pointer pass.
+    private static func windowsOverlappingSpeech(
+        _ windows: [TimedFeatureVector],
+        candidates: [SubtitleSegment]
+    ) -> [TimedFeatureVector] {
+        guard !candidates.isEmpty else { return windows }
+        var mergedIntervals: [(start: TimeInterval, end: TimeInterval)] = []
+        mergedIntervals.reserveCapacity(candidates.count)
+        for segment in candidates {
+            if let last = mergedIntervals.last, segment.start <= last.end {
+                mergedIntervals[mergedIntervals.count - 1].end = max(last.end, segment.end)
+            } else {
+                mergedIntervals.append((segment.start, segment.end))
+            }
+        }
+        var intervalIndex = 0
+        return windows.filter { window in
+            while intervalIndex < mergedIntervals.count,
+                  mergedIntervals[intervalIndex].end <= window.start {
+                intervalIndex += 1
+            }
+            guard intervalIndex < mergedIntervals.count else { return false }
+            return mergedIntervals[intervalIndex].start < window.end
+        }
     }
 
     private static func speakerLabel(
@@ -717,6 +779,7 @@ nonisolated enum OnDeviceSpeakerDiarizer {
     private struct ClusterResult {
         let labels: [Int]
         let score: Double
+        let scoreByCount: [Int: Double]
     }
 
     private static func bestCluster(
@@ -725,22 +788,36 @@ nonisolated enum OnDeviceSpeakerDiarizer {
     ) -> ClusterResult {
         guard vectors.count >= 4,
               maximumSpeakers >= 2 else {
-            return ClusterResult(labels: Array(repeating: 0, count: vectors.count), score: 0)
+            return ClusterResult(
+                labels: Array(repeating: 0, count: vectors.count),
+                score: 0,
+                scoreByCount: [:]
+            )
         }
         let maximum = min(maximumSpeakers, 3, max(1, vectors.count / 2))
-        var best: ClusterResult?
+        var scoreByCount: [Int: Double] = [:]
+        var best: (labels: [Int], score: Double)?
         for count in 2...maximum {
             let labels = kMeans(vectors: vectors, clusterCount: count)
             guard Set(labels).count == count else { continue }
             let score = silhouetteScore(vectors: vectors, labels: labels)
+            scoreByCount[count] = score
             if best == nil || score > (best?.score ?? -.infinity) {
-                best = ClusterResult(labels: labels, score: score)
+                best = (labels, score)
             }
         }
         guard let best, best.score >= minimumAcceptedClusterScore else {
-            return ClusterResult(labels: Array(repeating: 0, count: vectors.count), score: best?.score ?? 0)
+            return ClusterResult(
+                labels: Array(repeating: 0, count: vectors.count),
+                score: best?.score ?? 0,
+                scoreByCount: scoreByCount
+            )
         }
-        return best
+        return ClusterResult(
+            labels: best.labels,
+            score: best.score,
+            scoreByCount: scoreByCount
+        )
     }
 
     private static func kMeans(vectors: [[Double]], clusterCount: Int) -> [Int] {

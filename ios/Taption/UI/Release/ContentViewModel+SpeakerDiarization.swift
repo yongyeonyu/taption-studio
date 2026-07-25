@@ -16,10 +16,45 @@ extension ContentViewModel {
         editorInterfaceSettings.resolvedSpeakerLearningEnabled
     }
 
-    /// Owner-facing forget button for remembered voices.
+    /// Owner instruction (2026-07-25): remembered voices live inside the
+    /// project bundle. A loaded project resolves to
+    /// `<project>.assets/Speakers/voice-profiles.json`; the app-global library
+    /// remains only as the no-project fallback and as the one-time seed a
+    /// fresh project copies in.
+    func resolvedSpeakerVoiceProfileStore(
+        globalStore: SpeakerVoiceProfileStore = .shared
+    ) -> SpeakerVoiceProfileStore {
+        guard let projectURL = loadedAISSProjectURL else { return globalStore }
+        let projectStore = SpeakerDiarizationProjectAssetStore.voiceProfileStore(
+            projectURL: projectURL
+        )
+        if projectStore.loadLibrary().profiles.isEmpty {
+            let global = globalStore.loadLibrary()
+            if !global.profiles.isEmpty, (try? projectStore.saveLibrary(global)) != nil {
+                logAutomation(
+                    "speaker_profiles_copied_into_project",
+                    fields: [
+                        "project": .string(projectURL.lastPathComponent),
+                        "profile_count": .int(global.profiles.count),
+                        "status": .string("ok")
+                    ]
+                )
+            }
+        }
+        return projectStore
+    }
+
+    /// Owner-facing forget button for remembered voices. Clears the project's
+    /// memory and the app-global seed together, so a forgotten voice cannot
+    /// come back through the next copy-in.
     @discardableResult
     func resetLearnedSpeakerVoiceProfiles() -> Bool {
         do {
+            if let projectURL = loadedAISSProjectURL {
+                try SpeakerDiarizationProjectAssetStore.voiceProfileStore(
+                    projectURL: projectURL
+                ).reset()
+            }
             try SpeakerVoiceProfileStore.shared.reset()
             statusMessage = AppUIStrings.speakerLearningResetMessage
             logAutomation(
@@ -81,10 +116,10 @@ extension ContentViewModel {
         let duration = videoState.durationFrameTime
         let sourceName = resolvedAsset.sourceName
         // Read the remembered voices once, on the gate, so the off state performs
-        // no profile I/O at all.
+        // no profile I/O at all. Project-scoped profiles outrank the global seed.
         let learningEnabled = isSpeakerLearningEnabled
         let learnedProfiles = learningEnabled
-            ? SpeakerVoiceProfileStore.shared.loadLibrary()
+            ? resolvedSpeakerVoiceProfileStore().loadLibrary()
             : .empty
         speakerDiarizationRequestID = requestID
         speakerDiarizationProgress = 0
@@ -268,7 +303,7 @@ extension ContentViewModel {
     ) {
         guard isSpeakerLearningEnabled,
               !result.learnedObservations.isEmpty else { return }
-        let store = SpeakerVoiceProfileStore.shared
+        let store = resolvedSpeakerVoiceProfileStore()
         let merged = store.loadLibrary().merging(result.learnedObservations)
         do {
             try store.saveLibrary(merged)
@@ -278,6 +313,9 @@ extension ContentViewModel {
                     "observed_speaker_count": .int(result.learnedObservations.count),
                     "stored_profile_count": .int(merged.profiles.count),
                     "reidentified_speaker_count": .int(result.reidentifiedSpeakerCount),
+                    "profile_scope": .string(
+                        loadedAISSProjectURL == nil ? "global" : "project"
+                    ),
                     "on_device_only": .bool(true),
                     "status": .string("ok")
                 ]
@@ -313,6 +351,7 @@ extension ContentViewModel {
             statusMessage = AppUIStrings.speakerRecognitionCompletedMessage(
                 speakerCount: result.speakerCount
             )
+            persistSpeakerRecognitionSidecar(result: result)
             ContinuedAnalysisTaskCoordinator.shared.finish(.speakerDiarization, success: true)
             return
         }
@@ -331,22 +370,203 @@ extension ContentViewModel {
         statusMessage = AppUIStrings.speakerRecognitionCompletedMessage(
             speakerCount: result.speakerCount
         )
+        // Honest accounting (2026-07-25, session 91076A14, "179 → 174"): the
+        // totals may legitimately differ because `registerSubtitleEdit`'s
+        // source-structure write-back re-derives the displayed array from
+        // projection, which never carries presentation gap/silence rows. The
+        // owner's contract protects REAL rows — count, timing, text — so the
+        // real/gap split and the preservation proof are logged explicitly
+        // instead of leaving a total-count delta that reads as deletion.
+        let after = subtitles
+        let realBefore = before.filter { !$0.isGap }
+        let realAfter = after.filter { !$0.isGap }
+        let realAfterByID = Dictionary(
+            realAfter.map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        let realRowsPreserved = realBefore.count == realAfter.count
+            && realBefore.allSatisfy { row in
+                guard let counterpart = realAfterByID[row.id] else { return false }
+                return counterpart.start == row.start
+                    && counterpart.end == row.end
+                    && counterpart.text == row.text
+            }
+        var fields: [String: AutomationLogValue] = [
+            "request_id": .string(requestID.uuidString),
+            "source_name": .string(sourceName),
+            "speaker_count": .int(result.speakerCount),
+            "cluster_score": .double(result.clusterScore),
+            "cluster_score_gate": .double(OnDeviceSpeakerDiarizer.minimumAcceptedClusterScore),
+            "analyzed_subtitle_count": .int(result.analyzedSegmentCount),
+            "analysis_window_count": .int(result.analyzedWindowCount),
+            "speech_window_count": .int(result.speechWindowCount),
+            "two_line_dialogue_count": .int(assembly.twoLineDialogueCount),
+            "subtitle_count_before": .int(before.count),
+            "subtitle_count_after": .int(after.count),
+            "real_subtitle_count_before": .int(realBefore.count),
+            "real_subtitle_count_after": .int(realAfter.count),
+            "gap_row_count_before": .int(before.count - realBefore.count),
+            "gap_row_count_after": .int(after.count - realAfter.count),
+            "assembled_subtitle_count": .int(assembly.subtitles.count),
+            "real_rows_timing_text_preserved": .bool(realRowsPreserved),
+            "single_undo_commit": .bool(true),
+            "status": .string("ok")
+        ]
+        for (clusterCount, score) in result.clusterScoreByCount {
+            fields["cluster_score_k\(clusterCount)"] = .double(score)
+        }
+        logAutomation("speaker_diarization_completed", fields: fields)
+        persistSpeakerRecognitionSidecar(result: result)
+        ContinuedAnalysisTaskCoordinator.shared.finish(.speakerDiarization, success: true)
+    }
+
+    // MARK: - Project persistence (화자인식 결과 사이드카)
+
+    /// Persists the completed run into the project bundle so reopening the
+    /// project restores speaker attribution without re-running recognition.
+    /// No project loaded → nothing to bind to, nothing written.
+    private func persistSpeakerRecognitionSidecar(
+        result: SpeakerDiarizationAnalysisResult
+    ) {
+        guard let projectURL = loadedAISSProjectURL else { return }
+        let records = SpeakerDiarizationProjectAssetStore.assignmentRecords(
+            subtitles: subtitles,
+            fps: sourceSubtitleTimelineFPS
+        )
+        guard !records.isEmpty else { return }
+        let rate = FrameTimeQuantizer.rate(for: sourceSubtitleTimelineFPS)
+        let sidecar = SpeakerDiarizationProjectAssetStore.Sidecar(
+            schema: SpeakerDiarizationProjectAssetStore.schema,
+            projectIdentity: projectURL.lastPathComponent,
+            saveGeneration: SpeakerDiarizationProjectAssetStore.nextSaveGeneration(
+                projectURL: projectURL
+            ),
+            engine: "on_device_acoustic_window_cluster_v2",
+            featureLayoutVersion: SpeakerVoiceProfileLibrary.currentFeatureLayoutVersion,
+            fpsNumerator: Int(rate.numerator),
+            fpsDenominator: Int(rate.denominator),
+            speakerCount: result.speakerCount,
+            clusterScore: result.clusterScore,
+            clusterScoreByCount: Dictionary(
+                uniqueKeysWithValues: result.clusterScoreByCount.map { (String($0.key), $0.value) }
+            ),
+            analyzedSegmentCount: result.analyzedSegmentCount,
+            analyzedWindowCount: result.analyzedWindowCount,
+            speechWindowCount: result.speechWindowCount,
+            reidentifiedSpeakerCount: result.reidentifiedSpeakerCount,
+            createdAtEpochSeconds: Int(Date().timeIntervalSince1970),
+            records: records
+        )
+        let projectName = projectURL.lastPathComponent
+        Task.detached(priority: .utility) { [weak self] in
+            let saved = SpeakerDiarizationProjectAssetStore.save(
+                sidecar: sidecar,
+                projectURL: projectURL
+            )
+            await MainActor.run { [weak self] in
+                self?.logAutomation(
+                    "speaker_recognition_project_asset_saved",
+                    fields: [
+                        "saved": .bool(saved),
+                        "project": .string(projectName),
+                        "record_count": .int(sidecar.records.count),
+                        "save_generation": .int(sidecar.saveGeneration),
+                        "status": .string(saved ? "ok" : "encode_or_write_failed")
+                    ]
+                )
+            }
+        }
+    }
+
+    /// Project open: re-attaches persisted speaker attribution to rows that
+    /// lost it (plain SRT round-trips carry no speaker). Pairing is
+    /// exact-or-nothing — subtitle UUID first, then half-open frame range plus
+    /// text SHA-256 — and only rows with NO current speaker are touched, so a
+    /// manual assignment always outranks the sidecar and timing/text/count are
+    /// untouched by construction.
+    func restoreProjectSpeakerRecognitionIfAvailable(projectURL: URL) {
+        Task { [weak self] in
+            let outcome = await Task.detached(priority: .utility) {
+                SpeakerDiarizationProjectAssetStore.restore(
+                    projectURL: projectURL,
+                    expectedProjectIdentity: projectURL.lastPathComponent
+                )
+            }.value
+            guard let self else { return }
+            guard self.loadedAISSProjectURL?.standardizedFileURL
+                == projectURL.standardizedFileURL else {
+                return
+            }
+            switch outcome {
+            case .miss(let reason):
+                if reason != "manifest_missing" {
+                    self.logAutomation(
+                        "speaker_recognition_project_asset_fallback",
+                        fields: [
+                            "project": .string(projectURL.lastPathComponent),
+                            "reason": .string(reason),
+                            "status": .string("miss")
+                        ]
+                    )
+                }
+            case .restored(let sidecar):
+                self.applyRestoredSpeakerRecognition(sidecar, projectURL: projectURL)
+            }
+        }
+    }
+
+    func applyRestoredSpeakerRecognition(
+        _ sidecar: SpeakerDiarizationProjectAssetStore.Sidecar,
+        projectURL: URL
+    ) {
+        let fps = sourceSubtitleTimelineFPS
+        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        var recordByID: [String: SpeakerDiarizationProjectAssetStore.AssignmentRecord] = [:]
+        var recordByShape: [String: SpeakerDiarizationProjectAssetStore.AssignmentRecord] = [:]
+        for record in sidecar.records {
+            recordByID[record.subtitleID] = record
+            recordByShape["\(record.startFrame)-\(record.endFrame)-\(record.textSHA256)"] = record
+        }
+        var appliedCount = 0
+        var updated = subtitles
+        for offset in updated.indices {
+            let segment = updated[offset]
+            guard !segment.isGap,
+                  SpeakerPresentation.normalizedID(segment.speaker) == nil,
+                  segment.speakerLineAssignments == nil else { continue }
+            let record: SpeakerDiarizationProjectAssetStore.AssignmentRecord?
+            if let byID = recordByID[segment.id.uuidString] {
+                record = byID
+            } else {
+                let range = FrameClockSync.segmentFrameRange(for: segment, fps: normalizedFPS)
+                let shape = "\(range.lowerBound)-\(range.upperBound)-"
+                    + SpeakerDiarizationProjectAssetStore.textDigest(segment.text)
+                record = recordByShape[shape]
+            }
+            guard let record else { continue }
+            appliedCount += 1
+            if let lineAssignments = record.speakerLineAssignments {
+                updated[offset] = segment.updatingSpeakerLineAssignments(lineAssignments)
+            } else {
+                updated[offset] = segment.updatingSpeaker(record.speakerID)
+            }
+        }
+        guard appliedCount > 0 else { return }
+        // Open-time hydration: no undo entry and no write-back — the sidecar
+        // itself is the durable copy, and it re-applies on every open until a
+        // real edit persists the attributes through the normal save paths.
+        subtitles = updated
         logAutomation(
-            "speaker_diarization_completed",
+            "speaker_recognition_project_asset_restored",
             fields: [
-                "request_id": .string(requestID.uuidString),
-                "source_name": .string(sourceName),
-                "speaker_count": .int(result.speakerCount),
-                "cluster_score": .double(result.clusterScore),
-                "analyzed_subtitle_count": .int(result.analyzedSegmentCount),
-                "two_line_dialogue_count": .int(assembly.twoLineDialogueCount),
-                "subtitle_count_before": .int(before.count),
-                "subtitle_count_after": .int(subtitles.count),
-                "single_undo_commit": .bool(true),
+                "project": .string(projectURL.lastPathComponent),
+                "record_count": .int(sidecar.records.count),
+                "applied_subtitle_count": .int(appliedCount),
+                "save_generation": .int(sidecar.saveGeneration),
+                "speaker_count": .int(sidecar.speakerCount),
                 "status": .string("ok")
             ]
         )
-        ContinuedAnalysisTaskCoordinator.shared.finish(.speakerDiarization, success: true)
     }
 
     private func finishStaleSpeakerDiarization(requestID: UUID) {

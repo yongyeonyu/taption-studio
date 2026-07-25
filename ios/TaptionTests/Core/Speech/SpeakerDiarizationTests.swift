@@ -228,6 +228,143 @@ struct SpeakerDiarizationTests {
         #expect(result.subtitles.map(\.speaker) == ["01", "00"])
     }
 
+    // MARK: - Owner regression: background music must not collapse speakers
+    //
+    // Field failure (2026-07-25, device build 538, session 91076A14): a real
+    // 7.8-minute video with two speakers came back as one speaker with
+    // cluster_score 0.11255 and learned_profile_count 0 — so the collapse was
+    // clustering, not 화자학습 anchoring. The audio had a continuous music bed,
+    // and the windows between speech turns (music only) voted in clustering:
+    // k-means chased music-vs-speech splits instead of speaker-vs-speaker, so
+    // every subtitle landed in one "speech" cluster (or the diluted silhouette
+    // failed the gate outright). This fixture reproduces that collapse
+    // deterministically: before the speech-window fix it yields speakerCount 1
+    // with every row S1; the fix restores the alternating two-speaker result.
+
+    /// Two alternating voices (115/175 Hz with vibrato) speaking over a ducked
+    /// chord-progression music bed, separated by full-level music interludes,
+    /// plus deterministic noise and soft compression. Calibrated so the
+    /// pre-fix engine (music windows voting) collapses to one speaker while
+    /// speech-window clustering separates both voices cleanly.
+    @Test func backgroundMusicInterludesDoNotCollapseTwoSpeakersIntoOne() async throws {
+        let subtitles = Self.musicFixtureSubtitles(turnCount: 8)
+        let audio = SpeakerDiarizationAudio(
+            samples: Self.musicBedSamples(voicePitches: [115, 175], turnCount: 8),
+            sampleRate: Self.musicFixtureSampleRate,
+            duration: Self.musicFixtureTurnSeconds * 8
+        )
+
+        let result = try await OnDeviceSpeakerDiarizer.analyze(
+            audio: audio,
+            subtitles: subtitles
+        )
+
+        #expect(result.analyzedSegmentCount == subtitles.count)
+        #expect(result.speakerCount == 2)
+        #expect(result.clusterScore >= OnDeviceSpeakerDiarizer.minimumAcceptedClusterScore)
+        // Music-only interlude windows must be excluded from the vote.
+        #expect(result.speechWindowCount > 0)
+        #expect(result.speechWindowCount < result.analyzedWindowCount)
+        let speakerBySegment = Dictionary(
+            uniqueKeysWithValues: result.assignments.map { ($0.segmentID, $0.speakerID) }
+        )
+        let evenSpeakers = Set(stride(from: 0, to: subtitles.count, by: 2)
+            .compactMap { speakerBySegment[subtitles[$0].id] })
+        let oddSpeakers = Set(stride(from: 1, to: subtitles.count, by: 2)
+            .compactMap { speakerBySegment[subtitles[$0].id] })
+        #expect(evenSpeakers.count == 1)
+        #expect(oddSpeakers.count == 1)
+        #expect(evenSpeakers != oddSpeakers)
+    }
+
+    /// The over-split guard for the same content shape: one voice over the same
+    /// music bed must stay one speaker after the speech-window change.
+    @Test func singleVoiceOverMusicBedStaysOneSpeaker() async throws {
+        let subtitles = Self.musicFixtureSubtitles(turnCount: 8)
+        let audio = SpeakerDiarizationAudio(
+            samples: Self.musicBedSamples(voicePitches: [115], turnCount: 8),
+            sampleRate: Self.musicFixtureSampleRate,
+            duration: Self.musicFixtureTurnSeconds * 8
+        )
+
+        let result = try await OnDeviceSpeakerDiarizer.analyze(
+            audio: audio,
+            subtitles: subtitles
+        )
+
+        #expect(result.analyzedSegmentCount == subtitles.count)
+        #expect(result.speakerCount == 1)
+    }
+
+    // MARK: - Music-bed fixture (calibrated against the pre-fix engine)
+
+    private static let musicFixtureSampleRate = 16_000
+    private static let musicFixtureTurnSeconds: Double = 4
+    private static let musicFixtureSpeechSeconds: Double = 2
+
+    /// One subtitle inside each turn's 2-second speech span; the second half of
+    /// every turn is music-only, exactly the shape that used to dilute the
+    /// clusters.
+    private static func musicFixtureSubtitles(turnCount: Int) -> [SubtitleSegment] {
+        (0..<turnCount).map { turn in
+            SubtitleSegment(
+                index: turn + 1,
+                start: Double(turn) * musicFixtureTurnSeconds + 0.2,
+                end: Double(turn) * musicFixtureTurnSeconds + musicFixtureSpeechSeconds - 0.2,
+                text: "Turn \(turn + 1)"
+            )
+        }
+    }
+
+    /// A chord progression (changing every 2 s) plays continuously — ducked to
+    /// 60% under speech, full level in the interludes — with a vibrato voice,
+    /// deterministic LCG noise and soft compression like a broadcast mix.
+    private static func musicBedSamples(voicePitches: [Double], turnCount: Int) -> [Int16] {
+        let chords: [[Double]] = [
+            [196.00, 246.94, 329.63],
+            [220.00, 277.18, 349.23],
+            [174.61, 220.00, 293.66],
+            [246.94, 311.13, 415.30],
+            [196.00, 261.63, 392.00],
+            [164.81, 207.65, 277.18],
+            [233.08, 293.66, 369.99],
+            [207.65, 261.63, 311.13]
+        ]
+        let sampleRate = Double(musicFixtureSampleRate)
+        let totalSamples = Int(sampleRate * musicFixtureTurnSeconds) * turnCount
+        var noiseState: UInt64 = 0x5EED_1234_ABCD_0001
+        var samples: [Int16] = []
+        samples.reserveCapacity(totalSamples)
+        var voicePhase = 0.0
+        for sampleIndex in 0..<totalSamples {
+            let time = Double(sampleIndex) / sampleRate
+            let turn = Int(time / musicFixtureTurnSeconds)
+            let timeInTurn = time - Double(turn) * musicFixtureTurnSeconds
+            let speechActive = timeInTurn < musicFixtureSpeechSeconds
+            let chord = chords[Int(time / 2) % chords.count]
+            let musicLevel = 0.55 * (speechActive ? 0.6 : 1.0)
+            var value = musicLevel
+                * (0.5 * sin(2 * .pi * chord[0] * time)
+                    + 0.35 * sin(2 * .pi * chord[1] * time)
+                    + 0.28 * sin(2 * .pi * chord[2] * time))
+            if speechActive {
+                let basePitch = voicePitches[turn % voicePitches.count]
+                let pitch = basePitch * (1 + 0.06 * sin(2 * .pi * 5 * time))
+                voicePhase += 2 * .pi * pitch / sampleRate
+                let voice = sin(voicePhase)
+                    + 0.5 * sin(2 * voicePhase)
+                    + 0.25 * sin(3 * voicePhase)
+                value += 0.55 * voice / 1.75
+            }
+            noiseState = noiseState &* 6364136223846793005 &+ 1442695040888963407
+            let noise = Double((noiseState >> 33) & 0x7FFF_FFFF) / Double(0x7FFF_FFFF) * 2 - 1
+            value += 0.12 * noise
+            let compressed = tanh(value * 1.6) / 1.6
+            samples.append(Int16(max(-1, min(1, compressed)) * 12_000))
+        }
+        return samples
+    }
+
     private func sineWave(
         sampleCount: Int,
         amplitude: Double,

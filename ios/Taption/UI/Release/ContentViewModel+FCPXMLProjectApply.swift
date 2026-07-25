@@ -239,6 +239,7 @@ extension ContentViewModel {
             // bundle has no marker and keeps the classic pipeline untouched.
             adoptSourceSubtitleStructureFromProjectMarker(projectURL: url)
             AISSProjectVADAssetStore.restoreAsset(projectURL: url)
+            restoreProjectSpeakerRecognitionIfAvailable(projectURL: url)
             if FileManager.default.fileExists(atPath: canonicalSRTURL.path) {
                 replaceSelectedSrtURL(with: canonicalSRTURL)
                 projectEditableFinalTrackURL = canonicalSRTURL

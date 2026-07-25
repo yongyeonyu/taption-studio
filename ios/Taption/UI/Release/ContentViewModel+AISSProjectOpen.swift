@@ -130,6 +130,7 @@ extension ContentViewModel {
             // classic pipeline runs untouched.
             resetSourceSubtitleDomainSession(reason: "aiss_project_load")
             AISSProjectVADAssetStore.restoreAsset(projectURL: url)
+            restoreProjectSpeakerRecognitionIfAvailable(projectURL: url)
             projectEditableFinalTrackURL = result.trackURL
             reacquireSelectedFileSecurityScopes()
             recentProjects = recentProjectStore.recordProject(
