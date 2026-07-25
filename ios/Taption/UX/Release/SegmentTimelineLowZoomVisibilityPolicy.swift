@@ -1,41 +1,33 @@
 import Foundation
 
-/// Decides when a subtitle segment's static fill should switch to a high-contrast
-/// "aggregated" color so subtitle regions stay visible at low zoom.
+/// Owner directive (2026-07-26): "세모 줌 보다 축소되면 자막세그먼트에 배경이
+/// 칠해지는데 배경삭제" — below the triangle (editing) zoom the segments were
+/// painted with the high-contrast "aggregated" background fill; that
+/// background is now removed at every zoom.
 ///
-/// Per-block strokes, arrow handles, and static text only materialize while
-/// timeline editing is allowed; without them the dark-mode inactive subtitle
-/// fill (~1.5% white) is invisible — segments blur into the background and the
-/// user can't tell subtitles exist there. Whenever that per-block chrome is
-/// absent, subtitle blocks (not gaps, not merge-previews) draw an opaque-enough
-/// fill on their own so they read as bars; adjacent bars visually clump into
-/// the "aggregated" look the owner asked for.
+/// History: the aggregated fill was a 2026-07-16 owner-requested visibility
+/// aid (a style choice, not a performance placeholder). The dark-mode
+/// inactive subtitle fill (~1.5% white) was invisible once per-block chrome
+/// (strokes, arrows, static text) stood down at low zoom, so blocks drew an
+/// opaque fill of their own. The 2026-07-26 directive reverses that: subtitle
+/// blocks keep the plain inactive fill everywhere. The per-block boundary
+/// stroke below the editing gate, static text overview, selection highlight
+/// and merge-preview fills are untouched.
 ///
-/// The two gates deliberately differ: arrows key off absolute visible seconds
-/// (≤60s) while editing keys off the detail window (default 8s). In the
-/// 8–60s band `showsBoundaryArrows` is true yet nothing per-block actually
-/// renders — gating the fill on arrows alone left every block transparent
-/// there (video projects with long timelines land in this band at ordinary
-/// zooms; subtitle-only projects skip it because short timelines collapse the
-/// editing threshold to fit-scale). So the fill boost stands down only when
-/// BOTH the arrows are on-screen AND editing chrome materializes.
-///
-/// Pure device-free core; the exact fill color lives in the palette
-/// (`lowZoomAggregatedSubtitleFill`) and is on-device tuning.
+/// The function (and its inputs) survive so both render paths — the
+/// rasterized surface factory and the per-block canvas fallback — keep asking
+/// the same question at the same call sites and cannot diverge again if this
+/// is ever re-tuned.
 nonisolated enum SegmentTimelineLowZoomVisibilityPolicy {
-    /// Whether a block should draw the high-contrast aggregated subtitle fill.
-    /// True only when per-block chrome is absent (arrows hidden OR editing
-    /// disabled), the block is a real subtitle (not a gap), and it is not a
-    /// merge-preview block (which owns its own accent fill).
+    /// Whether a block should draw the high-contrast aggregated subtitle
+    /// fill. Always false since the 2026-07-26 owner directive removed the
+    /// low-zoom background.
     nonisolated static func usesAggregatedSubtitleFill(
-        showsBoundaryArrows: Bool,
-        allowsTimelineEditing: Bool,
-        isGap: Bool,
-        isMergePreview: Bool
+        showsBoundaryArrows _: Bool,
+        allowsTimelineEditing _: Bool,
+        isGap _: Bool,
+        isMergePreview _: Bool
     ) -> Bool {
-        guard !(showsBoundaryArrows && allowsTimelineEditing) else { return false }
-        guard !isGap else { return false }
-        guard !isMergePreview else { return false }
-        return true
+        false
     }
 }

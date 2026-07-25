@@ -867,6 +867,41 @@ struct SubtitleFrameTrackView: View, Equatable {
         let showsEndDiamond: Bool
     }
 
+    /// Blocks appended to the boundary-handle list purely for arrow
+    /// rendering (owner 2026-07-25: arrows at every zoom level, hidden only
+    /// when the left/right pair would overlap). Width-gated by
+    /// `SubtitleSegmentArrowVisibilityPolicy`; diamond flags are stripped so
+    /// diamonds keep their previous editing/reducer gates.
+    private func arrowOnlyHandleBlockLayouts(
+        from layouts: [VisibleBlockLayout],
+        arrowWidth: CGFloat
+    ) -> [VisibleBlockLayout] {
+        layouts.compactMap { layout in
+            guard !layout.block.segment.isGap,
+                  SubtitleSegmentArrowVisibilityPolicy.showsArrows(
+                      segmentWidth: layout.width,
+                      arrowWidth: arrowWidth,
+                      arrowInteriorInset: layout.arrowInset
+                  )
+            else { return nil }
+            guard layout.showsStartDiamond || layout.showsEndDiamond else { return layout }
+            return VisibleBlockLayout(
+                id: layout.id,
+                block: layout.block,
+                startX: layout.startX,
+                endX: layout.endX,
+                width: layout.width,
+                visualX: layout.visualX,
+                visualWidth: layout.visualWidth,
+                arrowInset: layout.arrowInset,
+                arrowStackOffset: layout.arrowStackOffset,
+                arrowStackShift: layout.arrowStackShift,
+                showsStartDiamond: false,
+                showsEndDiamond: false
+            )
+        }
+    }
+
     private var subtitleTrackInteractionState: TouchWidgetPopupInteractionState {
         let isTouchWidgetPopupPresented = context.subtitleSplitDraft != nil
             || context.silencePlayheadAddDraft != nil
@@ -1210,6 +1245,10 @@ struct SubtitleFrameTrackView: View, Equatable {
             let visibleRealBlocks = visibleBlocks
             let visibleTimeRange = layout.visibleTimeRange(duration: context.videoState.durationFrameTime)
             let visibleDurationSeconds = max(0, visibleTimeRange.upperBound - visibleTimeRange.lowerBound)
+            // Legacy 60s-visible gate. Since the 2026-07-25 owner directive it
+            // no longer decides arrow visibility (that is width-based via
+            // SubtitleSegmentArrowVisibilityPolicy); it only still feeds the
+            // low-zoom aggregated-fill policy and the idle dense reducer.
             let showsSegmentBoundaryArrows = visibleDurationSeconds <= BoundaryHandleInteractionTuning.maxVisibleDurationForArrows
             // Owner-approved commercial-NLE UX candidate: drag edge
             // auto-scroll. The target frame already published by the
@@ -1891,9 +1930,27 @@ struct SubtitleFrameTrackView: View, Equatable {
             // Idle-dense mode also skips the O(N) boundary-handle loop for
             // hit-test-only blocks; the playback path keeps its original
             // full-range source untouched.
-            let c114BoundaryHandleBlockLayouts = isC114IdleDenseReducerActive
-                ? c114InteractiveBlockLayouts
-                : (allowsTimelineEditing ? visibleRealBlockLayouts : [])
+            // Owner directive 2026-07-25: boundary arrows render at every
+            // zoom level, so blocks wide enough for a non-overlapping arrow
+            // pair join the handle list even outside the editing zoom range
+            // (and, under the idle reducer, from the hit-test-only set).
+            // Arrow-only additions carry no diamond flags, keeping diamond
+            // behavior on its previous gates.
+            let c114BoundaryHandleBlockLayouts: [VisibleBlockLayout] = {
+                if isC114IdleDenseReducerActive {
+                    return c114InteractiveBlockLayouts + arrowOnlyHandleBlockLayouts(
+                        from: c114HitTestOnlyBlockLayouts,
+                        arrowWidth: arrowSize.width
+                    )
+                }
+                if allowsTimelineEditing {
+                    return visibleRealBlockLayouts
+                }
+                return arrowOnlyHandleBlockLayouts(
+                    from: visibleRealBlockLayouts,
+                    arrowWidth: arrowSize.width
+                )
+            }()
             let c114VisibleInteractionCriticalSegmentCount = c114PrimitivePartition.visibleInteractionCriticalCount
             let densePrimitiveReducerDiagnostics = SegmentTimelineDensePrimitiveReducerDiagnostics(
                 isActive: isC114DensePrimitiveReducerActive,
@@ -2358,11 +2415,16 @@ struct SubtitleFrameTrackView: View, Equatable {
                         isEditing: preservesKeyboardOnTouch,
                         allowsEditingBoundaryControls: preservesKeyboardOnTouch
                     )
-                    let isSelectedBlock = block.segment.id == renderedSelectedSubtitleID
-                    let showsBoundaryArrowsForBlock = showsSegmentBoundaryArrows || (
-                        isSelectedBlock &&
-                            block.segment.source == ContentViewModel.whisperProgressiveRecognitionSourceLabel
-                    )
+                    // Owner directive 2026-07-25: arrow visibility is width-
+                    // based at every zoom level — arrows hide only when the
+                    // left/right pair would overlap. The actively dragged
+                    // segment keeps its handles mounted so a trim below the
+                    // threshold cannot unmount the gesture mid-drag.
+                    let showsBoundaryArrowsForBlock = SubtitleSegmentArrowVisibilityPolicy.showsArrows(
+                        segmentWidth: blockLayout.width,
+                        arrowWidth: arrowSize.width,
+                        arrowInteriorInset: blockLayout.arrowInset
+                    ) || gestureManager.dragSegmentID(from: gestureManager.activeBoundaryDragKey) == block.segment.id
                     let isStartPlayheadSnap = AttachedBoundaryPlayheadSnapPolicy.shouldUsePlayheadSnap(
                         feedback: renderedSnapFeedback,
                         segmentID: block.segment.id,

@@ -3,15 +3,13 @@ import CoreGraphics
 
 /// Stable materialization owner for timeline pan/zoom movement.
 ///
-/// The visible viewport is always contained. During movement, a small
-/// direction-biased offscreen margin is retained until the visible range exits
-/// it, preventing downstream row slices and SwiftUI identities from changing on
-/// every sub-viewport pan tick. Settled behavior keeps the existing one-screen
-/// warm-margin policy.
+/// The visible viewport is always contained. During movement the window is
+/// owned by `SubtitleSegmentPanPrefetchWindowPolicy` (owner 2026-07-26:
+/// segments stay continuously visible while dragging): reuse while the
+/// visible range stays inside, velocity/direction-biased prefetch plus a
+/// continuity union on escape. Settled behavior keeps the existing
+/// one-screen warm-margin policy.
 final class SubtitleSegmentMaterializationWindowCache: ObservableObject {
-    private static let movementPaddingViewportFraction = 0.25
-    private static let directionalLeadingShare = 0.70
-
     private var lastCenterFrame: Int?
     private var lastDirection = SubtitleSegmentMaterializationDirection.stationary
     private var retainedMovementRange: ClosedRange<Int>?
@@ -25,55 +23,25 @@ final class SubtitleSegmentMaterializationWindowCache: ObservableObject {
         let resolvedTotalFrames = max(1, totalFrames)
         let visibleRange = layout.visibleFrameRange(totalFrames: resolvedTotalFrames)
         let centerFrame = (visibleRange.lowerBound + visibleRange.upperBound) / 2
-        if let lastCenterFrame {
-            if centerFrame > lastCenterFrame {
-                lastDirection = .towardLaterFrames
-            } else if centerFrame < lastCenterFrame {
-                lastDirection = .towardEarlierFrames
-            }
+        let centerFrameDelta = lastCenterFrame.map { centerFrame - $0 } ?? 0
+        if centerFrameDelta > 0 {
+            lastDirection = .towardLaterFrames
+        } else if centerFrameDelta < 0 {
+            lastDirection = .towardEarlierFrames
         }
         lastCenterFrame = centerFrame
 
         let resolvedRange: ClosedRange<Int>
         if isMovementInFlight {
-            if let retainedMovementRange,
-               retainedMovementRange.lowerBound <= visibleRange.lowerBound,
-               retainedMovementRange.upperBound >= visibleRange.upperBound {
-                resolvedRange = retainedMovementRange
-            } else {
-                let visibleSpan = max(
-                    1,
-                    visibleRange.upperBound - visibleRange.lowerBound + 1
-                )
-                let totalPadding = max(
-                    2,
-                    Int((Double(visibleSpan) * Self.movementPaddingViewportFraction).rounded(.up))
-                )
-                let leadingPadding: Int
-                let trailingPadding: Int
-                switch lastDirection {
-                case .towardLaterFrames:
-                    leadingPadding = Int(
-                        (Double(totalPadding) * Self.directionalLeadingShare).rounded(.up)
-                    )
-                    trailingPadding = totalPadding - leadingPadding
-                case .towardEarlierFrames:
-                    trailingPadding = Int(
-                        (Double(totalPadding) * Self.directionalLeadingShare).rounded(.up)
-                    )
-                    leadingPadding = totalPadding - trailingPadding
-                case .stationary:
-                    leadingPadding = totalPadding / 2
-                    trailingPadding = totalPadding - leadingPadding
-                }
-                let lower = max(0, visibleRange.lowerBound - trailingPadding)
-                let upper = min(
-                    resolvedTotalFrames,
-                    visibleRange.upperBound + leadingPadding
-                )
-                resolvedRange = lower...max(lower, upper)
-                retainedMovementRange = resolvedRange
-            }
+            let resolution = SubtitleSegmentPanPrefetchWindowPolicy.movementWindow(
+                visibleRange: visibleRange,
+                previousWindow: retainedMovementRange,
+                direction: lastDirection,
+                recentCenterFrameDelta: centerFrameDelta,
+                totalFrames: resolvedTotalFrames
+            )
+            resolvedRange = resolution.range
+            retainedMovementRange = resolution.range
         } else {
             retainedMovementRange = nil
             resolvedRange = SubtitleSegmentRenderWindow.materializationFrameRange(

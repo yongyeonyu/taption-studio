@@ -220,11 +220,11 @@ struct SegmentTimelineChromeStyleResolverTests {
         #expect(primitiveByID[gap.id]?.strokeWidth == 0)
     }
 
-    @Test func staticFillBakesAggregatedSubtitleFillBelowTheArrowGate() {
-        // Owner (device, dark mode): zoomed out with many subtitles the
-        // rasterized surface path baked the near-transparent inactive fill
-        // and the blocks "disappeared", while the per-block fallback swapped
-        // to the aggregated fill. Both paths must agree below the gate.
+    @Test func staticFillKeepsPlainInactiveFillBelowTheArrowGate() {
+        // Owner directive 2026-07-26: the low-zoom aggregated background is
+        // removed. Below the arrow/editing gate the subtitle block keeps the
+        // same plain inactive fill as normal zoom; only the boundary stroke
+        // distinguishes the low-zoom regime.
         let subtitle = SubtitleSegment(index: 1, start: 0, end: 1, text: "Hello")
         let gap = SubtitleSegment(index: 2, start: 1, end: 2, text: "", isGap: true)
         let palette = EditorInterfaceSettings().palette
@@ -266,11 +266,11 @@ struct SegmentTimelineChromeStyleResolverTests {
         let lowZoomByID = Dictionary(uniqueKeysWithValues: lowZoom.map { ($0.id, $0) })
         let normalByID = Dictionary(uniqueKeysWithValues: normalZoom.map { ($0.id, $0) })
 
-        // The subtitle block swaps to the high-contrast aggregated fill at
-        // low zoom; gap blocks keep their fill in both regimes.
+        // The subtitle block keeps the plain inactive fill in both regimes
+        // (no aggregated background); gap blocks keep their fill too.
         #expect(
             lowZoomByID[subtitle.id]?.fillColorSignature
-                != normalByID[subtitle.id]?.fillColorSignature
+                == normalByID[subtitle.id]?.fillColorSignature
         )
         #expect(
             lowZoomByID[gap.id]?.fillColorSignature
