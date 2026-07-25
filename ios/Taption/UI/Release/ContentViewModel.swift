@@ -763,6 +763,24 @@ final class ContentViewModel: ObservableObject {
     // (and each autosave serialization of it) without limit. reset() preserves the
     // limit, and this is the only construction site, so the bound always applies.
     var subtitleEditHistory = SubtitleEditHistory(limit: 100)
+
+    // MARK: - Source subtitle structure: 표시 전환 + 편집 write-back state
+    // (store instance + runtime flag live beside `nleWaveformSourcePeakStore`)
+
+    /// The projection the currently displayed `subtitles` array was derived
+    /// from. This is the write-back map: a displayed segment id resolves through
+    /// it to (sourceKey, sourceEntryID, source slice). Refreshed on every
+    /// reprojection; nil until the structure is activated for the session.
+    var latestSourceSubtitleProjection: NLESourceSubtitleProjection.Projection?
+    /// Test seam: fixture clips point at nonexistent files, so canonical media
+    /// identity resolution would fail. Production always resolves through
+    /// `nleWaveformSourceKeyByClipID(for:)`.
+    var sourceSubtitleKeyByClipIDOverride: [String: String]?
+    /// Overlay snapshot taken before an intentional clip-edit caption
+    /// deformation (trim-arrow boundary sync) mutates the overlay, consumed by
+    /// `registerNLETimelineEdit` so the undo entry captures the true pre-edit
+    /// overlay state.
+    var pendingSourceSubtitleOverlaysBeforeClipEdit: [String: NLESourceSubtitleOverlay]?
     var savedSubtitleBaseline: SubtitleSavedChangeBaseline
     var savedSubtitleStyleBaseline: SubtitleStyleSettings
     var hasUnsavedSubtitleStyleChanges = false
@@ -904,6 +922,19 @@ final class ContentViewModel: ObservableObject {
     /// a completed timeline waveform back onto them. Owning peaks per source —
     /// not per cut list — is what lets a trim re-slice instead of re-decode.
     let nleWaveformSourcePeakStore = NLEWaveformSourcePeakStore()
+    /// Source-domain raw captions + revision overlay — the caption twin of the
+    /// waveform producer store, keyed by the SAME canonical media identity.
+    /// Populated only for source-subtitle-structure projects (see
+    /// `projectSourceSubtitleStructureEnabled`); legacy projects never touch it.
+    let nleSourceSubtitleStore = NLESourceSubtitleStore()
+    /// True only while the current session is a source-subtitle-structure
+    /// project: a newly created project session, or a reopened bundle carrying
+    /// the explicit `AISSProjectSourceSubtitleStructureMarker`. Every source
+    /// caption ingest/persist/restore/recognition entry point is gated on this
+    /// flag, which is what keeps the legacy pipeline byte-for-byte untouched.
+    var projectSourceSubtitleStructureEnabled = false
+    /// The in-flight background source-caption recognition pass, if any.
+    var sourceSubtitleRecognitionTask: Task<Void, Never>?
     var waveformSpeechRegionDisplayProgressTask: Task<Void, Never>?
     var voiceScriptRecordingExportTask: Task<Void, Never>?
     var metadataLoadTask: Task<Void, Never>?

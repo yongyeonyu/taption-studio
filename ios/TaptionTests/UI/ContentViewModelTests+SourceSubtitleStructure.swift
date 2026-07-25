@@ -1,0 +1,462 @@
+import Foundation
+import Testing
+@testable import Taption
+
+/// Source-subtitle structure (소스 도메인 자막 2단계) — 표시 전환 + 편집
+/// write-back + undo. The timeline caption lane of a new-structure project is a
+/// pure projection of raw source captions + the user's overlay + the clip
+/// in/out list; every edit funnels through `registerSubtitleEdit` /
+/// `registerNLETimelineEdit` into source-frame overlay revisions. These tests
+/// pin the owner-visible values: a lengthened clip re-reveals the original
+/// caption, an edit survives trim + re-extend, split/merge/delete/insert round
+/// trip through the overlay, undo restores the exact pre-edit projection, and
+/// legacy projects never enter any of these paths.
+@MainActor
+struct ContentViewModelSourceSubtitleStructureTests {
+    private static let sourceKey = "canonical|source-structure.mov|10|20"
+    private static let sourcePath = "/tmp/source-subtitle-structure/source.mov"
+    private static let mediaFrameCount = 900
+    private static let fps: Double = 30
+
+    private static func clip(
+        id: String = "clip_a",
+        order: Int = 0,
+        timeline: Range<Int>,
+        source: Range<Int>
+    ) -> AISSProjectMappedClip {
+        makeNLESaveClip(
+            id: id,
+            order: order,
+            sourcePath: sourcePath,
+            startFrame: timeline.lowerBound,
+            endFrame: timeline.upperBound,
+            sourceStartFrame: source.lowerBound,
+            sourceEndFrame: source.upperBound,
+            sourceMediaFrameCount: mediaFrameCount,
+            sourceInstanceID: "instance_a"
+        )
+    }
+
+    private static func makeModel(
+        clips: [AISSProjectMappedClip],
+        entries: [NLESourceSubtitleEntry]
+    ) throws -> ContentViewModel {
+        let model = ContentViewModel()
+        model.nleTimelinePrimaryFPS = fps
+        model.nleTimelineClips = clips
+        model.sourceSubtitleKeyByClipIDOverride = Dictionary(
+            uniqueKeysWithValues: clips.map { ($0.id, sourceKey) }
+        )
+        model.projectSourceSubtitleStructureEnabled = true
+        let domain = try #require(
+            NLESourceSubtitleDomain(
+                fps: fps,
+                mediaFrameCount: mediaFrameCount,
+                entries: entries
+            )
+        )
+        model.nleSourceSubtitleStore.promote(domain, for: sourceKey)
+        #expect(model.reprojectSourceSubtitles(reason: "test_activation"))
+        return model
+    }
+
+    private static func frameRange(
+        of segment: SubtitleSegment
+    ) -> Range<Int> {
+        let start = FrameClockSync.frame(for: segment.start, fps: fps, mode: .nearest)
+        let end = FrameClockSync.frame(for: segment.end, fps: fps, mode: .nearest)
+        return start..<end
+    }
+
+    private static func retimedSegment(
+        _ segment: SubtitleSegment,
+        startFrame: Int,
+        endFrame: Int,
+        text: String? = nil
+    ) -> SubtitleSegment {
+        SubtitleSegment(
+            id: segment.id,
+            index: segment.index,
+            start: FrameClockSync.time(for: startFrame, fps: fps),
+            end: FrameClockSync.time(for: endFrame, fps: fps),
+            text: text ?? segment.text,
+            speaker: segment.speaker,
+            speakerLineAssignments: segment.speakerLineAssignments,
+            isGap: false,
+            source: segment.source
+        )
+    }
+
+    // MARK: - 표시 전환: 늘리면 원본 자막 재등장
+
+    @Test
+    func clipLengtheningRevealsOriginalSourceCaption() throws {
+        let entry = NLESourceSubtitleEntry(
+            startFrame: 100,
+            endFrame: 200,
+            text: "원본 자막",
+            origin: .importedFile
+        )
+        let model = try Self.makeModel(
+            clips: [Self.clip(timeline: 0..<150, source: 0..<150)],
+            entries: [entry]
+        )
+
+        // Trimmed view: the caption is clamped to the clip's out point without
+        // being deleted from the raw layer.
+        let trimmed = try #require(model.subtitles.first { $0.id == entry.id })
+        #expect(Self.frameRange(of: trimmed) == 100..<150)
+        #expect(trimmed.text == "원본 자막")
+
+        // Lengthen the clip back over the media it never destroyed.
+        let snapshotBefore = model.currentNLETimelineEditSnapshot()
+        model.nleTimelineClips = [Self.clip(timeline: 0..<300, source: 0..<300)]
+        model.registerNLETimelineEdit(before: snapshotBefore)
+
+        let revealed = try #require(model.subtitles.first { $0.id == entry.id })
+        #expect(Self.frameRange(of: revealed) == 100..<200)
+        #expect(revealed.text == "원본 자막")
+        #expect(model.nleSourceSubtitleStore.overlays[Self.sourceKey]?.isEmpty ?? true)
+    }
+
+    // MARK: - 편집 write-back: 수정본이 트림·재확장에도 유지
+
+    @Test
+    func textEditSurvivesTrimAndReextend() throws {
+        let entry = NLESourceSubtitleEntry(
+            startFrame: 100,
+            endFrame: 200,
+            text: "원본 자막",
+            origin: .importedFile
+        )
+        let model = try Self.makeModel(
+            clips: [Self.clip(timeline: 0..<300, source: 0..<300)],
+            entries: [entry]
+        )
+
+        model.updateSubtitleText(for: entry.id, to: "수정본 자막")
+
+        // The edit landed as a source-frame overlay revision, not a raw mutation.
+        let overlay = try #require(model.nleSourceSubtitleStore.overlays[Self.sourceKey])
+        let revision = try #require(overlay.revision(for: entry.id))
+        #expect(revision.kind == .edited)
+        #expect(revision.entry?.text == "수정본 자막")
+        #expect(revision.entry?.startFrame == 100)
+        #expect(revision.entry?.endFrame == 200)
+        let domainEntry = model.nleSourceSubtitleStore.domains[Self.sourceKey]?
+            .entries.first { $0.id == entry.id }
+        #expect(domainEntry?.text == "원본 자막")
+
+        // Trim past the caption's tail, then re-extend: the revision survives.
+        let trimSnapshot = model.currentNLETimelineEditSnapshot()
+        model.nleTimelineClips = [Self.clip(timeline: 0..<150, source: 0..<150)]
+        model.registerNLETimelineEdit(before: trimSnapshot)
+        let trimmed = try #require(model.subtitles.first { $0.id == entry.id })
+        #expect(Self.frameRange(of: trimmed) == 100..<150)
+        #expect(trimmed.text == "수정본 자막")
+
+        let extendSnapshot = model.currentNLETimelineEditSnapshot()
+        model.nleTimelineClips = [Self.clip(timeline: 0..<300, source: 0..<300)]
+        model.registerNLETimelineEdit(before: extendSnapshot)
+        let reextended = try #require(model.subtitles.first { $0.id == entry.id })
+        #expect(Self.frameRange(of: reextended) == 100..<200)
+        #expect(reextended.text == "수정본 자막")
+    }
+
+    // MARK: - 분할·병합·삭제·추가 왕복
+
+    @Test
+    func splitMergeDeleteInsertRoundTripThroughOverlay() throws {
+        let entry = NLESourceSubtitleEntry(
+            startFrame: 100,
+            endFrame: 200,
+            text: "왼쪽 오른쪽",
+            origin: .importedFile
+        )
+        let model = try Self.makeModel(
+            clips: [Self.clip(timeline: 0..<300, source: 0..<300)],
+            entries: [entry]
+        )
+        let original = try #require(model.subtitles.first { $0.id == entry.id })
+
+        // 분할: the same array mutation every split surface commits.
+        var before = model.subtitles
+        let index = try #require(model.subtitles.firstIndex { $0.id == entry.id })
+        let left = Self.retimedSegment(original, startFrame: 100, endFrame: 150, text: "왼쪽")
+        let right = SubtitleSegment(
+            index: model.nextSubtitlePersistentIndex(),
+            start: FrameClockSync.time(for: 150, fps: Self.fps),
+            end: FrameClockSync.time(for: 200, fps: Self.fps),
+            text: "오른쪽"
+        )
+        model.subtitles[index] = left
+        model.subtitles.insert(right, at: index + 1)
+        model.registerSubtitleEdit(before: before)
+
+        var overlay = try #require(model.nleSourceSubtitleStore.overlays[Self.sourceKey])
+        #expect(overlay.revision(for: entry.id)?.entry?.frameRange == 100..<150)
+        #expect(overlay.insertions.map(\.id) == [right.id])
+        #expect(overlay.insertions.first?.frameRange == 150..<200)
+        #expect(model.subtitles.filter { !$0.isGap }.count == 2)
+        #expect(Self.frameRange(of: model.subtitles[0]) == 100..<150)
+        #expect(Self.frameRange(of: model.subtitles[1]) == 150..<200)
+
+        // 병합: extend the left half back over both and drop the right half.
+        before = model.subtitles
+        let mergedText = "왼쪽 오른쪽"
+        let leftIndex = try #require(model.subtitles.firstIndex { $0.id == entry.id })
+        model.subtitles[leftIndex] = Self.retimedSegment(
+            model.subtitles[leftIndex],
+            startFrame: 100,
+            endFrame: 200,
+            text: mergedText
+        )
+        model.subtitles.removeAll { $0.id == right.id }
+        model.registerSubtitleEdit(before: before)
+
+        overlay = try #require(model.nleSourceSubtitleStore.overlays[Self.sourceKey])
+        #expect(overlay.revision(for: entry.id)?.entry?.frameRange == 100..<200)
+        #expect(overlay.insertions.isEmpty)
+        let merged = try #require(model.subtitles.first { $0.id == entry.id })
+        #expect(Self.frameRange(of: merged) == 100..<200)
+        #expect(merged.text == mergedText)
+
+        // 삭제: a removal revision masks the raw entry without destroying it.
+        model.deleteSubtitleRow(for: entry.id)
+        overlay = try #require(model.nleSourceSubtitleStore.overlays[Self.sourceKey])
+        #expect(overlay.revision(for: entry.id)?.kind == .removed)
+        #expect(!model.subtitles.contains { $0.id == entry.id })
+        #expect(
+            model.nleSourceSubtitleStore.domains[Self.sourceKey]?
+                .entries.contains { $0.id == entry.id } == true
+        )
+
+        // 추가: a fresh caption anchors as a source-frame overlay insertion.
+        before = model.subtitles
+        let added = SubtitleSegment(
+            index: model.nextSubtitlePersistentIndex(),
+            start: FrameClockSync.time(for: 220, fps: Self.fps),
+            end: FrameClockSync.time(for: 280, fps: Self.fps),
+            text: "새 자막"
+        )
+        model.subtitles.append(added)
+        model.registerSubtitleEdit(before: before)
+
+        overlay = try #require(model.nleSourceSubtitleStore.overlays[Self.sourceKey])
+        #expect(overlay.insertions.map(\.id) == [added.id])
+        #expect(overlay.insertions.first?.frameRange == 220..<280)
+        let projected = try #require(model.subtitles.first { $0.id == added.id })
+        #expect(Self.frameRange(of: projected) == 220..<280)
+        #expect(projected.text == "새 자막")
+    }
+
+    // MARK: - undo: 오버레이 리비전 단위 복원 = 재투영 동일 값
+
+    @Test
+    func undoRestoresExactPreEditProjectionAndOverlay() throws {
+        let entry = NLESourceSubtitleEntry(
+            startFrame: 100,
+            endFrame: 200,
+            text: "원본 자막",
+            origin: .importedFile
+        )
+        let model = try Self.makeModel(
+            clips: [Self.clip(timeline: 0..<300, source: 0..<300)],
+            entries: [entry]
+        )
+
+        var subtitleSnapshots: [[SubtitleSegment]] = []
+        var overlaySnapshots: [[String: NLESourceSubtitleOverlay]] = []
+
+        func capture() {
+            subtitleSnapshots.append(model.subtitles)
+            overlaySnapshots.append(model.normalizedSourceSubtitleOverlays)
+        }
+
+        // Edit 1: text.
+        capture()
+        model.updateSubtitleText(for: entry.id, to: "수정본 자막")
+
+        // Edit 2: timing (start pulled later).
+        capture()
+        let before = model.subtitles
+        let index = try #require(model.subtitles.firstIndex { $0.id == entry.id })
+        model.subtitles[index] = Self.retimedSegment(
+            model.subtitles[index],
+            startFrame: 120,
+            endFrame: 200
+        )
+        model.registerSubtitleEdit(before: before)
+
+        // Edit 3: delete.
+        capture()
+        model.deleteSubtitleRow(for: entry.id)
+
+        // Undo the three edits: each step must restore the exact pre-edit
+        // projection value AND the exact pre-edit overlay table.
+        for step in stride(from: subtitleSnapshots.count - 1, through: 0, by: -1) {
+            #expect(model.undoSubtitleEdit())
+            #expect(model.subtitles == subtitleSnapshots[step])
+            #expect(model.normalizedSourceSubtitleOverlays == overlaySnapshots[step])
+            // The displayed array must equal a fresh re-projection of the
+            // restored overlay state (projection is the single truth).
+            let projection = try #require(model.latestSourceSubtitleProjection)
+            #expect(
+                NLESourceSubtitleProjection.subtitleSegments(for: projection)
+                    == model.subtitles
+            )
+        }
+        #expect(model.nleSourceSubtitleStore.overlays[Self.sourceKey]?.isEmpty ?? true)
+        let restored = try #require(model.subtitles.first { $0.id == entry.id })
+        #expect(restored.text == "원본 자막")
+        #expect(Self.frameRange(of: restored) == 100..<200)
+
+        // Redo forward: same equality in the other direction.
+        #expect(model.redoSubtitleEdit())
+        #expect(model.subtitles.first { $0.id == entry.id }?.text == "수정본 자막")
+        #expect(model.redoSubtitleEdit())
+        let retimed = try #require(model.subtitles.first { $0.id == entry.id })
+        #expect(Self.frameRange(of: retimed) == 120..<200)
+        #expect(model.redoSubtitleEdit())
+        #expect(!model.subtitles.contains { $0.id == entry.id })
+    }
+
+    @Test
+    func clipEditUndoRestoresProjectionWithoutOverlayChange() throws {
+        let entry = NLESourceSubtitleEntry(
+            startFrame: 100,
+            endFrame: 200,
+            text: "원본 자막",
+            origin: .importedFile
+        )
+        let model = try Self.makeModel(
+            clips: [Self.clip(timeline: 0..<150, source: 0..<150)],
+            entries: [entry]
+        )
+        let beforeSubtitles = model.subtitles
+
+        let snapshotBefore = model.currentNLETimelineEditSnapshot()
+        model.nleTimelineClips = [Self.clip(timeline: 0..<300, source: 0..<300)]
+        model.registerNLETimelineEdit(before: snapshotBefore)
+        #expect(
+            Self.frameRange(of: try #require(model.subtitles.first)) == 100..<200
+        )
+
+        #expect(model.undoSubtitleEdit())
+        #expect(model.subtitles == beforeSubtitles)
+        #expect(
+            Self.frameRange(of: try #require(model.subtitles.first)) == 100..<150
+        )
+        #expect(model.nleSourceSubtitleStore.overlays[Self.sourceKey]?.isEmpty ?? true)
+
+        #expect(model.redoSubtitleEdit())
+        #expect(
+            Self.frameRange(of: try #require(model.subtitles.first)) == 100..<200
+        )
+    }
+
+    // MARK: - 트림 화살표 스냅 = 의도적 변형만 오버레이 기록
+
+    @Test
+    func trimArrowBoundarySyncRecordsIntentionalDeformationAsOverlayRevision() throws {
+        let entry = NLESourceSubtitleEntry(
+            startFrame: 100,
+            endFrame: 200,
+            text: "경계 자막",
+            origin: .importedFile
+        )
+        let baseClip = Self.clip(timeline: 0..<200, source: 0..<200)
+        let model = try Self.makeModel(clips: [baseClip], entries: [entry])
+        let displayed = try #require(model.subtitles.first { $0.id == entry.id })
+        #expect(Self.frameRange(of: displayed) == 100..<200)
+
+        // A trailing lengthen whose boundary sync stretched the touching
+        // caption to the clip's new out point — the user-intent deformation.
+        let extendedClip = Self.clip(timeline: 0..<260, source: 0..<260)
+        let adjusted = Self.retimedSegment(displayed, startFrame: 100, endFrame: 260)
+        let snapshotBefore = model.currentNLETimelineEditSnapshot()
+        model.recordSourceSubtitleClipBoundarySyncDeformation(
+            outcome: .adjusted(entry.id),
+            adjustedSubtitles: [adjusted],
+            updatedClip: extendedClip,
+            edge: .trailing
+        )
+        model.nleTimelineClips = [extendedClip]
+        model.registerNLETimelineEdit(before: snapshotBefore)
+
+        let overlay = try #require(model.nleSourceSubtitleStore.overlays[Self.sourceKey])
+        let revision = try #require(overlay.revision(for: entry.id))
+        #expect(revision.kind == .edited)
+        #expect(revision.entry?.frameRange == 100..<260)
+        let stretched = try #require(model.subtitles.first { $0.id == entry.id })
+        #expect(Self.frameRange(of: stretched) == 100..<260)
+        #expect(model.pendingSourceSubtitleOverlaysBeforeClipEdit == nil)
+
+        // Undo restores the clip AND clears the deformation in one operation.
+        #expect(model.undoSubtitleEdit())
+        #expect(model.nleSourceSubtitleStore.overlays[Self.sourceKey]?.isEmpty ?? true)
+        let restored = try #require(model.subtitles.first { $0.id == entry.id })
+        #expect(Self.frameRange(of: restored) == 100..<200)
+    }
+
+    // MARK: - 레거시 프로젝트 완전 무영향
+
+    @Test
+    func legacyProjectsNeverTouchTheSourceSubtitleStore() throws {
+        let model = ContentViewModel()
+        #expect(!model.usesSourceSubtitleStructure)
+        let segment = SubtitleSegment(
+            index: 1,
+            start: 1.0,
+            end: 2.0,
+            text: "레거시 자막"
+        )
+        model.subtitles = [segment]
+
+        model.updateSubtitleText(for: segment.id, to: "레거시 수정")
+        #expect(model.subtitles.first?.text == "레거시 수정")
+
+        let before = model.subtitles
+        model.deleteSubtitleRow(for: segment.id)
+        #expect(model.subtitles.isEmpty)
+        #expect(model.undoSubtitleEdit())
+        #expect(model.subtitles == before)
+
+        #expect(model.nleSourceSubtitleStore.overlays.isEmpty)
+        #expect(model.nleSourceSubtitleStore.domains.isEmpty)
+        #expect(model.latestSourceSubtitleProjection == nil)
+    }
+
+    // MARK: - 저장/내보내기 경로 호환: 투영 출력은 기존 세그먼트 계약 유지
+
+    @Test
+    func projectionOutputSatisfiesExistingSegmentContracts() throws {
+        let first = NLESourceSubtitleEntry(
+            startFrame: 30,
+            endFrame: 90,
+            text: "첫 번째",
+            origin: .importedFile
+        )
+        let second = NLESourceSubtitleEntry(
+            startFrame: 120,
+            endFrame: 210,
+            text: "두 번째",
+            origin: .importedFile
+        )
+        let model = try Self.makeModel(
+            clips: [Self.clip(timeline: 0..<300, source: 0..<300)],
+            entries: [first, second]
+        )
+        // Timeline-ordered, 1-based contiguous indexes, no gap rows, exact
+        // frame-grid seconds — the invariants SRT/FCPXML export and the
+        // timeline caches already rely on.
+        #expect(model.subtitles.map(\.index) == [1, 2])
+        #expect(SubtitleTimelineRows.areSortedByStartTime(model.subtitles))
+        #expect(model.subtitles.allSatisfy { !$0.isGap })
+        for segment in model.subtitles {
+            let range = Self.frameRange(of: segment)
+            #expect(segment.start == FrameClockSync.time(for: range.lowerBound, fps: Self.fps))
+            #expect(segment.end == FrameClockSync.time(for: range.upperBound, fps: Self.fps))
+        }
+    }
+}

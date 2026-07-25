@@ -43,6 +43,13 @@ extension ContentViewModel {
     func prewarmLoadedProjectEditingRuntime(
         source: String
     ) -> [String: AutomationLogValue] {
+        // Source-subtitle structure: the displayed caption lane is a pure
+        // projection, so derive it before the caches below are built from it.
+        // Guarded inside: a store with no content for the timeline's sources
+        // (domains not hydrated yet) never wipes a loaded document.
+        if usesSourceSubtitleStructure {
+            reprojectSourceSubtitles(reason: "project_open_prewarm")
+        }
         let started = ProcessInfo.processInfo.systemUptime
         guard !subtitles.isEmpty || !nleTimelineClips.isEmpty else {
             let fields: [String: AutomationLogValue] = [
@@ -176,6 +183,17 @@ extension ContentViewModel {
             timelineMarkers = TimelineMarkerStore(markers: markers)
             refreshMarkerUnsavedChanges()
         }
+        if usesSourceSubtitleStructure {
+            // Undo operates at overlay-revision granularity: restore the
+            // overlay table the entry captured, then re-derive the displayed
+            // array from projection so the document, the overlay and the clip
+            // list agree again (the restored splice and the reprojection must
+            // be value-identical; the projection is the truth).
+            if let overlays = restore.sourceOverlays {
+                restoreSourceSubtitleOverlays(overlays)
+            }
+            reprojectSourceSubtitles(reason: "history_undo")
+        }
         canUndoSubtitleEdit = subtitleEditHistory.canUndo
         canRedoSubtitleEdit = subtitleEditHistory.canRedo
         subtitleEditHistoryFocusTarget = focusTarget
@@ -232,6 +250,12 @@ extension ContentViewModel {
         if let nleSnapshot = restore.nleSnapshot {
             restoreNLETimelineEditSnapshot(nleSnapshot, reason: "history_redo")
         }
+        if usesSourceSubtitleStructure {
+            if let overlays = restore.sourceOverlays {
+                restoreSourceSubtitleOverlays(overlays)
+            }
+            reprojectSourceSubtitles(reason: "history_redo")
+        }
         canUndoSubtitleEdit = subtitleEditHistory.canUndo
         canRedoSubtitleEdit = subtitleEditHistory.canRedo
         subtitleEditHistoryFocusTarget = focusTarget
@@ -267,8 +291,18 @@ extension ContentViewModel {
     }
 
     func registerSubtitleEdit(before: [SubtitleSegment]) {
+        // Source-subtitle structure: translate this commit into source-frame
+        // overlay revisions, re-derive the displayed array from projection, and
+        // let the history entry carry the overlay snapshots so undo restores
+        // the overlay (not just the splice). Legacy projects: no-op nil.
+        let overlayCommit = applySourceSubtitleWriteBackIfNeeded(before: before)
         syncWhisperProgressiveProtectedRanges(afterUserEditFrom: before)
-        subtitleEditHistory.registerChange(before: before, after: subtitles)
+        subtitleEditHistory.registerChange(
+            before: before,
+            after: subtitles,
+            beforeSourceOverlays: overlayCommit?.beforeOverlays,
+            afterSourceOverlays: overlayCommit?.afterOverlays
+        )
         canUndoSubtitleEdit = subtitleEditHistory.canUndo
         canRedoSubtitleEdit = subtitleEditHistory.canRedo
         subtitleEditHistoryFocusTarget = nil
@@ -280,6 +314,12 @@ extension ContentViewModel {
         beforeRange: Range<Int>,
         afterRange: Range<Int>
     ) {
+        // The reprojection can renumber/reorder rows beyond the edited range,
+        // so the range-splice fast path is only sound for legacy documents.
+        if usesSourceSubtitleStructure {
+            registerSubtitleEdit(before: before)
+            return
+        }
         syncWhisperProgressiveProtectedRanges(
             afterUserEditFrom: before,
             beforeRange: beforeRange,
@@ -305,6 +345,10 @@ extension ContentViewModel {
         before: [SubtitleSegment],
         changedSegmentIDs: Set<UUID>
     ) {
+        if usesSourceSubtitleStructure {
+            registerSubtitleEdit(before: before)
+            return
+        }
         syncWhisperProgressiveProtectedRanges(afterUserEditFrom: before)
         subtitleEditHistory.registerChange(before: before, after: subtitles)
         canUndoSubtitleEdit = subtitleEditHistory.canUndo
@@ -317,7 +361,31 @@ extension ContentViewModel {
         before: NLETimelineEditSnapshot,
         beforeSubtitles: [SubtitleSegment]? = nil
     ) {
-        let subtitleSnapshotBefore = beforeSubtitles ?? subtitles
+        var subtitleSnapshotBefore = beforeSubtitles ?? subtitles
+        var beforeSourceOverlays: [String: NLESourceSubtitleOverlay]?
+        var afterSourceOverlays: [String: NLESourceSubtitleOverlay]?
+        if usesSourceSubtitleStructure {
+            // A clip edit changes captions only through re-projection (simple
+            // move/shorten/reveal) plus any intentional deformation already
+            // recorded into the overlay (trim-arrow boundary sync). Whatever a
+            // legacy co-mutation wrote into `subtitles` is replaced by the
+            // projection truth here; the undo entry's before-side is the
+            // previous projection truth so the delta chain stays consistent.
+            let overlaysBefore = pendingSourceSubtitleOverlaysBeforeClipEdit
+                ?? normalizedSourceSubtitleOverlays
+            pendingSourceSubtitleOverlaysBeforeClipEdit = nil
+            if let projectionTruthBefore = latestSourceSubtitleProjection.map({
+                NLESourceSubtitleProjection.subtitleSegments(for: $0)
+            }) {
+                subtitleSnapshotBefore = projectionTruthBefore
+            }
+            reprojectSourceSubtitles(reason: "nle_clip_edit_commit")
+            let overlaysAfter = normalizedSourceSubtitleOverlays
+            if overlaysBefore != overlaysAfter {
+                beforeSourceOverlays = overlaysBefore
+                afterSourceOverlays = overlaysAfter
+            }
+        }
         if let beforeSubtitles, beforeSubtitles != subtitles {
             syncWhisperProgressiveProtectedRanges(afterUserEditFrom: beforeSubtitles)
         }
@@ -325,7 +393,9 @@ extension ContentViewModel {
             before: subtitleSnapshotBefore,
             after: subtitles,
             beforeNLE: before,
-            afterNLE: currentNLETimelineEditSnapshot()
+            afterNLE: currentNLETimelineEditSnapshot(),
+            beforeSourceOverlays: beforeSourceOverlays,
+            afterSourceOverlays: afterSourceOverlays
         )
         canUndoSubtitleEdit = subtitleEditHistory.canUndo
         canRedoSubtitleEdit = subtitleEditHistory.canRedo

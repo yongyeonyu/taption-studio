@@ -209,6 +209,19 @@ extension ContentViewModel {
                 )
             }
             subtitles = subtitleSync.subtitles
+            // Source-subtitle structure: the boundary sync above is the one
+            // clip-edit caption change that is a user intent (the trim arrows
+            // adjust the touching caption as part of the same operation), so
+            // it is recorded as a source-frame overlay revision here. The
+            // plain move/shorten/reveal effects of the trim are NOT recorded —
+            // the projection in `registerNLETimelineEdit` derives them from
+            // the clip list. Legacy projects: no-op.
+            recordSourceSubtitleClipBoundarySyncDeformation(
+                outcome: subtitleSync.outcome,
+                adjustedSubtitles: subtitleSync.subtitles,
+                updatedClip: updatedSelectedClip,
+                edge: edge
+            )
             removedSubtitleCount = subtitleSync.subtitles.count < previousSubtitles.count
                 ? previousSubtitles.count - subtitleSync.subtitles.count
                 : 0
