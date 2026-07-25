@@ -1,8 +1,84 @@
-# Taption 01.05.01 (533)
+# Taption 01.05.02 (534)
 
-- Release app version: `01.05.01`
-- Document version: `01.05.01-ios`
-- App build number: `533`
+- Release app version: `01.05.02`
+- Document version: `01.05.02-ios`
+- App build number: `534`
+
+## Absolute fixed-center playhead
+
+- Holds the complete playhead — handle and full-height tail — at one shared
+  horizontal center X in normal mode and in software/external-keyboard edit
+  mode, during playback and every seek, scrub, pan and drag at every zoom
+  level.
+- Moves ruler, waveform, clip and subtitle lanes together beneath that fixed
+  playhead through one retained frame-to-X transform.
+- Makes timeline pan a frame navigation: every input frame maps the
+  accumulated translation to one exact project frame, previews during the
+  gesture and commits the release frame once.
+- Feeds subtitle drag edge auto-scroll through the centered frame nudge
+  instead of sliding the viewport out from under the pinned playhead.
+- Replaces the superseded expectation that the visible playhead follows the
+  finger, including the in-app zoom sweep gate that had counted a legacy
+  touch-mapped scale as a pass.
+
+## Waveform reuse across cut editing
+
+- Stores waveform peaks against the source media instead of the current cut
+  list, so trimming a clip reassembles the timeline waveform from stored
+  source peaks rather than decoding the whole composition again.
+- Keeps explicit coverage of which peak indices were observed, so an unseen
+  span can never be silently rendered as silence.
+- Falls back to extraction and logs the reason for a missing source,
+  insufficient coverage, retimed clips, multi-track timelines or a grid
+  mismatch.
+- Fixes the save path that wrote zero peaks and a stale fingerprint when a
+  save landed during a composition rebuild, which made the next project open
+  fail closed and re-extract.
+
+## Project saving on leaving the app
+
+- Runs the automatic durable project save when the app leaves the foreground
+  instead of while editing, so a cut gesture no longer competes with an
+  FCPXML write.
+- Keeps edit-mode exit and explicit save unchanged.
+- Performs the background save under a background-task assertion so a suspend
+  cannot interrupt the write.
+
+## Edit-mode entry at every zoom
+
+- Keeps the pencil control enabled at every zoom level; entering below the
+  editable detail window zooms to that window first and then enters, so the
+  pause and gap-subtitle side effects still run only once editing is possible.
+
+## Speaker recognition, emoji and voice memory
+
+- Adds a Settings switch for speaker recognition, defaulting off, gated at the
+  single engine entry so off means no audio decode, no background task and no
+  speaker attribute.
+- Makes emoji a first-class speaker avatar kind in the avatar library, with
+  the validation list derived from the picker list.
+- Remembers speaker voices across analyses so a known voice keeps its number,
+  with a Forget control in Settings.
+- Attribution no longer changes subtitle timing. Analysis previously merged
+  adjacent turns into one two-line caption, which extended the kept row's end
+  to the absorbed row's end and deleted a row. Speaker analysis now returns the
+  same number of rows with identical id, index, start, end and text, and adds
+  only the speaker fields. A caption already written on two lines still gains
+  per-line speaker assignments, because that is presentation over unchanged
+  text.
+- The engine remains first-party on-device DSP with no third-party library and
+  no downloaded model weights.
+
+## Timeline, Core and UX cleanup
+
+- Removes the playback-follow path with no product caller, whose implementation
+  had collapsed to centering while its name claimed the opposite.
+- Collapses three byte-identical waveform disk-cache implementations into one
+  shared storage type, and the repeated clip-ordering and frame-range
+  comparators into single definitions.
+- Deletes policies, helpers and constants with no reference outside their own
+  tests, including three whole UX policy files.
+- Behavior, on-disk cache formats and geometry results are unchanged.
 
 ## Non-blocking first drag after long-project open
 
