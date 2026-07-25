@@ -1133,11 +1133,13 @@ struct PlayheadInteractiveSliceOverlay: View {
                         lastRawSliceOffsetY = 0
                         onBeginSliceDrag()
                         onSliceDragActivityChanged(true)
+                        logHandleTouchRoute("slice")
                     case .playheadDrag:
                         dragIntent = .playheadDrag
                         playheadDragStartLayout = playheadScrubLayout
                         onBeginPlayheadScrub()
                         onPlayheadScrubActivityChanged(true)
+                        logHandleTouchRoute("scrub")
                     }
                 }
 
@@ -1403,6 +1405,24 @@ struct PlayheadInteractiveSliceOverlay: View {
         dragStartLocY = 0
         dragCurrentLocY = 0
         playheadDragStartLayout = nil
+    }
+
+    /// Owner regression (07-25, "빨콩이 올라가지 않음"): no silent failures.
+    /// One row per resolved handle gesture (and per seam ✕ tap, logged at the
+    /// tap site) records where the touch routed and whether the clip-direction
+    /// raise was allowed, so the next device log can adjudicate a dead raise
+    /// without reproduction.
+    private func logHandleTouchRoute(_ route: String) {
+        AutomationLogger.shared.log(
+            "playhead_handle_touch_route",
+            fields: [
+                "boundary_x_touch_route": .string(route),
+                "allows_clip_actions": .bool(allowsClipActions),
+                "allows_clip_boundary_delete": .bool(allowsClipBoundaryDelete),
+                "allows_subtitle_actions": .bool(allowsSubtitleActions),
+                "edit_target": .string(editTarget.rawValue)
+            ]
+        )
     }
 }
 

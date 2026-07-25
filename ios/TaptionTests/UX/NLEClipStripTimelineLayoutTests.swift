@@ -1472,7 +1472,12 @@ struct NLEClipStripTimelineLayoutTests {
             to: "private func playheadPlacementDiagnostics"
         )
         #expect(overlayInteractionSource.contains("clipTarget: clipTarget"))
-        #expect(overlayInteractionSource.contains("allowsClipActions: clipTarget != nil || hasClipUnderPlayhead"))
+        // Owner regression (07-25): the exact-seam playhead keeps the upward
+        // raise live through the joinable-boundary term — the strict-interior
+        // scan alone must never be the sole clip-action gate again.
+        #expect(overlayInteractionSource.contains("allowsClipActions: PlayheadClipSliceAvailabilityPolicy.allowsClipActions("))
+        #expect(overlayInteractionSource.contains("joinableBoundaryFrame: joinableBoundaryTarget?.boundaryFrame"))
+        #expect(overlayInteractionSource.contains("allowsClipBoundaryDelete: joinableBoundaryTarget != nil"))
         #expect(overlayInteractionSource.contains("allowsSubtitleActions: targets?.slice != nil || targets?.silence != nil"))
         #expect(!overlayInteractionSource.contains("actionTarget"))
 

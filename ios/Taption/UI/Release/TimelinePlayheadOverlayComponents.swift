@@ -149,6 +149,34 @@ nonisolated struct PlayheadClipSliceTarget: Equatable, Sendable {
     let splitFrame: Int
 }
 
+/// Owner regression (07-25, "클립 경계에서 플레이헤드의 빨콩이 올라가지 않음"):
+/// whether the playhead handle's upward (clip-direction) raise is live.
+///
+/// The strict-interior clip scan alone goes FALSE on the exact seam frame —
+/// `video_jump_next/previous_boundary` parks the playhead precisely there, and
+/// the raise died before the boundary-delete branch could ever arm (device log
+/// B626744A: `magnet_snapped` rows with no commit right after a jump, while
+/// the same raise a few frames inside a clip committed fine). A joinable seam
+/// exactly under the playhead is the boundary-delete gesture's PRIMARY case,
+/// so it must open the clip band too.
+///
+/// Off-boundary radius is intentionally zero: the joinable-boundary term only
+/// fires when the seam frame EQUALS the playhead frame. Near-seam frames are
+/// strictly inside one of the two contiguous clips (already true), and a
+/// playhead hovering in a gap near a seam stays dead exactly as before.
+nonisolated enum PlayheadClipSliceAvailabilityPolicy {
+    static func allowsClipActions(
+        hasSplittableClipTarget: Bool,
+        hasClipStrictlyUnderPlayhead: Bool,
+        joinableBoundaryFrame: Int?,
+        playheadFrame: Int
+    ) -> Bool {
+        hasSplittableClipTarget
+            || hasClipStrictlyUnderPlayhead
+            || joinableBoundaryFrame == playheadFrame
+    }
+}
+
 /// Immutable per-subtitle-revision index used by the live playhead overlay.
 /// Inclusive ranges intentionally preserve the pre-index boundary behavior.
 nonisolated struct TimelinePlayheadSubtitleIndex: Sendable {
@@ -582,6 +610,29 @@ struct TimelinePlayheadOverlayView: View {
         )
         let clipTarget = playheadClipSliceTarget(playheadFrame: positionFrame)
         let beanAnchor = selectionBeanAnchor(targets: targets, clipTarget: clipTarget, playheadFrame: positionFrame)
+        // Owner (07-18, log 00:59): boundary "delete" is heal-join only —
+        // independent-import seams can never join, yet the red delete
+        // detent armed everywhere and then silently no-op'd. The arm now
+        // shows only where a join can actually happen (same tolerance as
+        // the commit path).
+        // NOTE (review C4): this arm gate and the commit path must keep
+        // feeding the SAME joinability inputs. timelineFPS currently only
+        // affects the overwrite branch (join requires allowsMerge, fps-
+        // independent) — if clipMergeProposal ever uses fps for merge,
+        // thread the model's primary timeline fps here too.
+        let joinableBoundaryTarget = NLEMulticlipTimelinePlanner.nearestJoinableClipBoundaryTarget(
+            atFrame: positionFrame,
+            toleranceFrames: max(
+                6,
+                FrameTimeQuantizer.frame(
+                    for: 0.75,
+                    fps: videoState.normalizedFPS,
+                    mode: .nearest
+                )
+            ),
+            in: nleTimelineClips,
+            timelineFPS: videoState.normalizedFPS
+        )
         PlayheadInteractiveSliceOverlay(
             xPosition: positionBridge.xPosition,
             ovalHandleVisualState: currentPlayheadVisualState,
@@ -603,30 +654,16 @@ struct TimelinePlayheadOverlayView: View {
             clipTarget: clipTarget,
             beanAnchor: beanAnchor,
             isPlaying: isPlaying,
-            allowsClipActions: clipTarget != nil || hasClipUnderPlayhead(playheadFrame: positionFrame),
-            // Owner (07-18, log 00:59): boundary "delete" is heal-join only —
-            // independent-import seams can never join, yet the red delete
-            // detent armed everywhere and then silently no-op'd. The arm now
-            // shows only where a join can actually happen (same tolerance as
-            // the commit path).
-            // NOTE (review C4): this arm gate and the commit path must keep
-            // feeding the SAME joinability inputs. timelineFPS currently only
-            // affects the overwrite branch (join requires allowsMerge, fps-
-            // independent) — if clipMergeProposal ever uses fps for merge,
-            // thread the model's primary timeline fps here too.
-            allowsClipBoundaryDelete: NLEMulticlipTimelinePlanner.nearestJoinableClipBoundaryTarget(
-                atFrame: positionFrame,
-                toleranceFrames: max(
-                    6,
-                    FrameTimeQuantizer.frame(
-                        for: 0.75,
-                        fps: videoState.normalizedFPS,
-                        mode: .nearest
-                    )
-                ),
-                in: nleTimelineClips,
-                timelineFPS: videoState.normalizedFPS
-            ) != nil,
+            // Owner regression (07-25): the exact-seam playhead (boundary jump)
+            // must keep the upward raise live so the boundary delete can arm —
+            // see `PlayheadClipSliceAvailabilityPolicy`.
+            allowsClipActions: PlayheadClipSliceAvailabilityPolicy.allowsClipActions(
+                hasSplittableClipTarget: clipTarget != nil,
+                hasClipStrictlyUnderPlayhead: hasClipUnderPlayhead(playheadFrame: positionFrame),
+                joinableBoundaryFrame: joinableBoundaryTarget?.boundaryFrame,
+                playheadFrame: positionFrame
+            ),
+            allowsClipBoundaryDelete: joinableBoundaryTarget != nil,
             allowsSubtitleActions: targets?.slice != nil || targets?.silence != nil,
             onBeginSliceDrag: onBeginSliceDrag,
             onSliceDragActivityChanged: onSliceDragActivityChanged,

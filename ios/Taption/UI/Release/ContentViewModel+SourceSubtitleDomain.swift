@@ -170,6 +170,8 @@ extension ContentViewModel {
                 projectSourceSubtitleStructureEnabled else {
                 return
             }
+            var installedDomain = false
+            var installedOverlay = false
             switch outcome.domain {
             case .restored(let domain):
                 let promotion = nleSourceSubtitleStore.promote(domain, for: key)
@@ -177,6 +179,7 @@ extension ContentViewModel {
                     projectPath: projectPath,
                     sourceKey: key
                 )
+                installedDomain = true
                 // The display is a pure projection; a hydrated domain must
                 // reach the screen now, not on the next edit.
                 _ = reprojectSourceSubtitles(reason: "source_domain_hydrated")
@@ -219,6 +222,7 @@ extension ContentViewModel {
                     projectPath: projectPath,
                     sourceKey: key
                 )
+                installedOverlay = true
                 logAutomation(
                     "project_source_subtitle_asset_restored",
                     fields: [
@@ -247,6 +251,11 @@ extension ContentViewModel {
                         ]
                     )
                 }
+            }
+            // 2단계B display seam: whatever hydrated for this source becomes
+            // visible immediately through the single re-projection entry point.
+            if installedDomain || installedOverlay {
+                reprojectSourceSubtitles(reason: "project_open_hydration")
             }
         }
     }
@@ -291,11 +300,31 @@ extension ContentViewModel {
             )
         }
         for (key, overlay) in nleSourceSubtitleStore.overlays
-        where !overlay.isEmpty && !nleSourceSubtitleStore.isOverlayPersisted(
+        where !nleSourceSubtitleStore.isOverlayPersisted(
             projectPath: projectPath,
             sourceKey: key
         ) {
             Task.detached(priority: .utility) { [weak self] in
+                // An overlay the user emptied (every revision reverted) must
+                // OVERWRITE its previously persisted asset — skipping it would
+                // resurrect the cleared edits on reopen. An overlay that is
+                // empty AND has no asset on disk is already in sync and only
+                // needs its bookkeeping mark.
+                if overlay.isEmpty,
+                   !FileManager.default.fileExists(
+                       atPath: AISSProjectSourceSubtitleAssetStore.overlayManifestURL(
+                           projectURL: projectURL,
+                           sourceKey: key
+                       ).path
+                   ) {
+                    await MainActor.run { [weak self] in
+                        self?.nleSourceSubtitleStore.markOverlayPersisted(
+                            projectPath: projectPath,
+                            sourceKey: key
+                        )
+                    }
+                    return
+                }
                 let saved = AISSProjectSourceSubtitleAssetStore.save(
                     overlay: overlay,
                     sourceKey: key,
@@ -482,6 +511,11 @@ extension ContentViewModel {
             ]
         )
         persistSourceSubtitleDomainAsset(domain: merged, sourceKey: key)
+        // 2단계B display seam: the imported file's captions become the
+        // displayed timeline lane immediately.
+        if !installBlocked {
+            reprojectSourceSubtitles(reason: "imported_file_ingested")
+        }
     }
 
     /// (b) 자동자막 완료 결과 → 부분 커버리지 도메인 promote (파일 우선 병합).
@@ -563,6 +597,8 @@ extension ContentViewModel {
             ]
         )
         persistSourceSubtitleDomainAsset(domain: merged, sourceKey: key)
+        // 2단계B display seam: display follows the promoted source domain.
+        reprojectSourceSubtitles(reason: "auto_caption_promoted")
     }
 
     // MARK: - Recognition scheduler
@@ -706,10 +742,14 @@ extension ContentViewModel {
                 pacing: .production(),
                 store: store,
                 persist: { [weak self] sourceKey, domain in
-                    self?.persistSourceSubtitleDomainAsset(
+                    guard let self else { return }
+                    self.persistSourceSubtitleDomainAsset(
                         domain: domain,
                         sourceKey: sourceKey
                     )
+                    // 2단계B display seam: each recognized chunk surfaces on
+                    // the timeline as soon as it is merged.
+                    self.reprojectSourceSubtitles(reason: "background_recognition_chunk")
                 },
                 log: { [weak self] event, fields in
                     self?.logAutomation(

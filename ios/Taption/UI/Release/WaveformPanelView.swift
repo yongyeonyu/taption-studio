@@ -507,6 +507,17 @@ struct WaveformPanelView: View {
                         resolveClipTrimInteractionContext(clipID: clipID, edge: edge)
                     },
                     onDeleteCutBoundary: { frame in
+                        // Owner regression (07-25): route diagnostic — the seam
+                        // ✕ tap and the playhead handle gestures share one
+                        // field so a device log shows which surface took the
+                        // touch when the playhead parks on the boundary.
+                        AutomationLogger.shared.log(
+                            "playhead_handle_touch_route",
+                            fields: [
+                                "boundary_x_touch_route": .string("tap"),
+                                "boundary_frame": .int(frame)
+                            ]
+                        )
                         onClipSliceEditTargetActivated()
                         onDeleteNLEClipCutBoundary(frame)
                     }
