@@ -311,8 +311,6 @@ OWNER_RULES = [
         group="monetization_release_surface",
         patterns=(
             "ios/Taption/Core/Common/Monetization/*",
-            "ios/Taption/UI/Release/AdMobHomeBannerView.swift",
-            "ios/TaptionTests/UI/ContentViewModelTests+Monetization.swift",
         ),
         plans=("basic_features", "device_regression"),
         notes=("Monetization/release-surface changes need paid-public surface proof.",),
@@ -334,7 +332,6 @@ OWNER_RULES = [
             "docs/product_behavior/EXTERNAL_AI_SUBTITLE_REVIEW_POLICY.md",
             "docs/product_behavior/MONETIZATION_AND_HELP_POLICY.md",
             "docs/product_behavior/MOV_SUBTITLE_BURN_IN_EXPORT_DESIGN.md",
-            "docs/product_behavior/README.md",
         ),
         plans=("device_regression",),
         notes=("User-facing copy changes need a visual/open-surface proof.",),

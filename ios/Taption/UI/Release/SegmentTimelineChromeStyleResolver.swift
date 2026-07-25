@@ -762,7 +762,8 @@ nonisolated enum SegmentTimelineLowZoomBlockVisibilityPolicy {
     // strip, which only mounts while blocks are hidden) is off by default;
     // AISS_NLE_HIDE_LOW_ZOOM_BLOCKS=1 remains as the opt-in escape hatch.
     // Known tradeoff the owner accepted: low-zoom input jank the suppression
-    // had removed (docs/validation_evidence/low_zoom_block_suppression_20260716.md).
+    // had removed (evidence doc low_zoom_block_suppression_20260716.md, now
+    // available through Git history only).
     static let defaultIsEnabled = false
     static let maximumHiddenZoomPercent = 50
 

@@ -4,9 +4,9 @@
 > 구현·검증 트래킹, 과거 키보드 디버깅 이력의 통합본. 키보드 관련 다른 문서와 이 문서가
 > 충돌하면 이 문서가 이긴다.
 >
-> Supersedes: `UX_KEYBOARD_PENCIL_BEHAVIOR.md`의 키보드 절(§1–2 구 Enter/포커스 계약),
-> `SUBTITLE_SEGMENT_UX_SCENARIO.md`의 구 키보드 닫힘 계약(§"키보드는 Enter 또는 바깥 탭에서만
-> 닫힌다"), 아카이브 패킷들의 미완 제안.
+> Supersedes: 구 `UX_KEYBOARD_PENCIL_BEHAVIOR.md`(2026-07 통폐합 — 키보드 절은 본문,
+> 펜슬 터치 감도 절은 §8로 흡수 후 파일 삭제), `SUBTITLE_SEGMENT_UX_SCENARIO.md`의 구
+> 키보드 닫힘 계약(§"키보드는 Enter 또는 바깥 탭에서만 닫힌다"), 아카이브 패킷들의 미완 제안.
 
 ## 1. 모델: 2화면 × 4모드
 
@@ -71,7 +71,7 @@ HW 연결 시 소프트KB 금지는 **자막 편집 입력(에디터 행·타임
 | K10 | 편집 중 재생=커서만 일시 해제 | `togglePlaybackFromSubtitleEditingTimeline`에서 retention FR 이양, 정지 시 플레이헤드 자막 커서 복원 | ✅ |
 | K11 | 센터링=편집 중에만 | `subtitleListAllowsActiveAutoScroll`(`EditorCanvasView.swift:597-611`) 술어 반전 | ✅ |
 | K12 | 소프트 종료 시 KB 유지 (retention 정식화) | 종료 경로에서 HW=완전 해제 / 소프트=`KeyboardRetentionResponderView`로 FR 이양; responder `focusDecision` 게이트 | ✅ |
-| K13 | 문서 통합·모순 제거 | 본 문서 + `UX_KEYBOARD_PENCIL_BEHAVIOR.md` 축소 + `SUBTITLE_SEGMENT_UX_SCENARIO.md` 구 계약 교체 | ✅ |
+| K13 | 문서 통합·모순 제거 | 본 문서로 통합 완료(구 `UX_KEYBOARD_PENCIL_BEHAVIOR.md` 삭제·§8 흡수) + `SUBTITLE_SEGMENT_UX_SCENARIO.md` 구 계약 교체 | ✅ |
 
 ## 4. 단축키 표 (구 문서에서 통합, 새 스펙 반영)
 
@@ -104,12 +104,28 @@ HW 연결 시 소프트KB 금지는 **자막 편집 입력(에디터 행·타임
   `trackpad_double_tap_text_entry`(미방출 확인), `playback_active_subtitle_synced`(센터링 게이트),
   `playback_text_focus`(`playback_editing_suspension_id`, suspend/restore).
 
-## 6. 과거 키보드 이력
+## 6. 애플 펜슬 터치 감도 (구 `UX_KEYBOARD_PENCIL_BEHAVIOR.md`에서 흡수)
+
+아이패드 프로 등에서 애플 펜슬로 정교하게 작업할 때, 하단 재생 조작(플레이백 위젯)
+영역이 무반응이거나 오터치되는 문제를 다음 두 가지로 개선했다.
+
+1. **위젯 히트테스트 레이아웃 순서 변경** — 하단 메뉴 바 전체를 차지하는 컨테이너
+   `HStack`이 재생 버튼(`FooterVideoTransportControlsView`) 위에 레이어링되어 펜슬의
+   미세한 터치 좌표를 가로채던 것을, `ZStack` 내부 선언 순서를 바꿔 재생 버튼들이
+   최상단(Topmost)에 오도록 수정. 펜슬 터치가 즉시 재생/정지/프레임 이동 버튼에 전달된다.
+2. **클릭 영역 확장** — 각 하단 조작 버튼의 투명한 내부 공간 전체가 펜슬 입력을
+   인지하도록 `.contentShape(Rectangle())` 적용. 버튼 중앙부를 약간 벗어나도 정확히
+   인식된다.
+
+편집 표면의 팜 리젝션(펜 사용 중 손가락 무시, §2 "팜 리젝션" 참조)은
+`PencilInputPolicy.swift`가 단일 기준.
+
+## 7. 과거 키보드 이력
 
 과거 조사 문서와 로그는 Git 이력에서만 조회한다. 현재 동작 계약과
 실행 가능한 테스트가 이 문서보다 우선한다.
 
-## 7. 남은 결정 / 주의
+## 8. 남은 결정 / 주의
 
 - `keyboardRetained`의 의미가 "전송/내비 중 임시 보존"에서 "소프트 종료 후 KB 유지"의 정식
   상태로 확장된다(K12). `isEditing`만 보는 게이트와 `isSubtitleEditorTextFocused`만 보는

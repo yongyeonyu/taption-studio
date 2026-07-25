@@ -245,7 +245,7 @@
 12. 자막 에디터 스크롤바는 `세로 스크롤 + 가로 리사이즈`를 하나로 처리하되, 가로 이동이 세로 대비 우세할 때만 resize 모드로 잠금 전환해 스크롤 오작동을 막는다.
 
 ### 7.2) 코드 리팩토링 원칙
-- 정책 로직(입력 판단/선택 해석/색상 규칙)은 `UX/Editor/*Policy.swift`로 분리하고 UI 파일에서는 조합만 수행한다.
+- 정책 로직(입력 판단/선택 해석/색상 규칙)은 `ios/Taption/UX/Release/*Policy.swift`로 분리하고 UI 파일에서는 조합만 수행한다.
 - 타임라인 렌더 파일(`VideoTimelinePanels.swift`)은 `hit-test`, `preview 계산`, `visual 조합`을 함수로 분리해 state write를 최소화한다.
 - 테스트는 정책 함수 단위로 먼저 고정하고, UI 회귀는 최소 smoke 세트로 유지한다.
 

@@ -7,7 +7,7 @@
 
 ## 현재 repo 기준
 - 현재 모바일 앱은 하단 `Voice` 메뉴로 임시 경계를 만들고, 선택된 `Voice input pending` placeholder에 live Apple Speech 입력을 채울 수 있다.
-- 현재 모바일 repo 안에는 `Core/Speech/ThirdParty/libfvad/`로 vendored 된 standalone WebRTC-family BSD VAD subset이 있고, `VoiceInputWebRTCVADBridge.h/.c`와 `VoiceInputWebRTCVAD.swift`가 그 경계를 감싼다.
+- 현재 모바일 repo 안에는 `ios/Taption/Core/Release/Speech/ThirdParty/libfvad/`로 vendored 된 standalone WebRTC-family BSD VAD subset이 있고, `VoiceInputWebRTCVADBridge.h/.c`와 `VoiceInputWebRTCVAD.swift`가 그 경계를 감싼다.
 - 현재 live microphone path는 `VoiceInputLiveVADCapture.swift`가 microphone PCM을 mono `int16`로 변환한 뒤 `WebRTC VAD (BSD)` frame decisions를 speech segment로 조립하고, stop 시점의 Apple Speech on-device file transcription 결과를 기존 subtitle insertion seam으로 넘긴다.
 - 데스크탑 기준 repo `/Users/u_mo_c/Downloads/ai_subtitle_studio`는 `core/audio/vad_backend_router.py` 기준으로 `ten_vad`와 `silero`를 사용한다.
 - 모바일은 데스크탑의 backend choice를 그대로 복제할 필요는 없고, iOS packaging/runtime 단순성이 더 중요한 첫 도입 경로를 선택한다.
@@ -60,7 +60,7 @@
   - Apple Speech session handoff
 
 ## 모바일 owner 경계
-- 추천 owner는 새 `Core/Speech` 하위 seam 또는 별도 `Core/Audio` 경계다.
+- 현재 owner는 `ios/Taption/Core/Release/Speech/` 하위 seam이다(구 추천: `Core/Speech` 또는 별도 `Core/Audio` 경계).
 - UI는 raw VAD frame loop를 직접 소유하지 않는다.
 - `ContentViewModel`은 최종 boundary result와 speech transcription 결과만 받는다.
 - 첫 구현 목표는 `record -> VAD segment -> STT -> SubtitleSegment` 연결이지, 데스크탑처럼 다중 VAD backend를 추상화하는 것이 아니다.

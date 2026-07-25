@@ -12,7 +12,7 @@ ios/*.log
 ios/build-device/
 ios/test_output*.txt
 test_run_audit.log
-docs/evidence/software_codec_release_approval_packet.json
+docs/validation_evidence/software_codec_release_approval_packet.json
 
 # Xcode user-specific data
 **/xcuserdata/

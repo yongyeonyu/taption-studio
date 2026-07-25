@@ -1,7 +1,15 @@
 # MOV Subtitle Burn-In Export Design
 
+> **현행 상태(2026-07):** 번인 export는 설계 단계를 지나 구현되어 있다. 현재 소스
+> 오너는 `ios/Taption/Core/Beta/Export/`의 `BurnedSubtitleVideoExportRenderer.swift`,
+> `SubtitleVideoExportRenderer.swift`, `SubtitleVideoExportFrameAppendPlan.swift`,
+> `HEVCExportSettingsBuilder.swift`, `HEVCExportBitratePolicy.swift`다. 구현 확정 사항:
+> `AVAssetReader`+`AVAssetWriter` 경로에서 video/audio 인터리브 필수(미준수 시
+> 데드락), 시뮬레이터는 HEVC 인코더 부재를 감지해 H.264 폴백, writer 루프는 bounded.
+> 아래 본문은 설계 근거·계약의 기록이다.
+
 ## Purpose
-- Define the mobile design for future subtitle+video export after SRT export is stable.
+- Define the mobile design for subtitle+video export after SRT export is stable.
 - Keep the first implementation Apple-platform native, App Store friendly, and aligned with the desktop AI Subtitle Studio export behavior.
 - Separate this design from the next implementation checks for `AVAssetExportSession`, `AVAssetWriter`, cancellation, retry, and Help/App Store copy.
 
@@ -29,11 +37,8 @@
 
 ### Existing SRT Save
 - Current SRT export remains the default save path.
-- First public release users do not pass an ad gate because Taption is a
-  paid-upfront/no-ad app.
-- Any future free/ad-supported export policy must be reintroduced with App
-  Privacy, Help, App Review notes, SDK/package, and account proof in a separate
-  explicit batch.
+- Taption is a paid-upfront/no-ad app. Export paths have no ad gate, and ad
+  reintroduction is banned (owner decision); monetization is paid/premium only.
 
 ### Future Subtitle Overlay MOV
 - This is the mobile equivalent of the desktop transparent subtitle MOV source.
@@ -71,7 +76,7 @@
 - Use this path for normal paid-upfront users once feasibility is proven.
 
 #### Feasibility Check Result
-- Owner: `Taption/Core/Export/AVAssetExportSessionFeasibility.swift`.
+- Owner: `ios/Taption/Core/Beta/Export/AVAssetExportSessionFeasibility.swift`.
 - Unit proof: a generated tiny MP4 can be exported through `AVAssetExportSession` with a compatible preset.
 - Unit proof: a CoreAnimation subtitle overlay `AVMutableVideoComposition` can be built with deterministic render size, frame duration, instructions, and animation tool.
 - Limitation found: combining `AVAssetExportSession` with the CoreAnimation subtitle composition in the iOS simulator caused a VideoToolbox process restart during actual burn-in export. Do not make this the default subtitle+video export path until it passes real iPad/iPhone device validation.
@@ -85,29 +90,22 @@
 - This path is heavier and must be verified separately on low-end iPad/iPhone before becoming a default or Pro-grade option.
 
 #### Feasibility Check Result
-- Owner: `Taption/Core/Export/AVAssetWriterFeasibility.swift`.
+- Owner: `ios/Taption/Core/Beta/Export/AVAssetWriterFeasibility.swift`.
 - Unit proof: a generated tiny MP4 can be read through `AVAssetReader`, copied frame by frame, overlaid with subtitle pixels using frame-index cue lookup, and written to a new MP4 through `AVAssetWriter`.
 - Unit proof: the overlay renderer mutates the destination pixel buffer before encoding, so this path avoids the simulator instability seen when `AVAssetExportSession` directly owns the CoreAnimation subtitle burn-in.
 - Current limitation: the proof focuses on video-frame subtitle compositing. Audio pass-through and final cleanup must still be connected to the export engine before this becomes a user-visible export command.
 - Current conclusion: `AVAssetReader` + `AVAssetWriter` is the more controllable max-quality burn-in candidate for mobile, especially if `AVAssetExportSession` remains unstable for CoreAnimation subtitle composition on devices.
 
 ## Monetization Policy
-- First public release export behavior is paid-upfront and no-ad: SRT save,
-  video export, and subtitle+video export must not show banner, interstitial,
-  rewarded, consent, or ad-removal purchase surfaces.
-- Legacy free/ad export policy is not part of the first public release. If a
-  future ad-supported build is approved, ads still must not interrupt editing,
-  playback, timeline dragging, Pencil split, text editing, or export rendering
-  once rendering has started.
+- Export behavior is paid-upfront and no-ad: SRT save, video export, and
+  subtitle+video export must not show banner, interstitial, rewarded, consent,
+  or purchase surfaces. Ad reintroduction is banned (owner decision).
 
 ## Export State Model Sketch
-- Owner: `Taption/Core/Export/ExportStateModel.swift`.
+- Owner: `ios/Taption/Core/Beta/Export/ExportStateModel.swift`.
 - `idle`: no export in progress.
 - `preparing`: validates media, subtitle count, style settings, destination, and
   disk space where possible.
-- `adGate`: not used in the first public paid-upfront release. Keep this state
-  only as a future/legacy regression boundary if an ad-supported build is
-  explicitly reintroduced.
 - `exporting`: AVFoundation rendering is active.
 - `cancelling`: user cancellation requested; writer/export session is being stopped.
 - `completed`: output URL exists and duration/frame sanity checks passed.
@@ -128,14 +126,12 @@
   - `export_failed`
   - `export_cancelled`
 - Logs must record filename tails or generic labels only, not full user file paths.
-- Logs should include output mode, ad placement, purchase state, current frame, total frames, codec/preset summary when available, and failure category.
+- Logs should include output mode, current frame, total frames, codec/preset summary when available, and failure category.
 
 ## Verification Gates
 - Unit tests:
-  - First public release export policy picks no ad gate for SRT, video export,
-    and subtitle+video export.
-  - Legacy/free ad gate tests, if kept, remain regression-boundary tests and
-    must not be reported as first public release runtime behavior.
+  - Export policy exposes no ad or purchase gate for SRT, video export, and
+    subtitle+video export.
   - Subtitle lookup for export is frame based and excludes gap rows.
   - Style settings normalize to deterministic renderer input.
 - Integration tests:
@@ -151,7 +147,7 @@
 ## Out Of Scope For This Design Item
 - Implementing AVFoundation export code.
 - Choosing final App Store wording.
-- Adding real AdMob SDK or real App Store Connect products.
+- Adding ad SDKs (banned permanently) or real App Store Connect products.
 - Defining a Pro subscription.
 - Rewriting `.aissproj` project JSON for export metadata.
 
