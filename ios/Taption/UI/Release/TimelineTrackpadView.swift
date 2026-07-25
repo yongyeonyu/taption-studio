@@ -375,13 +375,15 @@ struct TimelineTrackpadView: View {
         layout: TimelineViewportLayout
     ) {
         let trace = TimelineDragPerformanceTrace.begin("trackpad_update_pan")
-        navigateTrackpadLikeGlobalCanvas(
-            at: location,
-            touchTranslationX: touchTranslationX,
-            touchSurfaceWidth: touchSurfaceWidth,
-            finished: false,
-            layout: layout
-        )
+        MainActorStallProbe.measure("trackpad_pan_callback") {
+            navigateTrackpadLikeGlobalCanvas(
+                at: location,
+                touchTranslationX: touchTranslationX,
+                touchSurfaceWidth: touchSurfaceWidth,
+                finished: false,
+                layout: layout
+            )
+        }
         TimelineDragPerformanceTrace.end(trace)
     }
 
@@ -450,12 +452,14 @@ struct TimelineTrackpadView: View {
         touchSurfaceWidth: CGFloat,
         layout: TimelineViewportLayout
     ) {
-        scrubPlayhead(
-            at: location,
-            touchSurfaceWidth: touchSurfaceWidth,
-            finished: false,
-            layout: layout
-        )
+        MainActorStallProbe.measure("trackpad_playhead_drag_callback") {
+            scrubPlayhead(
+                at: location,
+                touchSurfaceWidth: touchSurfaceWidth,
+                finished: false,
+                layout: layout
+            )
+        }
     }
 
     private func finishPlayheadDrag(

@@ -196,8 +196,13 @@ final class TimelineTrackpadUIView: UIView {
     private var didLogFirstModeLockLatency = false
     private var didLogFirstPreviewLatency = false
     private var dragSummaryDiagnostic: TimelineTrackpadDragSummaryDiagnostic?
+    /// True once this touch sequence has locked an intent and shown something.
+    /// A later finger-count change is a continuation, not a fresh gesture.
+    private var isContinuationOfLockedTouchSequence = false
+    private var mainActorStallSnapshot: MainActorStallSnapshot?
     private var currentMoveBeganUptime: CFTimeInterval?
     private var projectedSingleFingerVisualPoint: CGPoint?
+    private var measuredSingleFingerDecisionPoints: [CGPoint] = []
     private var projectedTwoFingerVisualSample: TwoFingerTouchSample?
     private var lastAutomationTwoFingerSliceReplayToken = 0
     private var twoFingerSliceTemporalDetentState = PlayheadSliceTemporalDetentState()
@@ -470,9 +475,11 @@ final class TimelineTrackpadUIView: UIView {
         }
         projectedSingleFingerVisualPoint = projectedSingleFingerPoint(for: editingTouches, event: event)
         projectedTwoFingerVisualSample = projectedTwoFingerSample(for: editingTouches, event: event)
+        measuredSingleFingerDecisionPoints = measuredSingleFingerPoints(for: editingTouches, event: event)
         defer {
             projectedSingleFingerVisualPoint = nil
             projectedTwoFingerVisualSample = nil
+            measuredSingleFingerDecisionPoints = []
         }
         refreshTouchPoints()
         if activeTouches.count >= 2 {
@@ -514,6 +521,7 @@ final class TimelineTrackpadUIView: UIView {
 
     private func ensureSingleFingerPendingMode() {
         guard mode != .singleFingerPending else { return }
+        noteTouchSequencePendingReentry()
         finishCurrentMode()
         cancelSingleFingerPlayheadHoldLock()
         mode = .singleFingerPending
@@ -676,11 +684,25 @@ final class TimelineTrackpadUIView: UIView {
                 recordVisualDragCallback()
                 return
             }
-            let decision = TimelineTrackpadGesturePolicy.singleFingerDecision(
+            // Decide on the furthest MEASURED sample in this event (240 Hz
+            // digitizer history), not just the last actual location. The
+            // promotion below still anchors on `point`, so nothing moves
+            // differently — only the lock lands one delivery interval sooner.
+            let decisionPoint = TimelineTrackpadGesturePolicy.singleFingerDecisionPoint(
                 startPoint: startPoint,
-                currentPoint: point,
-                elapsedTime: CACurrentMediaTime() - singleFingerStartTimestamp
+                actualPoint: point,
+                coalescedPoints: measuredSingleFingerDecisionPoints
             )
+            let decision = isContinuationOfLockedTouchSequence
+                ? TimelineTrackpadGesturePolicy.singleFingerContinuationDecision(
+                    startPoint: startPoint,
+                    currentPoint: decisionPoint
+                )
+                : TimelineTrackpadGesturePolicy.singleFingerDecision(
+                    startPoint: startPoint,
+                    currentPoint: decisionPoint,
+                    elapsedTime: CACurrentMediaTime() - singleFingerStartTimestamp
+                )
             switch decision {
             case .pending:
                 break
@@ -1175,6 +1197,17 @@ final class TimelineTrackpadUIView: UIView {
         )
     }
 
+    /// Real (non-predicted) touch history for this event. Empty when UIKit gave
+    /// no coalesced samples, which leaves the decision exactly where it was.
+    private func measuredSingleFingerPoints(for touches: Set<UITouch>, event: UIEvent?) -> [CGPoint] {
+        guard activeTouches.count == 1,
+              let touch = touches.first,
+              let coalesced = event?.coalescedTouches(for: touch),
+              coalesced.count > 1
+        else { return [] }
+        return coalesced.map { $0.location(in: self) }
+    }
+
     private func currentSingleTouchPoint() -> CGPoint? {
         activeTouches.values.first
     }
@@ -1247,12 +1280,21 @@ final class TimelineTrackpadUIView: UIView {
         )
         didLogFirstModeLockLatency = false
         didLogFirstPreviewLatency = false
+        isContinuationOfLockedTouchSequence = false
+        // Owner 2026-07-25: the drag summary reported gaps up to 155 ms without
+        // naming what held the main actor. Arm the run-loop probe for exactly
+        // this gesture so the summary carries a measured attribution instead of
+        // a suspicion.
+        MainActorStallProbe.shared.begin(now: beganUptime)
     }
 
     private func finishTouchLatencySequence(phase: String) {
+        mainActorStallSnapshot = MainActorStallProbe.shared.end()
         logTouchDragSummaryIfNeeded(phase: phase)
+        mainActorStallSnapshot = nil
         touchSequenceBeganUptime = nil
         dragSummaryDiagnostic = nil
+        isContinuationOfLockedTouchSequence = false
         currentMoveBeganUptime = nil
         didLogFirstModeLockLatency = false
         didLogFirstPreviewLatency = false
@@ -1268,10 +1310,20 @@ final class TimelineTrackpadUIView: UIView {
         )
     }
 
+    /// A mid-sequence drop back into a pending mode is a window in which the
+    /// surface emits no visual callback at all. Mark it so the summary can
+    /// report how long the screen actually stood still, separately from
+    /// main-thread busy time.
+    private func noteTouchSequencePendingReentry() {
+        guard dragSummaryDiagnostic != nil else { return }
+        dragSummaryDiagnostic?.recordPendingReentry(at: CACurrentMediaTime())
+    }
+
     private func recordVisualDragCallback(
         countsAsModelCommit: Bool = true,
         completedUptime: CFTimeInterval = CACurrentMediaTime()
     ) {
+        isContinuationOfLockedTouchSequence = true
         dragSummaryDiagnostic?.recordVisualCallback(
             mode: String(describing: mode),
             moveBeganUptime: currentMoveBeganUptime,
@@ -1316,11 +1368,32 @@ final class TimelineTrackpadUIView: UIView {
             isPlaying: isPlaying,
             touchWindowKind: summaryTouchWindowKind
         )
+        appendMainActorStallFields(to: &fields)
         markPhysicalUITouchSource(&fields)
         InteractionDiagnosticsLogger.shared.log(
             "input_touch_trackpad_drag_summary",
             fields: fields,
             flush: true
+        )
+    }
+
+    private func appendMainActorStallFields(to fields: inout [String: AutomationLogValue]) {
+        let snapshot = mainActorStallSnapshot ?? MainActorStallSnapshot()
+        fields["interaction_frame_budget_ms"] = .double(InteractionFrameBudgetPolicy.budgetMilliseconds())
+        fields["interaction_frame_budget_target_hz"] = .int(InteractionFrameBudgetPolicy.targetRefreshHz)
+        fields["interaction_frame_budget_source"] = .string(InteractionFrameBudgetPolicy.budgetSource())
+        fields["display_frame_ms"] = .double(InteractionFrameBudgetPolicy.displayFrameMilliseconds())
+        fields["main_thread_busy_max_ms"] = .double((snapshot.busyMaxMilliseconds * 100).rounded() / 100)
+        fields["main_thread_busy_pass_count"] = .int(snapshot.passCount)
+        fields["main_thread_busy_over_budget_count"] = .int(snapshot.overBudgetPassCount)
+        fields["main_thread_stall_count"] = .int(snapshot.stallPassCount)
+        fields["main_thread_busy_attribution"] = .string(snapshot.worstAttribution)
+        fields["main_thread_busy_attributed_ms"] = .double((snapshot.worstScopeMilliseconds * 100).rounded() / 100)
+        fields["main_thread_busy_unattributed_ms"] = .double(
+            (snapshot.worstUnattributedMilliseconds * 100).rounded() / 100
+        )
+        fields["main_thread_busy_source"] = .string(
+            snapshot.hasObservation ? "main_run_loop_pass_observer" : "not_observed"
         )
     }
 

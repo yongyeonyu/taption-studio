@@ -52,7 +52,7 @@ extension ContentViewModel {
         var candidateWindowChangeCount = 0
         var coverageFailureCount = 0
         var checksum = 0
-        let frameBudgetMS = 1_000.0 / 120.0
+        let frameBudgetMS = InteractionFrameBudgetPolicy.budgetMilliseconds()
 
         func elapsedMS(since start: TimeInterval) -> Double {
             max(0, (ProcessInfo.processInfo.systemUptime - start) * 1_000)

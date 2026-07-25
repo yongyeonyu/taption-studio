@@ -221,6 +221,9 @@ nonisolated struct TimelineTrackpadDragSummaryDiagnostic: Equatable {
     private var visualLatencyValues: [Double] = []
     private var lastVisualCallbackCompletedUptime: CFTimeInterval?
     private var maxVisualCallbackGapMilliseconds: Double?
+    private var pendingReentryUptime: CFTimeInterval?
+    private var pendingBlindWindowMilliseconds: Double?
+    private var pendingReentryCount = 0
     private var twoFingerPendingUptime: CFTimeInterval?
     private var firstMoveUptime: CFTimeInterval?
     private var lastMoveUptime: CFTimeInterval?
@@ -274,8 +277,24 @@ nonisolated struct TimelineTrackpadDragSummaryDiagnostic: Equatable {
             maxVisualCallbackGapMilliseconds = max(maxVisualCallbackGapMilliseconds ?? 0, gap)
         }
         lastVisualCallbackCompletedUptime = callbackCompletedUptime
+        if let pendingReentryUptime {
+            let blindMS = max(0, (callbackCompletedUptime - pendingReentryUptime) * 1_000)
+            pendingBlindWindowMilliseconds = max(pendingBlindWindowMilliseconds ?? 0, blindMS)
+            self.pendingReentryUptime = nil
+        }
         guard let moveBeganUptime else { return }
         visualLatencyValues.append(max(0, (callbackCompletedUptime - moveBeganUptime) * 1_000))
+    }
+
+    /// A finger-count change dropped an already-locked sequence back into a
+    /// pending mode. Until the intent re-locks, the surface emits nothing, so
+    /// this window is screen-still time that `touch_visual_callback_gap_max_ms`
+    /// reports but never explains.
+    mutating func recordPendingReentry(at uptime: CFTimeInterval) {
+        guard lastVisualCallbackCompletedUptime != nil else { return }
+        pendingReentryCount += 1
+        guard pendingReentryUptime == nil else { return }
+        pendingReentryUptime = uptime
     }
 
     mutating func recordModelCommit(mode: String) {
@@ -380,6 +399,13 @@ nonisolated struct TimelineTrackpadDragSummaryDiagnostic: Equatable {
             "touch_move_to_visual_p50_ms": .double(visualLatencyPercentiles[50] ?? -1),
             "touch_move_to_visual_p95_ms": .double(visualLatencyPercentiles[95] ?? -1),
             "touch_visual_callback_gap_max_ms": .double(maxVisualCallbackGapMilliseconds ?? -1),
+            "pending_visual_blind_window_max_ms": .double(pendingBlindWindowMilliseconds ?? -1),
+            "pending_reentry_count": .int(pendingReentryCount),
+            "pending_visual_blind_window_source": .string(
+                pendingBlindWindowMilliseconds == nil
+                    ? "no_mid_sequence_pending_reentry"
+                    : "mid_sequence_pending_reentry"
+            ),
             "touch_sample_rate_hz": .double(sampleRate),
             "touch_sample_count": .int(touchSampleCount),
             "touch_move_event_count": .int(moveEventCount),

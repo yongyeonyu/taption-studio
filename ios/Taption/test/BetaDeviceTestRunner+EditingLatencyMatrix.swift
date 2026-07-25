@@ -240,7 +240,7 @@ extension ContentViewModel {
             "tier_a_p50_ms": .double(tierA.p50Milliseconds),
             "tier_a_p95_ms": .double(tierA.p95Milliseconds),
             "tier_a_max_ms": .double(tierA.maximumMilliseconds),
-            "tier_a_budget_ms": .double(1_000.0 / 120.0),
+            "tier_a_budget_ms": .double(InteractionFrameBudgetPolicy.budgetMilliseconds()),
             "tier_a_passed": .bool(tierAPassed),
             "tier_b_proxy": .string("event_to_next_cadisplaylink"),
             "tier_b_input_sample_count": .int(tierB.inputLatency.sampleCount),

@@ -38,7 +38,7 @@ extension ContentViewModel {
         let middleIndex = min(realRows.count - 1, realRows.count / 2)
         let middle = realRows[middleIndex]
         let middleRange = FrameClockSync.segmentFrameRange(for: middle, fps: fps)
-        let frameBudgetMS = 1_000.0 / 120.0
+        let frameBudgetMS = InteractionFrameBudgetPolicy.budgetMilliseconds()
 
         let projectLoadPassed = logEditingLatencyCase(
             caseID: "A1",

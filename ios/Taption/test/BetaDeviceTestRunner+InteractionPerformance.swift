@@ -33,7 +33,7 @@ extension ContentViewModel {
         let next = sourceRows[min(sourceRows.count - 1, middleIndex + 1)]
         let middleRange = FrameClockSync.segmentFrameRange(for: middle, fps: fps)
         let nextRange = FrameClockSync.segmentFrameRange(for: next, fps: fps)
-        let frameBudgetMS = 1_000.0 / 120.0
+        let frameBudgetMS = InteractionFrameBudgetPolicy.budgetMilliseconds()
         let commitSampleCount = 12
         var assertionFailureCount =
             prepared.usedPairedSubtitle
@@ -316,7 +316,7 @@ extension ContentViewModel {
         let cutFrame = middleClip.timelineStartFrame
             + max(1, (middleClip.timelineEndFrame - middleClip.timelineStartFrame) / 2)
         let sampleCount = 12
-        let frameBudgetMS = 1_000.0 / 120.0
+        let frameBudgetMS = InteractionFrameBudgetPolicy.budgetMilliseconds()
         var assertionFailureCount =
             prepared.usedPairedSubtitle
                 && sourceSubtitleCount == 1_000
@@ -1130,7 +1130,7 @@ extension ContentViewModel {
                         "editing_mode_active": .bool(editModeResult.editingModeActive),
                         "sample_group_count": .int(triangleSamples.count),
                         "subtitle_document_unchanged": .bool(subtitles == originalSubtitles),
-                        "frame_budget_ms": .double(1_000.0 / 120.0)
+                        "frame_budget_ms": .double(InteractionFrameBudgetPolicy.budgetMilliseconds())
                     ],
                     proofLogger: proofLogger
                 )
@@ -1819,9 +1819,11 @@ extension ContentViewModel {
     ) async -> D3RetainedPlayheadZoomSweepResult {
         let intermediateTickCount = 36
         let maxFPS = UIScreen.main.maximumFramesPerSecond
-        let oneFrameBudgetMS = 1_000.0 / 120.0  // 8.333
-        let warmP95BudgetMS = oneFrameBudgetMS // 8.333 at every zoom
-        let warmMaxBudgetMS = 1_000.0 / 30.0    // 33.33
+        // Owner 2026-07-25: the interaction budget is the explicit 240 Hz target
+        // (4.166 ms), not one frame of whatever the panel can present.
+        let oneFrameBudgetMS = InteractionFrameBudgetPolicy.budgetMilliseconds()
+        let warmP95BudgetMS = oneFrameBudgetMS // 4.166 at every zoom
+        let warmMaxBudgetMS = InteractionFrameBudgetPolicy.stallMilliseconds // 33.33
 
         let originalZoom = timelineInteraction.zoomState.scale
         let originalViewportState = timelineInteraction.viewportState
@@ -2143,6 +2145,9 @@ extension ContentViewModel {
                     "product_scrub_interaction_lifecycle_mirrored": .bool(true),
                     "product_zoom_store_settle_ms": .int(250),
                     "warm_p95_budget_ms": .double(warmP95BudgetMS),
+                    "frame_budget_target_hz": .int(InteractionFrameBudgetPolicy.targetRefreshHz),
+                    "frame_budget_source": .string(InteractionFrameBudgetPolicy.budgetSource()),
+                    "display_frame_ms": .double(InteractionFrameBudgetPolicy.displayFrameMilliseconds()),
                     "warm_max_budget_ms": .double(warmMaxBudgetMS),
                     "zero_zoom_one_frame_budget_ms": .double(oneFrameBudgetMS),
                     "zero_zoom_one_frame_budget_passed": .bool(zeroZoomBudgetPassed),
@@ -2259,6 +2264,9 @@ extension ContentViewModel {
                 "warm_p95_worst_ms": .double((warmP95WorstMs * 100).rounded() / 100),
                 "warm_max_worst_ms": .double((warmMaxWorstMs * 100).rounded() / 100),
                 "warm_p95_budget_ms": .double(warmP95BudgetMS),
+                "frame_budget_target_hz": .int(InteractionFrameBudgetPolicy.targetRefreshHz),
+                "frame_budget_source": .string(InteractionFrameBudgetPolicy.budgetSource()),
+                "display_frame_ms": .double(InteractionFrameBudgetPolicy.displayFrameMilliseconds()),
                 "warm_max_budget_ms": .double(warmMaxBudgetMS),
                 "zero_zoom_scale_count": .int(zeroZoomScaleCount),
                 "zero_zoom_expected_scale_count": .int(2),

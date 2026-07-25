@@ -579,6 +579,10 @@ struct NLEClipStripView: View {
     ) {
         switch phase {
         case .began(let location):
+            // Owner 2026-07-25 ("클립 트림 할 때 버벅임이 심함"): measure the main
+            // run loop for exactly this trim gesture so the release row names the
+            // work that held the main actor instead of leaving a bare gap number.
+            MainActorStallProbe.shared.begin()
             beginClipTrimDiagnosticGestureIfNeeded(
                 blockID: blockID,
                 edge: edge,
@@ -608,11 +612,41 @@ struct NLEClipStripView: View {
                 totalFrames: totalFrames
             )
         case .cancelled:
+            logClipTrimMainActorStall(outcome: "cancelled")
             activeTrimInteractionState = .inactive
             onClipTrimGhostPreview(nil, nil)
             resetClipTrimAutoScrollState()
             resetClipTrimDiagnosticGestureState()
         }
+    }
+
+    /// Always-on measurement row for one trim gesture: how long the main run
+    /// loop stayed busy in a single pass, and which instrumented scope owned the
+    /// worst pass. `unattributed` means the time was outside every scope below
+    /// (SwiftUI evaluation, layout, Core Animation commit or another subsystem).
+    private func logClipTrimMainActorStall(outcome: String) {
+        let snapshot = MainActorStallProbe.shared.end()
+        guard snapshot.hasObservation else { return }
+        AutomationLogger.shared.log(
+            "nle_clip_trim_main_thread_stall",
+            fields: [
+                "outcome": .string(outcome),
+                "interaction_frame_budget_ms": .double(InteractionFrameBudgetPolicy.budgetMilliseconds()),
+                "interaction_frame_budget_target_hz": .int(InteractionFrameBudgetPolicy.targetRefreshHz),
+                "interaction_frame_budget_source": .string(InteractionFrameBudgetPolicy.budgetSource()),
+                "main_thread_busy_max_ms": .double((snapshot.busyMaxMilliseconds * 100).rounded() / 100),
+                "main_thread_busy_pass_count": .int(snapshot.passCount),
+                "main_thread_busy_over_budget_count": .int(snapshot.overBudgetPassCount),
+                "main_thread_stall_count": .int(snapshot.stallPassCount),
+                "main_thread_busy_attribution": .string(snapshot.worstAttribution),
+                "main_thread_busy_attributed_ms": .double((snapshot.worstScopeMilliseconds * 100).rounded() / 100),
+                "main_thread_busy_unattributed_ms": .double(
+                    (snapshot.worstUnattributedMilliseconds * 100).rounded() / 100
+                ),
+                "main_thread_busy_source": .string("main_run_loop_pass_observer"),
+                "status": .string("ok")
+            ]
+        )
     }
 
     private func updateClipTrimDirectTouch(
@@ -698,6 +732,7 @@ struct NLEClipStripView: View {
                     "status": .string("ok")
                 ]
             )
+            logClipTrimMainActorStall(outcome: "armed")
             resetClipTrimAutoScrollState()
             resetClipTrimDiagnosticGestureState()
             return
@@ -771,6 +806,7 @@ struct NLEClipStripView: View {
                 mergeOwnedGesture: activeTrimLongPressEdge == edge
             )
         }
+        logClipTrimMainActorStall(outcome: modelApplied ? "committed" : "not_committed")
         activeTrimInteractionState = .inactive
         onClipTrimGhostPreview(nil, nil)
         resetClipTrimAutoScrollState()
@@ -879,6 +915,8 @@ struct NLEClipStripView: View {
         translationX: CGFloat,
         totalFrames: Int
     ) {
+        MainActorStallProbe.shared.beginScope("clip_trim_preview_callback")
+        defer { MainActorStallProbe.shared.endScope("clip_trim_preview_callback") }
         let baseState = resolvedClipTrimInteractionState(edge: edge)
         let output = NLEClipTrimStagedInteractionPolicy.preview(
             from: baseState,
@@ -1285,6 +1323,8 @@ struct NLEClipStripView: View {
         translationX: CGFloat,
         totalFrames: Int
     ) -> Bool {
+        MainActorStallProbe.shared.beginScope("clip_trim_commit")
+        defer { MainActorStallProbe.shared.endScope("clip_trim_commit") }
         activeTrimInteractionState = .inactive
         guard let ghost = resolveClipTrimGhost(
             edge: edge,

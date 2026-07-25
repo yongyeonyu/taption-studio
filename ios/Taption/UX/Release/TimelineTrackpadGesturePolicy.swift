@@ -38,6 +38,10 @@ nonisolated enum PlayheadHandleDragIntentDecision: Equatable {
 nonisolated enum TimelineTrackpadGesturePolicy {
     static let singleFingerPlayheadHoldDelay: TimeInterval = 0.18
     static let singleFingerPanTranslationThreshold: CGFloat = 4.5
+    /// Travel needed to resume motion after a finger-count change inside an
+    /// already-locked sequence. Smaller than the initial threshold because the
+    /// user's intent to drag is already established.
+    static let singleFingerContinuationPanTranslationThreshold: CGFloat = 1.5
     static let twoFingerPinchScaleThreshold: CGFloat = 0.005
     static let twoFingerPinchDistanceThreshold: CGFloat = 2.5
     static let twoFingerPinchDominanceRatio: CGFloat = 0.60
@@ -103,6 +107,35 @@ nonisolated enum TimelineTrackpadGesturePolicy {
         return abs(targetFrame - lastNotifiedFrame) >= max(1, minimumFrameDelta)
     }
 
+    /// The sample the single-finger intent decision should read.
+    ///
+    /// Owner 2026-07-25 (`gesture_intent_lock_ms` p95 44.4): touch events are
+    /// delivered at the display cadence, but the digitizer measures at 240 Hz and
+    /// hands the intermediate samples over as coalesced touches. Reading only the
+    /// last actual location throws that real travel away, so a finger that
+    /// physically crossed the pan threshold early in the event does not lock
+    /// until the *next* event — a whole delivery interval of dead time.
+    ///
+    /// Only measured samples participate. Predicted touches are deliberately
+    /// excluded: they are an extrapolation, and letting one decide intent could
+    /// promote a resting finger (playhead hold) into a pan. Two-finger
+    /// arbitration is untouched — it is chosen by touch count before this runs.
+    static func singleFingerDecisionPoint(
+        startPoint: CGPoint,
+        actualPoint: CGPoint,
+        coalescedPoints: [CGPoint]
+    ) -> CGPoint {
+        var decisionPoint = actualPoint
+        var farthestDistanceSquared = startPoint.squaredDistance(to: actualPoint)
+        for point in coalescedPoints {
+            let distanceSquared = startPoint.squaredDistance(to: point)
+            guard distanceSquared > farthestDistanceSquared else { continue }
+            farthestDistanceSquared = distanceSquared
+            decisionPoint = point
+        }
+        return decisionPoint
+    }
+
     static func singleFingerDecision(
         startPoint: CGPoint,
         currentPoint: CGPoint,
@@ -134,6 +167,32 @@ nonisolated enum TimelineTrackpadGesturePolicy {
         }
 
         return .pending
+    }
+
+    /// Intent resolution for a finger that is left over from an already-locked
+    /// sequence — the second finger of a pinch lifted and one is still down.
+    ///
+    /// Owner 2026-07-25 (`touch_visual_callback_gap_max_ms` max 155): the surface
+    /// resets to `singleFingerPending` when the touch count drops, which re-runs
+    /// the *initial* arbitration from the finger's current position. Until it
+    /// resolves, the pending branch emits no visual callback at all, so the
+    /// timeline can freeze for up to `singleFingerPlayheadHoldDelay` (180 ms)
+    /// while the finger is still moving. The observed 155 ms max sits inside
+    /// exactly that window.
+    ///
+    /// Continuation therefore uses a much smaller travel threshold, and
+    /// deliberately drops the elapsed-time branch: a sequence that is winding
+    /// down (user lifting both fingers) must never auto-lock into a playhead
+    /// move just because the remaining finger sat still. Motion resumes fast,
+    /// stillness stays inert.
+    static func singleFingerContinuationDecision(
+        startPoint: CGPoint,
+        currentPoint: CGPoint,
+        panTranslationThreshold: CGFloat = Self.singleFingerContinuationPanTranslationThreshold
+    ) -> TimelineTrackpadSingleFingerGestureDecision {
+        let translationDistanceSquared = startPoint.squaredDistance(to: currentPoint)
+        let thresholdSquared = panTranslationThreshold * panTranslationThreshold
+        return translationDistanceSquared >= thresholdSquared ? .pan : .pending
     }
 
     static func twoFingerDecision(

@@ -862,4 +862,264 @@ struct TimelineTrackpadGesturePolicyTests {
         #expect(strictDecision == .pending)
         #expect(relaxedDecision == .slice)
     }
+
+    // MARK: - 240 Hz intent lock (owner 2026-07-25, gesture_intent_lock_ms p95 44.4)
+
+    @Test func singleFingerDecisionPointPrefersTheFurthestMeasuredSample() {
+        let start = CGPoint(x: 100, y: 100)
+        // Touch events arrive at the display cadence; the digitizer measured
+        // these four positions inside one event.
+        let point = TimelineTrackpadGesturePolicy.singleFingerDecisionPoint(
+            startPoint: start,
+            actualPoint: CGPoint(x: 103, y: 100),
+            coalescedPoints: [
+                CGPoint(x: 101, y: 100),
+                CGPoint(x: 106.5, y: 100),
+                CGPoint(x: 102, y: 100),
+                CGPoint(x: 103, y: 100)
+            ]
+        )
+
+        #expect(point == CGPoint(x: 106.5, y: 100))
+    }
+
+    @Test func singleFingerDecisionPointFallsBackToTheActualLocation() {
+        let start = CGPoint(x: 100, y: 100)
+        let actual = CGPoint(x: 104, y: 100)
+
+        #expect(
+            TimelineTrackpadGesturePolicy.singleFingerDecisionPoint(
+                startPoint: start,
+                actualPoint: actual,
+                coalescedPoints: []
+            ) == actual
+        )
+        // Coalesced samples that never went further than the actual point leave
+        // the decision exactly where it was.
+        #expect(
+            TimelineTrackpadGesturePolicy.singleFingerDecisionPoint(
+                startPoint: start,
+                actualPoint: actual,
+                coalescedPoints: [CGPoint(x: 101, y: 100), CGPoint(x: 102.5, y: 100)]
+            ) == actual
+        )
+    }
+
+    @Test func measuredSamplesLockPanIntentOneEventEarlier() {
+        let start = CGPoint(x: 100, y: 100)
+        // Finger is at 3pt when the event is delivered — under the 4.5pt pan
+        // threshold — but it physically crossed 6pt mid-event.
+        let actual = CGPoint(x: 103, y: 100)
+        let coalesced = [CGPoint(x: 106, y: 100), CGPoint(x: 103, y: 100)]
+
+        let actualOnlyDecision = TimelineTrackpadGesturePolicy.singleFingerDecision(
+            startPoint: start,
+            currentPoint: actual,
+            elapsedTime: 0.02
+        )
+        let measuredDecision = TimelineTrackpadGesturePolicy.singleFingerDecision(
+            startPoint: start,
+            currentPoint: TimelineTrackpadGesturePolicy.singleFingerDecisionPoint(
+                startPoint: start,
+                actualPoint: actual,
+                coalescedPoints: coalesced
+            ),
+            elapsedTime: 0.02
+        )
+
+        #expect(actualOnlyDecision == .pending)
+        #expect(measuredDecision == .pan)
+    }
+
+    @Test func aRestingFingerStillResolvesToPlayheadDragAfterTheHoldDelay() {
+        // Accuracy guard: contact jitter inside the dead zone must not be
+        // promoted to a pan just because coalesced samples are now consulted.
+        let start = CGPoint(x: 100, y: 100)
+        let actual = CGPoint(x: 100.4, y: 100.2)
+        let jitter = [
+            CGPoint(x: 100.9, y: 100.1),
+            CGPoint(x: 99.7, y: 99.8),
+            CGPoint(x: 100.4, y: 100.2)
+        ]
+        let decisionPoint = TimelineTrackpadGesturePolicy.singleFingerDecisionPoint(
+            startPoint: start,
+            actualPoint: actual,
+            coalescedPoints: jitter
+        )
+
+        #expect(
+            TimelineTrackpadGesturePolicy.singleFingerDecision(
+                startPoint: start,
+                currentPoint: decisionPoint,
+                elapsedTime: 0.05
+            ) == .pending
+        )
+        #expect(
+            TimelineTrackpadGesturePolicy.singleFingerDecision(
+                startPoint: start,
+                currentPoint: decisionPoint,
+                elapsedTime: TimelineTrackpadGesturePolicy.singleFingerPlayheadHoldDelay
+            ) == .playheadDrag
+        )
+    }
+
+    @Test func twoFingerArbitrationIsUnchangedByTheSingleFingerSampleChange() {
+        // The two-finger path is selected by touch count before the single-finger
+        // decision runs, so pinch/slice classification must be bit-identical.
+        let pinch = TimelineTrackpadGesturePolicy.twoFingerDecision(
+            startCentroid: CGPoint(x: 100, y: 100),
+            currentCentroid: CGPoint(x: 101, y: 100),
+            startDistance: 100,
+            currentDistance: 140
+        )
+        let slice = TimelineTrackpadGesturePolicy.twoFingerDecision(
+            startCentroid: CGPoint(x: 100, y: 100),
+            currentCentroid: CGPoint(x: 101, y: 130),
+            startDistance: 100,
+            currentDistance: 100
+        )
+
+        #expect(pinch == .pinch)
+        #expect(slice == .slice)
+    }
+
+    // MARK: - Mid-sequence pending re-entry (touch_visual_callback_gap_max_ms 155)
+
+    @Test func continuationResumesMotionFarSoonerThanAFreshTouch() {
+        let start = CGPoint(x: 200, y: 100)
+        // 2pt of travel: not enough to start a fresh gesture, but the sequence
+        // already locked once, so motion must resume immediately.
+        let moved = CGPoint(x: 202, y: 100)
+
+        #expect(
+            TimelineTrackpadGesturePolicy.singleFingerDecision(
+                startPoint: start,
+                currentPoint: moved,
+                elapsedTime: 0.01
+            ) == .pending
+        )
+        #expect(
+            TimelineTrackpadGesturePolicy.singleFingerContinuationDecision(
+                startPoint: start,
+                currentPoint: moved
+            ) == .pan
+        )
+        #expect(
+            TimelineTrackpadGesturePolicy.singleFingerContinuationPanTranslationThreshold
+                < TimelineTrackpadGesturePolicy.singleFingerPanTranslationThreshold
+        )
+    }
+
+    @Test func continuationNeverAutoLocksAPlayheadMoveOnAStillFinger() {
+        // Lifting one finger of a pinch leaves the other resting. A fresh touch
+        // would auto-lock to playheadDrag after the hold delay and move the
+        // playhead; a continuation must stay inert until the finger travels.
+        let start = CGPoint(x: 200, y: 100)
+        let still = CGPoint(x: 200.3, y: 100.2)
+
+        #expect(
+            TimelineTrackpadGesturePolicy.singleFingerDecision(
+                startPoint: start,
+                currentPoint: still,
+                elapsedTime: TimelineTrackpadGesturePolicy.singleFingerPlayheadHoldDelay
+            ) == .playheadDrag
+        )
+        #expect(
+            TimelineTrackpadGesturePolicy.singleFingerContinuationDecision(
+                startPoint: start,
+                currentPoint: still
+            ) == .pending
+        )
+    }
+
+    @Test func dragSummaryReportsTheMidSequenceBlindWindow() {
+        var diagnostic = TimelineTrackpadDragSummaryDiagnostic(
+            sequenceID: 7,
+            beganUptime: 100
+        )
+        diagnostic.recordMove(
+            changedTouchCount: 1,
+            coalescedTouchCount: 1,
+            predictedTouchCount: 0,
+            at: 100.010
+        )
+        diagnostic.recordVisualCallback(
+            mode: "pinch",
+            moveBeganUptime: 100.010,
+            callbackCompletedUptime: 100.014,
+            countsAsModelCommit: false
+        )
+        // One finger lifts at +20 ms; nothing is drawn again until +175 ms.
+        diagnostic.recordPendingReentry(at: 100.020)
+        diagnostic.recordVisualCallback(
+            mode: "pan",
+            moveBeganUptime: 100.170,
+            callbackCompletedUptime: 100.175,
+            countsAsModelCommit: false
+        )
+
+        let fields = diagnostic.fields(
+            endedUptime: 100.200,
+            phase: "ended",
+            touchCount: 1,
+            mode: "pan",
+            inputKind: "touch",
+            screenMode: "editor",
+            location: CGPoint(x: 10, y: 10),
+            allowsTwoFingerSlice: true,
+            preservesKeyboard: false
+        )
+
+        #expect(fields["pending_reentry_count"] == .int(1))
+        #expect(fields["pending_visual_blind_window_source"] == .string("mid_sequence_pending_reentry"))
+        if case .double(let blindMS)? = fields["pending_visual_blind_window_max_ms"] {
+            #expect(abs(blindMS - 155) < 0.5)
+        } else {
+            Issue.record("pending_visual_blind_window_max_ms missing")
+        }
+        // The blind window is a real part of the reported callback gap.
+        if case .double(let gapMS)? = fields["touch_visual_callback_gap_max_ms"] {
+            #expect(abs(gapMS - 161) < 0.5)
+        } else {
+            Issue.record("touch_visual_callback_gap_max_ms missing")
+        }
+    }
+
+    @Test func aDragWithNoPendingReentryReportsNoBlindWindow() {
+        var diagnostic = TimelineTrackpadDragSummaryDiagnostic(
+            sequenceID: 8,
+            beganUptime: 200
+        )
+        diagnostic.recordMove(
+            changedTouchCount: 1,
+            coalescedTouchCount: 1,
+            predictedTouchCount: 0,
+            at: 200.008
+        )
+        diagnostic.recordVisualCallback(
+            mode: "pan",
+            moveBeganUptime: 200.008,
+            callbackCompletedUptime: 200.011,
+            countsAsModelCommit: false
+        )
+
+        let fields = diagnostic.fields(
+            endedUptime: 200.050,
+            phase: "ended",
+            touchCount: 1,
+            mode: "pan",
+            inputKind: "touch",
+            screenMode: "editor",
+            location: CGPoint(x: 10, y: 10),
+            allowsTwoFingerSlice: true,
+            preservesKeyboard: false
+        )
+
+        #expect(fields["pending_reentry_count"] == .int(0))
+        #expect(fields["pending_visual_blind_window_max_ms"] == .double(-1))
+        #expect(
+            fields["pending_visual_blind_window_source"]
+                == .string("no_mid_sequence_pending_reentry")
+        )
+    }
 }
