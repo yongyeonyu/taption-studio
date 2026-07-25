@@ -259,12 +259,6 @@ actor WhisperKitRecognitionRuntime {
         try? data.write(to: infoURL, options: [.atomic])
     }
 
-    func deleteSmallModelRecord() async {
-        cachedModelFolderPath = nil
-        cachedWhisperKit = nil
-        await store.delete(.smallMultilingual)
-    }
-
     func clearCachedModel(at modelFolder: URL?) {
         guard let modelFolder else {
             cachedModelFolderPath = nil

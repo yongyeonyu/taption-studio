@@ -1,0 +1,114 @@
+import CryptoKit
+import Foundation
+
+/// The on-disk layout every waveform-family cache shares:
+/// `Caches/<folderName>/<sha256(key)>.<fileExtension>`, pruned newest-first to
+/// `maximumStoredFiles` entries and `maximumStoredBytes` total. Each cache
+/// supplies only its own folder, extension and budget; the directory
+/// resolution, key hashing, LRU touch and prune policy live here once so the
+/// peak, speech-region and combined caches cannot drift apart.
+nonisolated struct WaveformDiskCacheDirectory: Sendable {
+    let folderName: String
+    let fileExtension: String
+    let maximumStoredFiles: Int
+    let maximumStoredBytes: Int
+
+    var directoryURL: URL? {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
+            .appendingPathComponent(folderName, isDirectory: true)
+    }
+
+    func fileURL(for key: String) -> URL? {
+        directoryURL?
+            .appendingPathComponent(Self.hashedFilename(for: key))
+            .appendingPathExtension(fileExtension)
+    }
+
+    /// Marks an entry as most recently used. `prune(in:)` orders by
+    /// modification date, so a cache hit must refresh it.
+    func touch(_ url: URL) {
+        try? FileManager.default.setAttributes(
+            [.modificationDate: Date()],
+            ofItemAtPath: url.path
+        )
+    }
+
+    func removeAll() {
+        guard let directoryURL else { return }
+        try? FileManager.default.removeItem(at: directoryURL)
+    }
+
+    func prune(in directory: URL) {
+        guard let files = try? FileManager.default.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey],
+            options: [.skipsHiddenFiles]
+        ) else {
+            return
+        }
+
+        var entries: [(url: URL, modifiedAt: Date, size: Int)] = files.compactMap { url in
+            guard url.pathExtension == fileExtension,
+                  let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
+            else {
+                return nil
+            }
+            return (url, values.contentModificationDate ?? .distantPast, values.fileSize ?? 0)
+        }
+        entries.sort { $0.modifiedAt > $1.modifiedAt }
+
+        var totalBytes = 0
+        for (index, entry) in entries.enumerated() {
+            totalBytes += max(0, entry.size)
+            if index >= maximumStoredFiles || totalBytes > maximumStoredBytes {
+                try? FileManager.default.removeItem(at: entry.url)
+            }
+        }
+    }
+
+    private static func hashedFilename(for key: String) -> String {
+        let digest = SHA256.hash(data: Data(key.utf8))
+        return digest.map { String(format: "%02x", $0) }.joined()
+    }
+}
+
+/// Fixed-width little-endian scalars for the binary cache headers. The peak and
+/// combined caches both frame their payloads this way; keeping one definition
+/// keeps their byte layout provably identical.
+nonisolated enum WaveformCacheByteCodec {
+    static func appendUInt32(_ value: UInt32, to data: inout Data) {
+        var littleEndian = value.littleEndian
+        withUnsafeBytes(of: &littleEndian) { buffer in
+            data.append(buffer.bindMemory(to: UInt8.self))
+        }
+    }
+
+    static func appendUInt64(_ value: UInt64, to data: inout Data) {
+        var littleEndian = value.littleEndian
+        withUnsafeBytes(of: &littleEndian) { buffer in
+            data.append(buffer.bindMemory(to: UInt8.self))
+        }
+    }
+
+    static func readUInt32(from data: Data, offset: Int) -> UInt32? {
+        guard offset >= 0, data.count >= offset + MemoryLayout<UInt32>.size else {
+            return nil
+        }
+        var rawValue: UInt32 = 0
+        _ = withUnsafeMutableBytes(of: &rawValue) { buffer in
+            data.copyBytes(to: buffer, from: offset..<(offset + MemoryLayout<UInt32>.size))
+        }
+        return UInt32(littleEndian: rawValue)
+    }
+
+    static func readUInt64(from data: Data, offset: Int) -> UInt64? {
+        guard offset >= 0, data.count >= offset + MemoryLayout<UInt64>.size else {
+            return nil
+        }
+        var rawValue: UInt64 = 0
+        _ = withUnsafeMutableBytes(of: &rawValue) { buffer in
+            data.copyBytes(to: buffer, from: offset..<(offset + MemoryLayout<UInt64>.size))
+        }
+        return UInt64(littleEndian: rawValue)
+    }
+}

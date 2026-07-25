@@ -107,10 +107,6 @@ nonisolated enum VoiceInputMicrophoneWaveformPolicy {
         return String(format: "%02d:%02d", elapsed / 60, elapsed % 60)
     }
 
-    static func normalizedLevel(from buffer: AVAudioPCMBuffer) -> Float {
-        displayLevel(fromRMS: rawAmplitude(from: buffer).rms)
-    }
-
     /// Raw linear RMS + peak amplitude of a buffer, in one pass. Peak feeds the
     /// R8 clipping check; RMS feeds both the cosmetic meter and the low-volume
     /// check. Measured after gain is applied, so it reflects the recorded signal.

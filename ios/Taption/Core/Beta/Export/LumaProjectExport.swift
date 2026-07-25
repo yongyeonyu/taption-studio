@@ -1,5 +1,4 @@
 import CoreGraphics
-import CoreText
 import Foundation
 import UniformTypeIdentifiers
 import UIKit

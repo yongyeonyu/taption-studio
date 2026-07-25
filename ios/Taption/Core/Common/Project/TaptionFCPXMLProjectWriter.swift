@@ -248,17 +248,6 @@ nonisolated struct TaptionFCPXMLProjectWriter {
         }
     }
 
-    /// `yyyy-MM-dd-HHmm` in the device's local time (minute precision).
-    nonisolated static func backupTimestamp(_ date: Date) -> String {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = .current
-        let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date)
-        return String(
-            format: "%04d-%02d-%02d-%02d%02d",
-            parts.year ?? 0, parts.month ?? 0, parts.day ?? 0, parts.hour ?? 0, parts.minute ?? 0
-        )
-    }
-
     private nonisolated static var sortedJSONEncoder: JSONEncoder {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]

@@ -129,6 +129,32 @@ nonisolated struct AISSProjectMappedClip: Equatable, Codable, Sendable {
         )
     }
 
+    /// One definition of "this clip occupies the video track". `kind` is the
+    /// authority for clips this app created; `timelineTrackType` covers imported
+    /// projects whose clip kind did not survive the round trip. Every planner,
+    /// editor and store that filters the video track asks this rather than
+    /// re-spelling the two-term test.
+    nonisolated var isVideoTimelineClip: Bool {
+        kind == .video || timelineTrackType == "video"
+    }
+
+    /// The canonical timeline ordering: ascending start frame, then ascending
+    /// end frame, then `id` as the deterministic tiebreak so equal spans never
+    /// reorder between runs. This is the strict form passed to `sorted(by:)`;
+    /// `Array.sortedByTimelineOrder()` negates it for its already-ordered scan.
+    nonisolated static func timelineOrderPrecedes(
+        _ lhs: AISSProjectMappedClip,
+        _ rhs: AISSProjectMappedClip
+    ) -> Bool {
+        if lhs.timelineStartFrame == rhs.timelineStartFrame {
+            if lhs.timelineEndFrame == rhs.timelineEndFrame {
+                return lhs.id < rhs.id
+            }
+            return lhs.timelineEndFrame < rhs.timelineEndFrame
+        }
+        return lhs.timelineStartFrame < rhs.timelineStartFrame
+    }
+
     private enum CodingKeys: String, CodingKey {
         case id
         case timelineTrackID
@@ -238,6 +264,20 @@ nonisolated struct AISSProjectMappedClip: Equatable, Codable, Sendable {
             String(FrameClockSync.normalizeFPS(fps))
         ].joined(separator: "\u{1F}")
         return "legacy-instance\u{1F}\(identity)"
+    }
+}
+
+extension Array where Element == AISSProjectMappedClip {
+    /// Clips in `AISSProjectMappedClip.timelineOrderPrecedes` order. Timeline
+    /// arrays are normally already ordered, so the ordered case is proven with a
+    /// linear scan and the array is returned untouched — only genuinely
+    /// out-of-order input pays for a sort.
+    nonisolated func sortedByTimelineOrder() -> [AISSProjectMappedClip] {
+        let isAlreadyOrdered = indices.dropFirst().allSatisfy { index in
+            !AISSProjectMappedClip.timelineOrderPrecedes(self[index], self[index - 1])
+        }
+        guard !isAlreadyOrdered else { return self }
+        return sorted(by: AISSProjectMappedClip.timelineOrderPrecedes)
     }
 }
 

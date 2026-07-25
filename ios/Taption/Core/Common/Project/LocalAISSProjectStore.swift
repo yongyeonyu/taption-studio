@@ -485,7 +485,7 @@ struct LocalAISSProjectStore {
         referenceTracks: [[String: Any]]
     ) -> [String: Any] {
         let fps = FrameClockSync.normalizeFPS(request.nleTimelinePrimaryFPS ?? request.videoState.fps)
-        let nleClips = request.nleTimelineClips.filter { $0.kind == .video || $0.timelineTrackType == "video" }
+        let nleClips = request.nleTimelineClips.filter(\.isVideoTimelineClip)
         let hasNLETimeline = !nleClips.isEmpty
         let subtitleDuration = request.subtitles.map(\.end).max() ?? 0
         let nleTimelineEndFrame = nleClips.map(\.timelineEndFrame).max() ?? 0

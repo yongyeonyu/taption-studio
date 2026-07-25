@@ -199,8 +199,6 @@ enum SubtitleVideoExportRenderer {
         category: "SubtitleVideoExportRenderer"
     )
 
-    nonisolated static let freeRenderWidthLimit = 1920
-
     nonisolated static func overlayRenderHeight(
         settings: SubtitleStyleSettings,
         width: Int,

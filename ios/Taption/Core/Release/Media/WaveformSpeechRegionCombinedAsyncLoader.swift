@@ -1,5 +1,4 @@
 import AVFoundation
-import CryptoKit
 import Foundation
 
 actor WaveformSpeechRegionCombinedMemoizer {
@@ -114,16 +113,18 @@ private struct WaveformCachedCombinedExtractionResult: Sendable {
 }
 
 nonisolated enum WaveformSpeechRegionCombinedDiskCache {
-    private static let folderName = "TaptionWaveformSpeechRegionCombinedCache"
+    private static let files = WaveformDiskCacheDirectory(
+        folderName: "TaptionWaveformSpeechRegionCombinedCache",
+        fileExtension: "tpwvad",
+        maximumStoredFiles: 12,
+        maximumStoredBytes: 64 * 1024 * 1024
+    )
     // v2 switches the on-disk payload from JSON to the compact little-endian binary framing
     // used by WaveformPeakDiskCache; bumping the schema invalidates any lingering v1 JSON files.
     private static let schema = "taption.waveform_speech_region_combined_disk_cache.v4.\(AudioVideoAbsoluteFrameMapper.cacheSchemaComponent)"
     private static let magic = Data("TPWVAD01".utf8)
-    private static let fileExtension = "tpwvad"
     private static let maximumPeakCount = WaveformPeaks.maxDisplayPoints
     private static let maximumRangeCount = 100_000
-    private static let maximumStoredFiles = 12
-    private static let maximumStoredBytes = 64 * 1024 * 1024
 
     private struct Header: Codable {
         let schema: String
@@ -137,9 +138,9 @@ nonisolated enum WaveformSpeechRegionCombinedDiskCache {
     }
 
     static func load(for key: String) -> AudioWaveformSpeechExtractionResult? {
-        guard let url = fileURL(for: key),
+        guard let url = files.fileURL(for: key),
               let data = try? Data(contentsOf: url, options: .mappedIfSafe),
-              data.count <= maximumStoredBytes,
+              data.count <= files.maximumStoredBytes,
               data.count >= magic.count + MemoryLayout<UInt32>.size,
               data.prefix(magic.count) == magic
         else {
@@ -147,7 +148,7 @@ nonisolated enum WaveformSpeechRegionCombinedDiskCache {
         }
 
         var offset = magic.count
-        guard let headerLength = readUInt32(from: data, offset: offset) else { return nil }
+        guard let headerLength = WaveformCacheByteCodec.readUInt32(from: data, offset: offset) else { return nil }
         offset += MemoryLayout<UInt32>.size
         let resolvedHeaderLength = Int(headerLength)
         guard resolvedHeaderLength > 0,
@@ -182,7 +183,7 @@ nonisolated enum WaveformSpeechRegionCombinedDiskCache {
         rawPeaks.reserveCapacity(header.peakCount)
         for index in 0..<header.peakCount {
             let peakOffset = offset + index * MemoryLayout<UInt32>.size
-            guard let rawValue = readUInt32(from: data, offset: peakOffset) else {
+            guard let rawValue = WaveformCacheByteCodec.readUInt32(from: data, offset: peakOffset) else {
                 return nil
             }
             rawPeaks.append(Float(bitPattern: rawValue))
@@ -193,8 +194,8 @@ nonisolated enum WaveformSpeechRegionCombinedDiskCache {
         rawRanges.reserveCapacity(header.rangeCount)
         for index in 0..<header.rangeCount {
             let rangeOffset = offset + index * 2 * MemoryLayout<UInt64>.size
-            guard let startBits = readUInt64(from: data, offset: rangeOffset),
-                  let endBits = readUInt64(from: data, offset: rangeOffset + MemoryLayout<UInt64>.size)
+            guard let startBits = WaveformCacheByteCodec.readUInt64(from: data, offset: rangeOffset),
+                  let endBits = WaveformCacheByteCodec.readUInt64(from: data, offset: rangeOffset + MemoryLayout<UInt64>.size)
             else {
                 return nil
             }
@@ -212,7 +213,7 @@ nonisolated enum WaveformSpeechRegionCombinedDiskCache {
             return nil
         }
 
-        touch(url)
+        files.touch(url)
         return AudioWaveformSpeechExtractionResult(
             waveform: WaveformPeakResult(waveform: peaks, duration: header.waveformDuration),
             speech: AudioSpeechRegionExtractionResult(
@@ -229,8 +230,8 @@ nonisolated enum WaveformSpeechRegionCombinedDiskCache {
               result.waveform.duration > 0,
               result.speech.duration.isFinite,
               result.speech.duration > 0,
-              let url = fileURL(for: key),
-              let directory = cacheDirectory()
+              let url = files.fileURL(for: key),
+              let directory = files.directoryURL
         else {
             return
         }
@@ -268,37 +269,36 @@ nonisolated enum WaveformSpeechRegionCombinedDiskCache {
                 + ranges.count * 2 * MemoryLayout<UInt64>.size
         )
         data.append(magic)
-        appendUInt32(UInt32(headerData.count), to: &data)
+        WaveformCacheByteCodec.appendUInt32(UInt32(headerData.count), to: &data)
         data.append(headerData)
         for peak in peaks {
-            appendUInt32(peak.bitPattern, to: &data)
+            WaveformCacheByteCodec.appendUInt32(peak.bitPattern, to: &data)
         }
         for range in ranges {
-            appendUInt64(range.start.bitPattern, to: &data)
-            appendUInt64(range.end.bitPattern, to: &data)
+            WaveformCacheByteCodec.appendUInt64(range.start.bitPattern, to: &data)
+            WaveformCacheByteCodec.appendUInt64(range.end.bitPattern, to: &data)
         }
-        guard data.count <= maximumStoredBytes else {
+        guard data.count <= files.maximumStoredBytes else {
             return
         }
 
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             try data.write(to: url, options: .atomic)
-            prune(in: directory)
+            files.prune(in: directory)
         } catch {
             try? FileManager.default.removeItem(at: url)
         }
     }
 
     static func removeAll() {
-        guard let directory = cacheDirectory() else { return }
-        try? FileManager.default.removeItem(at: directory)
+        files.removeAll()
     }
 
     /// Copies the validated cache entry for `key` to `destinationURL` so it can
     /// be persisted as a project asset. Returns false when no valid entry exists.
     static func exportFile(for key: String, to destinationURL: URL) -> Bool {
-        guard load(for: key) != nil, let url = fileURL(for: key) else { return false }
+        guard load(for: key) != nil, let url = files.fileURL(for: key) else { return false }
         do {
             try FileManager.default.createDirectory(
                 at: destinationURL.deletingLastPathComponent(),
@@ -321,8 +321,8 @@ nonisolated enum WaveformSpeechRegionCombinedDiskCache {
     @discardableResult
     static func importFileIfAbsent(from sourceURL: URL, for key: String) -> Bool {
         if load(for: key) != nil { return true }
-        guard let url = fileURL(for: key),
-              let directory = cacheDirectory(),
+        guard let url = files.fileURL(for: key),
+              let directory = files.directoryURL,
               FileManager.default.fileExists(atPath: sourceURL.path) else {
             return false
         }
@@ -337,18 +337,18 @@ nonisolated enum WaveformSpeechRegionCombinedDiskCache {
             try? FileManager.default.removeItem(at: url)
             return false
         }
-        prune(in: directory)
+        files.prune(in: directory)
         return true
     }
 
     #if DEBUG
     static func payloadForTesting(for key: String) -> Data? {
-        guard let url = fileURL(for: key) else { return nil }
+        guard let url = files.fileURL(for: key) else { return nil }
         return try? Data(contentsOf: url)
     }
 
     static func replacePayloadForTesting(_ data: Data, for key: String) throws {
-        guard let directory = cacheDirectory(), let url = fileURL(for: key) else {
+        guard let directory = files.directoryURL, let url = files.fileURL(for: key) else {
             throw CocoaError(.fileNoSuchFile)
         }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -356,7 +356,7 @@ nonisolated enum WaveformSpeechRegionCombinedDiskCache {
     }
 
     static func removePayloadForTesting(for key: String) {
-        guard let url = fileURL(for: key) else { return }
+        guard let url = files.fileURL(for: key) else { return }
         try? FileManager.default.removeItem(at: url)
     }
     #endif
@@ -391,91 +391,6 @@ nonisolated enum WaveformSpeechRegionCombinedDiskCache {
             sanitized.append(WaveformSpeechRange(start: start, end: end))
         }
         return sanitized
-    }
-
-    private static func cacheDirectory() -> URL? {
-        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
-            .appendingPathComponent(folderName, isDirectory: true)
-    }
-
-    private static func fileURL(for key: String) -> URL? {
-        cacheDirectory()?.appendingPathComponent(hashedFilename(for: key)).appendingPathExtension(fileExtension)
-    }
-
-    private static func hashedFilename(for key: String) -> String {
-        let digest = SHA256.hash(data: Data(key.utf8))
-        return digest.map { String(format: "%02x", $0) }.joined()
-    }
-
-    private static func touch(_ url: URL) {
-        try? FileManager.default.setAttributes(
-            [.modificationDate: Date()],
-            ofItemAtPath: url.path
-        )
-    }
-
-    private static func prune(in directory: URL) {
-        guard let files = try? FileManager.default.contentsOfDirectory(
-            at: directory,
-            includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey],
-            options: [.skipsHiddenFiles]
-        ) else {
-            return
-        }
-
-        var entries: [(url: URL, modifiedAt: Date, size: Int)] = files.compactMap { url in
-            guard url.pathExtension == fileExtension,
-                  let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
-            else {
-                return nil
-            }
-            return (url, values.contentModificationDate ?? .distantPast, values.fileSize ?? 0)
-        }
-        entries.sort { $0.modifiedAt > $1.modifiedAt }
-
-        var totalBytes = 0
-        for (index, entry) in entries.enumerated() {
-            totalBytes += max(0, entry.size)
-            if index >= maximumStoredFiles || totalBytes > maximumStoredBytes {
-                try? FileManager.default.removeItem(at: entry.url)
-            }
-        }
-    }
-
-    private static func appendUInt32(_ value: UInt32, to data: inout Data) {
-        var littleEndian = value.littleEndian
-        withUnsafeBytes(of: &littleEndian) { buffer in
-            data.append(buffer.bindMemory(to: UInt8.self))
-        }
-    }
-
-    private static func appendUInt64(_ value: UInt64, to data: inout Data) {
-        var littleEndian = value.littleEndian
-        withUnsafeBytes(of: &littleEndian) { buffer in
-            data.append(buffer.bindMemory(to: UInt8.self))
-        }
-    }
-
-    private static func readUInt32(from data: Data, offset: Int) -> UInt32? {
-        guard offset >= 0, data.count >= offset + MemoryLayout<UInt32>.size else {
-            return nil
-        }
-        var rawValue: UInt32 = 0
-        _ = withUnsafeMutableBytes(of: &rawValue) { buffer in
-            data.copyBytes(to: buffer, from: offset..<(offset + MemoryLayout<UInt32>.size))
-        }
-        return UInt32(littleEndian: rawValue)
-    }
-
-    private static func readUInt64(from data: Data, offset: Int) -> UInt64? {
-        guard offset >= 0, data.count >= offset + MemoryLayout<UInt64>.size else {
-            return nil
-        }
-        var rawValue: UInt64 = 0
-        _ = withUnsafeMutableBytes(of: &rawValue) { buffer in
-            data.copyBytes(to: buffer, from: offset..<(offset + MemoryLayout<UInt64>.size))
-        }
-        return UInt64(littleEndian: rawValue)
     }
 }
 

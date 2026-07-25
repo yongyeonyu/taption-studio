@@ -568,12 +568,6 @@ enum AudioWaveformExtractor {
         ]
     }
 
-    /// Display waveform decoding deliberately retains native sample timing.
-    /// Other extraction paths (VAD/combined, speech) own their settings.
-    static func displayPCMOutputSettings() -> [String: Any] {
-        pcmOutputSettings()
-    }
-
     private static func appendPeaks(
         from sampleBuffer: CMSampleBuffer,
         into peaks: inout [Float],

@@ -1,6 +1,4 @@
-import CoreMedia
 import Foundation
-import VideoToolbox
 
 enum VideoPlaybackCodecRegistration {
     static func registerSupplementalDecodersForPlayback() {
@@ -15,9 +13,5 @@ enum VideoPlaybackCodecRegistration {
         guard let codec else { return false }
         let lowered = codec.lowercased()
         return lowered.contains("av1") || lowered.contains("av01")
-    }
-
-    static func supportsHardwareAV1Decode() -> Bool {
-        VTIsHardwareDecodeSupported(kCMVideoCodecType_AV1)
     }
 }

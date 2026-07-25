@@ -1,5 +1,4 @@
 import AVFoundation
-import CryptoKit
 import Foundation
 
 actor WaveformAsyncSpeechRegionMemoizer {
@@ -125,12 +124,14 @@ private struct WaveformCachedSpeechRegionResult: Sendable {
 }
 
 private nonisolated enum WaveformSpeechRegionDiskCache {
-    private static let folderName = "TaptionWaveformSpeechRegionCache"
+    private static let files = WaveformDiskCacheDirectory(
+        folderName: "TaptionWaveformSpeechRegionCache",
+        fileExtension: "tpvad",
+        maximumStoredFiles: 24,
+        maximumStoredBytes: 16 * 1024 * 1024
+    )
     private static let schema = "taption.waveform.speech_region_disk_cache.v2.\(AudioVideoAbsoluteFrameMapper.cacheSchemaComponent)"
-    private static let fileExtension = "tpvad"
     private static let maximumRangeCount = 100_000
-    private static let maximumStoredFiles = 24
-    private static let maximumStoredBytes = 16 * 1024 * 1024
 
     private struct Payload: Codable {
         let schema: String
@@ -142,9 +143,9 @@ private nonisolated enum WaveformSpeechRegionDiskCache {
     }
 
     static func load(for key: String) -> AudioSpeechRegionExtractionResult? {
-        guard let url = fileURL(for: key),
+        guard let url = files.fileURL(for: key),
               let data = try? Data(contentsOf: url, options: .mappedIfSafe),
-              data.count <= maximumStoredBytes,
+              data.count <= files.maximumStoredBytes,
               let payload = try? JSONDecoder().decode(Payload.self, from: data),
               payload.schema == schema,
               payload.key == key,
@@ -163,7 +164,7 @@ private nonisolated enum WaveformSpeechRegionDiskCache {
             return nil
         }
 
-        touch(url)
+        files.touch(url)
         return AudioSpeechRegionExtractionResult(
             speechRanges: ranges,
             duration: payload.duration,
@@ -175,8 +176,8 @@ private nonisolated enum WaveformSpeechRegionDiskCache {
     static func store(_ result: AudioSpeechRegionExtractionResult, for key: String) {
         guard result.duration.isFinite,
               result.duration > 0,
-              let url = fileURL(for: key),
-              let directory = cacheDirectory()
+              let url = files.fileURL(for: key),
+              let directory = files.directoryURL
         else {
             return
         }
@@ -196,7 +197,7 @@ private nonisolated enum WaveformSpeechRegionDiskCache {
             speechRanges: ranges
         )
         guard let data = try? JSONEncoder().encode(payload),
-              data.count <= maximumStoredBytes
+              data.count <= files.maximumStoredBytes
         else {
             return
         }
@@ -204,15 +205,14 @@ private nonisolated enum WaveformSpeechRegionDiskCache {
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             try data.write(to: url, options: .atomic)
-            prune(in: directory)
+            files.prune(in: directory)
         } catch {
             try? FileManager.default.removeItem(at: url)
         }
     }
 
     static func removeAll() {
-        guard let directory = cacheDirectory() else { return }
-        try? FileManager.default.removeItem(at: directory)
+        files.removeAll()
     }
 
     private static func sanitizedRanges(
@@ -238,55 +238,6 @@ private nonisolated enum WaveformSpeechRegionDiskCache {
             sanitized.append(WaveformSpeechRange(start: start, end: end))
         }
         return sanitized
-    }
-
-    private static func cacheDirectory() -> URL? {
-        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
-            .appendingPathComponent(folderName, isDirectory: true)
-    }
-
-    private static func fileURL(for key: String) -> URL? {
-        cacheDirectory()?.appendingPathComponent(hashedFilename(for: key)).appendingPathExtension(fileExtension)
-    }
-
-    private static func hashedFilename(for key: String) -> String {
-        let digest = SHA256.hash(data: Data(key.utf8))
-        return digest.map { String(format: "%02x", $0) }.joined()
-    }
-
-    private static func touch(_ url: URL) {
-        try? FileManager.default.setAttributes(
-            [.modificationDate: Date()],
-            ofItemAtPath: url.path
-        )
-    }
-
-    private static func prune(in directory: URL) {
-        guard let files = try? FileManager.default.contentsOfDirectory(
-            at: directory,
-            includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey],
-            options: [.skipsHiddenFiles]
-        ) else {
-            return
-        }
-
-        var entries: [(url: URL, modifiedAt: Date, size: Int)] = files.compactMap { url in
-            guard url.pathExtension == fileExtension,
-                  let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
-            else {
-                return nil
-            }
-            return (url, values.contentModificationDate ?? .distantPast, values.fileSize ?? 0)
-        }
-        entries.sort { $0.modifiedAt > $1.modifiedAt }
-
-        var totalBytes = 0
-        for (index, entry) in entries.enumerated() {
-            totalBytes += max(0, entry.size)
-            if index >= maximumStoredFiles || totalBytes > maximumStoredBytes {
-                try? FileManager.default.removeItem(at: entry.url)
-            }
-        }
     }
 }
 

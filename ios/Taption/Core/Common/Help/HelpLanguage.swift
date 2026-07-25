@@ -186,10 +186,6 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable, Sendable {
         return topics
     }
 
-    private func localizedTopicTitle(for topicID: String, fallback: String) -> String {
-        Self.localizedTopicTitles[self]?[topicID] ?? fallback
-    }
-
     private func immediateSummary(for topicID: String, localizedTitle: String) -> String {
         switch self {
         case .english:

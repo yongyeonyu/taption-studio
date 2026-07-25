@@ -137,7 +137,7 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
                     sourceSize: clip.sourceSize
                 )
             }
-        let orderedClipNodes = clipNodesSortedForRangeScan(clips)
+        let orderedClipNodes = clips.sortedByFrameRange()
         let orderedClipGroups = timelineOrderedClipGroups(fromOrderedClipNodes: orderedClipNodes)
         let captionTracks = captionTrackNodes(
             for: mappedFields,
@@ -443,8 +443,8 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
     ) -> [Edge] {
         var result: [Edge] = []
         let orderedCutBoundaryNodes = cutBoundaryNodesSortedForFrameScan(cutBoundaryNodes)
-        let orderedSpeechArtifactNodes = speechArtifactNodesSortedForRangeScan(speechArtifactNodes)
-        let orderedSpeechArtifactClipSpanNodes = speechArtifactClipSpanNodesSortedForRangeScan(speechArtifactClipSpanNodes)
+        let orderedSpeechArtifactNodes = speechArtifactNodes.sortedByFrameRange()
+        let orderedSpeechArtifactClipSpanNodes = speechArtifactClipSpanNodes.sortedByFrameRange()
         result.reserveCapacity(
             estimatedEdgeCapacity(
                 mediaNodes: mediaNodes,
@@ -692,24 +692,7 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
                 )
             }
         }
-        .sorted { lhs, rhs in
-            if lhs.timelineTrackNodeID == rhs.timelineTrackNodeID {
-                if lhs.startFrame == rhs.startFrame {
-                    if lhs.endFrame == rhs.endFrame {
-                        return lhs.id < rhs.id
-                    }
-                    return lhs.endFrame < rhs.endFrame
-                }
-                return lhs.startFrame < rhs.startFrame
-            }
-            if lhs.startFrame == rhs.startFrame {
-                if lhs.endFrame == rhs.endFrame {
-                    return lhs.id < rhs.id
-                }
-                return lhs.endFrame < rhs.endFrame
-            }
-            return lhs.startFrame < rhs.startFrame
-        }
+        .sortedByFrameRange()
     }
 
     private nonisolated static func clipTrimHandleNodes(
@@ -1148,18 +1131,6 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
         "\(clipNodeID)|\(edge.rawValue)"
     }
 
-    private nonisolated static func clipNodesSortedForRangeScan(_ clipNodes: [ClipNode]) -> [ClipNode] {
-        clipNodes.sorted { lhs, rhs in
-            if lhs.timelineStartFrame == rhs.timelineStartFrame {
-                if lhs.timelineEndFrame == rhs.timelineEndFrame {
-                    return lhs.id < rhs.id
-                }
-                return lhs.timelineEndFrame < rhs.timelineEndFrame
-            }
-            return lhs.timelineStartFrame < rhs.timelineStartFrame
-        }
-    }
-
     private nonisolated static func cutBoundaryNodesSortedForFrameScan(
         _ cutBoundaryNodes: [CutBoundaryNode]
     ) -> [CutBoundaryNode] {
@@ -1168,34 +1139,6 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
                 return lhs.id < rhs.id
             }
             return lhs.frame < rhs.frame
-        }
-    }
-
-    private nonisolated static func speechArtifactNodesSortedForRangeScan(
-        _ speechArtifactNodes: [SpeechArtifactNode]
-    ) -> [SpeechArtifactNode] {
-        speechArtifactNodes.sorted { lhs, rhs in
-            if lhs.startFrame == rhs.startFrame {
-                if lhs.endFrame == rhs.endFrame {
-                    return lhs.id < rhs.id
-                }
-                return lhs.endFrame < rhs.endFrame
-            }
-            return lhs.startFrame < rhs.startFrame
-        }
-    }
-
-    private nonisolated static func speechArtifactClipSpanNodesSortedForRangeScan(
-        _ speechArtifactClipSpanNodes: [SpeechArtifactClipSpanNode]
-    ) -> [SpeechArtifactClipSpanNode] {
-        speechArtifactClipSpanNodes.sorted { lhs, rhs in
-            if lhs.startFrame == rhs.startFrame {
-                if lhs.endFrame == rhs.endFrame {
-                    return lhs.id < rhs.id
-                }
-                return lhs.endFrame < rhs.endFrame
-            }
-            return lhs.startFrame < rhs.startFrame
         }
     }
 
@@ -1709,5 +1652,50 @@ private extension URL {
             return standardizedFileURL.path
         }
         return absoluteString
+    }
+}
+
+/// The single frame-range ordering every range-scan index in this snapshot
+/// relies on: ascending start frame, then ascending end frame, then node id as
+/// the deterministic tiebreak. Node types spell their range with different
+/// property names, so they map onto this protocol instead of each repeating the
+/// same three-level comparison.
+private protocol NLEFrameRangeOrdered {
+    var id: String { get }
+    var frameRangeStart: Int { get }
+    var frameRangeEnd: Int { get }
+}
+
+extension NLEProjectGraphSnapshot.ClipNode: NLEFrameRangeOrdered {
+    fileprivate var frameRangeStart: Int { timelineStartFrame }
+    fileprivate var frameRangeEnd: Int { timelineEndFrame }
+}
+
+extension NLEProjectGraphSnapshot.TimelineGapNode: NLEFrameRangeOrdered {
+    fileprivate var frameRangeStart: Int { startFrame }
+    fileprivate var frameRangeEnd: Int { endFrame }
+}
+
+extension NLEProjectGraphSnapshot.SpeechArtifactNode: NLEFrameRangeOrdered {
+    fileprivate var frameRangeStart: Int { startFrame }
+    fileprivate var frameRangeEnd: Int { endFrame }
+}
+
+extension NLEProjectGraphSnapshot.SpeechArtifactClipSpanNode: NLEFrameRangeOrdered {
+    fileprivate var frameRangeStart: Int { startFrame }
+    fileprivate var frameRangeEnd: Int { endFrame }
+}
+
+extension Array where Element: NLEFrameRangeOrdered {
+    fileprivate func sortedByFrameRange() -> [Element] {
+        sorted { lhs, rhs in
+            if lhs.frameRangeStart == rhs.frameRangeStart {
+                if lhs.frameRangeEnd == rhs.frameRangeEnd {
+                    return lhs.id < rhs.id
+                }
+                return lhs.frameRangeEnd < rhs.frameRangeEnd
+            }
+            return lhs.frameRangeStart < rhs.frameRangeStart
+        }
     }
 }

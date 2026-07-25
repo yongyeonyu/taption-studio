@@ -589,14 +589,6 @@ nonisolated struct WaveformLowResolutionCache: Equatable, Sendable {
         )
     }
 
-    private func clampedPeakIndex(time: TimeInterval, levelPeakCount: Int) -> Int {
-        guard levelPeakCount > 1, descriptor.duration > 0 else {
-            return 0
-        }
-        let progress = max(0, min(1, time / descriptor.duration))
-        return min(levelPeakCount - 1, Int(progress * Double(levelPeakCount)))
-    }
-
     private nonisolated static func maxPool(_ peaks: [Float], groupSize: Int) -> [Float] {
         guard groupSize > 1, !peaks.isEmpty else {
             return peaks

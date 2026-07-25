@@ -155,7 +155,7 @@ nonisolated enum NLESingleVideoTrackEditor {
             return .failure(.duplicateClipIdentifier)
         }
 
-        let videoClips = clips.filter(isVideoClip)
+        let videoClips = clips.filter(\.isVideoTimelineClip)
         if videoClips.isEmpty {
             return allowsEmptyVideoTrack ? .success(nil) : .failure(.noVideoTrack)
         }
@@ -172,16 +172,12 @@ nonisolated enum NLESingleVideoTrackEditor {
             return .failure(.invalidClipRange)
         }
 
-        let ordered = videoClips.sorted(by: timelineOrder)
+        let ordered = videoClips.sorted(by: AISSProjectMappedClip.timelineOrderPrecedes)
         for (previous, current) in zip(ordered, ordered.dropFirst())
         where previous.timelineEndFrame > current.timelineStartFrame {
             return .failure(.overlappingClips)
         }
         return .success(identity)
-    }
-
-    private nonisolated static func isVideoClip(_ clip: AISSProjectMappedClip) -> Bool {
-        clip.kind == .video || clip.timelineTrackType == "video"
     }
 
     private nonisolated static func trackIdentity(_ clip: AISSProjectMappedClip) -> TrackIdentity {
@@ -200,25 +196,12 @@ nonisolated enum NLESingleVideoTrackEditor {
             && clip.sourceEndFrame <= clip.sourceMediaFrameCount
     }
 
-    private nonisolated static func timelineOrder(
-        lhs: AISSProjectMappedClip,
-        rhs: AISSProjectMappedClip
-    ) -> Bool {
-        if lhs.timelineStartFrame == rhs.timelineStartFrame {
-            if lhs.timelineEndFrame == rhs.timelineEndFrame {
-                return lhs.id < rhs.id
-            }
-            return lhs.timelineEndFrame < rhs.timelineEndFrame
-        }
-        return lhs.timelineStartFrame < rhs.timelineStartFrame
-    }
-
     private nonisolated static func preservesNonVideoItems(
         before: [AISSProjectMappedClip],
         after: [AISSProjectMappedClip]
     ) -> Bool {
-        let beforeItems = before.filter { !isVideoClip($0) }
-        let afterItems = after.filter { !isVideoClip($0) }
+        let beforeItems = before.filter { !$0.isVideoTimelineClip }
+        let afterItems = after.filter { !$0.isVideoTimelineClip }
         guard beforeItems.count == afterItems.count else { return false }
         let afterByID = Dictionary(uniqueKeysWithValues: afterItems.map { ($0.id, $0) })
         return beforeItems.allSatisfy { afterByID[$0.id] == $0 }

@@ -138,7 +138,7 @@ nonisolated enum NLEMulticlipTimelinePlanner {
             from clips: [AISSProjectMappedClip]
         ) -> [AISSProjectMappedClip] {
             clips
-                .filter(isVideoTimelineClip)
+                .filter(\.isVideoTimelineClip)
                 .sorted(by: syncedClipSort)
         }
 
@@ -442,16 +442,8 @@ nonisolated enum NLEMulticlipTimelinePlanner {
         let resolvedTotalFrames = max(totalFrames, clips.map(\.timelineEndFrame).max() ?? 0)
         guard resolvedTotalFrames > 0 else { return [] }
         let videoClips = clips
-            .filter { $0.kind == .video || $0.timelineTrackType == "video" }
-            .sorted { lhs, rhs in
-                if lhs.timelineStartFrame == rhs.timelineStartFrame {
-                    if lhs.timelineEndFrame == rhs.timelineEndFrame {
-                        return lhs.id < rhs.id
-                    }
-                    return lhs.timelineEndFrame < rhs.timelineEndFrame
-                }
-                return lhs.timelineStartFrame < rhs.timelineStartFrame
-            }
+            .filter(\.isVideoTimelineClip)
+            .sorted(by: AISSProjectMappedClip.timelineOrderPrecedes)
         return videoClips.enumerated().compactMap { index, clip in
             let startFrame = min(max(0, clip.timelineStartFrame), resolvedTotalFrames)
             let endFrame = min(max(startFrame, clip.timelineEndFrame), resolvedTotalFrames)
@@ -989,7 +981,7 @@ nonisolated enum NLEMulticlipTimelinePlanner {
         var visitedTrackKeys = Set<String>()
         var best: ClipJoinBoundaryTarget?
 
-        for clip in clips where isVideoTimelineClip(clip) {
+        for clip in clips where clip.isVideoTimelineClip {
             let trackKey = [
                 clip.timelineTrackID,
                 clip.timelineTrackType,
@@ -998,7 +990,7 @@ nonisolated enum NLEMulticlipTimelinePlanner {
             guard visitedTrackKeys.insert(trackKey).inserted else { continue }
 
             let sameTrack = orderedClips(onSameTrackAs: clip, in: clips)
-                .filter { isVideoTimelineClip($0) }
+                .filter(\.isVideoTimelineClip)
             guard sameTrack.count >= 2 else { continue }
 
             for index in sameTrack.indices.dropLast() {
@@ -1190,12 +1182,15 @@ nonisolated enum NLEMulticlipTimelinePlanner {
         var working = clips
         let maxIterations = clips.count + 1
         var iterations = 0
-        while working.filter({ isVideoTimelineClip($0) }).count > 1 {
+        while true {
+            // One filter per pass: the loop condition and the join candidate are
+            // read from the same ordered video-clip snapshot.
+            let orderedVideo = working
+                .filter(\.isVideoTimelineClip)
+                .sorted(by: syncedClipSort)
+            guard orderedVideo.count > 1 else { return working }
             iterations += 1
             guard iterations <= maxIterations else { return nil }
-            let orderedVideo = working
-                .filter { isVideoTimelineClip($0) }
-                .sorted(by: syncedClipSort)
             guard let first = orderedVideo.first,
                   let joined = joiningAdjacentClip(
                     clipID: first.id,
@@ -1207,7 +1202,6 @@ nonisolated enum NLEMulticlipTimelinePlanner {
             }
             working = joined.clips
         }
-        return working
     }
 
     nonisolated static func movingClip(
@@ -1326,39 +1320,14 @@ nonisolated enum NLEMulticlipTimelinePlanner {
         onSameTrackAs current: AISSProjectMappedClip,
         in clips: [AISSProjectMappedClip]
     ) -> [AISSProjectMappedClip] {
-        let allOnTargetTrack = clips.allSatisfy {
-            $0.timelineTrackID == current.timelineTrackID &&
-                $0.timelineTrackType == current.timelineTrackType &&
-                $0.timelineTrackOrder == current.timelineTrackOrder
+        func isOnCurrentTrack(_ clip: AISSProjectMappedClip) -> Bool {
+            clip.timelineTrackID == current.timelineTrackID
+                && clip.timelineTrackType == current.timelineTrackType
+                && clip.timelineTrackOrder == current.timelineTrackOrder
         }
-        let matching = allOnTargetTrack
-            ? clips
-            : clips.filter {
-                $0.timelineTrackID == current.timelineTrackID &&
-                    $0.timelineTrackType == current.timelineTrackType &&
-                    $0.timelineTrackOrder == current.timelineTrackOrder
-            }
-        let isAlreadyOrdered = matching.indices.dropFirst().allSatisfy { index in
-            let lhs = matching[index - 1]
-            let rhs = matching[index]
-            if lhs.timelineStartFrame == rhs.timelineStartFrame {
-                if lhs.timelineEndFrame == rhs.timelineEndFrame {
-                    return lhs.id <= rhs.id
-                }
-                return lhs.timelineEndFrame <= rhs.timelineEndFrame
-            }
-            return lhs.timelineStartFrame <= rhs.timelineStartFrame
-        }
-        guard !isAlreadyOrdered else { return matching }
-        return matching.sorted { lhs, rhs in
-            if lhs.timelineStartFrame == rhs.timelineStartFrame {
-                if lhs.timelineEndFrame == rhs.timelineEndFrame {
-                    return lhs.id < rhs.id
-                }
-                return lhs.timelineEndFrame < rhs.timelineEndFrame
-            }
-            return lhs.timelineStartFrame < rhs.timelineStartFrame
-        }
+        // Skip the copy when the whole timeline already is the target track.
+        let matching = clips.allSatisfy(isOnCurrentTrack) ? clips : clips.filter(isOnCurrentTrack)
+        return matching.sortedByTimelineOrder()
     }
 
     private nonisolated static func isBetterJoinBoundaryTarget(
@@ -1373,10 +1342,6 @@ nonisolated enum NLEMulticlipTimelinePlanner {
             return candidate.boundaryFrame < current.boundaryFrame
         }
         return candidate.selectedClipID < current.selectedClipID
-    }
-
-    private nonisolated static func isVideoTimelineClip(_ clip: AISSProjectMappedClip) -> Bool {
-        clip.kind == .video || clip.timelineTrackType == "video"
     }
 
     private nonisolated static func syncedClipSort(

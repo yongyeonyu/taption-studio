@@ -81,15 +81,6 @@ nonisolated struct RecognitionDraftSubtitlePacket: Identifiable, Equatable, Send
         self.sequence = sequence
     }
 }
-
-nonisolated struct RecognitionResourceMetricPacket: Equatable, Sendable {
-    let jobID: UUID
-    let memoryBytes: Int?
-    let batteryLevel: Double?
-    let thermalState: String
-    let sequence: Int
-}
-
 nonisolated struct WhisperRecognitionRequest: Equatable, Sendable {
     let mediaURL: URL
     let recognitionAudioURL: URL?
@@ -2251,19 +2242,6 @@ nonisolated struct WhisperSpeakerID: RawRepresentable, Hashable, Codable, Sendab
         self.rawValue = rawValue
     }
 }
-
-nonisolated struct WhisperSpeakerRecognitionResult: Equatable, Sendable {
-    let speakerID: WhisperSpeakerID
-    let confidence: Double?
-    let timeRange: RecognitionTimeRange
-}
-
-struct WhisperSpeakerRecognitionService {
-    func localSpeakerID(forOrdinal ordinal: Int) -> WhisperSpeakerID {
-        WhisperSpeakerID(rawValue: "speaker_\(max(1, ordinal))")
-    }
-}
-
 nonisolated struct WhisperDesktopProfilePackManifest: Equatable, Sendable {
     let schemaVersion: Int
     let sourceVersion: String
