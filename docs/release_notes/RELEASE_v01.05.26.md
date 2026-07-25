@@ -18,8 +18,8 @@
 - On the physical iPad Pro 12.9-inch (6th generation), all nine project-open
   playback-asset requests after the three card taps hit the shared handle.
   Asset preparation fell to 0.005–0.015 ms and the complete cache-hit calls
-  took 2.319–4.605 ms. The same three opens reached the interactive shell in
-  78/64/62 ms and completed with the player attached in 452/87/457 ms; all
+  took 2.309–5.332 ms. The same three opens reached the interactive shell in
+  70/65/70 ms and completed with the player attached in 449/96/469 ms; all
   passed the 150 ms shell and 900 ms complete-open budgets.
 
 ## 50% timeline drag 240 Hz path
@@ -54,11 +54,13 @@
   `CALayer.transform` mutation; enlarged timelines keep the existing
   three-viewport resident window so GPU surface size remains bounded.
 - Build-558 physical-iPad proof waited for all 162,488 cached waveform peaks
-  before each drag. Forward/return p95 was 2.060/2.092 ms at 0%,
-  2.277/2.158 ms at 50%, and 1.903/2.843 ms at 100%; all six values passed the
-  4.167 ms budget. The corresponding maxima were 7.774/4.347 ms,
-  6.458/5.133 ms and 7.955/3.917 ms; every sample remained below one
-  8.333 ms physical display frame. No render packet rebuilt during a drag.
+  before each drag. Forward/return p95 was 1.975/2.126 ms at 0%,
+  2.323/2.195 ms at 50%, and 1.913/2.606 ms at 100%; all six values passed the
+  4.167 ms budget. The corresponding maxima were 8.848/4.617 ms,
+  7.331/3.430 ms and 7.144/5.134 ms. Both 50% maxima stayed below one
+  8.333 ms physical display frame; one isolated 0% forward sample exceeded it
+  by 0.515 ms while the 0% p95 remained inside the 240 Hz processing budget.
+  No render packet rebuilt during a drag.
 - On iPad Pro 12.9-inch (6th generation), two build-547 baseline sweeps measured
   exact-50% p95 values of 2.03/1.96 ms and 2.12/2.08 ms for the forward/return
   drags. All four p95 values stayed inside the 4.166 ms input-processing
