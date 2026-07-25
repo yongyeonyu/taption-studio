@@ -1,0 +1,726 @@
+import Foundation
+
+/// WhisperKit-backed adapter for the source-caption recognition scheduler:
+/// recognizes ONE source frame range through the existing partial
+/// re-recognition engine (`WhisperKitRecognitionRuntime.reRecognizeRange`) and
+/// quantizes the rows back onto the SOURCE frame grid.
+nonisolated struct NLESourceSubtitleWhisperRangeRecognizer: NLESourceSubtitleRangeRecognizing {
+    let runtime: WhisperKitRecognitionRuntime
+    let mediaURLBySourceKey: [String: URL]
+    let modelFolder: URL
+    let scratchDirectory: URL
+    let localeIdentifier: String
+
+    enum RecognizerError: Error {
+        case mediaUnavailable(sourceKey: String)
+    }
+
+    func recognizeEntries(
+        sourceKey: String,
+        sourceFPS: Double,
+        frameRange: Range<Int>
+    ) async throws -> [NLESourceSubtitleEntry] {
+        guard let mediaURL = mediaURLBySourceKey[sourceKey] else {
+            throw RecognizerError.mediaUnavailable(sourceKey: sourceKey)
+        }
+        let fps = FrameClockSync.normalizeFPS(sourceFPS)
+        let start = FrameClockSync.time(for: frameRange.lowerBound, fps: fps)
+        let end = FrameClockSync.time(for: frameRange.upperBound, fps: fps)
+        guard end > start else { return [] }
+        let rows = try await runtime.reRecognizeRange(
+            sourceAudioURL: mediaURL,
+            modelFolder: modelFolder,
+            scratchDirectory: scratchDirectory,
+            range: start...end,
+            localeIdentifier: localeIdentifier
+        )
+        return rows.compactMap { row in
+            guard !row.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                return nil
+            }
+            let startFrame = FrameClockSync.frame(for: row.start, fps: fps)
+            let endFrame = max(startFrame + 1, FrameClockSync.frame(for: row.end, fps: fps))
+            return NLESourceSubtitleEntry(
+                id: row.id,
+                startFrame: startFrame,
+                endFrame: endFrame,
+                text: row.text,
+                origin: .automaticRecognition
+            )
+        }
+    }
+}
+
+/// Phase-2 wiring of the source-domain subtitle structure: session gating,
+/// project-open hydration, save-path persistence, ingest (imported file +
+/// automatic recognition) and the background recognition scheduler.
+///
+/// Every entry point here is gated on `projectSourceSubtitleStructureEnabled`,
+/// which only a NEW project session or a bundle carrying
+/// `AISSProjectSourceSubtitleStructureMarker` can turn on. A legacy project
+/// therefore takes zero new branches through this file.
+extension ContentViewModel {
+    // MARK: - Session gate
+
+    /// Turns the structure on for a newly created project session (importing a
+    /// user subtitle file, closing subtitles for regeneration, or minting a new
+    /// project bundle on first save).
+    func markSourceSubtitleStructureForNewProjectSession(reason: String) {
+        guard !projectSourceSubtitleStructureEnabled else { return }
+        projectSourceSubtitleStructureEnabled = true
+        logAutomation(
+            "source_subtitle_structure_session_started",
+            fields: [
+                "reason": .string(reason),
+                "status": .string("enabled")
+            ]
+        )
+    }
+
+    /// Tears the caption session down: cancels any background recognition,
+    /// clears the resident store and closes the gate. Called on editor exit and
+    /// synchronously at the front of every project-open applicator, so one
+    /// session's captions can never leak into the next.
+    func resetSourceSubtitleDomainSession(reason: String) {
+        sourceSubtitleRecognitionTask?.cancel()
+        sourceSubtitleRecognitionTask = nil
+        let hadResidentState = !nleSourceSubtitleStore.domains.isEmpty
+            || !nleSourceSubtitleStore.overlays.isEmpty
+        guard projectSourceSubtitleStructureEnabled || hadResidentState else { return }
+        nleSourceSubtitleStore.removeAll()
+        projectSourceSubtitleStructureEnabled = false
+        logAutomation(
+            "source_subtitle_structure_session_reset",
+            fields: [
+                "reason": .string(reason),
+                "had_resident_state": .bool(hadResidentState),
+                "status": .string("cleared")
+            ]
+        )
+    }
+
+    /// Project open: resets the session synchronously, then adopts the
+    /// structure iff the bundle carries the explicit marker — in which case the
+    /// persisted domain + overlay assets are hydrated in the background,
+    /// exactly beside the waveform full-source restore.
+    func adoptSourceSubtitleStructureFromProjectMarker(projectURL: URL) {
+        resetSourceSubtitleDomainSession(reason: "project_open")
+        Task { [weak self] in
+            let enabled = await Task.detached(priority: .utility) {
+                AISSProjectSourceSubtitleStructureMarker.isEnabled(projectURL: projectURL)
+            }.value
+            guard let self else { return }
+            guard self.loadedAISSProjectURL?.standardizedFileURL
+                == projectURL.standardizedFileURL else {
+                return
+            }
+            self.logAutomation(
+                "project_source_subtitle_structure_detected",
+                fields: [
+                    "project": .string(projectURL.lastPathComponent),
+                    "enabled": .bool(enabled),
+                    "status": .string(enabled ? "source_structure" : "legacy_pipeline")
+                ]
+            )
+            guard enabled else { return }
+            self.projectSourceSubtitleStructureEnabled = true
+            await self.restoreProjectBundledSourceSubtitlesIfAvailable(projectURL: projectURL)
+        }
+    }
+
+    // MARK: - Project open: hydration
+
+    /// Hydrates every persisted source-caption domain + overlay the current
+    /// timeline references into the resident store. Restore I/O and validation
+    /// run detached; installation happens back on the main actor with the
+    /// loaded project re-checked, mirroring the waveform peak hydration.
+    func restoreProjectBundledSourceSubtitlesIfAvailable(projectURL: URL) async {
+        guard projectSourceSubtitleStructureEnabled else { return }
+        var keys = Set(nleWaveformSourceKeyByClipID(for: nleTimelineClips).values)
+        if keys.isEmpty, let selectedKey = nleWaveformSourceKeyForSelectedVideo() {
+            keys = [selectedKey]
+        }
+        guard !keys.isEmpty else {
+            logAutomation(
+                "project_source_subtitle_asset_restore_skipped",
+                fields: [
+                    "project": .string(projectURL.lastPathComponent),
+                    "reason": .string("source_identity_missing"),
+                    "status": .string("skipped")
+                ]
+            )
+            return
+        }
+        let projectPath = projectURL.path
+        for key in keys.sorted() {
+            let outcome = await Task.detached(priority: .utility) {
+                (
+                    domain: AISSProjectSourceSubtitleAssetStore.restoreDomain(
+                        projectURL: projectURL,
+                        sourceKey: key
+                    ),
+                    overlay: AISSProjectSourceSubtitleAssetStore.restoreOverlay(
+                        projectURL: projectURL,
+                        sourceKey: key
+                    )
+                )
+            }.value
+            guard loadedAISSProjectURL?.standardizedFileURL
+                == projectURL.standardizedFileURL,
+                projectSourceSubtitleStructureEnabled else {
+                return
+            }
+            switch outcome.domain {
+            case .restored(let domain):
+                let promotion = nleSourceSubtitleStore.promote(domain, for: key)
+                nleSourceSubtitleStore.markDomainPersisted(
+                    projectPath: projectPath,
+                    sourceKey: key
+                )
+                // The display is a pure projection; a hydrated domain must
+                // reach the screen now, not on the next edit.
+                _ = reprojectSourceSubtitles(reason: "source_domain_hydrated")
+                logAutomation(
+                    "project_source_subtitle_asset_restored",
+                    fields: [
+                        "project": .string(projectURL.lastPathComponent),
+                        "role": .string("domain"),
+                        "source_digest": .string(
+                            AISSProjectSourceSubtitleAssetStore.digest(key)
+                        ),
+                        "entry_count": .int(domain.entries.count),
+                        "recognized_frame_count": .int(domain.recognizedFrameCount),
+                        "media_frame_count": .int(domain.mediaFrameCount),
+                        "fully_recognized": .bool(domain.isFullyRecognized),
+                        "promotion": .string(promotion.label),
+                        "status": .string("ok")
+                    ]
+                )
+            case .miss(let reason):
+                if reason != "manifest_missing" {
+                    logAutomation(
+                        "project_source_subtitle_asset_fallback",
+                        fields: [
+                            "project": .string(projectURL.lastPathComponent),
+                            "role": .string("domain"),
+                            "source_digest": .string(
+                                AISSProjectSourceSubtitleAssetStore.digest(key)
+                            ),
+                            "reason": .string(reason),
+                            "status": .string("empty_domain")
+                        ]
+                    )
+                }
+            }
+            switch outcome.overlay {
+            case .restored(let overlay):
+                nleSourceSubtitleStore.setOverlay(overlay, for: key)
+                nleSourceSubtitleStore.markOverlayPersisted(
+                    projectPath: projectPath,
+                    sourceKey: key
+                )
+                logAutomation(
+                    "project_source_subtitle_asset_restored",
+                    fields: [
+                        "project": .string(projectURL.lastPathComponent),
+                        "role": .string("overlay"),
+                        "source_digest": .string(
+                            AISSProjectSourceSubtitleAssetStore.digest(key)
+                        ),
+                        "revision_count": .int(overlay.revisions.count),
+                        "insertion_count": .int(overlay.insertions.count),
+                        "status": .string("ok")
+                    ]
+                )
+            case .miss(let reason):
+                if reason != "manifest_missing" {
+                    logAutomation(
+                        "project_source_subtitle_asset_fallback",
+                        fields: [
+                            "project": .string(projectURL.lastPathComponent),
+                            "role": .string("overlay"),
+                            "source_digest": .string(
+                                AISSProjectSourceSubtitleAssetStore.digest(key)
+                            ),
+                            "reason": .string(reason),
+                            "status": .string("empty_overlay")
+                        ]
+                    )
+                }
+            }
+        }
+    }
+
+    // MARK: - Save path: marker + assets
+
+    /// Save-path persistence for the structure. Writes the marker (idempotent,
+    /// atomic) and every resident domain/overlay not yet persisted at its
+    /// current content. Each asset commit inside the store is temp-staged with
+    /// readback and lands payload FIRST, manifest LAST, so a reader validating
+    /// manifest → payload can never observe a manifest that outruns its bytes.
+    /// Persisted-pair marks are set only AFTER a successful save, so a failed
+    /// write is simply retried by the next save.
+    func persistSourceSubtitleStructureAssetsIfEnabled(projectURL: URL) {
+        guard projectSourceSubtitleStructureEnabled else { return }
+        let projectPath = projectURL.path
+        let projectName = projectURL.lastPathComponent
+        Task.detached(priority: .utility) { [weak self] in
+            let markerSaved = AISSProjectSourceSubtitleStructureMarker.writeEnabled(
+                projectURL: projectURL
+            )
+            await MainActor.run { [weak self] in
+                self?.logAutomation(
+                    "project_source_subtitle_structure_marker_saved",
+                    fields: [
+                        "saved": .bool(markerSaved),
+                        "project": .string(projectName),
+                        "status": .string(markerSaved ? "ok" : "write_failed")
+                    ]
+                )
+            }
+        }
+        for (key, domain) in nleSourceSubtitleStore.domains
+        where !nleSourceSubtitleStore.isDomainPersisted(
+            projectPath: projectPath,
+            sourceKey: key
+        ) {
+            persistSourceSubtitleDomainAsset(
+                domain: domain,
+                sourceKey: key,
+                projectURL: projectURL
+            )
+        }
+        for (key, overlay) in nleSourceSubtitleStore.overlays
+        where !overlay.isEmpty && !nleSourceSubtitleStore.isOverlayPersisted(
+            projectPath: projectPath,
+            sourceKey: key
+        ) {
+            Task.detached(priority: .utility) { [weak self] in
+                let saved = AISSProjectSourceSubtitleAssetStore.save(
+                    overlay: overlay,
+                    sourceKey: key,
+                    projectURL: projectURL
+                )
+                await MainActor.run { [weak self] in
+                    guard let self else { return }
+                    if saved {
+                        self.nleSourceSubtitleStore.markOverlayPersisted(
+                            projectPath: projectPath,
+                            sourceKey: key
+                        )
+                    }
+                    self.logAutomation(
+                        "project_source_subtitle_asset_saved",
+                        fields: [
+                            "saved": .bool(saved),
+                            "project": .string(projectName),
+                            "role": .string("overlay"),
+                            "source_digest": .string(
+                                AISSProjectSourceSubtitleAssetStore.digest(key)
+                            ),
+                            "revision_count": .int(overlay.revisions.count),
+                            "insertion_count": .int(overlay.insertions.count),
+                            "status": .string(saved ? "ok" : "encode_or_write_failed")
+                        ]
+                    )
+                }
+            }
+        }
+    }
+
+    /// Persists ONE source's domain asset (partial coverage allowed — that is
+    /// what lets an interrupted recognition pass resume across a relaunch).
+    /// Used by the save path and by the recognition scheduler after each chunk.
+    func persistSourceSubtitleDomainAsset(
+        domain: NLESourceSubtitleDomain,
+        sourceKey: String,
+        projectURL: URL? = nil
+    ) {
+        guard projectSourceSubtitleStructureEnabled,
+              let projectURL = projectURL ?? loadedAISSProjectURL else {
+            return
+        }
+        let projectPath = projectURL.path
+        let projectName = projectURL.lastPathComponent
+        Task.detached(priority: .utility) { [weak self] in
+            let saved = AISSProjectSourceSubtitleAssetStore.save(
+                domain: domain,
+                sourceKey: sourceKey,
+                projectURL: projectURL
+            )
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                if saved,
+                   self.nleSourceSubtitleStore.domain(for: sourceKey) == domain {
+                    self.nleSourceSubtitleStore.markDomainPersisted(
+                        projectPath: projectPath,
+                        sourceKey: sourceKey
+                    )
+                }
+                self.logAutomation(
+                    "project_source_subtitle_asset_saved",
+                    fields: [
+                        "saved": .bool(saved),
+                        "project": .string(projectName),
+                        "role": .string("domain"),
+                        "source_digest": .string(
+                            AISSProjectSourceSubtitleAssetStore.digest(sourceKey)
+                        ),
+                        "entry_count": .int(domain.entries.count),
+                        "recognized_frame_count": .int(domain.recognizedFrameCount),
+                        "media_frame_count": .int(domain.mediaFrameCount),
+                        "fully_recognized": .bool(domain.isFullyRecognized),
+                        "status": .string(saved ? "ok" : "encode_or_write_failed")
+                    ]
+                )
+            }
+        }
+    }
+
+    // MARK: - Ingest
+
+    /// The one media identity the source-frame ingest can prove: no timeline
+    /// yet (the selected video IS the source), or exactly one clip that
+    /// provably spans its whole source from timeline zero. Anything else means
+    /// timeline frames are not source frames and ingest fails closed — the
+    /// same gate `promoteDirectSourceWaveformToSourceDomain` applies to peaks.
+    func provenDirectSourceSubtitleKey() -> String? {
+        let videoClips = nleTimelineClips.filter {
+            $0.kind == .video && $0.timelineEndFrame > $0.timelineStartFrame
+        }
+        if videoClips.isEmpty {
+            return nleWaveformSourceKeyForSelectedVideo()
+        }
+        guard videoClips.count == 1, let clip = videoClips.first,
+              clip.timelineStartFrame == 0,
+              clip.sourceStartFrame == 0,
+              clip.sourceEndFrame >= clip.sourceMediaFrameCount else {
+            return nil
+        }
+        return nleWaveformSourceKey(for: clip)
+    }
+
+    /// (a) 프로젝트 생성 시 사용자가 연 자막 파일 → `.importedFile` 도메인.
+    ///
+    /// Registers the freshly imported subtitle document as the raw source
+    /// truth for the frames its captions occupy. When the video's metadata is
+    /// not known yet (subtitle opened before the video), ingest is retried
+    /// from `applyVideoMetadata` via the existing
+    /// `needsPostMetadataImportedSubtitleNormalization` seam.
+    func registerImportedSubtitleFileSourceDomainIfPossible(context: String) {
+        guard projectSourceSubtitleStructureEnabled else { return }
+        guard videoState.totalFrames > 0 else {
+            logAutomation(
+                "source_subtitle_file_ingest_deferred",
+                fields: [
+                    "context": .string(context),
+                    "reason": .string("video_metadata_pending"),
+                    "status": .string("deferred")
+                ]
+            )
+            return
+        }
+        guard let key = provenDirectSourceSubtitleKey(), !key.isEmpty else {
+            logAutomation(
+                "source_subtitle_file_ingest_skipped",
+                fields: [
+                    "context": .string(context),
+                    "reason": .string("source_identity_unprovable"),
+                    "status": .string("skipped")
+                ]
+            )
+            return
+        }
+        let fileSegments = subtitles.filter { !$0.isGap }
+        guard let incoming = NLESourceSubtitleIngest.importedFileDomain(
+            segments: fileSegments,
+            fps: videoState.normalizedFPS,
+            mediaFrameCount: videoState.totalFrames
+        ) else {
+            logAutomation(
+                "source_subtitle_file_ingest_skipped",
+                fields: [
+                    "context": .string(context),
+                    "reason": .string("no_ingestible_captions"),
+                    "status": .string("skipped")
+                ]
+            )
+            return
+        }
+        let existing = nleSourceSubtitleStore.domain(for: key)
+        let (merged, mergeOutcome) = NLESourceSubtitleIngest.mergingImportedFile(
+            existing: existing,
+            incoming: incoming
+        )
+        let installOutcome = nleSourceSubtitleStore.promote(merged, for: key)
+        _ = reprojectSourceSubtitles(reason: "imported_file_merged")
+        // Phase-1 store API gap: `promote` cannot replace entries when coverage
+        // does not grow. The creation-time ingest (empty store) never hits
+        // this; a re-import whose ranges are already fully covered does, and is
+        // surfaced here instead of failing silently.
+        let installBlocked: Bool
+        if case .ignored = installOutcome,
+           nleSourceSubtitleStore.domain(for: key) != merged {
+            installBlocked = true
+        } else {
+            installBlocked = false
+        }
+        logAutomation(
+            "source_subtitle_file_ingested",
+            fields: [
+                "context": .string(context),
+                "source_digest": .string(
+                    AISSProjectSourceSubtitleAssetStore.digest(key)
+                ),
+                "entry_count": .int(incoming.entries.count),
+                "covered_frame_count": .int(incoming.recognizedFrameCount),
+                "media_frame_count": .int(incoming.mediaFrameCount),
+                "merge_outcome": .string(mergeOutcome.label),
+                "install_outcome": .string(installOutcome.label),
+                "install_blocked_store_api_gap": .bool(installBlocked),
+                "status": .string(installBlocked ? "blocked" : "ok")
+            ]
+        )
+        persistSourceSubtitleDomainAsset(domain: merged, sourceKey: key)
+    }
+
+    /// (b) 자동자막 완료 결과 → 부분 커버리지 도메인 promote (파일 우선 병합).
+    ///
+    /// The classic Auto Caption engine listens to the entire presented
+    /// timeline; this promotion is taken only when that timeline provably IS
+    /// the source, so the produced rows are already in source frames and the
+    /// engine's pass counts as full-source coverage. The file-priority merge
+    /// guarantees rows overlapping the imported file's ranges never shadow it.
+    func promoteAutoCaptionResultToSourceSubtitleDomainIfPossible(reason: String) {
+        guard projectSourceSubtitleStructureEnabled else { return }
+        guard videoState.totalFrames > 0 else { return }
+        guard let key = provenDirectSourceSubtitleKey(), !key.isEmpty else {
+            logAutomation(
+                "source_subtitle_auto_caption_promotion_skipped",
+                fields: [
+                    "reason": .string(reason),
+                    "skip_reason": .string("timeline_not_source_aligned"),
+                    "status": .string("skipped")
+                ]
+            )
+            return
+        }
+        let fps = videoState.normalizedFPS
+        let existing = nleSourceSubtitleStore.domain(for: key)
+        let mediaFrameCount = max(videoState.totalFrames, existing?.mediaFrameCount ?? 0)
+        let entries = subtitles
+            .filter { !$0.isGap && !$0.isBlankSubtitle }
+            .map { segment -> NLESourceSubtitleEntry in
+                let range = FrameClockSync.segmentFrameRange(for: segment, fps: fps)
+                return NLESourceSubtitleEntry(
+                    id: segment.id,
+                    startFrame: range.lowerBound,
+                    endFrame: range.upperBound,
+                    text: segment.text,
+                    speaker: segment.speaker,
+                    speakerLineAssignments: segment.speakerLineAssignments,
+                    origin: .automaticRecognition
+                )
+            }
+        guard let incoming = NLESourceSubtitleIngest.automaticRecognitionDomain(
+            entries: entries,
+            recognizedRange: 0..<mediaFrameCount,
+            fps: fps,
+            mediaFrameCount: mediaFrameCount
+        ) else {
+            return
+        }
+        let (merged, mergeOutcome) = NLESourceSubtitleIngest.promotingAutomaticRecognition(
+            existing: existing,
+            incoming: incoming
+        )
+        if case .ignored = mergeOutcome {
+            logAutomation(
+                "source_subtitle_auto_caption_promotion_skipped",
+                fields: [
+                    "reason": .string(reason),
+                    "skip_reason": .string(mergeOutcome.label),
+                    "status": .string("skipped")
+                ]
+            )
+            return
+        }
+        let installOutcome = nleSourceSubtitleStore.promote(merged, for: key)
+        _ = reprojectSourceSubtitles(reason: "auto_caption_promoted")
+        logAutomation(
+            "source_subtitle_auto_caption_promoted",
+            fields: [
+                "reason": .string(reason),
+                "source_digest": .string(
+                    AISSProjectSourceSubtitleAssetStore.digest(key)
+                ),
+                "row_count": .int(entries.count),
+                "merge_outcome": .string(mergeOutcome.label),
+                "install_outcome": .string(installOutcome.label),
+                "recognized_frame_count": .int(merged.recognizedFrameCount),
+                "media_frame_count": .int(merged.mediaFrameCount),
+                "status": .string("ok")
+            ]
+        )
+        persistSourceSubtitleDomainAsset(domain: merged, sourceKey: key)
+    }
+
+    // MARK: - Recognition scheduler
+
+    /// The recognition backlog for every source the current session references:
+    /// visible (edit-range) frames first, remainder afterwards, both minus the
+    /// coverage the resident domains already own.
+    func currentSourceSubtitleRecognitionJobs() -> [NLESourceSubtitleRecognitionJob] {
+        let videoClips = nleTimelineClips.filter {
+            $0.kind == .video && $0.timelineEndFrame > $0.timelineStartFrame
+        }
+        if videoClips.isEmpty {
+            guard videoState.totalFrames > 0,
+                  let key = nleWaveformSourceKeyForSelectedVideo(), !key.isEmpty else {
+                return []
+            }
+            let domain = nleSourceSubtitleStore.domain(for: key)
+            let mediaFrameCount = max(videoState.totalFrames, domain?.mediaFrameCount ?? 0)
+            let pendingVisible = NLESourceSubtitleDomain.subtracting(
+                [0..<mediaFrameCount],
+                domain?.recognizedRanges ?? []
+            )
+            guard !pendingVisible.isEmpty else { return [] }
+            return [
+                NLESourceSubtitleRecognitionJob(
+                    sourceKey: key,
+                    sourceFPS: videoState.normalizedFPS,
+                    mediaFrameCount: mediaFrameCount,
+                    visibleRanges: pendingVisible,
+                    remainderRanges: []
+                )
+            ]
+        }
+        let keyByClipID = nleWaveformSourceKeyByClipID(for: videoClips)
+        var keyOrder: [String] = []
+        var clipsByKey: [String: [AISSProjectMappedClip]] = [:]
+        for clip in videoClips {
+            guard let key = keyByClipID[clip.id], !key.isEmpty else { return [] }
+            if clipsByKey[key] == nil {
+                keyOrder.append(key)
+            }
+            clipsByKey[key, default: []].append(clip)
+        }
+        return keyOrder.compactMap { key in
+            NLESourceSubtitleRecognitionJob(
+                pending: NLESourceSubtitleProjection.pendingRecognition(
+                    sourceKey: key,
+                    clips: clipsByKey[key] ?? [],
+                    domain: nleSourceSubtitleStore.domain(for: key)
+                )
+            )
+        }
+    }
+
+    /// Builds the WhisperKit range recognizer for the current session, or
+    /// `nil` (with the reason logged by the caller) when no installed model or
+    /// no file-backed media is available.
+    func makeSourceSubtitleRangeRecognizer() -> NLESourceSubtitleWhisperRangeRecognizer? {
+        let modelID = whisperRecognitionMenuState.selectedModelID
+        guard let modelURL = whisperMenuModelURLsByID[modelID]
+            ?? installedWhisperMenuModelURL(for: modelID) else {
+            return nil
+        }
+        var mediaURLBySourceKey: [String: URL] = [:]
+        let videoClips = nleTimelineClips.filter { $0.kind == .video }
+        let keyByClipID = nleWaveformSourceKeyByClipID(for: videoClips)
+        for clip in videoClips {
+            guard let key = keyByClipID[clip.id], mediaURLBySourceKey[key] == nil else {
+                continue
+            }
+            if let url = resolvedFileBackedRuntimeURL(for: clip) {
+                mediaURLBySourceKey[key] = url
+            } else if let url = clip.sourceURL, url.isFileURL {
+                mediaURLBySourceKey[key] = url
+            }
+        }
+        if mediaURLBySourceKey.isEmpty,
+           let key = nleWaveformSourceKeyForSelectedVideo(),
+           let url = selectedVideoURL, url.isFileURL {
+            mediaURLBySourceKey[key] = url
+        }
+        guard !mediaURLBySourceKey.isEmpty else { return nil }
+        let scratchDirectory = TaptionTemporaryWorkspace
+            .voiceDirectory(fileManager: .default)
+            .appendingPathComponent("SourceSubtitleRecognition", isDirectory: true)
+        return NLESourceSubtitleWhisperRangeRecognizer(
+            runtime: whisperRecognitionRuntime,
+            mediaURLBySourceKey: mediaURLBySourceKey,
+            modelFolder: modelURL,
+            scratchDirectory: scratchDirectory,
+            localeIdentifier: whisperRecognitionResolvedLocaleIdentifier()
+        )
+    }
+
+    /// Starts the background source recognition pass: visible ranges first,
+    /// then the remainder under the production idle pacing
+    /// (`BackgroundAnalysisInteractionGate` + `AdaptiveResourceGovernor`).
+    /// Every chunk is merged file-priority and persisted, so interruption at
+    /// any point resumes from coverage on the next start.
+    func startSourceSubtitleRecognitionIfPossible(reason: String) {
+        guard projectSourceSubtitleStructureEnabled else { return }
+        guard sourceSubtitleRecognitionTask == nil else {
+            logAutomation(
+                "source_subtitle_recognition_start_skipped",
+                fields: [
+                    "reason": .string(reason),
+                    "skip_reason": .string("already_running"),
+                    "status": .string("skipped")
+                ]
+            )
+            return
+        }
+        let jobs = currentSourceSubtitleRecognitionJobs()
+        guard !jobs.isEmpty else {
+            logAutomation(
+                "source_subtitle_recognition_start_skipped",
+                fields: [
+                    "reason": .string(reason),
+                    "skip_reason": .string("nothing_pending"),
+                    "status": .string("skipped")
+                ]
+            )
+            return
+        }
+        guard let recognizer = makeSourceSubtitleRangeRecognizer() else {
+            logAutomation(
+                "source_subtitle_recognition_start_skipped",
+                fields: [
+                    "reason": .string(reason),
+                    "skip_reason": .string("recognizer_unavailable"),
+                    "status": .string("skipped")
+                ]
+            )
+            return
+        }
+        let store = nleSourceSubtitleStore
+        sourceSubtitleRecognitionTask = Task(priority: .utility) { @MainActor [weak self] in
+            _ = await NLESourceSubtitleRecognitionScheduler.run(
+                jobs: jobs,
+                recognizer: recognizer,
+                pacing: .production(),
+                store: store,
+                persist: { [weak self] sourceKey, domain in
+                    self?.persistSourceSubtitleDomainAsset(
+                        domain: domain,
+                        sourceKey: sourceKey
+                    )
+                },
+                log: { [weak self] event, fields in
+                    self?.logAutomation(
+                        event,
+                        fields: fields.merging(
+                            ["trigger": .string(reason)]
+                        ) { current, _ in current }
+                    )
+                }
+            )
+            self?.sourceSubtitleRecognitionTask = nil
+        }
+    }
+}

@@ -292,6 +292,9 @@ extension ContentViewModel {
         selectedPhotoLibraryVideoIdentifier = nil
         loadedMediaRuntimeOverrides = nil
         clearNLETimeline()
+        // Source-subtitle structure: full teardown — cancel any background
+        // recognition and drop the resident source captions with the session.
+        resetSourceSubtitleDomainSession(reason: "exit_editor_session")
         selectedSrtURL = nil
         player = nil
         subtitles = []
@@ -353,6 +356,12 @@ extension ContentViewModel {
         voiceInputSpeechSessionState = nil
         voiceScriptState = VoiceScriptAuthoringState()
         clearSelectedSrtURL()
+        // Source-subtitle structure: closing the subtitles closes their raw
+        // source layer too (the imported file is gone), and detaching from the
+        // project below makes this a NEW project session, so the structure
+        // gate re-opens for whatever is authored next.
+        resetSourceSubtitleDomainSession(reason: source)
+        markSourceSubtitleStructureForNewProjectSession(reason: source)
         subtitles = []
         projectReferenceTracks = []
         loadedAISSProjectURL = nil

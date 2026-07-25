@@ -1,0 +1,413 @@
+import Foundation
+import Testing
+@testable import Taption
+
+/// The background recognition scheduler: visible-first ordering, idle-time
+/// yielding, file-priority merging, chunk-durable persistence and — the point
+/// of persisting partial coverage at all — resume across an interruption or a
+/// relaunch without re-transcribing a single covered frame.
+@MainActor
+struct NLESourceSubtitleRecognitionSchedulerTests {
+    private static let sourceKey = "canonical|scheduler.mov|4096|1700000002"
+    private static let fps: Double = 30
+    private static let mediaFrameCount = 180
+
+    private nonisolated final class ChunkRecorder: @unchecked Sendable {
+        private let lock = NSLock()
+        private var ranges: [Range<Int>] = []
+
+        func append(_ range: Range<Int>) {
+            lock.lock()
+            ranges.append(range)
+            lock.unlock()
+        }
+
+        var recognizedRanges: [Range<Int>] {
+            lock.lock()
+            defer { lock.unlock() }
+            return ranges
+        }
+    }
+
+    private nonisolated struct FakeRecognizer: NLESourceSubtitleRangeRecognizing {
+        let recorder: ChunkRecorder
+        /// Chunk indexes (1-based call order) that throw `CancellationError`.
+        var cancelsOnCallIndex: Int?
+
+        func recognizeEntries(
+            sourceKey: String,
+            sourceFPS: Double,
+            frameRange: Range<Int>
+        ) async throws -> [NLESourceSubtitleEntry] {
+            recorder.append(frameRange)
+            if let cancelsOnCallIndex,
+               recorder.recognizedRanges.count >= cancelsOnCallIndex {
+                throw CancellationError()
+            }
+            return [
+                NLESourceSubtitleEntry(
+                    startFrame: frameRange.lowerBound,
+                    endFrame: min(frameRange.lowerBound + 15, frameRange.upperBound),
+                    text: "auto \(frameRange.lowerBound)",
+                    origin: .automaticRecognition
+                )
+            ]
+        }
+    }
+
+    @MainActor
+    private final class LogRecorder {
+        private(set) var events: [String] = []
+
+        func append(_ event: String) {
+            events.append(event)
+        }
+    }
+
+    private static func makeProjectURL() throws -> URL {
+        let directory = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent(
+                "source-subtitle-scheduler-\(UUID().uuidString)",
+                isDirectory: true
+            )
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        return directory.appendingPathComponent("project.fcpxml")
+    }
+
+    // MARK: - Planner
+
+    @Test("Every visible chunk is planned before any remainder chunk")
+    func plannerOrdersVisibleBeforeRemainder() {
+        let jobs = [
+            NLESourceSubtitleRecognitionJob(
+                sourceKey: "a",
+                sourceFPS: Self.fps,
+                mediaFrameCount: Self.mediaFrameCount,
+                visibleRanges: [0..<60],
+                remainderRanges: [60..<180]
+            ),
+            NLESourceSubtitleRecognitionJob(
+                sourceKey: "b",
+                sourceFPS: Self.fps,
+                mediaFrameCount: Self.mediaFrameCount,
+                visibleRanges: [30..<60],
+                remainderRanges: []
+            )
+        ]
+        let chunks = NLESourceSubtitleRecognitionPlanner.chunks(for: jobs, chunkDuration: 1)
+        let passes = chunks.map(\.pass)
+        let firstRemainderIndex = passes.firstIndex(of: .remainder) ?? passes.count
+        #expect(!passes[..<firstRemainderIndex].contains(.remainder))
+        #expect(!passes[firstRemainderIndex...].contains(.visible))
+        // 30-frame chunks: visible 60+30 → 3, remainder 120 → 4.
+        #expect(passes.filter { $0 == .visible }.count == 3)
+        #expect(passes.filter { $0 == .remainder }.count == 4)
+        #expect(chunks.allSatisfy { $0.frameRange.count <= 30 })
+    }
+
+    // MARK: - Scheduler runs
+
+    @Test("Chunks are recognized visible-first and merged into the store")
+    func runRecognizesVisibleFirstAndMerges() async throws {
+        let store = NLESourceSubtitleStore()
+        let recorder = ChunkRecorder()
+        let logs = LogRecorder()
+        let job = NLESourceSubtitleRecognitionJob(
+            sourceKey: Self.sourceKey,
+            sourceFPS: Self.fps,
+            mediaFrameCount: Self.mediaFrameCount,
+            visibleRanges: [120..<180],
+            remainderRanges: [0..<120]
+        )
+        let summary = await NLESourceSubtitleRecognitionScheduler.run(
+            jobs: [job],
+            chunkDuration: 2,
+            recognizer: FakeRecognizer(recorder: recorder),
+            pacing: .immediate,
+            store: store,
+            persist: { _, _ in },
+            log: { event, _ in logs.append(event) }
+        )
+        // Visible (60 frames → one 60-frame chunk) precedes remainder chunks.
+        #expect(recorder.recognizedRanges.first == 120..<180)
+        #expect(summary.completedChunkCount == 3)
+        #expect(summary.failedChunkCount == 0)
+        #expect(!summary.wasCancelled)
+        let domain = try #require(store.domain(for: Self.sourceKey))
+        #expect(domain.isFullyRecognized)
+        #expect(domain.entries.count == 3)
+        #expect(logs.events.contains("source_subtitle_recognition_started"))
+        #expect(logs.events.contains("source_subtitle_recognition_progress"))
+        #expect(logs.events.contains("source_subtitle_recognition_completed"))
+    }
+
+    @Test("A yielding pacing seam is counted and logged")
+    func yieldingPacingIsCountedAndLogged() async {
+        let store = NLESourceSubtitleStore()
+        let recorder = ChunkRecorder()
+        let logs = LogRecorder()
+        let yieldedOnce = ChunkRecorder()
+        let pacing = NLESourceSubtitleRecognitionPacing { pass in
+            guard pass == .remainder, yieldedOnce.recognizedRanges.isEmpty else {
+                return false
+            }
+            yieldedOnce.append(0..<1)
+            return true
+        }
+        let job = NLESourceSubtitleRecognitionJob(
+            sourceKey: Self.sourceKey,
+            sourceFPS: Self.fps,
+            mediaFrameCount: Self.mediaFrameCount,
+            visibleRanges: [0..<30],
+            remainderRanges: [30..<90]
+        )
+        let summary = await NLESourceSubtitleRecognitionScheduler.run(
+            jobs: [job],
+            chunkDuration: 1,
+            recognizer: FakeRecognizer(recorder: recorder),
+            pacing: pacing,
+            store: store,
+            persist: { _, _ in },
+            log: { event, _ in logs.append(event) }
+        )
+        #expect(summary.yieldedChunkCount == 1)
+        #expect(logs.events.contains("source_subtitle_recognition_yielded"))
+    }
+
+    @Test("Coverage already owned by the store — including the imported file's — is never re-transcribed")
+    func coveredChunksAreSkipped() async throws {
+        let store = NLESourceSubtitleStore()
+        let fileDomain = try #require(
+            NLESourceSubtitleIngest.importedFileDomain(
+                segments: [
+                    SubtitleSegment(index: 1, start: 1, end: 2, text: "파일 자막")
+                ],
+                fps: Self.fps,
+                mediaFrameCount: Self.mediaFrameCount
+            )
+        )
+        store.promote(fileDomain, for: Self.sourceKey) // covers 30..<60
+        let recorder = ChunkRecorder()
+        let job = NLESourceSubtitleRecognitionJob(
+            sourceKey: Self.sourceKey,
+            sourceFPS: Self.fps,
+            mediaFrameCount: Self.mediaFrameCount,
+            visibleRanges: [0..<90],
+            remainderRanges: []
+        )
+        let summary = await NLESourceSubtitleRecognitionScheduler.run(
+            jobs: [job],
+            chunkDuration: 1,
+            recognizer: FakeRecognizer(recorder: recorder),
+            pacing: .immediate,
+            store: store,
+            persist: { _, _ in },
+            log: { _, _ in }
+        )
+        #expect(recorder.recognizedRanges == [0..<30, 60..<90])
+        #expect(summary.skippedChunkCount == 1)
+        // The file caption survives the automatic pass verbatim.
+        let domain = try #require(store.domain(for: Self.sourceKey))
+        #expect(domain.entries.contains(fileDomain.entries[0]))
+    }
+
+    @Test("An interrupted pass persists partial coverage and a relaunch resumes past it")
+    func interruptedPassResumesFromPersistedCoverage() async throws {
+        let projectURL = try Self.makeProjectURL()
+
+        // First launch: the second chunk cancels mid-pass. The completed first
+        // chunk was merged AND persisted (partial coverage on disk).
+        let firstStore = NLESourceSubtitleStore()
+        let firstRecorder = ChunkRecorder()
+        let firstLogs = LogRecorder()
+        let job = NLESourceSubtitleRecognitionJob(
+            sourceKey: Self.sourceKey,
+            sourceFPS: Self.fps,
+            mediaFrameCount: Self.mediaFrameCount,
+            visibleRanges: [0..<Self.mediaFrameCount],
+            remainderRanges: []
+        )
+        let firstSummary = await NLESourceSubtitleRecognitionScheduler.run(
+            jobs: [job],
+            chunkDuration: 2,
+            recognizer: FakeRecognizer(recorder: firstRecorder, cancelsOnCallIndex: 2),
+            pacing: .immediate,
+            store: firstStore,
+            persist: { sourceKey, domain in
+                #expect(
+                    AISSProjectSourceSubtitleAssetStore.save(
+                        domain: domain,
+                        sourceKey: sourceKey,
+                        projectURL: projectURL
+                    )
+                )
+            },
+            log: { event, _ in firstLogs.append(event) }
+        )
+        #expect(firstSummary.wasCancelled)
+        #expect(firstSummary.completedChunkCount == 1)
+        #expect(firstLogs.events.contains("source_subtitle_recognition_interrupted"))
+
+        // "Relaunch": a fresh store hydrates the persisted partial coverage —
+        // the same restore the project-open path performs.
+        let secondStore = NLESourceSubtitleStore()
+        let restoreOutcome = AISSProjectSourceSubtitleAssetStore.restoreDomain(
+            projectURL: projectURL,
+            sourceKey: Self.sourceKey
+        )
+        guard case .restored(let restoredDomain) = restoreOutcome else {
+            Issue.record("expected restored domain, got \(restoreOutcome)")
+            return
+        }
+        secondStore.promote(restoredDomain, for: Self.sourceKey)
+        #expect(restoredDomain.recognizedRanges == [0..<60])
+
+        // The relaunch job is rebuilt from what coverage still owes.
+        let resumed = try #require(secondStore.domain(for: Self.sourceKey))
+        let pendingRanges = NLESourceSubtitleDomain.subtracting(
+            [0..<Self.mediaFrameCount],
+            resumed.recognizedRanges
+        )
+        #expect(pendingRanges == [60..<180])
+        let secondRecorder = ChunkRecorder()
+        let secondSummary = await NLESourceSubtitleRecognitionScheduler.run(
+            jobs: [
+                NLESourceSubtitleRecognitionJob(
+                    sourceKey: Self.sourceKey,
+                    sourceFPS: Self.fps,
+                    mediaFrameCount: Self.mediaFrameCount,
+                    visibleRanges: pendingRanges,
+                    remainderRanges: []
+                )
+            ],
+            chunkDuration: 2,
+            recognizer: FakeRecognizer(recorder: secondRecorder),
+            pacing: .immediate,
+            store: secondStore,
+            persist: { sourceKey, domain in
+                #expect(
+                    AISSProjectSourceSubtitleAssetStore.save(
+                        domain: domain,
+                        sourceKey: sourceKey,
+                        projectURL: projectURL
+                    )
+                )
+            },
+            log: { _, _ in }
+        )
+        // Not one covered frame is re-transcribed.
+        #expect(secondRecorder.recognizedRanges == [60..<120, 120..<180])
+        #expect(secondSummary.completedChunkCount == 2)
+        let finalDomain = try #require(secondStore.domain(for: Self.sourceKey))
+        #expect(finalDomain.isFullyRecognized)
+        // The first launch's adopted entry survived persistence and resume.
+        #expect(finalDomain.entries.contains { $0.startFrame == 0 })
+        #expect(finalDomain.entries.count == 3)
+    }
+
+    @Test("A failing source is abandoned while its persisted coverage stays intact")
+    func failingSourceIsAbandoned() async throws {
+        nonisolated struct FailingRecognizer: NLESourceSubtitleRangeRecognizing {
+            struct Failure: Error {}
+            let recorder: ChunkRecorder
+
+            func recognizeEntries(
+                sourceKey: String,
+                sourceFPS: Double,
+                frameRange: Range<Int>
+            ) async throws -> [NLESourceSubtitleEntry] {
+                recorder.append(frameRange)
+                throw Failure()
+            }
+        }
+        let store = NLESourceSubtitleStore()
+        let recorder = ChunkRecorder()
+        let logs = LogRecorder()
+        let job = NLESourceSubtitleRecognitionJob(
+            sourceKey: Self.sourceKey,
+            sourceFPS: Self.fps,
+            mediaFrameCount: Self.mediaFrameCount,
+            visibleRanges: [0..<90],
+            remainderRanges: []
+        )
+        let summary = await NLESourceSubtitleRecognitionScheduler.run(
+            jobs: [job],
+            chunkDuration: 1,
+            recognizer: FailingRecognizer(recorder: recorder),
+            pacing: .immediate,
+            store: store,
+            persist: { _, _ in },
+            log: { event, _ in logs.append(event) }
+        )
+        // One failure abandons the source's remaining chunks.
+        #expect(recorder.recognizedRanges.count == 1)
+        #expect(summary.failedChunkCount == 1)
+        #expect(summary.completedChunkCount == 0)
+        #expect(logs.events.contains("source_subtitle_recognition_chunk_failed"))
+        #expect(store.domain(for: Self.sourceKey) == nil)
+    }
+
+    // MARK: - Open → hydrate round trip
+
+    @Test("저장 → 재열기: domain and overlay hydrate a fresh store with edits intact")
+    func openRestoreRoundTripHydratesStore() async throws {
+        let projectURL = try Self.makeProjectURL()
+        let rawEntry = NLESourceSubtitleEntry(
+            startFrame: 30,
+            endFrame: 60,
+            text: "원본",
+            origin: .importedFile
+        )
+        let domain = try #require(
+            NLESourceSubtitleDomain(
+                fps: Self.fps,
+                mediaFrameCount: Self.mediaFrameCount,
+                entries: [rawEntry],
+                recognizedRanges: [0..<Self.mediaFrameCount]
+            )
+        )
+        let overlay = NLESourceSubtitleOverlay()
+            .applyingEdit(rawEntry.updatingText("수정본"))
+        #expect(
+            AISSProjectSourceSubtitleAssetStore.save(
+                domain: domain,
+                sourceKey: Self.sourceKey,
+                projectURL: projectURL
+            )
+        )
+        #expect(
+            AISSProjectSourceSubtitleAssetStore.save(
+                overlay: overlay,
+                sourceKey: Self.sourceKey,
+                projectURL: projectURL
+            )
+        )
+
+        // Reopen: the same restore + install sequence the project-open wiring
+        // performs against a cold store.
+        let store = NLESourceSubtitleStore()
+        guard case .restored(let restoredDomain) = AISSProjectSourceSubtitleAssetStore.restoreDomain(
+            projectURL: projectURL,
+            sourceKey: Self.sourceKey
+        ) else {
+            Issue.record("domain restore missed")
+            return
+        }
+        guard case .restored(let restoredOverlay) = AISSProjectSourceSubtitleAssetStore.restoreOverlay(
+            projectURL: projectURL,
+            sourceKey: Self.sourceKey
+        ) else {
+            Issue.record("overlay restore missed")
+            return
+        }
+        store.promote(restoredDomain, for: Self.sourceKey)
+        store.setOverlay(restoredOverlay, for: Self.sourceKey)
+
+        #expect(store.domain(for: Self.sourceKey) == domain)
+        #expect(store.overlay(for: Self.sourceKey) == overlay)
+        let resolved = store.resolved(for: Self.sourceKey)
+        #expect(resolved.count == 1)
+        #expect(resolved[0].entry.text == "수정본")
+        #expect(resolved[0].provenance == .revised)
+    }
+}

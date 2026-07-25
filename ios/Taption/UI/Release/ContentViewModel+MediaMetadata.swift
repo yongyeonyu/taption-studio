@@ -24,6 +24,11 @@ extension ContentViewModel {
                     context: "video_metadata"
                 )
                 needsPostMetadataImportedSubtitleNormalization = false
+                // Source-subtitle structure: a subtitle file opened BEFORE its
+                // video deferred ingest until this metadata arrived; the frame
+                // grid is now known, so the file registers as source truth.
+                // Gated no-op for legacy sessions.
+                registerImportedSubtitleFileSourceDomainIfPossible(context: "video_metadata")
             }
             if !waveformCache.isEmpty {
                 waveformCache = waveformCache.updatingDescriptor(

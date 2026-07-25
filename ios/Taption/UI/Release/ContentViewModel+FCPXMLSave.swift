@@ -93,6 +93,13 @@ extension ContentViewModel {
             )
         )
 
+        // Source-subtitle structure: captured BEFORE `loadedAISSProjectURL` is
+        // repointed below. A save that mints a bundle at a NEW location is a
+        // newly created project, which is exactly the population the owner's
+        // structure gate admits; an in-place resave keeps whatever structure
+        // the bundle already has (legacy bundles stay legacy forever).
+        let createsNewProjectBundle =
+            loadedAISSProjectURL?.standardizedFileURL != fcpxmlURL.standardizedFileURL
         do {
             let result = try TaptionFCPXMLProjectWriter().write(
                 to: fcpxmlURL,
@@ -144,6 +151,17 @@ extension ContentViewModel {
                 savedSubtitles: subtitles,
                 fps: videoState.normalizedFPS
             )
+            // Source-subtitle structure: a newly minted bundle opts in; the
+            // marker plus every resident raw-caption domain and revision
+            // overlay are persisted beside the other sidecar assets (each
+            // asset commits payload first, manifest last). Gated no-op for
+            // legacy in-place resaves.
+            if createsNewProjectBundle {
+                markSourceSubtitleStructureForNewProjectSession(
+                    reason: "new_project_bundle_saved"
+                )
+            }
+            persistSourceSubtitleStructureAssetsIfEnabled(projectURL: result.projectURL)
             projectEditableFinalTrackURL = result.srtSidecarURL
             if createdVideoOnlyBlankSubtitle, let blankSubtitle = subtitles.first {
                 self.subtitles = subtitles

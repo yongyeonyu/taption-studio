@@ -15,6 +15,11 @@ extension ContentViewModel {
             return
         }
 
+        // A user-started pass owns the runtime; park the background source
+        // scheduler (it resumes from persisted coverage on the next trigger).
+        sourceSubtitleRecognitionTask?.cancel()
+        sourceSubtitleRecognitionTask = nil
+
         ContinuedAnalysisTaskCoordinator.shared.begin(
             components: [.autoCaption, .vad, .videoCutAnalysis]
         )
@@ -295,6 +300,10 @@ extension ContentViewModel {
     }
 
     func stopWhisperRecognition() {
+        // The user's stop applies to background source recognition too; the
+        // persisted partial coverage lets a later trigger resume seamlessly.
+        sourceSubtitleRecognitionTask?.cancel()
+        sourceSubtitleRecognitionTask = nil
         let stt2Status: WhisperRecognitionEnsembleLaneStatus = whisperRecognitionMenuState.usesSTT2Candidate ? .queued : .off
         let removedTemporaryRows = cleanupWhisperProgressiveTemporaryRows(reason: "stop")
         pendingSpeechAutoCaptionReplacement = nil
@@ -664,6 +673,15 @@ extension ContentViewModel {
             logAutomation("whisper_menu_recognition_completed", fields: fields)
             ContinuedAnalysisTaskCoordinator.shared.finish(.autoCaption, success: true)
             ContinuedAnalysisTaskCoordinator.shared.finish(.vad, success: true)
+            // Source-subtitle structure (gated no-ops on legacy projects):
+            // promote the completed pass into the raw source domain under the
+            // file-priority merge, then keep transcribing whatever source
+            // media the pass did not cover through the idle-time scheduler
+            // (visible ranges first, remainder while the app is idle).
+            promoteAutoCaptionResultToSourceSubtitleDomainIfPossible(
+                reason: "auto_caption_completed"
+            )
+            startSourceSubtitleRecognitionIfPossible(reason: "auto_caption_remainder")
         } catch is CancellationError {
             let cancelInstallChecksum = await refreshWhisperMenuModelInstallInfoAfterPrepareIfAvailable(modelID: modelID)
             cleanupWhisperMenuPartialDownload(modelID: modelID, reason: "recognition_cancelled")

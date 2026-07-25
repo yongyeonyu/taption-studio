@@ -567,6 +567,14 @@ extension ContentViewModel {
             voiceInputSpeechLastMeterUpdateUptime = nil
             resetSubtitleEditHistory()
             resetSubtitleSaveBaseline()
+
+            // Source-subtitle structure: importing a user subtitle document
+            // detached this session from any loaded project (above), so it is a
+            // NEW project — the structure gate turns on and the opened file is
+            // registered as the raw source truth for the frames it captions.
+            // Legacy bundles are unaffected: they are no longer loaded here.
+            markSourceSubtitleStructureForNewProjectSession(reason: quantizationContext)
+            registerImportedSubtitleFileSourceDomainIfPossible(context: quantizationContext)
         }
     
         func textFileContent(from url: URL) throws -> String {

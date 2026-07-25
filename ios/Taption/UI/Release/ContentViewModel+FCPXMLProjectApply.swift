@@ -232,12 +232,22 @@ extension ContentViewModel {
 
         loadedAISSProjectURL = plan.persistsSourceProject ? url : nil
         if plan.persistsSourceProject {
+            // Source-subtitle structure: reset the previous session's captions
+            // synchronously, then adopt the structure ONLY when this bundle
+            // carries the explicit marker (in which case the persisted raw
+            // domain + revision overlay hydrate in the background). A legacy
+            // bundle has no marker and keeps the classic pipeline untouched.
+            adoptSourceSubtitleStructureFromProjectMarker(projectURL: url)
             AISSProjectVADAssetStore.restoreAsset(projectURL: url)
             if FileManager.default.fileExists(atPath: canonicalSRTURL.path) {
                 replaceSelectedSrtURL(with: canonicalSRTURL)
                 projectEditableFinalTrackURL = canonicalSRTURL
             }
         } else {
+            // Non-persisting open (imported foreign content): no bundle, no
+            // marker — the structure stays off until a first save mints a new
+            // project bundle.
+            resetSourceSubtitleDomainSession(reason: "fcpxml_open_unpersisted")
             selectedSrtURL = nil
             projectEditableFinalTrackURL = nil
         }

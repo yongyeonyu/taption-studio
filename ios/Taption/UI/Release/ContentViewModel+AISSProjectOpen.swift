@@ -125,6 +125,10 @@ extension ContentViewModel {
             autoRepairImportedSubtitleErrorsIfNeeded(context: "project_load")
             projectReferenceTracks = result.referenceTracks
             loadedAISSProjectURL = url
+            // Source-subtitle structure: a legacy `.aissproj` bundle predates
+            // the structure marker by definition — close the gate so the
+            // classic pipeline runs untouched.
+            resetSourceSubtitleDomainSession(reason: "aiss_project_load")
             AISSProjectVADAssetStore.restoreAsset(projectURL: url)
             projectEditableFinalTrackURL = result.trackURL
             reacquireSelectedFileSecurityScopes()
