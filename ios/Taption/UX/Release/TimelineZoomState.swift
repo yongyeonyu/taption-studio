@@ -67,6 +67,19 @@ struct TimelineZoomState: Equatable, Sendable {
     /// range: the triangle preset (the configured visible-duration window) up
     /// through maximum zoom. Wider views remain a lightweight read-only
     /// overview even when they are no longer exactly fit-to-view.
+    ///
+    /// Owner 538 regression (time-tag popup / speaker badge dead at open):
+    /// project open seeds the triangle preset from the FRAME-QUANTIZED
+    /// duration (`triangleZoomScale` over `totalFrames`, owner B5) while this
+    /// gate reads the RAW asset duration once media attaches. The two disagree
+    /// by up to half a frame, so a strict `>=` with only an absolute 1e-4
+    /// epsilon classified the seeded preset itself as "wider than triangle"
+    /// and silently hit-test-disabled every subtitle editor row control. The
+    /// relative tolerance below accepts any scale within 0.5% of the triangle
+    /// threshold — far below one 1.5x zoom step, so a genuine overview zoom
+    /// can never slip through.
+    static let timelineEditingScaleRelativeTolerance = 0.995
+
     func allowsTimelineEditing(
         totalDuration: TimeInterval,
         detailWindowDuration: TimeInterval
@@ -75,7 +88,7 @@ struct TimelineZoomState: Equatable, Sendable {
             totalDuration: totalDuration,
             detailWindowDuration: detailWindowDuration
         )
-        return scale + 0.0001 >= threshold
+        return scale + 0.0001 >= threshold * Self.timelineEditingScaleRelativeTolerance
     }
 
     static func timelineEditingScaleThreshold(

@@ -36,7 +36,16 @@ struct TimelineZoomStateTests {
         )
 
         #expect(threshold == 155)
-        #expect(!TimelineZoomState(scale: threshold - 0.01).allowsTimelineEditing(
+        // Owner 538: scales within 0.5% of the triangle threshold count as
+        // editable — the project-open seed derives the preset from the
+        // frame-quantized duration, which can sit a sub-frame short of this
+        // raw-duration threshold. Only a genuinely wider overview zoom
+        // (beyond the tolerance) stays read-only.
+        #expect(!TimelineZoomState(scale: threshold * 0.99).allowsTimelineEditing(
+            totalDuration: totalDuration,
+            detailWindowDuration: detailWindow
+        ))
+        #expect(TimelineZoomState(scale: threshold - 0.01).allowsTimelineEditing(
             totalDuration: totalDuration,
             detailWindowDuration: detailWindow
         ))

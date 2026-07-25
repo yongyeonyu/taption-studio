@@ -98,6 +98,9 @@ struct SubtitleEditorRowView: View, Equatable {
     @State var isTextFocused: Bool
     @State var isMarkerDeleteDialogPresented = false
     @State var isWarningPopoverPresented = false
+    // Owner (07-26): which line's speaker badge currently presents the
+    // speaker-selection popover; nil when no picker is open.
+    @State var speakerPickerLineIndex: Int?
     @State var pendingTextCommitTask: Task<Void, Never>?
     @Environment(\.horizontalSizeClass) var horizontalSizeClass
     @Environment(\.editorInterfaceSettings) var editorInterfaceSettings
@@ -572,4 +575,58 @@ extension Notification.Name {
     static let taptionCommitPendingSubtitleTextEdits = Notification.Name(
         "taption.commit_pending_subtitle_text_edits"
     )
+}
+
+/// Owner (07-26): the subtitle editor row's speaker badge opens a direct
+/// speaker picker. The row cannot reach the view model through the panel's
+/// existing callbacks without widening the (concurrently owned) panel
+/// signature, so the picked assignment travels over this typed notification;
+/// `ContentView` observes it and calls the view model's direct setter.
+/// Speaker assignment must never change subtitle timing, text or row count —
+/// the payload carries only identity plus the picked speaker.
+nonisolated enum SubtitleRowSpeakerAssignmentNotification {
+    static let name = Notification.Name("taption.assign_subtitle_row_speaker")
+    static let segmentIDKey = "segment_id"
+    static let speakerIDKey = "speaker_id"
+    static let lineIndexKey = "line_index"
+    static let lineCountKey = "line_count"
+
+    struct Payload: Equatable {
+        let segmentID: UUID
+        let speakerID: String?
+        let lineIndex: Int?
+        let lineCount: Int?
+    }
+
+    static func userInfo(
+        segmentID: UUID,
+        speakerID: String?,
+        lineIndex: Int?,
+        lineCount: Int?
+    ) -> [String: Any] {
+        var userInfo: [String: Any] = [segmentIDKey: segmentID]
+        if let speakerID {
+            userInfo[speakerIDKey] = speakerID
+        }
+        if let lineIndex {
+            userInfo[lineIndexKey] = lineIndex
+        }
+        if let lineCount {
+            userInfo[lineCountKey] = lineCount
+        }
+        return userInfo
+    }
+
+    static func payload(from userInfo: [AnyHashable: Any]?) -> Payload? {
+        guard let userInfo,
+              let segmentID = userInfo[segmentIDKey] as? UUID else {
+            return nil
+        }
+        return Payload(
+            segmentID: segmentID,
+            speakerID: userInfo[speakerIDKey] as? String,
+            lineIndex: userInfo[lineIndexKey] as? Int,
+            lineCount: userInfo[lineCountKey] as? Int
+        )
+    }
 }

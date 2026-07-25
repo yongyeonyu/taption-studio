@@ -395,20 +395,70 @@ extension SubtitleEditorRowView {
     var speakerIconLane: some View {
         VStack(alignment: .center, spacing: SubtitleEditorPanelLayoutMetrics.subtitleLineSpacing) {
             ForEach(Array(currentSpeakerAssignments.enumerated()), id: \.offset) { index, speakerID in
-                SpeakerLineAssignmentIconView(
-                    lineIndex: index,
-                    speaker: speakerID,
-                    isActive: isActive,
-                    iconWidth: speakerIconWidth,
-                    lineHeight: subtitleDisplayLineHeight,
-                    action: {
-                        selectRowPreservingEditingIfNeeded()
-                        onAssignNextSpeaker(segment.id, index, currentSpeakerAssignments.count)
-                    }
-                )
+                speakerBadge(lineIndex: index, speakerID: speakerID)
             }
         }
         .frame(width: speakerIconLaneWidth, alignment: .center)
+    }
+
+    /// Owner (07-26): tapping the row's "S1" speaker badge opens a direct
+    /// speaker-selection popover instead of blind-cycling to the next slot.
+    /// Selecting an entry reassigns only this row's speaker attribution —
+    /// subtitle timing, text and row count never change.
+    @ViewBuilder
+    func speakerBadge(lineIndex: Int, speakerID: String?) -> some View {
+        SubtitleRowSpeakerBadgeButton(
+            displayIndex: displayIndex,
+            lineIndex: lineIndex,
+            speaker: speakerID,
+            isActive: isActive,
+            iconWidth: speakerIconWidth,
+            lineHeight: subtitleDisplayLineHeight,
+            action: {
+                selectRowPreservingEditingIfNeeded()
+                speakerPickerLineIndex = lineIndex
+            }
+        )
+        .popover(
+            isPresented: Binding(
+                get: { speakerPickerLineIndex == lineIndex },
+                set: { presented in
+                    if presented {
+                        speakerPickerLineIndex = lineIndex
+                    } else if speakerPickerLineIndex == lineIndex {
+                        speakerPickerLineIndex = nil
+                    }
+                }
+            ),
+            attachmentAnchor: .rect(.bounds),
+            arrowEdge: .leading
+        ) {
+            SubtitleRowSpeakerPickerView(
+                currentSpeaker: speakerID,
+                onSelect: { selectedSpeakerID in
+                    speakerPickerLineIndex = nil
+                    postSpeakerAssignment(selectedSpeakerID, lineIndex: lineIndex)
+                }
+            )
+            .presentationCompactAdaptation(.popover)
+        }
+    }
+
+    /// The picked assignment travels over the typed notification because the
+    /// row cannot reach the view model through the concurrently owned panel
+    /// signature. Observed by `ContentView`, applied by
+    /// `ContentViewModel.assignSpeaker` (single-row speaker change + undo).
+    func postSpeakerAssignment(_ speakerID: String?, lineIndex: Int) {
+        NotificationCenter.default.post(
+            name: SubtitleRowSpeakerAssignmentNotification.name,
+            object: nil,
+            userInfo: SubtitleRowSpeakerAssignmentNotification.userInfo(
+                segmentID: segment.id,
+                speakerID: speakerID,
+                lineIndex: lineIndex,
+                lineCount: currentSpeakerAssignments.count
+            )
+        )
     }
 
     var currentSpeakerAssignments: [String?] {
@@ -712,6 +762,171 @@ private struct SubtitleEditorRowWarningPopover: View {
         .presentationBackground(editorInterfaceSettings.palette.popupBackground)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("popover.subtitle_warning")
+    }
+}
+
+/// Owner (07-26): the subtitle editor row's speaker badge. Mirrors the
+/// `SpeakerLineAssignmentIconView` presentation (S-label, slot color, dashed
+/// outline when unassigned) but owns a deterministic accessibility identifier
+/// for the badge-tap-opens-picker contract.
+struct SubtitleRowSpeakerBadgeButton: View {
+    let displayIndex: Int
+    let lineIndex: Int
+    let speaker: String?
+    let isActive: Bool
+    let iconWidth: CGFloat
+    let lineHeight: CGFloat
+    let action: () -> Void
+    @Environment(\.appUILocalization) private var appUILocalization
+
+    var body: some View {
+        let slot = SpeakerPresentation.slotIfKnown(for: speaker)
+        let accentColor = slot.map { SpeakerPalette.color(hex: $0.colorHex) } ?? Color.white.opacity(0.46)
+        let iconLabel = slot?.shortLabel ?? "--"
+
+        Button(action: action) {
+            Text(iconLabel)
+                .font(.system(size: max(8, min(11, iconWidth * 0.36)), weight: .black, design: .monospaced))
+                .lineLimit(1)
+                .minimumScaleFactor(0.72)
+                .foregroundStyle(slot == nil ? Color.white.opacity(0.58) : accentColor)
+                .frame(width: iconWidth, height: max(16, lineHeight - 3), alignment: .center)
+                .background((slot == nil ? Color.white : accentColor).opacity(isActive ? 0.18 : 0.10))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 3, style: .continuous)
+                        .stroke(
+                            accentColor.opacity(isActive ? 0.92 : 0.54),
+                            style: StrokeStyle(lineWidth: isActive ? 1.25 : 1, dash: slot == nil ? [3, 2] : [])
+                        )
+                }
+                .frame(width: iconWidth, height: lineHeight, alignment: .center)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(
+            appUILocalization.text(AppUIStrings.speakerMenuTitle)
+        )
+        .accessibilityValue(
+            slot.map { appUILocalization.text($0.name) }
+                ?? appUILocalization.text(SpeakerPresentation.noneLabel)
+        )
+        .accessibilityIdentifier("button.subtitle_row.speaker_badge.\(displayIndex).\(lineIndex)")
+    }
+}
+
+/// Owner (07-26): direct speaker picker presented from the row's speaker
+/// badge. Lists None plus the standard speaker slots (and the current raw
+/// speaker when it does not map onto a slot, so an imported custom speaker
+/// stays selectable). Selection changes only the row's speaker attribution.
+struct SubtitleRowSpeakerPickerView: View {
+    let currentSpeaker: String?
+    let onSelect: (String?) -> Void
+    @Environment(\.appUILocalization) private var appUILocalization
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
+    private var currentSlotID: String? {
+        SpeakerPresentation.normalizedID(currentSpeaker)
+    }
+
+    private var currentRawNonSlotSpeaker: String? {
+        guard let stored = SpeakerPresentation.normalizedStoredSpeaker(currentSpeaker),
+              SpeakerPresentation.slotIfKnown(for: stored) == nil else {
+            return nil
+        }
+        return stored
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(appUILocalization.text(AppUIStrings.speakerMenuTitle))
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                .padding(.horizontal, 12)
+                .padding(.top, 10)
+                .padding(.bottom, 4)
+
+            optionRow(
+                label: appUILocalization.text(SpeakerPresentation.noneLabel),
+                shortLabel: "--",
+                accentColor: Color.white.opacity(0.46),
+                isCurrent: currentSlotID == nil && currentRawNonSlotSpeaker == nil,
+                accessibilitySuffix: "none"
+            ) {
+                onSelect(nil)
+            }
+
+            ForEach(SpeakerPresentation.slots) { slot in
+                optionRow(
+                    label: appUILocalization.text(slot.name),
+                    shortLabel: slot.shortLabel,
+                    accentColor: SpeakerPalette.color(hex: slot.colorHex),
+                    isCurrent: currentSlotID == slot.id,
+                    accessibilitySuffix: slot.id
+                ) {
+                    onSelect(slot.id)
+                }
+            }
+
+            if let rawSpeaker = currentRawNonSlotSpeaker {
+                optionRow(
+                    label: rawSpeaker,
+                    shortLabel: "SP",
+                    accentColor: Color.white.opacity(0.72),
+                    isCurrent: true,
+                    accessibilitySuffix: "current_raw"
+                ) {
+                    onSelect(rawSpeaker)
+                }
+            }
+        }
+        .padding(.bottom, 8)
+        .frame(width: 210, alignment: .leading)
+        .background(editorInterfaceSettings.palette.popupBackground)
+        .presentationBackground(editorInterfaceSettings.palette.popupBackground)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("popover.subtitle_row.speaker_picker")
+    }
+
+    @ViewBuilder
+    private func optionRow(
+        label: String,
+        shortLabel: String,
+        accentColor: Color,
+        isCurrent: Bool,
+        accessibilitySuffix: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Text(shortLabel)
+                    .font(.system(size: 10, weight: .black, design: .monospaced))
+                    .foregroundStyle(accentColor)
+                    .frame(width: 26, height: 20)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 3, style: .continuous)
+                            .stroke(accentColor.opacity(0.62), lineWidth: 1)
+                    }
+
+                Text(label)
+                    .font(.system(size: 13, weight: isCurrent ? .bold : .regular))
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                    .lineLimit(1)
+
+                Spacer(minLength: 0)
+
+                if isCurrent {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityIdentifier("button.subtitle_row.speaker_option.\(accessibilitySuffix)")
     }
 }
 

@@ -450,6 +450,63 @@ extension ContentViewModel {
         )
     }
 
+    /// Owner (07-26): direct speaker assignment from the subtitle editor row's
+    /// speaker badge picker. Sets exactly the picked speaker (or none) on the
+    /// one targeted row — subtitle timing, text and row count never change —
+    /// and records the change through the same undo history as the cycling
+    /// `assignNextSpeaker` path.
+    func assignSpeaker(
+        _ speakerID: String?,
+        to segmentID: UUID,
+        lineIndex: Int? = nil,
+        lineCount: Int? = nil
+    ) {
+        guard let index = subtitleIndex(for: segmentID),
+              let current = editableSubtitle(for: segmentID) else { return }
+        let normalizedSpeaker = SpeakerPresentation.normalizedStoredSpeaker(speakerID)
+        let updated: SubtitleSegment
+        if let lineIndex, let lineCount {
+            // Semantic no-op guard: re-picking the line's current speaker must
+            // not materialize the line-assignment array into a fake undo entry.
+            let currentAssignments = current.resolvedSpeakerLineAssignments(lineCount: lineCount)
+            let currentLineSpeaker = currentAssignments.indices.contains(lineIndex)
+                ? currentAssignments[lineIndex]
+                : nil
+            guard SpeakerPresentation.normalizedStoredSpeaker(currentLineSpeaker) != normalizedSpeaker else {
+                return
+            }
+            updated = current.updatingSpeakerLineAssignment(
+                normalizedSpeaker,
+                at: lineIndex,
+                visibleLineCount: lineCount
+            )
+        } else {
+            updated = current.updatingSpeaker(normalizedSpeaker)
+        }
+        guard updated != current else { return }
+
+        let before = subtitles
+        subtitles[index] = updated
+        selectedSubtitleID = segmentID
+        registerSubtitleEdit(
+            before: before,
+            beforeRange: index..<(index + 1),
+            afterRange: index..<(index + 1)
+        )
+        statusMessage = AppUIStrings.subtitleSpeakerAssignedMessage
+        logAutomation(
+            "subtitle_speaker_assigned",
+            fields: [
+                "segment_id": .string(segmentID.uuidString),
+                "index": .int(current.index),
+                "speaker": .string(normalizedSpeaker ?? "none"),
+                "line_index": .int(lineIndex ?? -1),
+                "source": .string("speaker_picker"),
+                "status": .string("ok")
+            ]
+        )
+    }
+
     @discardableResult
     func applySubtitleDurationWithRipple(for segmentID: UUID, newDuration: TimeInterval) -> Bool {
         guard let index = subtitleIndex(for: segmentID),

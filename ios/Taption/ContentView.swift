@@ -449,6 +449,27 @@ struct ContentView: View {
                 ) { _ in
                     model.handleContinuedAnalysisExpiration()
                 }
+                // Owner (07-26): the subtitle editor row's speaker badge picker
+                // publishes its selection over a typed notification (the row
+                // cannot reach the model through the panel's concurrently
+                // owned callback signature). Apply it through the direct
+                // single-row speaker setter, which records undo and never
+                // touches subtitle timing, text or row count.
+                .onReceive(
+                    NotificationCenter.default.publisher(
+                        for: SubtitleRowSpeakerAssignmentNotification.name
+                    )
+                ) { notification in
+                    guard let payload = SubtitleRowSpeakerAssignmentNotification.payload(
+                        from: notification.userInfo
+                    ) else { return }
+                    model.assignSpeaker(
+                        payload.speakerID,
+                        to: payload.segmentID,
+                        lineIndex: payload.lineIndex,
+                        lineCount: payload.lineCount
+                    )
+                }
                 .onDisappear {
                     model.tearDownPlaybackObservers()
                 }
@@ -893,6 +914,9 @@ struct ContentView: View {
                     direction: direction,
                     frameDelta: frameDelta
                 )
+            },
+            onResolveClipTrimSnapCandidates: {
+                model.nleClipTrimSnapCandidates()
             },
             onCloseSelectedNLEClipPreviousGap: { source in
                 model.closeSelectedNLEClipPreviousGap(source: source)
