@@ -201,6 +201,64 @@ struct FinalCutProjectImportAppModelTests {
         #expect(mismatched.clips.first?.sourceInstanceID != "only-one")
     }
 
+    /// Owner 2026-07-25 ("클립에 해당하는 영상의 끝까지 늘어나게 해줘"): without a
+    /// sidecar the media length used to default to each clip's OWN covered range,
+    /// so every reopened clip reported zero trailing room and could never reveal
+    /// material again. The clips cut from one asset collectively prove how far
+    /// that media reaches, so each of them adopts the furthest source out-point
+    /// its siblings reference.
+    @Test func reconstructWithoutSidecarGivesSameSourceClipsTheSharedMediaLength() throws {
+        let src = URL(fileURLWithPath: "/tmp/movie.mov")
+        let clips = [
+            FinalCutProjectExportClip(fileURL: src, displayName: "A",
+                                      timelineStart: 0, sourceStart: 0, duration: lengthFrames(100)),
+            FinalCutProjectExportClip(fileURL: src, displayName: "B",
+                                      timelineStart: atFrame(100), sourceStart: atFrame(100), duration: lengthFrames(100))
+        ]
+        let parsed = try FinalCutProjectImport.parse(
+            FinalCutProjectExport.makeXML(
+                video: video(), subtitles: [SubtitleSegment(index: 1, start: atFrame(5), end: atFrame(20), text: "x")],
+                srtSidecarURL: URL(fileURLWithPath: "/tmp/rt.srt"), clips: clips
+            )
+        )
+
+        let recon = FinalCutProjectImport.reconstruct(parsed)
+        #expect(recon.clips.map(\.sourceEndFrame) == [100, 200])
+        #expect(recon.clips.allSatisfy { $0.sourceMediaFrameCount == 200 })
+        // The first clip therefore has real trailing room to reveal again.
+        let availability = try #require(
+            NLEMulticlipTimelinePlanner.adjustmentAvailability(
+                for: recon.clips[0].id,
+                in: recon.clips,
+                timelineFPS: 30
+            )
+        )
+        #expect(availability.canLengthenTrailing)
+        #expect(availability.trailingLengthenRoomFrames == 100)
+    }
+
+    /// The floor never crosses assets: a second video's length says nothing about
+    /// the first one's, so each asset keeps its own proven reach.
+    @Test func reconstructMediaLengthFloorNeverCrossesDifferentSources() throws {
+        let srcA = URL(fileURLWithPath: "/tmp/a.mov")
+        let srcB = URL(fileURLWithPath: "/tmp/b.mov")
+        let clips = [
+            FinalCutProjectExportClip(fileURL: srcA, displayName: "A",
+                                      timelineStart: 0, sourceStart: 0, duration: lengthFrames(40)),
+            FinalCutProjectExportClip(fileURL: srcB, displayName: "B",
+                                      timelineStart: atFrame(40), sourceStart: atFrame(100), duration: lengthFrames(60))
+        ]
+        let parsed = try FinalCutProjectImport.parse(
+            FinalCutProjectExport.makeXML(
+                video: video(), subtitles: [SubtitleSegment(index: 1, start: atFrame(5), end: atFrame(20), text: "x")],
+                srtSidecarURL: URL(fileURLWithPath: "/tmp/rt.srt"), clips: clips
+            )
+        )
+
+        let recon = FinalCutProjectImport.reconstruct(parsed)
+        #expect(recon.clips.map(\.sourceMediaFrameCount) == [40, 160])
+    }
+
     /// No partial trust: a lineage whose count matches but whose per-clip source or
     /// timeline geometry does NOT line up with the spine is rejected in full — every
     /// clip falls back to the deterministic derived token, and none of the sidecar

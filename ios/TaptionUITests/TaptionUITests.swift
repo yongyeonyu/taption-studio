@@ -2187,6 +2187,115 @@ final class TaptionUITests: XCTestCase {
         XCTAssertFalse(popupPanel.exists, "Tapping the staged trim handle should arm the edge without opening merge actions")
     }
 
+    /// Owner 2026-07-25 ("클립이 줄어들기는 되지만 늘어나지는 않음"): the mirror of
+    /// the shorten drag below. A slow OUTWARD drag crosses the merge long-press
+    /// timer before it travels far enough to cancel that recognizer, and the
+    /// merge press used to swallow the whole gesture — the boundary never moved
+    /// and no automation row was written at all. The lengthen must reach the
+    /// commit and log `nle_clip_adjusted` with `direction=lengthen`.
+    @MainActor
+    func testNLEClipTrimSlowOutwardDragLengthensSelectedClipBoundary() throws {
+        let app = launchAppWithStagedTouchKeyboardFixture(
+            extraEnvironment: [
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+                "AISS_FORCE_NLE_MULTICLIP_FIXTURE": "1",
+                "AISS_FORCE_NLE_MULTICLIP_SPLIT_AT_SUBTITLE_END": "1",
+                "AISS_NLE_CLIP_TRIM_HANDLES": "1",
+                "TAPTION_NLE_CLIP_TRIM_DIAGNOSTICS": "1",
+                "TAPTION_BETA_DEVICE_TEST_DURATION": "12",
+                "TAPTION_BETA_DEVICE_TEST_VISUAL_SNAPSHOTS": "0"
+            ]
+        )
+
+        XCTAssertTrue(app.descendants(matching: .any)["strip.nle_clips"].waitForExistence(timeout: 20), "Missing NLE clip strip")
+        let selectedClip = app.descendants(matching: .any).matching(
+            NSPredicate(
+                format: "identifier BEGINSWITH %@ AND value CONTAINS %@",
+                "button.nle_clip.",
+                "Selected clip"
+            )
+        ).firstMatch
+        XCTAssertTrue(selectedClip.waitForExistence(timeout: 8), "Missing selected NLE clip")
+        let leftClipID = selectedClip.identifier.replacingOccurrences(of: "button.nle_clip.", with: "")
+        guard !leftClipID.isEmpty else {
+            XCTFail("Missing selected NLE clip id")
+            return
+        }
+
+        let trailingHandle = app.descendants(matching: .any)["handle.nle_clip.\(leftClipID).trailing.trim"].firstMatch
+        XCTAssertTrue(trailingHandle.waitForExistence(timeout: 8), "Missing trailing clip-trim handle")
+        RunLoop.current.run(until: Date().addingTimeInterval(0.75))
+
+        // The drag owns the handle on its own — arming first is not a
+        // precondition for the commit, so this test does not gate on the armed
+        // phase (that separate staged-arm contract has its own test).
+        //
+        // The press is deliberately held past
+        // `SubtitleSegmentLongPressMergeGesturePolicy.activationDuration` (0.4s)
+        // before the finger travels: that is the owner's real timing, and it is
+        // what fires the simultaneous merge long-press. A quick flick never
+        // reproduces the bug, because the recognizer fails before it can claim
+        // the edge.
+        let start = trailingHandle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let destination = start.withOffset(CGVector(dx: 140, dy: 0))
+        start.press(
+            forDuration: 0.6,
+            thenDragTo: destination,
+            withVelocity: .slow,
+            thenHoldForDuration: 0.8
+        )
+        attachDeviceScreenshot(name: "nle-clip-trim-lengthen-after-drag-release")
+
+        let mergePopup = app.descendants(matching: .any)["panel.touch_widget_popup"].firstMatch
+        XCTAssertFalse(mergePopup.exists, "An outward trim drag must not raise the clip merge popup")
+
+        guard currentDiagnosticsRootURL != nil else {
+            let diagnosticAttachment = XCTAttachment(
+                string: "Physical-device app-container diagnostics must be exported after the run."
+                    + "\nExpected: nle_clip_trim_commit_result(direction=lengthen)"
+                    + " -> nle_clip_adjusted(direction=lengthen)"
+                    + "\nclip_id=\(leftClipID)"
+            )
+            diagnosticAttachment.name = "nle-clip-trim-lengthen-device-log-export-contract"
+            diagnosticAttachment.lifetime = .keepAlways
+            add(diagnosticAttachment)
+            return
+        }
+
+        let commitResult = waitForDiagnosticsEntry(
+            fileName: "latest.jsonl",
+            event: "nle_clip_trim_commit_result",
+            timeout: 8
+        ) {
+            ($0["clip_id"] as? String) == leftClipID
+                && ($0["edge"] as? String) == "trailing"
+        }
+        let adjusted = waitForDiagnosticsEntry(
+            fileName: "latest.jsonl",
+            event: "nle_clip_adjusted",
+            timeout: 8
+        ) {
+            ($0["clip_id"] as? String) == leftClipID
+                && ($0["direction"] as? String) == "lengthen"
+        }
+        let diagnosticAttachment = XCTAttachment(
+            string: "commit=\(commitResult)\nadjusted=\(adjusted)"
+        )
+        diagnosticAttachment.name = "nle-clip-trim-lengthen-diagnostic-chain"
+        diagnosticAttachment.lifetime = .keepAlways
+        add(diagnosticAttachment)
+
+        XCTAssertEqual(commitResult["direction"] as? String, "lengthen", "The outward drag should commit a lengthen")
+        XCTAssertEqual(commitResult["model_applied"] as? Bool, true, "Lengthen release should apply the model mutation")
+        XCTAssertGreaterThan(
+            (commitResult["to_frame"] as? Int) ?? .min,
+            (commitResult["from_frame"] as? Int) ?? .max,
+            "Trailing lengthen commit should move the boundary right"
+        )
+        XCTAssertEqual(adjusted["status"] as? String, "ok", "The lengthen must reach nle_clip_adjusted")
+        XCTAssertGreaterThan((adjusted["applied_frame_delta"] as? Int) ?? 0, 0, "The lengthen must apply frames")
+    }
+
     @MainActor
     func testNLEClipTrimSelectedArrowDragMovesSelectedClipBoundary() throws {
         let app = launchAppWithStagedTouchKeyboardFixture(

@@ -81,12 +81,37 @@ extension FinalCutProjectImport {
             fps: fps
         )
 
+        // Owner 2026-07-25 ("클립에 해당하는 영상의 끝까지 늘어나게 해줘"): the
+        // interoperable spine carries no media length, and a clip whose media
+        // length defaults to its own covered range reports ZERO trailing room —
+        // so a reopened project could never reveal material again, and the only
+        // frames a clip could get back were the ones it had just given up.
+        //
+        // Every clip cut from one asset proves, collectively, how far that media
+        // reaches: the furthest source out-point any sibling references is a
+        // guaranteed floor for the shared media length. Claiming it restores the
+        // usual "one video, many cuts" project without ever asserting frames no
+        // clip actually references. The sidecar (when present and aligned) stays
+        // authoritative whenever it knows MORE than that floor.
+        var mediaFrameCountFloorByAssetRef: [String: Int] = [:]
+        for clip in project.clips {
+            let sourceEndFrame = clip.sourceStartFrame + clip.durationFrame
+            mediaFrameCountFloorByAssetRef[clip.assetRef] = max(
+                mediaFrameCountFloorByAssetRef[clip.assetRef] ?? 0,
+                sourceEndFrame
+            )
+        }
+
         let clips: [AISSProjectMappedClip] = project.clips.enumerated().map { index, clip in
             let timelineEndFrame = clip.timelineStartFrame + clip.durationFrame
             let sourceEndFrame = clip.sourceStartFrame + clip.durationFrame
             let canonicalSource = project.assetSources[clip.assetRef]
             let sourceURL = canonicalSource.flatMap { URL(string: $0) }
             let authoritative = lineage?[index]
+            let sourceMediaFrameCount = max(
+                authoritative?.sourceMediaFrameCount ?? 0,
+                mediaFrameCountFloorByAssetRef[clip.assetRef] ?? sourceEndFrame
+            )
             return AISSProjectMappedClip(
                 id: "fcpxml_clip_\(index)",
                 order: index,
@@ -106,9 +131,10 @@ extension FinalCutProjectImport {
                 // Real source media length is app-only metadata the FCPXML spine
                 // drops. When the sidecar preserved it, use it so the direct-open
                 // classifier can tell a genuine full-length split (cover == media)
-                // from a tail-trimmed one (cover < media); else it defaults to the
-                // covered length (rev430 atomic C).
-                sourceMediaFrameCount: authoritative?.sourceMediaFrameCount,
+                // from a tail-trimmed one (cover < media); otherwise fall back to
+                // the furthest out-point the asset's own clips prove (rev430
+                // atomic C, extended 2026-07-25 for the trailing-lengthen room).
+                sourceMediaFrameCount: sourceMediaFrameCount,
                 fps: fps,
                 sourceSize: nil,
                 // Per-instance lineage (KPD-154 #5). Prefer the sidecar's exact

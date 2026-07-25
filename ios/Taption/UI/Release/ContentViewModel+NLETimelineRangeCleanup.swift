@@ -173,6 +173,77 @@ extension ContentViewModel {
         )
     }
 
+    /// The exact mirror of ``recalculatedSubtitlesAfterRippleTrimmingTimelineRange``
+    /// for a ripple LENGTHEN (owner 2026-07-25: "다음 클립과 부딪힐 때 뒤 클립을
+    /// 밀어냄 … 줄일 때와 대칭"). When a clip grows and pushes the following clips
+    /// right, every subtitle living on that pushed stretch has to travel the same
+    /// exact frame count, or a 300-caption project desynchronizes from the frame
+    /// the clip was extended at.
+    ///
+    /// - Subtitles ending at or before `insertingAtFrame` never move.
+    /// - Subtitles starting at or after it shift by exactly `insertedFrameCount`.
+    /// - A subtitle straddling the insertion point keeps its start and grows by
+    ///   the inserted frames, so the content after the insertion point still
+    ///   lines up (the symmetric case of the shorten path shrinking it).
+    ///
+    /// Speech ranges need no counterpart: ``remappedSpeechRangesAfterNLETimelineClipMapping``
+    /// already re-projects VAD through each clip's source↔timeline mapping, and a
+    /// ripple only changes `timelineStartFrame`.
+    func recalculatedSubtitlesAfterRippleInsertingTimelineRange(
+        insertingAtFrame: Int,
+        insertedFrameCount: Int,
+        from currentSubtitles: [SubtitleSegment]
+    ) -> (segments: [SubtitleSegment], shiftedSubtitleCount: Int) {
+        let insertedFrames = max(0, insertedFrameCount)
+        guard insertedFrames > 0 else {
+            return (currentSubtitles, 0)
+        }
+        let insertFrame = max(0, insertingAtFrame)
+        let fps = FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS)
+        var updated: [SubtitleSegment] = []
+        updated.reserveCapacity(currentSubtitles.count)
+        var shiftedSubtitleCount = 0
+
+        for segment in currentSubtitles {
+            let startFrame = max(
+                0,
+                FrameClockSync.frame(for: segment.start, fps: fps, mode: .nearest)
+            )
+            let endFrame = max(
+                startFrame + 1,
+                FrameClockSync.frame(for: segment.end, fps: fps, mode: .nearest)
+            )
+
+            if endFrame <= insertFrame {
+                updated.append(segment)
+                continue
+            }
+
+            if startFrame >= insertFrame {
+                updated.append(
+                    segment.updatingTiming(
+                        startFrame: startFrame + insertedFrames,
+                        endFrame: endFrame + insertedFrames,
+                        fps: fps
+                    )
+                )
+                shiftedSubtitleCount += 1
+                continue
+            }
+
+            updated.append(
+                segment.updatingTiming(
+                    startFrame: startFrame,
+                    endFrame: endFrame + insertedFrames,
+                    fps: fps
+                )
+            )
+            shiftedSubtitleCount += 1
+        }
+
+        return (SubtitleTimelineRows.renumber(updated), shiftedSubtitleCount)
+    }
+
     func recalculatedSpeechRangesAfterDeletingTimelineRange(
         deletingStartTime: TimeInterval,
         deletingEndTime: TimeInterval,

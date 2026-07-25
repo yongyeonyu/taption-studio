@@ -104,6 +104,32 @@ extension ContentViewModel {
                 previousFollowingClip.timelineStartFrame - followingClip.timelineStartFrame
             }
         }
+        // Owner 2026-07-25: a lengthen that collides with the next clip pushes it
+        // (and everything behind it) right. That push is the exact mirror of the
+        // shorten ripple above, so the subtitles living on the pushed stretch
+        // must travel the identical frame count.
+        let lengthenRippleInsert: (insertFrame: Int, frameCount: Int)? = {
+            guard direction == .lengthen, let selectedClip, let updatedSelectedClip else {
+                return nil
+            }
+            switch edge {
+            case .trailing:
+                // Only the clips the planner actually moved count: a lengthen
+                // that merely eats an existing gap pushes nothing.
+                return nleTimelineRippleInsert(
+                    after: selectedClip,
+                    previousClips: previousClips,
+                    updatedClips: result.clips
+                )
+            case .leading:
+                // A leading lengthen pins the source out point, so every frame
+                // the clip already showed — and every following clip — moves
+                // right by the inserted frames.
+                let insertedFrames = updatedSelectedClip.timelineEndFrame - selectedClip.timelineEndFrame
+                guard insertedFrames > 0 else { return nil }
+                return (selectedClip.timelineStartFrame, insertedFrames)
+            }
+        }()
         let subtitleCountBeforeTrimSync = subtitles.count
         let subtitleSyncOutcome: String
         let removedSubtitleCount: Int
@@ -152,20 +178,33 @@ extension ContentViewModel {
                 self.selectedSubtitleID = nil
             }
         } else {
-            let updatedSelectedClip = result.clips.first(where: { $0.id == result.clipID })
+            // Ripple the pushed stretch first, then let the boundary sync grow
+            // the caption touching the moved edge: after the shift the next
+            // caption is already out of the way, so the touching caption can
+            // reach the clip's new boundary exactly.
+            let rippleShifted: (segments: [SubtitleSegment], shiftedSubtitleCount: Int)
+            if let lengthenRippleInsert {
+                rippleShifted = recalculatedSubtitlesAfterRippleInsertingTimelineRange(
+                    insertingAtFrame: lengthenRippleInsert.insertFrame,
+                    insertedFrameCount: lengthenRippleInsert.frameCount,
+                    from: previousSubtitles
+                )
+            } else {
+                rippleShifted = (previousSubtitles, 0)
+            }
             let subtitleSync: NLEClipBoundarySubtitleSync.Result
             if let selectedClip, let updatedSelectedClip {
                 subtitleSync = NLEClipBoundarySubtitleSync.applying(
                     previousClip: selectedClip,
                     updatedClip: updatedSelectedClip,
                     edge: edge,
-                    subtitles: previousSubtitles,
+                    subtitles: rippleShifted.segments,
                     fps: nleTimelinePrimaryFPS,
                     minimumFrameCount: minimumFrameCount
                 )
             } else {
                 subtitleSync = NLEClipBoundarySubtitleSync.Result(
-                    subtitles: previousSubtitles,
+                    subtitles: rippleShifted.segments,
                     outcome: .unchanged
                 )
             }
@@ -173,12 +212,19 @@ extension ContentViewModel {
             removedSubtitleCount = subtitleSync.subtitles.count < previousSubtitles.count
                 ? previousSubtitles.count - subtitleSync.subtitles.count
                 : 0
-            shiftedSubtitleCount = subtitleSync.outcome == .unchanged ? 0 : 1
-            subtitleSyncOutcome = "\(subtitleSync.outcome)"
+            shiftedSubtitleCount = rippleShifted.shiftedSubtitleCount
+                + (subtitleSync.outcome == .unchanged ? 0 : 1)
+            subtitleSyncOutcome = lengthenRippleInsert == nil
+                ? "\(subtitleSync.outcome)"
+                : "ripple"
             speechRangeRemap = applyNLETimelineSpeechRangeRemap(
                 previousClips: previousClips,
                 updatedClips: result.clips
             )
+            if let selectedSubtitleID,
+               !subtitles.contains(where: { $0.id == selectedSubtitleID }) {
+                self.selectedSubtitleID = nil
+            }
         }
         logNLESubtitleMutation(
             reason: direction == .shorten ? "clip_trim_ripple" : "clip_trim_sync",
@@ -238,6 +284,43 @@ extension ContentViewModel {
             ]
         )
         return true
+    }
+
+    /// The timeline stretch a clip edit actually inserted, measured from the
+    /// clips themselves: the earliest following clip that moved right, plus the
+    /// exact frame count it moved by. Returns `nil` when nothing was pushed —
+    /// a lengthen that only consumes an existing gap moves no neighbour, so no
+    /// subtitle may move either.
+    private func nleTimelineRippleInsert(
+        after clip: AISSProjectMappedClip,
+        previousClips: [AISSProjectMappedClip],
+        updatedClips: [AISSProjectMappedClip]
+    ) -> (insertFrame: Int, frameCount: Int)? {
+        let updatedClipsByID = Dictionary(
+            updatedClips.map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        var insertFrame: Int?
+        var insertedFrameCount = 0
+        for previousClip in previousClips where previousClip.id != clip.id {
+            guard previousClip.timelineTrackID == clip.timelineTrackID,
+                  previousClip.timelineTrackType == clip.timelineTrackType,
+                  previousClip.timelineTrackOrder == clip.timelineTrackOrder,
+                  previousClip.timelineStartFrame >= clip.timelineEndFrame,
+                  let updatedClip = updatedClipsByID[previousClip.id] else {
+                continue
+            }
+            let shiftedFrames = updatedClip.timelineStartFrame - previousClip.timelineStartFrame
+            guard shiftedFrames > 0 else { continue }
+            if let earliestInsertFrame = insertFrame,
+               previousClip.timelineStartFrame >= earliestInsertFrame {
+                continue
+            }
+            insertFrame = previousClip.timelineStartFrame
+            insertedFrameCount = shiftedFrames
+        }
+        guard let insertFrame, insertedFrameCount > 0 else { return nil }
+        return (insertFrame, insertedFrameCount)
     }
 
     private func resolvedNLEClipBoundarySnap(

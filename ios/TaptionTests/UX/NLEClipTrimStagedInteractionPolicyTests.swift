@@ -48,7 +48,8 @@ struct NLEClipTrimStagedInteractionPolicyTests {
                 edge: .trailing,
                 translationX: -140,
                 totalFrames: 1_800,
-                contentWidth: 900
+                contentWidth: 900,
+                lengthenRoomFrames: 0
             )
         )
         #expect(
@@ -56,7 +57,33 @@ struct NLEClipTrimStagedInteractionPolicyTests {
                 edge: .leading,
                 translationX: 140,
                 totalFrames: 1_800,
-                contentWidth: 900
+                contentWidth: 900,
+                lengthenRoomFrames: 0
+            )
+        )
+    }
+
+    /// Owner 2026-07-25 ("클립이 줄어들기는 되지만 늘어나지는 않음"): the merge
+    /// long-press used to own EVERY outward drag, so a lengthen never reached
+    /// the commit and left no log. It now yields whenever the edge still has
+    /// material to reveal, and keeps the gesture only when it does not.
+    @Test func outwardDragWithRemainingSourceOutranksLongPressMerge() {
+        #expect(
+            NLEClipTrimLongPressArbitrationPolicy.mergeYieldsToTrim(
+                edge: .trailing,
+                translationX: 140,
+                totalFrames: 1_800,
+                contentWidth: 900,
+                lengthenRoomFrames: 600
+            )
+        )
+        #expect(
+            NLEClipTrimLongPressArbitrationPolicy.mergeYieldsToTrim(
+                edge: .leading,
+                translationX: -140,
+                totalFrames: 1_800,
+                contentWidth: 900,
+                lengthenRoomFrames: 600
             )
         )
         #expect(
@@ -64,7 +91,8 @@ struct NLEClipTrimStagedInteractionPolicyTests {
                 edge: .trailing,
                 translationX: 140,
                 totalFrames: 1_800,
-                contentWidth: 900
+                contentWidth: 900,
+                lengthenRoomFrames: 0
             )
         )
         #expect(
@@ -72,7 +100,18 @@ struct NLEClipTrimStagedInteractionPolicyTests {
                 edge: .leading,
                 translationX: -140,
                 totalFrames: 1_800,
-                contentWidth: 900
+                contentWidth: 900,
+                lengthenRoomFrames: 0
+            )
+        )
+        // A stationary press never becomes a trim, whatever room is left.
+        #expect(
+            !NLEClipTrimLongPressArbitrationPolicy.mergeYieldsToTrim(
+                edge: .trailing,
+                translationX: 0,
+                totalFrames: 1_800,
+                contentWidth: 900,
+                lengthenRoomFrames: 600
             )
         )
     }

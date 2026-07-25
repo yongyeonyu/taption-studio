@@ -61,23 +61,39 @@ nonisolated enum NLEClipTrimTouchRoutingPolicy {
     }
 }
 
-/// A slow shortening drag can cross the long-press duration before XCUI or a
-/// real finger has travelled far enough to cancel the merge recognizer. A
-/// shortening direction can never request a clip merge, so trim owns that
-/// interaction even if the long press fired first.
+/// A slow trim drag can cross the long-press duration before XCUI or a real
+/// finger has travelled far enough to cancel the merge recognizer. Trim owns the
+/// interaction whenever it can actually move the boundary, even if the long
+/// press fired first:
+///
+/// - Shortening can never request a clip merge, so it always outranks the press.
+/// - Lengthening outranks the press while the dragged edge still has room to
+///   grow (owner 2026-07-25 "클립에 해당하는 영상의 끝까지 늘어나게 해줘"):
+///   trailing rooms out at the source-media end, leading at the preceding gap.
+///   Before this rule the merge long-press swallowed EVERY outward drag, so a
+///   lengthen never reached `adjustSelectedNLEClip` and left no log at all —
+///   which is also why shortening first and then dragging back out inside one
+///   gesture "worked" (the shorten sample released the merge claim).
+/// - Once that room is exhausted the outward drag can only mean "cover the
+///   neighbour", so the merge proposal keeps the gesture exactly as before.
 nonisolated enum NLEClipTrimLongPressArbitrationPolicy {
     static func mergeYieldsToTrim(
         edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
         translationX: CGFloat,
         totalFrames: Int,
-        contentWidth: CGFloat
+        contentWidth: CGFloat,
+        lengthenRoomFrames: Int
     ) -> Bool {
-        NLEClipTrimStagedInteractionPolicy.signedFrameDelta(
+        let signedFrames = NLEClipTrimStagedInteractionPolicy.signedFrameDelta(
             edge: edge,
             translationX: translationX,
             totalFrames: totalFrames,
             contentWidth: contentWidth
-        ) < 0
+        )
+        if signedFrames < 0 {
+            return true
+        }
+        return signedFrames > 0 && lengthenRoomFrames > 0
     }
 }
 

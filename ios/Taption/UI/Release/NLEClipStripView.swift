@@ -637,11 +637,15 @@ struct NLEClipStripView: View {
                edge: edge,
                translationX: translationX,
                totalFrames: totalFrames,
-               contentWidth: trimTimelineWidth
+               contentWidth: trimTimelineWidth,
+               lengthenRoomFrames: clipTrimLengthenRoomFrames(edge)
            ) {
-            // Merge only applies to lengthening into a neighbour. A shortening
-            // drag must remain a trim even when a slow finger/XCUI gesture
-            // crossed the long-press timer before moving beyond its tolerance.
+            // A shortening drag, and an outward drag that still has material to
+            // reveal, are trims — not merge requests — even when a slow finger
+            // or XCUI gesture crossed the long-press timer before moving beyond
+            // its tolerance. Merge keeps the gesture only once the edge has no
+            // lengthen room left, where covering the neighbour is the only
+            // possible outcome.
             activeTrimLongPressEdge = nil
         }
         guard activeTrimLongPressEdge != edge else { return }
@@ -754,6 +758,19 @@ struct NLEClipStripView: View {
                 "status": .string(modelApplied ? "ok" : "ignored")
             ]
         )
+        if !modelApplied {
+            // Always-on refusal record (owner 2026-07-25): a dropped lengthen
+            // used to leave NO log at all — neither `nle_clip_adjusted` nor
+            // `nle_clip_adjustment_ignored` — because the gesture never reached
+            // the commit. One row per release names the stage that dropped it.
+            logClipTrimRejection(
+                blockID: blockID,
+                edge: edge,
+                translationX: effectiveTranslationX,
+                totalFrames: totalFrames,
+                mergeOwnedGesture: activeTrimLongPressEdge == edge
+            )
+        }
         activeTrimInteractionState = .inactive
         onClipTrimGhostPreview(nil, nil)
         resetClipTrimAutoScrollState()
@@ -816,8 +833,12 @@ struct NLEClipStripView: View {
             }
         }
         .onEnded { value in
+            // Only raise the proposal when the merge press still OWNS the edge.
+            // A drag the trim arbitration reclaimed already committed a boundary
+            // move, so firing the popup here too would stack a merge dialog on
+            // top of a finished trim.
             let didOwnMergeGesture: Bool
-            if case .second(true, let dragValue?) = value {
+            if case .second(true, let dragValue?) = value, activeTrimLongPressEdge == edge {
                 didOwnMergeGesture = true
                 requestClipMergeProposal(
                     edge: edge,
@@ -1192,6 +1213,57 @@ struct NLEClipStripView: View {
         )
     }
 
+    /// Owner 2026-07-25 ("늘리기가 바로 안되고 줄였다가 늘리면 늘어남"): a trim
+    /// drag that ends without a model mutation must say WHY. The ghost/commit
+    /// refusals below are otherwise invisible on device — the diagnostic events
+    /// are gated behind `TAPTION_NLE_CLIP_TRIM_DIAGNOSTICS`, so a swallowed
+    /// lengthen produced no automation row at all and could not be diagnosed
+    /// from a device log. This row is always written, once per release.
+    private func logClipTrimRejection(
+        blockID: String,
+        edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
+        translationX: CGFloat,
+        totalFrames: Int,
+        mergeOwnedGesture: Bool
+    ) {
+        let signedFrameDelta = signedTrimFrameDelta(
+            edge: edge,
+            translationX: translationX,
+            totalFrames: totalFrames
+        )
+        let lengthenRoomFrames = clipTrimLengthenRoomFrames(edge)
+        let shortenRoomFrames = clipTrimShortenRoomFrames
+        let reason: String
+        if mergeOwnedGesture {
+            reason = "merge_gesture_owned"
+        } else if activeTrimContext == nil && selectedAvailability == nil {
+            reason = "context_unavailable"
+        } else if signedFrameDelta == 0 {
+            reason = "sub_frame_drag"
+        } else if signedFrameDelta > 0, lengthenRoomFrames == 0 {
+            reason = "no_lengthen_room"
+        } else if signedFrameDelta < 0, shortenRoomFrames == 0 {
+            reason = "no_shorten_room"
+        } else {
+            reason = "model_refused"
+        }
+        AutomationLogger.shared.log(
+            "nle_clip_trim_rejected",
+            fields: [
+                "clip_id": .string(activeTrimContext?.clipID ?? blockID),
+                "edge": .string("\(edge)"),
+                "direction": .string(signedFrameDelta < 0 ? "shorten" : "lengthen"),
+                "signed_frame_delta": .int(signedFrameDelta),
+                "edge_frame": .int(currentTrimEdgeFrame(edge: edge) ?? -1),
+                "lengthen_room_frames": .int(lengthenRoomFrames),
+                "shorten_room_frames": .int(shortenRoomFrames),
+                "translation_x": .double(Double(translationX)),
+                "reason": .string(reason),
+                "status": .string("ignored")
+            ]
+        )
+    }
+
     /// The dragged edge's current timeline frame, preferring the frozen drag
     /// context (so an unselected clip's drag reports the clip it grabbed) and
     /// falling back to the selected block for the diagnostic replay probe.
@@ -1331,6 +1403,34 @@ struct NLEClipStripView: View {
         )
         activeTrimInteractionState = output.state
         return output.state
+    }
+
+    /// Remaining outward room for the dragged edge, in timeline frames — the
+    /// same ceiling `resolveClipTrimGhost` clamps the shadow to and the release
+    /// commit applies. Trailing rooms out at the source-media end
+    /// (`trailingLengthenRoomFrames`), leading at the preceding gap: past the
+    /// gap the planner keeps the leading boundary put and inserts at the tail,
+    /// so the boundary itself cannot travel further.
+    private func clipTrimLengthenRoomFrames(
+        _ edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge
+    ) -> Int {
+        guard let availability = activeTrimContext?.availability ?? selectedAvailability else {
+            return 0
+        }
+        switch edge {
+        case .leading:
+            return max(0, availability.previousGapFrames)
+        case .trailing:
+            return max(0, availability.trailingLengthenRoomFrames)
+        }
+    }
+
+    /// Remaining inward room for either edge, in timeline frames.
+    private var clipTrimShortenRoomFrames: Int {
+        guard let availability = activeTrimContext?.availability ?? selectedAvailability else {
+            return 0
+        }
+        return max(0, availability.frameCount - availability.minimumFrameCount)
     }
 
     private func clipTrimEdgeIsAvailable(

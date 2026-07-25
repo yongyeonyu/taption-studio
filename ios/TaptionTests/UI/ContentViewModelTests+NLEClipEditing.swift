@@ -1602,6 +1602,201 @@ extension ContentViewModelTests {
         })
     }
 
+    /// Owner 2026-07-25 ("클립이 줄어들기는 되지만 늘어나지는 않음. 클립에 해당하는
+    /// 영상의 끝까지 늘어나게 해줘"): a clip produced by a cut must lengthen
+    /// straight away — WITHOUT being shortened first — up to the exact end of its
+    /// source media, pushing the following clips.
+    @Test func cutClipTrailingLengthensToSourceEndWithoutShorteningFirst() throws {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        model.editorInterfaceSettings.enableMagnetSnapping = false
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Single.mov",
+            duration: 4,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        #expect(model.splitNLEClip("clip_0_single", atFrame: 90))
+        model.selectedNLEClipID = "clip_0_single"
+
+        // No shorten first: the cut left the clip 30 source frames of headroom.
+        #expect(
+            model.adjustSelectedNLEClip(
+                edge: .trailing,
+                direction: .lengthen,
+                frameDelta: 20,
+                minimumFrameCount: 2
+            )
+        )
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 110])
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [110, 140])
+        #expect(model.nleTimelineClips[0].sourceStartFrame == 0)
+        #expect(model.nleTimelineClips[0].sourceEndFrame == 110)
+        #expect(model.videoState.totalFrames == 140)
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_clip_adjusted"
+                && fields["clip_id"] == .string("clip_0_single")
+                && fields["edge"] == .string("trailing")
+                && fields["direction"] == .string("lengthen")
+                && fields["requested_frame_delta"] == .int(20)
+                && fields["applied_frame_delta"] == .int(20)
+                && fields["following_clip_id"] == .string("clip_0_single_cut_90")
+                && fields["following_clip_start_frame"] == .int(110)
+                && fields["following_clip_shifted_frame_delta"] == .int(-20)
+                && fields["selected_to_following_gap_frames"] == .int(0)
+        })
+
+        // An over-long request stops exactly at the source-media end.
+        #expect(
+            model.adjustSelectedNLEClip(
+                edge: .trailing,
+                direction: .lengthen,
+                frameDelta: 9_000,
+                minimumFrameCount: 2
+            )
+        )
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [120, 150])
+        #expect(model.nleTimelineClips[0].sourceEndFrame == 120)
+        #expect(model.nleTimelineClips[0].sourceEndFrame == model.nleTimelineClips[0].sourceMediaFrameCount)
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_clip_adjusted"
+                && fields["clip_id"] == .string("clip_0_single")
+                && fields["direction"] == .string("lengthen")
+                && fields["applied_frame_delta"] == .int(10)
+        })
+
+        // With no material left the refusal is recorded, not silent.
+        #expect(
+            !model.adjustSelectedNLEClip(
+                edge: .trailing,
+                direction: .lengthen,
+                frameDelta: 10,
+                minimumFrameCount: 2
+            )
+        )
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [120, 150])
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_clip_adjustment_ignored"
+                && fields["clip_id"] == .string("clip_0_single")
+                && fields["edge"] == .string("trailing")
+                && fields["direction"] == .string("lengthen")
+                && fields["status"] == .string("unavailable")
+        })
+    }
+
+    /// The lengthen ripple has to carry subtitles and VAD exactly the way the
+    /// shorten ripple does, or every caption behind the extended clip
+    /// desynchronizes from its frame.
+    @Test func trailingLengthenRipplesSubtitlesAndSpeechRangesLikeShorten() throws {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        model.editorInterfaceSettings.enableMagnetSnapping = false
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Single.mov",
+            duration: 4,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        #expect(model.splitNLEClip("clip_0_single", atFrame: 90))
+        model.selectedNLEClipID = "clip_0_single"
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 0, end: 1, text: "before"),
+            SubtitleSegment(index: 2, start: 2.5, end: 3, text: "touching"),
+            SubtitleSegment(index: 3, start: 3, end: 3.5, text: "after"),
+            SubtitleSegment(index: 4, start: 3.5, end: 4, text: "last")
+        ]
+        model.waveformSpeechRanges = [
+            WaveformSpeechRange(start: 0.2, end: 0.8),
+            WaveformSpeechRange(start: 3.1, end: 3.4)
+        ]
+
+        #expect(
+            model.adjustSelectedNLEClip(
+                edge: .trailing,
+                direction: .lengthen,
+                frameDelta: 20,
+                minimumFrameCount: 2
+            )
+        )
+
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 110])
+        #expect(model.subtitles.map(\.text) == ["before", "touching", "after", "last"])
+        #expect(abs(model.subtitles[0].start - 0) < 0.0001)
+        #expect(abs(model.subtitles[0].end - 1) < 0.0001)
+        // The caption touching the moved edge grows with the clip.
+        #expect(abs(model.subtitles[1].start - 2.5) < 0.0001)
+        #expect(abs(model.subtitles[1].end - (110.0 / 30.0)) < 0.0001)
+        // Everything the ripple pushed travels exactly 20 frames.
+        #expect(abs(model.subtitles[2].start - (110.0 / 30.0)) < 0.0001)
+        #expect(abs(model.subtitles[2].end - (125.0 / 30.0)) < 0.0001)
+        #expect(abs(model.subtitles[3].start - (125.0 / 30.0)) < 0.0001)
+        #expect(abs(model.subtitles[3].end - (140.0 / 30.0)) < 0.0001)
+        #expect(model.waveformSpeechRanges.count == 2)
+        #expect(abs(model.waveformSpeechRanges[0].start - 0.2) < 0.0001)
+        #expect(abs(model.waveformSpeechRanges[0].end - 0.8) < 0.0001)
+        #expect(abs(model.waveformSpeechRanges[1].start - (3.1 + 20.0 / 30.0)) < 0.0001)
+        #expect(abs(model.waveformSpeechRanges[1].end - (3.4 + 20.0 / 30.0)) < 0.0001)
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_clip_adjusted"
+                && fields["clip_id"] == .string("clip_0_single")
+                && fields["direction"] == .string("lengthen")
+                && fields["subtitle_boundary_sync_outcome"] == .string("ripple")
+                && fields["shifted_subtitle_count"] == .int(3)
+                && fields["deleted_subtitle_count"] == .int(0)
+        })
+
+        // The clip + subtitle + VAD ripple stays one undoable edit.
+        #expect(model.undoSubtitleEdit())
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 90])
+        #expect(abs(model.subtitles[2].start - 3) < 0.0001)
+        #expect(abs(model.subtitles[3].end - 4) < 0.0001)
+        #expect(abs(model.waveformSpeechRanges[1].start - 3.1) < 0.0001)
+    }
+
+    /// A leading lengthen pins the source out point, so the clip's own content
+    /// and everything behind it move right by the inserted frames.
+    @Test func leadingLengthenRipplesSubtitlesForwardByInsertedFrames() throws {
+        let model = ContentViewModel(previewMode: false)
+        model.editorInterfaceSettings.enableMagnetSnapping = false
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Single.mov",
+            duration: 4,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        #expect(model.splitNLEClip("clip_0_single", atFrame: 90))
+        model.selectedNLEClipID = "clip_0_single_cut_90"
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 2.5, end: 3, text: "left"),
+            SubtitleSegment(index: 2, start: 3, end: 3.5, text: "right")
+        ]
+
+        #expect(
+            model.adjustSelectedNLEClip(
+                edge: .leading,
+                direction: .lengthen,
+                frameDelta: 20,
+                minimumFrameCount: 2
+            )
+        )
+
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 90])
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [90, 140])
+        #expect(model.nleTimelineClips[1].sourceStartFrame == 70)
+        #expect(model.nleTimelineClips[1].sourceEndFrame == 120)
+        #expect(abs(model.subtitles[0].start - 2.5) < 0.0001)
+        #expect(abs(model.subtitles[0].end - 3) < 0.0001)
+        #expect(abs(model.subtitles[1].start - (110.0 / 30.0)) < 0.0001)
+        #expect(abs(model.subtitles[1].end - (125.0 / 30.0)) < 0.0001)
+    }
+
     @Test func progressiveCutApplicationPublishesEachCompletedClipImmediately() {
         let model = ContentViewModel(previewMode: false)
         appendNLEMetadataClip(
