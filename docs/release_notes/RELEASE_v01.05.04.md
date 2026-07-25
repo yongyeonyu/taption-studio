@@ -1,8 +1,57 @@
-# Taption 01.05.03 (535)
+# Taption 01.05.04 (536)
 
-- Release app version: `01.05.03`
-- Document version: `01.05.03-ios`
-- App build number: `535`
+- Release app version: `01.05.04`
+- Document version: `01.05.04-ios`
+- App build number: `536`
+
+## Editing decodes the waveform at most once per source
+
+- Waveform peaks now belong to the source rather than the timeline. A bundle
+  asset keeps full-length peaks per source, so trimming, cutting, joining,
+  lengthening and undo all slice the adjusted range out of stored peaks.
+- Previously coverage grew only to the current cut range, so a lengthen asking
+  for frames outside it re-decoded the composition — 28.5 seconds, repeatedly.
+- A coverage-class miss restores the asset, or extracts the whole source once
+  and persists it; that decode is the last one for that media. Whole-source
+  extraction costs about 1.7% more than the composition extraction it replaces.
+- Project open hydrates the asset in the background, so the first edit of a
+  session already assembles instead of decoding.
+- Identity, retime, grid and multi-track mismatches still fall back to
+  extraction, and the asset is written only when coverage is complete.
+- Adds about 0.65 MB per source to the project bundle.
+
+## Lengthening from the left edge
+
+- The left handle and arrow now extend a clip into its preceding source
+  material immediately, without shortening first, and stop exactly at the
+  source start. The clip's timeline start stays pinned and following clips
+  ripple, mirroring the right edge.
+- Leading room was measured as the preceding gap, which is always zero in a
+  gapless timeline, so every outward drag was refused and the long-press merge
+  kept the gesture. It is now measured from the source material the commit
+  actually clamps to.
+
+## Placeholders no longer leak into visible text
+
+- Catalog entries without Korean text are machine-translated at runtime, and
+  the translator rendered `{value1}` as `{값1}`, which broke substitution and
+  cached the result. Tokens are now masked before translation and restored
+  after; a mismatch falls back to English and is never cached.
+- The auto-subtitle model name, the marker popup and the playhead long-press
+  popup carry authored Korean, so they no longer reach the translator.
+
+## Cut-boundary merge control
+
+- The merge X appears only where the two clips are the original cut untouched:
+  same source instance, source frames exactly contiguous, timeline contiguous
+  and the same frame rate.
+- The playhead handle's touch rectangle covered the button. Where a mergeable
+  boundary falls inside it, the button's area is subtracted from the handle's
+  hit shape, leaving scrub and slice behaviour unchanged everywhere else.
+
+## Subtitle style panel
+
+- The icon alignment row now appears only on the speaker tab.
 
 ## Clip length editing without a waveform re-decode
 
