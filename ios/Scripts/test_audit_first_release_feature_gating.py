@@ -33,7 +33,6 @@ class FirstReleaseFeatureGatingAuditTests(unittest.TestCase):
         app_environment_text: str | None = None,
         debug_launch_arguments_text: str | None = None,
         product_surface_text: str | None = None,
-        monetization_state_text: str | None = None,
         content_view_text: str | None = None,
         beta_runner_text: str | None = None,
         app_store_copy_text: str | None = None,
@@ -50,13 +49,8 @@ class FirstReleaseFeatureGatingAuditTests(unittest.TestCase):
         )
         self.write_file(
             root,
-            "ios/Taption/Core/Common/Monetization/ProductSurfaceGatingPolicy.swift",
+            "ios/Taption/Core/Common/Monetization/ProductManager.swift",
             product_surface_text or self.default_product_surface_text(),
-        )
-        self.write_file(
-            root,
-            "ios/Taption/Core/Common/Monetization/MonetizationState.swift",
-            monetization_state_text or self.default_monetization_state_text(),
         )
         self.write_file(
             root,
@@ -91,14 +85,21 @@ class FirstReleaseFeatureGatingAuditTests(unittest.TestCase):
                 static func resolvedChannel(
                     forcedAppChannel: AppChannel?,
                     hasEmbeddedProvisioningProfile: Bool,
+                    hasTestFlightSandboxReceipt: Bool,
                     buildConfiguration: AppBuildConfiguration
                 ) -> AppChannel {
                     switch buildConfiguration {
                     case .debug:
                         return forcedAppChannel ?? .internalBuild
                     case .release:
-                        return hasEmbeddedProvisioningProfile ? .internalBuild : .release
+                        return hasEmbeddedProvisioningProfile || hasTestFlightSandboxReceipt ? .internalBuild : .release
                     }
+                }
+                static func receiptURL() {
+                    _ = NSSelectorFromString("appStoreReceiptURL")
+                }
+                static func hasVerifiedTestFlightAppTransaction() async -> Bool {
+                    transaction.environment == .sandbox
                 }
                 var isInternalBuild: Bool {
                     channel == .internalBuild && (Self.adminModeOverride ?? false)
@@ -115,16 +116,13 @@ class FirstReleaseFeatureGatingAuditTests(unittest.TestCase):
             struct DebugLaunchArguments {
                 let forcedAppChannel: AppChannel?
                 let forcedProductSurfaceMode: ProductSurfaceMode?
-                let forcedAccessMode: InternalAccessMode?
                 init(environment: [String: String]) {
             #if DEBUG
                     forcedAppChannel = Self.readValue(environment: environment, key: "AISS_APP_CHANNEL", transform: { AppChannel(rawValue: $0) })
                     forcedProductSurfaceMode = Self.readValue(environment: environment, key: "AISS_PRODUCT_SURFACE", transform: { ProductSurfaceMode(rawValue: $0) })
-                    forcedAccessMode = Self.readValue(environment: environment, key: "AISS_ACCESS_MODE", transform: { InternalAccessMode(rawValue: $0) })
             #else
                     forcedAppChannel = nil
                     forcedProductSurfaceMode = nil
-                    forcedAccessMode = nil
             #endif
                 }
             }
@@ -135,43 +133,23 @@ class FirstReleaseFeatureGatingAuditTests(unittest.TestCase):
     def default_product_surface_text() -> str:
         return textwrap.dedent(
             """\
-            enum ProductSurfaceGatingPolicy {
-                static func resolvedSurfaceMode(appEnvironment: AppEnvironment, storedSurfaceMode: ProductSurfaceMode?) -> ProductSurfaceMode {
+            enum PaidPublicReleasePolicy {
+                static let isPaidUpfrontApp = true
+            }
+            final class ProductManager {
+                var surfaceMode: ProductSurfaceMode {
                     guard appEnvironment.isInternalBuild else {
                         return .release
                     }
                     if let forced = appEnvironment.launchArguments.forcedProductSurfaceMode {
                         return forced
                     }
-                    if let storedSurfaceMode {
-                        return storedSurfaceMode
-                    }
-                    return .release
+                    return isRunningTests ? .beta : .release
                 }
-                static func shouldShowFeature(_ feature: ProductFeature, surfaceMode: ProductSurfaceMode, isInternalBuild: Bool) -> Bool {
-                    switch feature {
-                    case .internalSettings:
-                        return isInternalBuild
-                    default:
-                        return true
-                    }
-                }
-            }
-            """
-        )
-
-    @staticmethod
-    def default_monetization_state_text() -> str:
-        return textwrap.dedent(
-            """\
-            struct MonetizationState {
-                static func debugPremiumOverride(from environment: [String: String]) -> MonetizationState? {
-            #if DEBUG
-                    _ = environment["AISS_DEBUG_PREMIUM_OVERRIDE"]
-                    return nil
-            #else
-                    return nil
-            #endif
+                var featureAccessSnapshot: FeatureAccessSnapshot {
+                    FeatureAccessSnapshot(
+                        internalSettings: appEnvironment.isInternalBuild ? .enabled : .hidden
+                    )
                 }
             }
             """
@@ -218,7 +196,7 @@ class FirstReleaseFeatureGatingAuditTests(unittest.TestCase):
         self.assertEqual(result["status"], "pass")
         self.assertTrue(result["first_release_feature_gating_ready"])
 
-    def test_deprecated_receipt_channel_detection_fails(self) -> None:
+    def test_direct_deprecated_receipt_binding_fails(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             self.write_fixture_repo(
@@ -230,8 +208,11 @@ class FirstReleaseFeatureGatingAuditTests(unittest.TestCase):
 
         self.assertEqual(completed.returncode, 5)
         result = json.loads(completed.stdout)
-        self.assertFalse(result["gates"]["release_channel_uses_provisioning_profile_not_receipt"])
-        self.assertIn("appStoreReceiptURL", result["facts"]["deprecated_release_channel_tokens"])
+        self.assertFalse(result["gates"]["release_channel_uses_internal_distribution_proof"])
+        self.assertIn(
+            "Bundle.main.appStoreReceiptURL",
+            result["facts"]["forbidden_direct_receipt_tokens"],
+        )
 
     def test_release_surface_without_non_internal_guard_fails(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

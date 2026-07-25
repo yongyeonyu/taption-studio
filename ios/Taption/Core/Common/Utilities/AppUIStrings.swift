@@ -11,6 +11,16 @@ enum AppUIStrings {
     static let addRowMenuTitle = "Cap"
     static let deleteRowButtonTitle = "Delete"
     static let subtitleWarningTitle = "Subtitle Warning"
+    static let subtitleErrorTitle = "Subtitle Error"
+    static let subtitleWarningReviewDetail =
+        "Review the text, timing, readability, and recognition details below."
+    static let subtitleErrorReviewDetail =
+        "Resolve the timing overlap shown below before final export."
+    static let subtitleWarningTextChanged = "Text changed."
+    static let subtitleWarningTimingChanged = "Timing changed."
+    static let subtitleWarningTextAndTimingChanged = "Text and timing changed."
+    static let subtitleWarningTimingOverlap =
+        "Subtitle timing overlaps another caption."
     static let showSubtitleWarningsAccessibilityTitle = "Show subtitle warnings"
     static let settingsMenuTitle = "Settings"
     static let personalizationMenuTitle = "Personalization"
@@ -25,7 +35,6 @@ enum AppUIStrings {
     // "프로젝트" menu + 프로젝트 내보내기 popup (owner 2026-07-21). English defaults;
     // Korean localization is generated via the l10n pipeline.
     static let projectMenuTitle = "Project"
-    static let projectMenuCancel = "Cancel"
     static let projectMenuImport = "Import Project"
     static let projectMenuExport = "Export Project"
     static let projectMenuOpen = "Open Project"
@@ -34,7 +43,7 @@ enum AppUIStrings {
     static let projectExportLumaTitle = "Export to LumaFusion Project"
     static let projectExportFinalCutTitle = "Export to Final Cut Project"
     static let projectExportOutputButton = "Export"
-    static let projectExportExcludeVideo = "Exclude Video"
+    static let projectExportIncludeVideo = "Include Video"
     static let projectExportTargetIPad = "For iPad"
     static let projectExportTargetMacBook = "For MacBook"
     static let lumaMenuTitle = "Luma"
@@ -141,6 +150,7 @@ enum AppUIStrings {
     static func speakerRecognitionCompletedMessage(speakerCount: Int) -> String {
         "Speaker recognition completed: \(speakerCount) speakers. Subtitle timing is unchanged."
     }
+    static let speakerRecognitionIndeterminateMessage = "The voices could not be separated reliably. Existing speaker assignments were not changed."
     static func speakerRecognitionFailedMessage(_ reason: String) -> String {
         let trimmed = reason.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty
@@ -229,7 +239,14 @@ enum AppUIStrings {
     static let projectBrowserTitle = "Projects"
     static let projectBrowserEmptyTitle = "No projects yet"
     static let projectBrowserEmptyDetail = "Saved projects will appear here."
-    static let projectBrowserImportTitle = "Import Project File"
+    static let projectBrowserSavedAtTitle = "Saved"
+    static let projectBrowserProjectLocationTitle = "Project Location"
+    static let projectBrowserVideoLocationTitle = "Video Location"
+    static let projectBrowserPhotosLocation = "Photos Library"
+    static let projectBrowserUnavailableLocation = "Unavailable"
+    static let projectBrowserMetadataTemplate = "{value1}: {value2}"
+    static let projectImportEmptyTitle = "Import Project"
+    static let projectImportEmptyMessage = "Project is empty."
     static let projectBrowserDeleteTitle = "Delete"
     static let projectBrowserDeleteFailedMessage = "Project delete failed."
     static let projectCardRenameTitle = "Rename"
@@ -251,6 +268,10 @@ enum AppUIStrings {
     static let subtitleCutsAndGapsUnavailableMessage = "Load a video and subtitles first."
     static let subtitleCutsAndGapsAlreadyAlignedMessage = "Subtitle timing is already aligned."
     static let subtitleEditorPanelTitle = "Subtitle Editor"
+    static let subtitleEditorUntitledFilename = "Untitled subtitles"
+    static func subtitleEditorCount(_ count: Int) -> String {
+        "Subtitles: \(count)"
+    }
     static let subtitleSearchTitle = "Search Subtitles"
     static let subtitleSearchPlaceholder = "Search subtitles"
     static let subtitleSearchClearTitle = "Clear search"
@@ -380,6 +401,7 @@ enum AppUIStrings {
     static let playheadSliceActionSplitClipTitle = "Clip Split"
     static let segmentBoundaryAdjustedMessage = "Segment boundary adjusted."
     static let subtitleSegmentMovedMessage = "Subtitle segment moved."
+    static let subtitleRowReorderedMessage = "Subtitle row reordered."
     static let subtitleSegmentsMergedMessage = "Subtitle segments merged."
     static let subtitleSegmentOverwriteAppliedMessage = "Covered subtitle deleted."
     static let subtitleSelectionDeletedMessage = "Selected subtitles deleted."
@@ -693,6 +715,8 @@ enum AppUIStrings {
     static let subtitleTimeEditApplyTitle = "Apply"
     static let subtitleTimeEditCancelTitle = "Cancel"
     static let subtitleTimeEditRippleToggleTitle = "Move all subsequent subtitles"
+    static let subtitleTimeEditTimeModeTitle = "Time"
+    static let subtitleTimeEditFrameModeTitle = "Frame"
 
     static func frameJumpRangeTitle(_ range: String) -> String {
         "Frame range: \(range)"
@@ -862,6 +886,15 @@ enum AppUIStrings {
     static func projectFinalTrackSaveFailed(_ reason: String) -> String {
         "Project final.srt save failed: \(reason)"
     }
+
+    static let projectSubtitleBackupFailedMessage =
+        "Project backup failed. Export the current subtitles as a new SRT."
+
+    static let projectSubtitleBackupRestoredMessage =
+        "Project subtitle backup restored."
+
+    static let projectSubtitleSaveFailedExportMessage =
+        "Project save failed. Export the current subtitles as a new SRT."
 
     static let localProjectSavingMessage = "Saving project..."
 

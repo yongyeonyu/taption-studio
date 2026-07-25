@@ -59,7 +59,7 @@ class SoftwareCodecReleaseGateAuditTests(unittest.TestCase):
         quality_dir.mkdir(parents=True, exist_ok=True)
         (quality_dir / "test_result.md").write_text(docs_text, encoding="utf-8")
         if evidence is not None:
-            evidence_dir = docs_dir / "validation_evidence"
+            evidence_dir = root / "ios/Reports/ValidationEvidence"
             evidence_dir.mkdir(parents=True, exist_ok=True)
             (evidence_dir / "software_codec_release_gate.json").write_text(
                 json.dumps(evidence),
@@ -251,7 +251,7 @@ class SoftwareCodecReleaseGateAuditTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             self.write_fixture_repo(root)
-            evidence_dir = root / "docs/validation_evidence"
+            evidence_dir = root / "ios/Reports/ValidationEvidence"
             evidence_dir.mkdir(parents=True, exist_ok=True)
             (evidence_dir / "software_codec_release_gate.json").write_text("{", encoding="utf-8")
 

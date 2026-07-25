@@ -4,6 +4,21 @@ import Testing
 @testable import Taption
 
 @Suite struct ProjectBrowserAutomationFixtureTests {
+    @Test func thumbnailStripUsesTenEqualDurationBins() {
+        let fractions = ProjectThumbnailStripPolicy.sampleFractions()
+
+        #expect(fractions.count == 10)
+        #expect(fractions.first == 0.05)
+        #expect(fractions.last == 0.95)
+        let intervals = zip(fractions, fractions.dropFirst()).map { $1 - $0 }
+        #expect(intervals.allSatisfy { abs($0 - 0.1) < 0.000_001 })
+    }
+
+    @Test func thumbnailStripRejectsNonPositiveSampleCounts() {
+        #expect(ProjectThumbnailStripPolicy.sampleFractions(count: 0).isEmpty)
+        #expect(ProjectThumbnailStripPolicy.sampleFractions(count: -1).isEmpty)
+    }
+
     @Test func denseFixtureCoversTheMediaWithoutOverlapOrOverflow() {
         let duration = 180.01
         let subtitles = ProjectBrowserAutomationFixture.makeDenseSubtitles(duration: duration)

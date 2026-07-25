@@ -2,6 +2,58 @@ import Combine
 import SwiftUI
 import UIKit
 
+nonisolated enum EditorCanvasRootCoordinateSpace {
+    static let name = "taption.editor.canvas.root"
+}
+
+extension Notification.Name {
+    static let taptionDismissVideoCanvasControls = Notification.Name(
+        "com.taption.app.dismiss-video-canvas-controls"
+    )
+}
+
+struct VideoCanvasControlsInteractionFramePreferenceKey: PreferenceKey {
+    static var defaultValue: CGRect?
+
+    static func reduce(value: inout CGRect?, nextValue: () -> CGRect?) {
+        guard let next = nextValue() else { return }
+        value = value.map { $0.union(next) } ?? next
+    }
+}
+
+nonisolated enum VideoCanvasControlsPopoverLayoutPolicy {
+    static func buttonHeight(compact: Bool) -> CGFloat {
+        compact ? 22 : 24
+    }
+
+    static func spacing(compact: Bool) -> CGFloat {
+        compact ? 6 : 8
+    }
+
+    static func size(
+        availableWidth: CGFloat,
+        availableHeight: CGFloat,
+        compact: Bool
+    ) -> CGSize {
+        let horizontalInset: CGFloat = compact ? 16 : 20
+        let bottomInset: CGFloat = compact ? 6 : 8
+        let maximumWidth: CGFloat = compact ? 278 : 326
+        let maximumHeight: CGFloat = compact ? 430 : 510
+        let width = min(maximumWidth, max(1, availableWidth - horizontalInset))
+        let height = min(
+            maximumHeight,
+            max(
+                1,
+                availableHeight
+                    - buttonHeight(compact: compact)
+                    - spacing(compact: compact)
+                    - bottomInset
+            )
+        )
+        return CGSize(width: width, height: height)
+    }
+}
+
 nonisolated enum EditorCloseIndicatorVisualContract {
     // Owner: rail controls must not exceed the 32pt top menu bar.
     static let hitTargetSize: CGFloat = 28
@@ -80,8 +132,12 @@ struct VideoPlayerLocalizedSubtitleOverlay: View {
         .accessibilityLabel(displayedActiveSubtitleText)
         .accessibilityHidden(displayedActiveSubtitleText.isEmpty)
         .onReceive(PlaybackActiveSubtitleVisualTransactionBus.publisher) { transaction in
-            guard isPlaying,
-                  transaction.sourceName == sourceName else {
+            guard transaction.sourceName == sourceName else { return }
+            if transaction.presentationSource == .playback {
+                guard isPlaying else { return }
+            }
+            if transaction.presentationSource.isTimelineScrub, transaction.isFinal {
+                resetLocalizedActiveSubtitle()
                 return
             }
             if localizedActiveSubtitleText != transaction.activeSubtitleText ||
@@ -279,6 +335,8 @@ struct VideoCanvasControlsMenuView: View {
     // Owner: tapping the custom preset enters on-video adjust mode directly.
     var onRequestCanvasAdjustMode: () -> Void = {}
     var compact = false
+    var availableHeight: CGFloat = 560
+    var availableWidth: CGFloat = 360
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Binding var isPresented: Bool
     @State private var isCanvasSizeEditorPresented = false
@@ -288,19 +346,64 @@ struct VideoCanvasControlsMenuView: View {
     @State private var customAspectHeightText = ""
 
     var body: some View {
-        VStack(alignment: .leading, spacing: compact ? 6 : 8) {
-            canvasButton
-            if isPresented {
-                canvasSettingsPopover
-                    .transition(.opacity)
-                    .zIndex(1)
+        canvasButton
+            // Keep the menu button's layout footprint inside the 22/24pt top
+            // rail. The old VStack grew to the popover's full 430/510pt height;
+            // its parent HStack then vertically centered that tall child and
+            // pushed the button/popover above the screen. The overlay anchors
+            // the popover immediately below the button without changing the
+            // rail's measured height.
+            .overlay(alignment: .topLeading) {
+                if isPresented {
+                    canvasSettingsPopover
+                        .offset(y: canvasButtonHeight + popoverSpacing)
+                        .transition(.opacity)
+                        .zIndex(1)
+                        .background(interactionFrameReporter)
+                }
             }
+            .background {
+                if isPresented {
+                    interactionFrameReporter
+                }
+            }
+            .animation(.easeOut(duration: 0.12), value: isPresented)
+            .allowsHitTesting(true)
+            .contentShape(Rectangle())
+            .zIndex(isPresented ? 10_000 : 1)
+    }
+
+    private var canvasButtonHeight: CGFloat {
+        VideoCanvasControlsPopoverLayoutPolicy.buttonHeight(compact: compact)
+    }
+
+    private var popoverSpacing: CGFloat {
+        VideoCanvasControlsPopoverLayoutPolicy.spacing(compact: compact)
+    }
+
+    private var resolvedPopoverWidth: CGFloat {
+        resolvedPopoverSize.width
+    }
+
+    private var resolvedPopoverHeight: CGFloat {
+        resolvedPopoverSize.height
+    }
+
+    private var resolvedPopoverSize: CGSize {
+        VideoCanvasControlsPopoverLayoutPolicy.size(
+            availableWidth: availableWidth,
+            availableHeight: availableHeight,
+            compact: compact
+        )
+    }
+
+    private var interactionFrameReporter: some View {
+        GeometryReader { proxy in
+            Color.clear.preference(
+                key: VideoCanvasControlsInteractionFramePreferenceKey.self,
+                value: proxy.frame(in: .named(EditorCanvasRootCoordinateSpace.name))
+            )
         }
-        .animation(.easeOut(duration: 0.12), value: isPresented)
-        .fixedSize(horizontal: true, vertical: true)
-        .allowsHitTesting(true)
-        .contentShape(Rectangle())
-        .zIndex(isPresented ? 10_000 : 1)
     }
 
     private var canvasButton: some View {
@@ -339,7 +442,7 @@ struct VideoCanvasControlsMenuView: View {
             canvasSettingsScrollContent
             canvasSettingsFooter
         }
-        .frame(width: compact ? 278 : 326, height: compact ? 430 : 510)
+        .frame(width: resolvedPopoverWidth, height: resolvedPopoverHeight)
         .background(editorInterfaceSettings.palette.panelBackground)
         .overlay(
             RoundedRectangle(cornerRadius: 0)

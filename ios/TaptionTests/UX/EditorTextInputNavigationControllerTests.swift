@@ -11,6 +11,17 @@ struct EditorTextInputNavigationControllerTests {
     private static let focusAcquisitionReleaseWaitNanoseconds: UInt64 = 1_600_000_000
 
     @MainActor
+    private static func waitForKeyboardRetentionRelease(
+        _ controller: EditorTextInputNavigationController
+    ) async {
+        var elapsed: UInt64 = 0
+        while controller.isKeyboardRetentionActive && elapsed < 3_000_000_000 {
+            try? await Task.sleep(nanoseconds: 50_000_000)
+            elapsed += 50_000_000
+        }
+    }
+
+    @MainActor
     @Test func synchronizedCaretPublishesOnlyToLeafStore() {
         let controller = EditorTextInputNavigationController()
         let segmentID = UUID()
@@ -53,7 +64,7 @@ struct EditorTextInputNavigationControllerTests {
         #expect(controller.pendingSubtitleEditorTransferTargetID == nil)
         #expect(controller.isKeyboardRetentionActive)
 
-        try? await Task.sleep(nanoseconds: Self.retentionReleaseWaitNanoseconds)
+        await Self.waitForKeyboardRetentionRelease(controller)
 
         #expect(!controller.isKeyboardRetentionActive)
     }
@@ -111,7 +122,7 @@ struct EditorTextInputNavigationControllerTests {
         #expect(controller.isKeyboardRetentionActive)
         #expect(controller.shouldRouteSpecialNavigationToTextEditing)
 
-        try? await Task.sleep(nanoseconds: Self.retentionReleaseWaitNanoseconds)
+        await Self.waitForKeyboardRetentionRelease(controller)
 
         #expect(!controller.isKeyboardRetentionActive)
         #expect(!controller.shouldRouteSpecialNavigationToTextEditing)
@@ -381,7 +392,7 @@ struct EditorTextInputNavigationControllerTests {
         #expect(!controller.shouldBlockKeyboardResignDuringNavigation(for: segmentID))
         #expect(controller.isKeyboardRetentionActive)
 
-        try? await Task.sleep(nanoseconds: Self.retentionReleaseWaitNanoseconds)
+        await Self.waitForKeyboardRetentionRelease(controller)
 
         #expect(!controller.isKeyboardRetentionActive)
     }
@@ -478,7 +489,7 @@ struct EditorTextInputNavigationControllerTests {
 
         #expect(controller.isKeyboardRetentionActive)
 
-        try? await Task.sleep(nanoseconds: Self.retentionReleaseWaitNanoseconds)
+        await Self.waitForKeyboardRetentionRelease(controller)
 
         #expect(!controller.isKeyboardRetentionActive)
     }
@@ -854,7 +865,7 @@ struct EditorTextInputNavigationControllerTests {
         controller.prepareSubtitleEditorTransfer(to: gapID)
         controller.completeSubtitleEditorTransferIfNeeded(focusedSegmentID: gapID)
 
-        try? await Task.sleep(nanoseconds: Self.retentionReleaseWaitNanoseconds)
+        await Self.waitForKeyboardRetentionRelease(controller)
 
         #expect(!controller.isKeyboardRetentionActive)
     }

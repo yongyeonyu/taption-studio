@@ -581,24 +581,30 @@ struct TimelineTrackpadView: View {
                 * zoomSensitivityMultiplier,
             surface: .widgetPlayheadDrag
         )
-        guard TimelineTrackpadGesturePolicy.shouldWriteViewportForTrackpadFocusFrame(
-            lastNotifiedFrame: lastNotifiedFocusFrame,
-            targetFrame: targetFrame,
-            finished: finished
-        ) else {
-            TimelineDragPerformanceTrace.end(
-                trace,
-                fields: ["viewport_write_skipped": .bool(true)]
-            )
-            return
-        }
-        viewportState.centerOnFrame(
-            targetFrame,
-            totalFrames: resolvedTotalFrames,
-            viewportWidth: layout.viewportWidth,
-            contentWidth: layout.contentWidth
+        let usesFixedCenterPresentation = FixedCenterPlayheadScrollPolicy.usesFixedCenter(
+            contentWidth: layout.contentWidth,
+            viewportWidth: layout.viewportWidth
         )
-        lastNotifiedFocusFrame = targetFrame
+        let shouldPublishViewportState = TimelineTrackpadGesturePolicy
+            .shouldPublishViewportStateForTrackpadFocusFrame(
+                usesFixedCenterPresentation: usesFixedCenterPresentation,
+                finished: finished
+            )
+        let shouldWriteViewport = shouldPublishViewportState
+            && TimelineTrackpadGesturePolicy.shouldWriteViewportForTrackpadFocusFrame(
+                lastNotifiedFrame: lastNotifiedFocusFrame,
+                targetFrame: targetFrame,
+                finished: finished
+            )
+        if shouldWriteViewport {
+            viewportState.centerOnFrame(
+                targetFrame,
+                totalFrames: resolvedTotalFrames,
+                viewportWidth: layout.viewportWidth,
+                contentWidth: layout.contentWidth
+            )
+            lastNotifiedFocusFrame = targetFrame
+        }
         if TimelineTrackpadGesturePolicy.shouldNotifyCommandForTrackpadFocusFrame(
             lastNotifiedFrame: lastNotifiedFocusCommandFrame,
             targetFrame: targetFrame,
@@ -615,7 +621,9 @@ struct TimelineTrackpadView: View {
             trace,
             fields: [
                 "target_frame": .int(targetFrame),
-                "finished": .bool(finished)
+                "finished": .bool(finished),
+                "uses_fixed_center_presentation": .bool(usesFixedCenterPresentation),
+                "viewport_state_published": .bool(shouldWriteViewport)
             ]
         )
     }

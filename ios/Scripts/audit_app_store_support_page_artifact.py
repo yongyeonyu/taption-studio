@@ -13,7 +13,7 @@ import sys
 from typing import Any
 
 
-DEFAULT_PAGE_PATH = Path("docs/validation_evidence/taption_help_support_page_candidate_20260702.html")
+DEFAULT_PAGE_PATH = Path("ios/Reports/ValidationEvidence/taption_help_support_page_candidate_20260702.html")
 
 REQUIRED_TOKENS = [
     "Taption",

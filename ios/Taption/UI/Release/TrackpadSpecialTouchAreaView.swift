@@ -119,6 +119,7 @@ struct SegmentTextToolButton: View {
         ))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityLabel)
+        .accessibilityValue(title)
         .accessibilityIdentifier(accessibilityID)
     }
 }

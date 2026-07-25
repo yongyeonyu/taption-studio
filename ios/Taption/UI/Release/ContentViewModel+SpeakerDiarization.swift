@@ -337,6 +337,31 @@ extension ContentViewModel {
         requestID: UUID
     ) {
         let before = subtitles
+        guard SpeakerDiarizationResultCommitPolicy.shouldApply(result) else {
+            speakerDiarizationTask = nil
+            speakerDiarizationRequestID = nil
+            speakerDiarizationProgress = nil
+            statusMessage = AppUIStrings.speakerRecognitionIndeterminateMessage
+            var fields: [String: AutomationLogValue] = [
+                "request_id": .string(requestID.uuidString),
+                "source_name": .string(sourceName),
+                "cluster_score": .double(result.clusterScore),
+                "cluster_score_gate": .double(OnDeviceSpeakerDiarizer.minimumAcceptedClusterScore),
+                "analysis_window_count": .int(result.analyzedWindowCount),
+                "subtitle_window_count": .int(result.subtitleWindowCount),
+                "speech_window_count": .int(result.speechWindowCount),
+                "subtitle_count_unchanged": .bool(true),
+                "speaker_attributes_unchanged": .bool(true),
+                "learned_profiles_written": .bool(false),
+                "status": .string("indeterminate")
+            ]
+            for (clusterCount, score) in result.clusterScoreByCount {
+                fields["cluster_score_k\(clusterCount)"] = .double(score)
+            }
+            logAutomation("speaker_diarization_indeterminate", fields: fields)
+            ContinuedAnalysisTaskCoordinator.shared.finish(.speakerDiarization, success: true)
+            return
+        }
         let assembly = SpeakerDiarizationSubtitleAssembler.apply(
             assignments: result.assignments,
             to: before
@@ -399,6 +424,7 @@ extension ContentViewModel {
             "cluster_score_gate": .double(OnDeviceSpeakerDiarizer.minimumAcceptedClusterScore),
             "analyzed_subtitle_count": .int(result.analyzedSegmentCount),
             "analysis_window_count": .int(result.analyzedWindowCount),
+            "subtitle_window_count": .int(result.subtitleWindowCount),
             "speech_window_count": .int(result.speechWindowCount),
             "two_line_dialogue_count": .int(assembly.twoLineDialogueCount),
             "subtitle_count_before": .int(before.count),

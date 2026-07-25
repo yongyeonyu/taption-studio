@@ -220,6 +220,7 @@ extension EditorFrameLayout {
         // controls are overlays on its trailing edge, so no interior divider
         // or dead strip can appear between the pad and those controls.
         let touchpadMaxX: CGFloat = 50
+        let touchpadCenterX = (touchpadMinX + touchpadMaxX) / 2
         return [
             // The touchpad reaches the global-segment bottom. This removes the
             // dead strip above it while the centered transport remains an
@@ -243,8 +244,8 @@ extension EditorFrameLayout {
                 maxY: landscapeEditingSegmentStripTopY
             ),
             .mainPlayback: EditorFramePercentRect(
-                minX: -landscapeEditingMainPlaybackHalfWidth,
-                maxX: landscapeEditingMainPlaybackHalfWidth,
+                minX: touchpadCenterX - landscapeEditingMainPlaybackHalfWidth,
+                maxX: touchpadCenterX + landscapeEditingMainPlaybackHalfWidth,
                 minY: 0,
                 maxY: landscapeEditingMainPlaybackMaxY
             ),

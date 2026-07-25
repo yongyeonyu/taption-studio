@@ -67,7 +67,7 @@ REQUIRED_OPEN_SOURCE_NOTICE_TOKENS = [
 REQUIRED_APP_STORE_COPY_TOKENS = [
     "Paid upfront",
     "Data Not Collected",
-    "iPad only",
+    "iPad and iPhone",
     "on-device Auto Caption",
     "does not upload user media",
     "Privacy-Policy",
@@ -243,7 +243,7 @@ def audit(repo_root: Path, *, url_render_proof: Path | None = None) -> dict[str,
         repo_root
         / "ios/taption.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
     )
-    policy_path = repo_root / "ios/Taption/Core/Common/Monetization/MonetizationState.swift"
+    policy_path = repo_root / "ios/Taption/Core/Common/Monetization/ProductManager.swift"
 
     info_plist = load_plist(info_plist_path)
     project_text = read_text(project_path)

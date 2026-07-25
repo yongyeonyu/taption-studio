@@ -52,6 +52,7 @@ private struct EditorHardwareKeyboardObserverModifier: ViewModifier {
 struct EditorCanvasView: View {
     let playTimePublisher: PassthroughSubject<(currentTime: TimeInterval, currentFrame: Int), Never>
     let statusMessage: String
+    let subtitleSourceFilename: String
     let editorSubtitles: [SubtitleSegment]
     let editorPanelSubtitles: [SubtitleSegment]
     let timelineSubtitles: [SubtitleSegment]
@@ -115,6 +116,7 @@ struct EditorCanvasView: View {
     let onEditSubtitleText: (UUID, String) -> Void
     // Owner M: the trailing Bool requests a ripple ("move all subsequent") edit.
     let onEditSubtitleTiming: (UUID, String, String, Bool) -> Void
+    var onReorderSubtitleRow: (UUID, UUID) -> Bool = { _, _ in false }
     let onAddSubtitleRow: () -> Void
     let onDeleteSubtitleRow: (UUID) -> Void
     let onDeleteSilenceSegment: (SubtitleSegment) -> Void
@@ -221,6 +223,7 @@ struct EditorCanvasView: View {
     let onCloseVideo: () -> Void
     let onDeleteNLEClipFromVideoPlayer: () -> Void
     let onPausePlaybackForTimelineInteraction: () -> Void
+    let onPrepareTimelineNavigationMemorySnapshot: () -> Void
     let onTimelineInteractionAnchorFrame: () -> Int
     let onScrubWaveformToFrame: (Int, Bool, Bool) -> Void
     let onScrubTimelineNavigationToFrame: (Int, Bool, Bool, Bool, Bool, Bool) -> Void
@@ -355,6 +358,7 @@ struct EditorCanvasView: View {
     /// VideoPlayerPanelView's onCanvasControlsPresentationChanged callback,
     /// so the playhead widget overlay yields instead of covering the popover.
     @State var isVideoCanvasSettingsPopoverPresented = false
+    @State var videoCanvasSettingsInteractionFrame: CGRect?
     @State private var handledBetaDeviceTestEditModeProbeRequestID: UUID?
     @State private var handledBetaDeviceTestVideoInfoProbeRequestID: UUID?
     @State var isPlayheadMovementVisualActive = false
@@ -896,6 +900,7 @@ struct EditorCanvasView: View {
                 }
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
+            .coordinateSpace(name: EditorCanvasRootCoordinateSpace.name)
             .background(chromeStyle.appBackground)
             .overlay(alignment: .top) {
                 Rectangle()
@@ -933,6 +938,27 @@ struct EditorCanvasView: View {
             }
             .overlay {
                 outsideEditorPanelDismissOverlay(subtitleSegmentsWidgetFrame: activeSubtitleSegmentsWidgetFrame)
+            }
+            .overlay {
+                if isVideoCanvasSettingsPopoverPresented,
+                   let videoCanvasSettingsInteractionFrame {
+                    outsideRectDismissOverlay(
+                        excludedRect: videoCanvasSettingsInteractionFrame.insetBy(
+                            dx: -4,
+                            dy: -4
+                        )
+                    ) {
+                        NotificationCenter.default.post(
+                            name: .taptionDismissVideoCanvasControls,
+                            object: nil
+                        )
+                    }
+                }
+            }
+            .onPreferenceChange(
+                VideoCanvasControlsInteractionFramePreferenceKey.self
+            ) { frame in
+                videoCanvasSettingsInteractionFrame = frame
             }
             .background {
                 Color.clear

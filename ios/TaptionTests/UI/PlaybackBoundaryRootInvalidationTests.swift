@@ -87,4 +87,60 @@ struct PlaybackBoundaryRootInvalidationTests {
             #expect(model.playbackVisualActiveSubtitleID == nil)
         }
     }
+
+    @Test func timelineScrubBoundaryUsesLeafBusAndCommitsSelectionOnRelease() {
+        let model = ContentViewModel(previewMode: false)
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "timeline-scrub-boundary.mp4"
+        )
+        model.silentVideoState = model.videoState
+        let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
+        let second = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Second")
+        model.subtitles = [first, second]
+        model.selectedSubtitleID = first.id
+        _ = model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 15)
+
+        var rootInvalidations = 0
+        var transactions: [PlaybackActiveSubtitleVisualTransaction] = []
+        let rootCancellable = model.objectWillChange.sink { rootInvalidations += 1 }
+        let busCancellable = PlaybackActiveSubtitleVisualTransactionBus.publisher
+            .filter { $0.sourceName == "timeline-scrub-boundary.mp4" }
+            .sink { transactions.append($0) }
+
+        model.scrubTimelineNavigation(
+            toFrame: 75,
+            finished: false,
+            bypassesVADSnapping: true
+        )
+
+        withExtendedLifetime((rootCancellable, busCancellable)) {
+            #expect(rootInvalidations == 0)
+            #expect(model.selectedSubtitleID == first.id)
+            // Paused root state stays anchored to the committed selection;
+            // every visible current-subtitle surface follows the leaf bus.
+            #expect(model.activeSubtitleID == first.id)
+            #expect(transactions.count == 1)
+            #expect(transactions[0].presentationSource == .timelineTrackpad)
+            #expect(!transactions[0].isFinal)
+            #expect(transactions[0].activeSubtitleID == second.id)
+            #expect(transactions[0].activeSubtitleText == "Second")
+        }
+
+        model.scrubTimelineNavigation(
+            toFrame: 75,
+            finished: true,
+            bypassesVADSnapping: true
+        )
+
+        #expect(model.selectedSubtitleID == second.id)
+        #expect(transactions.last?.presentationSource == .timelineTrackpad)
+        #expect(transactions.last?.isFinal == true)
+        #expect(transactions.last?.activeSubtitleID == second.id)
+    }
 }

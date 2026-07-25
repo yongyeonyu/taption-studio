@@ -18,7 +18,7 @@ import sys
 from typing import Any
 
 
-DEFAULT_EVIDENCE_FILE = Path("docs/validation_evidence/software_codec_release_gate.json")
+DEFAULT_EVIDENCE_FILE = Path("ios/Reports/ValidationEvidence/software_codec_release_gate.json")
 EXPECTED_EVIDENCE_SCHEMA_VERSION = 1
 EXPECTED_RUNTIME_ID = (
     "dav1d-1.5.2+libwebm-1.0.0.32+libvpx-1.15.2+"

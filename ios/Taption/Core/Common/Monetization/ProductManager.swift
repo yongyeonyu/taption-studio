@@ -1,5 +1,13 @@
 import Foundation
 
+enum PaidPublicReleasePolicy {
+    nonisolated static let isPaidUpfrontApp = true
+    nonisolated static let includesOnDeviceRecognition = true
+    nonisolated static let releaseAllowsAdSurfaces = false
+    nonisolated static let releaseAllowsRemoveAdsProductSurface = false
+    nonisolated static let releaseAllowsAdConsentSurfaces = false
+}
+
 enum ProductFeature: String, CaseIterable, Sendable {
     case internalSettings = "internal_settings"
     case voiceTools = "voice_tools"

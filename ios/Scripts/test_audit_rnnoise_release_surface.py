@@ -70,7 +70,7 @@ class RNNoiseReleaseSurfaceAuditTests(unittest.TestCase):
         if write_acceptance_evidence:
             evidence_path = (
                 root
-                / "docs/validation_evidence/rnnoise_source_model_acceptance_20260702.json"
+                / "ios/Reports/ValidationEvidence/rnnoise_source_model_acceptance_20260702.json"
             )
             evidence_path.parent.mkdir(parents=True, exist_ok=True)
             evidence_path.write_text(
@@ -195,7 +195,7 @@ class RNNoiseReleaseSurfaceAuditTests(unittest.TestCase):
         result = json.loads(completed.stdout)
         self.assertFalse(result["gates"]["rnnoise_acceptance_evidence_blocked"])
 
-    def test_missing_acceptance_evidence_fails_closed(self) -> None:
+    def test_missing_generated_acceptance_evidence_carries_no_release_approval(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             self.write_fixture_repo(root, write_acceptance_evidence=False)
@@ -204,7 +204,8 @@ class RNNoiseReleaseSurfaceAuditTests(unittest.TestCase):
 
         self.assertEqual(completed.returncode, 5)
         result = json.loads(completed.stdout)
-        self.assertFalse(result["gates"]["rnnoise_acceptance_evidence_blocked"])
+        self.assertTrue(result["gates"]["rnnoise_acceptance_evidence_blocked"])
+        self.assertEqual(result["facts"]["acceptance_evidence_files"], [])
 
     def test_leaked_token_still_fails_with_blocked_evidence(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

@@ -120,6 +120,7 @@ extension EditorCanvasView {
 
     func handleTimelineUserNavigationStarted(cancelsPendingTextEditingTransfer: Bool) {
         let _ = logKeyboardLifecycleFunction()
+        onPrepareTimelineNavigationMemorySnapshot()
         if playbackClockIsPlaying {
             onPausePlaybackForTimelineInteraction()
         }
@@ -1064,20 +1065,9 @@ extension EditorCanvasView {
             .flatMap { abs($0.frame - frame) <= playheadKnobMarkerTolerance ? $0 : nil }
     }
 
-    /// Adds a marker at the captured playhead frame, or removes the one already
-    /// there (a toggle), then dismisses the popup.
-    func togglePlayheadKnobMarker() {
-        guard let frame = playheadKnobActionFrame else { return }
-        if let existing = playheadKnobMarkerAtFrame {
-            onRemoveTimelineMarker(existing.id)
-        } else {
-            onAddMarkerAtFrame(frame)
-        }
-        playheadKnobActionFrame = nil
-    }
-
-    /// Opens the memo editor for the marker at the playhead, creating one first
-    /// if none exists, then dismisses the popup.
+    /// The knob has one marker action: create the marker when needed and open
+    /// its chapter/memo editor. Deletion remains on the marker itself (ruler
+    /// hold / subtitle-row context), so "marker" and "memo" can never diverge.
     func editPlayheadKnobMarkerMemo() {
         guard let frame = playheadKnobActionFrame else { return }
         if let existing = playheadKnobMarkerAtFrame {

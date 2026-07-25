@@ -14,8 +14,8 @@ from typing import Any
 
 
 COPY_SOURCE = Path("ios/Taption/Core/Common/AppStore/AppStoreProductPageCopy.swift")
-DEFAULT_ACCOUNT_PROBE = Path("docs/validation_evidence/app_store_connect_account_probe_20260703.json")
-DEFAULT_OUTPUT = Path("docs/validation_evidence/app_store_text_submission_packet_20260712.json")
+DEFAULT_ACCOUNT_PROBE = Path("ios/Reports/ValidationEvidence/app_store_connect_account_probe_20260703.json")
+DEFAULT_OUTPUT = Path("ios/Reports/ValidationEvidence/app_store_text_submission_packet_20260712.json")
 DEFAULT_SCREENSHOT_ROOT = Path("ios/Reports/AppStoreScreenshots")
 PROJECT_FILE = Path("ios/taption.xcodeproj/project.pbxproj")
 
@@ -49,18 +49,18 @@ LIMIT_FIELDS = {
 
 REQUIRED_DESCRIPTION_TOKENS = [
     "SRT",
-    "iPad",
-    "portrait integrated edit mode",
+    "iPad and iPhone",
+    "integrated edit mode",
     "on-device Auto Caption",
     "paid upfront app",
-    "does not show banner",
+    "no ads",
     "on device",
 ]
 
 REQUIRED_REVIEW_NOTE_TOKENS = [
-    "iPad only",
+    "iPad and iPhone",
     "paid upfront",
-    "suppresses banner",
+    "no in-app purchases",
     "local ML resource files",
     "not executable code",
     "does not upload user media",
@@ -209,7 +209,7 @@ def make_packet(
         if token not in review_text
     ]
     forbidden_public_claims = [
-        token for token in ["iPhone", "Remove Ads", "ad-supported"]
+        token for token in ["Remove Ads", "ad-supported"]
         if token in description or token in review_text
     ]
     screenshot_files_present = len(screenshots) >= len(screenshot_captions)

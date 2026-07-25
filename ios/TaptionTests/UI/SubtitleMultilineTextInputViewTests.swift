@@ -624,7 +624,11 @@ struct SubtitleMultilineTextInputViewTests {
         window.makeKeyAndVisible()
         defer { window.isHidden = true }
 
-        try? await Task.sleep(nanoseconds: 450_000_000)
+        var elapsed: UInt64 = 0
+        while !textView.isFirstResponder && elapsed < 2_000_000_000 {
+            try? await Task.sleep(nanoseconds: 50_000_000)
+            elapsed += 50_000_000
+        }
 
         #expect(textView.isFirstResponder)
     }

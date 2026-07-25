@@ -1,5 +1,82 @@
 import Foundation
 
+/// Reorders one subtitle row while keeping the row's content, speaker
+/// attribution and frame duration together. Only the affected span is
+/// retimed: the original frame gaps between positions are retained and the
+/// resulting span keeps the same outer frame bounds.
+nonisolated enum SubtitleEditorRowReorderPolicy {
+    struct Resolution: Equatable, Sendable {
+        let subtitles: [SubtitleSegment]
+        let affectedRange: Range<Int>
+    }
+
+    static func resolve(
+        subtitles source: [SubtitleSegment],
+        movingID: UUID,
+        targetID: UUID,
+        fps: Double
+    ) -> Resolution? {
+        guard movingID != targetID,
+              let sourceIndex = source.firstIndex(where: { $0.id == movingID && !$0.isGap }),
+              let targetIndex = source.firstIndex(where: { $0.id == targetID && !$0.isGap })
+        else {
+            return nil
+        }
+
+        let lowerBound = min(sourceIndex, targetIndex)
+        let upperBound = max(sourceIndex, targetIndex)
+        let affectedRange = lowerBound..<(upperBound + 1)
+        let originalSlice = Array(source[affectedRange])
+        guard originalSlice.allSatisfy({ !$0.isGap }) else {
+            return nil
+        }
+
+        let frameRangesByID = Dictionary(uniqueKeysWithValues: originalSlice.map { segment in
+            (
+                segment.id,
+                FrameClockSync.segmentFrameRange(for: segment, fps: fps)
+            )
+        })
+        let positionalGaps = zip(originalSlice, originalSlice.dropFirst()).map { previous, next in
+            let previousRange = frameRangesByID[previous.id]!
+            let nextRange = frameRangesByID[next.id]!
+            return nextRange.lowerBound - previousRange.upperBound
+        }
+
+        var reordered = source
+        let moving = reordered.remove(at: sourceIndex)
+        reordered.insert(moving, at: targetIndex)
+
+        var cursor = frameRangesByID[originalSlice[0].id]!.lowerBound
+        var previousStart = cursor
+        for offset in affectedRange {
+            if offset > lowerBound {
+                let requestedStart = cursor + positionalGaps[offset - lowerBound - 1]
+                // Pathological nested overlaps can make a positional negative
+                // gap larger than the newly preceding row. Keep array order
+                // deterministic without hiding ordinary overlap warnings.
+                cursor = max(previousStart, requestedStart)
+            }
+            let segment = reordered[offset]
+            guard let originalRange = frameRangesByID[segment.id] else {
+                return nil
+            }
+            let durationFrames = max(1, originalRange.upperBound - originalRange.lowerBound)
+            let startFrame = max(0, cursor)
+            let endFrame = startFrame + durationFrames
+            reordered[offset] = segment.updatingTiming(
+                startFrame: startFrame,
+                endFrame: endFrame,
+                fps: fps
+            )
+            previousStart = startFrame
+            cursor = endFrame
+        }
+
+        return Resolution(subtitles: reordered, affectedRange: affectedRange)
+    }
+}
+
 // MARK: - Subtitle Segment Edit Extension
 extension ContentViewModel {
     func presentSubtitleWarningDetails(
@@ -24,6 +101,40 @@ extension ContentViewModel {
                 "status": .string("ok")
             ]
         )
+    }
+
+    @discardableResult
+    func reorderSubtitleEditorRow(movingID: UUID, targetID: UUID) -> Bool {
+        let before = subtitles
+        guard let resolution = SubtitleEditorRowReorderPolicy.resolve(
+            subtitles: before,
+            movingID: movingID,
+            targetID: targetID,
+            fps: canvasVideoState.normalizedFPS
+        ), resolution.subtitles != before else {
+            return false
+        }
+
+        subtitles = resolution.subtitles
+        selectedSubtitleID = movingID
+        registerSubtitleEdit(
+            before: before,
+            beforeRange: resolution.affectedRange,
+            afterRange: resolution.affectedRange
+        )
+        markWhisperProgressiveInteractiveEditActive()
+        statusMessage = AppUIStrings.subtitleRowReorderedMessage
+        logAutomation(
+            "subtitle_editor_row_reordered",
+            fields: [
+                "moving_segment_id": .string(movingID.uuidString),
+                "target_segment_id": .string(targetID.uuidString),
+                "affected_lower_index": .int(resolution.affectedRange.lowerBound),
+                "affected_upper_index": .int(resolution.affectedRange.upperBound),
+                "status": .string("ok")
+            ]
+        )
+        return true
     }
 
     func updateSubtitleText(for segmentID: UUID, to newText: String) {
@@ -180,8 +291,9 @@ extension ContentViewModel {
         movesFollowingSegments: Bool = false
     ) {
         guard let current = subtitle(for: segmentID) else { return }
-        guard let newStart = SubtitleTimeEditing.parse(startText),
-              let newEnd = SubtitleTimeEditing.parse(endText) else {
+        let fps = videoState.normalizedFPS
+        guard let newStart = SubtitleTimeEditing.parse(startText, fps: fps),
+              let newEnd = SubtitleTimeEditing.parse(endText, fps: fps) else {
             statusMessage = AppUIStrings.subtitleTimingUpdateFailedMessage
             logAutomation(
                 "subtitle_timing_update_failed",
@@ -230,7 +342,6 @@ extension ContentViewModel {
         // Snap the parsed (centisecond-grid) edges onto the clip frame grid and
         // commit via the frame-native seam, which also enforces the >= 1 frame
         // minimum duration.
-        let fps = canvasVideoState.normalizedFPS
         let startFrame = FrameClockSync.frame(for: newStart, fps: fps, mode: .nearest)
         let endFrame = FrameClockSync.frame(for: newEnd, fps: fps, mode: .nearest)
 

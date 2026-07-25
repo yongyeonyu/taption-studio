@@ -96,6 +96,18 @@ nonisolated enum TimelineTrackpadGesturePolicy {
         finished || lastNotifiedFrame != targetFrame
     }
 
+    /// Fixed-center navigation presents every intermediate frame through the
+    /// retained render spine. Publishing `TimelineViewportState` for the same
+    /// frame would invalidate every SwiftUI timeline lane at digitizer cadence.
+    /// Persist the viewport once on release; the legacy moving-playhead route
+    /// still needs its viewport write on every distinct frame.
+    static func shouldPublishViewportStateForTrackpadFocusFrame(
+        usesFixedCenterPresentation: Bool,
+        finished: Bool
+    ) -> Bool {
+        finished || !usesFixedCenterPresentation
+    }
+
     static func shouldNotifyCommandForTrackpadFocusFrame(
         lastNotifiedFrame: Int?,
         targetFrame: Int,

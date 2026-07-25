@@ -86,7 +86,7 @@ class AppStoreConnectAccountProbeAuditTests(unittest.TestCase):
                 f"Failed to get App Store Text for appleID 6776651515, version {version} and iOS App. "
                 "Verify that App Store Text for this version has been created.",
             )
-        proof = root / "docs/validation_evidence/account_probe.json"
+        proof = root / "ios/Reports/ValidationEvidence/account_probe.json"
         fields = {
             "metadata_verified": all_fields,
             "privacy_answers_verified": all_fields,
@@ -128,7 +128,7 @@ class AppStoreConnectAccountProbeAuditTests(unittest.TestCase):
         )
         return proof
 
-    def test_checked_in_probe_fails_closed_after_project_version_advances(self) -> None:
+    def test_missing_generated_probe_fails_closed_without_crashing(self) -> None:
         completed = run_audit(Path(__file__).resolve().parents[2])
 
         self.assertEqual(completed.returncode, 5, completed.stderr + completed.stdout)
@@ -136,8 +136,10 @@ class AppStoreConnectAccountProbeAuditTests(unittest.TestCase):
         self.assertEqual(payload["status"], "fail")
         self.assertFalse(payload["safely_blocked"])
         self.assertFalse(payload["gates"]["proof_matches_current_version_target"])
-        self.assertNotEqual(payload["facts"]["version"], payload["facts"]["current_version"])
-        self.assertNotEqual(payload["facts"]["build"], payload["facts"]["current_build"])
+        self.assertFalse(payload["facts"]["version"])
+        self.assertFalse(payload["facts"]["build"])
+        self.assertNotEqual(payload["facts"]["current_version"], "")
+        self.assertNotEqual(payload["facts"]["current_build"], "")
         self.assertIn(
             "proof_matches_current_version_target",
             {finding["gate"] for finding in payload["findings"]},

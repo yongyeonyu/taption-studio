@@ -336,6 +336,14 @@ func resolvePlayheadSliceTargets(
         .targets(playheadFrame: playheadFrame)
 }
 
+private struct CutBoundaryDeletePriorityTarget: Identifiable {
+    let seamFrame: Int
+    let center: CGPoint
+    let exclusionRect: CGRect
+
+    var id: Int { seamFrame }
+}
+
 struct TimelinePlayheadOverlayView: View {
     let playheadBridge: TimelinePlayheadBridge
     let waveformWidgetFrame: CGRect
@@ -633,68 +641,89 @@ struct TimelinePlayheadOverlayView: View {
             in: nleTimelineClips,
             timelineFPS: videoState.normalizedFPS
         )
-        PlayheadInteractiveSliceOverlay(
-            xPosition: positionBridge.xPosition,
-            ovalHandleVisualState: currentPlayheadVisualState,
-            ovalHandleCenterY: layout.ovalHandleCenterY,
-            ovalHandleTouchHeight: layout.ovalHandleTouchHeight,
-            gripRestingCenterY: layout.gripRestingCenterY,
-            clipTopY: layout.clipTopY,
-            clipBottomY: layout.clipBottomY,
-            segmentTopY: layout.segmentTopY,
-            segmentKnobCenterY: layout.segmentKnobCenterY,
-            segmentBlockHeight: layout.segmentBlockHeight,
-            subtitleBottomY: layout.subtitleBottomY,
-            externalSliceDragOffsetY: geometricTrackpadSliceOffsetY(layout: layout),
-            playheadScrubLayout: playheadScrubLayout,
-            timelineTotalFrames: timelineTotalFrames,
-            editTarget: sliceEditTarget,
-            target: targets?.slice,
-            silenceTarget: targets?.silence,
-            clipTarget: clipTarget,
-            beanAnchor: beanAnchor,
-            isPlaying: isPlaying,
-            // Owner regression (07-25): the exact-seam playhead (boundary jump)
-            // must keep the upward raise live so the boundary delete can arm —
-            // see `PlayheadClipSliceAvailabilityPolicy`.
-            allowsClipActions: PlayheadClipSliceAvailabilityPolicy.allowsClipActions(
-                hasSplittableClipTarget: clipTarget != nil,
-                hasClipStrictlyUnderPlayhead: hasClipUnderPlayhead(playheadFrame: positionFrame),
-                joinableBoundaryFrame: joinableBoundaryTarget?.boundaryFrame,
-                playheadFrame: positionFrame
-            ),
-            allowsClipBoundaryDelete: joinableBoundaryTarget != nil,
-            allowsSubtitleActions: targets?.slice != nil || targets?.silence != nil,
-            onBeginSliceDrag: onBeginSliceDrag,
-            onSliceDragActivityChanged: onSliceDragActivityChanged,
-            onBeginPlayheadScrub: onBeginPlayheadScrub,
-            onPlayheadScrubActivityChanged: onPlayheadScrubActivityChanged,
-            onScrubPlayheadFrame: onScrubPlayheadFrame,
-            onCommitSlice: { target in
-                requestSubtitleSplit(target.segmentID, target.splitFrame)
-            },
-            onCommitSilenceAdd: { silenceTarget in
-                requestSilencePlayheadAdd(silenceTarget.silenceSegment, silenceTarget.playheadFrame)
-            },
-            onCommitClipSlice: { target in
-                requestNLEClipSplit(target.clipID, target.splitFrame)
-            },
-            onCommitClipBoundaryDelete: {
-                requestNLEClipBoundaryDelete(positionFrame)
-            },
-            onCommitSubtitleDelete: { segmentID in
-                requestSubtitleDelete(segmentID)
-            },
-            onCommitSilenceDelete: { silenceTarget in
-                requestSilenceDelete(silenceTarget.silenceSegment)
-            },
-            onSliceDragOffsetChanged: onSliceDragOffsetChanged,
-            onKnobLongPress: onPlayheadKnobLongPress,
-            touchExclusionRects: cutBoundaryDeleteTouchExclusionRects(
-                playheadX: positionBridge.xPosition,
-                layout: layout
-            )
+        let priorityBoundaryTargets = cutBoundaryDeletePriorityTargets(
+            playheadX: positionBridge.xPosition,
+            layout: layout
         )
+        ZStack(alignment: .topLeading) {
+            PlayheadInteractiveSliceOverlay(
+                xPosition: positionBridge.xPosition,
+                ovalHandleVisualState: currentPlayheadVisualState,
+                ovalHandleCenterY: layout.ovalHandleCenterY,
+                ovalHandleTouchHeight: layout.ovalHandleTouchHeight,
+                gripRestingCenterY: layout.gripRestingCenterY,
+                clipTopY: layout.clipTopY,
+                clipBottomY: layout.clipBottomY,
+                segmentTopY: layout.segmentTopY,
+                segmentKnobCenterY: layout.segmentKnobCenterY,
+                segmentBlockHeight: layout.segmentBlockHeight,
+                subtitleBottomY: layout.subtitleBottomY,
+                externalSliceDragOffsetY: geometricTrackpadSliceOffsetY(layout: layout),
+                playheadScrubLayout: playheadScrubLayout,
+                timelineTotalFrames: timelineTotalFrames,
+                editTarget: sliceEditTarget,
+                target: targets?.slice,
+                silenceTarget: targets?.silence,
+                clipTarget: clipTarget,
+                beanAnchor: beanAnchor,
+                isPlaying: isPlaying,
+                // Owner regression (07-25): the exact-seam playhead (boundary jump)
+                // must keep the upward raise live so the boundary delete can arm —
+                // see `PlayheadClipSliceAvailabilityPolicy`.
+                allowsClipActions: PlayheadClipSliceAvailabilityPolicy.allowsClipActions(
+                    hasSplittableClipTarget: clipTarget != nil,
+                    hasClipStrictlyUnderPlayhead: hasClipUnderPlayhead(playheadFrame: positionFrame),
+                    joinableBoundaryFrame: joinableBoundaryTarget?.boundaryFrame,
+                    playheadFrame: positionFrame
+                ),
+                allowsClipBoundaryDelete: joinableBoundaryTarget != nil,
+                allowsSubtitleActions: targets?.slice != nil || targets?.silence != nil,
+                onBeginSliceDrag: onBeginSliceDrag,
+                onSliceDragActivityChanged: onSliceDragActivityChanged,
+                onBeginPlayheadScrub: onBeginPlayheadScrub,
+                onPlayheadScrubActivityChanged: onPlayheadScrubActivityChanged,
+                onScrubPlayheadFrame: onScrubPlayheadFrame,
+                onCommitSlice: { target in
+                    requestSubtitleSplit(target.segmentID, target.splitFrame)
+                },
+                onCommitSilenceAdd: { silenceTarget in
+                    requestSilencePlayheadAdd(
+                        silenceTarget.silenceSegment,
+                        silenceTarget.playheadFrame
+                    )
+                },
+                onCommitClipSlice: { target in
+                    requestNLEClipSplit(target.clipID, target.splitFrame)
+                },
+                onCommitClipBoundaryDelete: {
+                    requestNLEClipBoundaryDelete(positionFrame)
+                },
+                onCommitSubtitleDelete: { segmentID in
+                    requestSubtitleDelete(segmentID)
+                },
+                onCommitSilenceDelete: { silenceTarget in
+                    requestSilenceDelete(silenceTarget.silenceSegment)
+                },
+                onSliceDragOffsetChanged: onSliceDragOffsetChanged,
+                onKnobLongPress: onPlayheadKnobLongPress,
+                touchExclusionRects: priorityBoundaryTargets.map(\.exclusionRect)
+            )
+
+            // The regular clip-rail ✕ remains the source of truth everywhere
+            // else. Only a seam close enough to collide with the fixed
+            // playhead gets this exact visual copy above it, so the ✕ both
+            // paints and receives the tap before the handle without mounting
+            // one extra overlay node per clip.
+            ForEach(priorityBoundaryTargets) { target in
+                NLEClipCutBoundaryDeleteControl(
+                    seamFrame: target.seamFrame,
+                    action: requestNLEClipBoundaryDelete
+                )
+                .position(target.center)
+                .accessibilityHidden(true)
+                .zIndex(100)
+            }
+        }
     }
 
     /// Owner (07-25, "경계 사이 X를 눌러 합치기가 ... 플레이헤드가 있으면 안
@@ -705,10 +734,10 @@ struct TimelinePlayheadOverlayView: View {
     /// gesture everywhere else is untouched. Only merge-eligible seams
     /// (exact same-source continuation) qualify — mirroring where the ✕
     /// actually renders.
-    private func cutBoundaryDeleteTouchExclusionRects(
+    private func cutBoundaryDeletePriorityTargets(
         playheadX: CGFloat,
         layout: PlayheadInteractiveSliceLayout
-    ) -> [CGRect] {
+    ) -> [CutBoundaryDeletePriorityTarget] {
         guard !nleTimelineClips.isEmpty else { return [] }
         let handleHalfWidth = CGFloat(
             PlayheadVisualState.subtitleTrackHandleTouchTargetSize
@@ -724,11 +753,20 @@ struct TimelinePlayheadOverlayView: View {
                         totalFrames: timelineTotalFrames
                     )
                 guard abs(seamX - playheadX) <= reach else { return nil }
-                return NLEClipCutBoundaryMergeDisplayPolicy
-                    .deleteControlExclusionRect(
-                        seamCenterX: seamX,
-                        clipRailTopY: layout.clipTopY
-                    )
+                return CutBoundaryDeletePriorityTarget(
+                    seamFrame: seamFrame,
+                    center: CGPoint(
+                        x: seamX,
+                        y: layout.clipTopY
+                            + NLEClipCutBoundaryMergeDisplayPolicy
+                                .deleteControlCenterYOffset
+                    ),
+                    exclusionRect: NLEClipCutBoundaryMergeDisplayPolicy
+                        .deleteControlExclusionRect(
+                            seamCenterX: seamX,
+                            clipRailTopY: layout.clipTopY
+                        )
+                )
             }
     }
 
@@ -928,8 +966,12 @@ private struct TimelinePlayheadLocalizedUnifiedOverlayView: View {
             onTapTimeFrame: onTapTimeFrame
         )
         .onReceive(PlaybackActiveSubtitleVisualTransactionBus.publisher) { transaction in
-            guard isPlaying,
-                  transaction.sourceName == sourceName else {
+            guard transaction.sourceName == sourceName else { return }
+            if transaction.presentationSource == .playback {
+                guard isPlaying else { return }
+            }
+            if transaction.presentationSource.isTimelineScrub, transaction.isFinal {
+                localizedActiveSubtitleText = nil
                 return
             }
             if localizedActiveSubtitleText != transaction.activeSubtitleText {

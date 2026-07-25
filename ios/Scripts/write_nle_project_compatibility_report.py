@@ -21,7 +21,7 @@ import xml.etree.ElementTree as ET
 from typing import Any
 
 
-DEFAULT_OUTPUT = Path("docs/validation_evidence/nle_project_compatibility_report_20260704.json")
+DEFAULT_OUTPUT = Path("ios/Reports/ValidationEvidence/nle_project_compatibility_report_20260704.json")
 
 
 def canonical_json(value: Any) -> bytes:

@@ -62,7 +62,7 @@ extension ContentViewModelTests {
         #expect(model.activeSubtitleText == "First")
     }
 
-    @Test func globalCanvasTimelineNavigationKeepsSubtitleEditorFocusSynced() {
+    @Test func timelineNavigationKeepsRootSelectionStableUntilRelease() {
         let model = ContentViewModel(previewMode: false)
         let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
         let second = SubtitleSegment(index: 2, start: 4, end: 5, text: "Second")
@@ -81,7 +81,7 @@ extension ContentViewModelTests {
 
         #expect(model.videoState.currentFrame == 0)
         #expect(model.silentVideoState.currentFrame == 135)
-        #expect(model.selectedSubtitleID == second.id)
+        #expect(model.selectedSubtitleID == nil)
         #expect(model.activeSubtitleID == second.id)
 
         let expectedGapID = model.timelineSubtitles.first { segment in

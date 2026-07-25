@@ -615,6 +615,32 @@
       "zho": "N/A"
     },
     {
+      "variable": "playheadKnobAddMarkerMemoTitle",
+      "source": "Add Marker & Memo",
+      "eng": "Add Marker & Memo",
+      "kor": "마커 및 메모 추가",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "playheadKnobEditMarkerMemoTitle",
+      "source": "Edit Marker & Memo",
+      "eng": "Edit Marker & Memo",
+      "kor": "마커 및 메모 편집",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "playheadKnobMemoTitle",
       "source": "Memo",
       "eng": "Memo",

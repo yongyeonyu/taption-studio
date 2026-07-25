@@ -213,8 +213,6 @@ struct PadBottomMenuBarView: View {
             Button(uiText(AppUIStrings.projectMenuExport)) { onPresentProjectExport() }
             Button(uiText(AppUIStrings.projectMenuImport)) { onImportProjectFile() }
             Button(uiText(AppUIStrings.projectMenuOpen)) { onOpenProjectFile() }
-            Divider()
-            Button(uiText(AppUIStrings.projectMenuCancel), role: .cancel) {}
         } label: {
             BottomMenuTextLabel(
                 title: uiText(AppUIStrings.projectMenuTitle),

@@ -373,6 +373,7 @@ struct TimelineInteractionCallbacks {
     let onBeginSubtitleSegmentMove: (UUID) -> Void
     let onFinishSubtitleSegmentMove: (UUID, Int) -> Void
     let onAssignNextSpeaker: (UUID) -> Void
+    let onJumpToTimelineMarker: (TimelineMarker) -> Void
     let onScrubToFrame: (Int, Bool) -> Void
     let onTogglePlaybackNormal: () -> Void
     let onTogglePlaybackEditing: () -> Void

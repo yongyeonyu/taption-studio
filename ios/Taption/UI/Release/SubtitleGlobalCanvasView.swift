@@ -1,6 +1,44 @@
 import Combine
 import SwiftUI
 
+nonisolated enum SubtitleGlobalCanvasMarkerHitPolicy {
+    static let horizontalHitRadius: CGFloat = 18
+
+    static func markerBandHeight(canvasHeight: CGFloat) -> CGFloat {
+        max(12, min(18, canvasHeight * 0.3))
+    }
+
+    static func marker(
+        at location: CGPoint,
+        canvasSize: CGSize,
+        totalFrames: Int,
+        markers: [TimelineMarker]
+    ) -> TimelineMarker? {
+        guard canvasSize.width > 0,
+              totalFrames > 0,
+              location.y <= markerBandHeight(canvasHeight: canvasSize.height) + 3
+        else {
+            return nil
+        }
+        let transform = TimelineFrameXTransform(
+            contentWidth: canvasSize.width,
+            totalFrames: totalFrames
+        )
+        let eligibleMarkers = markers.filter {
+            $0.frame >= 0 && $0.frame <= totalFrames
+        }
+        guard let nearest = eligibleMarkers.min(by: {
+                abs(transform.contentX(forFrame: $0.frame) - location.x)
+                    < abs(transform.contentX(forFrame: $1.frame) - location.x)
+            })
+        else {
+            return nil
+        }
+        let markerX = transform.contentX(forFrame: nearest.frame)
+        return abs(markerX - location.x) <= horizontalHitRadius ? nearest : nil
+    }
+}
+
 struct SubtitleGlobalCanvasView: View, Equatable {
     let subtitles: [SubtitleSegment]
     let subtitlesRevision: Int
@@ -17,6 +55,7 @@ struct SubtitleGlobalCanvasView: View, Equatable {
     var nleTimelineClips: [AISSProjectMappedClip] = []
     var selectedNLEClipID: String?
     var timelineMarkers: [TimelineMarker] = []
+    var onMarkerTap: (TimelineMarker) -> Void = { _ in }
     var showsPlayheadIndicator = true
     var prefersHighPriorityScrubGesture = true
     let onUserNavigationStarted: () -> Void
@@ -102,7 +141,7 @@ struct SubtitleGlobalCanvasView: View, Equatable {
             .modifier(
                 GlobalCanvasScrubGestureModifier(
                     scrubGesture: scrubGesture(snapshot: snapshot, width: size.width),
-                    tapGesture: tapGesture(snapshot: snapshot, width: size.width),
+                    tapGesture: tapGesture(snapshot: snapshot, size: size),
                     prefersHighPriorityGesture: prefersHighPriorityScrubGesture
                 )
             )
@@ -232,16 +271,25 @@ struct SubtitleGlobalCanvasView: View, Equatable {
 
     private func tapGesture(
         snapshot: SubtitleGlobalCanvasSnapshot,
-        width: CGFloat
+        size: CGSize
     ) -> AnyGesture<SpatialTapGesture.Value> {
         AnyGesture(
             SpatialTapGesture(coordinateSpace: .local)
                 .onEnded { value in
                     onUserNavigationStarted()
+                    if let marker = SubtitleGlobalCanvasMarkerHitPolicy.marker(
+                        at: value.location,
+                        canvasSize: size,
+                        totalFrames: snapshot.totalFrames,
+                        markers: timelineMarkers
+                    ) {
+                        onMarkerTap(marker)
+                        return
+                    }
                     navigate(
                         toViewportX: value.location.x,
                         snapshot: snapshot,
-                        width: width,
+                        width: size.width,
                         finished: true
                     )
                 }
@@ -272,7 +320,9 @@ struct SubtitleGlobalCanvasView: View, Equatable {
     private func draw(snapshot: SubtitleGlobalCanvasSnapshot, in rect: CGRect, context: GraphicsContext) {
         guard rect.width > 0, rect.height > 0 else { return }
 
-        let markerHeight = max(12, min(18, rect.height * 0.3))
+        let markerHeight = SubtitleGlobalCanvasMarkerHitPolicy.markerBandHeight(
+            canvasHeight: rect.height
+        )
         let laneTop = rect.minY + markerHeight + 1
         let laneHeight = max(1, (rect.height - markerHeight - 3) / 2)
         let silenceRect = CGRect(x: rect.minX, y: laneTop, width: rect.width, height: laneHeight)

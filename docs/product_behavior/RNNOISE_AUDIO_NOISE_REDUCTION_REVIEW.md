@@ -72,7 +72,7 @@
   Review explicitly accepts the model license surface. Pinning checksum and byte
   count alone is not release approval.
 - License-file review status is pinned in
-  `docs/validation_evidence/rnnoise_source_model_acceptance_20260702.json`:
+  `ios/Reports/ValidationEvidence/rnnoise_source_model_acceptance_20260702.json`:
   the reviewed model tarball license-file check is complete, no separate model
   license file is present, and model license acceptance remains
   `blocked_missing_separate_license`.
@@ -177,7 +177,7 @@
   `pcm_s16le` encoding, input/output sample counts, duration, frame/tail counts,
   and byte count, so the shared clip-audio cache handoff shape is now pinned.
 - `2026-07-02`: source/model acceptance is fail-closed. The current evidence file
-  `docs/validation_evidence/rnnoise_source_model_acceptance_20260702.json`
+  `ios/Reports/ValidationEvidence/rnnoise_source_model_acceptance_20260702.json`
   remains `blocked`, and `audit_rnnoise_source_model_acceptance.py` must report
   `accepted` before any RNNoise source/model code moves into the app target.
 - `2026-07-12`: the pure shared-cache drift policy was moved from

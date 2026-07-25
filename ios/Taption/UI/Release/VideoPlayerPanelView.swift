@@ -355,39 +355,53 @@ struct VideoPlayerPanelView: View {
 
                 }
                 .onChange(of: volume) { _, newValue in
-                    let clamped = min(1, max(0, newValue))
-                    player?.volume = clamped
+                    let clamped = VideoVolumeSynchronizationPolicy.displayedVolume(
+                        systemOutputVolume: newValue
+                    )
                     if isVolumeInteracting {
                         SystemVolumeBridge.shared.setSystemVolume(clamped)
+                        AutomationLogger.shared.log(
+                            "video_panel_volume_binding_set_system_volume",
+                            fields: [
+                                "requested_volume": .double(Double(clamped)),
+                                "has_player": .bool(player != nil),
+                                "volume_owner": .string("system_output")
+                            ]
+                        )
                     }
                     videoPlayerPanelLogger.debug("video_panel_volume_binding_changed newValue: \(clamped, privacy: .public)")
-                    AutomationLogger.shared.log(
-                        "video_panel_volume_binding_set_system_volume",
-                        fields: [
-                            "requested_volume": .double(Double(clamped)),
-                            "has_player": .bool(player != nil)
-                        ]
-                    )
                 }
                 .onAppear {
+                    let systemVolume = VideoVolumeSynchronizationPolicy.displayedVolume(
+                        systemOutputVolume: AVAudioSession.sharedInstance().outputVolume
+                    )
                     if let player {
-                        videoPlayerPanelLogger.debug("video_panel_volume_on_appear_player_volume: \(player.volume, privacy: .public)")
+                        let previousPlayerVolume = player.volume
+                        player.volume = VideoVolumeSynchronizationPolicy.normalizedPlayerVolume
+                        player.isMuted = false
+                        videoPlayerPanelLogger.debug("video_panel_volume_on_appear system: \(systemVolume, privacy: .public) previous_player: \(previousPlayerVolume, privacy: .public)")
                         AutomationLogger.shared.log(
                             "video_panel_volume_slider_on_appear",
                             fields: [
-                                "player_volume": .double(Double(player.volume))
+                                "system_output_volume": .double(Double(systemVolume)),
+                                "previous_player_volume": .double(Double(previousPlayerVolume)),
+                                "player_volume": .double(Double(player.volume)),
+                                "volume_owner": .string("system_output")
                             ]
                         )
-                        volume = player.volume
                     }
+                    volume = systemVolume
                     SystemVolumeBridge.shared.warmupIfNeeded()
 
                     // Start observing system volume changes
                     AudioSessionVolumeObserver.shared.onVolumeChanged = { newVolume in
                         guard !isVolumeInteracting else { return }
-                        let clamped = min(1, max(0, newVolume))
+                        let clamped = VideoVolumeSynchronizationPolicy.displayedVolume(
+                            systemOutputVolume: newVolume
+                        )
                         volume = clamped
-                        player?.volume = clamped
+                        player?.volume = VideoVolumeSynchronizationPolicy.normalizedPlayerVolume
+                        player?.isMuted = false
                     }
                     AudioSessionVolumeObserver.shared.startObserving()
                 }
@@ -400,14 +414,23 @@ struct VideoPlayerPanelView: View {
                         return
                     }
                     if let newPlayer {
-                        videoPlayerPanelLogger.debug("video_panel_player_changed player_volume: \(newPlayer.volume, privacy: .public)")
+                        let previousPlayerVolume = newPlayer.volume
+                        let systemVolume = VideoVolumeSynchronizationPolicy.displayedVolume(
+                            systemOutputVolume: AVAudioSession.sharedInstance().outputVolume
+                        )
+                        newPlayer.volume = VideoVolumeSynchronizationPolicy.normalizedPlayerVolume
+                        newPlayer.isMuted = false
+                        videoPlayerPanelLogger.debug("video_panel_player_changed system: \(systemVolume, privacy: .public) previous_player: \(previousPlayerVolume, privacy: .public)")
                         AutomationLogger.shared.log(
                             "video_panel_volume_slider_player_changed",
                             fields: [
-                                "player_volume": .double(Double(newPlayer.volume))
+                                "system_output_volume": .double(Double(systemVolume)),
+                                "previous_player_volume": .double(Double(previousPlayerVolume)),
+                                "player_volume": .double(Double(newPlayer.volume)),
+                                "volume_owner": .string("system_output")
                             ]
                         )
-                        volume = newPlayer.volume
+                        volume = systemVolume
                     }
                 }
                 .overlay {
@@ -585,6 +608,8 @@ struct VideoPlayerPanelView: View {
                                     }
                                 },
                                 compact: compact,
+                                availableHeight: proxy.size.height,
+                                availableWidth: proxy.size.width,
                                 isPresented: canvasControlsPresentedBinding
                             )
 
@@ -647,6 +672,13 @@ struct VideoPlayerPanelView: View {
         }
         .onChange(of: videoCanvasDisplaySettings) { _, _ in
             liveCanvasAdjustmentPreview = nil
+        }
+        .onReceive(
+            NotificationCenter.default.publisher(
+                for: .taptionDismissVideoCanvasControls
+            )
+        ) { _ in
+            setCanvasControlsPresented(false)
         }
         .alert(
             pendingClipDeletionConfirmation?.title ?? AppUIStrings.deleteNLEClipButtonTitle,

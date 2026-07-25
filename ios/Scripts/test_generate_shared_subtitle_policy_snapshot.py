@@ -19,6 +19,11 @@ class SharedSubtitlePolicySnapshotTests(unittest.TestCase):
         self.fixture_path = root / "TaptionTests/Fixtures/SharedSubtitlePolicy/gap_bridge_cases.json"
         self.packaging_fixture_path = root / "TaptionTests/Fixtures/SharedSubtitlePolicy/packaging_cases.json"
         self.snapshot_path = root / "Packages/TaptionSubtitlePolicy/Sources/TaptionSubtitlePolicy/SubtitleLearningPolicyLibrary.swift"
+        if not self.profile_path.is_file():
+            self.skipTest(
+                "local korean_lora_deep_v1 profile is unavailable; "
+                "shared snapshot verification requires that private fixture"
+            )
 
     def test_profile_snapshot_values_and_hash_match(self):
         policy, source_hash = MODULE.load_policy(self.profile_path)

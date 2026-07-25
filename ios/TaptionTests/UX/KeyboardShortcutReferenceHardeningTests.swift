@@ -17,13 +17,13 @@ import Testing
 /// `GlobalKeyboardShortcutView.keyCommands` and its `pressesBegan` routing.
 enum KeyboardShortcutCatalogShape {
     static let sections: [(id: String, entryCount: Int)] = [
-        ("playback", 1),
+        ("playback", 2),
         ("navigation", 4),
-        ("editing", 7),
+        ("editing", 8),
         ("markers", 2),
         // ⌘B split, ⌥[ / ⌥] trim to playhead, ⌘⌥← / ⌘⌥→ move clip.
         ("clip_editing", 3),
-        ("boundary_adjust", 3)
+        ("boundary_adjust", 4)
     ]
 
     static var sectionIDs: [String] { sections.map(\.id) }
@@ -86,6 +86,7 @@ enum KeyboardShortcutCatalogShape {
         #expect(entries["soft_break"]?.keys == ["⇧", "Return"])
         #expect(entries["adjust_start"]?.keys.first == "⌃/⌘")
         #expect(entries["adjust_end"]?.keys.first == "⌥")
+        #expect(entries["jump_playback_boundary"]?.keys.first == "Esc")
     }
 
     @Test func totalEntryCountMatchesFlattenedEntries() {

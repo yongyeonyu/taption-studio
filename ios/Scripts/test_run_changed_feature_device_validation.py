@@ -796,7 +796,7 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
                 "--manifest-path",
                 str(manifest),
                 "--changed-file",
-                "docs/validation_evidence/app_store_url_render_proof_20260702.json",
+                "ios/Reports/ValidationEvidence/app_store_url_render_proof_20260702.json",
             )
             self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
             payload = json.loads(manifest.read_text(encoding="utf-8"))

@@ -352,6 +352,7 @@ final class ContentViewModel: ObservableObject {
     @Published var isImportPickerPresented = false
     @Published var isProjectBrowserPresented = false
     @Published var isCompanionAccessPickerPresented = false
+    @Published var projectImportErrorMessage: String?
     @Published var photoLibraryAccessDeniedPromptContext: String?
     @Published var statusMessage: String
     @Published var isPlaying = false
@@ -386,6 +387,17 @@ final class ContentViewModel: ObservableObject {
     /// media swap, or a non-overview transition) via
     /// `activeTimelineScrubPreviewFrame`'s `didSet`.
     var isGlobalCanvasOverviewSelectionDeferralActive = false
+    /// Detailed timeline and global-canvas drags keep the root subtitle
+    /// selection stable between touch updates. The exact current subtitle is
+    /// delivered to the visible leaf surfaces through
+    /// `PlaybackActiveSubtitleVisualTransactionBus`; release publishes the
+    /// final root selection once. This avoids rebuilding the whole editor at
+    /// every subtitle boundary while preserving per-input-frame visual sync.
+    var isTimelineNavigationSubtitleSelectionDeferralActive = false
+    var shouldDeferTimelineNavigationSubtitleSelectionPublication: Bool {
+        isTimelineNavigationSubtitleSelectionDeferralActive
+            && activeTimelineScrubPreviewFrame != nil
+    }
     /// Unified gate for the two root selection publish points. Deferred while the
     /// synchronous overview tick runs OR while a gesture-persistent overview
     /// preview is active (guarded by a live scrub-preview frame so a stale flag
@@ -967,6 +979,7 @@ final class ContentViewModel: ObservableObject {
             // normally and no stale gate lingers.
             if activeTimelineScrubPreviewFrame == nil {
                 isGlobalCanvasOverviewSelectionDeferralActive = false
+                isTimelineNavigationSubtitleSelectionDeferralActive = false
                 timelineNavigationScrubTelemetry.reset()
             }
         }
@@ -1840,11 +1853,7 @@ final class ContentViewModel: ObservableObject {
     }
 
     var projectFileTypes: [UTType] {
-        // Taption's native project and Final Cut Pro both use FCPXML. LumaFusion
-        // shares either a plain project archive or a media-bearing package.
-        let extensions = ["fcpxml", "lfarchive", "lfpackage"]
-        let types = extensions.compactMap { UTType(filenameExtension: $0) }
-        return types.isEmpty ? [.item] : types.sorted { $0.identifier < $1.identifier }
+        [.folder]
     }
 
     var companionAccessFileTypes: [UTType] {
@@ -1857,6 +1866,18 @@ final class ContentViewModel: ObservableObject {
 
     var activeSRTSaveURL: URL? {
         projectEditableFinalTrackURL ?? selectedSrtURL
+    }
+
+    var subtitleEditorFilename: String {
+        if let subtitleURL = activeSRTSaveURL {
+            return subtitleURL.lastPathComponent
+        }
+        if let projectURL = loadedAISSProjectURL {
+            return projectURL.deletingPathExtension()
+                .appendingPathExtension("srt")
+                .lastPathComponent
+        }
+        return AppUIStrings.subtitleEditorUntitledFilename
     }
 
     private var exportedSubtitlesForPersistence: [SubtitleSegment] {
@@ -2014,6 +2035,7 @@ final class ContentViewModel: ObservableObject {
     func presentProjectFilePicker() {
         clearCompanionFolderImportState()
         isProjectBrowserPresented = false
+        projectImportErrorMessage = nil
         importPickerMode = .project
         isImportPickerPresented = true
     }

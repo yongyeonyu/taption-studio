@@ -282,23 +282,15 @@ struct NLEClipStripView: View {
     private func cutBoundaryDeleteControl(
         _ block: NLEMulticlipTimelinePlanner.ClipStripBlock
     ) -> some View {
-        Button {
-            onDeleteCutBoundary(block.timelineEndFrame)
-        } label: {
-            Image(systemName: "xmark")
-                .font(.system(size: 8, weight: .heavy))
-                .foregroundStyle(Color.white)
-                .frame(width: 15, height: 15)
-                .background(Circle().fill(editorInterfaceSettings.palette.destructiveAccent))
-                .overlay(Circle().stroke(Color.white.opacity(0.75), lineWidth: 1))
-        }
-        .buttonStyle(.plain)
+        NLEClipCutBoundaryDeleteControl(
+            seamFrame: block.timelineEndFrame,
+            action: onDeleteCutBoundary
+        )
         // Sit at the TOP of the 34pt rail so the ✕ clears the vertically-centered
         // clip trim handles + tap-to-seek zone; explicit zIndex keeps it tappable
         // above the clip buttons.
         .position(x: contentX(forFrame: block.timelineEndFrame), y: 8)
         .zIndex(3)
-        .accessibilityIdentifier("button.nle_clip.delete_cut_boundary.\(block.timelineEndFrame)")
     }
 
     private func clipButton(_ block: NLEMulticlipTimelinePlanner.ClipStripBlock) -> some View {
@@ -313,6 +305,14 @@ struct NLEClipStripView: View {
             visualWidth: visualWidth,
             isSelected: block.isSelected
         )
+        let showsTrimHandles = NLEClipTrimArrowPlaybackVisibilityPolicy.shows(
+            isFeatureEnabled: NLEClipTrimHandlesVisualPolicy.isEnabled,
+            isSelected: block.isSelected,
+            isPlaying: isPlaying
+        )
+        let filenameInset = showsTrimHandles
+            ? NLEClipStripVisualStyle.selectedFilenameTrimInset
+            : NLEClipStripVisualStyle.filenameHorizontalPadding
         return ZStack(alignment: .top) {
             Button {
                 onSelectClip(block.id)
@@ -322,7 +322,7 @@ struct NLEClipStripView: View {
                     .foregroundStyle(NLEClipStripVisualStyle.filenameForeground)
                     .lineLimit(1)
                     .minimumScaleFactor(0.65)
-                    .padding(.horizontal, 5)
+                    .padding(.horizontal, filenameInset)
                     .padding(.top, 3)
                     .frame(width: visualWidth, height: Self.height, alignment: .topLeading)
                     // The full-height clip Canvas below owns every clip fill.
@@ -371,11 +371,7 @@ struct NLEClipStripView: View {
             .accessibilityIdentifier("button.nle_clip.\(block.id)")
             .zIndex(0)
 
-            if NLEClipTrimArrowPlaybackVisibilityPolicy.shows(
-                isFeatureEnabled: NLEClipTrimHandlesVisualPolicy.isEnabled,
-                isSelected: block.isSelected,
-                isPlaying: isPlaying
-            ) {
+            if showsTrimHandles {
                 // Selection owns both the visual arrows and trim input.
                 // Adjacent clips share the same seam coordinate, so exposing an
                 // inactive sibling arrow creates an ambiguous target that can
@@ -1706,6 +1702,36 @@ private enum NLEClipTrimArrowHandlePhase: Sendable {
         case .editing:
             return "Editing"
         }
+    }
+}
+
+/// Shared visual/hit target for a heal-join seam. The normal clip rail and the
+/// tiny near-playhead priority overlay use exactly the same control so the copy
+/// drawn above the fixed playhead cannot drift in size, color or hit geometry.
+struct NLEClipCutBoundaryDeleteControl: View {
+    let seamFrame: Int
+    let action: (Int) -> Void
+
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
+    var body: some View {
+        Button {
+            action(seamFrame)
+        } label: {
+            Image(systemName: "xmark")
+                .font(.system(size: 8, weight: .heavy))
+                .foregroundStyle(Color.white)
+                .frame(width: 15, height: 15)
+                .background(Circle().fill(editorInterfaceSettings.palette.destructiveAccent))
+                .overlay(Circle().stroke(Color.white.opacity(0.75), lineWidth: 1))
+                .frame(
+                    width: NLEClipCutBoundaryMergeDisplayPolicy.deleteControlHitSize,
+                    height: NLEClipCutBoundaryMergeDisplayPolicy.deleteControlHitSize
+                )
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("button.nle_clip.delete_cut_boundary.\(seamFrame)")
     }
 }
 

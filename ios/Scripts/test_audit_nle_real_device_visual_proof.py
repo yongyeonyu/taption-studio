@@ -54,7 +54,7 @@ class NLERealDeviceVisualProofAuditTests(unittest.TestCase):
         return hashlib.sha256((root / relative).read_bytes()).hexdigest()
 
     def write_complete_evidence(self, root: Path, git_sha: str) -> Path:
-        evidence_path = root / "docs/validation_evidence/nle_real_device_visual_proof.json"
+        evidence_path = root / "ios/Reports/ValidationEvidence/nle_real_device_visual_proof.json"
         evidence_path.parent.mkdir(parents=True, exist_ok=True)
         log_ref = self.write_ref(root, "ios/Reports/Logs/visual-device-latest.jsonl")
         manifest_ref = self.write_ref(root, "ios/Reports/Logs/visual-real-device-proof-manifest.json")
@@ -137,7 +137,7 @@ class NLERealDeviceVisualProofAuditTests(unittest.TestCase):
             root = Path(temp)
             git_sha = self.initialize_repo(root)
             self.write_complete_evidence(root, git_sha)
-            subprocess.run(["git", "add", "docs/validation_evidence/nle_real_device_visual_proof.json"], cwd=root, check=True)
+            subprocess.run(["git", "add", "ios/Reports/ValidationEvidence/nle_real_device_visual_proof.json"], cwd=root, check=True)
             subprocess.run(
                 ["git", "commit", "-m", "visual evidence"],
                 cwd=root,

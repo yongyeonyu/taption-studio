@@ -19,7 +19,9 @@ extension ContentViewModel {
         projection: FrameClockSegmentProjection?,
         currentFrame: Int,
         isBoundaryTransaction: Bool,
-        localizesBoundaryVisualTransaction: Bool
+        localizesBoundaryVisualTransaction: Bool,
+        presentationSource: ActiveSubtitleVisualTransactionSource = .playback,
+        isFinal: Bool = false
     ) -> Bool {
         hasPlaybackVisualActiveSubtitleState = true
         if localizesBoundaryVisualTransaction {
@@ -42,6 +44,8 @@ extension ContentViewModel {
                 PlaybackActiveSubtitleVisualTransaction(
                     currentFrame: currentFrame,
                     sourceName: silentVideoState.sourceName,
+                    presentationSource: presentationSource,
+                    isFinal: isFinal,
                     previousSubtitleID: previousID,
                     activeSubtitleID: nextID,
                     activeSubtitleText: playbackLocalizedActiveSubtitleText(activeSegment),
@@ -49,9 +53,11 @@ extension ContentViewModel {
                     isBoundaryTransaction: isBoundaryTransaction
                 )
             )
-            playbackVisualActiveSubtitlePublishCount += 1
-            playbackVisualActiveSubtitleRootPublishSuppressedCount += 1
-            playbackVisualActiveSubtitleBusPublishCount += 1
+            if presentationSource == .playback {
+                playbackVisualActiveSubtitlePublishCount += 1
+                playbackVisualActiveSubtitleRootPublishSuppressedCount += 1
+                playbackVisualActiveSubtitleBusPublishCount += 1
+            }
             return true
         }
         guard playbackVisualActiveSubtitleID != nextID else { return false }
@@ -77,6 +83,30 @@ extension ContentViewModel {
             return ""
         }
         return SubtitleLineDisplayPolicy.activeSubtitleText(for: activeSegment)
+    }
+
+    func publishTimelineScrubVisualTransactionEnded(
+        currentFrame: Int,
+        source: ActiveSubtitleVisualTransactionSource
+    ) {
+        let projection = PlaybackSubtitleSync.activeSubtitleProjection(
+            in: timelineSubtitleFrameIndex,
+            currentFrame: currentFrame
+        )
+        let activeSegment = projection?.segment
+        PlaybackActiveSubtitleVisualTransactionBus.publish(
+            PlaybackActiveSubtitleVisualTransaction(
+                currentFrame: currentFrame,
+                sourceName: silentVideoState.sourceName,
+                presentationSource: source,
+                isFinal: true,
+                previousSubtitleID: lastPlaybackActiveSubtitleID,
+                activeSubtitleID: projection?.id,
+                activeSubtitleText: playbackLocalizedActiveSubtitleText(activeSegment),
+                activeSubtitleSegment: activeSegment,
+                isBoundaryTransaction: false
+            )
+        )
     }
 
     @discardableResult
@@ -129,14 +159,27 @@ extension ContentViewModel {
         let localizesBoundaryVisualTransaction = shouldLocalizePlaybackBoundaryVisualTransaction(
             activeSubtitleChanged: true
         )
-        let visualActiveSubtitlePublished = isPlaying
+        let localizesTimelineScrubVisualTransaction =
+            isTimelineNavigationSubtitleSelectionDeferralActive
+        let presentationSource: ActiveSubtitleVisualTransactionSource = {
+            if localizesTimelineScrubVisualTransaction {
+                return isGlobalCanvasOverviewSelectionDeferralActive
+                    ? .globalCanvas
+                    : .timelineTrackpad
+            }
+            return .playback
+        }()
+        let localizesActiveSubtitleVisualTransaction =
+            localizesBoundaryVisualTransaction || localizesTimelineScrubVisualTransaction
+        let visualActiveSubtitlePublished = (isPlaying || localizesTimelineScrubVisualTransaction)
             ? publishPlaybackVisualActiveSubtitleIfNeeded(
                 nextID,
                 previousID: previousID,
                 projection: projection,
                 currentFrame: currentFrame,
                 isBoundaryTransaction: isBoundaryTransaction,
-                localizesBoundaryVisualTransaction: localizesBoundaryVisualTransaction
+                localizesBoundaryVisualTransaction: localizesActiveSubtitleVisualTransaction,
+                presentationSource: presentationSource
             )
             : false
         let localizedBoundarySegmentCount: Int
@@ -582,11 +625,14 @@ extension ContentViewModel {
         // rev428: the gesture-persistent computed gate also suppresses delayed
         // async time-observer callbacks that reach here after the synchronous
         // tick's defer already cleared the per-call flag.
-        if shouldDeferGlobalCanvasOverviewSelectionPublication {
+        if shouldDeferGlobalCanvasOverviewSelectionPublication
+            || shouldDeferTimelineNavigationSubtitleSelectionPublication {
             #if DEBUG
             editingLatencyOverviewDeferredSelectionSuppressedCount += 1
             #endif
-            return "deferred_global_canvas_overview"
+            return isGlobalCanvasOverviewSelectionDeferralActive
+                ? "deferred_global_canvas_overview"
+                : "deferred_timeline_navigation"
         }
         guard shouldDeferPlaybackSelectionSync else {
             selectedSubtitleID = selectionID

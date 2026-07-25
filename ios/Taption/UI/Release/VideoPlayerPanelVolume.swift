@@ -310,6 +310,17 @@ nonisolated enum VideoVolumeMuteTogglePolicy {
     }
 }
 
+/// The side rail controls the device output volume, so the AVPlayer must stay
+/// at unity gain. Applying the same value to both stages squares attenuation
+/// (for example 20% × 20%) and a replacement player resets the rail to 100%.
+nonisolated enum VideoVolumeSynchronizationPolicy {
+    static let normalizedPlayerVolume: Float = 1
+
+    static func displayedVolume(systemOutputVolume: Float) -> Float {
+        min(1, max(0, systemOutputVolume))
+    }
+}
+
 struct VerticalVolumeSlider: View {
     let player: AVPlayer?
     @Binding var volume: Float
@@ -527,8 +538,8 @@ struct VerticalVolumeSlider: View {
                 ]
             )
         }
-        player?.volume = clamped
-        player?.isMuted = clamped <= 0
+        player?.volume = VideoVolumeSynchronizationPolicy.normalizedPlayerVolume
+        player?.isMuted = false
         videoPlayerPanelLogger.debug(
             "video_panel_volume_slider_changed request: \(newVolume, privacy: .public) clamped: \(clamped, privacy: .public) before_player: \(previousVolume, privacy: .public) after_player: \(player?.volume ?? 0, privacy: .public) has_player: \(hadPlayer, privacy: .public)"
         )
@@ -539,10 +550,10 @@ struct VerticalVolumeSlider: View {
                 "clamped_volume": .double(Double(clamped)),
                 "actual_player_volume": .double(Double(player?.volume ?? 0)),
                 "has_player": .bool(hadPlayer),
-                "player_muted": .bool(player?.isMuted ?? false)
+                "player_muted": .bool(player?.isMuted ?? false),
+                "volume_owner": .string("system_output")
             ]
         )
-        SystemVolumeBridge.shared.setSystemVolume(clamped)
     }
 
     private func applyVolumeInteractionStart() {

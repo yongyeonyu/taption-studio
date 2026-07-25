@@ -38,6 +38,62 @@ nonisolated enum SubtitleEditorFocusCenteringPolicy {
 
 private struct SubtitleEditorPlaybackBusOverride: Equatable {
     let activeSubtitleID: UUID?
+    let followSource: SubtitleEditorScrollFollowSource
+}
+
+nonisolated enum SubtitleEditorRowDragPayload {
+    private static let prefix = "taption-subtitle-row:"
+
+    static func encode(_ segmentID: UUID) -> String {
+        prefix + segmentID.uuidString
+    }
+
+    static func decode(_ value: String) -> UUID? {
+        guard value.hasPrefix(prefix) else { return nil }
+        return UUID(uuidString: String(value.dropFirst(prefix.count)))
+    }
+}
+
+private struct SubtitleEditorRowReorderModifier: ViewModifier {
+    let enabled: Bool
+    let segmentID: UUID
+    let onReorder: (UUID, UUID) -> Bool
+    @State private var isDropTargeted = false
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if enabled {
+            content
+                // SwiftUI's system drag recognizer starts with a row-body long
+                // press. A stationary hold still owns the existing context
+                // menu; moving the finger transitions into reorder drag.
+                .draggable(SubtitleEditorRowDragPayload.encode(segmentID))
+                .dropDestination(for: String.self) { payloads, _ in
+                    guard let movingID = payloads.lazy
+                        .compactMap(SubtitleEditorRowDragPayload.decode)
+                        .first,
+                        movingID != segmentID
+                    else {
+                        return false
+                    }
+                    return onReorder(movingID, segmentID)
+                } isTargeted: { targeted in
+                    isDropTargeted = targeted
+                }
+                .overlay {
+                    if isDropTargeted {
+                        RoundedRectangle(cornerRadius: 4)
+                            .stroke(
+                                Color.accentColor,
+                                style: StrokeStyle(lineWidth: 2, dash: [5, 3])
+                            )
+                            .allowsHitTesting(false)
+                    }
+                }
+        } else {
+            content
+        }
+    }
 }
 
 struct SubtitleEditorPanelView: View {
@@ -45,6 +101,7 @@ struct SubtitleEditorPanelView: View {
     let subtitles: [SubtitleSegment]
     let subtitlesRevision: Int
     let sourceName: String
+    let subtitleSourceFilename: String
     let isPlaying: Bool
     let showsPlaybackSelectionChrome: Bool
     let activeSubtitleID: UUID?
@@ -65,6 +122,7 @@ struct SubtitleEditorPanelView: View {
     let onAssignNextSpeaker: (UUID, Int?, Int?) -> Void
     let onEditText: (UUID, String) -> Void
     let onEditTiming: (UUID, String, String) -> Void
+    var onReorderRow: (UUID, UUID) -> Bool = { _, _ in false }
     let onRequestTimeTagEdit: (SubtitleSegment) -> Void
     let onAddRow: () -> Void
     let onDeleteRow: (UUID) -> Void
@@ -96,6 +154,7 @@ struct SubtitleEditorPanelView: View {
     // frame ranges, plus the flag tap (jump) and long-press (delete) actions.
     var timelineMarkerFrames: [Int] = []
     var timelineMarkersFPS: Double = FrameClockSync.defaultFPS
+    var timelineMarkerPreview: TimelineMarker?
     var onMarkerFlagTap: (Int) -> Void = { _ in }
     var onDeleteMarkersInSegment: (SubtitleSegment) -> Void = { _ in }
     var topMenuRailLift: CGFloat = 0
@@ -385,18 +444,51 @@ struct SubtitleEditorPanelView: View {
                 subtitleEditorTopActions
             }
         }
+        .overlay(alignment: .topLeading) {
+            if !hidesTopActions && !isSearchPresented {
+                subtitleEditorMetadata
+            }
+        }
         .overlay(alignment: .top) {
             if !hidesTopActions && isSearchPresented {
                 searchOverlay
+            }
+        }
+        .overlay(alignment: .topTrailing) {
+            if !hidesTopActions,
+               !isSearchPresented,
+               let timelineMarkerPreview {
+                TimelineMarkerEditorPreviewBubble(marker: timelineMarkerPreview)
+                    .padding(.top, SubtitleEditorPanelLayoutMetrics.topActionRailReservation(
+                        topMenuRailLift: topMenuRailLift
+                    ) + 6)
+                    .padding(.trailing, 8)
+                    .zIndex(55)
             }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("panel.subtitle_editor")
         .accessibilityValue(allowsEditing ? "Editing enabled" : "Read only. Zoom to the triangle scale to edit")
         .onReceive(PlaybackActiveSubtitleVisualTransactionBus.publisher) { transaction in
-            guard isPlaying, transaction.sourceName == sourceName else { return }
+            guard transaction.sourceName == sourceName else { return }
+            if transaction.presentationSource == .playback {
+                guard isPlaying else { return }
+            }
+            if transaction.presentationSource.isTimelineScrub, transaction.isFinal {
+                playbackBusOverride = nil
+                return
+            }
+            let followSource: SubtitleEditorScrollFollowSource = switch transaction.presentationSource {
+            case .playback:
+                .playback
+            case .timelineTrackpad:
+                .timelineTrackpad
+            case .globalCanvas:
+                .globalCanvas
+            }
             playbackBusOverride = SubtitleEditorPlaybackBusOverride(
-                activeSubtitleID: transaction.activeSubtitleID
+                activeSubtitleID: transaction.activeSubtitleID,
+                followSource: followSource
             )
         }
         .onChange(of: activeSubtitleID) { _, _ in
@@ -410,7 +502,7 @@ struct SubtitleEditorPanelView: View {
             playbackBusOverride = nil
         }
         .onChange(of: isPlaying) { _, isPlaying in
-            if !isPlaying {
+            if !isPlaying, playbackBusOverride?.followSource == .playback {
                 playbackBusOverride = nil
             }
         }
@@ -460,7 +552,7 @@ struct SubtitleEditorPanelView: View {
     }
 
     private var effectiveScrollFollowSource: SubtitleEditorScrollFollowSource {
-        playbackBusOverride == nil ? scrollFollowSource : .playback
+        playbackBusOverride?.followSource ?? scrollFollowSource
     }
 
     private var blocksActiveAutoScroll: Bool {
@@ -496,7 +588,11 @@ struct SubtitleEditorPanelView: View {
                 warningMessages: warningMessages(
                     for: segment.id,
                     isOverlapping: isOverlapping,
-                    isLowConfidence: lowConfidenceSubtitleIDs.contains(segment.id)
+                    isLowConfidence: lowConfidenceSubtitleIDs.contains(segment.id),
+                    hasUnsavedTimingChange:
+                        unsavedSubtitleChanges.hasTimingHighlight(for: segment.id),
+                    hasUnsavedTextChange:
+                        unsavedSubtitleChanges.hasTextChange(for: segment.id)
                 ),
                 isLowConfidence: lowConfidenceSubtitleIDs.contains(segment.id),
                 hasUnsavedTimingChange: unsavedSubtitleChanges.hasTimingHighlight(for: segment.id),
@@ -552,6 +648,11 @@ struct SubtitleEditorPanelView: View {
                     .accessibilityIdentifier("row.subtitle_segment.\(displayIndex)")
             }
         }
+        .modifier(SubtitleEditorRowReorderModifier(
+            enabled: allowsEditing && !segment.isGap,
+            segmentID: segment.id,
+            onReorder: onReorderRow
+        ))
         .id(segment.id)
     }
 
@@ -581,6 +682,34 @@ struct SubtitleEditorPanelView: View {
         .zIndex(60)
     }
 
+    private var subtitleEditorMetadata: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(appUILocalization.text(AppUIStrings.subtitleEditorCount(subtitles.count)))
+                .font(.system(size: 9, weight: .medium, design: .monospaced))
+                .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+                .lineLimit(1)
+                .accessibilityIdentifier("label.subtitle_editor.count")
+
+            Text(appUILocalization.text(subtitleSourceFilename))
+                .font(.system(size: 10, weight: .bold, design: .default))
+                .foregroundStyle(editorInterfaceSettings.palette.primaryText.opacity(0.94))
+                .lineLimit(1)
+                .minimumScaleFactor(0.68)
+                .accessibilityIdentifier("label.subtitle_editor.filename")
+        }
+        .multilineTextAlignment(.leading)
+        .frame(maxWidth: 220, alignment: .leading)
+        .padding(.leading, 10)
+        .padding(.top, SubtitleEditorPanelLayoutMetrics.topActionRailTopPadding)
+        .offset(
+            y: EditorTopChromePresentation.menuRailVerticalOffset(
+                topReservedHeight: topMenuRailLift
+            )
+        )
+        .allowsHitTesting(false)
+        .zIndex(60)
+    }
+
     @ViewBuilder
     private var closeSubtitlesButton: some View {
         if !subtitles.isEmpty {
@@ -597,11 +726,20 @@ struct SubtitleEditorPanelView: View {
     private func warningMessages(
         for segmentID: UUID,
         isOverlapping: Bool,
-        isLowConfidence: Bool
+        isLowConfidence: Bool,
+        hasUnsavedTimingChange: Bool,
+        hasUnsavedTextChange: Bool
     ) -> [String] {
         var messages = subtitleLintFindings[segmentID]?.map(\.warningMessage) ?? []
         if isOverlapping {
-            messages.insert("Subtitle timing overlaps another caption.", at: 0)
+            messages.insert(AppUIStrings.subtitleWarningTimingOverlap, at: 0)
+        }
+        if hasUnsavedTextChange && hasUnsavedTimingChange {
+            messages.insert(AppUIStrings.subtitleWarningTextAndTimingChanged, at: 0)
+        } else if hasUnsavedTextChange {
+            messages.insert(AppUIStrings.subtitleWarningTextChanged, at: 0)
+        } else if hasUnsavedTimingChange {
+            messages.insert(AppUIStrings.subtitleWarningTimingChanged, at: 0)
         }
         if isLowConfidence,
            subtitleLintFindings[segmentID]?.contains(where: { $0.kind == .lowConfidence }) != true {
@@ -627,11 +765,14 @@ struct SubtitleEditorPanelView: View {
                         Circle().stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
                     )
                     .frame(
-                        width: EditorCloseIndicatorVisualContract.hitTargetSize * 0.95,
-                        height: EditorCloseIndicatorVisualContract.hitTargetSize * 0.95
+                        width: EditorCloseIndicatorVisualContract.redDimDiameter,
+                        height: EditorCloseIndicatorVisualContract.redDimDiameter
                     )
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.system(
+                        size: EditorCloseIndicatorVisualContract.symbolSize,
+                        weight: .semibold
+                    ))
                     .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
             }
                 .frame(
@@ -866,6 +1007,59 @@ struct SubtitleEditorPanelView: View {
 
 
 
+}
+
+private struct TimelineMarkerEditorPreviewBubble: View {
+    let marker: TimelineMarker
+
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            previewLine(
+                systemImage: TimelineMarker.iconSystemName,
+                text: normalizedPreviewText(marker.chapterTitle)
+            )
+            previewLine(
+                systemImage: "note.text",
+                text: normalizedPreviewText(marker.label)
+            )
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .frame(width: 220, alignment: .leading)
+        .background(editorInterfaceSettings.palette.popupBackground.opacity(0.97))
+        .overlay(
+            Rectangle()
+                .stroke(editorInterfaceSettings.palette.destructiveAccent.opacity(0.72), lineWidth: 1)
+        )
+        .shadow(color: Color.black.opacity(0.42), radius: 10, x: 0, y: 5)
+        .allowsHitTesting(false)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("popup.subtitle_editor.marker_preview")
+    }
+
+    private func previewLine(systemImage: String, text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Image(systemName: systemImage)
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(editorInterfaceSettings.palette.destructiveAccent)
+                .frame(width: 13)
+            Text(text)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func normalizedPreviewText(_ text: String) -> String {
+        let normalized = text
+            .replacingOccurrences(of: "\n", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return normalized.isEmpty ? "—" : normalized
+    }
 }
 
 private struct SubtitleEditorViewportWindowResolution {

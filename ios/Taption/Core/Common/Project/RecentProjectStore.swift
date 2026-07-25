@@ -94,6 +94,13 @@ nonisolated struct RecentProjectEntry: Identifiable, Codable, Equatable, Sendabl
         Self.lastEditedTimestamp(lastOpenedAt)
     }
 
+    /// Project-browser entries use the project's modification time for
+    /// `lastOpenedAt`, so this is the durable save date rather than the time the
+    /// browser happened to be presented.
+    var lastSavedDisplayText: String {
+        Self.lastEditedTimestamp(lastOpenedAt)
+    }
+
     static func temporarySaveTimestamp(_ date: Date) -> String {
         let formatter = DateFormatter()
         formatter.calendar = Calendar(identifier: .gregorian)

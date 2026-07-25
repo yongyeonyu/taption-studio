@@ -12,16 +12,17 @@ from typing import Any
 from audit_stt2_regional_model_catalog import analyze_catalog
 
 
-DEFAULT_PROOF = Path("docs/validation_evidence/whisper_ensemble_mode_proof.json")
+DEFAULT_PROOF = Path("ios/Reports/ValidationEvidence/whisper_ensemble_mode_proof.json")
 DEFAULT_STT2_REGIONAL_CATALOG = Path("docs/speech_stt/STT2_REGIONAL_MODEL_CATALOG.json")
 
 
 def load_json(path: Path) -> dict[str, Any]:
-    with path.open("r", encoding="utf-8") as handle:
-        payload = json.load(handle)
-    if not isinstance(payload, dict):
-        raise ValueError(f"{path} root must be an object")
-    return payload
+    try:
+        with path.open("r", encoding="utf-8") as handle:
+            payload = json.load(handle)
+    except (FileNotFoundError, json.JSONDecodeError, UnicodeDecodeError):
+        return {}
+    return payload if isinstance(payload, dict) else {}
 
 
 def read_text(path: Path) -> str:
@@ -117,6 +118,7 @@ def analyze(
     owner_enablement_present = final_gate.get("owner_enablement_decision_present") is True
 
     gates = {
+        "generated_proof_present": bool(proof),
         "final_assembly_passed_hidden_internal": final_gate.get("status") == "passed_hidden_internal",
         "connected_device_final_assembly_passed": passing_proof.get("status") == "passed",
         "cold_large_prepare_latency_recorded": stt2_prepare_elapsed is not None,

@@ -4,9 +4,21 @@ import AVFoundation
 import Photos
 import QuartzCore
 
+nonisolated enum ActiveSubtitleVisualTransactionSource: Equatable, Sendable {
+    case playback
+    case timelineTrackpad
+    case globalCanvas
+
+    var isTimelineScrub: Bool {
+        self != .playback
+    }
+}
+
 struct PlaybackActiveSubtitleVisualTransaction {
     let currentFrame: Int
     let sourceName: String
+    let presentationSource: ActiveSubtitleVisualTransactionSource
+    let isFinal: Bool
     let previousSubtitleID: UUID?
     let activeSubtitleID: UUID?
     let activeSubtitleText: String
@@ -28,4 +40,3 @@ nonisolated enum NLEClipTransportJumpEdge: String, Sendable {
     case start
     case end
 }
-

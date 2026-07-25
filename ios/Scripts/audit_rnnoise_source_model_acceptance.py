@@ -12,7 +12,7 @@ from typing import Any
 
 
 DEFAULT_EVIDENCE_PATH = Path(
-    "docs/validation_evidence/rnnoise_source_model_acceptance_20260702.json"
+    "ios/Reports/ValidationEvidence/rnnoise_source_model_acceptance_20260702.json"
 )
 SCHEMA = "taption.rnnoise_source_model_acceptance.v1"
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")

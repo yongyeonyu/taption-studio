@@ -1,14 +1,13 @@
 import SwiftUI
 
 /// Owner P5': the action popup opened by a long-press on the timeline playhead
-/// knob ("초록콩"). Marker add/delete and memo act at the captured playhead
-/// frame; the "re-recognize from here" items share the phase-8 R6 partial
+/// knob ("초록콩"). Marker creation and memo editing are one action at the
+/// captured playhead frame; the "re-recognize from here" items share the phase-8 R6 partial
 /// re-recognition engine, which does not exist yet, so they render disabled.
 struct PlayheadKnobActionPopupView: View {
     let frame: Int
     let hasMarkerAtPlayhead: Bool
-    let onToggleMarker: () -> Void
-    let onEditMemo: () -> Void
+    let onOpenMarkerMemo: () -> Void
     let onDismiss: () -> Void
 
     @Environment(\.appUILocalization) private var appUILocalization
@@ -40,21 +39,12 @@ struct PlayheadKnobActionPopupView: View {
 
                 actionButton(
                     title: hasMarkerAtPlayhead
-                        ? appUILocalization.text(AppUIStrings.segmentContextMenuDeleteMarkerTitle)
-                        : appUILocalization.text(AppUIStrings.segmentContextMenuAddMarkerTitle),
+                        ? appUILocalization.text(AppUIStrings.playheadKnobEditMarkerMemoTitle)
+                        : appUILocalization.text(AppUIStrings.playheadKnobAddMarkerMemoTitle),
                     systemImage: TimelineMarker.iconSystemName,
-                    tint: hasMarkerAtPlayhead
-                        ? editorInterfaceSettings.palette.destructiveAccent
-                        : Color.white,
-                    action: onToggleMarker,
-                    identifier: "button.playhead_knob.toggle_marker"
-                )
-                actionButton(
-                    title: appUILocalization.text(AppUIStrings.playheadKnobMemoTitle),
-                    systemImage: "note.text",
                     tint: Color.white,
-                    action: onEditMemo,
-                    identifier: "button.playhead_knob.memo"
+                    action: onOpenMarkerMemo,
+                    identifier: "button.playhead_knob.marker_memo"
                 )
 
                 Rectangle()

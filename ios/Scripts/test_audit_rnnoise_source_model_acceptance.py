@@ -16,7 +16,13 @@ SCRIPT = REPO_ROOT / "ios/Scripts/audit_rnnoise_source_model_acceptance.py"
 
 def run_audit(*args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [sys.executable, str(SCRIPT), *args],
+        [
+            sys.executable,
+            str(SCRIPT),
+            "--repo-root",
+            str(REPO_ROOT),
+            *args,
+        ],
         check=False,
         text=True,
         stdout=subprocess.PIPE,
@@ -84,46 +90,18 @@ class RNNoiseSourceModelAcceptanceAuditTests(unittest.TestCase):
         path.write_text(json.dumps(data), encoding="utf-8")
         return path
 
-    def test_current_repo_is_safely_blocked(self) -> None:
-        completed = run_audit("--repo-root", str(REPO_ROOT), "--require-blocked")
+    def test_current_repo_without_generated_evidence_fails_closed(self) -> None:
+        completed = run_audit("--require-blocked")
 
-        self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
+        self.assertEqual(completed.returncode, 5, completed.stderr + completed.stdout)
         payload = json.loads(completed.stdout)
-        self.assertEqual(payload["status"], "blocked")
-        self.assertTrue(payload["safely_blocked"])
+        self.assertEqual(payload["status"], "fail")
+        self.assertFalse(payload["safely_blocked"])
         self.assertFalse(payload["accepted"])
-        self.assertTrue(payload["gates"]["source_commit_pinned"])
-        self.assertTrue(payload["gates"]["source_checksum_pinned"])
-        self.assertTrue(payload["gates"]["source_notice_captured"])
-        self.assertTrue(payload["gates"]["model_artifact_named"])
-        self.assertTrue(payload["gates"]["model_version_named"])
-        self.assertTrue(payload["gates"]["model_checksum_pinned"])
-        self.assertTrue(payload["gates"]["model_byte_count_pinned"])
-        self.assertTrue(payload["gates"]["model_official_xiph_provenance_documented"])
-        self.assertTrue(payload["gates"]["model_tarball_checksum_verified"])
-        self.assertTrue(payload["gates"]["model_tarball_license_absence_recorded"])
-        self.assertTrue(payload["gates"]["model_tarball_license_absence_report_verified"])
-        self.assertFalse(payload["gates"]["model_license_named"])
-        self.assertTrue(payload["gates"]["model_license_missing_reviewed_when_blocked"])
-        self.assertTrue(payload["gates"]["blocked_reasons_cover_current_blockers"])
-        self.assertEqual(
-            payload["facts"]["required_blocked_reasons"],
-            [
-                "model artifact license is not accepted",
-                "connected-device performance proof is missing",
-                "App Review and privacy wording are documented but not approved",
-            ],
-        )
-        self.assertTrue(payload["gates"]["version_display_proof_present"])
-        self.assertTrue(payload["gates"]["update_button_policy_documented"])
-        self.assertTrue(payload["gates"]["delete_behavior_proof_present"])
-        self.assertTrue(payload["gates"]["app_review_wording_documented"])
-        self.assertTrue(payload["gates"]["privacy_wording_documented"])
-        self.assertFalse(payload["gates"]["app_review_wording_approved"])
-        self.assertFalse(payload["gates"]["privacy_wording_approved"])
+        self.assertFalse(payload["gates"]["json_loaded"])
 
     def test_require_accepted_fails_for_current_blocked_evidence(self) -> None:
-        completed = run_audit("--repo-root", str(REPO_ROOT), "--require-accepted")
+        completed = run_audit("--require-accepted")
 
         self.assertEqual(completed.returncode, 5)
         payload = json.loads(completed.stdout)

@@ -964,22 +964,32 @@ struct TimelineRenderSurfaceStaticCacheTests {
         )
     }
 
-    @Test func lowZoomStableRenderWindowDefaultsToEnabled() {
-        // Owner (2026-07-16): blocks stay visible at low zoom; interaction
-        // cost is recovered by LOD. AISS_NLE_LOW_ZOOM_STABLE_WINDOW=0 remains
-        // the force-off escape hatch.
-        #expect(SegmentTimelineLowZoomStableRenderWindowPolicy.defaultIsEnabled)
+    @Test func lowZoomStableRenderWindowDefaultsToBoundedPagedMaterialization() {
+        #expect(!SegmentTimelineLowZoomStableRenderWindowPolicy.defaultIsEnabled)
     }
 
-    @Test func lowZoomStableRenderWindowActivatesOnlyBelowEditingGateOutsidePinch() {
-        // Low zoom, blocks visible, no pinch: full-range window keeps every
-        // downstream cache generation stable across pan/scrub ticks.
+    @Test func lowZoomStableRenderWindowUsesPressureAdjustedBoundedReadOnlyGeometry() {
+        // The explicit A/B override can still compare full-range materialization
+        // against the production paged-window path.
         #expect(
             SegmentTimelineLowZoomStableRenderWindowPolicy.usesFullRangeRenderWindow(
                 isEnabled: true,
                 showsBlocks: true,
                 allowsTimelineEditing: false,
-                isPinchInteractionActive: false
+                isPinchInteractionActive: false,
+                contentWidth: 85_000,
+                cacheSheddingLevel: .none
+            )
+        )
+        // Warning pressure halves the experimental resident-width budget.
+        #expect(
+            SegmentTimelineLowZoomStableRenderWindowPolicy.usesFullRangeRenderWindow(
+                isEnabled: true,
+                showsBlocks: true,
+                allowsTimelineEditing: false,
+                isPinchInteractionActive: false,
+                contentWidth: 94_640,
+                cacheSheddingLevel: .trimHalf
             )
         )
         // Editing zoom keeps the viewport-tracking window (edit bodies must
@@ -989,7 +999,9 @@ struct TimelineRenderSurfaceStaticCacheTests {
                 isEnabled: true,
                 showsBlocks: true,
                 allowsTimelineEditing: true,
-                isPinchInteractionActive: false
+                isPinchInteractionActive: false,
+                contentWidth: 85_000,
+                cacheSheddingLevel: .none
             )
         )
         // A pinch changes geometry every tick anyway; the visible-only
@@ -999,7 +1011,9 @@ struct TimelineRenderSurfaceStaticCacheTests {
                 isEnabled: true,
                 showsBlocks: true,
                 allowsTimelineEditing: false,
-                isPinchInteractionActive: true
+                isPinchInteractionActive: true,
+                contentWidth: 85_000,
+                cacheSheddingLevel: .none
             )
         )
         // Hidden blocks (escape-hatch suppression) have no window to widen.
@@ -1008,7 +1022,9 @@ struct TimelineRenderSurfaceStaticCacheTests {
                 isEnabled: true,
                 showsBlocks: false,
                 allowsTimelineEditing: false,
-                isPinchInteractionActive: false
+                isPinchInteractionActive: false,
+                contentWidth: 85_000,
+                cacheSheddingLevel: .none
             )
         )
         // Force-off escape hatch wins over every activation condition.
@@ -1017,7 +1033,41 @@ struct TimelineRenderSurfaceStaticCacheTests {
                 isEnabled: false,
                 showsBlocks: true,
                 allowsTimelineEditing: false,
-                isPinchInteractionActive: false
+                isPinchInteractionActive: false,
+                contentWidth: 85_000,
+                cacheSheddingLevel: .none
+            )
+        )
+        #expect(
+            !SegmentTimelineLowZoomStableRenderWindowPolicy.usesFullRangeRenderWindow(
+                isEnabled: true,
+                showsBlocks: true,
+                allowsTimelineEditing: false,
+                isPinchInteractionActive: false,
+                contentWidth: SegmentTimelineLowZoomStableRenderWindowPolicy
+                    .maximumResidentContentWidth + 1,
+                cacheSheddingLevel: .none
+            )
+        )
+        #expect(
+            !SegmentTimelineLowZoomStableRenderWindowPolicy.usesFullRangeRenderWindow(
+                isEnabled: true,
+                showsBlocks: true,
+                allowsTimelineEditing: false,
+                isPinchInteractionActive: false,
+                contentWidth: SegmentTimelineLowZoomStableRenderWindowPolicy
+                    .warningMaximumResidentContentWidth + 1,
+                cacheSheddingLevel: .trimHalf
+            )
+        )
+        #expect(
+            !SegmentTimelineLowZoomStableRenderWindowPolicy.usesFullRangeRenderWindow(
+                isEnabled: true,
+                showsBlocks: true,
+                allowsTimelineEditing: false,
+                isPinchInteractionActive: false,
+                contentWidth: 85_000,
+                cacheSheddingLevel: .purgeAll
             )
         )
     }

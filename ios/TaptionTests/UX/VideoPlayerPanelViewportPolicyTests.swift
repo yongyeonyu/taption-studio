@@ -7,6 +7,34 @@ import Testing
 /// width pushed minX negative and the widget edge cropped the video's left
 /// side on default (narrower-than-16:9) frames.
 struct VideoPlayerPanelViewportPolicyTests {
+    @Test func canvasPopoverAnchorsBelowButtonAndStaysInsideAvailablePanel() {
+        let regular = VideoCanvasControlsPopoverLayoutPolicy.size(
+            availableWidth: 600,
+            availableHeight: 360,
+            compact: false
+        )
+        let regularOffset =
+            VideoCanvasControlsPopoverLayoutPolicy.buttonHeight(compact: false)
+            + VideoCanvasControlsPopoverLayoutPolicy.spacing(compact: false)
+
+        #expect(regular.width == 326)
+        #expect(regularOffset == 32)
+        #expect(regularOffset + regular.height + 8 == 360)
+
+        let compact = VideoCanvasControlsPopoverLayoutPolicy.size(
+            availableWidth: 260,
+            availableHeight: 240,
+            compact: true
+        )
+        let compactOffset =
+            VideoCanvasControlsPopoverLayoutPolicy.buttonHeight(compact: true)
+            + VideoCanvasControlsPopoverLayoutPolicy.spacing(compact: true)
+
+        #expect(compact.width == 244)
+        #expect(compactOffset == 28)
+        #expect(compactOffset + compact.height + 6 == 240)
+    }
+
     @Test func volumeWidgetUsesNarrowTrailingRail() {
         #expect(VideoVolumeSliderLayoutMetrics.visibleWidgetWidth == 26)
         #expect(VideoVolumeSliderLayoutMetrics.trailingInset == 6)
@@ -36,6 +64,25 @@ struct VideoPlayerPanelViewportPolicyTests {
                 previousAudibleVolume: 0.82
             ) == 0.82
         )
+    }
+
+    @Test func systemOutputVolumeRemainsCanonicalAcrossPlayerReplacement() {
+        #expect(
+            VideoVolumeSynchronizationPolicy.displayedVolume(
+                systemOutputVolume: 0.2
+            ) == 0.2
+        )
+        #expect(
+            VideoVolumeSynchronizationPolicy.displayedVolume(
+                systemOutputVolume: -1
+            ) == 0
+        )
+        #expect(
+            VideoVolumeSynchronizationPolicy.displayedVolume(
+                systemOutputVolume: 2
+            ) == 1
+        )
+        #expect(VideoVolumeSynchronizationPolicy.normalizedPlayerVolume == 1)
     }
 
     @Test func narrowWidgetClampsTheStageToTheWidgetWidth() {

@@ -104,8 +104,6 @@ struct ProjectBrowserView: View {
     // Owner V1: card long-press context menu — rename / duplicate / delete.
     var onRenameProject: (RecentProjectEntry, String) -> Void = { _, _ in }
     var onDuplicateProject: (RecentProjectEntry) -> Void = { _ in }
-    let onImportProjectFile: () -> Void
-    let onDismiss: () -> Void
 
     @Environment(\.projectOpenRowTouchDownHandler) private var projectOpenRowTouchDownHandler
     @Environment(\.appUILocalization) private var appUILocalization
@@ -200,24 +198,6 @@ struct ProjectBrowserView: View {
                 .lineLimit(1)
 
             Spacer(minLength: 8)
-
-            Button(uiText(AppUIStrings.subtitleStyleCancelTitle), action: onDismiss)
-                .buttonStyle(.plain)
-                .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(editorInterfaceSettings.palette.primaryText.opacity(0.9))
-                .frame(height: 40)
-                .padding(.horizontal, 20)
-                .overlay(Rectangle().stroke(editorInterfaceSettings.palette.accentPrimary.opacity(0.54), lineWidth: 1))
-                .accessibilityIdentifier("button.project_browser.cancel")
-
-            Button(uiText(AppUIStrings.projectBrowserImportTitle), action: onImportProjectFile)
-                .buttonStyle(.plain)
-                .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(editorInterfaceSettings.palette.accentOnPrimary)
-                .frame(height: 40)
-                .padding(.horizontal, 24)
-                .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
-                .accessibilityIdentifier("button.project_browser.import")
         }
     }
 
@@ -296,51 +276,75 @@ struct ProjectBrowserView: View {
     }
 
     private func entryRowLabel(_ entry: RecentProjectEntry) -> some View {
-        HStack(spacing: 12) {
-            ProjectCardThumbnailView(
+        VStack(alignment: .leading, spacing: 8) {
+            ProjectCardThumbnailStripView(
                 videoPath: entry.videoPath,
                 photoLibraryIdentifier: entry.photoLibraryVideoIdentifier,
-                posterFrame: entry.thumbnailFrame,
                 accent: editorInterfaceSettings.palette.accentPrimary
             )
 
-            VStack(alignment: .leading, spacing: 3) {
-                Text(entry.displayName)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+            Text(entry.displayName)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                .lineLimit(1)
+                .truncationMode(.middle)
+
+            metadataLine(
+                title: AppUIStrings.projectBrowserSavedAtTitle,
+                value: entry.lastSavedDisplayText
+            )
+            metadataLine(
+                title: AppUIStrings.projectBrowserProjectLocationTitle,
+                value: entry.path
+            )
+            metadataLine(
+                title: AppUIStrings.projectBrowserVideoLocationTitle,
+                value: videoLocationText(for: entry)
+            )
+
+            if let temporarySaveText = entry.lastTemporarySaveDisplayText {
+                Text(AppUIStrings.recentProjectTemporarySaveDetail(temporarySaveText))
+                    .font(.system(size: 10, weight: .medium, design: .monospaced))
+                    .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
                     .lineLimit(1)
                     .truncationMode(.middle)
-
-                Text(entry.lastEditedDisplayText)
-                    .font(.system(size: 12, weight: .medium, design: .monospaced))
-                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-
-                if let temporarySaveText = entry.lastTemporarySaveDisplayText {
-                    Text(AppUIStrings.recentProjectTemporarySaveDetail(temporarySaveText))
-                        .font(.system(size: 11, weight: .medium, design: .monospaced))
-                        .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
             }
-
-            Spacer(minLength: 8)
-
-            Image(systemName: "chevron.right")
-                .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(editorInterfaceSettings.palette.mutedText)
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(editorInterfaceSettings.palette.toolbarBackground)
         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .stroke(editorInterfaceSettings.palette.accentPrimary.opacity(0.22), lineWidth: 1)
         )
+    }
+
+    private func metadataLine(title: String, value: String) -> some View {
+        Text(
+            appUILocalization.text(
+                AppUIStrings.projectBrowserMetadataTemplate,
+                replacements: [
+                    "{value1}": uiText(title),
+                    "{value2}": value
+                ]
+            )
+        )
+        .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+        .font(.system(size: 10, weight: .medium, design: .monospaced))
+        .lineLimit(1)
+        .truncationMode(.middle)
+    }
+
+    private func videoLocationText(for entry: RecentProjectEntry) -> String {
+        if let videoPath = entry.videoPath, !videoPath.isEmpty {
+            return videoPath
+        }
+        if entry.photoLibraryVideoIdentifier?.isEmpty == false {
+            return uiText(AppUIStrings.projectBrowserPhotosLocation)
+        }
+        return uiText(AppUIStrings.projectBrowserUnavailableLocation)
     }
 
     private func uiText(_ source: String) -> String {

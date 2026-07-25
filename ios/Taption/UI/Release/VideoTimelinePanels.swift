@@ -80,6 +80,9 @@ enum NLEClipStripVisualStyle {
     static let selectedClipBoxStrokeLineWidth: CGFloat = 1.5
     static let movingClipBoxStrokeLineWidth: CGFloat = 2
     static let clipLabelCornerRadius: CGFloat = 4
+    static let filenameHorizontalPadding: CGFloat = 5
+    static let selectedFilenameTrimInset: CGFloat =
+        SubtitleBoundaryArrowMetrics.visibleWidth / 2 + filenameHorizontalPadding
     static let reorderInsertionGuideWidth: CGFloat = 3
     static let reorderInsertionGuideDash: [CGFloat] = [5, 4]
 }
@@ -347,12 +350,13 @@ struct SubtitleSegmentsPanelView: View {
             nleTimelineClips: context.nleTimelineClips,
             selectedNLEClipID: context.selectedNLEClipID,
             timelineMarkers: context.timelineMarkers,
+            onMarkerTap: callbacks.onJumpToTimelineMarker,
             showsPlayheadIndicator: true,
             prefersHighPriorityScrubGesture:
                 GlobalCanvasScrubGesturePriorityPolicy.prefersHighPriority(
                     isTimelineTextEditingOrPreservingKeyboard:
                         context.isTimelineTextEditingOrPreservingKeyboard
-                ),
+            ),
             onUserNavigationStarted: callbacks.onUserNavigationStarted,
             onScrubFrame: callbacks.onScrubToFrame
         )

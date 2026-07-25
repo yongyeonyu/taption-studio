@@ -10,7 +10,7 @@ from typing import Any
 
 
 EVIDENCE_PATH = Path(
-    "docs/validation_evidence/external_model_provenance_candidates_20260712.json"
+    "ios/Reports/ValidationEvidence/external_model_provenance_candidates_20260712.json"
 )
 ACTION_PATH = Path("docs/planning_queue/ACTION_ITEMS.md")
 APP_SOURCE_PATHS = (Path("ios/Taption"), Path("ios/taption.xcodeproj/project.pbxproj"))
@@ -35,9 +35,24 @@ def _read_app_text(repo_root: Path) -> str:
     return "\n".join(chunks)
 
 
+def _read_json_object(path: Path) -> dict[str, Any]:
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (FileNotFoundError, json.JSONDecodeError, UnicodeDecodeError):
+        return {}
+    return payload if isinstance(payload, dict) else {}
+
+
+def _read_text(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8")
+    except (FileNotFoundError, UnicodeDecodeError):
+        return ""
+
+
 def audit(repo_root: Path) -> dict[str, Any]:
-    evidence = json.loads((repo_root / EVIDENCE_PATH).read_text(encoding="utf-8"))
-    actions = (repo_root / ACTION_PATH).read_text(encoding="utf-8")
+    evidence = _read_json_object(repo_root / EVIDENCE_PATH)
+    actions = _read_text(repo_root / ACTION_PATH)
     candidates = evidence.get("candidates", {})
     medium = candidates.get("medium_multilingual", {})
     transnet = candidates.get("transnetv2", {})
@@ -46,6 +61,7 @@ def audit(repo_root: Path) -> dict[str, Any]:
     medium_weights = medium.get("conversion_artifact", {}).get("large_weight_files", [])
     transnet_weights = transnet.get("weight_files", [])
     gates = {
+        "generated_evidence_present": bool(evidence),
         "schema_matches": evidence.get("schema")
         == "taption.external_model_provenance_candidates.v1",
         "overall_status_accounted": evidence.get("status") == "partially_accepted"

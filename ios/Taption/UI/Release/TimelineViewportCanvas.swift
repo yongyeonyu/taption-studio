@@ -1867,8 +1867,12 @@ private struct TimelineViewportLocalizedPlayheadView: View {
             activeSubtitleText: localizedActiveSubtitleText ?? activeSubtitleText
         )
         .onReceive(PlaybackActiveSubtitleVisualTransactionBus.publisher) { transaction in
-            guard localizesPlaybackBoundary,
-                  transaction.sourceName == sourceName else {
+            guard transaction.sourceName == sourceName else { return }
+            if transaction.presentationSource == .playback {
+                guard localizesPlaybackBoundary else { return }
+            }
+            if transaction.presentationSource.isTimelineScrub, transaction.isFinal {
+                localizedActiveSubtitleText = nil
                 return
             }
             if localizedActiveSubtitleText != transaction.activeSubtitleText {

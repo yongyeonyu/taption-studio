@@ -33,6 +33,9 @@ struct KeyboardShortcutsHelpView: View {
                         ForEach(KeyboardShortcutReference.sections) { section in
                             sectionView(section)
                         }
+                        if !editorInterfaceSettings.specialButtonKeyBindings.isEmpty {
+                            customShortcutSection
+                        }
                     }
                     .padding(16)
                 }
@@ -45,6 +48,35 @@ struct KeyboardShortcutsHelpView: View {
             )
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("popup.keyboard_shortcuts")
+        }
+    }
+
+    private var customShortcutSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(loc("shortcuts.section.custom", "Custom shortcuts").uppercased())
+                .font(.system(size: 11, weight: .heavy))
+                .tracking(0.8)
+                .foregroundStyle(palette.accentPrimaryStroke)
+
+            ForEach(editorInterfaceSettings.specialButtonKeyBindings) { binding in
+                HStack(alignment: .top, spacing: 12) {
+                    HStack(spacing: 4) {
+                        keyCap(binding.chord.displayString)
+                    }
+                    .frame(width: 124, alignment: .leading)
+
+                    Text(
+                        appUILocalization.text(
+                            key: binding.action.localizationKey,
+                            source: binding.action.fallbackLabel
+                        )
+                    )
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(palette.primaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                }
+            }
         }
     }
 
@@ -89,7 +121,7 @@ struct KeyboardShortcutsHelpView: View {
                     keyCap(key)
                 }
             }
-            .frame(width: 108, alignment: .leading)
+            .frame(width: 124, alignment: .leading)
 
             Text(loc(entry.localizationKey, entry.fallbackLabel))
                 .font(.system(size: 13, weight: .medium))

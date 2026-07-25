@@ -46,10 +46,10 @@ class BetaDeviceTestNLEFlagsTests(unittest.TestCase):
         self.assertEqual(flags["AISS_NLE_REACTIVE_BODY_FLAG_STATE"], "off")
         self.assertEqual(flags["AISS_NLE_PERF_OVERHAUL"], "0")
 
-    def test_default_is_off_when_render_spine_unset(self) -> None:
+    def test_default_is_on_when_render_spine_unset(self) -> None:
         flags = resolve_flags()
-        self.assertEqual(flags["AISS_NLE_RENDER_SPINE"], "0")
-        self.assertEqual(flags["AISS_NLE_REACTIVE_BODY_FLAG_STATE"], "off")
+        self.assertEqual(flags["AISS_NLE_RENDER_SPINE"], "1")
+        self.assertEqual(flags["AISS_NLE_REACTIVE_BODY_FLAG_STATE"], "on")
 
     def test_render_spine_and_label_stay_consistent(self) -> None:
         # The core contract: without an explicit override, the app env's

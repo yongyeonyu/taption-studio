@@ -230,13 +230,8 @@ extension SubtitleEditorRowView {
                 .accessibilityIdentifier("warning.subtitle_segment.\(displayIndex)")
             }
 
-            OutlineButton(
-                title: AppUIStrings.silenceSegmentDeleteTitle,
+            SubtitleEditorCircularDeleteButton(
                 isEnabled: selectionChromeRole == .selected || selectionChromeRole == .overlapSelected,
-                isCompact: true,
-                // Owner B8 (07-18): Del height follows the (possibly multiline) row
-                // height; its width stays the intrinsic one-line "Del" width.
-                fillsAvailableHeight: true,
                 accessibilityID: "button.subtitle_segment_delete.\(displayIndex)",
                 action: {
                     onDeleteRow(segment.id)
@@ -368,10 +363,8 @@ extension SubtitleEditorRowView {
                 accessibilityID: "button.silence_segment_add_row.\(displayIndex)",
                 action: { onAddSubtitleFromSilenceSegment(segment) }
             )
-            OutlineButton(
-                title: AppUIStrings.silenceSegmentDeleteTitle,
+            SubtitleEditorCircularDeleteButton(
                 isEnabled: selectionChromeRole == .selected || selectionChromeRole == .overlapSelected,
-                isCompact: true,
                 accessibilityID: "button.silence_segment_delete.\(displayIndex)",
                 action: { onDeleteSilenceSegment(segment) }
             )
@@ -739,17 +732,34 @@ private struct SubtitleEditorRowWarningPopover: View {
     }
 
     var body: some View {
+        let messageFontSize = SubtitleEditorRowWarningPresentation.messageFontSize(
+            for: editorInterfaceSettings
+        )
+        let localizedMessages = warningMessages.map { appUILocalization.text($0) }
         VStack(alignment: .leading, spacing: 8) {
             Label {
-                Text(appUILocalization.text(AppUIStrings.subtitleWarningTitle))
-                    .font(.system(size: 14, weight: .bold))
+                Text(appUILocalization.text(
+                    severity == .critical
+                        ? AppUIStrings.subtitleErrorTitle
+                        : AppUIStrings.subtitleWarningTitle
+                ))
+                    .font(.system(size: messageFontSize, weight: .bold))
             } icon: {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundStyle(accent)
             }
 
-            Text(SubtitleEditorRowWarningPresentation.numberedDetails(warningMessages))
-                .font(.system(size: 13, weight: .regular))
+            Text(appUILocalization.text(
+                severity == .critical
+                    ? AppUIStrings.subtitleErrorReviewDetail
+                    : AppUIStrings.subtitleWarningReviewDetail
+            ))
+                .font(.system(size: messageFontSize, weight: .semibold))
+                .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Text(SubtitleEditorRowWarningPresentation.numberedDetails(localizedMessages))
+                .font(.system(size: messageFontSize, weight: .regular))
                 .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -762,6 +772,44 @@ private struct SubtitleEditorRowWarningPopover: View {
         .presentationBackground(editorInterfaceSettings.palette.popupBackground)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("popover.subtitle_warning")
+    }
+}
+
+private struct SubtitleEditorCircularDeleteButton: View {
+    let isEnabled: Bool
+    let accessibilityID: String
+    let action: () -> Void
+
+    @Environment(\.appUILocalization) private var appUILocalization
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
+    var body: some View {
+        Button(action: action) {
+            ZStack {
+                Circle()
+                    .fill(editorInterfaceSettings.palette.popupBackground.opacity(0.92))
+                Circle()
+                    .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
+                Image(systemName: "xmark")
+                    .font(.system(
+                        size: EditorCloseIndicatorVisualContract.symbolSize,
+                        weight: .bold
+                    ))
+                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+            }
+            .frame(
+                width: EditorCloseIndicatorVisualContract.hitTargetSize,
+                height: EditorCloseIndicatorVisualContract.hitTargetSize
+            )
+            .contentShape(Circle())
+            .opacity(isEnabled ? 1 : 0.42)
+        }
+        .buttonStyle(.plain)
+        .disabled(!isEnabled)
+        .accessibilityLabel(
+            appUILocalization.text(AppUIStrings.silenceSegmentDeleteTitle)
+        )
+        .accessibilityIdentifier(accessibilityID)
     }
 }
 

@@ -145,7 +145,9 @@ extension ContentViewModel {
                     .usesFullRangeRenderWindow(
                         showsBlocks: showsBlocks,
                         allowsTimelineEditing: allowsTimelineEditing,
-                        isPinchInteractionActive: false
+                        isPinchInteractionActive: false,
+                        contentWidth: contentWidth,
+                        cacheSheddingLevel: .none
                     )
                 let candidateRange = usesFullRange
                     ? 0...resolvedTotalFrames

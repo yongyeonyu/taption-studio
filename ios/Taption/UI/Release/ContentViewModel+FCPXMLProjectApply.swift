@@ -156,6 +156,17 @@ extension ContentViewModel {
             totalDuration: triangleTotalDuration,
             visibleSeconds: editorInterfaceSettings.zoomWindowDurationSeconds
         )
+        #if DEBUG
+        // Exact 0/50/100 physical-device benchmark seam. This runs after the
+        // owner-defined triangle default so the real project-open path, rather
+        // than a synthetic fixture, owns the measured timeline.
+        if let benchmarkZoomPercent = TimelineZoomState
+            .requestedPhysicalBenchmarkDisplayPercent() {
+            timelineZoomScale = TimelineZoomState.scale(
+                forDisplayPercent: benchmarkZoomPercent
+            )
+        }
+        #endif
         timelineViewportContentOffsetX = TaptionProjectWorkspaceRestorePolicy.viewportContentOffsetX(
             workspace: restoredWorkspace
         )

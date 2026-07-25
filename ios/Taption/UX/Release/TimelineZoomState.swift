@@ -63,6 +63,34 @@ struct TimelineZoomState: Equatable, Sendable {
         return Int((progress * 100).rounded())
     }
 
+    /// Exact inverse of the logarithmic percentage displayed by the zoom rail.
+    ///
+    /// Device performance gates use this to exercise 0%, 50%, and 100% without
+    /// approximating 50% through the discrete 1.5x toolbar steps. Production
+    /// callers may also use it whenever a percentage must map to the same scale
+    /// the user sees.
+    static func scale(forDisplayPercent percent: Int) -> Double {
+        let clampedPercent = min(100, max(0, percent))
+        guard clampedPercent > 0 else { return fitScale }
+        guard clampedPercent < 100 else { return maximumScale }
+        let progress = Double(clampedPercent) / 100
+        let logScale = log(fitScale) + progress * (log(maximumScale) - log(fitScale))
+        return canonicalDisplayScale(exp(logScale))
+    }
+
+    /// DEBUG/physical-XCUI seam. An exact requested percentage is accepted only
+    /// from the explicit test environment and is otherwise absent.
+    static func requestedPhysicalBenchmarkDisplayPercent(
+        environment: [String: String] = ProcessInfo.processInfo.environment
+    ) -> Int? {
+        guard let rawValue = environment["TAPTION_UI_TEST_TIMELINE_ZOOM_PERCENT"],
+              let percent = Int(rawValue),
+              (0...100).contains(percent) else {
+            return nil
+        }
+        return percent
+    }
+
     /// Timeline editing is intentionally limited to the owner-defined detail
     /// range: the triangle preset (the configured visible-duration window) up
     /// through maximum zoom. Wider views remain a lightweight read-only

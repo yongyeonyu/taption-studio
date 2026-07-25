@@ -11,22 +11,25 @@ import sys
 from typing import Any
 
 
-DEFAULT_PROOF = Path("docs/validation_evidence/app_store_connect_account_probe_20260703.json")
+DEFAULT_PROOF = Path("ios/Reports/ValidationEvidence/app_store_connect_account_probe_20260703.json")
 DEFAULT_PROJECT_FILE = Path("ios/taption.xcodeproj/project.pbxproj")
 
 
 def load_json(path: Path) -> dict[str, Any]:
-    with path.open("r", encoding="utf-8") as handle:
-        payload = json.load(handle)
+    try:
+        with path.open("r", encoding="utf-8") as handle:
+            payload = json.load(handle)
+    except (FileNotFoundError, json.JSONDecodeError):
+        return {}
     if not isinstance(payload, dict):
-        raise ValueError(f"{path} root must be an object")
+        return {}
     return payload
 
 
 def read_text(path: Path) -> str:
     try:
         return path.read_text(encoding="utf-8")
-    except FileNotFoundError:
+    except OSError:
         return ""
     except UnicodeDecodeError:
         return path.read_text(encoding="utf-8", errors="ignore")

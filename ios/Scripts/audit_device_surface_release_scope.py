@@ -23,15 +23,16 @@ REQUIRED_IPAD_ORIENTATIONS = {
     "UIInterfaceOrientationPortrait",
 }
 
-FORBIDDEN_IPAD_ORIENTATIONS = {
-    "UIInterfaceOrientationPortraitUpsideDown",
+REQUIRED_IPHONE_ORIENTATIONS = {
+    "UIInterfaceOrientationLandscapeLeft",
+    "UIInterfaceOrientationLandscapeRight",
+    "UIInterfaceOrientationPortrait",
 }
 
 REQUIRED_COMPATIBLE_DEVICE_PHRASES = [
-    "Device families: `iPad`",
-    "Public release scope: `iPad landscape + iPad portrait integrated edit mode`",
-    "Next device roadmap: `iPhone support`",
-    "iPhone is not part of the first public release.",
+    "Public device families: iPad and iPhone.",
+    "Only layout and resource tuning may differ.",
+    "All iOS 18-compatible iPhones remain enabled.",
 ]
 
 
@@ -75,8 +76,9 @@ def audit(repo_root: Path) -> dict[str, Any]:
 
     release_device_families = release_app_targeted_device_families(project_text)
     ipad_orientations = set(info_plist.get("UISupportedInterfaceOrientations~ipad") or [])
+    iphone_orientations = set(info_plist.get("UISupportedInterfaceOrientations") or [])
     missing_ipad_orientations = sorted(REQUIRED_IPAD_ORIENTATIONS - ipad_orientations)
-    forbidden_ipad_orientations = sorted(FORBIDDEN_IPAD_ORIENTATIONS & ipad_orientations)
+    missing_iphone_orientations = sorted(REQUIRED_IPHONE_ORIENTATIONS - iphone_orientations)
     missing_compatible_device_phrases = sorted(
         phrase
         for phrase in REQUIRED_COMPATIBLE_DEVICE_PHRASES
@@ -84,49 +86,56 @@ def audit(repo_root: Path) -> dict[str, Any]:
     )
 
     gates = {
-        "release_target_is_ipad_only": release_device_families == ["2"],
-        "ipad_landscape_and_portrait_integrated_orientation": (
-            not missing_ipad_orientations and not forbidden_ipad_orientations
+        "release_target_supports_ipad_and_iphone": release_device_families == ["1,2"],
+        "ipad_landscape_and_portrait_orientations_present": not missing_ipad_orientations,
+        "iphone_landscape_and_portrait_orientations_present": not missing_iphone_orientations,
+        "compatible_devices_declares_shared_public_families": (
+            not missing_compatible_device_phrases
         ),
-        "compatible_devices_defer_iphone": not missing_compatible_device_phrases,
-        "app_store_copy_does_not_market_iphone": (
-            "iPhone support" not in app_store_copy_text
-            and "optimized for iPad" in app_store_copy_text
-            and "Public release scope is iPad only" in app_store_copy_text
+        "app_store_copy_declares_ipad_and_iphone": (
+            'publicReleaseDeviceFamily = "iPad and iPhone"' in app_store_copy_text
+            and "on iPad and iPhone" in app_store_copy_text
         ),
     }
 
     findings: list[dict[str, Any]] = []
-    if not gates["release_target_is_ipad_only"]:
+    if not gates["release_target_supports_ipad_and_iphone"]:
         findings.append(
             {
-                "gate": "release_target_is_ipad_only",
+                "gate": "release_target_supports_ipad_and_iphone",
                 "path": str(PROJECT_PATH),
                 "release_device_families": release_device_families,
-                "expected": ["2"],
+                "expected": ["1,2"],
             }
         )
-    if not gates["ipad_landscape_and_portrait_integrated_orientation"]:
+    if not gates["ipad_landscape_and_portrait_orientations_present"]:
         findings.append(
             {
-                "gate": "ipad_landscape_and_portrait_integrated_orientation",
+                "gate": "ipad_landscape_and_portrait_orientations_present",
                 "path": str(INFO_PLIST_PATH),
                 "missing_orientations": missing_ipad_orientations,
-                "forbidden_orientations": forbidden_ipad_orientations,
+            }
+        )
+    if not gates["iphone_landscape_and_portrait_orientations_present"]:
+        findings.append(
+            {
+                "gate": "iphone_landscape_and_portrait_orientations_present",
+                "path": str(INFO_PLIST_PATH),
+                "missing_orientations": missing_iphone_orientations,
             }
         )
     if missing_compatible_device_phrases:
         findings.append(
             {
-                "gate": "compatible_devices_defer_iphone",
+                "gate": "compatible_devices_declares_shared_public_families",
                 "path": str(COMPATIBLE_DEVICES_PATH),
                 "missing_phrases": missing_compatible_device_phrases,
             }
         )
-    if not gates["app_store_copy_does_not_market_iphone"]:
+    if not gates["app_store_copy_declares_ipad_and_iphone"]:
         findings.append(
             {
-                "gate": "app_store_copy_does_not_market_iphone",
+                "gate": "app_store_copy_declares_ipad_and_iphone",
                 "path": str(APP_STORE_COPY_PATH),
             }
         )
@@ -140,13 +149,14 @@ def audit(repo_root: Path) -> dict[str, Any]:
         "facts": {
             "release_device_families": release_device_families,
             "ipad_orientations": sorted(ipad_orientations),
+            "iphone_orientations": sorted(iphone_orientations),
             "missing_ipad_orientations": missing_ipad_orientations,
-            "forbidden_ipad_orientations": forbidden_ipad_orientations,
+            "missing_iphone_orientations": missing_iphone_orientations,
             "missing_compatible_device_phrases": missing_compatible_device_phrases,
         },
         "notes": [
-            "Debug can keep future-device test hooks, but the Release app target stays iPad-only.",
-            "This is a source-surface audit, not an iPhone UI readiness proof.",
+            "The public Release target includes iPad and iPhone with shared product behavior.",
+            "This is a source-surface audit; physical behavior still needs device-specific proof.",
         ],
     }
 

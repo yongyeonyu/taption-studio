@@ -2,6 +2,7 @@ import Foundation
 
 nonisolated enum SubtitleTimeEditing {
     typealias TimeComponents = (minutes: Int, seconds: Int, centiseconds: Int)
+    private static let frameInputPrefix = "frame:"
 
     static func displayString(
         for time: TimeInterval,
@@ -55,9 +56,21 @@ nonisolated enum SubtitleTimeEditing {
         components(minutes: minutes, seconds: seconds, centiseconds: centiseconds)
     }
 
-    static func parse(_ rawValue: String) -> TimeInterval? {
+    static func frameInputString(_ frame: Int) -> String {
+        "\(frameInputPrefix)\(max(0, frame))"
+    }
+
+    static func parse(_ rawValue: String, fps: Double? = nil) -> TimeInterval? {
         let trimmed = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
+        if trimmed.lowercased().hasPrefix(frameInputPrefix) {
+            guard let fps,
+                  let frame = Int(trimmed.dropFirst(frameInputPrefix.count)),
+                  frame >= 0 else {
+                return nil
+            }
+            return FrameClockSync.time(for: frame, fps: fps)
+        }
 
         let normalized = trimmed.replacingOccurrences(of: ",", with: ".")
         let components = normalized.split(separator: ":").map(String.init)

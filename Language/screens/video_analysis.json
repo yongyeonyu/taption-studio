@@ -215,6 +215,19 @@
       "template": true
     },
     {
+      "variable": "speakerRecognitionIndeterminateMessage",
+      "source": "The voices could not be separated reliably. Existing speaker assignments were not changed.",
+      "eng": "The voices could not be separated reliably. Existing speaker assignments were not changed.",
+      "kor": "목소리를 신뢰할 수준으로 구분하지 못했습니다. 기존 화자 지정은 변경하지 않았습니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "speakerRecognitionDisabledDetail",
       "source": "Turn Speaker Recognition on in Settings to run it.",
       "eng": "Turn Speaker Recognition on in Settings to run it.",

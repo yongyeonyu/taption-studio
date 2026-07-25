@@ -11,16 +11,11 @@ proof and logs in Git or `ios/Reports/`.
   source media without leaving a blank player.
 - Playback must render video and advance the exact project frame continuously
   while the complete playhead remains fixed at the horizontal center.
-- Persist waveform peaks inside the project and restore them without a full
-  source rescan.
-- Persist subtitle-frame and clip-frame sidecars, load them into in-memory
-  indexes at project open, and write only changed ranges on save.
 - Benchmark cold/warm project open on the same physical-iPad project and log
   stage durations and invocation counts.
 
 ### Single-track NLE clip editing
 
-- Support cut creation, movement, deletion and leading/trailing trim.
 - Selecting a clip exposes trim arrows. Moving an arrow changes that clip edge
   and the subtitle touching the edge as one undoable operation.
 - Unrelated subtitle ID/text/frame checksums must remain unchanged.
@@ -51,9 +46,6 @@ proof and logs in Git or `ios/Reports/`.
 - Remove or replace legacy code, tests and benchmarks that require the visible
   playhead X to follow the finger; those expectations are superseded by the
   absolute fixed-center contract.
-- Optimize viewport work with retained in-memory subtitle/clip indexes and a
-  current viewport plus one-screen look-ahead/look-behind window.
-
 ### Large-project benchmark
 
 - Use the exact long-video project from the latest owner device log as the

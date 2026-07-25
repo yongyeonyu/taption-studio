@@ -196,6 +196,12 @@ extension EditorCanvasView {
             onAssignNextSpeaker: { segmentID in
                 onAssignNextSpeaker(segmentID, nil, nil)
             },
+            onJumpToTimelineMarker: { marker in
+                scrubGlobalCanvasTimelineNavigation(
+                    toFrame: marker.frame,
+                    finished: true
+                )
+            },
             onScrubToFrame: scrubGlobalCanvasTimelineNavigation,
             onTogglePlaybackNormal: { togglePlaybackFromNormalTimeline() },
             onTogglePlaybackEditing: togglePlaybackFromSubtitleEditingTimeline,

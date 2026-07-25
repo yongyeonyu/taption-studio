@@ -4,7 +4,7 @@ enum AppStoreSubmissionMetadata {
     static let displayName = "taption editor"
     static let bundleIdentifier = "com.taption.app"
     static let sku = "taption-ios-001"
-    static let publicReleaseDeviceFamily = "iPad"
+    static let publicReleaseDeviceFamily = "iPad and iPhone"
     static let publicReleaseOrientation = "Landscape and portrait integrated edit mode"
     static let primaryCategory = "Photo & Video"
     static let ageRating = "4+"
@@ -28,13 +28,13 @@ enum AppStoreMetadataLimits {
 enum AppStoreProductPageCopy {
     static let appName = AppStoreSubmissionMetadata.displayName
     static let subtitle = "Create and Edit Captions"
-    static let promotionalText = "Edit SRT subtitles and create on-device Auto Caption drafts with a touch-first iPad timeline, video preview, waveform, split, merge, and snap tools."
-    static let keywords = "subtitles,srt,caption,video editor,subtitle editor,timeline,waveform,iPad,auto caption"
+    static let promotionalText = "Edit SRT subtitles and create on-device Auto Caption drafts with a touch-first iPad and iPhone timeline, video preview, waveform, split, merge, and snap tools."
+    static let keywords = "subtitles,srt,caption,video editor,subtitle editor,timeline,waveform,iPad,iPhone"
 
     static let description = """
-taption is a touch-first subtitle editor for creators who need to repair SRT timing quickly on iPad.
+taption is a touch-first subtitle editor for creators who need to repair SRT timing quickly on iPad and iPhone.
 
-The first public release is optimized for iPad landscape and includes a portrait integrated edit mode that keeps the software keyboard, touchpad, player, waveform, and segment timeline in one editing surface.
+The public release supports iPad and iPhone. It uses a shared editor contract with layouts tuned for each device, including an integrated edit mode that keeps the software keyboard, touchpad, player, waveform, and segment timeline in one editing surface.
 
 Open a subtitle file, a video file, or a matching SRT and video pair. taption keeps the subtitle editor, video preview, waveform, ruler, playhead, and segment timeline synced by frame so timing edits feel like a lightweight video editing tool.
 
@@ -57,7 +57,7 @@ taption keeps user-selected subtitle and video files on device unless the user s
 """
 
     static let reviewNotes = [
-        "The current build is an on-device SRT subtitle editor for iPad. Public release scope is iPad only, landscape plus portrait integrated edit mode.",
+        "The current build is an on-device SRT subtitle editor for iPad and iPhone with shared editing behavior and device-tuned layouts.",
         "Open File accepts SRT, supported video files, matching same-basename SRT/video pairs, and staged desktop .aissproj editable final.srt tracks.",
         "Current user-visible export saves edited SRT through the iOS document exporter.",
         "First public release is a paid upfront app with no in-app purchases.",

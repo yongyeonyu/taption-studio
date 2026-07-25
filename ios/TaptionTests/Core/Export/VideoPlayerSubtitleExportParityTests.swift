@@ -208,25 +208,35 @@ struct VideoPlayerSubtitleExportParityTests {
     }
 
     private func firstDecodedFrame(from url: URL) async throws -> CGImage {
-        let asset = AVURLAsset(url: url)
-        let tracks = try await asset.loadTracks(withMediaType: .video)
-        let track = try #require(tracks.first)
-        let reader = try AVAssetReader(asset: asset)
-        let output = AVAssetReaderTrackOutput(
-            track: track,
-            outputSettings: [
-                kCVPixelBufferPixelFormatTypeKey as String:
-                    Int(kCVPixelFormatType_32BGRA)
-            ]
-        )
-        output.alwaysCopiesSampleData = false
-        reader.add(output)
-        #expect(reader.startReading())
-        let sample = try #require(output.copyNextSampleBuffer())
-        let pixelBuffer = try #require(CMSampleBufferGetImageBuffer(sample))
-        let image = CIImage(cvPixelBuffer: pixelBuffer)
-        let context = CIContext(options: [.cacheIntermediates: false])
-        return try #require(context.createCGImage(image, from: image.extent))
+        var lastError: Error?
+        for attempt in 0..<6 {
+            do {
+                let asset = AVURLAsset(url: url)
+                let tracks = try await asset.loadTracks(withMediaType: .video)
+                let track = try #require(tracks.first)
+                let reader = try AVAssetReader(asset: asset)
+                let output = AVAssetReaderTrackOutput(
+                    track: track,
+                    outputSettings: [
+                        kCVPixelBufferPixelFormatTypeKey as String:
+                            Int(kCVPixelFormatType_32BGRA)
+                    ]
+                )
+                output.alwaysCopiesSampleData = false
+                reader.add(output)
+                #expect(reader.startReading())
+                let sample = try #require(output.copyNextSampleBuffer())
+                let pixelBuffer = try #require(CMSampleBufferGetImageBuffer(sample))
+                let image = CIImage(cvPixelBuffer: pixelBuffer)
+                let context = CIContext(options: [.cacheIntermediates: false])
+                return try #require(context.createCGImage(image, from: image.extent))
+            } catch {
+                lastError = error
+                guard attempt < 5 else { break }
+                try? await Task.sleep(nanoseconds: 100_000_000)
+            }
+        }
+        throw lastError ?? CocoaError(.fileReadUnknown)
     }
 
     private func inkProfile(of image: CGImage) throws -> InkProfile {

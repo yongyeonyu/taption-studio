@@ -38,6 +38,8 @@ extension AppUIStrings {
     // Owner P5': playhead knob long-press action popup.
     static let playheadKnobActionTitle = "Playhead Actions"
     static let playheadKnobMemoTitle = "Memo"
+    static let playheadKnobAddMarkerMemoTitle = "Add Marker & Memo"
+    static let playheadKnobEditMarkerMemoTitle = "Edit Marker & Memo"
     static let playheadKnobReRecognizeSubtitlesTitle = "Re-recognize subtitles from here"
     static let playheadKnobReRecognizeClipBoundariesTitle = "Re-recognize clip boundaries from here"
     static let playheadKnobReRecognizeVADTitle = "Re-recognize VAD from here"

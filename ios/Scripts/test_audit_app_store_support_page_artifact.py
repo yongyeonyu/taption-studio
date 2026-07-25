@@ -15,6 +15,26 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = REPO_ROOT / "ios/Scripts/audit_app_store_support_page_artifact.py"
 
 
+def valid_page_source() -> str:
+    required_copy = (
+        "Taption Help Support Auto Caption Privacy Data Not Collected paid upfront "
+        "iPad SRT on-device not uploaded Open Source Notices libfvad dav1d libwebm "
+        "libvpx Opus BSD 2-Clause BSD 3-Clause does not show advertising "
+    )
+    return textwrap.dedent(
+        f"""\
+        <!doctype html>
+        <html lang="en">
+        <head>
+          <title>Taption Help</title>
+          <meta name="viewport" content="width=device-width, initial-scale=1">
+        </head>
+        <body><main>{required_copy * 8}</main></body>
+        </html>
+        """
+    )
+
+
 def run_audit(*args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [sys.executable, str(SCRIPT), *args],
@@ -26,17 +46,16 @@ def run_audit(*args: str) -> subprocess.CompletedProcess[str]:
 
 
 class AppStoreSupportPageArtifactAuditTests(unittest.TestCase):
-    def test_current_candidate_passes(self) -> None:
-        completed = run_audit("--repo-root", str(REPO_ROOT), "--require-pass")
+    def test_valid_self_contained_candidate_passes(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            page = Path(temp) / "support.html"
+            page.write_text(valid_page_source(), encoding="utf-8")
+            completed = run_audit("--page", str(page), "--require-pass")
 
         self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
         payload = json.loads(completed.stdout)
         self.assertEqual(payload["status"], "pass")
         self.assertEqual(payload["findings"], [])
-        self.assertTrue(payload["gates"]["html_lang_en"])
-        self.assertTrue(payload["gates"]["viewport_meta_present"])
-        self.assertTrue(payload["gates"]["no_script_or_iframe"])
-        self.assertTrue(payload["gates"]["no_remote_dependencies"])
         self.assertEqual(payload["facts"]["remote_refs"], [])
         self.assertEqual(len(payload["facts"]["source_sha256"]), 64)
 
@@ -72,7 +91,10 @@ class AppStoreSupportPageArtifactAuditTests(unittest.TestCase):
     def test_forbidden_ad_copy_fails(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             page = Path(temp) / "support.html"
-            page.write_text((REPO_ROOT / "docs/validation_evidence/taption_help_support_page_candidate_20260702.html").read_text(encoding="utf-8").replace("does not show banner", "has banner ad"), encoding="utf-8")
+            page.write_text(
+                valid_page_source().replace("does not show advertising", "has banner ad"),
+                encoding="utf-8",
+            )
             completed = run_audit("--page", str(page), "--require-pass")
 
         self.assertEqual(completed.returncode, 5)
@@ -82,9 +104,7 @@ class AppStoreSupportPageArtifactAuditTests(unittest.TestCase):
     def test_remote_script_fails_self_contained_static_page_gate(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             page = Path(temp) / "support.html"
-            source = (
-                REPO_ROOT / "docs/validation_evidence/taption_help_support_page_candidate_20260702.html"
-            ).read_text(encoding="utf-8")
+            source = valid_page_source()
             page.write_text(
                 source.replace("</body>", '<script src="https://example.com/app.js"></script></body>'),
                 encoding="utf-8",
@@ -101,9 +121,7 @@ class AppStoreSupportPageArtifactAuditTests(unittest.TestCase):
     def test_missing_viewport_and_lang_fail_publish_readiness(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             page = Path(temp) / "support.html"
-            source = (
-                REPO_ROOT / "docs/validation_evidence/taption_help_support_page_candidate_20260702.html"
-            ).read_text(encoding="utf-8")
+            source = valid_page_source()
             source = source.replace('<html lang="en">', "<html>")
             source = source.replace(
                 '  <meta name="viewport" content="width=device-width, initial-scale=1">\n',

@@ -53,10 +53,17 @@ extension ContentViewModel {
             )
         }
 
-        // The visible Save action owns the complete native project package when
-        // media is loaded: FCPXML + canonical SRT + the assets directory. Do not
-        // route this through the speaker-tagged SRT export prompt; that prompt is
-        // an export-format choice and must never delay or cancel project saving.
+        // Imported desktop `.aissproj` sessions own only editable `final.srt`
+        // on mobile. Route only that format through the guarded final-track
+        // save even when media is attached. Native FCPXML projects still own
+        // their complete package on every Save.
+        if isImportedAISSProjectFinalTrackSession {
+            routeConfirmedSRTSave(.save)
+            return
+        }
+
+        // Native Taption Save owns the complete FCPXML project package when
+        // media is loaded: FCPXML + canonical SRT + the assets directory.
         if isVideoLoaded {
             beginExplicitProjectSave(reason: "save_action")
             return
@@ -121,6 +128,10 @@ extension ContentViewModel {
         pendingSRTSaveFormat = saveFormat
         switch action {
         case .save:
+            if isImportedAISSProjectFinalTrackSession,
+               saveLoadedAISSProjectFinalTrackIfNeeded() {
+                return
+            }
             // Native FCPXML is the default project format: a loaded video / NLE
             // project saves as `.fcpxml` (+ sidecar + `.srt`). Subtitle-only work
             // (no video) falls through to the unchanged SRT save chain.
@@ -144,6 +155,10 @@ extension ContentViewModel {
                 action: action
             )
         }
+    }
+
+    private var isImportedAISSProjectFinalTrackSession: Bool {
+        loadedAISSProjectURL?.pathExtension.lowercased() == "aissproj"
     }
 
     private func beginExplicitProjectSave(reason: String) {
@@ -398,6 +413,7 @@ extension ContentViewModel {
                 let result = try AISSProjectFinalTrackSaver.saveFinalTrack(
                     subtitles: subtitlesApplyingPreparedBilingualTrack(subtitles),
                     to: trackURL,
+                    projectURL: loadedAISSProjectURL,
                     speakerColorMode: effectiveSRTSaveFormat,
                     styleSettings: subtitleStyleSettings.normalized,
                     preserving: projectReferenceTracks
@@ -421,6 +437,7 @@ extension ContentViewModel {
                     fields: [
                         "project_filename": .string(loadedAISSProjectURL.map(AutomationLogger.pathTail) ?? ""),
                         "filename": .string(AutomationLogger.pathTail(result.trackURL)),
+                        "backup_filename": .string(result.backupURL.lastPathComponent),
                         "subtitle_count": .int(result.subtitleCount),
                         "reference_track_count": .int(result.referenceTrackCount),
                         "save_action": .string(saveAction.rawValue),
@@ -439,17 +456,52 @@ extension ContentViewModel {
                 pendingSRTSaveFormat = nil
                 subtitleSpeakerSavePrompt = nil
                 refreshPlaybackAfterExternalPresentation(reason: "aiss_project_final_track_save_failed")
-                statusMessage = AppUIStrings.projectFinalTrackSaveFailed(error.localizedDescription)
+                let saveError = error as? AISSProjectFinalTrackSaveError
+                let recoveryAction = saveError.map(
+                    AISSProjectFinalTrackSaver.recoveryAction(for:)
+                ) ?? .fallbackToSRTExport
+                let backupFilename: String = {
+                    switch saveError {
+                    case .some(.writeFailedRestored(_, let backupFilename)),
+                         .some(.writeFailedAndRestoreFailed(_, let backupFilename)):
+                        return backupFilename
+                    case .some(.missingEditableFinalTrack),
+                         .some(.backupFailed),
+                         .none:
+                        return ""
+                    }
+                }()
+                switch recoveryAction {
+                case .reportRestoredBackup:
+                    statusMessage = AppUIStrings.projectSubtitleBackupRestoredMessage
+                case .fallbackToSRTExport:
+                    presentSRTExporter(
+                        defaultFilename: SRTExport.nextSaveAsFilename(for: trackURL),
+                        action: .saveAs
+                    )
+                    statusMessage = saveError.map {
+                        if case .backupFailed = $0 {
+                            return AppUIStrings.projectSubtitleBackupFailedMessage
+                        }
+                        return AppUIStrings.projectSubtitleSaveFailedExportMessage
+                    } ?? AppUIStrings.projectSubtitleSaveFailedExportMessage
+                }
                 logAutomation(
                     "aiss_project_final_srt_save_failed",
                     fields: [
                         "project_filename": .string(loadedAISSProjectURL.map(AutomationLogger.pathTail) ?? ""),
                         "filename": .string(trackURL.map(AutomationLogger.pathTail) ?? ""),
+                        "backup_filename": .string(backupFilename),
                         "subtitle_count": .int(subtitles.count),
                         "reference_track_count": .int(projectReferenceTracks.count),
                         "save_action": .string(SRTSaveAction.save.rawValue),
                         "status": .string("error"),
-                        "reason": .string(error.localizedDescription)
+                        "reason": .string(error.localizedDescription),
+                        "recovery_action": .string(
+                            recoveryAction == .fallbackToSRTExport
+                                ? "fallback_to_srt_export"
+                                : "backup_restored"
+                        )
                     ]
                 )
             }

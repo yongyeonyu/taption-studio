@@ -324,6 +324,19 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(!clipLabelSource.contains(".opacity(1)"))
     }
 
+    @Test func selectedClipFilenameStartsAfterTrimArrowInteriorEdge() {
+        #expect(NLEClipStripVisualStyle.filenameHorizontalPadding == 5)
+        #expect(
+            NLEClipStripVisualStyle.selectedFilenameTrimInset
+                == SubtitleBoundaryArrowMetrics.visibleWidth / 2
+                    + NLEClipStripVisualStyle.filenameHorizontalPadding
+        )
+        #expect(
+            NLEClipStripVisualStyle.selectedFilenameTrimInset
+                > NLEClipStripVisualStyle.filenameHorizontalPadding
+        )
+    }
+
     @Test func clipReorderDropPolicyResolvesFrontMiddleAndBackPositions() {
         let centers: [CGFloat] = [40, 130, 250, 390]
 

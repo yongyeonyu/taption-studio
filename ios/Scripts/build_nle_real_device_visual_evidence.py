@@ -18,7 +18,7 @@ import subprocess
 from typing import Any
 
 
-DEFAULT_OUTPUT = Path("docs/validation_evidence/nle_real_device_visual_proof.json")
+DEFAULT_OUTPUT = Path("ios/Reports/ValidationEvidence/nle_real_device_visual_proof.json")
 LAYOUT_POLICY_PATH = "ios/Taption/UI/Release/SubtitleFrameTrackView+Layout.swift"
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 

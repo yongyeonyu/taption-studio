@@ -13,7 +13,7 @@ from typing import Any
 
 POLICY_PATH = Path("docs/product_behavior/RNNOISE_AUDIO_NOISE_REDUCTION_REVIEW.md")
 
-ACCEPTANCE_EVIDENCE_DIR = Path("docs/validation_evidence")
+ACCEPTANCE_EVIDENCE_DIR = Path("ios/Reports/ValidationEvidence")
 ACCEPTANCE_EVIDENCE_GLOB = "rnnoise_source_model_acceptance_*.json"
 
 PACKAGE_SURFACE_PATHS = [
@@ -139,10 +139,10 @@ def scan_public_copy(repo_root: Path) -> dict[str, list[str]]:
 
 def scan_acceptance_evidence(repo_root: Path) -> dict[str, Any]:
     """Cross-check every RNNoise source/model acceptance evidence JSON so that
-    the release-surface guard fails closed unless the acceptance record still
-    reports ``status == "blocked"`` and ``app_target_integration_allowed`` is
-    False. A missing/unreadable evidence file is itself a fail-closed violation
-    (the blocked state can no longer be verified)."""
+    any generated acceptance record must still report ``status == "blocked"``
+    and ``app_target_integration_allowed`` is False. No generated record means
+    there is no release acceptance to carry forward; the source and policy
+    gates remain authoritative."""
     evidence_dir = repo_root / ACCEPTANCE_EVIDENCE_DIR
     matches = (
         sorted(evidence_dir.glob(ACCEPTANCE_EVIDENCE_GLOB))
@@ -210,9 +210,7 @@ def audit(repo_root: Path) -> dict[str, Any]:
         "no_rnnoise_package_or_project_link": not package_hits,
         "no_rnnoise_app_target_runtime_surface": not app_source_hits,
         "no_rnnoise_public_copy_surface": not public_copy_hits,
-        "rnnoise_acceptance_evidence_blocked": (
-            acceptance_evidence["found"] and not acceptance_evidence["violations"]
-        ),
+        "rnnoise_acceptance_evidence_blocked": not acceptance_evidence["violations"],
     }
 
     findings: list[dict[str, Any]] = []

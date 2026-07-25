@@ -92,7 +92,7 @@ struct ContentView: View {
     private var helpScreenCover: some View {
         HelpScreenView(
             language: currentAppLanguage,
-            isPremiumActive: true,
+            isPremiumActive: PaidPublicReleasePolicy.isPaidUpfrontApp,
             isBetaMode: model.surfaceMode == .beta
         ) {
             isHelpPresented = false
@@ -167,15 +167,6 @@ struct ContentView: View {
             },
             onDuplicateProject: { entry in
                 model.duplicateProjectBrowserEntry(entry)
-            },
-            onImportProjectFile: {
-                model.dismissProjectBrowser()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                    model.presentProjectFilePicker()
-                }
-            },
-            onDismiss: {
-                model.dismissProjectBrowser()
             }
         )
         .environment(\.projectOpenRowTouchDownHandler) { entry, surface in
@@ -197,12 +188,16 @@ struct ContentView: View {
                     .ignoresSafeArea()
                     .onTapGesture { model.dismissProjectExportPopup() }
                 ProjectExportPopupView(
-                    excludeVideo: $model.fcpExportExcludeVideo,
+                    includeVideo: Binding(
+                        get: { !model.fcpExportExcludeVideo },
+                        set: { model.fcpExportExcludeVideo = !$0 }
+                    ),
                     targetIsMacbook: $model.fcpExportTargetIsMacbook,
                     onExportLuma: { model.exportProjectAsLuma() },
-                    onExportFinalCut: { model.exportProjectAsFinalCut() },
-                    onCancel: { model.dismissProjectExportPopup() }
+                    onExportFinalCut: { model.exportProjectAsFinalCut() }
                 )
+                .environment(\.editorInterfaceSettings, model.editorInterfaceSettings)
+                .environment(\.appUILocalization, appUILocalization)
                 .shadow(color: Color.black.opacity(0.7), radius: 18, x: 0, y: 10)
             }
             .transition(.opacity)
@@ -225,6 +220,7 @@ struct ContentView: View {
                 ZStack {
                     Color.black.opacity(0.62)
                         .ignoresSafeArea()
+                        .onTapGesture { model.dismissProjectBrowser() }
 
                     projectBrowserSheet
                         .frame(width: panelWidth, height: panelHeight)
@@ -298,6 +294,25 @@ struct ContentView: View {
                     model.photoLibraryAccessDeniedPromptContext = nil
                 }
             }
+        )
+    }
+
+    private var projectImportErrorPresentedBinding: Binding<Bool> {
+        Binding(
+            get: { model.projectImportErrorMessage != nil },
+            set: dismissProjectImportErrorIfNeeded
+        )
+    }
+
+    private func dismissProjectImportErrorIfNeeded(_ isPresented: Bool) {
+        if !isPresented {
+            model.projectImportErrorMessage = nil
+        }
+    }
+
+    private var localizedProjectImportErrorMessage: String {
+        appUILocalization.text(
+            model.projectImportErrorMessage ?? AppUIStrings.projectImportEmptyMessage
         )
     }
 
@@ -395,6 +410,16 @@ struct ContentView: View {
                     Button(appUILocalization.text(AppUIStrings.subtitleStyleCancelTitle), role: .cancel) {}
                 } message: {
                     Text(appUILocalization.text(AppUIStrings.lumaExportConfirmMessage))
+                }
+                .alert(
+                    appUILocalization.text(AppUIStrings.projectImportEmptyTitle),
+                    isPresented: projectImportErrorPresentedBinding
+                ) {
+                    Button(appUILocalization.text(AppUIStrings.projectCardRenameConfirmTitle)) {
+                        model.projectImportErrorMessage = nil
+                    }
+                } message: {
+                    Text(localizedProjectImportErrorMessage)
                 }
                 .chapterExportSharePresentation(
                     shareItem: $model.pendingChapterExportShare,
@@ -640,6 +665,7 @@ struct ContentView: View {
         EditorCanvasView(
             playTimePublisher: model.playTimePublisher,
             statusMessage: model.statusMessage,
+            subtitleSourceFilename: model.subtitleEditorFilename,
             editorSubtitles: timelineSnapshot.editorSubtitles,
             editorPanelSubtitles: model.editorPanelSubtitles(using: timelineSnapshot),
             timelineSubtitles: timelineSnapshot.timelineSubtitles,
@@ -769,6 +795,9 @@ struct ContentView: View {
                     movesFollowingSegments: movesFollowingSegments
                 )
             },
+            onReorderSubtitleRow: { movingID, targetID in
+                model.reorderSubtitleEditorRow(movingID: movingID, targetID: targetID)
+            },
             onAddSubtitleRow: {
                 model.addSubtitleRow()
             },
@@ -847,7 +876,7 @@ struct ContentView: View {
             selectedNLEClipID: model.selectedNLEClipID,
             isPlayheadSnapped: model.isPlayheadSnapped,
             subtitleStyleSettings: model.subtitleStyleSettings,
-            isPremiumActive: true,
+            isPremiumActive: PaidPublicReleasePolicy.isPaidUpfrontApp,
             featureAccessSnapshot: model.featureAccessSnapshot,
             internalBuildConfiguration: model.internalBuildConfiguration,
             showsSTT2CandidateControls: model.showsWhisperSTT2CandidateControls,
@@ -949,6 +978,9 @@ struct ContentView: View {
             onCloseVideo: { model.closeCurrentVideo() },
             onDeleteNLEClipFromVideoPlayer: { model.deleteFocusedNLEClipFromVideoPlayer() },
             onPausePlaybackForTimelineInteraction: { model.pausePlaybackForTimelineInteraction() },
+            onPrepareTimelineNavigationMemorySnapshot: {
+                model.prepareTimelineNavigationMemorySnapshot()
+            },
             onTimelineInteractionAnchorFrame: { model.timelineInteractionAnchorFrame() },
             onScrubWaveformToFrame: { frame, finished, timelineIsExpanded in
                 model.scrubWaveform(toFrame: frame, finished: finished, timelineIsExpanded: timelineIsExpanded)

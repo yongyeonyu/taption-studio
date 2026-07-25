@@ -10,6 +10,104 @@ import Testing
 // the non-ad tests recovered from the removed monetization test file, adapted to
 // the direct-save flow.
 extension ContentViewModelTests {
+    @Test func importedAISSProjectSaveBacksUpOnlyFinalTrackEvenWithVideoLoaded() throws {
+        let recorder = AutomationEventRecorder()
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("aiss-save-backup-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let projectURL = directory.appendingPathComponent("Desktop Sample.aissproj")
+        let finalURL = directory.appendingPathComponent("final.srt")
+        let videoURL = directory.appendingPathComponent("clip.mov")
+        try Data("{}".utf8).write(to: projectURL)
+        try "Original final".write(to: finalURL, atomically: true, encoding: .utf8)
+        try Data([0x00, 0x01]).write(to: videoURL)
+
+        let model = ContentViewModel(
+            previewMode: false,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+        model.loadedAISSProjectURL = projectURL
+        model.projectEditableFinalTrackURL = finalURL
+        model.selectedSrtURL = finalURL
+        model.selectedVideoURL = videoURL
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 3,
+            currentFrame: 0,
+            totalFrames: 90,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080),
+            sourceName: videoURL.lastPathComponent
+        )
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 0, end: 1, text: "Updated mobile final")
+        ]
+
+        model.requestProjectSave()
+
+        let savedFinal = try String(contentsOf: finalURL, encoding: .utf8)
+        let backupDirectory = directory.appendingPathComponent("자막백업", isDirectory: true)
+        let backups = try FileManager.default.contentsOfDirectory(
+            at: backupDirectory,
+            includingPropertiesForKeys: nil
+        )
+        #expect(savedFinal.contains("Updated mobile final"))
+        #expect(backups.count == 1)
+        #expect(try String(contentsOf: backups[0], encoding: .utf8) == "Original final")
+        #expect(recorder.events.allSatisfy { $0.0 != "fcpxml_project_saved" })
+        let saveEvent = try #require(
+            recorder.events.first { $0.0 == "aiss_project_final_srt_saved" }
+        )
+        let backupValue = try #require(saveEvent.1["backup_filename"])
+        guard case .string(let backupFilename) = backupValue else {
+            Issue.record("Expected backup filename string")
+            return
+        }
+        #expect(!backupFilename.contains("/"))
+        #expect(backupFilename.hasPrefix("final_"))
+    }
+
+    @Test func importedAISSProjectBackupFailureFallsBackWithoutOverwritingFinal() throws {
+        let recorder = AutomationEventRecorder()
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("aiss-save-backup-failure-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let projectURL = directory.appendingPathComponent("Desktop Sample.aissproj")
+        let finalURL = directory.appendingPathComponent("final.srt")
+        let blockedBackupDirectory = directory.appendingPathComponent("자막백업")
+        try Data("{}".utf8).write(to: projectURL)
+        try "Original final".write(to: finalURL, atomically: true, encoding: .utf8)
+        try Data("not a directory".utf8).write(to: blockedBackupDirectory)
+
+        let model = ContentViewModel(
+            previewMode: false,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+        model.loadedAISSProjectURL = projectURL
+        model.projectEditableFinalTrackURL = finalURL
+        model.selectedSrtURL = finalURL
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 0, end: 1, text: "Unsaved mobile edit")
+        ]
+
+        model.requestProjectSave()
+
+        #expect(try String(contentsOf: finalURL, encoding: .utf8) == "Original final")
+        #expect(model.isSRTExportPresented)
+        #expect(model.statusMessage == AppUIStrings.projectSubtitleBackupFailedMessage)
+        let failureEvent = try #require(
+            recorder.events.first { $0.0 == "aiss_project_final_srt_save_failed" }
+        )
+        #expect(failureEvent.1["recovery_action"] == .string("fallback_to_srt_export"))
+        #expect(failureEvent.1["backup_filename"] == .string(""))
+    }
+
     @Test func speakerColorSavePromptsWhenSpeakerAssignmentsExist() async {
         let model = ContentViewModel(
             previewMode: false,

@@ -28,10 +28,13 @@ nonisolated struct SpeakerDiarizationAnalysisResult: Equatable, Sendable {
     let clusterScoreByCount: [Int: Double]
     /// Every scanned analysis window across the timeline.
     let analyzedWindowCount: Int
-    /// The subtitle-overlapping subset that actually voted in clustering. Zero
-    /// means the speech filter found nothing and the run fell back to all
-    /// windows — a diagnosable condition, not a silent one.
+    /// Windows intersecting a non-empty subtitle before acoustic VAD.
+    let subtitleWindowCount: Int
+    /// Subtitle windows accepted by WebRTC VAD as acoustic speech.
     let speechWindowCount: Int
+    /// False when the multi-speaker gate was not met. Callers must leave
+    /// existing speaker attribution unchanged in that case.
+    let acceptedSpeakerSeparation: Bool
 
     init(
         assignments: [SpeakerDiarizationAssignment],
@@ -42,7 +45,9 @@ nonisolated struct SpeakerDiarizationAnalysisResult: Equatable, Sendable {
         reidentifiedSpeakerCount: Int = 0,
         clusterScoreByCount: [Int: Double] = [:],
         analyzedWindowCount: Int = 0,
-        speechWindowCount: Int = 0
+        subtitleWindowCount: Int = 0,
+        speechWindowCount: Int = 0,
+        acceptedSpeakerSeparation: Bool = true
     ) {
         self.assignments = assignments
         self.speakerCount = speakerCount
@@ -52,7 +57,9 @@ nonisolated struct SpeakerDiarizationAnalysisResult: Equatable, Sendable {
         self.reidentifiedSpeakerCount = reidentifiedSpeakerCount
         self.clusterScoreByCount = clusterScoreByCount
         self.analyzedWindowCount = analyzedWindowCount
+        self.subtitleWindowCount = subtitleWindowCount
         self.speechWindowCount = speechWindowCount
+        self.acceptedSpeakerSeparation = acceptedSpeakerSeparation
     }
 }
 
@@ -63,6 +70,15 @@ nonisolated struct SpeakerDiarizationSubtitleAssemblyResult: Equatable, Sendable
     /// row merging impossible to reintroduce by accident.
     let subtitles: [SubtitleSegment]
     let twoLineDialogueCount: Int
+}
+
+nonisolated enum SpeakerDiarizationResultCommitPolicy {
+    /// A rejected multi-speaker hypothesis is not evidence for one speaker.
+    /// Applying its fallback all-zero labels would destroy valid manual or
+    /// previously recognized assignments.
+    static func shouldApply(_ result: SpeakerDiarizationAnalysisResult) -> Bool {
+        result.acceptedSpeakerSeparation
+    }
 }
 
 nonisolated enum SpeakerDiarizationError: LocalizedError, Equatable, Sendable {
@@ -119,18 +135,20 @@ nonisolated enum SpeakerDiarizationError: LocalizedError, Equatable, Sendable {
 /// The 100 ms frame signature combines energy-independent waveform shape,
 /// spectral-slope proxies and normalized autocorrelation at human pitch lags.
 /// AISS-compatible 1.5 second windows reuse those frames at a 0.5 second hop,
-/// so a long video's PCM is scanned once. Clustering votes only windows that
-/// overlap a candidate subtitle: windows of pure background music, ambience or
-/// interludes cannot pull the k-means split toward music-vs-speech or dilute
-/// the silhouette gate (the 2026-07-25 all-S1 field failure). Subtitle
-/// assignment then uses the largest accumulated overlap instead of averaging a
-/// whole subtitle across a possible speaker change.
+/// so a long video's PCM is scanned once. Clustering first intersects candidate
+/// subtitles and then applies WebRTC VAD. Background music no longer votes
+/// merely because a subtitle track is nearly continuous (the 2026-07-25 all-S1
+/// field failure). Subtitle assignment still uses the largest accumulated
+/// overlap.
 nonisolated enum OnDeviceSpeakerDiarizer {
     static let maximumSpeakerCount = 3
     static let frameHopSeconds: TimeInterval = 0.1
     static let analysisWindowSeconds: TimeInterval = 1.5
     static let analysisWindowHopSeconds: TimeInterval = 0.5
     static let minimumAcceptedClusterScore = 0.18
+    static let acousticVADFrameMilliseconds = 20
+    static let minimumAcousticSpeechFraction = 0.25
+    private static let acousticVADLock = NSLock()
     /// Cosine floor for accepting a remembered voice as this cluster's speaker.
     /// Standardization centres each run on its own mean. Measured on the
     /// two-voice reversed-order fixture with speech-window clustering: the
@@ -192,15 +210,26 @@ nonisolated enum OnDeviceSpeakerDiarizer {
             return singleSpeakerResult(for: candidates)
         }
 
-        // Root-cause fix for the 2026-07-25 field collapse (session 91076A14,
-        // cluster_score 0.11255 → 1 speaker): windows that overlap no subtitle
-        // — background music beds, ambience, interludes — used to vote in
-        // clustering, so k-means chased music-vs-speech splits and diluted the
-        // silhouette under the acceptance gate. Only speech windows (the ones
-        // that can ever reach a subtitle) may vote now; the whole-timeline scan
-        // is unchanged, so progress and cost stay the same.
-        let speechWindows = windowsOverlappingSpeech(windows, candidates: candidates)
-        let analysisWindows = speechWindows.isEmpty ? windows : speechWindows
+        // Session F3AE1C31 proved subtitle overlap is not speech detection:
+        // 3,363 / 3,384 windows passed on a nearly continuous subtitle track,
+        // K2 stayed at 0.1035, and the rejected result still overwrote 644 rows
+        // with S1. Gate with the existing BSD WebRTC VAD so duration and
+        // background audio cannot outvote voice identity.
+        let subtitleWindows = windowsOverlappingSubtitles(
+            windows,
+            candidates: candidates
+        )
+        let speechMask = acousticSpeechMask(
+            samples: audio.samples,
+            sampleRate: audio.sampleRate
+        )
+        let speechWindows = speechMask.map {
+            windowsPassingAcousticSpeech(subtitleWindows, mask: $0)
+        } ?? subtitleWindows
+        let acousticallyGatedWindows = speechWindows.isEmpty
+            ? subtitleWindows
+            : speechWindows
+        let analysisWindows = acousticallyGatedWindows
         let rawVectors = analysisWindows.map(\.vector)
         let statistics = standardizationStatistics(rawVectors)
         let normalized = standardizedUnitVectors(rawVectors)
@@ -257,7 +286,9 @@ nonisolated enum OnDeviceSpeakerDiarizer {
             reidentifiedSpeakerCount: reidentifiedCount,
             clusterScoreByCount: cluster.scoreByCount,
             analyzedWindowCount: windows.count,
-            speechWindowCount: speechWindows.count
+            subtitleWindowCount: subtitleWindows.count,
+            speechWindowCount: speechWindows.count,
+            acceptedSpeakerSeparation: cluster.accepted && speakerCount > 1
         )
     }
 
@@ -468,7 +499,7 @@ nonisolated enum OnDeviceSpeakerDiarizer {
     /// The subtitle-overlapping subset of the timeline windows, via one merged
     /// interval sweep over the (already start-sorted) candidates. Windows and
     /// intervals are both time-ordered, so this is a single two-pointer pass.
-    private static func windowsOverlappingSpeech(
+    private static func windowsOverlappingSubtitles(
         _ windows: [TimedFeatureVector],
         candidates: [SubtitleSegment]
     ) -> [TimedFeatureVector] {
@@ -490,6 +521,90 @@ nonisolated enum OnDeviceSpeakerDiarizer {
             }
             guard intervalIndex < mergedIntervals.count else { return false }
             return mergedIntervals[intervalIndex].start < window.end
+        }
+    }
+
+    private struct AcousticSpeechMask {
+        let frameSeconds: TimeInterval
+        let prefixSpeechCounts: [Int]
+
+        func speechFraction(start: TimeInterval, end: TimeInterval) -> Double {
+            guard end > start, prefixSpeechCounts.count > 1 else { return 0 }
+            let frameCount = prefixSpeechCounts.count - 1
+            let first = min(
+                frameCount,
+                max(0, Int((start / frameSeconds).rounded(.down)))
+            )
+            let upper = min(
+                frameCount,
+                max(first + 1, Int((end / frameSeconds).rounded(.up)))
+            )
+            guard upper > first else { return 0 }
+            let speechCount = prefixSpeechCounts[upper] - prefixSpeechCounts[first]
+            return Double(speechCount) / Double(upper - first)
+        }
+    }
+
+    /// Direct fixed-frame WebRTC VAD pass. The source audio is already 16 kHz
+    /// mono Int16, so this is one allocation for the prefix table and no
+    /// per-frame sample copies.
+    private static func acousticSpeechMask(
+        samples: [Int16],
+        sampleRate: Int
+    ) -> AcousticSpeechMask? {
+        guard VoiceInputWebRTCVADBackend.supportedSampleRates.contains(sampleRate),
+              !samples.isEmpty else {
+            return nil
+        }
+        let frameSampleCount = max(
+            1,
+            (sampleRate * acousticVADFrameMilliseconds) / 1_000
+        )
+        let frameCount = samples.count / frameSampleCount
+        guard frameCount > 0 else { return nil }
+
+        // Swift Testing and app subsystems may exercise separate WebRTC VAD
+        // handles concurrently. Serialize this offline batch pass so any
+        // backend-global scratch state cannot cross-contaminate a diarization
+        // decision. Live microphone VAD remains independent.
+        acousticVADLock.lock()
+        defer { acousticVADLock.unlock() }
+        guard let handle = AISSVoiceInputWebRTCVADCreate(
+            Int32(sampleRate),
+            Int32(VoiceInputWebRTCVADBackend.defaultMode)
+        ) else {
+            return nil
+        }
+        defer { AISSVoiceInputWebRTCVADDestroy(handle) }
+
+        var prefix = Array(repeating: 0, count: frameCount + 1)
+        let completed = samples.withUnsafeBufferPointer { buffer -> Bool in
+            guard let baseAddress = buffer.baseAddress else { return false }
+            for frameIndex in 0..<frameCount {
+                let result = AISSVoiceInputWebRTCVADProcess(
+                    handle,
+                    baseAddress.advanced(by: frameIndex * frameSampleCount),
+                    frameSampleCount
+                )
+                guard result >= 0 else { return false }
+                prefix[frameIndex + 1] = prefix[frameIndex] + (result > 0 ? 1 : 0)
+            }
+            return true
+        }
+        guard completed else { return nil }
+        return AcousticSpeechMask(
+            frameSeconds: Double(frameSampleCount) / Double(sampleRate),
+            prefixSpeechCounts: prefix
+        )
+    }
+
+    private static func windowsPassingAcousticSpeech(
+        _ windows: [TimedFeatureVector],
+        mask: AcousticSpeechMask
+    ) -> [TimedFeatureVector] {
+        windows.filter {
+            mask.speechFraction(start: $0.start, end: $0.end)
+                >= minimumAcousticSpeechFraction
         }
     }
 
@@ -780,6 +895,7 @@ nonisolated enum OnDeviceSpeakerDiarizer {
         let labels: [Int]
         let score: Double
         let scoreByCount: [Int: Double]
+        let accepted: Bool
     }
 
     private static func bestCluster(
@@ -791,7 +907,8 @@ nonisolated enum OnDeviceSpeakerDiarizer {
             return ClusterResult(
                 labels: Array(repeating: 0, count: vectors.count),
                 score: 0,
-                scoreByCount: [:]
+                scoreByCount: [:],
+                accepted: false
             )
         }
         let maximum = min(maximumSpeakers, 3, max(1, vectors.count / 2))
@@ -810,13 +927,15 @@ nonisolated enum OnDeviceSpeakerDiarizer {
             return ClusterResult(
                 labels: Array(repeating: 0, count: vectors.count),
                 score: best?.score ?? 0,
-                scoreByCount: scoreByCount
+                scoreByCount: scoreByCount,
+                accepted: false
             )
         }
         return ClusterResult(
             labels: best.labels,
             score: best.score,
-            scoreByCount: scoreByCount
+            scoreByCount: scoreByCount,
+            accepted: true
         )
     }
 
@@ -913,7 +1032,8 @@ nonisolated enum OnDeviceSpeakerDiarizer {
             },
             speakerCount: subtitles.isEmpty ? 0 : 1,
             clusterScore: 0,
-            analyzedSegmentCount: subtitles.count
+            analyzedSegmentCount: subtitles.count,
+            acceptedSpeakerSeparation: false
         )
     }
 

@@ -673,22 +673,23 @@ nonisolated enum SegmentTimelineLowZoomLODWiring {
     }
 }
 
-/// Low-zoom stable render window (owner 2026-07-16: blocks stay visible at
-/// every zoom; input cost is recovered by LOD, not by hiding).
+/// Experimental full-document low-zoom render window.
 ///
-/// Below the arrow/editing gate the segment blocks are non-interactive fills —
-/// text, arrows, handles and per-block edit bodies are already gated off — so
-/// the render window may span the whole timeline instead of tracking the
-/// viewport. A pan/scrub tick then no longer slides the window: the visible
-/// layout, static preparation and fill-surface cache generations all stay
-/// stable, collapsing the per-tick cost from an O(N) rebuild plus fill-surface
-/// page re-rasters to re-placing already-rasterized surfaces. The one-time
-/// full-range rebuild is bounded (the 0...50% band shows most of the timeline
-/// anyway). During an active pinch the zoom itself changes geometry every
-/// tick, so the cheaper visible-only window is kept there.
-/// `AISS_NLE_LOW_ZOOM_STABLE_WINDOW=0` force-disables (launch-frozen).
+/// Subtitle, clip, waveform and snap data stay resident in their model/index
+/// caches independently of this switch. Materializing every subtitle as a
+/// CALayer/text surface is intentionally off in production: the 648-row
+/// physical fixture proved that its first root invalidation can fault hundreds
+/// of cold surfaces at once. The normal paged CALayer path instead keeps the
+/// current viewport plus continuity/velocity prefetch resident, while the
+/// environment override remains available for focused device A/B measurement.
 nonisolated enum SegmentTimelineLowZoomStableRenderWindowPolicy {
-    nonisolated static let defaultIsEnabled = true
+    nonisolated static let defaultIsEnabled = false
+    /// Covers the 50% range of the long physical-iPad fixture while bounding
+    /// the pair of paged fill/text surfaces to a few hundred MB at 2x scale.
+    nonisolated static let maximumResidentContentWidth: CGFloat = 192_000
+    /// Only used by the opt-in A/B path. Warning pressure halves the maximum
+    /// experimental surface; critical pressure disables it entirely.
+    nonisolated static let warningMaximumResidentContentWidth: CGFloat = 96_000
 
     nonisolated static let isEnabled: Bool = {
         guard let rawValue = getenv("AISS_NLE_LOW_ZOOM_STABLE_WINDOW") else {
@@ -707,13 +708,17 @@ nonisolated enum SegmentTimelineLowZoomStableRenderWindowPolicy {
     static func usesFullRangeRenderWindow(
         showsBlocks: Bool,
         allowsTimelineEditing: Bool,
-        isPinchInteractionActive: Bool
+        isPinchInteractionActive: Bool,
+        contentWidth: CGFloat,
+        cacheSheddingLevel: AdaptiveCacheSheddingLevel
     ) -> Bool {
         usesFullRangeRenderWindow(
             isEnabled: isEnabled,
             showsBlocks: showsBlocks,
             allowsTimelineEditing: allowsTimelineEditing,
-            isPinchInteractionActive: isPinchInteractionActive
+            isPinchInteractionActive: isPinchInteractionActive,
+            contentWidth: contentWidth,
+            cacheSheddingLevel: cacheSheddingLevel
         )
     }
 
@@ -721,9 +726,27 @@ nonisolated enum SegmentTimelineLowZoomStableRenderWindowPolicy {
         isEnabled: Bool,
         showsBlocks: Bool,
         allowsTimelineEditing: Bool,
-        isPinchInteractionActive: Bool
+        isPinchInteractionActive: Bool,
+        contentWidth: CGFloat,
+        cacheSheddingLevel: AdaptiveCacheSheddingLevel
     ) -> Bool {
-        isEnabled && showsBlocks && !allowsTimelineEditing && !isPinchInteractionActive
+        let residentWidthLimit: CGFloat
+        switch cacheSheddingLevel {
+        case .none:
+            residentWidthLimit = maximumResidentContentWidth
+        case .trimHalf:
+            residentWidthLimit = warningMaximumResidentContentWidth
+        case .purgeAll:
+            residentWidthLimit = 0
+        }
+        let hasBoundedResidentWidth = contentWidth.isFinite
+            && contentWidth > 0
+            && contentWidth <= residentWidthLimit
+        return isEnabled
+            && showsBlocks
+            && !allowsTimelineEditing
+            && !isPinchInteractionActive
+            && hasBoundedResidentWidth
     }
 }
 

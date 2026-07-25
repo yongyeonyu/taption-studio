@@ -2867,6 +2867,66 @@ final class TaptionUITests: XCTestCase {
     }
 
     @MainActor
+    func testPhysicalDeviceTrackpadDragKeepsMovedFrameAfterRelease() throws {
+        let app = launchAppWithStagedTrackpadFixture(
+            extraEnvironment: [
+                "AISS_FORCE_PLAYHEAD_MOVEMENT_LOCK": "1",
+                "TAPTION_BETA_DEVICE_TEST_DURATION": "12",
+                "TAPTION_BETA_DEVICE_TEST_VISUAL_SNAPSHOTS": "0"
+            ]
+        )
+
+        let positionLabel = app.descendants(matching: .any).matching(
+            NSPredicate(
+                format: "identifier == %@ OR identifier == %@",
+                "widget.playhead.time_frame",
+                "label.video.time"
+            )
+        ).firstMatch
+        let trackpad = app.descendants(matching: .any).matching(
+            NSPredicate(
+                format: "identifier == %@ OR label == %@",
+                "trackpad.timeline",
+                "Timeline Trackpad"
+            )
+        ).firstMatch
+
+        XCTAssertTrue(positionLabel.waitForExistence(timeout: 30), "Missing playhead time/frame label")
+        XCTAssertTrue(trackpad.waitForExistence(timeout: 30), "Missing timeline trackpad")
+        let beforeDragPosition = positionLabel.label
+
+        let dragStart = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.20, dy: 0.50))
+        let dragEnd = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.82, dy: 0.50))
+        dragStart.press(
+            forDuration: 0.05,
+            thenDragTo: dragEnd,
+            withVelocity: .fast,
+            thenHoldForDuration: 0
+        )
+
+        let dragMoved = NSPredicate(format: "label != %@", beforeDragPosition)
+        expectation(for: dragMoved, evaluatedWith: positionLabel)
+        waitForExpectations(timeout: 5)
+        let settledPosition = positionLabel.label
+        RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+        XCTAssertEqual(
+            positionLabel.label,
+            settledPosition,
+            "Released trackpad drag must preserve the new playhead position"
+        )
+
+        let attachment = XCTAttachment(
+            string: [
+                "beforeDrag=\(beforeDragPosition)",
+                "settled=\(settledPosition)"
+            ].joined(separator: "\n")
+        )
+        attachment.name = "physical-trackpad-drag-only-proof"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    @MainActor
     func testNLEClipTrimAdjustLogsLatencyForcedFixture() throws {
         let app = launchAppWithLocalFixture(
             extraEnvironment: [

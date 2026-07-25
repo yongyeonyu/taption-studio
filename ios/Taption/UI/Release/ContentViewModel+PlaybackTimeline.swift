@@ -384,8 +384,10 @@ extension ContentViewModel {
         // final selection publishes exactly once through the normal path below.
         if finished {
             isGlobalCanvasOverviewSelectionDeferralActive = false
+            isTimelineNavigationSubtitleSelectionDeferralActive = false
         } else {
             isGlobalCanvasOverviewSelectionDeferralActive = usesGlobalCanvasOverviewSeekThrottle
+            isTimelineNavigationSubtitleSelectionDeferralActive = true
         }
         flushDeferredPlaybackTimelineCacheInvalidationIfNeeded(reason: "timeline_scrub_started")
         flushDeferredPlayheadSnapCandidateRefreshIfNeeded(reason: "timeline_scrub_started")
@@ -529,17 +531,18 @@ extension ContentViewModel {
                 ]
             )
         }
-        // The overview playhead is a leaf-only preview. Publishing active
-        // subtitle selection while the finger is moving crosses hundreds of
-        // boundaries in long projects and invalidates the whole editor,
-        // including unrelated keyboard/layout surfaces. Resolve once when the
-        // gesture finishes; detailed timeline navigation keeps live sync.
-        let shouldSyncNavigationSelection =
-            finished || !usesGlobalCanvasOverviewSeekThrottle
-        if shouldSyncNavigationSelection {
+        // Every intermediate navigation tick keeps the root selection stable.
+        // The leaf visual transaction above updates the video subtitle,
+        // timeline highlight, playhead badge and subtitle editor immediately;
+        // release commits the exact final selection once.
+        if finished {
             syncTimelineNavigationSelection(
                 targetFrame: targetFrame,
                 allowEdgeFallback: !avoidEdgeSubtitleSelection
+            )
+            publishTimelineScrubVisualTransactionEnded(
+                currentFrame: targetFrame,
+                source: usesGlobalCanvasOverviewSeekThrottle ? .globalCanvas : .timelineTrackpad
             )
         }
         if finished {
@@ -612,6 +615,25 @@ extension ContentViewModel {
 
     func prewarmPlayheadSnapCandidateCacheForProjectLoad() {
         _ = cachedPlayheadSnapCandidateIndex(fps: videoState.normalizedFPS)
+    }
+
+    /// Touch-down barrier for timeline navigation. Every immutable lookup used
+    /// by a drag is built before the first movement sample, then retained by
+    /// the view model for the entire gesture. Waveform peaks are already held
+    /// by `waveformPeaks`; this prepares subtitle, clip, and snap indexes.
+    func prepareTimelineNavigationMemorySnapshot() {
+        let timeline = timelineDerivedState()
+        _ = timeline.displayedSubtitleFrameIndex
+        _ = timeline.timelineSubtitleFrameIndex
+        _ = timeline.timelineSubtitles
+        if nleTimelineClips.count > 1, nleSyncedClipIndex == nil {
+            nleSyncedClipIndex = NLEMulticlipTimelinePlanner.SyncedClipIndex(
+                clips: nleTimelineClips
+            )
+        }
+        if editorInterfaceSettings.enableMagnetSnapping {
+            _ = cachedPlayheadSnapCandidateIndex(fps: videoState.normalizedFPS)
+        }
     }
 
     static func waveformSpeechRangeFingerprint(for ranges: [WaveformSpeechRange]) -> Int {

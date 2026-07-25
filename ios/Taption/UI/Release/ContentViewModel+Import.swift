@@ -21,7 +21,64 @@ extension ContentViewModel {
         }
 
         func handleProjectImportPickerResult(_ result: Result<[URL], Error>) {
-            handleImportResult(result)
+            importPickerMode = .files
+            isImportPickerPresented = false
+            switch result {
+            case .success(let urls):
+                guard let selectedFolderURL = urls.first else {
+                    reportEmptyProjectFolderImport(folderURL: nil)
+                    return
+                }
+                replaceActiveImportSecurityScopes(with: [selectedFolderURL])
+                persistGrantedCompanionFolders(for: [selectedFolderURL])
+                let projectURLs = ProjectFolderImportResolver.projectURLs(
+                    in: selectedFolderURL
+                )
+                guard !projectURLs.isEmpty else {
+                    reportEmptyProjectFolderImport(folderURL: selectedFolderURL)
+                    return
+                }
+                addActiveImportSecurityScopes(for: projectURLs)
+                logAutomation(
+                    "project_folder_import_resolved",
+                    fields: [
+                        "folder": .string(AutomationLogger.pathTail(selectedFolderURL)),
+                        "project_count": .int(projectURLs.count),
+                        "projects": .string(Self.fileListDescription(projectURLs))
+                    ]
+                )
+                handleImportedFiles(projectURLs)
+            case .failure(let error):
+                let nsError = error as NSError
+                if nsError.domain == NSCocoaErrorDomain,
+                   nsError.code == CocoaError.userCancelled.rawValue {
+                    logAutomation(
+                        "project_folder_import_cancelled",
+                        fields: ["status": .string("cancelled")]
+                    )
+                    return
+                }
+                statusMessage = AppUIStrings.fileOpenFailed(error.localizedDescription)
+                logAutomation(
+                    "project_folder_import_failed",
+                    fields: [
+                        "status": .string("error"),
+                        "reason": .string(error.localizedDescription)
+                    ]
+                )
+            }
+        }
+
+        private func reportEmptyProjectFolderImport(folderURL: URL?) {
+            projectImportErrorMessage = AppUIStrings.projectImportEmptyMessage
+            statusMessage = AppUIStrings.projectImportEmptyMessage
+            logAutomation(
+                "project_folder_import_empty",
+                fields: [
+                    "status": .string("empty"),
+                    "folder": .string(folderURL.map(AutomationLogger.pathTail) ?? "")
+                ]
+            )
         }
     
         func handleImportResult(_ result: Result<[URL], Error>) {

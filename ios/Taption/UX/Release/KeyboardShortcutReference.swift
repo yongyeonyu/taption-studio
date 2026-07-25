@@ -39,6 +39,12 @@ nonisolated struct KeyboardShortcutReference: Equatable, Sendable {
                     keys: ["Space"],
                     localizationKey: "shortcuts.play_pause",
                     fallbackLabel: "Play / Pause"
+                ),
+                Entry(
+                    id: "stop_playback",
+                    keys: ["← / → / ↑ / ↓"],
+                    localizationKey: "shortcuts.stop_playback",
+                    fallbackLabel: "Stop playback without moving the current frame"
                 )
             ]
         ),
@@ -49,27 +55,27 @@ nonisolated struct KeyboardShortcutReference: Equatable, Sendable {
             entries: [
                 Entry(
                     id: "step_frame",
-                    keys: ["←", "→"],
+                    keys: ["← / →"],
                     localizationKey: "shortcuts.step_frame",
                     fallbackLabel: "Step one frame back / forward (hold to repeat)"
                 ),
                 Entry(
                     id: "jump_playback_boundary",
-                    keys: ["⇧", "←", "→"],
+                    keys: ["Esc", "← / →"],
                     localizationKey: "shortcuts.jump_playback_boundary",
                     fallbackLabel: "Jump to the previous / next playback boundary (same as << / >>)"
                 ),
                 Entry(
                     id: "move_subtitle",
-                    keys: ["↑", "↓"],
+                    keys: ["↑ / ↓"],
                     localizationKey: "shortcuts.move_subtitle",
-                    fallbackLabel: "Move to the current subtitle text start / end while editing"
+                    fallbackLabel: "Go to the current subtitle or silence start / end; otherwise select the adjacent subtitle"
                 ),
                 Entry(
                     id: "snap_boundary",
                     keys: ["Tab"],
                     localizationKey: "shortcuts.snap_boundary",
-                    fallbackLabel: "Snap the playhead to the nearest boundary"
+                    fallbackLabel: "Align the nearest subtitle boundary within 3 seconds to the playhead"
                 )
             ]
         ),
@@ -118,9 +124,15 @@ nonisolated struct KeyboardShortcutReference: Equatable, Sendable {
                 ),
                 Entry(
                     id: "popup_navigation",
-                    keys: ["↑", "↓", "←", "→"],
+                    keys: ["↑ / ↓ / ← / →"],
                     localizationKey: "shortcuts.popup_navigation",
                     fallbackLabel: "Move the focused action in a merge / overwrite popup"
+                ),
+                Entry(
+                    id: "select_text",
+                    keys: ["⇧", "← / → / ↑ / ↓"],
+                    localizationKey: "shortcuts.select_text",
+                    fallbackLabel: "Extend the text selection by character or to the subtitle start / end"
                 )
             ]
         ),
@@ -137,7 +149,7 @@ nonisolated struct KeyboardShortcutReference: Equatable, Sendable {
                 ),
                 Entry(
                     id: "jump_marker",
-                    keys: ["[", "]"],
+                    keys: ["[ / ]"],
                     localizationKey: "shortcuts.jump_marker",
                     fallbackLabel: "Jump to the previous / next marker"
                 )
@@ -187,9 +199,15 @@ nonisolated struct KeyboardShortcutReference: Equatable, Sendable {
                 ),
                 Entry(
                     id: "overwrite_neighbor",
-                    keys: ["⇧←", "⇧→"],
+                    keys: ["⇧", "← / →"],
                     localizationKey: "shortcuts.overwrite_neighbor",
                     fallbackLabel: "Open overwrite actions for the previous / next subtitle from the current selection"
+                ),
+                Entry(
+                    id: "overwrite_neighbor_chord",
+                    keys: ["↓", "← / →"],
+                    localizationKey: "shortcuts.overwrite_neighbor_chord",
+                    fallbackLabel: "Alternative chord for previous / next subtitle overwrite actions (either key order)"
                 )
             ]
         )

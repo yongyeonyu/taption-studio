@@ -261,6 +261,7 @@ struct SpeakerDiarizationTests {
 
         #expect(result.analyzedSegmentCount == subtitles.count)
         #expect(result.speakerCount == 2)
+        #expect(result.acceptedSpeakerSeparation)
         #expect(result.clusterScore >= OnDeviceSpeakerDiarizer.minimumAcceptedClusterScore)
         // Music-only interlude windows must be excluded from the vote.
         #expect(result.speechWindowCount > 0)
@@ -294,6 +295,39 @@ struct SpeakerDiarizationTests {
 
         #expect(result.analyzedSegmentCount == subtitles.count)
         #expect(result.speakerCount == 1)
+        #expect(!result.acceptedSpeakerSeparation)
+        #expect(!SpeakerDiarizationResultCommitPolicy.shouldApply(result))
+    }
+
+    /// Device session F3AE1C31 had subtitles over 99.4% of all analysis
+    /// windows, so subtitle overlap alone admitted the entire music bed. The
+    /// acoustic gate must still remove non-speech windows and recover both
+    /// alternating voices when every subtitle spans its full turn.
+    @Test func denseSubtitleTrackUsesAcousticSpeechInsteadOfSubtitleOverlap() async throws {
+        let subtitles = (0..<8).map { turn in
+            SubtitleSegment(
+                index: turn + 1,
+                start: Double(turn) * Self.musicFixtureTurnSeconds,
+                end: Double(turn + 1) * Self.musicFixtureTurnSeconds,
+                text: "Dense turn \(turn + 1)"
+            )
+        }
+        let audio = SpeakerDiarizationAudio(
+            samples: Self.speechAndSilenceSamples(voicePitches: [115, 175], turnCount: 8),
+            sampleRate: Self.musicFixtureSampleRate,
+            duration: Self.musicFixtureTurnSeconds * 8
+        )
+
+        let result = try await OnDeviceSpeakerDiarizer.analyze(
+            audio: audio,
+            subtitles: subtitles
+        )
+
+        #expect(result.subtitleWindowCount == result.analyzedWindowCount)
+        #expect(result.speechWindowCount > 0)
+        #expect(result.speechWindowCount < result.subtitleWindowCount)
+        #expect(result.speakerCount == 2)
+        #expect(result.acceptedSpeakerSeparation)
     }
 
     // MARK: - Music-bed fixture (calibrated against the pre-fix engine)
@@ -361,6 +395,33 @@ struct SpeakerDiarizationTests {
             value += 0.12 * noise
             let compressed = tanh(value * 1.6) / 1.6
             samples.append(Int16(max(-1, min(1, compressed)) * 12_000))
+        }
+        return samples
+    }
+
+    private static func speechAndSilenceSamples(
+        voicePitches: [Double],
+        turnCount: Int
+    ) -> [Int16] {
+        let sampleRate = Double(musicFixtureSampleRate)
+        let totalSamples = Int(sampleRate * musicFixtureTurnSeconds) * turnCount
+        var samples: [Int16] = []
+        samples.reserveCapacity(totalSamples)
+        var voicePhase = 0.0
+        for sampleIndex in 0..<totalSamples {
+            let time = Double(sampleIndex) / sampleRate
+            let turn = Int(time / musicFixtureTurnSeconds)
+            let timeInTurn = time - Double(turn) * musicFixtureTurnSeconds
+            guard timeInTurn < musicFixtureSpeechSeconds else {
+                samples.append(0)
+                continue
+            }
+            let pitch = voicePitches[turn % voicePitches.count]
+            voicePhase += 2 * .pi * pitch / sampleRate
+            let voice = sin(voicePhase)
+                + 0.45 * sin(2 * voicePhase)
+                + 0.2 * sin(3 * voicePhase)
+            samples.append(Int16(max(-1, min(1, voice / 1.65)) * 12_000))
         }
         return samples
     }

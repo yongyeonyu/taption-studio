@@ -172,7 +172,7 @@ class HighTierEnsembleExposureGateTests(unittest.TestCase):
             },
         }
         write(
-            root / "docs/validation_evidence/whisper_ensemble_mode_proof.json",
+            root / "ios/Reports/ValidationEvidence/whisper_ensemble_mode_proof.json",
             json.dumps(proof),
         )
         write(
@@ -238,13 +238,14 @@ class HighTierEnsembleExposureGateTests(unittest.TestCase):
             '"deferred_dedicated_runtime_prewarm"',
         )
 
-    def test_current_repo_is_safely_blocked_until_owner_and_prepare_mitigation(self) -> None:
+    def test_current_repo_without_generated_proof_fails_closed(self) -> None:
         completed = run_audit(Path(__file__).resolve().parents[2], "--require-blocked")
 
-        self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
+        self.assertEqual(completed.returncode, 5, completed.stderr + completed.stdout)
         payload = json.loads(completed.stdout)
-        self.assertEqual(payload["status"], "blocked")
-        self.assertTrue(payload["safely_blocked"])
+        self.assertEqual(payload["status"], "fail")
+        self.assertFalse(payload["safely_blocked"])
+        self.assertFalse(payload["gates"]["generated_proof_present"])
         self.assertIn("owner enablement decision is not present", payload["blocked_reasons"])
         self.assertTrue(payload["gates"]["stt2_regional_model_catalog_fail_closed"])
 

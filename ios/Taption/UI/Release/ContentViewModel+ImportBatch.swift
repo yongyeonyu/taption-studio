@@ -1,5 +1,48 @@
 import Foundation
 
+nonisolated enum ProjectFolderImportResolver {
+    static let supportedExtensions = Set(["fcpxml", "lfarchive", "lfpackage"])
+
+    static func projectURLs(
+        in selectedFolderURL: URL,
+        fileManager: FileManager = .default
+    ) -> [URL] {
+        let standardizedFolderURL = selectedFolderURL.standardizedFileURL
+        guard isDirectory(standardizedFolderURL, fileManager: fileManager) else {
+            return []
+        }
+
+        // A LumaFusion package can itself be a directory/package selected by
+        // the Files picker.
+        if supportedExtensions.contains(standardizedFolderURL.pathExtension.lowercased()) {
+            return [standardizedFolderURL]
+        }
+
+        guard let children = try? fileManager.contentsOfDirectory(
+            at: standardizedFolderURL,
+            includingPropertiesForKeys: [.isDirectoryKey, .isRegularFileKey],
+            options: [.skipsHiddenFiles]
+        ) else {
+            return []
+        }
+        return children
+            .map(\.standardizedFileURL)
+            .filter { supportedExtensions.contains($0.pathExtension.lowercased()) }
+            .sorted {
+                $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending
+            }
+    }
+
+    private static func isDirectory(
+        _ url: URL,
+        fileManager: FileManager
+    ) -> Bool {
+        var isDirectory: ObjCBool = false
+        return fileManager.fileExists(atPath: url.path, isDirectory: &isDirectory)
+            && isDirectory.boolValue
+    }
+}
+
 extension ContentViewModel {
     func handleImportedFiles(_ urls: [URL]) {
         let importBatch = importedFileBatch(from: urls)

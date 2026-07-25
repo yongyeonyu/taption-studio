@@ -15,10 +15,12 @@ import Testing
 /// `seek`) previously published root `@Published selectedSubtitleID` and
 /// `selectedNLEClipID` on every crossing, invalidating the whole editor tree.
 /// The bounded fix suppresses BOTH root selection publishes for the duration of
-/// each intermediate overview tick while the leaf playhead (`playTimePublisher`)
-/// keeps tracking every input, then publishes each final selection at most once
-/// on release. Waveform scrub and detailed (non-overview) navigation keep their
-/// live selection semantics.
+/// each intermediate overview tick while the leaf playhead
+/// (`playTimePublisher`) and `PlaybackActiveSubtitleVisualTransactionBus` keep
+/// tracking every input, then publishes each final selection at most once on
+/// release. Detailed navigation applies the same optimization to high-frequency
+/// subtitle crossings, while its infrequent clip-boundary selection still
+/// publishes so trim/edit chrome follows the containing clip.
 @Suite(.serialized)
 @MainActor
 struct GlobalCanvasOverviewSelectionDeferralTests {
@@ -110,19 +112,26 @@ struct GlobalCanvasOverviewSelectionDeferralTests {
         }
     }
 
-    // MARK: - Non-regression: detailed navigation keeps live selection
+    // MARK: - Non-regression: detailed navigation keeps live leaf selection
 
-    @Test func detailedNavigationScrubKeepsLiveSelection() {
+    @Test func detailedNavigationScrubDefersRootSelectionAndKeepsLeafSelectionLive() {
         let fixture = makeFixture(sourceName: "d2-detailed-live.mp4")
         let model = fixture.model
 
         var subtitlePublishes = 0
         var clipPublishes = 0
+        var visualTransactions: [PlaybackActiveSubtitleVisualTransaction] = []
         let subtitleCancellable = model.$selectedSubtitleID.dropFirst().sink { _ in subtitlePublishes += 1 }
         let clipCancellable = model.$selectedNLEClipID.dropFirst().sink { _ in clipPublishes += 1 }
+        let visualCancellable = PlaybackActiveSubtitleVisualTransactionBus.publisher
+            .filter { $0.sourceName == model.silentVideoState.sourceName }
+            .sink { visualTransactions.append($0) }
 
         // Same crossing drag WITHOUT the overview throttle: detailed navigation
-        // must keep publishing selection live every time it crosses a boundary.
+        // keeps the high-frequency subtitle root stable but publishes the exact
+        // changing subtitle to the video overlay, timeline lane and subtitle
+        // editor leaf surfaces. Clip selection changes only at the much sparser
+        // cut boundaries and keeps the edit/trim chrome live.
         for target in overviewDragFrames(count: 36) {
             model.scrubTimelineNavigation(
                 toFrame: target,
@@ -133,11 +142,17 @@ struct GlobalCanvasOverviewSelectionDeferralTests {
             )
         }
 
-        withExtendedLifetime((subtitleCancellable, clipCancellable)) {
-            #expect(subtitlePublishes > 0)
+        withExtendedLifetime((subtitleCancellable, clipCancellable, visualCancellable)) {
+            #expect(subtitlePublishes == 0)
             #expect(clipPublishes > 0)
-            // The overview-defer flag never armed on the detailed path.
-            #expect(model.editingLatencyOverviewDeferredSelectionSuppressedCount == 0)
+            #expect(model.editingLatencyOverviewDeferredSelectionSuppressedCount > 0)
+            #expect(!visualTransactions.isEmpty)
+            #expect(
+                visualTransactions.allSatisfy {
+                    $0.presentationSource == .timelineTrackpad && !$0.isFinal
+                }
+            )
+            #expect(visualTransactions.contains { $0.activeSubtitleID != nil })
         }
     }
 

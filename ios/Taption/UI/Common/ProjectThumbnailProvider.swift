@@ -2,6 +2,19 @@ import AVFoundation
 import SwiftUI
 import UIKit
 
+nonisolated enum ProjectThumbnailStripPolicy {
+    static let defaultCount = 10
+
+    /// Samples the midpoint of each equal-duration bin. This keeps the ten
+    /// images evenly distributed while avoiding the commonly blank first and
+    /// final decoded frames.
+    static func sampleFractions(count: Int = defaultCount) -> [Double] {
+        guard count > 0 else { return [] }
+        let denominator = Double(count)
+        return (0..<count).map { (Double($0) + 0.5) / denominator }
+    }
+}
+
 /// Lazy, bounded, cached poster-frame provider for the project browser cards.
 ///
 /// A single poster frame is decoded per linked video path via
@@ -21,9 +34,19 @@ final class ProjectThumbnailProvider {
 
     private let cache = NSCache<NSString, UIImage>()
     private var inFlight: [String: Task<UIImage?, Never>] = [:]
+    private final class ThumbnailStripBox: NSObject {
+        let images: [UIImage?]
+
+        init(images: [UIImage?]) {
+            self.images = images
+        }
+    }
+    private let stripCache = NSCache<NSString, ThumbnailStripBox>()
+    private var stripInFlight: [String: Task<[UIImage?], Never>] = [:]
 
     private init() {
         cache.countLimit = 64
+        stripCache.countLimit = 24
     }
 
     /// Synchronous cache peek — safe to call from a view body / `.task` prologue.
@@ -83,12 +106,74 @@ final class ProjectThumbnailProvider {
         return image
     }
 
+    func cachedThumbnailStrip(forVideoPath path: String) -> [UIImage?]? {
+        stripCache.object(forKey: Self.stripCacheKey(path: path) as NSString)?.images
+    }
+
+    func thumbnailStrip(forVideoPath path: String) async -> [UIImage?] {
+        let cacheKey = Self.stripCacheKey(path: path)
+        if let cached = stripCache.object(forKey: cacheKey as NSString) {
+            return cached.images
+        }
+        if let existing = stripInFlight[cacheKey] {
+            return await existing.value
+        }
+        let task = Task<[UIImage?], Never> {
+            await Self.generateThumbnailStrip(forVideoPath: path)
+        }
+        stripInFlight[cacheKey] = task
+        let images = await task.value
+        stripInFlight[cacheKey] = nil
+        stripCache.setObject(ThumbnailStripBox(images: images), forKey: cacheKey as NSString)
+        return images
+    }
+
+    func cachedThumbnailStrip(forPhotoLibraryIdentifier identifier: String) -> [UIImage?]? {
+        stripCache.object(
+            forKey: Self.photoStripCacheKey(identifier: identifier) as NSString
+        )?.images
+    }
+
+    func thumbnailStrip(forPhotoLibraryIdentifier identifier: String) async -> [UIImage?] {
+        let cacheKey = Self.photoStripCacheKey(identifier: identifier)
+        if let cached = stripCache.object(forKey: cacheKey as NSString) {
+            return cached.images
+        }
+        if let existing = stripInFlight[cacheKey] {
+            return await existing.value
+        }
+        let task = Task<[UIImage?], Never> {
+            guard let playbackAsset = try? await PhotoLibraryVideoPlaybackPipeline.load(
+                localIdentifier: identifier
+            ) else {
+                return Array(
+                    repeating: nil,
+                    count: ProjectThumbnailStripPolicy.defaultCount
+                )
+            }
+            return await Self.generateThumbnailStrip(for: playbackAsset.asset)
+        }
+        stripInFlight[cacheKey] = task
+        let images = await task.value
+        stripInFlight[cacheKey] = nil
+        stripCache.setObject(ThumbnailStripBox(images: images), forKey: cacheKey as NSString)
+        return images
+    }
+
     nonisolated private static func cacheKey(path: String, frame: Int?) -> String {
         "file|\(path)|frame=\(max(0, frame ?? 0))"
     }
 
     nonisolated private static func photoCacheKey(identifier: String, frame: Int?) -> String {
         "photos|\(identifier)|frame=\(max(0, frame ?? 0))"
+    }
+
+    nonisolated private static func stripCacheKey(path: String) -> String {
+        "strip|file|\(path)"
+    }
+
+    nonisolated private static func photoStripCacheKey(identifier: String) -> String {
+        "strip|photos|\(identifier)"
     }
 
     /// Decodes a single poster frame. `nonisolated` so the AVFoundation work runs
@@ -147,6 +232,67 @@ final class ProjectThumbnailProvider {
         } catch {
             return nil
         }
+    }
+
+    nonisolated private static func generateThumbnailStrip(
+        forVideoPath path: String
+    ) async -> [UIImage?] {
+        guard !path.isEmpty else {
+            return Array(repeating: nil, count: ProjectThumbnailStripPolicy.defaultCount)
+        }
+        let url = URL(fileURLWithPath: path)
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            return Array(repeating: nil, count: ProjectThumbnailStripPolicy.defaultCount)
+        }
+        return await generateThumbnailStrip(for: AVURLAsset(url: url))
+    }
+
+    nonisolated private static func generateThumbnailStrip(
+        for asset: AVAsset
+    ) async -> [UIImage?] {
+        let fractions = ProjectThumbnailStripPolicy.sampleFractions()
+        guard let durationTime = try? await asset.load(.duration) else {
+            return Array(repeating: nil, count: fractions.count)
+        }
+        let duration = FrameTimeQuantizer.seconds(from: durationTime)
+        guard duration.isFinite, duration > 0 else {
+            return Array(repeating: nil, count: fractions.count)
+        }
+
+        let generator = AVAssetImageGenerator(asset: asset)
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = posterSize
+        let binDuration = duration / Double(max(1, fractions.count))
+        let toleranceSeconds = min(1, max(0.05, binDuration * 0.45))
+        let tolerance = FrameTimeQuantizer.cmTime(
+            seconds: toleranceSeconds,
+            preferredTimescale: 600
+        )
+        generator.requestedTimeToleranceBefore = tolerance
+        generator.requestedTimeToleranceAfter = tolerance
+
+        var images: [UIImage?] = []
+        images.reserveCapacity(fractions.count)
+        for fraction in fractions {
+            guard !Task.isCancelled else {
+                images.append(contentsOf: repeatElement(nil, count: fractions.count - images.count))
+                break
+            }
+            let requestedSeconds = min(
+                max(0, duration * fraction),
+                max(0, duration - (1.0 / 600.0))
+            )
+            let requestedTime = FrameTimeQuantizer.cmTime(
+                seconds: requestedSeconds,
+                preferredTimescale: 600
+            )
+            if let result = try? await generator.image(at: requestedTime) {
+                images.append(UIImage(cgImage: result.image))
+            } else {
+                images.append(nil)
+            }
+        }
+        return images
     }
 }
 
@@ -471,5 +617,89 @@ struct ProjectCardThumbnailView: View {
             forPhotoLibraryIdentifier: photoLibraryIdentifier,
             frame: posterFrame
         )
+    }
+}
+
+/// LumaFusion-style overview strip: ten equal-duration thumbnail samples stay
+/// cached together so reopening the project browser never re-decodes them.
+struct ProjectCardThumbnailStripView: View {
+    let videoPath: String?
+    var photoLibraryIdentifier: String? = nil
+    let accent: Color
+
+    @State private var images = Array<UIImage?>(
+        repeating: nil,
+        count: ProjectThumbnailStripPolicy.defaultCount
+    )
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(0..<ProjectThumbnailStripPolicy.defaultCount, id: \.self) { index in
+                ZStack {
+                    Color.white.opacity(0.05)
+                    if let image = images[safe: index] ?? nil {
+                        Image(uiImage: image)
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
+                    } else {
+                        Image(systemName: "film")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(accent.opacity(0.72))
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .clipped()
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 46)
+        .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                .stroke(Color.white.opacity(0.12), lineWidth: 1)
+        )
+        .task(id: "\(videoPath ?? "")|\(photoLibraryIdentifier ?? "")") {
+            await loadThumbnails()
+        }
+    }
+
+    private func loadThumbnails() async {
+        if let videoPath, !videoPath.isEmpty {
+            if let cached = ProjectThumbnailProvider.shared.cachedThumbnailStrip(
+                forVideoPath: videoPath
+            ) {
+                images = cached
+                return
+            }
+            let loaded = await ProjectThumbnailProvider.shared.thumbnailStrip(
+                forVideoPath: videoPath
+            )
+            if loaded.contains(where: { $0 != nil }) {
+                images = loaded
+                return
+            }
+        }
+        guard let photoLibraryIdentifier, !photoLibraryIdentifier.isEmpty else {
+            images = Array(
+                repeating: nil,
+                count: ProjectThumbnailStripPolicy.defaultCount
+            )
+            return
+        }
+        if let cached = ProjectThumbnailProvider.shared.cachedThumbnailStrip(
+            forPhotoLibraryIdentifier: photoLibraryIdentifier
+        ) {
+            images = cached
+            return
+        }
+        images = await ProjectThumbnailProvider.shared.thumbnailStrip(
+            forPhotoLibraryIdentifier: photoLibraryIdentifier
+        )
+    }
+}
+
+private extension Array {
+    subscript(safe index: Index) -> Element? {
+        indices.contains(index) ? self[index] : nil
     }
 }

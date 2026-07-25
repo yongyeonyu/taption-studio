@@ -171,7 +171,7 @@ class NLERetainedEnginePlayheadProbeTests(unittest.TestCase):
     def test_beta_device_runner_forwards_render_spine_flag_to_app_launch(self) -> None:
         text = BETA_DEVICE_SCRIPT.read_text(encoding="utf-8")
 
-        self.assertIn('NLE_RENDER_SPINE="${AISS_NLE_RENDER_SPINE:-0}"', text)
+        self.assertIn('NLE_RENDER_SPINE="${AISS_NLE_RENDER_SPINE:-1}"', text)
         self.assertIn('"AISS_NLE_RENDER_SPINE":"%s"', text)
         self.assertIn('"$NLE_RENDER_SPINE"', text)
 

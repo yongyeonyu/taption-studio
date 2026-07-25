@@ -975,7 +975,10 @@ extension EditorCanvasView {
             segmentID: segment.id,
             segmentIndex: segment.index,
             startTime: segment.start,
-            endTime: segment.end
+            endTime: segment.end,
+            fps: videoState.normalizedFPS,
+            totalFrames: timelineTotalFrames,
+            displayFormat: editorInterfaceSettings.subtitleTimeDisplayFormat
         )
     }
 
@@ -1040,8 +1043,7 @@ extension EditorCanvasView {
                 PlayheadKnobActionPopupView(
                     frame: frame,
                     hasMarkerAtPlayhead: playheadKnobMarkerAtFrame != nil,
-                    onToggleMarker: togglePlayheadKnobMarker,
-                    onEditMemo: editPlayheadKnobMarkerMemo,
+                    onOpenMarkerMemo: editPlayheadKnobMarkerMemo,
                     onDismiss: { playheadKnobActionFrame = nil }
                 )
             }

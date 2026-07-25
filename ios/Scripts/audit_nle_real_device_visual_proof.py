@@ -15,7 +15,7 @@ import subprocess
 from typing import Any
 
 
-DEFAULT_EVIDENCE = Path("docs/validation_evidence/nle_real_device_visual_proof.json")
+DEFAULT_EVIDENCE = Path("ios/Reports/ValidationEvidence/nle_real_device_visual_proof.json")
 REQUIRED_SCENARIOS = [
     "segment_fill_border",
     "playhead_tail",

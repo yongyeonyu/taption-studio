@@ -54,7 +54,7 @@ class AV1CurrentPathAuditTests(unittest.TestCase):
 
     def _write_minimal_required_files(self, root: Path) -> None:
         required_files = {
-            "ios/Taption/UI/Release/ContentViewModel+MediaOpen.swift": "detectAV1Codec\npresentAV1TranscodingPrompt\n",
+            "ios/Taption/UI/Release/ContentViewModel+MediaCompatibilityOpen.swift": "detectAV1Codec\npresentAV1TranscodingPrompt\n",
             "ios/Taption/UI/Release/ContentViewModel+AV1Transcoding.swift": "from: playbackURL\nskipAV1Prompt: true\n",
             "ios/Taption/Core/Release/Media/AV1ReaderWriterHEVCTranscoder.swift": "AVVideoCodecType.hevc\n",
             "ios/Taption/Core/Release/Media/VideoPlaybackCodecRegistration.swift": "AV1 no longer enters a direct playback path\n",

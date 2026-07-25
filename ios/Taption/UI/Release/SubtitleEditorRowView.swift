@@ -10,6 +10,11 @@ nonisolated enum SubtitleEditorRowWarningPresentation {
     static let reservedWidth: CGFloat = 14
     static let popoverWidth: CGFloat = 300
 
+    @MainActor
+    static func messageFontSize(for settings: EditorInterfaceSettings) -> CGFloat {
+        EditorTextScaleMetrics.editorFontSize(for: settings) - 2
+    }
+
     static func severity(isTimingOverlapping: Bool) -> Severity {
         isTimingOverlapping ? .critical : .warning
     }

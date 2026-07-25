@@ -26,7 +26,8 @@ struct EditorFrameLayoutTests {
         #expect(touchpad.frame.isAlmostEqual(to: CGRect(x: 240, y: 328.52, width: 760, height: 165.48)))
         #expect(timelineStack.frame.isAlmostEqual(to: CGRect(x: 240, y: 100, width: 760, height: 228.52)))
         #expect(subtitleEditor.frame.isAlmostEqual(to: CGRect(x: 0, y: 328.52, width: 240, height: 165.48)))
-        #expect(mainPlayback.frame.isAlmostEqual(to: CGRect(x: 300, y: 423.08, width: 400, height: 70.92)))
+        #expect(mainPlayback.frame.isAlmostEqual(to: CGRect(x: 420, y: 423.08, width: 400, height: 70.92)))
+        #expect(mainPlayback.frame.midX == touchpad.frame.midX)
         #expect(videoPlayer.frame.isAlmostEqual(to: CGRect(x: 0, y: 100, width: 240, height: 228.52)))
         #expect(specialButtons.frame.isAlmostEqual(to: CGRect(x: 900, y: 367.92, width: 100, height: 126.08)))
         #expect(zoomWidget.frame.isAlmostEqual(to: CGRect(x: 900, y: 328.52, width: 100, height: 39.4)))
@@ -94,7 +95,7 @@ struct EditorFrameLayoutTests {
         #expect(subtitleEditorPercent.maxX == -26)
         #expect(subtitleEditorPercent.minY == 0)
         #expect(abs(subtitleEditorPercent.maxY - 77.96) <= 0.0001)
-        #expect(layout.slot(for: .mainPlayback)?.percentRect == EditorFramePercentRect(minX: -20, maxX: 20, minY: 0, maxY: 18))
+        #expect(layout.slot(for: .mainPlayback)?.percentRect == EditorFramePercentRect(minX: -8, maxX: 32, minY: 0, maxY: 18))
         let videoPlayerPercent = try #require(layout.slot(for: .videoPlayer)?.percentRect)
         #expect(videoPlayerPercent.minX == -50)
         #expect(videoPlayerPercent.maxX == -26)
@@ -143,7 +144,7 @@ struct EditorFrameLayoutTests {
         #expect(subtitleEditor.frame.minX == videoPlayer.frame.minX)
     }
 
-    @Test func landscapeEditingMainPlaybackStaysAtScreenCenterWhenVideoResizes() throws {
+    @Test func landscapeEditingMainPlaybackFollowsTouchpadCenterWhenVideoResizes() throws {
         let narrowVideoLayout = try #require(EditorFrameLayout.landscapeEditing(
             containerSize: CGSize(width: 1000, height: 800),
             topReservedHeight: 100,
@@ -159,10 +160,13 @@ struct EditorFrameLayoutTests {
 
         let narrowPlayback = try #require(narrowVideoLayout.slot(for: .mainPlayback)?.frame)
         let widePlayback = try #require(wideVideoLayout.slot(for: .mainPlayback)?.frame)
+        let narrowTouchpad = try #require(narrowVideoLayout.slot(for: .touchpad)?.frame)
+        let wideTouchpad = try #require(wideVideoLayout.slot(for: .touchpad)?.frame)
 
-        #expect(widePlayback == narrowPlayback)
-        #expect(widePlayback.midX == 500)
-        #expect(narrowPlayback.midX == 500)
+        #expect(widePlayback.midX == wideTouchpad.midX)
+        #expect(narrowPlayback.midX == narrowTouchpad.midX)
+        #expect(widePlayback.midX == 650)
+        #expect(narrowPlayback.midX == 550)
         #expect(widePlayback.width == narrowPlayback.width)
         #expect(widePlayback.height == narrowPlayback.height)
     }

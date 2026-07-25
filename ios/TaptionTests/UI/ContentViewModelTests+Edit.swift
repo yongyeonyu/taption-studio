@@ -40,6 +40,87 @@ extension ContentViewModelTests {
         #expect(warningEvents.first?.1["warning_count"] == .int(2))
     }
 
+    @Test func subtitleEditorRowReorderKeepsContentSpeakerAndDurationTogetherWithFrameRipple() {
+        let first = SubtitleSegment(
+            index: 1,
+            start: 0,
+            end: 1,
+            text: "First",
+            speaker: "S1"
+        )
+        let second = SubtitleSegment(
+            index: 2,
+            start: 2,
+            end: 4,
+            text: "Second",
+            speaker: "S2"
+        )
+        let third = SubtitleSegment(
+            index: 3,
+            start: 5,
+            end: 5.5,
+            text: "Third",
+            speaker: "S3"
+        )
+
+        let resolution = SubtitleEditorRowReorderPolicy.resolve(
+            subtitles: [first, second, third],
+            movingID: third.id,
+            targetID: first.id,
+            fps: 30
+        )
+
+        let reordered = try! #require(resolution?.subtitles)
+        #expect(reordered.map(\.id) == [third.id, first.id, second.id])
+        #expect(reordered.map(\.text) == ["Third", "First", "Second"])
+        #expect(reordered.map(\.speaker) == ["S3", "S1", "S2"])
+        #expect(
+            reordered.map { FrameClockSync.segmentFrameRange(for: $0, fps: 30) }
+                == [0...15, 45...75, 105...165]
+        )
+        #expect(resolution?.affectedRange == 0..<3)
+    }
+
+    @Test func subtitleEditorRowDropPayloadRejectsForeignDrags() {
+        let segmentID = UUID()
+
+        #expect(
+            SubtitleEditorRowDragPayload.decode(
+                SubtitleEditorRowDragPayload.encode(segmentID)
+            ) == segmentID
+        )
+        #expect(SubtitleEditorRowDragPayload.decode("external-text") == nil)
+    }
+
+    @Test func subtitleEditorRowReorderCommitsOneUndoableModelEdit() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        let second = SubtitleSegment(index: 2, start: 2, end: 3, text: "Second")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "reorder.mp4"
+        )
+        model.subtitles = [first, second]
+
+        let didReorder = model.reorderSubtitleEditorRow(
+            movingID: second.id,
+            targetID: first.id
+        )
+
+        #expect(didReorder)
+        #expect(model.subtitles.map(\.id) == [second.id, first.id])
+        #expect(model.selectedSubtitleID == second.id)
+        #expect(model.statusMessage == AppUIStrings.subtitleRowReorderedMessage)
+        #expect(model.canUndoSubtitleEdit)
+        #expect(model.undoSubtitleEdit())
+        #expect(model.subtitles == [first, second])
+    }
+
     @Test func updateSubtitleTextReplacesMatchingSegment() {
         let model = ContentViewModel(previewMode: true)
         let segmentID = model.subtitles[1].id
@@ -287,10 +368,22 @@ extension ContentViewModelTests {
         let expectedGapID = model.timelineSubtitles.first { segment in
             segment.isGap && abs(segment.start - 1.0) < 0.0001 && abs(segment.end - 2.0) < 0.0001
         }?.id
+        var scrubTransactions: [PlaybackActiveSubtitleVisualTransaction] = []
+        let cancellable = PlaybackActiveSubtitleVisualTransactionBus.publisher
+            .filter { $0.sourceName == "gap-scrub.mp4" }
+            .sink { scrubTransactions.append($0) }
 
         model.scrubTimelineNavigation(toFrame: 45, finished: false)
 
-        #expect(model.selectedSubtitleID == expectedGapID)
+        withExtendedLifetime(cancellable) {
+            #expect(model.selectedSubtitleID == nil)
+            // The root active ID deliberately stays selection-derived while
+            // paused; the exact gap row is delivered through the leaf bus.
+            #expect(model.activeSubtitleID == nil)
+            #expect(scrubTransactions.last?.presentationSource == .timelineTrackpad)
+            #expect(scrubTransactions.last?.activeSubtitleID == expectedGapID)
+            #expect(scrubTransactions.last?.activeSubtitleText == "")
+        }
     }
 
     @Test func playbackSyncClearsSelectionInSilentGap() {

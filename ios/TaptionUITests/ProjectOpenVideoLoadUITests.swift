@@ -357,6 +357,145 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
         add(observation)
     }
 
+    /// Exact physical-device 0/50/100 zoom sweep over the owner's preserved
+    /// How-to project. Each lane uses real UIKit touch injection on the product
+    /// trackpad and leaves `input_touch_trackpad_drag_summary` rows in the app
+    /// container for the 240 Hz budget analyzer.
+    @MainActor
+    func testPhysicalHowToFilterTimelineDragAtZeroFiftyHundredPercent() throws {
+        let projectName = ProcessInfo.processInfo.environment["TAPTION_UI_TEST_PROJECT_NAME"]
+            ?? "How-to-Filter-Your-Ideal-Type-A-Married-Person-s-Guide-mp4"
+        var observations: [String] = []
+
+        for (laneIndex, zoomPercent) in [0, 50, 100].enumerated() {
+            let app = XCUIApplication()
+            app.launchEnvironment["AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT"] = "1"
+            app.launchEnvironment["AISS_APP_CHANNEL"] = "internal"
+            app.launchEnvironment["AISS_FORCE_LAUNCH_AD_MODE"] = "0"
+            app.launchEnvironment["AISS_FORCE_PROJECT_BROWSER_PRESENT_ONLY"] = "1"
+            app.launchEnvironment["AISS_PROOF_SESSION_LOG_RESET"] = laneIndex == 0 ? "1" : "0"
+            app.launchEnvironment["TAPTION_TIMELINE_DRAG_TRACE"] = "1"
+            app.launchEnvironment["TAPTION_UI_TEST_TIMELINE_ZOOM_PERCENT"] = "\(zoomPercent)"
+            app.launchArguments.append(
+                contentsOf: ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+            )
+            installSystemDialogAllowMonitor()
+            app.launch()
+
+            let browser = app.descendants(matching: .any)["sheet.project_browser"].firstMatch
+            XCTAssertTrue(
+                browser.waitForExistence(timeout: 20),
+                "Managed project browser did not present at \(zoomPercent)%"
+            )
+            let row = try XCTUnwrap(
+                findManagedProjectRow(named: projectName, in: app, browser: browser),
+                "Named physical project is missing at \(zoomPercent)%: \(projectName)"
+            )
+            row.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+
+            let editorReady = app.descendants(matching: .any)["panel.global_canvas"].firstMatch
+            XCTAssertTrue(
+                editorReady.waitForExistence(timeout: 25),
+                "Editor did not become queryable at \(zoomPercent)%"
+            )
+            let openState = try XCTUnwrap(
+                waitForPositiveTimelineFrameState(editorReady, timeout: 12),
+                "Project frame state did not publish at \(zoomPercent)%"
+            )
+            let zoomButton = app.descendants(matching: .any)[
+                "button.trackpad.fit_timeline"
+            ].firstMatch
+            XCTAssertTrue(
+                zoomButton.waitForExistence(timeout: 12),
+                "Zoom percentage button is missing at \(zoomPercent)%"
+            )
+            XCTAssertTrue(
+                waitForAccessibilityValue(
+                    zoomButton,
+                    containing: "\(zoomPercent)%",
+                    timeout: 8
+                ),
+                "Requested \(zoomPercent)% zoom was not applied; value=\(String(describing: zoomButton.value))"
+            )
+
+            let trackpad = app.descendants(matching: .any).matching(
+                NSPredicate(
+                    format: "identifier == %@ OR label == %@",
+                    "trackpad.timeline",
+                    "Timeline Trackpad"
+                )
+            ).firstMatch
+            XCTAssertTrue(
+                trackpad.waitForExistence(timeout: 12),
+                "Timeline trackpad is missing at \(zoomPercent)%"
+            )
+
+            let beforeState = try XCTUnwrap(
+                parseTimelineFrameState(String(describing: editorReady.value)),
+                "Frame state disappeared before \(zoomPercent)% drag"
+            )
+            let dragStarted = ProcessInfo.processInfo.systemUptime
+            let left = trackpad.coordinate(
+                withNormalizedOffset: CGVector(dx: 0.16, dy: 0.5)
+            )
+            let right = trackpad.coordinate(
+                withNormalizedOffset: CGVector(dx: 0.84, dy: 0.5)
+            )
+            left.press(
+                forDuration: 0.05,
+                thenDragTo: right,
+                withVelocity: .slow,
+                thenHoldForDuration: 0
+            )
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+            let afterForwardState = try XCTUnwrap(
+                parseTimelineFrameState(String(describing: editorReady.value)),
+                "Frame state disappeared after forward \(zoomPercent)% drag"
+            )
+            XCTAssertNotEqual(
+                afterForwardState.current,
+                beforeState.current,
+                "\(zoomPercent)% physical drag did not update the project frame"
+            )
+            right.press(
+                forDuration: 0.05,
+                thenDragTo: left,
+                withVelocity: .slow,
+                thenHoldForDuration: 0
+            )
+            RunLoop.current.run(until: Date().addingTimeInterval(0.35))
+            let dragFinished = ProcessInfo.processInfo.systemUptime
+            let afterState = try XCTUnwrap(
+                parseTimelineFrameState(String(describing: editorReady.value)),
+                "Frame state disappeared after \(zoomPercent)% drag"
+            )
+
+            attach(
+                XCUIScreen.main.screenshot(),
+                named: "how-to-timeline-drag-\(zoomPercent)-percent"
+            )
+            observations.append(
+                [
+                    "zoom_percent=\(zoomPercent)",
+                    "zoom_value=\(String(describing: zoomButton.value))",
+                    "before_frame=\(beforeState.current)",
+                    "after_forward_frame=\(afterForwardState.current)",
+                    "after_frame=\(afterState.current)",
+                    "total_frames=\(openState.total)",
+                    "two_drag_action_ms=\(Int((dragFinished - dragStarted) * 1_000))"
+                ].joined(separator: " ")
+            )
+            app.terminate()
+        }
+
+        let attachment = XCTAttachment(
+            string: (["project=\(projectName)"] + observations).joined(separator: "\n")
+        )
+        attachment.name = "how-to-0-50-100-physical-drag-summary"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
     /// One-time physical-device setup for the warm-cache benchmark. The app is
     /// deliberately kept alive without accessibility polling while the
     /// background waveform extractor finishes and stores the exact NLE
@@ -619,6 +758,23 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
             RunLoop.current.run(until: Date().addingTimeInterval(0.2))
         }
         return !element.exists
+    }
+
+    private func waitForAccessibilityValue(
+        _ element: XCUIElement,
+        containing expected: String,
+        timeout: TimeInterval
+    ) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if element.exists,
+               String(describing: element.value ?? "").contains(expected) {
+                return true
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+        return element.exists
+            && String(describing: element.value ?? "").contains(expected)
     }
 
     // MARK: - Helpers

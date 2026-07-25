@@ -8,7 +8,7 @@ struct AppStoreProductPageCopyTests {
         #expect(AppStoreSubmissionMetadata.displayName == AppStoreProductPageCopy.appName)
         #expect(AppStoreSubmissionMetadata.bundleIdentifier == "com.taption.app")
         #expect(AppStoreSubmissionMetadata.sku == "taption-ios-001")
-        #expect(AppStoreSubmissionMetadata.publicReleaseDeviceFamily == "iPad")
+        #expect(AppStoreSubmissionMetadata.publicReleaseDeviceFamily == "iPad and iPhone")
         #expect(AppStoreSubmissionMetadata.publicReleaseOrientation == "Landscape and portrait integrated edit mode")
         #expect(AppStoreSubmissionMetadata.primaryCategory == "Photo & Video")
         #expect(AppStoreSubmissionMetadata.ageRating == "4+")
@@ -32,10 +32,9 @@ struct AppStoreProductPageCopyTests {
         let description = AppStoreProductPageCopy.description
 
         #expect(description.contains("SRT"))
-        #expect(description.contains("iPad"))
-        #expect(description.contains("iPad landscape"))
-        #expect(description.contains("portrait integrated edit mode"))
-        #expect(!description.contains("iPhone"))
+        #expect(description.contains("iPad and iPhone"))
+        #expect(description.contains("shared editor contract"))
+        #expect(description.contains("integrated edit mode"))
         #expect(description.contains("Apple Pencil"))
         #expect(description.contains("frame"))
         #expect(description.contains("Split a subtitle from the playhead"))
@@ -50,8 +49,8 @@ struct AppStoreProductPageCopyTests {
         let notes = AppStoreProductPageCopy.reviewNotes.joined(separator: " ")
 
         #expect(notes.contains("SRT"))
-        #expect(notes.contains("iPad only"))
-        #expect(notes.contains("portrait integrated edit mode"))
+        #expect(notes.contains("iPad and iPhone"))
+        #expect(notes.contains("shared editing behavior"))
         #expect(notes.contains("paid upfront"))
         #expect(notes.contains("no in-app purchases"))
         #expect(notes.contains("On-device Auto Caption is included"))

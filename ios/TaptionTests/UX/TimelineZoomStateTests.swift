@@ -314,6 +314,25 @@ struct TimelineZoomStateTests {
         #expect(scales.last == TimelineZoomState.maximumScale)
     }
 
+    @Test func exactBenchmarkPercentRoundTripsThroughDisplayedZoomContract() {
+        for percent in [0, 50, 100] {
+            let scale = TimelineZoomState.scale(forDisplayPercent: percent)
+            #expect(TimelineZoomState.displayPercent(forScale: scale) == percent)
+        }
+        #expect(TimelineZoomState.scale(forDisplayPercent: -1) == TimelineZoomState.fitScale)
+        #expect(TimelineZoomState.scale(forDisplayPercent: 101) == TimelineZoomState.maximumScale)
+        #expect(
+            TimelineZoomState.requestedPhysicalBenchmarkDisplayPercent(
+                environment: ["TAPTION_UI_TEST_TIMELINE_ZOOM_PERCENT": "50"]
+            ) == 50
+        )
+        #expect(
+            TimelineZoomState.requestedPhysicalBenchmarkDisplayPercent(
+                environment: ["TAPTION_UI_TEST_TIMELINE_ZOOM_PERCENT": "invalid"]
+            ) == nil
+        )
+    }
+
     @Test func zoomOutButtonSequenceFromMaximumToFitProducesExactDisplayedPercents() {
         // PR20 D3 harness contract: driving the real zoomOut() button from the
         // maximum anchor back to fit yields exactly 22 scales. This is NOT the

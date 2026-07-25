@@ -125,7 +125,7 @@ class AppStoreTextSubmissionPacketWriterTests(unittest.TestCase):
                 (REPO_ROOT / "ios/Taption/Core/Common/AppStore/AppStoreProductPageCopy.swift").read_text(encoding="utf-8"),
                 encoding="utf-8",
             )
-            probe = root / "docs/validation_evidence/app_store_connect_account_probe_20260703.json"
+            probe = root / "ios/Reports/ValidationEvidence/app_store_connect_account_probe_20260703.json"
             probe.parent.mkdir(parents=True, exist_ok=True)
             probe.write_text(
                 json.dumps({

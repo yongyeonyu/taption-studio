@@ -62,7 +62,7 @@ class PaidPublicReleaseSurfaceAuditTests(unittest.TestCase):
         )
         package_path.parent.mkdir(parents=True, exist_ok=True)
         package_path.write_text(package_resolved_text, encoding="utf-8")
-        policy_path = root / "ios/Taption/Core/Common/Monetization/MonetizationState.swift"
+        policy_path = root / "ios/Taption/Core/Common/Monetization/ProductManager.swift"
         policy_path.parent.mkdir(parents=True, exist_ok=True)
         policy_path.write_text(policy_text or self.default_policy_text(), encoding="utf-8")
         self.write_public_copy(
@@ -116,7 +116,7 @@ class PaidPublicReleaseSurfaceAuditTests(unittest.TestCase):
                 static let privacyLabel = "Data Not Collected"
             }
             enum AppStoreProductPageCopy {
-                static let description = "The app is iPad only with on-device Auto Caption."
+                static let description = "The app supports iPad and iPhone with on-device Auto Caption."
                 static let reviewNotes = ["The app does not upload user media."]
             }
             """
@@ -278,7 +278,7 @@ class PaidPublicReleaseSurfaceAuditTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             self.write_fixture_repo(root)
-            proof_path = root / "docs/validation_evidence/app_store_url_render_proof.json"
+            proof_path = root / "ios/Reports/ValidationEvidence/app_store_url_render_proof.json"
             proof_path.parent.mkdir(parents=True, exist_ok=True)
             proof_path.write_text(
                 json.dumps(
@@ -340,7 +340,7 @@ class PaidPublicReleaseSurfaceAuditTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             self.write_fixture_repo(root)
-            proof_path = root / "docs/validation_evidence/app_store_url_render_proof.json"
+            proof_path = root / "ios/Reports/ValidationEvidence/app_store_url_render_proof.json"
             proof_path.parent.mkdir(parents=True, exist_ok=True)
             proof_path.write_text(
                 json.dumps(

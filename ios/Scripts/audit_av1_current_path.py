@@ -12,11 +12,11 @@ from typing import Any
 
 REQUIRED_SUBSTRINGS = {
     "media_open_detects_av1": (
-        "ios/Taption/UI/Release/ContentViewModel+MediaOpen.swift",
+        "ios/Taption/UI/Release/ContentViewModel+MediaCompatibilityOpen.swift",
         "detectAV1Codec",
     ),
     "media_open_prompts_transcode": (
-        "ios/Taption/UI/Release/ContentViewModel+MediaOpen.swift",
+        "ios/Taption/UI/Release/ContentViewModel+MediaCompatibilityOpen.swift",
         "presentAV1TranscodingPrompt",
     ),
     "transcode_opens_output_url": (

@@ -38,11 +38,23 @@ extension EditorCanvasView {
         let subtitleEditorEffectiveScrollFollowSource: SubtitleEditorScrollFollowSource = isPlaying
             ? .playback
             : subtitleEditorScrollFollowSource
+        let timelineMarkerPreview = timelineMarkers
+            .filter {
+                !$0.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            }
+            .min {
+                abs($0.frame - videoState.currentFrame)
+                    < abs($1.frame - videoState.currentFrame)
+            }
+            .flatMap {
+                abs($0.frame - videoState.currentFrame) <= 1 ? $0 : nil
+            }
 
         return SubtitleEditorPanelView(
             subtitles: editorPanelSubtitles,
             subtitlesRevision: subtitleSourceRevision,
             sourceName: videoState.sourceName,
+            subtitleSourceFilename: subtitleSourceFilename,
             isPlaying: isPlaying,
             showsPlaybackSelectionChrome:
                 editorMode.activeEditingSession != nil ||
@@ -80,6 +92,7 @@ extension EditorCanvasView {
             onEditTiming: { segmentID, startText, endText in
                 onEditSubtitleTiming(segmentID, startText, endText, false)
             },
+            onReorderRow: onReorderSubtitleRow,
             onRequestTimeTagEdit: requestSubtitleTimeEdit,
             onAddRow: onAddSubtitleRow,
             onDeleteRow: onDeleteSubtitleRow,
@@ -129,6 +142,7 @@ extension EditorCanvasView {
             onShowSubtitleWarnings: onShowSubtitleWarnings,
             timelineMarkerFrames: timelineMarkers.map(\.frame),
             timelineMarkersFPS: videoState.normalizedFPS,
+            timelineMarkerPreview: timelineMarkerPreview,
             // Owner 07-17: the row flag edits the marker's memo (the
             // playhead jump it used to perform is removed). The frame is
             // the row's primary (earliest) marker per the row policy.

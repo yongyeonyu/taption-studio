@@ -732,8 +732,14 @@ extension ContentViewModel {
             }
 
             let resolvedWaveformPeaks = result.waveform.waveform
+            // FrameClockSync deliberately represents an unknown/zero-duration
+            // media placeholder as one frame. Do not let that synthetic 1/fps
+            // duration overwrite the extractor's real fallback duration.
+            let hasResolvedVideoDuration = videoState.totalFrames > 1
             let resolvedWaveformCache = result.cache.updatingDescriptor(
-                duration: videoState.durationFrameTime > 0 ? videoState.durationFrameTime : result.cache.descriptor.duration,
+                duration: hasResolvedVideoDuration
+                    ? videoState.durationFrameTime
+                    : result.cache.descriptor.duration,
                 fps: videoState.fps,
                 sourceID: result.cache.descriptor.sourceID
             )
@@ -1488,14 +1494,6 @@ extension ContentViewModel {
                         ),
                         "fingerprint_length": .int(cacheKey.count)
                     ]
-                    // Hydrate the producer store from the persisted full-source
-                    // assets regardless of the timeline-asset outcome, so the
-                    // session's FIRST edit already assembles in ~20 ms — even
-                    // when the edit reaches source media outside the timeline
-                    // asset's coverage.
-                    self.scheduleProjectBundledSourceWaveformPeakRestore(
-                        projectURL: projectURL
-                    )
                     switch preparation {
                     case .restored(
                         let result,
@@ -1504,6 +1502,12 @@ extension ContentViewModel {
                     ):
                         let applyStartedAt = ProcessInfo.processInfo.systemUptime
                         self.applyWaveformLoadResult(result, filename: sourceID)
+                        // Timeline presentation can complete immediately. The
+                        // producer assets are only needed by a later trim, so
+                        // hydrate them without extending project-open latency.
+                        self.scheduleProjectBundledSourceWaveformPeakRestore(
+                            projectURL: projectURL
+                        )
                         let applyElapsedMilliseconds = Int(
                             max(
                                 0,
@@ -1531,6 +1535,26 @@ extension ContentViewModel {
                         if reason == "cancelled" {
                             return
                         }
+                        // A missing/stale timeline asset can still be assembled
+                        // entirely from the project's full-source peak assets.
+                        // The old fire-and-forget restore raced the extraction
+                        // fallback: source hydration finished seconds later,
+                        // after a redundant 24 s composition decode had already
+                        // started. Await detached I/O here, then let the normal
+                        // reload path try its in-memory derived assembly first.
+                        await self.restoreProjectBundledSourceWaveformPeaksIfAvailable(
+                            projectURL: projectURL
+                        )
+                        guard !Task.isCancelled,
+                              self.waveformRequestID == placeholderRequestID,
+                              self.nleMultisourceCompositionGeneration == generation,
+                              self.player?.currentItem === playerItem,
+                              self.loadedAISSProjectURL?.standardizedFileURL
+                                == projectURL.standardizedFileURL,
+                              self.loadedMediaRuntimeOverrides?.waveformCacheKey
+                                == cacheKey else {
+                            return
+                        }
                         if reason != "manifest_missing" {
                             self.logAutomation(
                                 "project_waveform_peak_asset_fallback",
@@ -1539,7 +1563,9 @@ extension ContentViewModel {
                                         "reason": .string(reason),
                                         "restore_background_elapsed_ms":
                                             .int(restoreElapsedMilliseconds),
-                                        "status": .string("extraction_fallback")
+                                        "status": .string(
+                                            "source_restore_then_derived_assembly"
+                                        )
                                     ]) { _, new in new },
                                     context: projectOpenTraceContext
                                 )
@@ -1937,7 +1963,23 @@ extension ContentViewModel {
            !cacheKey.isEmpty {
             return cacheKey
         }
-        return canonicalMediaWaveformFingerprint()
+        if let canonicalFingerprint = canonicalMediaWaveformFingerprint() {
+            return canonicalFingerprint
+        }
+        guard nleTimelineClips.contains(where: {
+            $0.kind == .video && $0.timelineEndFrame > $0.timelineStartFrame
+        }) else {
+            return nil
+        }
+        // Photos-backed projects have no selectedVideoURL. During project
+        // teardown the runtime override can already be cleared even though the
+        // resident peaks still describe the exact NLE timeline. Persist them
+        // with the same cut-list key project-open will request, rather than
+        // dropping a valid 160k+ peak surface and forcing another full decode.
+        return Self.nleMultisourceWaveformCacheKey(
+            clips: nleTimelineClips,
+            timelineFPS: nleTimelinePrimaryFPS
+        )
     }
 
     /// Exports the resident canonical source waveform peaks into the project

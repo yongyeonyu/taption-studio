@@ -5,6 +5,7 @@ import Foundation
 import Testing
 @testable import Taption
 
+@Suite(.serialized)
 struct SubtitleVideoExportRendererTests {
     private let sampleSubtitles = [
         SubtitleSegment(index: 1, start: 0.0, end: 1.2, text: "Hello"),

@@ -30,8 +30,9 @@ class DeviceSurfaceReleaseScopeAuditTests(unittest.TestCase):
         self,
         root: Path,
         *,
-        project_device_family: str = "2",
+        project_device_family: str = '"1,2"',
         ipad_orientations: list[str] | None = None,
+        iphone_orientations: list[str] | None = None,
         compatible_devices_text: str | None = None,
         app_store_copy_text: str | None = None,
     ) -> None:
@@ -58,7 +59,15 @@ class DeviceSurfaceReleaseScopeAuditTests(unittest.TestCase):
             "UIInterfaceOrientationLandscapeRight",
             "UIInterfaceOrientationPortrait",
         ]
+        phone_orientations = iphone_orientations or [
+            "UIInterfaceOrientationLandscapeLeft",
+            "UIInterfaceOrientationLandscapeRight",
+            "UIInterfaceOrientationPortrait",
+        ]
         orientation_xml = "\n".join(f"<string>{item}</string>" for item in orientations)
+        phone_orientation_xml = "\n".join(
+            f"<string>{item}</string>" for item in phone_orientations
+        )
         info_path = root / "ios/Taption/Info.plist"
         info_path.parent.mkdir(parents=True, exist_ok=True)
         info_path.write_text(
@@ -68,6 +77,10 @@ class DeviceSurfaceReleaseScopeAuditTests(unittest.TestCase):
                 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
                 <plist version="1.0">
                 <dict>
+                    <key>UISupportedInterfaceOrientations</key>
+                    <array>
+                        {phone_orientation_xml}
+                    </array>
                     <key>UISupportedInterfaceOrientations~ipad</key>
                     <array>
                         {orientation_xml}
@@ -85,10 +98,9 @@ class DeviceSurfaceReleaseScopeAuditTests(unittest.TestCase):
             compatible_devices_text
             or textwrap.dedent(
                 """\
-                - Device families: `iPad`
-                - Public release scope: `iPad landscape + iPad portrait integrated edit mode`
-                - Next device roadmap: `iPhone support`
-                - iPhone is not part of the first public release.
+                - Public device families: iPad and iPhone.
+                - Only layout and resource tuning may differ.
+                All iOS 18-compatible iPhones remain enabled.
                 """
             ),
             encoding="utf-8",
@@ -100,8 +112,8 @@ class DeviceSurfaceReleaseScopeAuditTests(unittest.TestCase):
             app_store_copy_text
             or textwrap.dedent(
                 """\
-                let description = "This release is optimized for iPad."
-                let notes = "Public release scope is iPad only."
+                let publicReleaseDeviceFamily = "iPad and iPhone"
+                let description = "Edit subtitles on iPad and iPhone."
                 """
             ),
             encoding="utf-8",
@@ -116,16 +128,16 @@ class DeviceSurfaceReleaseScopeAuditTests(unittest.TestCase):
         self.assertTrue(result["device_surface_release_scope_ready"])
         self.assertEqual(result["findings"], [])
 
-    def test_release_phone_family_fails(self) -> None:
+    def test_release_ipad_only_family_fails(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            self.write_fixture_repo(root, project_device_family='"1,2"')
+            self.write_fixture_repo(root, project_device_family="2")
 
             completed = run_audit_for_repo(root, "--require-pass")
 
         self.assertEqual(completed.returncode, 5)
         result = json.loads(completed.stdout)
-        self.assertFalse(result["gates"]["release_target_is_ipad_only"])
+        self.assertFalse(result["gates"]["release_target_supports_ipad_and_iphone"])
 
     def test_missing_ipad_portrait_orientation_fails(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
@@ -143,33 +155,51 @@ class DeviceSurfaceReleaseScopeAuditTests(unittest.TestCase):
         self.assertEqual(completed.returncode, 5)
         result = json.loads(completed.stdout)
         self.assertFalse(
-            result["gates"]["ipad_landscape_and_portrait_integrated_orientation"]
+            result["gates"]["ipad_landscape_and_portrait_orientations_present"]
         )
 
-    def test_iphone_marketing_copy_fails(self) -> None:
+    def test_missing_iphone_orientation_fails(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             self.write_fixture_repo(
                 root,
-                app_store_copy_text='let description = "iPhone support is ready."',
+                iphone_orientations=["UIInterfaceOrientationPortrait"],
             )
 
             completed = run_audit_for_repo(root, "--require-pass")
 
         self.assertEqual(completed.returncode, 5)
         result = json.loads(completed.stdout)
-        self.assertFalse(result["gates"]["app_store_copy_does_not_market_iphone"])
+        self.assertFalse(
+            result["gates"]["iphone_landscape_and_portrait_orientations_present"]
+        )
 
-    def test_missing_compatible_devices_deferral_fails(self) -> None:
+    def test_single_family_marketing_copy_fails(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            self.write_fixture_repo(root, compatible_devices_text="- Device families: `iPad`")
+            self.write_fixture_repo(
+                root,
+                app_store_copy_text='let description = "Optimized for iPad."',
+            )
 
             completed = run_audit_for_repo(root, "--require-pass")
 
         self.assertEqual(completed.returncode, 5)
         result = json.loads(completed.stdout)
-        self.assertFalse(result["gates"]["compatible_devices_defer_iphone"])
+        self.assertFalse(result["gates"]["app_store_copy_declares_ipad_and_iphone"])
+
+    def test_missing_compatible_devices_deferral_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture_repo(root, compatible_devices_text="- iPad")
+
+            completed = run_audit_for_repo(root, "--require-pass")
+
+        self.assertEqual(completed.returncode, 5)
+        result = json.loads(completed.stdout)
+        self.assertFalse(
+            result["gates"]["compatible_devices_declares_shared_public_families"]
+        )
 
 
 if __name__ == "__main__":

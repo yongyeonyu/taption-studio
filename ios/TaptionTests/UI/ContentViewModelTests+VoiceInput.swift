@@ -523,6 +523,7 @@ extension ContentViewModelTests {
         model.loadVideo(from: URL(fileURLWithPath: "/tmp/no_audio.mp4"))
         await waitForViewModelTasks {
             model.waveformLoadState.usesFallbackTimeline
+                && model.waveformCache.descriptor.duration == 12
         }
 
         #expect(model.waveformPeaks.isEmpty)

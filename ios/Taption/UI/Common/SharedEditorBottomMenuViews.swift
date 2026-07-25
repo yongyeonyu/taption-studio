@@ -1127,6 +1127,87 @@ struct FooterVideoTransportControlsView: View {
     }
 }
 
+/// The cut target is part of the scissors glyph itself, not only its tint:
+/// clip mode shows scissors entering a perforated film strip halfway, while
+/// subtitle mode shows the same blades entering an `A`. This remains a light
+/// vector-only leaf so normal and software-keyboard transports share one crisp
+/// icon at every display scale.
+private struct TransportScissorsModeIcon: View {
+    let target: TimelineSliceEditTarget
+    let size: CGFloat
+
+    var body: some View {
+        ZStack {
+            switch target {
+            case .clip:
+                TransportFilmCutTargetGlyph()
+                    .frame(width: size * 0.96, height: size * 0.48)
+                    .offset(x: size * 0.08, y: -size * 0.18)
+            case .subtitle:
+                Text(verbatim: "A")
+                    .font(.system(size: size * 0.80, weight: .black, design: .rounded))
+                    .offset(x: size * 0.12, y: -size * 0.13)
+            }
+
+            Image(systemName: "scissors")
+                .font(.system(size: size * 0.56, weight: .bold))
+                .rotationEffect(.degrees(-32))
+                .offset(x: -size * 0.18, y: size * 0.24)
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct TransportFilmCutTargetGlyph: View {
+    var body: some View {
+        GeometryReader { proxy in
+            let holeSize = max(1.2, proxy.size.height * 0.13)
+            ZStack {
+                RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                    .stroke(lineWidth: max(1, proxy.size.height * 0.09))
+
+                filmPerforations(holeSize: holeSize)
+                    .offset(y: -proxy.size.height * 0.29)
+                filmPerforations(holeSize: holeSize)
+                    .offset(y: proxy.size.height * 0.29)
+
+                // The slit stops at the film's midpoint: the blades below have
+                // entered the film, but the upper half is visibly still joined.
+                Path { path in
+                    path.move(
+                        to: CGPoint(
+                            x: proxy.size.width / 2,
+                            y: proxy.size.height
+                        )
+                    )
+                    path.addLine(
+                        to: CGPoint(
+                            x: proxy.size.width / 2,
+                            y: proxy.size.height / 2
+                        )
+                    )
+                }
+                .stroke(style: StrokeStyle(
+                    lineWidth: max(1, proxy.size.height * 0.10),
+                    lineCap: .round
+                ))
+            }
+        }
+    }
+
+    private func filmPerforations(holeSize: CGFloat) -> some View {
+        HStack(spacing: holeSize * 1.08) {
+            ForEach(0..<5, id: \.self) { _ in
+                Circle()
+                    .fill()
+                    .frame(width: holeSize, height: holeSize)
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
 nonisolated enum VideoTransportHoldAccelerationPolicy {
     static func repeatIntervalNanoseconds(repeatTick: Int) -> UInt64 {
         switch max(0, repeatTick) {
@@ -1177,7 +1258,12 @@ struct VideoTransportButton: View {
             }
         } label: {
             Group {
-                if let symbolName {
+                if tintFollowsPlayheadSliceAction {
+                    TransportScissorsModeIcon(
+                        target: editorInterfaceSettings.playheadSliceAction,
+                        size: iconFontSize * iconScale
+                    )
+                } else if let symbolName {
                     Image(systemName: symbolName)
                         .font(.system(size: iconFontSize * iconScale, weight: .semibold))
                 } else {

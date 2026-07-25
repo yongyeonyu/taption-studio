@@ -17,10 +17,10 @@ import sys
 from typing import Any
 
 
-DEFAULT_OUTPUT = Path("docs/validation_evidence/software_codec_release_approval_packet.json")
-DEFAULT_RELEASE_EVIDENCE = Path("docs/validation_evidence/software_codec_release_gate.json")
-DEFAULT_OBSERVATIONS = Path("docs/validation_evidence/software_codec_release_observations.json")
-DEFAULT_BINARY_SIZE = Path("docs/validation_evidence/release_binary_size_observations.json")
+DEFAULT_OUTPUT = Path("ios/Reports/ValidationEvidence/software_codec_release_approval_packet.json")
+DEFAULT_RELEASE_EVIDENCE = Path("ios/Reports/ValidationEvidence/software_codec_release_gate.json")
+DEFAULT_OBSERVATIONS = Path("ios/Reports/ValidationEvidence/software_codec_release_observations.json")
+DEFAULT_BINARY_SIZE = Path("ios/Reports/ValidationEvidence/release_binary_size_observations.json")
 
 
 def read_text(path: Path) -> str:
@@ -213,7 +213,7 @@ def approval_items(
 
 def owner_actions_for_items(items: list[dict[str, Any]]) -> list[str]:
     actions_by_field = {
-        "license_notice": "Review license_notice evidence and set docs/validation_evidence/software_codec_release_gate.json license_notice.status=approved only after approval.",
+        "license_notice": "Review license_notice evidence and set ios/Reports/ValidationEvidence/software_codec_release_gate.json license_notice.status=approved only after approval.",
         "binary_size_review": "Review current release-candidate archive/IPA size and set binary_size_review.status=approved only after approval.",
         "app_store_review": "Review App Store bundled software-codec dependency risk and set app_store_review.status=approved only after approval.",
         "real_device_proof": "Collect connected-device AV1 route/performance proof and set real_device_proof.status=pass only after analyzer/device proof passes.",
@@ -251,7 +251,7 @@ def write_packet(repo_root: Path, output: Path) -> dict[str, Any]:
         "release_approval": "granted" if release_ready else "not_granted",
         "proof_boundary": [
             "generated packet only",
-            "approval is sourced from docs/validation_evidence/software_codec_release_gate.json",
+            "approval is sourced from ios/Reports/ValidationEvidence/software_codec_release_gate.json",
             "packet generation does not mutate approval fields",
             "packet generation does not create new legal analysis",
             "packet generation does not create new connected-device proof",

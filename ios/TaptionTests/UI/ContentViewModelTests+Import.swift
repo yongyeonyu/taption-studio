@@ -6,6 +6,39 @@ import UniformTypeIdentifiers
 import Testing
 @testable import Taption
 
+@Suite struct ProjectFolderImportResolverTests {
+    @Test func selectedFolderReturnsOnlySupportedTopLevelProjectFiles() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let fcpxml = root.appendingPathComponent("A.fcpxml")
+        let luma = root.appendingPathComponent("B.lfarchive")
+        let ignored = root.appendingPathComponent("notes.txt")
+        try Data().write(to: fcpxml)
+        try Data().write(to: luma)
+        try Data().write(to: ignored)
+
+        #expect(
+            ProjectFolderImportResolver.projectURLs(in: root)
+                .map(\.lastPathComponent) == ["A.fcpxml", "B.lfarchive"]
+        )
+    }
+
+    @Test func emptyOrNonFolderSelectionHasNoProjects() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = root.appendingPathComponent("Project.fcpxml")
+        try Data().write(to: file)
+
+        #expect(ProjectFolderImportResolver.projectURLs(in: root.appendingPathComponent("missing")).isEmpty)
+        #expect(ProjectFolderImportResolver.projectURLs(in: file).isEmpty)
+    }
+}
+
 @MainActor
 struct ContentViewModelClearCacheTests {
     @Test func clearTemporaryWorkspaceAlsoClearsRecentProjects() throws {
@@ -242,7 +275,7 @@ extension ContentViewModelTests {
         }
     }
 
-    @Test func projectPickerUsesProjectOnlySingleSelectionMode() {
+    @Test func projectPickerUsesFolderOnlySingleSelectionMode() {
         let model = ContentViewModel(previewMode: false)
 
         model.presentProjectFilePicker()
@@ -251,11 +284,7 @@ extension ContentViewModelTests {
         #expect(model.isProjectBrowserPresented == false)
         #expect(model.importPickerAllowsMultipleSelection == false)
         #expect(model.importPickerAllowedContentTypes == model.projectFileTypes)
-        for fileExtension in ["fcpxml", "lfarchive", "lfpackage"] {
-            if let projectType = UTType(filenameExtension: fileExtension) {
-                #expect(model.projectFileTypes.contains(projectType))
-            }
-        }
+        #expect(model.projectFileTypes == [.folder])
     }
 
     @Test func projectButtonOpensManagedProjectBrowserWithoutFileImporter() throws {

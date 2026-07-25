@@ -12,15 +12,13 @@ from typing import Any
 
 APP_ENVIRONMENT_PATH = Path("ios/Taption/Core/Common/Utilities/AppEnvironment.swift")
 DEBUG_LAUNCH_ARGUMENTS_PATH = Path("ios/Taption/Core/Common/Utilities/DebugLaunchArguments.swift")
-PRODUCT_SURFACE_POLICY_PATH = Path("ios/Taption/Core/Common/Monetization/ProductSurfaceGatingPolicy.swift")
-MONETIZATION_STATE_PATH = Path("ios/Taption/Core/Common/Monetization/MonetizationState.swift")
+PRODUCT_MANAGER_PATH = Path("ios/Taption/Core/Common/Monetization/ProductManager.swift")
 CONTENT_VIEW_PATH = Path("ios/Taption/ContentView.swift")
 BETA_DEVICE_TEST_RUNNER_PATH = Path("ios/Taption/test/BetaDeviceTestRunner.swift")
 APP_STORE_COPY_PATH = Path("ios/Taption/Core/Common/AppStore/AppStoreProductPageCopy.swift")
 
-DEPRECATED_RELEASE_CHANNEL_TOKENS = [
-    "appStoreReceiptURL",
-    "sandboxReceipt",
+FORBIDDEN_DIRECT_RECEIPT_TOKENS = [
+    "Bundle.main.appStoreReceiptURL",
 ]
 
 FORBIDDEN_PUBLIC_COPY_TOKENS = [
@@ -53,15 +51,14 @@ def audit(repo_root: Path) -> dict[str, Any]:
     repo_root = repo_root.resolve()
     app_environment_text = read_text(repo_root / APP_ENVIRONMENT_PATH)
     debug_launch_arguments_text = read_text(repo_root / DEBUG_LAUNCH_ARGUMENTS_PATH)
-    product_surface_text = read_text(repo_root / PRODUCT_SURFACE_POLICY_PATH)
-    monetization_state_text = read_text(repo_root / MONETIZATION_STATE_PATH)
+    product_manager_text = read_text(repo_root / PRODUCT_MANAGER_PATH)
     content_view_text = read_text(repo_root / CONTENT_VIEW_PATH)
     beta_runner_text = read_text(repo_root / BETA_DEVICE_TEST_RUNNER_PATH)
     app_store_copy_text = read_text(repo_root / APP_STORE_COPY_PATH)
 
-    deprecated_release_channel_hits = forbidden_hits(
+    direct_receipt_hits = forbidden_hits(
         app_environment_text,
-        DEPRECATED_RELEASE_CHANNEL_TOKENS,
+        FORBIDDEN_DIRECT_RECEIPT_TOKENS,
     )
     public_copy_internal_hits = forbidden_hits(
         app_store_copy_text,
@@ -69,13 +66,16 @@ def audit(repo_root: Path) -> dict[str, Any]:
     )
 
     gates = {
-        "release_channel_uses_provisioning_profile_not_receipt": (
-            not deprecated_release_channel_hits
+        "release_channel_uses_internal_distribution_proof": (
+            not direct_receipt_hits
             and has_all(
                 app_environment_text,
                 [
                     "case .release:",
-                    "hasEmbeddedProvisioningProfile ? .internalBuild : .release",
+                    "hasEmbeddedProvisioningProfile || hasTestFlightSandboxReceipt ? .internalBuild : .release",
+                    'NSSelectorFromString("appStoreReceiptURL")',
+                    "hasVerifiedTestFlightAppTransaction",
+                    "transaction.environment == .sandbox",
                 ],
             )
         ),
@@ -85,20 +85,18 @@ def audit(repo_root: Path) -> dict[str, Any]:
                 "#if DEBUG",
                 'key: "AISS_APP_CHANNEL"',
                 'key: "AISS_PRODUCT_SURFACE"',
-                'key: "AISS_ACCESS_MODE"',
                 "forcedAppChannel = nil",
                 "forcedProductSurfaceMode = nil",
-                "forcedAccessMode = nil",
                 "#endif",
             ],
         ),
         "release_surface_for_non_internal_channel": has_all(
-            product_surface_text,
+            product_manager_text,
             [
                 "guard appEnvironment.isInternalBuild else",
                 "return .release",
                 "return forced",
-                "return storedSurfaceMode",
+                "return isRunningTests ? .beta : .release",
             ],
         ),
         "internal_settings_require_explicit_admin_activation": has_all(
@@ -108,21 +106,15 @@ def audit(repo_root: Path) -> dict[str, Any]:
                 "supportsInternalBuildControls",
             ],
         ) and has_all(
-            product_surface_text,
+            product_manager_text,
             [
-                "case .internalSettings:",
-                "return isInternalBuild",
+                "internalSettings: appEnvironment.isInternalBuild ? .enabled : .hidden",
             ],
         ),
-        "debug_premium_override_is_debug_only": has_all(
-            monetization_state_text,
-            [
-                "#if DEBUG",
-                'environment["AISS_DEBUG_PREMIUM_OVERRIDE"]',
-                "#else",
-                "return nil",
-                "#endif",
-            ],
+        "paid_release_has_no_debug_premium_override": (
+            "AISS_DEBUG_PREMIUM_OVERRIDE" not in product_manager_text
+            and "PaidPublicReleasePolicy" in product_manager_text
+            and "isPaidUpfrontApp = true" in product_manager_text
         ),
         "beta_accessibility_overlay_is_debug_only": has_all(
             content_view_text,
@@ -145,12 +137,12 @@ def audit(repo_root: Path) -> dict[str, Any]:
     }
 
     findings: list[dict[str, Any]] = []
-    if not gates["release_channel_uses_provisioning_profile_not_receipt"]:
+    if not gates["release_channel_uses_internal_distribution_proof"]:
         findings.append(
             {
-                "gate": "release_channel_uses_provisioning_profile_not_receipt",
+                "gate": "release_channel_uses_internal_distribution_proof",
                 "path": str(APP_ENVIRONMENT_PATH),
-                "deprecated_tokens": deprecated_release_channel_hits,
+                "forbidden_direct_receipt_tokens": direct_receipt_hits,
             }
         )
     if not gates["debug_launch_arguments_are_debug_only"]:
@@ -164,21 +156,21 @@ def audit(repo_root: Path) -> dict[str, Any]:
         findings.append(
             {
                 "gate": "release_surface_for_non_internal_channel",
-                "path": str(PRODUCT_SURFACE_POLICY_PATH),
+                "path": str(PRODUCT_MANAGER_PATH),
             }
         )
     if not gates["internal_settings_require_explicit_admin_activation"]:
         findings.append(
             {
                 "gate": "internal_settings_require_explicit_admin_activation",
-                "paths": [str(APP_ENVIRONMENT_PATH), str(PRODUCT_SURFACE_POLICY_PATH)],
+                "paths": [str(APP_ENVIRONMENT_PATH), str(PRODUCT_MANAGER_PATH)],
             }
         )
-    if not gates["debug_premium_override_is_debug_only"]:
+    if not gates["paid_release_has_no_debug_premium_override"]:
         findings.append(
             {
-                "gate": "debug_premium_override_is_debug_only",
-                "path": str(MONETIZATION_STATE_PATH),
+                "gate": "paid_release_has_no_debug_premium_override",
+                "path": str(PRODUCT_MANAGER_PATH),
             }
         )
     if not gates["beta_accessibility_overlay_is_debug_only"]:
@@ -211,7 +203,7 @@ def audit(repo_root: Path) -> dict[str, Any]:
         "gates": gates,
         "findings": findings,
         "facts": {
-            "deprecated_release_channel_tokens": deprecated_release_channel_hits,
+            "forbidden_direct_receipt_tokens": direct_receipt_hits,
             "public_copy_internal_surface_tokens": public_copy_internal_hits,
         },
         "notes": [

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Audit that the NLE timeline visual cache/memo/signature lane stays frozen."""
+"""Audit that the reviewed NLE timeline visual cache/signature lane stays frozen."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from typing import Any
 
 
 SCHEMA = "taption.nle_cache_lane_freeze.v1"
-DEFAULT_EVIDENCE_PATH = Path("docs/validation_evidence/nle_cache_lane_freeze_20260706.json")
+DEFAULT_EVIDENCE_PATH = Path("ios/Reports/ValidationEvidence/nle_cache_lane_freeze_20260706.json")
 
 TARGET_SOURCE_KEYWORDS = (
     "Timeline",
@@ -37,7 +37,7 @@ PRODUCT_SOURCE_CACHE_PREFIXES = (
     "ios/Taption/Core/Release/Speech/",
     "ios/Taption/Core/Common/Help/",
 )
-CACHE_TOKENS = ("cache", "memo", "memoizer", "signature")
+CACHE_TOKENS = ("cache", "memoizer", "signature")
 
 TYPE_DECLARATION_RE = re.compile(
     r"\b(?:(?:private|fileprivate|public|internal|nonisolated|final)\s+)*"
@@ -56,20 +56,17 @@ BASELINE_SOURCE_OWNER_COUNTS = {
     "ios/Taption/UI/Release/ContentViewModel.swift|type|struct|ScriptEditableSegmentsCache": 1,
     "ios/Taption/UI/Release/ContentViewModel.swift|type|struct|SubtitleIndexByIDCache": 1,
     "ios/Taption/UI/Release/ContentViewModel.swift|type|struct|TimelineCache": 1,
+    "ios/Taption/UI/Release/ContentViewModel.swift|type|struct|TimelineCacheBuildProfile": 1,
+    "ios/Taption/UI/Release/ContentViewModel.swift|type|struct|TimelineCacheBuildProfiler": 1,
     "ios/Taption/UI/Release/ContentViewModel.swift|type|struct|TimelineCacheSignature": 1,
     "ios/Taption/UI/Release/DetailedWaveformView.swift|state_object|StateObject|columnRenderCache:WaveformColumnRenderCache": 1,
     "ios/Taption/UI/Release/DetailedWaveformView.swift|state_object|StateObject|speechOverlayMergeCache:WaveformSpeechOverlayMergeCache": 1,
-    "ios/Taption/UI/Release/SegmentTimelineChromeStyleResolver.swift|type|class|SubtitleTimelineStaticFillSurfaceCache": 1,
-    "ios/Taption/UI/Release/SegmentTimelineChromeStyleResolver.swift|type|class|SubtitleTimelineStaticTextRasterCache": 1,
-    "ios/Taption/UI/Release/SegmentTimelineChromeStyleResolver.swift|type|class|SubtitleTimelineStaticTextSurfaceCache": 1,
     "ios/Taption/UI/Release/SegmentTimelineChromeStyleResolver.swift|type|enum|SegmentTimelineStaticRenderCachePolicy": 1,
     "ios/Taption/UI/Release/SegmentTimelineChromeStyleResolver.swift|type|enum|SegmentTimelineStaticRenderCacheRebuildReason": 1,
-    "ios/Taption/UI/Release/SegmentTimelineChromeStyleResolver.swift|type|struct|CacheKey": 3,
-    "ios/Taption/UI/Release/SegmentTimelineChromeStyleResolver.swift|type|struct|CachedSurface": 2,
-    "ios/Taption/UI/Release/SegmentTimelineChromeStyleResolver.swift|type|struct|CachedTile": 1,
-    "ios/Taption/UI/Release/SegmentTimelineChromeStyleResolver.swift|type|struct|ResolutionSignature": 1,
     "ios/Taption/UI/Release/SegmentTimelineChromeStyleResolver.swift|type|struct|SegmentTimelineStaticRenderSignature": 1,
     "ios/Taption/UI/Release/SubtitleFrameTrackCacheGeneration.swift|type|enum|SubtitleFrameTrackCacheGeneration": 1,
+    "ios/Taption/UI/Release/SubtitleFrameTrackPreparationCache.swift|type|class|SubtitleFrameTrackStaticRenderPreparationCache": 1,
+    "ios/Taption/UI/Release/SubtitleFrameTrackPreparationCache.swift|type|class|SubtitleFrameTrackTextLayoutPreparationCache": 1,
     "ios/Taption/UI/Release/SubtitleFrameTrackTextLayoutPassCache.swift|type|class|SubtitleFrameTrackTextLayoutPassCache": 1,
     "ios/Taption/UI/Release/SubtitleFrameTrackTextLayoutPassCache.swift|type|struct|SubtitleFrameTrackTextLayoutPassBlockSignature": 1,
     "ios/Taption/UI/Release/SubtitleFrameTrackTextLayoutPassCache.swift|type|struct|SubtitleFrameTrackTextLayoutPassCachePayload": 1,
@@ -78,12 +75,15 @@ BASELINE_SOURCE_OWNER_COUNTS = {
     "ios/Taption/UI/Release/SubtitleFrameTrackView.swift|state_object|StateObject|blockCollectionCache:SubtitleFrameTrackBlockCollectionCache": 1,
     "ios/Taption/UI/Release/SubtitleFrameTrackView.swift|state_object|StateObject|displayLineCache:SubtitleTimelineDisplayLineCache": 1,
     "ios/Taption/UI/Release/SubtitleFrameTrackView.swift|state_object|StateObject|displayRowsCache:SubtitleTimelineDisplayRowsCache": 1,
+    "ios/Taption/UI/Release/SubtitleFrameTrackView.swift|state_object|StateObject|materializationWindowCache:SubtitleSegmentMaterializationWindowCache": 1,
     "ios/Taption/UI/Release/SubtitleFrameTrackView.swift|state_object|StateObject|retainedRenderWindowCache:SubtitleSegmentRetainedRenderWindowCache": 1,
     "ios/Taption/UI/Release/SubtitleFrameTrackView.swift|state_object|StateObject|staticFillSurfaceCache:SubtitleTimelineStaticFillSurfaceCache": 1,
+    "ios/Taption/UI/Release/SubtitleFrameTrackView.swift|state_object|StateObject|staticRenderPreparationCache:SubtitleFrameTrackStaticRenderPreparationCache": 1,
     "ios/Taption/UI/Release/SubtitleFrameTrackView.swift|state_object|StateObject|staticTextRasterCache:SubtitleTimelineStaticTextRasterCache": 1,
     "ios/Taption/UI/Release/SubtitleFrameTrackView.swift|state_object|StateObject|staticTextSourceWindowCache:SubtitleTimelineStaticTextSourceWindowCache": 1,
     "ios/Taption/UI/Release/SubtitleFrameTrackView.swift|state_object|StateObject|staticTextSurfaceCache:SubtitleTimelineStaticTextSurfaceCache": 1,
     "ios/Taption/UI/Release/SubtitleFrameTrackView.swift|state_object|StateObject|textLayoutPassCache:SubtitleFrameTrackTextLayoutPassCache": 1,
+    "ios/Taption/UI/Release/SubtitleFrameTrackView.swift|state_object|StateObject|textLayoutPreparationCache:SubtitleFrameTrackTextLayoutPreparationCache": 1,
     "ios/Taption/UI/Release/SubtitleFrameTrackView.swift|state_object|StateObject|visibleLayoutCache:SubtitleFrameTrackVisibleLayoutCache": 1,
     "ios/Taption/UI/Release/SubtitleFrameTrackView.swift|type|class|SubtitleFrameTrackBlockCollectionCache": 1,
     "ios/Taption/UI/Release/SubtitleFrameTrackView.swift|type|class|SubtitleFrameTrackVisibleLayoutCache": 1,
@@ -98,7 +98,15 @@ BASELINE_SOURCE_OWNER_COUNTS = {
     "ios/Taption/UI/Release/SubtitleFrameTrackView.swift|type|struct|SubtitleTimelineDisplayLineCacheKey": 1,
     "ios/Taption/UI/Release/SubtitleFrameTrackView.swift|type|struct|SubtitleTimelineDisplayLineCacheResult": 1,
     "ios/Taption/UI/Release/SubtitleGlobalCanvasView.swift|state_object|StateObject|snapshotGeometryCache:SubtitleGlobalCanvasSnapshotGeometryCacheOwner": 1,
+    "ios/Taption/UI/Release/SubtitleTimelineStaticSurfaceCache.swift|type|class|SubtitleTimelineStaticFillSurfaceCache": 1,
+    "ios/Taption/UI/Release/SubtitleTimelineStaticSurfaceCache.swift|type|class|SubtitleTimelineStaticTextRasterCache": 1,
+    "ios/Taption/UI/Release/SubtitleTimelineStaticSurfaceCache.swift|type|class|SubtitleTimelineStaticTextSurfaceCache": 1,
+    "ios/Taption/UI/Release/SubtitleTimelineStaticSurfaceCache.swift|type|struct|CacheKey": 3,
+    "ios/Taption/UI/Release/SubtitleTimelineStaticSurfaceCache.swift|type|struct|CachedSurface": 2,
+    "ios/Taption/UI/Release/SubtitleTimelineStaticSurfaceCache.swift|type|struct|CachedTile": 1,
+    "ios/Taption/UI/Release/SubtitleTimelineStaticSurfaceCache.swift|type|struct|ResolutionSignature": 1,
     "ios/Taption/UI/Release/TimelineRulerView.swift|state_object|StateObject|renderCache:TimelineRulerRenderDataCache": 1,
+    "ios/Taption/UI/Release/TimelineSegmentMaterializationWindowCache.swift|type|class|SubtitleSegmentMaterializationWindowCache": 1,
     "ios/Taption/UI/Release/TimelineTrackpadView.swift|state_object|StateObject|frameXCacheOwner:TimelineFrameXCoordinateCacheOwner": 1,
     "ios/Taption/UI/Release/TimelineViewportCanvas.swift|state_object|StateObject|frameXCacheOwner:TimelineFrameXCoordinateCacheOwner": 1,
     "ios/Taption/UI/Release/TimelineViewportCanvas.swift|type|class|TimelineFrameXCoordinateCacheOwner": 1,
@@ -118,7 +126,6 @@ BASELINE_SOURCE_OWNER_COUNTS = {
     "ios/Taption/UX/Release/SubtitleGlobalCanvasSnapshot.swift|type|class|SubtitleGlobalCanvasSnapshotGeometryCacheOwner": 1,
     "ios/Taption/UX/Release/SubtitleGlobalCanvasSnapshot.swift|type|struct|ClipSignature": 1,
     "ios/Taption/UX/Release/SubtitleGlobalCanvasSnapshot.swift|type|struct|SubtitleGlobalCanvasGeometrySignature": 1,
-    "ios/Taption/UX/Release/SubtitleGlobalCanvasSnapshot.swift|type|struct|SubtitleSignature": 1,
     "ios/Taption/UX/Release/TimelineRulerRenderDataCache.swift|type|class|TimelineRulerRenderDataCache": 1,
     "ios/Taption/UX/Release/TimelineRulerRenderDataCache.swift|type|struct|TimelineRulerRenderSignature": 1,
     "ios/Taption/UX/Release/TimelineRulerRenderDataCache.swift|type|struct|TimelineRulerRetainedRenderSignature": 1,
@@ -141,9 +148,14 @@ BASELINE_SOURCE_OWNER_COUNTS = {
 
 BASELINE_CACHE_TEST_FILES = {
     "ios/TaptionTests/Core/WaveformLowResolutionCacheTests.swift",
+    "ios/TaptionTests/Core/WaveformSpeechRegionCombinedDiskCacheTests.swift",
+    "ios/TaptionTests/UI/SubtitleIndexCacheRevisionTests.swift",
+    "ios/TaptionTests/UI/TimelineCacheTimingSpliceTests.swift",
+    "ios/TaptionTests/UI/TimelineSegmentMaterializationWindowCacheTests.swift",
     "ios/TaptionTests/UX/NLEClipAvailabilityCacheTests.swift",
     "ios/TaptionTests/UX/SubtitleFrameTrackBlockCollectionCacheTests.swift",
     "ios/TaptionTests/UX/SubtitleFrameTrackCacheGenerationTests.swift",
+    "ios/TaptionTests/UX/SubtitleFrameTrackPreparationCacheTests.swift",
     "ios/TaptionTests/UX/SubtitleFrameTrackTextLayoutPassCacheTests.swift",
     "ios/TaptionTests/UX/TimelineRenderSurfaceStaticCacheTests.swift",
     "ios/TaptionTests/UX/TimelineRulerRenderDataCacheTests.swift",

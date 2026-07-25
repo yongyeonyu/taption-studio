@@ -411,7 +411,7 @@
       "required": true,
       "description": "Downloaded Auto Caption models must stay in app-owned Documents storage that is visible through iOS file sharing, with legacy Application Support treated only as a migration source.",
       "evidence_paths": [
-        "docs/validation_evidence/whisper_model_storage_surface_20260703.json"
+        "ios/Reports/ValidationEvidence/whisper_model_storage_surface_20260703.json"
       ],
       "expected_json": {
         "status": "pass",

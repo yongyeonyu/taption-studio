@@ -18,20 +18,58 @@ SPEC.loader.exec_module(MODULE)
 
 
 class ExternalModelProvenanceGateTests(unittest.TestCase):
-    def test_current_repo_accounts_for_internal_medium_and_blocked_transnet(self) -> None:
+    def test_current_repo_without_generated_evidence_fails_closed(self) -> None:
         result = MODULE.audit(REPO_ROOT)
-        self.assertEqual(result["status"], "passed_accounted")
-        self.assertEqual(result["findings"], [])
+        self.assertEqual(result["status"], "failed")
+        self.assertIn("generated_evidence_present", result["findings"])
 
     def _fixture(self) -> tuple[tempfile.TemporaryDirectory[str], Path]:
         temporary = tempfile.TemporaryDirectory()
         root = Path(temporary.name)
         evidence_path = root / MODULE.EVIDENCE_PATH
         evidence_path.parent.mkdir(parents=True)
-        evidence_path.write_text(
-            (REPO_ROOT / MODULE.EVIDENCE_PATH).read_text(encoding="utf-8"),
-            encoding="utf-8",
-        )
+        checksum = "a" * 64
+        evidence = {
+            "schema": "taption.external_model_provenance_candidates.v1",
+            "status": "partially_accepted",
+            "legal_acceptance_recorded": False,
+            "candidates": {
+                "medium_multilingual": {
+                    "status": "internal_runtime_accepted",
+                    "app_target_integration_allowed": True,
+                    "runtime_download_allowed": True,
+                    "public_release_allowed": False,
+                    "conversion_artifact": {
+                        "revision": "b" * 40,
+                        "file_count": 20,
+                        "total_byte_count": 1529654233,
+                        "tree_manifest_sha256": checksum,
+                        "bundle_checksum_sha256": checksum,
+                        "model_card_license_field": None,
+                        "large_weight_files": [
+                            {"sha256": checksum, "byte_count": 1},
+                            {"sha256": checksum, "byte_count": 2},
+                            {"sha256": checksum, "byte_count": 3},
+                        ],
+                    },
+                },
+                "transnetv2": {
+                    "status": "blocked",
+                    "app_target_integration_allowed": False,
+                    "coreml_conversion_allowed": False,
+                    "revision": "c" * 40,
+                    "source_archive_sha256": checksum,
+                    "weight_files": [
+                        {"sha256": checksum, "byte_count": 1},
+                        {"sha256": checksum, "byte_count": 2},
+                        {"sha256": checksum, "byte_count": 3},
+                    ],
+                    "training_data_commercial_diligence_status": "blocked",
+                    "reported_training_sources": ["TRECVID IACC.3", "ClipShots"],
+                },
+            },
+        }
+        evidence_path.write_text(json.dumps(evidence), encoding="utf-8")
         action_path = root / MODULE.ACTION_PATH
         action_path.parent.mkdir(parents=True)
         action_path.write_text(

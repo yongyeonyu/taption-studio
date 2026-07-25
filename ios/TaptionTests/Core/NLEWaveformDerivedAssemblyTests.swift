@@ -1020,6 +1020,43 @@ struct NLEWaveformDerivedAssemblyTests {
         )
     }
 
+    /// A Photos-backed project can clear its runtime override during teardown
+    /// while the complete composition waveform is still resident. The save
+    /// must retain that waveform under the exact cut-list fingerprint used on
+    /// reopen instead of treating the absent file URL as "no canonical source."
+    @MainActor @Test func photoLibraryProjectSaveWithResidentPeaksUsesTimelineFingerprint() throws {
+        let context = try ModelContext(usesPhotoLibrarySource: true)
+        defer { context.cleanUp() }
+        let model = context.model
+        let peaks = Self.makeSourcePeaks()
+
+        context.presentCompositionWaveform(peaks: peaks, duration: 10)
+        model.loadedMediaRuntimeOverrides = nil
+        context.recorder2.reset()
+
+        let projectURL = context.root.appendingPathComponent("PhotoResident.fcpxml")
+        model.saveProjectBundledWaveformPeaksIfPossible(projectURL: projectURL)
+
+        #expect(model.currentProjectWaveformFingerprint() == context.openKey)
+        #expect(context.recorder2.contains { event, fields in
+            event == "project_waveform_peak_asset_saved"
+                && fields["saved"] == .bool(true)
+                && fields["peak_source"] == .string("presented")
+                && fields["peak_count"] == .int(peaks.count)
+        })
+        #expect(!context.recorder2.contains { event, _ in
+            event == "project_waveform_peak_asset_save_skipped"
+        })
+        #expect(
+            AISSProjectWaveformPeakAssetStore.restore(
+                projectURL: projectURL,
+                expectedFingerprint: context.openKey
+            ) == .restored(
+                WaveformPeakResult(waveform: peaks, duration: 10)
+            )
+        )
+    }
+
     /// Fail-closed at the model boundary: with no resident source peaks the
     /// reload must still take the extraction path.
     @MainActor @Test func trimWithoutResidentSourcePeaksFallsBackToExtraction() throws {
