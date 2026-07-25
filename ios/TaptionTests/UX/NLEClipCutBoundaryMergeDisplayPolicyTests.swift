@@ -220,6 +220,270 @@ struct NLEClipCutBoundaryMergeDisplayPolicyTests {
         )
     }
 
+    // MARK: - Owner (07-25): an edit at one boundary must never remove another
+    // boundary's ✕. Seam eligibility reads only the two clips touching that
+    // seam, so it has to survive every edit elsewhere on the timeline.
+
+    /// A|B|C, one source, cut twice and never trimmed: both seams mergeable.
+    private func threeClipUncutTimeline() -> [AISSProjectMappedClip] {
+        [
+            clip(
+                id: "a",
+                order: 0,
+                timelineStartFrame: 0,
+                timelineEndFrame: 120,
+                sourceStartFrame: 0,
+                sourceEndFrame: 120
+            ),
+            clip(
+                id: "b",
+                order: 1,
+                timelineStartFrame: 120,
+                timelineEndFrame: 300,
+                sourceStartFrame: 120,
+                sourceEndFrame: 300
+            ),
+            clip(
+                id: "c",
+                order: 2,
+                timelineStartFrame: 300,
+                timelineEndFrame: 420,
+                sourceStartFrame: 300,
+                sourceEndFrame: 420
+            )
+        ]
+    }
+
+    /// Seam frames the clip strip would actually draw a ✕ on: the planner's
+    /// `deletableTrailingBoundary` blocks after `WaveformPanelView`'s display
+    /// gate. Mirrors the shipping gate exactly — identity-keyed and fail-open.
+    private func shownSeamFrames(
+        in clips: [AISSProjectMappedClip]
+    ) -> [Int] {
+        shownSeamFrames(
+            blocksFrom: clips,
+            gatedAgainst: clips
+        )
+    }
+
+    private func shownSeamFrames(
+        blocksFrom blockClips: [AISSProjectMappedClip],
+        gatedAgainst gateClips: [AISSProjectMappedClip]
+    ) -> [Int] {
+        let eligible = NLEClipCutBoundaryMergeDisplayPolicy
+            .mergeEligibleSeamClipIDs(in: gateClips)
+        let known = Set(gateClips.filter(\.isVideoTimelineClip).map(\.id))
+        return NLEMulticlipTimelinePlanner.clipStripBlocks(
+            for: blockClips,
+            totalFrames: blockClips.map(\.timelineEndFrame).max() ?? 0,
+            selectedClipID: nil
+        )
+        .filter { block in
+            guard block.deletableTrailingBoundary else { return false }
+            guard known.contains(block.id) else { return true }
+            return eligible.contains(block.id)
+        }
+        .map(\.timelineEndFrame)
+    }
+
+    private func trimmed(
+        _ clips: [AISSProjectMappedClip],
+        clipID: String,
+        edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
+        direction: NLEMulticlipTimelinePlanner.ClipAdjustmentDirection,
+        frameDelta: Int
+    ) -> [AISSProjectMappedClip] {
+        NLEMulticlipTimelinePlanner.adjustingClip(
+            clipID: clipID,
+            edge: edge,
+            direction: direction,
+            frameDelta: frameDelta,
+            in: clips,
+            timelineFPS: 30,
+            minimumFrameCount: 1
+        )?.clips ?? []
+    }
+
+    @Test func uncutThreeClipTimelineShowsBothSeamControls() {
+        #expect(shownSeamFrames(in: threeClipUncutTimeline()) == [120, 300])
+    }
+
+    /// Boundary B|C is trimmed; boundary A|B is a different seam and keeps its ✕.
+    @Test func trimmingAFarBoundaryKeepsAnUnrelatedSeamControl() {
+        let clips = trimmed(
+            threeClipUncutTimeline(),
+            clipID: "c",
+            edge: .trailing,
+            direction: .shorten,
+            frameDelta: 30
+        )
+
+        #expect(shownSeamFrames(in: clips).contains(120))
+    }
+
+    /// The clip that owns seam A|B is trimmed on its OTHER edge. Seam A|B never
+    /// moved, so its ✕ must stay; seam B|C is the one that was cut into.
+    @Test func trimmingTheOtherEdgeOfASeamClipKeepsThatSeamControl() {
+        let clips = trimmed(
+            threeClipUncutTimeline(),
+            clipID: "b",
+            edge: .trailing,
+            direction: .shorten,
+            frameDelta: 40
+        )
+
+        #expect(shownSeamFrames(in: clips).contains(120))
+        #expect(!shownSeamFrames(in: clips).contains(260))
+    }
+
+    /// Lengthening the trailing edge ripples every following clip. The seams
+    /// behind and ahead of the pushed stretch are untouched cuts and keep ✕.
+    @Test func lengtheningTrailingEdgeKeepsUnrelatedSeamControls() {
+        let clips = trimmed(
+            threeClipUncutTimeline(),
+            clipID: "a",
+            edge: .trailing,
+            direction: .lengthen,
+            frameDelta: 30
+        )
+
+        #expect(shownSeamFrames(in: clips).contains(330))
+    }
+
+    /// The seam itself is trimmed: the source is no longer contiguous across it,
+    /// so its ✕ must disappear even though the clips still touch on the timeline.
+    @Test func trimmingTheSeamItselfRemovesItsControl() {
+        let clips = trimmed(
+            threeClipUncutTimeline(),
+            clipID: "b",
+            edge: .leading,
+            direction: .shorten,
+            frameDelta: 30
+        )
+
+        #expect(!shownSeamFrames(in: clips).contains(120))
+        #expect(shownSeamFrames(in: clips).contains(270))
+    }
+
+    /// The seam frame of an untouched boundary MOVES when anything earlier is
+    /// trimmed. Keying the verdict by that frame let one boundary's edit decide
+    /// another's ✕, so the verdict is keyed by the left clip's identity.
+    @Test func seamVerdictIsKeyedByClipIdentityNotBySeamFrame() {
+        let before = threeClipUncutTimeline()
+        let after = trimmed(
+            before,
+            clipID: "a",
+            edge: .trailing,
+            direction: .shorten,
+            frameDelta: 30
+        )
+
+        // The B|C boundary rippled from frame 300 to 270 without being edited.
+        #expect(shownSeamFrames(in: before).contains(300))
+        #expect(shownSeamFrames(in: after).contains(270))
+        #expect(
+            NLEClipCutBoundaryMergeDisplayPolicy
+                .mergeEligibleSeamClipIDs(in: after)
+                .contains("b")
+        )
+    }
+
+    /// Cutting one clip again must not retire a sibling seam's ✕. The old
+    /// `a` -> `a_cut_n` prefix test did exactly that: after cutting `a` at 150,
+    /// the untouched `a_cut_150` | `a_cut_300` seam stopped matching. Cut-lineage
+    /// roots read the same evidence order-independently.
+    @Test func cuttingAnotherClipKeepsSiblingSeamsEligible() {
+        // Instance token absent (legacy import), so lineage rests on the ids.
+        let clips = [
+            clip(
+                id: "a",
+                order: 0,
+                timelineStartFrame: 0,
+                timelineEndFrame: 150,
+                sourceStartFrame: 0,
+                sourceEndFrame: 150,
+                sourceInstanceID: ""
+            ),
+            clip(
+                id: "a_cut_150",
+                order: 1,
+                timelineStartFrame: 150,
+                timelineEndFrame: 300,
+                sourceStartFrame: 150,
+                sourceEndFrame: 300,
+                sourceInstanceID: ""
+            ),
+            clip(
+                id: "a_cut_300",
+                order: 2,
+                timelineStartFrame: 300,
+                timelineEndFrame: 600,
+                sourceStartFrame: 300,
+                sourceEndFrame: 600,
+                sourceInstanceID: ""
+            ),
+            clip(
+                id: "a_cut_300_cut_600",
+                order: 3,
+                timelineStartFrame: 600,
+                timelineEndFrame: 900,
+                sourceStartFrame: 600,
+                sourceEndFrame: 900,
+                sourceInstanceID: ""
+            )
+        ]
+
+        #expect(
+            NLEClipCutBoundaryMergeDisplayPolicy
+                .mergeEligibleSeamClipIDs(in: clips)
+                == ["a", "a_cut_150", "a_cut_300"]
+        )
+    }
+
+    /// Independent media adds keep distinct lineage roots, so the fallback never
+    /// collapses two separate instances of the same file into one un-cut seam —
+    /// including when the file's own name slug contains `_cut_`, which is not a
+    /// split marker because no frame number follows it.
+    @Test func independentAddsOfTheSameFileStayIneligible() {
+        let left = clip(
+            id: "my_cut_video_0",
+            order: 0,
+            timelineStartFrame: 0,
+            timelineEndFrame: 100,
+            sourceStartFrame: 0,
+            sourceEndFrame: 100,
+            sourceInstanceID: ""
+        )
+        let right = clip(
+            id: "my_cut_video_1",
+            order: 1,
+            timelineStartFrame: 100,
+            timelineEndFrame: 200,
+            sourceStartFrame: 100,
+            sourceEndFrame: 200,
+            sourceInstanceID: ""
+        )
+
+        #expect(
+            !NLEClipCutBoundaryMergeDisplayPolicy.isExactSourceContinuationSeam(
+                left: left,
+                right: right
+            )
+        )
+    }
+
+    /// The gate refines the planner; it never blanks controls on its own. If the
+    /// clip list it is handed does not contain a block's clip (empty on first
+    /// layout, or one update behind), that block keeps the planner's verdict.
+    @Test func gateKeepsPlannerVerdictWhenClipListDoesNotKnowTheBlock() {
+        #expect(
+            shownSeamFrames(
+                blocksFrom: threeClipUncutTimeline(),
+                gatedAgainst: []
+            ) == [120, 300]
+        )
+    }
+
     @Test func deleteControlExclusionRectIsCenteredOnSeamAtRailTop() {
         let rect = NLEClipCutBoundaryMergeDisplayPolicy.deleteControlExclusionRect(
             seamCenterX: 200,

@@ -23,8 +23,14 @@ nonisolated enum NLEClipCutBoundaryMergeDisplayPolicy {
     ) -> Bool {
         let sharesInstanceLineage = !left.sourceInstanceID.isEmpty
             && left.sourceInstanceID == right.sourceInstanceID
-        let hasLegacyDerivedID = right.id.hasPrefix("\(left.id)_cut_")
-            || left.id.hasPrefix("\(right.id)_cut_")
+        // Owner (07-25): a seam's verdict may not depend on where else the
+        // timeline was cut. The direct `a` -> `a_cut_n` prefix test did: cutting
+        // `a` again renames the left piece's neighbour to a sibling
+        // (`a_cut_150` next to `a_cut_300`), and the untouched seam between them
+        // silently lost its ✕. Comparing cut-lineage ROOTS is the same evidence
+        // read order-independently.
+        let sharesCutLineageRoot = cutLineageRoot(of: left.id)
+            == cutLineageRoot(of: right.id)
         return left.kind == right.kind
             && left.timelineTrackID == right.timelineTrackID
             && left.timelineTrackType == right.timelineTrackType
@@ -36,16 +42,54 @@ nonisolated enum NLEClipCutBoundaryMergeDisplayPolicy {
             && left.sourceMediaFrameCount == right.sourceMediaFrameCount
             && FrameClockSync.normalizeFPS(left.fps)
                 == FrameClockSync.normalizeFPS(right.fps)
-            && (sharesInstanceLineage || hasLegacyDerivedID)
+            && (sharesInstanceLineage || sharesCutLineageRoot)
+    }
+
+    /// The clip id a split lineage grew from: everything before the first
+    /// `_cut_<frame>` marker the split planner appends. `a`, `a_cut_150` and
+    /// `a_cut_300_cut_600` all resolve to `a`, so two split siblings recognise
+    /// each other no matter which cut was made first. The marker must be
+    /// followed by a digit, so a source-name slug that merely contains `_cut_`
+    /// is left whole and independent media adds keep distinct roots.
+    private static func cutLineageRoot(of clipID: String) -> Substring {
+        var searchStart = clipID.startIndex
+        while let marker = clipID.range(
+            of: "_cut_",
+            range: searchStart..<clipID.endIndex
+        ) {
+            if marker.upperBound < clipID.endIndex,
+               clipID[marker.upperBound].isNumber {
+                return clipID[clipID.startIndex..<marker.lowerBound]
+            }
+            searchStart = marker.upperBound
+        }
+        return clipID[...]
+    }
+
+    /// Ids of the LEFT clip of every merge-eligible seam. Identity-keyed on
+    /// purpose: a seam's timeline frame moves whenever anything earlier on the
+    /// timeline is trimmed, so keying the answer by frame would make an
+    /// untouched boundary's verdict depend on edits elsewhere. Uses the same
+    /// ordering/pairing as the clip strip: video clips in timeline order,
+    /// paired with the next clip on the same track.
+    static func mergeEligibleSeamClipIDs(
+        in clips: [AISSProjectMappedClip]
+    ) -> Set<String> {
+        Set(eligibleSeams(in: clips).map(\.leftClipID))
     }
 
     /// Seam frames (a left clip's `timelineEndFrame`) where the ✕ merge
-    /// control is allowed. Uses the same ordering/pairing as the clip strip:
-    /// video clips in timeline order, paired with the next clip on the same
-    /// track.
+    /// control is allowed. Frame-keyed variant for geometry only (the playhead
+    /// hit-exclusion rects); display gating uses `mergeEligibleSeamClipIDs`.
     static func mergeEligibleSeamFrames(
         in clips: [AISSProjectMappedClip]
     ) -> [Int] {
+        eligibleSeams(in: clips).map(\.seamFrame)
+    }
+
+    private static func eligibleSeams(
+        in clips: [AISSProjectMappedClip]
+    ) -> [(leftClipID: String, seamFrame: Int)] {
         let videoClips = clips
             .filter(\.isVideoTimelineClip)
             .sorted(by: AISSProjectMappedClip.timelineOrderPrecedes)
@@ -56,7 +100,7 @@ nonisolated enum NLEClipCutBoundaryMergeDisplayPolicy {
             guard isExactSourceContinuationSeam(left: clip, right: next) else {
                 return nil
             }
-            return clip.timelineEndFrame
+            return (clip.id, clip.timelineEndFrame)
         }
     }
 

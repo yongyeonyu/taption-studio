@@ -523,20 +523,28 @@ struct WaveformPanelView: View {
     /// clips are an exact same-source continuation (pure un-cut, no retime).
     /// UI-layer display gate over the planner's `deletableTrailingBoundary`
     /// flag — pure clip-field predicate, commit path untouched.
+    ///
+    /// Owner (07-25, "나와 상관 없는 경계 이동에서는 'x'가 유지되어야 함"): the
+    /// verdict is keyed by CLIP IDENTITY, never by the seam's timeline frame.
+    /// A trim anywhere earlier ripples every later boundary to a new frame, so
+    /// a frame-keyed lookup let an edit at one boundary decide another's ✕. The
+    /// gate also fails OPEN: a block whose clip is not in this clip list is left
+    /// exactly as the planner decided rather than silently hidden.
     private func mergeDisplayGatedBlocks(
         _ blocks: [NLEMulticlipTimelinePlanner.ClipStripBlock]
     ) -> [NLEMulticlipTimelinePlanner.ClipStripBlock] {
         guard blocks.contains(where: \.deletableTrailingBoundary) else {
             return blocks
         }
-        let eligibleSeamFrames = Set(
-            NLEClipCutBoundaryMergeDisplayPolicy.mergeEligibleSeamFrames(
-                in: nleTimelineClips
-            )
+        let eligibleSeamClipIDs = NLEClipCutBoundaryMergeDisplayPolicy
+            .mergeEligibleSeamClipIDs(in: nleTimelineClips)
+        let gatedClipIDs = Set(
+            nleTimelineClips.lazy.filter(\.isVideoTimelineClip).map(\.id)
         )
         return blocks.map { block in
             guard block.deletableTrailingBoundary,
-                  !eligibleSeamFrames.contains(block.timelineEndFrame) else {
+                  gatedClipIDs.contains(block.id),
+                  !eligibleSeamClipIDs.contains(block.id) else {
                 return block
             }
             var gated = block
