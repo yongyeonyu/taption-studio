@@ -79,7 +79,9 @@ final class TimelineRenderSpineTests: XCTestCase {
         XCTAssertEqual(input.playheadScreenX(snapshot: snapshot), 300)
     }
 
-    func testFrameInputFitWidthMovesPlayheadWhenPaused() {
+    func testFrameInputFitWidthKeepsPlayheadCenteredWhenPaused() {
+        // Absolute fixed-center contract: pausing never moves the playhead off
+        // the shared center X; content is what carries the frame position.
         let snapshot = TimelineSnapshot(
             documentVersion: 1,
             totalFrames: 100,
@@ -96,7 +98,7 @@ final class TimelineRenderSpineTests: XCTestCase {
             isPlaying: false
         )
 
-        XCTAssertEqual(input.playheadScreenX(snapshot: snapshot), 150)
+        XCTAssertEqual(input.playheadScreenX(snapshot: snapshot), 300)
     }
 
     // MARK: - TimelineRenderClock
@@ -120,7 +122,9 @@ final class TimelineRenderSpineTests: XCTestCase {
         XCTAssertEqual(received.count, 1, "paused update settles with exactly one tick")
         XCTAssertEqual(received[0].playheadTime, 2.0)
         XCTAssertEqual(received[0].playheadFrame, 60)
-        XCTAssertEqual(received[0].contentOffsetX, -10)
+        // Fixed-center: the settled offset derives from the fallback time
+        // (center 200 - 2s * 90 pt/s = 20), not the stale model offset.
+        XCTAssertEqual(received[0].contentOffsetX, 20)
         XCTAssertFalse(received[0].isPlaying)
     }
 
@@ -161,6 +165,9 @@ final class TimelineRenderSpineTests: XCTestCase {
         clock.updateSnapshot(
             TimelineSnapshot(documentVersion: 1, totalFrames: 300, fps: 30, segments: [], clips: [])
         )
+        // Freeze the uptime source so the playing-without-player extrapolation
+        // samples exactly the fallback time instead of racing the test host.
+        clock.setUptimeProviderForTesting { 100 }
 
         clock.updateViewport(
             contentOffsetX: 0,

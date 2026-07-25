@@ -1,19 +1,20 @@
 import XCTest
 
 /// LANE A (real-touch) — OWNER PAIN #4: "동작속도/스크럽" — timeline scrub /
-/// large-project responsiveness under a real drag.
+/// large-project responsiveness under a real drag, under the absolute
+/// fixed-center playhead contract (owner 2026-07-25).
 ///
-/// A function-level test cannot see whether the on-screen playhead actually
-/// TRACKS a finger dragging across the timeline, or whether it gets stuck /
-/// lags. This test performs a stepped real `press(forDuration:thenDragTo:)`
-/// scrub across the global-canvas timeline (`panel.global_canvas`) from left to
-/// right, sampling the live playhead frame after each drag segment, and asserts
-/// the frame tracks the drag: it advances monotonically across the scrub, is
-/// never stuck for the whole gesture, and lands in the far region of the
-/// timeline (near the drag target). The sampled frames are emitted as a
-/// `playhead_motion_series` row (consumed unchanged by
-/// ios/Scripts/analyze_playhead_motion.py) and a `scrub_responsiveness_series`
-/// provenance row; screenshots are attached.
+/// The global canvas is the full-duration overview strip, so its touch map is
+/// absolute: dragging right seeks forward. The main-timeline playhead must
+/// meanwhile stay pinned at one center X while ruler/waveform/clip/subtitle
+/// content translates beneath it. This test performs a stepped real
+/// `press(forDuration:thenDragTo:)` scrub across `panel.global_canvas`,
+/// sampling the live playhead frame after each segment, and asserts the model
+/// frame tracks the overview drag (monotonic, not stuck, lands in the far
+/// region) AND the visible timeline playhead X never leaves the viewport
+/// center. The sampled frames are emitted as a `playhead_motion_series` row
+/// (consumed unchanged by ios/Scripts/analyze_playhead_motion.py) and a
+/// `scrub_responsiveness_series` provenance row; screenshots are attached.
 ///
 /// Seam note: consumes ONLY already-existing a11y seams. The tracked frame is
 /// read from the `panel.global_canvas` a11y value ("frame <n> / <total> ...")
@@ -69,9 +70,11 @@ final class ScrubResponsivenessUITests: XCTestCase {
 
         let startFrame = globalCanvasPlayheadFrame(app) ?? 0
 
-        // Stepped real drag across the timeline, sampling after each segment so we
-        // can prove the playhead TRACKS the finger rather than jumping/sticking.
+        // Stepped real drag across the overview strip, sampling after each
+        // segment so we can prove the model frame tracks the absolute overview
+        // touch while the main-timeline playhead stays pinned at center.
         var samples: [(t: TimeInterval, frame: Int, videoFrame: Int?)] = []
+        var centerSamples: [(playheadX: Double, viewportWidth: Double)] = []
         let startUptime = ProcessInfo.processInfo.systemUptime
         for step in 1...scrubSteps {
             let fromFraction = fraction(forStep: step - 1)
@@ -88,9 +91,37 @@ final class ScrubResponsivenessUITests: XCTestCase {
                     videoFrame: hasFrameLabel ? parseCurrentFrame(frameLabel.label) : nil
                 ))
             }
+            if let playheadX = timelineProjectionValue(
+                app,
+                identifier: "diagnostic.timeline_projection.waveform_panel",
+                key: "playhead"
+            ),
+            let viewportWidth = timelineProjectionValue(
+                app,
+                identifier: "diagnostic.timeline_projection.waveform_panel",
+                key: "viewport"
+            ) {
+                centerSamples.append((playheadX: playheadX, viewportWidth: viewportWidth))
+            }
         }
 
         attach(XCUIScreen.main.screenshot(), named: "scrub-after")
+
+        // Absolute fixed-center contract: the visible timeline playhead X must
+        // stay at the shared viewport center for every sampled scrub step.
+        XCTAssertGreaterThanOrEqual(
+            centerSamples.count,
+            scrubSteps - 1,
+            "Too few playhead-center projection samples; the diagnostic seam may be missing"
+        )
+        for sample in centerSamples {
+            XCTAssertEqual(
+                sample.playheadX,
+                sample.viewportWidth / 2,
+                accuracy: 1.5,
+                "Visible playhead left the fixed center during an overview scrub: \(centerSamples)"
+            )
+        }
 
         XCTAssertGreaterThanOrEqual(
             samples.count,
@@ -204,10 +235,14 @@ final class ScrubResponsivenessUITests: XCTestCase {
 
         attach(XCUIScreen.main.screenshot(), named: "zoomed-touch-before")
 
-        var samples: [(frame: Int, playheadX: Double, expectedX: Double)] = []
+        // Absolute fixed-center contract: a zoomed direct timeline touch is a
+        // content grab. Dragging the finger LEFT moves later content under the
+        // pinned center playhead, so the model frame advances while the visible
+        // playhead X and the content offset carry the motion. Drag right→left.
+        var samples: [(frame: Int, playheadX: Double, offsetX: Double)] = []
         for step in 1...scrubSteps {
-            let fromFraction = fraction(forStep: step - 1)
-            let toFraction = fraction(forStep: step)
+            let fromFraction = fraction(forStep: scrubSteps - step + 1)
+            let toFraction = fraction(forStep: scrubSteps - step)
             let from = app.coordinate(
                 withNormalizedOffset: CGVector(dx: fromFraction, dy: scrubNormalizedY)
             )
@@ -222,17 +257,16 @@ final class ScrubResponsivenessUITests: XCTestCase {
                     app,
                     identifier: "diagnostic.timeline_projection.waveform_panel",
                     key: "playhead"
+                  ),
+                  let offsetX = timelineProjectionValue(
+                    app,
+                    identifier: "diagnostic.timeline_projection.waveform_panel",
+                    key: "offset"
                   ) else {
                 XCTFail("Missing zoomed direct-touch frame/playhead projection at step \(step)")
                 return
             }
-            // The surface owns the whole editor width for global gesture
-            // arbitration, while its projected timeline starts after the
-            // leading inspector/trackpad column. Compare like coordinate
-            // systems: screen touch X -> lane-local X.
-            let expectedX = Double(app.frame.width * toFraction)
-                - timelineLeadingInset
-            samples.append((frame: frame, playheadX: playheadX, expectedX: expectedX))
+            samples.append((frame: frame, playheadX: playheadX, offsetX: offsetX))
         }
 
         attach(XCUIScreen.main.screenshot(), named: "zoomed-touch-after")
@@ -248,26 +282,32 @@ final class ScrubResponsivenessUITests: XCTestCase {
             XCTAssertGreaterThanOrEqual(
                 samples[index].frame,
                 samples[index - 1].frame,
-                "Zoomed direct touch moved the model frame backward"
-            )
-            XCTAssertGreaterThanOrEqual(
-                samples[index].playheadX + 1,
-                samples[index - 1].playheadX,
-                "Zoomed visible playhead did not follow the touch monotonically"
+                "Leftward zoomed content grab moved the model frame backward"
             )
         }
-        for sample in samples {
-            XCTAssertLessThanOrEqual(
-                abs(sample.playheadX - sample.expectedX),
-                24,
-                "Visible playhead X must track the lane-local direct touch X at non-zero zoom; sample=\(sample)"
-            )
+        guard let firstSample = samples.first, let lastSample = samples.last else {
+            XCTFail("No zoomed direct-touch samples captured")
+            return
         }
-        let playheadDelta = (samples.last?.playheadX ?? 0) - (samples.first?.playheadX ?? 0)
         XCTAssertGreaterThan(
-            playheadDelta,
-            Double(app.frame.width) * 0.4,
-            "Zoomed visible playhead did not travel with the real touch"
+            lastSample.frame,
+            firstSample.frame,
+            "Zoomed content grab did not advance the frame (stuck): \(samples.map { $0.frame })"
+        )
+        // The playhead never leaves the shared center X; the content offset is
+        // what travels (leftward grab -> later content -> offset decreases).
+        for sample in samples {
+            XCTAssertEqual(
+                sample.playheadX,
+                timelineViewportWidth / 2,
+                accuracy: 1.5,
+                "Visible playhead left the fixed center during a zoomed content grab; sample=\(sample)"
+            )
+        }
+        XCTAssertLessThan(
+            lastSample.offsetX,
+            firstSample.offsetX - 1,
+            "Timeline content did not translate beneath the fixed playhead: \(samples)"
         )
     }
 
@@ -479,7 +519,7 @@ final class ScrubResponsivenessUITests: XCTestCase {
     }
 
     private func writeZoomedTouchSeries(
-        _ samples: [(frame: Int, playheadX: Double, expectedX: Double)],
+        _ samples: [(frame: Int, playheadX: Double, offsetX: Double)],
         viewportRange: Range<Int>,
         viewportWidth: Double,
         leadingInset: Double,
@@ -489,6 +529,7 @@ final class ScrubResponsivenessUITests: XCTestCase {
             "event": "zoomed_direct_touch_playhead_series",
             "timestamp": ISO8601DateFormatter().string(from: Date()),
             "test": "testZoomedTimelineTouchKeepsVisiblePlayheadSynchronized",
+            "contract": "fixed_center_playhead",
             "viewport_percent_start": viewportRange.lowerBound,
             "viewport_percent_end": viewportRange.upperBound,
             "viewport_width": (viewportWidth * 100).rounded() / 100,
@@ -499,7 +540,7 @@ final class ScrubResponsivenessUITests: XCTestCase {
                 [
                     "frame": $0.frame,
                     "playhead_x": ($0.playheadX * 100).rounded() / 100,
-                    "expected_touch_x": ($0.expectedX * 100).rounded() / 100
+                    "content_offset_x": ($0.offsetX * 100).rounded() / 100
                 ]
             }
         ]

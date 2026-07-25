@@ -2831,7 +2831,10 @@ struct SubtitleFrameTrackView: View, Equatable {
                     layout: layout,
                     totalFrames: totalFrames,
                     targetFrame: dragEdgeAutoScrollTargetFrame,
-                    viewportState: context.viewportState
+                    viewportState: context.viewportState,
+                    onFixedCenterFrameNudge: { frame in
+                        callbacks.onScrubToFrame(frame, false)
+                    }
                 )
             )
         }

@@ -15,28 +15,13 @@ struct FixedCenterPlayheadScrollPolicyTests {
             viewportWidth: 1_000
         )
 
+        // center 500 - 12s * 50pt/s = -100: the content carries the time, the
+        // playhead never leaves 500.
         #expect(offset == -100)
-        let roundTrip = FixedCenterPlayheadScrollPolicy.timeUnderPlayhead(
-            contentOffsetX: offset,
-            pointsPerSecond: 50,
-            viewportWidth: 1_000
+        #expect(
+            FixedCenterPlayheadScrollPolicy.contentX(time: 12, pointsPerSecond: 50) + offset
+                == FixedCenterPlayheadScrollPolicy.playheadX(viewportWidth: 1_000)
         )
-        #expect(abs(roundTrip - 12) < 0.0001)
-    }
-
-    @Test func scrubDeltaMovesTimeOppositeContentDrag() {
-        let normal = FixedCenterPlayheadScrollPolicy.scrubTimeDelta(
-            dragPointsX: 100,
-            pointsPerSecond: 50
-        )
-        let fine = FixedCenterPlayheadScrollPolicy.scrubTimeDelta(
-            dragPointsX: 100,
-            pointsPerSecond: 50,
-            fineModeRatio: 0.25
-        )
-
-        #expect(normal == -2)
-        #expect(fine == -0.5)
     }
 
     @Test func scrubFrameDeltaUsesContentScale() {
@@ -57,55 +42,39 @@ struct FixedCenterPlayheadScrollPolicyTests {
         )
     }
 
-    @Test func clampAndSnapStayWithinMediaTime() {
+    @Test func clampStaysWithinMediaTime() {
         #expect(FixedCenterPlayheadScrollPolicy.clampedTime(-1, duration: 8) == 0)
         #expect(FixedCenterPlayheadScrollPolicy.clampedTime(9, duration: 8) == 8)
-        #expect(FixedCenterPlayheadScrollPolicy.frameSnapped(1.49, framesPerSecond: 10) == 1.5)
-    }
-
-    @Test func centerAnchoredZoomPreservesTimeUnderPlayhead() {
-        let offset = FixedCenterPlayheadScrollPolicy.contentOffsetXPreservingCenter(
-            timeUnderPlayhead: 4,
-            newPointsPerSecond: 200,
-            viewportWidth: 1_000
-        )
-        let time = FixedCenterPlayheadScrollPolicy.timeUnderPlayhead(
-            contentOffsetX: offset,
-            pointsPerSecond: 200,
-            viewportWidth: 1_000
-        )
-
-        #expect(offset == -300)
-        #expect(abs(time - 4) < 0.0001)
+        #expect(FixedCenterPlayheadScrollPolicy.clampedTime(3, duration: 8) == 3)
     }
 
     @Test func fixedCenterPlaybackIsProductDefault() {
-        // Owner-approved 2026-07-24: playback keeps one centered playhead while
-        // direct manipulation remains touch-mapped.
+        // Owner-approved 2026-07-25 absolute contract: the playhead stays at
+        // one shared center X during playback and every navigation interaction.
         #expect(FixedCenterPlayheadScrollPolicy.defaultIsEnabled)
         #expect(FixedCenterPlayheadScrollPolicy.isEnabled)
     }
 
-    @Test func shippedPolicyFixesCenterOnlyDuringPlaybackAtEveryZoom() {
+    @Test func shippedPolicyFixesCenterAtEveryZoomRegardlessOfPlayback() {
         #expect(FixedCenterPlayheadScrollPolicy.usesFixedCenter(
             contentWidth: 1_000,
-            viewportWidth: 1_000,
-            isPlaybackActive: true
+            viewportWidth: 1_000
         ))
         #expect(FixedCenterPlayheadScrollPolicy.usesFixedCenter(
             contentWidth: 999.9,
-            viewportWidth: 1_000,
-            isPlaybackActive: true
+            viewportWidth: 1_000
         ))
         #expect(FixedCenterPlayheadScrollPolicy.usesFixedCenter(
             contentWidth: 1_500,
-            viewportWidth: 1_000,
-            isPlaybackActive: true
+            viewportWidth: 1_000
         ))
         #expect(!FixedCenterPlayheadScrollPolicy.usesFixedCenter(
-            contentWidth: 1_500,
-            viewportWidth: 1_000,
-            isPlaybackActive: false
+            contentWidth: 0,
+            viewportWidth: 1_000
+        ))
+        #expect(!FixedCenterPlayheadScrollPolicy.usesFixedCenter(
+            contentWidth: .infinity,
+            viewportWidth: 1_000
         ))
     }
 
@@ -141,13 +110,15 @@ struct FixedCenterPlayheadScrollPolicyTests {
         #expect(layout.isPlayheadVisible)
     }
 
-    @Test func viewportLayoutMovesPlayheadAtZoomedScaleByDefault() {
+    @Test func viewportLayoutFixesCenterAtZoomedScaleByDefault() {
+        // The stale viewport-state offset (-123) must be ignored: the default
+        // layout derives the offset from the playhead frame alone.
         let layout = TimelineViewportLayout.make(
             viewportWidth: 1_000,
             currentFrame: 250,
             totalFrames: 1_000,
             zoomState: TimelineZoomState(scale: 4),
-            viewportState: TimelineViewportState(contentOffsetX: -500)
+            viewportState: TimelineViewportState(contentOffsetX: -123)
         )
 
         #expect(layout.playheadScreenX == 500)
@@ -155,7 +126,7 @@ struct FixedCenterPlayheadScrollPolicyTests {
         #expect(layout.isPlayheadVisible)
     }
 
-    @Test func idleMediaStartKeepsPlayheadInsideLeadingInteractionInset() {
+    @Test func idleMediaStartKeepsPlayheadCenteredWithLeadingBlankCanvas() {
         let layout = TimelineViewportLayout.make(
             viewportWidth: 1_000,
             currentFrame: 0,
@@ -163,11 +134,11 @@ struct FixedCenterPlayheadScrollPolicyTests {
             zoomState: TimelineZoomState(scale: 4)
         )
 
-        #expect(layout.playheadScreenX == 36)
-        #expect(layout.contentOffsetX == 36)
+        #expect(layout.playheadScreenX == 500)
+        #expect(layout.contentOffsetX == 500)
     }
 
-    @Test func idleMediaEndKeepsPlayheadInsideTrailingInteractionInset() {
+    @Test func idleMediaEndKeepsPlayheadCenteredWithTrailingBlankCanvas() {
         let layout = TimelineViewportLayout.make(
             viewportWidth: 1_000,
             currentFrame: 1_000,
@@ -175,11 +146,11 @@ struct FixedCenterPlayheadScrollPolicyTests {
             zoomState: TimelineZoomState(scale: 4)
         )
 
-        #expect(layout.playheadScreenX == 964)
-        #expect(layout.contentOffsetX == -3_036)
+        #expect(layout.playheadScreenX == 500)
+        #expect(layout.contentOffsetX == -3_500)
     }
 
-    @Test func zoomedDirectTouchMovesPlayheadAtExactTouchMappedX() {
+    @Test func zoomedDirectTouchKeepsPlayheadCenteredWhileContentTranslates() {
         let viewportState = TimelineViewportState(contentOffsetX: -500)
         let first = TimelineViewportLayout.make(
             viewportWidth: 1_000,
@@ -199,12 +170,12 @@ struct FixedCenterPlayheadScrollPolicyTests {
         )
 
         #expect(first.playheadScreenX == 500)
-        #expect(second.playheadScreenX == 1_000)
+        #expect(second.playheadScreenX == 500)
         #expect(first.contentOffsetX == -500)
-        #expect(second.contentOffsetX == -500)
+        #expect(second.contentOffsetX == -1_000)
     }
 
-    @Test func fitZoomMovesPlayheadAcrossTimelineByDefault() {
+    @Test func fitZoomKeepsPlayheadCenteredAndTranslatesContent() {
         let layout = TimelineViewportLayout.make(
             viewportWidth: 1_000,
             currentFrame: 300,
@@ -212,8 +183,8 @@ struct FixedCenterPlayheadScrollPolicyTests {
             zoomState: TimelineZoomState(scale: 1)
         )
 
-        #expect(layout.playheadScreenX == 250)
-        #expect(layout.contentOffsetX == 0)
+        #expect(layout.playheadScreenX == 500)
+        #expect(layout.contentOffsetX == 250)
     }
 
     @Test func viewportLayoutKeepsLegacyOffsetWhenFixedCenterDisabled() {

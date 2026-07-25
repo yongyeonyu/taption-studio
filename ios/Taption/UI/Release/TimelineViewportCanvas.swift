@@ -450,8 +450,7 @@ struct TimelineViewportLayout: Equatable, Sendable {
         let resolvedUsesFixedCenterPlayhead = usesFixedCenterPlayhead
             ?? FixedCenterPlayheadScrollPolicy.usesFixedCenter(
                 contentWidth: contentWidth,
-                viewportWidth: resolvedViewportWidth,
-                isPlaybackActive: false
+                viewportWidth: resolvedViewportWidth
             )
         if resolvedUsesFixedCenterPlayhead {
             let centeredPlayheadX = pixelAligned(
@@ -1325,8 +1324,7 @@ struct TimelineViewportCanvas<Content: View>: View {
                 frameXCache: frameXCache,
                 usesFixedCenterPlayhead: FixedCenterPlayheadScrollPolicy.usesFixedCenter(
                     contentWidth: zoomState.contentWidth(fitting: laneViewportWidth),
-                    viewportWidth: laneViewportWidth,
-                    isPlaybackActive: isInterpolatingPlayback
+                    viewportWidth: laneViewportWidth
                 ),
                 keepsPlayheadVisible: !isPlayheadScrubbing
             )
@@ -1454,9 +1452,17 @@ struct TimelineViewportCanvas<Content: View>: View {
                 viewportWidth: laneViewportWidth,
                 contentWidth: layout.contentWidth,
                 playheadContentX: layout.playheadContentX,
+                totalFrames: totalFrames,
                 allowsPan: allowsPan,
                 allowsPinch: allowsPinch,
-                onUserNavigationStarted: onUserNavigationStarted
+                onUserNavigationStarted: onUserNavigationStarted,
+                onPanFrameNavigation: (onScrubFrame == nil && onScrubFrameWithLayout == nil)
+                    ? nil
+                    : { frame, isFinal in
+                        onScrubFrameWithLayout?(layout, frame, isFinal)
+                        onScrubFrame?(frame, isFinal)
+                    },
+                onPanActivityChanged: { isPlayheadScrubbing = $0 }
             )
             .modifier(
                 TimelineViewportScrubModifier(
@@ -1628,8 +1634,7 @@ struct TimelineViewportCanvas<Content: View>: View {
                 case .retainedSpineLeaf:
                     let usesFixedCenterPlayhead = FixedCenterPlayheadScrollPolicy.usesFixedCenter(
                         contentWidth: layout.contentWidth,
-                        viewportWidth: layout.viewportWidth,
-                        isPlaybackActive: isActuallyPlaying && !isPlayheadScrubbing
+                        viewportWidth: layout.viewportWidth
                     )
                     if TimelinePlaybackContentWindowRefreshPolicy.shouldRefresh(
                         currentFrame: timeInfo.currentFrame,
@@ -1785,8 +1790,7 @@ struct TimelineViewportCanvas<Content: View>: View {
     private func syncPlaybackCenterIfNeeded(_ layout: TimelineViewportLayout) -> Bool {
         if FixedCenterPlayheadScrollPolicy.usesFixedCenter(
             contentWidth: layout.contentWidth,
-            viewportWidth: layout.viewportWidth,
-            isPlaybackActive: isActuallyPlaying && !isPlayheadScrubbing
+            viewportWidth: layout.viewportWidth
         ) {
             return true
         }
@@ -1819,8 +1823,7 @@ struct TimelineViewportCanvas<Content: View>: View {
     private func persistPlaybackCenterForCurrentFrame(_ layout: TimelineViewportLayout) {
         guard !FixedCenterPlayheadScrollPolicy.usesFixedCenter(
             contentWidth: layout.contentWidth,
-            viewportWidth: layout.viewportWidth,
-            isPlaybackActive: isActuallyPlaying && !isPlayheadScrubbing
+            viewportWidth: layout.viewportWidth
         ) else { return }
         guard !zoomState.isFitToView else { return }
         viewportState.followPlayheadCentered(
@@ -2226,8 +2229,7 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
         private func fixedCenterScrubAnchorIfNeeded(startLocation: CGPoint) -> (frame: Int, x: CGFloat)? {
             guard FixedCenterPlayheadScrollPolicy.usesFixedCenter(
                 contentWidth: layout.contentWidth,
-                viewportWidth: layout.viewportWidth,
-                isPlaybackActive: false
+                viewportWidth: layout.viewportWidth
             ) else {
                 return nil
             }

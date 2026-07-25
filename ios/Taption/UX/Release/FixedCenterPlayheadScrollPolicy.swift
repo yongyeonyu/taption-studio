@@ -7,10 +7,12 @@ import Foundation
 /// translates under that fixed playhead, so waveform, subtitle track, ruler,
 /// and retained render-spine consumers can share one center-derived offset.
 nonisolated enum FixedCenterPlayheadScrollPolicy {
-    /// Owner-approved 2026-07-24: the playhead is one fixed-center object during
-    /// playback at every zoom level. Direct manipulation remains touch-mapped:
-    /// the visible playhead moves with the requested frame while every timeline
-    /// lane stays frame-synchronized.
+    /// Owner-approved 2026-07-25 absolute contract: the playhead handle and
+    /// full-height tail stay pinned to one shared center X in normal mode and
+    /// in software/external-keyboard edit mode, during playback and every
+    /// seek, scrub, pan and drag at every zoom level. All navigation moves
+    /// timeline content beneath the fixed playhead; playback state never
+    /// changes where the playhead is drawn.
     nonisolated static let defaultIsEnabled = true
 
     nonisolated static let isEnabled: Bool = {
@@ -32,11 +34,9 @@ nonisolated enum FixedCenterPlayheadScrollPolicy {
     /// it keeps the playhead centered while timeline content flows underneath.
     static func usesFixedCenter(
         contentWidth: CGFloat,
-        viewportWidth: CGFloat,
-        isPlaybackActive: Bool
+        viewportWidth: CGFloat
     ) -> Bool {
         guard isEnabled,
-              isPlaybackActive,
               contentWidth.isFinite,
               viewportWidth.isFinite else {
             return false
@@ -62,27 +62,6 @@ nonisolated enum FixedCenterPlayheadScrollPolicy {
             - contentX(time: time, pointsPerSecond: pointsPerSecond)
     }
 
-    static func timeUnderPlayhead(
-        contentOffsetX: CGFloat,
-        pointsPerSecond: Double,
-        viewportWidth: CGFloat
-    ) -> Double {
-        guard pointsPerSecond > 0, pointsPerSecond.isFinite else { return 0 }
-        let contentX = playheadX(viewportWidth: viewportWidth) - contentOffsetX
-        return Double(contentX) / pointsPerSecond
-    }
-
-    static func scrubTimeDelta(
-        dragPointsX: CGFloat,
-        pointsPerSecond: Double,
-        fineModeRatio: Double = 1
-    ) -> Double {
-        guard pointsPerSecond > 0, pointsPerSecond.isFinite, fineModeRatio.isFinite else {
-            return 0
-        }
-        return -Double(dragPointsX) / pointsPerSecond * fineModeRatio
-    }
-
     static func scrubFrameDelta(
         dragPointsX: CGFloat,
         contentWidth: CGFloat,
@@ -99,22 +78,5 @@ nonisolated enum FixedCenterPlayheadScrollPolicy {
         guard duration > 0, duration.isFinite else { return 0 }
         guard time.isFinite else { return 0 }
         return min(max(time, 0), duration)
-    }
-
-    static func frameSnapped(_ time: Double, framesPerSecond: Double) -> Double {
-        guard framesPerSecond > 0, framesPerSecond.isFinite, time.isFinite else { return time }
-        return (time * framesPerSecond).rounded() / framesPerSecond
-    }
-
-    static func contentOffsetXPreservingCenter(
-        timeUnderPlayhead: Double,
-        newPointsPerSecond: Double,
-        viewportWidth: CGFloat
-    ) -> CGFloat {
-        contentOffsetX(
-            time: timeUnderPlayhead,
-            pointsPerSecond: newPointsPerSecond,
-            viewportWidth: viewportWidth
-        )
     }
 }

@@ -125,11 +125,13 @@ REAL_TOUCH_XCUI_TESTS: list[str] = [
     "TaptionUITests/ProjectOpenVideoLoadUITests/testProjectBrowserRowTapOpensSavedLargeProject",
 
     # --- OWNER PAIN #4: large-project scrub responsiveness (동작속도/스크럽) ---
-    # Stepped real drag across the global-canvas timeline; samples the playhead
-    # frame after each segment and asserts it TRACKS the drag (monotonic, not
-    # stuck, lands near target). Emits a `scrub_responsiveness_series` row plus a
-    # reusable `playhead_motion_series` row (ios/Scripts/analyze_playhead_motion.py).
-    # Satisfies owner-pain #4.
+    # Stepped real drag across the global-canvas OVERVIEW strip; samples the
+    # playhead frame after each segment and asserts the model frame tracks the
+    # absolute overview drag (monotonic, not stuck, lands near target) while the
+    # main-timeline playhead X stays pinned at the fixed viewport center
+    # (owner 2026-07-25 absolute contract). Emits a `scrub_responsiveness_series`
+    # row plus a reusable `playhead_motion_series` row
+    # (ios/Scripts/analyze_playhead_motion.py). Satisfies owner-pain #4.
     "TaptionUITests/ScrubResponsivenessUITests/testTimelineScrubTracksPlayheadResponsively",
 
     # --- Real trackpad drag / scrub / slider drag ---

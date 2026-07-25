@@ -111,8 +111,7 @@ nonisolated struct TimelineFrameInput: Equatable, Sendable {
     func playheadScreenX(snapshot: TimelineSnapshot) -> CGFloat {
         if FixedCenterPlayheadScrollPolicy.usesFixedCenter(
             contentWidth: contentWidth,
-            viewportWidth: viewportWidth,
-            isPlaybackActive: isPlaying
+            viewportWidth: viewportWidth
         ) {
             return FixedCenterPlayheadScrollPolicy.playheadX(viewportWidth: viewportWidth)
         }

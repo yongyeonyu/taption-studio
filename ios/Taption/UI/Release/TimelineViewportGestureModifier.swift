@@ -15,12 +15,28 @@ struct TimelineViewportGestureModifier: ViewModifier {
     let viewportWidth: CGFloat
     let contentWidth: CGFloat
     let playheadContentX: CGFloat
+    let totalFrames: Int
     let allowsPan: Bool
     let allowsPinch: Bool
     let onUserNavigationStarted: () -> Void
+    /// Fixed-center pan: the pan gesture is timeline navigation. Every input
+    /// frame maps the accumulated translation to one exact project frame and
+    /// the timeline translates beneath the center playhead; release commits the
+    /// final frame once (`isFinal == true`).
+    let onPanFrameNavigation: ((Int, Bool) -> Void)?
+    let onPanActivityChanged: ((Bool) -> Void)?
 
     @State private var isPinching = false
     @State private var hasActivePan = false
+    @State private var panAnchorFrame: Int?
+
+    private var usesFixedCenterNavigation: Bool {
+        onPanFrameNavigation != nil
+            && FixedCenterPlayheadScrollPolicy.usesFixedCenter(
+                contentWidth: contentWidth,
+                viewportWidth: viewportWidth
+            )
+    }
 
     @ViewBuilder
     func body(content: Content) -> some View {
@@ -52,8 +68,31 @@ struct TimelineViewportGestureModifier: ViewModifier {
 
     private func cancelPan() {
         guard hasActivePan else { return }
-        viewportState.cancelPan()
+        if panAnchorFrame != nil {
+            panAnchorFrame = nil
+            onPanActivityChanged?(false)
+        } else {
+            viewportState.cancelPan()
+        }
         hasActivePan = false
+    }
+
+    private func panTargetFrame(translationX: CGFloat, anchorFrame: Int) -> Int {
+        let frameDelta = FixedCenterPlayheadScrollPolicy.scrubFrameDelta(
+            dragPointsX: translationX,
+            contentWidth: contentWidth,
+            totalFrames: totalFrames
+        )
+        return FrameClockSync.clampedFrame(
+            anchorFrame + frameDelta,
+            totalFrames: max(1, totalFrames)
+        )
+    }
+
+    private func panAnchorFrameForGestureStart() -> Int {
+        let resolvedContentWidth = max(1, contentWidth)
+        let frame = Int((playheadContentX / resolvedContentWidth * CGFloat(max(1, totalFrames))).rounded())
+        return FrameClockSync.clampedFrame(frame, totalFrames: max(1, totalFrames))
     }
 
     private func handleUIKitPinch(_ phase: UIGestureRecognizer.State, _ scale: CGFloat) {
@@ -80,25 +119,48 @@ struct TimelineViewportGestureModifier: ViewModifier {
         switch phase {
         case .began:
             onUserNavigationStarted(); viewportState.releasePlaybackFollow()
-            let resolved = TimelineViewportState.resolvedContentOffset(
-                viewportWidth: viewportWidth, contentWidth: contentWidth,
-                requestedContentOffsetX: viewportState.contentOffsetX,
-                playheadContentX: playheadContentX, keepsPlayheadVisible: true
-            )
-            viewportState.beginPan(resolvedContentOffsetX: resolved); hasActivePan = true
+            if usesFixedCenterNavigation {
+                panAnchorFrame = panAnchorFrameForGestureStart()
+                onPanActivityChanged?(true)
+            } else {
+                let resolved = TimelineViewportState.resolvedContentOffset(
+                    viewportWidth: viewportWidth, contentWidth: contentWidth,
+                    requestedContentOffsetX: viewportState.contentOffsetX,
+                    playheadContentX: playheadContentX, keepsPlayheadVisible: true
+                )
+                viewportState.beginPan(resolvedContentOffsetX: resolved)
+            }
+            hasActivePan = true
         case .changed:
             guard abs(translation.x) >= abs(translation.y) else { return }
             if !hasActivePan { handleUIKitPan(.began, .zero) }
-            viewportState.updatePan(
-                translationX: translation.x, viewportWidth: viewportWidth,
-                contentWidth: contentWidth, playheadContentX: playheadContentX
-            )
+            if let panAnchorFrame {
+                onPanFrameNavigation?(
+                    panTargetFrame(translationX: translation.x, anchorFrame: panAnchorFrame),
+                    false
+                )
+            } else {
+                viewportState.updatePan(
+                    translationX: translation.x, viewportWidth: viewportWidth,
+                    contentWidth: contentWidth, playheadContentX: playheadContentX
+                )
+            }
         case .ended:
             guard hasActivePan else { return }
-            viewportState.endPan(
-                translationX: translation.x, viewportWidth: viewportWidth,
-                contentWidth: contentWidth, playheadContentX: playheadContentX
-            ); hasActivePan = false
+            if let panAnchorFrame {
+                onPanFrameNavigation?(
+                    panTargetFrame(translationX: translation.x, anchorFrame: panAnchorFrame),
+                    true
+                )
+                self.panAnchorFrame = nil
+                onPanActivityChanged?(false)
+            } else {
+                viewportState.endPan(
+                    translationX: translation.x, viewportWidth: viewportWidth,
+                    contentWidth: contentWidth, playheadContentX: playheadContentX
+                )
+            }
+            hasActivePan = false
         case .cancelled, .failed:
             cancelPan()
         default: break
@@ -197,9 +259,12 @@ extension View {
         viewportWidth: CGFloat,
         contentWidth: CGFloat,
         playheadContentX: CGFloat,
+        totalFrames: Int = 0,
         allowsPan: Bool = true,
         allowsPinch: Bool = true,
-        onUserNavigationStarted: @escaping () -> Void
+        onUserNavigationStarted: @escaping () -> Void,
+        onPanFrameNavigation: ((Int, Bool) -> Void)? = nil,
+        onPanActivityChanged: ((Bool) -> Void)? = nil
     ) -> some View {
         modifier(
             TimelineViewportGestureModifier(
@@ -208,9 +273,12 @@ extension View {
                 viewportWidth: viewportWidth,
                 contentWidth: contentWidth,
                 playheadContentX: playheadContentX,
+                totalFrames: totalFrames,
                 allowsPan: allowsPan,
                 allowsPinch: allowsPinch,
-                onUserNavigationStarted: onUserNavigationStarted
+                onUserNavigationStarted: onUserNavigationStarted,
+                onPanFrameNavigation: onPanFrameNavigation,
+                onPanActivityChanged: onPanActivityChanged
             )
         )
     }

@@ -2054,10 +2054,12 @@ extension ContentViewModel {
                 let productFixedCenterPlayheadEnabled =
                     FixedCenterPlayheadScrollPolicy.usesFixedCenter(
                         contentWidth: proofContentWidth,
-                        viewportWidth: viewportWidth,
-                        isPlaybackActive: false
+                        viewportWidth: viewportWidth
                     )
-                if !productFixedCenterPlayheadEnabled {
+                // Owner 2026-07-25 absolute contract: every zoom scale must run
+                // the fixed-center playhead route; a legacy touch-mapped scale
+                // is a contract failure, not a pass condition.
+                if productFixedCenterPlayheadEnabled {
                     directTouchScaleCount += 1
                 }
                 let zeroZoomBudgetPassed =
@@ -2067,7 +2069,7 @@ extension ContentViewModel {
                     && zeroZoomBudgetPassed
                     && TimelineRenderSpinePolicy.isEnabled
                     && TimelineRenderSpinePolicy.retainedPlayheadPresentationProven
-                    && !productFixedCenterPlayheadEnabled
+                    && productFixedCenterPlayheadEnabled
                     && midScrubPublishCount == 0
                     && stepPercentExact
                     && selectionFanoutContractPassed

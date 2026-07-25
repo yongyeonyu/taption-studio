@@ -446,8 +446,7 @@ final class TimelineTrackHostUIView: UIView {
                 "fixed_center_playhead_enabled": .bool(
                     FixedCenterPlayheadScrollPolicy.usesFixedCenter(
                         contentWidth: frameInput.contentWidth,
-                        viewportWidth: frameInput.viewportWidth,
-                        isPlaybackActive: frameInput.isPlaying
+                        viewportWidth: frameInput.viewportWidth
                     )
                 ),
                 "content_offset_x": .double(Double(frameInput.contentOffsetX)),
