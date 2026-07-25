@@ -188,7 +188,12 @@ struct MainActorStallAttributionPolicyTests {
 
         #expect(snapshot.hasObservation)
         #expect(snapshot.busyMaxMilliseconds >= 45)
-        #expect(snapshot.worstAttribution == "test_blocking_scope")
+        // A real simulator pass may include unrelated main-thread work before
+        // the observer closes it. The probe must still retain the measured
+        // scope name and its duration; `+unattributed` is valid when that
+        // external work makes the named scope cover less than half the pass.
+        #expect(snapshot.worstAttribution.hasPrefix("test_blocking_scope"))
+        #expect(snapshot.worstScopeMilliseconds >= 45)
         #expect(snapshot.stallPassCount >= 1)
         #expect(!probe.isArmed)
     }

@@ -1,8 +1,26 @@
-# Taption 01.05.25 (557)
+# Taption 01.05.26 (558)
 
-- Release app version: `01.05.25`
-- Document version: `01.05.25-ios`
-- App build number: `557`
+- Release app version: `01.05.26`
+- Document version: `01.05.26-ios`
+- App build number: `558`
+
+## Project-browser Photos asset reuse
+
+- The ten-frame project-card thumbnail strip and project-open playback now
+  share the exact resolved Photos `AVAsset` handle instead of issuing a second
+  PhotoKit request after the thumbnails are already visible.
+- The bridge is bounded to eight entries and 120 seconds through `NSCache`, so
+  iOS can discard it immediately under memory pressure. Authorization and
+  current Photos-asset existence are still checked before every reuse.
+- `photo_library_playback_asset_load` records authorization, Photos lookup,
+  resource lookup, asset preparation, total time and cache-hit state without
+  persisting the Photos identifier.
+- On the physical iPad Pro 12.9-inch (6th generation), all nine project-open
+  playback-asset requests after the three card taps hit the shared handle.
+  Asset preparation fell to 0.005–0.015 ms and the complete cache-hit calls
+  took 2.319–4.605 ms. The same three opens reached the interactive shell in
+  78/64/62 ms and completed with the player attached in 452/87/457 ms; all
+  passed the 150 ms shell and 900 ms complete-open budgets.
 
 ## 50% timeline drag 240 Hz path
 
@@ -35,12 +53,12 @@
   are hosted once and translated by the retained render clock through direct
   `CALayer.transform` mutation; enlarged timelines keep the existing
   three-viewport resident window so GPU surface size remains bounded.
-- Final build-557 physical-iPad proof waited for all 162,488 cached waveform
-  peaks before each drag. Forward/return p95 was 2.076/2.160 ms at 0%,
-  2.090/2.053 ms at 50%, and 2.036/3.086 ms at 100%; all six values passed the
-  4.166 ms budget. The 50% maxima were isolated 6.448/4.293 ms samples, both
-  below one 8.333 ms physical display frame, and no sustained 50% callback
-  exceeded the processing budget.
+- Build-558 physical-iPad proof waited for all 162,488 cached waveform peaks
+  before each drag. Forward/return p95 was 2.060/2.092 ms at 0%,
+  2.277/2.158 ms at 50%, and 1.903/2.843 ms at 100%; all six values passed the
+  4.167 ms budget. The corresponding maxima were 7.774/4.347 ms,
+  6.458/5.133 ms and 7.955/3.917 ms; every sample remained below one
+  8.333 ms physical display frame. No render packet rebuilt during a drag.
 - On iPad Pro 12.9-inch (6th generation), two build-547 baseline sweeps measured
   exact-50% p95 values of 2.03/1.96 ms and 2.12/2.08 ms for the forward/return
   drags. All four p95 values stayed inside the 4.166 ms input-processing

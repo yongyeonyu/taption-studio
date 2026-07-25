@@ -1,3 +1,4 @@
+import AVFoundation
 import Photos
 import Testing
 import UIKit
@@ -88,5 +89,51 @@ struct PhotoLibraryVideoPlaybackPipelineTests {
         #expect(PhotoLibraryVideoPlaybackPipeline.preferredDeliveryMode(profile: phoneProfile) == .fastFormat)
         #expect(PhotoLibraryVideoPlaybackPipeline.preferredDeliveryMode(profile: mediumPadProfile) == .fastFormat)
         #expect(PhotoLibraryVideoPlaybackPipeline.preferredDeliveryMode(profile: highPadProfile) == .automatic)
+    }
+
+    @Test func resolvedPlaybackAssetCacheReusesThenExpiresExactAsset() {
+        var uptime: TimeInterval = 10
+        let cache = PhotoLibraryVideoPlaybackAssetMemoryCache(
+            countLimit: 2,
+            maximumEntryAge: 5,
+            uptime: { uptime }
+        )
+        let avAsset = AVMutableComposition()
+        let playbackAsset = PhotoLibraryVideoPlaybackAsset(
+            localIdentifier: "  photo-id  ",
+            displayName: "Example.mov",
+            asset: avAsset
+        )
+
+        cache.insert(playbackAsset)
+        #expect(cache.value(for: "photo-id")?.asset === avAsset)
+
+        uptime = 15
+        #expect(cache.value(for: " photo-id ")?.displayName == "Example.mov")
+
+        uptime = 15.001
+        #expect(cache.value(for: "photo-id") == nil)
+    }
+
+    @Test func resolvedPlaybackAssetCacheRejectsEmptyIdentifiersAndCanPurge() {
+        let cache = PhotoLibraryVideoPlaybackAssetMemoryCache()
+        let playbackAsset = PhotoLibraryVideoPlaybackAsset(
+            localIdentifier: " ",
+            displayName: "Example.mov",
+            asset: AVMutableComposition()
+        )
+
+        cache.insert(playbackAsset)
+        #expect(cache.value(for: " ") == nil)
+
+        let retained = PhotoLibraryVideoPlaybackAsset(
+            localIdentifier: "photo-id",
+            displayName: "Retained.mov",
+            asset: AVMutableComposition()
+        )
+        cache.insert(retained)
+        #expect(cache.value(for: "photo-id") != nil)
+        cache.removeAll()
+        #expect(cache.value(for: "photo-id") == nil)
     }
 }

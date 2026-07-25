@@ -7,8 +7,6 @@ proof and logs in Git or `ios/Reports/`.
 
 ### Project open, media restore and playback
 
-- Open the owner's retained long-video test project quickly and restore its
-  source media without leaving a blank player.
 - Playback must render video and advance the exact project frame continuously
   while the complete playhead remains fixed at the horizontal center.
 - Benchmark cold/warm project open on the same physical-iPad project and log
