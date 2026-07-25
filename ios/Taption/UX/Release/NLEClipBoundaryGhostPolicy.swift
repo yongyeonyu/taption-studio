@@ -171,7 +171,8 @@ nonisolated enum NLEClipBoundaryGhostPolicy {
 /// `sourceStartFrame`/`sourceEndFrame`/`sourceMediaFrameCount` snapshot the
 /// dragged clip's source-media bounds at capture; the achievable timeline range
 /// the view clamps the ghost to is already folded into `availability`
-/// (`previousGapFrames`, `trailingLengthenRoomFrames`, `minimumFrameCount`), so
+/// (`leadingLengthenRoomFrames`, `trailingLengthenRoomFrames`,
+/// `minimumFrameCount`), so
 /// the source fields document the frozen media envelope the release commit lands
 /// inside without the view having to re-read the mutable clip model mid-drag.
 nonisolated struct NLEClipTrimInteractionContext: Equatable, Sendable {

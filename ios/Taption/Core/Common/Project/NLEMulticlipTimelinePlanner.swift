@@ -201,11 +201,19 @@ nonisolated enum NLEMulticlipTimelinePlanner {
         /// converted to timeline frames). The clip-boundary ghost preview clamps
         /// the trailing shadow to `end + trailingLengthenRoomFrames`, so the
         /// shadow lands exactly where the release commit does (owner 2026-07-11
-        /// "클립 경계 그림자 프리뷰"). The leading boundary needs no analogous
-        /// field: its earliest reach is bounded by `previousGapFrames` (a
-        /// leading-lengthen drag closes the preceding gap; lengthening past the
-        /// gap ripples the trailing end, never the leading boundary).
+        /// "클립 경계 그림자 프리뷰").
         let trailingLengthenRoomFrames: Int
+        /// Exact leading-edge source-lengthen room in timeline frames — the
+        /// `min(requested, …)` ceiling `adjustingClip` applies when the leading
+        /// edge lengthens (`sourceStartFrame` converted to timeline frames, the
+        /// material available BEFORE the source in-point). Owner 2026-07-25
+        /// ("클립 시작 위치 유지 + 뒤로 밀기"): a leading lengthen keeps the
+        /// clip's timeline start pinned, consumes source head material, and
+        /// ripples everything after by the inserted frames — so the room is the
+        /// source head material, NOT the preceding gap. The gap-based room made
+        /// this 0 on every gapless ripple timeline, which silently rejected all
+        /// leading lengthens (`no_lengthen_room` / `merge_gesture_owned`).
+        let leadingLengthenRoomFrames: Int
     }
 
     nonisolated struct ClipMoveAvailability: Equatable, Sendable {
@@ -678,6 +686,14 @@ nonisolated enum NLEMulticlipTimelinePlanner {
             sourceFPS: FrameClockSync.normalizeFPS(clip.fps),
             timelineFPS: FrameClockSync.normalizeFPS(timelineFPS)
         )
+        // Exact leading source-lengthen room, symmetric with the trailing room:
+        // the source material before the in-point, i.e. the `sourceAvailableFrames`
+        // ceiling `adjustingClip` applies for a leading lengthen.
+        let leadingLengthenRoomFrames = timelineFrames(
+            forSourceFrameCount: max(0, clip.sourceStartFrame),
+            sourceFPS: FrameClockSync.normalizeFPS(clip.fps),
+            timelineFPS: FrameClockSync.normalizeFPS(timelineFPS)
+        )
         let leadingProposal = clipMergeProposal(
             clipID: clipID,
             edge: .leading,
@@ -700,7 +716,8 @@ nonisolated enum NLEMulticlipTimelinePlanner {
             canShortenTrailing: canShorten,
             canLengthenLeading: hasLeadingSourceCapacity || leadingProposal != nil,
             canLengthenTrailing: hasTrailingSourceCapacity || trailingProposal != nil,
-            trailingLengthenRoomFrames: trailingLengthenRoomFrames
+            trailingLengthenRoomFrames: trailingLengthenRoomFrames,
+            leadingLengthenRoomFrames: leadingLengthenRoomFrames
         )
     }
 

@@ -69,7 +69,9 @@ nonisolated enum NLEClipTrimTouchRoutingPolicy {
 /// - Shortening can never request a clip merge, so it always outranks the press.
 /// - Lengthening outranks the press while the dragged edge still has room to
 ///   grow (owner 2026-07-25 "클립에 해당하는 영상의 끝까지 늘어나게 해줘"):
-///   trailing rooms out at the source-media end, leading at the preceding gap.
+///   both edges room out at their source-media end — trailing at the material
+///   after the out-point, leading at the material before the in-point (owner
+///   2026-07-25 "클립 시작 위치 유지 + 뒤로 밀기").
 ///   Before this rule the merge long-press swallowed EVERY outward drag, so a
 ///   lengthen never reached `adjustSelectedNLEClip` and left no log at all —
 ///   which is also why shortening first and then dragging back out inside one

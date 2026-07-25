@@ -1131,9 +1131,12 @@ struct NLEClipStripView: View {
     /// `ClipAdjustmentAvailability`, matching exactly what `adjustingClip`
     /// commits on release:
     /// - trailing: `[start + minimumFrames, end + trailingLengthenRoomFrames]`
-    /// - leading:  `[start − previousGapFrames, end − minimumFrames]`
-    ///   (a leading-lengthen drag closes the preceding gap; past the gap the
-    ///   trailing end ripples, so the leading boundary never crosses the gap).
+    /// - leading:  `[start − leadingLengthenRoomFrames, end − minimumFrames]`
+    ///   Owner 2026-07-25 ("클립 시작 위치 유지 + 뒤로 밀기"): the leading
+    ///   lengthen room is the source head material, symmetric with trailing.
+    ///   The ghost travel is the commit's `frameDelta`; on commit the planner
+    ///   first closes any preceding gap, then keeps the start pinned and
+    ///   ripples everything after the clip by the inserted frames.
     private func resolveClipTrimGhost(
         edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
         translationX: CGFloat,
@@ -1164,7 +1167,7 @@ struct NLEClipStripView: View {
         let upperBound: Int
         switch edge {
         case .leading:
-            lowerBound = edgeFrame - max(0, availability.previousGapFrames)
+            lowerBound = edgeFrame - max(0, availability.leadingLengthenRoomFrames)
             upperBound = edgeFrame + shortenRoom
         case .trailing:
             lowerBound = edgeFrame - shortenRoom
@@ -1407,10 +1410,11 @@ struct NLEClipStripView: View {
 
     /// Remaining outward room for the dragged edge, in timeline frames — the
     /// same ceiling `resolveClipTrimGhost` clamps the shadow to and the release
-    /// commit applies. Trailing rooms out at the source-media end
-    /// (`trailingLengthenRoomFrames`), leading at the preceding gap: past the
-    /// gap the planner keeps the leading boundary put and inserts at the tail,
-    /// so the boundary itself cannot travel further.
+    /// commit applies. Both edges room out at their source-media end: trailing
+    /// at `sourceMediaFrameCount − sourceEndFrame`, leading at `sourceStartFrame`
+    /// (owner 2026-07-25 "클립 시작 위치 유지 + 뒤로 밀기" — a leading lengthen
+    /// keeps the start pinned and ripples the tail, so its room is the source
+    /// head material, never the preceding gap).
     private func clipTrimLengthenRoomFrames(
         _ edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge
     ) -> Int {
@@ -1419,7 +1423,7 @@ struct NLEClipStripView: View {
         }
         switch edge {
         case .leading:
-            return max(0, availability.previousGapFrames)
+            return max(0, availability.leadingLengthenRoomFrames)
         case .trailing:
             return max(0, availability.trailingLengthenRoomFrames)
         }

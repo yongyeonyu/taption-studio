@@ -39,6 +39,40 @@ struct NLEClipBoundaryGhostBoundsTests {
         #expect(commit?.timelineEndFrame == 290)
     }
 
+    @Test func leadingLengthenRoomFramesEqualsTheCommitClamp() throws {
+        // clip_b has 30 source frames of leading head material (in-point 30).
+        let clips = gapClips()
+        let availability = try #require(
+            NLEMulticlipTimelinePlanner.adjustmentAvailability(
+                for: "clip_b", in: clips, timelineFPS: 30, minimumFrameCount: 1
+            )
+        )
+        #expect(availability.leadingLengthenRoomFrames == 30)
+
+        // A drag past the room commits exactly the room, never further.
+        let commit = NLEMulticlipTimelinePlanner.adjustingClip(
+            clipID: "clip_b", edge: .leading, direction: .lengthen,
+            frameDelta: 10_000, in: clips, timelineFPS: 30, minimumFrameCount: 1
+        )
+        #expect(commit?.appliedFrameDelta == 30)
+        #expect(commit?.clips.first(where: { $0.id == "clip_b" })?.sourceStartFrame == 0)
+    }
+
+    @Test func noLeadingHeadMaterialYieldsZeroLeadingRoom() throws {
+        // sourceStartFrame == 0 → nothing before the in-point to lengthen into.
+        let clips = [
+            clip(id: "clip_a", order: 0, start: 0, end: 90),
+            clip(id: "clip_b", order: 1, start: 120, end: 210,
+                 sourceStartFrame: 0, sourceEndFrame: 90, sourceMediaFrameCount: 200)
+        ]
+        let availability = try #require(
+            NLEMulticlipTimelinePlanner.adjustmentAvailability(
+                for: "clip_b", in: clips, timelineFPS: 30, minimumFrameCount: 1
+            )
+        )
+        #expect(availability.leadingLengthenRoomFrames == 0)
+    }
+
     @Test func noTrailingHeadRoomYieldsZeroRoom() throws {
         // sourceEnd == sourceMediaFrameCount → nothing to lengthen into.
         let clips = [
@@ -126,9 +160,9 @@ struct NLEClipBoundaryGhostBoundsTests {
     }
 
     @Test func leadingLengthenGhostMatchesGapCloseDestination() throws {
-        // A leading-lengthen drag closes the preceding gap; the ghost is bounded
-        // by `previousGapFrames`, landing exactly where the gap snap moves the
-        // start (previous clip's end), which is what release does.
+        // clip_b's leading room (30 source head frames) equals its preceding gap
+        // here, so the fully dragged ghost lands exactly where the gap snap moves
+        // the start (previous clip's end), which is what release does.
         let clips = gapClips()
         let availability = try #require(adjustment(for: "clip_b", in: clips))
         let bounds = ghostBounds(edge: .leading, start: 120, end: 210, availability: availability)
@@ -147,15 +181,23 @@ struct NLEClipBoundaryGhostBoundsTests {
         #expect(snap?.timelineStartFrame == output.ghostBoundaryFrame)
     }
 
-    @Test func leadingLengthenWithoutGapDoesNotMoveTheBoundary() throws {
-        // No preceding gap → the leading boundary can't move earlier (lengthen
-        // ripples the trailing end instead), so the ghost commits nothing.
+    @Test func leadingLengthenWithoutGapCommitsSourceHeadRoomAndKeepsStartPinned() throws {
+        // Owner 2026-07-25 ("클립 시작 위치 유지 + 뒤로 밀기"): on a gapless
+        // ripple timeline the leading lengthen room is the source head material
+        // (`sourceStartFrame`), NOT the preceding gap. The ghost travels by that
+        // room and the release commit consumes it: the clip's timeline start
+        // stays pinned, the in-point moves earlier, and everything after the
+        // clip ripples right by the inserted frames.
         let clips = [
             clip(id: "clip_a", order: 0, start: 0, end: 90),
             clip(id: "clip_b", order: 1, start: 90, end: 180,
-                 sourceStartFrame: 30, sourceEndFrame: 120, sourceMediaFrameCount: 200)
+                 sourceStartFrame: 30, sourceEndFrame: 120, sourceMediaFrameCount: 200),
+            clip(id: "clip_c", order: 2, start: 180, end: 240,
+                 sourceStartFrame: 0, sourceEndFrame: 60, sourceMediaFrameCount: 60)
         ]
         let availability = try #require(adjustment(for: "clip_b", in: clips))
+        #expect(availability.previousGapFrames == 0)
+        #expect(availability.leadingLengthenRoomFrames == 30)
         let bounds = ghostBounds(edge: .leading, start: 90, end: 180, availability: availability)
 
         let output = NLEClipBoundaryGhostPolicy.resolve(
@@ -163,8 +205,23 @@ struct NLEClipBoundaryGhostBoundsTests {
             totalFrames: totalFrames, contentWidth: contentWidth,
             lowerBoundFrame: bounds.lower, upperBoundFrame: bounds.upper
         )
-        #expect(output.ghostBoundaryFrame == 90)
-        #expect(output.commit == nil)
+        #expect(output.ghostBoundaryFrame == 60) // start − leading room
+        #expect(output.commit?.direction == .lengthen)
+        #expect(output.commit?.frameDelta == 30)
+
+        let commit = try #require(
+            NLEMulticlipTimelinePlanner.adjustingClip(
+                clipID: "clip_b", edge: .leading, direction: .lengthen,
+                frameDelta: 10_000, in: clips, timelineFPS: 30, minimumFrameCount: 1
+            )
+        )
+        // Ghost travel and commit magnitude agree (the clamp this suite proves);
+        // the boundary itself stays pinned while the tail and followers ripple.
+        #expect(commit.appliedFrameDelta == output.commit?.frameDelta)
+        #expect(commit.clips.map(\.timelineStartFrame) == [0, 90, 210])
+        #expect(commit.clips.map(\.timelineEndFrame) == [90, 210, 270])
+        #expect(commit.clips[1].sourceStartFrame == 0)
+        #expect(commit.clips[1].sourceEndFrame == 120)
     }
 
     // MARK: - Wiring guards (shadow renders and reports through the ghost path)
@@ -178,7 +235,7 @@ struct NLEClipBoundaryGhostBoundsTests {
         // One diagnostic row per ghost-drag commit, from → to frame.
         #expect(source.contains("\"clip_boundary_ghost_drag_committed\""))
         #expect(source.contains("availability.trailingLengthenRoomFrames"))
-        #expect(source.contains("availability.previousGapFrames"))
+        #expect(source.contains("availability.leadingLengthenRoomFrames"))
     }
 
     @Test func waveformPanelRendersTheKPD147GhostVisuals() throws {
@@ -304,7 +361,7 @@ struct NLEClipBoundaryGhostBoundsTests {
         let shortenRoom = max(0, frameCount - availability.minimumFrameCount)
         switch edge {
         case .leading:
-            return (start - max(0, availability.previousGapFrames), start + shortenRoom)
+            return (start - max(0, availability.leadingLengthenRoomFrames), start + shortenRoom)
         case .trailing:
             return (end - shortenRoom, end + max(0, availability.trailingLengthenRoomFrames))
         }
