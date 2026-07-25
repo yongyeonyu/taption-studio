@@ -1,8 +1,8 @@
-# Taption 01.05.15 (547)
+# Taption 01.05.25 (557)
 
-- Release app version: `01.05.15`
-- Document version: `01.05.15-ios`
-- App build number: `547`
+- Release app version: `01.05.25`
+- Document version: `01.05.25-ios`
+- App build number: `557`
 
 ## 50% timeline drag 240 Hz path
 
@@ -30,7 +30,18 @@
 - The p95 interaction budget is explicitly 240 Hz (`4.166 ms`). A physical-device
   XCUI gate selects the exact logarithmic 0%, 50% and 100% scales and records
   real trackpad touch-to-visual p50/p95/max measurements on the named project.
-- On iPad Pro 12.9-inch (6th generation), two final build-547 sweeps measured
+- Fit/low zoom no longer publishes a SwiftUI offset through the complete
+  waveform and subtitle lane trees on every input frame. Those bounded lanes
+  are hosted once and translated by the retained render clock through direct
+  `CALayer.transform` mutation; enlarged timelines keep the existing
+  three-viewport resident window so GPU surface size remains bounded.
+- Final build-557 physical-iPad proof waited for all 162,488 cached waveform
+  peaks before each drag. Forward/return p95 was 2.076/2.160 ms at 0%,
+  2.090/2.053 ms at 50%, and 2.036/3.086 ms at 100%; all six values passed the
+  4.166 ms budget. The 50% maxima were isolated 6.448/4.293 ms samples, both
+  below one 8.333 ms physical display frame, and no sustained 50% callback
+  exceeded the processing budget.
+- On iPad Pro 12.9-inch (6th generation), two build-547 baseline sweeps measured
   exact-50% p95 values of 2.03/1.96 ms and 2.12/2.08 ms for the forward/return
   drags. All four p95 values stayed inside the 4.166 ms input-processing
   budget. The corresponding maxima were 4.181/3.973 ms and 4.500/3.731 ms:

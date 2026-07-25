@@ -32,6 +32,38 @@ final class TimelineContentTranslationDriver: ObservableObject {
     }
 }
 
+/// Bounds direct CALayer translation to a small, viewport-scale host. At fit
+/// and low zoom the complete lane subtree is otherwise revisited for every
+/// retained-spine offset publish. Hosting it once lets Core Animation move the
+/// resident render tree directly. Enlarged timelines keep their existing
+/// retained-window path so a many-thousand-point surface is never allocated.
+nonisolated enum TimelineContentTranslationRenderPolicy {
+    static let maximumViewportPages: CGFloat = 3
+    static let maximumTextureWidth: CGFloat = 8_192
+
+    static func usesBoundedGPUBacking(
+        contentWidth: CGFloat,
+        viewportWidth: CGFloat,
+        surfaceRole: String
+    ) -> Bool {
+        // These are the two detailed lanes mounted by TimelineViewportCanvas.
+        // Their bounded low-zoom content can safely live in one translated
+        // UIKit host; unknown/future surfaces remain on the SwiftUI fallback.
+        guard surfaceRole == "waveform_panel"
+                || surfaceRole == "subtitle_frame_track" else {
+            return false
+        }
+        guard contentWidth.isFinite,
+              viewportWidth.isFinite,
+              contentWidth > 0,
+              viewportWidth > 0 else {
+            return false
+        }
+        return contentWidth <= maximumTextureWidth
+            && contentWidth <= viewportWidth * maximumViewportPages
+    }
+}
+
 /// Keeps the interactive SwiftUI timeline content intact while isolating the
 /// per-vsync work to one horizontal transform. This is the content counterpart
 /// of the retained playhead layer: the playhead stays centered and the ruler,
@@ -40,6 +72,9 @@ struct TimelineContentTranslationView<Content: View>: View {
     let renderClock: TimelineRenderClock
     let restingContentOffsetX: CGFloat
     let isLiveTranslationActive: Bool
+    let contentWidth: CGFloat
+    let viewportWidth: CGFloat
+    let surfaceRole: String
     let content: Content
 
     @StateObject private var driver: TimelineContentTranslationDriver
@@ -48,11 +83,17 @@ struct TimelineContentTranslationView<Content: View>: View {
         renderClock: TimelineRenderClock,
         restingContentOffsetX: CGFloat,
         isLiveTranslationActive: Bool,
+        contentWidth: CGFloat,
+        viewportWidth: CGFloat,
+        surfaceRole: String,
         @ViewBuilder content: () -> Content
     ) {
         self.renderClock = renderClock
         self.restingContentOffsetX = restingContentOffsetX
         self.isLiveTranslationActive = isLiveTranslationActive
+        self.contentWidth = contentWidth
+        self.viewportWidth = viewportWidth
+        self.surfaceRole = surfaceRole
         self.content = content()
         _driver = StateObject(
             wrappedValue: TimelineContentTranslationDriver(
@@ -62,22 +103,154 @@ struct TimelineContentTranslationView<Content: View>: View {
     }
 
     var body: some View {
-        content
-            .offset(x: driver.contentOffsetX)
-            .onAppear {
-                driver.settle(at: restingContentOffsetX)
-                renderClock.setContentTranslationConsumer { [weak driver] _, frameInput in
-                    driver?.apply(frameInput)
+        if TimelineContentTranslationRenderPolicy.usesBoundedGPUBacking(
+            contentWidth: contentWidth,
+            viewportWidth: viewportWidth,
+            surfaceRole: surfaceRole
+        ) {
+            TimelineRetainedContentTranslationHost(
+                renderClock: renderClock,
+                restingContentOffsetX: restingContentOffsetX,
+                isLiveTranslationActive: isLiveTranslationActive,
+                content: content
+            )
+        } else {
+            content
+                .offset(x: driver.contentOffsetX)
+                .onAppear {
+                    driver.settle(at: restingContentOffsetX)
+                    renderClock.setContentTranslationConsumer { [weak driver] _, frameInput in
+                        driver?.apply(frameInput)
+                    }
+                    renderClock.requestSettlingTick()
                 }
-                renderClock.requestSettlingTick()
-            }
-            .onChange(of: restingContentOffsetX) { _, newOffsetX in
-                guard !isLiveTranslationActive else { return }
-                driver.settle(at: newOffsetX)
-            }
-            .onDisappear {
-                renderClock.setContentTranslationConsumer(nil)
-            }
+                .onChange(of: restingContentOffsetX) { _, newOffsetX in
+                    guard !isLiveTranslationActive else { return }
+                    driver.settle(at: newOffsetX)
+                }
+                .onDisappear {
+                    renderClock.setContentTranslationConsumer(nil)
+                }
+        }
+    }
+}
+
+/// A bounded waveform subtree hosted in one UIKit view whose CALayer transform
+/// is driven directly by `TimelineRenderClock`. Unlike an ObservableObject
+/// offset, this does not publish into SwiftUI on each touch/display tick.
+private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewControllerRepresentable {
+    let renderClock: TimelineRenderClock
+    let restingContentOffsetX: CGFloat
+    let isLiveTranslationActive: Bool
+    let content: Content
+
+    @Environment(\.appUILocalization) private var appUILocalization
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.displayScale) private var displayScale
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.locale) private var locale
+    @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    func makeUIViewController(context: Context) -> TimelineRetainedContentHostingController<Content> {
+        let controller = TimelineRetainedContentHostingController(
+            rootView: hostedRoot
+        )
+        controller.renderClock = renderClock
+        controller.loadViewIfNeeded()
+        controller.apply(contentOffsetX: restingContentOffsetX)
+        renderClock.setContentTranslationConsumer { [weak controller] _, frameInput in
+            controller?.apply(contentOffsetX: frameInput.contentOffsetX)
+        }
+        renderClock.requestSettlingTick()
+        return controller
+    }
+
+    func updateUIViewController(
+        _ controller: TimelineRetainedContentHostingController<Content>,
+        context: Context
+    ) {
+        controller.rootView = hostedRoot
+        if !isLiveTranslationActive {
+            controller.apply(contentOffsetX: restingContentOffsetX)
+        }
+    }
+
+    static func dismantleUIViewController(
+        _ controller: TimelineRetainedContentHostingController<Content>,
+        coordinator: ()
+    ) {
+        controller.renderClock?.setContentTranslationConsumer(nil)
+        controller.renderClock = nil
+    }
+
+    private var hostedRoot: TimelineRetainedContentRoot<Content> {
+        TimelineRetainedContentRoot(
+            content: content,
+            appUILocalization: appUILocalization,
+            editorInterfaceSettings: editorInterfaceSettings,
+            displayScale: displayScale,
+            colorScheme: colorScheme,
+            locale: locale,
+            layoutDirection: layoutDirection,
+            dynamicTypeSize: dynamicTypeSize
+        )
+    }
+}
+
+private struct TimelineRetainedContentRoot<Content: View>: View {
+    let content: Content
+    let appUILocalization: AppUILocalization
+    let editorInterfaceSettings: EditorInterfaceSettings
+    let displayScale: CGFloat
+    let colorScheme: ColorScheme
+    let locale: Locale
+    let layoutDirection: LayoutDirection
+    let dynamicTypeSize: DynamicTypeSize
+
+    var body: some View {
+        content
+            .environment(\.appUILocalization, appUILocalization)
+            .environment(\.editorInterfaceSettings, editorInterfaceSettings)
+            .environment(\.displayScale, displayScale)
+            .environment(\.colorScheme, colorScheme)
+            .environment(\.locale, locale)
+            .environment(\.layoutDirection, layoutDirection)
+            .environment(\.dynamicTypeSize, dynamicTypeSize)
+    }
+}
+
+@MainActor
+private final class TimelineRetainedContentHostingController<Content: View>:
+    UIHostingController<TimelineRetainedContentRoot<Content>> {
+    weak var renderClock: TimelineRenderClock?
+    private var appliedContentOffsetX: CGFloat = .nan
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .clear
+        view.isOpaque = false
+        view.clipsToBounds = false
+        view.layer.actions = [
+            "transform": NSNull(),
+            "position": NSNull(),
+            "bounds": NSNull()
+        ]
+    }
+
+    func apply(contentOffsetX: CGFloat) {
+        guard contentOffsetX.isFinite,
+              !appliedContentOffsetX.isFinite
+                || abs(contentOffsetX - appliedContentOffsetX) > 0.000_1 else {
+            return
+        }
+        appliedContentOffsetX = contentOffsetX
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        view.layer.setAffineTransform(
+            CGAffineTransform(translationX: contentOffsetX, y: 0)
+        )
+        CATransaction.commit()
     }
 }
 

@@ -417,6 +417,16 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
                 ),
                 "Requested \(zoomPercent)% zoom was not applied; value=\(String(describing: zoomButton.value))"
             )
+            let timelinePanel = app.descendants(matching: .any)["panel.timeline"].firstMatch
+            XCTAssertTrue(
+                timelinePanel.waitForExistence(timeout: 8),
+                "Timeline panel is missing at \(zoomPercent)%"
+            )
+            XCTAssertTrue(
+                waitForPositiveWaveformPeakCount(timelinePanel, timeout: 15),
+                "Waveform cache did not become resident before \(zoomPercent)% drag; "
+                    + "value=\(String(describing: timelinePanel.value))"
+            )
 
             let trackpad = app.descendants(matching: .any).matching(
                 NSPredicate(
@@ -775,6 +785,31 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
         }
         return element.exists
             && String(describing: element.value ?? "").contains(expected)
+    }
+
+    private func waitForPositiveWaveformPeakCount(
+        _ timelinePanel: XCUIElement,
+        timeout: TimeInterval
+    ) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if positiveWaveformPeakCount(in: timelinePanel) != nil {
+                return true
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+        return positiveWaveformPeakCount(in: timelinePanel) != nil
+    }
+
+    private func positiveWaveformPeakCount(in timelinePanel: XCUIElement) -> Int? {
+        guard timelinePanel.exists else { return nil }
+        let value = String(describing: timelinePanel.value ?? "")
+        guard let peakPrefix = value.components(separatedBy: " peaks").first,
+              let peakCount = Int(peakPrefix.trimmingCharacters(in: .whitespacesAndNewlines)),
+              peakCount > 0 else {
+            return nil
+        }
+        return peakCount
     }
 
     // MARK: - Helpers

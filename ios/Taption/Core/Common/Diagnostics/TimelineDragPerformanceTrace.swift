@@ -20,6 +20,11 @@ nonisolated enum TimelineDragPerformanceTrace {
         category: "TimelineDragPerformance"
     )
     private static let sampleStride = 16
+    /// Keep every over-budget call in the JSONL proof even when it falls
+    /// between the normal one-in-16 samples. This preserves a low-overhead
+    /// steady trace while making an isolated physical-device hitch
+    /// attributable to its exact nested stage.
+    private static let overBudgetSampleThresholdMS = 4.0
     private static let counterLock = NSLock()
     nonisolated(unsafe) private static var nextSequence = 0
 
@@ -76,10 +81,14 @@ nonisolated enum TimelineDragPerformanceTrace {
             token.stage,
             elapsedMS
         )
-        guard token.persistsSample else { return }
+        let isOverBudgetSample = elapsedMS >= overBudgetSampleThresholdMS
+        guard token.persistsSample || isOverBudgetSample else { return }
         var resolvedFields = fields
         resolvedFields["stage"] = .string(token.stage)
         resolvedFields["elapsed_ms"] = .double(elapsedMS)
+        resolvedFields["sample_reason"] = .string(
+            isOverBudgetSample ? "over_budget" : "stride"
+        )
         AutomationLogger.shared.log(
             "timeline_drag_function_sample",
             fields: resolvedFields

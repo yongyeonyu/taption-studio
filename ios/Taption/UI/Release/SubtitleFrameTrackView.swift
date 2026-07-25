@@ -666,7 +666,7 @@ nonisolated enum SubtitleFrameTrackPlaybackHighlightPolicy {
 }
 
 private struct SubtitleFrameTrackLocalizedPlaybackVisualLayer: View {
-    let primitives: [SubtitleFrameTrackLocalizedPlaybackVisualPrimitive]
+    let primitivesByID: [UUID: SubtitleFrameTrackLocalizedPlaybackVisualPrimitive]
     let sourceName: String
     let initialActiveSubtitleID: UUID?
     let selectedSubtitleID: UUID?
@@ -690,7 +690,10 @@ private struct SubtitleFrameTrackLocalizedPlaybackVisualLayer: View {
         longPressSelectedSegmentIDs: Set<UUID>,
         mergePreviewCandidateSegmentIDs: Set<UUID>
     ) {
-        self.primitives = primitives
+        self.primitivesByID = Dictionary(
+            primitives.map { ($0.id, $0) },
+            uniquingKeysWith: { _, latest in latest }
+        )
         self.sourceName = sourceName
         self.initialActiveSubtitleID = initialActiveSubtitleID
         self.selectedSubtitleID = selectedSubtitleID
@@ -767,14 +770,19 @@ private struct SubtitleFrameTrackLocalizedPlaybackVisualLayer: View {
 
     private var renderPrimitives: [SubtitleFrameTrackLocalizedPlaybackVisualPrimitive] {
         guard isEnabled || isTimelineScrubOverrideActive else { return [] }
-        let relevantIDs = Set([
-            activeSubtitleID,
-            isTimelineScrubOverrideActive ? initialActiveSubtitleID : nil,
-            isTimelineScrubOverrideActive ? selectedSubtitleID : nil
-        ].compactMap { $0 })
-        return primitives.filter {
-            relevantIDs.contains($0.id)
+        var relevantIDs: [UUID] = []
+        func appendIfUnique(_ id: UUID?) {
+            guard let id, !relevantIDs.contains(id) else { return }
+            relevantIDs.append(id)
         }
+        if isTimelineScrubOverrideActive {
+            appendIfUnique(initialActiveSubtitleID)
+            appendIfUnique(selectedSubtitleID)
+        }
+        // Paint the current row last so its live highlight stays above the
+        // neutralizing overlays for the stale root-owned rows.
+        appendIfUnique(activeSubtitleID)
+        return relevantIDs.compactMap { primitivesByID[$0] }
     }
 }
 

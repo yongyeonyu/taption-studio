@@ -256,6 +256,58 @@ final class TimelineRenderSpineTests: XCTestCase {
         XCTAssertEqual(driver.contentOffsetX, -45)
     }
 
+    func testContentTranslationGPUBackingStaysViewportBounded() {
+        XCTAssertTrue(
+            TimelineContentTranslationRenderPolicy.usesBoundedGPUBacking(
+                contentWidth: 1_366,
+                viewportWidth: 1_366,
+                surfaceRole: "waveform_panel"
+            )
+        )
+        XCTAssertTrue(
+            TimelineContentTranslationRenderPolicy.usesBoundedGPUBacking(
+                contentWidth: 4_098,
+                viewportWidth: 1_366,
+                surfaceRole: "waveform_panel"
+            )
+        )
+        XCTAssertFalse(
+            TimelineContentTranslationRenderPolicy.usesBoundedGPUBacking(
+                contentWidth: 4_099,
+                viewportWidth: 1_366,
+                surfaceRole: "waveform_panel"
+            )
+        )
+        XCTAssertFalse(
+            TimelineContentTranslationRenderPolicy.usesBoundedGPUBacking(
+                contentWidth: 96_000,
+                viewportWidth: 1_366,
+                surfaceRole: "waveform_panel"
+            )
+        )
+        XCTAssertFalse(
+            TimelineContentTranslationRenderPolicy.usesBoundedGPUBacking(
+                contentWidth: .infinity,
+                viewportWidth: 1_366,
+                surfaceRole: "waveform_panel"
+            )
+        )
+        XCTAssertTrue(
+            TimelineContentTranslationRenderPolicy.usesBoundedGPUBacking(
+                contentWidth: 1_366,
+                viewportWidth: 1_366,
+                surfaceRole: "subtitle_frame_track"
+            )
+        )
+        XCTAssertFalse(
+            TimelineContentTranslationRenderPolicy.usesBoundedGPUBacking(
+                contentWidth: 1_366,
+                viewportWidth: 1_366,
+                surfaceRole: "future_timeline_surface"
+            )
+        )
+    }
+
     func testClockHealthCountersStartCleanAndPausedTickDoesNotCountLate() {
         let clock = TimelineRenderClock()
         clock.setConsumer { _, _ in }

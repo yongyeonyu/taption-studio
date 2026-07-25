@@ -1345,7 +1345,10 @@ struct TimelineViewportCanvas<Content: View>: View {
                     TimelineContentTranslationView(
                         renderClock: spineRenderClock,
                         restingContentOffsetX: layout.contentOffsetX,
-                        isLiveTranslationActive: isInterpolatingPlayback
+                        isLiveTranslationActive: isInterpolatingPlayback,
+                        contentWidth: layout.contentWidth,
+                        viewportWidth: layout.viewportWidth,
+                        surfaceRole: diagnosticSurfaceRole
                     ) {
                         invalidatingContent(layout: layout, size: laneSize)
                             .frame(width: layout.contentWidth, height: proxy.size.height)
