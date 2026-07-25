@@ -457,10 +457,31 @@ extension ContentViewModelTests {
             recorder.events.contains { $0.0 == "subtitle_autosave_completed" }
         })
 
+        // Owner 2026-07-25: a mid-editing edit must NOT start a durable save.
+        // The 07-25 iPad log showed debounced saves interleaving with
+        // `clip_split`/`clip_adjust` and stalling the editor, so the automatic
+        // durable save moved to app-background (plus edit-mode exit and
+        // explicit save). Anything else here is the stutter regressing.
+        #expect(!recorder.events.contains { $0.0 == "subtitle_autosave_started" })
+        #expect(model.hasAutosaveEligibleEditChanges)
+
+        // Leaving the foreground is the automatic save point, and it must still
+        // emit the full start/completion timing pair.
+        await model.runInstantDurableAutosave(
+            reason: ContentViewModel.SubtitleAutosaveTrigger.background.rawValue
+        )
+        await waitForViewModelTasks(until: {
+            recorder.events.contains { $0.0 == "subtitle_autosave_completed" }
+        })
+
         let started = recorder.events.filter { $0.0 == "subtitle_autosave_started" }
         let completed = recorder.events.filter { $0.0 == "subtitle_autosave_completed" }
         #expect(started.count == 1)
         #expect(completed.count == 1)
+        #expect(
+            started.first?.1["reason"]
+                == .string(ContentViewModel.SubtitleAutosaveTrigger.background.rawValue)
+        )
 
         let startedFields = try #require(started.first?.1)
         let completedFields = try #require(completed.first?.1)

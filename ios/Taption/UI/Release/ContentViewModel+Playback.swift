@@ -3,6 +3,7 @@ import Combine
 import AVFoundation
 import Photos
 import QuartzCore
+import UIKit
 
 struct PlaybackBoundaryNavigationCache {
     let subtitleRevision: Int
@@ -32,6 +33,28 @@ extension ContentViewModel {
 
     func prepareForBackgroundEnergySaving() {
         flushAutosaveBackupIfNeeded()
+        // Owner 2026-07-25: leaving the foreground is now the automatic durable
+        // save point (mid-editing debounce saves are off). The FCPXML project
+        // save measured 55–183 ms on device, but the app can be suspended the
+        // moment this returns, so the write runs under a background-task
+        // assertion — otherwise a suspend mid-write is exactly the lost-project
+        // case this change must not introduce.
+        subtitleAutosaveTask?.cancel()
+        subtitleAutosaveTask = Task { [weak self] in
+            guard let self else { return }
+            var assertionID = UIApplication.shared.beginBackgroundTask(
+                withName: "Taption Project Autosave"
+            )
+            defer {
+                if assertionID != .invalid {
+                    UIApplication.shared.endBackgroundTask(assertionID)
+                    assertionID = .invalid
+                }
+            }
+            await self.runInstantDurableAutosave(
+                reason: SubtitleAutosaveTrigger.background.rawValue
+            )
+        }
         pausePlaybackForEnergySavingIfNeeded(reason: "background")
     }
 

@@ -1,6 +1,31 @@
 import Foundation
 import Combine
 
+/// Owner 2026-07-25: mid-editing debounced durable saves collided with cut
+/// gestures on device (07-25 iPad log: `subtitle_autosave_*`/`fcpxml_project_saved`
+/// rows interleaved with `clip_split`/`clip_adjust`, stutter → full stall), so
+/// automatic durable project saves now run only when the app leaves the
+/// foreground (Home / app switcher), on edit-mode exit and on explicit user
+/// saves. `AISS_SUBTITLE_AUTOSAVE_DEBOUNCE=1` restores the legacy mid-editing
+/// debounce lane for A/B comparison.
+nonisolated enum SubtitleAutosaveDebouncePolicy {
+    nonisolated static let defaultUsesMidEditingDebounce = false
+
+    nonisolated static let usesMidEditingDebounce: Bool = {
+        guard let rawValue = getenv("AISS_SUBTITLE_AUTOSAVE_DEBOUNCE") else {
+            return defaultUsesMidEditingDebounce
+        }
+        switch String(cString: rawValue).lowercased() {
+        case "1", "true", "yes", "on":
+            return true
+        case "0", "false", "no", "off":
+            return false
+        default:
+            return defaultUsesMidEditingDebounce
+        }
+    }()
+}
+
 // MARK: - Subtitle Autosave & Recovery Extension
 extension ContentViewModel {
     /// Autosave is a document-durability action, not workspace persistence.
@@ -21,6 +46,10 @@ extension ContentViewModel {
     func scheduleAutosaveBackupIfNeeded() {
         subtitleAutosaveTask?.cancel()
         subtitleAutosaveTask = nil
+
+        // Owner 2026-07-25: no durable saves while the user is still editing;
+        // durability moves to app-background, edit-mode exit and explicit save.
+        guard SubtitleAutosaveDebouncePolicy.usesMidEditingDebounce else { return }
 
         guard !previewMode,
               !isSubtitleEditingSessionActive,

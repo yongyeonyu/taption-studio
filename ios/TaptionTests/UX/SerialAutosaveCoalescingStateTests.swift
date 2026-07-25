@@ -2,6 +2,15 @@ import Testing
 @testable import Taption
 
 struct SerialAutosaveCoalescingStateTests {
+    /// Owner 2026-07-25: mid-editing debounced durable saves collided with cut
+    /// gestures on device (07-25 iPad log: `subtitle_autosave_*` interleaved with
+    /// `clip_split`/`clip_adjust`, stutter → full stall). Automatic durable saves
+    /// now happen when the app leaves the foreground, not while editing.
+    @Test func midEditingDebounceIsOffByDefault() {
+        #expect(!SubtitleAutosaveDebouncePolicy.defaultUsesMidEditingDebounce)
+        #expect(!SubtitleAutosaveDebouncePolicy.usesMidEditingDebounce)
+    }
+
     @Test func FirstRequestRunsImmediately() {
         var state = SerialAutosaveCoalescingState()
         let request = state.requestSave()
