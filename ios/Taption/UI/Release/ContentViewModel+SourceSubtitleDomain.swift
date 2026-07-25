@@ -180,9 +180,6 @@ extension ContentViewModel {
                     sourceKey: key
                 )
                 installedDomain = true
-                // The display is a pure projection; a hydrated domain must
-                // reach the screen now, not on the next edit.
-                _ = reprojectSourceSubtitles(reason: "source_domain_hydrated")
                 logAutomation(
                     "project_source_subtitle_asset_restored",
                     fields: [
@@ -482,7 +479,6 @@ extension ContentViewModel {
             incoming: incoming
         )
         let installOutcome = nleSourceSubtitleStore.promote(merged, for: key)
-        _ = reprojectSourceSubtitles(reason: "imported_file_merged")
         // Phase-1 store API gap: `promote` cannot replace entries when coverage
         // does not grow. The creation-time ingest (empty store) never hits
         // this; a re-import whose ranges are already fully covered does, and is
@@ -580,7 +576,6 @@ extension ContentViewModel {
             return
         }
         let installOutcome = nleSourceSubtitleStore.promote(merged, for: key)
-        _ = reprojectSourceSubtitles(reason: "auto_caption_promoted")
         logAutomation(
             "source_subtitle_auto_caption_promoted",
             fields: [
