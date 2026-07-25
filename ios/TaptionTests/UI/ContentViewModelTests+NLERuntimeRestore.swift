@@ -178,12 +178,25 @@ extension ContentViewModelTests {
                 && fields["reason"] == .string("unit_project_open_player_first")
         })
 
+        // `ProjectOpenWaveformGatePolicy` holds this reload on purpose: it polls the
+        // player for up to `maximumWaitNanoseconds`, sleeps
+        // `postPlayerReadySettleNanoseconds` once the player is ready, then requires
+        // `interactionIdleSettleNanoseconds` of continuous idle. The earliest release
+        // is therefore 2.25s and the ceiling is the sum of all three, both above the
+        // default 80-attempt (2.0s) budget this wait used to expire on. Size the wait
+        // from the policy so tightening the owner's launch grace cannot silently
+        // reintroduce the same expiry.
         #expect(await waitForAutomationEvent(
             recorder,
             matching: { event, fields in
                 event == "nle_multisource_waveform_reload_requested"
                     && fields["reason"] == .string("unit_project_open_player_first")
-            }
+            },
+            attempts: automationEventAttempts(
+                coveringNanoseconds: ProjectOpenWaveformGatePolicy.maximumWaitNanoseconds
+                    + ProjectOpenWaveformGatePolicy.postPlayerReadySettleNanoseconds
+                    + ProjectOpenWaveformGatePolicy.interactionIdleSettleNanoseconds
+            )
         ))
         #expect(recorder.events.contains { event, fields in
             event == "nle_multisource_waveform_background_gate_released"
