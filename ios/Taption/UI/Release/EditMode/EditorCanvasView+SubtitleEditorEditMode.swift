@@ -375,17 +375,41 @@ extension EditorCanvasView {
                 keepsSoftwareKeyboardOverride: false
             )
         case .enterEditing:
-            // The editing gate is zoom-dependent; bail BEFORE pausing or
-            // creating a gap subtitle so a blocked pencil press has no side
-            // effects (review finding: low zoom paused + inserted silently).
+            // Owner 2026-07-25: the pencil and F2 enter edit mode at every
+            // zoom level. A zoom below the editable window first zooms to the
+            // editable detail window (the device-probe preparation) and then
+            // re-runs this same toggle on the settled layout, so the entry
+            // side effects (pause, gap subtitle) still only run once the gate
+            // is open.
             guard allowsSubtitleTimelineEditingAtCurrentZoom else {
+                let duration = videoState.duration > 0
+                    ? videoState.duration
+                    : Double(max(timelineTotalFrames, 1)) / max(videoState.normalizedFPS, 0.001)
+                timelineZoomState.setVisibleDuration(
+                    seconds: editorInterfaceSettings.zoomWindowDurationSeconds,
+                    totalDuration: duration,
+                    probeSource: "edit_mode_toggle.\(source)"
+                )
                 logEditorInteractionTrace(
                     action: "edit_mode_toggle",
-                    phase: "blocked_zoom_gate",
+                    phase: "editable_zoom_prepared",
                     source: source,
                     fields: ["input_scene": .string(editorInputScene.rawValue)],
                     flush: true
                 )
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.30) {
+                    guard allowsSubtitleTimelineEditingAtCurrentZoom else {
+                        logEditorInteractionTrace(
+                            action: "edit_mode_toggle",
+                            phase: "blocked_zoom_gate_after_preparation",
+                            source: source,
+                            fields: ["input_scene": .string(editorInputScene.rawValue)],
+                            flush: true
+                        )
+                        return
+                    }
+                    handleEditModeTogglePressed(source: source)
+                }
                 return
             }
             // A new, deliberate pencil/F2 entry is the only point allowed to

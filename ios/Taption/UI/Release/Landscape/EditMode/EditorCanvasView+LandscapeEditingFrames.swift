@@ -401,8 +401,9 @@ extension EditorCanvasView {
                     EditorStatusEventCenter.post(toggleMessage)
                     presentCenterToast(toggleMessage)
                 },
-                isEditActionEnabled: (isVideoLoaded || !editorSubtitles.isEmpty)
-                    && allowsSubtitleTimelineEditingAtCurrentZoom,
+                // Owner 2026-07-25: the pencil stays enabled at every zoom; a
+                // below-window zoom auto-prepares the editable window on entry.
+                isEditActionEnabled: isVideoLoaded || !editorSubtitles.isEmpty,
                 isEditModeActive: editorMode.activeEditingSession != nil,
                 onToggleEditMode: {
                     handleEditModeTogglePressed(source: "landscape_transport_pencil")
