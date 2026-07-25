@@ -1,8 +1,45 @@
-# Taption 01.05.02 (534)
+# Taption 01.05.03 (535)
 
-- Release app version: `01.05.02`
-- Document version: `01.05.02-ios`
-- App build number: `534`
+- Release app version: `01.05.03`
+- Document version: `01.05.03-ios`
+- App build number: `535`
+
+## Clip length editing without a waveform re-decode
+
+- Stores waveform peaks against Photos-backed media, which previously could
+  not produce a source identity at all: identity resolved only through a file
+  URL, and a Photos clip's address is a `ph://` identifier. Projects opened
+  from their bundle in 98 ms and then discarded that on the first trim,
+  re-decoding for roughly 33 seconds on every clip adjustment.
+- Photos identity is the asset's local identifier plus media frame count,
+  duration and normalized frame rate, so a different asset, length or frame
+  rate falls back to extraction rather than reusing another source's peaks.
+- Widens two downstream gates that would still have rejected the reuse: the
+  peak-count check compared a count derived from the decoded composition
+  against a frame-exact timeline duration, which disagree by a frame or two by
+  construction, and the retime check treated one frame of that same accounting
+  as a speed change.
+- Records peak count, duration, clip counts and resolved points per second on
+  the promotion diagnostic so a single device log locates any remaining gap.
+
+## Lengthening a clip to the end of its source
+
+- Dragging a selected clip's edge outward now extends it while source material
+  remains, and stops exactly at the media end. Previously only shortening
+  worked, and lengthening became possible only after shortening within the
+  same gesture.
+- The long-press merge gesture claimed the edge and dropped every later move
+  sample; its release condition accepted inward movement only. Arbitration now
+  yields to trim whenever material remains on that edge, and the merge
+  proposal keeps the gesture only when there is none.
+- Reopening an FCPXML project without an aligned sidecar gave each clip its
+  own span as the media length, so the app believed no material remained.
+  Reconstruction now uses the furthest source out-point proven by sibling
+  clips of the same asset as a floor, and an aligned sidecar still wins.
+- Lengthening ripples following clips and their subtitles the way shortening
+  does, shifting only by the frames actually inserted.
+- Rejected trims now always log a reason and the remaining room; their earlier
+  silence is what made this undiagnosable from device logs.
 
 ## Absolute fixed-center playhead
 
