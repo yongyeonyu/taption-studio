@@ -207,11 +207,11 @@ struct MediaAttachAutoAnalysisTests {
 
     @Test func metadataLoadNoLongerStartsCutBoundaryPrescanOnAttach() throws {
         let source = try Self.sourceText("Taption/UI/Release/ContentViewModel+LoadedMediaSession.swift")
-        let body = try Self.sourceSlice(
-            in: source,
-            from: "func startMetadataLoad(",
-            to: "static func previewAsset("
-        )
+        // `previewAsset` moved to ContentViewModel+MediaOpen.swift, which broke the
+        // old end anchor. `startMetadataLoad` is now the last declaration in this
+        // file, so the body runs to end-of-file — no end anchor to go stale.
+        let start = try #require(source.range(of: "func startMetadataLoad("))
+        let body = String(source[start.lowerBound...])
         // Metadata still applies, but the automatic prescan invocation is gone.
         #expect(body.contains("self.applyVideoMetadata(metadata, sourceName: sourceName)"))
         #expect(!body.contains("startBackgroundCutBoundaryDetectionIfPossible"))

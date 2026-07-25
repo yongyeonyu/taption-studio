@@ -588,10 +588,14 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
             from: "private func handleKeyboardWillHide()",
             to: "private func handleKeyboardWillShow"
         )
+        // `adjustSegmentStart` moved to EditorCanvasView+KeyboardShortcuts.swift,
+        // which silently broke this slice. `handleTabPressed` is the declaration
+        // that now immediately follows `finalizeKeyboardDismissIfNeeded`, so the
+        // slice still covers exactly that one function body.
         let didHideBody = try sourceSlice(
             canvasSource,
             from: "private func finalizeKeyboardDismissIfNeeded()",
-            to: "private func adjustSegmentStart"
+            to: "func handleTabPressed(source: String)"
         )
         let frameBody = try sourceSlice(
             keyboardSource,

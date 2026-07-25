@@ -114,7 +114,15 @@ struct NLEClipBoundaryGhostBoundsTests {
             clipID: "clip_b", edge: .leading, direction: .shorten,
             frameDelta: 10_000, in: clips, timelineFPS: 30, minimumFrameCount: 1
         )
-        #expect(commit?.timelineStartFrame == output.ghostBoundaryFrame)
+        // A leading shorten is a *ripple* trim (see `adjustingClip`, restored by
+        // "fix: restore gapless clip trim interactions"): the clip stays snapped to
+        // its previous boundary and loses the head from its duration, so the start
+        // does not move to the ghost frame and the following clips shift left.
+        // What the ghost and the commit still share is the magnitude, which is the
+        // clamp this suite exists to prove.
+        #expect(commit?.appliedFrameDelta == output.commit?.frameDelta)
+        #expect(commit?.timelineStartFrame == 120) // unchanged — no gap opens
+        #expect(commit?.timelineEndFrame == 121)   // start + minimumFrames
     }
 
     @Test func leadingLengthenGhostMatchesGapCloseDestination() throws {
@@ -178,11 +186,16 @@ struct NLEClipBoundaryGhostBoundsTests {
         #expect(source.contains("@State private var clipTrimGhostPreview: NLEClipTrimGhostPreview?"))
         #expect(source.contains("onClipTrimGhostPreview: { edge, boundaryFrame in"))
         #expect(source.contains("func nleClipTrimGhostOverlay("))
-        // Identical shadow visuals as the KPD-147 arrow ghost.
+        // Shared with the KPD-147 arrow ghost: the destination triangle pin and the
+        // faint white from-marker at the pre-drag boundary.
         #expect(source.contains("PlayheadCutBoundaryGhostPin()"))
-        #expect(source.contains(".opacity(PlayheadCutBoundaryArrowMetrics.ghostOpacity)"))
-        #expect(source.contains("PlayheadCutBoundaryArrowMetrics.ghostLineWidth"))
         #expect(source.contains("Color.white.opacity(PlayheadCutBoundaryArrowMetrics.originMarkerOpacity)"))
+        // The destination line itself no longer reuses the arrow ghost's
+        // opacity/line-width; `nleClipTrimGhostOverlay` now draws the same red
+        // dashed boundary that segment movement uses, spanning the full waveform
+        // band. Pinned here so the redesign cannot silently regress.
+        #expect(source.contains("editorInterfaceSettings.palette.destructiveAccent.opacity(0.98)"))
+        #expect(source.contains("dash: [5, 4]"))
         #expect(source.contains("NLEClipStripVisualStyle.selectedClipBoxStroke"))
     }
 

@@ -4,7 +4,7 @@ import Testing
 struct KeyboardShortcutReferenceTests {
     @Test func catalogCoversEveryHandledShortcutGroup() {
         let sectionIDs = Set(KeyboardShortcutReference.sections.map(\.id))
-        #expect(sectionIDs == ["playback", "navigation", "editing", "markers", "boundary_adjust"])
+        #expect(sectionIDs == Set(KeyboardShortcutCatalogShape.sectionIDs))
     }
 
     @Test func everyEntryHasKeysAndALabel() {
@@ -23,7 +23,9 @@ struct KeyboardShortcutReferenceTests {
     }
 
     @Test func catalogGuardsAgainstAccidentalTruncation() {
-        // Playback(1) + Navigation(4) + Editing(7) + Markers(2) + Boundary(3) = 17.
-        #expect(KeyboardShortcutReference.totalEntryCount == 17)
+        // Derived from the single pinned catalog shape so this guard cannot go
+        // stale on its own the way the hand-copied "= 17" total did when the
+        // clip_editing section landed.
+        #expect(KeyboardShortcutReference.totalEntryCount == KeyboardShortcutCatalogShape.totalEntryCount)
     }
 }

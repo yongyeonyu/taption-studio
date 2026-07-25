@@ -2,6 +2,41 @@ import Foundation
 import Testing
 @testable import Taption
 
+/// The one pinned shape of `KeyboardShortcutReference`: section order plus each
+/// section's entry count.
+///
+/// These guards exist to catch a section or a row silently disappearing, so the
+/// expectation has to be stated outside the catalog — it cannot be derived from
+/// the thing it is guarding. What *can* be fixed is having only one copy of it:
+/// on 2026-07-25 the `clip_editing` section landed and four separate hand-copied
+/// "5 sections / 17 entries" expectations went stale at once. Every catalog guard
+/// in the test target now reads this single table, so the next catalog change is
+/// a one-line update here.
+///
+/// Every section below is backed by real key handling — see
+/// `GlobalKeyboardShortcutView.keyCommands` and its `pressesBegan` routing.
+enum KeyboardShortcutCatalogShape {
+    static let sections: [(id: String, entryCount: Int)] = [
+        ("playback", 1),
+        ("navigation", 4),
+        ("editing", 7),
+        ("markers", 2),
+        // ⌘B split, ⌥[ / ⌥] trim to playhead, ⌘⌥← / ⌘⌥→ move clip.
+        ("clip_editing", 3),
+        ("boundary_adjust", 3)
+    ]
+
+    static var sectionIDs: [String] { sections.map(\.id) }
+
+    static var entryCountsByID: [String: Int] {
+        Dictionary(uniqueKeysWithValues: sections.map { ($0.id, $0.entryCount) })
+    }
+
+    static var totalEntryCount: Int {
+        sections.reduce(0) { $0 + $1.entryCount }
+    }
+}
+
 // Coverage hardening for KeyboardShortcutReference.
 // New file — does not touch the existing KeyboardShortcutReferenceTests.
 @Suite struct KeyboardShortcutReferenceHardeningTests {
@@ -9,7 +44,7 @@ import Testing
     private var sections: [KeyboardShortcutReference.Section] { KeyboardShortcutReference.sections }
 
     @Test func sectionOrderIsStable() {
-        #expect(sections.map(\.id) == ["playback", "navigation", "editing", "markers", "boundary_adjust"])
+        #expect(sections.map(\.id) == KeyboardShortcutCatalogShape.sectionIDs)
     }
 
     @Test func sectionIdentifiersAreUnique() {
@@ -42,13 +77,7 @@ import Testing
 
     @Test func perSectionEntryCountsArePinned() {
         let counts = Dictionary(uniqueKeysWithValues: sections.map { ($0.id, $0.entries.count) })
-        #expect(counts == [
-            "playback": 1,
-            "navigation": 4,
-            "editing": 7,
-            "markers": 2,
-            "boundary_adjust": 3
-        ])
+        #expect(counts == KeyboardShortcutCatalogShape.entryCountsByID)
     }
 
     @Test func modifierBearingEntriesCarryTheirModifiers() {

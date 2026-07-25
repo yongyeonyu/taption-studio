@@ -395,7 +395,7 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable, Sendable {
         case "help-speech-analysis-slide-3":
             return "In Settings › System, Recognition Model Storage shows how much space downloaded models use and lets you delete unused models to free space."
         case "help-speech-analysis-slide-4":
-            return "Video Analysis has VAD, Cut Analysis, and Speaker Recognition tabs. VAD marks speech regions on the waveform, Cut Analysis finds scene-change boundaries, and Speaker Recognition groups subtitle voices into up to three speakers on device and formats short speaker changes as two-line dialogue."
+            return "Video Analysis has VAD, Cut Analysis, and Speaker Recognition tabs. VAD marks speech regions on the waveform, Cut Analysis finds scene-change boundaries, and Speaker Recognition groups subtitle voices into up to three speakers on device. It only labels who is speaking — subtitle timing, text, and line count never change — and a caption already written as two dialogue lines gets a speaker per line."
         case "help-speech-analysis-slide-5":
             return "Cut-analysis precision (−10 to +10) is faster with only strong cuts at low values and finds more cuts at high values. Cut Analysis and Auto Caption use background-compatible processing that does not require GPU permission; force-quitting stops them."
         case "help-speech-analysis-slide-6":

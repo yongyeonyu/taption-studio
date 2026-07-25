@@ -731,9 +731,18 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(segmentBoxSource.contains("var regularStrokePath = Path()"))
         #expect(segmentBoxSource.contains("with: .color(NLEClipStripVisualStyle.inactiveClipWaveformSurface)"))
         #expect(segmentBoxSource.contains("with: .color(NLEClipStripVisualStyle.clipBoxStroke)"))
-        #expect(!segmentBoxSource.contains("selectedFillPath"))
-        #expect(!segmentBoxSource.contains("selectedStrokePath"))
-        #expect(!segmentBoxSource.contains("NLEClipStripVisualStyle.selectedClipBoxStroke"))
+        // The selected clip's highlight lives in this same Canvas as two more
+        // batched paths — see
+        // `fullHeightClipSurfaceOwnsSelectionAndRailOnlyOwnsReorderChrome`, which
+        // is the contract that moved selection rendering here so the filename rail
+        // could stop splitting the waveform into two tinted bands. The old
+        // "no selected* paths" expectations predate that move and asserted the
+        // opposite. What this test still owns is the *primitive count*: four
+        // accumulated paths for the whole strip, never one view per block.
+        #expect(segmentBoxSource.contains("var selectedFillPath = Path()"))
+        #expect(segmentBoxSource.contains("var selectedStrokePath = Path()"))
+        #expect(segmentBoxSource.contains("with: .color(NLEClipStripVisualStyle.selectedClipWaveformSurface)"))
+        #expect(segmentBoxSource.contains("with: .color(NLEClipStripVisualStyle.selectedClipBoxStroke)"))
         #expect(!segmentBoxSource.contains("Color.blue.opacity(0.5)"))
         #expect(!segmentBoxSource.contains("ForEach(blocks)"))
         #expect(!segmentBoxSource.contains("RoundedRectangle("))
@@ -765,9 +774,14 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(waveformSource.contains("let timelineDurationMicros: Int64"))
         #expect(waveformSource.contains("timelineDuration: authoritativeWaveformDuration"))
         #expect(waveformSource.contains("self.timelineTotalFrames = max(1, timelineTotalFrames)"))
-        // The placeholder call moved into the NLE runtime-media split.
-        let runtimeMediaSource = try sourceText("Taption/UI/Release/ContentViewModel+NLERuntimeMedia.swift")
-        #expect(runtimeMediaSource.contains("beginNLEMultisourceWaveformPlaceholder(reason: reason, clipCount: clips.count)"))
+        // The placeholder call now lives in the composition-rebuild split (it was
+        // pinned to ContentViewModel+NLERuntimeMedia.swift and to a one-line call
+        // shape; both changed when the call gained `preservesExistingWaveform:`).
+        let compositionRebuildSource = try sourceText(
+            "Taption/UI/Release/ContentViewModel+NLECompositionRebuild.swift"
+        )
+        #expect(compositionRebuildSource.contains("beginNLEMultisourceWaveformPlaceholder("))
+        #expect(compositionRebuildSource.contains("clipCount: clips.count"))
     }
 
     @Test func waveformFallbackViewportCompensationCancelsParentContentOffset() {

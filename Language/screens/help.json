@@ -704,9 +704,9 @@
     },
     {
       "variable": "help-speech-analysis-slide-4.description",
-      "source": "Video Analysis has VAD, Cut Analysis, and Speaker Recognition tabs. VAD marks speech regions on the waveform, Cut Analysis finds scene-change boundaries, and Speaker Recognition groups subtitle voices into up to three speakers on device and formats short speaker changes as two-line dialogue.",
-      "eng": "Video Analysis has VAD, Cut Analysis, and Speaker Recognition tabs. VAD marks speech regions on the waveform, Cut Analysis finds scene-change boundaries, and Speaker Recognition groups subtitle voices into up to three speakers on device and formats short speaker changes as two-line dialogue.",
-      "kor": "영상 분석에는 VAD, 컷분석, 화자 인식 세 탭이 있습니다. VAD는 말이 있는 구간을 파형 위에 표시하고, 컷분석은 장면 전환 경계를 찾습니다. 화자 인식은 기기 안에서 자막 구간의 목소리를 최대 3명으로 구분하고 화자가 바뀌는 짧은 대화를 2줄 자막으로 정리합니다.",
+      "source": "Video Analysis has VAD, Cut Analysis, and Speaker Recognition tabs. VAD marks speech regions on the waveform, Cut Analysis finds scene-change boundaries, and Speaker Recognition groups subtitle voices into up to three speakers on device. It only labels who is speaking — subtitle timing, text, and line count never change — and a caption already written as two dialogue lines gets a speaker per line.",
+      "eng": "Video Analysis has VAD, Cut Analysis, and Speaker Recognition tabs. VAD marks speech regions on the waveform, Cut Analysis finds scene-change boundaries, and Speaker Recognition groups subtitle voices into up to three speakers on device. It only labels who is speaking — subtitle timing, text, and line count never change — and a caption already written as two dialogue lines gets a speaker per line.",
+      "kor": "영상 분석에는 VAD, 컷분석, 화자 인식 세 탭이 있습니다. VAD는 말이 있는 구간을 파형 위에 표시하고, 컷분석은 장면 전환 경계를 찾습니다. 화자 인식은 기기 안에서 자막 구간의 목소리를 최대 3명으로 구분해 화자만 표시하며, 자막의 시간·텍스트·줄 수는 바꾸지 않습니다. 이미 두 줄 대사로 작성된 자막에는 줄마다 화자를 배정합니다.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

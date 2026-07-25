@@ -171,7 +171,18 @@ struct HelpContentTests {
         #expect(text.contains("클립"))
         #expect(text.contains("컷 경계") || text.contains("삼각 핀"))
         #expect(text.contains("자석") || text.contains("자동 스냅"))
-        #expect(text.contains("선택과 무관"))
+        // `topicText` reads the shipped catalog (Language/screens/help.json →
+        // LanguageCatalog.json); HelpContent's Swift `fallbackTopics` is only used
+        // when that catalog is empty. The shipped copy says the selected clip gets
+        // an emphasized outline, which is what the code actually renders —
+        // `nleClipSegmentBoxes` strokes the selected block with
+        // `NLEClipStripVisualStyle.selectedClipBoxStroke` over
+        // `selectedClipWaveformSurface` (pinned by
+        // `fullHeightClipSurfaceOwnsSelectionAndRailOnlyOwnsReorderChrome`).
+        // The old "선택과 무관" expectation pinned the opposite claim and only ever
+        // matched the dead fallback string.
+        #expect(text.contains("선택 클립"))
+        #expect(text.contains("노란색"))
         #expect(text.contains("불러오는 즉시"))
     }
 
