@@ -106,6 +106,9 @@ struct EditorCanvasView: View {
     let onChangeSubtitleAutoSnapToCut: (Bool) -> Void
     let onResetNLETimelineForFreshVAD: () -> Void
     let onStartSpeakerDiarization: () -> Void
+    /// Owner forget button for remembered speaker voices (화자학습). Defaulted so
+    /// preview and test construction sites stay unchanged.
+    var onResetLearnedSpeakerProfiles: () -> Void = {}
     let onSelectSubtitle: (UUID) -> Void
     let onSelectSubtitleWithPlayhead: (UUID, Int?) -> Void
     let onAssignNextSpeaker: (UUID, Int?, Int?) -> Void

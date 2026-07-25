@@ -709,6 +709,9 @@ struct ContentView: View {
             onStartSpeakerDiarization: {
                 model.startSpeakerDiarization()
             },
+            onResetLearnedSpeakerProfiles: {
+                model.resetLearnedSpeakerVoiceProfiles()
+            },
             onSelectSubtitle: { segmentID in
                 model.selectSubtitle(segmentID)
             },

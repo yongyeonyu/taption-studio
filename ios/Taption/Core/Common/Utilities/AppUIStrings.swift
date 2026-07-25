@@ -118,6 +118,20 @@ enum AppUIStrings {
     static let speakerRecognitionSectionDetail = "Groups voices as Speaker 1, Speaker 2, and Speaker 3. Adjacent speaker turns become two-line dialogue captions."
     static let speakerRecognitionPrivacyDetail = "Runs locally without a downloaded speaker model or cloud upload. It separates voices but does not identify real people."
     static let speakerRecognitionNeedsSubtitlesDetail = "Create or load subtitles first."
+    static let settingsSpeakerRecognitionTitle = "Speaker Recognition"
+    static let settingsSpeakerRecognitionDetail = "Let Video Analysis group voices into speakers on this device. Off runs no speaker analysis at all."
+    static let speakerRecognitionDisabledDetail = "Turn Speaker Recognition on in Settings to run it."
+    static let speakerRecognitionDisabledMessage = "Speaker recognition is turned off in Settings."
+    static let settingsSpeakerLearningTitle = "Speaker Learning"
+    static let settingsSpeakerLearningDetail = "Remember each speaker's voice on this device so the same person keeps the same speaker number in later analyses. Nothing is uploaded."
+    static let settingsSpeakerLearningResetTitle = "Forget"
+    static let speakerLearningResetMessage = "Remembered speaker voices were deleted."
+    static func speakerLearningResetFailedMessage(_ reason: String) -> String {
+        let trimmed = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty
+            ? "Remembered speaker voices could not be deleted."
+            : "Remembered speaker voices could not be deleted: \(trimmed)"
+    }
     static let speakerRecognitionStartButtonTitle = "Start Speaker Recognition"
     static let speakerRecognitionAnalyzingTitle = "Recognizing Speakers…"
     static let speakerRecognitionStartedMessage = "Speaker recognition started."
@@ -461,6 +475,7 @@ enum AppUIStrings {
     static let subtitleStyleSpeakerAvatarLibraryTitle = "More Avatars"
     static let subtitleStyleSpeakerAvatarLibraryDetail = "Pick built-in favorites or imported images for this speaker."
     static let subtitleStyleSpeakerAvatarBuiltInTitle = "Built-in"
+    static let subtitleStyleSpeakerAvatarEmojiTitle = "Emoji"
     static let subtitleStyleSpeakerAvatarMenTitle = "Men"
     static let subtitleStyleSpeakerAvatarWomenTitle = "Women"
     static let subtitleStyleSpeakerAvatarCharactersTitle = "Characters"

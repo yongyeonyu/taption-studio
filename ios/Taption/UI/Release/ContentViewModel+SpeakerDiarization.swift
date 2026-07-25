@@ -2,9 +2,61 @@
 import Foundation
 
 extension ContentViewModel {
+    /// The owner's Settings gate. Every diarization entry point funnels through
+    /// `startSpeakerDiarization()`, so checking it first is what makes the off
+    /// state cost exactly zero: no audio decode, no detached task, no
+    /// continued-analysis registration and no speaker attribute on any subtitle.
+    var isSpeakerRecognitionEnabled: Bool {
+        editorInterfaceSettings.speakerRecognitionEnabled
+    }
+
+    /// 화자학습. Off means the store is never read and never written, so the run
+    /// produces exactly the same assignments it did before the feature existed.
+    var isSpeakerLearningEnabled: Bool {
+        editorInterfaceSettings.resolvedSpeakerLearningEnabled
+    }
+
+    /// Owner-facing forget button for remembered voices.
+    @discardableResult
+    func resetLearnedSpeakerVoiceProfiles() -> Bool {
+        do {
+            try SpeakerVoiceProfileStore.shared.reset()
+            statusMessage = AppUIStrings.speakerLearningResetMessage
+            logAutomation(
+                "speaker_learning_reset",
+                fields: ["status": .string("ok")]
+            )
+            return true
+        } catch {
+            statusMessage = AppUIStrings.speakerLearningResetFailedMessage(
+                error.localizedDescription
+            )
+            logAutomation(
+                "speaker_learning_reset",
+                fields: [
+                    "error": .string(String(reflecting: error)),
+                    "status": .string("failed")
+                ]
+            )
+            return false
+        }
+    }
+
     @discardableResult
     func startSpeakerDiarization() -> Bool {
         guard speakerDiarizationTask == nil else { return true }
+        guard isSpeakerRecognitionEnabled else {
+            statusMessage = AppUIStrings.speakerRecognitionDisabledMessage
+            logAutomation(
+                "speaker_diarization_skipped",
+                fields: [
+                    "status": .string("disabled_in_settings"),
+                    "setting": .string("speaker_recognition_enabled"),
+                    "engine_started": .bool(false)
+                ]
+            )
+            return false
+        }
         let sourceSubtitles = speakerDiarizationSourceSubtitles()
         guard !sourceSubtitles.isEmpty else {
             statusMessage = AppUIStrings.speakerRecognitionNeedsSubtitlesMessage
@@ -28,6 +80,12 @@ extension ContentViewModel {
         let totalFrames = videoState.totalFrames
         let duration = videoState.durationFrameTime
         let sourceName = resolvedAsset.sourceName
+        // Read the remembered voices once, on the gate, so the off state performs
+        // no profile I/O at all.
+        let learningEnabled = isSpeakerLearningEnabled
+        let learnedProfiles = learningEnabled
+            ? SpeakerVoiceProfileStore.shared.loadLibrary()
+            : .empty
         speakerDiarizationRequestID = requestID
         speakerDiarizationProgress = 0
         statusMessage = AppUIStrings.speakerRecognitionStartedMessage
@@ -51,6 +109,8 @@ extension ContentViewModel {
                 "external_model": .bool(false),
                 "cloud_upload": .bool(false),
                 "maximum_speakers": .int(OnDeviceSpeakerDiarizer.maximumSpeakerCount),
+                "speaker_learning_enabled": .bool(learningEnabled),
+                "learned_profile_count": .int(learnedProfiles.profiles.count),
                 "status": .string("running")
             ]
         )
@@ -58,7 +118,8 @@ extension ContentViewModel {
         let request = SpeakerDiarizationAssetRequest(
             asset: resolvedAsset.asset,
             duration: duration,
-            subtitles: sourceSubtitles
+            subtitles: sourceSubtitles,
+            learnedProfiles: learnedProfiles
         )
         let owner = WeakSpeakerDiarizationOwner(self)
         speakerDiarizationTask = Task.detached(priority: .userInitiated) {
@@ -82,6 +143,7 @@ extension ContentViewModel {
                 let result = try await OnDeviceSpeakerDiarizer.analyze(
                     audio: audio,
                     subtitles: request.subtitles,
+                    learnedProfiles: request.learnedProfiles,
                     onProgress: { fraction in
                         Task { @MainActor in
                             guard let model = owner.value,
@@ -198,6 +260,39 @@ extension ContentViewModel {
         }
     }
 
+    /// Merges this run's voices into the remembered library. Failure is reported
+    /// but never fails the analysis: a memory that cannot be written is a lost
+    /// convenience, not a lost result.
+    private func persistLearnedSpeakerVoiceProfiles(
+        from result: SpeakerDiarizationAnalysisResult
+    ) {
+        guard isSpeakerLearningEnabled,
+              !result.learnedObservations.isEmpty else { return }
+        let store = SpeakerVoiceProfileStore.shared
+        let merged = store.loadLibrary().merging(result.learnedObservations)
+        do {
+            try store.saveLibrary(merged)
+            logAutomation(
+                "speaker_learning_updated",
+                fields: [
+                    "observed_speaker_count": .int(result.learnedObservations.count),
+                    "stored_profile_count": .int(merged.profiles.count),
+                    "reidentified_speaker_count": .int(result.reidentifiedSpeakerCount),
+                    "on_device_only": .bool(true),
+                    "status": .string("ok")
+                ]
+            )
+        } catch {
+            logAutomation(
+                "speaker_learning_updated",
+                fields: [
+                    "error": .string(String(reflecting: error)),
+                    "status": .string("failed")
+                ]
+            )
+        }
+    }
+
     private func applySpeakerDiarizationResult(
         _ result: SpeakerDiarizationAnalysisResult,
         sourceName: String,
@@ -208,6 +303,9 @@ extension ContentViewModel {
             assignments: result.assignments,
             to: before
         )
+        // The analysis ran either way, so the voices it heard are worth
+        // remembering even when the subtitles happen to be unchanged.
+        persistLearnedSpeakerVoiceProfiles(from: result)
         guard assembly.subtitles != before else {
             speakerDiarizationTask = nil
             speakerDiarizationRequestID = nil
@@ -283,6 +381,7 @@ private nonisolated struct SpeakerDiarizationAssetRequest: @unchecked Sendable {
     let asset: AVAsset
     let duration: TimeInterval
     let subtitles: [SubtitleSegment]
+    let learnedProfiles: SpeakerVoiceProfileLibrary
 }
 
 private nonisolated final class WeakSpeakerDiarizationOwner: @unchecked Sendable {

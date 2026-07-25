@@ -16,6 +16,29 @@ nonisolated struct SpeakerDiarizationAnalysisResult: Equatable, Sendable {
     let speakerCount: Int
     let clusterScore: Double
     let analyzedSegmentCount: Int
+    /// Raw acoustic centroid per assigned speaker, ready to be merged into
+    /// `SpeakerVoiceProfileLibrary`. Always produced; the caller decides whether
+    /// the owner's 화자학습 gate allows persisting it.
+    let learnedObservations: [String: SpeakerVoiceObservation]
+    /// How many speakers this run recovered from remembered profiles rather than
+    /// from in-video subtitle anchors or first-appearance order.
+    let reidentifiedSpeakerCount: Int
+
+    init(
+        assignments: [SpeakerDiarizationAssignment],
+        speakerCount: Int,
+        clusterScore: Double,
+        analyzedSegmentCount: Int,
+        learnedObservations: [String: SpeakerVoiceObservation] = [:],
+        reidentifiedSpeakerCount: Int = 0
+    ) {
+        self.assignments = assignments
+        self.speakerCount = speakerCount
+        self.clusterScore = clusterScore
+        self.analyzedSegmentCount = analyzedSegmentCount
+        self.learnedObservations = learnedObservations
+        self.reidentifiedSpeakerCount = reidentifiedSpeakerCount
+    }
 }
 
 nonisolated struct SpeakerDiarizationSubtitleAssemblyResult: Equatable, Sendable {
@@ -49,6 +72,32 @@ nonisolated enum SpeakerDiarizationError: LocalizedError, Equatable, Sendable {
 
 /// Deterministic acoustic feature extraction and clustering.
 ///
+/// License record (paid, closed-source app — GPL/AGPL/LGPL are out of bounds):
+/// this engine is first-party Taption code. It links no third-party diarization
+/// library and downloads no model weights, so it carries no third-party
+/// attribution, source-disclosure or relinking obligation at all. AISS was used
+/// as a behaviour reference (window/hop geometry, longest-overlap assignment)
+/// only; no AISS code or model was copied.
+///
+/// Evaluated alternative, kept out on purpose so the decision is not re-litigated
+/// silently — FluidAudio (checked 2026-07-25):
+///  - SDK code: Apache-2.0, https://github.com/FluidInference/FluidAudio/blob/main/LICENSE
+///  - CoreML weights: CC-BY-4.0, ungated,
+///    https://huggingface.co/FluidInference/speaker-diarization-coreml
+///  - upstream weights: `pyannote/speaker-diarization-community-1`, CC-BY-4.0 but
+///    access-gated behind a "share your contact information" click-through,
+///    https://huggingface.co/pyannote/speaker-diarization-community-1
+/// Neither layer is copyleft, so adoption is not license-blocked, but it would add
+/// a CC-BY attribution duty in-app plus the upstream click-through terms and a
+/// model download. Adopting it is an owner decision, not an implementation detail.
+///
+/// Device resource policy: nothing runs unless the owner's Settings gate is on and
+/// the run is started explicitly from `영상 분석`. The run is one detached
+/// user-initiated task that decodes the analysis audio once, yields cooperatively
+/// and honours cancellation at every stage, registers with
+/// `ContinuedAnalysisTaskCoordinator` so background/expiration is reported like the
+/// other long analyses, and caps clustering at `maximumSpeakerCount` speakers.
+///
 /// The 100 ms frame signature combines energy-independent waveform shape,
 /// spectral-slope proxies and normalized autocorrelation at human pitch lags.
 /// AISS-compatible 1.5 second windows reuse those frames at a 0.5 second hop,
@@ -61,6 +110,10 @@ nonisolated enum OnDeviceSpeakerDiarizer {
     static let analysisWindowSeconds: TimeInterval = 1.5
     static let analysisWindowHopSeconds: TimeInterval = 0.5
     static let minimumAcceptedClusterScore = 0.18
+    /// Cosine floor for accepting a remembered voice as this cluster's speaker.
+    /// Standardization centres each run on its own mean, so a correct match sits
+    /// near +1 and a wrong one near -1; this sits in the gap.
+    static let minimumReidentificationSimilarity = 0.55
 
     private struct TimedFeatureVector {
         let start: TimeInterval
@@ -72,6 +125,7 @@ nonisolated enum OnDeviceSpeakerDiarizer {
         audio: SpeakerDiarizationAudio,
         subtitles: [SubtitleSegment],
         maximumSpeakers: Int = maximumSpeakerCount,
+        learnedProfiles: SpeakerVoiceProfileLibrary = .empty,
         onProgress: (@Sendable (Double) -> Void)? = nil
     ) async throws -> SpeakerDiarizationAnalysisResult {
         let candidates = subtitles
@@ -113,17 +167,28 @@ nonisolated enum OnDeviceSpeakerDiarizer {
             return singleSpeakerResult(for: candidates)
         }
 
-        let normalized = standardizedUnitVectors(windows.map(\.vector))
+        let rawVectors = windows.map(\.vector)
+        let statistics = standardizationStatistics(rawVectors)
+        let normalized = standardizedUnitVectors(rawVectors)
         let cluster = bestCluster(
             vectors: normalized,
             maximumSpeakers: min(maximumSpeakerCount, max(1, maximumSpeakers))
         )
         var labels = smooth(labels: cluster.labels)
         labels = stableFirstAppearanceLabels(labels)
+        let clusterCentroids = rawCentroidsByLabel(windows: windows, labels: labels)
+        // Remembered voices only fill labels the in-video subtitle anchors did not
+        // claim: an assignment the owner already made outranks anything learned.
+        let learnedIDByLabel = reidentifiedSpeakerIDByLabel(
+            clusterCentroids: clusterCentroids,
+            statistics: statistics,
+            profiles: learnedProfiles
+        )
         let speakerIDByLabel = anchoredSpeakerIDMapping(
             windows: windows,
             labels: labels,
-            subtitles: candidates
+            subtitles: candidates,
+            learnedSpeakerIDByLabel: learnedIDByLabel
         )
         let assignments = candidates.map { segment in
             let label = speakerLabel(
@@ -139,12 +204,23 @@ nonisolated enum OnDeviceSpeakerDiarizer {
             )
         }
         let speakerCount = max(1, Set(assignments.map(\.speakerID)).count)
+        let assignedSpeakerIDs = Set(assignments.map(\.speakerID))
+        let observations = learnedObservations(
+            clusterCentroids: clusterCentroids,
+            speakerIDByLabel: speakerIDByLabel,
+            assignedSpeakerIDs: assignedSpeakerIDs
+        )
+        let reidentifiedCount = learnedIDByLabel
+            .filter { speakerIDByLabel[$0.key] == $0.value }
+            .count
         onProgress?(1)
         return SpeakerDiarizationAnalysisResult(
             assignments: assignments,
             speakerCount: speakerCount,
             clusterScore: cluster.score,
-            analyzedSegmentCount: assignments.count
+            analyzedSegmentCount: assignments.count,
+            learnedObservations: observations,
+            reidentifiedSpeakerCount: reidentifiedCount
         )
     }
 
@@ -384,10 +460,132 @@ nonisolated enum OnDeviceSpeakerDiarizer {
         }).map { labels[$0] } ?? 0
     }
 
+    /// Raw (pre-standardization) mean vector and window count per cluster label.
+    /// Raw is deliberate: it is the only representation that stays meaningful
+    /// after this run's statistics are gone. See `SpeakerVoiceProfileLibrary`.
+    private static func rawCentroidsByLabel(
+        windows: [TimedFeatureVector],
+        labels: [Int]
+    ) -> [Int: SpeakerVoiceObservation] {
+        guard windows.count == labels.count else { return [:] }
+        var sums: [Int: [Double]] = [:]
+        var counts: [Int: Int] = [:]
+        for (index, window) in windows.enumerated() {
+            let label = labels[index]
+            guard !window.vector.isEmpty else { continue }
+            if var running = sums[label] {
+                guard running.count == window.vector.count else { continue }
+                for dimension in running.indices { running[dimension] += window.vector[dimension] }
+                sums[label] = running
+                counts[label, default: 0] += 1
+            } else {
+                sums[label] = window.vector
+                counts[label] = 1
+            }
+        }
+        var centroids: [Int: SpeakerVoiceObservation] = [:]
+        for (label, sum) in sums {
+            let count = counts[label] ?? 0
+            guard count > 0 else { continue }
+            centroids[label] = SpeakerVoiceObservation(
+                centroid: sum.map { $0 / Double(count) },
+                windowCount: count
+            )
+        }
+        return centroids
+    }
+
+    /// Matches this run's clusters against remembered voices.
+    ///
+    /// Both sides go through the identical transform — raw centroid, then this
+    /// run's standardization, then unit length — so the cosine is computed inside
+    /// one space. Greedy descending similarity keeps the pairing one-to-one, and
+    /// `minimumReidentificationSimilarity` means an unfamiliar voice stays
+    /// unmatched instead of stealing a remembered speaker's number.
+    private static func reidentifiedSpeakerIDByLabel(
+        clusterCentroids: [Int: SpeakerVoiceObservation],
+        statistics: StandardizationStatistics?,
+        profiles: SpeakerVoiceProfileLibrary
+    ) -> [Int: Int] {
+        guard let statistics, !clusterCentroids.isEmpty else { return [:] }
+        let candidates = profiles.matchableProfiles(dimension: statistics.dimension)
+        guard !candidates.isEmpty else { return [:] }
+
+        var scored: [(label: Int, speakerID: Int, similarity: Double)] = []
+        for (label, observation) in clusterCentroids {
+            guard let liveVector = standardizedUnitVector(
+                observation.centroid,
+                statistics: statistics
+            ) else { continue }
+            for profile in candidates {
+                guard let speakerID = Int(profile.speakerID),
+                      (0..<maximumSpeakerCount).contains(speakerID),
+                      let rememberedVector = standardizedUnitVector(
+                          profile.centroid,
+                          statistics: statistics
+                      ) else { continue }
+                let similarity = cosineSimilarity(liveVector, rememberedVector)
+                guard similarity >= minimumReidentificationSimilarity else { continue }
+                scored.append((label, speakerID, similarity))
+            }
+        }
+
+        let ranked = scored.sorted {
+            if $0.similarity != $1.similarity { return $0.similarity > $1.similarity }
+            if $0.label != $1.label { return $0.label < $1.label }
+            return $0.speakerID < $1.speakerID
+        }
+        var mapping: [Int: Int] = [:]
+        var usedSpeakerIDs: Set<Int> = []
+        for entry in ranked
+        where mapping[entry.label] == nil && !usedSpeakerIDs.contains(entry.speakerID) {
+            mapping[entry.label] = entry.speakerID
+            usedSpeakerIDs.insert(entry.speakerID)
+        }
+        return mapping
+    }
+
+    private static func learnedObservations(
+        clusterCentroids: [Int: SpeakerVoiceObservation],
+        speakerIDByLabel: [Int: Int],
+        assignedSpeakerIDs: Set<String>
+    ) -> [String: SpeakerVoiceObservation] {
+        var observations: [String: SpeakerVoiceObservation] = [:]
+        for (label, observation) in clusterCentroids.sorted(by: { $0.key < $1.key }) {
+            let speakerID = String(format: "%02d", speakerIDByLabel[label] ?? label)
+            // Only remember voices that actually reached a subtitle, so a cluster
+            // covering pure background audio never becomes a "speaker".
+            guard assignedSpeakerIDs.contains(speakerID),
+                  observation.isUsable else { continue }
+            if let existing = observations[speakerID],
+               existing.windowCount >= observation.windowCount {
+                continue
+            }
+            observations[speakerID] = observation
+        }
+        return observations
+    }
+
+    private static func cosineSimilarity(_ left: [Double], _ right: [Double]) -> Double {
+        guard left.count == right.count, !left.isEmpty else { return -1 }
+        var dot = 0.0
+        var leftNorm = 0.0
+        var rightNorm = 0.0
+        for index in left.indices {
+            dot += left[index] * right[index]
+            leftNorm += left[index] * left[index]
+            rightNorm += right[index] * right[index]
+        }
+        let denominator = sqrt(leftNorm * rightNorm)
+        guard denominator > 0.000_000_1 else { return -1 }
+        return dot / denominator
+    }
+
     private static func anchoredSpeakerIDMapping(
         windows: [TimedFeatureVector],
         labels: [Int],
-        subtitles: [SubtitleSegment]
+        subtitles: [SubtitleSegment],
+        learnedSpeakerIDByLabel: [Int: Int] = [:]
     ) -> [Int: Int] {
         guard windows.count == labels.count else { return [:] }
         var overlapByPair: [LabelSpeakerPair: TimeInterval] = [:]
@@ -420,6 +618,17 @@ nonisolated enum OnDeviceSpeakerDiarizer {
             usedSpeakerIDs.insert(pair.speakerID)
         }
 
+        // Priority order, strongest first: an existing in-video speaker assignment,
+        // then a remembered voice (화자학습), then first-appearance order. Without
+        // stored profiles the middle step is empty and this behaves exactly as
+        // before.
+        for label in labels where mapping[label] == nil {
+            guard let learned = learnedSpeakerIDByLabel[label],
+                  !usedSpeakerIDs.contains(learned) else { continue }
+            mapping[label] = learned
+            usedSpeakerIDs.insert(learned)
+        }
+
         var remainingSpeakerIDs = (0..<maximumSpeakerCount).filter {
             !usedSpeakerIDs.contains($0)
         }
@@ -438,11 +647,25 @@ nonisolated enum OnDeviceSpeakerDiarizer {
         let speakerID: Int
     }
 
-    private static func standardizedUnitVectors(_ vectors: [[Double]]) -> [[Double]] {
-        guard let first = vectors.first, !first.isEmpty else { return vectors }
+    /// The per-run centering/scaling that `standardizedUnitVectors` applies.
+    ///
+    /// Exposed so speaker learning can push a *stored* raw centroid through the
+    /// exact same transform as this run's vectors. Comparing a remembered voice
+    /// to a live cluster is only meaningful inside one shared space, and this run
+    /// defines that space.
+    private struct StandardizationStatistics {
+        let dimension: Int
+        let means: [Double]
+        let deviations: [Double]
+    }
+
+    private static func standardizationStatistics(
+        _ vectors: [[Double]]
+    ) -> StandardizationStatistics? {
+        guard let first = vectors.first, !first.isEmpty else { return nil }
         let dimension = first.count
         let compatible = vectors.filter { $0.count == dimension }
-        guard !compatible.isEmpty else { return [] }
+        guard !compatible.isEmpty else { return nil }
         var means = Array(repeating: 0.0, count: dimension)
         for vector in compatible {
             for index in 0..<dimension { means[index] += vector[index] }
@@ -458,16 +681,34 @@ nonisolated enum OnDeviceSpeakerDiarizer {
         for index in 0..<dimension {
             deviations[index] = max(0.000_1, sqrt(deviations[index] / Double(compatible.count)))
         }
-        return compatible.map { vector in
-            var normalized = (0..<dimension).map {
-                (vector[$0] - means[$0]) / deviations[$0]
-            }
-            let norm = sqrt(normalized.reduce(0) { $0 + $1 * $1 })
-            if norm > 0.000_001 {
-                for index in normalized.indices { normalized[index] /= norm }
-            }
-            return normalized
+        return StandardizationStatistics(
+            dimension: dimension,
+            means: means,
+            deviations: deviations
+        )
+    }
+
+    private static func standardizedUnitVector(
+        _ vector: [Double],
+        statistics: StandardizationStatistics
+    ) -> [Double]? {
+        guard vector.count == statistics.dimension else { return nil }
+        var normalized = (0..<statistics.dimension).map {
+            (vector[$0] - statistics.means[$0]) / statistics.deviations[$0]
         }
+        let norm = sqrt(normalized.reduce(0) { $0 + $1 * $1 })
+        if norm > 0.000_001 {
+            for index in normalized.indices { normalized[index] /= norm }
+        }
+        return normalized
+    }
+
+    private static func standardizedUnitVectors(_ vectors: [[Double]]) -> [[Double]] {
+        guard let first = vectors.first, !first.isEmpty else { return vectors }
+        guard let statistics = standardizationStatistics(vectors) else { return [] }
+        return vectors
+            .filter { $0.count == statistics.dimension }
+            .compactMap { standardizedUnitVector($0, statistics: statistics) }
     }
 
     private struct ClusterResult {

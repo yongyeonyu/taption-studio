@@ -804,6 +804,19 @@
       "zho": "N/A"
     },
     {
+      "variable": "subtitleStyleSpeakerAvatarEmojiTitle",
+      "source": "Emoji",
+      "eng": "Emoji",
+      "kor": "이모지",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "subtitleStyleSpeakerAvatarFavoriteTitle",
       "source": "Favorite",
       "eng": "Favorite",

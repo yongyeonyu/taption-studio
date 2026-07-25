@@ -34,6 +34,18 @@ struct SpeakerBuiltInAvatar: Identifiable, Equatable, Sendable {
     }
 }
 
+/// An emoji speaker badge. Unlike `SpeakerBuiltInAvatar` there is no PNG behind
+/// it — the token *is* the emoji, and `SpeakerAvatarBadgeView` already renders it
+/// through its accent-tinted circle + `Text` path. Crop mode does not apply.
+struct SpeakerEmojiAvatar: Identifiable, Equatable, Sendable {
+    /// Also the storage token, so an emoji round-trips through
+    /// `SubtitleStyleSettings.speakerImage` with no encoding step.
+    let id: String
+    let displayName: String
+
+    nonisolated var token: String { id }
+}
+
 struct SpeakerAvatarAsset: Identifiable, Codable, Equatable, Sendable {
     let id: String
     let filename: String
@@ -236,12 +248,37 @@ enum SpeakerAvatarLibraryStoreError: LocalizedError {
 }
 
 enum SpeakerAvatarCatalog {
-    nonisolated private static let legacyBuiltInTokens: [String] = [
-        "👤", "🎙️", "🎧", "🧑", "👩", "👨", "🦊", "🦁", "🐼", "🐱", "🤖", "🌟",
+    /// Owner instruction 6 (화자 이모지): these were already accepted by
+    /// `isBuiltInToken` and already rendered by `SpeakerAvatarBadgeView`, but no
+    /// picker ever listed them, so there was no way to choose one. They are now a
+    /// first-class library category. Keep this list and `legacyBuiltInTokens` in
+    /// lockstep — the picker offers what validation accepts because validation is
+    /// built from this list, not a parallel copy.
+    nonisolated static let emojiAvatars: [SpeakerEmojiAvatar] = [
+        SpeakerEmojiAvatar(id: "👤", displayName: "Person"),
+        SpeakerEmojiAvatar(id: "🎙️", displayName: "Studio Mic"),
+        SpeakerEmojiAvatar(id: "🎧", displayName: "Headphones"),
+        SpeakerEmojiAvatar(id: "🧑", displayName: "Adult"),
+        SpeakerEmojiAvatar(id: "👩", displayName: "Woman"),
+        SpeakerEmojiAvatar(id: "👨", displayName: "Man"),
+        SpeakerEmojiAvatar(id: "🦊", displayName: "Fox"),
+        SpeakerEmojiAvatar(id: "🦁", displayName: "Lion"),
+        SpeakerEmojiAvatar(id: "🐼", displayName: "Panda"),
+        SpeakerEmojiAvatar(id: "🐱", displayName: "Cat"),
+        SpeakerEmojiAvatar(id: "🤖", displayName: "Robot"),
+        SpeakerEmojiAvatar(id: "🌟", displayName: "Star")
+    ]
+
+    nonisolated static let emojiTokens: [String] = emojiAvatars.map(\.token)
+
+    nonisolated private static let legacySymbolTokens: [String] = [
         "person.fill", "person.circle.fill", "person.2.fill", "person.crop.square.fill",
         "mic.fill", "music.mic", "waveform", "star.fill", "sparkles", "megaphone.fill",
         "theatermasks.fill", "moon.stars.fill", "camera.macro"
     ]
+
+    nonisolated private static let legacyBuiltInTokens: [String] =
+        emojiTokens + legacySymbolTokens
 
     nonisolated static let builtInAvatars: [SpeakerBuiltInAvatar] = [
         SpeakerBuiltInAvatar(id: "male_01_square", displayName: "Male 01", category: .male, aspectRatio: 1.0, renderStyle: .flat),
@@ -319,6 +356,14 @@ enum SpeakerAvatarCatalog {
         builtInAvatars.first(where: { $0.token == token })
     }
 
+    nonisolated static func emojiAvatar(for token: String) -> SpeakerEmojiAvatar? {
+        emojiAvatars.first(where: { $0.token == token })
+    }
+
+    nonisolated static func isEmojiToken(_ token: String) -> Bool {
+        emojiAvatar(for: token) != nil
+    }
+
     nonisolated static func builtInAvatars(in category: SpeakerAvatarCategory) -> [SpeakerBuiltInAvatar] {
         builtInAvatars.filter { $0.category == category }
     }
@@ -328,7 +373,7 @@ enum SpeakerAvatarCatalog {
     }
 
     nonisolated static func displayName(for token: String) -> String? {
-        builtInAvatar(for: token)?.displayName
+        builtInAvatar(for: token)?.displayName ?? emojiAvatar(for: token)?.displayName
     }
 
     nonisolated static func imageURL(for token: String) -> URL? {

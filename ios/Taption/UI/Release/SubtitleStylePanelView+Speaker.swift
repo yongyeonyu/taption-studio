@@ -369,6 +369,15 @@ extension SubtitleStylePopupView {
                         speakerIndex: speakerIndex
                     )
 
+                    // Owner instruction 6: emoji badges were renderable and
+                    // storable all along but had no selection path. They lead the
+                    // library because they need no import and no crop choice.
+                    avatarLibrarySection(
+                        title: uiText(AppUIStrings.subtitleStyleSpeakerAvatarEmojiTitle),
+                        tokens: SpeakerAvatarCatalog.emojiTokens,
+                        speakerIndex: speakerIndex
+                    )
+
                     avatarLibrarySection(
                         title: uiText(AppUIStrings.subtitleStyleSpeakerAvatarMenTitle),
                         tokens: SpeakerAvatarCatalog.builtInAvatars(in: .male).map(\.token),

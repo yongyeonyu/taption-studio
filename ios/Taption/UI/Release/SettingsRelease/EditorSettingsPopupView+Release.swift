@@ -733,6 +733,8 @@ extension EditorSettingsPopupView {
             waveformFloorRow
             waveformHeightRow
             vadSettingsSection
+            speakerRecognitionToggle
+            speakerLearningToggle
             voiceSettingsCompactSection
         }
      }

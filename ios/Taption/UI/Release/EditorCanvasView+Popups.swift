@@ -1056,6 +1056,7 @@ extension EditorCanvasView {
                     temporaryWorkspaceUsage: temporaryWorkspaceUsage,
                     whisperModelStorageSummary: whisperModelStorageSummary,
                     onDeleteUnusedWhisperModels: onDeleteUnusedWhisperModels,
+                    onResetLearnedSpeakerProfiles: onResetLearnedSpeakerProfiles,
                     waveformSpeechRegionLoadState: waveformSpeechRegionLoadState,
                     initialCategory: editorSettingsInitialCategory,
                     onChange: onApplyEditorInterfaceSettings,
@@ -1169,6 +1170,7 @@ extension EditorCanvasView {
                         !$0.isGap
                             && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                     },
+                    isSpeakerRecognitionEnabled: editorInterfaceSettings.speakerRecognitionEnabled,
                     speakerDiarizationProgress: speakerDiarizationProgress,
                     onApply: { settings, startFresh in
                         onApplyEditorInterfaceSettings(settings)

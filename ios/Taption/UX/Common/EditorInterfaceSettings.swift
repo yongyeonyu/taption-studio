@@ -98,6 +98,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         case subtitleTimeDisplayFormat
         case specialButtonPlacements
         case specialButtonKeyBindings
+        case speakerRecognitionEnabled
+        case speakerLearningEnabled
     }
 
     static let displayedTextSizeBaselineOffset = 2
@@ -140,6 +142,14 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     static let defaultWaveformVADPresetLevel = WaveformVADSensitivitySettings.defaultPresetLevel
     static let defaultSpecialButtonPlacements: [SpecialButtonCatalog] = SpecialButtonCatalog.defaultPlacements
     static let defaultSpecialButtonKeyBindings: [SpecialButtonKeyBinding] = []
+    /// Owner gate for `영상 분석` speaker recognition. Off is the zero-cost
+    /// state: the diarization engine is never started, no analysis audio is
+    /// decoded and no subtitle carries a generated speaker attribute.
+    static let defaultSpeakerRecognitionEnabled = false
+    /// Owner gate for 화자학습. Off means speaker recognition still works but
+    /// remembers nothing: no voice profile is read, written or matched, so the
+    /// engine keeps its per-video-only behaviour.
+    static let defaultSpeakerLearningEnabled = false
 
     var invertsTrackpadDirection = true
     var whiteModeEnabled: Bool { accentTheme.prefersLightAppearance }
@@ -173,6 +183,14 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     var subtitleTimeDisplayFormat: SubtitleTimeDisplayFormat = .clock
     var specialButtonPlacements: [SpecialButtonCatalog] = defaultSpecialButtonPlacements
     var specialButtonKeyBindings: [SpecialButtonKeyBinding] = defaultSpecialButtonKeyBindings
+    var speakerRecognitionEnabled = defaultSpeakerRecognitionEnabled
+    var speakerLearningEnabled = defaultSpeakerLearningEnabled
+
+    /// 화자학습 only means anything while recognition itself can run, so callers
+    /// should read this rather than the raw bit.
+    var resolvedSpeakerLearningEnabled: Bool {
+        speakerRecognitionEnabled && speakerLearningEnabled
+    }
 
     /// Owner B2 cascade: the end time is only meaningful when the start time is
     /// also shown ("끝 단독 불가"), so callers should read this rather than the
@@ -320,7 +338,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     }
 
     var normalized: EditorInterfaceSettings {
-        EditorInterfaceSettings(
+        var normalized = EditorInterfaceSettings(
             rawInvertsTrackpadDirection: invertsTrackpadDirection,
             rawTrackpadHorizontalSensitivityStep: Self.clampedTrackpadHorizontalSensitivityStep(trackpadHorizontalSensitivityStep),
             rawTextSizeStep: min(max(textSizeStep, Self.minimumTextSizeStep), Self.maximumTextSizeStep),
@@ -353,6 +371,12 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawSpecialButtonKeyBindings: specialButtonKeyBindings,
             rawAccentTheme: accentTheme
         )
+        // Speaker recognition is a plain on/off gate with nothing to clamp, so
+        // it rides alongside the positional normalizer instead of widening that
+        // initializer's signature for every existing call site.
+        normalized.speakerRecognitionEnabled = speakerRecognitionEnabled
+        normalized.speakerLearningEnabled = speakerLearningEnabled
+        return normalized
     }
 
     var textScaleFactor: CGFloat {
@@ -596,6 +620,18 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         return copy.normalized
     }
 
+    func updatingSpeakerRecognitionEnabled(_ enabled: Bool) -> EditorInterfaceSettings {
+        var copy = self
+        copy.speakerRecognitionEnabled = enabled
+        return copy.normalized
+    }
+
+    func updatingSpeakerLearningEnabled(_ enabled: Bool) -> EditorInterfaceSettings {
+        var copy = self
+        copy.speakerLearningEnabled = enabled
+        return copy.normalized
+    }
+
     func updatingWaveformVADEnabled(_ enabled: Bool) -> EditorInterfaceSettings {
         var copy = self
         copy.waveformVADEnabled = enabled
@@ -696,8 +732,19 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         let specialButtonPlacements = try container.decodeIfPresent([SpecialButtonCatalog].self, forKey: .specialButtonPlacements) ?? Self.defaultSpecialButtonPlacements
         let specialButtonKeyBindings = try container.decodeIfPresent([SpecialButtonKeyBinding].self, forKey: .specialButtonKeyBindings) ?? Self.defaultSpecialButtonKeyBindings
         let accentTheme = try container.decodeIfPresent(EditorAccentTheme.self, forKey: .accentTheme) ?? .blue
+        // Settings written before the speaker-recognition gate shipped have no
+        // key here; they decode to the off default, so an upgrade never starts
+        // diarization behind the owner's back.
+        let speakerRecognitionEnabled = try container.decodeIfPresent(
+            Bool.self,
+            forKey: .speakerRecognitionEnabled
+        ) ?? Self.defaultSpeakerRecognitionEnabled
+        let speakerLearningEnabled = try container.decodeIfPresent(
+            Bool.self,
+            forKey: .speakerLearningEnabled
+        ) ?? Self.defaultSpeakerLearningEnabled
 
-        self = EditorInterfaceSettings(
+        var decoded = EditorInterfaceSettings(
             rawInvertsTrackpadDirection: invertsTrackpadDirection,
             rawTrackpadHorizontalSensitivityStep: trackpadHorizontalSensitivityStep,
             rawTextSizeStep: min(max(textSizeStep, Self.minimumTextSizeStep), Self.maximumTextSizeStep),
@@ -730,6 +777,9 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawSpecialButtonKeyBindings: specialButtonKeyBindings,
             rawAccentTheme: accentTheme
         )
+        decoded.speakerRecognitionEnabled = speakerRecognitionEnabled
+        decoded.speakerLearningEnabled = speakerLearningEnabled
+        self = decoded
     }
 
     func encode(to encoder: Encoder) throws {
@@ -766,6 +816,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         try container.encode(normalized.subtitleTimeDisplayFormat, forKey: .subtitleTimeDisplayFormat)
         try container.encode(normalized.specialButtonPlacements, forKey: .specialButtonPlacements)
         try container.encode(normalized.specialButtonKeyBindings, forKey: .specialButtonKeyBindings)
+        try container.encode(normalized.speakerRecognitionEnabled, forKey: .speakerRecognitionEnabled)
+        try container.encode(normalized.speakerLearningEnabled, forKey: .speakerLearningEnabled)
     }
 
     /// Deduplicates the rail placement (a button appears at most once) and caps

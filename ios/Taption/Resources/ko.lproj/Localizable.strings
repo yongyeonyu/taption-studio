@@ -96,6 +96,12 @@
 "Zero" = "처음";
 "smallTrackLabel" = "작게";
 "Small" = "작게";
+"speakerLearningResetFailedMessageVariant1" = "기억된 화자 목소리를 삭제하지 못했습니다.";
+"Remembered speaker voices could not be deleted." = "기억된 화자 목소리를 삭제하지 못했습니다.";
+"speakerLearningResetFailedMessageVariant2" = "기억된 화자 목소리를 삭제하지 못했습니다: {value1}";
+"Remembered speaker voices could not be deleted: {value1}" = "기억된 화자 목소리를 삭제하지 못했습니다: {value1}";
+"speakerLearningResetMessage" = "기억된 화자 목소리를 삭제했습니다.";
+"Remembered speaker voices were deleted." = "기억된 화자 목소리를 삭제했습니다.";
 "speakerMenuTitle" = "화자";
 "menu.speaker" = "화자";
 "Speaker" = "화자";
@@ -712,6 +718,16 @@
 "Auto-trim only silence gaps longer than this threshold." = "이 기준보다 긴 무음 구간만 자동으로 잘라냅니다.";
 "settingsSilenceRemovalThresholdTitle" = "무음 제거";
 "Silence Removal" = "무음 제거";
+"settingsSpeakerLearningDetail" = "화자별 목소리를 기기에 기억해 다음 분석에서도 같은 사람이 같은 화자 번호를 유지하도록 합니다. 업로드는 하지 않습니다.";
+"Remember each speaker's voice on this device so the same person keeps the same speaker number in later analyses. Nothing is uploaded." = "화자별 목소리를 기기에 기억해 다음 분석에서도 같은 사람이 같은 화자 번호를 유지하도록 합니다. 업로드는 하지 않습니다.";
+"settingsSpeakerLearningResetTitle" = "초기화";
+"Forget" = "초기화";
+"settingsSpeakerLearningTitle" = "화자 학습";
+"Speaker Learning" = "화자 학습";
+"settingsSpeakerRecognitionDetail" = "영상 분석이 기기에서 목소리를 화자별로 구분하도록 합니다. 끄면 화자 분석을 전혀 실행하지 않습니다.";
+"Let Video Analysis group voices into speakers on this device. Off runs no speaker analysis at all." = "영상 분석이 기기에서 목소리를 화자별로 구분하도록 합니다. 끄면 화자 분석을 전혀 실행하지 않습니다.";
+"settingsSpeakerRecognitionTitle" = "화자 인식";
+"Speaker Recognition" = "화자 인식";
 "settingsSubtitleEndTimeDetail" = "자막 편집 행마다 종료 시간을 표시합니다. 시작 시간이 표시된 경우에만 사용할 수 있습니다.";
 "Show the end time on each subtitle editor row. Only available while the start time is shown." = "자막 편집 행마다 종료 시간을 표시합니다. 시작 시간이 표시된 경우에만 사용할 수 있습니다.";
 "settingsSubtitleEndTimeTitle" = "자막 종료 시간 표시";
@@ -937,6 +953,8 @@
 "subtitleStyleSpeakerAvatarCropTitle" = "모양";
 "Shape" = "모양";
 "subtitleStyleSpeakerAvatarDoneTitle" = "완료";
+"subtitleStyleSpeakerAvatarEmojiTitle" = "이모지";
+"Emoji" = "이모지";
 "subtitleStyleSpeakerAvatarFavoriteTitle" = "즐겨찾기 추가";
 "Favorite" = "즐겨찾기 추가";
 "subtitleStyleSpeakerAvatarFavoritesTitle" = "즐겨찾기";
@@ -1199,7 +1217,6 @@
 "videoAnalysisPopupSubtitle" = "음성, 컷, 화자 분석을 한곳에서 실행합니다.";
 "Run speech, cut, and speaker analysis in one place." = "음성, 컷, 화자 분석을 한곳에서 실행합니다.";
 "videoAnalysisSpeakerTabTitle" = "화자 인식";
-"Speaker Recognition" = "화자 인식";
 "videoCanvasActualTitle" = "실제";
 "Actual" = "실제";
 "videoCanvasAdjustTitle" = "조정";
@@ -1376,6 +1393,10 @@
 "Subtitle Auto Snap" = "자막 자동 스냅";
 "speakerRecognitionAnalyzingTitle" = "화자 인식 중…";
 "Recognizing Speakers…" = "화자 인식 중…";
+"speakerRecognitionDisabledDetail" = "설정에서 화자 인식을 켜야 실행할 수 있습니다.";
+"Turn Speaker Recognition on in Settings to run it." = "설정에서 화자 인식을 켜야 실행할 수 있습니다.";
+"speakerRecognitionDisabledMessage" = "화자 인식이 설정에서 꺼져 있습니다.";
+"Speaker recognition is turned off in Settings." = "화자 인식이 설정에서 꺼져 있습니다.";
 "speakerRecognitionNeedsSubtitlesDetail" = "먼저 자막을 만들거나 불러오세요.";
 "Create or load subtitles first." = "먼저 자막을 만들거나 불러오세요.";
 "speakerRecognitionPrivacyDetail" = "화자 모델 다운로드나 클라우드 업로드 없이 기기에서 실행됩니다. 목소리를 구분하지만 실제 인물을 식별하지는 않습니다.";

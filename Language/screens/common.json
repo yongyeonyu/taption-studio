@@ -1710,6 +1710,47 @@
       "zho": "N/A"
     },
     {
+      "variable": "speakerLearningResetFailedMessageVariant1",
+      "source": "Remembered speaker voices could not be deleted.",
+      "eng": "Remembered speaker voices could not be deleted.",
+      "kor": "기억된 화자 목소리를 삭제하지 못했습니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "template": true
+    },
+    {
+      "variable": "speakerLearningResetFailedMessageVariant2",
+      "source": "Remembered speaker voices could not be deleted: {value1}",
+      "eng": "Remembered speaker voices could not be deleted: {value1}",
+      "kor": "기억된 화자 목소리를 삭제하지 못했습니다: {value1}",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "template": true
+    },
+    {
+      "variable": "speakerLearningResetMessage",
+      "source": "Remembered speaker voices were deleted.",
+      "eng": "Remembered speaker voices were deleted.",
+      "kor": "기억된 화자 목소리를 삭제했습니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "speakerMenuTitle",
       "source": "Speaker",
       "eng": "Speaker",

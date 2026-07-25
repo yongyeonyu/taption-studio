@@ -21,6 +21,9 @@ struct WaveformVADRunPopupView: View {
     let subtitleAutoSnapEnabled: Bool
     let clipAnalysisProgress: Double?
     let canStartSpeakerRecognition: Bool
+    /// Owner Settings gate. When off the tab stays visible and explains where to
+    /// turn it on, but the run button cannot start the engine.
+    let isSpeakerRecognitionEnabled: Bool
     let speakerDiarizationProgress: Double?
     /// Apply settings without starting (owner: Apply / Start 분리).
     let onApply: (EditorInterfaceSettings, Bool) -> Void
@@ -49,6 +52,7 @@ struct WaveformVADRunPopupView: View {
         subtitleAutoSnapEnabled: Bool = true,
         clipAnalysisProgress: Double? = nil,
         canStartSpeakerRecognition: Bool = false,
+        isSpeakerRecognitionEnabled: Bool = EditorInterfaceSettings.defaultSpeakerRecognitionEnabled,
         speakerDiarizationProgress: Double? = nil,
         onApply: @escaping (EditorInterfaceSettings, Bool) -> Void = { _, _ in },
         onStart: @escaping (EditorInterfaceSettings, Bool) -> Void,
@@ -68,6 +72,7 @@ struct WaveformVADRunPopupView: View {
         self.subtitleAutoSnapEnabled = subtitleAutoSnapEnabled
         self.clipAnalysisProgress = clipAnalysisProgress
         self.canStartSpeakerRecognition = canStartSpeakerRecognition
+        self.isSpeakerRecognitionEnabled = isSpeakerRecognitionEnabled
         self.speakerDiarizationProgress = speakerDiarizationProgress
         self.onApply = onApply
         self.onStart = onStart
@@ -90,6 +95,14 @@ struct WaveformVADRunPopupView: View {
     private var isAnalyzing: Bool { clipAnalysisProgress != nil }
 
     private var canStartVAD: Bool { !isLoading }
+
+    /// Single source of truth for the speaker run button so the enabled state
+    /// and the tap guard can never disagree.
+    private var canRunSpeakerRecognition: Bool {
+        isSpeakerRecognitionEnabled
+            && canStartSpeakerRecognition
+            && speakerDiarizationProgress == nil
+    }
 
     private var appliedSettings: EditorInterfaceSettings {
         var copy = settings
@@ -433,7 +446,13 @@ struct WaveformVADRunPopupView: View {
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
-                if !canStartSpeakerRecognition {
+                if !isSpeakerRecognitionEnabled {
+                    Text(uiText(AppUIStrings.speakerRecognitionDisabledDetail))
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(editorInterfaceSettings.palette.accentWarning)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("text.video_analysis.speaker_recognition.disabled")
+                } else if !canStartSpeakerRecognition {
                     Text(uiText(AppUIStrings.speakerRecognitionNeedsSubtitlesDetail))
                         .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(editorInterfaceSettings.palette.accentWarning)
@@ -454,10 +473,9 @@ struct WaveformVADRunPopupView: View {
                         : uiText(AppUIStrings.speakerRecognitionAnalyzingTitle),
                     accessibilityID: "button.video_analysis.speaker_recognition",
                     isProminent: true,
-                    isEnabled: canStartSpeakerRecognition && speakerDiarizationProgress == nil
+                    isEnabled: canRunSpeakerRecognition
                 ) {
-                    guard canStartSpeakerRecognition,
-                          speakerDiarizationProgress == nil else { return }
+                    guard canRunSpeakerRecognition else { return }
                     onStartSpeakerRecognition()
                 }
             }

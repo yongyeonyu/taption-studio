@@ -239,6 +239,12 @@
 "Zero" = "Zero";
 "smallTrackLabel" = "Small";
 "Small" = "Small";
+"speakerLearningResetFailedMessageVariant1" = "Remembered speaker voices could not be deleted.";
+"Remembered speaker voices could not be deleted." = "Remembered speaker voices could not be deleted.";
+"speakerLearningResetFailedMessageVariant2" = "Remembered speaker voices could not be deleted: {value1}";
+"Remembered speaker voices could not be deleted: {value1}" = "Remembered speaker voices could not be deleted: {value1}";
+"speakerLearningResetMessage" = "Remembered speaker voices were deleted.";
+"Remembered speaker voices were deleted." = "Remembered speaker voices were deleted.";
 "speakerMenuTitle" = "Speaker";
 "menu.speaker" = "Speaker";
 "Speaker" = "Speaker";
@@ -1101,6 +1107,16 @@
 "Auto-trim only silence gaps longer than this threshold." = "Auto-trim only silence gaps longer than this threshold.";
 "settingsSilenceRemovalThresholdTitle" = "Silence Removal";
 "Silence Removal" = "Silence Removal";
+"settingsSpeakerLearningDetail" = "Remember each speaker's voice on this device so the same person keeps the same speaker number in later analyses. Nothing is uploaded.";
+"Remember each speaker's voice on this device so the same person keeps the same speaker number in later analyses. Nothing is uploaded." = "Remember each speaker's voice on this device so the same person keeps the same speaker number in later analyses. Nothing is uploaded.";
+"settingsSpeakerLearningResetTitle" = "Forget";
+"Forget" = "Forget";
+"settingsSpeakerLearningTitle" = "Speaker Learning";
+"Speaker Learning" = "Speaker Learning";
+"settingsSpeakerRecognitionDetail" = "Let Video Analysis group voices into speakers on this device. Off runs no speaker analysis at all.";
+"Let Video Analysis group voices into speakers on this device. Off runs no speaker analysis at all." = "Let Video Analysis group voices into speakers on this device. Off runs no speaker analysis at all.";
+"settingsSpeakerRecognitionTitle" = "Speaker Recognition";
+"Speaker Recognition" = "Speaker Recognition";
 "settingsSubtitleEndTimeDetail" = "Show the end time on each subtitle editor row. Only available while the start time is shown.";
 "Show the end time on each subtitle editor row. Only available while the start time is shown." = "Show the end time on each subtitle editor row. Only available while the start time is shown.";
 "settingsSubtitleEndTimeTitle" = "Show Subtitle End Time";
@@ -1366,6 +1382,8 @@
 "subtitleStyleSpeakerAvatarCropTitle" = "Shape";
 "Shape" = "Shape";
 "subtitleStyleSpeakerAvatarDoneTitle" = "Done";
+"subtitleStyleSpeakerAvatarEmojiTitle" = "Emoji";
+"Emoji" = "Emoji";
 "subtitleStyleSpeakerAvatarFavoriteTitle" = "Favorite";
 "Favorite" = "Favorite";
 "subtitleStyleSpeakerAvatarFavoritesTitle" = "Favorites";
@@ -1930,7 +1948,6 @@
 "videoAnalysisPopupSubtitle" = "Run speech, cut, and speaker analysis in one place.";
 "Run speech, cut, and speaker analysis in one place." = "Run speech, cut, and speaker analysis in one place.";
 "videoAnalysisSpeakerTabTitle" = "Speaker Recognition";
-"Speaker Recognition" = "Speaker Recognition";
 "videoCanvasActualTitle" = "Actual";
 "Actual" = "Actual";
 "videoCanvasAdjustTitle" = "Adjust";
@@ -2119,6 +2136,10 @@
 "Speaker recognition cancelled." = "Speaker recognition cancelled.";
 "speakerRecognitionCompletedMessage" = "Speaker recognition completed: {value1} speakers, {value2} two-line dialogue captions.";
 "Speaker recognition completed: {value1} speakers, {value2} two-line dialogue captions." = "Speaker recognition completed: {value1} speakers, {value2} two-line dialogue captions.";
+"speakerRecognitionDisabledDetail" = "Turn Speaker Recognition on in Settings to run it.";
+"Turn Speaker Recognition on in Settings to run it." = "Turn Speaker Recognition on in Settings to run it.";
+"speakerRecognitionDisabledMessage" = "Speaker recognition is turned off in Settings.";
+"Speaker recognition is turned off in Settings." = "Speaker recognition is turned off in Settings.";
 "speakerRecognitionFailedMessageVariant1" = "Speaker recognition failed.";
 "Speaker recognition failed." = "Speaker recognition failed.";
 "speakerRecognitionFailedMessageVariant2" = "Speaker recognition failed: {value1}";

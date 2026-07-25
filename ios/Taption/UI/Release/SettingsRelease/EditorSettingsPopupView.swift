@@ -69,6 +69,9 @@ struct EditorSettingsPopupView: View {
         unusedModelIDs: []
     )
     var onDeleteUnusedWhisperModels: () -> Void = {}
+    /// Owner forget button for 화자학습. Defaulted so existing call sites that do
+    /// not surface the action keep compiling.
+    var onResetLearnedSpeakerProfiles: () -> Void = {}
     let waveformSpeechRegionLoadState: WaveformSpeechRegionLoadState
     let initialCategory: SettingsCategory
     let onChange: (EditorInterfaceSettings) -> Void
