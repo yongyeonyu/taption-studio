@@ -84,13 +84,13 @@
   publish count independently.
 - Build-560 physical-iPad A/B waited for all 162,488 cached waveform peaks
   before each drag. At the requested exact 50% scale, forward/return
-  touch-to-visual p95 was 1.925/1.821 ms and the corresponding maxima were
-  7.048/3.316 ms. Both p95 values passed the 4.167 ms processing budget and
+  touch-to-visual p95 was 1.933/1.924 ms and the corresponding maxima were
+  7.349/2.815 ms. Both p95 values passed the 4.167 ms processing budget and
   every 50% sample stayed below one 8.333 ms physical display frame.
 - The same 50% drags changed the touch-indicator path from 33/36 SwiftUI
   publishes in the clean build-559 control to 0/0 in build 560, while the
-  retained `CAShapeLayer` handled 42/44 position updates. Callback work stayed
-  in budget; the 116–232 ms gaps between some callbacks reflect the physical
+  retained `CAShapeLayer` handled 39/42 position updates. Callback work stayed
+  in budget; the 119–169 ms gaps between some callbacks reflect the physical
   XCUI driver's sparse event-delivery cadence and are not counted as app
   processing time. No pending re-entry, render-packet rebuild or snap-index
   lookup occurred during either drag.
