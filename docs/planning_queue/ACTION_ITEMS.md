@@ -5,11 +5,6 @@ proof and logs in Git or `ios/Reports/`.
 
 ## P0 — editor correctness and responsiveness
 
-### Project open, media restore and playback
-
-- Playback must render video and advance the exact project frame continuously
-  while the complete playhead remains fixed at the horizontal center.
-
 ### Single-track NLE clip editing
 
 - Selecting a clip exposes trim arrows. Moving an arrow changes that clip edge
