@@ -605,6 +605,44 @@ struct TimelineZoomStateTests {
         ) == 6_712.5)
     }
 
+    @Test func stoppedContentLayoutUsesCommittedFrameOnFirstReleaseRender() {
+        #expect(TimelinePlaybackContentLayoutFramePolicy.legacyFallbackFrame(
+            localMaterializationFrame: 6_700,
+            committedFrame: 7_194,
+            isActuallyPlaying: false,
+            isScrubbing: false,
+            isMovementVisualActive: false,
+            isInteractionActive: false
+        ) == 7_194)
+    }
+
+    @Test func activeMovementContentLayoutKeepsRetainedLocalAnchor() {
+        #expect(TimelinePlaybackContentLayoutFramePolicy.legacyFallbackFrame(
+            localMaterializationFrame: 6_700,
+            committedFrame: 5_591,
+            isActuallyPlaying: false,
+            isScrubbing: true,
+            isMovementVisualActive: false,
+            isInteractionActive: false
+        ) == 6_700)
+        #expect(TimelinePlaybackContentLayoutFramePolicy.legacyFallbackFrame(
+            localMaterializationFrame: 6_700,
+            committedFrame: 5_591,
+            isActuallyPlaying: false,
+            isScrubbing: false,
+            isMovementVisualActive: true,
+            isInteractionActive: false
+        ) == 6_700)
+        #expect(TimelinePlaybackContentLayoutFramePolicy.legacyFallbackFrame(
+            localMaterializationFrame: 6_700,
+            committedFrame: 5_591,
+            isActuallyPlaying: false,
+            isScrubbing: false,
+            isMovementVisualActive: false,
+            isInteractionActive: true
+        ) == 6_700)
+    }
+
     @Test func overscanWindowPrecomputesThreeViewportsAroundVisible() {
         // 100..<200 visible on a 1000-frame timeline: one viewport of overscan on
         // each side (span 100) → retained 0? no, 100-100=0..300.

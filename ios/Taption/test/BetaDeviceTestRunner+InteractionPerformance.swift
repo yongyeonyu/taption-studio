@@ -1568,7 +1568,37 @@ extension ContentViewModel {
                 bypassesVADSnapping: true,
                 usesGlobalCanvasOverviewSeekThrottle: true
             )
-            try? await Task.sleep(nanoseconds: 8_333_334)
+            let subtitlePresentationSetupExpectedOffsetX = TimelineViewportLayout.make(
+                viewportWidth: viewportWidth,
+                currentFrame: lowerFrame,
+                totalFrames: totalFrames,
+                zoomState: TimelineZoomState(scale: observedZoomScale),
+                displayScale: UIScreen.main.scale
+            ).contentOffsetX
+            let subtitlePresentationSetupTolerancePX =
+                1 / max(1, UIScreen.main.scale)
+            let subtitlePresentationSetupStarted =
+                ProcessInfo.processInfo.systemUptime
+            let subtitlePresentationSetupDeadline =
+                subtitlePresentationSetupStarted + 0.25
+            var subtitlePresentationSetupSnapshot =
+                TimelineRetainedContentPresentationProbe.shared.snapshot(
+                    surfaceRole: "subtitle_frame_track"
+                )
+            while (
+                subtitlePresentationSetupSnapshot.sampleCount == 0
+                    || abs(
+                        subtitlePresentationSetupSnapshot.appliedOffsetX
+                            - subtitlePresentationSetupExpectedOffsetX
+                    ) > subtitlePresentationSetupTolerancePX
+            ),
+            ProcessInfo.processInfo.systemUptime < subtitlePresentationSetupDeadline {
+                try? await Task.sleep(nanoseconds: 1_000_000)
+                subtitlePresentationSetupSnapshot =
+                    TimelineRetainedContentPresentationProbe.shared.snapshot(
+                        surfaceRole: "subtitle_frame_track"
+                    )
+            }
 
             editingLatencyVideoStatePublishCount = 0
             editingLatencyMidScrubVideoStatePublishCount = 0
@@ -1597,6 +1627,19 @@ extension ContentViewModel {
                 TimelineRetainedContentPresentationProbe.shared.snapshot(
                     surfaceRole: "subtitle_frame_track"
                 )
+            let subtitlePresentationSetupElapsedMS = max(
+                0,
+                ProcessInfo.processInfo.systemUptime
+                    - subtitlePresentationSetupStarted
+            ) * 1_000
+            let subtitlePresentationSetupOffsetErrorPX = abs(
+                retainedSubtitlePresentationBefore.appliedOffsetX
+                    - subtitlePresentationSetupExpectedOffsetX
+            )
+            let subtitlePresentationSetupSettled =
+                retainedSubtitlePresentationBefore.sampleCount > 0
+                && subtitlePresentationSetupOffsetErrorPX
+                    <= subtitlePresentationSetupTolerancePX
 
             var requestWallSamplesMS: [Double] = []
             requestWallSamplesMS.reserveCapacity(tickCount)
@@ -1676,6 +1719,10 @@ extension ContentViewModel {
             // presentation interval, but that is not a dropped drag frame.
             // Measure that random-access handoff separately and await it so it
             // cannot leak into the following zoom lane.
+            let retainedSubtitlePresentationBeforeRelease =
+                TimelineRetainedContentPresentationProbe.shared.snapshot(
+                    surfaceRole: "subtitle_frame_track"
+                )
             let tierB = probe.stop()
             let releaseSeekStarted = ProcessInfo.processInfo.systemUptime
             let releaseSeekCompleted: Bool = await withCheckedContinuation { continuation in
@@ -1696,35 +1743,75 @@ extension ContentViewModel {
                 ProcessInfo.processInfo.systemUptime - releaseSeekStarted
             ) * 1_000
             let releaseFrameMatched = videoState.currentFrame == releaseTargetFrame
-            let retainedSubtitlePresentationAfter =
+            let retainedSubtitlePresentationAfterRelease =
                 TimelineRetainedContentPresentationProbe.shared.snapshot(
                     surfaceRole: "subtitle_frame_track"
                 )
             let retainedSubtitlePresentationSampleDelta =
-                retainedSubtitlePresentationAfter.sampleCount
+                retainedSubtitlePresentationBeforeRelease.sampleCount
                     >= retainedSubtitlePresentationBefore.sampleCount
-                ? retainedSubtitlePresentationAfter.sampleCount
+                ? retainedSubtitlePresentationBeforeRelease.sampleCount
                     - retainedSubtitlePresentationBefore.sampleCount
                 : 0
             let retainedSubtitlePresentationReverseDelta =
-                retainedSubtitlePresentationAfter.reverseDirectionCount
+                retainedSubtitlePresentationBeforeRelease.reverseDirectionCount
                     >= retainedSubtitlePresentationBefore.reverseDirectionCount
-                ? retainedSubtitlePresentationAfter.reverseDirectionCount
+                ? retainedSubtitlePresentationBeforeRelease.reverseDirectionCount
                     - retainedSubtitlePresentationBefore.reverseDirectionCount
                 : 0
             let retainedSubtitlePresentationMismatchDelta =
-                retainedSubtitlePresentationAfter.layerMismatchCount
+                retainedSubtitlePresentationBeforeRelease.layerMismatchCount
                     >= retainedSubtitlePresentationBefore.layerMismatchCount
-                ? retainedSubtitlePresentationAfter.layerMismatchCount
+                ? retainedSubtitlePresentationBeforeRelease.layerMismatchCount
                     - retainedSubtitlePresentationBefore.layerMismatchCount
                 : 0
             let retainedSubtitlePresentationOffsetDelta = abs(
-                retainedSubtitlePresentationAfter.appliedOffsetX
+                retainedSubtitlePresentationBeforeRelease.appliedOffsetX
                     - retainedSubtitlePresentationBefore.appliedOffsetX
             )
+            let retainedSubtitleReleaseSampleDelta =
+                retainedSubtitlePresentationAfterRelease.sampleCount
+                    >= retainedSubtitlePresentationBeforeRelease.sampleCount
+                ? retainedSubtitlePresentationAfterRelease.sampleCount
+                    - retainedSubtitlePresentationBeforeRelease.sampleCount
+                : 0
+            let retainedSubtitleReleaseReverseDelta =
+                retainedSubtitlePresentationAfterRelease.reverseDirectionCount
+                    >= retainedSubtitlePresentationBeforeRelease.reverseDirectionCount
+                ? retainedSubtitlePresentationAfterRelease.reverseDirectionCount
+                    - retainedSubtitlePresentationBeforeRelease.reverseDirectionCount
+                : 0
+            let retainedSubtitleReleaseMismatchDelta =
+                retainedSubtitlePresentationAfterRelease.layerMismatchCount
+                    >= retainedSubtitlePresentationBeforeRelease.layerMismatchCount
+                ? retainedSubtitlePresentationAfterRelease.layerMismatchCount
+                    - retainedSubtitlePresentationBeforeRelease.layerMismatchCount
+                : 0
+            let retainedSubtitleReleaseExpectedOffsetX = TimelineViewportLayout.make(
+                viewportWidth: viewportWidth,
+                currentFrame: releaseTargetFrame,
+                totalFrames: totalFrames,
+                zoomState: TimelineZoomState(scale: observedZoomScale),
+                displayScale: UIScreen.main.scale
+            ).contentOffsetX
+            let retainedSubtitleReleaseOffsetErrorPX = abs(
+                retainedSubtitlePresentationAfterRelease.appliedOffsetX
+                    - retainedSubtitleReleaseExpectedOffsetX
+            )
+            let retainedSubtitleReleasePresentationPassed =
+                !TimelineRetainedContentPresentationPolicy.isProven
+                || (
+                    retainedSubtitleReleaseReverseDelta == 0
+                    && retainedSubtitleReleaseMismatchDelta == 0
+                    && retainedSubtitleReleaseOffsetErrorPX
+                        <= subtitlePresentationSetupTolerancePX
+                )
             let retainedSubtitlePresentationRequired =
                 TimelineRetainedContentPresentationPolicy.isProven
                 && contentWidth > viewportWidth + 1
+            let retainedSubtitlePresentationSetupPassed =
+                !TimelineRetainedContentPresentationPolicy.isProven
+                || subtitlePresentationSetupSettled
             let retainedSubtitlePresentationPassed =
                 !retainedSubtitlePresentationRequired
                 || (
@@ -1779,8 +1866,9 @@ extension ContentViewModel {
                 0,
                 betaDeviceTimelineFullRebuildCount - timelineRebuildCountBefore
             )
-            let lanePassed =
+            let dragPathPassed =
                 zoomExact
+                && retainedSubtitlePresentationSetupPassed
                 && inputLatency.sampleCount == tickCount
                 && tierB.inputTimeoutCount == 0
                 && requestSummary.p95Milliseconds <= frameBudgetMS
@@ -1797,13 +1885,18 @@ extension ContentViewModel {
                 && activeSubtitleSampleCount > 0
                 && blankActiveSubtitleSampleCount == 0
                 && clipCoveredSampleCount == tickCount
-                && releaseFrameMatched
+                && retainedSubtitlePresentationPassed
+            let releaseSeekBudgetPassed =
+                releaseFrameMatched
                 && releaseSeekCompleted
                 && releaseSeekCompletionMS <= releaseSeekCompletionBudgetMS
+            let lanePassed =
+                dragPathPassed
+                && releaseSeekBudgetPassed
+                && retainedSubtitleReleasePresentationPassed
                 && subtitles.filter { !$0.isGap }.count == expectedSubtitleCount
                 && nleTimelineClips.count == expectedClipCount
                 && player?.currentItem?.status == .readyToPlay
-                && retainedSubtitlePresentationPassed
             if !lanePassed {
                 failingLaneCount += 1
             }
@@ -1848,6 +1941,45 @@ extension ContentViewModel {
                 ),
                 "retained_subtitle_transform_passed": .bool(
                     retainedSubtitlePresentationPassed
+                ),
+                "retained_subtitle_setup_expected_offset_x": .double(
+                    Double(subtitlePresentationSetupExpectedOffsetX)
+                ),
+                "retained_subtitle_setup_applied_offset_x": .double(
+                    Double(retainedSubtitlePresentationBefore.appliedOffsetX)
+                ),
+                "retained_subtitle_setup_offset_error_px": .double(
+                    Double(subtitlePresentationSetupOffsetErrorPX)
+                ),
+                "retained_subtitle_setup_tolerance_px": .double(
+                    Double(subtitlePresentationSetupTolerancePX)
+                ),
+                "retained_subtitle_setup_elapsed_ms": .double(
+                    subtitlePresentationSetupElapsedMS
+                ),
+                "retained_subtitle_setup_settled": .bool(
+                    subtitlePresentationSetupSettled
+                ),
+                "retained_subtitle_release_transform_applied_count": .int(
+                    Int(min(retainedSubtitleReleaseSampleDelta, UInt64(Int.max)))
+                ),
+                "retained_subtitle_release_transform_reverse_count": .int(
+                    Int(min(retainedSubtitleReleaseReverseDelta, UInt64(Int.max)))
+                ),
+                "retained_subtitle_release_transform_layer_mismatch_count": .int(
+                    Int(min(retainedSubtitleReleaseMismatchDelta, UInt64(Int.max)))
+                ),
+                "retained_subtitle_release_expected_offset_x": .double(
+                    Double(retainedSubtitleReleaseExpectedOffsetX)
+                ),
+                "retained_subtitle_release_applied_offset_x": .double(
+                    Double(retainedSubtitlePresentationAfterRelease.appliedOffsetX)
+                ),
+                "retained_subtitle_release_offset_error_px": .double(
+                    Double(retainedSubtitleReleaseOffsetErrorPX)
+                ),
+                "retained_subtitle_release_presentation_passed": .bool(
+                    retainedSubtitleReleasePresentationPassed
                 ),
                 "project_filename": .string(projectURL.lastPathComponent),
                 "source_name": .string(videoState.sourceName),
@@ -1949,6 +2081,8 @@ extension ContentViewModel {
                 "release_seek_completion_budget_ms": .double(
                     releaseSeekCompletionBudgetMS
                 ),
+                "drag_path_passed": .bool(dragPathPassed),
+                "release_seek_budget_passed": .bool(releaseSeekBudgetPassed),
                 "waveform_loading": .bool(waveformLoadState.isLoading),
                 "waveform_peak_count": .int(waveformPeaks.count),
                 "cpu_percent_p50": .double(tierCSummary.cpu.p50Milliseconds),

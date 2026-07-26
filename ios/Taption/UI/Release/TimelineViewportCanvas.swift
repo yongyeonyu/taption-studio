@@ -1262,8 +1262,18 @@ struct TimelineViewportCanvas<Content: View>: View {
                 playbackClockIsPlaying: isInterpolatingPlayback
             )
             #endif
+            let legacyFallbackFrame =
+                TimelinePlaybackContentLayoutFramePolicy.legacyFallbackFrame(
+                    localMaterializationFrame: localPlayheadFrame,
+                    committedFrame: videoState.currentFrame,
+                    isActuallyPlaying: isActuallyPlaying,
+                    isScrubbing: isPlayheadScrubbing,
+                    isMovementVisualActive: playheadVisualState == .moving,
+                    isInteractionActive:
+                        BackgroundAnalysisInteractionGate.shared.isInteractionActive
+                )
             let legacyRenderFrame = playbackRenderClock.renderFrame(
-                fallbackFrame: Int(localPlayheadFrame),
+                fallbackFrame: legacyFallbackFrame,
                 totalFrames: totalFrames,
                 isPlaying: isInterpolatingPlayback
             )

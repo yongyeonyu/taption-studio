@@ -144,6 +144,28 @@ enum TimelineScrubPlayheadRoutePolicy {
 /// move every prepared segment offscreen. The bounded `localPlayheadFrame`
 /// anchor is the only valid layout-frame input on the retained playback path.
 enum TimelinePlaybackContentLayoutFramePolicy {
+    /// `localMaterializationFrame` deliberately trails the retained transform
+    /// while a drag or playback is active. Once movement ends, the committed
+    /// model frame is already exact and must win on the first stopped render;
+    /// using the trailing local anchor for one body pass makes every retained
+    /// lane jump backward and then forward again.
+    static func legacyFallbackFrame(
+        localMaterializationFrame: Double,
+        committedFrame: Int,
+        isActuallyPlaying: Bool,
+        isScrubbing: Bool,
+        isMovementVisualActive: Bool,
+        isInteractionActive: Bool
+    ) -> Int {
+        if isActuallyPlaying
+            || isScrubbing
+            || isMovementVisualActive
+            || isInteractionActive {
+            return Int(localMaterializationFrame.rounded())
+        }
+        return committedFrame
+    }
+
     static func resolve(
         localMaterializationFrame: Double,
         legacyInterpolatedFrame: Double,
